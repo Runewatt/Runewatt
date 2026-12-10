@@ -43,6 +43,7 @@ pub fn run(name: &str, net: &mut dyn Network) -> Vec<Probed> {
         "bacnet" => bacnet(net),
         "consoles" => consoles(net),
         "broadlink" => broadlink(net),
+        "kasa" => kasa(net),
         // The discovery scan asks its hosts in parallel (`discovery::listen`).
         "tasmota" => Ok(tasmota(net, &runewatt_lan::sysnet::neighbors())),
         _ => Ok(vec![]),
@@ -119,6 +120,31 @@ fn wiz(net: &mut dyn Network) -> Result<Vec<Probed>, LanError> {
             let v = json_of(&d).filter(|v| port == PORT && v["method"] == "registration")?;
             let mac = text(&v["result"]["mac"]).unwrap_or("bulb");
             Some(found("wiz", format!("WiZ {mac}"), ip))
+        })
+        .collect())
+}
+
+// TP-Link Kasa and Tapo: the scrambled `get_sysinfo` older devices answer on UDP 9999, and the
+// 16-byte query newer ones answer on UDP 20002 (`runewatt_kasa`).
+fn kasa(net: &mut dyn Network) -> Result<Vec<Probed>, LanError> {
+    use runewatt_kasa as k;
+    let mut sock = net.udp_bind(0)?;
+    sock.broadcast(k::IOT_PORT, &k::xor_encrypt(k::SYSINFO.as_bytes()))?;
+    sock.broadcast(k::DISCOVERY_PORT, &k::DISCOVERY_QUERY)?;
+    Ok(collect(&mut *sock, WAIT)
+        .into_iter()
+        .filter_map(|(ip, port, d)| {
+            let f = match port {
+                k::IOT_PORT => k::parse_iot_answer(&d),
+                k::DISCOVERY_PORT => k::parse_discovery_answer(&d),
+                _ => None,
+            }?;
+            let alias = f.sysinfo.as_ref().and_then(|i| text(&i["alias"])).map(str::to_owned);
+            let label = match alias {
+                Some(a) => format!("{} ({a})", f.model),
+                None => f.model.clone(),
+            };
+            Some(found("kasa", label, ip))
         })
         .collect())
 }
@@ -540,6 +566,27 @@ host-name:Den PS5
         let mut net =
             FakeNet::new().udp("192.168.1.80", 9302, ps).udp("192.168.1.81", 5050, |_: &[u8]| vec![b"junk".to_vec()]);
         assert_eq!(run("consoles", &mut net), [found("consoles", "PS5 (Den PS5)", "192.168.1.80")]);
+    }
+
+    #[test]
+    fn kasa_devices_answer_either_query() {
+        let iot = |d: &[u8]| {
+            assert_eq!(runewatt_kasa::xor_decrypt(d), runewatt_kasa::SYSINFO.as_bytes());
+            let info =
+                br#"{"system":{"get_sysinfo":{"type":"IOT.SMARTPLUGSWITCH","model":"HS103(US)","alias":"Lamp"}}}"#;
+            vec![runewatt_kasa::xor_encrypt(info)]
+        };
+        let klap = |d: &[u8]| {
+            assert_eq!(d, runewatt_kasa::DISCOVERY_QUERY);
+            let mut a = vec![2u8; 16];
+            a.extend(br#"{"result":{"device_type":"SMART.TAPOPLUG","device_model":"P110(EU)"}}"#);
+            vec![a]
+        };
+        let mut net = FakeNet::new().udp("192.168.1.95", 9999, iot).udp("192.168.1.96", 20002, klap);
+        assert_eq!(
+            run("kasa", &mut net),
+            [found("kasa", "HS103(US) (Lamp)", "192.168.1.95"), found("kasa", "P110(EU)", "192.168.1.96")]
+        );
     }
 
     #[test]

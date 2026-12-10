@@ -32,12 +32,17 @@ export interface NewThing {
 
 /** Settings that are new, by key: their field carries the pip, and saving one counts as using it. */
 /** Plugins new to the catalog, by id: their catalog card carries the pip. */
-export const NEW_PLUGINS: Record<string, string[]> = { 'dev.runewatt.examples.ir': ['ir-air-conditioners', 'ir-catalog', 'ir-blasters'], 'dev.runewatt.examples.consoles': ['steam-wake', 'game-consoles'] }
+export const NEW_PLUGINS: Record<string, string[]> = { 'dev.runewatt.examples.ir': ['ir-air-conditioners', 'ir-catalog', 'ir-blasters'], 'dev.runewatt.examples.consoles': ['steam-wake', 'game-consoles'], 'dev.runewatt.examples.kasa': ['kasa-tapo'] }
 
 export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', backup_offsite: 'sftp-backups', plugin_isolation: 'plugin-process', unit_system: 'temperature-units', coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies', mqtt_broker: 'mqtt-broker' }
 
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
+  {
+    id: 'kasa-tapo', date: '2026-12-10', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
+    title: 'TP-Link Kasa and Tapo',
+    body: 'The new TP-Link Kasa and Tapo plugin runs their plugs, power strips, wall switches, dimmers and bulbs on your network, without the cloud, with power and energy from plugs that measure it. It finds them by itself. Newer firmware asks for the TP-Link account the device was set up with; enter it in the plugin’s settings and it’s only used to sign in to the device itself.',
+  },
   {
     id: 'steam-wake', date: '2026-12-10', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
     title: 'Wake a gaming PC',

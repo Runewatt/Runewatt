@@ -657,6 +657,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "kasa"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "runewatt-kasa",
+ "runewatt-plugin-sdk",
+ "serde",
+]
+
+[[package]]
 name = "knx"
 version = "0.1.0"
 dependencies = [
@@ -722,6 +732,16 @@ version = "0.1.0"
 dependencies = [
  "runewatt-plugin-sdk",
  "serde",
+]
+
+[[package]]
+name = "md-5"
+version = "0.10.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d89e7ee0cfbedfc4da3340218492196241d89eefb6dab27de5df917a6d2e78cf"
+dependencies = [
+ "cfg-if",
+ "digest",
 ]
 
 [[package]]
@@ -921,14 +941,25 @@ dependencies = [
 
 [[package]]
 name = "runewatt-consoles"
-version = "0.6.32"
+version = "0.6.33"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "runewatt-ir"
-version = "0.6.32"
+version = "0.6.33"
+
+[[package]]
+name = "runewatt-kasa"
+version = "0.6.33"
+dependencies = [
+ "aes",
+ "md-5",
+ "serde_json",
+ "sha1",
+ "sha2",
+]
 
 [[package]]
 name = "runewatt-plugin-sdk"

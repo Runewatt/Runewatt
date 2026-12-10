@@ -1,0 +1,107 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.kasa",
+  "name": "TP-Link Kasa and Tapo",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:udp@0.1.0",
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "TP-Link Kasa and Tapo plugs, power strips, switches, dimmers and bulbs on your local network, without the cloud: on/off, brightness, color temperature and color, and power and energy for plugs that measure it. Finds devices by itself. Older Kasa firmware needs nothing more; newer Kasa and Tapo firmware asks for your TP-Link account email and password, which are only used to sign in to the device itself.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "kasa"
+  ],
+  "entity_domains": [
+    "switch",
+    "light",
+    "sensor"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:udp-broadcast:9999",
+      "reason": "Asks every older Kasa device on your local network to answer, to find them."
+    },
+    {
+      "capability": "lan:udp-broadcast:20002",
+      "reason": "Asks every newer Kasa and Tapo device on your local network to answer, to find them."
+    },
+    {
+      "capability": "lan:udp:{config.hosts}:9999",
+      "reason": "Asks the devices at the addresses you entered what they are."
+    },
+    {
+      "capability": "lan:udp:{config.hosts}:20002",
+      "reason": "Asks the devices at the addresses you entered what they are."
+    },
+    {
+      "capability": "lan:tcp:{discovered}:9999",
+      "reason": "Talks to the older Kasa devices that answered."
+    },
+    {
+      "capability": "lan:tcp:{config.hosts}:9999",
+      "reason": "Talks to the older Kasa devices at the addresses you entered."
+    },
+    {
+      "capability": "lan:http:{discovered}",
+      "reason": "Talks to the newer Kasa and Tapo devices that answered, over their local web API."
+    },
+    {
+      "capability": "lan:http:{config.hosts}",
+      "reason": "Talks to the newer Kasa and Tapo devices at the addresses you entered, over their local web API."
+    }
+  ],
+  "discovery": {
+    "probe": [
+      "kasa"
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Device addresses (optional; devices are found on the network)"
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true,
+        "title": "Find devices on the network"
+      },
+      "email": {
+        "type": "string",
+        "title": "TP-Link account email (for newer firmware)"
+      },
+      "password": {
+        "type": "string",
+        "format": "password",
+        "title": "TP-Link account password (for newer firmware)"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 15,
+        "minimum": 5
+      }
+    }
+  },
+  "keywords": [
+    "plug",
+    "switch",
+    "light",
+    "energy",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 256
+  }
+}

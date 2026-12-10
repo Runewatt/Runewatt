@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.33 (2026-12-10)
+
+- **TP-Link Kasa and Tapo.** A new plugin (`kasa` 0.1.0) runs Kasa and Tapo plugs, power strips (one switch per outlet), wall switches, dimmers, bulbs and light strips on the local network without the cloud: on/off, brightness, color temperature and color, and power and energy sensors for plugs that meter. It speaks both of their protocols, picked per device from how it answers discovery: the scrambled JSON of older Kasa firmware on port 9999, and the KLAP handshake with AES-encrypted requests over HTTP that Tapo and newer Kasa firmware use. Devices set up with a TP-Link account need that account's email and password in the plugin's settings, used only to sign in to the device; `kasa.discover` says which devices are waiting for it. Written from the protocols as open-source clients document them; not yet tried with a real device.
+- The server's network scan finds Kasa and Tapo devices too (the new `kasa` discovery probe), so they show under Plugins › Network before the plugin is installed.
+- The protocol code is a shared crate, `runewatt-kasa`, with no I/O, used by the plugin, the probe and the test harness's fake devices.
+
 ## v0.6.32 (2026-12-10)
 
 - Plugin pages show what an action answered beside the result it was for: Try on in the IR air conditioner search now says "Try on · Sent: cool 24°", and a failure says why on that row, instead of a line at the top of a long list. Forms show the plugin's answer too, rather than only "Done", and errors lose their "Error:" prefix.

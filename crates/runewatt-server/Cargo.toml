@@ -53,6 +53,7 @@ runewatt-lan = { path = "../runewatt-lan" }
 # E-ink frames (eink.rs).
 runewatt-eink = { path = "../runewatt-eink" }
 runewatt-ir = { path = "../runewatt-ir" }
+runewatt-kasa = { path = "../runewatt-kasa" }
 # Bridge mode's Home Assistant client (wss:// for Home Assistant behind HTTPS).
 tokio-tungstenite = { version = "0.30.0", features = ["rustls-tls-webpki-roots"] }
 

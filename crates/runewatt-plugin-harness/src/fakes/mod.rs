@@ -18,6 +18,7 @@ pub mod hue;
 pub mod iaqualink;
 pub mod ir;
 pub mod jvc;
+pub mod kasa;
 pub mod knx;
 pub mod lifx;
 pub mod matter;

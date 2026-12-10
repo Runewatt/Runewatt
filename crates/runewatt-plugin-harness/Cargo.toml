@@ -17,6 +17,7 @@ path = "src/main.rs"
 [dependencies]
 runewatt-pkg = { path = "../runewatt-pkg" }
 runewatt-lan = { path = "../runewatt-lan" }
+runewatt-kasa = { path = "../runewatt-kasa" }
 runewatt-plugin-host = { path = "../runewatt-plugin-host" }
 wasmtime = "51"
 wasmtime-wasi = "51"

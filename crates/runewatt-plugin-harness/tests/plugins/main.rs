@@ -24,6 +24,7 @@ mod hue;
 mod iaqualink;
 mod ir;
 mod jvc_projector;
+mod kasa;
 mod knx;
 mod lan_safety;
 mod lifx;

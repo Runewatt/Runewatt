@@ -55,6 +55,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 40 | IR blasters (Global Caché iTach, Broadlink RM) | `ir` | **functional** (7 tests) | LAN TCP 4998 (`sendir`) + UDP 80 (Broadlink, AES-128-CBC; broadcast discovery) | needs `runewatt:lan` + `runewatt:udp` |
 | 41 | E-ink frames (TRMNL, ESPHome `online_image`, Inkplate) | built in (`runewatt-eink`) | **functional** (17 tests) | LAN HTTP, frames ask Runewatt (TRMNL's `/api/setup` and `/api/display`; a picture link for the rest) | none (part of the server) |
 | 42 | Game consoles (PlayStation 4/5, Xbox One/Series, Steam and Steam Deck) | `consoles` | **functional** (6 tests) | LAN UDP 987/9302 (PlayStation), 5050 (Xbox), 27036 (Steam); broadcast discovery; Wake-on-LAN | needs `runewatt:udp`, `runewatt:lan` |
+| 43 | TP-Link Kasa and Tapo (plugs, power strips, switches, dimmers, bulbs) | `kasa` | **functional** (6 tests) | LAN UDP 9999 and TCP 9999 (scrambled JSON, older Kasa) or UDP 20002 discovery and HTTP with the KLAP handshake and AES (Tapo, newer Kasa); broadcast discovery | needs `runewatt:udp`, `runewatt:lan` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1243,6 +1244,41 @@ needs none of them.
   added to the settings). Written from the protocols as
   open-source clients document them. **Not yet tried with a real console.**
 - **Next:** Xbox media controls.
+
+---
+
+## 43. TP-Link Kasa and Tapo (`kasa`): functional
+
+- **Transport:** two protocols, chosen per device from how it answered discovery, in the
+  shared `runewatt-kasa` crate (which the server's `kasa` discovery probe uses too). Older
+  Kasa firmware answers a `get_sysinfo` broadcast scrambled with TP-Link's rolling XOR on UDP
+  9999 and takes length-framed requests on TCP 9999. Tapo and newer Kasa firmware answer a
+  16-byte query on UDP 20002 with their model and handshake (`KLAP`, version 1 or 2, and the
+  HTTP port), then take `SMART` JSON over HTTP: `/app/handshake1` and `/app/handshake2` prove
+  both sides know the TP-Link account the device was set up with (or a factory default), and
+  `/app/request?seq=` carries AES-128-CBC requests signed with SHA-256, keyed from both random
+  seeds. The session is kept and the handshake redone when the device forgets it. The older
+  RSA/AES Tapo handshake isn't supported; such devices are reported by `kasa.discover`.
+- **Entities:** `switch` (device class `outlet`) per plug, switch or power strip outlet;
+  `light` for dimmers, bulbs and light strips, with brightness, color temperature (the bulb's
+  own range) and hue/saturation; power and energy `sensor`s for metering plugs (voltage and
+  current as diagnostics on Kasa). Unavailable after three missed polls. Service
+  `kasa.discover` returns what was found and what couldn't be added and why, with
+  `needs_account` when a device wants the TP-Link account.
+- **Contract:** `lan:udp-broadcast:{9999,20002}`, `lan:udp:{config.hosts}:{9999,20002}`,
+  `lan:tcp:{discovered}:9999`, `lan:tcp:{config.hosts}:9999`, `lan:http:{discovered}`,
+  `lan:http:{config.hosts}`. Broadcasts are rationed: at start, on `kasa.discover` (at most
+  once a minute) and every ten minutes. The account password is a write-only secret setting
+  and is used only in the handshake with the device.
+- **Verification:** unit tests of the XOR scrambling (a known answer), discovery answers,
+  KLAP v1/v2 hashes, session keys and both ends of the encryption, and the IOT and SMART
+  readers and commands (plugs, strips, dimmers, bulbs, light strips); harness tests against a
+  fake HS110 plug and a fake L530 bulb with KLAP v2 (discovery, metering, switching, color,
+  a device wanting an account, a factory-default device, an expired session, missed polls,
+  typed addresses). Written from the protocols as open-source clients document them.
+  **Not yet tried with a real device.**
+- **Next:** per-outlet energy on metering power strips (HS300, P300), the older Tapo
+  handshake, Tapo hubs and their sensors.
 
 ---
 

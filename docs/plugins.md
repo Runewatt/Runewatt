@@ -640,7 +640,7 @@ is sent anywhere, so nothing needs consent.
   local name. Each entry needs at least one of the three.
 - **probe** (v0.6.4): for devices that answer only a protocol of their own, the names of
   probes the server has built in: `lifx`, `wiz`, `yeelight`, `govee`, `tuya`, `onvif`, `knx`,
-  `bacnet`, (v0.6.15) `tasmota`, (v0.6.24) `consoles` and (v0.6.26) `broadlink`. The server owns each packet; a catalog never supplies bytes to send. A server
+  `bacnet`, (v0.6.15) `tasmota`, (v0.6.24) `consoles`, (v0.6.26) `broadlink` and (v0.6.33) `kasa`. The server owns each packet; a catalog never supplies bytes to send. A server
   skips probe names it doesn't know yet, so new probes can be added without breaking older
   servers. Any other name fails the manifest check.
 - **mqtt** (v0.6.12): MQTT topic filters for devices that announce themselves to a broker
@@ -684,7 +684,8 @@ hour, the server takes the patterns from each catalog plugin's newest release an
   `Probe`, KNX a KNXnet/IP `SEARCH_REQUEST`, BACnet a global `Who-Is`, and (v0.6.24) game
   consoles PlayStation, Xbox and Steam discovery requests on 987, 9302, 5050 and 27036, and
   (v0.6.26) Broadlink the hello its app broadcasts to UDP 80, keeping only the RM IR blasters
-  among the Broadlink devices that answer. For Tuya it only
+  among the Broadlink devices that answer, and (v0.6.33) TP-Link Kasa and Tapo a scrambled
+  `get_sysinfo` broadcast to UDP 9999 and the 16-byte discovery query to UDP 20002. For Tuya it only
   listens for 6 seconds on ports 6666 and 6667, where devices announce themselves, and reads
   just the start of each frame, so nothing is decrypted. Only a name and an address are taken
   from an answer. Govee, Tuya and BACnet need a fixed local port (4002, 6666/6667, 47808), so
