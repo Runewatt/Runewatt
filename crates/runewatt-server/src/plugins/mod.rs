@@ -501,6 +501,9 @@ pub struct PluginSystem {
     github_latest: Mutex<HashMap<String, (Instant, Option<String>)>>,
     /// Devices heard on the network that catalog plugins are for.
     discovery: discovery::Scanner,
+    /// Build provenance for the bundled copies, by manifest digest, that a signed network
+    /// catalog vouches for ([`PluginSystem::vouch`]); None where the bundle didn't verify.
+    vouched: Mutex<HashMap<String, Option<ProvenanceInfo>>>,
 }
 
 /// Verified theme packs, reused until the lockfile, trust store, package store or the set of
@@ -594,6 +597,7 @@ impl PluginSystem {
             github: Mutex::new(HashMap::new()),
             github_latest: Mutex::new(HashMap::new()),
             discovery,
+            vouched: Mutex::new(HashMap::new()),
         });
         #[allow(
             clippy::redundant_closure_for_method_calls,
@@ -625,6 +629,7 @@ impl PluginSystem {
                     if let Err(e) = me.refresh_catalog().await {
                         tracing::warn!("catalog refresh: {}", e.message);
                     }
+                    me.vouch().await;
                 }
             });
         }
@@ -1039,6 +1044,63 @@ impl PluginSystem {
         }
     }
 
+    /// Check the build provenance a signed network catalog pins for packages the bundled
+    /// catalog also has: the same plugin with the same manifest digest. The bundled copy was
+    /// built by the same release as the one online, but it is packed before the release is
+    /// attested, so it carries no bundle; the network catalog points at it (`attestation`).
+    /// Each digest is checked once; a download that fails is tried again next time.
+    async fn vouch(&self) {
+        let catalogs = self.catalogs();
+        let local: BTreeSet<&str> = catalogs
+            .iter()
+            .filter(|c| c.base.is_some())
+            .flat_map(|c| c.index.plugins.iter().flat_map(|p| p.versions.iter().map(|v| v.manifest_digest.as_str())))
+            .collect();
+        for c in catalogs.iter().filter(|c| c.signed && c.base.is_none() && c.github.is_none()) {
+            for p in &c.index.plugins {
+                let Some(policy) = &p.provenance else { continue };
+                for v in &p.versions {
+                    let digest = v.manifest_digest.as_str();
+                    let Some(src) = &v.attestation else { continue };
+                    if !local.contains(digest) || self.vouched.lock().contains_key(digest) {
+                        continue;
+                    }
+                    let bundle = match self.fetch(c, src).await {
+                        Ok(b) => b,
+                        Err(e) => {
+                            tracing::debug!(plugin = %p.id, "build attestation: {}", e.message);
+                            continue;
+                        }
+                    };
+                    let info = runewatt_pkg::provenance::verify_bundle(digest, &bundle, policy)
+                        .map_err(|e| tracing::warn!(plugin = %p.id, "build attestation didn't verify: {e}"))
+                        .ok();
+                    self.vouched.lock().insert(digest.to_owned(), info);
+                }
+            }
+        }
+    }
+
+    /// Provenance for a package from catalog `c`: verified now when `c` pins it, or checked
+    /// earlier by [`Self::vouch`] for a bundled copy. The bool: whether a signed catalog lists it.
+    async fn provenance_listed(
+        &self,
+        c: &Catalog,
+        id: &str,
+        v: &IndexVersion,
+        pkg: &Package,
+        sha: &str,
+    ) -> Result<(Option<ProvenanceInfo>, bool), WsError> {
+        let prov = self.provenance(c, id, v, pkg, sha).await?;
+        if prov.is_none() && c.base.is_some() {
+            let vouched = self.vouched.lock().get(pkg.digest()).cloned().flatten();
+            if vouched.is_some() {
+                return Ok((vouched, true));
+            }
+        }
+        Ok((prov, c.signed))
+    }
+
     /// Verify build provenance when the catalog pins it for this plugin. `Ok(None)` when not pinned.
     async fn provenance(
         &self,
@@ -1072,7 +1134,7 @@ impl PluginSystem {
             ));
         }
         let ver: Verification = self.with_installer(|i| i.verifier.verify(&pkg)).map_err(pkg_err)?;
-        let prov = self.provenance(c, id, v, &pkg, &sha).await?;
+        let (prov, listed) = self.provenance_listed(c, id, v, &pkg, &sha).await?;
         let updated = match (&v.source, &c.base) {
             (runewatt_pkg::Source::File { path }, Some(base)) => mtime_iso(&base.join(path)),
             _ => String::new(),
@@ -1083,7 +1145,7 @@ impl PluginSystem {
             bytes.len() as u64,
             &ver,
             prov.as_ref(),
-            c.signed,
+            listed,
             c.github.as_deref(),
             updated,
             &self.shown_language(),
@@ -1568,7 +1630,7 @@ impl PluginSystem {
         // Provenance pinned by the catalog must verify before anything is installed.
         let pkg = Package::from_bytes(&bytes, &PackageLimits::default()).map_err(pkg_err)?;
         caller.authorize(pkg.manifest(), grants)?;
-        let prov = self.provenance(&c, &id, &v, &pkg, &sha256_digest(&bytes)).await?;
+        let (prov, listed) = self.provenance_listed(&c, &id, &v, &pkg, &sha256_digest(&bytes)).await?;
         let source = match &c.github {
             // Remember where it came from, not the download that's about to be deleted.
             Some(repo) => runewatt_pkg::Source::Https { url: format!("https://github.com/{repo}") },
@@ -1586,7 +1648,7 @@ impl PluginSystem {
                 i.commit(plan, CommitOptions { approval: Approval::Grants(grants.to_vec()), allow_downgrade: false })
             })
             .map_err(pkg_err)?;
-        self.save_provenance(&entry, prov.as_ref(), c.signed);
+        self.save_provenance(&entry, prov.as_ref(), listed);
         self.remember_github(&entry, &c, prov.as_ref());
         self.unload(&entry.id).await;
         if let Err(e) = self.load(&entry.id).await {
@@ -1799,9 +1861,27 @@ impl PluginSystem {
 }
 
 /// A network-catalog search result built from index metadata only (nothing downloaded yet).
-/// Capabilities are the catalog's *claim*; the real manifest is checked at install.
+/// Capabilities are the catalog's *claim*; the real manifest is checked at install. A signed
+/// catalog that pins the build workflow lists it as Verified: install refuses the package unless
+/// its Sigstore bundle verifies against that pin, before anything of it runs.
 fn listing_json(p: &runewatt_pkg::IndexPlugin, v: &IndexVersion, signed_index: bool) -> Value {
     let caps: Vec<Value> = v.capabilities.iter().map(|c| capability_request(c, "", &[])).collect();
+    let pinned = p.provenance.as_ref().filter(|_| signed_index);
+    let mut provenance = json!({
+        "tier": if pinned.is_some() { "verified" } else if signed_index { "community" } else { "sideloaded" },
+        "label": match pinned {
+            Some(pin) => format!("Verified build from github.com/{} (checked at install)", pin.repository),
+            None => "Community listing (not verified)".into(),
+        },
+        "verified": false,
+        "signed": false,
+        "digest": v.package_sha256.trim_start_matches("sha256:"),
+        "claimed_repo": p.repository,
+    });
+    if let Some(pin) = pinned {
+        provenance["source_repo"] = json!(format!("github.com/{}", pin.repository));
+        provenance["workflow"] = json!(pin.workflow);
+    }
     json!({
         "ref": format!("{}@{}", p.id, v.version),
         "id": p.id,
@@ -1813,14 +1893,7 @@ fn listing_json(p: &runewatt_pkg::IndexPlugin, v: &IndexVersion, signed_index: b
         "tags": p.keywords,
         "kind": if p.keywords.iter().any(|k| k.eq_ignore_ascii_case("theme")) { "theme" } else { "plugin" },
         "capabilities": caps,
-        "provenance": {
-            "tier": if signed_index { "community" } else { "sideloaded" },
-            "label": if p.provenance.is_some() { "Build provenance pinned (verified at install)" } else { "Community listing (not verified)" },
-            "verified": false,
-            "signed": false,
-            "digest": v.package_sha256.trim_start_matches("sha256:"),
-            "claimed_repo": p.repository,
-        },
+        "provenance": provenance,
         "size_bytes": 0,
         "updated": "",
         "listing_only": true,

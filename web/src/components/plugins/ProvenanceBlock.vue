@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import Icon from '../Icon.vue'
+import NewPip from '../NewPip.vue'
 import { locale, slotted, t, type Key } from '@/i18n'
 import { trustTier, type Provenance, type TrustTier } from '@/plugins/types'
 
@@ -42,7 +43,7 @@ const workflow = computed(() => props.provenance.workflow ?? t(tier.value === 'v
     <Icon :name="ok ? 'shieldCheck' : 'shieldAlert'" :size="22" class="pi" />
     <div class="pb">
       <template v-if="tier === 'verified' || tier === 'repo'">
-        <p class="pt">{{ tier === 'verified' ? t('pb.verified_t', { repo: provenance.source_repo ?? '' }) : t('pb.repo_t', { repo: provenance.github_repo ?? provenance.source_repo ?? '' }) }}</p>
+        <p class="pt">{{ tier === 'verified' ? t('pb.verified_t', { repo: provenance.source_repo ?? '' }) : t('pb.repo_t', { repo: provenance.github_repo ?? provenance.source_repo ?? '' }) }}<NewPip v-if="tier === 'verified'" id="verified-plugins" /></p>
         <p class="pd">
           <template v-for="(part, i) in built" :key="i"
             ><code v-if="part.slot === 'workflow'">{{ workflow }}</code

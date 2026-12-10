@@ -224,6 +224,29 @@ jobs:
           outputs: type=local,dest=out
           cache-from: type=gha,scope=runewatt
 
+      # Build provenance for the first-party plugins: one attestation whose subjects are the
+      # packages' manifest digests (the sha256 of each runewatt-plugin.json). The hourly catalog
+      # publisher (scripts/publish-catalog.py) embeds it in each package and pins this workflow,
+      # so servers show those plugins as Verified, built from this repository at this commit.
+      - name: Plugin manifests to attest
+        if: env.VERSION != '' && !github.event.repository.private
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib, zipfile
+          out = pathlib.Path('attest/plugins')
+          out.mkdir(parents=True)
+          for pkg in sorted(pathlib.Path('out/linux_amd64/plugins').glob('*.rwp')):
+              with zipfile.ZipFile(pkg) as z:
+                  (out / (pkg.stem + '.json')).write_bytes(z.read('runewatt-plugin.json'))
+          print(len(list(out.iterdir())), 'plugin manifests')
+          PY
+
+      - uses: actions/attest-build-provenance@v4
+        if: env.VERSION != '' && !github.event.repository.private
+        with:
+          subject-path: attest/plugins/*.json
+
       - name: Pack the tarballs
         if: env.VERSION != ''
         run: |

@@ -36,6 +36,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'verified-plugins', date: '2026-12-09', where: '/plugins', crumb: ['Plugins', 'Browse'],
+    title: 'Runewatt’s own plugins are Verified builds',
+    body: 'Each release now proves, through a public build attestation, that its plugins were built from the Runewatt repository by its release workflow. Those plugins show Verified, and their details say the commit they were built from. Cards no longer mark the ordinary signed case; they mark only Verified builds and plugins that need a second look: community listings and sideloaded files.',
+  },
+  {
     id: 'plugin-sources', date: '2026-12-09', where: '/plugins', crumb: ['Plugins', 'Browse'],
     title: 'Plugin sources in one place, out of the way',
     body: 'Install from GitHub and private plugin registries have moved off the Browse page into Sources, a button beside Plugins and Themes. It lists the plugins installed from GitHub, each linking to its repository, and the registries you have signed in to, with the forms to add another underneath.',

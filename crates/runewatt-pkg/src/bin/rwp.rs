@@ -228,7 +228,8 @@ struct IndexBuildArgs {
     /// Entry snippets (JSON) with OCI/https sources.
     #[arg(long = "entry")]
     entries: Vec<PathBuf>,
-    /// Pin provenance for plugins: `<plugin-id>=<owner/repo>:<workflow path>` (repeatable).
+    /// Pin provenance for plugins: `<plugin-id>=<owner/repo>:<workflow path>[@<ref glob>]`
+    /// (repeatable). The ref defaults to `refs/tags/*`.
     #[arg(long = "provenance")]
     provenance: Vec<String>,
     /// Revocations file (JSON array of {id, version?, manifest_digest?, reason}).
@@ -383,10 +384,10 @@ fn build_index(a: IndexBuildArgs) -> Result<()> {
         add(&mut idx, s);
     }
     for p in a.provenance {
-        let (id, rest) = p.split_once('=').context("--provenance id=owner/repo:workflow")?;
-        let (repo, workflow) = rest.split_once(':').context("--provenance id=owner/repo:workflow")?;
-        let pol =
-            ProvenancePolicy { repository: repo.into(), workflow: workflow.into(), refs: vec!["refs/tags/*".into()] };
+        let (id, rest) = p.split_once('=').context("--provenance id=owner/repo:workflow[@ref]")?;
+        let (repo, workflow) = rest.split_once(':').context("--provenance id=owner/repo:workflow[@ref]")?;
+        let (workflow, git_ref) = workflow.split_once('@').unwrap_or((workflow, "refs/tags/*"));
+        let pol = ProvenancePolicy { repository: repo.into(), workflow: workflow.into(), refs: vec![git_ref.into()] };
         pol.validate()?;
         idx.plugins
             .iter_mut()

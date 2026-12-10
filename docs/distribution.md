@@ -63,6 +63,23 @@ overwriting existing assets. It signs a seven-day index pointing to those immuta
 Packages are not rebuilt by the indexer. New plugin versions need a published server release;
 arbitrary third-party repositories are not automatically trusted or crawled.
 
+**First-party plugins are Verified (v0.6.13).** The release build (`docker.yml`, called from
+`release.yml` on `main`) attests every bundled package's manifest digest with
+`actions/attest-build-provenance`: one Sigstore bundle whose subjects are the digests of each
+`runewatt-plugin.json`. `publish-catalog.py` downloads it with `gh attestation download`,
+checks it with `rwp verify-provenance` against `.github/workflows/docker.yml` on
+`refs/heads/main`, embeds it in the package (`rwp attach-provenance`), pins that workflow in
+the index (`--provenance <id>=Runewatt/Runewatt:.github/workflows/docker.yml@refs/heads/main`),
+and uploads the bundle as its own hash-named asset that the version's `attestation` names. A
+package without a bundle that verifies is listed as before, signed, without the pin.
+
+The copies bundled with a release are packed before the release is attested, so they carry no
+bundle, but their manifest digest is the one the online catalog lists. After each catalog
+refresh the server downloads the `attestation` for each such digest and verifies it once
+(`PluginSystem::vouch`); a bundled copy whose bundle verified is shown and installed as
+Verified ("Built from github.com/Runewatt/Runewatt at <commit>"). Plugin cards show no badge
+for the ordinary Signed case; only Verified, From GitHub, Community and Sideloaded are marked.
+
 `PLUGIN_SIGNING_KEY` and `INDEX_SIGNING_KEY` are separate Actions secrets. Only their public
 keys are committed under `packaging/catalog/`. Release installations register those trust
 anchors and refresh the catalog every six hours, retaining the bundled offline catalog.
@@ -239,7 +256,7 @@ fetch REF|URL -o OUT [--sha256 D]     download by digest and validate
 install PKG|ID [--index PATH|URL --index-trust DIR] [--trust DIR] [--approve CAP|--approve-all] [--allow-downgrade]
 update ID --index … --index-trust …   keep grants; stops with a consent diff; applies revocations
 list | remove ID                      lockfile management
-index build [PKGS] [--entry E] [--provenance id=o/r:wf] [--revoked F] --name N [--expires-in-days D] -o OUT
+index build [PKGS] [--entry E] [--provenance id=o/r:wf[@ref]] [--revoked F] --name N [--expires-in-days D] -o OUT
 index sign INDEX --key K              writes INDEX.sig
 index verify INDEX --trust DIR [--dev]
 search QUERY --index …

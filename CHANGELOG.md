@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.6.13 (2026-12-09)
+
+- Runewatt's own plugins are Verified builds. Each release attests its plugin packages' manifest digests with a GitHub build attestation. The hourly catalog publisher embeds the Sigstore bundle in each package, pins the release workflow in the signed catalog, and uploads the bundle on its own.
+- The copies bundled with a release have the same manifest digests. The server checks them against those bundles after each catalog refresh, so they show and install as Verified too, with the commit they were built from.
+- Online catalog entries that the signed catalog pins to a build workflow show as Verified (checked at install) instead of as a community listing. Install still refuses the package unless its bundle verifies.
+- `rwp index --provenance` takes a ref: `<id>=<owner/repo>:<workflow>@<ref glob>`.
+
 ## v0.6.12 (2026-12-09)
 
 - Discovery can now find devices that announce themselves over MQTT. A plugin's `discovery` block takes `mqtt` topic filters (`tasmota/discovery/+/config`), and each scan matches them against the retained messages on Runewatt's built-in broker. The device's name and address come from its announcement. Topics reserved for Runewatt's own radio programs are left out.

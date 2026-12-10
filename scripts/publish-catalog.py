@@ -2,6 +2,13 @@
 
 Runs in the Pages workflow. Packages become immutable, hash-named release assets; the
 small signed index is regenerated hourly. Nothing is rebuilt from an unreviewed branch.
+
+The release build attests each package's manifest digest (docker.yml). Each package whose
+attestation verifies against that workflow gets the Sigstore bundle embedded, and the index pins
+the workflow for it, so servers show it as Verified. The bundle is also uploaded on its own and
+named by the entry's `attestation`, so servers can check the copy bundled with a release (packed
+before the release was attested, with the same manifest digest) without downloading the package.
+A package without an attestation is still listed, signed, without the pin.
 """
 import argparse
 import hashlib
@@ -11,10 +18,42 @@ from pathlib import Path
 import subprocess
 import tarfile
 import tempfile
+import zipfile
+
+# The workflow that builds the release packages (called from release.yml on main).
+BUILD_WORKFLOW = '.github/workflows/docker.yml'
+BUILD_REF = 'refs/heads/main'
 
 
 def run(*args):
     return subprocess.check_output([str(a) for a in args], text=True)
+
+
+def attest(rwp, package, repo, work):
+    """Embed the release build's attestation for `package`, if one verifies. Returns the bundle, or None."""
+    manifest = work / 'attest' / (package.stem + '.json')
+    manifest.parent.mkdir(exist_ok=True)
+    with zipfile.ZipFile(package) as z:
+        manifest.write_bytes(z.read('runewatt-plugin.json'))
+    digest = 'sha256:' + hashlib.sha256(manifest.read_bytes()).hexdigest()
+    found = subprocess.run(['gh', 'attestation', 'download', str(manifest), '--repo', repo],
+                           cwd=manifest.parent, capture_output=True, text=True)
+    bundles = manifest.parent / f'{digest}.jsonl'
+    if found.returncode != 0 or not bundles.exists():
+        print(f'{package.name}: no attestation ({found.stderr.strip()[:200]})')
+        return None
+    for i, line in enumerate(bundles.read_text().splitlines()):
+        if not line.strip():
+            continue
+        bundle = manifest.parent / f'{package.stem}.{i}.sigstore.json'
+        bundle.write_text(line)
+        check = subprocess.run([str(rwp), 'verify-provenance', str(package), '--bundle', str(bundle), '--repo', repo,
+                                '--workflow', BUILD_WORKFLOW, '--ref', BUILD_REF], capture_output=True, text=True)
+        if check.returncode == 0:
+            run(rwp, 'attach-provenance', package, bundle)
+            return bundle
+    print(f'{package.name}: no attestation from {BUILD_WORKFLOW} on {BUILD_REF} verified')
+    return None
 
 
 def publish(rwp, out, repo):
@@ -46,22 +85,39 @@ def publish(rwp, out, repo):
             raise ValueError('Release has no bundled plugins')
         key = work / 'publisher.key.json'
         key.write_text(os.environ['PLUGIN_SIGNING_KEY'])
+        pins, bundles = [], {}
         for package in packages:
+            bundle = attest(rwp, package, repo, work)
+            if bundle:
+                plugin_id = json.loads(run(rwp, 'digest', package))['id']
+                pins += ['--provenance', f'{plugin_id}={repo}:{BUILD_WORKFLOW}@{BUILD_REF}']
+                bundles[package.name] = bundle
             run(rwp, 'sign', package, '--key', key)
             run(rwp, 'verify', package, '--trust', root / 'packaging/catalog/publisher')
+        print(f'{len(pins) // 2} of {len(packages)} packages carry verified build provenance')
         index = pkg_dir / 'index.json'
-        run(rwp, 'index', *packages, '--name', 'runewatt-online', '--expires-in-days', '7', '-o', index)
+        run(rwp, 'index', *packages, *pins, '--name', 'runewatt-online', '--expires-in-days', '7', '-o', index)
         catalog = json.loads(index.read_text())
+
+        def upload(path, asset):
+            if asset not in existing:
+                run('gh', 'release', 'upload', tag, path, '--repo', repo)
+                existing.add(asset)
+            return {'type': 'https', 'url': f'https://github.com/{repo}/releases/download/{tag}/{asset}'}
+
         for plugin in catalog['plugins']:
             for version in plugin['versions']:
                 source = pkg_dir / Path(version['source']['path']).name
+                bundle = bundles.get(source.name)
+                if bundle:
+                    named = work / f'{plugin["id"]}-{version["version"]}-{hashlib.sha256(bundle.read_bytes()).hexdigest()}.sigstore.json'
+                    bundle.rename(named)
+                    version['attestation'] = upload(named, named.name)
                 digest = hashlib.sha256(source.read_bytes()).hexdigest()
                 asset = f'{plugin["id"]}-{version["version"]}-{digest}.rwp'
                 dest = work / asset
                 source.rename(dest)
-                if asset not in existing:
-                    run('gh', 'release', 'upload', tag, dest, '--repo', repo)
-                version['source'] = {'type': 'https', 'url': f'https://github.com/{repo}/releases/download/{tag}/{asset}'}
+                version['source'] = upload(dest, asset)
         catalog['revoked'] = json.loads((root / 'packaging/catalog/revoked.json').read_text())
         index.write_text(json.dumps(catalog, indent=2) + '\n')
         key.write_text(os.environ['INDEX_SIGNING_KEY'])

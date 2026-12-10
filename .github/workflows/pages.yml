@@ -32,6 +32,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
+      attestations: read # the release build's plugin attestations (scripts/publish-catalog.py)
     defaults:
       run:
         working-directory: web
