@@ -39,6 +39,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'more-controls', date: '2026-12-10', where: '/', crumb: ['Home'],
+    title: 'Fans, settings and buttons on their cards',
+    body: 'Fans get a speed slider on their card, and their details offer each speed by number, which way they turn, sweeping and their modes. Settings a device offers, like a fireplace’s flame height, a desk’s height or a dishwasher program, change right from the card, and buttons press with a tap.',
+  },
+  {
     id: 'bond', date: '2026-12-10', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
     title: 'Bond fans, shades and fireplaces',
     body: 'The new Bond plugin finds your Bond Bridge and brings in the ceiling fans, shades, fireplaces and lights it controls by radio: fan speed, direction and light, shade position and flame height. If someone used the remote that came with the fan, tell Runewatt what it’s really doing.',

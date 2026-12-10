@@ -1,0 +1,45 @@
+/* The controls under a card in the details sheet (MediaExtras, FanExtras): groups with a
+   small heading, rows of chips. */
+.xtras {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 12px;
+}
+.xtras .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.xtras .group h4 {
+  margin: 0 0 6px;
+  font-size: var(--t-xs);
+  font-weight: 700;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.xtras .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 13px;
+  border-radius: 99px;
+  font-size: var(--t-s);
+  font-weight: 650;
+  color: var(--ink);
+  background: var(--surface-2);
+  transition: background-color 200ms, color 200ms, transform 160ms var(--ease-spring);
+}
+.xtras .chip:active {
+  transform: scale(0.95);
+}
+.xtras .chip[aria-pressed='true'],
+.xtras .chip[aria-checked='true'] {
+  background: var(--ink);
+  color: var(--bg);
+}
+.xtras .chip[data-on] svg {
+  color: var(--accent);
+}

@@ -91,6 +91,10 @@ export function stateLabel(e: HassEntity): string {
   if (d === 'light' && e.state === 'on' && typeof e.attributes.brightness === 'number') {
     return `${Math.round((e.attributes.brightness / 255) * 100)}%`
   }
+  if (d === 'fan' && e.state === 'on' && typeof e.attributes.percentage === 'number') return `${Math.round(e.attributes.percentage)}%`
+  if (d === 'button' || d === 'input_button') {
+    return Number.isFinite(Date.parse(e.state)) ? t('state.pressed_when', { when: relativeTime(e.state) }) : t('state.never_pressed')
+  }
   if (d === 'cover' && typeof e.attributes.current_position === 'number' && e.state === 'open' && e.attributes.current_position < 100) {
     return t('state.percent_open', { pct: e.attributes.current_position })
   }

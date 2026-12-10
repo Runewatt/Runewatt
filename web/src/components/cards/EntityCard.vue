@@ -12,6 +12,10 @@ import MediaCard from './MediaCard.vue'
 import LockTile from './LockTile.vue'
 import GenericTile from './GenericTile.vue'
 import CameraTile from './CameraTile.vue'
+import FanTile from './FanTile.vue'
+import ValueTile from './ValueTile.vue'
+import PressTile from './PressTile.vue'
+import ChoiceTile from './ChoiceTile.vue'
 
 const props = defineProps<{ entity: HassEntity; areaName?: string }>()
 
@@ -19,7 +23,7 @@ const BY_DOMAIN: Record<string, Component> = {
   light: LightTile,
   switch: SwitchTile,
   input_boolean: SwitchTile,
-  fan: SwitchTile,
+  fan: FanTile,
   sensor: SensorTile,
   binary_sensor: BinarySensorTile,
   climate: ClimateCard,
@@ -27,6 +31,12 @@ const BY_DOMAIN: Record<string, Component> = {
   media_player: MediaCard,
   lock: LockTile,
   camera: CameraTile,
+  number: ValueTile,
+  input_number: ValueTile,
+  button: PressTile,
+  input_button: PressTile,
+  select: ChoiceTile,
+  input_select: ChoiceTile,
 }
 
 const comp = computed(() => BY_DOMAIN[domainOf(props.entity.entity_id)] ?? GenericTile)

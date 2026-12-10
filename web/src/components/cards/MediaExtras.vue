@@ -80,7 +80,7 @@ function pick(kind: 'source' | 'sound_mode', value: string) {
 </script>
 
 <template>
-  <div v-if="any" class="mx">
+  <div v-if="any" class="mx xtras">
     <div v-if="volume" class="group">
       <h4 id="mx-volume">{{ t('cs.volume') }}<NewPip id="media-controls" /></h4>
       <div class="vol">
@@ -121,49 +121,6 @@ function pick(kind: 'source' | 'sound_mode', value: string) {
 </template>
 
 <style scoped>
-.mx {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin-top: 12px;
-}
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.group h4 {
-  margin: 0 0 6px;
-  font-size: var(--t-xs);
-  font-weight: 700;
-  color: var(--ink-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 0 13px;
-  border-radius: 99px;
-  font-size: var(--t-s);
-  font-weight: 650;
-  color: var(--ink);
-  background: var(--surface-2);
-  transition: background-color 200ms, color 200ms, transform 160ms var(--ease-spring);
-}
-.chip:active {
-  transform: scale(0.95);
-}
-.chip[aria-pressed='true'],
-.chip[aria-checked='true'] {
-  background: var(--ink);
-  color: var(--bg);
-}
-.chip[data-on] :deep(svg) {
-  color: var(--accent);
-}
 .vol {
   display: flex;
   align-items: center;

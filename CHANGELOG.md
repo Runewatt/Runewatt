@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.6.68 (2026-12-10)
+
+### Added
+
+- Fans get a speed slider on their card with spinning blades, and their details offer each speed by number, direction, oscillation and preset modes.
+- Number and input_number entities change from their card with a slider, or a stepper for boxed or fine-grained ranges.
+- Button and input_button entities press from their card and show when they were last pressed.
+- Select and input_select entities pick an option right on their card.
+
 ## v0.6.67 (2026-12-10)
 
 ### Added

@@ -641,9 +641,30 @@ class MockServer {
           setTimeout(() => this.setState(id, final, {}, ctx), 900)
           break
         }
-        case 'fan.turn_on': this.setState(id, 'on', { percentage: 66 }, ctx); break
-        case 'fan.turn_off': this.setState(id, 'off', { percentage: 0 }, ctx); break
-        case 'fan.toggle': this.setState(id, e.state === 'on' ? 'off' : 'on', { percentage: e.state === 'on' ? 0 : 66 }, ctx); break
+        case 'fan.turn_on':
+        case 'fan.set_percentage': {
+          const pct = rest.percentage != null ? Number(rest.percentage) : Number(e.attributes.last_percentage ?? 50)
+          if (pct <= 0) this.setState(id, 'off', { percentage: 0, last_percentage: e.attributes.percentage || e.attributes.last_percentage }, ctx)
+          else this.setState(id, 'on', { percentage: pct, ...(rest.preset_mode ? { preset_mode: String(rest.preset_mode) } : {}) }, ctx)
+          break
+        }
+        case 'fan.turn_off': this.setState(id, 'off', { percentage: 0, last_percentage: e.attributes.percentage || e.attributes.last_percentage }, ctx); break
+        case 'fan.toggle':
+          if (e.state === 'on') this.setState(id, 'off', { percentage: 0, last_percentage: e.attributes.percentage || e.attributes.last_percentage }, ctx)
+          else this.setState(id, 'on', { percentage: Number(e.attributes.last_percentage ?? 50) }, ctx)
+          break
+        case 'fan.set_direction': this.setState(id, e.state, { direction: rest.direction === 'reverse' ? 'reverse' : 'forward' }, ctx); break
+        case 'fan.oscillate': this.setState(id, e.state, { oscillating: !!rest.oscillating }, ctx); break
+        case 'fan.set_preset_mode': this.setState(id, 'on', { preset_mode: String(rest.preset_mode) }, ctx); break
+        case 'number.set_value': {
+          const v = Number(rest.value)
+          const min = Number(e.attributes.min ?? 0)
+          const max = Number(e.attributes.max ?? 100)
+          if (!Number.isFinite(v) || v < min || v > max) throw new ServiceError('invalid_format', `${String(rest.value)} isn't between ${min} and ${max}.`)
+          this.setState(id, String(v), {}, ctx)
+          break
+        }
+        case 'button.press': this.setState(id, new Date().toISOString(), {}, ctx); break
         case 'alarm_control_panel.alarm_arm_home':
         case 'alarm_control_panel.alarm_arm_away':
         case 'alarm_control_panel.alarm_arm_night':
