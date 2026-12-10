@@ -1148,6 +1148,9 @@ needs none of them.
   the plugin's storage and fire `ir_command_learned`. Services: `ir.send_code` (any code, no
   setup), `ir.convert` (a code in every spelling, sends nothing), `ir.list_commands`,
   `ir.scan`.
+- **Discovery:** the `broadlink` probe (v0.6.26), so a network scan suggests the plugin when an
+  RM blaster answers the hello; the network map counts Broadlink and Global Caché devices as
+  hubs.
 - **Contract:** `lan:tcp:{config.itach_hosts}:4998`, `lan:udp-broadcast:80`,
   `lan:udp:{discovered}:80`, `lan:udp:{config.broadlink_hosts}:80`.
 - **Verification:** unit tests of every code format (Pronto and Broadlink round trips, `sendir`

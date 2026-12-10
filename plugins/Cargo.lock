@@ -921,14 +921,14 @@ dependencies = [
 
 [[package]]
 name = "runewatt-consoles"
-version = "0.6.25"
+version = "0.6.26"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "runewatt-ir"
-version = "0.6.25"
+version = "0.6.26"
 
 [[package]]
 name = "runewatt-plugin-sdk"

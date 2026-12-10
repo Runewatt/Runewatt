@@ -22,6 +22,7 @@ mod gc;
 mod pronto;
 mod protocol;
 mod raw;
+pub mod rm;
 
 pub use base64::{decode as base64_decode, encode as base64_encode};
 pub use flipper::{FlipperCode, FlipperEntry, parse_flipper};

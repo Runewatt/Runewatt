@@ -39,6 +39,11 @@
       "reason": "Sends codes through, and learns codes with, the Broadlink blasters at the addresses you entered."
     }
   ],
+  "discovery": {
+    "probe": [
+      "broadlink"
+    ]
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,

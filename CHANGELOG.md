@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.6.26 (2026-12-10)
+
+- **IR blasters are found by a network scan.** A new `broadlink` discovery probe sends the hello Broadlink's app broadcasts and keeps the RM blasters that answer, so a scan suggests the IR Blasters plugin. The Broadlink hello code now lives in the shared `runewatt-ir` crate.
+- **Network map: device kinds from plugins work again.** The rules that guess a device's kind from the catalog plugin that found it compared short names against full catalog ids, so they never matched; hubs, lights, TVs and speakers found by a plugin are now named. Broadlink and Global Caché devices count as hubs.
+
 ## v0.6.25 (2026-12-09)
 
 - **Dashboards on e-ink frames.** A frame can show a dashboard instead of photos: set **Shows** to **A dashboard** in Settings › E-ink frames and pick up to 24 entities, in order. It draws the day and date, the first weather entity big (temperature, condition, humidity, wind), and a tile per entity with its state written out the way people say it (a door Open or Closed, motion Detected or Clear, a person Home or Away, a thermostat's temperature and mode, a playing media player's title, numbers to one decimal with their unit). Times and dates follow the home's unit system. Tiles take two to four columns by panel width, and what doesn't fit is counted. It's redrawn each time the frame checks in. New `show` and `entities` fields on `runewatt/eink/update`.

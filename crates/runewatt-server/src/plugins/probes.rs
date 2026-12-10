@@ -42,6 +42,7 @@ pub fn run(name: &str, net: &mut dyn Network) -> Vec<Probed> {
         "knx" => knx(net),
         "bacnet" => bacnet(net),
         "consoles" => consoles(net),
+        "broadlink" => broadlink(net),
         // The discovery scan asks its hosts in parallel (`discovery::listen`).
         "tasmota" => Ok(tasmota(net, &runewatt_lan::sysnet::neighbors())),
         _ => Ok(vec![]),
@@ -118,6 +119,23 @@ fn wiz(net: &mut dyn Network) -> Result<Vec<Probed>, LanError> {
             let v = json_of(&d).filter(|v| port == PORT && v["method"] == "registration")?;
             let mac = text(&v["result"]["mac"]).unwrap_or("bulb");
             Some(found("wiz", format!("WiZ {mac}"), ip))
+        })
+        .collect())
+}
+
+// Broadlink RM IR blasters: the hello their app broadcasts to UDP 80 (`runewatt_ir::rm`). Other
+// Broadlink devices (plugs, sensors) answer too, and are left out by their device type.
+fn broadlink(net: &mut dyn Network) -> Result<Vec<Probed>, LanError> {
+    use runewatt_ir::rm;
+    let mut sock = net.udp_bind(0)?;
+    let hello = rm::hello_packet(sock.local_port());
+    sock.broadcast(rm::PORT, &hello)?;
+    Ok(collect(&mut *sock, WAIT)
+        .into_iter()
+        .filter_map(|(ip, port, d)| {
+            let h = rm::parse_hello(&d).filter(|h| port == rm::PORT && rm::is_rm(h.devtype))?;
+            let label = if h.name.is_empty() { format!("Broadlink {}", h.mac()) } else { h.name.clone() };
+            Some(found("broadlink", label, ip))
         })
         .collect())
 }
@@ -522,6 +540,33 @@ host-name:Den PS5
         let mut net =
             FakeNet::new().udp("192.168.1.80", 9302, ps).udp("192.168.1.81", 5050, |_: &[u8]| vec![b"junk".to_vec()]);
         assert_eq!(run("consoles", &mut net), [found("consoles", "PS5 (Den PS5)", "192.168.1.80")]);
+    }
+
+    #[test]
+    fn broadlink_blasters_answer_the_hello_and_plugs_are_left_out() {
+        let answer = |devtype: u16, name: &'static [u8]| {
+            move |d: &[u8]| {
+                assert_eq!(d.len(), 0x30);
+                assert_eq!(d[0x26], 6, "a hello");
+                let mut a = vec![0u8; 0x80];
+                a[0x26] = 7;
+                a[0x34..0x36].copy_from_slice(&devtype.to_le_bytes());
+                a[0x3a..0x40].copy_from_slice(&[0x66, 0x55, 0x44, 0x33, 0x22, 0x11]);
+                a[0x40..0x40 + name.len()].copy_from_slice(name);
+                vec![a]
+            }
+        };
+        let mut net = FakeNet::new()
+            .udp("192.168.1.90", 80, answer(0x6539, b"Den RM4"))
+            .udp("192.168.1.91", 80, answer(0x2737, b""))
+            .udp("192.168.1.92", 80, answer(0x7547, b"SP4 plug"));
+        assert_eq!(
+            run("broadlink", &mut net),
+            [
+                found("broadlink", "Den RM4", "192.168.1.90"),
+                found("broadlink", "Broadlink 11:22:33:44:55:66", "192.168.1.91")
+            ]
+        );
     }
 
     #[test]

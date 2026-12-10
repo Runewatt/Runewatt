@@ -418,7 +418,8 @@ pub fn hosts(heard: &Heard, found: &[Found]) -> Vec<Host> {
 pub fn kind(h: &Host, own: bool, gateway: bool) -> &'static str {
     let has = |t: &str| h.services.iter().any(|s| s.kind.eq_ignore_ascii_case(t));
     let ssdp = |part: &str| h.services.iter().any(|s| s.via == "ssdp" && s.kind.contains(part));
-    let plugin = |ids: &[&str]| h.plugins.iter().any(|p| ids.contains(&p.as_str()));
+    // Catalog ids are reverse-DNS (`dev.runewatt.examples.hue`); the last part names the plugin.
+    let plugin = |ids: &[&str]| h.plugins.iter().any(|p| ids.contains(&p.rsplit('.').next().unwrap_or(p)));
     let maker = |names: &[&str]| h.maker.as_deref().is_some_and(|m| names.iter().any(|n| m.contains(n)));
     let console = h.console.as_ref();
     if own {
@@ -460,7 +461,8 @@ pub fn kind(h: &Host, own: bool, gateway: bool) -> &'static str {
         || has("_home-assistant._tcp")
         || has("_mqtt._tcp")
         || has("_meshcop._udp")
-        || plugin(&["hue", "lutron", "powerview", "sofabaton", "homekit"])
+        || plugin(&["hue", "lutron", "powerview", "sofabaton", "homekit", "ir"])
+        || maker(&["BroadLink", "Broadlink", "Global Cache"])
     {
         "hub"
     } else if has("_wled._tcp") || plugin(&["lifx", "wiz", "nanoleaf", "yeelight", "wled", "govee"]) {
@@ -626,6 +628,22 @@ mod tests {
         );
         assert_eq!(printer.services.iter().map(|s| s.kind.as_str()).collect::<Vec<_>>(), ["_http._tcp", "_ipp._tcp"]);
         assert_eq!(by("192.168.1.70").name.as_deref(), Some("Kitchen"), "Steam doesn't rename a named host");
+    }
+
+    #[test]
+    fn catalog_ids_and_ir_blasters_guess_the_kind() {
+        let with = |plugins: &[&str], maker: Option<&str>| Host {
+            plugins: plugins.iter().map(ToString::to_string).collect(),
+            maker: maker.map(str::to_string),
+            ..Host::default()
+        };
+        let kind = |h: &Host| kind(h, false, false);
+        assert_eq!(kind(&with(&["dev.runewatt.examples.sofabaton"], None)), "hub");
+        assert_eq!(kind(&with(&["dev.runewatt.examples.wled"], None)), "light");
+        assert_eq!(kind(&with(&["dev.runewatt.examples.ir"], None)), "hub");
+        assert_eq!(kind(&with(&[], Some("Hangzhou BroadLink Technology"))), "hub");
+        assert_eq!(kind(&with(&[], Some("Global Cache"))), "hub");
+        assert_eq!(kind(&with(&["dev.example.irrigation"], None)), "unknown");
     }
 
     #[test]
