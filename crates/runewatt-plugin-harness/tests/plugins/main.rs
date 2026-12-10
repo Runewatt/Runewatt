@@ -11,6 +11,7 @@ mod bravia;
 mod bthome;
 mod consoles;
 mod contract;
+mod denon_avr;
 mod dropbox;
 mod ecobee;
 mod elgato;

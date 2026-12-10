@@ -1,0 +1,58 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.denon-avr",
+  "name": "Denon and Marantz receivers",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Denon and Marantz AV receivers over their network control port: power, volume, mute, inputs (with the names you gave them on the receiver), surround mode, and Zone 2 and 3. Also sends any command from the receiver's control protocol.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "denonavr"
+  ],
+  "entity_domains": [
+    "media_player"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:tcp:{config.hosts}:23",
+      "reason": "Controls the receivers at the addresses you entered, through their network control port 23."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "required": [
+      "hosts"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "minItems": 1,
+        "title": "Receiver addresses (like 192.168.1.40)"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 10,
+        "minimum": 5
+      }
+    }
+  },
+  "keywords": [
+    "media",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
+  }
+}

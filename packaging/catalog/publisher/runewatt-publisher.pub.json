@@ -9,6 +9,7 @@
     "dev.runewatt.examples.ble-sensors",
     "dev.runewatt.examples.bravia",
     "dev.runewatt.examples.bthome",
+    "dev.runewatt.examples.denon-avr",
     "dev.runewatt.examples.dropbox",
     "dev.runewatt.examples.ecobee",
     "dev.runewatt.examples.elgato",

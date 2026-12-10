@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.6.48 (2026-12-10)
+
+### Added
+- Denon and Marantz receivers plugin (`denon-avr`): controls AV receivers over their network control port 23. Power, volume, mute, inputs (with the names given on the receiver, without the unused ones), surround mode, and Zone 2 and 3 as their own media players. `denonavr.send_command` sends any control-protocol command and returns what the receiver answers. It connects for each poll or command and then lets go, so other apps can still use the receiver's single control connection.
+
 ## v0.6.47 (2026-12-10)
 
 ### Added

@@ -63,6 +63,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 48 | Jellyfin and Emby | `jellyfin` | **functional** (5 tests) | LAN HTTP or HTTPS (REST API with an API key) | needs `runewatt:lan` |
 | 49 | Fronius solar inverters | `fronius` | **functional** (4 tests) | LAN HTTP (Solar API v1, no sign-in) | needs `runewatt:lan` |
 | 50 | Elgato lights | `elgato` | **functional** (4 tests) | LAN HTTP :9123 + mDNS `_elg._tcp` | needs `runewatt:lan` |
+| 51 | Denon and Marantz receivers | `denon-avr` | **functional** (4 tests) | LAN TCP :23 (text control protocol) | needs `runewatt:lan` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1464,6 +1465,26 @@ needs none of them.
   by mDNS, Key Light control, Light Strip color, a Mini's battery from a typed address,
   unavailable and back). **Not yet tried with a real light.**
 - **Next:** power-on behavior and the Light Strip's scenes.
+
+---
+
+## 51. Denon and Marantz receivers (`denon-avr`): functional
+
+- **Protocol:** plain-text commands on TCP port 23, each ending in a carriage return.
+  Queries end in `?`: `ZM?` (main zone power), `MV?` (volume on the 0-98 scale where 80 is
+  0 dB; `MV505` is 50.5, with `MVMAX`), `MU?`, `SI?` (input), `MS?` (surround mode), and
+  `Z2?`/`Z3?` for the other zones. Newer receivers answer `SSFUN ?` with the names given to
+  inputs, `SSSOD ?` with which are in use, and `NSFRN ?` with their own name. Many take one
+  control connection at a time, so the plugin connects per poll or command and lets go.
+- **Entities:** a `media_player` (device class receiver) for the main zone with volume, mute,
+  input and surround mode, and one each for Zone 2 and 3 when the receiver answers for them.
+  `denonavr.send_command` sends any command and answers with the lines that came back.
+- **Contract:** `lan:tcp:{config.hosts}:23`.
+- **Verification:** unit tests of the line parsing and volume steps; harness tests against
+  fake receivers (a newer one with named inputs and Zone 2, main zone and Zone 2 control,
+  raw commands, an older one without names, unavailable). **Not yet tried with a real
+  receiver.**
+- **Next:** discovery (SSDP), tone and audio settings as their own controls.
 
 ---
 
