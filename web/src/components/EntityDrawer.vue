@@ -84,9 +84,15 @@ const attrs = computed(() =>
   entity.value
     ? Object.entries(entity.value.attributes)
         .filter(([k]) => k !== 'friendly_name')
-        .map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : String(v)] as const)
+        .map(([k, v]) => [k, attrText(v)] as const)
     : [],
 )
+/** An attribute as text: floats lose their binary noise (33.333333333333336 → 33.3333), lists of words read as a list. */
+function attrText(v: unknown): string {
+  if (typeof v === 'number') return Number.isInteger(v) ? String(v) : String(Number(v.toFixed(4)))
+  if (Array.isArray(v) && v.every((x) => typeof x === 'string' || typeof x === 'number')) return v.join(', ')
+  return typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v)
+}
 const showCard = computed(() => entity.value && !['sensor', 'binary_sensor', 'weather', 'scene', 'camera'].includes(domainOf(entity.value.entity_id)))
 
 async function copyId() {

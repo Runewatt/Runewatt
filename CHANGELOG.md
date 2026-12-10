@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.69 (2026-12-10)
+
+### Fixed
+
+- The details sheet shows attribute numbers without binary noise (33.3333, not 33.333333333333336) and lists of words as a list.
+
 ## v0.6.68 (2026-12-10)
 
 ### Added
