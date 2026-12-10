@@ -1,0 +1,74 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.rest",
+  "name": "HTTP devices",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Devices with a local web API that no plugin knows yet. Describe them in JSON: the readings to take from GET answers (a JSON path or a regular expression) and the requests that switch, press or set something. They become sensors, binary sensors, switches, buttons and numbers. An AI agent that has worked a device out with Runewatt's network tools can write the description for you, and a rest.request service sends any request to these addresses for automations.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "rest"
+  ],
+  "entity_domains": [
+    "sensor",
+    "binary_sensor",
+    "switch",
+    "button",
+    "number"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:http:{config.hosts}",
+      "reason": "Talks only to the addresses you list."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "required": [
+      "hosts",
+      "devices"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Addresses",
+        "description": "The devices' addresses, one a line, like 192.168.1.60 or pump.local:8080. The plugin may talk to these and nothing else."
+      },
+      "devices": {
+        "type": "string",
+        "format": "multiline",
+        "title": "Devices (JSON)",
+        "description": "What to read and send, in the format the plugin's README describes. Ask an agent to write it after it has looked at the device (Plugins › Network › Inspect).",
+        "default": ""
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 30,
+        "minimum": 5
+      }
+    }
+  },
+  "keywords": [
+    "http",
+    "rest",
+    "json",
+    "custom devices",
+    "local network",
+    "ai agent"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
+  }
+}

@@ -121,6 +121,7 @@ it('writes a brief with the facts and the tools to try them with', () => {
   expect(b).toContain('wants a login (Basic realm="Tasmota")')
   expect(b).toContain('`probe_network_host`')
   expect(b).toContain('"address": "192.168.1.20"')
+  expect(b).toContain('HTTP devices plugin (`dev.runewatt.examples.rest`)')
 })
 
 it('never offers to inspect this machine', async () => {

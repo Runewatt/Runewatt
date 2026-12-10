@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.60 (2026-12-10)
+
+### Added
+
+- HTTP devices plugin (`rest`): turn a device's local web API into sensors, binary sensors, switches, buttons and numbers from a JSON description in its settings, with no plugin to write. Readings come from JSON paths or regular expressions; switches, buttons and numbers send the requests you describe. A `rest.request` service sends any request to the listed addresses for automations. The brief Plugins › Network writes for an AI agent now explains the format, so the agent can hand you the settings.
+
 ## v0.6.59 (2026-12-10)
 
 ### Fixed

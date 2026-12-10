@@ -47,6 +47,7 @@ mod onedrive;
 mod onvif;
 mod pihole;
 mod powerview;
+mod rest;
 mod roku;
 mod rtsp_camera;
 mod samsung_tv;

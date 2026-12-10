@@ -68,6 +68,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 53 | OctoPrint | `octoprint` | **functional** (5 tests) | LAN HTTP `/api/*`, application key | needs `runewatt:lan` |
 | 54 | Unfolded Circle Remote | `unfolded-circle` | **functional** (4 tests) | LAN HTTP `/api/*`, PIN or API key | needs `runewatt:lan` |
 | 55 | Moonraker (Klipper) | `moonraker` | **functional** (5 tests) | LAN HTTP, optional API key | needs `runewatt:lan` |
+| 56 | HTTP devices | `rest` | **functional** (5 tests) | LAN HTTP to listed addresses, devices described in JSON | needs `runewatt:lan` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1577,6 +1578,34 @@ needs none of them.
   tried with a real printer.**
 - **Next:** live updates over Moonraker's WebSocket; more heaters (`extruder1`, chamber);
   the webcam from `/server/webcams/list`; slicer time estimates from the file's metadata.
+
+---
+
+## 56. HTTP devices (`rest`): functional
+
+- **Transport:** plain HTTP or HTTPS to the addresses in `hosts`, nothing else (the grant is
+  `lan:http:{config.hosts}`, and the plugin also refuses a device URL or `rest.request` URL on
+  any other host). Each poll asks every distinct `get` path of a device once; a device can poll
+  slower than the plugin. HTTPS certificates are trusted on first use.
+- **Entities:** whatever the `devices` JSON describes: sensors and binary sensors from `GET`
+  answers (a JSON path such as `status.pump` or `sensors[0].value`, or a regular expression over
+  text, with `scale`, `precision`, `map` and `on`), switches (`turn_on`/`turn_off`), buttons
+  (`press`) and numbers (`set`, with `{value}` filled into the path or body). Without a `get` a
+  switch or number shows what it was last asked; with one it's read again after each request.
+  Service `rest.request` sends any request to an allowed address and returns the status and the
+  answer (JSON or up to 64 KB of text). Ids are `{device}_{entity}` slugs.
+- **Why:** the generic answer to a device with a local web API that no plugin knows, and the
+  end of the agent workflow: Plugins › Network › Inspect writes a brief, the agent probes the
+  device through `probe_network_host`, and its findings become this plugin's settings without
+  writing or building a plugin.
+- **Contract:** `lan:http:{config.hosts}`.
+- **Verification:** unit tests of JSON paths, allowed hosts, reading values and the settings'
+  errors; harness tests against a fake pool controller (JSON and text readings, one request a
+  path, switch, toggle, number and button requests, an assumed switch, `rest.request` and its
+  host check, unavailable after three misses and back, headers, settings errors). **Not yet
+  tried with a real device.**
+- **Next:** form-encoded bodies; reading headers or the status code; templates for whole
+  bodies; a guided editor in the settings instead of raw JSON.
 
 ---
 

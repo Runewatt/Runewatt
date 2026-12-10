@@ -9,7 +9,7 @@ members = [
     "compat-v0-1", "async-hello", "async-lan",
     # Integrations (cloud: network:http; LAN: runewatt:lan@0.1.0, runewatt:udp@0.1.0, runewatt:ble@0.1.0, runewatt:serial@0.1.0)
     "adguard", "alexa", "awair", "bacnet", "ble-formats", "ble-sensors", "bravia", "bthome", "consoles", "denon-avr", "dropbox", "ecobee", "elgato", "esphome", "fronius", "google-drive", "govee", "heos", "homekit", "homekit-bridge", "hue", "iaqualink", "ipp", "ir", "jellyfin", "jvc-projector", "kasa", "knx", "lifx", "lutron",
-    "matter", "modbus", "moonraker", "mqtt", "musiccast", "nanoleaf", "nut", "octoprint", "onedrive", "onvif", "pihole", "powerview", "roku", "rtsp-camera", "samsung-smartthings", "samsung-tv", "sftp", "shelly", "sofabaton", "sonos", "switchbot", "tasmota", "tesla-wall-connector", "tuya", "unfolded-circle", "unifi", "webos", "wiz", "wled", "yeelight", "zwave-js",
+    "matter", "modbus", "moonraker", "mqtt", "musiccast", "nanoleaf", "nut", "octoprint", "onedrive", "onvif", "pihole", "powerview", "rest", "roku", "rtsp-camera", "samsung-smartthings", "samsung-tv", "sftp", "shelly", "sofabaton", "sonos", "switchbot", "tasmota", "tesla-wall-connector", "tuya", "unfolded-circle", "unifi", "webos", "wiz", "wled", "yeelight", "zwave-js",
 ]
 
 [workspace.package]
@@ -39,6 +39,8 @@ aes = "0.8"
 ccm = "0.5"
 # Tuya local 3.5.
 aes-gcm = { version = "0.10", default-features = false, features = ["aes", "alloc"] }
+# Readings from text answers (rest).
+regex-lite = "0.1"
 ble-formats = { path = "ble-formats" }
 
 [profile.release]

@@ -39,6 +39,7 @@ pub mod onedrive;
 pub mod onvif;
 pub mod pihole;
 pub mod powerview;
+pub mod rest;
 pub mod roku;
 pub mod samsung;
 pub mod sftp;

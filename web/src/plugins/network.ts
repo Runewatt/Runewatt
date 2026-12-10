@@ -134,7 +134,8 @@ export function agentBrief(i: Inspection): string {
     "Runewatt is my home automation server (it speaks Home Assistant's API). I'd like it to control the device below. " +
       'Please work out how it can be talked to on my network (a local web API, a line protocol, UDP), try that with the ' +
       "Runewatt tools listed at the end, and then tell me the best way to support it: a Runewatt plugin that exists, the " +
-      'protocol a Home Assistant integration uses, or a new Runewatt plugin.',
+      'HTTP devices plugin (for a local web API: a JSON description, no code), the protocol a Home Assistant integration ' +
+      'uses, or a new Runewatt plugin.',
     '',
     '## The device',
     ...facts.filter(([, v]) => v).map(([k, v]) => `- ${k}: ${v}`),
@@ -175,8 +176,16 @@ export function agentBrief(i: Inspection): string {
     `- \`probe_network_host\` (POST /api/runewatt/network/probe): send one request and see the answer, e.g. {"address": ${a}, "kind": "http", "method": "GET", "path": "/"}; ` +
       'kind "tcp" or "udp" takes "port" and "send" (text with \r \n escapes, or hex digits with "hex": true), and "wait_ms" up to 8000',
     '',
-    'Probes only reach hosts the last scan listed. Ask me before sending anything that changes settings on the device or could lock me out. ' +
-      'How Runewatt plugins are written: docs/plugins.md in https://github.com/Runewatt/Runewatt.',
+    'Probes only reach hosts the last scan listed. Ask me before sending anything that changes settings on the device or could lock me out.',
+    '',
+    '## If it has a web API',
+    "Runewatt's HTTP devices plugin (`dev.runewatt.examples.rest`) turns one into entities without code. Write its Devices " +
+      'setting for me: a JSON list of devices, each with a "name", a "url" and "entities". An entity has a "type" (sensor, ' +
+      'binary_sensor, switch, button or number) and a "name"; readings take a "get" path and a "value" (a JSON path like ' +
+      '`status.temp` or `sensors[0].value`) or a "regex" for text answers; switches take "turn_on" and "turn_off", buttons ' +
+      '"press" and numbers "set", each a request like {"method": "POST", "path": "/pump", "body": {"state": "on"}} ({value} ' +
+      'is the number being set). Optional: "unit", "device_class", "scale", "precision", "map", "on", "headers". ' +
+      'The whole format is in plugins/rest/README.md, and how plugins are written in docs/plugins.md, both in https://github.com/Runewatt/Runewatt.',
   )
   return lines.join('\n')
 }
