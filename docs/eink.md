@@ -87,6 +87,26 @@ the photos in order or shuffled. **Next photo** changes it at the frame's next c
 A TRMNL frame sleeps between check-ins, so a change can take up to its refresh time to
 show; pressing the frame's button wakes it sooner.
 
+## Sensors and automations
+
+Each added frame is a device with diagnostic sensors:
+
+| Sensor | TRMNL | Link frame |
+|---|---|---|
+| Battery (%, with the voltage as an attribute) | yes | no |
+| Signal strength (dBm) | yes | no |
+| Last seen (when it last checked in or fetched its picture) | yes | yes |
+
+So an automation can warn you when a frame's battery runs low, or when one hasn't checked in
+for a day. The `eink.next_photo` service moves frames on to their next photo, naming them by
+`device_id` or by any of their sensors' `entity_id`:
+
+```yaml
+action: eink.next_photo
+target:
+  device_id: 3f2a9c...
+```
+
 ## Limits
 
 - Up to 2,000 photos and 50 frames. Photos up to 40 MiB each, in JPEG, PNG or WebP;

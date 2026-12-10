@@ -53,7 +53,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 38 | SFTP (backup copies) | `sftp` | **functional** (5 tests) | LAN TCP (its own SSH client: curve25519-sha256, `ssh-ed25519` host keys checked on first use or pinned, `chacha20-poly1305@openssh.com`, strict key exchange; SFTP 3 with 1 MiB parts written as `.part` and renamed) | needs `runewatt:backup` (+ `lan:tcp:{config.host}:{config.port}`) |
 | 39 | Tasmota (and OpenBeken) | `tasmota` | **functional** (6 tests) | MQTT over LAN TCP (Tasmota discovery, Runewatt's broker by default) + LAN HTTP `/cm` for devices without MQTT | needs `runewatt:lan` |
 | 40 | IR blasters (Global Caché iTach, Broadlink RM) | `ir` | **functional** (7 tests) | LAN TCP 4998 (`sendir`) + UDP 80 (Broadlink, AES-128-CBC; broadcast discovery) | needs `runewatt:lan` + `runewatt:udp` |
-| 41 | E-ink frames (TRMNL, ESPHome `online_image`, Inkplate) | built in (`runewatt-eink`) | **functional** (16 tests) | LAN HTTP, frames ask Runewatt (TRMNL's `/api/setup` and `/api/display`; a picture link for the rest) | none (part of the server) |
+| 41 | E-ink frames (TRMNL, ESPHome `online_image`, Inkplate) | built in (`runewatt-eink`) | **functional** (17 tests) | LAN HTTP, frames ask Runewatt (TRMNL's `/api/setup` and `/api/display`; a picture link for the rest) | none (part of the server) |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1182,7 +1182,10 @@ needs none of them.
   under 90 KB), unknown and removed frames waiting without a reset, setting up again
   keeping a frame's settings, and link frames. **Not yet tried with a real
   frame.**
-- **Next:** battery and last-seen entities, dashboard and text screens, OpenEPaperLink tags.
+- **Entities:** a device per added frame with diagnostic sensors (battery % with the voltage,
+  signal strength and last seen for TRMNL frames; last seen for link frames), and the
+  `eink.next_photo` service (by `device_id` or a sensor's `entity_id`).
+- **Next:** dashboard and text screens, OpenEPaperLink tags.
 
 ---
 

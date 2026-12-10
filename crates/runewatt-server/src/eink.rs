@@ -16,7 +16,10 @@ use parking_lot::Mutex;
 use runewatt_api::ext::{WsCommandSpec, WsError, WsExtension, WsFuture, WsRequest};
 use runewatt_api::routes::RouteSpec;
 use runewatt_api::scope::Need;
+use runewatt_core::entity_id::slugify;
+use runewatt_core::registry::{DeviceInfo, EntityRegistration};
 use runewatt_core::storage::Store;
+use runewatt_core::{EntityId, Runewatt, ServiceCall, ServiceDescription, ServiceError, SetStateOptions};
 use runewatt_eink::render::{self, Encoded, Fit, Palette};
 use runewatt_eink::{text, trmnl};
 use serde::{Deserialize, Serialize};
@@ -36,6 +39,8 @@ const MAX_WAITING: usize = 8;
 const WAITING_REFRESH: u32 = 60;
 const MAX_NAME: usize = 80;
 const DEFAULT_REFRESH_MINUTES: u32 = 15;
+/// The platform and service domain of frames' entities.
+const DOMAIN: &str = "eink";
 
 /// How a frame talks to Runewatt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -165,6 +170,8 @@ pub struct Frames {
     /// Photos, when there's no folder to keep them in (tests).
     in_memory: Mutex<HashMap<String, Arc<Vec<u8>>>>,
     shown: Mutex<HashMap<String, Shown>>,
+    /// Where frames' sensors go (none in tests that don't need them).
+    runewatt: Option<Runewatt>,
 }
 
 fn random_hex(n: usize) -> String {
@@ -184,7 +191,7 @@ fn clean_name(name: &str) -> Result<String, WsError> {
 }
 
 impl Frames {
-    pub fn load(config_dir: Option<&Path>) -> Arc<Self> {
+    pub fn load(config_dir: Option<&Path>, runewatt: Option<Runewatt>) -> Arc<Self> {
         let store = Store::new(config_dir, STORE_KEY, 1, 1);
         let saved = match store.as_ref().map(Store::load_or_default::<Saved>) {
             Some(Ok(s)) => s,
@@ -194,13 +201,20 @@ impl Frames {
             }
             None => Saved::default(),
         };
-        Arc::new(Self {
+        let me = Arc::new(Self {
             store,
             photo_dir: config_dir.map(|d| d.join(PHOTO_DIR)),
             saved: Mutex::new(saved),
             in_memory: Mutex::new(HashMap::new()),
             shown: Mutex::new(HashMap::new()),
-        })
+            runewatt,
+        });
+        let added: Vec<Frame> = me.saved.lock().frames.iter().filter(|f| f.added).cloned().collect();
+        for f in &added {
+            me.publish(f);
+        }
+        me.register_services();
+        me
     }
 
     fn save(&self, saved: &Saved) {
@@ -327,8 +341,10 @@ impl Frames {
         }
         let frame = Self::new_frame(Kind::Link, name, width, height, palette);
         let view = frame.view(None);
-        saved.frames.push(frame);
+        saved.frames.push(frame.clone());
         self.save(&saved);
+        drop(saved);
+        self.publish(&frame);
         Ok(view)
     }
 
@@ -363,8 +379,10 @@ impl Frames {
         }
         frame.added = true;
         let view = frame.view(None);
-        saved.frames.push(frame);
+        saved.frames.push(frame.clone());
         self.save(&saved);
+        drop(saved);
+        self.publish(&frame);
         Ok(view)
     }
 
@@ -407,6 +425,7 @@ impl Frames {
         drop(saved);
         // Draw it again next time.
         self.shown.lock().remove(id);
+        self.publish(&next);
         Ok(next.view(None))
     }
 
@@ -418,7 +437,9 @@ impl Frames {
             return Err(WsError::new("not_found", "no such frame"));
         }
         self.save(&saved);
+        drop(saved);
         self.shown.lock().remove(id);
+        self.unpublish(id);
         Ok(())
     }
 
@@ -516,13 +537,21 @@ impl Frames {
 
     /// The picture at `/api/eink/<token>/<file>`.
     fn picture(&self, token: &str, file: &str) -> Option<Arc<Encoded>> {
-        let (id, kind, refresh) = {
-            let saved = self.saved.lock();
-            let f = saved.frames.iter().find(|f| f.token == token)?;
-            (f.id.clone(), f.kind, f.refresh_minutes)
+        let latest = file == "latest" || file.starts_with("latest.");
+        let (id, kind, refresh, fetched) = {
+            let mut saved = self.saved.lock();
+            let f = saved.frames.iter_mut().find(|f| f.token == token)?;
+            let fetched = (f.kind == Kind::Link && f.added && latest).then(|| {
+                f.seen = Some(Utc::now());
+                f.clone()
+            });
+            (f.id.clone(), f.kind, f.refresh_minutes, fetched)
         };
+        if let Some(f) = fetched {
+            self.publish_seen(&f);
+        }
         let current = self.shown.lock().get(&id).cloned();
-        if file == "latest" || file.starts_with("latest.") {
+        if latest {
             // A link frame moves on once its refresh time has passed.
             let due = current.as_ref().is_none_or(|s| s.at.elapsed().as_secs() >= u64::from(refresh) * 60);
             let shown = if due { self.draw(&id, kind == Kind::Link && current.is_some())? } else { current? };
@@ -607,7 +636,11 @@ impl Frames {
             let f = match found {
                 Some(f) => {
                     Self::remember(f, r);
-                    f.clone()
+                    let f = f.clone();
+                    if f.added {
+                        self.publish(&f);
+                    }
+                    f
                 }
                 // Removed, or set up with another server: wait to be added again, keeping the
                 // key it has (it only asks for a new one after a reset).
@@ -647,6 +680,192 @@ impl Frames {
             if !msg.is_empty() {
                 tracing::info!(frame = %name, "e-ink frame says: {msg}");
             }
+        }
+    }
+}
+
+// ---- entities: a device per added frame, with its battery, signal and last check-in ----
+
+/// A frame's sensors: unique id suffix, name, device class, unit.
+const SENSORS: [(&str, &str, &str, Option<&str>); 3] = [
+    ("battery", "Battery", "battery", Some("%")),
+    ("signal", "Signal strength", "signal_strength", Some("dBm")),
+    ("last_seen", "Last seen", "timestamp", None),
+];
+
+impl Frames {
+    fn device_info(f: &Frame) -> DeviceInfo {
+        DeviceInfo {
+            identifiers: vec![(DOMAIN.into(), f.id.clone())],
+            name: Some(f.name.clone()),
+            manufacturer: Some(if f.kind == Kind::Trmnl { "TRMNL" } else { "E-ink frame" }.into()),
+            model: f.model.clone().or_else(|| Some(format!("{}×{}", f.width, f.height))),
+            sw_version: f.firmware.clone(),
+            ..Default::default()
+        }
+    }
+
+    /// The sensors a frame has: link frames only report when they fetch.
+    fn sensors(f: &Frame) -> &'static [(&'static str, &'static str, &'static str, Option<&'static str>)] {
+        if f.kind == Kind::Trmnl { &SENSORS } else { &SENSORS[2..] }
+    }
+
+    fn sensor_value(f: &Frame, key: &str) -> (String, serde_json::Map<String, Value>) {
+        let mut extra = serde_json::Map::new();
+        let state = match key {
+            "battery" => {
+                let v = f.battery_voltage.filter(|v| *v > 0.5);
+                if let Some(v) = v {
+                    extra.insert("voltage".into(), json!((f64::from(v) * 100.0).round() / 100.0));
+                }
+                v.map(|v| trmnl::battery_percent(v).to_string())
+            }
+            "signal" => f.rssi.map(|r| r.to_string()),
+            _ => f.seen.map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)),
+        };
+        (state.unwrap_or_else(|| "unknown".into()), extra)
+    }
+
+    fn set_sensor(rw: &Runewatt, f: &Frame, device: &str, s: &(&str, &str, &str, Option<&str>)) {
+        let (key, label, class, unit) = *s;
+        let name = format!("{} {label}", f.name);
+        let reg = EntityRegistration {
+            domain: "sensor".into(),
+            platform: DOMAIN.into(),
+            unique_id: format!("{}_{key}", f.id),
+            suggested_object_id: Some(slugify(&name)),
+            original_name: Some(name.clone()),
+            original_device_class: Some(class.into()),
+            device_id: Some(device.to_owned()),
+            entity_category: Some("diagnostic".into()),
+            unit_of_measurement: unit.map(Into::into),
+            ..Default::default()
+        };
+        let id = match rw.register_entity(reg) {
+            Ok(e) => e.entity_id,
+            Err(e) => {
+                tracing::warn!(frame = %f.name, "couldn't add a frame sensor: {e}");
+                return;
+            }
+        };
+        let (state, mut attrs) = Self::sensor_value(f, key);
+        attrs.insert("friendly_name".into(), json!(name));
+        attrs.insert("device_class".into(), json!(class));
+        if let Some(u) = unit {
+            attrs.insert("unit_of_measurement".into(), json!(u));
+            attrs.insert("state_class".into(), json!("measurement"));
+        }
+        if let Err(e) = rw.states.set(id.clone(), state, attrs, SetStateOptions::default()) {
+            tracing::debug!(entity = %id, "couldn't set a frame sensor: {e}");
+        }
+    }
+
+    /// The frame's device and sensors, made or brought up to date.
+    fn publish(&self, f: &Frame) {
+        let Some(rw) = &self.runewatt else { return };
+        let device = match rw.registries.devices.get_or_create(Self::device_info(f)) {
+            Ok(d) => d.id,
+            Err(e) => {
+                tracing::warn!(frame = %f.name, "couldn't add the frame as a device: {e}");
+                return;
+            }
+        };
+        for s in Self::sensors(f) {
+            Self::set_sensor(rw, f, &device, s);
+        }
+    }
+
+    /// Just the last-seen sensor (a link frame fetching its picture).
+    fn publish_seen(&self, f: &Frame) {
+        let Some(rw) = &self.runewatt else { return };
+        if let Some(d) = rw.registries.devices.find(&Self::device_info(f)) {
+            Self::set_sensor(rw, f, &d.id, &SENSORS[2]);
+        }
+    }
+
+    fn unpublish(&self, frame_id: &str) {
+        let Some(rw) = &self.runewatt else { return };
+        let info = DeviceInfo { identifiers: vec![(DOMAIN.into(), frame_id.to_owned())], ..Default::default() };
+        let Some(dev) = rw.registries.devices.find(&info) else { return };
+        let gone: Vec<EntityId> = rw
+            .registries
+            .entities
+            .entities_for_device(&dev.id)
+            .into_iter()
+            .filter(|e| e.platform == DOMAIN)
+            .map(|e| e.entity_id)
+            .collect();
+        let _ = rw.registries.devices.remove(&dev.id);
+        for id in gone {
+            let _ = rw.registries.entities.remove(&id);
+            rw.states.remove(&id, None);
+        }
+    }
+
+    /// The frames a service call names, by `device_id` or by one of their sensors' `entity_id`.
+    fn frames_for(&self, call: &ServiceCall) -> Result<Vec<String>, ServiceError> {
+        let Some(rw) = &self.runewatt else { return Ok(Vec::new()) };
+        let list = |key: &str| -> Vec<String> {
+            match call.data.get(key) {
+                Some(Value::String(s)) => vec![s.clone()],
+                Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).map(str::to_owned).collect(),
+                _ => Vec::new(),
+            }
+        };
+        let mut devices = list("device_id");
+        for e in list("entity_id") {
+            let entry = e.parse::<EntityId>().ok().and_then(|id| rw.registries.entities.get(&id));
+            match entry.filter(|x| x.platform == DOMAIN).and_then(|x| x.device_id) {
+                Some(d) => devices.push(d),
+                None => return Err(ServiceError::Validation(format!("{e} isn't an e-ink frame's sensor"))),
+            }
+        }
+        if devices.is_empty() {
+            return Err(ServiceError::Validation("name a frame by device_id or entity_id".into()));
+        }
+        let mut ids = Vec::new();
+        for d in devices {
+            let frame = rw
+                .registries
+                .devices
+                .get(&d)
+                .and_then(|dev| dev.identifiers.iter().find(|(p, _)| p == DOMAIN).map(|(_, id)| id.clone()));
+            match frame {
+                Some(id) if !ids.contains(&id) => ids.push(id),
+                Some(_) => {}
+                None => return Err(ServiceError::Validation(format!("device {d} isn't an e-ink frame"))),
+            }
+        }
+        Ok(ids)
+    }
+
+    fn register_services(self: &Arc<Self>) {
+        let Some(rw) = &self.runewatt else { return };
+        let desc = ServiceDescription {
+            name: Some("Next photo".into()),
+            description: Some("Move e-ink frames on to their next photo. A TRMNL frame shows it when it next wakes; a frame that fetches a link, on its next fetch.".into()),
+            fields: json!({
+                "device_id": {"selector": {"device": {"integration": DOMAIN, "multiple": true}}, "description": "The frames"},
+                "entity_id": {"selector": {"entity": {"integration": DOMAIN, "multiple": true}}, "description": "Or any of the frames' sensors"},
+            })
+            .as_object()
+            .cloned()
+            .unwrap_or_default(),
+            ..Default::default()
+        };
+        let weak = Arc::downgrade(self);
+        let r = rw.services.register_fn(DOMAIN, "next_photo", desc, move |call: ServiceCall| {
+            let weak = weak.clone();
+            async move {
+                let me = weak.upgrade().ok_or_else(|| ServiceError::Failed("shutting down".into()))?;
+                for id in me.frames_for(&call)? {
+                    me.next(&id).map_err(|e| ServiceError::Failed(e.message))?;
+                }
+                Ok(None)
+            }
+        });
+        if let Err(e) = r {
+            tracing::error!("registering {DOMAIN}.next_photo: {e}");
         }
     }
 }
@@ -953,7 +1172,7 @@ mod tests {
     #[test]
     fn a_trmnl_frame_pairs_then_shows_photos() {
         let tmp = tempfile::tempdir().unwrap();
-        let frames = Frames::load(Some(tmp.path()));
+        let frames = Frames::load(Some(tmp.path()), None);
         let base = "http://rw.local:8123";
         let s = frames.setup(&report("aa:bb:cc:dd:ee:01", None), base);
         assert_eq!(s["status"], 200);
@@ -996,7 +1215,7 @@ mod tests {
         assert!(frames.picture("wrong", &parts[0]).is_none());
 
         // Kept across restarts; the battery is reported.
-        let again = Frames::load(Some(tmp.path()));
+        let again = Frames::load(Some(tmp.path()), None);
         let list = again.list();
         assert_eq!(list["photos"].as_array().unwrap().len(), 2);
         let f = &list["frames"][0];
@@ -1006,7 +1225,7 @@ mod tests {
 
     #[test]
     fn removed_or_unknown_frames_wait_and_are_never_reset() {
-        let frames = Frames::load(None);
+        let frames = Frames::load(None, None);
         let d = frames.display(&report("aa:bb:cc:dd:ee:02", Some("someone-elses-key")), "http://x");
         assert_eq!((d["status"].as_i64(), d["reset_firmware"].as_bool()), (Some(0), Some(false)));
         let code = frames.list()["frames"][0]["code"].as_str().unwrap().to_owned();
@@ -1026,7 +1245,7 @@ mod tests {
 
     #[test]
     fn setting_up_again_keeps_the_frames_settings() {
-        let frames = Frames::load(None);
+        let frames = Frames::load(None, None);
         let s = frames.setup(&report("aa:bb:cc:dd:ee:03", None), "http://x");
         let f = frames.add_waiting(s["friendly_id"].as_str().unwrap(), Some("Kitchen")).unwrap();
         let id = f["id"].as_str().unwrap().to_owned();
@@ -1046,7 +1265,7 @@ mod tests {
 
     #[test]
     fn link_frames_and_checks() {
-        let frames = Frames::load(None);
+        let frames = Frames::load(None, None);
         let f = frames.add_link("Spectra", 1200, 1600, "spectra6").unwrap();
         let link = f["link"].as_str().unwrap();
         let token = link.split('/').nth(3).unwrap();
@@ -1066,5 +1285,53 @@ mod tests {
         frames.remove_photo(&pid).unwrap();
         assert!(frames.photo_bytes(&pid).is_none());
         assert!(frames.add_waiting("ZZZZZZ", None).is_err());
+    }
+
+    #[tokio::test]
+    async fn added_frames_have_sensors_and_a_next_photo_service() {
+        let rw = Runewatt::new_in_memory();
+        let frames = Frames::load(None, Some(rw.clone()));
+        let base = "http://rw.local:8123";
+        let s = frames.setup(&report("aa:bb:cc:dd:ee:07", None), base);
+        let key = s["api_key"].as_str().unwrap().to_owned();
+        // Waiting frames have no device.
+        assert!(rw.registries.devices.list().is_empty());
+        let added = frames.add_waiting(s["friendly_id"].as_str().unwrap(), Some("Hall")).unwrap();
+        let mut r = report("aa:bb:cc:dd:ee:07", Some(&key));
+        r.rssi = Some(-61);
+        frames.display(&r, base);
+
+        let battery = rw.states.get(&"sensor.hall_battery".parse().unwrap()).expect("battery sensor");
+        assert_eq!(battery.state, trmnl::battery_percent(3.9).to_string());
+        assert_eq!(battery.attributes["unit_of_measurement"], "%");
+        assert_eq!(battery.attributes["voltage"], 3.9);
+        assert_eq!(rw.states.get(&"sensor.hall_signal_strength".parse().unwrap()).unwrap().state, "-61");
+        let seen = rw.states.get(&"sensor.hall_last_seen".parse().unwrap()).unwrap();
+        assert!(seen.state.ends_with('Z'), "{}", seen.state);
+
+        // The service moves the frame on.
+        frames.add_photo("one", &photo_bytes()).unwrap();
+        frames.add_photo("two", &photo_bytes()).unwrap();
+        let id = added["id"].as_str().unwrap();
+        let before = frames.saved.lock().frames.iter().find(|f| f.id == id).unwrap().position;
+        let data = json!({"entity_id": "sensor.hall_battery"}).as_object().cloned().unwrap();
+        rw.services.call(DOMAIN, "next_photo", data, None, Default::default(), false).await.unwrap();
+        let after = frames.saved.lock().frames.iter().find(|f| f.id == id).unwrap().position;
+        assert_eq!(after, before.wrapping_add(1));
+        let wrong = json!({"entity_id": "sensor.nope"}).as_object().cloned().unwrap();
+        assert!(rw.services.call(DOMAIN, "next_photo", wrong, None, Default::default(), false).await.is_err());
+
+        // Link frames get a last-seen sensor, set when they fetch.
+        let link = frames.add_link("Desk", 800, 480, "mono").unwrap();
+        assert_eq!(rw.states.get(&"sensor.desk_last_seen".parse().unwrap()).unwrap().state, "unknown");
+        let token = link["link"].as_str().unwrap().split('/').nth(3).unwrap().to_owned();
+        frames.picture(&token, "latest").unwrap();
+        assert_ne!(rw.states.get(&"sensor.desk_last_seen".parse().unwrap()).unwrap().state, "unknown");
+        assert!(rw.states.get(&"sensor.desk_battery".parse().unwrap()).is_none());
+
+        // Removing a frame takes its device and sensors away.
+        frames.remove(id).unwrap();
+        assert!(rw.states.get(&"sensor.hall_battery".parse().unwrap()).is_none());
+        assert_eq!(rw.registries.devices.list().len(), 1);
     }
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.6.22 (2026-12-09)
+
+- Each added e-ink frame is now a device with diagnostic sensors: battery (%, with the voltage as an attribute), signal strength and last seen for TRMNL frames, and last seen for frames that fetch a link (set on each fetch). Automations can warn when a frame's battery runs low or when it stops checking in. Removing a frame removes its device and sensors.
+- New service `eink.next_photo` moves frames on to their next photo, naming them by `device_id` or by one of their sensors' `entity_id`, e.g. to change the picture when someone walks by.
+
 ## v0.6.21 (2026-12-09)
 
 - E-ink frames: Runewatt can be the server for TRMNL frames (and BYOS builds of their open firmware). Point the frame at Runewatt during its setup, type the code it shows into Settings, E-ink frames, and it shows your photos. The frame's size, battery and signal come from its own reports; Runewatt never asks a frame to reset, so a removed or unknown frame waits on a pairing screen instead of forgetting its Wi-Fi.
