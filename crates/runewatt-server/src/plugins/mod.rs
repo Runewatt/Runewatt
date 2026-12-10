@@ -87,6 +87,8 @@ pub struct PluginOptions {
     pub isolation: bool,
     /// Listen for devices that catalog plugins are for ([`discovery`]).
     pub discovery: bool,
+    /// The built-in MQTT broker's retained messages, for `mqtt` discovery patterns.
+    pub mqtt_retained: discovery::Retained,
 }
 
 /// A network catalog. Its signature must come from a key in `plugins/index-trust/` scoped
@@ -117,6 +119,7 @@ impl Default for PluginOptions {
             github_api: github::API.into(),
             isolation: false,
             discovery: true,
+            mqtt_retained: Default::default(),
         }
     }
 }
@@ -573,7 +576,7 @@ impl PluginSystem {
             manager = manager.with_reserved_serial_ports(r.clone());
         }
         let (stats_tx, _) = broadcast::channel(256);
-        let discovery = discovery::Scanner::new(opts.discovery);
+        let discovery = discovery::Scanner::new(opts.discovery, opts.mqtt_retained.clone());
         let me = Arc::new(Self {
             dir,
             opts,

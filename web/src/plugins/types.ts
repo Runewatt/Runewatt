@@ -159,7 +159,7 @@ export interface CatalogStatus {
 
 /** A device Runewatt heard that a catalog plugin is for (`runewatt/plugins/discovered`). */
 export interface FoundDevice {
-  via: 'mdns' | 'ssdp' | 'usb' | 'ble' | 'probe'
+  via: 'mdns' | 'ssdp' | 'usb' | 'ble' | 'probe' | 'mqtt'
   /** What the device calls itself (its own text). */
   label: string
   address?: string

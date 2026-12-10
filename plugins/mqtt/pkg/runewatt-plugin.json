@@ -40,6 +40,10 @@
   "discovery": {
     "mdns": [
       "_mqtt._tcp.local."
+    ],
+    "mqtt": [
+      "homeassistant/+/+/config",
+      "homeassistant/+/+/+/config"
     ]
   },
   "config_schema": {

@@ -6,8 +6,9 @@
 //! advertisements (what the plugins' scanner hears, or an 8-second scan of its own). For
 //! SSDP patterns about the maker or model it fetches the device description the answer points
 //! at, only from the device that answered. Devices with a protocol of their own are found by
-//! the probes plugins name (`probes.rs`), which send packets the server owns. No plugin runs
-//! and nothing leaves the network.
+//! the probes plugins name (`probes.rs`), which send packets the server owns. Devices that
+//! announce themselves over MQTT are read from the messages the built-in broker keeps. No
+//! plugin runs and nothing leaves the network.
 //! A scan runs shortly after start and then every half hour, and can be turned off.
 
 use parking_lot::Mutex;
@@ -38,6 +39,22 @@ const MAX_DESCRIPTIONS: usize = 32;
 const DESCRIPTION_BYTES: usize = 64 * 1024;
 const MAX_DEVICES: usize = 32;
 const MAX_LABEL: usize = 80;
+/// Retained MQTT announcements read per scan, and the longest one.
+const MAX_MQTT: usize = 256;
+const MQTT_BYTES: usize = 16 * 1024;
+
+/// What the built-in MQTT broker keeps under some topic filters: `(filters, max, bytes)` to
+/// `(topic, payload)` pairs. None without a broker (and in tests that don't need one).
+#[derive(Clone, Default)]
+pub struct Retained(pub Option<std::sync::Arc<ReadRetained>>);
+
+pub type ReadRetained = dyn Fn(&[String], usize, usize) -> Vec<(String, Vec<u8>)> + Send + Sync;
+
+impl std::fmt::Debug for Retained {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(if self.0.is_some() { "Retained(broker)" } else { "Retained(none)" })
+    }
+}
 
 /// One catalog plugin's patterns, from its newest release.
 #[derive(Debug, Clone)]
@@ -101,11 +118,13 @@ pub struct Heard {
     pub usb: Vec<runewatt_lan::runewatt_serial::PortInfo>,
     pub ble: Vec<runewatt_lan::runewatt_ble::Advertisement>,
     pub probed: Vec<super::probes::Probed>,
+    /// Retained messages on the built-in MQTT broker under the patterns' topic filters.
+    pub mqtt: Vec<(String, Vec<u8>)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Device {
-    /// `mdns`, `ssdp`, `usb`, `ble` or `probe`.
+    /// `mdns`, `ssdp`, `usb`, `ble`, `probe` or `mqtt`.
     pub via: &'static str,
     /// What the device calls itself, as it said it (untrusted text, made printable).
     pub label: String,
@@ -129,6 +148,20 @@ fn label(s: &str) -> String {
         Some((i, _)) => format!("{}…", &s[..i]),
         None => s,
     }
+}
+
+/// A device's name and address from its MQTT announcement: Tasmota's `dn` (device name),
+/// `hn` (host name) and `ip`; Home Assistant discovery's `device.name` or `name`. The topic
+/// level after the filter's `+` names it when the payload doesn't.
+fn announced(filter: &str, topic: &str, payload: &[u8]) -> (String, Option<String>) {
+    let v: Value = serde_json::from_slice(payload).unwrap_or_default();
+    let text = |v: &Value| v.as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
+    let name = [&v["dn"], &v["device"]["name"], &v["name"], &v["hn"]].into_iter().find_map(text).or_else(|| {
+        let wild = filter.split('/').position(|l| l == "+")?;
+        topic.split('/').nth(wild).map(str::to_owned)
+    });
+    let ip = text(&v["ip"]).filter(|ip| ip.parse::<std::net::IpAddr>().is_ok());
+    (label(&name.unwrap_or_else(|| topic.to_owned())), ip)
 }
 
 /// The instance part of an mDNS full name (`Philips Hue - 1A2B3C` of
@@ -190,6 +223,12 @@ pub fn matches(patterns: &[Pattern], heard: &Heard) -> Vec<Found> {
                 devices.push(Device { via: "probe", label: label(&x.label), address: Some(x.address.clone()) });
             }
         }
+        for (topic, payload) in &heard.mqtt {
+            if let Some(f) = d.mqtt.iter().find(|f| runewatt_pkg::discovery::topic_matches(f, topic)) {
+                let (name, address) = announced(f, topic, payload);
+                devices.push(Device { via: "mqtt", label: name, address });
+            }
+        }
         let mut seen = BTreeSet::new();
         devices.retain(|x| match &x.address {
             Some(a) => seen.insert((None, a.clone())),
@@ -218,7 +257,7 @@ fn each<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> Vec<R> + Sync) -> Vec<R
 }
 
 /// Listen for what `patterns` describe.
-pub async fn listen(patterns: &[Pattern]) -> Heard {
+pub async fn listen(patterns: &[Pattern], retained: &Retained) -> Heard {
     let lower = |s: &str| s.to_ascii_lowercase();
     let types: Vec<String> = patterns
         .iter()
@@ -238,6 +277,12 @@ pub async fn listen(patterns: &[Pattern]) -> Heard {
     let ble = patterns.iter().any(|p| !p.discovery.ble.is_empty());
     let probes: Vec<String> =
         patterns.iter().flat_map(|p| p.discovery.probe.iter().cloned()).collect::<BTreeSet<_>>().into_iter().collect();
+    let filters: Vec<String> =
+        patterns.iter().flat_map(|p| p.discovery.mqtt.iter().cloned()).collect::<BTreeSet<_>>().into_iter().collect();
+    let mqtt = match &retained.0 {
+        Some(read) if !filters.is_empty() => read(&filters, MAX_MQTT, MQTT_BYTES),
+        _ => vec![],
+    };
     let mut heard = tokio::task::spawn_blocking(move || {
         std::thread::scope(|s| {
             // Bluetooth listens longest, so alongside the rest.
@@ -248,7 +293,7 @@ pub async fn listen(patterns: &[Pattern]) -> Heard {
                 if usb { runewatt_lan::runewatt_serial::system::serial().ports().unwrap_or_default() } else { vec![] };
             let probed = each(&probes, |p| super::probes::run(p, &mut LiveNet::new()));
             let ble = ble.join().unwrap_or_default();
-            Heard { mdns, ssdp: ssdp.into_iter().map(|r| (r, None)).collect(), usb, ble, probed }
+            Heard { mdns, ssdp: ssdp.into_iter().map(|r| (r, None)).collect(), usb, ble, probed, mqtt }
         })
     })
     .await
@@ -332,15 +377,17 @@ struct State {
 
 pub struct Scanner {
     enabled: AtomicBool,
+    retained: Retained,
     scanning: AtomicBool,
     state: Mutex<State>,
     run: tokio::sync::Mutex<()>,
 }
 
 impl Scanner {
-    pub fn new(enabled: bool) -> Self {
+    pub fn new(enabled: bool, retained: Retained) -> Self {
         Self {
             enabled: AtomicBool::new(enabled),
+            retained,
             scanning: AtomicBool::new(false),
             state: Mutex::new(State::default()),
             run: tokio::sync::Mutex::new(()),
@@ -370,7 +417,7 @@ impl Scanner {
         }
         self.scanning.store(true, Ordering::Relaxed);
         let patterns = patterns();
-        let heard = listen(&patterns).await;
+        let heard = listen(&patterns, &self.retained).await;
         let found = matches(&patterns, &heard);
         self.scanning.store(false, Ordering::Relaxed);
         if !self.enabled() {
@@ -479,6 +526,7 @@ mod tests {
                 },
                 super::super::probes::Probed { probe: "wiz", label: "WiZ".into(), address: "192.168.1.8".into() },
             ],
+            mqtt: vec![],
         };
         let found = matches(&patterns, &heard);
         let ids: Vec<&str> = found.iter().map(|f| f.plugin_id.as_str()).collect();
@@ -497,6 +545,40 @@ mod tests {
         // Only the stick that says it's Zigbee.
         assert_eq!(found[2].devices.len(), 1);
         assert_eq!(found[3].devices[0].label, "AA:BB");
+    }
+
+    #[test]
+    fn devices_announced_on_the_broker_are_found_by_topic_filter() {
+        let patterns = [
+            pattern("tasmota", json!({"mqtt": ["tasmota/discovery/+/config"]})),
+            pattern("mqtt", json!({"mqtt": ["homeassistant/+/+/config"]})),
+        ];
+        let heard = Heard {
+            mqtt: vec![
+                (
+                    "tasmota/discovery/A0B1C2D3E4F5/config".into(),
+                    br#"{"ip":"192.168.1.50","dn":"Desk lamp","hn":"tasmota-E4F5","mac":"A0B1C2D3E4F5"}"#.to_vec(),
+                ),
+                // No name and an address that isn't one: the topic level names it.
+                ("tasmota/discovery/0A0B0C0D0E0F/config".into(), br#"{"ip":"not an ip"}"#.to_vec()),
+                ("tasmota/discovery/A0B1C2D3E4F5/sensors".into(), br#"{"sn":{}}"#.to_vec()),
+                (
+                    "homeassistant/switch/plug/config".into(),
+                    br#"{"name":"Plug","device":{"name":"Garage plug"}}"#.to_vec(),
+                ),
+            ],
+            ..Default::default()
+        };
+        let found = matches(&patterns, &heard);
+        assert_eq!(found.len(), 2);
+        assert_eq!(
+            found[0].devices,
+            [
+                Device { via: "mqtt", label: "Desk lamp".into(), address: Some("192.168.1.50".into()) },
+                Device { via: "mqtt", label: "0A0B0C0D0E0F".into(), address: None },
+            ]
+        );
+        assert_eq!(found[1].devices, [Device { via: "mqtt", label: "Garage plug".into(), address: None }]);
     }
 
     #[test]
@@ -553,7 +635,7 @@ mod tests {
 
     #[tokio::test]
     async fn turned_off_it_neither_scans_nor_remembers() {
-        let s = Scanner::new(false);
+        let s = Scanner::new(false, Retained::default());
         s.scan(|| panic!("no patterns asked for when off"), 1).await;
         assert_eq!(s.view(&BTreeSet::new())["scanned_at"], Value::Null);
         s.set_enabled(true);

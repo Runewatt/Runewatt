@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.6.12 (2026-12-09)
+
+- Discovery can now find devices that announce themselves over MQTT. A plugin's `discovery` block takes `mqtt` topic filters (`tasmota/discovery/+/config`), and each scan matches them against the retained messages on Runewatt's built-in broker. The device's name and address come from its announcement. Topics reserved for Runewatt's own radio programs are left out.
+- The MQTT plugin is suggested when devices announce themselves in Home Assistant's discovery format on the built-in broker (Zigbee2MQTT, ESPHome, Shelly, Tasmota in that mode).
+
 ## v0.6.11 (2026-12-09)
 
 - Plugin cards no longer show a "Signed" badge on every catalog plugin. Signed by a key you trust is the normal case, so cards only mark plugins that are Verified (built from a pinned repository), from GitHub, community-listed or sideloaded. The capability sheet still explains every tier in full.

@@ -10,6 +10,9 @@
 //!
 //! Devices that only answer a protocol of their own are named by `probe`: one of [`PROBES`],
 //! which the server knows how to send and read. A catalog never supplies bytes to send.
+//!
+//! Devices that announce themselves to an MQTT broker (Tasmota's `tasmota/discovery/...`) are
+//! named by `mqtt`: topic filters matched against the messages Runewatt's own broker keeps.
 
 use serde::{Deserialize, Serialize};
 
@@ -42,6 +45,10 @@ pub struct Discovery {
     /// Probes from [`PROBES`] whose answers are this plugin's devices.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub probe: Vec<String>,
+    /// MQTT topic filters (`tasmota/discovery/+/config`) for retained messages on Runewatt's
+    /// built-in broker: devices that announce themselves there.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mqtt: Vec<String>,
 }
 
 /// `"_hue._tcp.local."`, or `{ "type": "_hap._tcp.local.", "name": "Ecobee*" }`.
@@ -104,6 +111,38 @@ pub struct BleMatch {
 
 fn valid_glob(g: &str) -> bool {
     !g.trim().is_empty() && g.len() <= MAX_GLOB && !g.chars().any(char::is_control) && g != "*"
+}
+
+/// An MQTT topic filter narrow enough to say something: its first level is plain text (not a
+/// wildcard or `$SYS`), `+` and `#` stand alone as levels, and `#` comes last.
+fn valid_topic_filter(f: &str) -> bool {
+    let levels: Vec<&str> = f.split('/').collect();
+    let first = levels[0];
+    !f.is_empty()
+        && f.len() <= MAX_GLOB
+        && !f.chars().any(char::is_control)
+        && !first.is_empty()
+        && !first.starts_with('$')
+        && !first.contains(['+', '#'])
+        && levels.iter().enumerate().all(|(i, l)| match *l {
+            "+" => true,
+            "#" => i == levels.len() - 1,
+            l => !l.contains(['+', '#']),
+        })
+}
+
+/// Whether MQTT topic filter `filter` matches topic name `topic` (case-sensitive, as MQTT is).
+pub fn topic_matches(filter: &str, topic: &str) -> bool {
+    let mut t = topic.split('/');
+    for f in filter.split('/') {
+        match (f, t.next()) {
+            ("#", _) => return true,
+            ("+", Some(_)) => {}
+            (f, Some(l)) if f == l => {}
+            _ => return false,
+        }
+    }
+    t.next().is_none()
 }
 
 fn hex4(s: &str) -> Option<u16> {
@@ -199,6 +238,7 @@ impl Discovery {
             && self.usb.is_empty()
             && self.ble.is_empty()
             && self.probe.is_empty()
+            && self.mqtt.is_empty()
     }
 
     /// Bounded, well-formed patterns, each narrow enough to say something.
@@ -209,6 +249,7 @@ impl Discovery {
             ("usb", self.usb.len()),
             ("ble", self.ble.len()),
             ("probe", self.probe.len()),
+            ("mqtt", self.mqtt.len()),
         ] {
             if n > MAX_PER_KIND {
                 return Err(format!("discovery.{kind}: at most {MAX_PER_KIND} patterns"));
@@ -257,6 +298,11 @@ impl Discovery {
         }
         if let Some(p) = self.probe.iter().find(|p| !PROBES.contains(&p.as_str())) {
             return Err(format!("discovery.probe: {p:?} isn't one of {}", PROBES.join(", ")));
+        }
+        if let Some(f) = self.mqtt.iter().find(|f| !valid_topic_filter(f)) {
+            return Err(format!(
+                "discovery.mqtt: {f:?} must be a topic filter of 1..={MAX_GLOB} characters that starts with a                  plain level, like tasmota/discovery/+/config"
+            ));
         }
         Ok(())
     }
@@ -355,6 +401,32 @@ mod tests {
         let d = read(serde_json::json!({"discovery": {"probe": ["lifx", "from-the-future"]}})).unwrap();
         assert_eq!(d.probe, ["lifx"]);
         assert!(read(serde_json::json!({"discovery": {"probe": ["from-the-future"]}})).is_none());
+    }
+
+    #[test]
+    fn mqtt_topic_filters_are_narrow_and_match_as_mqtt_does() {
+        let d = parse(serde_json::json!({"mqtt": ["tasmota/discovery/+/config", "homeassistant/#"]}));
+        d.validate().unwrap();
+        assert!(!d.is_empty());
+        for bad in [
+            "#",
+            "+/discovery/config",
+            "$SYS/#",
+            "a/#/b",
+            "a/b+/c",
+            "",
+            "a/
+",
+        ] {
+            assert!(parse(serde_json::json!({"mqtt": [bad]})).validate().is_err(), "{bad:?}");
+        }
+        assert!(topic_matches("tasmota/discovery/+/config", "tasmota/discovery/A0B1C2/config"));
+        assert!(!topic_matches("tasmota/discovery/+/config", "tasmota/discovery/A0B1C2/sensors"));
+        assert!(!topic_matches("tasmota/discovery/+/config", "tasmota/discovery/config"));
+        assert!(!topic_matches("tasmota/discovery/+/config", "Tasmota/discovery/A0B1C2/config"));
+        assert!(topic_matches("homeassistant/#", "homeassistant/switch/plug/config"));
+        assert!(topic_matches("homeassistant/#", "homeassistant"));
+        assert!(!topic_matches("homeassistant/+", "homeassistant/switch/plug"));
     }
 
     #[test]

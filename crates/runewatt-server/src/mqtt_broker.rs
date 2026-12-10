@@ -753,6 +753,19 @@ impl Broker {
         self.state.lock().retained.get(topic).cloned()
     }
 
+    /// Retained messages under any of `filters`, at most `max` of them, each at most `bytes`
+    /// long (discovery reads devices' announcements from these). Reserved topics are left out.
+    pub fn retained_under(&self, filters: &[String], max: usize, bytes: usize) -> Vec<(String, Vec<u8>)> {
+        let st = self.state.lock();
+        st.retained
+            .iter()
+            .filter(|(t, p)| p.len() <= bytes && filters.iter().any(|f| topic_matches(f, t)))
+            .filter(|(t, _)| !st.reserved.iter().any(|r| r.filters.iter().any(|f| topic_matches(f, t))))
+            .take(max)
+            .map(|(t, p)| (t.clone(), p.clone()))
+            .collect()
+    }
+
     /// Accept devices on `listener` until the task is dropped.
     pub async fn serve(self: Arc<Self>, listener: TcpListener) {
         loop {
@@ -1091,6 +1104,28 @@ mod tests {
         // Anything before CONNECT ends the connection.
         let (mut d, _rx) = device(&b);
         assert_eq!(d.feed(&[0xC0, 0]), Flow::Close);
+    }
+
+    #[test]
+    fn retained_announcements_are_read_by_filter_but_not_from_reserved_topics() {
+        let b = broker(false);
+        b.publish("tasmota/discovery/A0/config", b"{}", true);
+        b.publish("tasmota/discovery/A0/sensors", b"{}", true);
+        b.publish("tasmota/discovery/B1/config", &[b'x'; 64], true);
+        b.publish("zigbee2mqtt/bridge/state", b"online", true);
+        let filters = ["tasmota/discovery/+/config".to_string(), "zigbee2mqtt/#".to_string()];
+        let topics = |max, bytes| -> Vec<String> {
+            b.retained_under(&filters, max, bytes).into_iter().map(|(t, _)| t).collect()
+        };
+        assert_eq!(
+            topics(10, 1024),
+            ["tasmota/discovery/A0/config", "tasmota/discovery/B1/config", "zigbee2mqtt/bridge/state"]
+        );
+        assert_eq!(topics(10, 16), ["tasmota/discovery/A0/config", "zigbee2mqtt/bridge/state"]);
+        assert_eq!(topics(1, 1024), ["tasmota/discovery/A0/config"]);
+        b.reserve("zigbee", &["zigbee2mqtt/#"]);
+        b.publish("zigbee2mqtt/bridge/state", b"online", true);
+        assert_eq!(topics(10, 1024), ["tasmota/discovery/A0/config", "tasmota/discovery/B1/config"]);
     }
 
     #[test]

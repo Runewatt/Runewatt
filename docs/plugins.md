@@ -624,7 +624,8 @@ is sent anywhere, so nothing needs consent.
   "ssdp": [{ "st": "urn:schemas-upnp-org:device:ZonePlayer:1" },
            { "st": "upnp:rootdevice", "manufacturer": "Signify*", "model": "*bridge*" }],
   "usb":  [{ "vid": "10c4", "pid": "ea60", "description": "*zigbee*" }],
-  "ble":  [{ "service_uuid": "fcd2" }, { "manufacturer_id": 2409, "name": "WoHand*" }]
+  "ble":  [{ "service_uuid": "fcd2" }, { "manufacturer_id": 2409, "name": "WoHand*" }],
+  "mqtt": ["tasmota/discovery/+/config"]
 }
 ```
 
@@ -642,6 +643,12 @@ is sent anywhere, so nothing needs consent.
   and `bacnet`. The server owns each packet; a catalog never supplies bytes to send. A server
   skips probe names it doesn't know yet, so new probes can be added without breaking older
   servers. Any other name fails the manifest check.
+- **mqtt** (v0.6.12): MQTT topic filters for devices that announce themselves to a broker
+  with a retained message, such as Tasmota's `tasmota/discovery/<mac>/config`. They are matched
+  against the messages Runewatt's built-in broker keeps, so only devices pointed at that broker
+  are found. MQTT rules apply here, not the glob rules: `+` matches one level and `#` the
+  rest, matching is case-sensitive, and the first level must be plain text (not a wildcard or
+  `$SYS`). Servers before v0.6.12 refuse manifests that have this field.
 
 Patterns are case-insensitive, with `*` as the only wildcard, and a bare `*` is refused. Each
 kind takes at most 16 entries. Theme packs can't have a `discovery` section. The catalog
@@ -666,6 +673,11 @@ hour, the server takes the patterns from each catalog plugin's newest release an
   connection and stops. BlueZ keeps a discovery session per client, so this doesn't touch the
   plugins' scanner, which once started scans until Runewatt stops. Before v0.6.5 Bluetooth
   patterns matched only while a Bluetooth plugin was running;
+- reads the retained messages on the built-in MQTT broker under the `mqtt` filters (v0.6.12),
+  at most 256, each at most 16 KiB, leaving out topics reserved for Runewatt's own radio
+  programs. The device's name comes from the JSON payload: Tasmota's `dn` or `hn`, or Home
+  Assistant discovery's `device.name` or `name`, else the topic level a `+` matched; its
+  address from `ip` when that is an IP address;
 - runs each probe named (v0.6.4), waiting 2 seconds for answers. LIFX gets a `GetService`
   broadcast, WiZ a `registration` broadcast, Yeelight a `wifi_bulb` search on
   239.255.255.250:1982, Govee a `scan` on 239.255.255.250:4001, ONVIF cameras a WS-Discovery
