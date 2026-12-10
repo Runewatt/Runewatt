@@ -2,7 +2,7 @@
 //!
 //! A camera entity belongs to an integration (usually a plugin). When someone wants to watch,
 //! the core asks the owner, through the hidden `camera.stream_source` service, where the video
-//! is: an `rtsp://` URL, an optional snapshot URL, and the user name and password. That answer
+//! is: an `rtsp://` URL, an optional snapshot URL, the user name and password, and any `snapshot_headers` (`Authorization` or `Cookie`, for a session the owner signed in for). That answer
 //! never leaves the server. If the owner is a plugin, each address must pass the plugin's own
 //! `lan:tcp` / `lan:http` grants (the same checks as the plugin's own connections), and the
 //! core connects to the exact address that passed.
@@ -275,7 +275,17 @@ impl Cameras {
                         cert_sha256 = p.manager.lan_pin(&owner, &format!("{host}:{port}"));
                     }
                 }
-                Some(SnapshotSource { url, pin, creds, cert_sha256 })
+                // A session the owner signed in for, like a login cookie.
+                let headers = a
+                    .get("snapshot_headers")
+                    .and_then(Value::as_object)
+                    .into_iter()
+                    .flatten()
+                    .filter(|(k, _)| snapshot::snapshot_header(k))
+                    .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned())))
+                    .filter(|(_, v)| !v.contains(['\r', '\n']))
+                    .collect();
+                Some(SnapshotSource { url, pin, creds, cert_sha256, headers })
             }
         };
         if stream.is_none() && snapshot.is_none() {

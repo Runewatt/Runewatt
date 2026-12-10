@@ -19,6 +19,7 @@ mod ecobee;
 mod ecowitt;
 mod elgato;
 mod esphome;
+mod frigate;
 mod fronius;
 mod google_drive;
 mod govee;

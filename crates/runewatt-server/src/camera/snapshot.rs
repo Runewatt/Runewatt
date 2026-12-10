@@ -26,6 +26,14 @@ pub struct SnapshotSource {
     pub creds: Option<(String, String)>,
     /// HTTPS: trust exactly this leaf certificate (sha256 hex) instead of the public roots.
     pub cert_sha256: Option<String>,
+    /// Sent with the request: a session the owner signed in for (`Authorization` or `Cookie`
+    /// only, see [`snapshot_header`]). Kept out of logs like the URL's query.
+    pub headers: Vec<(String, String)>,
+}
+
+/// The headers an owner may ask the core to send with a snapshot request.
+pub fn snapshot_header(name: &str) -> bool {
+    name.eq_ignore_ascii_case("authorization") || name.eq_ignore_ascii_case("cookie")
 }
 
 impl std::fmt::Debug for SnapshotSource {
@@ -130,11 +138,11 @@ pub async fn fetch(src: &SnapshotSource) -> Result<Snapshot, String> {
         b = b.tls_backend_preconfigured(pinned::config(want)?);
     }
     let client = b.build().map_err(|e| e.to_string())?;
-    let mut resp = client
-        .get(src.url.clone())
-        .send()
-        .await
-        .map_err(|e| format!("the camera didn't answer: {}", e.without_url()))?;
+    let mut req = client.get(src.url.clone());
+    for (k, v) in &src.headers {
+        req = req.header(k.as_str(), v.as_str());
+    }
+    let mut resp = req.send().await.map_err(|e| format!("the camera didn't answer: {}", e.without_url()))?;
     if resp.status() == reqwest::StatusCode::UNAUTHORIZED
         && let Some((user, pass)) = &src.creds
     {
@@ -206,8 +214,14 @@ mod tests {
     fn logs_never_carry_the_query_or_login() {
         let u = Url::parse("https://u:p@192.168.1.40/cgi-bin/api.cgi?cmd=Snap&channel=0&token=abc").unwrap();
         assert_eq!(redacted(&u), "https://192.168.1.40/cgi-bin/api.cgi");
-        let src = SnapshotSource { url: u, pin: None, creds: None, cert_sha256: None };
+        let src = SnapshotSource { url: u, pin: None, creds: None, cert_sha256: None, headers: vec![] };
         assert!(!format!("{src:?}").contains("abc"));
+    }
+
+    #[test]
+    fn only_session_headers_are_sent() {
+        assert!(snapshot_header("Cookie") && snapshot_header("authorization"));
+        assert!(!snapshot_header("Host") && !snapshot_header("X-Forwarded-For"));
     }
 
     #[test]

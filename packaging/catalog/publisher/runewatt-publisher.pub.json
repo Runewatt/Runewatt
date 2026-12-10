@@ -14,6 +14,7 @@
     "dev.runewatt.examples.dropbox",
     "dev.runewatt.examples.ecobee",
     "dev.runewatt.examples.ecowitt",
+    "dev.runewatt.examples.frigate",
     "dev.runewatt.examples.bond",
     "dev.runewatt.examples.elgato",
     "dev.runewatt.examples.esphome",

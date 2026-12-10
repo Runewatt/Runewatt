@@ -22,7 +22,10 @@ plugin ◀── camera.stream_source ──┘   (where the camera is and its l
     "username": "admin", "password": "…"}
    ```
 
-   Only `stream_url` is required. Credentials can also be in the URL (`rtsp://user:pass@…`); the
+   Either `stream_url` or `snapshot_url` is required; a camera with only a snapshot shows
+   pictures without live video. `snapshot_headers` (an object) sends a session the plugin
+   signed in for with each snapshot request, like a login cookie; only `Authorization` and
+   `Cookie` are taken, and they stay out of logs. Frigate's plugin uses it. Credentials can also be in the URL (`rtsp://user:pass@…`); the
    separate fields win. The core asks again on every connection, so a changed password or
    address applies the next time someone watches.
 

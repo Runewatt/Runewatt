@@ -75,6 +75,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 60 | Ecowitt weather stations | `ecowitt` | **functional** (5 tests) | LAN HTTP local API (`/get_livedata_info`), discovery broadcast UDP 46000 | needs `runewatt:lan`, `runewatt:udp` |
 | 61 | Reolink cameras and NVRs | `reolink` | **functional** (8 tests) | LAN HTTPS `/cgi-bin/api.cgi` (token login, batched JSON), RTSP video relayed by the core, probe UDP 2000→3000 | needs `runewatt:lan` |
 | 62 | Daikin air conditioners | `daikin` | **functional** (5 tests) | LAN HTTP local API (`/aircon/get_control_info`, `set_control_info`), discovery broadcast UDP 30050→30000 | needs `runewatt:lan`, `runewatt:udp` |
+| 63 | Frigate NVR | `frigate` | **functional** (5 tests) | LAN HTTP(S) `/api/config`, `/api/events?in_progress=1`, `/api/stats`, optional `/api/login` cookie; go2rtc RTSP restream relayed by the core | needs `runewatt:lan` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1792,6 +1793,35 @@ needs none of them.
   from the remote, a typed address, unavailable and back). Written from the adapter's API as
   `pydaikin` uses it. **Not yet tried with a real unit.** Not covered: Onecta and BRP069C
   cloud-only adapters, BRP072C (HTTPS with a key), Airbase (`/skyfi/`).
+
+## 63. Frigate NVR (`frigate`): functional
+
+- **Transport:** Frigate's HTTP API. Port 5000 (no sign-in) by default; with a user name and
+  password, port 8971 over HTTPS with Frigate's own certificate trusted on first use,
+  `POST /api/login` and the `frigate_token` cookie, signing in again on a 401. `/api/config`
+  at start and every 10 minutes (enabled cameras, tracked objects, zones, go2rtc restreams),
+  `/api/events?in_progress=1` every `poll_seconds` (2), `/api/stats` every minute.
+- **Video:** `camera.stream_source` answers `rtsp://<host>:8554/<camera>` for cameras with a
+  go2rtc restream (an optional restream login), and `/api/<camera>/latest.jpg` for pictures.
+  When signed in, the answer carries the session cookie in `snapshot_headers`, a new field of
+  the camera contract (docs/cameras.md): only `Authorization` and `Cookie` are taken, and they
+  are kept out of logs. Cameras without a restream show pictures only.
+- **Entities:** per camera (a device each): `camera` (`recording` or `idle` from its record
+  setting; unavailable when it drops out of Frigate's stats); for each tracked object, and each
+  zone's objects, an occupancy `binary_sensor` (with `count`) and a count `sensor` from the
+  events in progress, false positives left out; diagnostic camera and detection fps. For
+  Frigate itself: each detector's inference speed and how full the recordings storage is.
+- **Why:** the most used open-source NVR in home systems; its object detection is what people
+  build presence and alert automations on.
+- **Contract:** `lan:http:{config.host}`, `lan:tcp:{config.host}:8554`.
+- **Verification:** unit tests of addresses, the session cookie, the config's cameras and zones
+  and what's in view; harness tests against a fake Frigate (cameras with and without a
+  restream, disabled ones left out, stream answers, health, people arriving and leaving in a
+  zone, a false positive, signing in on 8971 and again after Frigate forgets the session, no
+  password or token in states or logs, a wrong or missing password, unavailable and back, a
+  camera Frigate lost); a server test of the header allowlist. Written from Frigate 0.14's API.
+  **Not yet tried with a real Frigate.** Not yet: turning detection, recording or snapshots on
+  and off (Frigate takes those over MQTT), event clips and the review timeline.
 
 ---
 

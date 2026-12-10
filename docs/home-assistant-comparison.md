@@ -151,7 +151,7 @@ What was built: see docs/cameras.md.
 | Audio, two-way talk | ✅ Some integrations | ❌ |
 | Recording, `camera.record`, `camera.snapshot`, `play_stream` | ✅ | ❌ |
 | ONVIF (discovery, PTZ, events) | ✅ | ✅ The `onvif` plugin: cameras found by WS-Discovery or typed in, streams, PTZ, presets and events (motion, people, tamper as sensors). **Not yet tried with a physical camera.** |
-| NVR and vendor integrations (Frigate, UniFi Protect, Reolink, Ring, Nest…) | ✅ Core and custom integrations | ❌ Any camera with an RTSP URL works through `rtsp-camera`, without its events or PTZ. |
+| NVR and vendor integrations (Frigate, UniFi Protect, Reolink, Ring, Nest…) | ✅ Core and custom integrations | 🟡 Frigate (cameras, objects in view per camera and zone) and Reolink (detection, lights, siren, PTZ) plugins; any other camera with an RTSP URL works through `rtsp-camera`, without its events. |
 | `rtsps://`, rotating `access_token` in `entity_picture` | ✅ | ❌ |
 
 ### Integrations and protocols

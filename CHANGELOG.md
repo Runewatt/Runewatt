@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.6.75 (2026-12-10)
+
+### Added
+
+- Frigate plugin: each Frigate camera with live video (go2rtc restream) and its latest picture, occupancy and counts for each tracked object per camera and per zone, and Frigate's health (camera and detection fps, inference speed, recordings storage). Works on Frigate's open port or signed in on port 8971.
+- Camera contract: `camera.stream_source` may answer `snapshot_headers` (`Authorization` or `Cookie` only) for snapshots behind a session the plugin signed in for; they stay out of logs.
+
 ## v0.6.74 (2026-12-10)
 
 ### Added

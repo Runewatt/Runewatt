@@ -1,0 +1,84 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.frigate",
+  "name": "Frigate",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Frigate, the open-source video recorder with object detection: each of its cameras with live video and the latest picture, whether a person, car, animal or anything else Frigate tracks is in view of each camera and in each zone, and how many, plus Frigate's own health. Works with Frigate's open port or with a Frigate user and password.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "frigate"
+  ],
+  "entity_domains": [
+    "camera",
+    "binary_sensor",
+    "sensor"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:http:{config.host}",
+      "reason": "Reads Frigate's cameras, what they see and its health. Runewatt fetches each camera's latest picture from the same address."
+    },
+    {
+      "capability": "lan:tcp:{config.host}:8554",
+      "reason": "Live video comes from Frigate's restream (go2rtc's RTSP port); Runewatt streams from it."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "required": [
+      "host"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "Address",
+        "description": "Frigate's address, like 192.168.1.20:5000 (its open port) or https://192.168.1.20:8971 (the port with sign-in)."
+      },
+      "username": {
+        "type": "string",
+        "title": "User name (port 8971 only)"
+      },
+      "password": {
+        "type": "string",
+        "title": "Password (port 8971 only)",
+        "format": "password"
+      },
+      "rtsp_username": {
+        "type": "string",
+        "title": "Restream user name",
+        "description": "Only if you set a user name for go2rtc's RTSP restream in Frigate's config."
+      },
+      "rtsp_password": {
+        "type": "string",
+        "title": "Restream password",
+        "format": "password"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "title": "Check what's in view every (seconds)",
+        "default": 2,
+        "minimum": 1,
+        "maximum": 60
+      }
+    }
+  },
+  "keywords": [
+    "camera",
+    "nvr",
+    "object detection",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 256
+  }
+}
