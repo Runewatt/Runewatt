@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.6.53 (2026-12-10)
+
+### Added
+- OctoPrint plugin: your 3D printer's status, the file being printed, progress, time left, nozzle and bed temperatures, printing and error sensors, buttons to pause, resume and cancel, and an `octoprint.send_gcode` service. Needs an application key from OctoPrint's settings.
+
 ## v0.6.52 (2026-12-10)
 
 ### Changed

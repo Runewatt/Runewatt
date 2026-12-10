@@ -41,6 +41,7 @@ mod mqtt;
 mod musiccast;
 mod nanoleaf;
 mod nut;
+mod octoprint;
 mod onedrive;
 mod onvif;
 mod pihole;

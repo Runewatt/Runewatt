@@ -33,6 +33,7 @@ pub mod mqtt;
 pub mod musiccast;
 pub mod nanoleaf;
 pub mod nut;
+pub mod octoprint;
 pub mod onedrive;
 pub mod onvif;
 pub mod pihole;

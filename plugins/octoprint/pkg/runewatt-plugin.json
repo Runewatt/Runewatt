@@ -1,0 +1,65 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.octoprint",
+  "name": "OctoPrint",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "3D printers run by OctoPrint: what the printer is doing, the file being printed, progress and time left, nozzle and bed temperatures, whether it's printing or stuck on an error, buttons to pause, resume and cancel, and a service that sends G-code. Needs an application key from OctoPrint's settings.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "octoprint"
+  ],
+  "entity_domains": [
+    "sensor",
+    "binary_sensor",
+    "button"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:http:{config.host}",
+      "reason": "Talks to OctoPrint at the address you entered."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "required": [
+      "host",
+      "api_key"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "OctoPrint address",
+        "description": "Like octopi.local, 192.168.1.50:5000 or https://octopi.local."
+      },
+      "api_key": {
+        "type": "string",
+        "format": "password",
+        "title": "Application key",
+        "description": "In OctoPrint: Settings › Application Keys (or the global key under Settings › API)."
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 10,
+        "minimum": 5
+      }
+    }
+  },
+  "keywords": [
+    "3d printing",
+    "sensors",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
+  }
+}

@@ -65,6 +65,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 50 | Elgato lights | `elgato` | **functional** (4 tests) | LAN HTTP :9123 + mDNS `_elg._tcp` | needs `runewatt:lan` |
 | 51 | Denon and Marantz receivers | `denon-avr` | **functional** (4 tests) | LAN TCP :23 (text control protocol) | needs `runewatt:lan` |
 | 52 | Tesla Wall Connector | `tesla-wall-connector` | **functional** (4 tests) | LAN HTTP `/api/1/*` | needs `runewatt:lan` |
+| 53 | OctoPrint | `octoprint` | **functional** (5 tests) | LAN HTTP `/api/*`, application key | needs `runewatt:lan` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1505,6 +1506,27 @@ needs none of them.
   fake charger (idle, a charging session, unavailable and back, a wrong address). **Not yet
   tried with a real charger.**
 - **Next:** the current alerts list as a problem sensor.
+
+---
+
+## 53. OctoPrint (`octoprint`): functional
+
+- **Transport:** HTTP or HTTPS (OctoPi's own certificate, trusted on first use) with an
+  application key as `X-Api-Key`. `GET /api/version` checks the key and `GET /api/settings`
+  names the instance. Every poll: `GET /api/printer?exclude=sd` (state flags and each heater's
+  actual and target temperature; 409 while no printer is connected) and `GET /api/job` (file,
+  `completion`, `printTimeLeft`).
+- **Entities:** Status (enum: offline, ready, printing, pausing, paused, cancelling, error),
+  Progress, Time left, Printing file, a temperature sensor per heater (target as an
+  attribute), Printing and Printer error binary sensors, and Pause, Resume and Cancel buttons
+  (`POST /api/job`). Service `octoprint.send_gcode` (`POST /api/printer/command`). Keyed by
+  address.
+- **Contract:** `lan:http:{config.host}`.
+- **Verification:** unit tests of the status flags, heater order and names, job progress and
+  G-code parsing; harness tests against a fake OctoPrint (ready, a print paused, resumed and
+  cancelled, G-code, the printer switched off then OctoPrint down, a wrong key). **Not yet
+  tried with a real OctoPrint.**
+- **Next:** the webcam snapshot as a camera; Moonraker (Klipper) as its own plugin.
 
 ---
 
