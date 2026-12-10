@@ -26,6 +26,7 @@ pub mod jellyfin;
 pub mod jvc;
 pub mod kasa;
 pub mod knx;
+pub mod kodi;
 pub mod lifx;
 pub mod matter;
 pub mod modbus;

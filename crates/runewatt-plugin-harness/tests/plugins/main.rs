@@ -32,6 +32,7 @@ mod jellyfin;
 mod jvc_projector;
 mod kasa;
 mod knx;
+mod kodi;
 mod lan_safety;
 mod lifx;
 mod lutron;

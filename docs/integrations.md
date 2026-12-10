@@ -69,6 +69,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 54 | Unfolded Circle Remote | `unfolded-circle` | **functional** (4 tests) | LAN HTTP `/api/*`, PIN or API key | needs `runewatt:lan` |
 | 55 | Moonraker (Klipper) | `moonraker` | **functional** (5 tests) | LAN HTTP, optional API key | needs `runewatt:lan` |
 | 56 | HTTP devices | `rest` | **functional** (5 tests) | LAN HTTP to listed addresses, devices described in JSON | needs `runewatt:lan` |
+| 57 | Kodi | `kodi` | **functional** (5 tests) | LAN HTTP JSON-RPC `/jsonrpc` (port 8080), optional basic auth, mDNS `_xbmc-jsonrpc-h._tcp` | needs `runewatt:lan` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1611,6 +1612,34 @@ needs none of them.
   tried with a real device.**
 - **Next:** form-encoded bodies; reading headers or the status code; templates for whole
   bodies; a guided editor in the settings instead of raw JSON.
+
+---
+
+## 57. Kodi (`kodi`): functional
+
+- **Transport:** JSON-RPC 2.0 over HTTP `POST /jsonrpc` on Kodi's web server (8080 unless
+  changed), with basic auth when the web server has a password (Kodi 19 and later ask for one).
+  Found by mDNS `_xbmc-jsonrpc-h._tcp`, which Kodi advertises once "Allow remote control via
+  HTTP" is on, or from typed addresses; one that doesn't answer at start is tried again every
+  minute.
+- **Entities:** a `media_player` per Kodi, named after its device name: the episode, movie, song
+  or channel playing (`Player.GetActivePlayers`, `Player.GetProperties`, `Player.GetItem`),
+  position, length, volume, mute, shuffle and repeat; play, pause, stop, next, previous, seek,
+  volume, mute, shuffle, repeat and `play_media` (a path, URL or TV channel id through
+  `Player.Open`). Scraped art shows from its web address; local art through `/image/` only when
+  there's no password. Off after three polls without an answer. Services `kodi.send_key`
+  (`Input.*`), `kodi.notify` (`GUI.ShowNotification`) and `kodi.call_method` (any method,
+  returning each Kodi's result).
+- **Why:** one of the most common media players in home setups, and LibreELEC boxes often sit
+  next to the TV that the other plugins control.
+- **Contract:** `lan:discover:mdns:_xbmc-jsonrpc-h._tcp.local.`, `lan:http:{discovered}`,
+  `lan:http:{config.hosts}`.
+- **Verification:** unit tests of addresses, Kodi times, art addresses and what plays; harness
+  tests against a fake Kodi (found by mDNS, what plays and every player command, the password
+  and art behind it, keys, notifications, `play_media` and `call_method`, off while closed and
+  back, a box closed at start added later). **Not yet tried with a real Kodi.**
+- **Next:** Wake-on-LAN and shutdown for on and off, browsing the library, live updates over
+  Kodi's WebSocket (port 9090).
 
 ---
 

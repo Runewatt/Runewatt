@@ -723,6 +723,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "kodi"
+version = "0.1.0"
+dependencies = [
+ "runewatt-plugin-sdk",
+ "serde",
+]
+
+[[package]]
 name = "leb128fmt"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1036,18 +1044,18 @@ dependencies = [
 
 [[package]]
 name = "runewatt-consoles"
-version = "0.6.61"
+version = "0.6.62"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "runewatt-ir"
-version = "0.6.61"
+version = "0.6.62"
 
 [[package]]
 name = "runewatt-kasa"
-version = "0.6.61"
+version = "0.6.62"
 dependencies = [
  "aes",
  "md-5",

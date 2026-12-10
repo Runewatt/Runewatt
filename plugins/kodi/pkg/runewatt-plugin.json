@@ -1,0 +1,84 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.kodi",
+  "name": "Kodi",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Kodi media centers: what's playing with its picture, play, pause, seek, skip, volume, shuffle and repeat, opening a file or stream, remote buttons and notifications on the screen. Finds Kodi on the network by itself, or uses the addresses you enter.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "kodi"
+  ],
+  "entity_domains": [
+    "media_player"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:discover:mdns:_xbmc-jsonrpc-h._tcp.local.",
+      "reason": "Finds Kodi on your local network."
+    },
+    {
+      "capability": "lan:http:{discovered}",
+      "reason": "Controls the Kodi boxes it found."
+    },
+    {
+      "capability": "lan:http:{config.hosts}",
+      "reason": "Controls Kodi at the addresses you entered."
+    }
+  ],
+  "discovery": {
+    "mdns": [
+      "_xbmc-jsonrpc-h._tcp.local."
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Addresses (optional; Kodi is found on the network)",
+        "description": "Like 192.168.1.5 (port 8080 is assumed) or kodi.lan:8081."
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true,
+        "title": "Find Kodi on the network"
+      },
+      "username": {
+        "type": "string",
+        "title": "Username",
+        "description": "Kodi's web server username, under Settings › Services › Control. Leave empty for kodi."
+      },
+      "password": {
+        "type": "string",
+        "format": "password",
+        "title": "Password",
+        "description": "Kodi's web server password, if one is set."
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 5,
+        "minimum": 2
+      }
+    }
+  },
+  "keywords": [
+    "media",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
+  }
+}

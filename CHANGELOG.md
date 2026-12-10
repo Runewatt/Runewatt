@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.6.62 (2026-12-10)
+
+### Added
+- Kodi plugin (`dev.runewatt.examples.kodi`): Kodi media centers over JSON-RPC, found by mDNS or typed in, with the web server's password when set. A media player per Kodi shows what's playing with its picture, and takes play, pause, stop, skip, seek, volume, mute, shuffle, repeat and `play_media`; `kodi.send_key`, `kodi.notify` and `kodi.call_method` for remote buttons, notifications and any other method.
+
 ## v0.6.61 (2026-12-10)
 
 ### Added

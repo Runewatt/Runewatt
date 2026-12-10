@@ -59,7 +59,7 @@ impl AdGuard {
 
 const VERSION: &str = "v0.107.55";
 
-fn b64(s: &str) -> String {
+pub(crate) fn b64(s: &str) -> String {
     const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let d = s.as_bytes();
     let mut out = String::new();
