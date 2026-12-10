@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.74 (2026-12-10)
+
+### Added
+
+- Daikin plugin: Daikin air conditioners and heat pumps with a local-API Wi-Fi adapter (BRP069A/B), found on the network by Daikin's own discovery. A climate entity with mode, target temperature, fan speed and swing, plus inside and outside temperature, humidity, today's energy and compressor frequency. A discovery probe lists the adapters too.
+
 ## v0.6.73 (2026-12-10)
 
 ### Added

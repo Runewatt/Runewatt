@@ -9,6 +9,7 @@ pub mod bravia;
 pub mod bthome;
 pub mod caseta;
 pub mod consoles;
+pub mod daikin;
 pub mod denon;
 pub mod dropbox;
 pub mod ecobee;

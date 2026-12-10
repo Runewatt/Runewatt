@@ -12,6 +12,7 @@ mod bravia;
 mod bthome;
 mod consoles;
 mod contract;
+mod daikin;
 mod denon_avr;
 mod dropbox;
 mod ecobee;

@@ -74,6 +74,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 59 | Bond | `bond` | **functional** (5 tests) | LAN HTTP local API v2, `BOND-Token`, mDNS `_bond._tcp` | needs `runewatt:lan` |
 | 60 | Ecowitt weather stations | `ecowitt` | **functional** (5 tests) | LAN HTTP local API (`/get_livedata_info`), discovery broadcast UDP 46000 | needs `runewatt:lan`, `runewatt:udp` |
 | 61 | Reolink cameras and NVRs | `reolink` | **functional** (8 tests) | LAN HTTPS `/cgi-bin/api.cgi` (token login, batched JSON), RTSP video relayed by the core, probe UDP 2000→3000 | needs `runewatt:lan` |
+| 62 | Daikin air conditioners | `daikin` | **functional** (5 tests) | LAN HTTP local API (`/aircon/get_control_info`, `set_control_info`), discovery broadcast UDP 30050→30000 | needs `runewatt:lan`, `runewatt:udp` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1762,6 +1763,35 @@ needs none of them.
 - **Next:** push events instead of polling (ONVIF or Reolink's own TCP protocol on port 9000),
   battery cameras directly (they speak only that protocol), the sub stream for small tiles,
   the chime and quick replies of doorbells.
+
+## 62. Daikin air conditioners (`daikin`): functional
+
+- **Transport:** the Wi-Fi adapter's local HTTP API (BRP069A/B adapters and units with one
+  built in). Plain `GET`s answered with `ret=OK,key=value,...`: `/common/basic_info` (name,
+  percent-encoded; MAC; firmware), `/aircon/get_model_info` (fan and swing support),
+  `get_control_info`, `get_sensor_info` and `get_day_power_ex`. Every change is one
+  `set_control_info` carrying the whole state (`pow`, `mode`, `stemp`, `shum`, `f_rate`,
+  `f_dir`), since the adapter refuses partial ones; a mode change takes the target that mode
+  remembers (`dt<mode>`, `dh<mode>`).
+- **Finding units:** Daikin's own discovery, `DAIKIN_UDP/common/basic_info` broadcast to UDP
+  30050 from port 30000, where adapters answer (any port if 30000 is taken), at start and every
+  10 minutes; plus typed `hosts`. A server-side probe finds the same adapters for the
+  Discovered list.
+- **Entities:** per unit (keyed by MAC): a `climate` (off, heat_cool, cool, heat, dry,
+  fan_only; target in 0.5° steps; fan auto, quiet and 1–5; swing off, vertical, horizontal,
+  both, or fewer when the model says so; `hvac_action` from the compressor frequency), and
+  `sensor`s for inside and outside temperature, humidity on units that measure it, today's
+  energy (heating plus cooling, `total_increasing`) and a diagnostic compressor frequency.
+- **Why:** one of the most common heat pump brands, with a local API on most units sold before
+  the cloud-only Onecta adapters.
+- **Contract:** `lan:udp-broadcast:30050`, `lan:udp-bind:30000`, `lan:http:{discovered}`,
+  `lan:http:{config.hosts}`.
+- **Verification:** unit tests of answers, names, modes, the full-state change query and energy
+  sums; a probe test; harness tests against a fake adapter (found by broadcast, readings,
+  temperature, mode with its remembered target, fan, swing, off and on, refused values, changes
+  from the remote, a typed address, unavailable and back). Written from the adapter's API as
+  `pydaikin` uses it. **Not yet tried with a real unit.** Not covered: Onecta and BRP069C
+  cloud-only adapters, BRP072C (HTTPS with a key), Airbase (`/skyfi/`).
 
 ---
 

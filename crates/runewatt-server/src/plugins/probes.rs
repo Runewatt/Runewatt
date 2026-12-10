@@ -48,6 +48,7 @@ pub fn run(name: &str, net: &mut dyn Network) -> Vec<Probed> {
         "plex" => plex(net),
         "ecowitt" => ecowitt(net),
         "reolink" => reolink(net),
+        "daikin" => daikin(net),
         // The discovery scan asks its hosts in parallel (`discovery::listen`).
         "tasmota" => Ok(tasmota(net, &runewatt_lan::sysnet::neighbors())),
         _ => Ok(vec![]),
@@ -228,6 +229,37 @@ fn reolink(net: &mut dyn Network) -> Result<Vec<Probed>, LanError> {
             format!("Reolink {name}")
         };
         out.push(Probed { page: Some(format!("https://{ip}/")), ..found("reolink", label, ip) });
+    }
+    Ok(out)
+}
+
+// Daikin Wi-Fi adapters with the local API: `DAIKIN_UDP/common/basic_info` broadcast to UDP
+// 30050; each adapter answers to port 30000 with its `basic_info` (`ret=OK,type=aircon,...`,
+// the name percent-encoded).
+fn daikin(net: &mut dyn Network) -> Result<Vec<Probed>, LanError> {
+    const ASK: u16 = 30050;
+    let mut sock = match net.udp_bind(30000) {
+        Ok(s) => s,
+        Err(_) => net.udp_bind(0)?,
+    };
+    sock.broadcast(ASK, b"DAIKIN_UDP/common/basic_info")?;
+    let mut out: Vec<Probed> = vec![];
+    for (ip, _, d) in collect(&mut *sock, WAIT) {
+        let text = String::from_utf8_lossy(&d);
+        let kv: std::collections::BTreeMap<&str, &str> = text.split(',').filter_map(|p| p.split_once('=')).collect();
+        if kv.get("ret") != Some(&"OK") || kv.get("type").is_some_and(|t| *t != "aircon") {
+            continue;
+        }
+        if out.iter().any(|p| p.address == ip.to_string()) {
+            continue;
+        }
+        let name = kv.get("name").map(|n| percent_decode(n).trim().to_string()).unwrap_or_default();
+        let label = if name.is_empty() || name.chars().any(char::is_control) {
+            "Daikin air conditioner".to_string()
+        } else {
+            format!("Daikin {name}")
+        };
+        out.push(Probed { page: Some(format!("http://{ip}/")), ..found("daikin", label, ip) });
     }
     Ok(out)
 }
@@ -719,6 +751,23 @@ mod tests {
         assert_eq!(got.len(), 1);
         assert_eq!((got[0].label.as_str(), got[0].address.as_str()), ("Reolink Driveway", "192.168.1.40"));
         assert_eq!(got[0].page.as_deref(), Some("https://192.168.1.40/"));
+    }
+
+    #[test]
+    fn daikin_adapters_answer_on_port_30000() {
+        let mut net = FakeNet::new()
+            .udp("192.168.1.50", 30050, |d| {
+                if d == b"DAIKIN_UDP/common/basic_info" {
+                    vec![b"ret=OK,type=aircon,reg=eu,ver=1_14_68,pow=1,name=%4c%69%76%69%6e%67%20%72%6f%6f%6d,mac=A0B1C2D3E4F5".to_vec()]
+                } else {
+                    vec![]
+                }
+            })
+            .udp("192.168.1.51", 30050, |_| vec![b"ret=PARAM NG".to_vec()]);
+        let got = run("daikin", &mut net);
+        assert_eq!(got.len(), 1);
+        assert_eq!((got[0].label.as_str(), got[0].address.as_str()), ("Daikin Living room", "192.168.1.50"));
+        assert_eq!(percent_decode("50%"), "50%");
     }
 
     #[test]

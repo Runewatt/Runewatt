@@ -25,7 +25,7 @@ const MAX_GLOB: usize = 128;
 
 /// The probes the server knows: each a discovery packet of a protocol of its own, sent to the
 /// LAN, with the answers it reads.
-pub const PROBES: [&str; 16] = [
+pub const PROBES: [&str; 17] = [
     "lifx",
     "wiz",
     "yeelight",
@@ -42,6 +42,7 @@ pub const PROBES: [&str; 16] = [
     "plex",
     "ecowitt",
     "reolink",
+    "daikin",
 ];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
