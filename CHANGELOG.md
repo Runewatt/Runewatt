@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.6.46 (2026-12-10)
+
+### Changed
+
+- Automations: the "On" or "Off" pill beside each automation is gone, since its switch already says that. The pill now appears only when something needs saying (needs attention, unsaved, running, not live), which leaves more room for the description on a phone.
+- Plugins: the Separate plugin process card is folded down to one line (its memory use) while every check passes, and opens by itself when one doesn't. On phones the tab bar drops its icons so all four tabs fit.
+
 ## v0.6.45 (2026-12-10)
 
 ### Added

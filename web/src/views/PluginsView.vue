@@ -184,6 +184,12 @@ function uptime(secs: number) {
   return t('pv.up_days', { count: Math.round(secs / 86_400) })
 }
 /** What the process can't do, as it reported when it started. */
+/** Something about the plugin process wants a look: then its card starts open. */
+const procTrouble = computed(() => {
+  if (!proc.value?.supported || !workers.value || !lead.value) return true
+  if (!lead.value.memory_cap_bytes || lockdown.value.some((c) => !c.ok)) return true
+  return workers.value.some((w) => w.oom_kills || w.last_exit)
+})
 const lockdown = computed(() => {
   const l = lead.value?.lockdown
   if (!l) return []
@@ -305,10 +311,16 @@ async function saveConfig(config: Record<string, unknown>) {
       </section>
 
       <section v-show="tab !== 'browse' && tab !== 'network'" id="panel-installed" role="tabpanel" :aria-labelledby="tab === 'themes' ? 'tab-themes' : 'tab-installed'">
-        <div v-if="proc?.enabled && tab === 'installed'" class="process" data-testid="plugin-process">
-          <Icon name="shield" :size="20" />
+        <details v-if="proc?.enabled && tab === 'installed'" class="process" data-testid="plugin-process" :open="procTrouble || undefined">
+          <summary>
+            <Icon name="shield" :size="20" />
+            <span class="process-sum">
+              <h2>{{ t('pv.proc_h') }} <NewPip id="plugin-process" /></h2>
+              <span v-if="!procTrouble && lead?.memory_cap_bytes" class="meta">{{ t('pv.proc_mem', { used: mib(memoryUsed), cap: mib(lead.memory_cap_bytes) }) }}</span>
+            </span>
+            <Icon name="chevron" :size="16" class="chev" />
+          </summary>
           <div class="process-body">
-            <h2>{{ t('pv.proc_h') }} <NewPip id="plugin-process" /></h2>
             <p v-if="!proc.supported" class="meta">{{ t('pv.proc_unsupported') }}</p>
             <p v-else-if="!workers" class="meta">{{ t('pv.proc_failed') }}</p>
             <p v-else-if="!lead" class="meta">{{ t('pv.proc_waiting') }}</p>
@@ -337,7 +349,7 @@ async function saveConfig(config: Record<string, unknown>) {
               </ul>
             </template>
           </div>
-        </div>
+        </details>
         <ul class="installed">
           <li v-for="p in listed" :key="p.plugin_id" class="inst" :class="{ theme: isTheme(p) }" :data-status="p.status">
             <div class="inst-main">
@@ -574,17 +586,39 @@ async function saveConfig(config: Record<string, unknown>) {
   max-width: 1100px;
 }
 .process {
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
   padding: 14px 18px;
   margin-bottom: 14px;
   border-radius: var(--radius-m);
   background: var(--surface);
 }
-.process-body {
+.process summary {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  cursor: pointer;
+  list-style: none;
+}
+.process summary::-webkit-details-marker {
+  display: none;
+}
+.process-sum {
   flex: 1;
   min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.process .chev {
+  margin-top: 4px;
+  transform: rotate(90deg);
+  transition: transform 0.15s;
+  color: var(--ink-muted);
+}
+.process[open] .chev {
+  transform: rotate(-90deg);
+}
+.process-body {
+  min-width: 0;
+  padding-left: 32px;
 }
 .process h2 {
   font-size: var(--t-l);
@@ -1090,6 +1124,10 @@ async function saveConfig(config: Record<string, unknown>) {
     justify-content: center;
     padding: 0 8px;
     white-space: nowrap;
+  }
+  /* The words are enough here; the icons pushed the last tab off the edge. */
+  .tab > .icon {
+    display: none;
   }
   .searchbox {
     max-width: none;

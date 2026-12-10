@@ -29,12 +29,13 @@ const shown = computed(() => {
   return s ? all.filter((a) => `${a.alias} ${a.description} ${a.id}`.toLowerCase().includes(s)) : all
 })
 
-function state(a: AutomationSummary): { text: string; pill: string } {
+function state(a: AutomationSummary): { text: string; pill: string } | null {
   if (!a.live) return { text: t('au.not_live'), pill: 'pill-danger' }
   if (missingItems(a.missing).length) return { text: t('au.needs_attention'), pill: 'pill-warn' }
   if (a.pending) return { text: t('au.unsaved'), pill: 'pill-warn' }
   if (a.running) return { text: t('ls.running'), pill: 'pill-accent' }
-  return { text: onOff(a.enabled), pill: a.enabled ? 'pill-on' : '' }
+  // Plain on or off: the switch beside it already says so.
+  return null
 }
 const onOff = (on: boolean) => common(on ? 'state.on' : 'state.off') ?? (on ? 'On' : 'Off')
 const none = computed(() => aroundLink(t('au.none')))
@@ -106,7 +107,7 @@ async function done() {
             <span class="alias">{{ a.alias || a.id }}</span>
             <span v-if="a.description" class="desc">{{ a.description }}</span>
           </button>
-          <span class="pill" :class="state(a).pill" :title="missingText(a.missing)">{{ state(a).text }}</span>
+          <span v-if="state(a)" class="pill" :class="state(a)!.pill" :title="missingText(a.missing)">{{ state(a)!.text }}</span><span v-else></span>
           <span class="when" :title="a.last_triggered ? new Date(a.last_triggered).toLocaleString(locale) : ''">{{ a.last_triggered ? t('ls.ran', { when: ago(a.last_triggered) }) : t('ls.not_run') }}</span>
         </li>
         <li v-if="!store.list.length && !store.loading" class="none">
