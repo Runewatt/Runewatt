@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.6.47 (2026-12-10)
+
+### Added
+- Settings › Batteries: every battery in the home in one list, emptiest first. Low ones (20% or under, or a battery-low flag that's on) are at the top. Sensors that stopped reporting come next, oldest first, since a flat battery is the usual reason. Tap a row to see its history.
+
 ## v0.6.46 (2026-12-10)
 
 ### Changed

@@ -40,6 +40,7 @@ export function useSettingsPages() {
       title: t('settings.group.home'),
       pages: [
         { id: 'areas', to: '/settings/areas', label: t('settings.page.areas'), blurb: t('sp.areas'), icon: 'home' },
+        { id: 'batteries', to: '/settings/batteries', label: t('settings.page.batteries'), blurb: t('sp.batteries'), icon: 'battery' },
         { id: 'helpers', to: '/settings/helpers', label: t('settings.page.helpers'), blurb: t('sp.helpers'), icon: 'sliders' },
         { id: 'voice', to: '/settings/voice', label: t('settings.page.voice'), blurb: t('sp.voice'), icon: 'speaker' },
         { id: 'code-cards', to: '/settings/code-cards', label: t('settings.page.code_cards'), blurb: t('sp.code_cards'), icon: 'code' },

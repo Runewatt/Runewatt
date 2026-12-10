@@ -26,6 +26,7 @@ export const ROUTE_TITLES: Record<string, Key> = {
   'Access tokens': 'settings.page.tokens',
   'API and MCP': 'settings.page.developer',
   Areas: 'settings.page.areas',
+  Batteries: 'settings.page.batteries',
   'Code cards': 'settings.page.code_cards',
   'E-ink frames': 'settings.page.eink',
   Voice: 'settings.page.voice',

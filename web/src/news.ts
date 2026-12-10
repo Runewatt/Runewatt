@@ -39,6 +39,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'batteries', date: '2026-12-10', where: '/settings/batteries', crumb: ['Settings', 'Batteries'],
+    title: 'Every battery in one list',
+    body: 'Settings has a new Batteries page: every battery in the home, emptiest first, so you know what to buy before something stops working. Sensors that went quiet are listed too, since a flat battery is the usual reason. Tap one to see its history.',
+  },
+  {
     id: 'elgato', date: '2026-12-10', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
     title: 'Elgato lights',
     body: 'The new Elgato plugin finds your Key Lights, Ring Lights and Light Strips on the network by itself: turn them on with your camera, set brightness and warmth, color a Light Strip, and press Identify to make one blink so you know which is which.',

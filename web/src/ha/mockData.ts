@@ -105,6 +105,13 @@ export const DEMO_SEEDS: Seed[] = [
   { entity_id: 'sensor.outdoor_temperature', state: '7.8', area: 'outside', attributes: { friendly_name: 'Outdoor temperature', device_class: 'temperature', unit_of_measurement: '°C', state_class: 'measurement' } },
   { entity_id: 'cover.garage_door', state: 'closed', area: 'outside', attributes: { friendly_name: 'Garage door', device_class: 'garage', current_position: 0, supported_features: 11 } },
   { entity_id: 'light.porch', state: 'off', area: 'outside', attributes: light('Porch', { color_mode: null, brightness: null, supported_color_modes: ['brightness'] }) },
+  // Batteries, for the batteries page.
+  { entity_id: 'sensor.front_door_lock_battery', state: '18', area: 'hallway', attributes: { friendly_name: 'Front door lock battery', device_class: 'battery', unit_of_measurement: '%', state_class: 'measurement' } },
+  { entity_id: 'sensor.hallway_motion_battery', state: '71', area: 'hallway', attributes: { friendly_name: 'Motion sensor battery', device_class: 'battery', unit_of_measurement: '%', state_class: 'measurement' } },
+  { entity_id: 'sensor.kitchen_leak_battery', state: '92', area: 'kitchen', attributes: { friendly_name: 'Leak sensor battery', device_class: 'battery', unit_of_measurement: '%', state_class: 'measurement' } },
+  { entity_id: 'sensor.bedroom_blinds_battery', state: '46', area: 'bedroom', attributes: { friendly_name: 'Blinds battery', device_class: 'battery', unit_of_measurement: '%', state_class: 'measurement' } },
+  { entity_id: 'binary_sensor.office_remote_battery', state: 'off', area: 'office', attributes: { friendly_name: 'Remote battery', device_class: 'battery' } },
+  { entity_id: 'sensor.garden_soil_battery', state: 'unavailable', area: 'outside', attributes: { friendly_name: 'Soil sensor battery', device_class: 'battery', unit_of_measurement: '%', state_class: 'measurement' } },
   // Whole home
   { entity_id: 'sensor.home_power', state: '642', attributes: { friendly_name: 'Home power draw', device_class: 'power', unit_of_measurement: 'W', state_class: 'measurement' } },
   // Meters, for the energy page (src/energy/mock.ts makes up their statistics).
