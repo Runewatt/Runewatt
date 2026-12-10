@@ -10,6 +10,7 @@ pub mod caseta;
 pub mod consoles;
 pub mod dropbox;
 pub mod ecobee;
+pub mod elgato;
 pub mod esphome;
 pub mod fronius;
 pub mod google_drive;

@@ -13,6 +13,7 @@ mod consoles;
 mod contract;
 mod dropbox;
 mod ecobee;
+mod elgato;
 mod esphome;
 mod fronius;
 mod google_drive;

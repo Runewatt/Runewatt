@@ -359,6 +359,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "elgato"
+version = "0.1.0"
+dependencies = [
+ "runewatt-plugin-sdk",
+ "serde",
+]
+
+[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -989,18 +997,18 @@ dependencies = [
 
 [[package]]
 name = "runewatt-consoles"
-version = "0.6.44"
+version = "0.6.45"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "runewatt-ir"
-version = "0.6.44"
+version = "0.6.45"
 
 [[package]]
 name = "runewatt-kasa"
-version = "0.6.44"
+version = "0.6.45"
 dependencies = [
  "aes",
  "md-5",

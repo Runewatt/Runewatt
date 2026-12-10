@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.45 (2026-12-10)
+
+### Added
+
+- Elgato plugin: Key Light, Key Light Air, Key Light Mini, Ring Light and Light Strip over their local API on port 9123, found by mDNS or typed in. Each light gets a `light` with brightness and white temperature (or hue and saturation on a Light Strip), an Identify button that makes it blink, and a battery sensor on a Key Light Mini.
+
 ## v0.6.44 (2026-12-10)
 
 ### Added

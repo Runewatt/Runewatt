@@ -62,6 +62,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 47 | AdGuard Home | `adguard` | **functional** (5 tests) | LAN HTTP or HTTPS (`/control` API with basic auth) | needs `runewatt:lan` |
 | 48 | Jellyfin and Emby | `jellyfin` | **functional** (5 tests) | LAN HTTP or HTTPS (REST API with an API key) | needs `runewatt:lan` |
 | 49 | Fronius solar inverters | `fronius` | **functional** (4 tests) | LAN HTTP (Solar API v1, no sign-in) | needs `runewatt:lan` |
+| 50 | Elgato lights | `elgato` | **functional** (4 tests) | LAN HTTP :9123 + mDNS `_elg._tcp` | needs `runewatt:lan` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1443,6 +1444,26 @@ needs none of them.
   back, the Solar API turned off). Written from Fronius's Solar API v1 documentation.
   **Not yet tried with a real inverter.**
 - **Next:** finding inverters by themselves, per-phase meter readings, Ohmpilot.
+
+---
+
+## 50. Elgato lights (`elgato`): functional
+
+- **Transport:** HTTP on port 9123 with no sign-in. `GET /elgato/accessory-info` (product,
+  serial number, firmware, the name from Control Center), `GET`/`PUT /elgato/lights`
+  (`{ numberOfLights, lights: [{ on, brightness, temperature }] }`, brightness 0-100,
+  temperature in mireds 143-344; a Light Strip in color mode has `hue` and `saturation`
+  instead), `POST /elgato/identify`, and `GET /elgato/battery-info` on a Key Light Mini.
+  Lights are found by mDNS (`_elg._tcp`) every ten minutes, or typed in.
+- **Entities:** a `light` per light (by serial number, so it follows the light to a new
+  address) with brightness and white temperature, or color on a Light Strip; an Identify
+  `button` that makes it blink; a Battery `sensor` on a Key Light Mini.
+- **Contract:** `lan:discover:mdns:_elg._tcp.local.`, `lan:http:{discovered}`,
+  `lan:http:{config.hosts}`.
+- **Verification:** unit tests of the light states; harness tests against fake lights (found
+  by mDNS, Key Light control, Light Strip color, a Mini's battery from a typed address,
+  unavailable and back). **Not yet tried with a real light.**
+- **Next:** power-on behavior and the Light Strip's scenes.
 
 ---
 

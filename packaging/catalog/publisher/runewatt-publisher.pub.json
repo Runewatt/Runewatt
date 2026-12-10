@@ -11,6 +11,7 @@
     "dev.runewatt.examples.bthome",
     "dev.runewatt.examples.dropbox",
     "dev.runewatt.examples.ecobee",
+    "dev.runewatt.examples.elgato",
     "dev.runewatt.examples.esphome",
     "dev.runewatt.examples.fronius",
     "dev.runewatt.examples.govee",

@@ -1,0 +1,74 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.elgato",
+  "name": "Elgato lights",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Elgato Key Light, Key Light Air, Key Light Mini, Ring Light and Light Strip over their local API: on and off, brightness, white temperature, the Light Strip's color, a button that makes a light blink so you can tell which is which, and the Key Light Mini's battery. Finds lights on the network by themselves, or uses the addresses you enter.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "elgato"
+  ],
+  "entity_domains": [
+    "light",
+    "button",
+    "sensor"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:discover:mdns:_elg._tcp.local.",
+      "reason": "Finds the Elgato lights on your local network."
+    },
+    {
+      "capability": "lan:http:{discovered}",
+      "reason": "Controls the Elgato lights it found."
+    },
+    {
+      "capability": "lan:http:{config.hosts}",
+      "reason": "Controls the Elgato lights at the addresses you entered."
+    }
+  ],
+  "discovery": {
+    "mdns": [
+      "_elg._tcp.local."
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Light addresses (optional; lights are found on the network)"
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true,
+        "title": "Find lights on the network"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 10,
+        "minimum": 2
+      }
+    }
+  },
+  "keywords": [
+    "light",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
+  }
+}
