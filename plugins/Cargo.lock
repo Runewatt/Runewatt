@@ -351,6 +351,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ecowitt"
+version = "0.1.0"
+dependencies = [
+ "runewatt-plugin-sdk",
+ "serde",
+]
+
+[[package]]
 name = "ed25519"
 version = "2.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1060,18 +1068,18 @@ dependencies = [
 
 [[package]]
 name = "runewatt-consoles"
-version = "0.6.70"
+version = "0.6.71"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "runewatt-ir"
-version = "0.6.70"
+version = "0.6.71"
 
 [[package]]
 name = "runewatt-kasa"
-version = "0.6.70"
+version = "0.6.71"
 dependencies = [
  "aes",
  "md-5",

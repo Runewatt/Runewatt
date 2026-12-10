@@ -12,6 +12,7 @@ pub mod consoles;
 pub mod denon;
 pub mod dropbox;
 pub mod ecobee;
+pub mod ecowitt;
 pub mod elgato;
 pub mod esphome;
 pub mod fronius;

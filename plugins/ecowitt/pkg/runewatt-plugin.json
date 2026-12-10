@@ -1,0 +1,76 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.ecowitt",
+  "name": "Ecowitt",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0",
+    "runewatt:udp@0.1.0"
+  ],
+  "description": "Ecowitt weather stations through their Wi-Fi gateway or console (GW1100, GW1200, GW2000, GW3000, WS3900, WN1980 and others): outdoor temperature and humidity, wind, rain, sun and UV, indoor readings, and every add-on sensor the gateway hears, like extra thermometers, soil moisture, leak, air quality, lightning and depth. Finds gateways on the network by itself. No cloud account.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "ecowitt"
+  ],
+  "entity_domains": [
+    "sensor",
+    "binary_sensor"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:udp-broadcast:46000",
+      "reason": "Asks Ecowitt gateways on your local network to say where they are (Ecowitt's own discovery)."
+    },
+    {
+      "capability": "lan:http:{discovered}",
+      "reason": "Reads the weather from the gateways it found."
+    },
+    {
+      "capability": "lan:http:{config.hosts}",
+      "reason": "Reads the weather from the gateways at the addresses you entered."
+    }
+  ],
+  "discovery": {
+    "probe": [
+      "ecowitt"
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Addresses (optional; gateways are found on the network)",
+        "description": "The gateway's address, like 192.168.1.30. It's shown in the Ecowitt app under the device's settings."
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true,
+        "title": "Find gateways on the network"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 30,
+        "minimum": 10
+      }
+    }
+  },
+  "keywords": [
+    "weather",
+    "climate",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 256
+  }
+}

@@ -72,6 +72,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 57 | Kodi | `kodi` | **functional** (5 tests) | LAN HTTP JSON-RPC `/jsonrpc` (port 8080), optional basic auth, mDNS `_xbmc-jsonrpc-h._tcp` | needs `runewatt:lan` |
 | 58 | Plex | `plex` | **functional** (5 tests) | LAN HTTP (port 32400), `X-Plex-Token`, GDM UDP multicast 239.0.0.250:32414 | needs `runewatt:lan` |
 | 59 | Bond | `bond` | **functional** (5 tests) | LAN HTTP local API v2, `BOND-Token`, mDNS `_bond._tcp` | needs `runewatt:lan` |
+| 60 | Ecowitt weather stations | `ecowitt` | **functional** (5 tests) | LAN HTTP local API (`/get_livedata_info`), discovery broadcast UDP 46000 | needs `runewatt:lan`, `runewatt:udp` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1698,6 +1699,33 @@ needs none of them.
   across a restart, unavailable and back). Written from Bond's local API documentation. **Not
   yet tried with a real bridge.**
 - **Next:** BPUP push updates on UDP 30007 instead of polling, up and down lights, timers.
+
+---
+
+## 60. Ecowitt weather stations (`ecowitt`): functional
+
+- **Transport:** the gateway's local HTTP API on port 80, no sign-in: `GET /get_version`
+  (`Version: GW2000A_V3.1.2` names the model and firmware), `/get_network_info` (its MAC, which
+  keys the entities) and `/get_livedata_info` (every reading, as text in the gateway's display
+  units: `"61%"`, `"3.2 m/s"`, or a bare number with a `unit` field). Gateways are found with
+  `CMD_BROADCAST` to UDP 46000, sent in both framings firmware answers (`FF FF 12 03 15` and
+  `FF FF 12 00 04 16`); the answer's name length is clamped to what arrived, since firmware
+  disagrees about the size field. The server's `ecowitt` probe lists them on the Local network
+  page.
+- **Entities:** `sensor`s for the outdoor array (temperature, humidity, feels like, dew point,
+  wind, gust, direction, solar, UV), rain totals (`total_increasing`) and rate for tipping and
+  piezo gauges, the indoor sensor and pressure, and each add-on (WH31, WN34, WH51, WN35, WH41/43,
+  WH45/46, WH57, WH54); `binary_sensor`s for WH55 leaks, piezo "raining" and each sensor's low
+  battery (0/1 flags for WH31, bars 0–5 with 6 for mains for the rest). Unknown ids are left out.
+- **Why:** among the most common weather stations in home systems, and a source of outdoor
+  readings that doesn't depend on a forecast service.
+- **Contract:** `lan:udp-broadcast:46000`, `lan:http:{discovered}`, `lan:http:{config.hosts}`.
+- **Verification:** unit tests of value and unit parsing, the broadcast answer, models, and a
+  full live-data answer; a probe test; harness tests against a fake gateway (found by broadcast,
+  weather and leak and battery changes, a typed address, unavailable and back, a gateway that
+  starts later). Written from Ecowitt's HTTP API V1.0.6 and real answers posted by others. **Not
+  yet tried with a real gateway.**
+- **Next:** the gateway's push upload, signal strength from `/get_sensors_info`.
 
 ---
 

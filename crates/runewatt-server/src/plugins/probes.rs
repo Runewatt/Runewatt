@@ -46,6 +46,7 @@ pub fn run(name: &str, net: &mut dyn Network) -> Vec<Probed> {
         "kasa" => kasa(net),
         "jellyfin" => jellyfin(net),
         "plex" => plex(net),
+        "ecowitt" => ecowitt(net),
         // The discovery scan asks its hosts in parallel (`discovery::listen`).
         "tasmota" => Ok(tasmota(net, &runewatt_lan::sysnet::neighbors())),
         _ => Ok(vec![]),
@@ -177,6 +178,32 @@ fn plex(net: &mut dyn Network) -> Result<Vec<Probed>, LanError> {
         out.push(Probed { page: Some(format!("http://{ip}:{port}/web")), ..found("plex", format!("Plex {name}"), ip) });
     }
     Ok(out)
+}
+
+// Ecowitt weather-station gateways: `CMD_BROADCAST` to UDP 46000, in the published one-byte-size
+// framing and the two-byte one some firmware wants. The answer carries the MAC (bytes 5..11), the
+// address, a port, and a length-prefixed name like `GW2000A-WIFI8B0F V3.1.2` from byte 17; the
+// model is the part before `-WIFI`. Firmware disagrees about the size field, so the name's length
+// is clamped to what arrived.
+fn ecowitt(net: &mut dyn Network) -> Result<Vec<Probed>, LanError> {
+    const PORT: u16 = 46000;
+    let mut sock = net.udp_bind(0)?;
+    sock.broadcast(PORT, &[0xFF, 0xFF, 0x12, 0x03, 0x15])?;
+    sock.broadcast(PORT, &[0xFF, 0xFF, 0x12, 0x00, 0x04, 0x16])?;
+    Ok(collect(&mut *sock, WAIT)
+        .into_iter()
+        .filter_map(|(ip, port, d)| {
+            if port != PORT || d.len() < 18 || d[..3] != [0xFF, 0xFF, 0x12] {
+                return None;
+            }
+            let end = (18 + d[17] as usize).min(d.len());
+            let name = String::from_utf8_lossy(&d[18..end])
+                .trim_matches(|c: char| c.is_whitespace() || c.is_control())
+                .to_string();
+            let model = name.split("-WIFI").next().map(str::trim).filter(|m| !m.is_empty()).unwrap_or("gateway");
+            Some(Probed { page: Some(format!("http://{ip}/")), ..found("ecowitt", format!("Ecowitt {model}"), ip) })
+        })
+        .collect())
 }
 
 // TP-Link Kasa and Tapo: the scrambled `get_sysinfo` older devices answer on UDP 9999, and the
@@ -643,6 +670,33 @@ mod tests {
             [Probed {
                 page: Some("http://192.168.1.20:32400/web".into()),
                 ..found("plex", "Plex attic", "192.168.1.20")
+            }]
+        );
+    }
+
+    #[test]
+    fn ecowitt_gateways_answer_the_broadcast() {
+        let mut net = FakeNet::new()
+            .udp("192.168.1.30", 46000, |d| {
+                if d.starts_with(&[0xFF, 0xFF, 0x12]) {
+                    let mut a = vec![
+                        0xFF, 0xFF, 0x12, 0x00, 0x27, 0xE8, 0x68, 0xE7, 0x12, 0x8B, 0x0F, 192, 168, 1, 30, 0xAF, 0xC8,
+                    ];
+                    let name = b"GW2000A-WIFI8B0F V3.1.2";
+                    a.push(name.len() as u8);
+                    a.extend(name);
+                    a.push(0);
+                    vec![a]
+                } else {
+                    vec![]
+                }
+            })
+            .udp("192.168.1.31", 46000, |_| vec![b"junk".to_vec()]);
+        assert_eq!(
+            run("ecowitt", &mut net),
+            [Probed {
+                page: Some("http://192.168.1.30/".into()),
+                ..found("ecowitt", "Ecowitt GW2000A", "192.168.1.30")
             }]
         );
     }

@@ -32,12 +32,17 @@ export interface NewThing {
 
 /** Settings that are new, by key: their field carries the pip, and saving one counts as using it. */
 /** Plugins new to the catalog, by id: their catalog card carries the pip. */
-export const NEW_PLUGINS: Record<string, string[]> = { 'dev.runewatt.examples.ir': ['uc-docks', 'ir-air-conditioners', 'ir-catalog', 'ir-blasters'], 'dev.runewatt.examples.consoles': ['steam-wake', 'game-consoles'], 'dev.runewatt.examples.kasa': ['kasa-tapo'], 'dev.runewatt.examples.nut': ['nut-ups'], 'dev.runewatt.examples.ipp': ['printers'], 'dev.runewatt.examples.pihole': ['pihole'], 'dev.runewatt.examples.adguard': ['adguard'], 'dev.runewatt.examples.jellyfin': ['jellyfin'], 'dev.runewatt.examples.fronius': ['fronius'], 'dev.runewatt.examples.elgato': ['elgato'], 'dev.runewatt.examples.denon-avr': ['denon-avr'], 'dev.runewatt.examples.tesla-wall-connector': ['tesla-wall-connector'], 'dev.runewatt.examples.octoprint': ['octoprint'], 'dev.runewatt.examples.unfolded-circle': ['unfolded-circle'], 'dev.runewatt.examples.moonraker': ['moonraker'], 'dev.runewatt.examples.rest': ['http-devices'], 'dev.runewatt.examples.kodi': ['kodi'], 'dev.runewatt.examples.plex': ['plex'], 'dev.runewatt.examples.bond': ['bond'] }
+export const NEW_PLUGINS: Record<string, string[]> = { 'dev.runewatt.examples.ir': ['uc-docks', 'ir-air-conditioners', 'ir-catalog', 'ir-blasters'], 'dev.runewatt.examples.consoles': ['steam-wake', 'game-consoles'], 'dev.runewatt.examples.kasa': ['kasa-tapo'], 'dev.runewatt.examples.nut': ['nut-ups'], 'dev.runewatt.examples.ipp': ['printers'], 'dev.runewatt.examples.pihole': ['pihole'], 'dev.runewatt.examples.adguard': ['adguard'], 'dev.runewatt.examples.jellyfin': ['jellyfin'], 'dev.runewatt.examples.fronius': ['fronius'], 'dev.runewatt.examples.elgato': ['elgato'], 'dev.runewatt.examples.denon-avr': ['denon-avr'], 'dev.runewatt.examples.tesla-wall-connector': ['tesla-wall-connector'], 'dev.runewatt.examples.octoprint': ['octoprint'], 'dev.runewatt.examples.unfolded-circle': ['unfolded-circle'], 'dev.runewatt.examples.moonraker': ['moonraker'], 'dev.runewatt.examples.rest': ['http-devices'], 'dev.runewatt.examples.kodi': ['kodi'], 'dev.runewatt.examples.plex': ['plex'], 'dev.runewatt.examples.bond': ['bond'], 'dev.runewatt.examples.ecowitt': ['ecowitt'] }
 
 export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', backup_offsite: 'sftp-backups', plugin_isolation: 'plugin-process', unit_system: 'temperature-units', coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies', mqtt_broker: 'mqtt-broker' }
 
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
+  {
+    id: 'ecowitt', date: '2026-12-10', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
+    title: 'Ecowitt weather stations',
+    body: 'The new Ecowitt plugin finds your weather station’s gateway on the network and brings in everything it hears: temperature, wind, rain, sun and UV outside, the readings indoors, and add-on sensors like soil moisture, leak alarms, air quality and lightning. No account, and each battery tells you when it’s low.',
+  },
   {
     id: 'more-controls', date: '2026-12-10', where: '/', crumb: ['Home'],
     title: 'Fans, settings and buttons on their cards',

@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.71 (2026-12-10)
+
+### Added
+
+- Ecowitt plugin: weather stations through their Wi-Fi gateway or console's local HTTP API. Outdoor temperature, humidity, wind, rain, sun and UV, the indoor sensor, and add-on sensors (thermo-hygrometers, soil, leaf, leak, air quality, lightning, depth), with a low-battery flag per sensor. Gateways are found by Ecowitt's discovery broadcast, and the Local network page lists them with the new `ecowitt` probe.
+
 ## v0.6.70 (2026-12-10)
 
 ### Fixed

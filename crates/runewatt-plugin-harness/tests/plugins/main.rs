@@ -15,6 +15,7 @@ mod contract;
 mod denon_avr;
 mod dropbox;
 mod ecobee;
+mod ecowitt;
 mod elgato;
 mod esphome;
 mod fronius;
