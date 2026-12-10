@@ -89,6 +89,8 @@ pub struct PluginOptions {
     pub discovery: bool,
     /// The built-in MQTT broker's retained messages, for `mqtt` discovery patterns.
     pub mqtt_retained: discovery::Retained,
+    /// What devices sign in to the built-in broker with, to point found devices at it.
+    pub broker_login: discovery::BrokerLogin,
 }
 
 /// A network catalog. Its signature must come from a key in `plugins/index-trust/` scoped
@@ -120,6 +122,7 @@ impl Default for PluginOptions {
             isolation: false,
             discovery: true,
             mqtt_retained: Default::default(),
+            broker_login: Default::default(),
         }
     }
 }
@@ -640,7 +643,7 @@ impl PluginSystem {
             loop {
                 tick.tick().await;
                 let Some(me) = weak.upgrade() else { break };
-                me.discover().await;
+                me.discover(false).await;
             }
         });
         let weak = Arc::downgrade(&me);
@@ -929,13 +932,14 @@ impl PluginSystem {
     }
 
     /// Listen for devices catalog plugins are for, unless that was done in the last minute.
-    pub async fn discover(&self) {
+    /// `sweep` (someone asked) also asks every host around whether it runs Tasmota.
+    pub async fn discover(&self, sweep: bool) {
         let patterns = || {
             let mut p = discovery::patterns(self.catalogs().iter().map(|c| &c.index));
             discovery::skip_held_ports(&mut p, &self.installed_ids());
             p
         };
-        self.discovery.scan(patterns, unix_now()).await;
+        self.discovery.scan(patterns, unix_now(), sweep).await;
     }
 
     fn installed_ids(&self) -> BTreeSet<String> {
@@ -949,6 +953,72 @@ impl PluginSystem {
     /// What the last scan found, and for which plugins (installed or not).
     pub fn discovered(&self) -> Value {
         self.discovery.view(&self.installed_ids())
+    }
+
+    /// Point a device the last scan found at the built-in broker. Tasmota: a backlog of its
+    /// MQTT settings over its web API (user `admin` and `web_password` when it has one); it
+    /// restarts, connects, and announces itself.
+    pub async fn setup_device(&self, address: &str, web_password: Option<&str>) -> Result<Value, WsError> {
+        let Some(setup) = self.discovery.setup_for(address) else {
+            return Err(WsError::new(
+                "not_found",
+                "That isn't a device the last scan found to set up. Look again, then try.",
+            ));
+        };
+        let Some(login) = self.opts.broker_login.0.get().cloned() else {
+            return Err(WsError::new(
+                "not_allowed",
+                "The built-in MQTT broker isn't listening, so there's nothing to point the device at. Turn it on, or free its port, in Settings › Local network.",
+            ));
+        };
+        let ip: std::net::Ipv4Addr =
+            address.parse().map_err(|_| WsError::invalid("address must be an IPv4 address"))?;
+        let host = discovery::address_toward(ip).ok_or_else(|| {
+            WsError::new("home_assistant_error", "This machine has no address on the way to that device.")
+        })?;
+        if setup.kind != "tasmota" {
+            return Err(WsError::invalid(format!("can't set up a {} device", setup.kind)));
+        }
+        let cmnd = discovery::tasmota_backlog(&host.to_string(), &login).map_err(WsError::invalid)?;
+        let mut url = reqwest::Url::parse(&format!("http://{ip}/cm")).map_err(|e| WsError::invalid(e.to_string()))?;
+        {
+            let mut q = url.query_pairs_mut();
+            if let Some(pw) = web_password.filter(|p| !p.is_empty()) {
+                q.append_pair("user", "admin").append_pair("password", pw);
+            }
+            q.append_pair("cmnd", &cmnd);
+        }
+        let client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .no_proxy()
+            .timeout(Duration::from_secs(8))
+            .build()
+            .map_err(|e| WsError::new("home_assistant_error", e.to_string()))?;
+        let unreachable = |e: reqwest::Error| {
+            WsError::new("home_assistant_error", format!("The device at {ip} didn't answer: {}", e.without_url()))
+        };
+        let resp = client.get(url).send().await.map_err(unreachable)?;
+        let status = resp.status().as_u16();
+        let body = resp.bytes().await.map_err(unreachable)?;
+        match discovery::tasmota_reply(status, &body[..body.len().min(64 * 1024)]) {
+            Ok(()) => {
+                tracing::info!(device = %ip, broker = %host, "pointed a Tasmota device at the built-in MQTT broker");
+                self.discovery.mark_set_up(address);
+                Ok(self.discovered())
+            }
+            Err(true) => Err(WsError::new(
+                "needs_password",
+                if web_password.is_some() {
+                    "The device didn't take that web password."
+                } else {
+                    "The device has a web password: enter it to set it up."
+                },
+            )),
+            Err(false) => Err(WsError::new(
+                "home_assistant_error",
+                format!("The device at {ip} answered with HTTP {status}, not as Tasmota does."),
+            )),
+        }
     }
 
     /// The `network_discovery` setting.
@@ -2119,7 +2189,9 @@ impl WsExtension for PluginsExt {
             WsCommandSpec::new("runewatt/plugins/plan", Need::PluginsRead, "What installing a package would change (consent diff)").params(obj(pref.clone(), &["ref"])),
             WsCommandSpec::new("runewatt/plugins/catalog_status", Need::PluginsRead, "Network catalog freshness"),
             WsCommandSpec::new("runewatt/plugins/discovered", Need::PluginsManage, "Devices heard on the network or plugged in that catalog plugins are for, from the last scan"),
-            WsCommandSpec::new("runewatt/plugins/discover", Need::PluginsManage, "Listen for such devices now (a few seconds; at most once a minute) and return what was found"),
+            WsCommandSpec::new("runewatt/plugins/discover", Need::PluginsManage, "Listen for such devices now, and ask every host around whether it runs Tasmota (several seconds; at most once a minute), and return what was found"),
+            WsCommandSpec::new("runewatt/plugins/setup_device", Need::PluginsManage, "Point a device the last scan found at the built-in MQTT broker (Tasmota, over its web API); returns what was found")
+                .params(obj(json!({"address": {"type": "string"}, "web_password": {"type": "string"}}), &["address"])),
             WsCommandSpec::new("runewatt/plugins/worker", Need::PluginsRead, "The separate plugin process: whether it's on, its lockdown, memory and restarts"),
             WsCommandSpec::new("runewatt/plugins/refresh_catalog", Need::PluginsManage, "Refresh the network catalog now"),
             WsCommandSpec::new("runewatt/plugins/install", Need::PluginsManage, "Install or upgrade a plugin with the approved grants (non-admins may approve only capabilities their own scopes cover)")
@@ -2181,6 +2253,7 @@ impl WsExtension for PluginsExt {
                 | "catalog_status"
                 | "discovered"
                 | "discover"
+                | "setup_device"
                 | "worker"
                 | "logs"
                 | "refresh_catalog"
@@ -2248,8 +2321,12 @@ impl WsExtension for PluginsExt {
                         "catalog_status" => Ok(sys.catalog_status()),
                         "discovered" => Ok(sys.discovered()),
                         "discover" => {
-                            sys.discover().await;
+                            sys.discover(true).await;
                             Ok(sys.discovered())
+                        }
+                        "setup_device" => {
+                            let address = req.str("address").ok_or_else(|| WsError::invalid("address is required"))?;
+                            sys.setup_device(address, req.str("web_password")).await
                         }
                         "worker" => Ok(sys.worker_status()),
                         "refresh_catalog" => sys.refresh_catalog().await,

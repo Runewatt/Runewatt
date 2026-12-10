@@ -39,6 +39,9 @@
   "discovery": {
     "mqtt": [
       "tasmota/discovery/+/config"
+    ],
+    "probe": [
+      "tasmota"
     ]
   },
   "config_schema": {

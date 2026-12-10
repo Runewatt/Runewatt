@@ -36,6 +36,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'device-pages', date: '2026-12-09', where: '/plugins', crumb: ['Plugins', 'Browse'],
+    title: 'Open a found device’s page, and point Tasmota plugs at Runewatt',
+    body: 'Devices found on your network that have a web page of their own (Tasmota and Shelly devices, and others that advertise one) now have an Open its page button. Runewatt also finds Tasmota devices by asking the machines it knows, and Look again asks every address on your network. Use Runewatt’s broker then points one at the built-in MQTT broker for you, asking for its web password if it has one; it restarts and the Tasmota plugin picks it up.',
+  },
+  {
     id: 'verified-plugins', date: '2026-12-09', where: '/plugins', crumb: ['Plugins', 'Browse'],
     title: 'Runewatt’s own plugins are Verified builds',
     body: 'Each release now proves, through a public build attestation, that its plugins were built from the Runewatt repository by its release workflow. Those plugins show Verified, and their details say the commit they were built from. Cards no longer mark the ordinary signed case; they mark only Verified builds and plugins that need a second look: community listings and sideloaded files.',

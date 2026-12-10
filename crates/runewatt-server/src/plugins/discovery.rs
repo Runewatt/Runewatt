@@ -7,8 +7,10 @@
 //! SSDP patterns about the maker or model it fetches the device description the answer points
 //! at, only from the device that answered. Devices with a protocol of their own are found by
 //! the probes plugins name (`probes.rs`), which send packets the server owns. Devices that
-//! announce themselves over MQTT are read from the messages the built-in broker keeps. No
-//! plugin runs and nothing leaves the network.
+//! announce themselves over MQTT are read from the messages the built-in broker keeps. Tasmota
+//! answers nothing broadcast: the hosts this machine already talks to are asked for its status,
+//! and when someone asks for a scan, every host on the networks around it. No plugin runs and
+//! nothing leaves the network.
 //! A scan runs shortly after start and then every half hour, and can be turned off.
 
 use parking_lot::Mutex;
@@ -42,6 +44,30 @@ const MAX_LABEL: usize = 80;
 /// Retained MQTT announcements read per scan, and the longest one.
 const MAX_MQTT: usize = 256;
 const MQTT_BYTES: usize = 16 * 1024;
+/// Hosts asked whether they run Tasmota, and how many at a time.
+const MAX_TASMOTA_HOSTS: usize = 512;
+const TASMOTA_PARALLEL: usize = 32;
+
+/// What devices sign in to the built-in broker with: set once its listener is up. Empty
+/// without one, and devices can't be pointed at it then.
+#[derive(Clone, Default)]
+pub struct BrokerLogin(pub std::sync::Arc<std::sync::OnceLock<Login>>);
+
+#[derive(Clone)]
+pub struct Login {
+    pub port: u16,
+    pub username: String,
+    pub password: String,
+}
+
+impl std::fmt::Debug for BrokerLogin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.0.get() {
+            Some(l) => write!(f, "BrokerLogin(port {}, {})", l.port, l.username),
+            None => f.write_str("BrokerLogin(none)"),
+        }
+    }
+}
 
 /// What the built-in MQTT broker keeps under some topic filters: `(filters, max, bytes)` to
 /// `(topic, payload)` pairs. None without a broker (and in tests that don't need one).
@@ -122,7 +148,7 @@ pub struct Heard {
     pub mqtt: Vec<(String, Vec<u8>)>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Device {
     /// `mdns`, `ssdp`, `usb`, `ble`, `probe` or `mqtt`.
     pub via: &'static str,
@@ -131,6 +157,27 @@ pub struct Device {
     /// Its address, port path or Bluetooth address.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub address: Option<String>,
+    /// Its own web page (`http://<address>/`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page: Option<String>,
+    /// Runewatt can point it at the built-in broker (`runewatt/plugins/setup_device`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub setup: Option<Setup>,
+    /// Pointed at the built-in broker since the scan: it restarts and joins.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub set_up: bool,
+}
+
+/// How a device can be pointed at the built-in broker.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Setup {
+    /// `tasmota`: over its web API.
+    pub kind: &'static str,
+    /// The broker it uses now (`host:port`), when it said.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub broker: Option<String>,
+    /// It has a web password, which is needed to set it up.
+    pub locked: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -164,6 +211,24 @@ fn announced(filter: &str, topic: &str, payload: &[u8]) -> (String, Option<Strin
     (label(&name.unwrap_or_else(|| topic.to_owned())), ip)
 }
 
+/// An IPv6 address in brackets, for a URL.
+fn host_part(ip: &str) -> String {
+    if ip.contains(':') { format!("[{ip}]") } else { ip.to_owned() }
+}
+
+/// The web page an mDNS answer advertises: `_http._tcp` at its port, or the devices whose
+/// own service type means a web page on port 80 (Shelly).
+fn web_page(s: &MdnsService, address: &str) -> Option<String> {
+    let ty = s.service_type.trim_end_matches('.').trim_end_matches(".local").to_ascii_lowercase();
+    let port = match ty.as_str() {
+        "_http._tcp" => s.port,
+        "_shelly._tcp" => 80,
+        _ => return None,
+    };
+    let host = host_part(address);
+    Some(if port == 80 || port == 0 { format!("http://{host}/") } else { format!("http://{host}:{port}/") })
+}
+
 /// The instance part of an mDNS full name (`Philips Hue - 1A2B3C` of
 /// `Philips Hue - 1A2B3C._hue._tcp.local.`).
 fn instance(s: &MdnsService) -> &str {
@@ -194,20 +259,32 @@ pub fn matches(patterns: &[Pattern], heard: &Heard) -> Vec<Found> {
             if d.ssdp.iter().any(|m| m.matches(&seen)) {
                 let name = [&desc.friendly_name, &desc.model, &r.server].into_iter().flatten().next();
                 let name = name.map_or_else(|| r.search_target.clone(), Clone::clone);
-                devices.push(Device { via: "ssdp", label: label(&name), address: Some(r.address.clone()) });
+                devices.push(Device {
+                    via: "ssdp",
+                    label: label(&name),
+                    address: Some(r.address.clone()),
+                    ..Device::default()
+                });
             }
         }
         for s in &heard.mdns {
             let name = instance(s);
             if d.mdns.iter().any(|m| m.matches(&s.service_type, name)) {
-                devices.push(Device { via: "mdns", label: label(name), address: s.addresses.first().cloned() });
+                let address = s.addresses.first().cloned();
+                let page = address.as_deref().and_then(|a| web_page(s, a));
+                devices.push(Device { via: "mdns", label: label(name), address, page, ..Device::default() });
             }
         }
         for port in &heard.usb {
             let Some((vid, pid)) = port.usb_ids() else { continue };
             if d.usb.iter().any(|m| m.matches(vid, pid, port.product.as_deref(), None)) {
                 let name = port.product.clone().unwrap_or_else(|| format!("{vid:04x}:{pid:04x}"));
-                devices.push(Device { via: "usb", label: label(&name), address: Some(port.path.clone()) });
+                devices.push(Device {
+                    via: "usb",
+                    label: label(&name),
+                    address: Some(port.path.clone()),
+                    ..Device::default()
+                });
             }
         }
         for ad in &heard.ble {
@@ -215,18 +292,32 @@ pub fn matches(patterns: &[Pattern], heard: &Heard) -> Vec<Found> {
             let seen = BleSeen { service_uuids: &ad.service_uuids, manufacturer_ids: &ids, name: ad.name.as_deref() };
             if d.ble.iter().any(|m| m.matches(&seen)) {
                 let name = ad.name.clone().unwrap_or_else(|| ad.address.clone());
-                devices.push(Device { via: "ble", label: label(&name), address: Some(ad.address.clone()) });
+                devices.push(Device {
+                    via: "ble",
+                    label: label(&name),
+                    address: Some(ad.address.clone()),
+                    ..Device::default()
+                });
+            }
+        }
+        // Before the probes: a device that announces itself on the broker already uses it.
+        for (topic, payload) in &heard.mqtt {
+            if let Some(f) = d.mqtt.iter().find(|f| runewatt_pkg::discovery::topic_matches(f, topic)) {
+                let (name, address) = announced(f, topic, payload);
+                let page = address.as_ref().map(|a| format!("http://{}/", host_part(a)));
+                devices.push(Device { via: "mqtt", label: name, address, page, ..Device::default() });
             }
         }
         for x in &heard.probed {
             if d.probe.iter().any(|p| p == x.probe) {
-                devices.push(Device { via: "probe", label: label(&x.label), address: Some(x.address.clone()) });
-            }
-        }
-        for (topic, payload) in &heard.mqtt {
-            if let Some(f) = d.mqtt.iter().find(|f| runewatt_pkg::discovery::topic_matches(f, topic)) {
-                let (name, address) = announced(f, topic, payload);
-                devices.push(Device { via: "mqtt", label: name, address });
+                devices.push(Device {
+                    via: "probe",
+                    label: label(&x.label),
+                    address: Some(x.address.clone()),
+                    page: x.page.clone(),
+                    setup: x.setup.clone(),
+                    set_up: false,
+                });
             }
         }
         let mut seen = BTreeSet::new();
@@ -256,8 +347,21 @@ fn each<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> Vec<R> + Sync) -> Vec<R
     out
 }
 
-/// Listen for what `patterns` describe.
-pub async fn listen(patterns: &[Pattern], retained: &Retained) -> Heard {
+/// The hosts asked whether they run Tasmota: the ones this machine knows, and asked for
+/// (`sweep`), every other host on the networks it's on.
+fn tasmota_hosts(sweep: bool) -> Vec<std::net::Ipv4Addr> {
+    let mut hosts = runewatt_lan::sysnet::neighbors();
+    if sweep {
+        hosts.extend(runewatt_lan::sysnet::subnet_hosts());
+    }
+    let mut seen = BTreeSet::new();
+    hosts.retain(|h| seen.insert(*h));
+    hosts.truncate(MAX_TASMOTA_HOSTS);
+    hosts
+}
+
+/// Listen for what `patterns` describe; `sweep` also asks every host around for Tasmota.
+pub async fn listen(patterns: &[Pattern], retained: &Retained, sweep: bool) -> Heard {
     let lower = |s: &str| s.to_ascii_lowercase();
     let types: Vec<String> = patterns
         .iter()
@@ -275,8 +379,10 @@ pub async fn listen(patterns: &[Pattern], retained: &Retained) -> Heard {
         .collect();
     let usb = patterns.iter().any(|p| !p.discovery.usb.is_empty());
     let ble = patterns.iter().any(|p| !p.discovery.ble.is_empty());
-    let probes: Vec<String> =
+    let mut probes: Vec<String> =
         patterns.iter().flat_map(|p| p.discovery.probe.iter().cloned()).collect::<BTreeSet<_>>().into_iter().collect();
+    let tasmota = probes.iter().any(|p| p == "tasmota");
+    probes.retain(|p| p != "tasmota");
     let filters: Vec<String> =
         patterns.iter().flat_map(|p| p.discovery.mqtt.iter().cloned()).collect::<BTreeSet<_>>().into_iter().collect();
     let mqtt = match &retained.0 {
@@ -291,7 +397,20 @@ pub async fn listen(patterns: &[Pattern], retained: &Retained) -> Heard {
             let ssdp = each(&targets, |t| LiveNet::new().search_ssdp(t, SSDP_WAIT));
             let usb =
                 if usb { runewatt_lan::runewatt_serial::system::serial().ports().unwrap_or_default() } else { vec![] };
-            let probed = each(&probes, |p| super::probes::run(p, &mut LiveNet::new()));
+            let mut probed = each(&probes, |p| super::probes::run(p, &mut LiveNet::new()));
+            if tasmota {
+                let hosts = tasmota_hosts(sweep);
+                let per = hosts.len().div_ceil(TASMOTA_PARALLEL).max(1);
+                std::thread::scope(|s| {
+                    let handles: Vec<_> = hosts
+                        .chunks(per)
+                        .map(|c| s.spawn(move || super::probes::tasmota(&mut LiveNet::new(), c)))
+                        .collect();
+                    for h in handles {
+                        probed.extend(h.join().unwrap_or_default());
+                    }
+                });
+            }
             let ble = ble.join().unwrap_or_default();
             Heard { mdns, ssdp: ssdp.into_iter().map(|r| (r, None)).collect(), usb, ble, probed, mqtt }
         })
@@ -367,12 +486,56 @@ pub fn parse_description(xml: &str) -> Description {
     Description { manufacturer: field("manufacturer"), model: field("modelName"), friendly_name: field("friendlyName") }
 }
 
+/// The address this machine reaches `ip` from (no packet is sent): what a device on the
+/// LAN connects back to.
+pub fn address_toward(ip: std::net::Ipv4Addr) -> Option<std::net::Ipv4Addr> {
+    let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    s.connect((ip, 80)).ok()?;
+    match s.local_addr().ok()?.ip() {
+        std::net::IpAddr::V4(a) if !a.is_unspecified() && !a.is_loopback() => Some(a),
+        _ => None,
+    }
+}
+
+/// The Tasmota console line that points a device at the broker at `host`: MQTT on, Tasmota's
+/// own discovery (what the Tasmota plugin reads), the login, then the host. The device
+/// restarts once the backlog is done.
+pub fn tasmota_backlog(host: &str, login: &Login) -> Result<String, String> {
+    for (what, v) in [("user name", &login.username), ("password", &login.password)] {
+        // `;` ends a backlog command; Tasmota takes 0 and 1 as "clear" and "default".
+        if v.contains(';') || v.trim() != v || v == "0" || v == "1" {
+            return Err(format!(
+                "Tasmota can't take the broker's {what} as it is (a ; or a space at either end, or 0 or 1). Change it in Settings › Local network › MQTT broker, or set the device up by hand."
+            ));
+        }
+    }
+    Ok(format!(
+        "Backlog SetOption3 1; SetOption19 0; MqttUser {}; MqttPassword {}; MqttPort {}; MqttHost {host}",
+        login.username, login.password, login.port
+    ))
+}
+
+/// What a device said to the backlog: Ok, or that it wants its web password (`true`), or
+/// something else went wrong (`false`).
+pub fn tasmota_reply(status: u16, body: &[u8]) -> Result<(), bool> {
+    let v: Value = serde_json::from_slice(body).map_err(|_| false)?;
+    if v.get("WARNING").and_then(Value::as_str).is_some_and(|w| w.starts_with("Need user=")) {
+        return Err(true);
+    }
+    if status == 401 {
+        return Err(true);
+    }
+    if (200..300).contains(&status) && v.is_object() { Ok(()) } else { Err(false) }
+}
+
 #[derive(Default)]
 struct State {
     found: Vec<Found>,
     /// Unix seconds of the last finished scan.
     scanned_at: Option<u64>,
     last: Option<Instant>,
+    /// The last scan asked every host around.
+    swept: bool,
 }
 
 pub struct Scanner {
@@ -407,24 +570,46 @@ impl Scanner {
     }
 
     /// Scan unless one finished less than a minute ago (or is running: then wait for it).
-    pub async fn scan(&self, patterns: impl FnOnce() -> Vec<Pattern>, now: u64) {
+    /// `sweep` (someone asked) also asks every host around whether it runs Tasmota.
+    pub async fn scan(&self, patterns: impl FnOnce() -> Vec<Pattern>, now: u64, sweep: bool) {
         if !self.enabled() {
             return;
         }
         let _run = self.run.lock().await;
-        if self.state.lock().last.is_some_and(|t| t.elapsed() < MIN_GAP) {
+        let recent = {
+            let st = self.state.lock();
+            st.last.is_some_and(|t| t.elapsed() < MIN_GAP) && (st.swept || !sweep)
+        };
+        if recent {
             return;
         }
         self.scanning.store(true, Ordering::Relaxed);
         let patterns = patterns();
-        let heard = listen(&patterns, &self.retained).await;
+        let heard = listen(&patterns, &self.retained, sweep).await;
         let found = matches(&patterns, &heard);
         self.scanning.store(false, Ordering::Relaxed);
         if !self.enabled() {
             return;
         }
         tracing::debug!(plugins = found.len(), "discovery scan");
-        *self.state.lock() = State { found, scanned_at: Some(now), last: Some(Instant::now()) };
+        *self.state.lock() = State { found, scanned_at: Some(now), last: Some(Instant::now()), swept: sweep };
+    }
+
+    /// How the device at `address` can be set up, if the last scan found one there that can be.
+    pub fn setup_for(&self, address: &str) -> Option<Setup> {
+        let st = self.state.lock();
+        st.found.iter().flat_map(|f| &f.devices).find(|d| d.address.as_deref() == Some(address))?.setup.clone()
+    }
+
+    /// The device at `address` was pointed at the built-in broker.
+    pub fn mark_set_up(&self, address: &str) {
+        let mut st = self.state.lock();
+        for d in st.found.iter_mut().flat_map(|f| &mut f.devices) {
+            if d.address.as_deref() == Some(address) && d.setup.is_some() {
+                d.setup = None;
+                d.set_up = true;
+            }
+        }
     }
 
     /// `{enabled, scanning, scanned_at, found: [{plugin_id, name, installed, devices}]}`.
@@ -523,8 +708,14 @@ mod tests {
                     probe: "lifx",
                     label: "LIFX d0:73:d5:01:02:03".into(),
                     address: "192.168.1.9".into(),
+                    ..Default::default()
                 },
-                super::super::probes::Probed { probe: "wiz", label: "WiZ".into(), address: "192.168.1.8".into() },
+                super::super::probes::Probed {
+                    probe: "wiz",
+                    label: "WiZ".into(),
+                    address: "192.168.1.8".into(),
+                    ..Default::default()
+                },
             ],
             mqtt: vec![],
         };
@@ -533,13 +724,23 @@ mod tests {
         assert_eq!(ids, ["hue", "sonos", "zigbee", "switchbot", "lifx"]);
         assert_eq!(
             found[4].devices,
-            [Device { via: "probe", label: "LIFX d0:73:d5:01:02:03".into(), address: Some("192.168.1.9".into()) }]
+            [Device {
+                via: "probe",
+                label: "LIFX d0:73:d5:01:02:03".into(),
+                address: Some("192.168.1.9".into()),
+                ..Device::default()
+            }]
         );
         // Heard by mDNS and SSDP at one address: one bridge, by the description's name, made
         // printable; the answer without a description doesn't match.
         assert_eq!(
             found[0].devices,
-            [Device { via: "ssdp", label: "Hue Bridge (192.168.1.20)".into(), address: Some("192.168.1.20".into()) }]
+            [Device {
+                via: "ssdp",
+                label: "Hue Bridge (192.168.1.20)".into(),
+                address: Some("192.168.1.20".into()),
+                ..Device::default()
+            }]
         );
         assert_eq!(found[1].devices[0].label, "Linux UPnP/1.0");
         // Only the stick that says it's Zigbee.
@@ -550,7 +751,7 @@ mod tests {
     #[test]
     fn devices_announced_on_the_broker_are_found_by_topic_filter() {
         let patterns = [
-            pattern("tasmota", json!({"mqtt": ["tasmota/discovery/+/config"]})),
+            pattern("tasmota", json!({"mqtt": ["tasmota/discovery/+/config"], "probe": ["tasmota"]})),
             pattern("mqtt", json!({"mqtt": ["homeassistant/+/+/config"]})),
         ];
         let heard = Heard {
@@ -567,18 +768,76 @@ mod tests {
                     br#"{"name":"Plug","device":{"name":"Garage plug"}}"#.to_vec(),
                 ),
             ],
+            // The desk lamp answers the probe too, but already uses the broker.
+            probed: ["192.168.1.50", "192.168.1.51"]
+                .map(|a| super::super::probes::Probed {
+                    probe: "tasmota",
+                    label: "Kettle".into(),
+                    address: a.into(),
+                    page: Some(format!("http://{a}/")),
+                    setup: Some(Setup { kind: "tasmota", broker: None, locked: false }),
+                })
+                .to_vec(),
             ..Default::default()
         };
         let found = matches(&patterns, &heard);
         assert_eq!(found.len(), 2);
+        let mqtt = |label: &str, address: Option<&str>| Device {
+            via: "mqtt",
+            label: label.into(),
+            address: address.map(Into::into),
+            page: address.map(|a| format!("http://{a}/")),
+            ..Device::default()
+        };
         assert_eq!(
             found[0].devices,
             [
-                Device { via: "mqtt", label: "Desk lamp".into(), address: Some("192.168.1.50".into()) },
-                Device { via: "mqtt", label: "0A0B0C0D0E0F".into(), address: None },
+                mqtt("Desk lamp", Some("192.168.1.50")),
+                mqtt("0A0B0C0D0E0F", None),
+                Device {
+                    via: "probe",
+                    label: "Kettle".into(),
+                    address: Some("192.168.1.51".into()),
+                    page: Some("http://192.168.1.51/".into()),
+                    setup: Some(Setup { kind: "tasmota", broker: None, locked: false }),
+                    set_up: false,
+                },
             ]
         );
-        assert_eq!(found[1].devices, [Device { via: "mqtt", label: "Garage plug".into(), address: None }]);
+        assert_eq!(found[1].devices, [mqtt("Garage plug", None)]);
+        // Set up: offered for that address only, and once.
+        let s = Scanner::new(true, Retained::default());
+        s.state.lock().found = found;
+        assert_eq!(s.setup_for("192.168.1.50"), None);
+        assert!(s.setup_for("192.168.1.51").is_some());
+        s.mark_set_up("192.168.1.51");
+        assert_eq!(s.setup_for("192.168.1.51"), None);
+        assert_eq!(s.view(&BTreeSet::new())["found"][0]["devices"][2]["set_up"], true);
+    }
+
+    #[test]
+    fn tasmota_is_pointed_at_the_broker_in_one_backlog() {
+        let login = |u: &str, p: &str| Login { port: 1883, username: u.into(), password: p.into() };
+        assert_eq!(
+            tasmota_backlog("192.168.1.10", &login("runewatt", "s3cret pass")).unwrap(),
+            "Backlog SetOption3 1; SetOption19 0; MqttUser runewatt; MqttPassword s3cret pass; MqttPort 1883; MqttHost 192.168.1.10"
+        );
+        for bad in ["a;b", " lead", "1"] {
+            assert!(tasmota_backlog("192.168.1.10", &login("runewatt", bad)).is_err(), "{bad}");
+        }
+        assert_eq!(tasmota_reply(200, br#"{"MqttHost":"192.168.1.10"}"#), Ok(()));
+        assert_eq!(tasmota_reply(401, br#"{"WARNING":"Need user=<username>&password=<password>"}"#), Err(true));
+        assert_eq!(tasmota_reply(200, br#"{"WARNING":"Need user=<username>&password=<password>"}"#), Err(true));
+        assert_eq!(tasmota_reply(404, b"<html>"), Err(false));
+    }
+
+    #[test]
+    fn web_pages_from_mdns() {
+        let s = |ty: &str, port| MdnsService { service_type: ty.into(), port, ..Default::default() };
+        assert_eq!(web_page(&s("_http._tcp.local.", 8080), "192.168.1.4").as_deref(), Some("http://192.168.1.4:8080/"));
+        assert_eq!(web_page(&s("_shelly._tcp.local.", 0), "192.168.1.5").as_deref(), Some("http://192.168.1.5/"));
+        assert_eq!(web_page(&s("_http._tcp", 80), "fe80::1").as_deref(), Some("http://[fe80::1]/"));
+        assert_eq!(web_page(&s("_hap._tcp.local.", 80), "192.168.1.6"), None);
     }
 
     #[test]
@@ -636,10 +895,10 @@ mod tests {
     #[tokio::test]
     async fn turned_off_it_neither_scans_nor_remembers() {
         let s = Scanner::new(false, Retained::default());
-        s.scan(|| panic!("no patterns asked for when off"), 1).await;
+        s.scan(|| panic!("no patterns asked for when off"), 1, false).await;
         assert_eq!(s.view(&BTreeSet::new())["scanned_at"], Value::Null);
         s.set_enabled(true);
-        s.scan(Vec::new, 7).await;
+        s.scan(Vec::new, 7, false).await;
         assert_eq!(s.view(&BTreeSet::new())["scanned_at"], 7);
         s.set_enabled(false);
         assert_eq!(s.view(&BTreeSet::new())["scanned_at"], Value::Null);

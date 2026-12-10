@@ -163,6 +163,12 @@ export interface FoundDevice {
   /** What the device calls itself (its own text). */
   label: string
   address?: string
+  /** Its own web page (`http://<address>/`). */
+  page?: string
+  /** Runewatt can point it at the built-in MQTT broker (runewatt/plugins/setup_device). */
+  setup?: { kind: 'tasmota'; broker?: string; locked: boolean }
+  /** Pointed at the broker since the scan; it restarts and joins. */
+  set_up?: boolean
 }
 
 export interface FoundPlugin {

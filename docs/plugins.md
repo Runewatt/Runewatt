@@ -639,8 +639,8 @@ is sent anywhere, so nothing needs consent.
 - **ble:** a service UUID, a company id from the manufacturer data, and/or a pattern for the
   local name. Each entry needs at least one of the three.
 - **probe** (v0.6.4): for devices that answer only a protocol of their own, the names of
-  probes the server has built in: `lifx`, `wiz`, `yeelight`, `govee`, `tuya`, `onvif`, `knx`
-  and `bacnet`. The server owns each packet; a catalog never supplies bytes to send. A server
+  probes the server has built in: `lifx`, `wiz`, `yeelight`, `govee`, `tuya`, `onvif`, `knx`,
+  `bacnet` and (v0.6.15) `tasmota`. The server owns each packet; a catalog never supplies bytes to send. A server
   skips probe names it doesn't know yet, so new probes can be added without breaking older
   servers. Any other name fails the manifest check.
 - **mqtt** (v0.6.12): MQTT topic filters for devices that announce themselves to a broker
@@ -686,10 +686,37 @@ hour, the server takes the patterns from each catalog plugin's newest release an
   just the start of each frame, so nothing is decrypted. Only a name and an address are taken
   from an answer. Govee, Tuya and BACnet need a fixed local port (4002, 6666/6667, 47808), so
   those probes are skipped while a plugin that names them is installed: that plugin needs the
-  port and finds those devices itself.
+  port and finds those devices itself;
+- for the `tasmota` probe (v0.6.15), asks hosts for `GET /cm?cmnd=Status%200` over plain http,
+  without redirects, 32 at a time, each given 1.5 seconds. Tasmota answers nothing broadcast,
+  so the hosts are the ones in this machine's neighbor (ARP) table, which Linux keeps in
+  /proc/net/arp (none elsewhere), and, when someone asks for a scan (`runewatt/plugins/discover`,
+  **Look again**), every other address on the private IPv4 networks the machine is on, at most
+  the 254 around each of its addresses, leaving out container and VPN interfaces (at most 512
+  hosts in all). Only a JSON answer of Tasmota's shape counts: its name (`DeviceName`, the first
+  `FriendlyName`, or the host name) and the broker it uses now (`StatusMQT`). A device with a web
+  password answers only that it needs one, and is listed as Tasmota. Firmware that answers alike
+  but isn't Tasmota (OpenBeken) is listed with its page but can't be set up. In Docker, this
+  needs host networking, as the other probes do.
 
 A device heard more than one way (mDNS and SSDP, say) is listed once per plugin, by its
-address, with the SSDP description's name when there is one (since v0.6.10).
+address, with the SSDP description's name when there is one (since v0.6.10). A device that
+announces itself on the broker and answers the `tasmota` probe is listed as heard over MQTT: it
+already uses the broker (v0.6.15).
+
+**Device pages and setup (v0.6.15).** A found device can carry `page`, its own web page: the
+`tasmota` probe's devices, devices announced over MQTT with an `ip`, and mDNS devices
+advertising `_http._tcp` (at its port) or `_shelly._tcp`. A Tasmota device found by the probe
+also carries `setup` (`kind` `tasmota`, the `broker` it uses now, and `locked` when it has a web
+password). `runewatt/plugins/setup_device` with its `address` (and `web_password`, user
+`admin`, when it has one) points it at the built-in broker: one `GET /cm` with
+`Backlog SetOption3 1; SetOption19 0; MqttUser …; MqttPassword …; MqttPort …; MqttHost …`, the
+host being this machine's address on the way to the device, and the port, user name and
+password the broker's (Settings › Local network › MQTT broker). The device restarts and
+announces itself with Tasmota's own discovery. Only an address the last scan found with
+`setup` is accepted, and only while the broker is listening; the web password is used for that
+request and not kept. A wrong or missing web password answers `needs_password`. Afterward the
+device is marked `set_up` until the next scan. It needs plugin management rights.
 
 `runewatt/plugins/discovered` returns the last scan's results: for each plugin, its devices with
 how each was heard, its name as the device gave it, and its address. `runewatt/plugins/discover`
@@ -701,6 +728,9 @@ scanning off and forgets what was found.
 the catalog plugins for devices it found that aren't installed yet, each with the devices and a
 Review button that opens the usual install review. **Look again** scans now. An installed
 plugin's card says which of its devices were found. Turning the setting off hides the section.
+Since v0.6.15 devices with a page have **Open its page**, which opens it in a new tab, and
+Tasmota devices have **Use Runewatt's broker**, which asks to confirm (naming the broker the
+device uses now, and asking for its web password when it has one) and sets it up.
 
 **The bundled plugins (v0.6.3).** These describe their devices: Hue, ESPHome, Shelly, WLED,
 Nanoleaf, HomeKit, Awair, Lutron, PowerView and MQTT by mDNS; Sonos, HEOS, MusicCast, Roku,

@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.15 (2026-12-09)
+
+- Found devices that have a web page of their own (Tasmota and Shelly devices, and others that advertise one over mDNS) get an Open its page button, which opens it in a new tab.
+- Runewatt now finds Tasmota devices that aren't using its broker yet. It asks the machines it already talks to for their Tasmota status, and Look again asks every address on your network. A Tasmota device that is found gets a Use Runewatt's broker button. It shows the broker the device uses now, asks for the device's web password if it has one, and sets the device's MQTT host, port, user name and password to the built-in broker's over its web API, with Tasmota's own discovery on. The device restarts and the Tasmota plugin picks it up. The web password is used once and not kept. Firmware that answers like Tasmota but isn't (OpenBeken) gets its page link only.
+- A new admin command, runewatt/plugins/setup_device, does the same for scripts. It only accepts devices the last scan found.
+
 ## v0.6.14 (2026-12-09)
 
 - A Tasmota plugin for plugs, switches, bulbs, shutters and energy monitors running Tasmota, or Tasmota-compatible firmware such as OpenBeken. Devices pointed at Runewatt's built-in MQTT broker announce themselves with Tasmota's own discovery, and the plugin is suggested under Found nearby as soon as one does. Relays become switches, lights get brightness, color temperature and color as the device supports, and shutters become covers. Energy, temperature, humidity, pressure, air quality and other readings become sensors, and a device going offline marks its entities unavailable. Another broker can be used instead, and devices without MQTT can be added by address over HTTP.

@@ -279,12 +279,14 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     // Zigbee2MQTT, run by Runewatt on the broker for a USB stick (Settings › Radios).
     let zigbee = zigbee::Zigbee::new(&opts.config_dir, mqtt.clone());
     let zwave = zwave::Zwave::new(&opts.config_dir, mqtt.clone(), opts.mqtt.clone());
+    let broker_login = plugins::discovery::BrokerLogin::default();
     let plugins = if opts.plugins.enabled {
         let mut popts = opts.plugins.clone();
         popts.local_services.0.push(Arc::new(mqtt_broker::Internal(mqtt.clone())));
         let broker = mqtt.clone();
         popts.mqtt_retained =
             plugins::discovery::Retained(Some(Arc::new(move |f, max, bytes| broker.retained_under(f, max, bytes))));
+        popts.broker_login = broker_login.clone();
         popts.serial_reserved.0.push(Arc::new(radios::RadioSticks { zigbee: zigbee.clone(), zwave: zwave.clone() }));
         let (sys, task) = PluginSystem::start(&runewatt, router.clone(), &opts.config_dir, popts)
             .await
@@ -472,6 +474,14 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
         match tokio::net::TcpListener::bind(at).await {
             Ok(l) => {
                 mqtt_addr = l.local_addr().ok();
+                if let Some(a) = mqtt_addr {
+                    let login = plugins::discovery::Login {
+                        port: a.port(),
+                        username: opts.mqtt.username.clone(),
+                        password: opts.mqtt.password.clone(),
+                    };
+                    let _ = broker_login.0.set(login);
+                }
                 tracing::info!(address = %at, "MQTT broker listening");
                 background.push(tokio::spawn(mqtt.clone().serve(l)));
             }

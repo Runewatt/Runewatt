@@ -21,6 +21,14 @@ next to it. It's on unless you turn it off in **Settings › Local network › M
 3. Install the SofaBaton plugin and leave its broker as `runewatt`. The hub turns up as soon as
    it says anything on the broker.
 
+## Tasmota
+
+Plugins › Browse lists the Tasmota devices Runewatt finds (press **Look again** to have it ask
+every address on your network). **Use Runewatt's broker** on one sets its host, port, user name
+and password to this broker's for you, asking for the device's web password if it has one. It
+restarts and the Tasmota plugin picks it up. See [plugins.md](plugins.md) ("Device pages and
+setup").
+
 ## Docker
 
 With host networking (docs/docker.md), the broker is on the machine's port 1883 already. With

@@ -4,6 +4,7 @@ import { RouterLink, useRoute } from 'vue-router'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import CapabilitySheet from '@/components/plugins/CapabilitySheet.vue'
+import FoundDeviceList from '@/components/plugins/FoundDeviceList.vue'
 import ProvenanceBlock from '@/components/plugins/ProvenanceBlock.vue'
 import Sheet from '@/components/Sheet.vue'
 import ThemePackPreview from '@/components/plugins/ThemePackPreview.vue'
@@ -345,6 +346,7 @@ async function saveConfig(config: Record<string, unknown>) {
               <p v-if="foundFor(p.id)" class="meta found-on" data-testid="found-devices">
                 <Icon name="search" :size="16" />{{ t('pv.found_n', { count: foundFor(p.id)!.devices.length, devices: deviceList(foundFor(p.id)!) }) }}<NewPip id="found-nearby" />
               </p>
+              <FoundDeviceList v-if="foundFor(p.id)" :devices="foundFor(p.id)!.devices" />
               <p v-if="plugins.githubUpdates[p.id]" class="meta upd" data-testid="github-update">
                 <Icon name="package" :size="16" />{{
                   t('pv.gh_update', { latest: plugins.githubUpdates[p.id]!.latest, repo: plugins.githubUpdates[p.id]!.repo, installed: plugins.githubUpdates[p.id]!.installed })
@@ -425,6 +427,7 @@ async function saveConfig(config: Record<string, unknown>) {
               <div class="found-text">
                 <b>{{ f.name }}</b>
                 <span class="meta">{{ deviceList(f) }}</span>
+                <FoundDeviceList :devices="f.devices" />
               </div>
               <button class="btn btn-small btn-primary" type="button" @click="reviewFound(f)">{{ t('pv.review') }}</button>
             </li>

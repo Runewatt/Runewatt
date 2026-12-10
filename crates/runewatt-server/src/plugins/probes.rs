@@ -4,7 +4,7 @@
 //! bundled plugins send; nothing here comes from a catalog. Answers are untrusted: only a
 //! name and an address are taken from them.
 
-use runewatt_lan::{Datagrams, LanError, Network, Received};
+use runewatt_lan::{Datagrams, HttpRequest, LanError, Network, PinCheck, Received};
 use serde_json::Value;
 use std::net::Ipv4Addr;
 use std::time::{Duration, Instant};
@@ -18,12 +18,16 @@ const MAX_ANSWERS: usize = 256;
 const SSDP_GROUP: Ipv4Addr = Ipv4Addr::new(239, 255, 255, 250);
 
 /// One device that answered a probe.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Probed {
     pub probe: &'static str,
     /// What it calls itself, or what it is.
     pub label: String,
     pub address: String,
+    /// Its own web page.
+    pub page: Option<String>,
+    /// Runewatt can point it at the built-in broker.
+    pub setup: Option<super::discovery::Setup>,
 }
 
 /// Run the probe called `name`; unknown names find nothing.
@@ -37,6 +41,8 @@ pub fn run(name: &str, net: &mut dyn Network) -> Vec<Probed> {
         "onvif" => onvif(net),
         "knx" => knx(net),
         "bacnet" => bacnet(net),
+        // The discovery scan asks its hosts in parallel (`discovery::listen`).
+        "tasmota" => Ok(tasmota(net, &runewatt_lan::sysnet::neighbors())),
         _ => Ok(vec![]),
     };
     let mut found = r.unwrap_or_else(|e| {
@@ -66,7 +72,7 @@ fn collect(sock: &mut dyn Datagrams, wait: Duration) -> Vec<Received> {
 }
 
 fn found(probe: &'static str, label: impl Into<String>, address: impl ToString) -> Probed {
-    Probed { probe, label: label.into(), address: address.to_string() }
+    Probed { probe, label: label.into(), address: address.to_string(), ..Probed::default() }
 }
 
 fn json_of(d: &[u8]) -> Option<Value> {
@@ -326,6 +332,62 @@ fn bacnet(net: &mut dyn Network) -> Result<Vec<Probed>, LanError> {
         .collect())
 }
 
+// Tasmota (and firmware with its web API, such as OpenBeken) answers nothing broadcast, so the
+// hosts this machine knows (or, asked for, every host around it) are asked for `Status 0` over
+// plain http. Only a JSON answer of that shape counts; anything else is some other device.
+/// How long one host may take to answer.
+const TASMOTA_WAIT: Duration = Duration::from_millis(1500);
+
+/// Ask each of `hosts` whether it runs Tasmota.
+pub fn tasmota(net: &mut dyn Network, hosts: &[Ipv4Addr]) -> Vec<Probed> {
+    let mut out = Vec::new();
+    for ip in hosts {
+        let req = HttpRequest {
+            method: "GET".into(),
+            url: format!("http://{ip}/cm?cmnd=Status%200"),
+            timeout_ms: Some(TASMOTA_WAIT.as_millis() as u32),
+            ..HttpRequest::default()
+        };
+        if let Ok((resp, _)) = net.fetch(&req, None, Some((*ip).into()), &PinCheck::None)
+            && let Some(p) = tasmota_status(&resp.body, *ip)
+        {
+            out.push(p);
+        }
+    }
+    out
+}
+
+/// What a `Status 0` answer says: its name, and where its MQTT goes. A device with a web
+/// password answers only that it needs one.
+fn tasmota_status(body: &[u8], ip: Ipv4Addr) -> Option<Probed> {
+    use super::discovery::Setup;
+    let v = json_of(body)?;
+    let page = Some(format!("http://{ip}/"));
+    if v.get("WARNING").and_then(text).is_some_and(|w| w.starts_with("Need user=")) {
+        let setup = Some(Setup { kind: "tasmota", broker: None, locked: true });
+        return Some(Probed { probe: "tasmota", label: "Tasmota".into(), address: ip.to_string(), page, setup });
+    }
+    let status = v.get("Status")?;
+    let firmware = v.pointer("/StatusFWR/Version").and_then(text).unwrap_or_default();
+    let name = [
+        status.get("DeviceName").and_then(text),
+        status.pointer("/FriendlyName/0").and_then(text),
+        v.pointer("/StatusNET/Hostname").and_then(text),
+    ]
+    .into_iter()
+    .flatten()
+    .next()
+    .unwrap_or("Tasmota");
+    // Other firmware answers alike but takes other commands: its page only.
+    let setup = firmware.to_ascii_lowercase().contains("tasmota").then(|| {
+        let host = v.pointer("/StatusMQT/MqttHost").and_then(text);
+        let port = v.pointer("/StatusMQT/MqttPort").and_then(Value::as_u64);
+        let broker = host.map(|h| port.map_or_else(|| h.to_owned(), |p| format!("{h}:{p}")));
+        Setup { kind: "tasmota", broker, locked: false }
+    });
+    Some(Probed { probe: "tasmota", label: name.into(), address: ip.to_string(), page, setup })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -414,5 +476,61 @@ mod tests {
             // Nothing answers; none of them fails or hangs.
             assert!(run(p, &mut net).is_empty(), "{p}");
         }
+    }
+
+    #[test]
+    fn tasmota_answers_its_status_and_others_are_left_alone() {
+        use super::super::discovery::Setup;
+        use runewatt_lan::Resp;
+        let ip = |d| Ipv4Addr::new(192, 168, 1, d);
+        let mut net = FakeNet::new()
+            .http("192.168.1.20", |r: &runewatt_lan::Req| {
+                assert_eq!(r.q("cmnd"), Some("Status 0"));
+                Resp::json(
+                    200,
+                    &json!({
+                        "Status": {"DeviceName": "Kettle", "FriendlyName": ["Kettle plug"], "Topic": "tasmota_A1B2C3"},
+                        "StatusFWR": {"Version": "14.3.0(release-tasmota)"},
+                        "StatusNET": {"Hostname": "tasmota-A1B2C3-0451"},
+                        "StatusMQT": {"MqttHost": "192.168.1.5", "MqttPort": 1883},
+                    }),
+                )
+            })
+            .http("192.168.1.21", |_: &runewatt_lan::Req| {
+                Resp::json(401, &json!({"WARNING": "Need user=<username>&password=<password>"}))
+            })
+            .http("192.168.1.22", |_: &runewatt_lan::Req| {
+                Resp::json(200, &json!({"Status": {"FriendlyName": ["Desk"]}, "StatusFWR": {"Version": "1.17.5"}}))
+            })
+            .http("192.168.1.23", |_: &runewatt_lan::Req| Resp::text(200, "<html>a router</html>"))
+            .http("192.168.1.24", |_: &runewatt_lan::Req| Resp::not_found());
+        let got = tasmota(&mut net, &[ip(20), ip(21), ip(22), ip(23), ip(24), ip(25)]);
+        let page = |d| Some(format!("http://192.168.1.{d}/"));
+        assert_eq!(
+            got,
+            [
+                Probed {
+                    probe: "tasmota",
+                    label: "Kettle".into(),
+                    address: "192.168.1.20".into(),
+                    page: page(20),
+                    setup: Some(Setup { kind: "tasmota", broker: Some("192.168.1.5:1883".into()), locked: false }),
+                },
+                Probed {
+                    probe: "tasmota",
+                    label: "Tasmota".into(),
+                    address: "192.168.1.21".into(),
+                    page: page(21),
+                    setup: Some(Setup { kind: "tasmota", broker: None, locked: true }),
+                },
+                Probed {
+                    probe: "tasmota",
+                    label: "Desk".into(),
+                    address: "192.168.1.22".into(),
+                    page: page(22),
+                    setup: None
+                },
+            ]
+        );
     }
 }

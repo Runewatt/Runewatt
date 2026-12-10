@@ -217,6 +217,20 @@ export const usePlugins = defineStore('plugins', () => {
     }
   }
 
+  /** Point a found device at the built-in MQTT broker. `needs_password`: it has a web password (or that one was wrong). */
+  async function setupDevice(address: string, webPassword?: string): Promise<'ok' | 'needs_password' | 'error'> {
+    const c = hass.conn
+    if (!c) return 'error'
+    try {
+      discovered.value = await c.sendMessagePromise<Discovered>({ type: 'runewatt/plugins/setup_device', address, ...(webPassword ? { web_password: webPassword } : {}) })
+      return 'ok'
+    } catch (e) {
+      if (e instanceof HassCommandError && e.code === 'needs_password') return 'needs_password'
+      toasts.push(e instanceof Error ? e.message : String(e), 'error')
+      return 'error'
+    }
+  }
+
   async function refreshCatalog() {
     const c = hass.conn!
     try {
@@ -245,5 +259,5 @@ export const usePlugins = defineStore('plugins', () => {
     },
   )
 
-  return { installed, results, supported, loading, catalog, process, refreshProcess, githubUpdates, discovered, discovering, discover, refresh, search, prepare, fromGithub, githubAccount, githubSignIn, githubSignOut, install, uninstall, setEnabled, setGrants, setConfig, refreshCatalog }
+  return { installed, results, supported, loading, catalog, process, refreshProcess, githubUpdates, discovered, discovering, discover, setupDevice, refresh, search, prepare, fromGithub, githubAccount, githubSignIn, githubSignOut, install, uninstall, setEnabled, setGrants, setConfig, refreshCatalog }
 })
