@@ -62,6 +62,7 @@
     "dev.runewatt.examples.consoles",
     "dev.runewatt.examples.kasa",
     "dev.runewatt.examples.kodi",
+    "dev.runewatt.examples.plex",
     "dev.runewatt.examples.nut",
     "dev.runewatt.examples.ipp",
     "dev.runewatt.examples.pihole",

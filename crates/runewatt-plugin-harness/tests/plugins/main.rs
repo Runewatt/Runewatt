@@ -47,6 +47,7 @@ mod octoprint;
 mod onedrive;
 mod onvif;
 mod pihole;
+mod plex;
 mod powerview;
 mod rest;
 mod roku;

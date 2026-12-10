@@ -1,0 +1,82 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.plex",
+  "name": "Plex",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0",
+    "runewatt:udp@0.1.0"
+  ],
+  "description": "Plex Media Server: what each Plex app is playing, with pause, seek, skip and stop for the apps that take remote commands, how many are watching, how many items each library holds, and a button that scans the libraries for new files. Finds Plex servers on the network by itself, or uses the addresses you enter.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "plex"
+  ],
+  "entity_domains": [
+    "media_player",
+    "sensor",
+    "button"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:udp-multicast:239.0.0.250:32414",
+      "reason": "Asks Plex servers on your local network to say where they are (Plex's own discovery, GDM)."
+    },
+    {
+      "capability": "lan:http:{discovered}",
+      "reason": "Reads and controls the Plex servers it found."
+    },
+    {
+      "capability": "lan:http:{config.hosts}",
+      "reason": "Reads and controls Plex at the addresses you entered."
+    }
+  ],
+  "discovery": {
+    "probe": [
+      "plex"
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "token": {
+        "type": "string",
+        "format": "password",
+        "title": "Plex token",
+        "description": "In Plex Web, open any item's ⋯ › Get Info › View XML and copy the X-Plex-Token=… value from the address bar. Leave empty if the server lets Runewatt's address in without one."
+      },
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Addresses (optional; Plex is found on the network)",
+        "description": "Like 192.168.1.5 (port 32400 is assumed) or plex.lan:32400."
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true,
+        "title": "Find Plex on the network"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 5,
+        "minimum": 2
+      }
+    }
+  },
+  "keywords": [
+    "media",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
+  }
+}

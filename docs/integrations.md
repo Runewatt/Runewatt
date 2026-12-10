@@ -70,6 +70,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 55 | Moonraker (Klipper) | `moonraker` | **functional** (5 tests) | LAN HTTP, optional API key | needs `runewatt:lan` |
 | 56 | HTTP devices | `rest` | **functional** (5 tests) | LAN HTTP to listed addresses, devices described in JSON | needs `runewatt:lan` |
 | 57 | Kodi | `kodi` | **functional** (5 tests) | LAN HTTP JSON-RPC `/jsonrpc` (port 8080), optional basic auth, mDNS `_xbmc-jsonrpc-h._tcp` | needs `runewatt:lan` |
+| 58 | Plex | `plex` | **functional** (5 tests) | LAN HTTP (port 32400), `X-Plex-Token`, GDM UDP multicast 239.0.0.250:32414 | needs `runewatt:lan` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1435,7 +1436,7 @@ needs none of them.
   (what each app plays, controls, apps opening and closing, an app that can't be
   controlled, a wrong key, Emby, unavailable and back). Written from Jellyfin's OpenAPI
   description. **Not yet tried with a real server.**
-- **Next:** browsing and starting media, Plex.
+- **Next:** browsing and starting media. Plex has its own plugin since v0.6.66.
 
 ---
 
@@ -1641,6 +1642,34 @@ needs none of them.
   back, a box closed at start added later). **Not yet tried with a real Kodi.**
 - **Next:** Wake-on-LAN and shutdown for on and off, browsing the library, live updates over
   Kodi's WebSocket (port 9090).
+
+---
+
+## 58. Plex (`plex`): functional
+
+- **Transport:** Plex Media Server's HTTP API on port 32400 with JSON answers (`Accept:
+  application/json`), the `X-Plex-Token` header when one is set, and `X-Plex-Client-Identifier`.
+  Servers are found by GDM (an `M-SEARCH` multicast to 239.0.0.250:32414, answered with
+  `Content-Type: plex/media-server`, `Name` and `Port`) or typed addresses; one that doesn't answer
+  at start is tried again every minute. A 401 says how to copy the token from Plex Web.
+- **Entities:** a `media_player` per app playing (`/status/sessions`): title, series, season,
+  episode, artist, album, position, length, the user and the app; pause, play, stop, next,
+  previous and seek through `/player/playback/*` with `X-Plex-Target-Client-Identifier`, only for
+  apps `/clients` lists as taking `playback` commands. A `sensor` of streams watching, one per
+  library section (items), and a `button` that refreshes every section. Services
+  `plex.scan_libraries` (all, or one library by title) and `plex.discover`.
+- **Why:** the most common home media server, often next to Jellyfin; the watching count and the
+  library scan after a download are common automations.
+- **Secrets:** the token never appears in an attribute or a picture address, so posters show only
+  when the server lets devices on the network in without signing in.
+- **Contract:** `lan:udp-multicast:239.0.0.250:32414`, `lan:http:{discovered}`,
+  `lan:http:{config.hosts}`. The server's own `plex` probe sends the same GDM question so Runewatt
+  suggests the plugin.
+- **Verification:** unit tests of GDM answers and what plays; harness tests against a fake server
+  (found by GDM, what each app plays and its commands, the token asked for, open-network posters
+  and watch-only apps, unavailable and back, a server down at start added later). **Not yet tried
+  with a real server.**
+- **Next:** browsing and starting media, signing in with a plex.tv PIN.
 
 ---
 

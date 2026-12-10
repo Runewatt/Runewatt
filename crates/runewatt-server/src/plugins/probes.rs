@@ -45,6 +45,7 @@ pub fn run(name: &str, net: &mut dyn Network) -> Vec<Probed> {
         "broadlink" => broadlink(net),
         "kasa" => kasa(net),
         "jellyfin" => jellyfin(net),
+        "plex" => plex(net),
         // The discovery scan asks its hosts in parallel (`discovery::listen`).
         "tasmota" => Ok(tasmota(net, &runewatt_lan::sysnet::neighbors())),
         _ => Ok(vec![]),
@@ -150,6 +151,30 @@ fn jellyfin(net: &mut dyn Network) -> Result<Vec<Probed>, LanError> {
                 ..found("jellyfin", format!("{product} {name}"), ip)
             });
         }
+    }
+    Ok(out)
+}
+
+// Plex Media Server: GDM, an `M-SEARCH` sent to 239.0.0.250:32414; servers answer with HTTP-like
+// headers, `Content-Type: plex/media-server`, their `Name` and web `Port`.
+fn plex(net: &mut dyn Network) -> Result<Vec<Probed>, LanError> {
+    let mut sock = net.udp_bind(0)?;
+    sock.multicast(Ipv4Addr::new(239, 0, 0, 250), 32414, b"M-SEARCH * HTTP/1.1\r\n\r\n")?;
+    let mut out = vec![];
+    for (ip, _, d) in collect(&mut *sock, WAIT) {
+        let text = String::from_utf8_lossy(&d);
+        let header = |name: &str| {
+            text.lines().find_map(|l| {
+                let (k, v) = l.split_once(':')?;
+                k.trim().eq_ignore_ascii_case(name).then(|| v.trim().to_string())
+            })
+        };
+        if header("Content-Type").as_deref() != Some("plex/media-server") {
+            continue;
+        }
+        let name = header("Name").filter(|n| !n.is_empty()).unwrap_or_else(|| "server".into());
+        let port = header("Port").and_then(|p| p.parse::<u16>().ok()).unwrap_or(32400);
+        out.push(Probed { page: Some(format!("http://{ip}:{port}/web")), ..found("plex", format!("Plex {name}"), ip) });
     }
     Ok(out)
 }
@@ -598,6 +623,27 @@ mod tests {
                     ..found("jellyfin", "Emby den", "192.168.1.12")
                 }
             ]
+        );
+    }
+
+    #[test]
+    fn plex_servers_answer_gdm() {
+        let mut net = FakeNet::new()
+            .udp("192.168.1.20", 32414, |_| {
+                vec![
+                    b"HTTP/1.0 200 OK\r\nContent-Type: plex/media-server\r\nName: attic\r\nPort: 32400\r\n\r\n"
+                        .to_vec(),
+                ]
+            })
+            .udp("192.168.1.21", 32414, |_| {
+                vec![b"HTTP/1.0 200 OK\r\nContent-Type: plex/player\r\nName: tv\r\n".to_vec()]
+            });
+        assert_eq!(
+            run("plex", &mut net),
+            [Probed {
+                page: Some("http://192.168.1.20:32400/web".into()),
+                ..found("plex", "Plex attic", "192.168.1.20")
+            }]
         );
     }
 

@@ -39,6 +39,7 @@ pub mod octoprint;
 pub mod onedrive;
 pub mod onvif;
 pub mod pihole;
+pub mod plex;
 pub mod powerview;
 pub mod rest;
 pub mod roku;

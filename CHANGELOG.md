@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.6.66 (2026-12-10)
+
+### Added
+
+- Plex plugin: finds Plex Media Servers by GDM or typed addresses, shows what each app plays as a media player (pause, play, stop, seek, next, previous on apps that take commands), a Watching sensor, item counts per library, and a Scan libraries button with `plex.scan_libraries`. The token is never put in an attribute or picture address.
+- Runewatt's network scan finds Plex servers with the same GDM question and suggests the plugin.
+
 ## v0.6.65 (2026-12-10)
 
 ### Fixed
