@@ -32,12 +32,17 @@ export interface NewThing {
 
 /** Settings that are new, by key: their field carries the pip, and saving one counts as using it. */
 /** Plugins new to the catalog, by id: their catalog card carries the pip. */
-export const NEW_PLUGINS: Record<string, string[]> = { 'dev.runewatt.examples.ir': ['ir-catalog', 'ir-blasters'], 'dev.runewatt.examples.consoles': ['game-consoles'] }
+export const NEW_PLUGINS: Record<string, string[]> = { 'dev.runewatt.examples.ir': ['ir-air-conditioners', 'ir-catalog', 'ir-blasters'], 'dev.runewatt.examples.consoles': ['game-consoles'] }
 
 export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', backup_offsite: 'sftp-backups', plugin_isolation: 'plugin-process', unit_system: 'temperature-units', coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies', mqtt_broker: 'mqtt-broker' }
 
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
+  {
+    id: 'ir-air-conditioners', date: '2026-12-10', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
+    title: 'Air conditioners with an IR remote',
+    body: 'The IR Blasters plugin can now run about 400 air conditioners as thermostats, with their modes, fan speeds and temperatures. On its Air conditioners page, search for yours by maker or model, press Try on, and when it starts cooling, Add it. Its codes are fetched once from SmartIR on GitHub and then kept, so it works without the internet after that.',
+  },
   {
     id: 'eink-oepl', date: '2026-12-10', where: '/settings/eink', crumb: ['Settings', 'E-ink frames'],
     title: 'OpenEPaperLink e-ink tags',

@@ -1138,6 +1138,13 @@ needs none of them.
   `ir.search_catalog` finds remotes by brand, model and kind of device, `ir.try_catalog`
   sends one's power code, `ir.add_from_catalog` adds it as a device with a button per
   command; the plugin's page does the same with a `search` component.
+- **Air conditioners (v0.6.29):** about 400 code files from SmartIR (MIT), Broadlink and
+  ESPHome ones, listed in `plugins/ir/catalog/smartir-climate.txt` (made by
+  `scripts/ir-climate.py`). `ir.search_ac`, `ir.try_ac` (cool at 24 °C, or off) and `ir.add_ac`;
+  adding fetches the file from a fixed SmartIR commit on `raw.githubusercontent.com` and keeps
+  it in storage, in pieces under the 1 MiB value limit. Each one is a `climate` entity with the
+  file's modes, fan and swing modes and temperature range (°F files too), sending the code for
+  the whole setting on every change; state is assumed, and changes while off wait for turn-on.
 - **Setup:** blaster addresses (Broadlink ones are also found by themselves) and a `codes`
   setting with a section per device: `[Living room TV] 192.168.1.90 1:3` then
   `power = NEC:0x04:0x08` lines. A section names the blaster (address, MAC or name) and, for
@@ -1152,16 +1159,20 @@ needs none of them.
   RM blaster answers the hello; the network map counts Broadlink and Global Caché devices as
   hubs.
 - **Contract:** `lan:tcp:{config.itach_hosts}:4998`, `lan:udp-broadcast:80`,
-  `lan:udp:{discovered}:80`, `lan:udp:{config.broadlink_hosts}:80`.
+  `lan:udp:{discovered}:80`, `lan:udp:{config.broadlink_hosts}:80`, and optional
+  `network:http` to `raw.githubusercontent.com` for air conditioner codes.
 - **Verification:** unit tests of every code format (Pronto and Broadlink round trips, `sendir`
   compression, each protocol's timings, Flipper files), the Broadlink packet framing and
   encryption, and the codes setting; harness tests against a fake iTach and a fake Broadlink
   RM4 and RM mini (discovery and login, sending by button, by name and by code, a busy iTach,
   learning two codes in a row and keeping them across a restart, a learning timeout, deleting
-  a learned code, `ir.convert`, searching, trying, adding and removing catalog remotes). Written from Global Caché's API document and the Broadlink
+  a learned code, `ir.convert`, searching, trying, adding and removing catalog remotes, and an
+  air conditioner fetched from a fake GitHub, tried, added, run through each climate service and
+  kept across a restart). A one-off check read every listed SmartIR file and sent 26,000 of
+  their codes through `runewatt-ir`; about 0.3% are cut short in the source and fail to read. Written from Global Caché's API document and the Broadlink
   protocol as python-broadlink implements it. **Not yet tried with a real blaster.**
-- **Next:** raw-capture remotes (air conditioners) in the catalog, RF on the RM pro, the
-  iTach's own learning mode.
+- **Next:** a room temperature sensor for air conditioners, RF on the RM pro, the iTach's own
+  learning mode.
 
 ## 41. E-ink frames (built in): functional
 

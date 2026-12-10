@@ -213,3 +213,109 @@ fn the_catalog_finds_tries_and_adds_remotes() {
     assert!(h.entity_ids().iter().all(|e| *e != power));
     assert!(h.call("ir.remove_device", &[], json!({ "device": "Bedroom TV" })).is_err());
 }
+
+/// A small SmartIR climate file in place of SmartIR's file 1000; its codes are protocol codes,
+/// which the plugin reads like the Broadlink ones real files hold.
+fn smartir_file() -> Value {
+    json!({
+        "manufacturer": "Toyotomi",
+        "supportedModels": ["AKIRA GAN/GAG-A128 VL"],
+        "supportedController": "Broadlink",
+        "commandsEncoding": "Base64",
+        "minTemperature": 16, "maxTemperature": 30, "precision": 1,
+        "operationModes": ["heat", "cool"],
+        "fanModes": ["low", "auto"],
+        "commands": {
+            "off": "NEC:0x01:0x00",
+            "cool": {
+                "low": {"20": "NEC:0x01:0x20", "24": "NEC:0x01:0x24"},
+                "auto": {"20": "NEC:0x01:0x30", "24": "NEC:0x01:0x34"}
+            },
+            "heat": {"low": {"24": "NEC:0x01:0x44"}, "auto": {"24": "NEC:0x01:0x54"}}
+        }
+    })
+}
+
+/// The timings part of a sendir line, without the connector and command id.
+fn times(line: &str) -> String {
+    line.split(',').skip(3).collect::<Vec<_>>().join(",")
+}
+
+#[test]
+fn air_conditioners_are_found_tried_added_and_run() {
+    let itach = Itach::new();
+    let file = smartir_file();
+    let net =
+        FakeNet::new().tcp(ITACH, ITACH_PORT, itach.factory()).http("raw.githubusercontent.com", move |r: &Req| {
+            if r.path.starts_with("/smartHomeHub/SmartIR/") && r.path.ends_with("/codes/climate/1000.json") {
+                Resp::json(200, &file)
+            } else {
+                Resp::not_found()
+            }
+        });
+    let mut h = started(net, json!({ "itach_hosts": [ITACH], "discover": false }));
+    let code = |h: &mut Harness, c: &str| {
+        let v = h.call("ir.convert", &[], json!({ "code": c })).unwrap().unwrap();
+        times(v["sendir"].as_str().unwrap())
+    };
+    let (cool_auto_24, cool_low_24, cool_low_20, heat_low_24, off) = (
+        code(&mut h, "NEC:0x01:0x34"),
+        code(&mut h, "NEC:0x01:0x24"),
+        code(&mut h, "NEC:0x01:0x20"),
+        code(&mut h, "NEC:0x01:0x44"),
+        code(&mut h, "NEC:0x01:0x00"),
+    );
+
+    let found = h.call("ir.search_ac", &[], json!({ "query": "toyotomi ac" })).unwrap().unwrap();
+    let item = found["items"].as_array().unwrap().iter().find(|i| i["id"] == "1000").cloned().unwrap();
+    assert_eq!(item["title"], json!("Toyotomi AKIRA GAN/GAG-A128 VL"));
+    assert!(item["subtitle"].as_str().unwrap().contains("Broadlink codes"), "{item}");
+
+    // Trying turns it on cooling at 24° with the auto fan, and makes nothing.
+    let tried = h.call("ir.try_ac", &[], json!({ "id": "1000" })).unwrap().unwrap();
+    assert_eq!(tried["sent"], json!("cool 24°"));
+    assert_eq!(times(&itach.state().sent.pop().unwrap()), cool_auto_24);
+    assert!(h.entity_ids().iter().all(|e| !e.starts_with("climate.")));
+
+    let added = h.call("ir.add_ac", &[], json!({ "id": "1000", "name": "Bedroom AC" })).unwrap().unwrap();
+    let ac = added["entity_id"].as_str().unwrap().to_string();
+    assert_eq!(h.host().http_log.len(), 1, "adding after trying fetches nothing more");
+    assert_eq!(h.state(&ac).state, "off");
+    assert_eq!(h.attr(&ac, "hvac_modes"), json!(["off", "heat", "cool"]));
+    assert_eq!(h.attr(&ac, "fan_modes"), json!(["low", "auto"]));
+    assert_eq!((h.attr(&ac, "temperature"), h.attr(&ac, "min_temp")), (json!(24.0), json!(16.0)));
+    assert!(itach.state().sent.is_empty());
+
+    // Changes while it's off are remembered, then sent all at once when it's turned on.
+    h.call("climate.set_fan_mode", &[&ac], json!({ "fan_mode": "low" })).unwrap();
+    assert!(itach.state().sent.is_empty());
+    h.call("climate.turn_on", &[&ac], json!({})).unwrap();
+    assert_eq!(times(&itach.state().sent.pop().unwrap()), cool_low_24);
+    assert_eq!(h.state(&ac).state, "cool");
+    h.call("climate.set_temperature", &[&ac], json!({ "temperature": 19.6 })).unwrap();
+    assert_eq!(times(&itach.state().sent.pop().unwrap()), cool_low_20);
+    assert_eq!(h.attr(&ac, "temperature"), json!(20.0));
+    h.call("climate.set_temperature", &[&ac], json!({ "temperature": 24, "hvac_mode": "heat" })).unwrap();
+    assert_eq!(times(&itach.state().sent.pop().unwrap()), heat_low_24);
+    let err = h.call("climate.set_hvac_mode", &[&ac], json!({ "hvac_mode": "dry" })).unwrap_err();
+    assert!(err.contains("no hvac_mode dry"), "{err}");
+    h.call("climate.turn_off", &[&ac], json!({})).unwrap();
+    assert_eq!(times(&itach.state().sent.pop().unwrap()), off);
+
+    // Kept across restarts with its codes, so nothing is fetched again.
+    h.restart().unwrap();
+    let ac = h.find("climate", "ir-ac-bedroom_ac");
+    assert_eq!(h.attr(&ac, "fan_mode"), json!("low"));
+    h.call("climate.turn_on", &[&ac], json!({})).unwrap();
+    assert_eq!(times(&itach.state().sent.pop().unwrap()), heat_low_24);
+    assert!(h.host().http_log.is_empty(), "{:?}", h.host().http_log);
+    let listed = h.call("ir.list_commands", &[], json!({})).unwrap().unwrap();
+    assert_eq!(listed["air_conditioners"][0]["mode"], json!("heat"));
+
+    let err = h.call("ir.add_ac", &[], json!({ "id": "1001", "name": "Bedroom AC" })).unwrap_err();
+    assert!(err.contains("already a device called"), "{err}");
+    let err = h.call("ir.try_ac", &[], json!({ "id": "1001" })).unwrap_err();
+    assert!(err.contains("answered 404"), "{err}");
+    h.call("ir.remove_device", &[], json!({ "device": "bedroom ac" })).unwrap();
+    assert!(h.entity_ids().iter().all(|e| *e != ac));
+}

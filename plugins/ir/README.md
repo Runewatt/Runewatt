@@ -1,9 +1,9 @@
 # IR Blasters
 
-Infrared over the network with Global Caché iTach (and GC-100) and Broadlink RM blasters. Send codes in any common format, find your devices' codes in a built-in catalog, learn codes with a Broadlink, and get a button for every command.
+Infrared over the network with Global Caché iTach (and GC-100) and Broadlink RM blasters. Send codes in any common format, find your devices' codes in a built-in catalog, run air conditioners as climate entities, learn codes with a Broadlink, and get a button for every command.
 
 - Package id: `dev.runewatt.examples.ir`
-- Domain: `ir`. Services: `ir.send_code` (any code, nothing to set up first), `ir.convert` (a code in every format, sends nothing), `ir.list_commands`, `ir.scan`, and for the catalog `ir.search_catalog`, `ir.catalog_commands`, `ir.try_catalog`, `ir.add_from_catalog` and `ir.remove_device`
+- Domain: `ir`. Services: `ir.send_code` (any code, nothing to set up first), `ir.convert` (a code in every format, sends nothing), `ir.list_commands`, `ir.scan`, and for the catalog `ir.search_catalog`, `ir.catalog_commands`, `ir.try_catalog`, `ir.add_from_catalog` and `ir.remove_device`; for air conditioners `ir.search_ac`, `ir.try_ac` and `ir.add_ac`
 - Needs the `runewatt:lan@0.1.0` and `runewatt:udp@0.1.0` extensions (see [docs/plugins.md](../../docs/plugins.md#udp-runewattudp))
 
 ## Codes
@@ -35,16 +35,28 @@ The same as services: `ir.search_catalog {"query": "lg tv"}` lists remotes (`id`
 
 `catalog/flipper-irdb.txt` is made by `scripts/ir-catalog.py` from a Flipper-IRDB checkout; run it again to update.
 
+## Air conditioners
+
+An air conditioner's remote sends the whole setting in every code (mode, fan, temperature), so a button per command doesn't work for one. Instead the plugin knows about 400 air conditioners from [SmartIR](https://github.com/smartHomeHub/SmartIR) (MIT) and makes each one you add a `climate` entity. The plugin's **Air conditioners** page has a search box: type a manufacturer or model (`daikin`, `gree gwh12`), press **Try on** to send that air conditioner's code for cooling at 24 °C through your first blaster, and when yours answers, **Add** it.
+
+As services: `ir.search_ac {"query": ...}`, `ir.try_ac {"id": ..., "off"?: true, "blaster"?: ..., "connector"?: ...}` and `ir.add_ac {"id": ..., "name"?: ..., "blaster"?: ..., "connector"?: ...}`, where `id` is the SmartIR file number. `ir.remove_device` removes one.
+
+- Only the list is built in (`catalog/smartir-climate.txt`, made by `scripts/ir-climate.py`). A file's codes are fetched from GitHub (`raw.githubusercontent.com`, from a fixed commit) when you try or add that air conditioner, then kept in the plugin's storage, so it keeps working offline. Fetching needs the optional internet capability.
+- The entity offers the file's modes, fan speeds, swing modes and temperature range (°F files show °F). It supports `climate.set_hvac_mode`, `set_temperature` (with `hvac_mode` too), `set_fan_mode`, `set_swing_mode`, `turn_on`, `turn_off` and `toggle`.
+- An IR remote can't hear back, so the state is the last one sent (`assumed_state`). Changes made while it's off are remembered and sent when it's turned on. Air conditioners whose file has an `on` code get it first.
+- Files for Xiaomi and LOOKin blasters use their own encodings and are left out.
+
 ## Entities
 
 - A `remote` per blaster. `remote.send_command` takes `command` (a name, a list of names, or a code), `device`, `num_repeats`, `delay_secs` and `hold_secs`. `remote.learn_command` (Broadlink only) takes `device` and `command`: press the button on the real remote within 30 seconds of the blaster's light coming on. Each learned code fires an `ir_command_learned` event. `remote.delete_command` removes learned codes.
 - A `button` per command, for dashboards and voice.
+- A `climate` per air conditioner added (see above).
 
 ## Notes
 
 - **status**: functional prototype. Not tried on real blasters yet.
 - **protocol**: iTach: TCP 4998, carriage-return lines (`getdevices`, `getversion`, `sendir,1:1,<id>,<freq>,<repeat>,<offset>,<on>,<off>,...` answered `completeir`). Broadlink: UDP 80, a hello to find devices and an auth exchange (0x65) that hands out a session key, then AES-128-CBC command packets (0x6A); RM4-era models put a length in front of each command.
-- **contract**: `lan:tcp:{config.itach_hosts}:4998`; `lan:udp-broadcast:80` to find Broadlink devices, then `lan:udp:{discovered}:80`; `lan:udp:{config.broadlink_hosts}:80` for addresses typed in. Codes are read and written by the `runewatt-ir` crate in this repository.
+- **contract**: `lan:tcp:{config.itach_hosts}:4998`; `lan:udp-broadcast:80` to find Broadlink devices, then `lan:udp:{discovered}:80`; `lan:udp:{config.broadlink_hosts}:80` for addresses typed in; `network:http` (optional) to `raw.githubusercontent.com` for air conditioner codes. Codes are read and written by the `runewatt-ir` crate in this repository.
 - **reference**: Global Caché "Unified TCP API"; github.com/mjg59/python-broadlink (MIT)
 
 ## Testing

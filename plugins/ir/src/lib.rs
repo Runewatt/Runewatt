@@ -22,9 +22,15 @@
 //! finds one by brand, model or kind of device, `ir.try_catalog` sends its power code to see
 //! whether it's the right one, and `ir.add_from_catalog` makes a button for each of its
 //! commands. The plugin's page does the same with a search box.
+//!
+//! Air conditioners send their whole state in each code, so they get a climate entity instead:
+//! `ir.search_ac` finds one in SmartIR's list (MIT), `ir.try_ac` turns it on cooling, and
+//! `ir.add_ac` fetches its codes and adds it. See [`climate`].
 
+mod ac;
 mod broadlink;
 mod catalog;
+mod climate;
 mod codes;
 mod itach;
 
@@ -145,6 +151,9 @@ struct Ir {
     buttons: BTreeMap<(String, String), Entity>,
     learning: Option<Learning>,
     next_id: u16,
+    acs: Vec<climate::Ac>,
+    /// The codes of the air conditioner tried last, so adding it fetches nothing more.
+    fetched: Option<(String, ac::Codes)>,
 }
 
 impl Ir {
@@ -673,10 +682,7 @@ impl Ir {
         {
             return Ok(json!({ "device": name, "commands": remote.commands().len() }));
         }
-        let taken = self.devices.iter().any(|d| same(&d.name, &name))
-            || self.picked.keys().any(|n| same(n, &name))
-            || self.learned.keys().any(|n| same(n, &name));
-        if taken {
+        if self.name_taken(&name) {
             return Err(Error::invalid(format!(
                 "there's already a device called {name}; give this one another `name`"
             )));
@@ -694,10 +700,21 @@ impl Ir {
         Ok(json!({ "device": name, "commands": remote.commands().len() }))
     }
 
-    /// Removes a device added from the catalog, or every code learned for one.
+    /// Whether a device (codes, catalog, learned or air conditioner) is called `name`.
+    fn name_taken(&self, name: &str) -> bool {
+        self.devices.iter().any(|d| same(&d.name, name))
+            || self.picked.keys().any(|n| same(n, name))
+            || self.learned.keys().any(|n| same(n, name))
+            || self.acs.iter().any(|a| same(&a.name, name))
+    }
+
+    /// Removes a device added from the catalog, an air conditioner, or every code learned for one.
     fn remove_device(&mut self, call: &ServiceCall) -> Result<()> {
         let device =
             call.str("device").filter(|d| !d.trim().is_empty()).ok_or_else(|| Error::invalid("needs `device`"))?;
+        if self.remove_ac(device)? {
+            return Ok(());
+        }
         if let Some(name) = self.picked.keys().find(|n| same(n, device)).cloned() {
             self.picked.remove(&name);
             storage::set_json(CATALOG_KEY, &self.picked)?;
@@ -727,7 +744,12 @@ impl Ir {
             .iter()
             .map(|b| json!({ "name": b.name, "kind": b.kind_name(), "host": b.host, "model": b.model, "entity_id": b.entity.id }))
             .collect();
-        json!({ "devices": devices, "blasters": blasters })
+        let acs: Vec<Value> = self
+            .acs
+            .iter()
+            .map(|a| json!({ "name": a.name, "entity_id": a.entity.id, "smartir": a.saved.id, "mode": a.saved.setting.mode }))
+            .collect();
+        json!({ "devices": devices, "blasters": blasters, "air_conditioners": acs })
     }
 }
 
@@ -816,8 +838,35 @@ impl Plugin for Ir {
             }}))
             .response(ResponseSupport::Optional)
             .register()?;
+        ServiceDef::new("ir", "search_ac")
+            .description(
+                "Find air conditioners in SmartIR's list by manufacturer or model (\"daikin\", \"gree gwh12\").",
+            )
+            .schema(json!({"type": "object", "properties": {"query": {"type": "string"}}}))
+            .response(ResponseSupport::Only)
+            .register()?;
+        ServiceDef::new("ir", "try_ac")
+            .description("Send an air conditioner's code for cooling at 24° (or off), to see whether it's the one for yours. Fetches its codes from SmartIR on GitHub.")
+            .schema(json!({"type": "object", "required": ["id"], "properties": {
+                "id": {"type": "string", "description": "The SmartIR file number, from ir.search_ac."},
+                "off": {"type": "boolean", "description": "Send the off code instead."},
+                "blaster": {"type": "string"},
+                "connector": {"type": "string"}
+            }}))
+            .response(ResponseSupport::Optional)
+            .register()?;
+        ServiceDef::new("ir", "add_ac")
+            .description("Add an air conditioner from SmartIR's list as a climate entity (modes, fan, swing, temperature), sent through the blaster named (or the first).")
+            .schema(json!({"type": "object", "required": ["id"], "properties": {
+                "id": {"type": "string", "description": "The SmartIR file number, from ir.search_ac."},
+                "name": {"type": "string", "description": "What to call it; the manufacturer and model when left out."},
+                "blaster": {"type": "string"},
+                "connector": {"type": "string"}
+            }}))
+            .response(ResponseSupport::Optional)
+            .register()?;
         ServiceDef::new("ir", "remove_device")
-            .description("Remove a device added from the catalog, or every code learned for one.")
+            .description("Remove a device added from the catalog, an air conditioner, or every code learned for one.")
             .schema(json!({"type": "object", "required": ["device"], "properties": {"device": {"type": "string"}}}))
             .register()?;
 
@@ -831,9 +880,12 @@ impl Plugin for Ir {
             buttons: BTreeMap::new(),
             learning: None,
             next_id: 0,
+            acs: Vec::new(),
+            fetched: None,
         };
         me.scan()?;
-        info!("{} IR blasters, {} commands", me.blasters.len(), me.buttons.len());
+        me.load_acs()?;
+        info!("{} IR blasters, {} commands, {} air conditioners", me.blasters.len(), me.buttons.len(), me.acs.len());
         timers::every("scan", Duration::from_secs(600))?;
         Ok(me)
     }
@@ -879,6 +931,13 @@ impl Plugin for Ir {
                 ));
             }
             ("ir", "try_catalog") => return self.try_catalog(&call).map(Some),
+            ("ir", "search_ac") => return Ok(Some(Self::search_ac(call.str("query").unwrap_or_default()))),
+            ("ir", "try_ac") => return self.try_ac(&call).map(Some),
+            ("ir", "add_ac") => return self.add_ac(&call).map(Some),
+            ("climate", _) => {
+                self.climate_call(&call)?;
+                return Ok(None);
+            }
             ("ir", "add_from_catalog") => return self.add_from_catalog(&call).map(Some),
             ("ir", "remove_device") => {
                 self.remove_device(&call)?;

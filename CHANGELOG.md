@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.29 (2026-12-10)
+
+- **Air conditioners with an IR remote.** The IR Blasters plugin (0.3.0) runs about 400 air conditioners as climate entities, from SmartIR's code files (Broadlink and ESPHome ones). Its new Air conditioners page searches them by maker or model; Try on sends the code for cooling at 24 °C, and Add makes a thermostat with the file's modes, fan speeds, swing modes and temperature range (°F files too). Codes are fetched once from a fixed SmartIR commit on GitHub (a new optional internet capability) and kept in the plugin's storage. Each change sends the code for the whole setting; changes made while it's off wait until it's turned on. Services: `ir.search_ac`, `ir.try_ac`, `ir.add_ac`.
+
 ## v0.6.28 (2026-12-10)
 
 - **The IR Blasters and Game Consoles plugins reach the plugin catalog.** The catalog's publisher key wasn't allowed to sign them, so the catalog stopped publishing when they were added. A test now checks that every bundled plugin is in the key's scopes.

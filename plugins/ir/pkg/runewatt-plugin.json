@@ -2,13 +2,13 @@
   "manifest_version": 1,
   "id": "dev.runewatt.examples.ir",
   "name": "IR Blasters",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0",
     "runewatt:udp@0.1.0"
   ],
-  "description": "Infrared over the network with Global Caché iTach and Broadlink RM blasters: a catalog of about 1,400 remotes to search and try, codes in any common format (Pronto, sendir, Broadlink, NEC/Sony/RC5/RC6 and more), learning codes with a Broadlink, and a button for every command.",
+  "description": "Infrared over the network with Global Caché iTach and Broadlink RM blasters: a catalog of about 1,400 remotes to search and try, about 400 air conditioners as climate entities, codes in any common format (Pronto, sendir, Broadlink, NEC/Sony/RC5/RC6 and more), learning codes with a Broadlink, and a button for every command.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -19,6 +19,7 @@
   ],
   "entity_domains": [
     "button",
+    "climate",
     "remote"
   ],
   "capabilities": [
@@ -37,8 +38,18 @@
     {
       "capability": "lan:udp:{config.broadlink_hosts}:80",
       "reason": "Sends codes through, and learns codes with, the Broadlink blasters at the addresses you entered."
+    },
+    {
+      "capability": "network:http",
+      "optional": true,
+      "reason": "Fetches an air conditioner's codes from SmartIR on GitHub when you try or add it."
     }
   ],
+  "network": {
+    "allow": [
+      "raw.githubusercontent.com"
+    ]
+  },
   "discovery": {
     "probe": [
       "broadlink"
@@ -78,11 +89,12 @@
   "keywords": [
     "remote",
     "infrared",
-    "local network"
+    "local network",
+    "air conditioner"
   ],
   "limits": {
-    "memory_mb": 32,
-    "storage_kb": 1024
+    "memory_mb": 64,
+    "storage_kb": 16384
   },
   "ui_pages": [
     {
@@ -114,6 +126,40 @@
             {
               "label": "Add",
               "service": "ir.add_from_catalog"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "air_conditioners",
+      "title": "Air conditioners",
+      "icon": "mdi:air-conditioner",
+      "placements": [
+        "page"
+      ],
+      "services": [
+        "ir.search_ac",
+        "ir.try_ac",
+        "ir.add_ac"
+      ],
+      "components": [
+        {
+          "type": "text",
+          "text": "Search about 400 air conditioners by manufacturer or model, like “daikin” or “gree gwh12”. Try on sends that air conditioner’s code for cooling at 24° through your first blaster: if yours turns on, it’s the right one, and Add makes a climate entity with its modes, fan speeds and temperatures. Codes come from SmartIR and are fetched from GitHub when you try or add one."
+        },
+        {
+          "type": "search",
+          "label": "Find an air conditioner",
+          "service": "ir.search_ac",
+          "actions": [
+            {
+              "label": "Try on",
+              "service": "ir.try_ac"
+            },
+            {
+              "label": "Add",
+              "service": "ir.add_ac"
             }
           ]
         }
