@@ -457,7 +457,7 @@ async function saveConfig(config: Record<string, unknown>) {
               <span v-else class="cat">{{ p.category === 'utility' ? t('pv.integration') : cap(p.category) }}</span>
               <ProvenanceBlock :provenance="p.provenance" compact />
             </div>
-            <h2 class="pname">{{ p.name }}<NewPip v-if="NEW_PLUGINS[p.id]" :id="NEW_PLUGINS[p.id]" /></h2>
+            <h2 class="pname">{{ p.name }}<NewPip v-if="NEW_PLUGINS[p.id]" :ids="NEW_PLUGINS[p.id]" /></h2>
             <div v-if="tagsFor(p, true).length" class="caps"><button v-for="tag in tagsFor(p, true)" :key="tag" type="button" class="pill" @click="searchTag(tag, p)">{{ cap(tag) }}</button></div>
             <p class="psum">{{ p.summary }}</p>
             <p class="meta">{{ p.publisher }}, v{{ p.version }}<template v-if="p.installs">{{ t('pv.homes', { count: p.installs, n: p.installs.toLocaleString(locale) }) }}</template></p>

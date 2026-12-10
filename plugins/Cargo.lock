@@ -912,7 +912,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-ir"
-version = "0.6.18"
+version = "0.6.19"
 
 [[package]]
 name = "runewatt-plugin-sdk"

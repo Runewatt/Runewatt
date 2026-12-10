@@ -42,7 +42,9 @@ pub const PROTOCOLS: &[Protocol] = &[
     p("RC6", &["rc60", "rc6-0", "rc6-0-16"], 8, 8, 36_000),
     p("RCA", &[], 4, 8, 56_000),
     p("Panasonic", &[], 16, 8, 37_000),
+    p("Kaseikyo", &[], 26, 10, 37_000),
     p("JVC", &[], 8, 8, 38_000),
+    p("Pioneer", &[], 8, 8, 40_000),
 ];
 
 /// Finds a protocol by name or alias, ignoring case, `-` and `_`.
@@ -127,6 +129,28 @@ pub fn encode(protocol: &str, address: u32, command: u32) -> Result<Signal, Erro
             let mut f = Frame::new();
             f.mark(3456).space(1728).bits(value, 48, false, (432, 432), (432, 1296)).mark(432).space(74_736);
             (f.finish(), f.finish())
+        }
+        "Kaseikyo" => {
+            // Address: id (2 bits), vendor (16), genre 1 and 2 (4 each), as Flipper packs it.
+            let (id, vendor, genre1, genre2) = (a >> 24 & 3, a >> 8 & 0xffff, a >> 4 & 0xf, a & 0xf);
+            let mut b = [vendor & 0xff, vendor >> 8, 0, 0, 0, 0];
+            let parity = b[0] ^ b[1];
+            b[2] = ((parity & 0xf) ^ (parity >> 4)) | genre1 << 4;
+            b[3] = genre2 | (c & 0xf) << 4;
+            b[4] = id << 6 | c >> 4;
+            b[5] = b[2] ^ b[3] ^ b[4];
+            let value = b.iter().rev().fold(0, |v, byte| v << 8 | byte);
+            let mut f = Frame::new();
+            f.mark(3456).space(1728).bits(value, 48, false, (432, 432), (432, 1296)).mark(432).pad_to(130_000);
+            (f.finish(), f.finish())
+        }
+        "Pioneer" => {
+            let value = a | (!a & 0xff) << 8 | c << 16 | (!c & 0xff) << 24;
+            let mut f = Frame::new();
+            f.mark(8500).space(4225).bits(value, 32, false, (500, 500), (500, 1500)).mark(500).space(26_000);
+            let frame = f.finish();
+            // Pioneer receivers want the frame twice.
+            (frame.repeat(2), frame)
         }
         "JVC" => {
             let mut body = Frame::new();
@@ -245,6 +269,15 @@ mod tests {
             assert_eq!(s.frequency, p.frequency, "{}", p.name);
             assert!(s.once.len().is_multiple_of(2) && s.repeat.len().is_multiple_of(2), "{}", p.name);
         }
+        // Flipper's Kaseikyo: Panasonic's vendor 0x2002, genres 0 and 1, command 0x3d.
+        let k = encode("Kaseikyo", 0x0020_0201, 0x3d).unwrap();
+        let bits: Vec<u32> = k.once[2..98].chunks(2).map(|p| u32::from(p[1] > 800)).collect();
+        let byte = |i: usize| bits[i * 8..i * 8 + 8].iter().rev().fold(0, |v, b| v << 1 | b);
+        assert_eq!((0..6).map(byte).collect::<Vec<_>>(), vec![0x02, 0x20, 0x00, 0xd1, 0x03, 0xd2]);
+        assert_eq!(k.once.iter().sum::<u32>(), 130_000);
+        let pioneer = encode("Pioneer", 0xa5, 0x1c).unwrap();
+        assert_eq!(pioneer.once.len(), 2 * pioneer.repeat.len());
+        assert_eq!(&pioneer.repeat[..4], &[8500, 4225, 500, 1500]);
         let jvc = encode("JVC", 3, 4).unwrap();
         assert_eq!(&jvc.once[..2], &[8400, 4200]);
         assert_eq!(jvc.repeat[0], 525);

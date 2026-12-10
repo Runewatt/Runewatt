@@ -163,3 +163,53 @@ fn convert_gives_every_spelling() {
     assert!(h.call("ir.convert", &[], json!({ "code": "hello" })).is_err());
     assert!(itach.state().sent.is_empty());
 }
+
+#[test]
+fn the_catalog_finds_tries_and_adds_remotes() {
+    let itach = Itach::new();
+    let net = FakeNet::new().tcp(ITACH, ITACH_PORT, itach.factory());
+    let mut h = started(net, json!({ "itach_hosts": [ITACH], "discover": false }));
+    let id = "TVs/Samsung/Samsung_AA-00721A";
+
+    let found = h.call("ir.search_catalog", &[], json!({ "query": "samsung tvs" })).unwrap().unwrap();
+    let items = found["items"].as_array().unwrap();
+    assert!(found["total"].as_u64().unwrap() > 30, "{found}");
+    let item = items.iter().find(|i| i["id"] == id).unwrap();
+    assert_eq!(item["title"], json!("Samsung AA-00721A"));
+    assert_eq!(item["subtitle"], json!("TV · Samsung"));
+    assert!(item["detail"].as_str().unwrap().contains("commands: Power, Input"), "{item}");
+
+    // Trying sends its power code and makes nothing.
+    let tried = h.call("ir.try_catalog", &[], json!({ "id": id })).unwrap().unwrap();
+    assert_eq!(tried["sent"], json!("Power"));
+    let line = itach.state().sent.pop().unwrap();
+    assert!(line.starts_with("sendir,1:1,") && line.contains(",38000,1,") && line.contains(",171,171,"), "{line}");
+    assert!(h.entity_ids().iter().all(|e| !e.starts_with("button.")));
+
+    let added =
+        h.call("ir.add_from_catalog", &[], json!({ "id": id, "name": "Bedroom TV", "connector": "1:2" })).unwrap();
+    assert_eq!(added.unwrap()["device"], json!("Bedroom TV"));
+    let power = h.find("button", "ir-bedroom_tv-power");
+    h.call("button.press", &[&power], json!({})).unwrap();
+    assert!(itach.state().sent.pop().unwrap().starts_with("sendir,1:2,"));
+    let remote = h.find("remote", "itach-192_168_1_90");
+    assert!(h.attr(&remote, "devices")["Bedroom TV"].as_array().unwrap().len() > 20);
+    h.call("remote.send_command", &[&remote], json!({ "device": "bedroom tv", "command": "vol_up" })).unwrap();
+
+    // The same name twice is refused; the same remote again is fine.
+    let err =
+        h.call("ir.add_from_catalog", &[], json!({ "id": "TVs/Samsung/Samsung", "name": "Bedroom TV" })).unwrap_err();
+    assert!(err.contains("already a device called"), "{err}");
+    h.call("ir.add_from_catalog", &[], json!({ "id": id, "name": "Bedroom TV" })).unwrap();
+    let err = h.call("ir.try_catalog", &[], json!({ "id": "TVs/Nobody/Nothing" })).unwrap_err();
+    assert!(err.contains("no remote"), "{err}");
+
+    // Added devices are kept across restarts, and removed with remove_device.
+    h.restart().unwrap();
+    let power = h.find("button", "ir-bedroom_tv-power");
+    let commands = h.call("ir.catalog_commands", &[], json!({ "id": id })).unwrap().unwrap();
+    assert_eq!(commands["commands"]["Power"], json!("Samsung32:0x7:0x2"));
+    h.call("ir.remove_device", &[], json!({ "device": "Bedroom TV" })).unwrap();
+    assert!(h.entity_ids().iter().all(|e| *e != power));
+    assert!(h.call("ir.remove_device", &[], json!({ "device": "Bedroom TV" })).is_err());
+}

@@ -178,8 +178,7 @@ command: 05 00 00 00
         );
         let raw = entries[2].signal().unwrap();
         assert_eq!(raw.once, vec![9024, 4512, 579, 552, 579, 1683, 579, crate::TRAILING_GAP]);
-        // Known file, protocol not encodable yet.
-        assert!(entries[3].signal().is_err());
+        assert_eq!(entries[3].signal().unwrap(), encode("Kaseikyo", 0x325441, 5).unwrap());
     }
 
     #[test]

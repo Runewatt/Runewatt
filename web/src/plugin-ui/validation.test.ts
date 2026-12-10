@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest'
-import {validPage} from './validation'
+import {searchItems,validPage} from './validation'
 import manifest from '../../../plugins/samsung-tv/pkg/runewatt-plugin.json'
 const page=()=>JSON.parse(JSON.stringify(manifest.ui_pages[0]))
 describe('declarative interface boundary',()=>{
@@ -12,6 +12,18 @@ describe('declarative interface boundary',()=>{
  it('treats markup as ordinary text and rejects nested layouts',()=>{
   expect(validPage({...page(),components:[{type:'text',text:'<img src=x onerror=attack()>'}]})).toBe(true)
   expect(validPage({...page(),components:[{type:'text',text:'safe',children:[{type:'script'}]}]})).toBe(false)
+ })
+ it('accepts a search box with its own actions, and bounds its answers',()=>{
+  const search={type:'search',label:'Find a remote',service:'samsung_tv.pair',actions:[{label:'Add',service:'samsung_tv.pair'}]}
+  expect(validPage({...page(),components:[search]})).toBe(true)
+  expect(validPage({...page(),components:[{...search,actions:[{label:'Go',service:'system.restart'}]}]})).toBe(false)
+  expect(validPage({...page(),components:[{...search,actions:Array(5).fill(search.actions[0])}]})).toBe(false)
+  expect(validPage({...page(),components:[{...search,url:'https://example.com'}]})).toBe(false)
+  expect(searchItems({items:[{id:'a',title:'A',subtitle:'B',extra:'dropped'}]})).toEqual([{id:'a',title:'A',subtitle:'B',detail:undefined}])
+  expect(searchItems({items:[{id:'',title:'A'}]})).toBeNull()
+  expect(searchItems({items:[{id:'a',title:{html:'x'}}]})).toBeNull()
+  expect(searchItems({items:Array(101).fill({id:'a',title:'A'})})).toBeNull()
+  expect(searchItems([])).toBeNull()
  })
  it('bounds definitions and forbids foreign actions and target injection',()=>{
   expect(validPage({...page(),components:Array(33).fill({type:'text',text:'x'})})).toBe(false)

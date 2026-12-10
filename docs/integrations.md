@@ -52,7 +52,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 37 | Google Drive (backup copies) | `google-drive` | **functional** (5 tests) | cloud HTTPS (Drive API v3 with the `drive.file` scope, your own OAuth client's device flow sign-in; resumable uploads of 1 MiB parts and ranged `alt=media` downloads, in a folder it makes) | needs `runewatt:backup` (+ `network:http`) |
 | 38 | SFTP (backup copies) | `sftp` | **functional** (5 tests) | LAN TCP (its own SSH client: curve25519-sha256, `ssh-ed25519` host keys checked on first use or pinned, `chacha20-poly1305@openssh.com`, strict key exchange; SFTP 3 with 1 MiB parts written as `.part` and renamed) | needs `runewatt:backup` (+ `lan:tcp:{config.host}:{config.port}`) |
 | 39 | Tasmota (and OpenBeken) | `tasmota` | **functional** (6 tests) | MQTT over LAN TCP (Tasmota discovery, Runewatt's broker by default) + LAN HTTP `/cm` for devices without MQTT | needs `runewatt:lan` |
-| 40 | IR blasters (Global Caché iTach, Broadlink RM) | `ir` | **functional** (6 tests) | LAN TCP 4998 (`sendir`) + UDP 80 (Broadlink, AES-128-CBC; broadcast discovery) | needs `runewatt:lan` + `runewatt:udp` |
+| 40 | IR blasters (Global Caché iTach, Broadlink RM) | `ir` | **functional** (7 tests) | LAN TCP 4998 (`sendir`) + UDP 80 (Broadlink, AES-128-CBC; broadcast discovery) | needs `runewatt:lan` + `runewatt:udp` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1129,8 +1129,13 @@ needs none of them.
 - **Codes:** the shared `runewatt-ir` crate reads Pronto hex (`0000`), `sendir` lines,
   Broadlink packets (hex or base64), raw timings (`38000: +9000 -4500 ...`), Flipper `.ir`
   files and protocol codes (`NEC:0x04:0x08`, `sony12 1 18`; NEC and its extended and 42-bit
-  forms, Samsung32, SIRC 12/15/20, RC5, RC5X, RC6, RCA, Panasonic, JVC), and writes every
-  one of them back out, so a code from any database works on either blaster.
+  forms, Samsung32, SIRC 12/15/20, RC5, RC5X, RC6, RCA, Panasonic, Kaseikyo, JVC, Pioneer),
+  and writes every one of them back out, so a code from any database works on either blaster.
+- **Catalog:** about 1,400 remotes from Flipper-IRDB (CC0 1.0), their protocol-coded commands
+  only, built in (`plugins/ir/catalog/flipper-irdb.txt`, made by `scripts/ir-catalog.py`).
+  `ir.search_catalog` finds remotes by brand, model and kind of device, `ir.try_catalog`
+  sends one's power code, `ir.add_from_catalog` adds it as a device with a button per
+  command; the plugin's page does the same with a `search` component.
 - **Setup:** blaster addresses (Broadlink ones are also found by themselves) and a `codes`
   setting with a section per device: `[Living room TV] 192.168.1.90 1:3` then
   `power = NEC:0x04:0x08` lines. A section names the blaster (address, MAC or name) and, for
@@ -1148,10 +1153,10 @@ needs none of them.
   encryption, and the codes setting; harness tests against a fake iTach and a fake Broadlink
   RM4 and RM mini (discovery and login, sending by button, by name and by code, a busy iTach,
   learning two codes in a row and keeping them across a restart, a learning timeout, deleting
-  a learned code, `ir.convert`). Written from Global Caché's API document and the Broadlink
+  a learned code, `ir.convert`, searching, trying, adding and removing catalog remotes). Written from Global Caché's API document and the Broadlink
   protocol as python-broadlink implements it. **Not yet tried with a real blaster.**
-- **Next:** a catalog of codes for common devices, RF on the RM pro, Kaseikyo, the iTach's
-  own learning mode.
+- **Next:** raw-capture remotes (air conditioners) in the catalog, RF on the RM pro, the
+  iTach's own learning mode.
 
 ---
 

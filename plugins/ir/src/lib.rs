@@ -17,8 +17,14 @@
 //! `delete_command`, and a button per known command. Services:
 //! `ir.send_code` (any code, nothing to set up first), `ir.convert` (a code in
 //! every spelling, without sending) and `ir.list_commands`.
+//!
+//! A catalog of about 1,400 remotes (Flipper-IRDB, CC0) is built in: `ir.search_catalog`
+//! finds one by brand, model or kind of device, `ir.try_catalog` sends its power code to see
+//! whether it's the right one, and `ir.add_from_catalog` makes a button for each of its
+//! commands. The plugin's page does the same with a search box.
 
 mod broadlink;
+mod catalog;
 mod codes;
 mod itach;
 
@@ -32,6 +38,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 const LEARNED_KEY: &str = "learned";
+const CATALOG_KEY: &str = "catalog";
+/// Most results one search returns.
+const SEARCH_LIMIT: usize = 50;
 const LEARN_POLL: Duration = Duration::from_secs(1);
 const LEARN_TIMEOUT_MS: u64 = 30_000;
 /// The pause between commands in one `send_command` call.
@@ -96,6 +105,17 @@ struct LearnedDevice {
     commands: BTreeMap<String, String>,
 }
 
+/// A device added from the catalog, kept in storage.
+#[derive(Serialize, Deserialize, Clone)]
+struct Picked {
+    /// The catalog remote's id.
+    id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    blaster: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    connector: Option<String>,
+}
+
 struct Learning {
     blaster: usize,
     device: String,
@@ -119,6 +139,8 @@ struct Ir {
     blasters: Vec<Blaster>,
     devices: Vec<codes::Device>,
     learned: BTreeMap<String, LearnedDevice>,
+    /// Device name to the catalog remote it was added from.
+    picked: BTreeMap<String, Picked>,
     /// (device, command) to its button.
     buttons: BTreeMap<(String, String), Entity>,
     learning: Option<Learning>,
@@ -297,7 +319,8 @@ impl Ir {
 
     // ----- commands -----
 
-    /// Every known command: from the settings, then learned ones.
+    /// Every known command: from the settings, then devices added from the catalog, then
+    /// learned ones.
     fn commands(&self) -> Vec<Found> {
         let mut out = Vec::new();
         for d in &self.devices {
@@ -308,6 +331,21 @@ impl Ir {
                     code: code.clone(),
                     blaster: d.blaster.clone(),
                     connector: d.connector.clone(),
+                });
+            }
+        }
+        for (device, p) in &self.picked {
+            let Some(remote) = catalog::get(&p.id) else { continue };
+            for (command, code) in remote.commands() {
+                if out.iter().any(|f| same(&f.device, device) && same(&f.command, &command)) {
+                    continue;
+                }
+                out.push(Found {
+                    device: device.clone(),
+                    command,
+                    code,
+                    blaster: p.blaster.clone(),
+                    connector: p.connector.clone(),
                 });
             }
         }
@@ -599,6 +637,82 @@ impl Ir {
         self.show()
     }
 
+    // ----- the catalog -----
+
+    fn catalog_remote(call: &ServiceCall) -> Result<catalog::Remote> {
+        let id = call.str("id").filter(|s| !s.trim().is_empty()).ok_or_else(|| Error::invalid("needs `id`"))?;
+        catalog::get(id).ok_or_else(|| Error::not_found(format!("the catalog has no remote {id}")))
+    }
+
+    /// Sends one command of a catalog remote (its power button unless told otherwise).
+    fn try_catalog(&mut self, call: &ServiceCall) -> Result<Value> {
+        let remote = Self::catalog_remote(call)?;
+        let (command, code) = match call.str("command").filter(|c| !c.trim().is_empty()) {
+            Some(want) => remote
+                .commands()
+                .into_iter()
+                .find(|(n, _)| same(n, want))
+                .ok_or_else(|| Error::not_found(format!("{} has no command called {want}", remote.title())))?,
+            None => remote.power().ok_or_else(|| {
+                Error::not_found(format!("{} has no power command; name one with `command`", remote.title()))
+            })?,
+        };
+        let signal = Signal::parse(&code).map_err(|e| Error::invalid(e.to_string()))?;
+        let idx = self.pick(call.str("blaster"))?;
+        self.send(idx, &signal, call.str("connector"), 1)?;
+        info!("sent {} {command} through {}", remote.title(), self.blasters[idx].name);
+        Ok(json!({ "sent": command, "code": code, "blaster": self.blasters[idx].name }))
+    }
+
+    fn add_from_catalog(&mut self, call: &ServiceCall) -> Result<Value> {
+        let remote = Self::catalog_remote(call)?;
+        let name =
+            call.str("name").map(str::trim).filter(|s| !s.is_empty()).map_or_else(|| remote.title(), String::from);
+        if let Some(p) = self.picked.iter().find(|(n, _)| same(n, &name)).map(|(_, p)| p)
+            && p.id == remote.id
+        {
+            return Ok(json!({ "device": name, "commands": remote.commands().len() }));
+        }
+        let taken = self.devices.iter().any(|d| same(&d.name, &name))
+            || self.picked.keys().any(|n| same(n, &name))
+            || self.learned.keys().any(|n| same(n, &name));
+        if taken {
+            return Err(Error::invalid(format!(
+                "there's already a device called {name}; give this one another `name`"
+            )));
+        }
+        let blaster = call.str("blaster").map(str::trim).filter(|s| !s.is_empty()).map(String::from);
+        if let Some(b) = &blaster {
+            self.pick(Some(b))?;
+        }
+        let connector = call.str("connector").map(str::trim).filter(|s| !s.is_empty()).map(String::from);
+        self.picked.insert(name.clone(), Picked { id: remote.id.clone(), blaster, connector });
+        storage::set_json(CATALOG_KEY, &self.picked)?;
+        info!("added {name} from the catalog ({})", remote.id);
+        self.refresh_buttons()?;
+        self.show()?;
+        Ok(json!({ "device": name, "commands": remote.commands().len() }))
+    }
+
+    /// Removes a device added from the catalog, or every code learned for one.
+    fn remove_device(&mut self, call: &ServiceCall) -> Result<()> {
+        let device =
+            call.str("device").filter(|d| !d.trim().is_empty()).ok_or_else(|| Error::invalid("needs `device`"))?;
+        if let Some(name) = self.picked.keys().find(|n| same(n, device)).cloned() {
+            self.picked.remove(&name);
+            storage::set_json(CATALOG_KEY, &self.picked)?;
+        } else if let Some(name) = self.learned.keys().find(|n| same(n, device)).cloned() {
+            self.learned.remove(&name);
+            self.save_learned()?;
+        } else if self.devices.iter().any(|d| same(&d.name, device)) {
+            return Err(Error::invalid(format!("{device} comes from the codes setting; remove it there")));
+        } else {
+            return Err(Error::not_found(format!("no device called {device}")));
+        }
+        self.refresh_buttons()?;
+        self.show()
+    }
+
     fn list(&self) -> Value {
         let mut devices = serde_json::Map::new();
         for f in self.commands() {
@@ -645,6 +759,7 @@ impl Plugin for Ir {
             warn!("codes: {n}");
         }
         let learned: BTreeMap<String, LearnedDevice> = storage::get_json(LEARNED_KEY)?.unwrap_or_default();
+        let picked: BTreeMap<String, Picked> = storage::get_json(CATALOG_KEY)?.unwrap_or_default();
         let wants_udp = cfg.discover || cfg.broadlink_hosts.iter().any(|h| !h.trim().is_empty());
         let sock = if wants_udp { Some(UdpSocket::open()?) } else { None };
 
@@ -669,6 +784,42 @@ impl Plugin for Ir {
             .response(ResponseSupport::Only)
             .register()?;
         ServiceDef::new("ir", "scan").description("Look for IR blasters again.").register()?;
+        ServiceDef::new("ir", "search_catalog")
+            .description("Find remotes in the built-in catalog by brand, model or kind of device (\"samsung tv\", \"denon receiver\").")
+            .schema(json!({"type": "object", "properties": {"query": {"type": "string"}}}))
+            .response(ResponseSupport::Only)
+            .register()?;
+        ServiceDef::new("ir", "catalog_commands")
+            .description("Every command of a catalog remote, with its code.")
+            .schema(json!({"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}))
+            .response(ResponseSupport::Only)
+            .register()?;
+        ServiceDef::new("ir", "try_catalog")
+            .description(
+                "Send a catalog remote's power code (or another command), to see whether it's the one for your device.",
+            )
+            .schema(json!({"type": "object", "required": ["id"], "properties": {
+                "id": {"type": "string"},
+                "command": {"type": "string"},
+                "blaster": {"type": "string"},
+                "connector": {"type": "string"}
+            }}))
+            .response(ResponseSupport::Optional)
+            .register()?;
+        ServiceDef::new("ir", "add_from_catalog")
+            .description("Add a device from the catalog: a button for each of its commands, sent through the blaster named (or the first).")
+            .schema(json!({"type": "object", "required": ["id"], "properties": {
+                "id": {"type": "string"},
+                "name": {"type": "string", "description": "What to call the device; the remote's model when left out."},
+                "blaster": {"type": "string"},
+                "connector": {"type": "string"}
+            }}))
+            .response(ResponseSupport::Optional)
+            .register()?;
+        ServiceDef::new("ir", "remove_device")
+            .description("Remove a device added from the catalog, or every code learned for one.")
+            .schema(json!({"type": "object", "required": ["device"], "properties": {"device": {"type": "string"}}}))
+            .register()?;
 
         let mut me = Ir {
             sock,
@@ -676,6 +827,7 @@ impl Plugin for Ir {
             blasters: Vec::new(),
             devices,
             learned,
+            picked,
             buttons: BTreeMap::new(),
             learning: None,
             next_id: 0,
@@ -700,6 +852,38 @@ impl Plugin for Ir {
                 return convert(code).map(Some);
             }
             ("ir", "list_commands") => return Ok(Some(self.list())),
+            ("ir", "search_catalog") => {
+                let (found, total) = catalog::search(call.str("query").unwrap_or_default(), SEARCH_LIMIT);
+                let items: Vec<Value> = found
+                    .iter()
+                    .map(|r| {
+                        let commands = r.commands();
+                        let names: Vec<String> = commands.iter().take(8).map(|(n, _)| n.replace('_', " ")).collect();
+                        let more = if commands.len() > 8 { ", …" } else { "" };
+                        json!({
+                            "id": r.id,
+                            "title": r.title(),
+                            "subtitle": format!("{} · {}", r.kind(), if r.brand.is_empty() { "Other" } else { &r.brand }),
+                            "detail": format!("{} commands: {}{more}", commands.len(), names.join(", ")),
+                        })
+                    })
+                    .collect();
+                return Ok(Some(json!({ "items": items, "total": total })));
+            }
+            ("ir", "catalog_commands") => {
+                let remote = Self::catalog_remote(&call)?;
+                let commands: serde_json::Map<String, Value> =
+                    remote.commands().into_iter().map(|(n, c)| (n, Value::String(c))).collect();
+                return Ok(Some(
+                    json!({ "id": remote.id, "title": remote.title(), "kind": remote.kind(), "commands": commands }),
+                ));
+            }
+            ("ir", "try_catalog") => return self.try_catalog(&call).map(Some),
+            ("ir", "add_from_catalog") => return self.add_from_catalog(&call).map(Some),
+            ("ir", "remove_device") => {
+                self.remove_device(&call)?;
+                return Ok(None);
+            }
             ("ir", "scan") => {
                 self.scan()?;
                 return Ok(Some(json!({ "blasters": self.blasters.len() })));

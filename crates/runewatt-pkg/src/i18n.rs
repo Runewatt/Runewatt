@@ -577,6 +577,12 @@ pub fn localize_page(page: &UiPage, cat: &Catalog, lang: &str) -> UiPage {
                     f.label = tr(i, &["fields", &f.name], &f.label);
                 }
             }
+            Component::Search { label, actions, .. } => {
+                *label = tr(i, &["label"], label);
+                for (j, a) in actions.iter_mut().enumerate() {
+                    a.label = tr(i, &["actions", &j.to_string()], &a.label);
+                }
+            }
             Component::Gallery { .. } => {}
         }
     }
@@ -600,6 +606,12 @@ fn page_texts(m: &Manifest) -> Vec<(String, String)> {
                     out.push((format!("{at}.label"), label.clone()));
                     for f in fields {
                         out.push((format!("{at}.fields.{}", f.name), f.label.clone()));
+                    }
+                }
+                Component::Search { label, actions, .. } => {
+                    out.push((format!("{at}.label"), label.clone()));
+                    for (j, a) in actions.iter().enumerate() {
+                        out.push((format!("{at}.actions.{j}"), a.label.clone()));
                     }
                 }
                 Component::Gallery { .. } => {}
@@ -636,7 +648,10 @@ fn check_ui_pages(m: &Manifest, section: &Value) -> std::result::Result<(), Stri
                             let at = format!("ui_pages.{id}.components.{i}.{k}");
                             match (component, k.as_str()) {
                                 (Component::Text { .. }, "text") if t.is_string() => {}
-                                (Component::Button { .. } | Component::Form { .. }, "label") => {
+                                (
+                                    Component::Button { .. } | Component::Form { .. } | Component::Search { .. },
+                                    "label",
+                                ) => {
                                     short_text(t, 160, &at)?;
                                 }
                                 (Component::Form { fields, .. }, "fields") => {
@@ -645,6 +660,14 @@ fn check_ui_pages(m: &Manifest, section: &Value) -> std::result::Result<(), Stri
                                             return Err(format!("{at}.{name}: not a field of this form"));
                                         }
                                         short_text(label, 160, &format!("{at}.{name}"))?;
+                                    }
+                                }
+                                (Component::Search { actions, .. }, "actions") => {
+                                    for (j, label) in t.as_object().ok_or(format!("{at} must be an object"))? {
+                                        if !j.parse::<usize>().is_ok_and(|n| n.to_string() == *j && n < actions.len()) {
+                                            return Err(format!("{at}.{j}: no action at that index"));
+                                        }
+                                        short_text(label, 40, &format!("{at}.{j}"))?;
                                     }
                                 }
                                 _ => return Err(format!("{at}: not text this component has")),

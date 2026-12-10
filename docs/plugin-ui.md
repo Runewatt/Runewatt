@@ -45,6 +45,13 @@ Components are a flat list, with no recursive layouts:
 - `button`: label, service, and optional scalar data. Click and confirmation required.
 - `form`: label, service, and fields with `name`, `label`, and `kind` (`text`,
   `number`, or `boolean`). Submit and confirmation required.
+- `search`: a search box. `label`, `service`, and up to four `actions` (`label`, at most 40
+  characters, and `service`). Searching (a click or Enter, no confirmation) calls `service`
+  with `{"query": "..."}`; it answers `{"items": [{"id", "title", "subtitle"?, "detail"?}]}`,
+  at most 100 plain-text items (ids up to 256 characters, titles and subtitles 160, details
+  1 KiB); anything else is refused as an invalid interface. Each action is a button on every
+  item and calls its service with `{"id": "<the item's id>"}`, after confirmation. The IR
+  plugin's remote catalog uses it.
 - `gallery`: a reusable host-owned photo/Art Mode interface. It declares service
   bindings `request`, `job`, `upload_begin`, `upload_chunk`, and `pair`.
 

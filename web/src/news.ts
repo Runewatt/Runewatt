@@ -32,12 +32,17 @@ export interface NewThing {
 
 /** Settings that are new, by key: their field carries the pip, and saving one counts as using it. */
 /** Plugins new to the catalog, by id: their catalog card carries the pip. */
-export const NEW_PLUGINS: Record<string, string> = { 'dev.runewatt.examples.ir': 'ir-blasters' }
+export const NEW_PLUGINS: Record<string, string[]> = { 'dev.runewatt.examples.ir': ['ir-catalog', 'ir-blasters'] }
 
 export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', backup_offsite: 'sftp-backups', plugin_isolation: 'plugin-process', unit_system: 'temperature-units', coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies', mqtt_broker: 'mqtt-broker' }
 
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
+  {
+    id: 'ir-catalog', date: '2026-12-10', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
+    title: 'Find your remote’s codes in a catalog',
+    body: 'The IR Blasters plugin now has about 1,400 remotes built in, from TVs and receivers to fans and lights. Its page under Plugin pages has a search box: type a brand and a kind of device, like “samsung tv”, press Try power on a result, and when your device turns on or off, Add gives it a button for every command. Plugin pages can have search boxes like it now.',
+  },
   {
     id: 'ir-blasters', date: '2026-12-10', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
     title: 'Control anything with an IR remote',

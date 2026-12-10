@@ -117,6 +117,22 @@ pub enum Component {
         upload_chunk: String,
         pair: String,
     },
+    /// A search box: `service` gets `{"query": ...}` and answers
+    /// `{"items": [{"id", "title", "subtitle"?, "detail"?}]}`; each action is a button on
+    /// every result, calling its service with `{"id": ...}`.
+    Search {
+        label: String,
+        service: String,
+        #[serde(default)]
+        actions: Vec<Action>,
+    },
+}
+/// A button on each search result.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Action {
+    pub label: String,
+    pub service: String,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -163,6 +179,12 @@ impl Component {
                 !p.entity_domains.is_empty()
                     && [request, job, upload_begin, upload_chunk, pair].into_iter().all(service)
             }
+            Self::Search { label: l, service: s, actions } => {
+                label(l)
+                    && service(s)
+                    && actions.len() <= 4
+                    && actions.iter().all(|a| label(&a.label) && a.label.len() <= 40 && service(&a.service))
+            }
         };
         if valid { Ok(()) } else { Err(fail()) }
     }
@@ -196,6 +218,26 @@ mod tests {
         assert!(validate(&m).is_err());
         m.ui_pages[0].components =
             vec![Component::Button { label: "Run".into(), service: "system.restart".into(), data: BTreeMap::new() }];
+        assert!(validate(&m).is_err());
+    }
+    #[test]
+    fn search_needs_its_own_services() {
+        let mut m = m();
+        let search = |service: &str, action: &str| Component::Search {
+            label: "Find one".into(),
+            service: service.into(),
+            actions: vec![Action { label: "Use".into(), service: action.into() }],
+        };
+        let own = m.ui_pages[0].services[0].clone();
+        m.ui_pages[0].components = vec![search(&own, &own)];
+        assert!(validate(&m).is_ok());
+        m.ui_pages[0].components = vec![search(&own, "system.restart")];
+        assert!(validate(&m).is_err());
+        m.ui_pages[0].components = vec![Component::Search {
+            label: "Find one".into(),
+            service: own.clone(),
+            actions: vec![Action { label: "Use".into(), service: own }; 5],
+        }];
         assert!(validate(&m).is_err());
     }
     #[test]

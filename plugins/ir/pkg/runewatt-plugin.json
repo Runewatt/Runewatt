@@ -2,13 +2,13 @@
   "manifest_version": 1,
   "id": "dev.runewatt.examples.ir",
   "name": "IR Blasters",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0",
     "runewatt:udp@0.1.0"
   ],
-  "description": "Infrared over the network with Global Caché iTach and Broadlink RM blasters: send codes in any common format (Pronto, sendir, Broadlink, NEC/Sony/RC5/RC6 and more), learn codes with a Broadlink, and get a button for every command.",
+  "description": "Infrared over the network with Global Caché iTach and Broadlink RM blasters: a catalog of about 1,400 remotes to search and try, codes in any common format (Pronto, sendir, Broadlink, NEC/Sony/RC5/RC6 and more), learning codes with a Broadlink, and a button for every command.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -78,5 +78,41 @@
   "limits": {
     "memory_mb": 32,
     "storage_kb": 1024
-  }
+  },
+  "ui_pages": [
+    {
+      "id": "catalog",
+      "title": "IR remote catalog",
+      "icon": "mdi:remote",
+      "placements": [
+        "page"
+      ],
+      "services": [
+        "ir.search_catalog",
+        "ir.try_catalog",
+        "ir.add_from_catalog"
+      ],
+      "components": [
+        {
+          "type": "text",
+          "text": "Search about 1,400 remotes by brand, model or kind of device, like “samsung tv” or “denon receiver”. Try power sends that remote’s power code through your first blaster: if your device turns on or off, it’s the right one, and Add makes a button for each of its commands. Codes come from Flipper-IRDB."
+        },
+        {
+          "type": "search",
+          "label": "Find a remote",
+          "service": "ir.search_catalog",
+          "actions": [
+            {
+              "label": "Try power",
+              "service": "ir.try_catalog"
+            },
+            {
+              "label": "Add",
+              "service": "ir.add_from_catalog"
+            }
+          ]
+        }
+      ]
+    }
+  ]
 }

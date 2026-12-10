@@ -13,7 +13,15 @@ export function validPage(x:unknown):x is PluginPage {
   if(c.type==='text')return keys(c,['type','text'])&&text(c.text,4096)
   if(c.type==='button')return keys(c,['type','label','service','data'])&&text(c.label,160)&&service(c.service)&&object(c.data)&&Object.keys(c.data).length<=16&&Object.entries(c.data).every(([k,v])=>safeKey(k)&&(typeof v==='boolean'||typeof v==='number'||text(v,1024)))
   if(c.type==='form')return keys(c,['type','label','service','fields'])&&text(c.label,160)&&service(c.service)&&Array.isArray(c.fields)&&c.fields.length>0&&c.fields.length<=16&&new Set(c.fields.map(f=>object(f)?f.name:null)).size===c.fields.length&&c.fields.every(f=>object(f)&&keys(f,['name','label','kind'])&&safeKey(f.name)&&text(f.label,160)&&['text','number','boolean'].includes(String(f.kind)))
+  if(c.type==='search')return keys(c,['type','label','service','actions'])&&text(c.label,160)&&service(c.service)&&Array.isArray(c.actions)&&c.actions.length<=4&&c.actions.every(a=>object(a)&&keys(a,['label','service'])&&text(a.label,40)&&service(a.service))
   if(c.type==='gallery')return keys(c,['type','request','job','upload_begin','upload_chunk','pair'])&&['request','job','upload_begin','upload_chunk','pair'].every(k=>service(c[k]))
   return false
  })
+}
+export interface SearchItem {id:string;title:string;subtitle?:string;detail?:string}
+/** A search service's answer, if it's the shape the search box shows: at most 100 plain-text results. */
+export function searchItems(x:unknown):SearchItem[]|null {
+ if(!object(x)||!Array.isArray(x.items)||x.items.length>100)return null
+ const ok=x.items.every(i=>object(i)&&text(i.id,256)&&!!i.id&&text(i.title,160)&&(i.subtitle===undefined||text(i.subtitle,160))&&(i.detail===undefined||text(i.detail,1024)))
+ return ok?(x.items as SearchItem[]).map(({id,title,subtitle,detail})=>({id,title,subtitle,detail})):null
 }

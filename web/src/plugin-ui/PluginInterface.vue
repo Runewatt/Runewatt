@@ -8,6 +8,7 @@ import { pageLocation, type PageBundle } from './types'
 import { validPage } from './validation'
 import Gallery from './Gallery.vue'
 import ActionForm from './ActionForm.vue'
+import PluginSearch from './PluginSearch.vue'
 const props = withDefaults(defineProps<{pluginId:string;pageId:string;entityId?:string|null;placement?:'page'|'entity'|'card'}>(), {placement:'page'})
 const hass=useHass(), router=useRouter(), bundle=ref<PageBundle>(), error=ref(''), generation=ref(0)
 let active=true, inflight=0, heartbeat:ReturnType<typeof setTimeout>|undefined
@@ -59,6 +60,7 @@ watch(()=>[props.pluginId,props.pageId,props.entityId,props.placement,hass.conn,
       <button v-else-if="component.type==='button'" class="btn" @click="button(component.service,component.data,component.label)">{{component.label}}</button>
       <ActionForm v-else-if="component.type==='form'" :definition="component" :api="api" />
       <Gallery v-else-if="component.type==='gallery'" :definition="component" :api="api" />
+      <PluginSearch v-else-if="component.type==='search'" :definition="component" :api="api" />
     </template>
   </template><p v-else role="status">{{t('pu.opening')}}</p>
 </section></template>

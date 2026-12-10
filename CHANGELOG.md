@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.6.20 (2026-12-09)
+
+- IR Blasters 0.2.0 has a catalog of about 1,400 remotes from Flipper-IRDB (CC0 1.0): TVs, receivers, soundbars, projectors, fans, lights, air conditioners and more, with their protocol-coded commands. Its page, IR remote catalog under Plugin pages, searches by brand, model and kind of device (`samsung tv`), sends a result's power code to check it's the right one, and adds it as a device with a button per command. Services `ir.search_catalog`, `ir.catalog_commands`, `ir.try_catalog`, `ir.add_from_catalog` and `ir.remove_device`; added devices are kept across restarts.
+- `runewatt-ir` encodes Kaseikyo (Panasonic and other Japanese brands, with Flipper's address layout) and Pioneer codes.
+- Plugin pages can have a `search` component: a search box whose results come from the plugin as plain text, with up to four action buttons on each result (actions ask first). See docs/plugin-ui.md.
+- `scripts/ir-catalog.py` rebuilds the catalog from a Flipper-IRDB checkout, leaving out entries whose address or command doesn't fit their protocol.
+- What's new points out the catalog on the IR Blasters catalog card.
+
 ## v0.6.19 (2026-12-09)
 
 - New plugin, IR Blasters (`ir`): sends infrared codes through a Global Caché iTach or GC-100 (TCP 4998) or a Broadlink RM (RM mini 3, RM pro, RM4; UDP 80, found by broadcast). A remote per blaster with `send_command` (by device and command name, or a code written out; `num_repeats`, `delay_secs`, `hold_secs`), `learn_command` and `delete_command` on Broadlink, and a button per command. Codes go in the `codes` setting, a section per device. Services `ir.send_code`, `ir.convert` (a code in every spelling, sends nothing), `ir.list_commands` and `ir.scan`. Learned codes are kept and fire `ir_command_learned`.
