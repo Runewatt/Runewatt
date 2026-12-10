@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import Icon from '@/components/Icon.vue'
+import NewPip from '@/components/NewPip.vue'
 import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
 import { relative } from '@/utils/time'
+import { domainOf, entityName } from '@/utils/entity'
 import { t } from '@/i18n'
 
 // Settings › E-ink frames (docs/eink.md): pair TRMNL frames by the code they show, add frames
@@ -27,6 +29,8 @@ interface Frame {
   fit: string
   refresh_minutes: number
   shuffle: boolean
+  show: 'photos' | 'dashboard'
+  entities: string[]
   seen: string | null
   battery: number | null
   rssi: number | null
@@ -50,6 +54,7 @@ const base = ref(location.origin)
 const PALETTES = ['mono', 'gray4', 'gray16', 'spectra6', 'color'] as const
 const REFRESH = [5, 15, 30, 60, 180, 360, 720, 1440]
 const PAGE = 48
+const MAX_BOARD = 24
 
 const waiting = computed(() => frames.value.filter((f) => !f.added))
 const added = computed(() => frames.value.filter((f) => f.added).sort((a, b) => a.name.localeCompare(b.name)))
@@ -140,6 +145,38 @@ async function copy(text: string) {
   } catch {
     toasts.push(text, 'info')
   }
+}
+
+// ---- dashboards ----
+const query = ref<Record<string, string>>({})
+function matches(f: Frame) {
+  const q = (query.value[f.id] ?? '').trim().toLowerCase()
+  if (!q) return []
+  return hass.entityList
+    .filter((e) => !f.entities.includes(e.entity_id) && `${entityName(e)} ${e.entity_id}`.toLowerCase().includes(q))
+    .slice(0, 8)
+}
+function label(id: string) {
+  const e = hass.entities[id]
+  return e ? entityName(e) : id
+}
+async function addEntity(f: Frame, id: string) {
+  query.value[f.id] = ''
+  await change(f, 'entities', [...f.entities, id])
+}
+async function addFirst(f: Frame) {
+  const first = matches(f)[0]
+  if (first) await addEntity(f, first.entity_id)
+}
+async function dropEntity(f: Frame, id: string) {
+  await change(f, 'entities', f.entities.filter((x) => x !== id))
+}
+async function moveEntity(f: Frame, i: number, by: number) {
+  const list = [...f.entities]
+  const j = i + by
+  if (j < 0 || j >= list.length) return
+  list.splice(j, 0, ...list.splice(i, 1))
+  await change(f, 'entities', list)
 }
 
 function paletteName(p: string) {
@@ -295,12 +332,19 @@ async function removePhoto(p: Photo) {
             <p class="meta">{{ about(f) }}</p>
             <div class="row">
               <label class="field">
-                <span>{{ t('ek.colors') }}</span>
-                <select class="input" :value="f.palette" @change="change(f, 'palette', ($event.target as HTMLSelectElement).value)">
-                  <option v-for="p in PALETTES" :key="p" :value="p">{{ paletteName(p) }}</option>
+                <span>{{ t('ek.show') }}<NewPip id="eink-dashboards" /></span>
+                <select class="input" :value="f.show" data-testid="eink-show" @change="change(f, 'show', ($event.target as HTMLSelectElement).value)">
+                  <option value="photos">{{ t('ek.show.photos') }}</option>
+                  <option value="dashboard">{{ t('ek.show.dashboard') }}</option>
                 </select>
               </label>
               <label class="field">
+                <span>{{ t('ek.colors') }}</span>
+                <select class="input" :value="f.palette" data-testid="eink-palette" @change="change(f, 'palette', ($event.target as HTMLSelectElement).value)">
+                  <option v-for="p in PALETTES" :key="p" :value="p">{{ paletteName(p) }}</option>
+                </select>
+              </label>
+              <label v-if="f.show !== 'dashboard'" class="field">
                 <span>{{ t('ek.fit') }}</span>
                 <select class="input" :value="f.fit" @change="change(f, 'fit', ($event.target as HTMLSelectElement).value)">
                   <option value="cover">{{ t('ek.fit.cover') }}</option>
@@ -308,13 +352,13 @@ async function removePhoto(p: Photo) {
                 </select>
               </label>
               <label class="field">
-                <span>{{ t('ek.every') }}</span>
+                <span>{{ f.show === 'dashboard' ? t('ek.redraw_every') : t('ek.every') }}</span>
                 <select class="input" :value="f.refresh_minutes" @change="change(f, 'refresh_minutes', Number(($event.target as HTMLSelectElement).value))">
                   <option v-for="m in REFRESH" :key="m" :value="m">{{ refreshName(m) }}</option>
                   <option v-if="!REFRESH.includes(f.refresh_minutes)" :value="f.refresh_minutes">{{ refreshName(f.refresh_minutes) }}</option>
                 </select>
               </label>
-              <label class="field">
+              <label v-if="f.show !== 'dashboard'" class="field">
                 <span>{{ t('ek.order') }}</span>
                 <select class="input" :value="f.shuffle ? 'shuffle' : 'in_order'" @change="change(f, 'shuffle', ($event.target as HTMLSelectElement).value === 'shuffle')">
                   <option value="in_order">{{ t('ek.in_order') }}</option>
@@ -322,12 +366,32 @@ async function removePhoto(p: Photo) {
                 </select>
               </label>
             </div>
+            <div v-if="f.show === 'dashboard'" class="board" :data-board="f.id">
+              <p class="hint">{{ t('ek.board_how') }}</p>
+              <ol v-if="f.entities.length" class="picked">
+                <li v-for="(id, i) in f.entities" :key="id">
+                  <span class="pn">{{ label(id) }}</span>
+                  <span class="pid">{{ domainOf(id) === 'weather' && f.entities.findIndex((x) => domainOf(x) === 'weather') === i ? t('ek.board_big') : id }}</span>
+                  <button type="button" class="icon-btn" :disabled="i === 0" :aria-label="t('ek.move_up', { name: label(id) })" @click="moveEntity(f, i, -1)"><Icon name="up" :size="16" /></button>
+                  <button type="button" class="icon-btn" :disabled="i === f.entities.length - 1" :aria-label="t('ek.move_down', { name: label(id) })" @click="moveEntity(f, i, 1)"><Icon name="down" :size="16" /></button>
+                  <button type="button" class="icon-btn" :aria-label="t('ek.remove_x', { name: label(id) })" @click="dropEntity(f, id)"><Icon name="close" :size="16" /></button>
+                </li>
+              </ol>
+              <div v-if="f.entities.length < MAX_BOARD" class="find">
+                <input v-model="query[f.id]" class="input" type="search" :placeholder="t('ek.board_add')" :aria-label="t('ek.board_add')" @keydown.enter.prevent="addFirst(f)" />
+                <ul v-if="matches(f).length" class="found">
+                  <li v-for="e in matches(f)" :key="e.entity_id">
+                    <button type="button" @click="addEntity(f, e.entity_id)"><span class="pn">{{ entityName(e) }}</span><span class="pid">{{ e.entity_id }}</span></button>
+                  </li>
+                </ul>
+              </div>
+            </div>
             <div v-if="f.kind === 'link'" class="server">
               <code>{{ serverUrl }}{{ f.link }}</code>
               <button type="button" class="btn btn-small" @click="copy(`${serverUrl}${f.link}`)"><Icon name="copy" :size="15" />{{ t('ek.copy') }}</button>
             </div>
             <div class="foot">
-              <button type="button" class="btn btn-small" :disabled="!photos.length" @click="next(f)"><Icon name="next" :size="15" />{{ t('ek.next') }}</button>
+              <button v-if="f.show !== 'dashboard'" type="button" class="btn btn-small" :disabled="!photos.length" @click="next(f)"><Icon name="next" :size="15" />{{ t('ek.next') }}</button>
               <span class="grow"></span>
               <button type="button" class="icon-btn" :aria-label="t('ek.remove_x', { name: f.name })" @click="remove(f)"><Icon name="trash" :size="18" /></button>
             </div>
@@ -394,6 +458,63 @@ async function removePhoto(p: Photo) {
 }
 .row {
   align-items: flex-end;
+}
+.board {
+  display: grid;
+  gap: 8px;
+}
+.picked,
+.found {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.picked li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 4px 10px;
+  border-radius: var(--radius-s, 8px);
+  background: var(--surface-2);
+}
+.pn {
+  font-weight: 600;
+}
+.pid {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.picked .pid {
+  margin-left: 6px;
+}
+.find {
+  display: grid;
+  gap: 4px;
+}
+.found button {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-s, 8px);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.found button:hover,
+.found button:focus-visible {
+  background: var(--surface-2);
 }
 .grow {
   flex: 1;

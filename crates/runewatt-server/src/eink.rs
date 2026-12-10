@@ -11,6 +11,8 @@
 //! Picture addresses carry the frame's own random token (`/api/eink/<token>/<file>`), as
 //! frames download them without signing in.
 
+mod board;
+
 use chrono::{DateTime, Utc};
 use parking_lot::Mutex;
 use runewatt_api::ext::{WsCommandSpec, WsError, WsExtension, WsFuture, WsRequest};
@@ -33,6 +35,8 @@ const STORE_KEY: &str = "runewatt.eink";
 const PHOTO_DIR: &str = "eink-photos";
 const MAX_FRAMES: usize = 50;
 const MAX_PHOTOS: usize = 2000;
+/// Entities on one dashboard.
+const MAX_BOARD_ENTITIES: usize = 24;
 /// Frames waiting to be added; the oldest is dropped past this.
 const MAX_WAITING: usize = 8;
 /// A waiting frame asks again this often (seconds).
@@ -41,6 +45,17 @@ const MAX_NAME: usize = 80;
 const DEFAULT_REFRESH_MINUTES: u32 = 15;
 /// The platform and service domain of frames' entities.
 const DOMAIN: &str = "eink";
+
+/// What a frame shows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Show {
+    /// The photos, in turn.
+    #[default]
+    Photos,
+    /// The entities it was given, as a dashboard.
+    Dashboard,
+}
 
 /// How a frame talks to Runewatt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,6 +93,11 @@ pub struct Frame {
     pub refresh_minutes: u32,
     #[serde(default)]
     pub shuffle: bool,
+    #[serde(default)]
+    pub show: Show,
+    /// What its dashboard shows, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub entities: Vec<String>,
     /// Which photo is showing (an index into the photos, wrapped).
     #[serde(default)]
     position: u64,
@@ -117,6 +137,8 @@ impl Frame {
             "fit": self.fit,
             "refresh_minutes": self.refresh_minutes,
             "shuffle": self.shuffle,
+            "show": self.show,
+            "entities": self.entities,
             "seen": self.seen,
             "battery_voltage": self.battery_voltage,
             "battery": self.battery_voltage.filter(|v| *v > 0.5).map(trmnl::battery_percent),
@@ -159,6 +181,8 @@ pub struct Changes {
     pub fit: Option<String>,
     pub refresh_minutes: Option<u32>,
     pub shuffle: Option<bool>,
+    pub show: Option<Show>,
+    pub entities: Option<Vec<String>>,
     pub width: Option<u32>,
     pub height: Option<u32>,
 }
@@ -320,6 +344,8 @@ impl Frames {
             fit: Fit::Cover.as_str().into(),
             refresh_minutes: DEFAULT_REFRESH_MINUTES,
             shuffle: false,
+            show: Show::Photos,
+            entities: Vec::new(),
             position: 0,
             seen: None,
             battery_voltage: None,
@@ -409,6 +435,22 @@ impl Frames {
         if let Some(s) = c.shuffle {
             next.shuffle = s;
         }
+        if let Some(s) = c.show {
+            next.show = s;
+        }
+        if let Some(list) = c.entities {
+            if list.len() > MAX_BOARD_ENTITIES {
+                return Err(invalid(format!("a dashboard shows at most {MAX_BOARD_ENTITIES} entities")));
+            }
+            let mut seen = std::collections::HashSet::new();
+            next.entities = Vec::new();
+            for e in list {
+                let id = EntityId::new(e.trim()).map_err(|_| invalid(format!("{e} isn't an entity id")))?;
+                if seen.insert(id.as_str().to_owned()) {
+                    next.entities.push(id.as_str().to_owned());
+                }
+            }
+        }
         for (v, dim) in [(c.width, &mut next.width), (c.height, &mut next.height)] {
             if let Some(v) = v {
                 if next.kind == Kind::Trmnl {
@@ -483,12 +525,30 @@ impl Frames {
         let palette = frame.palette();
         let (w, h) = (frame.width.clamp(16, render::MAX_PANEL), frame.height.clamp(16, render::MAX_PANEL));
         let mut fingerprint = std::collections::hash_map::DefaultHasher::new();
-        (w, h, &frame.palette, &frame.fit, frame.added, &frame.code, photo.as_ref().map(|p| &p.id))
-            .hash(&mut fingerprint);
+        (w, h, &frame.palette, &frame.fit, frame.added, &frame.code, frame.show).hash(&mut fingerprint);
+        let board = (frame.added && frame.show == Show::Dashboard).then(|| self.board(&frame));
+        match &board {
+            Some(b) => b.hash(&mut fingerprint),
+            None => photo.as_ref().map(|p| &p.id).hash(&mut fingerprint),
+        }
         let image = if !frame.added {
             let body =
                 format!("Open Runewatt, go to Settings › E-ink frames, and add the frame showing code {}.", frame.code);
             render::gray_screen(&text::message(w, h, &format!("Code {}", frame.code), &body, ""), palette)
+        } else if let Some(board) = &board {
+            match board {
+                Some(b) => render::gray_screen(&runewatt_eink::board::dashboard(w, h, b), palette),
+                None => render::gray_screen(
+                    &text::message(
+                        w,
+                        h,
+                        "Nothing to show yet",
+                        "Choose what this frame's dashboard shows in Runewatt, under Settings › E-ink frames.",
+                        &Self::footer(&frame),
+                    ),
+                    palette,
+                ),
+            }
         } else if let Some(photo) = &photo {
             match self.photo_bytes(&photo.id).map(|b| render::decode_kept(&b)) {
                 Some(Ok(img)) => {
@@ -533,6 +593,21 @@ impl Frames {
             self.save(&saved);
         }
         Some(shown)
+    }
+
+    /// What `frame`'s dashboard shows now; `None` when it has nothing to show.
+    fn board(&self, frame: &Frame) -> Option<runewatt_eink::board::Board> {
+        let rw = self.runewatt.as_ref()?;
+        let states: Vec<_> =
+            frame.entities.iter().filter_map(|e| EntityId::new(e).ok()).filter_map(|id| rw.states.get(&id)).collect();
+        if states.is_empty() {
+            return None;
+        }
+        let clock = {
+            let c = rw.config.read();
+            board::Clock { tz: c.time_zone.parse().unwrap_or(chrono_tz::UTC), us: c.unit_system == "us_customary" }
+        };
+        Some(board::build(&states, clock, Utc::now(), &frame.name))
     }
 
     /// The picture at `/api/eink/<token>/<file>`.
@@ -896,7 +971,7 @@ impl WsExtension for FramesExt {
             WsCommandSpec::new(
                 "runewatt/eink/update",
                 Need::Admin,
-                "Change a frame's name, colors, fit, refresh time or order",
+                "Change a frame's name, colors, fit, refresh time, order, or what it shows (photos or a dashboard of entities)",
             )
             .params(json!({"type": "object", "properties": {
                     "id": {"type": "string"}, "name": {"type": "string"},
@@ -904,6 +979,8 @@ impl WsExtension for FramesExt {
                     "fit": {"type": "string", "enum": ["cover", "contain"]},
                     "refresh_minutes": {"type": "integer", "minimum": 1, "maximum": 1440},
                     "shuffle": {"type": "boolean"},
+                    "show": {"type": "string", "enum": ["photos", "dashboard"]},
+                    "entities": {"type": "array", "items": {"type": "string"}, "maxItems": MAX_BOARD_ENTITIES},
                     "width": {"type": "integer"}, "height": {"type": "integer"},
                 }, "required": ["id"]})),
             WsCommandSpec::new(
@@ -1285,6 +1362,51 @@ mod tests {
         frames.remove_photo(&pid).unwrap();
         assert!(frames.photo_bytes(&pid).is_none());
         assert!(frames.add_waiting("ZZZZZZ", None).is_err());
+    }
+
+    #[test]
+    fn dashboard_frames_show_their_entities_and_redraw_when_they_change() {
+        let rw = Runewatt::new_in_memory();
+        let frames = Frames::load(None, Some(rw.clone()));
+        let f = frames.add_link("Hall", 800, 480, "mono").unwrap();
+        let id = f["id"].as_str().unwrap();
+        let token = f["link"].as_str().unwrap().split('/').nth(3).unwrap().to_owned();
+        let filename = |frames: &Frames| frames.shown.lock().get(id).unwrap().filename.clone();
+
+        let door: EntityId = "binary_sensor.front_door".parse().unwrap();
+        let attrs = json!({"device_class": "door", "friendly_name": "Front door"}).as_object().cloned().unwrap();
+        rw.states.set(door.clone(), "off", attrs.clone(), SetStateOptions::default()).unwrap();
+
+        // Asked to show a dashboard of nothing: says how to choose.
+        let v = frames.update(id, Changes { show: Some(Show::Dashboard), ..Default::default() }).unwrap();
+        assert_eq!(v["show"], "dashboard");
+        frames.picture(&token, "latest").unwrap();
+        let empty = filename(&frames);
+
+        let bad = Changes { entities: Some(vec!["not an id".into()]), ..Default::default() };
+        assert!(frames.update(id, bad).is_err());
+        let too_many =
+            Changes { entities: Some((0..30).map(|i| format!("sensor.s{i}")).collect()), ..Default::default() };
+        assert!(frames.update(id, too_many).is_err());
+        let picked = Changes {
+            entities: Some(vec![door.to_string(), " sensor.missing ".into(), door.to_string()]),
+            ..Default::default()
+        };
+        let v = frames.update(id, picked).unwrap();
+        assert_eq!(v["entities"], json!(["binary_sensor.front_door", "sensor.missing"]));
+        frames.picture(&token, "latest").unwrap();
+        let closed = filename(&frames);
+        assert_ne!(closed, empty);
+
+        // The door opens: the next redraw is a new picture.
+        rw.states.set(door, "on", attrs, SetStateOptions::default()).unwrap();
+        frames.shown.lock().remove(id);
+        frames.picture(&token, "latest").unwrap();
+        assert_ne!(filename(&frames), closed);
+
+        // And back to photos.
+        let v = frames.update(id, Changes { show: Some(Show::Photos), ..Default::default() }).unwrap();
+        assert_eq!(v["show"], "photos");
     }
 
     #[tokio::test]

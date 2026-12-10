@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.6.25 (2026-12-09)
+
+- **Dashboards on e-ink frames.** A frame can show a dashboard instead of photos: set **Shows** to **A dashboard** in Settings › E-ink frames and pick up to 24 entities, in order. It draws the day and date, the first weather entity big (temperature, condition, humidity, wind), and a tile per entity with its state written out the way people say it (a door Open or Closed, motion Detected or Clear, a person Home or Away, a thermostat's temperature and mode, a playing media player's title, numbers to one decimal with their unit). Times and dates follow the home's unit system. Tiles take two to four columns by panel width, and what doesn't fit is counted. It's redrawn each time the frame checks in. New `show` and `entities` fields on `runewatt/eink/update`.
+- Game Consoles plugin: polls no longer run out of broadcasts. A plugin may send six UDP broadcasts a minute and a round of asking takes four, so polls every 30 seconds were refused after the first. The whole network is now asked at start, on `consoles.scan` (at most once a minute) and every five minutes, and consoles already found are asked at their own addresses in between (new `lan:udp:{discovered}` grants on ports 987, 9302 and 27036). Turning an Xbox on broadcasts once instead of five times.
+
 ## v0.6.24 (2026-12-09)
 
 - New **Game Consoles** plugin (`dev.runewatt.examples.consoles`): PlayStation 4 and 5, Xbox One and Series, Steam Decks and computers running Steam, found on the network by themselves (or at addresses you enter), each as a `media_player`. It shows `on`, `playing` (with the game's title), `standby` for a PlayStation in rest mode, and `off` after three missed polls. Consoles found once are kept across restarts. Turning an Xbox on sends its power-on packet, which works when the Xbox is set to sleep rather than shut down. PlayStations can't be woken without remote play registration, and turning one on says so. Service `consoles.scan` asks the network again.

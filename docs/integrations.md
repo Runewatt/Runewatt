@@ -1186,7 +1186,10 @@ needs none of them.
 - **Entities:** a device per added frame with diagnostic sensors (battery % with the voltage,
   signal strength and last seen for TRMNL frames; last seen for link frames), and the
   `eink.next_photo` service (by `device_id` or a sensor's `entity_id`).
-- **Next:** dashboard and text screens, OpenEPaperLink tags.
+- **Dashboards (v0.6.25):** a frame can show picked entities instead of photos: the day and
+  date, the first weather entity big, and a tile per entity with its state written out (Open,
+  Away, 21.5 °C), drawn in black for any panel.
+- **Next:** graphs and calendars on dashboards, OpenEPaperLink tags.
 
 ## 42. Game consoles (`consoles`): functional
 
@@ -1202,8 +1205,10 @@ needs none of them.
 - **Power:** an Xbox turns on with its power-on packet, built from the Live ID in the
   certificate its discovery answer carries (needs the "Sleep" power mode). PlayStation wake
   needs remote play registration and Steam computers need Wake-on-LAN, so neither is offered.
-- **Contract:** `lan:udp-broadcast:{987,9302,5050,27036}`, `lan:udp:{discovered}:5050`,
-  `lan:udp:{config.hosts}:{987,9302,5050,27036}`.
+- **Contract:** `lan:udp-broadcast:{987,9302,5050,27036}`,
+  `lan:udp:{discovered}:{987,9302,5050,27036}`, `lan:udp:{config.hosts}:{987,9302,5050,27036}`.
+  Broadcasts are rationed to six a minute, so the network is asked as a whole at start, on
+  `consoles.scan` and every five minutes, and found consoles directly in between (v0.6.25).
 - **Verification:** unit tests of each answer's parsing, the Live ID read from a certificate
   and the power-on packet; harness tests against fake PS5, Xbox, Steam Deck and Steam PC
   (finding them by broadcast, rest mode, games, going off, turning an Xbox on, keeping them

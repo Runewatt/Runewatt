@@ -69,6 +69,7 @@ fn finds_consoles_and_steam_by_broadcast() {
 #[test]
 fn rest_mode_games_and_going_off() {
     let (home, net) = home();
+    let udp = net.udp_handle();
     let mut h = started(net, json!({}));
     let ps = h.find("media_player", "playstation_a1b2c3d4e5f6");
     let pc = h.find("media_player", "steam_gaming_pc");
@@ -90,6 +91,14 @@ fn rest_mode_games_and_going_off() {
     assert_eq!(h.state(&ps).state, "off");
     home.ps.set_power("on");
     h.advance(Duration::from_secs(30)).unwrap();
+    assert_eq!(h.state(&ps).state, "on");
+
+    // Broadcasts are rationed: one round at start, then known consoles are asked directly
+    // until the next round, five minutes in.
+    let broadcasts = || udp.sent().iter().filter(|(ip, ..)| ip.to_string() == "255.255.255.255").count();
+    assert_eq!(broadcasts(), 4);
+    h.advance(Duration::from_secs(150)).unwrap();
+    assert_eq!(broadcasts(), 8);
     assert_eq!(h.state(&ps).state, "on");
 }
 

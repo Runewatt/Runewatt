@@ -9,6 +9,10 @@ const fakeHass = reactive({
   mode: 'live' as 'live' | 'demo',
   conn: { sendMessagePromise: send } as unknown,
   freshHttpSession: async () => ({ baseUrl: 'http://rw.local:8123', token: 't' }),
+  entities: {} as Record<string, { entity_id: string; state: string; attributes: Record<string, unknown> }>,
+  get entityList() {
+    return Object.values(this.entities)
+  },
 })
 vi.mock('@/stores/hass', () => ({ useHass: () => fakeHass }))
 
@@ -73,11 +77,47 @@ describe('the e-ink frames page', () => {
       throw new Error(m.type)
     })
     await mount()
-    const select = q('[data-frame="f1"] select') as HTMLSelectElement
+    const select = q('[data-frame="f1"] [data-testid="eink-palette"]') as HTMLSelectElement
     select.value = 'gray4'
     select.dispatchEvent(new Event('change'))
     await nextTick()
     expect(send).toHaveBeenCalledWith({ type: 'runewatt/eink/update', id: 'f1', palette: 'gray4' })
+  })
+
+  it('picks what a dashboard shows, in order', async () => {
+    fakeHass.entities = {
+      'weather.home': { entity_id: 'weather.home', state: 'sunny', attributes: { friendly_name: 'Home' } },
+      'sensor.kitchen': { entity_id: 'sensor.kitchen', state: '21', attributes: { friendly_name: 'Kitchen temperature' } },
+      'binary_sensor.front_door': { entity_id: 'binary_sensor.front_door', state: 'off', attributes: { friendly_name: 'Front door' } },
+    }
+    send.mockImplementation(async (m: { type: string }) => {
+      if (m.type === 'runewatt/eink/list') {
+        return { frames: [frame({ added: true, name: 'Hall', show: 'dashboard', entities: ['sensor.kitchen', 'weather.home'] })], photos: [] }
+      }
+      if (m.type === 'runewatt/eink/update') return frame({ added: true })
+      throw new Error(m.type)
+    })
+    await mount()
+    const board = q('[data-board="f1"]')!
+    const items = [...board.querySelectorAll('.picked li')].map((li) => li.querySelector('.pn')!.textContent)
+    expect(items).toEqual(['Kitchen temperature', 'Home'])
+    expect(board.textContent).toContain('shown big at the top')
+    // No photo order or fit for a dashboard.
+    expect(q('[data-frame="f1"]')!.textContent).not.toContain('Shuffled')
+    const find = board.querySelector('input[type="search"]') as HTMLInputElement
+    find.value = 'door'
+    find.dispatchEvent(new Event('input'))
+    await nextTick()
+    const found = [...board.querySelectorAll('.found button')]
+    expect(found.map((b) => b.querySelector('.pid')!.textContent)).toEqual(['binary_sensor.front_door'])
+    ;(found[0] as HTMLButtonElement).click()
+    await nextTick()
+    expect(send).toHaveBeenCalledWith({ type: 'runewatt/eink/update', id: 'f1', entities: ['sensor.kitchen', 'weather.home', 'binary_sensor.front_door'] })
+    // Weather up to the top.
+    ;(board.querySelectorAll('.picked li')[1]!.querySelector('button') as HTMLButtonElement).click()
+    await nextTick()
+    expect(send).toHaveBeenCalledWith({ type: 'runewatt/eink/update', id: 'f1', entities: ['weather.home', 'sensor.kitchen'] })
+    fakeHass.entities = {}
   })
 
   it('says there’s nothing to set up in the demo', async () => {

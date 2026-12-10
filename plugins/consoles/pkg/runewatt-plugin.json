@@ -37,8 +37,20 @@
       "reason": "Asks Steam on your local network's computers and Steam Decks whether a game is running."
     },
     {
+      "capability": "lan:udp:{discovered}:987",
+      "reason": "Asks a PlayStation 4 that answered once again at its own address, between rounds of asking the whole network."
+    },
+    {
+      "capability": "lan:udp:{discovered}:9302",
+      "reason": "Asks a PlayStation 5 that answered once again at its own address, between rounds of asking the whole network."
+    },
+    {
       "capability": "lan:udp:{discovered}:5050",
-      "reason": "Wakes the Xbox you turn on at its own address."
+      "reason": "Asks an Xbox that answered once again at its own address, and wakes it there when you turn it on."
+    },
+    {
+      "capability": "lan:udp:{discovered}:27036",
+      "reason": "Asks Steam on a computer or Steam Deck that answered once again at its own address."
     },
     {
       "capability": "lan:udp:{config.hosts}:987",

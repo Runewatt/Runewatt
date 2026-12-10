@@ -87,6 +87,24 @@ the photos in order or shuffled. **Next photo** changes it at the frame's next c
 A TRMNL frame sleeps between check-ins, so a change can take up to its refresh time to
 show; pressing the frame's button wakes it sooner.
 
+## Dashboards
+
+Instead of photos, a frame can show a dashboard (v0.6.25): set **Shows** to **A dashboard**
+and pick up to 24 entities, in order. The screen has the day and date at the top, the first
+weather entity big under it (temperature, condition, humidity and wind), and a tile for every
+other entity with its name and state, in two to four columns depending on the panel's width.
+Whatever doesn't fit is counted ("+3 more").
+
+States are written the way people say them: a door sensor shows Open or Closed, motion
+Detected or Clear, a person Home or Away, a thermostat its current temperature and mode, a
+playing media player its title, and numbers at most one decimal with their unit. Times and
+dates follow the home's settings: US customary units get 2:05 PM and December 10, metric
+14:05 and 10 December. An entity that's unavailable shows a dash.
+
+A dashboard is drawn afresh each time the frame checks in (or, for a link frame, once its
+refresh time has passed), so the refresh time is how stale it can get. TRMNL frames sleep
+in between; 15 minutes is a fair trade between freshness and battery.
+
 ## Sensors and automations
 
 Each added frame is a device with diagnostic sensors:
@@ -115,4 +133,4 @@ target:
   backups.
 - Panels up to 2560 pixels on a side.
 - The frame screens are in English for now.
-- Only photos so far: dashboards and text screens are not drawn yet.
+- Dashboards are text and numbers only: no graphs, icons or calendars yet.

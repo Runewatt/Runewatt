@@ -1,8 +1,10 @@
 //! Game consoles and Steam on the local network, as media players.
 //!
 //! Every poll sends the three discovery requests of `runewatt-consoles` (PlayStation DDP on
-//! UDP 987 and 9302, Xbox SmartGlass on 5050, Steam in-home streaming on 27036) to the
-//! broadcast address and to any addresses typed in, and reads the answers:
+//! UDP 987 and 9302, Xbox SmartGlass on 5050, Steam in-home streaming on 27036) to any
+//! addresses typed in and to the consoles already found, and reads the answers. Broadcasts are
+//! rationed (six a minute), so the whole network is asked only at start, on `consoles.scan`,
+//! and every few minutes, to find new consoles:
 //!
 //! - a PlayStation answers when on (`on`, or `playing` with the game's name) and in rest mode
 //!   (`standby`);
@@ -22,6 +24,11 @@ use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 
 const ANSWER: Duration = Duration::from_millis(1500);
+/// How often the whole network is asked, to find consoles not seen yet (ms). A round is four
+/// broadcasts, of the six a minute a plugin may send.
+const BROADCAST_EVERY: u64 = 5 * 60_000;
+/// The least time between two rounds, even when asked to scan (ms).
+const BROADCAST_GAP: u64 = 60_000;
 /// Polls in a row something can miss before it shows as off.
 const MISSES: u32 = 3;
 const STORE: &str = "consoles";
@@ -72,6 +79,17 @@ struct Consoles {
     sock: UdpSocket,
     cfg: Cfg,
     known: BTreeMap<String, Known>,
+    /// When the whole network was last asked.
+    last_broadcast: Option<u64>,
+}
+
+/// The discovery ports a platform answers on.
+fn ports_of(platform: &str) -> &'static [u16] {
+    match platform {
+        "playstation" => &rc::PS_PORTS,
+        "xbox" => &[rc::XBOX_PORT],
+        _ => &[rc::STEAM_PORT],
+    }
 }
 
 /// The same console on every poll: PlayStation host id, Xbox Live ID, Steam host name (its
@@ -154,21 +172,36 @@ impl Consoles {
         )
     }
 
-    /// Ask everything around once and gather what answered.
-    fn ask(&self) -> Vec<Console> {
+    /// Ask once and gather what answered: the whole network when it's time to (`scan` asks
+    /// sooner), else the addresses typed in and the consoles already found.
+    fn ask(&mut self, scan: bool) -> Vec<Console> {
+        let now = timers::now_ms();
+        let wait = if scan { BROADCAST_GAP } else { BROADCAST_EVERY };
+        let broadcast = self.cfg.discover && self.last_broadcast.is_none_or(|t| now.saturating_sub(t) >= wait);
+        if broadcast {
+            self.last_broadcast = Some(now);
+        }
         let ps = rc::ps_search();
         let xbox = rc::xbox_search();
         let steam = rc::steam_search(u64::from(timers::now_ms() as u32) | 1);
         let packets: [(&[u8], u16); 4] =
             [(&ps, rc::PS_PORTS[0]), (&ps, rc::PS_PORTS[1]), (&xbox, rc::XBOX_PORT), (&steam, rc::STEAM_PORT)];
         for (data, port) in packets {
-            if self.cfg.discover
-                && let Err(e) = self.sock.broadcast(port, data)
-            {
+            if broadcast && let Err(e) = self.sock.broadcast(port, data) {
                 warn!("couldn't ask on port {port}: {e}");
             }
-            for h in self.cfg.hosts.iter().filter(|h| !h.trim().is_empty()) {
-                let _ = self.sock.send_to(h.trim(), port, data);
+            let mut targets: Vec<&str> = self.cfg.hosts.iter().map(|h| h.trim()).filter(|h| !h.is_empty()).collect();
+            if !broadcast {
+                for k in self.known.values().filter(|k| ports_of(&k.kept.platform).contains(&port)) {
+                    if !targets.contains(&k.kept.address.as_str()) {
+                        targets.push(&k.kept.address);
+                    }
+                }
+            }
+            for h in targets {
+                // A console found before a restart isn't let through until it answers a
+                // broadcast again: that's expected, so not worth a warning.
+                let _ = self.sock.send_to(h, port, data);
             }
         }
         let mut out: Vec<Console> = Vec::new();
@@ -185,8 +218,8 @@ impl Consoles {
         out
     }
 
-    fn poll(&mut self) -> Result<()> {
-        let heard = self.ask();
+    fn poll(&mut self, scan: bool) -> Result<()> {
+        let heard = self.ask(scan);
         let mut seen = Vec::new();
         let mut changed = false;
         for c in heard {
@@ -255,10 +288,12 @@ impl Consoles {
         };
         let packet = rc::xbox_power_on(live_id);
         let mut sent = false;
+        // Datagrams get lost, and a sleeping Xbox's network is slow to answer: send a few.
         for _ in 0..5 {
             sent |= self.sock.send_to(&k.kept.address, rc::XBOX_PORT, &packet).is_ok();
-            sent |= self.sock.broadcast(rc::XBOX_PORT, &packet).is_ok();
         }
+        // Once to everyone too, in case its address changed (broadcasts are rationed).
+        sent |= self.sock.broadcast(rc::XBOX_PORT, &packet).is_ok();
         if !sent {
             bail!("couldn't send the power-on request");
         }
@@ -277,7 +312,7 @@ impl Plugin for Consoles {
         }
         ServiceDef::new("consoles", "scan").description("Look for game consoles and Steam now.").register()?;
         let poll = Duration::from_secs(cfg.poll_seconds.max(10));
-        let mut me = Consoles { sock: UdpSocket::open()?, cfg, known: BTreeMap::new() };
+        let mut me = Consoles { sock: UdpSocket::open()?, cfg, known: BTreeMap::new(), last_broadcast: None };
         let kept: Vec<Kept> = storage::get_json(STORE)?.unwrap_or_default();
         for k in kept.into_iter().take(MAX_KEPT) {
             let attrs = json!({ "model": k.model, "address": k.address });
@@ -288,20 +323,20 @@ impl Plugin for Consoles {
                 Err(e) => warn!("couldn't bring back \"{}\": {e}", k.name),
             }
         }
-        me.poll()?;
+        me.poll(true)?;
         info!("{} consoles and Steam machines", me.known.len());
         timers::every("poll", poll)?;
         Ok(me)
     }
 
     fn on_timer(&mut self, _timer: &str) -> Result<()> {
-        self.poll()
+        self.poll(false)
     }
 
     fn on_service_call(&mut self, call: ServiceCall) -> Result<Option<Value>> {
         if call.is("consoles", "scan") {
             let before = self.known.len();
-            self.poll()?;
+            self.poll(true)?;
             let on = self.known.values().filter(|k| k.misses == 0).count();
             return Ok(Some(json!({ "found": self.known.len() - before, "answering": on, "known": self.known.len() })));
         }
