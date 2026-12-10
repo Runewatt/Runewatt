@@ -1,0 +1,150 @@
+//! Cover art for media players (`runewatt/media/art`).
+//!
+//! Plugins put a player's artwork in `entity_picture` (or `media_image_url`), usually an
+//! address on the speaker or media server. The web app may only load pictures from its own
+//! server, so it asks here: the picture is fetched from the address only if the plugin that
+//! owns the player may reach it under its LAN grants (pinned to the address that passed, as
+//! camera snapshots are), only if it's a PNG, JPEG or WebP picture of at most [`MAX_BYTES`],
+//! and it comes back as a `data:` URL. The last few are kept, keyed by address.
+
+use crate::camera::snapshot::{self, SnapshotSource};
+use crate::entity_services::EntityServiceRouter;
+use crate::plugins::PluginSystem;
+use base64::Engine;
+use parking_lot::Mutex;
+use runewatt_api::ext::{WsCommandSpec, WsError, WsExtension, WsFuture, WsRequest};
+use runewatt_api::scope::Need;
+use runewatt_core::{EntityId, Runewatt};
+use serde_json::{Value, json};
+use std::collections::VecDeque;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use url::Url;
+
+/// The largest picture passed on.
+pub const MAX_BYTES: usize = 2 << 20;
+/// How many pictures are kept.
+const KEEP: usize = 24;
+
+pub struct MediaArt {
+    runewatt: Runewatt,
+    router: Arc<EntityServiceRouter>,
+    plugins: Option<Arc<PluginSystem>>,
+    /// (address, data URL), newest last.
+    kept: Mutex<VecDeque<(String, Arc<str>)>>,
+}
+
+/// Where a player's picture is: the attribute's value, if it's one this can fetch.
+pub fn picture_url(attrs: &serde_json::Map<String, Value>) -> Option<Url> {
+    let raw = ["entity_picture", "media_image_url"].iter().find_map(|k| attrs.get(*k).and_then(Value::as_str))?;
+    let url = Url::parse(raw.trim()).ok()?;
+    (matches!(url.scheme(), "http" | "https") && url.host_str().is_some() && url.username().is_empty()).then_some(url)
+}
+
+/// The `data:` URL for a picture, if it's a kind the web app shows.
+pub fn data_url(content_type: &str, body: &[u8]) -> Result<String, String> {
+    if !matches!(content_type, "image/png" | "image/jpeg" | "image/webp") {
+        return Err(format!("{content_type} isn't a picture the app shows"));
+    }
+    if body.len() > MAX_BYTES {
+        return Err(format!("the picture is over {} MiB", MAX_BYTES >> 20));
+    }
+    Ok(format!("data:{content_type};base64,{}", base64::engine::general_purpose::STANDARD.encode(body)))
+}
+
+impl MediaArt {
+    pub fn new(runewatt: Runewatt, router: Arc<EntityServiceRouter>, plugins: Option<Arc<PluginSystem>>) -> Arc<Self> {
+        Arc::new(Self { runewatt, router, plugins, kept: Mutex::new(VecDeque::new()) })
+    }
+
+    async fn art(&self, entity_id: &str) -> Result<Value, WsError> {
+        let none = || WsError::not_found(format!("{entity_id} has no picture"));
+        let id = EntityId::new(entity_id).map_err(|_| none())?;
+        if id.domain() != "media_player" {
+            return Err(none());
+        }
+        let state = self.runewatt.states.get(&id).ok_or_else(none)?;
+        let url = picture_url(&state.attributes).ok_or_else(none)?;
+        let key = url.to_string();
+        if let Some((_, d)) = self.kept.lock().iter().find(|(u, _)| *u == key) {
+            return Ok(json!({ "url": d.as_ref() }));
+        }
+        let owner = self.router.owner_of(&id).ok_or_else(none)?;
+        let plugins = self.plugins.as_ref().filter(|p| p.manager.status(&owner).is_some()).ok_or_else(none)?;
+        let host = url.host_str().ok_or_else(none)?.trim_matches(['[', ']']).to_owned();
+        let port = url.port_or_known_default().unwrap_or(80);
+        let ip = plugins
+            .manager
+            .check_lan_target(&owner, "http", &host, port)
+            .await
+            .map_err(|e| WsError::new("unauthorized", format!("{owner} may not reach {host}:{port}: {e}")))?;
+        let src = SnapshotSource { url, pin: Some(SocketAddr::new(ip, port)), creds: None };
+        let pic = snapshot::fetch(&src).await.map_err(|e| WsError::new("unavailable", format!("{entity_id}: {e}")))?;
+        let d: Arc<str> = data_url(&pic.content_type, &pic.body)
+            .map_err(|e| WsError::new("unavailable", format!("{entity_id}: {e}")))?
+            .into();
+        let mut kept = self.kept.lock();
+        kept.push_back((key, d.clone()));
+        while kept.len() > KEEP {
+            kept.pop_front();
+        }
+        Ok(json!({ "url": d.as_ref() }))
+    }
+}
+
+pub struct MediaArtExt(pub Arc<MediaArt>);
+
+impl WsExtension for MediaArtExt {
+    fn commands(&self) -> Vec<WsCommandSpec> {
+        vec![
+            WsCommandSpec::new(
+                "runewatt/media/art",
+                Need::StatesRead,
+                "A media player's cover art as a data: URL, fetched from the address its plugin gave if the plugin may reach it",
+            )
+            .params(json!({"type": "object", "required": ["entity_id"], "properties": {"entity_id": {"type": "string"}}})),
+        ]
+    }
+
+    fn command(&self, ty: &str, req: WsRequest) -> Option<WsFuture> {
+        if ty != "runewatt/media/art" {
+            return None;
+        }
+        let me = self.0.clone();
+        Some(Box::pin(async move {
+            let id = req.str("entity_id").ok_or_else(|| WsError::invalid("entity_id is required"))?.to_owned();
+            if !req.scopes.can_read_entity(&id) {
+                return Err(WsError::not_found(format!("{id} has no picture")));
+            }
+            me.art(&id).await
+        }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn attrs(v: Value) -> serde_json::Map<String, Value> {
+        v.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn takes_lan_addresses_only_in_the_known_attributes() {
+        let u = picture_url(&attrs(json!({ "entity_picture": "http://192.168.1.20:1400/getaa?s=1&u=x" }))).unwrap();
+        assert_eq!(u.port(), Some(1400));
+        assert!(picture_url(&attrs(json!({ "media_image_url": "https://jf.lan/Items/1/Images/Primary" }))).is_some());
+        assert!(picture_url(&attrs(json!({ "entity_picture": "/api/media_player_proxy/x" }))).is_none());
+        assert!(picture_url(&attrs(json!({ "entity_picture": "file:///etc/passwd" }))).is_none());
+        assert!(picture_url(&attrs(json!({ "entity_picture": "http://user:pw@nas/a.jpg" }))).is_none());
+        assert!(picture_url(&attrs(json!({ "media_title": "x" }))).is_none());
+    }
+
+    #[test]
+    fn passes_on_raster_pictures_only() {
+        assert_eq!(data_url("image/png", b"\x89PNG").unwrap(), "data:image/png;base64,iVBORw==");
+        assert!(data_url("image/svg+xml", b"<svg/>").is_err());
+        assert!(data_url("text/html", b"<p>").is_err());
+        assert!(data_url("image/jpeg", &vec![0; MAX_BYTES + 1]).is_err());
+    }
+}

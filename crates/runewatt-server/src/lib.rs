@@ -20,6 +20,7 @@ pub mod ha_yaml;
 pub mod helpers;
 pub mod home_mode;
 pub mod icons;
+pub mod media_art;
 pub mod mobile_app;
 pub mod mqtt_broker;
 pub mod notify;
@@ -401,6 +402,11 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     );
     state = state.with_extension(Arc::new(camera::CameraExt(cameras.clone())));
     extra_routes.extend(camera::routes(cameras.clone()));
+    state = state.with_extension(Arc::new(media_art::MediaArtExt(media_art::MediaArt::new(
+        runewatt.clone(),
+        router.clone(),
+        plugins.clone(),
+    ))));
     // Backups on a schedule and from the web app (`runewatt/backups/*`).
     let backups = backups::Backups::new(&opts.config_dir, settings.clone(), runewatt.clone());
     if let Some(p) = &plugins {

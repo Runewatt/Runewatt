@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.6.41 (2026-12-10)
+
+### Added
+
+- **Cover art on media cards.** A new `runewatt/media/art` command fetches a media player's `entity_picture` (or `media_image_url`) for the web app. It fetches only from an address the player's plugin may reach under its LAN grants, pinned to the address that passed. Only PNG, JPEG or WebP pictures up to 2 MiB are passed on, as `data:` URLs (the app's CSP still allows only its own server). Same-server pictures (the demo, Home Assistant's proxy) load directly.
+
+### Changed
+
+- Media cards show the series and episode for shows. A player that's off or idle shrinks to one line, with what it's on.
+
 ## v0.6.40 (2026-12-10)
 
 ### Added

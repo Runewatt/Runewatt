@@ -2,11 +2,13 @@
 import { computed, ref, watch } from 'vue'
 import type { HassEntity } from '@/ha/types'
 import Icon from '../Icon.vue'
+import NewPip from '../NewPip.vue'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { useNow } from '@/composables/useNow'
+import { useMediaArt } from '@/composables/useMediaArt'
 import { entityName, stateLabel } from '@/utils/entity'
-import { locale, t } from '@/i18n'
+import { t } from '@/i18n'
 
 const props = defineProps<{ entity: HassEntity; areaName?: string }>()
 const hass = useHass()
@@ -17,6 +19,23 @@ const a = computed(() => props.entity.attributes)
 const name = computed(() => entityName(props.entity, props.areaName))
 const playing = computed(() => props.entity.state === 'playing')
 const idle = computed(() => !['playing', 'paused'].includes(props.entity.state))
+/** Off or gone: nothing to control, so the card shrinks to a line. */
+const dark = computed(() => ['off', 'unavailable', 'unknown', 'standby'].includes(props.entity.state))
+const picture = useMediaArt(computed(() => props.entity))
+const pictureFailed = ref(false)
+watch(picture, () => (pictureFailed.value = false))
+/** Under the title: the artist, else the show and episode, else the app. */
+const subtitle = computed(() => {
+  const v = a.value
+  if (v.media_artist) return String(v.media_artist)
+  if (v.media_series_title) {
+    const se = v.media_season != null && v.media_episode != null ? ` · S${v.media_season} E${v.media_episode}` : ''
+    return `${v.media_series_title}${se}`
+  }
+  return String(v.app_name ?? v.source ?? '')
+})
+/** While idle: what it's on, or its state. */
+const idleLine = computed(() => String(a.value.app_name ?? a.value.source ?? stateLabel(props.entity)))
 const duration = computed(() => Number(a.value.media_duration ?? 0))
 const position = computed(() => {
   const base = Number(a.value.media_position ?? 0)
@@ -62,24 +81,31 @@ const call = (svc: string, optimisticState?: string) =>
 </script>
 
 <template>
-  <article class="tile span-2 media" :class="{ playing }" :style="{ '--art': art }">
+  <article class="tile span-2 media" :class="{ playing, idle, dark }" :style="{ '--art': art }">
     <div class="art" aria-hidden="true">
-      <span class="eq" :class="{ on: playing }"><i></i><i></i><i></i><i></i></span>
+      <img v-if="picture && !pictureFailed" :src="picture" alt="" decoding="async" @error="pictureFailed = true" />
+      <span v-if="!idle" class="eq" :class="{ on: playing }"><i></i><i></i><i></i><i></i></span>
     </div>
     <div class="body">
       <div class="head">
-        <span class="where">{{ name }}<template v-if="idle">, {{ stateLabel(entity).toLocaleLowerCase(locale) }}</template></span>
+        <span v-if="!idle" class="where">{{ name }}<NewPip v-if="picture" id="media-art" /></span>
+        <template v-else>
+          <span class="idle-text">
+            <span class="title">{{ name }}</span>
+            <span class="artist">{{ idleLine }}</span>
+          </span>
+        </template>
         <button class="icon-btn" type="button" :aria-label="t('dt.details', { name })" @click="ui.openEntity(entity.entity_id)"><Icon name="chevron" :size="18" /></button>
       </div>
       <template v-if="!idle">
         <p class="title">{{ a.media_title ?? t('dt.unknown_track') }}</p>
-        <p class="artist">{{ a.media_artist }}</p>
-        <div class="progress" role="progressbar" :aria-label="t('cs.position')" :aria-valuenow="Math.round(position)" aria-valuemin="0" :aria-valuemax="duration" :aria-valuetext="t('dt.position', { pos: fmt(position), total: fmt(duration) })">
+        <p class="artist">{{ subtitle }}</p>
+        <div class="progress" v-if="duration" role="progressbar" :aria-label="t('cs.position')" :aria-valuenow="Math.round(position)" aria-valuemin="0" :aria-valuemax="duration" :aria-valuetext="t('dt.position', { pos: fmt(position), total: fmt(duration) })">
           <span :style="{ width: `${progress}%` }"></span>
         </div>
-        <div class="times"><span>{{ fmt(position) }}</span><span>{{ fmt(duration) }}</span></div>
+        <div class="times" v-if="duration"><span>{{ fmt(position) }}</span><span>{{ fmt(duration) }}</span></div>
       </template>
-      <div class="controls">
+      <div v-if="!dark" class="controls">
         <button class="icon-btn" type="button" :aria-label="t('dt.prev')" @click="call('media_previous_track')"><Icon name="prev" filled /></button>
         <button class="play" type="button" :aria-label="playing ? t('dt.pause') : t('dt.play')" @click="call('media_play_pause', playing ? 'paused' : 'playing')">
           <Icon :name="playing ? 'pause' : 'play'" :size="22" filled />
@@ -113,6 +139,41 @@ const call = (svc: string, optimisticState?: string) =>
 }
 .playing .art {
   transform: rotate(-2deg) scale(1.02);
+}
+.art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.media.idle {
+  min-height: 0;
+  align-items: center;
+}
+.idle .art {
+  width: 72px;
+}
+.dark .art {
+  filter: grayscale(0.7) brightness(0.7);
+}
+.idle .body {
+  gap: 4px;
+}
+.idle .head {
+  margin: 0 -6px 0 0;
+}
+.idle-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.idle-text .title {
+  font-size: var(--t-m);
+}
+.idle .controls {
+  margin-top: 0;
 }
 .eq {
   position: absolute;
@@ -168,6 +229,9 @@ const call = (svc: string, optimisticState?: string) =>
 .artist {
   color: var(--ink-muted);
   font-size: var(--t-s);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .progress {
   margin-top: auto;
