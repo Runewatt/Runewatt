@@ -391,6 +391,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
+name = "fronius"
+version = "0.1.0"
+dependencies = [
+ "runewatt-plugin-sdk",
+ "serde",
+]
+
+[[package]]
 name = "futures"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -981,18 +989,18 @@ dependencies = [
 
 [[package]]
 name = "runewatt-consoles"
-version = "0.6.43"
+version = "0.6.44"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "runewatt-ir"
-version = "0.6.43"
+version = "0.6.44"
 
 [[package]]
 name = "runewatt-kasa"
-version = "0.6.43"
+version = "0.6.44"
 dependencies = [
  "aes",
  "md-5",

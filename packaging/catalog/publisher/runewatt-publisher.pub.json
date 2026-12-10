@@ -12,6 +12,7 @@
     "dev.runewatt.examples.dropbox",
     "dev.runewatt.examples.ecobee",
     "dev.runewatt.examples.esphome",
+    "dev.runewatt.examples.fronius",
     "dev.runewatt.examples.govee",
     "dev.runewatt.examples.heos",
     "dev.runewatt.examples.homekit",

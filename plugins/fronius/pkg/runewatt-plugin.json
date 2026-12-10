@@ -1,0 +1,57 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.fronius",
+  "name": "Fronius",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Fronius solar inverters (Symo, Primo, Galvo, Eco, Tauro and Gen24) through the local Solar API: solar, grid, home and battery power, the battery's charge, how much of your solar you use yourself, and energy totals from the inverter and the Fronius Smart Meter for the Energy page. No cloud account.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "fronius"
+  ],
+  "entity_domains": [
+    "sensor"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:http:{config.host}",
+      "reason": "Reads the inverter's power, battery and energy numbers."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "host"
+    ],
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "Inverter address",
+        "description": "The inverter's (or its Datamanager's) address, like 192.168.1.40. The Solar API must be on: Communication › Solar API in its web page."
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 10,
+        "minimum": 5
+      }
+    }
+  },
+  "keywords": [
+    "energy",
+    "solar",
+    "battery",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
+  }
+}

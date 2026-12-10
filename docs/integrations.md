@@ -61,6 +61,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 46 | Pi-hole (6 and 5) | `pihole` | **functional** (6 tests) | LAN HTTP or HTTPS (REST API under `/api` with a session id in `X-FTL-SID`; Pi-hole 5's `/admin/api.php` with the API token) | needs `runewatt:lan` |
 | 47 | AdGuard Home | `adguard` | **functional** (5 tests) | LAN HTTP or HTTPS (`/control` API with basic auth) | needs `runewatt:lan` |
 | 48 | Jellyfin and Emby | `jellyfin` | **functional** (5 tests) | LAN HTTP or HTTPS (REST API with an API key) | needs `runewatt:lan` |
+| 49 | Fronius solar inverters | `fronius` | **functional** (4 tests) | LAN HTTP (Solar API v1, no sign-in) | needs `runewatt:lan` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1418,6 +1419,30 @@ needs none of them.
   controlled, a wrong key, Emby, unavailable and back). Written from Jellyfin's OpenAPI
   description. **Not yet tried with a real server.**
 - **Next:** finding servers by themselves (UDP 7359), browsing and starting media, Plex.
+
+---
+
+## 49. Fronius solar inverters (`fronius`): functional
+
+- **Transport:** the Solar API v1, plain JSON over HTTP with no sign-in, on a Gen24 inverter
+  or on the Datamanager card of a Symo, Primo, Galvo, Eco or Tauro. It has to be turned on in
+  the inverter's web page (Communication › Solar API). `GET /solar_api/GetAPIVersion.cgi` once
+  (where the API lives), `GetPowerFlowRealtimeData.fcgi` each poll, and every third poll
+  `GetMeterRealtimeData.cgi?Scope=System` (the Smart Meter at the grid connection: import and
+  export counters, under Datamanager names or Gen24's `SMARTMETER_…` names) and, when the power
+  flow has no lifetime total (Gen24), `GetInverterRealtimeData.cgi` with
+  `DataCollection=CommonInverterData` per inverter.
+- **Entities:** sensors for solar, grid (positive while drawing), home and battery power, the
+  battery's charge, the share of solar used at home and self-sufficiency, solar today, and
+  `total_increasing` kWh totals for solar made, energy from the grid and energy to the grid,
+  which the Energy page can pick. Readings the system doesn't have (no battery, no meter, no
+  daily total on a Gen24) aren't made.
+- **Contract:** `lan:http:{config.host}`.
+- **Verification:** unit tests of the power flow and both meter formats; harness tests against
+  a fake inverter (a Datamanager with a Smart Meter, a Gen24 with a battery, unavailable and
+  back, the Solar API turned off). Written from Fronius's Solar API v1 documentation.
+  **Not yet tried with a real inverter.**
+- **Next:** finding inverters by themselves, per-phase meter readings, Ohmpilot.
 
 ---
 

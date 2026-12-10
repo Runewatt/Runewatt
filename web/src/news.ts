@@ -32,12 +32,17 @@ export interface NewThing {
 
 /** Settings that are new, by key: their field carries the pip, and saving one counts as using it. */
 /** Plugins new to the catalog, by id: their catalog card carries the pip. */
-export const NEW_PLUGINS: Record<string, string[]> = { 'dev.runewatt.examples.ir': ['ir-air-conditioners', 'ir-catalog', 'ir-blasters'], 'dev.runewatt.examples.consoles': ['steam-wake', 'game-consoles'], 'dev.runewatt.examples.kasa': ['kasa-tapo'], 'dev.runewatt.examples.nut': ['nut-ups'], 'dev.runewatt.examples.ipp': ['printers'], 'dev.runewatt.examples.pihole': ['pihole'], 'dev.runewatt.examples.adguard': ['adguard'], 'dev.runewatt.examples.jellyfin': ['jellyfin'] }
+export const NEW_PLUGINS: Record<string, string[]> = { 'dev.runewatt.examples.ir': ['ir-air-conditioners', 'ir-catalog', 'ir-blasters'], 'dev.runewatt.examples.consoles': ['steam-wake', 'game-consoles'], 'dev.runewatt.examples.kasa': ['kasa-tapo'], 'dev.runewatt.examples.nut': ['nut-ups'], 'dev.runewatt.examples.ipp': ['printers'], 'dev.runewatt.examples.pihole': ['pihole'], 'dev.runewatt.examples.adguard': ['adguard'], 'dev.runewatt.examples.jellyfin': ['jellyfin'], 'dev.runewatt.examples.fronius': ['fronius'] }
 
 export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', backup_offsite: 'sftp-backups', plugin_isolation: 'plugin-process', unit_system: 'temperature-units', coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies', mqtt_broker: 'mqtt-broker' }
 
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
+  {
+    id: 'fronius', date: '2026-12-10', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
+    title: 'Fronius solar',
+    body: 'The new Fronius plugin reads your solar inverter on the local network: what the panels make, what the home uses, what goes to the grid, and the battery’s charge, with energy totals you can pick on the Energy page. Works with Gen24 and Datamanager inverters, no cloud account.',
+  },
   {
     id: 'area-entities', date: '2026-12-10', where: '/settings/areas', crumb: ['Settings', 'Areas'],
     title: 'What’s in each area',

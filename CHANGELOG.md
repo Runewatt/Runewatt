@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.44 (2026-12-10)
+
+### Added
+
+- Fronius plugin: solar inverters (Gen24, and Symo, Primo, Galvo, Eco and Tauro with a Datamanager) through the local Solar API, with no cloud account. Sensors for solar, grid, home and battery power, the battery's charge, the share of solar used at home and self-sufficiency, plus kWh totals for solar made and energy from and to the grid (from a Fronius Smart Meter) that the Energy page can pick. Readings a system doesn't have aren't made.
+
 ## v0.6.43 (2026-12-10)
 
 ### Fixed
