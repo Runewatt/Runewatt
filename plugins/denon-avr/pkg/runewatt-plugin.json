@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "dev.runewatt.examples.denon-avr",
   "name": "Denon and Marantz receivers",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0"
@@ -25,6 +25,19 @@
       "reason": "Controls the receivers at the addresses you entered, through their network control port 23."
     }
   ],
+  "discovery": {
+    "ssdp": [
+      {
+        "st": "urn:schemas-upnp-org:device:MediaRenderer:1",
+        "manufacturer": "Denon*",
+        "model": "*AVR*"
+      },
+      {
+        "st": "urn:schemas-upnp-org:device:MediaRenderer:1",
+        "manufacturer": "Marantz*"
+      }
+    ]
+  },
   "config_schema": {
     "type": "object",
     "required": [

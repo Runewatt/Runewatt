@@ -39,6 +39,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'found-media', date: '2026-12-10', where: '/plugins', crumb: ['Plugins'],
+    title: 'Jellyfin and Denon found for you',
+    body: 'Runewatt now finds Jellyfin servers and Denon and Marantz receivers on your network, suggests their plugins, and fills in the address for you.',
+  },
+  {
     id: 'http-devices', date: '2026-12-10', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
     title: 'Any device with a web API',
     body: 'The new HTTP devices plugin turns a device’s local web API into sensors, switches, buttons and numbers from a short JSON description, no plugin to write. Inspect the device under Plugins › Network and an AI agent can work out the description for you.',

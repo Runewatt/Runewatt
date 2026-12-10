@@ -15,6 +15,7 @@ Denon and Marantz AV receivers over their network control port: power, volume, m
 - **inputs**: newer receivers list the names you gave the inputs and hide the ones you marked unused (`SSFUN ?`, `SSSOD ?`); older ones get a list of the common inputs.
 - **surround modes**: the list has the modes every receiver takes as a command (Direct, Stereo, Movie, Music, Game and so on). What shows is what the receiver says is playing, which may be more specific, like DOLBY ATMOS.
 - **unavailable**: after three polls in a row the receiver doesn't answer.
+- **found on the network**: Runewatt hears Denon AV receivers and Marantz receivers over SSDP (as UPnP media renderers), suggests this plugin, and offers their addresses in its settings.
 - **contract**: `lan:tcp:{config.hosts}:23`.
 - **settings**: `hosts`, `poll_seconds` (10).
 - **not yet**: finding receivers on the network, tone and audio settings as their own controls (use `denonavr.send_command`).

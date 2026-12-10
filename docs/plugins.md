@@ -640,7 +640,7 @@ is sent anywhere, so nothing needs consent.
   local name. Each entry needs at least one of the three.
 - **probe** (v0.6.4): for devices that answer only a protocol of their own, the names of
   probes the server has built in: `lifx`, `wiz`, `yeelight`, `govee`, `tuya`, `onvif`, `knx`,
-  `bacnet`, (v0.6.15) `tasmota`, (v0.6.24) `consoles`, (v0.6.26) `broadlink` and (v0.6.33) `kasa`. The server owns each packet; a catalog never supplies bytes to send. A server
+  `bacnet`, (v0.6.15) `tasmota`, (v0.6.24) `consoles`, (v0.6.26) `broadlink`, (v0.6.33) `kasa` and (v0.6.61) `jellyfin`. The server owns each packet; a catalog never supplies bytes to send. A server
   skips probe names it doesn't know yet, so new probes can be added without breaking older
   servers. Any other name fails the manifest check.
 - **mqtt** (v0.6.12): MQTT topic filters for devices that announce themselves to a broker

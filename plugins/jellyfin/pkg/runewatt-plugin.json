@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "dev.runewatt.examples.jellyfin",
   "name": "Jellyfin",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0"
@@ -26,6 +26,11 @@
       "reason": "Reads what your media server's apps are playing and sends them pause, skip and volume."
     }
   ],
+  "discovery": {
+    "probe": [
+      "jellyfin"
+    ]
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,

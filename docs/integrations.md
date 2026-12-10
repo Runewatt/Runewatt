@@ -1426,11 +1426,14 @@ needs none of them.
   now sensor (streams) and library counts (movies, shows, episodes, songs, albums, books,
   leaving out empty ones). `jellyfin.message` puts a message on the players' screens.
 - **Contract:** `lan:http:{config.host}`; a bare host gets port 8096.
+- **Discovery:** the server's own `jellyfin` probe (v0.6.61) broadcasts `who is JellyfinServer?`
+  to UDP 7359 and reads the JSON servers answer (`Address`, `Id`, `Name`), so Runewatt
+  suggests the plugin and offers the address in its settings.
 - **Verification:** unit tests of addresses and sessions; harness tests against a fake server
   (what each app plays, controls, apps opening and closing, an app that can't be
   controlled, a wrong key, Emby, unavailable and back). Written from Jellyfin's OpenAPI
   description. **Not yet tried with a real server.**
-- **Next:** finding servers by themselves (UDP 7359), browsing and starting media, Plex.
+- **Next:** browsing and starting media, Plex.
 
 ---
 
@@ -1490,11 +1493,13 @@ needs none of them.
   input and surround mode, and one each for Zone 2 and 3 when the receiver answers for them.
   `denonavr.send_command` sends any command and answers with the lines that came back.
 - **Contract:** `lan:tcp:{config.hosts}:23`.
+- **Discovery:** SSDP (v0.6.61): a `MediaRenderer:1` whose description says Denon with a model
+  name containing AVR, or Marantz.
 - **Verification:** unit tests of the line parsing and volume steps; harness tests against
   fake receivers (a newer one with named inputs and Zone 2, main zone and Zone 2 control,
   raw commands, an older one without names, unavailable). **Not yet tried with a real
   receiver.**
-- **Next:** discovery (SSDP), tone and audio settings as their own controls.
+- **Next:** tone and audio settings as their own controls.
 
 ---
 

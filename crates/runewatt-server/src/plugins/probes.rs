@@ -44,6 +44,7 @@ pub fn run(name: &str, net: &mut dyn Network) -> Vec<Probed> {
         "consoles" => consoles(net),
         "broadlink" => broadlink(net),
         "kasa" => kasa(net),
+        "jellyfin" => jellyfin(net),
         // The discovery scan asks its hosts in parallel (`discovery::listen`).
         "tasmota" => Ok(tasmota(net, &runewatt_lan::sysnet::neighbors())),
         _ => Ok(vec![]),
@@ -120,6 +121,26 @@ fn wiz(net: &mut dyn Network) -> Result<Vec<Probed>, LanError> {
             let v = json_of(&d).filter(|v| port == PORT && v["method"] == "registration")?;
             let mac = text(&v["result"]["mac"]).unwrap_or("bulb");
             Some(found("wiz", format!("WiZ {mac}"), ip))
+        })
+        .collect())
+}
+
+// Jellyfin: the text `who is JellyfinServer?` broadcast to UDP 7359; servers answer with JSON
+// naming themselves and their address (`{"Address": "http://192.168.1.10:8096", "Name": ...}`).
+fn jellyfin(net: &mut dyn Network) -> Result<Vec<Probed>, LanError> {
+    const PORT: u16 = 7359;
+    let mut sock = net.udp_bind(0)?;
+    sock.broadcast(PORT, b"who is JellyfinServer?")?;
+    Ok(collect(&mut *sock, WAIT)
+        .into_iter()
+        .filter_map(|(ip, port, d)| {
+            let v = json_of(&d).filter(|v| port == PORT && v["Id"].is_string())?;
+            let name = text(&v["Name"]).unwrap_or("server");
+            let page = text(&v["Address"]).filter(|a| a.starts_with("http://") || a.starts_with("https://"));
+            Some(Probed {
+                page: page.map(|a| format!("{}/", a.trim_end_matches('/'))),
+                ..found("jellyfin", format!("Jellyfin {name}"), ip)
+            })
         })
         .collect())
 }
@@ -536,6 +557,26 @@ mod tests {
         // The control endpoint it named, not where the answer came from.
         assert_eq!(run("knx", &mut net), [found("knx", "IP Inter", "192.168.1.61")]);
         assert_eq!(run("bacnet", &mut net), [found("bacnet", "BACnet device 1234", "192.168.1.70")]);
+    }
+
+    #[test]
+    fn jellyfin_servers_answer_with_their_address() {
+        let mut net = FakeNet::new()
+            .udp("192.168.1.10", 7359, |p| {
+                assert_eq!(p, b"who is JellyfinServer?");
+                vec![
+                    br#"{"Address":"http://192.168.1.10:8096","Id":"5f2a","Name":"media","EndpointAddress":null}"#
+                        .to_vec(),
+                ]
+            })
+            .udp("192.168.1.11", 7359, |_| vec![b"not jellyfin".to_vec()]);
+        assert_eq!(
+            run("jellyfin", &mut net),
+            [Probed {
+                page: Some("http://192.168.1.10:8096/".into()),
+                ..found("jellyfin", "Jellyfin media", "192.168.1.10")
+            }]
+        );
     }
 
     #[test]

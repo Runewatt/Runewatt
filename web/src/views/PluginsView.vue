@@ -443,7 +443,7 @@ async function saveConfig(config: Record<string, unknown>) {
 
         <section v-if="!onlyThemes && plugins.discovered?.enabled" class="found" data-testid="found-nearby" aria-labelledby="found-h">
           <div class="found-head">
-            <h2 id="found-h"><Icon name="search" :size="18" /> {{ t('pv.found_h') }}<NewPip id="found-nearby" /></h2>
+            <h2 id="found-h"><Icon name="search" :size="18" /> {{ t('pv.found_h') }}<NewPip :ids="['found-nearby', 'found-media']" /></h2>
             <button class="btn btn-small" type="button" :disabled="plugins.discovering" @click="plugins.discover()">
               <Icon name="restart" :size="16" />{{ plugins.discovering ? t('pv.found_looking') : t('pv.found_again') }}
             </button>

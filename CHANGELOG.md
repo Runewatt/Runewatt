@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.61 (2026-12-10)
+
+### Added
+- Jellyfin servers are found on the network through their own discovery broadcast (UDP 7359), with a link to the server's page.
+- Denon and Marantz receivers are found on the network through SSDP.
+
 ## v0.6.60 (2026-12-10)
 
 ### Added
