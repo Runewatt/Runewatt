@@ -35,6 +35,7 @@
     "dev.runewatt.examples.nanoleaf",
     "dev.runewatt.examples.onvif",
     "dev.runewatt.examples.powerview",
+    "dev.runewatt.examples.reolink",
     "dev.runewatt.examples.rest",
     "dev.runewatt.examples.roku",
     "dev.runewatt.examples.rtsp_camera",

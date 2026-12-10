@@ -262,15 +262,20 @@ impl Cameras {
                     .ok_or_else(|| CameraError::Unavailable(format!("{id}: the snapshot address has no host")))?
                     .to_owned();
                 let port = url.port_or_known_default().unwrap_or(80);
-                let mut pin = None;
+                let (mut pin, mut cert_sha256) = (None, None);
                 if let Some(p) = plugin {
                     let ip =
                         p.manager.check_lan_target(&owner, "http", host.trim_matches(['[', ']']), port).await.map_err(
                             |e| CameraError::Denied(format!("{owner} may not connect to {host}:{port}: {e}")),
                         )?;
                     pin = Some(SocketAddr::new(ip, port));
+                    // A camera with its own certificate: trusted as far as the plugin trusts it,
+                    // the certificate it pinned on first use (no pin: the usual public roots).
+                    if url.scheme() == "https" {
+                        cert_sha256 = p.manager.lan_pin(&owner, &format!("{host}:{port}"));
+                    }
                 }
-                Some(SnapshotSource { url, pin, creds })
+                Some(SnapshotSource { url, pin, creds, cert_sha256 })
             }
         };
         if stream.is_none() && snapshot.is_none() {

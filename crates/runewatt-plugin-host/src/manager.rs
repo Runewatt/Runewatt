@@ -792,6 +792,14 @@ impl PluginManager {
         .map_err(|e| e.to_string())?
     }
 
+    /// The certificate (sha256 hex of the leaf) plugin `id` pinned on first use for
+    /// `target` (`host:port`, the host as the plugin wrote it), so the server can reach the same
+    /// device over HTTPS on the plugin's behalf (camera snapshots) with the same trust.
+    pub fn lan_pin(&self, id: &str, target: &str) -> Option<String> {
+        let lan = self.plugins.lock().unwrap().get(id).and_then(|r| r.shared.lan.clone())?;
+        crate::runtime::lock_lan(&lan).pins.get(target).cloned()
+    }
+
     /// One step of keeping a backup with a `runewatt:backup` plugin (`wit/backup/v0.1.0`):
     /// `service` is the step (`put_part`), `data` its arguments. Delivered to the plugin's
     /// `on-service-call` in the reserved `runewatt_backup` domain, with the whole call budget

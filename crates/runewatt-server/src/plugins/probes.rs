@@ -47,6 +47,7 @@ pub fn run(name: &str, net: &mut dyn Network) -> Vec<Probed> {
         "jellyfin" => jellyfin(net),
         "plex" => plex(net),
         "ecowitt" => ecowitt(net),
+        "reolink" => reolink(net),
         // The discovery scan asks its hosts in parallel (`discovery::listen`).
         "tasmota" => Ok(tasmota(net, &runewatt_lan::sysnet::neighbors())),
         _ => Ok(vec![]),
@@ -204,6 +205,31 @@ fn ecowitt(net: &mut dyn Network) -> Result<Vec<Probed>, LanError> {
             Some(Probed { page: Some(format!("http://{ip}/")), ..found("ecowitt", format!("Ecowitt {model}"), ip) })
         })
         .collect())
+}
+
+// Reolink cameras and NVRs: the four bytes `AA AA 00 00` broadcast to UDP 2000; each device
+// answers on UDP 3000 with a fixed-layout record whose name sits at bytes 132..164. The layout
+// is reverse-engineered, so only the sender and a long-enough answer are relied on.
+fn reolink(net: &mut dyn Network) -> Result<Vec<Probed>, LanError> {
+    const ASK: u16 = 2000;
+    let mut sock = net.udp_bind(3000)?;
+    sock.broadcast(ASK, &[0xAA, 0xAA, 0x00, 0x00])?;
+    let mut out: Vec<Probed> = vec![];
+    for (ip, port, d) in collect(&mut *sock, WAIT) {
+        if port != ASK || d.len() < 164 || out.iter().any(|p| p.address == ip.to_string()) {
+            continue;
+        }
+        let raw = &d[132..164];
+        let end = raw.iter().position(|b| *b == 0).unwrap_or(raw.len());
+        let name = String::from_utf8_lossy(&raw[..end]).trim().to_string();
+        let label = if name.is_empty() || name.chars().any(char::is_control) {
+            "Reolink camera".to_string()
+        } else {
+            format!("Reolink {name}")
+        };
+        out.push(Probed { page: Some(format!("https://{ip}/")), ..found("reolink", label, ip) });
+    }
+    Ok(out)
 }
 
 // TP-Link Kasa and Tapo: the scrambled `get_sysinfo` older devices answer on UDP 9999, and the
@@ -672,6 +698,27 @@ mod tests {
                 ..found("plex", "Plex attic", "192.168.1.20")
             }]
         );
+    }
+
+    #[test]
+    fn reolink_devices_answer_on_port_3000() {
+        let answer = |name: &[u8]| {
+            let mut a = vec![0u8; 388];
+            a[104..108].copy_from_slice(&[0xAA, 0xAA, 0x00, 0x00]);
+            a[132..132 + name.len()].copy_from_slice(name);
+            a
+        };
+        let mut net = FakeNet::new()
+            .udp(
+                "192.168.1.40",
+                2000,
+                move |d| if d == [0xAA, 0xAA, 0, 0] { vec![answer(b"Driveway")] } else { vec![] },
+            )
+            .udp("192.168.1.41", 2000, |_| vec![b"short".to_vec()]);
+        let got = run("reolink", &mut net);
+        assert_eq!(got.len(), 1);
+        assert_eq!((got[0].label.as_str(), got[0].address.as_str()), ("Reolink Driveway", "192.168.1.40"));
+        assert_eq!(got[0].page.as_deref(), Some("https://192.168.1.40/"));
     }
 
     #[test]

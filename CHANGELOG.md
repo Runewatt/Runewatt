@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.6.73 (2026-12-10)
+
+### Added
+
+- Reolink plugin: Reolink cameras, video doorbells and NVRs (and cameras on a Home Hub) over their local HTTP API. Live video (RTSP, relayed by Runewatt, turned on on the camera if it's off), motion and the camera's own person, vehicle, animal, face and package detection, doorbell presses, the spotlight with brightness, the infrared lights and the siren, and `reolink.ptz`. Each camera on an NVR is its own device. The session token is renewed before it runs out, and the password and token never reach an entity or a log. A new `reolink` probe lists Reolink devices on the Local network page.
+- Camera snapshots over HTTPS from cameras with their own certificate: Runewatt trusts exactly the certificate the camera's plugin pinned the first time. Snapshot addresses' queries (which can hold a session token) are kept out of logs and error messages.
+
 ## v0.6.72 (2026-12-10)
 
 ### Fixed

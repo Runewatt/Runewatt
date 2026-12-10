@@ -1,0 +1,92 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.reolink",
+  "name": "Reolink",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Reolink cameras, video doorbells and NVRs on your network: live video, motion and the camera's own person, vehicle, animal and package detection, doorbell presses, and the spotlight, infrared lights and siren on models that have them. Each camera on an NVR or Home Hub shows as its own device. No cloud account.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "reolink"
+  ],
+  "entity_domains": [
+    "camera",
+    "binary_sensor",
+    "light",
+    "switch",
+    "siren"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:http:{config.hosts}",
+      "reason": "Signs in to the cameras and NVRs at the addresses you enter, reads motion and detection, and works their lights and siren. Runewatt fetches still pictures from the same address."
+    },
+    {
+      "capability": "lan:tcp:{config.hosts}:554",
+      "reason": "The cameras' video comes from their RTSP port; Runewatt streams from it."
+    }
+  ],
+  "discovery": {
+    "probe": [
+      "reolink"
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "required": [
+      "hosts",
+      "password"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Addresses",
+        "description": "Each camera, doorbell or NVR, like 192.168.1.40. The Reolink app shows it under the device's settings, Network > Network information. For cameras on an NVR or Home Hub, enter only the NVR or hub. Battery cameras need a Home Hub or NVR."
+      },
+      "username": {
+        "type": "string",
+        "title": "User name",
+        "default": "admin"
+      },
+      "password": {
+        "type": "string",
+        "title": "Password",
+        "format": "password",
+        "description": "The device password you set in the Reolink app. A separate user with only the rights you want works too."
+      },
+      "open_ports": {
+        "type": "boolean",
+        "title": "Turn on RTSP when it's off",
+        "default": true,
+        "description": "Some models ship with their RTSP video service off. With this on, Runewatt turns it on in the camera's network settings so video can be shown."
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "title": "Check for motion every (seconds)",
+        "default": 2,
+        "minimum": 1
+      }
+    }
+  },
+  "keywords": [
+    "camera",
+    "doorbell",
+    "security",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 256
+  }
+}

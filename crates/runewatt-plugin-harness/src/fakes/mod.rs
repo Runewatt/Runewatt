@@ -43,6 +43,7 @@ pub mod onvif;
 pub mod pihole;
 pub mod plex;
 pub mod powerview;
+pub mod reolink;
 pub mod rest;
 pub mod roku;
 pub mod samsung;

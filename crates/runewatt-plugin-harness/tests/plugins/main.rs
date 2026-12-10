@@ -51,6 +51,7 @@ mod onvif;
 mod pihole;
 mod plex;
 mod powerview;
+mod reolink;
 mod rest;
 mod roku;
 mod rtsp_camera;

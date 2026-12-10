@@ -73,6 +73,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 58 | Plex | `plex` | **functional** (5 tests) | LAN HTTP (port 32400), `X-Plex-Token`, GDM UDP multicast 239.0.0.250:32414 | needs `runewatt:lan` |
 | 59 | Bond | `bond` | **functional** (5 tests) | LAN HTTP local API v2, `BOND-Token`, mDNS `_bond._tcp` | needs `runewatt:lan` |
 | 60 | Ecowitt weather stations | `ecowitt` | **functional** (5 tests) | LAN HTTP local API (`/get_livedata_info`), discovery broadcast UDP 46000 | needs `runewatt:lan`, `runewatt:udp` |
+| 61 | Reolink cameras and NVRs | `reolink` | **functional** (8 tests) | LAN HTTPS `/cgi-bin/api.cgi` (token login, batched JSON), RTSP video relayed by the core, probe UDP 2000→3000 | needs `runewatt:lan` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1726,6 +1727,41 @@ needs none of them.
   starts later). Written from Ecowitt's HTTP API V1.0.6 and real answers posted by others. **Not
   yet tried with a real gateway.**
 - **Next:** the gateway's push upload, signal strength from `/get_sensors_info`.
+
+## 61. Reolink cameras and NVRs (`reolink`): functional
+
+- **Transport:** the device's HTTP API, `POST /cgi-bin/api.cgi` with a JSON array of commands.
+  `Login` gives a session token with an hour's lease (renewed five minutes before it ends; the
+  old session is logged out first, since devices allow few); later batches carry `?token=`, and
+  each answer has its own `code` (an `error.rspCode` of -6 or -21 means log in again, which
+  happens once per batch). HTTPS first with the device's own certificate trusted on first use,
+  then HTTP; a typed scheme is kept. Batches stay under the 35-command limit.
+- **Video:** the core relays RTSP from `/{h264|h265}Preview_NN_main` (codec from `GetEnc`).
+  `camera.stream_source` answers with that address, the login, and a `Snap` address carrying
+  the current token. The core fetches snapshots over HTTPS trusting exactly the certificate the
+  plugin pinned (`PluginManager::lan_pin`), and keeps snapshot queries and reqwest's URL out of
+  logs and errors. RTSP is off by default on some models: with `open_ports` (on by default) the
+  plugin turns it on with `SetNetPort`, sending back the rest of the port settings unchanged.
+- **Entities:** per camera (per online or named NVR/Home Hub channel, each its own device via
+  the NVR): `camera`; `binary_sensor`s for motion and each AI detection the camera reports as
+  supported (person, vehicle, animal, face, package) and the doorbell's visitor press, polled
+  every `poll_seconds` (2) with `GetEvents`, or `GetMdState` + `GetAiState` on firmware without
+  it; a `light` for the spotlight (`SetWhiteLed`, brightness), a `switch` for the IR lights
+  (Auto/Off), and a `siren` (`AudioAlarmPlay`, manual on/off or a count of plays) on models that
+  answer for them. `reolink.ptz` pans, tilts, zooms and goes to presets.
+- **Why:** among the most common local cameras in home systems, with on-camera person and
+  vehicle detection and no cloud needed.
+- **Contract:** `lan:http:{config.hosts}`, `lan:tcp:{config.hosts}:554`.
+- **Verification:** unit tests of addresses, answers and error codes, `GetEvents` and both
+  `GetAiState` shapes, stream paths and spotlight state; a probe test; harness tests against a
+  fake camera and NVR (RTSP turned on, stream and snapshot answers with nothing secret in states
+  or logs, motion and person, spotlight, IR, siren, PTZ, NVR channels and a doorbell, a camera
+  dropping off the NVR, a lost session renewed, older firmware, a wrong password, unavailable and
+  back, logout on stop). Written from Reolink's Camera HTTP API User Guide v8 and the behavior
+  of `reolink_aio`. **Not yet tried with a real device.**
+- **Next:** push events instead of polling (ONVIF or Reolink's own TCP protocol on port 9000),
+  battery cameras directly (they speak only that protocol), the sub stream for small tiles,
+  the chime and quick replies of doorbells.
 
 ---
 

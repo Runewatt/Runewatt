@@ -78,7 +78,7 @@ impl MediaArt {
             .check_lan_target(&owner, "http", &host, port)
             .await
             .map_err(|e| WsError::new("unauthorized", format!("{owner} may not reach {host}:{port}: {e}")))?;
-        let src = SnapshotSource { url, pin: Some(SocketAddr::new(ip, port)), creds: None };
+        let src = SnapshotSource { url, pin: Some(SocketAddr::new(ip, port)), creds: None, cert_sha256: None };
         let pic = snapshot::fetch(&src).await.map_err(|e| WsError::new("unavailable", format!("{entity_id}: {e}")))?;
         let d: Arc<str> = data_url(&pic.content_type, &pic.body)
             .map_err(|e| WsError::new("unavailable", format!("{entity_id}: {e}")))?

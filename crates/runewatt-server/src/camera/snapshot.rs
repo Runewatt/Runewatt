@@ -3,7 +3,11 @@
 //! The request goes to the address that passed the LAN checks (the name is pinned to it, so
 //! DNS can't change it between the check and the request). Basic and digest authentication
 //! are answered; redirects are not followed; the picture must be an image and at most
-//! [`MAX_BYTES`].
+//! [`MAX_BYTES`]. Over HTTPS a camera with its own certificate is trusted when the certificate
+//! is the one its plugin pinned ([`SnapshotSource::cert_sha256`]); otherwise the public roots.
+//!
+//! Snapshot addresses can carry a session token in the query (Reolink), so neither the query
+//! nor reqwest's error text (which quotes the URL) reaches a log or an error message.
 
 use bytes::Bytes;
 use http_auth::PasswordClient;
@@ -20,17 +24,97 @@ pub struct SnapshotSource {
     /// Connect here instead of resolving the URL's host.
     pub pin: Option<SocketAddr>,
     pub creds: Option<(String, String)>,
+    /// HTTPS: trust exactly this leaf certificate (sha256 hex) instead of the public roots.
+    pub cert_sha256: Option<String>,
 }
 
 impl std::fmt::Debug for SnapshotSource {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SnapshotSource").field("url", &self.url.as_str()).field("pin", &self.pin).finish()
+        f.debug_struct("SnapshotSource").field("url", &redacted(&self.url)).field("pin", &self.pin).finish()
     }
 }
 
 pub struct Snapshot {
     pub content_type: String,
     pub body: Bytes,
+}
+
+/// The URL without its query or login, for logs.
+pub fn redacted(url: &Url) -> String {
+    let mut u = url.clone();
+    u.set_query(None);
+    let _ = u.set_username("");
+    let _ = u.set_password(None);
+    u.to_string()
+}
+
+/// rustls trusting one leaf certificate by its sha256, as the plugin's first-use pin does.
+mod pinned {
+    use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
+    use rustls::crypto::WebPkiSupportedAlgorithms;
+    use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+    use rustls::{DigitallySignedStruct, SignatureScheme};
+    use sha2::{Digest, Sha256};
+    use std::sync::Arc;
+
+    #[derive(Debug)]
+    struct Pinned {
+        want: String,
+        algs: WebPkiSupportedAlgorithms,
+    }
+
+    pub fn same(want: &str, der: &[u8]) -> bool {
+        let got: String = Sha256::digest(der).iter().map(|x| format!("{x:02x}")).collect();
+        let want: String = want.chars().filter(char::is_ascii_hexdigit).collect();
+        want.eq_ignore_ascii_case(&got)
+    }
+
+    impl ServerCertVerifier for Pinned {
+        fn verify_server_cert(
+            &self,
+            ee: &CertificateDer<'_>,
+            _inter: &[CertificateDer<'_>],
+            _name: &ServerName<'_>,
+            _ocsp: &[u8],
+            _now: UnixTime,
+        ) -> Result<ServerCertVerified, rustls::Error> {
+            if same(&self.want, ee.as_ref()) {
+                Ok(ServerCertVerified::assertion())
+            } else {
+                Err(rustls::Error::General("the camera's certificate changed since it was first trusted".into()))
+            }
+        }
+        fn verify_tls12_signature(
+            &self,
+            m: &[u8],
+            c: &CertificateDer<'_>,
+            d: &DigitallySignedStruct,
+        ) -> Result<HandshakeSignatureValid, rustls::Error> {
+            rustls::crypto::verify_tls12_signature(m, c, d, &self.algs)
+        }
+        fn verify_tls13_signature(
+            &self,
+            m: &[u8],
+            c: &CertificateDer<'_>,
+            d: &DigitallySignedStruct,
+        ) -> Result<HandshakeSignatureValid, rustls::Error> {
+            rustls::crypto::verify_tls13_signature(m, c, d, &self.algs)
+        }
+        fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+            self.algs.supported_schemes()
+        }
+    }
+
+    pub fn config(want: &str) -> Result<rustls::ClientConfig, String> {
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let algs = provider.signature_verification_algorithms;
+        Ok(rustls::ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .map_err(|e| e.to_string())?
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(Pinned { want: want.to_owned(), algs }))
+            .with_no_client_auth())
+    }
 }
 
 pub async fn fetch(src: &SnapshotSource) -> Result<Snapshot, String> {
@@ -42,8 +126,15 @@ pub async fn fetch(src: &SnapshotSource) -> Result<Snapshot, String> {
     if let (Some(pin), Some(host)) = (src.pin, src.url.host_str()) {
         b = b.resolve(host, pin);
     }
+    if let Some(want) = src.cert_sha256.as_deref().filter(|_| src.url.scheme() == "https") {
+        b = b.tls_backend_preconfigured(pinned::config(want)?);
+    }
     let client = b.build().map_err(|e| e.to_string())?;
-    let mut resp = client.get(src.url.clone()).send().await.map_err(|e| format!("the camera didn't answer: {e}"))?;
+    let mut resp = client
+        .get(src.url.clone())
+        .send()
+        .await
+        .map_err(|e| format!("the camera didn't answer: {}", e.without_url()))?;
     if resp.status() == reqwest::StatusCode::UNAUTHORIZED
         && let Some((user, pass)) = &src.creds
     {
@@ -76,7 +167,7 @@ pub async fn fetch(src: &SnapshotSource) -> Result<Snapshot, String> {
             .header(reqwest::header::AUTHORIZATION, auth)
             .send()
             .await
-            .map_err(|e| format!("the camera didn't answer: {e}"))?;
+            .map_err(|e| format!("the camera didn't answer: {}", e.without_url()))?;
     }
     if !resp.status().is_success() {
         return Err(match resp.status().as_u16() {
@@ -98,11 +189,34 @@ pub async fn fetch(src: &SnapshotSource) -> Result<Snapshot, String> {
         ));
     }
     let mut body = Vec::new();
-    while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
+    while let Some(chunk) = resp.chunk().await.map_err(|e| e.without_url().to_string())? {
         if body.len() + chunk.len() > MAX_BYTES {
             return Err(format!("the picture is over {} MiB", MAX_BYTES >> 20));
         }
         body.extend_from_slice(&chunk);
     }
     Ok(Snapshot { content_type, body: body.into() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn logs_never_carry_the_query_or_login() {
+        let u = Url::parse("https://u:p@192.168.1.40/cgi-bin/api.cgi?cmd=Snap&channel=0&token=abc").unwrap();
+        assert_eq!(redacted(&u), "https://192.168.1.40/cgi-bin/api.cgi");
+        let src = SnapshotSource { url: u, pin: None, creds: None, cert_sha256: None };
+        assert!(!format!("{src:?}").contains("abc"));
+    }
+
+    #[test]
+    fn pins_match_by_sha256() {
+        let der = b"certificate";
+        let hex: String = <sha2::Sha256 as sha2::Digest>::digest(der).iter().map(|x| format!("{x:02x}")).collect();
+        assert!(pinned::same(&hex, der));
+        assert!(pinned::same(&hex.to_uppercase(), der));
+        assert!(!pinned::same(&hex, b"another"));
+        assert!(pinned::config(&hex).is_ok());
+    }
 }
