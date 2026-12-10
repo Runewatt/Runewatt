@@ -34,6 +34,7 @@ mod modbus;
 mod mqtt;
 mod musiccast;
 mod nanoleaf;
+mod nut;
 mod onedrive;
 mod onvif;
 mod powerview;

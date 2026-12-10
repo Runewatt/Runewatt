@@ -26,6 +26,7 @@ pub mod modbus;
 pub mod mqtt;
 pub mod musiccast;
 pub mod nanoleaf;
+pub mod nut;
 pub mod onedrive;
 pub mod onvif;
 pub mod powerview;

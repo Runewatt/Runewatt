@@ -811,6 +811,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "nut"
+version = "0.1.0"
+dependencies = [
+ "runewatt-plugin-sdk",
+ "serde",
+]
+
+[[package]]
 name = "onedrive"
 version = "0.1.0"
 dependencies = [
@@ -941,18 +949,18 @@ dependencies = [
 
 [[package]]
 name = "runewatt-consoles"
-version = "0.6.33"
+version = "0.6.34"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "runewatt-ir"
-version = "0.6.33"
+version = "0.6.34"
 
 [[package]]
 name = "runewatt-kasa"
-version = "0.6.33"
+version = "0.6.34"
 dependencies = [
  "aes",
  "md-5",

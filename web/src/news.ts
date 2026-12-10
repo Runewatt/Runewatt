@@ -32,12 +32,17 @@ export interface NewThing {
 
 /** Settings that are new, by key: their field carries the pip, and saving one counts as using it. */
 /** Plugins new to the catalog, by id: their catalog card carries the pip. */
-export const NEW_PLUGINS: Record<string, string[]> = { 'dev.runewatt.examples.ir': ['ir-air-conditioners', 'ir-catalog', 'ir-blasters'], 'dev.runewatt.examples.consoles': ['steam-wake', 'game-consoles'], 'dev.runewatt.examples.kasa': ['kasa-tapo'] }
+export const NEW_PLUGINS: Record<string, string[]> = { 'dev.runewatt.examples.ir': ['ir-air-conditioners', 'ir-catalog', 'ir-blasters'], 'dev.runewatt.examples.consoles': ['steam-wake', 'game-consoles'], 'dev.runewatt.examples.kasa': ['kasa-tapo'], 'dev.runewatt.examples.nut': ['nut-ups'] }
 
 export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', backup_offsite: 'sftp-backups', plugin_isolation: 'plugin-process', unit_system: 'temperature-units', coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies', mqtt_broker: 'mqtt-broker' }
 
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
+  {
+    id: 'nut-ups', date: '2026-12-10', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
+    title: 'Your UPS',
+    body: 'The new UPS (Network UPS Tools) plugin shows whether your UPS is on mains or battery, how much charge and runtime it has left, and how much power it’s supplying. It reads the NUT server a NAS, a Raspberry Pi or the computer the UPS is plugged into runs. Give it a user name from that server and it can run a battery test too.',
+  },
   {
     id: 'kasa-tapo', date: '2026-12-10', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
     title: 'TP-Link Kasa and Tapo',

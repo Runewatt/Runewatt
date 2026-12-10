@@ -1,0 +1,82 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.nut",
+  "name": "UPS (Network UPS Tools)",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Your UPS through a Network UPS Tools server (upsd), the one a NAS, a Raspberry Pi or the computer the UPS is plugged into runs: whether it's on mains or battery, battery charge and runtime, load, power and voltages. With a user name and password from the server, runs battery tests and mutes the beeper.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "nut"
+  ],
+  "entity_domains": [
+    "sensor",
+    "binary_sensor",
+    "button"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:tcp:{config.host}:{config.port}",
+      "reason": "Reads your UPSes from the NUT server at the address and port you enter."
+    }
+  ],
+  "discovery": {
+    "mdns": [
+      "_nut._tcp.local."
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "host"
+    ],
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "NUT server address",
+        "description": "The machine running upsd, on your network (192.168.1.20 or nas.local). For a Synology or QNAP NAS, turn on its network UPS server and allow Runewatt's address."
+      },
+      "port": {
+        "type": "integer",
+        "title": "Port",
+        "default": 3493,
+        "minimum": 1,
+        "maximum": 65535
+      },
+      "username": {
+        "type": "string",
+        "title": "User name (for commands)",
+        "description": "Only needed for battery tests and the beeper: a user in the server's upsd.users with instcmds allowed."
+      },
+      "password": {
+        "type": "string",
+        "title": "Password (for commands)",
+        "format": "password"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 15,
+        "minimum": 5
+      }
+    }
+  },
+  "keywords": [
+    "ups",
+    "battery",
+    "power",
+    "nas",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 64
+  }
+}

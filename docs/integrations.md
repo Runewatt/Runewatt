@@ -56,6 +56,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 41 | E-ink frames (TRMNL, ESPHome `online_image`, Inkplate) | built in (`runewatt-eink`) | **functional** (17 tests) | LAN HTTP, frames ask Runewatt (TRMNL's `/api/setup` and `/api/display`; a picture link for the rest) | none (part of the server) |
 | 42 | Game consoles (PlayStation 4/5, Xbox One/Series, Steam and Steam Deck) | `consoles` | **functional** (6 tests) | LAN UDP 987/9302 (PlayStation), 5050 (Xbox), 27036 (Steam); broadcast discovery; Wake-on-LAN | needs `runewatt:udp`, `runewatt:lan` |
 | 43 | TP-Link Kasa and Tapo (plugs, power strips, switches, dimmers, bulbs) | `kasa` | **functional** (6 tests) | LAN UDP 9999 and TCP 9999 (scrambled JSON, older Kasa) or UDP 20002 discovery and HTTP with the KLAP handshake and AES (Tapo, newer Kasa); broadcast discovery | needs `runewatt:udp`, `runewatt:lan` |
+| 44 | UPSes through Network UPS Tools | `nut` | **functional** (5 tests) | LAN TCP 3493 (upsd text protocol: `LIST UPS`, `LIST VAR`, `INSTCMD` after `USERNAME`/`PASSWORD`) | needs `runewatt:lan` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1279,6 +1280,29 @@ needs none of them.
   **Not yet tried with a real device.**
 - **Next:** per-outlet energy on metering power strips (HS300, P300), the older Tapo
   handshake, Tapo hubs and their sensors.
+
+---
+
+## 44. Network UPS Tools (`nut`): functional
+
+- **Transport:** upsd's text protocol on TCP 3493, a connection per poll: `LIST UPS`, then
+  `LIST VAR <ups>` for each and `LIST CMD <ups>` when a UPS is first seen. Commands sign in
+  with `USERNAME`/`PASSWORD` and send `INSTCMD`. Quoted words are escaped both ways, so
+  descriptions and passwords with quotes or spaces survive.
+- **Entities:** per UPS, a device (named from the server's description, else the model) with
+  an `enum` Status sensor from the `ups.status` flags (raw flags as an attribute), Power,
+  Battery low and Replace battery binary sensors, a sensor per reading it reports (charge,
+  runtime in minutes, load, voltages, frequency, temperatures, currents; the electrical ones
+  beyond input voltage as diagnostics), and Power in watts, estimated from load and rated
+  power when the UPS doesn't report it. Buttons for battery tests and the beeper when a user
+  name is set and the UPS lists them; `nut.command` runs any listed command.
+- **Contract:** `lan:tcp:{config.host}:{config.port}`; mDNS `_nut._tcp` in the discovery block.
+- **Verification:** unit tests of the word splitting and quoting and the status flags;
+  harness tests against a fake upsd (a power cut through low battery and back, estimated and
+  reported watts, commands, a wrong password, stale data, a server that stops answering, a UPS
+  added later). Written from the NUT network protocol documentation. **Not yet tried with a
+  real server.**
+- **Next:** `STARTTLS`, writable variables, several servers in one instance.
 
 ---
 

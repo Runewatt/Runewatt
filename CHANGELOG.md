@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.34 (2026-12-10)
+
+- **Your UPS.** A new plugin (`nut` 0.1.0) reads UPSes through a Network UPS Tools server (`upsd` on TCP 3493), as a NAS, a Raspberry Pi or the computer the UPS is plugged into runs. Each UPS gets a status sensor (online, charging, on battery, low battery, overloaded and the rest, from its `ups.status` flags), Power and Battery low binary sensors, a sensor for each reading it reports (charge, runtime, load, voltages, temperatures), and power in watts, estimated from load and rated power on UPSes that don't report it. With a user name and password from the server's `upsd.users`, battery tests and the beeper become buttons and `nut.command` runs any instant command the UPS lists. Written from the NUT network protocol documentation; not yet tried with a real server.
+
 ## v0.6.33 (2026-12-10)
 
 - **TP-Link Kasa and Tapo.** A new plugin (`kasa` 0.1.0) runs Kasa and Tapo plugs, power strips (one switch per outlet), wall switches, dimmers, bulbs and light strips on the local network without the cloud: on/off, brightness, color temperature and color, and power and energy sensors for plugs that meter. It speaks both of their protocols, picked per device from how it answers discovery: the scrambled JSON of older Kasa firmware on port 9999, and the KLAP handshake with AES-encrypted requests over HTTP that Tapo and newer Kasa firmware use. Devices set up with a TP-Link account need that account's email and password in the plugin's settings, used only to sign in to the device; `kasa.discover` says which devices are waiting for it. Written from the protocols as open-source clients document them; not yet tried with a real device.
