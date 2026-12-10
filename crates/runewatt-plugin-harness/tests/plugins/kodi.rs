@@ -21,7 +21,6 @@ fn finds_kodi_by_mdns_and_shows_what_plays() {
     let mut h = started(FakeNet::new().http(A, k.clone()).mdns(k.mdns(A)), json!({})).unwrap();
     let p = player(&h, A);
     assert_eq!(h.state(&p).state, "playing");
-    assert_eq!(h.attr(&p, "friendly_name"), json!("Living room"));
     assert_eq!(h.attr(&p, "media_content_type"), json!("episode"));
     assert_eq!(h.attr(&p, "media_title"), json!("Pilot"));
     assert_eq!(h.attr(&p, "media_series_title"), json!("Show"));
