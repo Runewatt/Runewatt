@@ -551,7 +551,8 @@ impl Backups {
                 now = Utc::now();
                 name = backup::file_name(now);
             }
-            let header = backup::create(&dir, &folder.join(&name), &key, &backup::Options { history })?;
+            let header =
+                backup::create(&dir, &folder.join(&name), &key, &backup::Options { history, created: Some(now) })?;
             Self::remember_made(&dir, &header)?;
             prune(&folder, keep);
             Ok((name, header))

@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.65 (2026-12-10)
+
+### Fixed
+
+- A backup brought back from off-site storage now always keeps its name. The name and the time inside the backup came from two clock readings, so when they fell either side of a second, the copy came back named a second later.
+
 ## v0.6.64 (2026-12-10)
 
 ### Changed

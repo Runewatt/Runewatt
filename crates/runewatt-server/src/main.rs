@@ -370,13 +370,14 @@ fn backup_cmd(dir: &std::path::Path, action: BackupCmd) -> Result<()> {
             if made {
                 say_key(&key);
             }
-            let name = backup::file_name(chrono::Utc::now());
+            let now = chrono::Utc::now();
+            let name = backup::file_name(now);
             let out = match out {
                 None => dir.join(backup::BACKUP_DIR).join(name),
                 Some(p) if p.is_dir() => p.join(name),
                 Some(p) => p,
             };
-            let h = backup::create(dir, &out, &key, &backup::Options { history })?;
+            let h = backup::create(dir, &out, &key, &backup::Options { history, created: Some(now) })?;
             println!("{} ({} files, {} bytes before compression, key {})", out.display(), h.files, h.bytes, h.key_id);
         }
         BackupCmd::Restore { file, key } => {

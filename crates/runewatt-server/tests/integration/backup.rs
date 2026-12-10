@@ -60,10 +60,12 @@ async fn a_live_backup_restores_into_a_working_house_elsewhere() {
     assert!(made);
     let out = tmp.path().join("usb").join(backup::file_name(chrono::Utc::now()));
     let (h2, o2, k2) = (home.clone(), out.clone(), key.clone());
-    let header = tokio::task::spawn_blocking(move || backup::create(&h2, &o2, &k2, &Options { history: true }))
-        .await
-        .unwrap()
-        .unwrap();
+    let header = tokio::task::spawn_blocking(move || {
+        backup::create(&h2, &o2, &k2, &Options { history: true, ..Default::default() })
+    })
+    .await
+    .unwrap()
+    .unwrap();
     assert!(header.history);
 
     // Restoring over a running server is refused.

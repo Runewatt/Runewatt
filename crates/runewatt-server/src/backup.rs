@@ -178,6 +178,9 @@ impl Header {
 pub struct Options {
     /// History and automation runs too.
     pub history: bool,
+    /// When it was made, for its header: the moment its file name was taken from, so a copy
+    /// brought back from off-site gets the same name. Now when left out.
+    pub created: Option<DateTime<Utc>>,
 }
 
 /// A backup's file name for `at`.
@@ -230,7 +233,7 @@ pub fn create(config_dir: &Path, out: &Path, key: &BackupKey, opts: &Options) ->
     rand::rngs::OsRng.fill_bytes(&mut prefix);
     let header = Header {
         format: FORMAT,
-        created: Utc::now(),
+        created: opts.created.unwrap_or_else(Utc::now),
         runewatt: env!("CARGO_PKG_VERSION").to_owned(),
         key_id: key.id(),
         history: opts.history,
@@ -779,7 +782,7 @@ mod tests {
             .unwrap();
         let key = BackupKey::generate();
         let out = tmp.path().join("b.rwbackup");
-        assert!(create(&config, &out, &key, &Options { history: true }).unwrap().history);
+        assert!(create(&config, &out, &key, &Options { history: true, ..Default::default() }).unwrap().history);
         let elsewhere = tmp.path().join("other");
         restore(&out, &elsewhere, &key).unwrap();
         let v: String = rusqlite::Connection::open(elsewhere.join("history.db"))
