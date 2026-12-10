@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.50 (2026-12-10)
+
+### Fixed
+- Denon and Marantz receivers: answers are read correctly when a receiver goes quiet between lines, and a receiver that connects but never answers is reported as such.
+- The Denon plugin's settings form accepts an empty address list until you add one.
+
 ## v0.6.49 (2026-12-10)
 
 ### Added

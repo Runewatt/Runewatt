@@ -342,18 +342,23 @@ pub fn command(r: &Receiver, z: usize, call: &ServiceCall) -> Result<String> {
 /// One connection to a receiver, for one poll or one command.
 struct Link {
     conn: TcpConn,
+    /// Lines read so far, so a poll can tell a quiet port from a receiver.
+    lines: std::cell::Cell<u32>,
 }
 
 impl Link {
     fn open(host: &str) -> Result<Self> {
-        Ok(Link { conn: TcpConn::connect(host, PORT, CONNECT)? })
+        Ok(Link { conn: TcpConn::connect(host, PORT, CONNECT)?, lines: Default::default() })
     }
 
+    /// The next line, or None once nothing more comes within `wait` (a read that times out is
+    /// the end of an answer; a connection that broke shows on the next write).
     fn line(&self, wait: Duration) -> Result<Option<String>> {
-        let raw = self.conn.read_until(b"\r", 256, wait)?;
-        if raw.is_empty() {
-            return Ok(None);
-        }
+        let raw = match self.conn.read_until(b"\r", 256, wait) {
+            Ok(raw) if !raw.is_empty() => raw,
+            _ => return Ok(None),
+        };
+        self.lines.set(self.lines.get() + 1);
         Ok(Some(String::from_utf8_lossy(&raw).trim_end_matches('\r').to_string()))
     }
 
@@ -429,6 +434,9 @@ impl Avr {
                 link.ask(r, &format!("{p}?"), p)?;
                 link.ask(r, &format!("{p}MU?"), &format!("{p}MU"))?;
             }
+        }
+        if link.lines.get() == 0 {
+            bail!("connected, but the receiver didn't answer");
         }
         Ok(())
     }

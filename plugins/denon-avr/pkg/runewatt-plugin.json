@@ -37,7 +37,6 @@
         "items": {
           "type": "string"
         },
-        "minItems": 1,
         "title": "Receiver addresses (like 192.168.1.40)"
       },
       "poll_seconds": {
