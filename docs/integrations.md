@@ -60,6 +60,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 45 | Network printers (IPP, AirPrint, IPP Everywhere, shared print queues) | `ipp` | **functional** (6 tests) | LAN HTTP 631 (IPP Get-Printer-Attributes, binary RFC 8010 encoding); mDNS `_ipp._tcp` | needs `runewatt:lan` |
 | 46 | Pi-hole (6 and 5) | `pihole` | **functional** (6 tests) | LAN HTTP or HTTPS (REST API under `/api` with a session id in `X-FTL-SID`; Pi-hole 5's `/admin/api.php` with the API token) | needs `runewatt:lan` |
 | 47 | AdGuard Home | `adguard` | **functional** (5 tests) | LAN HTTP or HTTPS (`/control` API with basic auth) | needs `runewatt:lan` |
+| 48 | Jellyfin and Emby | `jellyfin` | **functional** (5 tests) | LAN HTTP or HTTPS (REST API with an API key) | needs `runewatt:lan` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1391,6 +1392,32 @@ needs none of them.
   AdGuard Home.**
 - **Next:** per-client numbers and blocking, DHCP leases as device trackers, the query log
   switch, rewrites.
+
+---
+
+## 48. Jellyfin and Emby (`jellyfin`): functional
+
+- **Transport:** the server's REST API with an API key (Dashboard › API Keys), sent as
+  `Authorization: MediaBrowser … Token="…"` for Jellyfin and `X-Emby-Token` for Emby.
+  `GET /System/Info` once (name, version, Jellyfin or Emby), `GET /Sessions` each poll (every
+  app seen in the last 16 minutes, with `NowPlayingItem` and `PlayState`), `GET /Items/Counts`
+  every ten minutes or so. Control: `POST /Sessions/{id}/Playing/{Pause,Unpause,PlayPause,
+  Stop,NextTrack,PreviousTrack,Seek}`, `POST /Sessions/{id}/Command` (`SetVolume`) and
+  `/Command/{Mute,Unmute,VolumeUp,VolumeDown}`, `POST /Sessions/{id}/Message`. Pictures come
+  from `/Items/{id}/Images/Primary`, which needs no key, so the key never lands in an
+  attribute.
+- **Entities:** a `media_player` per app device (by its device id, so it survives the app
+  signing in again): playing, paused or idle while open, off once it's gone; title, series,
+  season and episode, artist and album, position and length, volume, the picture, the app and
+  the user. Players whose apps can't be controlled from elsewhere show no controls. A Playing
+  now sensor (streams) and library counts (movies, shows, episodes, songs, albums, books,
+  leaving out empty ones). `jellyfin.message` puts a message on the players' screens.
+- **Contract:** `lan:http:{config.host}`; a bare host gets port 8096.
+- **Verification:** unit tests of addresses and sessions; harness tests against a fake server
+  (what each app plays, controls, apps opening and closing, an app that can't be
+  controlled, a wrong key, Emby, unavailable and back). Written from Jellyfin's OpenAPI
+  description. **Not yet tried with a real server.**
+- **Next:** finding servers by themselves (UDP 7359), browsing and starting media, Plex.
 
 ---
 

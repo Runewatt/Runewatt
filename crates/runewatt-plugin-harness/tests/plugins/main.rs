@@ -25,6 +25,7 @@ mod hue;
 mod iaqualink;
 mod ipp;
 mod ir;
+mod jellyfin;
 mod jvc_projector;
 mod kasa;
 mod knx;

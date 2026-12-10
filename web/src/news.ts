@@ -32,12 +32,17 @@ export interface NewThing {
 
 /** Settings that are new, by key: their field carries the pip, and saving one counts as using it. */
 /** Plugins new to the catalog, by id: their catalog card carries the pip. */
-export const NEW_PLUGINS: Record<string, string[]> = { 'dev.runewatt.examples.ir': ['ir-air-conditioners', 'ir-catalog', 'ir-blasters'], 'dev.runewatt.examples.consoles': ['steam-wake', 'game-consoles'], 'dev.runewatt.examples.kasa': ['kasa-tapo'], 'dev.runewatt.examples.nut': ['nut-ups'], 'dev.runewatt.examples.ipp': ['printers'], 'dev.runewatt.examples.pihole': ['pihole'], 'dev.runewatt.examples.adguard': ['adguard'] }
+export const NEW_PLUGINS: Record<string, string[]> = { 'dev.runewatt.examples.ir': ['ir-air-conditioners', 'ir-catalog', 'ir-blasters'], 'dev.runewatt.examples.consoles': ['steam-wake', 'game-consoles'], 'dev.runewatt.examples.kasa': ['kasa-tapo'], 'dev.runewatt.examples.nut': ['nut-ups'], 'dev.runewatt.examples.ipp': ['printers'], 'dev.runewatt.examples.pihole': ['pihole'], 'dev.runewatt.examples.adguard': ['adguard'], 'dev.runewatt.examples.jellyfin': ['jellyfin'] }
 
 export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', backup_offsite: 'sftp-backups', plugin_isolation: 'plugin-process', unit_system: 'temperature-units', coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies', mqtt_broker: 'mqtt-broker' }
 
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
+  {
+    id: 'jellyfin', date: '2026-12-10', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
+    title: 'Jellyfin and Emby',
+    body: 'The new Jellyfin plugin shows what every TV, phone and browser is watching or listening to on your Jellyfin or Emby server, with the poster, and lets you pause, skip, seek or turn it down from Runewatt. Dim the lights when a movie starts, or put “Dinner’s ready” on the TV.',
+  },
   {
     id: 'adguard', date: '2026-12-10', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
     title: 'AdGuard Home',

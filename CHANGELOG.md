@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.40 (2026-12-10)
+
+### Added
+
+- **Jellyfin plugin** (`jellyfin`, works with Emby too): a media player for each app device with what it's playing (title, series and episode or artist and album, position, poster), pause, play, seek, skip, stop and volume; off once the app closes. A Playing now sensor, library counts, and `jellyfin.message` to put a message on a screen.
+
 ## v0.6.39 (2026-12-10)
 
 ### Added

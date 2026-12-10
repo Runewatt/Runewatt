@@ -1,0 +1,63 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.jellyfin",
+  "name": "Jellyfin",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Jellyfin and Emby media servers: what each app is watching or listening to, as a media player with pause, seek, skip, stop and volume; how many movies, shows and songs the library holds; and a message on a screen.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "jellyfin"
+  ],
+  "entity_domains": [
+    "media_player",
+    "sensor"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:http:{config.host}",
+      "reason": "Reads what your media server's apps are playing and sends them pause, skip and volume."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "host",
+      "api_key"
+    ],
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "Server address",
+        "description": "Like 192.168.1.5 (port 8096 is assumed), media.lan:8920 or https://jellyfin.home."
+      },
+      "api_key": {
+        "type": "string",
+        "format": "password",
+        "title": "API key",
+        "description": "Make one for Runewatt in Dashboard › API Keys."
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 10,
+        "minimum": 5
+      }
+    }
+  },
+  "keywords": [
+    "media",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
+  }
+}

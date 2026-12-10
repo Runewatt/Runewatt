@@ -664,6 +664,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
+name = "jellyfin"
+version = "0.1.0"
+dependencies = [
+ "runewatt-plugin-sdk",
+ "serde",
+]
+
+[[package]]
 name = "jvc-projector"
 version = "0.1.0"
 dependencies = [
@@ -973,18 +981,18 @@ dependencies = [
 
 [[package]]
 name = "runewatt-consoles"
-version = "0.6.39"
+version = "0.6.40"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "runewatt-ir"
-version = "0.6.39"
+version = "0.6.40"
 
 [[package]]
 name = "runewatt-kasa"
-version = "0.6.39"
+version = "0.6.40"
 dependencies = [
  "aes",
  "md-5",

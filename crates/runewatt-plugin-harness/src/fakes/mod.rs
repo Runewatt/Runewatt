@@ -19,6 +19,7 @@ pub mod hue;
 pub mod iaqualink;
 pub mod ipp;
 pub mod ir;
+pub mod jellyfin;
 pub mod jvc;
 pub mod kasa;
 pub mod knx;

@@ -56,6 +56,7 @@
     "dev.runewatt.examples.nut",
     "dev.runewatt.examples.ipp",
     "dev.runewatt.examples.pihole",
-    "dev.runewatt.examples.adguard"
+    "dev.runewatt.examples.adguard",
+    "dev.runewatt.examples.jellyfin"
   ]
 }
