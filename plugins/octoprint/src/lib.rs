@@ -8,6 +8,7 @@
 
 use runewatt_plugin_sdk::lan::Trust;
 use runewatt_plugin_sdk::prelude::*;
+use runewatt_plugin_sdk::services::{ResponseSupport, ServiceDef};
 use serde::Deserialize;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -319,6 +320,13 @@ impl Plugin for OctoPrint {
             ));
         }
         let probe = OctoPrint::probe(&base, &api_key)?;
+        ServiceDef::new("octoprint", "send_gcode")
+            .description("Send G-code to the printer, like \"G28\" to home it or \"M104 S200\" to heat the nozzle.")
+            .schema(json!({ "type": "object", "required": ["commands"], "properties": { "commands": {
+                "description": "One command per line, or a list.",
+                "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }] } } }))
+            .response(ResponseSupport::Optional)
+            .register()?;
         let key = slug(base.split_once("://").map_or(base.as_str(), |(_, a)| a));
         let mut info = DeviceInfo::new(format!("octoprint:{key}"), probe.name.as_str()).manufacturer("OctoPrint");
         if let Some(v) = &probe.version {

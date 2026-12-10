@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.6.54 (2026-12-10)
+
+### Fixed
+- OctoPrint plugin: the `octoprint.send_gcode` service is registered, so it shows up and can be called.
+
 ## v0.6.53 (2026-12-10)
 
 ### Added
