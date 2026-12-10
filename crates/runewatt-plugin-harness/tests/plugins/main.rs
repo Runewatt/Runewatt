@@ -58,6 +58,7 @@ mod switchbot;
 mod tasmota;
 mod tesla_wall_connector;
 mod tuya;
+mod unfolded_circle;
 mod virtual_thermostat;
 mod webos;
 mod wiz;

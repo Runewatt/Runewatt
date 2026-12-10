@@ -55,6 +55,7 @@
     "dev.runewatt.examples.tasmota",
     "dev.runewatt.examples.tesla-wall-connector",
     "dev.runewatt.examples.octoprint",
+    "dev.runewatt.examples.unfolded-circle",
     "dev.runewatt.examples.ir",
     "dev.runewatt.examples.consoles",
     "dev.runewatt.examples.kasa",

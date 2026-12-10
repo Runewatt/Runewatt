@@ -1,0 +1,65 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.unfolded-circle",
+  "name": "Unfolded Circle Remote",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Unfolded Circle Remote Two and Remote 3 over their local API: the battery, whether it's charging and on its charger, and your activities as switches you can start and stop from automations. Needs the remote's web configurator PIN or an API key. Its docks send IR through the IR Blasters plugin.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "unfolded_circle"
+  ],
+  "entity_domains": [
+    "sensor",
+    "binary_sensor",
+    "switch"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:http:{config.host}",
+      "reason": "Talks to the remote at the address you entered."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "required": [
+      "host",
+      "key"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "Remote address",
+        "description": "Like 192.168.1.70 or Remote3-ab12.local."
+      },
+      "key": {
+        "type": "string",
+        "format": "password",
+        "title": "PIN or API key",
+        "description": "The web configurator PIN the remote shows, or an API key made on it."
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 30,
+        "minimum": 10
+      }
+    }
+  },
+  "keywords": [
+    "remote",
+    "battery",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
+  }
+}

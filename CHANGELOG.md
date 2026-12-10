@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.6.56 (2026-12-10)
+
+### Added
+- Unfolded Circle Remote plugin: a Remote Two or Remote 3's battery, whether it's charging and on its charger, and its activities as switches you can start and stop from automations. Needs the remote's web configurator PIN or an API key.
+
 ## v0.6.55 (2026-12-10)
 
 ### Added

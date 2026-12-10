@@ -66,6 +66,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 51 | Denon and Marantz receivers | `denon-avr` | **functional** (4 tests) | LAN TCP :23 (text control protocol) | needs `runewatt:lan` |
 | 52 | Tesla Wall Connector | `tesla-wall-connector` | **functional** (4 tests) | LAN HTTP `/api/1/*` | needs `runewatt:lan` |
 | 53 | OctoPrint | `octoprint` | **functional** (5 tests) | LAN HTTP `/api/*`, application key | needs `runewatt:lan` |
+| 54 | Unfolded Circle Remote | `unfolded-circle` | **functional** (4 tests) | LAN HTTP `/api/*`, PIN or API key | needs `runewatt:lan` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1532,6 +1533,26 @@ needs none of them.
   cancelled, G-code, the printer switched off then OctoPrint down, a wrong key). **Not yet
   tried with a real OctoPrint.**
 - **Next:** the webcam snapshot as a camera; Moonraker (Klipper) as its own plugin.
+
+---
+
+## 54. Unfolded Circle Remote (`unfolded-circle`): functional
+
+- **Transport:** the Remote Two and Remote 3 Core REST API over HTTP. `GET /api/pub/version`
+  (no sign-in: `model`, `device_name`, `hostname`, `address`, versions); everything else with
+  the web configurator PIN (basic auth as `web-configurator`) or an API key (bearer):
+  `GET /api/system/power/battery` (`capacity`, `status`, `power_supply`), `GET /api/activities`
+  (state from `attributes.state`, or `GET /api/activities/{id}` when the list leaves it out) and
+  `PUT /api/entities/{id}/command` with `activity.on` / `activity.off`.
+- **Entities:** Battery, Charging, On the charger, and a switch per enabled activity. Keyed by
+  the remote's MAC address. The remote's IR emitters and docks are blasters in the `ir` plugin
+  (section 40).
+- **Contract:** `lan:http:{config.host}`.
+- **Verification:** unit tests of addresses, PIN or key, the battery and activities; harness
+  tests against a fake remote (battery while charging, starting and stopping activities, asleep
+  and back, a wrong PIN). **Not yet tried with a real remote.**
+- **Next:** live updates over the remote's WebSocket; learning IR codes through a dock;
+  discovery over mDNS.
 
 ---
 
