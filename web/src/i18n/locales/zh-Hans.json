@@ -3582,6 +3582,7 @@
   "cps.config_note": "你提供给此插件的值，而不是对你 Runewatt 密码的访问权限。",
   "db.suggestions": "建议",
   "ent.plugin": "插件：{name}",
+  "ent.area": "区域：{name}",
   "ent.show_all": "显示所有实体",
   "tp.app_themes": "应用主题和配色",
   "dt.target_temp": "{name} 目标温度",

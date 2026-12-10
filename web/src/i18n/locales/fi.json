@@ -3677,6 +3677,7 @@
   "cps.config_note": "Arvot, jotka annat tälle laajennukselle, eivät pääsyä Runewatt-salasanaasi.",
   "db.suggestions": "Ehdotukset",
   "ent.plugin": "Laajennus: {name}",
+  "ent.area": "Alue: {name}",
   "ent.show_all": "Näytä kaikki entiteetit",
   "tp.app_themes": "Sovelluksen teemat ja paletit",
   "dt.target_temp": "{name}: tavoitelämpötila",

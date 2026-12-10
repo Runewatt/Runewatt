@@ -3867,6 +3867,7 @@
   "cps.config_note": "Wartości, które podajesz tej wtyczce, a nie dostęp do hasła Runewatt.",
   "db.suggestions": "Sugestie",
   "ent.plugin": "Wtyczka: {name}",
+  "ent.area": "Obszar: {name}",
   "ent.show_all": "Pokaż wszystkie encje",
   "tp.app_themes": "Motywy i palety aplikacji",
   "dt.target_temp": "{name}: temperatura docelowa",

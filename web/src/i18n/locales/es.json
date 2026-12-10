@@ -3759,6 +3759,7 @@
   "cps.config_note": "Valores que das a este plugin, no acceso a tu contraseña de Runewatt.",
   "db.suggestions": "Sugerencias",
   "ent.plugin": "Plugin: {name}",
+  "ent.area": "Área: {name}",
   "ent.show_all": "Mostrar todas las entidades",
   "tp.app_themes": "Temas y paletas de la app",
   "dt.target_temp": "Temperatura objetivo de {name}",

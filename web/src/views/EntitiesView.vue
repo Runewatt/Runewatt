@@ -27,7 +27,11 @@ const now = useNow(30_000)
 const route = useRoute()
 const router = useRouter()
 const plugin = computed(() => typeof route.query.plugin === 'string' ? route.query.plugin : null)
-const belongs = (id: string) => !plugin.value || hass.registry.some((r) => r.entity_id === id && r.platform === plugin.value)
+const area = computed(() => typeof route.query.area === 'string' ? route.query.area : null)
+const areaLabel = computed(() => hass.areas.find((a) => a.area_id === area.value)?.name ?? area.value ?? '')
+const inArea = computed(() => area.value ? new Set((hass.areaGroups.groups.get(area.value) ?? []).map((e) => e.entity_id)) : null)
+const belongs = (id: string) =>
+  (!plugin.value || hass.registry.some((r) => r.entity_id === id && r.platform === plugin.value)) && (!inArea.value || inArea.value.has(id))
 const q = ref('')
 const domain = ref<string | null>(null)
 const active = ref(0)
@@ -54,7 +58,7 @@ const rows = computed(() => {
     .map((x) => x.r)
 })
 
-watch([q, domain, plugin], () => (active.value = 0))
+watch([q, domain, plugin, area], () => (active.value = 0))
 const keys = computed(() => aroundLink(t('ent.keys'), 'key'))
 /** A type's name: the plugin common dictionary's, or the domain itself. */
 const typeName = (d: string) => common(`entity.${d}`) ?? cap(d.replace(/_/g, ' '))
@@ -110,10 +114,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', slash))
   <div class="page">
     <header class="head">
       <h1>{{ t('nav.entities') }}</h1>
-      <p class="sub">{{ t('ent.sub', { count: plugin ? rows.length : hass.entityList.length }) }}<span class="keys">{{ ' ' + keys[0] }}<kbd>/</kbd>{{ keys[1] }}</span></p>
+      <p class="sub">{{ t('ent.sub', { count: plugin || area ? rows.length : hass.entityList.length }) }}<span class="keys">{{ ' ' + keys[0] }}<kbd>/</kbd>{{ keys[1] }}</span></p>
     </header>
 
     <p v-if="plugin" class="sub">{{ t('ent.plugin', { name: plugin }) }} <button type="button" class="link" @click="router.replace({ query: { ...route.query, plugin: undefined } })">{{ t('ent.show_all') }}</button></p>
+    <p v-if="area" class="sub">{{ t('ent.area', { name: areaLabel }) }} <button type="button" class="link" @click="router.replace({ query: { ...route.query, area: undefined } })">{{ t('ent.show_all') }}</button></p>
     <div class="tools">
       <label class="searchbox">
         <Icon name="search" :size="18" />

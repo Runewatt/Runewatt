@@ -3582,6 +3582,7 @@
   "cps.config_note": "이 플러그인에 주는 값이며, Runewatt 비밀번호에 대한 접근 권한이 아닙니다.",
   "db.suggestions": "추천",
   "ent.plugin": "플러그인: {name}",
+  "ent.area": "영역: {name}",
   "ent.show_all": "모든 엔터티 표시",
   "tp.app_themes": "앱 테마와 팔레트",
   "dt.target_temp": "{name} 목표 온도",

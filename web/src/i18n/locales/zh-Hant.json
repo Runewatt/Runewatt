@@ -3582,6 +3582,7 @@
   "cps.config_note": "你提供給此外掛的值，而不是對你 Runewatt 密碼的存取權。",
   "db.suggestions": "建議",
   "ent.plugin": "外掛：{name}",
+  "ent.area": "區域：{name}",
   "ent.show_all": "顯示所有實體",
   "tp.app_themes": "應用程式主題和配色",
   "dt.target_temp": "{name} 目標溫度",

@@ -39,6 +39,16 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'area-entities', date: '2026-12-10', where: '/settings/areas', crumb: ['Settings', 'Areas'],
+    title: 'What’s in each area',
+    body: 'Settings › Areas now shows how many things are in each room. Tap the count to see them all on the Entities page, and tap a room’s icon to change it.',
+  },
+  {
+    id: 'media-art', date: '2026-12-10', where: '/', crumb: ['Home'],
+    title: 'Cover art on media cards',
+    body: 'Media cards now show the album cover, poster or show art for what’s playing, from Sonos, Jellyfin, Kodi and anything else that shares a picture. A player that’s idle folds down to a slim card so the playing ones stand out.',
+  },
+  {
     id: 'jellyfin', date: '2026-12-10', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
     title: 'Jellyfin and Emby',
     body: 'The new Jellyfin plugin shows what every TV, phone and browser is watching or listening to on your Jellyfin or Emby server, with the poster, and lets you pause, skip, seek or turn it down from Runewatt. Dim the lights when a movie starts, or put “Dinner’s ready” on the TV.',

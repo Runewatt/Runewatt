@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.6.42 (2026-12-10)
+
+### Changed
+
+- Settings › Areas lists each room as a row: its icon (tap to change it), its name (tap to rename it), and how many things are in it. The count links to the Entities page filtered to that area, which now takes `?area=`.
+
+### Fixed
+
+- The "Cover art on media cards" What's new entry from 0.6.41 was missing, so its pip had nothing to point to.
+
 ## v0.6.41 (2026-12-10)
 
 ### Added

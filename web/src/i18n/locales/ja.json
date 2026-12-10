@@ -3582,6 +3582,7 @@
   "cps.config_note": "このプラグインに渡す値です。Runewatt のパスワードへのアクセスではありません。",
   "db.suggestions": "おすすめ",
   "ent.plugin": "プラグイン: {name}",
+  "ent.area": "エリア: {name}",
   "ent.show_all": "すべてのエンティティを表示",
   "tp.app_themes": "アプリのテーマと配色",
   "dt.target_temp": "{name} の目標温度",

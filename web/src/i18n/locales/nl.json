@@ -3677,6 +3677,7 @@
   "cps.config_note": "Waarden die je aan deze plug-in geeft, geen toegang tot je Runewatt-wachtwoord.",
   "db.suggestions": "Suggesties",
   "ent.plugin": "Plug-in: {name}",
+  "ent.area": "Ruimte: {name}",
   "ent.show_all": "Alle entiteiten tonen",
   "tp.app_themes": "App-thema’s en paletten",
   "dt.target_temp": "Doeltemperatuur van {name}",

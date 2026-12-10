@@ -3677,6 +3677,7 @@
   "cps.config_note": "Värden du ger tillägget, inte åtkomst till ditt Runewatt-lösenord.",
   "db.suggestions": "Förslag",
   "ent.plugin": "Tillägg: {name}",
+  "ent.area": "Område: {name}",
   "ent.show_all": "Visa alla entiteter",
   "tp.app_themes": "Appens teman och paletter",
   "dt.target_temp": "{name}: måltemperatur",

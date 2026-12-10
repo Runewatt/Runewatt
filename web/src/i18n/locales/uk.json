@@ -3867,6 +3867,7 @@
   "cps.config_note": "Значення, які ви даєте цьому плагіну, а не доступ до вашого пароля Runewatt.",
   "db.suggestions": "Пропозиції",
   "ent.plugin": "Плагін: {name}",
+  "ent.area": "Зона: {name}",
   "ent.show_all": "Показати всі сутності",
   "tp.app_themes": "Теми й палітри застосунку",
   "dt.target_temp": "{name}: цільова температура",

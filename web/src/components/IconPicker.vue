@@ -8,7 +8,7 @@ import { useAccounts } from '@/stores/accounts'
 import { useHass } from '@/stores/hass'
 import { locale, t } from '@/i18n'
 
-const props = withDefaults(defineProps<{ modelValue?: string | null; label?: string; disabled?: boolean }>(), { label: undefined })
+const props = withDefaults(defineProps<{ modelValue?: string | null; label?: string; disabled?: boolean; /** Only the icon, as a square button. */ compact?: boolean }>(), { label: undefined })
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 const store = useIconSets()
 const accounts = useAccounts()
@@ -98,8 +98,8 @@ function sample() {
 </script>
 
 <template>
-  <button type="button" class="icon-choice input" :disabled="disabled" :aria-label="label ?? t('ip.choose')" aria-haspopup="dialog" @click="show">
-    <Icon :name="modelValue || 'mdi:shape-outline'" :size="24" /><span :title="modelValue || undefined">{{ modelValue ? iconLabel(modelValue) : t('ip.choose') }}</span><Icon name="chevron" :size="14" />
+  <button type="button" class="icon-choice input" :class="{ compact }" :disabled="disabled" :aria-label="label ?? t('ip.choose')" :title="compact ? (modelValue ? iconLabel(modelValue) : t('ip.choose')) : undefined" aria-haspopup="dialog" @click="show">
+    <Icon :name="modelValue || 'mdi:shape-outline'" :size="24" /><template v-if="!compact"><span :title="modelValue || undefined">{{ modelValue ? iconLabel(modelValue) : t('ip.choose') }}</span><Icon name="chevron" :size="14" /></template>
   </button>
   <Sheet :open="open" :labelledby="titleId" width="620px" @close="open = false">
     <div class="picker">
@@ -131,6 +131,7 @@ function sample() {
 <style scoped>
 .icon-choice { display: flex; gap: 10px; align-items: center; text-align: left; min-width: 0; }
 .icon-choice span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.icon-choice.compact { width: 48px; height: 48px; padding: 0; justify-content: center; flex: none; }
 .picker { padding: 20px; display: grid; gap: 12px; min-width: 0; }
 .sheet-header, footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 h2, h3, p { margin: 0; }

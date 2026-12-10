@@ -3867,6 +3867,7 @@
   "cps.config_note": "Hodnoty, které tomuto pluginu zadáte, ne přístup k vašemu heslu do Runewattu.",
   "db.suggestions": "Návrhy",
   "ent.plugin": "Plugin: {name}",
+  "ent.area": "Oblast: {name}",
   "ent.show_all": "Zobrazit všechny entity",
   "tp.app_themes": "Motivy a palety aplikace",
   "dt.target_temp": "{name}: cílová teplota",

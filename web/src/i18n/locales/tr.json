@@ -3676,6 +3676,7 @@
   "cps.config_note": "Bu eklentiye verdiğiniz değerler; Runewatt parolanıza erişim değil.",
   "db.suggestions": "Öneriler",
   "ent.plugin": "Eklenti: {name}",
+  "ent.area": "Alan: {name}",
   "ent.show_all": "Tüm varlıkları göster",
   "tp.app_themes": "Uygulama temaları ve paletleri",
   "dt.target_temp": "{name} hedef sıcaklığı",

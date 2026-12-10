@@ -18,6 +18,8 @@ const counts = computed(() => {
   for (const e of hass.registry) if (e.area_id && !e.disabled_by) n[e.area_id] = (n[e.area_id] ?? 0) + 1
   return n
 })
+/** What the Entities page lists for each area: its own and its devices' entities. */
+const shown = (id: string) => hass.areaGroups.groups.get(id)?.length ?? 0
 const sorted = computed(() => [...hass.areas].sort((a, b) => a.name.localeCompare(b.name)))
 
 async function add() {
@@ -82,19 +84,18 @@ async function remove(a: AreaRegistryEntry) {
     </section>
 
     <section class="card">
-      <h2>{{ t('settings.page.areas') }}</h2>
+      <h2>{{ t('settings.page.areas') }}<NewPip id="area-entities" /></h2>
       <p v-if="!sorted.length" class="hint">{{ t('ar.none') }}</p>
       <ul v-else class="list">
         <li v-for="a in sorted" :key="a.area_id" :data-area="a.area_id">
-          <label class="field grow">
-            <span class="visually-hidden">{{ t('ar.name_of', { name: a.name }) }}</span>
-            <input class="input" :value="a.name" maxlength="255" @change="rename(a, $event)" @keydown.enter="($event.target as HTMLInputElement).blur()" />
-          </label>
-          <label class="field icon">
-            <span class="visually-hidden">{{ t('ar.icon_of', { name: a.name }) }}</span>
-            <IconPicker :model-value="a.icon" :label="t('ar.icon_of', { name: a.name })" @update:model-value="setIcon(a, $event)" />
-          </label>
-          <span class="count">{{ t('sc.entities', { count: counts[a.area_id] ?? 0 }) }}</span>
+          <IconPicker compact :model-value="a.icon" :label="t('ar.icon_of', { name: a.name })" @update:model-value="setIcon(a, $event)" />
+          <div class="what">
+            <label class="field">
+              <span class="visually-hidden">{{ t('ar.name_of', { name: a.name }) }}</span>
+              <input class="input name" :value="a.name" maxlength="255" @change="rename(a, $event)" @keydown.enter="($event.target as HTMLInputElement).blur()" />
+            </label>
+            <RouterLink class="count" :to="{ path: '/entities', query: { area: a.area_id } }">{{ t('sc.entities', { count: shown(a.area_id) }) }}</RouterLink>
+          </div>
           <button type="button" class="icon-btn" :aria-label="t('ar.delete_name', { name: a.name })" @click="remove(a)"><Icon name="trash" :size="18" /></button>
         </li>
       </ul>
@@ -144,20 +145,47 @@ async function remove(a: AreaRegistryEntry) {
   display: grid;
 }
 .list li {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
-  padding: 8px 0;
+  gap: 12px;
+  padding: 10px 0;
   border-top: var(--outline);
 }
-.field.icon {
-  width: 170px;
+.list li:first-child {
+  border-top: 0;
 }
-.count {
-  min-width: 80px;
+.what {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+}
+/* The name reads as a title until it's hovered or edited. */
+.what .name {
+  min-height: 36px;
+  background: transparent;
+  border-color: transparent;
+  font-weight: 650;
+  padding-inline: 8px;
+  margin-inline: -8px;
+  width: calc(100% + 16px);
+}
+.what .name:hover {
+  border-color: var(--control-line);
+}
+.what .name:focus {
+  background: var(--surface-2);
+  border-color: var(--accent);
+}
+.what .count {
+  justify-self: start;
   color: var(--ink-muted);
   font-size: var(--t-s);
   font-variant-numeric: tabular-nums;
+  text-decoration: none;
+}
+.what .count:hover {
+  color: var(--ink);
+  text-decoration: underline;
 }
 </style>
