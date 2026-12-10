@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.16 (2026-12-09)
+
+- Plugins › Network lists everything on your network, not only devices a plugin is for. Scan network (about fifteen seconds) shows each device's address, its MAC address and who made it (from the IEEE registry's public list), whether the MAC address is a private one it made up, its own name and host name, its model, what it offers (AirPlay, Chromecast, HomeKit, printing, file sharing, a web page and so on), which plugin works with it, and a guess at what it is. Search by any of it, filter by kind, open a device's page, or review the catalog plugin for it.
+- A scan nudges every address around to answer, asks mDNS which service types answer and browses them all, searches SSDP for everything, and looks up each address's name in DNS. Nothing on the devices changes and nothing leaves the network. Scripts can use runewatt/plugins/network and runewatt/plugins/scan_network (admin).
+- The neighbor table is now read on Windows and macOS too (arp -a).
+
 ## v0.6.15 (2026-12-09)
 
 - Found devices that have a web page of their own (Tasmota and Shelly devices, and others that advertise one over mDNS) get an Open its page button, which opens it in a new tab.

@@ -5,6 +5,8 @@ import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import CapabilitySheet from '@/components/plugins/CapabilitySheet.vue'
 import FoundDeviceList from '@/components/plugins/FoundDeviceList.vue'
+import NetworkPanel from '@/components/plugins/NetworkPanel.vue'
+import { useNetwork } from '@/stores/network'
 import ProvenanceBlock from '@/components/plugins/ProvenanceBlock.vue'
 import Sheet from '@/components/Sheet.vue'
 import ThemePackPreview from '@/components/plugins/ThemePackPreview.vue'
@@ -22,7 +24,9 @@ const hass = useHass()
 const route = useRoute()
 // Installed plugins, installed theme packs, and the catalog to browse for more of either.
 // ?browse opens the catalog, and ?browse=theme opens it on theme packs (the dashboard theme picker links there).
-const tab = ref<'installed' | 'themes' | 'browse'>(route.query.browse ? 'browse' : 'installed')
+// ?network opens the Network tab: everything on the network, plugin or not.
+const tab = ref<'installed' | 'themes' | 'browse' | 'network'>(route.query.browse ? 'browse' : route.query.network !== undefined ? 'network' : 'installed')
+const network = useNetwork()
 const kind = ref<'plugins' | 'themes'>(route.query.browse === 'theme' ? 'themes' : 'plugins')
 const onlyThemes = computed(() => kind.value === 'themes')
 const isTheme = (p: RegistryPlugin) => p.kind === 'theme' || p.category === 'theme'
@@ -210,11 +214,14 @@ const foundFor = (id: string) => plugins.discovered?.found.find((f) => f.plugin_
 const deviceList = (f: FoundPlugin) => f.devices.map((d) => d.label).join(', ')
 /** Review a found plugin's install, from the whole catalog whatever the search says. */
 async function reviewFound(f: FoundPlugin) {
-  let p = plugins.results.find((r) => r.id === f.plugin_id)
+  await reviewId(f.plugin_id)
+}
+async function reviewId(id: string) {
+  let p = plugins.results.find((r) => r.id === id)
   if (!p) {
     q.value = ''
     await plugins.search('')
-    p = plugins.results.find((r) => r.id === f.plugin_id)
+    p = plugins.results.find((r) => r.id === id)
   }
   if (p) await openInstall(p)
 }
@@ -281,15 +288,22 @@ async function saveConfig(config: Record<string, unknown>) {
             {{ t('pv.themes') }} <span class="count">{{ installedThemes.length }}</span><NewPip id="plugin-tabs" />
           </button>
           <button role="tab" type="button" class="tab" :aria-selected="tab === 'browse'" aria-controls="panel-browse" id="tab-browse" @click="tab = 'browse'"><Icon name="search" :size="16" />{{ t('pv.browse') }}</button>
+          <button role="tab" type="button" class="tab" :aria-selected="tab === 'network'" aria-controls="panel-network" id="tab-network" data-testid="tab-network" @click="tab = 'network'">
+            <Icon name="mdi:lan" :size="16" />{{ t('net.tab') }}<span v-if="network.view?.hosts.length" class="count">{{ network.view.hosts.length }}</span><NewPip id="network-tab" />
+          </button>
         </div>
         <label class="searchbox">
           <Icon name="search" :size="18" />
           <span class="visually-hidden">{{ t('pv.search') }}</span>
-          <input v-model="q" type="search" class="sinput" data-testid="plugin-search" :placeholder="t('pv.search_ph')" />
+          <input v-model="q" type="search" class="sinput" data-testid="plugin-search" :placeholder="t(tab === 'network' ? 'net.search_ph' : 'pv.search_ph')" />
         </label>
       </div>
 
-      <section v-show="tab !== 'browse'" id="panel-installed" role="tabpanel" :aria-labelledby="tab === 'themes' ? 'tab-themes' : 'tab-installed'">
+      <section v-if="tab === 'network'" id="panel-network" role="tabpanel" aria-labelledby="tab-network">
+        <NetworkPanel :q="q" @review="reviewId" />
+      </section>
+
+      <section v-show="tab !== 'browse' && tab !== 'network'" id="panel-installed" role="tabpanel" :aria-labelledby="tab === 'themes' ? 'tab-themes' : 'tab-installed'">
         <div v-if="proc?.enabled && tab === 'installed'" class="process" data-testid="plugin-process">
           <Icon name="shield" :size="20" />
           <div class="process-body">

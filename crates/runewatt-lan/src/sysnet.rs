@@ -59,32 +59,103 @@ pub fn gateways() -> Vec<IpAddr> {
 /// Hosts this machine has talked to lately: the IPv4 neighbor (ARP) table. Linux reads
 /// /proc/net/arp; elsewhere none are known.
 pub fn neighbors() -> Vec<std::net::Ipv4Addr> {
+    neighbor_table().into_iter().map(|(ip, _)| ip).collect()
+}
+
+/// The neighbor table with each host's MAC address. Linux reads /proc/net/arp; Windows and
+/// macOS ask `arp -a`.
+pub fn neighbor_table() -> Vec<(std::net::Ipv4Addr, [u8; 6])> {
     #[cfg(target_os = "linux")]
     {
         std::fs::read_to_string("/proc/net/arp").map(|t| parse_arp(&t)).unwrap_or_default()
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(any(windows, target_os = "macos"))]
+    {
+        std::process::Command::new("arp")
+            .arg("-a")
+            .output()
+            .map(|o| parse_arp_a(&String::from_utf8_lossy(&o.stdout)))
+            .unwrap_or_default()
+    }
+    #[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
     {
         Vec::new()
     }
 }
 
 /// The complete entries of a /proc/net/arp table (flags 0x2 set), private addresses only.
-pub fn parse_arp(table: &str) -> Vec<std::net::Ipv4Addr> {
-    let mut out = Vec::new();
+pub fn parse_arp(table: &str) -> Vec<(std::net::Ipv4Addr, [u8; 6])> {
+    let mut out: Vec<(std::net::Ipv4Addr, [u8; 6])> = Vec::new();
     for line in table.lines().skip(1) {
         let f: Vec<&str> = line.split_whitespace().collect();
-        let (Some(ip), Some(flags)) = (f.first(), f.get(2)) else { continue };
+        let (Some(ip), Some(flags), Some(mac)) = (f.first(), f.get(2), f.get(3)) else { continue };
         let complete = u32::from_str_radix(flags.trim_start_matches("0x"), 16).is_ok_and(|v| v & 0x2 != 0);
-        if let Ok(ip) = ip.parse::<std::net::Ipv4Addr>()
+        if let (Ok(ip), Some(mac)) = (ip.parse::<std::net::Ipv4Addr>(), mac_of(mac))
             && complete
             && ip.is_private()
-            && !out.contains(&ip)
+            && !out.iter().any(|(o, _)| *o == ip)
         {
-            out.push(ip);
+            out.push((ip, mac));
         }
     }
     out
+}
+
+/// `arp -a` on Windows (`192.168.1.1   aa-bb-cc-dd-ee-ff   dynamic`) or macOS
+/// (`? (192.168.1.1) at aa:bb:cc:dd:ee:ff on en0`): each line's address and MAC, private
+/// unicast addresses only.
+pub fn parse_arp_a(text: &str) -> Vec<(std::net::Ipv4Addr, [u8; 6])> {
+    let mut out: Vec<(std::net::Ipv4Addr, [u8; 6])> = Vec::new();
+    for line in text.lines() {
+        let words = line.split_whitespace().map(|w| w.trim_matches(['(', ')']));
+        let (mut ip, mut mac) = (None, None);
+        for w in words {
+            ip = ip.or_else(|| w.parse::<std::net::Ipv4Addr>().ok());
+            mac = mac.or_else(|| mac_of(w));
+        }
+        if let (Some(ip), Some(mac)) = (ip, mac)
+            && ip.is_private()
+            && mac[0] & 1 == 0
+            && mac != [0; 6]
+            && !out.iter().any(|(o, _)| *o == ip)
+        {
+            out.push((ip, mac));
+        }
+    }
+    out
+}
+
+/// `aa:bb:cc:dd:ee:ff` or `aa-bb-cc-dd-ee-ff` (macOS drops leading zeros: `a:b:c:d:e:f`),
+/// not all zeros.
+fn mac_of(s: &str) -> Option<[u8; 6]> {
+    let parts: Vec<&str> = s.split([':', '-']).collect();
+    if parts.len() != 6 {
+        return None;
+    }
+    let mut mac = [0u8; 6];
+    for (b, p) in mac.iter_mut().zip(parts) {
+        if p.is_empty() || p.len() > 2 {
+            return None;
+        }
+        *b = u8::from_str_radix(p, 16).ok()?;
+    }
+    (mac != [0; 6]).then_some(mac)
+}
+
+/// Nudge every host in `hosts` to answer ARP, so the neighbor table lists the ones that are
+/// on: one empty datagram each to the discard port (nothing listens there; the kernel
+/// resolves the address before sending). Then wait `settle` for the answers.
+pub fn wake_neighbors(hosts: &[std::net::Ipv4Addr], settle: std::time::Duration) {
+    if crate::live::loopback_only() {
+        return;
+    }
+    if let Ok(s) = std::net::UdpSocket::bind("0.0.0.0:0") {
+        let _ = s.set_nonblocking(true);
+        for h in hosts {
+            let _ = s.send_to(&[], (*h, 9));
+        }
+    }
+    std::thread::sleep(settle);
 }
 
 /// Interfaces that are containers' or VPNs' own networks, not the home network.
@@ -140,7 +211,25 @@ mod tests {
                  192.168.1.7      0x1         0x0         00:00:00:00:00:00     *        eth0\n\
                  8.8.8.8          0x1         0x2         aa:bb:cc:dd:ee:00     *        eth0\n\
                  10.0.0.5         0x1         0x6         aa:bb:cc:dd:ee:01     *        wlan0\n";
-        assert_eq!(parse_arp(t), [Ipv4Addr::new(192, 168, 1, 1), Ipv4Addr::new(10, 0, 0, 5)]);
+        assert_eq!(
+            parse_arp(t),
+            [
+                (Ipv4Addr::new(192, 168, 1, 1), [0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff]),
+                (Ipv4Addr::new(10, 0, 0, 5), [0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0x01])
+            ]
+        );
+    }
+
+    #[test]
+    fn reads_arp_a_on_windows_and_macos() {
+        let windows = "Interface: 192.168.1.20 --- 0x7\n  Internet Address      Physical Address      Type\n  \
+                       192.168.1.1           aa-bb-cc-dd-ee-ff     dynamic\n  \
+                       192.168.1.255         ff-ff-ff-ff-ff-ff     static\n  \
+                       224.0.0.22            01-00-5e-00-00-16     static\n";
+        assert_eq!(parse_arp_a(windows), [(Ipv4Addr::new(192, 168, 1, 1), [0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff])]);
+        let macos = "? (192.168.1.7) at 0:17:88:a:bc:ff on en0 ifscope [ethernet]\n\
+                     ? (192.168.1.9) at (incomplete) on en0 ifscope [ethernet]\n";
+        assert_eq!(parse_arp_a(macos), [(Ipv4Addr::new(192, 168, 1, 7), [0, 0x17, 0x88, 0x0a, 0xbc, 0xff])]);
     }
 
     #[test]

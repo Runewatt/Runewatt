@@ -188,7 +188,7 @@ pub struct Found {
 }
 
 /// Printable, trimmed, at most [`MAX_LABEL`] characters.
-fn label(s: &str) -> String {
+pub(super) fn label(s: &str) -> String {
     let s: String = s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
     match s.char_indices().nth(MAX_LABEL) {
@@ -218,7 +218,7 @@ fn host_part(ip: &str) -> String {
 
 /// The web page an mDNS answer advertises: `_http._tcp` at its port, or the devices whose
 /// own service type means a web page on port 80 (Shelly).
-fn web_page(s: &MdnsService, address: &str) -> Option<String> {
+pub(super) fn web_page(s: &MdnsService, address: &str) -> Option<String> {
     let ty = s.service_type.trim_end_matches('.').trim_end_matches(".local").to_ascii_lowercase();
     let port = match ty.as_str() {
         "_http._tcp" => s.port,
@@ -231,7 +231,7 @@ fn web_page(s: &MdnsService, address: &str) -> Option<String> {
 
 /// The instance part of an mDNS full name (`Philips Hue - 1A2B3C` of
 /// `Philips Hue - 1A2B3C._hue._tcp.local.`).
-fn instance(s: &MdnsService) -> &str {
+pub(super) fn instance(s: &MdnsService) -> &str {
     let full = s.instance_name.as_str();
     let n = full.len().saturating_sub(s.service_type.len() + 1);
     match (full.get(..n), full.get(n..)) {
@@ -448,7 +448,7 @@ pub async fn listen(patterns: &[Pattern], retained: &Retained, sweep: bool) -> H
 
 /// The device description an SSDP answer points at: plain http, from the address that
 /// answered, without redirects, at most [`DESCRIPTION_BYTES`].
-async fn describe(client: &reqwest::Client, r: &SsdpResponse) -> Option<Description> {
+pub(super) async fn describe(client: &reqwest::Client, r: &SsdpResponse) -> Option<Description> {
     let url = reqwest::Url::parse(&r.location).ok()?;
     let from: std::net::IpAddr = r.address.parse().ok()?;
     let host: std::net::IpAddr = url.host_str()?.trim_matches(['[', ']']).parse().ok()?;
@@ -536,12 +536,15 @@ struct State {
     last: Option<Instant>,
     /// The last scan asked every host around.
     swept: bool,
+    /// The last network scan's hosts, and when it finished (Unix seconds).
+    network: Option<(u64, Vec<super::inventory::Host>)>,
 }
 
 pub struct Scanner {
     enabled: AtomicBool,
     retained: Retained,
     scanning: AtomicBool,
+    network_scanning: AtomicBool,
     state: Mutex<State>,
     run: tokio::sync::Mutex<()>,
 }
@@ -552,6 +555,7 @@ impl Scanner {
             enabled: AtomicBool::new(enabled),
             retained,
             scanning: AtomicBool::new(false),
+            network_scanning: AtomicBool::new(false),
             state: Mutex::new(State::default()),
             run: tokio::sync::Mutex::new(()),
         }
@@ -592,7 +596,32 @@ impl Scanner {
             return;
         }
         tracing::debug!(plugins = found.len(), "discovery scan");
-        *self.state.lock() = State { found, scanned_at: Some(now), last: Some(Instant::now()), swept: sweep };
+        let mut st = self.state.lock();
+        let network = st.network.take();
+        *st = State { found, scanned_at: Some(now), last: Some(Instant::now()), swept: sweep, network };
+    }
+
+    /// List everything on the network ([`super::inventory`]), with what the last scan found.
+    /// Takes the scan lock: two browses of one mDNS service type at once would cut each other off.
+    pub async fn scan_network(&self, now: u64) {
+        let _run = self.run.lock().await;
+        self.network_scanning.store(true, Ordering::Relaxed);
+        let heard = super::inventory::listen().await;
+        let found = self.state.lock().found.clone();
+        let hosts = super::inventory::hosts(&heard, &found);
+        tracing::debug!(hosts = hosts.len(), "network scan");
+        self.state.lock().network = Some((now, hosts));
+        self.network_scanning.store(false, Ordering::Relaxed);
+    }
+
+    /// `{scanning, scanned_at, hosts}`.
+    pub fn network_view(&self) -> Value {
+        let st = self.state.lock();
+        json!({
+            "scanning": self.network_scanning.load(Ordering::Relaxed),
+            "scanned_at": st.network.as_ref().map(|n| n.0),
+            "hosts": st.network.as_ref().map_or(&[][..], |n| &n.1[..]),
+        })
     }
 
     /// How the device at `address` can be set up, if the last scan found one there that can be.

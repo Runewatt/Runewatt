@@ -742,6 +742,36 @@ ONVIF, KNX and BACnet name their probe. Since v0.6.10 Sonos also looks for its p
 `_sonos._tcp` announcement, in case its SSDP search goes unanswered. A test checks every bundled manifest, so a bad
 pattern fails CI.
 
+#### The network list (v0.6.16)
+
+Plugins › **Network** lists every host Runewatt can see, plugin or not, so a device can be found
+by anything about it. It scans only when asked (**Scan network**, about fifteen seconds), after a
+discovery scan so each host carries the plugins found for it:
+
+- every other address on the private IPv4 networks this machine is on (the /24 around each of its
+  addresses) gets one empty UDP datagram to the discard port, so the kernel resolves it and the
+  neighbor table (`/proc/net/arp`; `arp -a` on Windows and macOS) lists the hosts that are on;
+- mDNS is asked which service types answer (the DNS-SD meta-query) and every one of them, plus a
+  fixed list of the common ones, is browsed for three seconds, at most 64 types;
+- SSDP is searched for `ssdp:all`, and the device description each answer points at is read from
+  the device that answered (at most 64);
+- each address's name is looked up in DNS (on Linux and macOS; routers usually know the names
+  devices asked DHCP for).
+
+Each host has its address, its MAC address and the maker that MAC address is registered to (the
+IEEE registry's public MA-L listing, kept in `crates/runewatt-lan/data/oui.txt` and rebuilt by
+`scripts/oui.py`), whether the MAC address is a private one the device made up, its own name
+(SSDP friendly name, Chromecast name, mDNS instance or the name a plugin's scan found), its host
+name, its model, what it advertises, the plugins found for it, its web page and a guess at what
+it is (router, printer, TV, speaker, hub and so on). Nothing is sent to the devices beyond those
+questions, and nothing leaves the network.
+
+`runewatt/plugins/network` returns the last network scan (`scanning`, `scanned_at`, `hosts`) and
+`runewatt/plugins/scan_network` scans now and returns it. Both need plugin management rights.
+The web app sorts hosts by address, finds them by any word (name, address, MAC address, maker,
+model, kind, service or plugin), filters them by kind, links each page, and offers to review a
+catalog plugin found for a host that isn't installed.
+
 ### Archive rules
 
 - Relative `/`-separated paths only; no `..`, empty segments, backslashes,

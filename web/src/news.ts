@@ -36,6 +36,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'network-tab', date: '2026-12-09', where: '/plugins', crumb: ['Plugins', 'Network'],
+    title: 'Everything on your network, in one findable list',
+    body: 'Plugins › Network scans your network and lists every device on it: what it calls itself, who made it (from its MAC address), what it offers, like AirPlay, printing or a web page, and which plugin works with it. Search by any of it, filter by kind, and open a device’s own page.',
+  },
+  {
     id: 'device-pages', date: '2026-12-09', where: '/plugins', crumb: ['Plugins', 'Browse'],
     title: 'Open a found device’s page, and point Tasmota plugs at Runewatt',
     body: 'Devices found on your network that have a web page of their own (Tasmota and Shelly devices, and others that advertise one) now have an Open its page button. Runewatt also finds Tasmota devices by asking the machines it knows, and Look again asks every address on your network. Use Runewatt’s broker then points one at the built-in MQTT broker for you, asking for its web password if it has one; it restarts and the Tasmota plugin picks it up.',

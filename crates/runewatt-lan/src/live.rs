@@ -46,6 +46,12 @@ pub fn loopback_only() -> bool {
     })
 }
 
+/// Every service type that answers on mDNS (the DNS-SD meta-query, RFC 6763 §9), like
+/// `_airplay._tcp.local.`, lowercased.
+pub fn mdns_service_types(timeout: Duration) -> Vec<String> {
+    live_mdns::service_types(timeout)
+}
+
 pub(crate) fn unavailable(e: impl std::fmt::Display) -> LanError {
     LanError::Unavailable(e.to_string())
 }
@@ -709,6 +715,24 @@ mod live_mdns {
             }
         }
         let _ = d.stop_browse(service_type);
+        out
+    }
+
+    pub fn service_types(timeout: Duration) -> Vec<String> {
+        const META: &str = "_services._dns-sd._udp.local.";
+        let Some(d) = daemon() else { return vec![] };
+        let Ok(rx) = d.browse(META) else { return vec![] };
+        let deadline = Instant::now() + timeout;
+        let mut out: Vec<String> = Vec::new();
+        while let Ok(ev) = rx.recv_deadline(deadline) {
+            if let mdns_sd::ServiceEvent::ServiceFound(_, ty) = ev {
+                let ty = ty.to_ascii_lowercase();
+                if !out.contains(&ty) {
+                    out.push(ty);
+                }
+            }
+        }
+        let _ = d.stop_browse(META);
         out
     }
 

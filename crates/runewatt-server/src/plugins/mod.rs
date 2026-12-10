@@ -21,6 +21,7 @@ mod bundled;
 pub mod discovery;
 pub mod github;
 pub mod http;
+pub mod inventory;
 mod official;
 pub mod probes;
 pub mod registry;
@@ -948,6 +949,14 @@ impl PluginSystem {
             reason = "`Installer::lockfile` names one lifetime of `Installer`; the closure is general over it"
         )]
         self.with_installer(|i| i.lockfile()).map(|l| l.plugins.into_keys().collect()).unwrap_or_default()
+    }
+
+    /// List everything on the network now (several seconds), after a discovery scan so the
+    /// hosts carry the plugins found for them.
+    pub async fn scan_network(&self) -> Value {
+        self.discover(false).await;
+        self.discovery.scan_network(unix_now()).await;
+        self.discovery.network_view()
     }
 
     /// What the last scan found, and for which plugins (installed or not).
@@ -2192,6 +2201,8 @@ impl WsExtension for PluginsExt {
             WsCommandSpec::new("runewatt/plugins/discover", Need::PluginsManage, "Listen for such devices now, and ask every host around whether it runs Tasmota (several seconds; at most once a minute), and return what was found"),
             WsCommandSpec::new("runewatt/plugins/setup_device", Need::PluginsManage, "Point a device the last scan found at the built-in MQTT broker (Tasmota, over its web API); returns what was found")
                 .params(obj(json!({"address": {"type": "string"}, "web_password": {"type": "string"}}), &["address"])),
+            WsCommandSpec::new("runewatt/plugins/network", Need::PluginsManage, "Every host on the network from the last network scan: address, MAC address and maker, names, a guess at what it is, what it advertises over mDNS and SSDP, the plugins found for it and its web page"),
+            WsCommandSpec::new("runewatt/plugins/scan_network", Need::PluginsManage, "Scan the network now (about ten seconds) and return every host on it"),
             WsCommandSpec::new("runewatt/plugins/worker", Need::PluginsRead, "The separate plugin process: whether it's on, its lockdown, memory and restarts"),
             WsCommandSpec::new("runewatt/plugins/refresh_catalog", Need::PluginsManage, "Refresh the network catalog now"),
             WsCommandSpec::new("runewatt/plugins/install", Need::PluginsManage, "Install or upgrade a plugin with the approved grants (non-admins may approve only capabilities their own scopes cover)")
@@ -2254,6 +2265,8 @@ impl WsExtension for PluginsExt {
                 | "discovered"
                 | "discover"
                 | "setup_device"
+                | "network"
+                | "scan_network"
                 | "worker"
                 | "logs"
                 | "refresh_catalog"
@@ -2328,6 +2341,8 @@ impl WsExtension for PluginsExt {
                             let address = req.str("address").ok_or_else(|| WsError::invalid("address is required"))?;
                             sys.setup_device(address, req.str("web_password")).await
                         }
+                        "network" => Ok(sys.discovery.network_view()),
+                        "scan_network" => Ok(sys.scan_network().await),
                         "worker" => Ok(sys.worker_status()),
                         "refresh_catalog" => sys.refresh_catalog().await,
                         "install" => {

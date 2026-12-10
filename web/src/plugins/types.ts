@@ -186,6 +186,42 @@ export interface Discovered {
   found: FoundPlugin[]
 }
 
+/** What a network host is, as the server guesses it. */
+export type HostKind = 'this' | 'router' | 'printer' | 'camera' | 'game' | 'tv' | 'speaker' | 'media' | 'storage' | 'hub' | 'light' | 'smart' | 'computer' | 'personal' | 'unknown'
+
+/** One thing a host advertises: an mDNS service type (`_airplay._tcp`) or an SSDP device or service type. */
+export interface HostService {
+  via: 'mdns' | 'ssdp'
+  type: string
+  name?: string
+  port?: number
+}
+
+/** One host on the network (`runewatt/plugins/network`). Names and models are the device's own text. */
+export interface NetworkHost {
+  address: string
+  mac?: string
+  /** Who made its network card, from the MAC address. */
+  maker?: string
+  /** It makes up its MAC address for privacy. */
+  private_mac?: boolean
+  name?: string
+  hostname?: string
+  model?: string
+  kind: HostKind
+  services: HostService[]
+  /** Catalog plugins discovery found here. */
+  plugins?: string[]
+  page?: string
+}
+
+export interface NetworkView {
+  scanning: boolean
+  /** Unix seconds of the last scan; null before the first. */
+  scanned_at: number | null
+  hosts: NetworkHost[]
+}
+
 export interface Provenance {
   /** Trust tier; absent on old servers (derive with `trustTier`). */
   tier?: TrustTier

@@ -15,6 +15,7 @@ pub mod fake;
 pub mod keystore;
 pub mod live;
 pub mod net;
+pub mod oui;
 pub mod policy;
 pub mod session;
 pub mod sysnet;
