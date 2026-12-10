@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.31 (2026-12-10)
+
+- **Wake a gaming PC.** The Game Consoles plugin (0.2.0) shows the MAC addresses each computer running Steam reports (`mac_addresses`, kept while it's off), and turns one on with Wake-on-LAN once one of its MACs is in the new "Wake-on-LAN MAC addresses" setting; until then, turning it on says which MAC to add. This uses a new optional capability, `lan:wol:{config.wake_macs}`.
+- `lan:wol:{config.<key>}` now accepts a config field that holds a list of MAC addresses, not only one. The host still wakes only MACs the user typed.
+- The plugin test harness's `reconfigure` now updates the addresses and MACs that config fields allow, as the server does.
+
 ## v0.6.30 (2026-12-10)
 
 - IR air conditioners can show a room temperature sensor's reading as their current temperature: `temperature_sensor` on `ir.add_ac`, or `ir.set_ac_sensor` later. Readings are converted when the sensor and the air conditioner use different units. This uses two new optional capabilities to read that sensor.

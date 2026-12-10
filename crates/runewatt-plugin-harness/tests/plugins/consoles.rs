@@ -1,5 +1,7 @@
 use runewatt_harness::fakes::consoles::Console;
 use runewatt_harness::*;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 const PS: &str = "192.168.1.60";
@@ -122,6 +124,44 @@ fn turns_an_xbox_on_and_explains_the_rest() {
     let ps = h.find("media_player", "playstation_a1b2c3d4e5f6");
     let err = h.call("media_player.turn_on", &[&ps], json!({})).unwrap_err();
     assert!(err.contains("remote play"), "{err}");
+}
+
+#[test]
+fn wakes_a_steam_pc_by_a_mac_the_user_typed() {
+    let (home, net) = home();
+    let (pc_power, woken) = (home.pc.clone(), Arc::new(AtomicUsize::new(0)));
+    let w = woken.clone();
+    let net = net.on_wol("d8:bb:c1:0a:0b:0c", move || {
+        w.fetch_add(1, Ordering::SeqCst);
+        pc_power.set_power("on");
+    });
+    let mut h = started(net, json!({}));
+    let pc = h.find("media_player", "steam_gaming_pc");
+    assert_eq!(h.state(&pc).attributes["mac_addresses"], json!(["d8:bb:c1:0a:0b:0c"]), "no all-zeros MAC");
+
+    home.pc.set_power("off");
+    for _ in 0..3 {
+        h.advance(Duration::from_secs(30)).unwrap();
+    }
+    assert_eq!(h.state(&pc).state, "off");
+    assert_eq!(h.state(&pc).attributes["mac_addresses"], json!(["d8:bb:c1:0a:0b:0c"]), "shown while off");
+    let err = h.call("media_player.turn_on", &[&pc], json!({})).unwrap_err();
+    assert!(err.contains("d8:bb:c1:0a:0b:0c") && err.contains("Wake-on-LAN"), "{err}");
+    assert_eq!(woken.load(Ordering::SeqCst), 0);
+
+    // The user types it in their own spelling; it's kept across the restart.
+    h.reconfigure(json!({ "wake_macs": ["D8BBC10A0B0C"] })).unwrap();
+    let pc = h.find("media_player", "steam_gaming_pc");
+    assert_eq!(h.state(&pc).state, "off");
+    h.call("media_player.turn_on", &[&pc], json!({})).unwrap();
+    assert!(woken.load(Ordering::SeqCst) >= 1);
+    h.advance(Duration::from_secs(8)).unwrap();
+    assert_eq!(h.state(&pc).state, "on");
+
+    // A Steam machine that never said its MAC gets told why.
+    let deck = h.find("media_player", "steam_steamdeck");
+    let err = h.call("media_player.turn_on", &[&deck], json!({})).unwrap_err();
+    assert!(err.contains("hasn't said its MAC"), "{err}");
 }
 
 #[test]

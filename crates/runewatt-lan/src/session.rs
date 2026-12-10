@@ -1007,8 +1007,12 @@ impl LanSession {
         let m = parse_mac(mac).ok_or_else(|| LanError::Invalid(format!("bad MAC {mac}")))?;
         let config = &self.cfg.config;
         let ok = self.cfg.caps.iter().any(|c| {
-            matches!(c, LanCapability::Wol(LanTarget::Config(k))
-                if config.get(k).and_then(Value::as_str).and_then(parse_mac) == Some(m))
+            // The field holds one MAC, or a list of them.
+            matches!(c, LanCapability::Wol(LanTarget::Config(k)) if match config.get(k) {
+                Some(Value::Array(macs)) => macs.iter().filter_map(Value::as_str).any(|v| parse_mac(v) == Some(m)),
+                Some(v) => v.as_str().and_then(parse_mac) == Some(m),
+                None => false,
+            })
         });
         if !ok {
             return Err(LanError::Denied(format!("lan:wol:{mac}")));
@@ -1132,6 +1136,19 @@ mod tests {
         fn connect(&self, _plugin: &str) -> LanResult<Box<dyn Stream>> {
             Ok(Box::new(EchoStream(vec![])))
         }
+    }
+
+    #[test]
+    fn wake_only_macs_the_user_typed_one_or_a_list() {
+        let caps = ["lan:wol:{config.mac}", "lan:wol:{config.macs}"];
+        let config = json!({"mac": "AA:BB:CC:00:00:01", "macs": ["aa-bb-cc-00-00-02", 7, "aabbcc000003"]});
+        let mut s = session(&caps, config, FakeNet::new());
+        for mac in ["aa:bb:cc:00:00:01", "AA:BB:CC:00:00:02", "aa:bb:cc:00:00:03"] {
+            s.send_magic_packet(mac).unwrap();
+        }
+        assert!(matches!(s.send_magic_packet("aa:bb:cc:00:00:04"), Err(LanError::Denied(_))));
+        assert!(matches!(s.send_magic_packet("not a mac"), Err(LanError::Invalid(_))));
+        assert_eq!(s.wol_log.len(), 3);
     }
 
     #[test]

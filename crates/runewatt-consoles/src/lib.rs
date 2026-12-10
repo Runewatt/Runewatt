@@ -44,6 +44,9 @@ pub struct Console {
     pub in_game: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub locked: bool,
+    /// Steam: the computer's MAC addresses (`aa:bb:cc:dd:ee:ff`), for waking it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub macs: Vec<String>,
 }
 
 impl Default for Console {
@@ -60,6 +63,7 @@ impl Default for Console {
             users: None,
             in_game: false,
             locked: false,
+            macs: Vec::new(),
         }
     }
 }
@@ -324,6 +328,14 @@ pub fn parse_steam(address: Ipv4Addr, data: &[u8]) -> Option<Console> {
             (9, Pb::Bytes(_)) => users += 1,
             (13, Pb::Varint(v)) => c.locked = v != 0,
             (14, Pb::Varint(v)) => c.in_game = v != 0,
+            (15, Pb::Bytes(b)) => {
+                if let Some(m) = mac(&String::from_utf8_lossy(b))
+                    && !c.macs.contains(&m)
+                    && c.macs.len() < 8
+                {
+                    c.macs.push(m);
+                }
+            }
             (24, Pb::Varint(v)) => deck = v != 0,
             (25, Pb::Bytes(b)) => c.version = Some(clean(&String::from_utf8_lossy(b))).filter(|s| !s.is_empty()),
             (31, Pb::Varint(v)) => device_type = v,
@@ -340,6 +352,17 @@ pub fn parse_steam(address: Ipv4Addr, data: &[u8]) -> Option<Console> {
         }
     };
     Some(c)
+}
+
+/// A MAC address in any common spelling as `aa:bb:cc:dd:ee:ff`; `None` for anything else, and
+/// for all zeros (what Steam gives for some virtual adapters).
+pub fn mac(s: &str) -> Option<String> {
+    let hex: String = s.chars().filter(|c| !matches!(c, ':' | '-' | '.' | ' ')).collect();
+    if hex.len() != 12 || !hex.chars().all(|c| c.is_ascii_hexdigit()) || hex.chars().all(|c| c == '0') {
+        return None;
+    }
+    let lower = hex.to_ascii_lowercase();
+    Some((0..6).map(|i| &lower[i * 2..i * 2 + 2]).collect::<Vec<_>>().join(":"))
 }
 
 /// Steam's EOSType, roughly: Windows versions are negative-free small numbers, Linux are
@@ -529,8 +552,16 @@ mod tests {
         bytes_field(&mut body, 4, b"GAMING-PC");
         pb_varint_field(&mut body, 7, 20);
         pb_varint_field(&mut body, 13, 1);
+        bytes_field(&mut body, 15, b"D8-BB-C1-0A-0B-0C");
+        bytes_field(&mut body, 15, b"00-00-00-00-00-00");
+        bytes_field(&mut body, 15, b"d8:bb:c1:0a:0b:0c");
+        bytes_field(&mut body, 15, b"02:50:41:00:00:01");
         let c = parse_steam(IP, &steam_status(&body, 1)).unwrap();
         assert_eq!((c.model.as_str(), c.locked, c.in_game), ("Steam on Windows", true, false));
+        assert_eq!(c.macs, ["d8:bb:c1:0a:0b:0c", "02:50:41:00:00:01"]);
+        assert_eq!(mac("D8BB.C10A.0B0C").as_deref(), Some("d8:bb:c1:0a:0b:0c"));
+        assert_eq!(mac("d8:bb:c1:0a:0b"), None);
+        assert_eq!(mac("zz:bb:c1:0a:0b:0c"), None);
 
         assert!(parse_steam(IP, &steam_status(&body, 0)).is_none(), "a discovery isn't a status");
         assert!(parse_steam(IP, &steam_search(1)[..10]).is_none());

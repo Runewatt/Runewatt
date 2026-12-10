@@ -32,12 +32,17 @@ export interface NewThing {
 
 /** Settings that are new, by key: their field carries the pip, and saving one counts as using it. */
 /** Plugins new to the catalog, by id: their catalog card carries the pip. */
-export const NEW_PLUGINS: Record<string, string[]> = { 'dev.runewatt.examples.ir': ['ir-air-conditioners', 'ir-catalog', 'ir-blasters'], 'dev.runewatt.examples.consoles': ['game-consoles'] }
+export const NEW_PLUGINS: Record<string, string[]> = { 'dev.runewatt.examples.ir': ['ir-air-conditioners', 'ir-catalog', 'ir-blasters'], 'dev.runewatt.examples.consoles': ['steam-wake', 'game-consoles'] }
 
 export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', backup_offsite: 'sftp-backups', plugin_isolation: 'plugin-process', unit_system: 'temperature-units', coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies', mqtt_broker: 'mqtt-broker' }
 
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
+  {
+    id: 'steam-wake', date: '2026-12-10', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
+    title: 'Wake a gaming PC',
+    body: 'The Game Consoles plugin can now turn on a computer running Steam with Wake-on-LAN. Each one shows its MAC addresses; copy one into the plugin’s Wake-on-LAN MAC addresses setting, and turning the computer on wakes it. Wake-on-LAN has to be switched on in the computer’s own settings, and it works best over a cable.',
+  },
   {
     id: 'ir-air-conditioners', date: '2026-12-10', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
     title: 'Air conditioners with an IR remote',

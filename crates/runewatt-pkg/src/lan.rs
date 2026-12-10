@@ -288,6 +288,9 @@ impl LanCapability {
             LanCapability::Tcp(t, p) => format!("Open network connections to {} on {}", t.describe(), p.describe()),
             LanCapability::DiscoverMdns(t) => format!("Find `{t}` devices on your local network"),
             LanCapability::DiscoverSsdp(st) => format!("Find `{st}` devices on your local network"),
+            LanCapability::Wol(LanTarget::Config(k)) => {
+                format!("Wake devices by the MAC addresses you enter in `{k}` (Wake-on-LAN)")
+            }
             LanCapability::Wol(t) => format!("Wake the device whose MAC address is {}", t.describe()),
             LanCapability::Listen(n) => format!("Accept connections from devices on your local network (`{n}`)"),
             LanCapability::AdvertiseMdns(t) => format!("Announce itself on your local network as `{t}`"),

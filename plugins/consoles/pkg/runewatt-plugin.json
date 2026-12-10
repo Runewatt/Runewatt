@@ -2,12 +2,13 @@
   "manifest_version": 1,
   "id": "dev.runewatt.examples.consoles",
   "name": "Game Consoles",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api": "0.2.0",
   "extensions": [
-    "runewatt:udp@0.1.0"
+    "runewatt:udp@0.1.0",
+    "runewatt:lan@0.1.0"
   ],
-  "description": "PlayStation 4 and 5, Xbox One and Series, Steam Decks and PCs running Steam as media players: on, in rest mode or off, and the game being played. Turns an Xbox on from instant-on standby. Finds them on the network by themselves; no accounts.",
+  "description": "PlayStation 4 and 5, Xbox One and Series, Steam Decks and PCs running Steam as media players: on, in rest mode or off, and the game being played. Turns an Xbox on from instant-on standby, and a computer running Steam with Wake-on-LAN. Finds them on the network by themselves; no accounts.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -67,6 +68,11 @@
     {
       "capability": "lan:udp:{config.hosts}:27036",
       "reason": "Asks Steam at the addresses you entered."
+    },
+    {
+      "capability": "lan:wol:{config.wake_macs}",
+      "reason": "Wakes the computers running Steam whose MAC addresses you enter, when you turn them on.",
+      "optional": true
     }
   ],
   "discovery": {
@@ -100,6 +106,13 @@
         "default": 30,
         "minimum": 10,
         "title": "Seconds between checks"
+      },
+      "wake_macs": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Wake-on-LAN MAC addresses (computers running Steam; each shows its own as mac_addresses)"
       }
     }
   },
@@ -108,6 +121,7 @@
     "PlayStation",
     "Xbox",
     "Steam Deck",
+    "Wake-on-LAN",
     "local network"
   ],
   "limits": {

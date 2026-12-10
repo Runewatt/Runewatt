@@ -389,7 +389,7 @@ was written and how each port was opened.
 | `lan:tcp:<target>:<port>` | `tcp` connections to `<target>:<port>` | as above |
 | `lan:discover:mdns:<type>` | browse one service type (`_hue._tcp.local.`) | low |
 | `lan:discover:ssdp:<st>` | search one SSDP target | low |
-| `lan:wol:{config.<key>}` | magic packets to the MAC in that config field | low |
+| `lan:wol:{config.<key>}` | magic packets to the MAC in that config field (one MAC, or a list of them) | low |
 | `lan:listen:<name>` | one host-owned listener | review |
 | `lan:advertise:mdns:<type>` | announce the plugin's own listeners under one type | review |
 | `lan:udp:<target>:<port>` | `runewatt:udp` datagrams to `<target>:<port>`, and its answers | review; high for wide CIDRs |

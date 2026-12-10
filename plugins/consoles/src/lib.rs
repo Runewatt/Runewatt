@@ -10,7 +10,9 @@
 //!   (`standby`);
 //! - an Xbox answers while on, with its Live ID, which wakes it from instant-on standby
 //!   (`media_player.turn_on`);
-//! - every running Steam client answers: a Steam Deck, or a PC (`playing` while a game runs).
+//! - every running Steam client answers: a Steam Deck, or a PC (`playing` while a game runs),
+//!   with its network cards' MAC addresses; one typed into `wake_macs` lets
+//!   `media_player.turn_on` wake that computer with Wake-on-LAN.
 //!
 //! Something that stops answering is `off` after a few polls. Consoles found once are kept, so
 //! they come back as `off` after a restart.
@@ -48,6 +50,9 @@ struct Cfg {
     steam_pcs: bool,
     #[serde(default = "default_poll")]
     poll_seconds: u64,
+    /// MAC addresses of computers running Steam that may be woken with Wake-on-LAN.
+    #[serde(default)]
+    wake_macs: Vec<String>,
 }
 fn yes() -> bool {
     true
@@ -67,6 +72,20 @@ struct Kept {
     /// Xbox: its Live ID, for turning it on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     live_id: Option<String>,
+    /// Steam: its network cards' MAC addresses, for Wake-on-LAN.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    macs: Vec<String>,
+}
+
+impl Kept {
+    /// The attributes it shows while off.
+    fn off_attrs(&self) -> Value {
+        let mut a = json!({ "model": self.model, "address": self.address });
+        if !self.macs.is_empty() {
+            a["mac_addresses"] = json!(self.macs);
+        }
+        a
+    }
 }
 
 struct Known {
@@ -125,6 +144,9 @@ fn state_of(c: &Console) -> (&'static str, Value) {
         if let Some(u) = c.users {
             a["users"] = json!(u);
         }
+        if !c.macs.is_empty() {
+            a["mac_addresses"] = json!(c.macs);
+        }
     }
     let state = match (c.state, c.in_game) {
         ("standby", _) => "standby",
@@ -142,6 +164,12 @@ fn state_of(c: &Console) -> (&'static str, Value) {
 }
 
 impl Consoles {
+    /// The MAC to wake a Steam machine with: one of its own the user typed in `wake_macs`.
+    fn wake_mac(&self, kept: &Kept) -> Option<String> {
+        let typed: Vec<String> = self.cfg.wake_macs.iter().filter_map(|m| rc::mac(m)).collect();
+        kept.macs.iter().find(|m| typed.contains(m)).cloned()
+    }
+
     fn save(&self) {
         let kept: Vec<&Kept> = self.known.values().map(|k| &k.kept).collect();
         if let Err(e) = storage::set_json(STORE, &kept) {
@@ -149,13 +177,13 @@ impl Consoles {
         }
     }
 
-    fn register(kept: &Kept, state: &str, attrs: Value) -> Result<Entity> {
+    fn register(kept: &Kept, wakeable: bool, state: &str, attrs: Value) -> Result<Entity> {
         let mut dev = DeviceInfo::new(format!("consoles:{}", kept.key), &kept.name).model(&kept.model);
         // A PC running Steam is anyone's make.
         if let Some(m) = manufacturer(&kept.platform, &kept.model) {
             dev = dev.manufacturer(m);
         }
-        let features = if kept.live_id.is_some() { TURN_ON } else { 0 };
+        let features = if kept.live_id.is_some() || wakeable { TURN_ON } else { 0 };
         let icon = match kept.platform.as_str() {
             "playstation" => "mdi:sony-playstation",
             "xbox" => "mdi:microsoft-xbox",
@@ -232,8 +260,15 @@ impl Consoles {
                     k.misses = 0;
                     let addr = c.address.to_string();
                     let live_id = if c.platform == "xbox" { c.id.clone().or(k.kept.live_id.clone()) } else { None };
-                    if k.kept.address != addr || k.kept.model != c.model || k.kept.live_id != live_id {
-                        (k.kept.address, k.kept.model, k.kept.live_id) = (addr, c.model.clone(), live_id);
+                    // A Steam answer without MACs (an older client) keeps the ones known.
+                    let macs = if c.macs.is_empty() { k.kept.macs.clone() } else { c.macs.clone() };
+                    if k.kept.address != addr
+                        || k.kept.model != c.model
+                        || k.kept.live_id != live_id
+                        || k.kept.macs != macs
+                    {
+                        (k.kept.address, k.kept.model, k.kept.live_id, k.kept.macs) =
+                            (addr, c.model.clone(), live_id, macs);
                         changed = true;
                     }
                     k.entity.set(state, attrs)?;
@@ -246,8 +281,9 @@ impl Consoles {
                         name,
                         address: c.address.to_string(),
                         live_id: if c.platform == "xbox" { c.id.clone() } else { None },
+                        macs: c.macs.clone(),
                     };
-                    let entity = Self::register(&kept, state, attrs)?;
+                    let entity = Self::register(&kept, self.wake_mac(&kept).is_some(), state, attrs)?;
                     info!("found {} \"{}\" at {}", kept.model, kept.name, kept.address);
                     self.known.insert(key.clone(), Known { kept, entity, misses: 0 });
                     changed = true;
@@ -262,8 +298,7 @@ impl Consoles {
             }
             k.misses = k.misses.saturating_add(1);
             if k.misses >= MISSES && k.entity.state() != Some("off") {
-                let attrs = json!({ "model": k.kept.model, "address": k.kept.address });
-                k.entity.set("off", attrs)?;
+                k.entity.set("off", k.kept.off_attrs())?;
             }
         }
         if changed {
@@ -278,6 +313,9 @@ impl Consoles {
             .values()
             .find(|k| k.entity.id == entity_id)
             .ok_or_else(|| Error::not_found("no such console"))?;
+        if k.kept.platform == "steam" {
+            return self.wake_steam(entity_id);
+        }
         let Some(live_id) = &k.kept.live_id else {
             return Err(Error::unsupported(match k.kept.platform.as_str() {
                 "playstation" => {
@@ -302,6 +340,38 @@ impl Consoles {
         timers::after("soon", Duration::from_secs(8))?;
         Ok(())
     }
+
+    /// Wake a computer running Steam with Wake-on-LAN, by a MAC of its own the user typed.
+    fn wake_steam(&mut self, entity_id: &str) -> Result<()> {
+        let k = self
+            .known
+            .values()
+            .find(|k| k.entity.id == entity_id)
+            .ok_or_else(|| Error::not_found("no such console"))?;
+        let Some(mac) = self.wake_mac(&k.kept) else {
+            let why = if k.kept.macs.is_empty() {
+                format!(
+                    "\"{}\" hasn't said its MAC address yet (it does while Steam runs); once it has, add it to \
+                     the plugin's Wake-on-LAN MAC addresses setting",
+                    k.kept.name
+                )
+            } else {
+                format!(
+                    "to wake \"{}\", add its MAC address ({}) to the plugin's Wake-on-LAN MAC addresses setting, \
+                     and turn Wake-on-LAN on in the computer's settings",
+                    k.kept.name,
+                    k.kept.macs.join(" or ")
+                )
+            };
+            return Err(Error::unsupported(why));
+        };
+        // A magic packet can get lost: send two.
+        runewatt_plugin_sdk::lan::wake_on_lan(&mac)?;
+        let _ = runewatt_plugin_sdk::lan::wake_on_lan(&mac);
+        info!("woke \"{}\" ({mac})", k.kept.name);
+        timers::after("soon", Duration::from_secs(8))?;
+        Ok(())
+    }
 }
 
 impl Plugin for Consoles {
@@ -315,8 +385,8 @@ impl Plugin for Consoles {
         let mut me = Consoles { sock: UdpSocket::open()?, cfg, known: BTreeMap::new(), last_broadcast: None };
         let kept: Vec<Kept> = storage::get_json(STORE)?.unwrap_or_default();
         for k in kept.into_iter().take(MAX_KEPT) {
-            let attrs = json!({ "model": k.model, "address": k.address });
-            match Self::register(&k, "off", attrs) {
+            let wakeable = me.wake_mac(&k).is_some();
+            match Self::register(&k, wakeable, "off", k.off_attrs()) {
                 Ok(entity) => {
                     me.known.insert(k.key.clone(), Known { kept: k, entity, misses: MISSES });
                 }

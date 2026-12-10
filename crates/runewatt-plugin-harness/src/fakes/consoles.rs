@@ -25,6 +25,8 @@ pub struct State {
     pub playing: Option<String>,
     /// Power-on requests it got (the Live ID in each).
     pub power_ons: Vec<String>,
+    /// Steam: the MAC addresses it reports, as Windows spells them.
+    pub macs: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -39,6 +41,7 @@ impl Console {
             power: "on",
             playing: None,
             power_ons: vec![],
+            macs: vec![],
         })))
     }
     pub fn playstation(name: &str, host_id: &str) -> Self {
@@ -50,8 +53,11 @@ impl Console {
     pub fn steam_deck(name: &str) -> Self {
         Self::new(Kind::SteamDeck, name, "")
     }
+    /// A PC running Steam, with one network card and a virtual adapter of all zeros.
     pub fn steam_pc(name: &str) -> Self {
-        Self::new(Kind::SteamPc, name, "")
+        let c = Self::new(Kind::SteamPc, name, "");
+        c.0.lock().unwrap().macs = vec!["D8-BB-C1-0A-0B-0C".into(), "00-00-00-00-00-00".into()];
+        c
     }
     pub fn state(&self) -> State {
         self.0.lock().unwrap().clone()
@@ -127,6 +133,9 @@ impl Console {
                 varint_field(&mut body, 7, if s.kind == Kind::SteamDeck { (-203i64) as u64 } else { 20 });
                 bytes_field(&mut body, 9, &[9, 1, 2, 3, 4, 5, 6, 7, 8]);
                 varint_field(&mut body, 14, u64::from(s.playing.is_some()));
+                for m in &s.macs {
+                    bytes_field(&mut body, 15, m.as_bytes());
+                }
                 varint_field(&mut body, 24, u64::from(s.kind == Kind::SteamDeck));
                 let mut p = STEAM_MAGIC.to_vec();
                 p.extend((header.len() as u32).to_le_bytes());
