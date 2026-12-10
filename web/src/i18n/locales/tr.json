@@ -3514,5 +3514,13 @@
   "as.t_note_any": "Bir bildirim {how} zaman",
   "as.n_added": "gösterildiği",
   "as.n_updated": "değiştirildiği",
-  "as.n_removed": "kapatıldığı"
+  "as.n_removed": "kapatıldığı",
+  "pv.sources": "Kaynaklar",
+  "pv.sources_h": "Eklenti kaynakları",
+  "pv.sources_p": "Katalogun yanı sıra eklentiler bir GitHub deposundan gelebilir ve katalog eklentileri özel bir kayıt defterinde tutulabilir.",
+  "pv.gh_repos": "GitHub depoları",
+  "pv.gh_none": "GitHub'dan henüz bir şey yüklenmedi.",
+  "pv.close_sources": "Kaynakları kapat",
+  "rg.none": "Henüz özel kayıt defteri yok.",
+  "rg.add": "Kayıt defteri ekle"
 }

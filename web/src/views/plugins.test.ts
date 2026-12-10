@@ -142,14 +142,17 @@ describe('plugins page', () => {
     await router.isReady()
 
     el.querySelector<HTMLButtonElement>('#tab-browse')!.click()
-    const form = el.querySelector<HTMLFormElement>('[data-testid="from-github"]')!
+    el.querySelector<HTMLButtonElement>('[data-testid="plugin-sources"]')!.click()
+    await until(() => !!document.querySelector('[data-testid="from-github"]'))
+    const form = document.querySelector<HTMLFormElement>('[data-testid="from-github"]')!
     const input = form.querySelector<HTMLInputElement>('input')!
     input.value = 'https://github.com/alice/garage-door'
     input.dispatchEvent(new Event('input'))
     form.dispatchEvent(new Event('submit'))
 
-    // The consent sheet says where it was built, then installs it.
+    // The consent sheet says where it was built, then installs it; the sources sheet makes way for it.
     await until(() => !!document.body.textContent?.includes('Built by github.com/alice/garage-door'))
+    await until(() => !document.querySelector('[data-testid="sources-sheet"]'))
     const ack = document.querySelector<HTMLInputElement>('.ack input')
     if (ack) {
       ack.checked = true
@@ -159,7 +162,9 @@ describe('plugins page', () => {
     document.querySelector<HTMLButtonElement>('.foot .btn-primary')!.click()
     const plugins = usePlugins()
     await until(() => plugins.installed.some((p) => p.id === 'com.github.alice.garage-door'.replace(/-/g, '_')))
-    expect(input.value).toBe('')
+    el.querySelector<HTMLButtonElement>('[data-testid="plugin-sources"]')!.click()
+    await until(() => !!document.querySelector('[data-testid="sources-sheet"]'))
+    expect(document.querySelector<HTMLInputElement>('#gh-repo')!.value).toBe('')
   })
 
   it('updates a plugin installed from GitHub to its newer release', async () => {
@@ -207,8 +212,9 @@ describe('plugins page', () => {
     await router.isReady()
 
     el.querySelector<HTMLButtonElement>('#tab-browse')!.click()
-    await until(() => !!el.querySelector('[data-testid="github-account"] details'))
-    const box = el.querySelector<HTMLElement>('[data-testid="github-account"]')!
+    el.querySelector<HTMLButtonElement>('[data-testid="plugin-sources"]')!.click()
+    await until(() => !!document.querySelector('[data-testid="github-account"] details'))
+    const box = document.querySelector<HTMLElement>('[data-testid="github-account"]')!
     const tokenInput = box.querySelector<HTMLInputElement>('input[type="password"]')!
     tokenInput.value = 'github_pat_0123456789abcdefghij'
     tokenInput.dispatchEvent(new Event('input'))
@@ -219,5 +225,47 @@ describe('plugins page', () => {
 
     box.querySelector<HTMLButtonElement>('.gh-link')!.click()
     await until(() => !!box.querySelector('details'))
+  })
+
+  it('keeps GitHub repositories and private registries behind Sources, listing what was added', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/plugins', component: PluginsView }] })
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    app = createApp({ template: '<RouterView />' })
+    app.use(createPinia())
+    app.use(router)
+    await useHass().connectDemo()
+    await router.push('/plugins')
+    app.mount(el)
+    await router.isReady()
+
+    el.querySelector<HTMLButtonElement>('#tab-browse')!.click()
+    await until(() => usePlugins().installed.length > 0)
+    // Not in the page's flow any more.
+    expect(document.querySelector('[data-testid="from-github"]')).toBeNull()
+    expect(document.querySelector('[data-testid="registries"]')).toBeNull()
+
+    el.querySelector<HTMLButtonElement>('[data-testid="plugin-sources"]')!.click()
+    await until(() => !!document.querySelector('[data-testid="sources-sheet"]'))
+    // The demo's Pool pump came from GitHub: listed with a link to its repository.
+    const repoLink = [...document.querySelectorAll<HTMLAnchorElement>('[data-testid="github-installed"] a')].find((a) => a.textContent === 'github.com/sam/pool-pump')!
+    expect(repoLink.getAttribute('href')).toBe('https://github.com/sam/pool-pump')
+
+    // Registries: none yet, and the form only once asked for.
+    await until(() => !!document.querySelector('[data-testid="registries"]')?.textContent?.includes('No private registries yet.'))
+    const regs = document.querySelector<HTMLElement>('[data-testid="registries"]')!
+    expect(regs.querySelector('form')).toBeNull()
+    regs.querySelector<HTMLButtonElement>('[data-testid="registry-add"]')!.click()
+    await until(() => !!regs.querySelector('form'))
+    const inputs = regs.querySelectorAll<HTMLInputElement>('input')
+    inputs[1]!.value = 'alice'
+    inputs[1]!.dispatchEvent(new Event('input'))
+    inputs[2]!.value = 'ghp_registrytoken'
+    inputs[2]!.dispatchEvent(new Event('input'))
+    await wait(0)
+    regs.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
+    await until(() => !regs.querySelector('form'))
+    expect(regs.querySelector('li')!.textContent).toContain('ghcr.io')
+    expect(regs.textContent).not.toContain('ghp_registrytoken')
   })
 })

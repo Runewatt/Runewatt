@@ -93,6 +93,8 @@ class MockServer {
   githubFound: RegistryPlugin[] = []
   /** Demo "Install from GitHub" sign-in (never a real token). */
   githubLogin: string | null = null
+  /** Private registries signed in to (never the token). */
+  registryLogins: { registry: string; username: string }[] = []
   zwave: Record<string, unknown> = {
     version: '11.27.0',
     supported: true,
@@ -769,6 +771,18 @@ class MockServer {
           this.githubLogin = 'demo-user'
           return ok({ signed_in: true, login: this.githubLogin, kind: 'token' })
         }
+        case 'runewatt/plugins/registry_accounts':
+          return ok(this.registryLogins)
+        case 'runewatt/plugins/registry_set_credentials': {
+          const registry = String(msg.registry ?? '').trim().toLowerCase()
+          const username = String(msg.username ?? '').trim()
+          if (!registry || !username || !String(msg.token ?? '')) return fail('invalid_format', 'A registry, a username and a token are all needed.')
+          this.registryLogins = [...this.registryLogins.filter((r) => r.registry !== registry), { registry, username }].sort((a, b) => a.registry.localeCompare(b.registry))
+          return ok(this.registryLogins)
+        }
+        case 'runewatt/plugins/registry_remove_credentials':
+          this.registryLogins = this.registryLogins.filter((r) => r.registry !== String(msg.registry ?? ''))
+          return ok(this.registryLogins)
         case 'runewatt/plugins/github_sign_out':
           this.githubLogin = null
           return ok({ signed_in: false })

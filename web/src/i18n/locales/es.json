@@ -3594,5 +3594,13 @@
   "as.t_note_any": "Cuando una notificación se {how}",
   "as.n_added": "muestra",
   "as.n_updated": "reemplaza",
-  "as.n_removed": "descarta"
+  "as.n_removed": "descarta",
+  "pv.sources": "Orígenes",
+  "pv.sources_h": "Orígenes de plugins",
+  "pv.sources_p": "Además del catálogo, los plugins pueden venir de un repositorio de GitHub, y los del catálogo pueden estar en un registro privado.",
+  "pv.gh_repos": "Repositorios de GitHub",
+  "pv.gh_none": "Aún no se ha instalado nada desde GitHub.",
+  "pv.close_sources": "Cerrar orígenes",
+  "rg.none": "Aún no hay registros privados.",
+  "rg.add": "Añadir un registro"
 }

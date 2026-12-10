@@ -3590,5 +3590,13 @@
   "as.t_note_any": "When a notification is {how}",
   "as.n_added": "shown",
   "as.n_updated": "replaced",
-  "as.n_removed": "dismissed"
+  "as.n_removed": "dismissed",
+  "pv.sources": "Sources",
+  "pv.sources_h": "Plugin sources",
+  "pv.sources_p": "Besides the catalog, plugins can come from a GitHub repository, and catalog plugins can be kept in a private registry.",
+  "pv.gh_repos": "GitHub repositories",
+  "pv.gh_none": "Nothing has been installed from GitHub yet.",
+  "pv.close_sources": "Close sources",
+  "rg.none": "No private registries yet.",
+  "rg.add": "Add a registry"
 }

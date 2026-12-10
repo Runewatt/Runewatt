@@ -3704,5 +3704,13 @@
   "as.t_note_any": "Gdy powiadomienie zostanie {how}",
   "as.n_added": "pokazane",
   "as.n_updated": "zastąpione",
-  "as.n_removed": "odrzucone"
+  "as.n_removed": "odrzucone",
+  "pv.sources": "Źródła",
+  "pv.sources_h": "Źródła wtyczek",
+  "pv.sources_p": "Poza katalogiem wtyczki mogą pochodzić z repozytorium GitHub, a wtyczki z katalogu mogą być przechowywane w prywatnym rejestrze.",
+  "pv.gh_repos": "Repozytoria GitHub",
+  "pv.gh_none": "Nic nie zostało jeszcze zainstalowane z GitHuba.",
+  "pv.close_sources": "Zamknij źródła",
+  "rg.none": "Brak prywatnych rejestrów.",
+  "rg.add": "Dodaj rejestr"
 }

@@ -3425,5 +3425,13 @@
   "as.t_note_any": "通知が{how}とき",
   "as.n_added": "表示された",
   "as.n_updated": "置き換えられた",
-  "as.n_removed": "閉じられた"
+  "as.n_removed": "閉じられた",
+  "pv.sources": "ソース",
+  "pv.sources_h": "プラグインのソース",
+  "pv.sources_p": "カタログのほかに、GitHub リポジトリからプラグインを入れたり、カタログのプラグインをプライベートレジストリに置いたりできます。",
+  "pv.gh_repos": "GitHub リポジトリ",
+  "pv.gh_none": "GitHub からはまだ何もインストールしていません。",
+  "pv.close_sources": "ソースを閉じる",
+  "rg.none": "プライベートレジストリはまだありません。",
+  "rg.add": "レジストリを追加"
 }

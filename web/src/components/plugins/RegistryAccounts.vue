@@ -11,6 +11,9 @@ const registry = ref('ghcr.io')
 const username = ref('')
 const token = ref('')
 const reveal = ref(false)
+/** The form to add one shows only once asked for: the saved ones are what this mostly shows. */
+const adding = ref(false)
+const loaded = ref(false)
 const busy = ref(false)
 const error = ref('')
 const notice = ref('')
@@ -25,6 +28,7 @@ async function change(remove?: string) {
       : { type: 'runewatt/plugins/registry_set_credentials', registry: registry.value.trim(), username: username.value.trim(), token: token.value })
     token.value = ''
     reveal.value = false
+    if (!remove) adding.value = false
     notice.value = t(remove ? 'rg.removed' : 'rg.saved')
   } catch {
     error.value = t('rg.save_failed')
@@ -38,12 +42,13 @@ onMounted(async () => {
   } catch {
     error.value = t('rg.load_failed')
   }
+  loaded.value = true
 })
 </script>
 
 <template>
-  <details class="registries">
-    <summary>{{ t('rg.h') }}</summary>
+  <section class="registries" data-testid="registries" aria-labelledby="rg-h">
+    <h3 id="rg-h"><Icon name="shield" :size="16" /> {{ t('rg.h') }}</h3>
     <p>{{ t('rg.p') }}</p>
     <ul v-if="accounts.length">
       <li v-for="a in accounts" :key="a.registry">
@@ -51,8 +56,10 @@ onMounted(async () => {
         <button type="button" class="btn btn-small" :disabled="busy" @click="change(a.registry)">{{ t('rg.remove') }}</button>
       </li>
     </ul>
-    <form @submit.prevent="change()">
-      <label>{{ t('rg.host') }}<input v-model="registry" placeholder="ghcr.io" required maxlength="253" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
+    <p v-else-if="loaded && !error" class="none">{{ t('rg.none') }}</p>
+    <button v-if="!adding" type="button" class="btn btn-small" data-testid="registry-add" @click="adding = true; notice = ''"><Icon name="plus" :size="16" />{{ t('rg.add') }}</button>
+    <form v-else @submit.prevent="change()">
+      <label>{{ t('rg.host') }}<input v-model="registry" data-autofocus placeholder="ghcr.io" required maxlength="253" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
       <label>{{ t('rg.user') }}<input v-model="username" required maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
       <label>{{ t('rg.token') }}
         <span class="secret">
@@ -66,21 +73,24 @@ onMounted(async () => {
           ><code v-else-if="s.slot === 'scope'">read:packages</code><template v-else>{{ s.text }}</template></template
         >
       </p>
-      <button class="btn btn-small" type="submit" :disabled="busy || !token || !username.trim()">{{ busy ? t('rg.saving') : t('rg.save') }}</button>
+      <div class="row">
+        <button class="btn btn-small btn-primary" type="submit" :disabled="busy || !token || !username.trim()">{{ busy ? t('rg.saving') : t('rg.save') }}</button>
+        <button class="btn btn-small" type="button" @click="adding = false; token = ''; reveal = false">{{ t('gen.cancel') }}</button>
+      </div>
     </form>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
-  </details>
+  </section>
 </template>
 
 <style scoped>
-.registries { margin-block: 1rem; padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius-m); }
-summary { cursor: pointer; font-weight: 700; }
-p { color: var(--ink-muted); max-width: 75ch; margin-block: .7rem; }
+h3 { display: flex; align-items: center; gap: 8px; font-size: var(--t-m); margin: 0; }
+p { color: var(--ink-muted); font-size: var(--t-s); max-width: 75ch; margin-block: .5rem .8rem; }
+.row { display: flex; gap: .5rem; }
 form { display: grid; gap: .7rem; max-width: 42rem; }
 label { display: grid; gap: .3rem; }
 input { width: 100%; min-width: 0; padding: .65rem; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: .4rem; }
 .secret { display: flex; gap: .4rem; }
-ul { list-style: none; padding: 0; }
-li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-block: .5rem; }
+ul { list-style: none; padding: 0; display: grid; gap: 6px; margin: 0 0 .8rem; }
+li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 6px 6px 6px 12px; border-radius: var(--radius-s); background: var(--surface-2); }
 </style>

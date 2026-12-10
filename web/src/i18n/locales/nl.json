@@ -3518,5 +3518,13 @@
   "as.t_note_any": "Als een melding wordt {how}",
   "as.n_added": "getoond",
   "as.n_updated": "vervangen",
-  "as.n_removed": "gesloten"
+  "as.n_removed": "gesloten",
+  "pv.sources": "Bronnen",
+  "pv.sources_h": "Pluginbronnen",
+  "pv.sources_p": "Naast de catalogus kunnen plugins uit een GitHub-repository komen, en catalogusplugins kunnen in een privéregister staan.",
+  "pv.gh_repos": "GitHub-repository’s",
+  "pv.gh_none": "Er is nog niets vanaf GitHub geïnstalleerd.",
+  "pv.close_sources": "Bronnen sluiten",
+  "rg.none": "Nog geen privéregisters.",
+  "rg.add": "Register toevoegen"
 }

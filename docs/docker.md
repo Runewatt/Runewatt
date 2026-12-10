@@ -212,7 +212,7 @@ on.
 ## Plugins
 
 Open **Plugins › Browse** for bundled integrations and the signed updating online catalog.
-For other publishers, **Plugins › Install from GitHub** accepts a plugin's repository and
+For other publishers, **Plugins › Browse › Sources** accepts a plugin's repository and
 checks where its latest release was built
 ([plugins.md](plugins.md#install-from-github)).
 

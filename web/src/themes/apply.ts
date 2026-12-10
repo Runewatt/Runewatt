@@ -1,4 +1,4 @@
-import { readableInk, resolveTokens, type FontChoice, type Theme } from './schema'
+import { contrastRatio, mixOver, readableInk, resolveTokens, type FontChoice, type Theme } from './schema'
 
 export const FONT_STACKS: Record<FontChoice, string> = {
   bricolage: "'Bricolage Grotesque Variable', 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif",
@@ -100,6 +100,23 @@ function borderVars(theme: Theme): Record<string, string> {
 }
 
 /**
+ * A picked accent, readable on this theme: it's text too (links, category names, the Signed
+ * badge), so one that doesn't reach 4.5:1 on the surfaces is moved toward the theme's ink in
+ * small steps, keeping its hue. The same cobalt reads as itself on a light theme and as a
+ * lighter cobalt on a dark one.
+ */
+export function readableAccent(accent: string, tokens: { bg: string; surface: string; ink: string }): string {
+  const ok = (c: string) => Math.min(contrastRatio(c, tokens.surface) ?? 21, contrastRatio(c, tokens.bg) ?? 21) >= 4.5
+  if (ok(accent)) return accent
+  for (let i = 1; i <= 10; i++) {
+    const c = mixOver(tokens.ink, accent, i / 10)
+    if (!c) break
+    if (ok(c)) return c
+  }
+  return tokens.ink
+}
+
+/**
  * The CSS custom properties a theme compiles to. Pure data in, plain values out: no selectors and
  * no CSS text from the theme ever reach the page. Used for <html> (the app theme) and for theme
  * previews. `glass: false` draws glass themes with solid surfaces (reduced transparency).
@@ -111,10 +128,11 @@ export function themeVars(theme: Theme, accentOverride?: string | null, opts: { 
   v['--surface-solid'] = tokens.surface
   v['--selection-soft'] = `color-mix(in oklab, ${tokens.selection} 18%, transparent)`
   if (accentOverride) {
-    v['--accent'] = accentOverride
-    v['--accent-ink'] = readableInk(accentOverride)
-    if (theme.tokens.on === theme.tokens.accent) v['--on'] = accentOverride
-    if ((theme.tokens.focus ?? theme.tokens.accent) === theme.tokens.accent) v['--focus'] = accentOverride
+    const accent = readableAccent(accentOverride, tokens)
+    v['--accent'] = accent
+    v['--accent-ink'] = readableInk(accent)
+    if (theme.tokens.on === theme.tokens.accent) v['--on'] = accent
+    if ((theme.tokens.focus ?? theme.tokens.accent) === theme.tokens.accent) v['--focus'] = accent
   }
   v['--radius-s'] = `${theme.radius?.s ?? 8}px`
   v['--radius-m'] = `${theme.radius?.m ?? 16}px`

@@ -3518,5 +3518,13 @@
   "as.t_note_any": "När en avisering {how}",
   "as.n_added": "visas",
   "as.n_updated": "ersätts",
-  "as.n_removed": "avvisas"
+  "as.n_removed": "avvisas",
+  "pv.sources": "Källor",
+  "pv.sources_h": "Tilläggskällor",
+  "pv.sources_p": "Utöver katalogen kan tillägg komma från ett GitHub-repo, och katalogtillägg kan ligga i ett privat register.",
+  "pv.gh_repos": "GitHub-repon",
+  "pv.gh_none": "Inget har installerats från GitHub än.",
+  "pv.close_sources": "Stäng källor",
+  "rg.none": "Inga privata register än.",
+  "rg.add": "Lägg till ett register"
 }

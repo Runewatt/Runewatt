@@ -735,7 +735,7 @@ self-hosted and air-gapped use.
 ## Install from GitHub
 
 Private OCI registries use separate credentials from GitHub release downloads. In **Plugins →
-Browse → Private plugin registries**, save the registry host, username and access token. For
+Browse → Sources → Private plugin registries**, press **Add a registry** and save the registry host, username and access token. For
 `ghcr.io`, use a GitHub classic personal access token with `read:packages` and permission to
 read the package. These credentials are shared by the server, available only to admins,
 never returned by the API, and excluded from backups. Removing them affects subsequent
@@ -750,8 +750,9 @@ Docker Hub's explicit `registry-1.docker.io` → `auth.docker.io` authentication
 Other registries with separate authentication hosts are not supported for private pulls yet.
 
 For a plugin that isn't in the catalog: your own, one your AI wrote for a device nobody
-supports, or one someone shared. Under **Plugins › Browse**, paste the repository
-(`owner/repo`, its link, or a link to one release) into **Install from GitHub**. Runewatt:
+supports, or one someone shared. Under **Plugins › Browse › Sources**, paste the repository
+(`owner/repo`, its link, or a link to one release) into **Install from GitHub**. The same
+sheet lists the plugins already installed from GitHub, each linking to its repository. Runewatt:
 
 1. reads the release from GitHub's API (the latest, or the one the link names; drafts are
    refused) and downloads its one `.rwp` file, which must be a release file of that

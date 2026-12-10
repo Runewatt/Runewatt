@@ -3518,5 +3518,13 @@
   "as.t_note_any": "Når et varsel blir {how}",
   "as.n_added": "vist",
   "as.n_updated": "erstattet",
-  "as.n_removed": "avvist"
+  "as.n_removed": "avvist",
+  "pv.sources": "Kilder",
+  "pv.sources_h": "Programtilleggskilder",
+  "pv.sources_p": "I tillegg til katalogen kan programtillegg komme fra et GitHub-repositorium, og katalogtillegg kan ligge i et privat register.",
+  "pv.gh_repos": "GitHub-repositorier",
+  "pv.gh_none": "Ingenting er installert fra GitHub ennå.",
+  "pv.close_sources": "Lukk kilder",
+  "rg.none": "Ingen private registre ennå.",
+  "rg.add": "Legg til et register"
 }

@@ -72,6 +72,13 @@ async function openInstall(p: RegistryPlugin) {
   if (prepared) sheet.value = { plugin: prepared.plugin, mode: 'install', diff: prepared.diff }
 }
 
+// Where plugins come from besides the catalog, in a sheet of their own: GitHub repositories
+// (what's been installed from them, and looking up another) and private registries.
+const sourcesOpen = ref(false)
+const fromGithubInstalled = computed(() => plugins.installed.filter((p) => p.github))
+/** `owner/repo`, as GitHub knows it. */
+const repoName = (repo: string) => `github.com/${repo}`
+
 // Install from GitHub: a repository (or release link) whose release has a .rwp.
 const repo = ref('')
 const looking = ref(false)
@@ -82,6 +89,7 @@ async function fromGithub() {
   try {
     const p = await plugins.fromGithub(source)
     if (p) await openInstall(p)
+    if (sheet.value) sourcesOpen.value = false
   } finally {
     looking.value = false
   }
@@ -394,9 +402,14 @@ async function saveConfig(config: Record<string, unknown>) {
       </section>
 
       <section v-show="tab === 'browse'" id="panel-browse" role="tabpanel" aria-labelledby="tab-browse">
-        <div class="filters" role="group" :aria-label="t('pv.browse')">
-          <button type="button" class="fchip" data-testid="browse-plugins" :aria-pressed="kind === 'plugins'" @click="kind = 'plugins'"><Icon name="package" :size="15" />{{ t('nav.plugins') }}</button>
-          <button type="button" class="fchip" data-testid="browse-themes" :aria-pressed="kind === 'themes'" @click="kind = 'themes'"><Icon name="brush" :size="15" />{{ t('pv.themes') }}</button>
+        <div class="browse-row">
+          <div class="filters" role="group" :aria-label="t('pv.browse')">
+            <button type="button" class="fchip" data-testid="browse-plugins" :aria-pressed="kind === 'plugins'" @click="kind = 'plugins'"><Icon name="package" :size="15" />{{ t('nav.plugins') }}</button>
+            <button type="button" class="fchip" data-testid="browse-themes" :aria-pressed="kind === 'themes'" @click="kind = 'themes'"><Icon name="brush" :size="15" />{{ t('pv.themes') }}</button>
+          </div>
+          <button type="button" class="btn btn-small sources-btn" data-testid="plugin-sources" aria-haspopup="dialog" @click="sourcesOpen = true">
+            <Icon name="link" :size="16" />{{ t('pv.sources') }}<NewPip id="plugin-sources" />
+          </button>
         </div>
 
         <section v-if="!onlyThemes && plugins.discovered?.enabled" class="found" data-testid="found-nearby" aria-labelledby="found-h">
@@ -419,37 +432,6 @@ async function saveConfig(config: Record<string, unknown>) {
           <p v-else class="meta">{{ t(plugins.discovered.scanned_at ? 'pv.found_none' : 'pv.found_not_yet') }}</p>
         </section>
 
-        <div class="sources">
-        <form class="gh" data-testid="from-github" @submit.prevent="fromGithub">
-          <label class="gh-label" for="gh-repo"><Icon name="package" :size="16" /> {{ t('pv.gh_label') }}<NewPip id="from-github" /></label>
-          <p class="gh-hint">{{ t('pv.gh_hint') }}</p>
-          <div class="gh-row">
-            <input id="gh-repo" v-model="repo" class="gh-input" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="owner/repo" />
-            <button class="btn btn-small" type="submit" :disabled="!repo.trim() || looking">{{ looking ? t('atc.looking') : t('pv.look_up') }}</button>
-          </div>
-          <div v-if="account" class="gh-acct" data-testid="github-account">
-            <p v-if="account.signed_in" class="gh-signed">
-              <template v-for="(s, i) in signedIn" :key="i"><b v-if="s.slot === 'login'">{{ account.login }}</b><template v-else>{{ s.text }}</template></template><NewPip id="github-private" />
-              <button type="button" class="gh-link" @click="githubSignOut">{{ t('op.sign_out') }}</button>
-            </p>
-            <details v-else>
-              <summary>{{ t('pv.gh_private_q') }}<NewPip id="github-private" /></summary>
-              <p class="gh-hint">
-                <template v-for="(s, i) in tokenHint" :key="i"
-                  ><a v-if="s.slot === 'link'" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">{{ t('pv.gh_token_link') }}</a
-                  ><b v-else-if="s.slot === 'contents'">Contents</b><template v-else>{{ s.text }}</template></template
-                >
-                {{ t('pv.gh_keeps') }}
-              </p>
-              <div class="gh-row">
-                <input v-model="token" class="gh-input" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" :aria-label="t('pv.gh_token')" @keydown.enter.prevent="githubSignIn" />
-                <button class="btn btn-small" type="button" :disabled="!token.trim() || signingIn" @click="githubSignIn">{{ signingIn ? t('ed.checking') : t('lg.sign_in') }}</button>
-              </div>
-            </details>
-          </div>
-        </form>
-        <RegistryAccounts v-if="account" />
-        </div>
         <ul class="catalog">
           <li v-for="p in shown" :key="p.ref" class="entry" :class="{ theme: isTheme(p) }">
             <div class="entry-head">
@@ -477,6 +459,52 @@ async function saveConfig(config: Record<string, unknown>) {
       </section>
     </template>
 
+    <Sheet :open="sourcesOpen" labelledby="sources-title" width="600px" @close="sourcesOpen = false">
+      <section class="sources-sheet" data-testid="sources-sheet">
+        <div class="log-head"><h2 id="sources-title">{{ t('pv.sources_h') }}</h2><button type="button" class="icon-btn" :aria-label="t('pv.close_sources')" @click="sourcesOpen = false"><Icon name="close" /></button></div>
+        <p class="meta">{{ t('pv.sources_p') }}</p>
+        <section class="src" aria-labelledby="src-gh">
+          <h3 id="src-gh" class="src-h"><Icon name="package" :size="16" /> {{ t('pv.gh_repos') }}</h3>
+          <ul v-if="fromGithubInstalled.length" class="src-list" data-testid="github-installed">
+            <li v-for="p in fromGithubInstalled" :key="p.id">
+              <strong>{{ p.name }}</strong>
+              <a :href="`https://${repoName(p.github!.repo)}`" target="_blank" rel="noopener noreferrer">{{ repoName(p.github!.repo) }}</a>
+              <span class="meta">v{{ p.version }}</span>
+            </li>
+          </ul>
+          <p v-else class="meta">{{ t('pv.gh_none') }}</p>
+          <form class="gh" data-testid="from-github" @submit.prevent="fromGithub">
+            <label class="gh-label" for="gh-repo"><Icon name="plus" :size="16" /> {{ t('pv.gh_label') }}<NewPip id="from-github" /></label>
+            <p class="gh-hint">{{ t('pv.gh_hint') }}</p>
+            <div class="gh-row">
+              <input id="gh-repo" v-model="repo" class="gh-input" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="owner/repo" />
+              <button class="btn btn-small" type="submit" :disabled="!repo.trim() || looking">{{ looking ? t('atc.looking') : t('pv.look_up') }}</button>
+            </div>
+            <div v-if="account" class="gh-acct" data-testid="github-account">
+              <p v-if="account.signed_in" class="gh-signed">
+                <template v-for="(s, i) in signedIn" :key="i"><b v-if="s.slot === 'login'">{{ account.login }}</b><template v-else>{{ s.text }}</template></template><NewPip id="github-private" />
+                <button type="button" class="gh-link" @click="githubSignOut">{{ t('op.sign_out') }}</button>
+              </p>
+              <details v-else>
+                <summary>{{ t('pv.gh_private_q') }}<NewPip id="github-private" /></summary>
+                <p class="gh-hint">
+                  <template v-for="(s, i) in tokenHint" :key="i"
+                    ><a v-if="s.slot === 'link'" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">{{ t('pv.gh_token_link') }}</a
+                    ><b v-else-if="s.slot === 'contents'">Contents</b><template v-else>{{ s.text }}</template></template
+                  >
+                  {{ t('pv.gh_keeps') }}
+                </p>
+                <div class="gh-row">
+                  <input v-model="token" class="gh-input" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" :aria-label="t('pv.gh_token')" @keydown.enter.prevent="githubSignIn" />
+                  <button class="btn btn-small" type="button" :disabled="!token.trim() || signingIn" @click="githubSignIn">{{ signingIn ? t('ed.checking') : t('lg.sign_in') }}</button>
+                </div>
+              </details>
+            </div>
+          </form>
+        </section>
+        <RegistryAccounts v-if="account" class="src" />
+      </section>
+    </Sheet>
     <Sheet :open="!!logPlugin" labelledby="plugin-log-title" width="850px" @close="logPlugin = null">
       <section class="plugin-logs">
         <div class="log-head"><h2 id="plugin-log-title">{{ t('pv.logs_h', { name: logPlugin?.name ?? '' }) }}</h2><button type="button" class="icon-btn" :aria-label="t('pv.close_logs')" @click="logPlugin = null"><Icon name="close" /></button></div>
@@ -756,7 +784,7 @@ async function saveConfig(config: Record<string, unknown>) {
   color: var(--ink-muted);
 }
 .link {
-  color: var(--accent);
+  color: var(--link);
   font-weight: 700;
   text-decoration: underline;
 }
@@ -844,27 +872,54 @@ async function saveConfig(config: Record<string, unknown>) {
   align-items: center;
   gap: 6px;
 }
-.sources {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
-  align-items: start;
-  gap: 14px;
-  margin: 0 0 22px;
+.browse-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 18px;
 }
-.sources :deep(.registries) {
-  margin: 0;
-  padding: 14px 16px;
-  background: var(--surface);
-  border: 1.5px solid var(--line);
+.sources-btn {
+  margin-left: auto;
+}
+.sources-sheet {
+  padding: 24px;
+}
+/* Each source under a rule of its own: what's been added first, then the form to add another. */
+.src {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.src-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--t-m);
+  margin: 0 0 8px;
+}
+.src-list {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.src-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+}
+.src-list .meta {
+  margin: 0 0 0 auto;
 }
 .gh {
-  margin: 0;
-  padding: 14px 16px;
-  border-radius: var(--radius-m);
-  background: var(--surface);
-  backdrop-filter: var(--surface-filter);
-  -webkit-backdrop-filter: var(--surface-filter);
-  border: 1.5px solid var(--line);
+  margin: 14px 0 0;
 }
 .gh-label {
   display: flex;
@@ -919,7 +974,8 @@ async function saveConfig(config: Record<string, unknown>) {
   padding: 4px 6px;
   border: 0;
   background: none;
-  color: var(--accent);
+  color: var(--link);
+  text-decoration: underline;
   font: inherit;
   cursor: pointer;
 }
@@ -1022,7 +1078,6 @@ async function saveConfig(config: Record<string, unknown>) {
 .filters {
   display: flex;
   gap: 6px;
-  margin: 0 0 18px;
 }
 .fchip {
   display: inline-flex;

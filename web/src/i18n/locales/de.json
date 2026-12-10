@@ -3518,5 +3518,13 @@
   "as.t_note_any": "Wenn eine Benachrichtigung {how} wird",
   "as.n_added": "angezeigt",
   "as.n_updated": "ersetzt",
-  "as.n_removed": "geschlossen"
+  "as.n_removed": "geschlossen",
+  "pv.sources": "Quellen",
+  "pv.sources_h": "Plugin-Quellen",
+  "pv.sources_p": "Neben dem Katalog können Plugins aus einem GitHub-Repository stammen, und Katalog-Plugins können in einer privaten Registry liegen.",
+  "pv.gh_repos": "GitHub-Repositorys",
+  "pv.gh_none": "Noch nichts von GitHub installiert.",
+  "pv.close_sources": "Quellen schließen",
+  "rg.none": "Noch keine privaten Registrys.",
+  "rg.add": "Registry hinzufügen"
 }

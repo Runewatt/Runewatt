@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.6.9 (2026-12-09)
+
+- Plugins: Install from GitHub and Private plugin registries moved off the Browse page into a Sources sheet (the Sources button beside Plugins and Themes). It lists plugins installed from GitHub with links to their repositories and the saved registries; the registry form opens with Add a registry.
+- Themes: a picked accent color stays readable. One that doesn't reach 4.5:1 on the theme's surfaces (cobalt on a dark theme, say) moves toward the theme's ink, keeping its hue, so category names, links and the Signed badge no longer go dark blue on charcoal.
+- Graphite theme: links are the ink, underlined, instead of a pale blue tint on neutral gray.
+- Web demo: private registry accounts can be added and removed.
+
 ## v0.6.8 (2026-12-09)
 
 - The `persistent_notification` trigger, as Home Assistant has it: an automation starts when a notification in the app is shown, replaced or dismissed, for one `notification_id` or any, and for the kinds of change named in `update_type` (`added`, `updated`, `removed`) or any. The run sees `trigger.notification` and `trigger.update_type`. It works in `wait_for_trigger` too, and the editor has it as **A notification in the app changes**.

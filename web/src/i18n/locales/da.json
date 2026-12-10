@@ -3518,5 +3518,13 @@
   "as.t_note_any": "Når en notifikation bliver {how}",
   "as.n_added": "vist",
   "as.n_updated": "erstattet",
-  "as.n_removed": "afvist"
+  "as.n_removed": "afvist",
+  "pv.sources": "Kilder",
+  "pv.sources_h": "Pluginkilder",
+  "pv.sources_p": "Ud over kataloget kan plugins komme fra et GitHub-repository, og katalogplugins kan ligge i et privat register.",
+  "pv.gh_repos": "GitHub-repositories",
+  "pv.gh_none": "Der er endnu ikke installeret noget fra GitHub.",
+  "pv.close_sources": "Luk kilder",
+  "rg.none": "Ingen private registre endnu.",
+  "rg.add": "Tilføj et register"
 }

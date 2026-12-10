@@ -3704,5 +3704,13 @@
   "as.t_note_any": "Když je oznámení {how}",
   "as.n_added": "zobrazeno",
   "as.n_updated": "nahrazeno",
-  "as.n_removed": "zavřeno"
+  "as.n_removed": "zavřeno",
+  "pv.sources": "Zdroje",
+  "pv.sources_h": "Zdroje pluginů",
+  "pv.sources_p": "Kromě katalogu mohou pluginy pocházet z repozitáře na GitHubu a pluginy z katalogu mohou být uloženy v soukromém registru.",
+  "pv.gh_repos": "Repozitáře na GitHubu",
+  "pv.gh_none": "Z GitHubu zatím nebylo nic nainstalováno.",
+  "pv.close_sources": "Zavřít zdroje",
+  "rg.none": "Zatím žádné soukromé registry.",
+  "rg.add": "Přidat registr"
 }

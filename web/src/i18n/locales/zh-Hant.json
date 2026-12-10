@@ -3425,5 +3425,13 @@
   "as.t_note_any": "當通知被{how}時",
   "as.n_added": "顯示",
   "as.n_updated": "取代",
-  "as.n_removed": "關閉"
+  "as.n_removed": "關閉",
+  "pv.sources": "來源",
+  "pv.sources_h": "外掛程式來源",
+  "pv.sources_p": "除了目錄，外掛程式也可以來自 GitHub 存放庫，目錄中的外掛程式也可以存放在私人登錄中。",
+  "pv.gh_repos": "GitHub 存放庫",
+  "pv.gh_none": "尚未從 GitHub 安裝任何內容。",
+  "pv.close_sources": "關閉來源",
+  "rg.none": "尚無私人登錄。",
+  "rg.add": "新增登錄"
 }

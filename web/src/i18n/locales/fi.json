@@ -3518,5 +3518,13 @@
   "as.t_note_any": "Kun ilmoitus {how}",
   "as.n_added": "näytetään",
   "as.n_updated": "korvataan",
-  "as.n_removed": "hylätään"
+  "as.n_removed": "hylätään",
+  "pv.sources": "Lähteet",
+  "pv.sources_h": "Laajennusten lähteet",
+  "pv.sources_p": "Luettelon lisäksi laajennuksia voi asentaa GitHub-repositoriosta, ja luettelon laajennuksia voidaan säilyttää yksityisessä rekisterissä.",
+  "pv.gh_repos": "GitHub-repositoriot",
+  "pv.gh_none": "GitHubista ei ole vielä asennettu mitään.",
+  "pv.close_sources": "Sulje lähteet",
+  "rg.none": "Ei vielä yksityisiä rekisterejä.",
+  "rg.add": "Lisää rekisteri"
 }

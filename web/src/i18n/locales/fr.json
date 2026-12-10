@@ -3594,5 +3594,13 @@
   "as.t_note_any": "Quand une notification est {how}",
   "as.n_added": "affichée",
   "as.n_updated": "remplacée",
-  "as.n_removed": "ignorée"
+  "as.n_removed": "ignorée",
+  "pv.sources": "Sources",
+  "pv.sources_h": "Sources des plugins",
+  "pv.sources_p": "En plus du catalogue, les plugins peuvent venir d’un dépôt GitHub, et ceux du catalogue peuvent être hébergés dans un registre privé.",
+  "pv.gh_repos": "Dépôts GitHub",
+  "pv.gh_none": "Rien n’a encore été installé depuis GitHub.",
+  "pv.close_sources": "Fermer les sources",
+  "rg.none": "Aucun registre privé pour l’instant.",
+  "rg.add": "Ajouter un registre"
 }

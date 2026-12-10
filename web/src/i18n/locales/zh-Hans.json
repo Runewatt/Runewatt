@@ -3425,5 +3425,13 @@
   "as.t_note_any": "当通知被{how}时",
   "as.n_added": "显示",
   "as.n_updated": "替换",
-  "as.n_removed": "关闭"
+  "as.n_removed": "关闭",
+  "pv.sources": "来源",
+  "pv.sources_h": "插件来源",
+  "pv.sources_p": "除了目录，插件还可以来自 GitHub 仓库，目录中的插件也可以存放在私有注册表中。",
+  "pv.gh_repos": "GitHub 仓库",
+  "pv.gh_none": "还没有从 GitHub 安装任何内容。",
+  "pv.close_sources": "关闭来源",
+  "rg.none": "还没有私有注册表。",
+  "rg.add": "添加注册表"
 }
