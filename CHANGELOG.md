@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.35 (2026-12-10)
+
+- The network scan (Plugins, Network) looks for NUT servers (`_nut._tcp`) and labels them UPS, and a host the Kasa probe answered from is shown as a smart device.
+
 ## v0.6.34 (2026-12-10)
 
 - **Your UPS.** A new plugin (`nut` 0.1.0) reads UPSes through a Network UPS Tools server (`upsd` on TCP 3493), as a NAS, a Raspberry Pi or the computer the UPS is plugged into runs. Each UPS gets a status sensor (online, charging, on battery, low battery, overloaded and the rest, from its `ups.status` flags), Power and Battery low binary sensors, a sensor for each reading it reports (charge, runtime, load, voltages, temperatures), and power in watts, estimated from load and rated power on UPSes that don't report it. With a user name and password from the server's `upsd.users`, battery tests and the beeper become buttons and `nut.command` runs any instant command the UPS lists. Written from the NUT network protocol documentation; not yet tried with a real server.

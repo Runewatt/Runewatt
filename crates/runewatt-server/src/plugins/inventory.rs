@@ -29,7 +29,7 @@ const DNS_PARALLEL: usize = 32;
 
 /// Service types browsed even when the meta-query goes unanswered (some responders don't
 /// answer it): the ones homes have most.
-pub const COMMON_TYPES: [&str; 40] = [
+pub const COMMON_TYPES: [&str; 41] = [
     "_airplay._tcp",
     "_raop._tcp",
     "_googlecast._tcp",
@@ -70,6 +70,7 @@ pub const COMMON_TYPES: [&str; 40] = [
     "_androidtvremote2._tcp",
     "_nvstream._tcp",
     "_axis-video._tcp",
+    "_nut._tcp",
 ];
 
 /// One host on the network.
@@ -473,7 +474,7 @@ pub fn kind(h: &Host, own: bool, gateway: bool) -> &'static str {
         || has("_esphomelib._tcp")
         || has("_shelly._tcp")
         || maker(&["Espressif", "Tuya", "Shelly", "Allterco"])
-        || plugin(&["tasmota", "shelly", "esphome", "tuya", "switchbot", "wiz"])
+        || plugin(&["tasmota", "shelly", "esphome", "tuya", "switchbot", "wiz", "kasa"])
     {
         "smart"
     } else if has("_apple-mobdev2._tcp") || h.private_mac && h.services.is_empty() {
@@ -641,6 +642,7 @@ mod tests {
         assert_eq!(kind(&with(&["dev.runewatt.examples.sofabaton"], None)), "hub");
         assert_eq!(kind(&with(&["dev.runewatt.examples.wled"], None)), "light");
         assert_eq!(kind(&with(&["dev.runewatt.examples.ir"], None)), "hub");
+        assert_eq!(kind(&with(&["dev.runewatt.examples.kasa"], Some("TP-LINK TECHNOLOGIES"))), "smart");
         assert_eq!(kind(&with(&[], Some("Hangzhou BroadLink Technology"))), "hub");
         assert_eq!(kind(&with(&[], Some("Global Cache"))), "hub");
         assert_eq!(kind(&with(&["dev.example.irrigation"], None)), "unknown");

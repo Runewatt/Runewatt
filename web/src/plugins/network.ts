@@ -52,6 +52,7 @@ const MDNS: Record<string, { key: Key } | string | null> = {
   '_nfs._tcp': 'NFS',
   '_adisk._tcp': 'Time Machine',
   '_axis-video._tcp': 'Axis',
+  '_nut._tcp': 'UPS',
   '_companion-link._tcp': 'Apple',
   '_apple-mobdev2._tcp': 'Apple',
   '_smb._tcp': { key: 'net.s.files' },
