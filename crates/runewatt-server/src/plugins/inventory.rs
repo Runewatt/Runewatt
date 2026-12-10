@@ -436,6 +436,7 @@ pub fn kind(h: &Host, own: bool, gateway: bool) -> &'static str {
         || has("_printer._tcp")
         || has("_pdl-datastream._tcp")
         || ssdp(":Printer:")
+        || plugin(&["ipp"])
     {
         "printer"
     } else if has("_axis-video._tcp") || plugin(&["onvif", "rtsp-camera", "unifi"]) && !has("_http._tcp") {

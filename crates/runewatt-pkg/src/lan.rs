@@ -125,11 +125,12 @@ impl LanTarget {
     /// discovery calls returned.
     pub fn matches(&self, host: &str, config: &Value, discovered: &[String]) -> bool {
         match self {
-            // A config field may hold one host or a list of hosts (a `:port` suffix is ignored).
+            // A config field may hold one host or a list of hosts, each maybe with a `:port`
+            // or written as a URL (`ipp://host:631/printers/office`): only the host counts.
             LanTarget::Config(k) => match config.get(k) {
-                Some(Value::String(v)) => strip_port(v).eq_ignore_ascii_case(host),
+                Some(Value::String(v)) => config_host(v).eq_ignore_ascii_case(host),
                 Some(Value::Array(a)) => {
-                    a.iter().filter_map(Value::as_str).any(|v| strip_port(v).eq_ignore_ascii_case(host))
+                    a.iter().filter_map(Value::as_str).any(|v| config_host(v).eq_ignore_ascii_case(host))
                 }
                 _ => false,
             },
@@ -382,6 +383,18 @@ impl fmt::Display for LanCapability {
 }
 
 /// `"192.168.1.5:8080"` -> `"192.168.1.5"` (IPv6 literals are left alone).
+/// The host in a config value: `host`, `host:port`, `[v6]:port` or `scheme://user@host:port/path`.
+pub fn config_host(v: &str) -> &str {
+    let v = v.trim();
+    let v = v.split_once("://").map_or(v, |(_, rest)| rest);
+    let v = v.split(['/', '?', '#']).next().unwrap_or("");
+    let v = v.rsplit('@').next().unwrap_or("");
+    match v.strip_prefix('[') {
+        Some(rest) => rest.split(']').next().unwrap_or(""),
+        None => strip_port(v),
+    }
+}
+
 pub fn strip_port(v: &str) -> &str {
     match v.rsplit_once(':') {
         Some((h, p)) if !h.contains(':') && !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()) => h,
@@ -493,6 +506,13 @@ mod tests {
         assert!(!LanTarget::Config("hosts".into()).matches("10.0.0.3", &cfg, &[]));
         assert!(!LanTarget::Config("missing".into()).matches("10.0.0.2", &cfg, &[]));
         assert!(LanTarget::Discovered.matches("10.0.0.9", &cfg, &["10.0.0.9".into()]));
+        let urls = json!({"hosts": ["ipp://print-server:631/printers/office", " 10.0.0.7 ", "[fd00::5]:631/ipp"]});
+        let hosts = LanTarget::Config("hosts".into());
+        assert!(hosts.matches("print-server", &urls, &[]));
+        assert!(hosts.matches("10.0.0.7", &urls, &[]));
+        assert!(hosts.matches("fd00::5", &urls, &[]));
+        assert!(!hosts.matches("ipp", &urls, &[]));
+        assert!(!hosts.matches("printers", &urls, &[]));
         let cidr = LanTarget::parse("192.168.1.0/24").unwrap();
         assert!(cidr.matches("192.168.1.200", &cfg, &[]));
         assert!(!cidr.matches("192.168.2.1", &cfg, &[]));

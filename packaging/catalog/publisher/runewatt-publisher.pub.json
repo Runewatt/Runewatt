@@ -53,6 +53,7 @@
     "dev.runewatt.examples.ir",
     "dev.runewatt.examples.consoles",
     "dev.runewatt.examples.kasa",
-    "dev.runewatt.examples.nut"
+    "dev.runewatt.examples.nut",
+    "dev.runewatt.examples.ipp"
   ]
 }

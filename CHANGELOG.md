@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.36 (2026-12-10)
+
+- **Printers.** A new plugin (`ipp` 0.1.0) reads network printers over IPP, the protocol AirPrint and IPP Everywhere use: one `Get-Printer-Attributes` request per poll on port 631. Printers announce themselves over mDNS (`_ipp._tcp`) and are found on their own; a typed address works too, as does a full `ipp://server:631/printers/<queue>` URI for a print server's queue. Each printer gets a status sensor (idle, printing, stopped, with the printer's reasons and message), a Problem binary sensor for jams, empty trays, open covers and other errors (warnings listed, not counted), a percent sensor per ink cartridge, toner, drum or waste box with its color and a low flag, and pages printed where the printer counts them. Written from RFC 8010/8011; not yet tried with a real printer.
+- A plugin's `{config.<key>}` LAN grant now reads the host out of a URL-shaped value (`ipp://host:631/path`, `[fd00::5]:631`), not only `host` or `host:port`.
+- The network scan shows a host the Printers plugin can read as a printer.
+
 ## v0.6.35 (2026-12-10)
 
 - The network scan (Plugins, Network) looks for NUT servers (`_nut._tcp`) and labels them UPS, and a host the Kasa probe answered from is shown as a smart device.

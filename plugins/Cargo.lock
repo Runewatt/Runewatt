@@ -632,6 +632,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ipp"
+version = "0.1.0"
+dependencies = [
+ "runewatt-plugin-sdk",
+ "serde",
+]
+
+[[package]]
 name = "ir"
 version = "0.1.0"
 dependencies = [
@@ -949,18 +957,18 @@ dependencies = [
 
 [[package]]
 name = "runewatt-consoles"
-version = "0.6.35"
+version = "0.6.36"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "runewatt-ir"
-version = "0.6.35"
+version = "0.6.36"
 
 [[package]]
 name = "runewatt-kasa"
-version = "0.6.35"
+version = "0.6.36"
 dependencies = [
  "aes",
  "md-5",

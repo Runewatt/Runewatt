@@ -57,6 +57,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 42 | Game consoles (PlayStation 4/5, Xbox One/Series, Steam and Steam Deck) | `consoles` | **functional** (6 tests) | LAN UDP 987/9302 (PlayStation), 5050 (Xbox), 27036 (Steam); broadcast discovery; Wake-on-LAN | needs `runewatt:udp`, `runewatt:lan` |
 | 43 | TP-Link Kasa and Tapo (plugs, power strips, switches, dimmers, bulbs) | `kasa` | **functional** (6 tests) | LAN UDP 9999 and TCP 9999 (scrambled JSON, older Kasa) or UDP 20002 discovery and HTTP with the KLAP handshake and AES (Tapo, newer Kasa); broadcast discovery | needs `runewatt:udp`, `runewatt:lan` |
 | 44 | UPSes through Network UPS Tools | `nut` | **functional** (5 tests) | LAN TCP 3493 (upsd text protocol: `LIST UPS`, `LIST VAR`, `INSTCMD` after `USERNAME`/`PASSWORD`) | needs `runewatt:lan` |
+| 45 | Network printers (IPP, AirPrint, IPP Everywhere, shared print queues) | `ipp` | **functional** (6 tests) | LAN HTTP 631 (IPP Get-Printer-Attributes, binary RFC 8010 encoding); mDNS `_ipp._tcp` | needs `runewatt:lan` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1303,6 +1304,36 @@ needs none of them.
   added later). Written from the NUT network protocol documentation. **Not yet tried with a
   real server.**
 - **Next:** `STARTTLS`, writable variables, several servers in one instance.
+
+---
+
+## 45. Network printers (`ipp`): functional
+
+- **Transport:** IPP over HTTP on port 631: one `Get-Printer-Attributes` request per poll (a
+  binary RFC 8010 message posted as `application/ipp`) asking for the state, state reasons and
+  message, identity attributes and the `marker-*` lists. Collections in the answer are skipped
+  whole; `textWithLanguage` values are read. Printers come from mDNS `_ipp._tcp` (the
+  resource path from the `rp` TXT key, IPv4 preferred) or typed addresses: a bare host means
+  `/ipp/print`; a full `ipp://host:631/printers/<queue>` URI reaches a print server's queue.
+- **Entities:** per printer, a device (named from `printer-info`, with the make and model,
+  firmware, serial from `printer-device-id`, and `printer-location` as the area) with an `enum`
+  Status sensor (`idle`, `printing`, `stopped`; the raw reasons and the printer's message as
+  attributes), a Problem binary sensor (on for error reasons such as a jam, an empty tray or an
+  open cover; warnings listed but not counted), a `%` sensor per supply with its color, type
+  and a `low` flag from `marker-low-levels` ("some left" shows as unknown with
+  `remaining: some`), and Pages printed (diagnostic) where the printer counts them.
+  `ipp.discover` looks again. Printers are keyed by `printer-uuid`, so one announced and also
+  typed in is one device.
+- **Contract:** `lan:discover:mdns:_ipp._tcp.local.`, `lan:http:{discovered}`,
+  `lan:http:{config.hosts}`. Building it taught `{config.<key>}` grants to read the host out
+  of a URL-shaped value.
+- **Verification:** unit tests of the request encoder and the answer decoder (collections,
+  languages, cut-short answers), typed addresses and supply reading; harness tests against a
+  fake printer (discovered and typed printers, state and problem changes, a sleeping printer
+  going unavailable and back, a print server queue and a wrong path, duplicates, no place to
+  look). Written from RFC 8010/8011 and PWG 5100.13. **Not yet tried with a real printer.**
+- **Next:** printers that answer only on `ipps` (TLS), paper trays (`printer-input-tray`),
+  printer alerts.
 
 ---
 

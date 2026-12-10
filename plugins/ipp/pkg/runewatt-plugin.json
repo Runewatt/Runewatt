@@ -1,0 +1,76 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.ipp",
+  "name": "Printers (IPP)",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Network printers over IPP, the protocol AirPrint and IPP Everywhere use: whether each printer is idle, printing or stopped, problems like paper jams, empty trays and open covers, and how much ink or toner is left in each cartridge. Finds printers on the network by themselves, or uses the addresses you enter; print servers sharing printers work too.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "ipp"
+  ],
+  "entity_domains": [
+    "sensor",
+    "binary_sensor"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:discover:mdns:_ipp._tcp.local.",
+      "reason": "Finds the printers on your local network."
+    },
+    {
+      "capability": "lan:http:{discovered}",
+      "reason": "Asks the printers it found for their status and supply levels."
+    },
+    {
+      "capability": "lan:http:{config.hosts}",
+      "reason": "Asks the printers at the addresses you entered for their status and supply levels."
+    }
+  ],
+  "discovery": {
+    "mdns": [
+      {
+        "type": "_ipp._tcp.local."
+      }
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Printer addresses (optional; printers are found on the network)",
+        "description": "An address like 192.168.1.40, or a full printer URI like ipp://print-server:631/printers/office."
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true,
+        "title": "Find printers on the network"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 60,
+        "minimum": 15
+      }
+    }
+  },
+  "keywords": [
+    "printers",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
+  }
+}
