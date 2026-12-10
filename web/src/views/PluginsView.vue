@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
+import { errorText } from '@/plugins/errorText'
 import { NEW_PLUGINS } from '@/news'
 import CapabilitySheet from '@/components/plugins/CapabilitySheet.vue'
 import FoundDeviceList from '@/components/plugins/FoundDeviceList.vue'
@@ -379,8 +380,8 @@ async function saveConfig(config: Record<string, unknown>) {
                   t('pv.gh_update', { latest: plugins.githubUpdates[p.id]!.latest, repo: plugins.githubUpdates[p.id]!.repo, installed: plugins.githubUpdates[p.id]!.installed })
                 }}<NewPip id="github-updates" />
               </p>
-              <p v-if="(p.status === 'crashed' || p.status === 'invalid') && p.last_error" class="err" role="alert"><Icon name="alert" :size="16" />{{ p.last_error }}</p>
-              <p v-if="p.status === 'retrying'" class="err warn" role="status"><Icon name="clock" :size="16" />{{ t('pv.retrying', { error: p.last_error ?? '' }) }}<NewPip id="plugin-retrying" /></p>
+              <p v-if="(p.status === 'crashed' || p.status === 'invalid') && p.last_error" class="err" role="alert"><Icon name="alert" :size="16" />{{ errorText(p.last_error, true) }}</p>
+              <p v-if="p.status === 'retrying'" class="err warn" role="status"><Icon name="clock" :size="16" />{{ t('pv.retrying', { error: errorText(p.last_error ?? '') }) }}<NewPip id="plugin-retrying" /></p>
               <p v-if="p.status === 'invalid'" class="meta">{{ t('pv.invalid_hint') }}</p>
               <p v-for="w in p.warnings ?? []" :key="w" class="err warn" role="alert"><Icon name="alert" :size="16" />{{ w }}</p>
             </div>

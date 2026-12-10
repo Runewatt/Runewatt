@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.72 (2026-12-10)
+
+### Fixed
+
+- A plugin that couldn't start says what went wrong without the internal layers in front ("init failed: unavailable: request failed: …").
+
 ## v0.6.71 (2026-12-10)
 
 ### Added
