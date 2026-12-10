@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.11 (2026-12-09)
+
+- Plugin cards no longer show a "Signed" badge on every catalog plugin. Signed by a key you trust is the normal case, so cards only mark plugins that are Verified (built from a pinned repository), from GitHub, community-listed or sideloaded. The capability sheet still explains every tier in full.
+
 ## v0.6.10 (2026-12-09)
 
 - Finding devices: each SSDP search is sent three times, 250 ms apart, from every IPv4 interface instead of once from the interface the default route picks, so a lost datagram or a second network no longer hides a device such as a Sonos player. Plugins' own SSDP searches get the same.

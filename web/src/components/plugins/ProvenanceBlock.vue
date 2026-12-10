@@ -14,6 +14,10 @@ const logIndex = computed(() => props.provenance.transparency_log_index ?? props
 const ok = computed(() => tier.value === 'verified' || tier.value === 'repo' || tier.value === 'signed')
 const BADGE: Record<TrustTier, Key> = { verified: 'pb.b_verified', repo: 'pb.b_repo', signed: 'pb.b_signed', community: 'pb.b_community', sideloaded: 'pb.b_sideloaded' }
 const badge = computed(() => t(BADGE[tier.value]))
+// On cards the badge is an exception marker: a package signed by a key you trust is the normal
+// case and says nothing, so only Verified (built from a pinned repo), From GitHub, Community and
+// Sideloaded show. The full block in the capability sheet always explains the tier.
+const quiet = computed(() => props.compact && tier.value === 'signed')
 const claimed = computed(() => {
   const p = props.provenance
   if (!p.claimed_author && !p.claimed_repo) return ''
@@ -30,11 +34,11 @@ const workflow = computed(() => props.provenance.workflow ?? t(tier.value === 'v
 </script>
 
 <template>
-  <div v-if="compact" class="badge" :class="ok ? 'ok' : tier === 'community' ? 'warn' : 'bad'" :title="provenance.label ?? badge">
+  <div v-if="compact && !quiet" class="badge" :class="ok ? 'ok' : tier === 'community' ? 'warn' : 'bad'" :title="provenance.label ?? badge">
     <Icon :name="ok ? 'shieldCheck' : 'shieldAlert'" :size="15" />
     {{ badge }}
   </div>
-  <div v-else class="prov" :class="ok ? 'ok' : 'bad'">
+  <div v-else-if="!compact" class="prov" :class="ok ? 'ok' : 'bad'">
     <Icon :name="ok ? 'shieldCheck' : 'shieldAlert'" :size="22" class="pi" />
     <div class="pb">
       <template v-if="tier === 'verified' || tier === 'repo'">
