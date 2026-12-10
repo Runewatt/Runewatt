@@ -640,7 +640,7 @@ is sent anywhere, so nothing needs consent.
   local name. Each entry needs at least one of the three.
 - **probe** (v0.6.4): for devices that answer only a protocol of their own, the names of
   probes the server has built in: `lifx`, `wiz`, `yeelight`, `govee`, `tuya`, `onvif`, `knx`,
-  `bacnet` and (v0.6.15) `tasmota`. The server owns each packet; a catalog never supplies bytes to send. A server
+  `bacnet`, (v0.6.15) `tasmota` and (v0.6.24) `consoles`. The server owns each packet; a catalog never supplies bytes to send. A server
   skips probe names it doesn't know yet, so new probes can be added without breaking older
   servers. Any other name fails the manifest check.
 - **mqtt** (v0.6.12): MQTT topic filters for devices that announce themselves to a broker
@@ -681,7 +681,8 @@ hour, the server takes the patterns from each catalog plugin's newest release an
 - runs each probe named (v0.6.4), waiting 2 seconds for answers. LIFX gets a `GetService`
   broadcast, WiZ a `registration` broadcast, Yeelight a `wifi_bulb` search on
   239.255.255.250:1982, Govee a `scan` on 239.255.255.250:4001, ONVIF cameras a WS-Discovery
-  `Probe`, KNX a KNXnet/IP `SEARCH_REQUEST` and BACnet a global `Who-Is`. For Tuya it only
+  `Probe`, KNX a KNXnet/IP `SEARCH_REQUEST`, BACnet a global `Who-Is`, and (v0.6.24) game
+  consoles PlayStation, Xbox and Steam discovery requests on 987, 9302, 5050 and 27036. For Tuya it only
   listens for 6 seconds on ports 6666 and 6667, where devices announce themselves, and reads
   just the start of each frame, so nothing is decrypted. Only a name and an address are taken
   from an answer. Govee, Tuya and BACnet need a fixed local port (4002, 6666/6667, 47808), so
@@ -811,7 +812,8 @@ A probe is one request of the asker's own:
 - `kind: "http"` (the default): `method`, `path`, `headers` (at most 32), `body`, `tls`, `port`
   (80, or 443 with `tls`). Answers `{status, headers, body}`; a body that isn't text comes back
   as hex.
-- `kind: "tcp"`: `port` and `send`, as text with ``, `
+- `kind: "tcp"`: `port` and `send`, as text with `
+`, `
 `, `	` escapes or as hex digits with
   `hex: true`. Answers what came back before the device went quiet, as `{length, text}` or
   `{length, hex}`.
@@ -824,7 +826,8 @@ address, kind and port. MCP clients that ask before each `run_api` call show the
 probe before it's sent.
 
 ```json
-{"address": "192.168.1.20", "kind": "tcp", "port": 4998, "send": "getdevices"}
+{"address": "192.168.1.20", "kind": "tcp", "port": 4998, "send": "getdevices
+"}
 ```
 
 ### Archive rules

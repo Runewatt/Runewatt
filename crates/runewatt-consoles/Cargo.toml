@@ -1,0 +1,17 @@
+[package]
+name = "runewatt-consoles"
+description = "Game consoles and Steam on the local network for Runewatt: PlayStation, Xbox and Steam discovery packets and answers, and the Xbox power-on request"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# Only serde: plugins (wasm32-wasip2) use it as well as the server.
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
+
+[lints]
+workspace = true

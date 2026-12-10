@@ -1,0 +1,105 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.consoles",
+  "name": "Game Consoles",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:udp@0.1.0"
+  ],
+  "description": "PlayStation 4 and 5, Xbox One and Series, Steam Decks and PCs running Steam as media players: on, in rest mode or off, and the game being played. Turns an Xbox on from instant-on standby. Finds them on the network by themselves; no accounts.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "consoles"
+  ],
+  "entity_domains": [
+    "media_player"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:udp-broadcast:987",
+      "reason": "Asks PlayStation 4 consoles on your local network to say whether they're on and what's playing."
+    },
+    {
+      "capability": "lan:udp-broadcast:9302",
+      "reason": "Asks PlayStation 5 consoles on your local network to say whether they're on and what's playing."
+    },
+    {
+      "capability": "lan:udp-broadcast:5050",
+      "reason": "Asks Xbox consoles on your local network to answer, and wakes one when you turn it on."
+    },
+    {
+      "capability": "lan:udp-broadcast:27036",
+      "reason": "Asks Steam on your local network's computers and Steam Decks whether a game is running."
+    },
+    {
+      "capability": "lan:udp:{discovered}:5050",
+      "reason": "Wakes the Xbox you turn on at its own address."
+    },
+    {
+      "capability": "lan:udp:{config.hosts}:987",
+      "reason": "Asks the PlayStation 4 at the addresses you entered."
+    },
+    {
+      "capability": "lan:udp:{config.hosts}:9302",
+      "reason": "Asks the PlayStation 5 at the addresses you entered."
+    },
+    {
+      "capability": "lan:udp:{config.hosts}:5050",
+      "reason": "Asks, and wakes, the Xbox at the addresses you entered."
+    },
+    {
+      "capability": "lan:udp:{config.hosts}:27036",
+      "reason": "Asks Steam at the addresses you entered."
+    }
+  ],
+  "discovery": {
+    "probe": [
+      "consoles"
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Addresses (optional; consoles are found on the network)"
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true,
+        "title": "Find consoles on the network"
+      },
+      "steam_pcs": {
+        "type": "boolean",
+        "default": true,
+        "title": "Include computers running Steam (Steam Decks are always included)"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 30,
+        "minimum": 10,
+        "title": "Seconds between checks"
+      }
+    }
+  },
+  "keywords": [
+    "game console",
+    "PlayStation",
+    "Xbox",
+    "Steam Deck",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 256
+  }
+}

@@ -13,7 +13,7 @@ hold before it is frozen are in [wasi-0.3-plan.md](wasi-0.3-plan.md).
 | `runewatt:plugin@0.2.0` | **current**, frozen | every SDK-built plugin (`runewatt-plugin-sdk` 0.2) |
 | `runewatt:plugin@0.1.0` | previous (N-1), frozen, still loads | old packages; `plugins/compat-v0-1` keeps it tested |
 | `runewatt:lan@0.1.0` | current extension | LAN plugins (`world imports`, combined with any core version) |
-| `runewatt:udp@0.1.0` | current extension | UDP plugins (`govee`, `lifx`, `wiz`, `knx`, `bacnet`, ...) |
+| `runewatt:udp@0.1.0` | current extension | UDP plugins (`govee`, `lifx`, `wiz`, `knx`, `bacnet`, `consoles`, ...) |
 | `runewatt:ble@0.1.0` | current extension | Bluetooth LE plugins (`ble-sensors`, `bthome`, `switchbot`) |
 | `runewatt:serial@0.1.0` | current extension | plugins for devices on the host's serial ports (SDK `serial` module) |
 | `runewatt:locale@0.1.0` | current extension | plugins that follow the home's language and regional settings (`virtual-thermostat`) |

@@ -1,0 +1,14 @@
+[package]
+name = "consoles"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+runewatt-plugin-sdk.workspace = true
+serde.workspace = true
+runewatt-consoles = { path = "../../crates/runewatt-consoles" }

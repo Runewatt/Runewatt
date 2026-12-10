@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.24 (2026-12-09)
+
+- New **Game Consoles** plugin (`dev.runewatt.examples.consoles`): PlayStation 4 and 5, Xbox One and Series, Steam Decks and computers running Steam, found on the network by themselves (or at addresses you enter), each as a `media_player`. It shows `on`, `playing` (with the game's title), `standby` for a PlayStation in rest mode, and `off` after three missed polls. Consoles found once are kept across restarts. Turning an Xbox on sends its power-on packet, which works when the Xbox is set to sleep rather than shut down. PlayStations can't be woken without remote play registration, and turning one on says so. Service `consoles.scan` asks the network again.
+- Discovery: a new `consoles` probe lets catalog plugins be suggested when a PlayStation, Xbox or Steam computer answers on the network.
+- The console discovery packets and parsers moved into a shared `runewatt-consoles` crate, used by the network scan, the probe and the plugin. A test now checks that an Xbox's Live ID is read from its certificate's subject, not its issuer.
+
 ## v0.6.23 (2026-12-09)
 
 - The web app's 20 other languages catch up with English: the E-ink frames page, About's list of what Runewatt is made with, the first-run setup screen, appearance choices, finding your location on the map, What's new, and showing or hiding secrets were English-only in them until now.

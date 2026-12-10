@@ -218,6 +218,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "consoles"
+version = "0.1.0"
+dependencies = [
+ "runewatt-consoles",
+ "runewatt-plugin-sdk",
+ "serde",
+]
+
+[[package]]
 name = "const-oid"
 version = "0.9.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -911,8 +920,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "runewatt-consoles"
+version = "0.6.24"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "runewatt-ir"
-version = "0.6.23"
+version = "0.6.24"
 
 [[package]]
 name = "runewatt-plugin-sdk"

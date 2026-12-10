@@ -32,12 +32,17 @@ export interface NewThing {
 
 /** Settings that are new, by key: their field carries the pip, and saving one counts as using it. */
 /** Plugins new to the catalog, by id: their catalog card carries the pip. */
-export const NEW_PLUGINS: Record<string, string[]> = { 'dev.runewatt.examples.ir': ['ir-catalog', 'ir-blasters'] }
+export const NEW_PLUGINS: Record<string, string[]> = { 'dev.runewatt.examples.ir': ['ir-catalog', 'ir-blasters'], 'dev.runewatt.examples.consoles': ['game-consoles'] }
 
 export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', backup_offsite: 'sftp-backups', plugin_isolation: 'plugin-process', unit_system: 'temperature-units', coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies', mqtt_broker: 'mqtt-broker' }
 
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
+  {
+    id: 'game-consoles', date: '2026-12-10', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
+    title: 'Game consoles as media players',
+    body: 'The new Game Consoles plugin finds PlayStations, Xboxes, Steam Decks and computers running Steam by themselves and shows each as a media player: on, in rest mode or off, and the game being played, so an automation can dim the lights when a game starts. It can turn an Xbox on when the Xbox is set to sleep rather than shut down.',
+  },
   {
     id: 'eink-frames', date: '2026-12-10', where: '/settings/eink', crumb: ['Settings', 'E-ink frames'],
     title: 'Photos on e-ink frames',

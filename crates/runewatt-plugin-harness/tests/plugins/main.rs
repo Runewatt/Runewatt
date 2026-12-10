@@ -8,6 +8,7 @@ mod bacnet;
 mod ble_sensors;
 mod bravia;
 mod bthome;
+mod consoles;
 mod contract;
 mod dropbox;
 mod ecobee;

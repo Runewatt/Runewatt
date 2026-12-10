@@ -54,6 +54,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 39 | Tasmota (and OpenBeken) | `tasmota` | **functional** (6 tests) | MQTT over LAN TCP (Tasmota discovery, Runewatt's broker by default) + LAN HTTP `/cm` for devices without MQTT | needs `runewatt:lan` |
 | 40 | IR blasters (Global Caché iTach, Broadlink RM) | `ir` | **functional** (7 tests) | LAN TCP 4998 (`sendir`) + UDP 80 (Broadlink, AES-128-CBC; broadcast discovery) | needs `runewatt:lan` + `runewatt:udp` |
 | 41 | E-ink frames (TRMNL, ESPHome `online_image`, Inkplate) | built in (`runewatt-eink`) | **functional** (17 tests) | LAN HTTP, frames ask Runewatt (TRMNL's `/api/setup` and `/api/display`; a picture link for the rest) | none (part of the server) |
+| 42 | Game consoles (PlayStation 4/5, Xbox One/Series, Steam and Steam Deck) | `consoles` | **functional** (5 tests) | LAN UDP 987/9302 (PlayStation), 5050 (Xbox), 27036 (Steam); broadcast discovery | needs `runewatt:udp` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1186,6 +1187,29 @@ needs none of them.
   signal strength and last seen for TRMNL frames; last seen for link frames), and the
   `eink.next_photo` service (by `device_id` or a sensor's `entity_id`).
 - **Next:** dashboard and text screens, OpenEPaperLink tags.
+
+## 42. Game consoles (`consoles`): functional
+
+- **Transport:** each console's own discovery request over UDP, broadcast and sent to typed
+  addresses: PlayStation `SRCH * HTTP/1.1` on 987 (PS4) and 9302 (PS5), the Xbox SmartGlass
+  discovery request on 5050, and Steam's in-home streaming discovery on 27036. The packets
+  and parsers live in the shared `runewatt-consoles` crate, which the server's network scan
+  and its `consoles` discovery probe use too.
+- **Entities:** a `media_player` per console or Steam computer: `on`, `playing` (with
+  `media_title`, `app_name`, `media_content_type: game`), `standby` for a PlayStation in rest
+  mode, `off` after three missed polls. Steam adds `locked` and `users`. Devices get Sony,
+  Microsoft or Valve (Steam Deck) as manufacturer. Service `consoles.scan`.
+- **Power:** an Xbox turns on with its power-on packet, built from the Live ID in the
+  certificate its discovery answer carries (needs the "Sleep" power mode). PlayStation wake
+  needs remote play registration and Steam computers need Wake-on-LAN, so neither is offered.
+- **Contract:** `lan:udp-broadcast:{987,9302,5050,27036}`, `lan:udp:{discovered}:5050`,
+  `lan:udp:{config.hosts}:{987,9302,5050,27036}`.
+- **Verification:** unit tests of each answer's parsing, the Live ID read from a certificate
+  and the power-on packet; harness tests against fake PS5, Xbox, Steam Deck and Steam PC
+  (finding them by broadcast, rest mode, games, going off, turning an Xbox on, keeping them
+  across a restart, Steam PCs left out, typed addresses). Written from the protocols as
+  open-source clients document them. **Not yet tried with a real console.**
+- **Next:** Wake-on-LAN for Steam computers given a MAC address, Xbox media controls.
 
 ---
 

@@ -6,7 +6,7 @@
 
 use runewatt_lan::{Datagrams, HttpRequest, LanError, Network, PinCheck, Received};
 use serde_json::Value;
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::time::{Duration, Instant};
 
 /// How long to collect answers.
@@ -41,6 +41,7 @@ pub fn run(name: &str, net: &mut dyn Network) -> Vec<Probed> {
         "onvif" => onvif(net),
         "knx" => knx(net),
         "bacnet" => bacnet(net),
+        "consoles" => consoles(net),
         // The discovery scan asks its hosts in parallel (`discovery::listen`).
         "tasmota" => Ok(tasmota(net, &runewatt_lan::sysnet::neighbors())),
         _ => Ok(vec![]),
@@ -117,6 +118,30 @@ fn wiz(net: &mut dyn Network) -> Result<Vec<Probed>, LanError> {
             let v = json_of(&d).filter(|v| port == PORT && v["method"] == "registration")?;
             let mac = text(&v["result"]["mac"]).unwrap_or("bulb");
             Some(found("wiz", format!("WiZ {mac}"), ip))
+        })
+        .collect())
+}
+
+// Game consoles and Steam: PlayStation, Xbox and Steam discovery requests (`runewatt-consoles`).
+fn consoles(net: &mut dyn Network) -> Result<Vec<Probed>, LanError> {
+    use runewatt_lan::consoles as rc;
+    let mut sock = net.udp_bind(0)?;
+    let (ps, xbox, steam) = (rc::ps_search(), rc::xbox_search(), rc::steam_search(rand::random()));
+    for (data, port) in
+        [(&ps, rc::PS_PORTS[0]), (&ps, rc::PS_PORTS[1]), (&xbox, rc::XBOX_PORT), (&steam, rc::STEAM_PORT)]
+    {
+        sock.broadcast(port, data)?;
+    }
+    Ok(collect(&mut *sock, WAIT)
+        .into_iter()
+        .filter_map(|(ip, port, d)| {
+            let IpAddr::V4(v4) = ip else { return None };
+            let c = rc::parse(v4, port, &d)?;
+            let label = match &c.name {
+                Some(n) => format!("{} ({n})", c.model),
+                None => c.model.clone(),
+            };
+            Some(found("consoles", label, ip))
         })
         .collect())
 }
@@ -476,6 +501,27 @@ mod tests {
             // Nothing answers; none of them fails or hangs.
             assert!(run(p, &mut net).is_empty(), "{p}");
         }
+    }
+
+    #[test]
+    fn consoles_answer_their_own_requests() {
+        let ps = |d: &[u8]| {
+            if d.starts_with(b"SRCH") {
+                vec![
+                    b"HTTP/1.1 620 Server Standby
+host-id:A1
+host-type:PS5
+host-name:Den PS5
+"
+                    .to_vec(),
+                ]
+            } else {
+                vec![]
+            }
+        };
+        let mut net =
+            FakeNet::new().udp("192.168.1.80", 9302, ps).udp("192.168.1.81", 5050, |_: &[u8]| vec![b"junk".to_vec()]);
+        assert_eq!(run("consoles", &mut net), [found("consoles", "PS5 (Den PS5)", "192.168.1.80")]);
     }
 
     #[test]
