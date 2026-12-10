@@ -1,0 +1,82 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.ir",
+  "name": "IR Blasters",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0",
+    "runewatt:udp@0.1.0"
+  ],
+  "description": "Infrared over the network with Global Caché iTach and Broadlink RM blasters: send codes in any common format (Pronto, sendir, Broadlink, NEC/Sony/RC5/RC6 and more), learn codes with a Broadlink, and get a button for every command.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "ir"
+  ],
+  "entity_domains": [
+    "button",
+    "remote"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:tcp:{config.itach_hosts}:4998",
+      "reason": "Sends codes through the Global Caché iTach or GC-100 devices at the addresses you entered."
+    },
+    {
+      "capability": "lan:udp-broadcast:80",
+      "reason": "Asks every Broadlink device on your local network to answer, to find the IR blasters."
+    },
+    {
+      "capability": "lan:udp:{discovered}:80",
+      "reason": "Sends codes through, and learns codes with, the Broadlink blasters that answered."
+    },
+    {
+      "capability": "lan:udp:{config.broadlink_hosts}:80",
+      "reason": "Sends codes through, and learns codes with, the Broadlink blasters at the addresses you entered."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "itach_hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Global Caché iTach addresses"
+      },
+      "broadlink_hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Broadlink addresses (optional; they're found on the network)"
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true,
+        "title": "Find Broadlink blasters on the network"
+      },
+      "codes": {
+        "type": "string",
+        "format": "multiline",
+        "title": "Codes: a [Device] line (optionally followed by a blaster and an iTach connector like 1:3), then command = code lines",
+        "default": ""
+      }
+    }
+  },
+  "keywords": [
+    "remote",
+    "infrared",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
+  }
+}

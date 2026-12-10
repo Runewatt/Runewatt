@@ -1,0 +1,752 @@
+//! Infrared blasters on the network: Global Caché iTach and GC-100 (TCP 4998,
+//! `sendir`) and Broadlink RM (UDP 80, encrypted packets).
+//!
+//! Codes come from the `codes` setting, a section per device:
+//!
+//! ```text
+//! [Living room TV] 192.168.1.90 1:3
+//! power = NEC:0x04:0x08
+//! volume_up = 0000 006D 0022 0002 0157 00AC ...
+//! ```
+//!
+//! in any spelling `runewatt-ir` reads (Pronto hex, `sendir` lines, Broadlink
+//! base64, protocol codes like `NEC:4:8`, raw timings). Broadlink blasters can
+//! also learn codes; learned ones are kept in the plugin's storage.
+//!
+//! Entities: a remote per blaster, with `send_command`, `learn_command` and
+//! `delete_command`, and a button per known command. Services:
+//! `ir.send_code` (any code, nothing to set up first), `ir.convert` (a code in
+//! every spelling, without sending) and `ir.list_commands`.
+
+mod broadlink;
+mod codes;
+mod itach;
+
+use codes::{same, slug};
+use runewatt_ir::Signal;
+use runewatt_plugin_sdk::prelude::*;
+use runewatt_plugin_sdk::serde_json;
+use runewatt_plugin_sdk::services::{ResponseSupport, ServiceDef};
+use runewatt_plugin_sdk::udp::UdpSocket;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+const LEARNED_KEY: &str = "learned";
+const LEARN_POLL: Duration = Duration::from_secs(1);
+const LEARN_TIMEOUT_MS: u64 = 30_000;
+/// The pause between commands in one `send_command` call.
+const DEFAULT_DELAY: f64 = 0.4;
+/// Most an entity-service call may spend pausing; the host stops waiting at 10 s.
+const MAX_PAUSES: f64 = 6.0;
+
+#[derive(Deserialize)]
+struct Cfg {
+    #[serde(default)]
+    itach_hosts: Vec<String>,
+    #[serde(default)]
+    broadlink_hosts: Vec<String>,
+    #[serde(default = "yes")]
+    discover: bool,
+    #[serde(default)]
+    codes: String,
+}
+fn yes() -> bool {
+    true
+}
+
+enum Kind {
+    Itach { connectors: Vec<String> },
+    Broadlink(broadlink::Device),
+}
+
+struct Blaster {
+    /// The MAC (Broadlink) or the address (iTach).
+    key: String,
+    name: String,
+    host: String,
+    kind: Kind,
+    model: String,
+    entity: Entity,
+    on: bool,
+}
+
+impl Blaster {
+    fn kind_name(&self) -> &'static str {
+        match self.kind {
+            Kind::Itach { .. } => "itach",
+            Kind::Broadlink(_) => "broadlink",
+        }
+    }
+
+    fn matches(&self, want: &str) -> bool {
+        let w = want.trim();
+        w.eq_ignore_ascii_case(&self.key)
+            || w.eq_ignore_ascii_case(&self.host)
+            || w == self.entity.id
+            || same(w, &self.name)
+    }
+}
+
+/// Codes learned by a Broadlink blaster, kept in storage.
+#[derive(Serialize, Deserialize, Default, Clone)]
+struct LearnedDevice {
+    /// The key of the blaster that learned them.
+    blaster: String,
+    /// Command name to Broadlink base64.
+    commands: BTreeMap<String, String>,
+}
+
+struct Learning {
+    blaster: usize,
+    device: String,
+    queue: Vec<String>,
+    started_ms: u64,
+}
+
+/// A command and where it comes from.
+#[derive(Clone)]
+struct Found {
+    device: String,
+    command: String,
+    code: String,
+    blaster: Option<String>,
+    connector: Option<String>,
+}
+
+struct Ir {
+    sock: Option<UdpSocket>,
+    cfg: Cfg,
+    blasters: Vec<Blaster>,
+    devices: Vec<codes::Device>,
+    learned: BTreeMap<String, LearnedDevice>,
+    /// (device, command) to its button.
+    buttons: BTreeMap<(String, String), Entity>,
+    learning: Option<Learning>,
+    next_id: u16,
+}
+
+impl Ir {
+    // ----- blasters -----
+
+    fn add_itach(&mut self, host: &str) -> Result<()> {
+        if self.blasters.iter().any(|b| b.host == host) {
+            return Ok(());
+        }
+        let (connectors, version) = itach::describe(host)?;
+        if connectors.is_empty() {
+            bail!("the Global Caché device at {host} has no IR connectors");
+        }
+        let name = format!("iTach {host}");
+        let mut dev = DeviceInfo::new(format!("itach:{host}"), &name).manufacturer("Global Caché").model("iTach");
+        if let Some(v) = &version {
+            dev = dev.sw_version(v);
+        }
+        let entity = Entity::register(
+            EntityDescription::new("remote", format!("itach-{}", slug(host)))
+                .name(&name)
+                .device(&dev)
+                .icon("mdi:remote"),
+            "on",
+            json!({}),
+        )?;
+        info!("found a Global Caché device at {host}: {} IR connectors", connectors.len());
+        self.blasters.push(Blaster {
+            key: host.to_string(),
+            name,
+            host: host.to_string(),
+            kind: Kind::Itach { connectors },
+            model: "iTach".into(),
+            entity,
+            on: true,
+        });
+        Ok(())
+    }
+
+    fn add_broadlink(&mut self, host: &str, hello: broadlink::Hello) -> Result<()> {
+        let mac = hello.mac();
+        if let Some(b) = self.blasters.iter_mut().find(|b| b.key == mac) {
+            if b.host != host {
+                // It moved to a new address: log in there.
+                let sock = self.sock.as_ref().ok_or("no UDP socket")?;
+                b.kind = Kind::Broadlink(broadlink::Device::open(sock, host, hello)?);
+                b.host = host.to_string();
+            }
+            return Ok(());
+        }
+        let sock = self.sock.as_ref().ok_or("no UDP socket")?;
+        let device = broadlink::Device::open(sock, host, hello)?;
+        let model = device.model();
+        let name = if device.hello.name.is_empty() || !device.hello.name.is_ascii() {
+            format!("Broadlink {}", &mac[mac.len() - 5..])
+        } else {
+            device.hello.name.clone()
+        };
+        let dev = DeviceInfo::new(format!("broadlink:{mac}"), &name).manufacturer("Broadlink").model(&model).mac(&mac);
+        let entity = Entity::register(
+            EntityDescription::new("remote", format!("broadlink-{}", mac.replace(':', ""))).name(&name).device(&dev),
+            "on",
+            json!({}),
+        )?;
+        info!("found Broadlink {model} {mac} at {host}");
+        self.blasters.push(Blaster {
+            key: mac,
+            name,
+            host: host.to_string(),
+            kind: Kind::Broadlink(device),
+            model,
+            entity,
+            on: true,
+        });
+        Ok(())
+    }
+
+    /// Finds the configured blasters (and, with discovery on, Broadlink ones).
+    fn scan(&mut self) -> Result<()> {
+        let mut errors = Vec::new();
+        for host in self.cfg.itach_hosts.clone().iter().map(|h| h.trim()).filter(|h| !h.is_empty()) {
+            if let Err(e) = self.add_itach(host) {
+                errors.push(format!("{host}: {e}"));
+            }
+        }
+        let mut broadlinks: Vec<(String, Option<broadlink::Hello>)> = self
+            .cfg
+            .broadlink_hosts
+            .iter()
+            .map(|h| h.trim())
+            .filter(|h| !h.is_empty())
+            .map(|h| (h.to_string(), None))
+            .collect();
+        if let Some(sock) = &self.sock {
+            if self.cfg.discover {
+                match broadlink::discover(sock) {
+                    Ok(found) => {
+                        for (address, hello) in found {
+                            broadlinks.retain(|(h, _)| *h != address);
+                            broadlinks.push((address, Some(hello)));
+                        }
+                    }
+                    Err(e) => warn!("couldn't look for Broadlink devices: {e}"),
+                }
+            }
+            for (host, hello) in broadlinks {
+                let sock = self.sock.as_ref().expect("socket");
+                let hello = match hello {
+                    Some(h) => h,
+                    None if self.blasters.iter().any(|b| b.host == host) => continue,
+                    None => match broadlink::greet(sock, &host) {
+                        Ok(h) => h,
+                        Err(e) => {
+                            errors.push(format!("{host}: {e}"));
+                            continue;
+                        }
+                    },
+                };
+                if let Err(e) = self.add_broadlink(&host, hello) {
+                    errors.push(format!("{host}: {e}"));
+                }
+            }
+        }
+        for e in &errors {
+            warn!("{e}");
+        }
+        self.refresh_buttons()?;
+        self.show()?;
+        Ok(())
+    }
+
+    fn pick(&self, want: Option<&str>) -> Result<usize> {
+        match want.filter(|w| !w.trim().is_empty()) {
+            Some(w) => self
+                .blasters
+                .iter()
+                .position(|b| b.matches(w))
+                .ok_or_else(|| Error::not_found(format!("no IR blaster called {w}"))),
+            None if self.blasters.is_empty() => Err(Error::unavailable("no IR blaster has been found yet")),
+            None => Ok(0),
+        }
+    }
+
+    fn next_id(&mut self) -> u16 {
+        self.next_id = self.next_id % 65000 + 1;
+        self.next_id
+    }
+
+    /// Sends one code `times` times (1 or more).
+    fn send(&mut self, idx: usize, signal: &Signal, connector: Option<&str>, times: u8) -> Result<()> {
+        let id = self.next_id();
+        let times = times.max(1);
+        let Ir { sock, blasters, .. } = self;
+        let b = &mut blasters[idx];
+        if !b.on {
+            bail!("{} is turned off; turn its remote on to send", b.name);
+        }
+        match &mut b.kind {
+            Kind::Itach { connectors } => {
+                let c = connector
+                    .map(str::to_string)
+                    .or_else(|| connectors.first().cloned())
+                    .unwrap_or_else(|| "1:1".into());
+                itach::send(&b.host, &signal.to_sendir(&c, id, times.min(50)))
+            }
+            Kind::Broadlink(dev) => {
+                let sock = sock.as_ref().ok_or("no UDP socket")?;
+                dev.send(sock, &signal.to_broadlink(times - 1))
+            }
+        }
+    }
+
+    // ----- commands -----
+
+    /// Every known command: from the settings, then learned ones.
+    fn commands(&self) -> Vec<Found> {
+        let mut out = Vec::new();
+        for d in &self.devices {
+            for (command, code) in &d.commands {
+                out.push(Found {
+                    device: d.name.clone(),
+                    command: command.clone(),
+                    code: code.clone(),
+                    blaster: d.blaster.clone(),
+                    connector: d.connector.clone(),
+                });
+            }
+        }
+        for (device, l) in &self.learned {
+            for (command, code) in &l.commands {
+                if out.iter().any(|f| same(&f.device, device) && same(&f.command, command)) {
+                    continue;
+                }
+                out.push(Found {
+                    device: device.clone(),
+                    command: command.clone(),
+                    code: code.clone(),
+                    blaster: Some(l.blaster.clone()),
+                    connector: None,
+                });
+            }
+        }
+        out
+    }
+
+    /// A command by name (within `device`, or the only one with that name),
+    /// or else a code written out (`b64:` Broadlink, or any spelling).
+    fn resolve(&self, device: Option<&str>, command: &str) -> Result<(Signal, Option<Found>)> {
+        let all = self.commands();
+        let named: Vec<&Found> =
+            all.iter().filter(|f| same(&f.command, command) && device.is_none_or(|d| same(&f.device, d))).collect();
+        match named.as_slice() {
+            [f] => {
+                let signal = Signal::parse(&f.code).map_err(|e| Error::invalid(e.to_string()))?;
+                return Ok((signal, Some((*f).clone())));
+            }
+            [_, _, ..] => {
+                let devices: Vec<&str> = named.iter().map(|f| f.device.as_str()).collect();
+                return Err(Error::invalid(format!(
+                    "more than one device has {command} ({}); say which device",
+                    devices.join(", ")
+                )));
+            }
+            [] => {}
+        }
+        if let Some(d) = device {
+            return Err(Error::not_found(format!("{d} has no command called {command}")));
+        }
+        let code = command.strip_prefix("b64:").unwrap_or(command);
+        Signal::parse(code)
+            .map(|s| (s, None))
+            .map_err(|e| Error::not_found(format!("{command} isn't a known command, nor a code: {e}")))
+    }
+
+    fn refresh_buttons(&mut self) -> Result<()> {
+        let all = self.commands();
+        let keys: Vec<(String, String)> = all.iter().map(|f| (f.device.clone(), f.command.clone())).collect();
+        // Buttons for commands that went away.
+        let gone: Vec<(String, String)> = self.buttons.keys().filter(|k| !keys.contains(k)).cloned().collect();
+        for k in gone {
+            if let Some(e) = self.buttons.remove(&k) {
+                runewatt_plugin_sdk::entity::remove(&e.id)?;
+            }
+        }
+        for f in all {
+            let key = (f.device.clone(), f.command.clone());
+            if self.buttons.contains_key(&key) {
+                continue;
+            }
+            let dev = DeviceInfo::new(format!("ir:{}", slug(&f.device)), &f.device);
+            let entity = Entity::register(
+                EntityDescription::new("button", format!("ir-{}-{}", slug(&f.device), slug(&f.command)))
+                    .name(format!("{} {}", f.device, f.command.replace('_', " ")))
+                    .device(&dev)
+                    .icon("mdi:remote"),
+                "unknown",
+                json!({ "device": f.device, "command": f.command }),
+            )?;
+            self.buttons.insert(key, entity);
+        }
+        Ok(())
+    }
+
+    /// Updates each remote's state and attributes.
+    fn show(&mut self) -> Result<()> {
+        let all = self.commands();
+        let learning = self.learning.as_ref().map(|l| (l.blaster, l.device.clone(), l.queue.first().cloned()));
+        for i in 0..self.blasters.len() {
+            let mut devices: BTreeMap<String, Vec<String>> = BTreeMap::new();
+            for f in &all {
+                let goes_here = match &f.blaster {
+                    Some(w) => self.blasters[i].matches(w),
+                    None => i == 0,
+                };
+                if goes_here {
+                    devices.entry(f.device.clone()).or_default().push(f.command.clone());
+                }
+            }
+            let b = &mut self.blasters[i];
+            let mut attrs = json!({
+                "kind": b.kind_name(),
+                "host": b.host,
+                "model": b.model,
+                "devices": devices,
+            });
+            if let Kind::Itach { connectors } = &b.kind {
+                attrs["connectors"] = json!(connectors);
+            }
+            if let Some((li, device, Some(command))) = &learning
+                && *li == i
+            {
+                attrs["learning"] = json!(format!("{device} {command}"));
+            }
+            b.entity.set(if b.on { "on" } else { "off" }, attrs)?;
+        }
+        Ok(())
+    }
+
+    fn save_learned(&self) -> Result<()> {
+        storage::set_json(LEARNED_KEY, &self.learned)
+    }
+
+    // ----- services -----
+
+    fn send_command(&mut self, idx: usize, call: &ServiceCall) -> Result<()> {
+        let commands: Vec<String> = match call.data.get("command") {
+            Some(Value::String(s)) => vec![s.clone()],
+            Some(Value::Array(a)) => a.iter().filter_map(|v| v.as_str().map(String::from)).collect(),
+            _ => return Err(Error::invalid("send_command needs `command`")),
+        };
+        if commands.is_empty() {
+            return Err(Error::invalid("send_command needs `command`"));
+        }
+        let device = call.str("device").filter(|d| !d.trim().is_empty());
+        let repeats = call.f64("num_repeats").unwrap_or(1.0).clamp(1.0, 255.0) as u8;
+        let delay = call.f64("delay_secs").unwrap_or(DEFAULT_DELAY).clamp(0.0, 60.0);
+        let hold = call.f64("hold_secs").unwrap_or(0.0).clamp(0.0, 60.0);
+        if delay * (commands.len() as f64 * f64::from(repeats) - 1.0) > MAX_PAUSES {
+            return Err(Error::invalid(format!(
+                "that's more than {MAX_PAUSES} seconds of pauses; send fewer commands or a shorter delay_secs"
+            )));
+        }
+        let mut first = true;
+        for command in &commands {
+            let (signal, found) = self.resolve(device, command)?;
+            let connector = found.as_ref().and_then(|f| f.connector.clone());
+            let times = if hold > 0.0 {
+                // Repeat for as long as the button would be held.
+                let one = signal.duration().max(1) as f64 / 1e6;
+                ((hold / one).ceil() as u32).clamp(1, 255) as u8
+            } else {
+                1
+            };
+            for _ in 0..repeats {
+                if !first && delay > 0.0 {
+                    std::thread::sleep(Duration::from_secs_f64(delay));
+                }
+                first = false;
+                self.send(idx, &signal, connector.as_deref(), times)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn learn_command(&mut self, idx: usize, call: &ServiceCall) -> Result<()> {
+        let Kind::Broadlink(_) = self.blasters[idx].kind else {
+            return Err(Error::unsupported(
+                "only Broadlink blasters can learn codes; add codes for an iTach in the settings",
+            ));
+        };
+        if call.str("command_type") == Some("rf") {
+            return Err(Error::unsupported("learning radio (RF) codes isn't supported yet"));
+        }
+        let device = call
+            .str("device")
+            .filter(|d| !d.trim().is_empty())
+            .ok_or_else(|| Error::invalid("learn_command needs `device`"))?
+            .trim()
+            .to_string();
+        let queue: Vec<String> = match call.data.get("command") {
+            Some(Value::String(s)) => vec![s.trim().to_string()],
+            Some(Value::Array(a)) => a.iter().filter_map(|v| v.as_str().map(|s| s.trim().to_string())).collect(),
+            _ => vec![],
+        };
+        if queue.is_empty() || queue.iter().any(String::is_empty) {
+            return Err(Error::invalid("learn_command needs `command`"));
+        }
+        if self.learning.is_some() {
+            return Err(Error::unavailable("already learning a code; finish or wait 30 seconds"));
+        }
+        self.start_learning(idx)?;
+        info!("learning {device} {}: point the remote at {} and press the button", queue[0], self.blasters[idx].name);
+        self.learning = Some(Learning { blaster: idx, device, queue, started_ms: timers::now_ms() });
+        timers::every("learn", LEARN_POLL)?;
+        self.show()
+    }
+
+    fn start_learning(&mut self, idx: usize) -> Result<()> {
+        let Ir { sock, blasters, .. } = self;
+        let sock = sock.as_ref().ok_or("no UDP socket")?;
+        match &mut blasters[idx].kind {
+            Kind::Broadlink(dev) => dev.start_learning(sock),
+            Kind::Itach { .. } => Err(Error::unsupported("only Broadlink blasters can learn codes")),
+        }
+    }
+
+    fn poll_learning(&mut self) -> Result<()> {
+        let Some(l) = self.learning.as_ref() else {
+            return timers::cancel("learn");
+        };
+        let idx = l.blaster;
+        let got = {
+            let Ir { sock, blasters, .. } = self;
+            let sock = sock.as_ref().ok_or("no UDP socket")?;
+            match &mut blasters[idx].kind {
+                Kind::Broadlink(dev) => dev.learned(sock),
+                Kind::Itach { .. } => Ok(None),
+            }
+        };
+        let l = self.learning.as_mut().expect("learning");
+        match got {
+            Ok(Some(packet)) => {
+                let command = l.queue.remove(0);
+                let device = l.device.clone();
+                let code = runewatt_ir::base64_encode(&packet);
+                let key = self.blasters[idx].key.clone();
+                let entry = self.learned.entry(device.clone()).or_default();
+                entry.blaster = key;
+                entry.commands.insert(command.clone(), code.clone());
+                self.save_learned()?;
+                info!("learned {device} {command}");
+                events::fire("ir_command_learned", &json!({ "device": device, "command": command, "code": code }))?;
+                if self.learning.as_ref().is_some_and(|l| l.queue.is_empty()) {
+                    self.learning = None;
+                    timers::cancel("learn")?;
+                } else {
+                    self.start_learning(idx)?;
+                    if let Some(l) = self.learning.as_mut() {
+                        l.started_ms = timers::now_ms();
+                    }
+                }
+                self.refresh_buttons()?;
+                self.show()
+            }
+            Ok(None) if timers::now_ms().saturating_sub(l.started_ms) > LEARN_TIMEOUT_MS => {
+                let command = l.queue.first().cloned().unwrap_or_default();
+                let device = l.device.clone();
+                self.learning = None;
+                timers::cancel("learn")?;
+                warn!("no code arrived for {device} {command} within 30 seconds; learning stopped");
+                events::fire(
+                    "ir_command_learned",
+                    &json!({ "device": device, "command": command, "error": "timed out" }),
+                )?;
+                self.show()
+            }
+            Ok(None) => Ok(()),
+            Err(e) => {
+                self.learning = None;
+                timers::cancel("learn")?;
+                self.show()?;
+                Err(e)
+            }
+        }
+    }
+
+    fn delete_command(&mut self, call: &ServiceCall) -> Result<()> {
+        let device = call
+            .str("device")
+            .filter(|d| !d.trim().is_empty())
+            .ok_or_else(|| Error::invalid("delete_command needs `device`"))?;
+        let commands: Vec<String> = match call.data.get("command") {
+            Some(Value::String(s)) => vec![s.clone()],
+            Some(Value::Array(a)) => a.iter().filter_map(|v| v.as_str().map(String::from)).collect(),
+            _ => return Err(Error::invalid("delete_command needs `command`")),
+        };
+        let Some(dkey) = self.learned.keys().find(|k| same(k, device)).cloned() else {
+            return Err(Error::not_found(format!(
+                "nothing was learned for {device}; codes in the settings are removed there"
+            )));
+        };
+        let entry = self.learned.get_mut(&dkey).expect("device");
+        for c in &commands {
+            let Some(ckey) = entry.commands.keys().find(|k| same(k, c)).cloned() else {
+                return Err(Error::not_found(format!("{device} has no learned command called {c}")));
+            };
+            entry.commands.remove(&ckey);
+        }
+        if entry.commands.is_empty() {
+            self.learned.remove(&dkey);
+        }
+        self.save_learned()?;
+        self.refresh_buttons()?;
+        self.show()
+    }
+
+    fn list(&self) -> Value {
+        let mut devices = serde_json::Map::new();
+        for f in self.commands() {
+            let d = devices.entry(f.device.clone()).or_insert_with(|| json!({ "commands": {} }));
+            if let Some(b) = &f.blaster {
+                d["blaster"] = json!(b);
+            }
+            d["commands"][&f.command] = json!(f.code);
+        }
+        let blasters: Vec<Value> = self
+            .blasters
+            .iter()
+            .map(|b| json!({ "name": b.name, "kind": b.kind_name(), "host": b.host, "model": b.model, "entity_id": b.entity.id }))
+            .collect();
+        json!({ "devices": devices, "blasters": blasters })
+    }
+}
+
+/// A code in every spelling, for `ir.convert`.
+fn convert(code: &str) -> Result<Value> {
+    let format = runewatt_ir::detect(code).ok_or_else(|| Error::invalid("that isn't a code this knows"))?;
+    let code = code.trim();
+    let signal = Signal::parse(code.strip_prefix("b64:").unwrap_or(code)).map_err(|e| Error::invalid(e.to_string()))?;
+    Ok(json!({
+        "format": format.label(),
+        "frequency": signal.frequency,
+        "duration_ms": signal.duration() as f64 / 1000.0,
+        "pronto": signal.to_pronto(),
+        "broadlink": signal.to_broadlink_base64(0),
+        "sendir": signal.to_sendir("1:1", 1, 1),
+        "raw": signal.to_raw(),
+    }))
+}
+
+impl Plugin for Ir {
+    fn init(config: Config) -> Result<Self> {
+        let cfg: Cfg = config.de()?;
+        let any_host = cfg.itach_hosts.iter().chain(&cfg.broadlink_hosts).any(|h| !h.trim().is_empty());
+        if !cfg.discover && !any_host {
+            bail!("discovery is off and no blaster addresses are set: turn discovery on or add an address");
+        }
+        let (devices, notes) = codes::parse(&cfg.codes);
+        for n in &notes {
+            warn!("codes: {n}");
+        }
+        let learned: BTreeMap<String, LearnedDevice> = storage::get_json(LEARNED_KEY)?.unwrap_or_default();
+        let wants_udp = cfg.discover || cfg.broadlink_hosts.iter().any(|h| !h.trim().is_empty());
+        let sock = if wants_udp { Some(UdpSocket::open()?) } else { None };
+
+        ServiceDef::new("ir", "send_code")
+            .description("Send any IR code (Pronto, sendir, Broadlink, NEC:4:8, raw timings) without setting it up first.")
+            .schema(json!({"type": "object", "required": ["code"], "properties": {
+                "code": {"type": "string"},
+                "blaster": {"type": "string", "description": "Name, address, MAC or remote entity id; the first blaster when left out."},
+                "connector": {"type": "string", "description": "iTach connector, like 1:3."},
+                "num_repeats": {"type": "integer", "minimum": 1, "maximum": 50}
+            }}))
+            .register()?;
+        ServiceDef::new("ir", "convert")
+            .description(
+                "Read an IR code and give it back as Pronto, Broadlink, sendir and raw timings. Sends nothing.",
+            )
+            .schema(json!({"type": "object", "required": ["code"], "properties": {"code": {"type": "string"}}}))
+            .response(ResponseSupport::Only)
+            .register()?;
+        ServiceDef::new("ir", "list_commands")
+            .description("Every device and command this knows, with its code, and the blasters found.")
+            .response(ResponseSupport::Only)
+            .register()?;
+        ServiceDef::new("ir", "scan").description("Look for IR blasters again.").register()?;
+
+        let mut me = Ir {
+            sock,
+            cfg,
+            blasters: Vec::new(),
+            devices,
+            learned,
+            buttons: BTreeMap::new(),
+            learning: None,
+            next_id: 0,
+        };
+        me.scan()?;
+        info!("{} IR blasters, {} commands", me.blasters.len(), me.buttons.len());
+        timers::every("scan", Duration::from_secs(600))?;
+        Ok(me)
+    }
+
+    fn on_timer(&mut self, timer: &str) -> Result<()> {
+        match timer {
+            "learn" => self.poll_learning(),
+            _ => self.scan(),
+        }
+    }
+
+    fn on_service_call(&mut self, call: ServiceCall) -> Result<Option<Value>> {
+        match (call.domain.as_str(), call.service.as_str()) {
+            ("ir", "convert") => {
+                let code = call.str("code").ok_or_else(|| Error::invalid("convert needs `code`"))?;
+                return convert(code).map(Some);
+            }
+            ("ir", "list_commands") => return Ok(Some(self.list())),
+            ("ir", "scan") => {
+                self.scan()?;
+                return Ok(Some(json!({ "blasters": self.blasters.len() })));
+            }
+            ("ir", "send_code") => {
+                let code = call.str("code").ok_or_else(|| Error::invalid("send_code needs `code`"))?;
+                let code = code.trim();
+                let signal = Signal::parse(code.strip_prefix("b64:").unwrap_or(code))
+                    .map_err(|e| Error::invalid(e.to_string()))?;
+                let idx = self.pick(call.str("blaster"))?;
+                let times = call.f64("num_repeats").unwrap_or(1.0).clamp(1.0, 50.0) as u8;
+                self.send(idx, &signal, call.str("connector"), times)?;
+                return Ok(None);
+            }
+            ("button", "press") => {
+                for eid in call.entity_ids.clone() {
+                    let Some((device, command)) =
+                        self.buttons.iter().find(|(_, e)| e.id == eid).map(|(k, _)| k.clone())
+                    else {
+                        continue;
+                    };
+                    let (signal, found) = self.resolve(Some(&device), &command)?;
+                    let found = found.ok_or("command")?;
+                    let idx = self.pick(found.blaster.as_deref())?;
+                    self.send(idx, &signal, found.connector.as_deref(), 1)?;
+                }
+                return Ok(None);
+            }
+            ("remote", _) => {}
+            _ => return Err(call.unsupported()),
+        }
+        let targets: Vec<usize> =
+            call.entity_ids.iter().filter_map(|eid| self.blasters.iter().position(|b| b.entity.id == *eid)).collect();
+        for idx in targets {
+            match call.service.as_str() {
+                "turn_on" => self.blasters[idx].on = true,
+                "turn_off" => self.blasters[idx].on = false,
+                "toggle" => self.blasters[idx].on = !self.blasters[idx].on,
+                "send_command" => self.send_command(idx, &call)?,
+                "learn_command" => self.learn_command(idx, &call)?,
+                "delete_command" => self.delete_command(&call)?,
+                _ => return Err(call.unsupported()),
+            }
+        }
+        self.show()?;
+        Ok(None)
+    }
+}
+
+export_plugin!(Ir);

@@ -623,6 +623,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ir"
+version = "0.1.0"
+dependencies = [
+ "aes",
+ "runewatt-ir",
+ "runewatt-plugin-sdk",
+ "serde",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -899,6 +909,10 @@ dependencies = [
  "runewatt-plugin-sdk",
  "serde",
 ]
+
+[[package]]
+name = "runewatt-ir"
+version = "0.6.18"
 
 [[package]]
 name = "runewatt-plugin-sdk"

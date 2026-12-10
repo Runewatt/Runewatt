@@ -31,7 +31,8 @@ pub const SECRET_KEYS: &[&str] = &["code"];
 /// Services HA defines for entities of a domain (the commonly used subset).
 pub fn standard_services(domain: &str) -> &'static [&'static str] {
     match domain {
-        "light" | "switch" | "fan" | "input_boolean" | "siren" | "humidifier" | "remote" => match domain {
+        "remote" => &["turn_on", "turn_off", "toggle", "send_command", "learn_command", "delete_command"],
+        "light" | "switch" | "fan" | "input_boolean" | "siren" | "humidifier" => match domain {
             "fan" => {
                 &["turn_on", "turn_off", "toggle", "set_percentage", "oscillate", "set_direction", "set_preset_mode"]
             }
@@ -123,6 +124,24 @@ fn describe(domain: &str, service: &str) -> ServiceDescription {
             "timestamp": field(json!({"number": {"mode": "box"}})),
         }),
         ("timer", "start" | "change") => json!({"duration": field(json!({"text": {}}))}),
+        ("remote", "send_command") => json!({
+            "command": field(json!({"text": {"multiple": true}})),
+            "device": field(json!({"text": {}})),
+            "num_repeats": field(json!({"number": {"min": 1, "max": 255, "mode": "box"}})),
+            "delay_secs": field(json!({"number": {"min": 0, "max": 60, "step": 0.1, "unit_of_measurement": "seconds"}})),
+            "hold_secs": field(json!({"number": {"min": 0, "max": 60, "step": 0.1, "unit_of_measurement": "seconds"}})),
+        }),
+        ("remote", "learn_command") => json!({
+            "command": field(json!({"text": {"multiple": true}})),
+            "device": field(json!({"text": {}})),
+            "command_type": field(json!({"select": {"options": ["ir", "rf"]}})),
+            "alternative": field(json!({"boolean": {}})),
+            "timeout": field(json!({"number": {"min": 1, "max": 120, "unit_of_measurement": "seconds"}})),
+        }),
+        ("remote", "delete_command") => json!({
+            "command": field(json!({"text": {"multiple": true}})),
+            "device": field(json!({"text": {}})),
+        }),
         _ => json!({}),
     };
     let supports_response = if (domain, service) == ("schedule", "get_schedule") {

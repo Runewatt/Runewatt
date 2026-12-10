@@ -1,0 +1,13 @@
+[package]
+name = "runewatt-ir"
+description = "Infrared codes for Runewatt: Pronto, Global Caché, Broadlink, raw timings, Flipper files and the common protocols (NEC, Samsung, Sony, RC5, RC6, ...)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# No dependencies: plugins (wasm32-wasip2) use it as well as the server.
+[dependencies]
+
+[lints]
+workspace = true

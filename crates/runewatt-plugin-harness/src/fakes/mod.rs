@@ -15,6 +15,7 @@ pub mod heos;
 pub mod homekit;
 pub mod hue;
 pub mod iaqualink;
+pub mod ir;
 pub mod jvc;
 pub mod knx;
 pub mod lifx;

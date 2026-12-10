@@ -21,6 +21,7 @@ mod homekit_bridge;
 mod hosted;
 mod hue;
 mod iaqualink;
+mod ir;
 mod jvc_projector;
 mod knx;
 mod lan_safety;

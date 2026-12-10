@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.6.19 (2026-12-09)
+
+- New plugin, IR Blasters (`ir`): sends infrared codes through a Global Caché iTach or GC-100 (TCP 4998) or a Broadlink RM (RM mini 3, RM pro, RM4; UDP 80, found by broadcast). A remote per blaster with `send_command` (by device and command name, or a code written out; `num_repeats`, `delay_secs`, `hold_secs`), `learn_command` and `delete_command` on Broadlink, and a button per command. Codes go in the `codes` setting, a section per device. Services `ir.send_code`, `ir.convert` (a code in every spelling, sends nothing), `ir.list_commands` and `ir.scan`. Learned codes are kept and fire `ir_command_learned`.
+- New crate `runewatt-ir`: reads and writes IR codes as Pronto hex, `sendir` lines, Broadlink packets (hex or base64), raw timings, Flipper `.ir` files and protocol codes (NEC and its extended and 42-bit forms, Samsung32, SIRC 12/15/20, RC5, RC5X, RC6, RCA, Panasonic, JVC).
+- `remote.send_command`, `remote.learn_command` and `remote.delete_command` now reach plugins that own a remote (only turn on, turn off and toggle did before, so the JVC projector's `send_command` never arrived), and the service picker describes their fields.
+- What's new points out the IR Blasters plugin on its catalog card.
+- The plugin harness has a fake iTach and a fake Broadlink RM, with login, sending and learning.
+
 ## v0.6.18 (2026-12-09)
 
 - A network scan now finds game consoles and Steam: PlayStation 4 and 5 (on or in rest mode, its name, system version and the game it's playing), Xbox One and Series (its name and Live ID, while it's on) and every computer running Steam (its name, OS, whether a game is running, whether the screen is locked, and whether it's a Steam Deck). Plugins › Network shows what each is doing (Playing Astro Bot, In rest mode, Steam is open), and the search finds a console by the game it's playing.

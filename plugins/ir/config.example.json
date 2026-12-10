@@ -1,0 +1,6 @@
+{
+  "itach_hosts": ["192.168.1.90"],
+  "broadlink_hosts": [],
+  "discover": true,
+  "codes": "[Living room TV] 192.168.1.90 1:1\npower = NEC:0x04:0x08\nvolume_up = NEC:0x04:0x02\n\n[Receiver]\npower = sony12 16 21\n"
+}

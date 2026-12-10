@@ -31,10 +31,18 @@ export interface NewThing {
 }
 
 /** Settings that are new, by key: their field carries the pip, and saving one counts as using it. */
+/** Plugins new to the catalog, by id: their catalog card carries the pip. */
+export const NEW_PLUGINS: Record<string, string> = { 'dev.runewatt.examples.ir': 'ir-blasters' }
+
 export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', backup_offsite: 'sftp-backups', plugin_isolation: 'plugin-process', unit_system: 'temperature-units', coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies', mqtt_broker: 'mqtt-broker' }
 
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
+  {
+    id: 'ir-blasters', date: '2026-12-10', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
+    title: 'Control anything with an IR remote',
+    body: 'The new IR Blasters plugin sends infrared codes through a Global Caché iTach or a Broadlink RM on your network, so TVs, amplifiers, fans and air conditioners with a plain remote can be run from Runewatt. Broadlink blasters are found by themselves and can learn codes from your own remote; codes from other apps and databases work in any of their usual forms (Pronto, Broadlink, sendir, NEC and the like). Each command gets a button.',
+  },
   {
     id: 'network-consoles', date: '2026-12-10', where: '/plugins', crumb: ['Plugins', 'Network'],
     title: 'Game consoles and Steam Decks on your network',
