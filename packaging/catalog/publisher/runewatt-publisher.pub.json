@@ -55,6 +55,7 @@
     "dev.runewatt.examples.kasa",
     "dev.runewatt.examples.nut",
     "dev.runewatt.examples.ipp",
-    "dev.runewatt.examples.pihole"
+    "dev.runewatt.examples.pihole",
+    "dev.runewatt.examples.adguard"
   ]
 }

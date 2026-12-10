@@ -59,6 +59,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 44 | UPSes through Network UPS Tools | `nut` | **functional** (5 tests) | LAN TCP 3493 (upsd text protocol: `LIST UPS`, `LIST VAR`, `INSTCMD` after `USERNAME`/`PASSWORD`) | needs `runewatt:lan` |
 | 45 | Network printers (IPP, AirPrint, IPP Everywhere, shared print queues) | `ipp` | **functional** (6 tests) | LAN HTTP 631 (IPP Get-Printer-Attributes, binary RFC 8010 encoding); mDNS `_ipp._tcp` | needs `runewatt:lan` |
 | 46 | Pi-hole (6 and 5) | `pihole` | **functional** (6 tests) | LAN HTTP or HTTPS (REST API under `/api` with a session id in `X-FTL-SID`; Pi-hole 5's `/admin/api.php` with the API token) | needs `runewatt:lan` |
+| 47 | AdGuard Home | `adguard` | **functional** (5 tests) | LAN HTTP or HTTPS (`/control` API with basic auth) | needs `runewatt:lan` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1359,6 +1360,37 @@ needs none of them.
   signing out, a wrong password, no free sessions, no password, updates, unavailable and
   back). Written from the Pi-hole API documentation. **Not yet tried with a real Pi-hole.**
 - **Next:** per-client numbers, top blocked domains, updating the blocklists (`gravity`).
+
+---
+
+## 47. AdGuard Home (`adguard`): functional
+
+- **Transport:** AdGuard Home's HTTP API under `/control`, with the web interface's user name
+  and password as basic auth. Each poll reads `GET /control/status` (protection, the time left
+  on a pause, the version), `GET /control/stats`, `GET /control/filtering/status` (the filter
+  lists and their rule counts) and `GET /control/{safebrowsing,parental,safesearch}/status`.
+  Changes: `POST /control/protection` (`duration` in milliseconds for a pause),
+  `POST /control/filtering/config` (with the update interval sent back unchanged),
+  `POST /control/{safebrowsing,parental}/{enable,disable}`, and
+  `PUT /control/safesearch/settings` with the per-engine choices kept.
+  `POST /control/filtering/refresh` downloads the lists again. `POST /control/version.json`
+  asks for updates every hour or so; installs where the update check is off get no update
+  sensor. HTTPS (often a home-made certificate) is trusted on first use.
+- **Entities:** one device with switches for Protection (`resumes_in_seconds` while paused),
+  Filtering, Safe browsing, Parental control and Safe search; sensors for queries, blocked
+  queries and the blocked share over AdGuard Home's stats period (`period` attribute),
+  blocks by safe browsing and parental control, enforced safe searches, the average answer
+  time and the rules on the lists that are on; an Update available binary sensor
+  (diagnostic). `adguard.disable` (optional `duration` in minutes), `adguard.enable`,
+  `adguard.refresh_filters`.
+- **Contract:** `lan:http:{config.host}`.
+- **Verification:** unit tests of addresses and numbers; harness tests against a fake
+  AdGuard Home (pausing, each switch keeping the settings it doesn't change, refreshing the
+  lists, a wrong password, no sign-in, updates and a turned-off update check, unavailable and
+  back). Written from AdGuard Home's OpenAPI description. **Not yet tried with a real
+  AdGuard Home.**
+- **Next:** per-client numbers and blocking, DHCP leases as device trackers, the query log
+  switch, rewrites.
 
 ---
 

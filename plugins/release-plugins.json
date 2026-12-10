@@ -1,5 +1,6 @@
 {
   "integrations": [
+    "adguard",
     "alexa",
     "awair",
     "bacnet",

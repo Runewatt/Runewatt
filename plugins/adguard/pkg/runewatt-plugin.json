@@ -1,0 +1,67 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.adguard",
+  "name": "AdGuard Home",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "AdGuard Home, the network-wide ad and tracker blocker: queries and how many were blocked, blocklist rules and answer time, switches for protection, filtering, safe browsing, parental control and safe search, and a pause for a few minutes.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "adguard"
+  ],
+  "entity_domains": [
+    "switch",
+    "sensor",
+    "binary_sensor"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:http:{config.host}",
+      "reason": "Reads AdGuard Home's numbers and turns its protection and filters on or off."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "host"
+    ],
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "AdGuard Home address",
+        "description": "The address of its web interface, like 192.168.1.2, adguard.lan:3000 or https://dns.home."
+      },
+      "username": {
+        "type": "string",
+        "title": "User name",
+        "description": "The one you sign in to AdGuard Home's web interface with."
+      },
+      "password": {
+        "type": "string",
+        "format": "password",
+        "title": "Password"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 30,
+        "minimum": 10
+      }
+    }
+  },
+  "keywords": [
+    "network",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
+  }
+}

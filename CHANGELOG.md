@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.39 (2026-12-10)
+
+### Added
+
+- **AdGuard Home plugin** (`adguard`): queries, blocked queries and the blocked share, blocks by safe browsing and parental control, answer time and blocklist rules; switches for protection, filtering, safe browsing, parental control and safe search (each keeps the settings it doesn't change); `adguard.disable` for a number of minutes, `adguard.enable`, `adguard.refresh_filters`; and an Update available sensor.
+
 ## v0.6.38 (2026-12-10)
 
 ### Added
