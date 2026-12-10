@@ -118,6 +118,34 @@ export function iconFor(e: HassEntity): IconName {
   if (typeof e.attributes.icon === 'string' && /^[a-z][a-z0-9-]*:[a-z][a-z0-9-]*$/.test(e.attributes.icon)) return e.attributes.icon as IconName
   return defaultIconFor(e)
 }
+/** Icons by device class, where the domain's own icon says too little. */
+const BINARY_SENSOR_ICONS: Record<string, IconName> = {
+  motion: 'mdi:motion-sensor', occupancy: 'mdi:motion-sensor', presence: 'mdi:home-account',
+  door: 'mdi:door', opening: 'mdi:door', garage_door: 'mdi:garage', window: 'mdi:window-closed',
+  battery: 'mdi:battery-alert', battery_charging: 'mdi:battery-charging', plug: 'mdi:power-plug', power: 'mdi:flash',
+  connectivity: 'mdi:lan-connect', problem: 'mdi:alert-circle-outline', safety: 'mdi:shield-check', tamper: 'mdi:shield-alert',
+  smoke: 'mdi:smoke-detector', carbon_monoxide: 'mdi:molecule-co', gas: 'mdi:gas-cylinder', moisture: 'mdi:water-alert',
+  heat: 'mdi:fire', cold: 'mdi:snowflake', light: 'mdi:brightness-5', lock: 'mdi:lock', sound: 'mdi:music-note',
+  vibration: 'mdi:vibrate', running: 'mdi:play-circle-outline', moving: 'mdi:axis-arrow', update: 'mdi:package-up',
+}
+const SENSOR_ICONS: Record<string, IconName> = {
+  temperature: 'mdi:thermometer', humidity: 'mdi:water-percent', moisture: 'mdi:water-percent',
+  power: 'mdi:lightning-bolt', energy: 'mdi:lightning-bolt', apparent_power: 'mdi:lightning-bolt', reactive_power: 'mdi:lightning-bolt',
+  voltage: 'mdi:sine-wave', current: 'mdi:current-ac', power_factor: 'mdi:angle-acute', frequency: 'mdi:sine-wave',
+  battery: 'mdi:battery', carbon_dioxide: 'mdi:molecule-co2', carbon_monoxide: 'mdi:molecule-co',
+  pm25: 'mdi:blur', pm10: 'mdi:blur', pm1: 'mdi:blur', volatile_organic_compounds: 'mdi:air-filter', volatile_organic_compounds_parts: 'mdi:air-filter',
+  aqi: 'mdi:air-filter', illuminance: 'mdi:brightness-5', pressure: 'mdi:gauge', atmospheric_pressure: 'mdi:gauge',
+  signal_strength: 'mdi:wifi', duration: 'mdi:timer-outline', timestamp: 'mdi:clock-outline', date: 'mdi:calendar',
+  monetary: 'mdi:cash', gas: 'mdi:meter-gas', water: 'mdi:water', distance: 'mdi:ruler', speed: 'mdi:speedometer',
+  wind_speed: 'mdi:weather-windy', precipitation: 'mdi:weather-rainy', precipitation_intensity: 'mdi:weather-rainy',
+  data_size: 'mdi:database', data_rate: 'mdi:transfer', weight: 'mdi:weight', volume: 'mdi:cup-water', sound_pressure: 'mdi:ear-hearing',
+  enum: 'mdi:format-list-bulleted',
+}
+const COVER_ICONS: Record<string, IconName> = {
+  garage: 'mdi:garage', gate: 'mdi:gate', door: 'mdi:door', window: 'mdi:window-open', curtain: 'mdi:curtains',
+  shade: 'mdi:roller-shade', shutter: 'mdi:window-shutter', awning: 'mdi:awning-outline', damper: 'mdi:valve',
+}
+
 function defaultIconFor(e: HassEntity): IconName {
   const d = domainOf(e.entity_id)
   const dc = String(e.attributes.device_class ?? '')
@@ -125,24 +153,18 @@ function defaultIconFor(e: HassEntity): IconName {
     case 'light': return 'mdi:lightbulb'
     case 'switch': return dc === 'outlet' ? 'mdi:power-socket' : 'mdi:power'
     case 'climate': return 'mdi:thermostat'
-    case 'media_player': return 'mdi:speaker'
+    case 'media_player': return dc === 'tv' ? 'mdi:television' : dc === 'receiver' ? 'mdi:audio-video' : 'mdi:speaker'
     case 'camera': return 'mdi:camera'
     case 'lock': return e.state === 'unlocked' ? 'mdi:lock-open' : 'mdi:lock'
     case 'scene': return 'mdi:creation'
     case 'weather': return 'mdi:weather-cloudy'
     case 'fan': return 'mdi:fan'
     case 'alarm_control_panel': return 'mdi:shield-home'
-    case 'cover': return dc === 'garage' ? 'mdi:garage' : 'mdi:blinds'
-    case 'binary_sensor':
-      if (dc === 'motion' || dc === 'occupancy') return 'mdi:motion-sensor'
-      if (dc === 'window') return 'mdi:window-closed'
-      return 'mdi:door'
-    case 'sensor':
-      if (dc === 'temperature') return 'mdi:thermometer'
-      if (dc === 'humidity') return 'mdi:water-percent'
-      if (dc === 'power' || dc === 'energy') return 'mdi:lightning-bolt'
-      if (dc === 'carbon_dioxide') return 'mdi:leaf'
-      return 'mdi:gauge'
+    case 'cover': return COVER_ICONS[dc] ?? 'mdi:blinds'
+    case 'binary_sensor': return BINARY_SENSOR_ICONS[dc] ?? 'mdi:checkbox-blank-circle-outline'
+    case 'sensor': return SENSOR_ICONS[dc] ?? 'mdi:gauge'
+    case 'remote': return 'mdi:remote'
+    case 'lawn_mower': return 'mdi:robot-mower'
     case 'device_tracker': return e.attributes.source_type === 'router' ? 'mdi:lan-connect' : 'mdi:cellphone'
     case 'person': return 'mdi:account'
     case 'zone': return 'mdi:map-marker-radius'

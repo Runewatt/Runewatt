@@ -1,10 +1,13 @@
 import { shallowRef } from 'vue'
 import { ICONS } from '@/components/icons'
+// The icons the app and the bundled plugins name themselves (scripts/icons.py), so they draw
+// before the whole catalog has loaded.
+import core from './mdi-core.json'
 
 export interface Glyph { path: string; keywords?: string[] }
 export interface IconSet { namespace: string; name: string; icons: Record<string, Glyph>; stroke?: boolean }
 export const customSets = shallowRef<IconSet[]>([])
-export const mdi = shallowRef<Record<string, Glyph>>({})
+export const mdi = shallowRef<Record<string, Glyph>>(core)
 const rune: IconSet = { namespace: 'rune', name: 'Runewatt', stroke: true, icons: Object.fromEntries(Object.entries(ICONS).map(([name, path]) => [name, { path }])) }
 let loading: Promise<void> | undefined
 export function loadMdi() {

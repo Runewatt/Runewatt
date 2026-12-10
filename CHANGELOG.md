@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.6.59 (2026-12-10)
+
+### Fixed
+
+- Entity icons draw at once instead of as dots while the 3 MB icon catalog loads: the icons the app and the bundled plugins use (178) ship with the app, and `scripts/icons.py` keeps that set current.
+- Better default icons by device class: battery, problem, connectivity, smoke, moisture and other binary sensors no longer all show a door; air quality, voltage, signal and other sensors, shades, curtains and gates, TVs and receivers get their own.
+
 ## v0.6.58 (2026-12-10)
 
 ### Added

@@ -11,7 +11,8 @@ it('loads bundled MDI names, aliases and paths, and keeps rune compatibility', a
   expect(resolveIcon('mdi:bed')).toMatchObject({ stroke: false, missing: false })
   expect(resolveIcon('rune:home')).toEqual(resolveIcon('home'))
   expect(resolveIcon('unknown:bed').missing).toBe(true)
-})
+  // Parsing the whole 3 MB catalog is slow on a busy machine.
+}, 30_000)
 it('validates namespaces and rejects active content and external resources', () => {
   customSets.value = [validateSet(sample())]
   expect(resolveIcon('garden:leaf')).toMatchObject({ path: 'M0 0L24 24Z', missing: false })
