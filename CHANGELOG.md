@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.43 (2026-12-10)
+
+### Fixed
+
+- The Energy page's figure tiles picked up the dashboard tiles' 136 px minimum height, so each number sat in a mostly empty box. They're now as tall as what's in them, with a smaller figure on phones, which brings the Electricity chart about 180 px higher on a phone.
+
 ## v0.6.42 (2026-12-10)
 
 ### Changed

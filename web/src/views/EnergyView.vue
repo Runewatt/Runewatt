@@ -367,7 +367,7 @@ const meterFields = computed(() => [
       </ul>
 
       <ul class="tiles" :aria-busy="loading">
-        <li v-for="t in tiles" :key="t.key" class="tile" :data-testid="`energy-tile-${t.key}`">
+        <li v-for="t in tiles" :key="t.key" class="etile" :data-testid="`energy-tile-${t.key}`">
           <span class="tlabel">{{ t.label }}</span>
           <span class="tvalue">{{ t.value }}<small v-if="t.unit">{{ t.unit }}</small></span>
           <span v-if="t.hint" class="thint">{{ t.hint }}</span>
@@ -608,10 +608,11 @@ const meterFields = computed(() => [
   grid-template-columns: repeat(auto-fill, minmax(min(140px, calc(50% - 5px)), 1fr));
   gap: 10px;
 }
-.tile {
+.etile {
   display: grid;
+  align-content: start;
   gap: 2px;
-  padding: 14px 16px;
+  padding: 12px 14px;
   border-radius: var(--radius-m);
   background: var(--surface);
   border: var(--outline);
@@ -625,6 +626,11 @@ const meterFields = computed(() => [
   font-family: var(--font-display);
   font-size: var(--t-2xl);
   font-variant-numeric: tabular-nums;
+}
+@media (max-width: 520px) {
+  .tvalue {
+    font-size: var(--t-xl);
+  }
 }
 .tvalue small {
   margin-left: 0.25em;
