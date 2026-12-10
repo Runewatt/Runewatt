@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.70 (2026-12-10)
+
+### Fixed
+
+- The helper form gives the icon picker room to say "Choose an icon" in full.
+
 ## v0.6.69 (2026-12-10)
 
 ### Fixed

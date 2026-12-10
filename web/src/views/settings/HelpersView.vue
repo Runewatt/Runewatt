@@ -149,20 +149,20 @@ const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*
   <div class="helpers">
     <p v-if="unsupported" class="note">{{ tr('hp.unsupported') }}</p>
     <template v-else>
-      <section v-for="g in groups" :key="g.domain" class="card" :aria-label="g.label">
-        <h2>{{ g.label }}</h2>
-        <ul class="list">
-          <li v-for="h in g.items" :key="h.item.id" :data-helper="h.eid">
-            <button type="button" class="open" @click="ui.openEntity(h.eid)">
-              <span class="name">{{ hass.entities[h.eid]?.attributes.friendly_name ?? h.item.name }}</span>
-              <code class="eid">{{ h.eid }}</code>
-              <span v-if="g.domain === 'schedule'" class="week">{{ weekLine(h.item) }}</span>
-            </button>
-            <span class="state">{{ h.state }}</span>
-            <button type="button" class="icon-btn" :aria-label="tr('hp.delete_x', { name: h.item.name })" @click="remove(g.domain, h.item)"><Icon name="trash" :size="18" /></button>
-          </li>
-        </ul>
-      </section>
+      <section v-for="g in groups" :key="g.domain" class="card" :aria-label="g.label">
+        <h2>{{ g.label }}</h2>
+        <ul class="list">
+          <li v-for="h in g.items" :key="h.item.id" :data-helper="h.eid">
+            <button type="button" class="open" @click="ui.openEntity(h.eid)">
+              <span class="name">{{ hass.entities[h.eid]?.attributes.friendly_name ?? h.item.name }}</span>
+              <code class="eid">{{ h.eid }}</code>
+              <span v-if="g.domain === 'schedule'" class="week">{{ weekLine(h.item) }}</span>
+            </button>
+            <span class="state">{{ h.state }}</span>
+            <button type="button" class="icon-btn" :aria-label="tr('hp.delete_x', { name: h.item.name })" @click="remove(g.domain, h.item)"><Icon name="trash" :size="18" /></button>
+          </li>
+        </ul>
+      </section>
       <p v-if="!groups.length" class="note">{{ tr('hp.none') }}</p>
       <section class="card" :aria-label="tr('hp.make')">
         <h2>{{ tr('hp.make') }}<NewPip id="timers" /></h2>
@@ -390,7 +390,8 @@ const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*
 }
 .form {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  /* Wide enough for the icon picker to say "Choose an icon" in full. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
   gap: 12px;
 }
 .wide {
