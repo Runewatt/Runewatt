@@ -1081,15 +1081,28 @@ async function saveConfig(config: Record<string, unknown>) {
   .tabs {
     display: flex;
     width: 100%;
+    /* Longer tab names (some languages) scroll inside the bar instead of widening the page. */
+    overflow-x: auto;
+    scrollbar-width: none;
   }
   .tab {
-    flex: 1;
+    flex: 1 0 auto;
     justify-content: center;
     padding: 0 8px;
+    white-space: nowrap;
   }
   .searchbox {
     max-width: none;
     margin-left: 0;
+  }
+}
+@media (max-width: 480px) {
+  .tab {
+    gap: 5px;
+    padding: 0 6px;
+  }
+  .tab > :deep(svg) {
+    display: none;
   }
 }
 

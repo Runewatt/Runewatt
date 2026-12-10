@@ -294,11 +294,22 @@ button.chip-add {
   padding: 18px 4px;
 }
 @media (max-width: 520px) {
+  /* One swipeable row of kinds, not a wall of them. */
+  .kinds {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .fchip {
+    flex: none;
+  }
   .host {
     flex-wrap: wrap;
   }
   .acts {
     flex-direction: row;
+    /* Always under the text, so one button doesn't squeeze it. */
+    flex-basis: calc(100% - 52px);
     margin-left: 52px;
   }
 }

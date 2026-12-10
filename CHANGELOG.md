@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.6.37 (2026-12-10)
+
+- The demo house has a network now: Plugins, Network shows what a scan of a typical home finds (a router, a NAS with its UPS, the Hue Bridge, a TV, speakers, a printer, three game consoles with what they're doing, a camera, smart plugs and phones), and Inspect looks closer at any of them, so the tab can be tried without a server.
+- On phones, the Plugins tabs (Plugins, Themes, Browse, Network) fit the screen instead of widening the page, the Network tab's kinds are one swipeable row instead of a wall of chips, and each device's buttons sit under its details so one button doesn't squeeze them.
+
 ## v0.6.36 (2026-12-10)
 
 - **Printers.** A new plugin (`ipp` 0.1.0) reads network printers over IPP, the protocol AirPrint and IPP Everywhere use: one `Get-Printer-Attributes` request per poll on port 631. Printers announce themselves over mDNS (`_ipp._tcp`) and are found on their own; a typed address works too, as does a full `ipp://server:631/printers/<queue>` URI for a print server's queue. Each printer gets a status sensor (idle, printing, stopped, with the printer's reasons and message), a Problem binary sensor for jams, empty trays, open covers and other errors (warnings listed, not counted), a percent sensor per ink cartridge, toner, drum or waste box with its color and a low flag, and pages printed where the printer counts them. Written from RFC 8010/8011; not yet tried with a real printer.

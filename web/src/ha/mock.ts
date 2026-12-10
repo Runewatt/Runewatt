@@ -8,6 +8,7 @@ import { RegistriesMock, RegistryError } from './mockRegistries'
 import type { HassAttributes, HassContext, HassEntity, SocketLike } from './types'
 import { inHomeUnits, nativeUnit, toNative, type TempUnit } from '@/utils/units'
 import { MOCK_GITHUB_LATEST, MOCK_REGISTRY, initialInstalled, mockDiscovered, mockGithubPlugin } from '@/plugins/mockRegistry'
+import { mockInspect, mockNetwork } from '@/plugins/mockNetwork'
 import type { InstalledPlugin, RegistryPlugin } from '@/plugins/types'
 import { initialTokens, mockActivity, mockCreate, mockScopes } from '@/tokens/mockTokens'
 import { DashboardsMock } from '@/dashboards/mock'
@@ -876,6 +877,18 @@ class MockServer {
         case 'runewatt/plugins/discovered':
         case 'runewatt/plugins/discover':
           return ok(mockDiscovered(this.plugins.map((p) => p.id)))
+        case 'runewatt/plugins/network':
+          return ok(mockNetwork())
+        // A real scan takes ten seconds or so, and a closer look a few.
+        case 'runewatt/plugins/scan_network':
+          setTimeout(() => ok(mockNetwork()), 2500)
+          return
+        case 'runewatt/plugins/inspect_device': {
+          const found = mockInspect(String(msg.address))
+          if (!found) return fail('not_found', 'The last scan didn’t see that address.')
+          setTimeout(() => ok(found), 1500)
+          return
+        }
         case 'runewatt/plugins/catalog_status':
           return ok({ configured: true, name: 'demo', fresh: true, stale: false, signer: 'Demo catalog key', plugins: MOCK_REGISTRY.length, problem: null })
         case 'runewatt/plugins/subscribe':
