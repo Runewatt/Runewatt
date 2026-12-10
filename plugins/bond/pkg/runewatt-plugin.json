@@ -1,0 +1,85 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.bond",
+  "name": "Bond",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Bond Bridge, Bond Bridge Pro and Smart by Bond devices over their local API: the ceiling fans (speed, direction and light), shades, fireplaces (flame height) and lights a Bond controls by RF, plus any other action a device takes, and a way to correct what Bond believes after someone used the device's own remote. Finds bridges on the network by themselves, or uses the addresses you enter.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "bond"
+  ],
+  "entity_domains": [
+    "fan",
+    "light",
+    "cover",
+    "switch",
+    "number"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:discover:mdns:_bond._tcp.local.",
+      "reason": "Finds the Bond bridges on your local network."
+    },
+    {
+      "capability": "lan:http:{discovered}",
+      "reason": "Controls the fans, shades and fireplaces the Bond bridges it found send commands to."
+    },
+    {
+      "capability": "lan:http:{config.hosts}",
+      "reason": "Controls the Bond bridges at the addresses you entered."
+    }
+  ],
+  "discovery": {
+    "mdns": [
+      "_bond._tcp.local."
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "token": {
+        "type": "string",
+        "format": "password",
+        "title": "Local token",
+        "description": "In the Bond Home app, open the bridge's settings and copy Local Token (under Advanced). Leave empty to take it from a bridge that was powered on in the last 10 minutes."
+      },
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Bridge addresses (optional; bridges are found on the network)"
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true,
+        "title": "Find bridges on the network"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 10,
+        "minimum": 3
+      }
+    }
+  },
+  "keywords": [
+    "fan",
+    "shade",
+    "fireplace",
+    "rf",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
+  }
+}

@@ -71,6 +71,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 56 | HTTP devices | `rest` | **functional** (5 tests) | LAN HTTP to listed addresses, devices described in JSON | needs `runewatt:lan` |
 | 57 | Kodi | `kodi` | **functional** (5 tests) | LAN HTTP JSON-RPC `/jsonrpc` (port 8080), optional basic auth, mDNS `_xbmc-jsonrpc-h._tcp` | needs `runewatt:lan` |
 | 58 | Plex | `plex` | **functional** (5 tests) | LAN HTTP (port 32400), `X-Plex-Token`, GDM UDP multicast 239.0.0.250:32414 | needs `runewatt:lan` |
+| 59 | Bond | `bond` | **functional** (5 tests) | LAN HTTP local API v2, `BOND-Token`, mDNS `_bond._tcp` | needs `runewatt:lan` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1670,6 +1671,33 @@ needs none of them.
   and watch-only apps, unavailable and back, a server down at start added later). **Not yet tried
   with a real server.**
 - **Next:** browsing and starting media, signing in with a plex.tv PIN.
+
+---
+
+## 59. Bond (`bond`): functional
+
+- **Transport:** the Bond local HTTP API (v2) on port 80: `GET /v2/sys/version` without a token,
+  then with `BOND-Token`: `/v2/bridge`, `/v2/devices`, each device (`type`, `actions`), its
+  `properties` (`max_speed`) and `state`; `PUT …/actions/{Action}` with `{"argument": …}`;
+  `PATCH …/state` to correct the bridge's belief. An empty token is taken from `GET /v2/token`
+  while the bridge is unlocked (minutes after power-on) and kept in plugin storage. Bridges are
+  found by mDNS `_bond._tcp` or typed addresses, retried every minute.
+- **Entities:** ceiling fans as `fan` (speed as a percentage of `max_speed`, direction) with a
+  `light` for the light kit; shades as `cover` (position inverted: Bond's 0 is open);
+  fireplaces as a `switch` and a flame `number`; lights as `light`; generic devices and bidets
+  as `switch`. Services `bond.send_action` (any listed action, optional argument),
+  `bond.set_belief` (power, speed, direction, light, brightness, open, flame) and
+  `bond.discover`.
+- **Why:** the usual way RF ceiling fans, shades and fireplaces get into a home system, and the
+  RF side of the IR-over-IP blasters (`ir`, Broadlink) already supported.
+- **Contract:** `lan:discover:mdns:_bond._tcp.local.`, `lan:http:{discovered}`,
+  `lan:http:{config.hosts}`.
+- **Verification:** unit tests of addresses, parts, features, states and commands; harness tests
+  against a fake bridge (a fan with a light kit through every command, a shade, a fireplace,
+  any other action, correcting the belief, the token asked for or taken while unlocked and kept
+  across a restart, unavailable and back). Written from Bond's local API documentation. **Not
+  yet tried with a real bridge.**
+- **Next:** BPUP push updates on UDP 30007 instead of polling, up and down lights, timers.
 
 ---
 

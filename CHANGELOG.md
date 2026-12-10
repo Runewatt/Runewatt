@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.67 (2026-12-10)
+
+### Added
+
+- Bond plugin: the ceiling fans (speed, direction, light kit), shades (position), fireplaces (power, flame height) and lights a Bond Bridge, Bond Bridge Pro or Smart by Bond device controls, found by mDNS or typed addresses. `bond.send_action` sends any other action a device takes; `bond.set_belief` corrects what Bond believes after someone used the device's own remote. An empty token is taken from a just-powered-on bridge and kept.
+
 ## v0.6.66 (2026-12-10)
 
 ### Added

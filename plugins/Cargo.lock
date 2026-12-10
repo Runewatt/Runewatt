@@ -149,6 +149,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "bond"
+version = "0.1.0"
+dependencies = [
+ "runewatt-plugin-sdk",
+ "serde",
+]
+
+[[package]]
 name = "bravia"
 version = "0.1.0"
 dependencies = [
@@ -1052,18 +1060,18 @@ dependencies = [
 
 [[package]]
 name = "runewatt-consoles"
-version = "0.6.66"
+version = "0.6.67"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "runewatt-ir"
-version = "0.6.66"
+version = "0.6.67"
 
 [[package]]
 name = "runewatt-kasa"
-version = "0.6.66"
+version = "0.6.67"
 dependencies = [
  "aes",
  "md-5",

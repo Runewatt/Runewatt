@@ -7,6 +7,7 @@ mod adguard;
 mod awair;
 mod bacnet;
 mod ble_sensors;
+mod bond;
 mod bravia;
 mod bthome;
 mod consoles;

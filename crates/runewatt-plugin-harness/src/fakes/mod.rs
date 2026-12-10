@@ -4,6 +4,7 @@ pub mod adguard;
 pub mod awair;
 pub mod bacnet;
 pub mod ble_sensors;
+pub mod bond;
 pub mod bravia;
 pub mod bthome;
 pub mod caseta;
