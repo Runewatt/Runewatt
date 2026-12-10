@@ -11,7 +11,8 @@
 //! ```
 //!
 //! After the device name come, both optional, the blaster to send with (its
-//! address, name or MAC) and, for an iTach, the connector (`module:port`).
+//! address, name, MAC or dock id) and the connector: `module:port` for an iTach, the port
+//! number for an Unfolded Circle dock.
 
 use runewatt_ir::Signal;
 
@@ -23,9 +24,12 @@ pub struct Device {
     pub commands: Vec<(String, String)>,
 }
 
+/// An iTach connector (`1:3`) or an Unfolded Circle dock's port (`2`).
 fn is_connector(t: &str) -> bool {
-    t.split_once(':')
-        .is_some_and(|(m, p)| !m.is_empty() && !p.is_empty() && (m.to_owned() + p).bytes().all(|b| b.is_ascii_digit()))
+    (t.len() <= 2 && t.bytes().all(|b| b.is_ascii_digit()))
+        || t.split_once(':').is_some_and(|(m, p)| {
+            !m.is_empty() && !p.is_empty() && (m.to_owned() + p).bytes().all(|b| b.is_ascii_digit())
+        })
 }
 
 /// The devices, and a note for every line that couldn't be used.

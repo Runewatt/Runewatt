@@ -52,7 +52,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 37 | Google Drive (backup copies) | `google-drive` | **functional** (5 tests) | cloud HTTPS (Drive API v3 with the `drive.file` scope, your own OAuth client's device flow sign-in; resumable uploads of 1 MiB parts and ranged `alt=media` downloads, in a folder it makes) | needs `runewatt:backup` (+ `network:http`) |
 | 38 | SFTP (backup copies) | `sftp` | **functional** (5 tests) | LAN TCP (its own SSH client: curve25519-sha256, `ssh-ed25519` host keys checked on first use or pinned, `chacha20-poly1305@openssh.com`, strict key exchange; SFTP 3 with 1 MiB parts written as `.part` and renamed) | needs `runewatt:backup` (+ `lan:tcp:{config.host}:{config.port}`) |
 | 39 | Tasmota (and OpenBeken) | `tasmota` | **functional** (6 tests) | MQTT over LAN TCP (Tasmota discovery, Runewatt's broker by default) + LAN HTTP `/cm` for devices without MQTT | needs `runewatt:lan` |
-| 40 | IR blasters (Global Caché iTach, Broadlink RM) | `ir` | **functional** (7 tests) | LAN TCP 4998 (`sendir`) + UDP 80 (Broadlink, AES-128-CBC; broadcast discovery) | needs `runewatt:lan` + `runewatt:udp` |
+| 40 | IR blasters (Global Caché iTach, Broadlink RM, Unfolded Circle docks) | `ir` | **functional** (9 tests) | LAN TCP 4998 (`sendir`) + UDP 80 (Broadlink, AES-128-CBC; broadcast discovery) + HTTP (Unfolded Circle `/api/ir`) | needs `runewatt:lan` + `runewatt:udp` |
 | 41 | E-ink frames (TRMNL, ESPHome `online_image`, Inkplate) | built in (`runewatt-eink`) | **functional** (17 tests) | LAN HTTP, frames ask Runewatt (TRMNL's `/api/setup` and `/api/display`; a picture link for the rest) | none (part of the server) |
 | 42 | Game consoles (PlayStation 4/5, Xbox One/Series, Steam and Steam Deck) | `consoles` | **functional** (6 tests) | LAN UDP 987/9302 (PlayStation), 5050 (Xbox), 27036 (Steam); broadcast discovery; Wake-on-LAN | needs `runewatt:udp`, `runewatt:lan` |
 | 43 | TP-Link Kasa and Tapo (plugs, power strips, switches, dimmers, bulbs) | `kasa` | **functional** (6 tests) | LAN UDP 9999 and TCP 9999 (scrambled JSON, older Kasa) or UDP 20002 discovery and HTTP with the KLAP handshake and AES (Tapo, newer Kasa); broadcast discovery | needs `runewatt:udp`, `runewatt:lan` |
@@ -1138,7 +1138,12 @@ needs none of them.
   `completeir`/`busyIR`). Broadlink RM (RM mini 3, RM pro, RM4 and their relatives) on UDP 80:
   a broadcast hello finds them, a login with the well-known AES key gets a session key, and
   command `0x6a` sends (sub 2), starts learning (sub 3) and reads a learned code (sub 4); RM4s
-  put a length before each payload.
+  put a length before each payload. Unfolded Circle Remote Two and Remote 3 (v0.6.55): the
+  remote's REST API with its web configurator PIN (basic auth as `web-configurator`) or an
+  API key (bearer); `GET /api/ir/emitters` lists its own emitter, each paired dock and
+  external blasters, each a blaster here with its active ports as connectors, and
+  `PUT /api/ir/emitters/{id}/send` sends `{"code": <Pronto>, "format": "PRONTO", "repeat",
+  "port_id"}`. No learning through a dock yet.
 - **Codes:** the shared `runewatt-ir` crate reads Pronto hex (`0000`), `sendir` lines,
   Broadlink packets (hex or base64), raw timings (`38000: +9000 -4500 ...`), Flipper `.ir`
   files and protocol codes (`NEC:0x04:0x08`, `sony12 1 18`; NEC and its extended and 42-bit

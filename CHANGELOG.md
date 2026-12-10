@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.6.55 (2026-12-10)
+
+### Added
+- IR Blasters plugin: Unfolded Circle Remote Two and Remote 3 as IR blasters. Add the remote's address and its web configurator PIN (or an API key), and its own emitter and every paired dock send codes, so the remote catalog, air conditioners, buttons and codes in any format work through a dock.
+
 ## v0.6.54 (2026-12-10)
 
 ### Fixed

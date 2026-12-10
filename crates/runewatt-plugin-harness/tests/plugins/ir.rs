@@ -342,3 +342,45 @@ fn air_conditioners_are_found_tried_added_and_run() {
     h.call("ir.remove_device", &[], json!({ "device": "bedroom ac" })).unwrap();
     assert!(h.entity_ids().iter().all(|e| *e != ac));
 }
+
+#[test]
+fn an_unfolded_circle_dock_sends_codes() {
+    use runewatt_harness::fakes::unfolded_circle::{PIN, Remote};
+    const UC: &str = "192.168.1.70";
+    let remote = Remote::new();
+    let net = FakeNet::new().http(UC, remote.clone());
+    let mut h = started(
+        net,
+        json!({ "unfolded_circle_hosts": [UC], "unfolded_circle_key": PIN, "discover": false,
+            "codes": "[TV] UCD3-1 2
+power = NEC:0x04:0x08
+" }),
+    );
+    // The inactive dock is left out.
+    let dock = h.find("remote", "uc-192_168_1_70-ucd3_1");
+    assert_eq!(h.attr(&dock, "kind"), json!("unfolded_circle"));
+    assert_eq!(h.attr(&dock, "connectors"), json!(["1", "2"]));
+    assert!(!h.host().entities.values().any(|e| e.unique_id == "uc-192_168_1_70-ucd3_2"));
+
+    let power = h.find("button", "ir-tv-power");
+    h.call("button.press", &[&power], json!({})).unwrap();
+    let (emitter, body) = remote.state().ir.pop().unwrap();
+    assert_eq!(emitter, "UCD3-1");
+    assert_eq!(body["format"], "PRONTO");
+    assert_eq!(body["port_id"], "2");
+    assert!(body["code"].as_str().unwrap().starts_with("0000 006D"), "{body}");
+
+    h.call("ir.send_code", &[], json!({ "code": "0000 006D 0001 0000 0157 00AC", "num_repeats": 3 })).unwrap();
+    let (_, body) = remote.state().ir.pop().unwrap();
+    assert_eq!(body["repeat"], 2);
+    assert_eq!(body["port_id"], "1");
+}
+
+#[test]
+fn an_unfolded_circle_remote_needs_its_pin() {
+    use runewatt_harness::fakes::unfolded_circle::Remote;
+    const UC: &str = "192.168.1.70";
+    let net = FakeNet::new().http(UC, Remote::new());
+    let h = started(net, json!({ "unfolded_circle_hosts": [UC], "unfolded_circle_key": "1111", "discover": false }));
+    assert!(!h.host().entities.values().any(|e| e.unique_id.starts_with("uc-")));
+}

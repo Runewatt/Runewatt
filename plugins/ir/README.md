@@ -1,6 +1,6 @@
 # IR Blasters
 
-Infrared over the network with Global Caché iTach (and GC-100) and Broadlink RM blasters. Send codes in any common format, find your devices' codes in a built-in catalog, run air conditioners as climate entities, learn codes with a Broadlink, and get a button for every command.
+Infrared over the network with Global Caché iTach (and GC-100) and Broadlink RM blasters, and Unfolded Circle Remote Two and Remote 3 with their docks. Send codes in any common format, find your devices' codes in a built-in catalog, run air conditioners as climate entities, learn codes with a Broadlink, and get a button for every command.
 
 - Package id: `dev.runewatt.examples.ir`
 - Domain: `ir`. Services: `ir.send_code` (any code, nothing to set up first), `ir.convert` (a code in every format, sends nothing), `ir.list_commands`, `ir.scan`, and for the catalog `ir.search_catalog`, `ir.catalog_commands`, `ir.try_catalog`, `ir.add_from_catalog` and `ir.remove_device`; for air conditioners `ir.search_ac`, `ir.try_ac` and `ir.add_ac`
@@ -47,6 +47,13 @@ As services: `ir.search_ac {"query": ...}`, `ir.try_ac {"id": ..., "off"?: true,
 - A room temperature sensor (`temperature_sensor`, any `sensor.` entity) shows as the current temperature, converted when the sensor reads °F and the air conditioner °C or the other way. Reading it needs the optional `entities:read:sensor.*` and `events:subscribe:state_changed` capabilities.
 - Files for Xiaomi and LOOKin blasters use their own encodings and are left out.
 
+## Unfolded Circle remotes and docks
+
+Put the remote's address in **Unfolded Circle remote addresses** and its web configurator PIN (or an API key made on the remote) in **Unfolded Circle PIN or API key**. Every IR emitter the remote knows becomes a blaster here: each paired dock, an external IR blaster, and the remote's own emitter. Codes go out as Pronto through the remote's API (`PUT /api/ir/emitters/{id}/send`), so everything above works through a dock: the catalog, air conditioners, buttons and codes in any format.
+
+- A dock's outputs are its connectors: in the `codes` setting write the dock's id and port, like `[TV] UCD3-1 2`; without a port, a dock with several outputs uses the first.
+- Learning codes through a dock isn't supported yet; learn them on the remote, or with a Broadlink.
+
 ## Entities
 
 - A `remote` per blaster. `remote.send_command` takes `command` (a name, a list of names, or a code), `device`, `num_repeats`, `delay_secs` and `hold_secs`. `remote.learn_command` (Broadlink only) takes `device` and `command`: press the button on the real remote within 30 seconds of the blaster's light coming on. Each learned code fires an `ir_command_learned` event. `remote.delete_command` removes learned codes.
@@ -57,9 +64,9 @@ As services: `ir.search_ac {"query": ...}`, `ir.try_ac {"id": ..., "off"?: true,
 
 - **status**: functional prototype. Not tried on real blasters yet.
 - **protocol**: iTach: TCP 4998, carriage-return lines (`getdevices`, `getversion`, `sendir,1:1,<id>,<freq>,<repeat>,<offset>,<on>,<off>,...` answered `completeir`). Broadlink: UDP 80, a hello to find devices and an auth exchange (0x65) that hands out a session key, then AES-128-CBC command packets (0x6A); RM4-era models put a length in front of each command.
-- **contract**: `lan:tcp:{config.itach_hosts}:4998`; `lan:udp-broadcast:80` to find Broadlink devices, then `lan:udp:{discovered}:80`; `lan:udp:{config.broadlink_hosts}:80` for addresses typed in; `network:http` (optional) to `raw.githubusercontent.com` for air conditioner codes; `entities:read:sensor.*` and `events:subscribe:state_changed` (optional) for room temperature sensors. Codes are read and written by the `runewatt-ir` crate in this repository.
-- **reference**: Global Caché "Unified TCP API"; github.com/mjg59/python-broadlink (MIT)
+- **contract**: `lan:tcp:{config.itach_hosts}:4998`; `lan:udp-broadcast:80` to find Broadlink devices, then `lan:udp:{discovered}:80`; `lan:udp:{config.broadlink_hosts}:80` for addresses typed in; `lan:http:{config.unfolded_circle_hosts}` for Unfolded Circle remotes; `network:http` (optional) to `raw.githubusercontent.com` for air conditioner codes; `entities:read:sensor.*` and `events:subscribe:state_changed` (optional) for room temperature sensors. Codes are read and written by the `runewatt-ir` crate in this repository.
+- **reference**: Global Caché "Unified TCP API"; github.com/mjg59/python-broadlink (MIT); the Unfolded Circle Core REST API (github.com/unfoldedcircle/core-api)
 
 ## Testing
 
-Deterministic tests against a fake iTach and a fake Broadlink: `cargo test -p runewatt-plugin-harness --test plugins ir::`
+Deterministic tests against a fake iTach, a fake Broadlink and a fake Unfolded Circle remote: `cargo test -p runewatt-plugin-harness --test plugins ir::`

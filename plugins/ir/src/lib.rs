@@ -33,6 +33,7 @@ mod catalog;
 mod climate;
 mod codes;
 mod itach;
+mod uc;
 
 use codes::{same, slug};
 use runewatt_ir::Signal;
@@ -60,6 +61,11 @@ struct Cfg {
     itach_hosts: Vec<String>,
     #[serde(default)]
     broadlink_hosts: Vec<String>,
+    #[serde(default)]
+    unfolded_circle_hosts: Vec<String>,
+    /// The web configurator PIN, or an API key.
+    #[serde(default)]
+    unfolded_circle_key: String,
     #[serde(default = "yes")]
     discover: bool,
     #[serde(default)]
@@ -70,8 +76,16 @@ fn yes() -> bool {
 }
 
 enum Kind {
-    Itach { connectors: Vec<String> },
+    Itach {
+        connectors: Vec<String>,
+    },
     Broadlink(broadlink::Device),
+    /// An IR emitter of an Unfolded Circle remote, reached through the remote's API at `base`.
+    Uc {
+        base: String,
+        emitter: String,
+        ports: Vec<String>,
+    },
 }
 
 struct Blaster {
@@ -90,6 +104,7 @@ impl Blaster {
         match self.kind {
             Kind::Itach { .. } => "itach",
             Kind::Broadlink(_) => "broadlink",
+            Kind::Uc { .. } => "unfolded_circle",
         }
     }
 
@@ -99,6 +114,7 @@ impl Blaster {
             || w.eq_ignore_ascii_case(&self.host)
             || w == self.entity.id
             || same(w, &self.name)
+            || matches!(&self.kind, Kind::Uc { emitter, .. } if w.eq_ignore_ascii_case(emitter))
     }
 }
 
@@ -231,11 +247,60 @@ impl Ir {
         Ok(())
     }
 
+    /// Adds the IR emitters of the Unfolded Circle remote at `host`.
+    fn add_uc(&mut self, host: &str) -> Result<()> {
+        let base = uc::base_url(host)
+            .ok_or_else(|| Error::invalid(format!("{host:?} isn't an Unfolded Circle remote's address")))?;
+        let key = self.cfg.unfolded_circle_key.trim().to_string();
+        if key.is_empty() {
+            bail!("add the remote's web configurator PIN (or an API key) to use its IR emitters");
+        }
+        let found = uc::emitters(&base, &key)?;
+        if found.is_empty() {
+            warn!("the Unfolded Circle remote at {host} has no IR emitters; pair a dock with it first");
+        }
+        for e in found {
+            let key = format!("{}:{}", slug(host), e.device_id);
+            if let Some(b) = self.blasters.iter_mut().find(|b| b.key == key) {
+                b.kind = Kind::Uc { base: base.clone(), emitter: e.device_id, ports: e.ports };
+                continue;
+            }
+            let name = e.title();
+            let dev = DeviceInfo::new(format!("unfolded_circle:{key}"), &name)
+                .manufacturer("Unfolded Circle")
+                .model(e.model());
+            let entity = Entity::register(
+                EntityDescription::new("remote", format!("uc-{}-{}", slug(host), slug(&e.device_id)))
+                    .name(&name)
+                    .device(&dev)
+                    .icon("mdi:remote"),
+                "on",
+                json!({}),
+            )?;
+            info!("found {name} ({}) on the Unfolded Circle remote at {host}", e.model());
+            self.blasters.push(Blaster {
+                key,
+                name,
+                host: host.to_string(),
+                model: e.model().to_string(),
+                kind: Kind::Uc { base: base.clone(), emitter: e.device_id, ports: e.ports },
+                entity,
+                on: true,
+            });
+        }
+        Ok(())
+    }
+
     /// Finds the configured blasters (and, with discovery on, Broadlink ones).
     fn scan(&mut self) -> Result<()> {
         let mut errors = Vec::new();
         for host in self.cfg.itach_hosts.clone().iter().map(|h| h.trim()).filter(|h| !h.is_empty()) {
             if let Err(e) = self.add_itach(host) {
+                errors.push(format!("{host}: {e}"));
+            }
+        }
+        for host in self.cfg.unfolded_circle_hosts.clone().iter().map(|h| h.trim()).filter(|h| !h.is_empty()) {
+            if let Err(e) = self.add_uc(host) {
                 errors.push(format!("{host}: {e}"));
             }
         }
@@ -306,7 +371,7 @@ impl Ir {
     fn send(&mut self, idx: usize, signal: &Signal, connector: Option<&str>, times: u8) -> Result<()> {
         let id = self.next_id();
         let times = times.max(1);
-        let Ir { sock, blasters, .. } = self;
+        let Ir { sock, blasters, cfg, .. } = self;
         let b = &mut blasters[idx];
         if !b.on {
             bail!("{} is turned off; turn its remote on to send", b.name);
@@ -322,6 +387,10 @@ impl Ir {
             Kind::Broadlink(dev) => {
                 let sock = sock.as_ref().ok_or("no UDP socket")?;
                 dev.send(sock, &signal.to_broadlink(times - 1))
+            }
+            Kind::Uc { base, emitter, ports } => {
+                let port = connector.map(str::to_string).or_else(|| (ports.len() > 1).then(|| ports[0].clone()));
+                uc::send_pronto(base, &cfg.unfolded_circle_key, emitter, &signal.to_pronto(), times, port.as_deref())
             }
         }
     }
@@ -455,8 +524,10 @@ impl Ir {
                 "model": b.model,
                 "devices": devices,
             });
-            if let Kind::Itach { connectors } = &b.kind {
-                attrs["connectors"] = json!(connectors);
+            match &b.kind {
+                Kind::Itach { connectors } => attrs["connectors"] = json!(connectors),
+                Kind::Uc { ports, .. } if ports.len() > 1 => attrs["connectors"] = json!(ports),
+                _ => {}
             }
             if let Some((li, device, Some(command))) = &learning
                 && *li == i
@@ -552,7 +623,7 @@ impl Ir {
         let sock = sock.as_ref().ok_or("no UDP socket")?;
         match &mut blasters[idx].kind {
             Kind::Broadlink(dev) => dev.start_learning(sock),
-            Kind::Itach { .. } => Err(Error::unsupported("only Broadlink blasters can learn codes")),
+            Kind::Itach { .. } | Kind::Uc { .. } => Err(Error::unsupported("only Broadlink blasters can learn codes")),
         }
     }
 
@@ -566,7 +637,7 @@ impl Ir {
             let sock = sock.as_ref().ok_or("no UDP socket")?;
             match &mut blasters[idx].kind {
                 Kind::Broadlink(dev) => dev.learned(sock),
-                Kind::Itach { .. } => Ok(None),
+                Kind::Itach { .. } | Kind::Uc { .. } => Ok(None),
             }
         };
         let l = self.learning.as_mut().expect("learning");
@@ -772,7 +843,12 @@ fn convert(code: &str) -> Result<Value> {
 impl Plugin for Ir {
     fn init(config: Config) -> Result<Self> {
         let cfg: Cfg = config.de()?;
-        let any_host = cfg.itach_hosts.iter().chain(&cfg.broadlink_hosts).any(|h| !h.trim().is_empty());
+        let any_host = cfg
+            .itach_hosts
+            .iter()
+            .chain(&cfg.broadlink_hosts)
+            .chain(&cfg.unfolded_circle_hosts)
+            .any(|h| !h.trim().is_empty());
         if !cfg.discover && !any_host {
             bail!("discovery is off and no blaster addresses are set: turn discovery on or add an address");
         }
