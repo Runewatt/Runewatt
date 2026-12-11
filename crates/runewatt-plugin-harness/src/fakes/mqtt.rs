@@ -22,6 +22,9 @@ pub struct State {
     pub suback_code: u8,
     pub omit_suback: bool,
     pub omit_unsuback: bool,
+    pub omit_pingresp: bool,
+    pub connack: Option<Vec<u8>>,
+    pub ping_messages: Vec<(String, String)>,
     wills: BTreeMap<u64, (String, String, bool)>,
     sessions: BTreeMap<u64, BrokerSession>,
     responders: Vec<Responder>,
@@ -221,7 +224,7 @@ impl FakeTcpSession for Session {
                         Some((u, p)) => user.as_deref() == Some(u) && pass.as_deref() == Some(p),
                         None => true,
                     };
-                    out.extend([0x20, 2, 0, if ok { 0 } else { 4 }]);
+                    out.extend(st.connack.clone().unwrap_or_else(|| vec![0x20, 2, 0, if ok { 0 } else { 4 }]));
                     if !ok {
                         return Some(out);
                     }
@@ -291,7 +294,13 @@ impl FakeTcpSession for Session {
                         out.extend([0xb0, 2, id[0], id[1]]);
                     }
                 }
-                12 => out.extend([0xD0, 0]),
+                12 if !st.omit_pingresp => {
+                    out.extend([0xD0, 0]);
+                    for (topic, payload) in &st.ping_messages {
+                        out.extend(publish_packet(topic, payload.as_bytes(), false));
+                    }
+                }
+                12 => {}
                 14 => {
                     st.wills.remove(&self.id);
                     st.close(self.id);

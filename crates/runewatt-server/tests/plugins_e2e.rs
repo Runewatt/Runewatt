@@ -487,6 +487,49 @@ async fn malicious_plugin_is_contained() {
 const CAMERA: &str = "runewatt.rtsp_camera";
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_shared_setup_tests_internal_broker_and_recovers_without_new_grants() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let mut c = Client::connect(&server).await;
+    c.wait_status("runewatt.mqtt", "running").await;
+    let action = json!({"type":"runewatt/plugins/setup_action","plugin_id":"runewatt.mqtt","service":"mqtt_client.test_connection"});
+    let status = c.ok(action.clone()).await;
+    assert_eq!(status["state"], "connected", "{status}");
+    assert!(status.get("action_error").is_none(), "{status}");
+    let grants = c.plugin("runewatt.mqtt").await["grants"].clone();
+    // A denied endpoint must remain recoverable in the same running plugin.
+    c.ok(json!({"type":"runewatt/plugins/set_config","plugin_id":"runewatt.mqtt","config":{"broker":"192.168.250.250","password":"private-mqtt-password","username":"user"}})).await;
+    c.ok(json!({"type":"runewatt/plugins/set_grants","plugin_id":"runewatt.mqtt","grants":["events:subscribe:runewatt_mqtt_topics"]})).await;
+    c.wait_status("runewatt.mqtt", "running").await;
+    let status = c.ok(action.clone()).await;
+    assert_eq!(status["state"], "unavailable", "{status}");
+    assert!(status["action_error"].is_string());
+    assert!(!status.to_string().contains("private-mqtt-password"));
+    let p = c.plugin("runewatt.mqtt").await;
+    assert_eq!(p["grants"], json!(["events:subscribe:runewatt_mqtt_topics"]));
+    c.ok(json!({"type":"runewatt/plugins/set_config","plugin_id":"runewatt.mqtt","config":{"broker":"runewatt","username":"user"}})).await;
+    assert_eq!(c.plugin("runewatt.mqtt").await["config_secrets"]["password"], true);
+    c.ok(json!({"type":"runewatt/plugins/set_grants","plugin_id":"runewatt.mqtt","grants":grants})).await;
+    c.wait_status("runewatt.mqtt", "running").await;
+    let status = c.ok(action).await;
+    assert_eq!(status["state"], "connected", "{status}");
+    assert!(status.get("action_error").is_none(), "{status}");
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn shared_setup_reports_missing_config_and_recovery_without_changing_grants() {
     let dir = tempfile::tempdir().unwrap();
     for name in ["hue", "unifi"] {

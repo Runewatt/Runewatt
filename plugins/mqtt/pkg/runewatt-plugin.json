@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.mqtt",
   "name": "MQTT (with device discovery)",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0"
@@ -137,5 +137,13 @@
   "limits": {
     "memory_mb": 32,
     "storage_kb": 1024
+  },
+  "setup": {
+    "instructions": "Use runewatt for the built-in broker, or enter your broker address and credentials. Save changes, then test the connection. The test checks authentication, subscriptions and a ping reply; it does not control devices.",
+    "status_entity": {
+      "domain": "sensor",
+      "unique_id": "__runewatt_mqtt_connection"
+    },
+    "test_service": "mqtt_client.test_connection"
   }
 }

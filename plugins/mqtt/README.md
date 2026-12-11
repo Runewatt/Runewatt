@@ -35,3 +35,29 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 ## Testing
 
 Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test plugins mqtt::`
+
+
+## Setup and connection health
+
+Package 0.7.0 (Runewatt 0.7.16) uses the shared setup panel. Keep `broker` as
+`runewatt` for the built-in broker; it needs no credentials. External brokers use
+port 1883 or TLS port 8883 and their configured username/password. Save changes
+and choose **Test connection**. Saving can correct authentication and address
+failures without leaving the panel; omitted passwords remain saved.
+
+The diagnostic sensor reports `installed` while waiting for subscriptions,
+`connected` after successful authentication and subscription acknowledgments,
+`needs_setup` for refused credentials, and `unavailable` for transport, permission
+or protocol failures. Its reserved unique ID is `__runewatt_mqtt_connection`;
+discovery cannot replace it. A healthy connection test sends a ping on the existing
+session and waits up to five seconds for replies. It does not send device commands
+or reconnect a healthy session. A disconnected test reconnects normally, including
+discovery subscriptions and the configured birth message.
+
+Keepalive pings run every 30 seconds; a missing reply after 10 seconds disconnects
+and enters the existing 15-second reconnect cycle. Malformed acknowledgments are
+rejected. This follows the [MQTT 3.1.1 keepalive contract](https://docs.oasis-open.org/mqtt/mqtt/v3.1.1/os/mqtt-v3.1.1-os.html).
+Protocol fixtures cover authentication/configuration recovery, missing/denied
+subscriptions, missing/malformed ping replies and malformed connection replies.
+A real-server test verifies default built-in broker setup, independent grants and
+recovery. Live external-broker/device verification remains outstanding.

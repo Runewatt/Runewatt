@@ -2,7 +2,8 @@
 
 Runewatt 0.7.15 adds a shared setup section to the installation/settings panel. Installation
 hands off to settings, saving stays in the panel, and **Done** closes it. Hue and UniFi are
-the first adopters. MQTT, Matter and notifications still need connection probes/status
+the first adopters. MQTT follows in 0.7.16, including a real-server test against the built-in
+broker and permission recovery. Matter and notifications still need connection probes/status
 entities and setup declarations; automated prerequisite detection remains in TODO.
 
 An optional signed `setup` field in `runewatt-plugin.json` declares the UI:

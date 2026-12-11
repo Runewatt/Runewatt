@@ -86,8 +86,9 @@ to settings; it does not claim connectivity. [Contract and remaining adoption](d
 - [ ] Shared setup flow for authentication, pairing, prerequisites and a connection test.
   Distinguish installed, needs setup, connected and unavailable. Do not silently accept
   a dead endpoint or report that installation alone verified the connection.
-  Adopt the shared flow in MQTT, Matter and notification providers and add automated
-  prerequisite checks; Hue/UniFi currently show instructions and probe their endpoints.
+  MQTT adopted it in v0.7.16 with authenticated connection/subscription/ping checks and
+  real-server coverage for default setup, denied permissions and recovery. Adopt the flow in
+  Matter and notification providers and add automated prerequisite checks.
 - [ ] Make credential refresh, re-pairing, wrong accounts/addresses and prerequisite
   failures recoverable from the same panel. Preserve independent permission choices.
 - [ ] Use MQTT, Hue, UniFi, Matter and notifications as end-to-end setup test cases.

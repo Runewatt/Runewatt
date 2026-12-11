@@ -15,11 +15,14 @@ mod triggers;
 use proto::Packet;
 use runewatt_plugin_sdk::lan::{TcpConn, TlsExt, Trust, tls};
 use runewatt_plugin_sdk::prelude::*;
+use runewatt_plugin_sdk::services::{ResponseSupport, ServiceDef};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::Instant;
 
 const KEEPALIVE: u16 = 60;
 const IO: Duration = Duration::from_secs(5);
+const CONNECTION_ID: &str = "__runewatt_mqtt_connection";
 
 /// Runewatt's built-in broker, reached in memory.
 fn runewatt() -> String {
@@ -448,10 +451,13 @@ struct Conn {
     next_id: u16,
     pending: BTreeMap<u16, (usize, u64)>,
     birth_sent: bool,
+    ping_since: Option<u64>,
 }
 
 struct Mqtt {
     cfg: Cfg,
+    status: Entity,
+    auth_failed: bool,
     conn: Option<Conn>,
     ents: BTreeMap<String, Ent>,
     /// config topic -> unique id (so an empty retained config removes it)
@@ -471,6 +477,8 @@ struct Mqtt {
 
 impl Mqtt {
     fn open(&mut self) -> Result<()> {
+        self.auth_failed = false;
+        self.status.set("installed", json!({}))?;
         let (port, conn) = if self.cfg.tls {
             let trust = match &self.cfg.ca_pem {
                 Some(ca) => Trust::CaPem(ca.clone()),
@@ -495,14 +503,23 @@ impl Mqtt {
                 self.cfg.status_retain,
             )),
         ))?;
-        let mut c = Conn { conn, buf: vec![], next_id: 1, pending: BTreeMap::new(), birth_sent: false };
+        let mut c =
+            Conn { conn, buf: vec![], next_id: 1, pending: BTreeMap::new(), birth_sent: false, ping_since: None };
+        let deadline = Instant::now() + IO;
         loop {
             match proto::parse(&mut c.buf)? {
                 Some(Packet::ConnAck { code: 0 }) => break,
-                Some(Packet::ConnAck { code }) => bail!("broker refused the connection: {}", proto::connack_text(code)),
-                Some(_) => {}
+                Some(Packet::ConnAck { code }) => {
+                    self.auth_failed = matches!(code, 4 | 5);
+                    bail!("broker refused the connection: {}", proto::connack_text(code));
+                }
+                Some(_) => bail!("MQTT broker did not send CONNACK first"),
                 None => {
-                    let chunk = c.conn.read(4096, IO)?;
+                    let left = deadline.saturating_duration_since(Instant::now());
+                    if left.is_zero() {
+                        bail!("MQTT broker sent no CONNACK within 5 seconds");
+                    }
+                    let chunk = c.conn.read(4096, left)?;
                     if chunk.is_empty() {
                         bail!("broker sent no CONNACK");
                     }
@@ -549,6 +566,11 @@ impl Mqtt {
     }
 
     fn drain(&mut self) -> Result<()> {
+        self.drain_wait(Duration::ZERO)
+    }
+
+    fn drain_wait(&mut self, wait: Duration) -> Result<()> {
+        let deadline = Instant::now() + wait;
         let mut msgs = vec![];
         {
             let Some(c) = self.conn.as_mut() else { return Ok(()) };
@@ -559,7 +581,12 @@ impl Mqtt {
                     if reads >= 64 {
                         break;
                     }
-                    let chunk = c.conn.read(64 * 1024, Duration::from_millis(0))?;
+                    let left = if c.ping_since.is_some() || !c.pending.is_empty() {
+                        deadline.saturating_duration_since(Instant::now())
+                    } else {
+                        Duration::ZERO
+                    };
+                    let chunk = c.conn.read(64 * 1024, left)?;
                     if chunk.is_empty() {
                         break;
                     }
@@ -574,6 +601,8 @@ impl Mqtt {
                         c.conn.write(&proto::puback(id))?;
                     }
                     msgs.push((topic, payload, retained, qos));
+                } else if let Packet::PingResp = pk {
+                    c.ping_since = None;
                 } else if let Packet::SubAck { id, count } = pk
                     && c.pending.remove(&id).map(|(n, _)| n) != Some(count)
                 {
@@ -591,6 +620,9 @@ impl Mqtt {
             }
         }
         if let Some(c) = self.conn.as_mut() {
+            if c.ping_since.is_some_and(|since| timers::now_ms().saturating_sub(since) >= 10_000) {
+                bail!("MQTT broker did not answer a ping within 10 seconds");
+            }
             if c.pending.values().any(|(_, since)| timers::now_ms().saturating_sub(*since) >= 10_000) {
                 bail!("MQTT broker did not acknowledge subscriptions within 10 seconds");
             }
@@ -603,6 +635,9 @@ impl Mqtt {
                     ))?;
                 }
                 c.birth_sent = true;
+            }
+            if c.birth_sent && c.pending.is_empty() && c.ping_since.is_none() {
+                self.status.set("connected", json!({}))?;
             }
         }
         Ok(())
@@ -902,6 +937,10 @@ impl Mqtt {
             return Ok(());
         }
         let unique_id = s(&cfg, "unique_id").unwrap_or(fallback_id).to_string();
+        if component == "sensor" && unique_id == CONNECTION_ID {
+            warn!("ignoring MQTT discovery using the reserved connection sensor ID");
+            return Ok(());
+        }
         let uid = format!("{component}:{unique_id}");
         if self.config_topics.iter().any(|(t, u)| u == &uid && t != topic) {
             warn!("ignoring duplicate MQTT unique ID on {topic}");
@@ -1069,6 +1108,9 @@ impl Mqtt {
     }
 
     fn on_disconnect(&mut self, e: &Error) {
+        let _ = self
+            .status
+            .set(if self.auth_failed { "needs_setup" } else { "unavailable" }, json!({"error":e.to_string()}));
         warn!("lost the MQTT broker: {e}; reconnecting in 15 s");
         self.conn = None;
         for e in self.ents.values_mut() {
@@ -1151,8 +1193,20 @@ impl Plugin for Mqtt {
         if cfg.trigger_topics.len() > 64 || cfg.trigger_topics.iter().any(|f| !triggers::valid_filter(f)) {
             bail!("Trigger topics must be valid MQTT topic filters (at most 64)");
         }
+        ServiceDef::new("mqtt_client", "test_connection")
+            .name("Test connection")
+            .description("Check broker authentication, subscriptions and a ping reply without sending device commands.")
+            .response(ResponseSupport::Optional)
+            .register()?;
+        let status = Entity::register(
+            EntityDescription::new("sensor", CONNECTION_ID).name("MQTT connection").diagnostic(),
+            "installed",
+            json!({}),
+        )?;
         let mut me = Mqtt {
             cfg,
+            status,
+            auth_failed: false,
             conn: None,
             ents: BTreeMap::new(),
             config_topics: BTreeMap::new(),
@@ -1168,11 +1222,8 @@ impl Plugin for Mqtt {
         };
         runewatt_plugin_sdk::events::subscribe("runewatt_mqtt_topics")?;
         runewatt_plugin_sdk::events::fire("mqtt_client_subscription_request", &json!({}))?;
-        if let Err(e) = me.open() {
+        if let Err(e) = me.open().and_then(|()| me.drain()) {
             me.on_disconnect(&e);
-        } else {
-            // Retained discovery configs arrive right after subscribing.
-            me.drain()?;
         }
         timers::every("poll", Duration::from_secs(1))?;
         Ok(me)
@@ -1194,9 +1245,7 @@ impl Plugin for Mqtt {
         }
         if now.saturating_sub(self.last_ping) >= (KEEPALIVE as u64 / 2) * 1000 {
             self.last_ping = now;
-            if let Some(c) = self.conn.as_mut()
-                && let Err(e) = c.conn.write(&proto::pingreq())
-            {
+            if let Err(e) = self.ping() {
                 self.on_disconnect(&e);
             }
         }
@@ -1228,11 +1277,50 @@ impl Plugin for Mqtt {
     }
 
     fn on_service_call(&mut self, call: ServiceCall) -> Result<Option<Value>> {
+        if call.is("mqtt_client", "test_connection") {
+            let result = self.test_connection();
+            if let Err(e) = &result {
+                self.on_disconnect(e);
+            }
+            return result.map(|()| Some(json!({"connected":true})));
+        }
         self.handle_service_call(call)
     }
 }
 
 impl Mqtt {
+    fn ping(&mut self) -> Result<()> {
+        let c = self.conn.as_mut().ok_or("not connected to the MQTT broker")?;
+        if c.ping_since.is_none() {
+            c.conn.write(&proto::pingreq())?;
+            c.ping_since = Some(timers::now_ms());
+        }
+        Ok(())
+    }
+
+    fn test_connection(&mut self) -> Result<()> {
+        if self.conn.is_none() {
+            self.open()?;
+        }
+        self.drain()?;
+        self.status.set("installed", json!({}))?;
+        self.ping()?;
+        let deadline = Instant::now() + IO;
+        // Discovery received during a read can create more subscriptions. Let their
+        // acknowledgments settle too, within the same deadline and a bounded work budget.
+        for _ in 0..8 {
+            self.drain_wait(deadline.saturating_duration_since(Instant::now()))?;
+            let c = self.conn.as_ref().ok_or("not connected to the MQTT broker")?;
+            if c.ping_since.is_none() && c.pending.is_empty() && c.birth_sent {
+                return Ok(());
+            }
+            if Instant::now() >= deadline {
+                break;
+            }
+        }
+        bail!("MQTT broker has not answered the connection test or acknowledged subscriptions")
+    }
+
     fn reconcile_subscriptions(&mut self) -> Result<()> {
         let pre = &self.cfg.discovery_prefix;
         let mut wanted = BTreeSet::from([format!("{pre}/+/+/config"), format!("{pre}/+/+/+/config")]);

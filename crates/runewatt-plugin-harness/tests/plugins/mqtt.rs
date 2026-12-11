@@ -51,7 +51,7 @@ fn discovered_actions_share_one_event_entity_and_follow_updates_removal_and_migr
     b.publish("remote/action", "left", true);
     let mut h = start(&b, json!({"broker":BROKER}));
     let event = h.find("event", "mqtt-trigger:remote");
-    assert_eq!(h.entity_ids(), vec![event.clone()]);
+    assert_eq!(discovered_ids(&h), vec![event.clone()]);
     assert_eq!(h.attr(&event, "device_triggers").as_array().unwrap().len(), 2);
     assert_eq!(h.state(&event).state, "unknown");
     assert!(h.host().fired.is_empty());
@@ -96,7 +96,7 @@ fn discovered_actions_share_one_event_entity_and_follow_updates_removal_and_migr
     assert_eq!(h.host().fired.len(), fired + 1);
     b.publish(DEVICE_CONFIG, "", true);
     tick(&mut h);
-    assert!(h.entity_ids().is_empty());
+    assert!(discovered_ids(&h).is_empty());
 }
 
 #[test]
@@ -229,7 +229,8 @@ fn denied_malformed_or_missing_suback_never_announces_online() {
             .net(FakeNet::new().tcp(BROKER, 1883, b.session()))
             .build()
             .unwrap();
-        assert!(h.init().is_err());
+        h.init().unwrap();
+        assert_eq!(h.state(&h.find("sensor", "__runewatt_mqtt_connection")).state, "unavailable");
         assert!(b.last_to("homeassistant/status").is_none());
     }
     for bytes in [&[0x90, 3, 0, 2, 0][..], &[0x90, 3, 0, 1, 0], &[0x90, 3, 0, 0, 0]] {
@@ -366,7 +367,7 @@ fn device_envelope_shares_settings_and_refreshes_routes_metadata_and_availabilit
     b.publish("station/state", r#"{"temperature":22,"humidity":55}"#, true);
     b.publish("station/interval", "10", true);
     let mut h = start(&b, json!({"broker":BROKER}));
-    assert_eq!(h.entity_ids().len(), 3);
+    assert_eq!(discovered_ids(&h).len(), 3);
     let temp = h.find("sensor", "temp");
     let humidity = h.find("sensor", "humidity");
     let interval = h.find("number", "interval");
@@ -399,7 +400,7 @@ fn device_envelope_shares_settings_and_refreshes_routes_metadata_and_availabilit
     tick(&mut h);
     h.advance(Duration::from_secs(17)).unwrap();
     tick(&mut h);
-    assert_eq!(h.entity_ids().len(), 3);
+    assert_eq!(discovered_ids(&h).len(), 3);
     assert_eq!(h.state(&temp).state, "295");
 }
 
@@ -413,19 +414,19 @@ fn device_envelope_removes_platform_only_omitted_and_all_components() {
     cfg["cmps"]["humidity"] = json!({"p":"sensor"});
     b.publish(DEVICE_CONFIG, &cfg.to_string(), true);
     tick(&mut h);
-    assert!(!h.entity_ids().contains(&humidity));
+    assert!(!discovered_ids(&h).contains(&humidity));
     cfg["cmps"].as_object_mut().unwrap().remove("interval");
     b.publish(DEVICE_CONFIG, &cfg.to_string(), true);
     tick(&mut h);
-    assert_eq!(h.entity_ids().len(), 1);
+    assert_eq!(discovered_ids(&h).len(), 1);
     b.publish(DEVICE_CONFIG, "", true);
     tick(&mut h);
-    assert!(h.entity_ids().is_empty());
+    assert!(discovered_ids(&h).is_empty());
     b.kick();
     tick(&mut h);
     h.advance(Duration::from_secs(17)).unwrap();
     tick(&mut h);
-    assert!(h.entity_ids().is_empty());
+    assert!(discovered_ids(&h).is_empty());
 }
 
 #[test]
@@ -459,11 +460,11 @@ fn child_devices_and_device_triggers_keep_their_context_and_lifecycle() {
     b.publish("outlet/action", "press", false);
     tick(&mut h);
     assert_eq!(h.host().fired.len(), 2);
-    assert_eq!(h.entity_ids().len(), 2);
+    assert_eq!(discovered_ids(&h).len(), 2);
     cfg["child_devices"] = json!([]);
     b.publish(DEVICE_CONFIG, &cfg.to_string(), true);
     tick(&mut h);
-    assert!(h.entity_ids().is_empty());
+    assert!(discovered_ids(&h).is_empty());
 }
 
 #[test]
@@ -472,7 +473,7 @@ fn invalid_device_updates_are_atomic_and_do_not_steal_other_discovery_ids() {
     let good = device_config();
     b.publish(DEVICE_CONFIG, &good.to_string(), true);
     let mut h = start(&b, json!({"broker":BROKER}));
-    let ids = h.entity_ids();
+    let ids = discovered_ids(&h);
     let mut cases = vec![];
     for (key, value) in
         [("dev", json!({})), ("o", json!({})), ("cmps", json!([])), ("qos", json!(2)), ("encoding", json!("latin1"))]
@@ -499,17 +500,17 @@ fn invalid_device_updates_are_atomic_and_do_not_steal_other_discovery_ids() {
         let logs = h.host().logs.len();
         b.publish(DEVICE_CONFIG, &bad.to_string(), true);
         tick(&mut h);
-        assert_eq!(h.entity_ids(), ids);
+        assert_eq!(discovered_ids(&h), ids);
         assert!(h.host().logs.len() > logs, "invalid envelope must explain the rejection");
     }
     let logs = h.host().logs.len();
     b.publish("homeassistant/device/imposter/config", &good.to_string(), true);
     tick(&mut h);
-    assert_eq!(h.entity_ids(), ids);
+    assert_eq!(discovered_ids(&h), ids);
     assert!(h.host().logs.len() > logs);
     b.publish("homeassistant/device/imposter/config", "", true);
     tick(&mut h);
-    assert_eq!(h.entity_ids(), ids);
+    assert_eq!(discovered_ids(&h), ids);
 }
 
 #[test]
@@ -537,7 +538,7 @@ fn migration_between_single_and_device_discovery_preserves_entity_ids_and_old_cl
     tick(&mut h);
     assert_eq!(h.find("sensor", "temp"), id);
     assert_eq!(h.state(&id).state, "21");
-    assert_eq!(h.entity_ids().len(), 1);
+    assert_eq!(discovered_ids(&h).len(), 1);
     b.publish(DEVICE_CONFIG, r#"{"migr_discvry":true}"#, true);
     b.publish(old, &single.to_string(), true);
     b.publish(DEVICE_CONFIG, "", true);
@@ -548,7 +549,7 @@ fn migration_between_single_and_device_discovery_preserves_entity_ids_and_old_cl
     assert_eq!(h.state(&id).state, "22");
     b.publish(old, "", true);
     tick(&mut h);
-    assert!(h.entity_ids().is_empty());
+    assert!(discovered_ids(&h).is_empty());
 }
 
 #[test]
@@ -617,7 +618,7 @@ fn command_only_controls_update_optimistically_and_reject_invalid_discovery() {
     );
     b.publish("homeassistant/text/bad/config", r#"{"uniq_id":"bad-text","cmd_t":"set","min":8,"max":2}"#, true);
     let mut h = start(&b, json!({"broker":BROKER}));
-    assert_eq!(h.entity_ids().len(), 1);
+    assert_eq!(discovered_ids(&h).len(), 1);
     let id = h.find("select", "preset");
     h.call("select.select_option", &[&id], json!({"option":"Fast"})).unwrap();
     assert_eq!(h.state(&id).state, "Fast");
@@ -739,13 +740,13 @@ fn discovery_changes_detach_old_routes_and_preserve_unique_ownership() {
     assert_eq!(h.state(&one).state, "3");
     b.publish(topic, r#"{"uniq_id":"two","stat_t":"newer"}"#, true);
     tick(&mut h);
-    assert!(!h.entity_ids().contains(&one));
-    assert_eq!(h.entity_ids().len(), 1);
+    assert!(!discovered_ids(&h).contains(&one));
+    assert_eq!(discovered_ids(&h).len(), 1);
     b.publish(topic, "", true);
     tick(&mut h);
     b.publish("newer", "4", false);
     tick(&mut h);
-    assert!(h.entity_ids().is_empty());
+    assert!(discovered_ids(&h).is_empty());
 }
 
 #[test]
@@ -791,7 +792,7 @@ fn unique_ids_are_scoped_to_domains_and_unsupported_commands_fail_closed() {
         true,
     );
     let mut h = start(&b, json!({"broker":BROKER}));
-    assert_eq!(h.entity_ids().len(), 2);
+    assert_eq!(discovered_ids(&h).len(), 2);
     let number = h.find("number", "shared");
     let before = b.published().len();
     assert!(h.call("number.set_value", &[&number], json!({"value":5})).unwrap_err().contains("nothing was sent"));
@@ -986,7 +987,7 @@ fn discovery_builds_entities_from_retained_configs() {
     assert_eq!(h.state(&h.find("lock", "esp-door-lock")).state, "locked");
     let fan = h.find("fan", "esp-attic-fan");
     assert_eq!((h.state(&fan).state.as_str(), h.attr(&fan, "percentage")), ("on", json!(67.0)));
-    assert!(h.entity_ids().iter().all(|e| !e.starts_with("vacuum.")));
+    assert!(discovered_ids(&h).iter().all(|e| !e.starts_with("vacuum.")));
 }
 
 #[test]
@@ -1054,7 +1055,7 @@ fn empty_config_removes_and_new_config_adds() {
     let lock = h.find("lock", "esp-door-lock");
     b.publish("homeassistant/lock/esp-door/lock/config", "", true);
     h.advance(Duration::from_secs(1)).unwrap();
-    assert!(!h.entity_ids().contains(&lock));
+    assert!(!discovered_ids(&h).contains(&lock));
     // A device paired while running shows up immediately.
     b.publish(
         "homeassistant/sensor/0xabc/humidity/config",
@@ -1076,7 +1077,7 @@ fn credentials_and_reconnect() {
     retained_states(&b);
     let mut bad = start(&b, json!({ "broker": BROKER, "username": "runewatt", "password": "nope" }));
     assert!(bad.host().logs.iter().any(|(_, m)| m.contains("bad username or password")));
-    assert!(bad.entity_ids().is_empty());
+    assert!(discovered_ids(&bad).is_empty());
     bad.shutdown();
 
     let mut h = start(
@@ -1109,4 +1110,121 @@ fn unsupported_template_warns_once() {
     h.advance(Duration::from_secs(1)).unwrap();
     assert_eq!(h.state(&h.find("sensor", "fancy")).state, "unknown");
     assert_eq!(h.host().logs.iter().filter(|(_, m)| m.contains("isn't supported")).count(), 1);
+}
+
+// Device-discovery assertions exclude the plugin's own diagnostic sensor.
+fn discovered_ids(h: &Harness) -> Vec<String> {
+    let connection = h.find("sensor", "__runewatt_mqtt_connection");
+    h.entity_ids().into_iter().filter(|id| id != &connection).collect()
+}
+
+#[test]
+fn setup_checks_live_ping_without_reconnecting_or_publishing_commands() {
+    let b = Broker::new();
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let status = h.find("sensor", "__runewatt_mqtt_connection");
+    assert_eq!(h.state(&status).state, "connected");
+    let published = b.published();
+    let clients = b.0.lock().unwrap().client_ids.clone();
+    assert_eq!(h.call("mqtt_client.test_connection", &[], json!({})).unwrap(), Some(json!({"connected":true})));
+    assert_eq!(h.state(&status).state, "connected");
+    assert_eq!(b.published(), published);
+    assert_eq!(b.0.lock().unwrap().client_ids, clients);
+    b.0.lock().unwrap().omit_pingresp = true;
+    assert!(h.call("mqtt_client.test_connection", &[], json!({})).is_err());
+    assert_eq!(h.state(&status).state, "unavailable");
+    b.0.lock().unwrap().omit_pingresp = false;
+    h.call("mqtt_client.test_connection", &[], json!({})).unwrap();
+    assert_eq!(h.state(&status).state, "connected");
+}
+
+#[test]
+fn setup_authentication_failure_recovers_with_saved_credentials() {
+    let b = Broker::with_credentials("user", "correct");
+    let mut h = start(&b, json!({"broker":BROKER,"username":"user","password":"wrong"}));
+    let status = h.find("sensor", "__runewatt_mqtt_connection");
+    assert_eq!(h.state(&status).state, "needs_setup");
+    assert!(h.call("mqtt_client.test_connection", &[], json!({})).is_err());
+    assert_eq!(h.state(&status).state, "needs_setup");
+    h.reconfigure(json!({"broker":BROKER,"username":"user","password":"correct"})).unwrap();
+    h.call("mqtt_client.test_connection", &[], json!({})).unwrap();
+    assert_eq!(h.state(&status).state, "connected");
+}
+
+#[test]
+fn setup_waits_for_subscriptions_and_recovers_from_denial() {
+    for missing in [false, true] {
+        let b = Broker::new();
+        b.0.lock().unwrap().omit_suback = missing;
+        b.0.lock().unwrap().suback_code = if missing { 0 } else { 0x80 };
+        let mut h = start(&b, json!({"broker":BROKER}));
+        let status = h.find("sensor", "__runewatt_mqtt_connection");
+        assert_ne!(h.state(&status).state, "connected");
+        assert!(h.call("mqtt_client.test_connection", &[], json!({})).is_err());
+        assert_eq!(h.state(&status).state, "unavailable");
+        assert!(b.last_to("homeassistant/status").is_none());
+        b.0.lock().unwrap().omit_suback = false;
+        b.0.lock().unwrap().suback_code = 0;
+        h.call("mqtt_client.test_connection", &[], json!({})).unwrap();
+        assert_eq!(h.state(&status).state, "connected");
+    }
+}
+
+#[test]
+fn keepalive_requires_a_valid_reply_and_diagnostic_cannot_be_replaced() {
+    let b = Broker::new();
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let status = h.find("sensor", "__runewatt_mqtt_connection");
+    b.publish(
+        "homeassistant/sensor/fake/config",
+        r#"{"unique_id":"__runewatt_mqtt_connection","state_topic":"spoof"}"#,
+        true,
+    );
+    tick(&mut h);
+    b.publish("spoof", "connected", false);
+    assert!(discovered_ids(&h).is_empty());
+    b.0.lock().unwrap().omit_pingresp = true;
+    h.advance(Duration::from_secs(40)).unwrap();
+    assert_eq!(h.state(&status).state, "unavailable");
+    b.0.lock().unwrap().omit_pingresp = false;
+    h.call("mqtt_client.test_connection", &[], json!({})).unwrap();
+    for bytes in [&[0xd1, 0][..], &[0xd0, 1, 0]] {
+        b.send_raw(bytes);
+        tick(&mut h);
+        assert_eq!(h.state(&status).state, "unavailable");
+        h.call("mqtt_client.test_connection", &[], json!({})).unwrap();
+    }
+}
+
+#[test]
+fn setup_rejects_malformed_or_out_of_order_connection_acknowledgments() {
+    for bytes in [vec![0x21, 2, 0, 0], vec![0x20, 2, 1, 0], vec![0x20, 3, 0, 0, 0], vec![0x20, 2, 0, 6], vec![0xd0, 0]]
+    {
+        let b = Broker::new();
+        b.0.lock().unwrap().connack = Some(bytes);
+        let mut h = start(&b, json!({"broker":BROKER}));
+        let status = h.find("sensor", "__runewatt_mqtt_connection");
+        assert_eq!(h.state(&status).state, "unavailable");
+        assert!(b.last_to("homeassistant/status").is_none());
+        b.0.lock().unwrap().connack = None;
+        h.call("mqtt_client.test_connection", &[], json!({})).unwrap();
+        assert_eq!(h.state(&status).state, "connected");
+    }
+}
+
+#[test]
+fn setup_settles_subscriptions_created_by_discovery_during_the_ping() {
+    let b = Broker::new();
+    let mut h = start(&b, json!({"broker":BROKER}));
+    b.0.lock().unwrap().ping_messages.push((
+        "homeassistant/sensor/new/config".into(),
+        json!({"unique_id":"during-test","state_topic":"new/state","name":"New sensor"}).to_string(),
+    ));
+    h.call("mqtt_client.test_connection", &[], json!({})).unwrap();
+    assert_eq!(h.state(&h.find("sensor", "__runewatt_mqtt_connection")).state, "connected");
+    assert!(b.subscriptions().contains(&"new/state".to_string()));
+    b.publish("new/state", "42", false);
+    tick(&mut h);
+    assert_eq!(h.state(&h.find("sensor", "during-test")).state, "42");
+    assert_eq!(b.0.lock().unwrap().client_ids.len(), 1);
 }

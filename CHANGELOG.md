@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.7.16 (2026-12-11)
+
+### Added
+
+- MQTT joins the shared setup panel with broker status and a connection test. Failed authentication, permissions and subscriptions remain recoverable. The built-in broker works with default settings.
+- Tests check the existing session without reconnecting a healthy broker or publishing device commands. Protocol and real-server tests cover default setup, denied grants, credential preservation and recovery.
+
+### Fixed
+
+- MQTT detects missing keepalive replies and reconnects instead of leaving stalled connections marked healthy. Malformed connection/ping acknowledgments are rejected; connection tests wait for fragmented replies within a bounded deadline.
+
 ## v0.7.15 (2026-12-11)
 
 ### Added

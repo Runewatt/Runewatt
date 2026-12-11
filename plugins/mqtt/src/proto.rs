@@ -127,7 +127,13 @@ pub fn parse(buf: &mut Vec<u8>) -> Result<Option<Packet>> {
     let body: Vec<u8> = buf[i..i + len].to_vec();
     buf.drain(..i + len);
     Ok(Some(match header >> 4 {
-        2 => Packet::ConnAck { code: body.get(1).copied().unwrap_or(255) },
+        2 => {
+            // This client always requests a clean session, so Session Present must be zero.
+            if header != 0x20 || body.len() != 2 || body[0] != 0 || body[1] > 5 {
+                return Err(Error::msg("invalid MQTT connection acknowledgment"));
+            }
+            Packet::ConnAck { code: body[1] }
+        }
         3 => {
             let qos = (header >> 1) & 3;
             if qos > 1 || body.len() < 2 {
@@ -170,7 +176,12 @@ pub fn parse(buf: &mut Vec<u8>) -> Result<Option<Packet>> {
             }
             Packet::UnsubAck { id: u16::from_be_bytes([body[0], body[1]]) }
         }
-        13 => Packet::PingResp,
+        13 => {
+            if header != 0xd0 || !body.is_empty() {
+                return Err(Error::msg("invalid MQTT ping response"));
+            }
+            Packet::PingResp
+        }
         _ => Packet::Other,
     }))
 }
