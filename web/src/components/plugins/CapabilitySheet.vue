@@ -211,13 +211,15 @@ function toggle(id: string, optional?: boolean) {
         <span>{{ ackText }}</span>
       </label>
 
+    </div>
+    <template v-if="plugin" #footer>
       <footer class="foot">
         <button class="btn btn-ghost" type="button" @click="emit('close')">{{ t('gen.cancel') }}</button>
         <button class="btn btn-primary" type="button" :disabled="needsAck && !acknowledged" @click="emit('confirm', [...granted])">
           {{ isTheme ? t('cps.install_pack') : mode === 'install' ? t('cps.install_with', { count }) : t('cps.save') }}
         </button>
       </footer>
-    </div>
+    </template>
   </Sheet>
 </template>
 
@@ -321,7 +323,7 @@ function toggle(id: string, optional?: boolean) {
 }
 .scope {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   gap: 8px 14px;
   margin: 10px 0 0;
   font-size: var(--t-s);
@@ -332,11 +334,14 @@ function toggle(id: string, optional?: boolean) {
 }
 .scope dd {
   margin: 0;
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
 }
+.scope .pill { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.scope dd > * { min-width: 0; max-width: 100%; }
 .scope code {
   font-size: var(--t-xs);
   padding: 1px 6px;
@@ -353,12 +358,17 @@ function toggle(id: string, optional?: boolean) {
   padding: 22px 22px 18px;
   display: grid;
   gap: 20px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
+.cap > * { min-width: 0; }
 .top {
   display: flex;
   justify-content: space-between;
   gap: 12px;
 }
+.top > div { min-width: 0; }
+.top .icon-btn { flex: none; align-self: flex-start; }
 .title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .top h2 {
   font-size: var(--t-2xl);
@@ -407,12 +417,18 @@ h3 {
 }
 .foot {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
-  position: sticky;
-  bottom: -18px;
-  padding: 12px 0 18px;
-  margin-bottom: -18px;
-  background: linear-gradient(to bottom, transparent, var(--bg) 30%);
+  padding: 12px 22px;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+.foot .btn { min-width: 0; max-width: 100%; white-space: normal; }
+@media (max-width: 480px) {
+  .cap { padding: 18px 16px; }
+  .scope { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .scope dt:not(:first-child) { margin-top: 8px; }
+  .foot { padding: 12px 16px; }
 }
 </style>

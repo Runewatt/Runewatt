@@ -62,8 +62,12 @@ function onKey(e: KeyboardEvent) {
     <Transition name="sheet">
       <div v-if="open" class="sheet-root" data-app-theme :style="appVars">
         <div class="scrim" @click="emit('close')"></div>
-        <div ref="panel" class="panel" role="dialog" aria-modal="true" :aria-labelledby="labelledby" :style="{ '--w': width }">
-          <slot />
+        <div ref="panel" class="panel" :class="{ 'with-footer': !!$slots.footer }" role="dialog" aria-modal="true" :aria-labelledby="labelledby" :style="{ '--w': width }">
+          <template v-if="$slots.footer">
+            <div class="sheet-content"><slot /></div>
+            <div class="sheet-footer"><slot name="footer" /></div>
+          </template>
+          <slot v-else />
         </div>
       </div>
     </Transition>
@@ -99,6 +103,19 @@ function onKey(e: KeyboardEvent) {
 .sheet-leave-active {
   transition: opacity 260ms var(--ease-out);
 }
+.panel.with-footer {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.sheet-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.sheet-footer { flex: none; min-width: 0; }
 .sheet-enter-active .panel,
 .sheet-leave-active .panel {
   transition: transform 360ms var(--ease-out);
@@ -126,5 +143,6 @@ function onKey(e: KeyboardEvent) {
   .sheet-leave-to .panel {
     transform: translateY(60px);
   }
+  .panel.with-footer { height: 88dvh; }
 }
 </style>

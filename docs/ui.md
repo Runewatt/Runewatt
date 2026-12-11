@@ -618,6 +618,10 @@ Shapes are in `web/src/plugins/types.ts`. Key fields the backend needs to supply
 
 ## Plugins page (trust, consent, settings)
 
+- **Review panel layout.** Plugin review uses `Sheet`'s footer slot for install/save/cancel
+  actions. The content alone scrolls; the action bar stays within the panel on desktop and
+  mobile. Metadata columns and pills shrink and wrap long plugin-provided titles and scopes;
+  narrow windows stack the metadata labels. Sheets without a footer keep their existing layout.
 - **Compact, independent permissions.** `PermissionChoices` groups repeated capability kinds,
   LAN connections, discovery methods and Bluetooth scan filters into fieldsets. Each manifest
   capability retains its exact grant key and its own checkbox; there is no group-wide grant.

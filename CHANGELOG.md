@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.6.82 (2026-12-11)
+
+### Fixed
+
+- Plugin review panels wrap long configuration labels, scopes and namespaces instead of widening beyond the window. The metadata grid can shrink and stacks its labels on narrow screens, including ESPHome's long configuration fields.
+- Install, save and cancel actions occupy a fixed footer outside the panel's scrolling content. Mobile panels keep the actions within the viewport and retain safe-area spacing.
+
 ## v0.6.81 (2026-12-11)
 
 ### Changed

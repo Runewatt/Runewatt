@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'plugin-panel-layout', date: '2026-12-11', where: '/plugins', crumb: ['Plugins'],
+    title: 'Plugin setup fits the window',
+    body: 'Long labels wrap inside plugin panels, including ESPHome setup. Install, save and cancel stay at the bottom while permissions and other details scroll above them.',
+  },
+  {
     id: 'compact-permissions', date: '2026-12-11', where: '/plugins', crumb: ['Plugins', 'Permissions'],
     title: 'Clearer permission choices',
     body: 'Related permissions now share a heading, with separate choices for discovered devices and addresses you enter. Every grant stays independent. Open a choice’s details for its reason and exact scope, or see how discovery is limited.',
