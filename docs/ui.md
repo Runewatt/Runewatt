@@ -618,6 +618,14 @@ Shapes are in `web/src/plugins/types.ts`. Key fields the backend needs to supply
 
 ## Plugins page (trust, consent, settings)
 
+- **Compact, independent permissions.** `PermissionChoices` groups repeated capability kinds,
+  LAN connections, discovery methods and Bluetooth scan filters into fieldsets. Each manifest
+  capability retains its exact grant key and its own checkbox; there is no group-wide grant.
+  LAN rows distinguish discovered targets, configured hosts, literal ranges, protocols and
+  ports. Common transport/risk text appears once; mixed risks remain labeled per row.
+  Reasons, exact grant strings and required/optional status remain in expandable details.
+  High-risk acknowledgment uses the original selected grants, independent of presentation.
+  Discovery help distinguishes host-recorded results from device identity verification.
 - **Trust tiers, not author claims.** `ProvenanceBlock` shows the server's `TrustTier`:
   - *Verified build from github.com/owner/repo*: Sigstore build provenance pinned by a signed
     catalog, with the workflow, the commit and the transparency-log entry.

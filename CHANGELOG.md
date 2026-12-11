@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.6.81 (2026-12-11)
+
+### Changed
+
+- Permissions group related choices under one heading and share repeated transport and risk text. Discovered devices and manually entered hosts remain independent grants, with protocols, ports and scopes preserved.
+- Reasons and exact grant strings are available in each choice's details. Discovery help explains that Runewatt tracks permitted discovery results but does not authenticate a device's identity from its announcements. Grant enforcement and high-risk acknowledgments are unchanged.
+
 ## v0.6.80 (2026-12-11)
 
 ### Changed

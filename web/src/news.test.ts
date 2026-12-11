@@ -37,6 +37,11 @@ function fakeStorage(): Storage {
 }
 
 let app: App | null = null
+const releasedNews = [...NEWS]
+function highlightNetwork() {
+  const network = releasedNews.find(n => n.id === 'network-groups')!
+  NEWS.splice(0, NEWS.length, { ...network, date: releasedNews[0]!.date }, ...releasedNews.filter(n => n.id !== network.id))
+}
 beforeEach(() => {
   // The demo keeps its settings there.
   vi.stubGlobal('localStorage', fakeStorage())
@@ -52,6 +57,7 @@ afterEach(() => {
   document.body.innerHTML = ''
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  NEWS.splice(0, NEWS.length, ...releasedNews)
 })
 
 async function mount(before?: () => void): Promise<{ el: HTMLElement; router: Router }> {
@@ -158,6 +164,7 @@ describe("what's new", () => {
   })
 
   it('limits highlights without feeding an older backlog, and opens the actual network panel', async () => {
+    highlightNetwork()
     const { el, router } = await mount()
     await useHass().connectDemo()
     await until(() => unseen.value.length === HIGHLIGHT_LIMIT)
@@ -195,6 +202,7 @@ describe("what's new", () => {
   })
 
   it('leaves an update unread when navigation is blocked', async () => {
+    highlightNetwork()
     const { el, router } = await mount()
     await useHass().connectDemo()
     await until(() => unseen.value.length === HIGHLIGHT_LIMIT)
@@ -208,6 +216,7 @@ describe("what's new", () => {
   })
 
   it('leaves an update unread when its destination page opens without the feature', async () => {
+    highlightNetwork()
     const { el } = await mount()
     await useHass().connectDemo()
     await until(() => unseen.value.length === HIGHLIGHT_LIMIT)

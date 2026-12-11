@@ -1,0 +1,34 @@
+import { expect, it } from 'vitest'
+import { permissionGroups } from './permissionGroups'
+import type { CapabilityRequest } from './types'
+
+const request = (id: string, scope: string, extra: Partial<CapabilityRequest> = {}): CapabilityRequest => ({
+  id, capability: `${id}:${scope}`, scope: [scope], justification: 'Needed for this device.', optional: true, ...extra,
+})
+
+it('groups the Elgato choices without collapsing or widening either grant', () => {
+  const requests = [request('lan:discover:mdns', '_elg._tcp.local.'), request('lan:http', '{discovered}'), request('lan:http', '{config.hosts}')]
+  const groups = permissionGroups(requests)
+  expect(groups.map(g => g.rows.length)).toEqual([1, 2])
+  expect(groups.flatMap(g => g.rows.map(c => c.key))).toEqual(requests.map(c => c.capability))
+  expect(groups[1]!.rows.map(c => c.label)).toEqual(['Discovered devices', 'Addresses you enter (hosts)'])
+  expect(groups[1]!.sharedDescription).toBe('Web requests (HTTP)')
+})
+
+it('preserves ports, protocols, multiple scopes, required grants and mixed server risk', () => {
+  const groups = permissionGroups([
+    request('lan:tcp', '{discovered}:{discovered}'),
+    request('lan:tcp', '{config.host}:1883', { optional: false, risk: 'high' }),
+    request('lan:udp', '[fd00::1]:5683'),
+    request('lan:http', '192.168.1.0/24'),
+  ])
+  expect(groups).toHaveLength(1)
+  const group = groups[0]!
+  expect(group.rows.map(c => c.label)).toEqual(['Discovered devices · Advertised ports', 'Addresses you enter (host) · Port 1883', '[fd00::1]:5683', '192.168.1.0/24'])
+  expect(group.rows[1]).toMatchObject({ risk: 'high', optional: false })
+  expect(group.sharedRisk).toBeUndefined()
+  expect(group.sharedDescription).toBe('')
+  const other = permissionGroups([request('entities:read', 'light.*', { scope: ['light.*', 'sensor.*'] }), request('future:unknown', '*')])
+  expect(other[0]!.rows[0]!.scope).toEqual(['light.*', 'sensor.*'])
+  expect(other[1]!.sharedRisk).toBe('high')
+})

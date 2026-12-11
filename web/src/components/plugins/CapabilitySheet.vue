@@ -4,11 +4,12 @@ import Sheet from '../Sheet.vue'
 import Icon from '../Icon.vue'
 import ProvenanceBlock from './ProvenanceBlock.vue'
 import PluginVersion from './PluginVersion.vue'
+import PermissionChoices from './PermissionChoices.vue'
 import ConfigForm from './ConfigForm.vue'
 import NewPip from '@/components/NewPip.vue'
 import { usePlugins } from '@/stores/plugins'
-import { capabilityInfo, grantKey, riskOf, trustTier, type ConsentDiff, type InstalledPlugin, type RegistryPlugin, type Risk } from '@/plugins/types'
-import { locale, t, type Key } from '@/i18n'
+import { grantKey, riskOf, trustTier, type ConsentDiff, type InstalledPlugin, type RegistryPlugin } from '@/plugins/types'
+import { locale, t } from '@/i18n'
 
 const props = defineProps<{
   plugin: RegistryPlugin | InstalledPlugin | null
@@ -31,13 +32,7 @@ watch(
   { immediate: true },
 )
 
-const caps = computed(() =>
-  (props.plugin?.capabilities ?? []).map((c) => {
-    const info = capabilityInfo(c.id)
-    const risk: Risk = riskOf(c)
-    return { ...c, key: grantKey(c), info, risk, unscoped: !c.scope?.length }
-  }),
-)
+const caps = computed(() => (props.plugin?.capabilities ?? []).map(c => ({ ...c, key: grantKey(c), risk: riskOf(c) })))
 const consent = computed(() => props.plugin?.consent)
 const store = usePlugins()
 /** Where Runewatt heard this plugin's devices on the network, for its address fields. */
@@ -78,7 +73,6 @@ const languageNames = (tags: string[]) => {
   const names = new Intl.DisplayNames([locale.value, 'en'], { type: 'language' })
   return tags.map((tag) => names.of(tag) ?? tag).join(', ')
 }
-const riskLabel: Record<Risk, Key> = { low: 'cps.r_low', medium: 'cps.r_medium', high: 'cps.r_high' }
 
 function toggle(id: string, optional?: boolean) {
   if (!optional) return
@@ -150,29 +144,7 @@ function toggle(id: string, optional?: boolean) {
 
       <section v-else aria-labelledby="perm-h">
         <h3 id="perm-h">{{ t('cps.asking') }}</h3>
-        <ul class="perms">
-          <li v-for="c in caps" :key="c.key" class="perm" :data-risk="c.risk">
-            <label class="perm-row">
-              <input
-                type="checkbox"
-                class="check"
-                :checked="granted.has(c.key)"
-                :disabled="!c.optional"
-                @change="toggle(c.key, c.optional)"
-              />
-              <span class="perm-body">
-                <span class="perm-title">
-                  {{ c.info.title }}
-                  <span class="pill" :class="{ 'pill-danger': c.risk === 'high', 'pill-warn': c.risk === 'medium' }">{{ t(riskLabel[c.risk]) }}</span>
-                  <span v-if="c.optional" class="pill">{{ t('cps.optional') }}</span>
-                  <span v-else class="pill">{{ t('cps.required') }}</span>
-                </span>
-                <span class="perm-desc">{{ c.info.describe(c.scope) }}</span>
-                <span class="why"><span class="why-k">{{ t('cps.why') }}</span> {{ c.justification }}</span>
-              </span>
-            </label>
-          </li>
-        </ul>
+        <PermissionChoices :requests="plugin.capabilities" :granted="granted" @toggle="toggle" />
       </section>
 
       <section v-if="consent && !isTheme" aria-labelledby="scope-h">
@@ -404,58 +376,12 @@ h3 {
   font-size: var(--t-m);
   margin-bottom: 10px;
 }
-.perms {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
-}
-.perm {
-  border-radius: var(--radius-m);
-  background: var(--surface);
-  border: var(--outline);
-  border-left: 4px solid var(--on);
-}
-.perm[data-risk='medium'] {
-  border-left-color: var(--warn);
-}
-.perm[data-risk='high'] {
-  border-left-color: var(--danger);
-}
-.perm-row {
-  display: flex;
-  gap: 12px;
-  padding: 12px 14px;
-  cursor: pointer;
-}
 .check {
   width: 20px;
   height: 20px;
   margin-top: 2px;
   accent-color: var(--accent);
   flex: none;
-}
-.perm-body {
-  display: grid;
-  gap: 3px;
-}
-.perm-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  font-weight: 700;
-}
-.perm-desc {
-  font-size: var(--t-s);
-}
-.why {
-  font-size: var(--t-s);
-  color: var(--ink-muted);
-}
-.why-k {
-  font-weight: 700;
 }
 .sandbox {
   display: flex;
