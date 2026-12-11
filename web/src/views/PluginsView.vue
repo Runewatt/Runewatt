@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { officialPluginId } from '@/plugins/identity'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import Icon from '@/components/Icon.vue'
@@ -154,14 +155,14 @@ async function revealRoute() {
   sheet.value = null
   const id = route.query.plugin
   if (!ready || typeof id !== 'string') return
-  const installed = plugins.installed.find(p => p.id === id)
+  const installed = plugins.installed.find(p => officialPluginId(p.id) === officialPluginId(id))
   if (installed) {
     sheet.value = { plugin: installed, mode: 'edit' }
     return
   }
   await plugins.search('')
   if (!alive || epoch !== routeEpoch) return
-  const plugin = plugins.results.find(p => p.id === id)
+  const plugin = plugins.results.find(p => officialPluginId(p.id) === officialPluginId(id))
   if (!plugin) { useToasts().push(t('pv.link_missing'), 'error'); return }
   const prepared = await plugins.prepare(plugin)
   if (!alive || epoch !== routeEpoch) return

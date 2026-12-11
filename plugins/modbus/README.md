@@ -2,7 +2,7 @@
 
 Solar inverters, batteries, meters, heat pumps and EV chargers over Modbus TCP, or over Modbus RTU through an RS-485 gateway. SunSpec inverters and meters (SMA, Fronius, SolarEdge and many more) are read by themselves: power, energy, voltages, currents, frequency, DC side, temperature and operating state, and the battery of a hybrid inverter (charge, voltage, charging or discharging). Anything else is described one register per line, as a sensor, binary sensor, switch or number.
 
-- Package id: `dev.runewatt.examples.modbus`
+- Package id: `runewatt.modbus`
 - Domain: `modbus`
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

@@ -2,7 +2,7 @@
 
 Plugs, switches, bulbs, shutters and energy monitors running Tasmota, or firmware that speaks its MQTT and discovery the same way (OpenBeken), over MQTT with Tasmota's own discovery. Runewatt's built-in broker is used by default, so the only setup is on the device. Devices that don't use MQTT can be listed by address and are read over their web API instead.
 
-- Package id: `dev.runewatt.examples.tasmota`
+- Package id: `runewatt.tasmota`
 - Domain: `tasmota_devices`
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

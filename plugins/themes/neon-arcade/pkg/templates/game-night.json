@@ -3,7 +3,7 @@
   "id": "game-night",
   "title": "Game night",
   "icon": "sparkles",
-  "theme": "pack:dev.runewatt.examples.theme_neon_arcade/neon-arcade",
+  "theme": "pack:runewatt.theme_neon_arcade/neon-arcade",
   "sections": [
     {
       "id": "headline",

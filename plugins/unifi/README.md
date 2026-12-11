@@ -2,7 +2,7 @@
 
 UniFi Network via the official Integration API: client presence (device_tracker), device status, WLAN/port controls. SCAFFOLD.
 
-- Package id: `dev.runewatt.examples.unifi`
+- Package id: `runewatt.unifi`
 - Domain: `unifi_network` (was `unifi` in the prototype; `unifi` is a reserved domain)
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

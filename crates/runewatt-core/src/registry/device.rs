@@ -157,6 +157,51 @@ impl DeviceRegistry {
         self.devices.read().iter().find(|d| d.id == id).cloned()
     }
 
+    /// Rename a host-approved integration namespace, keeping device IDs and room assignments.
+    /// Never merge a legacy device into an independently registered replacement device.
+    pub fn rename_identifier_domain(&self, old: &str, new: &str) -> Result<(), RegistryError> {
+        if old == new {
+            return Ok(());
+        }
+        let mut entries = self.devices.write();
+        for d in entries.iter() {
+            for (_, value) in d.identifiers.iter().filter(|(domain, _)| domain == old) {
+                if entries
+                    .iter()
+                    .any(|other| other.id != d.id && other.identifiers.contains(&(new.into(), value.clone())))
+                {
+                    return Err(RegistryError::AlreadyExists(format!("{new}: {value}")));
+                }
+            }
+        }
+        let mut changed = false;
+        for d in entries.iter_mut().filter(|d| d.identifiers.iter().any(|(domain, _)| domain == old)) {
+            for (domain, _) in &mut d.identifiers {
+                if domain == old {
+                    *domain = new.into();
+                }
+            }
+            d.identifiers.sort();
+            d.identifiers.dedup();
+            for id in [&mut d.config_entry_id, &mut d.primary_config_entry] {
+                if id.as_deref() == Some(old) {
+                    *id = Some(new.into());
+                }
+            }
+            for id in &mut d.config_entries {
+                if id == old {
+                    *id = new.into();
+                }
+            }
+            d.modified_at = time::now();
+            changed = true;
+        }
+        if changed {
+            self.save(&entries)?;
+        }
+        Ok(())
+    }
+
     /// Add devices from another registry (an import), keeping their ids. A device whose id is
     /// already here, or that shares an identifier or connection with one that is, is left out.
     /// Returns the ids added.

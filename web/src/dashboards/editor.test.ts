@@ -79,12 +79,12 @@ describe('dashboard editor', () => {
     const s = useDashboards()
     s.stored = dash()
     s.beginEdit()
-    s.setTheme('pack:dev.runewatt.examples.theme_linen/linen')
-    expect(s.draft!.theme).toBe('pack:dev.runewatt.examples.theme_linen/linen')
+    s.setTheme('pack:runewatt.theme_linen/linen')
+    expect(s.draft!.theme).toBe('pack:runewatt.theme_linen/linen')
     s.setTheme(null)
     expect('theme' in s.draft!).toBe(false)
     s.undo()
-    expect(s.draft!.theme).toBe('pack:dev.runewatt.examples.theme_linen/linen')
+    expect(s.draft!.theme).toBe('pack:runewatt.theme_linen/linen')
   })
 
   it('refuses a malformed asset reference without fetching', () => {

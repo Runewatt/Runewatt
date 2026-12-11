@@ -2,7 +2,7 @@
 
 Yamaha MusicCast receivers, sound bars and speakers over their local API (Yamaha Extended Control): power, volume, mute, inputs, sound programs and what's playing, one media player per zone. Finds devices on the network by themselves, or uses the addresses you enter.
 
-- Package id: `dev.runewatt.examples.musiccast`
+- Package id: `runewatt.musiccast`
 - Domain: `musiccast` (service `musiccast.discover` looks for new devices)
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

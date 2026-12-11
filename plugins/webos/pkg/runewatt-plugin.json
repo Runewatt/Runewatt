@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "id": "dev.runewatt.examples.webos",
+  "id": "runewatt.webos",
   "name": "LG webOS TV",
   "version": "0.1.0",
   "api": "0.2.0",

@@ -2,7 +2,7 @@
 
 Shows the Runewatt entities you choose in Apple Home, so Siri, Home app scenes and Apple TV / HomePod automations can control them. Runewatt appears as a HomeKit bridge you add with a setup code.
 
-- Package id: `dev.runewatt.examples.homekit_bridge`
+- Package id: `runewatt.homekit_bridge`
 - Domain: `homekit_bridge`
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

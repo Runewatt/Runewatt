@@ -1,6 +1,6 @@
 [
  {
-  "id": "dev.runewatt.examples.theme_neon_arcade",
+  "id": "runewatt.theme_neon_arcade",
   "name": "Neon",
   "version": "1.0.1",
   "description": "A cinematic dashboard with Arcade and Noir palettes, vivid lighting controls, media, climate and a complete Game night layout.",
@@ -243,7 +243,7 @@
     "id": "game-night",
     "title": "Game night",
     "icon": "sparkles",
-    "theme": "pack:dev.runewatt.examples.theme_neon_arcade/neon-arcade",
+    "theme": "pack:runewatt.theme_neon_arcade/neon-arcade",
     "sections": [
      {
       "id": "headline",
@@ -450,7 +450,7 @@
   "dir": "neon-arcade"
  },
  {
-  "id": "dev.runewatt.examples.theme_linen",
+  "id": "runewatt.theme_linen",
   "name": "Linen",
   "version": "1.0.1",
   "description": "An editorial home dashboard with Daylight and Evening palettes, serif headings, live room controls and a complete Morning glance layout.",
@@ -641,7 +641,7 @@
     "id": "morning",
     "title": "Morning glance",
     "icon": "sun",
-    "theme": "pack:dev.runewatt.examples.theme_linen/linen",
+    "theme": "pack:runewatt.theme_linen/linen",
     "sections": [
      {
       "id": "journal",

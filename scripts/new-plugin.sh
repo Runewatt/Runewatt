@@ -29,7 +29,7 @@ TOML
 cat > "$dir/pkg/runewatt-plugin.json" <<JSON
 {
   "manifest_version": 1,
-  "id": "dev.runewatt.examples.$test_name",
+  "id": "runewatt.$name",
   "name": "$name",
   "version": "0.0.1",
   "api": "0.1.0",

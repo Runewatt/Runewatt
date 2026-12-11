@@ -59,6 +59,10 @@ impl Fetcher for LocalFetcher {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LockEntry {
     pub id: String,
+    /// Original private-storage namespace after an official ID rename. Package IDs and
+    /// signatures stay authentic; only existing settings/storage keep their original path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state_id: Option<String>,
     pub version: semver::Version,
     pub api: semver::Version,
     pub manifest_digest: String,
@@ -83,6 +87,16 @@ pub struct LockEntry {
 
 fn yes() -> bool {
     true
+}
+
+impl LockEntry {
+    pub fn state_id(&self) -> Result<&str> {
+        match self.state_id.as_deref() {
+            None => Ok(&self.id),
+            Some(old) if crate::official_ids::legacy(&self.id) == Some(old) => Ok(old),
+            Some(_) => Err(Error::Package(format!("invalid storage namespace for {}", self.id))),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -152,6 +166,18 @@ fn read_kept<T: serde::de::DeserializeOwned>(dir: &Path, name: &str) -> Result<O
 }
 
 impl<'a> Installer<'a> {
+    fn existing(&self, id: &str) -> Result<Option<LockEntry>> {
+        let lock = self.lockfile()?;
+        let canonical = crate::official_ids::canonical(id);
+        if canonical != id && lock.plugins.contains_key(canonical) {
+            return Err(Error::Index(format!("{id} has moved to {canonical}; install that package instead")));
+        }
+        let old = crate::official_ids::legacy(id).and_then(|old| lock.plugins.get(old));
+        if old.is_some() && lock.plugins.contains_key(id) {
+            return Err(Error::Index(format!("both identities of {id} are installed; resolve the duplicate first")));
+        }
+        Ok(lock.plugins.get(id).or(old).cloned())
+    }
     pub fn new(
         dir: impl Into<PathBuf>,
         verifier: &'a dyn Verifier,
@@ -213,7 +239,12 @@ impl<'a> Installer<'a> {
         if actual != e.package_sha256 {
             return Err(Error::Digest { what: format!("stored {id}"), expected: e.package_sha256, actual });
         }
-        Ok((e, Package::from_bytes(&bytes, &PackageLimits::default())?))
+        let pkg = Package::from_bytes(&bytes, &PackageLimits::default())?;
+        if e.id != id || pkg.manifest().id != id {
+            return Err(Error::Package(format!("stored package identity does not match {id}")));
+        }
+        e.state_id()?;
+        Ok((e, pkg))
     }
 
     /// Validate, verify, and check a package without installing it.
@@ -269,6 +300,8 @@ impl<'a> Installer<'a> {
     ) -> Result<LockEntry> {
         let (pkg, ver) = self.check(bytes, expected)?;
         let m = pkg.manifest();
+        let previous = self.existing(&m.id)?;
+        let renamed = previous.as_ref().filter(|e| e.id != m.id);
         for c in &m.capabilities {
             if !c.optional && !approved.contains(&c.capability) {
                 return Err(Error::Package(format!("required permission {} was not approved", c.capability)));
@@ -287,6 +320,7 @@ impl<'a> Installer<'a> {
         let consent = Some(ConsentProfile::from_manifest(m, &approved_capabilities));
         let entry = LockEntry {
             id: m.id.clone(),
+            state_id: renamed.map(|e| e.id.clone()).or_else(|| previous.as_ref().and_then(|e| e.state_id.clone())),
             version: m.version.clone(),
             api: m.api.clone(),
             manifest_digest: pkg.digest().into(),
@@ -294,11 +328,14 @@ impl<'a> Installer<'a> {
             source,
             approved_capabilities,
             signed_by: ver.trusted_signers,
-            enabled: true,
+            enabled: renamed.is_none_or(|e| e.enabled),
             consent,
             revoked: None,
         };
         let mut lock = self.lockfile()?;
+        if let Some(old) = renamed {
+            lock.plugins.remove(&old.id);
+        }
         lock.plugins.insert(entry.id.clone(), entry.clone());
         self.save_lockfile(&lock)?;
         self.gc()?;
@@ -380,7 +417,7 @@ impl<'a> Installer<'a> {
         if let Some(r) = self.known_revocations().iter().find(|r| r.matches(&m.id, &m.version, pkg.digest())) {
             return Err(Error::Revoked { id: m.id.clone(), version: m.version.to_string(), reason: r.reason.clone() });
         }
-        let existing = self.lockfile()?.plugins.get(&m.id).cloned();
+        let existing = self.existing(&m.id)?;
         let (kind, consent_diff) = match &existing {
             None => (PlanKind::Fresh, None),
             Some(e) => {
@@ -418,8 +455,8 @@ impl<'a> Installer<'a> {
             return Err(Error::Downgrade { id, from: from.to_string(), to: plan.manifest.version.to_string() });
         }
         // Re-read the lockfile: refuse if it changed under us since planning.
-        let now = self.lockfile()?.plugins.get(&id).cloned();
-        if now.as_ref().map(|e| &e.manifest_digest) != plan.existing.as_ref().map(|e| &e.manifest_digest) {
+        let now = self.existing(&id)?;
+        if now != plan.existing {
             return Err(Error::Index(format!("{id} changed while planning; plan again")));
         }
         let approved: Vec<String> = match opts.approval {
@@ -502,7 +539,14 @@ impl<'a> Installer<'a> {
     /// Remove store files no longer referenced by the lockfile.
     pub fn gc(&self) -> Result<()> {
         let lock = self.lockfile()?;
-        let keep: Vec<PathBuf> = lock.plugins.values().map(|e| self.store_path(&e.package_sha256)).collect();
+        let mut keep: Vec<PathBuf> = lock.plugins.values().map(|e| self.store_path(&e.package_sha256)).collect();
+        // The lockfile fallback must retain its packages as well. In particular, a rename
+        // interrupted after publishing the new lock must still be recoverable from .bak.
+        if let Ok(bytes) = std::fs::read(self.dir.join(format!("{LOCKFILE}.bak")))
+            && let Ok(previous) = serde_json::from_slice::<Lockfile>(&bytes)
+        {
+            keep.extend(previous.plugins.values().map(|e| self.store_path(&e.package_sha256)));
+        }
         let store = self.dir.join("store");
         if store.exists() {
             for e in std::fs::read_dir(&store)? {
@@ -646,6 +690,62 @@ mod tests {
         Env { tmp, key, ts }
     }
 
+    #[test]
+    fn official_rename_preserves_grants_disabled_state_and_storage_namespace() {
+        let mut env = env();
+        env.ts.add(env.key.trusted_key("official", vec!["runewatt.hue".into(), "dev.runewatt.examples.hue".into()]));
+        let i = env.installer();
+        let caps = serde_json::json!({"capabilities": [
+            {"capability":"entities:read:light.*", "reason":"read", "optional":true},
+            {"capability":"services:call:light.turn_on", "reason":"control", "optional":true}
+        ]});
+        let old = pkg_with("dev.runewatt.examples.hue", "1.0.0", caps.clone(), &env.key);
+        i.install_bytes(&old, None, None, &["entities:read:light.*".into()]).unwrap();
+        i.set_enabled("dev.runewatt.examples.hue", false).unwrap();
+        let bytes = pkg_with("runewatt.hue", "1.0.0", caps.clone(), &env.key);
+        let plan = i.plan(bytes, None, None).unwrap();
+        assert_eq!(plan.kind, PlanKind::Replace);
+        assert!(!plan.consent_diff.as_ref().unwrap().needs_consent());
+        let entry = i.commit(plan, CommitOptions { approval: Approval::KeepExisting, allow_downgrade: false }).unwrap();
+        assert!(!entry.enabled);
+        assert_eq!(entry.approved_capabilities, ["entities:read:light.*"]);
+        assert_eq!(entry.state_id().unwrap(), "dev.runewatt.examples.hue");
+        assert_eq!(i.lockfile().unwrap().plugins.len(), 1);
+        assert_eq!(i.load("runewatt.hue").unwrap().1.manifest().id, "runewatt.hue");
+        assert!(i.plan(old, None, None).is_err());
+        let next = pkg_with("runewatt.hue", "1.1.0", caps, &env.key);
+        let plan = i.plan(next, None, None).unwrap();
+        let entry = i.commit(plan, CommitOptions { approval: Approval::KeepExisting, allow_downgrade: false }).unwrap();
+        assert_eq!(entry.state_id().unwrap(), "dev.runewatt.examples.hue");
+        let mut bad = entry;
+        bad.state_id = Some("../../another-plugin".into());
+        assert!(bad.state_id().is_err());
+    }
+
+    #[test]
+    fn official_rename_still_requires_consent_and_checks_for_changed_grants() {
+        let mut env = env();
+        env.ts.add(env.key.trusted_key("official", vec!["runewatt.hue".into(), "dev.runewatt.examples.hue".into()]));
+        let i = env.installer();
+        i.install_bytes(
+            &pkg_with("dev.runewatt.examples.hue", "1.0.0", serde_json::json!({}), &env.key),
+            None,
+            None,
+            &[],
+        )
+        .unwrap();
+        let bytes = pkg_with("runewatt.hue", "1.0.0", serde_json::json!({"entity_domains":["lock"]}), &env.key);
+        let plan = i.plan(bytes, None, None).unwrap();
+        assert!(matches!(
+            i.commit(plan, CommitOptions { approval: Approval::KeepExisting, allow_downgrade: false }),
+            Err(Error::NeedsConsent { .. })
+        ));
+        assert!(i.lockfile().unwrap().plugins.contains_key("dev.runewatt.examples.hue"));
+        let plan = i.plan(pkg_with("runewatt.hue", "1.0.0", serde_json::json!({}), &env.key), None, None).unwrap();
+        i.set_enabled("dev.runewatt.examples.hue", false).unwrap();
+        assert!(i.commit(plan, CommitOptions { approval: Approval::KeepExisting, allow_downgrade: false }).is_err());
+    }
+
     impl Env {
         fn put(&self, name: &str, bytes: &[u8]) {
             std::fs::write(self.tmp.path().join(name), bytes).unwrap();
@@ -727,7 +827,7 @@ mod tests {
 
         let (_, loaded) = inst.load(id).unwrap();
         assert_eq!(loaded.manifest().version.to_string(), "0.2.0");
-        assert_eq!(std::fs::read_dir(e.tmp.path().join("plugins/store")).unwrap().count(), 1); // gc'd v1
+        assert_eq!(std::fs::read_dir(e.tmp.path().join("plugins/store")).unwrap().count(), 2); // v1 backs the fallback lock
 
         // Unsigned package is refused under RequireTrusted.
         let other = SecretKeyFile::generate();

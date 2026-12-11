@@ -2,7 +2,7 @@
 
 Infrared over the network with Global Caché iTach (and GC-100) and Broadlink RM blasters, and Unfolded Circle Remote Two and Remote 3 with their docks. Send codes in any common format, find your devices' codes in a built-in catalog, run air conditioners as climate entities, learn codes with a Broadlink, and get a button for every command.
 
-- Package id: `dev.runewatt.examples.ir`
+- Package id: `runewatt.ir`
 - Domain: `ir`. Services: `ir.send_code` (any code, nothing to set up first), `ir.convert` (a code in every format, sends nothing), `ir.list_commands`, `ir.scan`, and for the catalog `ir.search_catalog`, `ir.catalog_commands`, `ir.try_catalog`, `ir.add_from_catalog` and `ir.remove_device`; for air conditioners `ir.search_ac`, `ir.try_ac` and `ir.add_ac`
 - Needs the `runewatt:lan@0.1.0` and `runewatt:udp@0.1.0` extensions (see [docs/plugins.md](../../docs/plugins.md#udp-runewattudp))
 

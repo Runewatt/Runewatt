@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "id": "dev.runewatt.examples.zwave_js",
+  "id": "runewatt.zwave_js",
   "name": "Z-Wave (via Z-Wave JS)",
   "version": "0.1.0",
   "api": "0.2.0",

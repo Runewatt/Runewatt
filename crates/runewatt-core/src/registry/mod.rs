@@ -73,3 +73,91 @@ impl Registries {
 pub(crate) fn random_id() -> String {
     ulid::Ulid::generate().to_string().to_ascii_lowercase()
 }
+
+#[cfg(test)]
+mod rename_tests {
+    use super::*;
+
+    #[test]
+    fn integration_rename_preserves_ids_customizations_and_relationships() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = Registries::load(Some(dir.path()), EventBus::new()).unwrap();
+        let device = r
+            .devices
+            .get_or_create(DeviceInfo {
+                identifiers: vec![("old.plugin".into(), "serial-1".into())],
+                name: Some("Original".into()),
+                ..Default::default()
+            })
+            .unwrap();
+        r.devices
+            .update(
+                &device.id,
+                DeviceUpdate {
+                    name_by_user: Some(Some("My device".into())),
+                    area_id: Some(Some("room".into())),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let entity = r
+            .entities
+            .get_or_create(EntityRegistration {
+                domain: "lock".into(),
+                platform: "old.plugin".into(),
+                unique_id: "lock-1".into(),
+                device_id: Some(device.id.clone()),
+                suggested_object_id: Some("old_hash_front_door".into()),
+                ..Default::default()
+            })
+            .unwrap();
+        r.entities
+            .update(
+                &entity.entity_id,
+                EntityUpdate {
+                    name: Some(Some("Front door".into())),
+                    icon: Some(Some("mdi:door".into())),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        for _ in 0..2 {
+            r.entities.rename_platform("old.plugin", "new.plugin").unwrap();
+            r.devices.rename_identifier_domain("old.plugin", "new.plugin").unwrap();
+        }
+        r.flush();
+        let again = Registries::load(Some(dir.path()), EventBus::new()).unwrap();
+        let e = again.entities.get(&entity.entity_id).unwrap();
+        assert_eq!(e.id, entity.id);
+        assert_eq!(e.platform, "new.plugin");
+        assert_eq!(e.name.as_deref(), Some("Front door"));
+        assert_eq!(e.icon.as_deref(), Some("mdi:door"));
+        assert_eq!(e.device_id.as_deref(), Some(device.id.as_str()));
+        let d = again.devices.get(&device.id).unwrap();
+        assert_eq!(d.identifiers, [("new.plugin".into(), "serial-1".into())]);
+        assert_eq!(d.area_id.as_deref(), Some("room"));
+        assert_eq!(d.name_by_user.as_deref(), Some("My device"));
+    }
+
+    #[test]
+    fn integration_rename_refuses_existing_destination_owners() {
+        let r = Registries::load(None, EventBus::new()).unwrap();
+        for platform in ["old.plugin", "new.plugin"] {
+            r.entities
+                .get_or_create(EntityRegistration {
+                    domain: "light".into(),
+                    platform: platform.into(),
+                    unique_id: "same".into(),
+                    ..Default::default()
+                })
+                .unwrap();
+            r.devices
+                .get_or_create(DeviceInfo { identifiers: vec![(platform.into(), "same".into())], ..Default::default() })
+                .unwrap();
+        }
+        assert!(r.entities.rename_platform("old.plugin", "new.plugin").is_err());
+        assert!(r.devices.rename_identifier_domain("old.plugin", "new.plugin").is_err());
+        assert!(r.entities.get_entity_id("light", "old.plugin", "same").is_some());
+        assert_eq!(r.devices.count_with_identifier_domain("old.plugin"), 1);
+    }
+}

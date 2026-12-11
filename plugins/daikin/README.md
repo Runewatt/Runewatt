@@ -2,7 +2,7 @@
 
 Daikin air conditioners and heat pumps with a Daikin Wi-Fi adapter that has the local HTTP API (BRP069A and BRP069B adapters, and units with one built in): on and off, mode, target temperature, fan speed and swing, the room and outdoor temperatures, and today's energy use.
 
-- Package id: `dev.runewatt.examples.daikin`
+- Package id: `runewatt.daikin`
 - Domain: `daikin` (service `daikin.discover`)
 - Needs the `runewatt:lan@0.1.0` and `runewatt:udp@0.1.0` extensions (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

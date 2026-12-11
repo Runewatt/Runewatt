@@ -2,7 +2,7 @@
 
 Tesla Wall Connector (Gen 3) over its local API: whether a car is plugged in and charging, power, current, the session's energy and the lifetime total for the Energy page, grid voltage and frequency, and the handle's temperature.
 
-- Package id: `dev.runewatt.examples.tesla-wall-connector`
+- Package id: `runewatt.tesla-wall-connector`
 - Domain: `tesla_wall_connector`
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

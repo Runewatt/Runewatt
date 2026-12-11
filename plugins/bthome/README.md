@@ -2,7 +2,7 @@
 
 Bluetooth sensors that speak BTHome v2, heard by this machine's own Bluetooth adapter: Shelly BLU (door and window, motion, button, H&T), Xiaomi and other thermometers flashed with PVVX or ATC firmware, b-parasite, and DIY ESP32 sensors.
 
-- Package id: `dev.runewatt.examples.bthome`
+- Package id: `runewatt.bthome`
 - Domain: `bthome` (button presses and dimmer turns fire `bthome_ble_event`)
 - Needs the `runewatt:ble@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#bluetooth-runewattble)), so a Linux host with BlueZ and an adapter. In Docker, share `/run/dbus` ([docs/docker.md](../../docs/docker.md#bluetooth)).
 

@@ -2,7 +2,7 @@
 
 Devices with a local web API that no plugin knows yet. Describe them in JSON: the readings to take from `GET` answers (a JSON path or a regular expression) and the requests that switch, press or set something. They become sensors, binary sensors, switches, buttons and numbers. An AI agent that has worked a device out with Runewatt's network tools can write the description for you, and a `rest.request` service sends any request to these addresses for automations.
 
-- Package id: `dev.runewatt.examples.rest`
+- Package id: `runewatt.rest`
 - Domain: `rest`
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

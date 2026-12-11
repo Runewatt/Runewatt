@@ -2,7 +2,7 @@
 
 Awair air quality monitors over their Local API, without the cloud: the Awair score, temperature, humidity, CO₂, VOCs, PM2.5 and PM10, dew point and absolute humidity, plus light and sound level on an Omni. Finds monitors on the network by themselves, or uses the addresses you enter.
 
-- Package id: `dev.runewatt.examples.awair`
+- Package id: `runewatt.awair`
 - Domain: `awair` (service `awair.discover` looks for new monitors)
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

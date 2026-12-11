@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "id": "dev.runewatt.examples.unfolded-circle",
+  "id": "runewatt.unfolded-circle",
   "name": "Unfolded Circle Remote",
   "version": "0.1.1",
   "api": "0.2.0",

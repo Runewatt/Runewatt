@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "id": "dev.runewatt.examples.homekit_bridge",
+  "id": "runewatt.homekit_bridge",
   "name": "HomeKit Bridge (Runewatt in Apple Home)",
   "version": "0.1.0",
   "api": "0.2.0",

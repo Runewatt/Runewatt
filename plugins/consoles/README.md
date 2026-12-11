@@ -2,7 +2,7 @@
 
 PlayStation 4 and 5, Xbox One and Series, and computers running Steam (Steam Decks included) as media players: on, in rest mode or off, and the game being played. Finds them on the network by themselves, or uses the addresses you enter. Turns an Xbox on, and a computer running Steam with Wake-on-LAN.
 
-- Package id: `dev.runewatt.examples.consoles`
+- Package id: `runewatt.consoles`
 - Domain: `consoles` (service `consoles.scan` asks the network again and says what answered)
 - Needs the `runewatt:udp@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#udp-runewattudp))
 

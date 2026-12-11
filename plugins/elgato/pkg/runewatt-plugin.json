@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "id": "dev.runewatt.examples.elgato",
+  "id": "runewatt.elgato",
   "name": "Elgato lights",
   "version": "0.1.0",
   "api": "0.2.0",

@@ -2,7 +2,7 @@
 
 Your AdGuard Home: how many DNS queries it answered and how many it blocked, the rules on its blocklists and how fast it answers, and switches for protection, filtering, safe browsing, parental control and safe search. Pause protection for a few minutes with `adguard.disable`.
 
-- Package id: `dev.runewatt.examples.adguard`
+- Package id: `runewatt.adguard`
 - Domain: `adguard` (services `adguard.disable` with an optional `duration` in minutes, `adguard.enable`, `adguard.refresh_filters`)
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

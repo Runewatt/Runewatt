@@ -1101,7 +1101,16 @@ The examples in `plugins/` are built, packed, signed and indexed by
   iAqualink, JVC, Lutron Caséta, Matter, MQTT, PowerView, SmartThings, Samsung TV, Sonos,
   UniFi, Z-Wave JS. Status, protocols and how each fits the contract are in
   [integrations.md](integrations.md); each has a `README.md`, and some have a
-  `config.example.json`. Their package ids are `dev.runewatt.examples.*`.
+  `config.example.json`. Official shipped package IDs use `runewatt.<name>`; SDK examples
+  and test fixtures keep their development IDs. Alternative integrations use their own namespace.
+
+Official IDs formerly starting with `dev.runewatt.examples.` are listed individually in
+`plugins/id-migrations.json`. On startup the trusted bundled replacement is installed only
+when it preserves the existing consent and accepts the saved config. Otherwise the old
+install stays in place until the owner reviews the replacement. The rename keeps disabled
+state, declined grants, entity/device IDs, customizations and private storage. Migrated
+installs retain their original private-storage directory through `state_id` in the lockfile;
+new installs use the new ID throughout. Signed manifests are never rewritten in place.
 - `sandbox-probe` (test fixture): tries everything `runewatt:lan` must stop.
 
 `scripts/new-plugin.sh <name> [domain]` scaffolds a LAN plugin (crate, manifest, workspace

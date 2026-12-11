@@ -2,7 +2,7 @@
 
 Kodi media centers (and LibreELEC, OSMC and CoreELEC boxes) over Kodi's JSON-RPC API: what's playing with its picture, play, pause, seek, skip, stop, volume, shuffle and repeat, opening a file, stream or TV channel, remote buttons, notifications on the screen, and any other JSON-RPC method.
 
-- Package id: `dev.runewatt.examples.kodi`
+- Package id: `runewatt.kodi`
 - Domain: `kodi` (services `kodi.send_key`, `kodi.notify`, `kodi.call_method`, `kodi.discover`)
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

@@ -2,7 +2,7 @@
 
 Sony BRAVIA TVs (2013 and later Android and Google TV models, and BRAVIA professional displays) over their local IP control: power, volume and mute, inputs and apps as sources, play, pause and skip, and any remote button.
 
-- Package id: `dev.runewatt.examples.bravia`
+- Package id: `runewatt.bravia`
 - Domain: `bravia`
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

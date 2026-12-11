@@ -2,7 +2,7 @@
 
 The ceiling fans, shades, fireplaces and lights a Bond Bridge (or Bond Bridge Pro, or a Smart by Bond fan) controls by RF, over the bridge's local API: fan speed, direction and light, shade position, flame height, any other action a device takes, and a way to correct what Bond believes after someone used the device's own remote.
 
-- Package id: `dev.runewatt.examples.bond`
+- Package id: `runewatt.bond`
 - Domain: `bond` (services `bond.send_action` with `action` and optional `argument`, `bond.set_belief` with `state`, and `bond.discover`)
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

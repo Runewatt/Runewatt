@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { officialThemeRef } from '@/plugins/identity'
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { HassCommandError } from '@/ha/client'
 import { useHass } from '@/stores/hass'
@@ -174,7 +175,7 @@ export const useDashboards = defineStore('dashboards', () => {
       const app = BUILTIN_THEMES.find((t) => t.id === d.theme!.slice(4))
       return app ? fromAppTheme(app) : null
     }
-    return themes.value.find((t) => t.ref === d.theme)?.theme ?? null
+    return themes.value.find((t) => officialThemeRef(t.ref) === officialThemeRef(d.theme!))?.theme ?? null
   }
 
   /** `asset:<id>` → a blob URL Runewatt created from bytes the server re-encoded (or null while loading). */

@@ -2,7 +2,7 @@
 
 Elgato Key Light, Key Light Air, Key Light Mini, Ring Light and Light Strip over their local API: on and off, brightness, white temperature, the Light Strip's color, a button that makes a light blink, and the Key Light Mini's battery.
 
-- Package id: `dev.runewatt.examples.elgato`
+- Package id: `runewatt.elgato`
 - Domain: `elgato` (service `elgato.discover`)
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

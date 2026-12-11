@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "id": "dev.runewatt.examples.alexa",
+  "id": "runewatt.alexa",
   "name": "Amazon Alexa",
   "version": "0.0.1",
   "api": "0.2.0",

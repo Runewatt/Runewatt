@@ -2,7 +2,7 @@
 
 Your UPS through a Network UPS Tools server (`upsd`): whether it's on mains or battery, battery charge and runtime, load, power and voltages. With a user name and password from the server, runs battery tests and mutes the beeper.
 
-- Package id: `dev.runewatt.examples.nut`
+- Package id: `runewatt.nut`
 - Domain: `nut` (service `nut.command` runs any instant command the UPS lists)
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

@@ -2,7 +2,7 @@
 
 Devices that announce themselves over MQTT using the Home Assistant discovery convention: Zigbee (Zigbee2MQTT), Z-Wave (Z-Wave JS UI), ESPHome, Shelly, Tasmota (HA mode), OpenMQTTGateway (BLE/433 MHz), rtl_433, Frigate and more.
 
-- Package id: `dev.runewatt.examples.mqtt`
+- Package id: `runewatt.mqtt`
 - Domain: `mqtt_client` (was `mqtt` in the prototype; `mqtt` is a reserved domain)
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

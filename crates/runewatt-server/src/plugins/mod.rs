@@ -604,6 +604,7 @@ impl PluginSystem {
             discovery,
             vouched: Mutex::new(HashMap::new()),
         });
+        me.migrate_official_ids().await;
         #[allow(
             clippy::redundant_closure_for_method_calls,
             reason = "`Installer::lockfile` names one lifetime of `Installer`; the closure is general over it"
@@ -615,6 +616,17 @@ impl PluginSystem {
             runewatt_pkg::install::Lockfile { lock_version: 1, plugins: Default::default() }
         });
         for (id, e) in &lock.plugins {
+            if e.state_id.is_some() {
+                let prepared = me.with_installer(|i| -> Result<()> {
+                    let (_, pkg) = i.load(id)?;
+                    me.reverify(i, id, &pkg)?;
+                    me.bridge.prepare_identity(e)
+                });
+                if let Err(err) = prepared {
+                    me.load_errors.lock().insert(id.clone(), format!("Could not restore plugin identity: {err:#}"));
+                    continue;
+                }
+            }
             if e.enabled
                 && let Err(err) = me.load(id).await
             {
@@ -781,7 +793,68 @@ impl PluginSystem {
     }
 
     fn config_for(&self, m: &Manifest) -> Value {
-        let path = self.dir.join("config").join(format!("{}.json", m.id));
+        let state_id =
+            self.entry(&m.id).ok().and_then(|e| e.state_id().ok().map(str::to_owned)).unwrap_or_else(|| m.id.clone());
+        self.config_in(m, &state_id)
+    }
+
+    /// The trusted application bundle supplies the replacement bytes. Keep the normal
+    /// consent/downgrade checks: a rename never silently grants additional access.
+    async fn migrate_official_ids(&self) {
+        let Some(bundle) = &self.opts.bundled_dir else {
+            return;
+        };
+        let Some(index) = std::fs::read(bundle.join("index.json")).ok().and_then(|b| Index::from_slice(&b).ok()) else {
+            return;
+        };
+        #[allow(
+            clippy::redundant_closure_for_method_calls,
+            reason = "`Installer::lockfile` names one lifetime; the closure is general over it"
+        )]
+        let Ok(lock) = self.with_installer(|i| i.lockfile()) else {
+            return;
+        };
+        let github = github::load(&self.dir);
+        for old in lock.plugins.values() {
+            let id = runewatt_pkg::official_ids::canonical(&old.id);
+            if id == old.id || old.revoked.is_some() || github.contains_key(&old.id) {
+                continue;
+            }
+            let result = async {
+                // Do not migrate a corrupt/untrusted legacy install merely because its ID matches.
+                let previous_schema = self.with_installer(|i| -> Result<Option<Value>> {
+                    let (_, pkg) = i.load(&old.id)?;
+                    self.reverify(i, &old.id, &pkg)?;
+                    Ok(pkg.manifest().config_schema.clone())
+                })?;
+                let (_, version) = index.resolve(
+                    id,
+                    &semver::VersionReq::STAR,
+                    &supported_api(self.manager.policy().experimental_async),
+                )?;
+                let bytes = runewatt_pkg::Fetcher::fetch(&LocalFetcher { base: bundle.clone() }, &version.source)?;
+                let plan =
+                    self.with_installer(|i| i.plan(bytes, Some(version.source.clone()), Some((&index, id, version))))?;
+                if plan.manifest.config_schema != previous_schema {
+                    let config = self.config_in(&plan.manifest, old.state_id()?);
+                    runewatt_plugin_host::manager::validate_config_async(plan.manifest.config_schema.as_ref(), &config)
+                        .await?;
+                }
+                let entry = self.with_installer(|i| {
+                    i.commit(plan, CommitOptions { approval: Approval::KeepExisting, allow_downgrade: false })
+                })?;
+                tracing::info!(previous = %old.id, plugin = %entry.id, "migrated official plugin ID");
+                anyhow::Ok(())
+            }
+            .await;
+            if let Err(e) = result {
+                tracing::warn!(plugin = %old.id, "official plugin rename needs review; keeping the existing install: {e:#}");
+            }
+        }
+    }
+
+    fn config_in(&self, m: &Manifest, state_id: &str) -> Value {
+        let path = self.dir.join("config").join(format!("{state_id}.json"));
         let mut cfg = default_config(m);
         if let Ok(bytes) = std::fs::read(&path) {
             match serde_json::from_slice::<Value>(&bytes) {
@@ -806,6 +879,7 @@ impl PluginSystem {
                 Ok((entry, pkg, ver))
             })?;
             let m = pkg.manifest();
+            self.bridge.prepare_identity(&entry)?;
             if m.is_theme_pack() {
                 // Appearance only: nothing runs. The dashboards module reads the package's themes,
                 // templates and (re-encoded) images through `theme_packages()`.
@@ -1101,6 +1175,15 @@ impl PluginSystem {
         if let Some(v) = self.remote.lock().index.clone() {
             out.push(Catalog { base: None, signed: v.signer.is_some(), index: v.index, github: None });
         }
+        // An older online catalog may coexist with the current offline bundle during release
+        // publication. Do not offer the previous identity as a second install.
+        let ids: BTreeSet<String> = out.iter().flat_map(|c| c.index.plugins.iter().map(|p| p.id.clone())).collect();
+        for catalog in &mut out {
+            catalog.index.plugins.retain(|p| {
+                let new = runewatt_pkg::official_ids::canonical(&p.id);
+                new == p.id || !ids.contains(new)
+            });
+        }
         out
     }
 
@@ -1122,7 +1205,10 @@ impl PluginSystem {
         } else {
             format!("={ver}").parse().map_err(|_| WsError::invalid("bad version"))?
         };
-        resolve_catalogs(self.catalogs(), id, &req, &supported_api(self.manager.policy().experimental_async))
+        let catalogs = self.catalogs();
+        let api = supported_api(self.manager.policy().experimental_async);
+        resolve_catalogs(catalogs.clone(), id, &req, &api)
+            .or_else(|| resolve_catalogs(catalogs, runewatt_pkg::official_ids::canonical(id), &req, &api))
             .ok_or_else(|| WsError::not_found(format!("No package {r} in the configured catalogs.")))
     }
 
@@ -1640,7 +1726,11 @@ impl PluginSystem {
             reason = "`Installer::lockfile` names one lifetime of `Installer`; the closure is general over it"
         )]
         let lock = self.with_installer(|i| i.lockfile()).map_err(pkg_err)?;
-        lock.plugins.get(id).cloned().ok_or_else(|| WsError::not_found(format!("{id} is not installed")))
+        lock.plugins
+            .get(id)
+            .or_else(|| lock.plugins.get(runewatt_pkg::official_ids::canonical(id)))
+            .cloned()
+            .ok_or_else(|| WsError::not_found(format!("{id} is not installed")))
     }
 
     /// HA `frontend/get_translations` (see [`translations`]). `language` defaults to the
@@ -1752,6 +1842,9 @@ impl PluginSystem {
                 i.commit(plan, CommitOptions { approval: Approval::Grants(grants.to_vec()), allow_downgrade: false })
             })
             .map_err(pkg_err)?;
+        if let Some(old) = &entry.state_id {
+            self.unload(old).await;
+        }
         self.save_provenance(&entry, prov.as_ref(), listed);
         self.remember_github(&entry, &c, prov.as_ref());
         self.unload(&entry.id).await;
@@ -1900,7 +1993,7 @@ impl PluginSystem {
         runewatt_plugin_host::manager::validate_config_async(m.config_schema.as_ref(), &config)
             .await
             .map_err(|e| WsError::invalid(e.to_string()))?;
-        let path = self.dir.join("config").join(format!("{id}.json"));
+        let path = self.dir.join("config").join(format!("{}.json", entry.state_id().map_err(pkg_err)?));
         let bytes = serde_json::to_vec_pretty(&config).map_err(|e| WsError::new("unknown_error", e.to_string()))?;
         write_private(&path, &bytes).map_err(|e| WsError::new("unknown_error", e.to_string()))?;
         if entry.enabled && self.manager.status(id).is_some() {
@@ -1918,11 +2011,13 @@ impl PluginSystem {
 
     pub async fn uninstall(&self, id: &str) -> Result<(), WsError> {
         let _g = self.ops.lock().await;
-        self.entry(id)?;
+        let entry = self.entry(id)?;
+        self.bridge.prepare_identity(&entry).map_err(|e| WsError::new("home_assistant_error", e.to_string()))?;
         self.unload(id).await;
         self.with_installer(|i| i.uninstall(id)).map_err(pkg_err)?;
         self.bridge.purge(id);
-        let _ = std::fs::remove_file(self.dir.join("config").join(format!("{id}.json")));
+        let _ =
+            std::fs::remove_file(self.dir.join("config").join(format!("{}.json", entry.state_id().map_err(pkg_err)?)));
         let mut recs = github::load(&self.dir);
         if recs.remove(id).is_some()
             && let Err(e) = github::save(&self.dir, &recs)
@@ -2406,7 +2501,8 @@ impl WsExtension for PluginsExt {
                 .scope(lang, async move {
                     // Access was checked against the declared scope (commands()) before dispatch.
                     let plugin_id = || {
-                        req.str("plugin_id").map(str::to_owned).ok_or_else(|| WsError::invalid("plugin_id is required"))
+                        let id = req.str("plugin_id").ok_or_else(|| WsError::invalid("plugin_id is required"))?;
+                        sys.entry(id).map(|entry| entry.id)
                     };
                     let caller = Caller { scopes: req.scopes.clone(), is_admin: req.is_admin };
                     // Config (even with secrets masked) is for plugin managers, not plugins:read.
@@ -2585,10 +2681,12 @@ pub fn cli_install_with(
         );
     }
     let allow_downgrade = matches!(plan.kind, PlanKind::Downgrade { .. }) && accept_changes;
-    let id = plan.manifest.id.clone();
     let entry = inst.commit(plan, CommitOptions { approval, allow_downgrade })?;
     if let Some(cfg) = config {
-        write_private(&dir.join("config").join(format!("{id}.json")), &serde_json::to_vec_pretty(&cfg)?)?;
+        write_private(
+            &dir.join("config").join(format!("{}.json", entry.state_id()?)),
+            &serde_json::to_vec_pretty(&cfg)?,
+        )?;
     }
     Ok(entry)
 }
@@ -2700,6 +2798,76 @@ mod secret_tests {
 #[cfg(test)]
 mod catalog_resolution_tests {
     use super::*;
+
+    #[tokio::test]
+    async fn bundled_official_rename_survives_restart_without_losing_config_or_disabled_state() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let root = tempfile::tempdir().unwrap();
+        let config = root.path().join("config");
+        let dir = plugins_dir(&config);
+        let bundle = root.path().join("bundle");
+        std::fs::create_dir_all(&bundle).unwrap();
+        let packed =
+            Package::pack_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/themes/linen/pkg")).unwrap();
+        let new_id = "runewatt.theme_linen";
+        let old_id = "dev.runewatt.examples.theme_linen";
+        let old_key = runewatt_pkg::SecretKeyFile::generate();
+        let new_key = runewatt_pkg::SecretKeyFile::generate();
+        let mut old_manifest = packed.manifest().clone();
+        old_manifest.id = old_id.into();
+        let mut old = Package::build(old_manifest, packed.files().clone()).unwrap();
+        old.add_signature(old_key.sign(&old).unwrap());
+        let old_trust = old_key.trusted_key("Previous release", vec![old_id.into()]);
+        TrustStore::write_key(trust_dir(&dir), &old_trust, true).unwrap();
+        let trust = TrustStore::load_dir(trust_dir(&dir)).unwrap();
+        let installer = Installer::new(&dir, &trust, VerifyPolicy::RequireTrusted, "*".parse().unwrap());
+        installer.install_bytes(&old.to_bytes().unwrap(), None, None, &[]).unwrap();
+        installer.set_enabled(old_id, false).unwrap();
+        std::fs::create_dir_all(dir.join("config")).unwrap();
+        std::fs::write(dir.join("config").join(format!("{old_id}.json")), r#"{"marker":"keep"}"#).unwrap();
+        let mut new = packed;
+        new.add_signature(new_key.sign(&new).unwrap());
+        let bytes = new.to_bytes().unwrap();
+        std::fs::write(bundle.join("linen.rwp"), &bytes).unwrap();
+        TrustStore::write_key(bundle.join("trust"), &new_key.trusted_key("This release", vec![new_id.into()]), true)
+            .unwrap();
+        std::fs::write(
+            bundle.join("index.json"),
+            json!({
+                "index_version":1, "name":"runewatt", "plugins":[{"id":new_id, "name":"Linen", "versions":[{
+                    "version":new.manifest().version, "api":new.manifest().api,
+                    "source":{"type":"file", "path":"linen.rwp"},
+                    "package_sha256":sha256_digest(&bytes), "manifest_digest":new.digest()
+                }]}]
+            })
+            .to_string(),
+        )
+        .unwrap();
+        for _ in 0..2 {
+            let rw = Runewatt::new_in_memory();
+            let (system, task) = PluginSystem::start(
+                &rw,
+                EntityServiceRouter::new(rw.clone()),
+                &config,
+                PluginOptions {
+                    bundled_dir: Some(bundle.clone()),
+                    discovery: false,
+                    remote_index: Some(RemoteIndex { name: "test".into(), url: "https://127.0.0.1/unused".into() }),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+            let entry = system.entry(new_id).unwrap();
+            assert!(!entry.enabled);
+            assert_eq!(entry.state_id().unwrap(), old_id);
+            assert_eq!(system.list().unwrap().len(), 1);
+            assert_eq!(system.config_for(new.manifest())["marker"], "keep");
+            assert_eq!(system.entry(old_id).unwrap().id, new_id);
+            system.shutdown().await;
+            task.abort();
+        }
+    }
 
     fn catalog(name: &str, version: &str, api: &str) -> Catalog {
         let index = serde_json::from_value(json!({

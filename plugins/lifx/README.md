@@ -2,7 +2,7 @@
 
 LIFX lights over their local LAN protocol: on/off, brightness, color temperature and color, with transitions. Finds bulbs on the network by themselves, or uses the addresses you enter.
 
-- Package id: `dev.runewatt.examples.lifx`
+- Package id: `runewatt.lifx`
 - Domain: `lifx_lights` (service `lifx_lights.discover` looks for new bulbs)
 - Needs the `runewatt:udp@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#udp-runewattudp))
 

@@ -2,7 +2,7 @@
 
 Building controllers over BACnet/IP: thermostats, VAV boxes, air handlers, chillers, boilers, lighting panels and meters. Devices are found on the network by themselves, MS/TP devices behind a BACnet router too, or at the addresses you enter. Their inputs become sensors and their outputs become controls.
 
-- Package id: `dev.runewatt.examples.bacnet`
+- Package id: `runewatt.bacnet`
 - Domain: `bacnet` (service `bacnet.discover` looks for new devices)
 - Needs the `runewatt:udp@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#udp-runewattudp))
 

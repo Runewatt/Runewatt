@@ -2,7 +2,7 @@
 
 What each app is playing from your Plex Media Server, as a media player you can pause, seek, skip and stop when the app takes commands; how many people are watching; how many items each library holds; and a button that scans the libraries for new files.
 
-- Package id: `dev.runewatt.examples.plex`
+- Package id: `runewatt.plex`
 - Domain: `plex` (services `plex.scan_libraries` with an optional `library` title, and `plex.discover`)
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

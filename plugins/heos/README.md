@@ -2,7 +2,7 @@
 
 Denon and Marantz HEOS speakers, soundbars and AV receivers over the HEOS control protocol: play, pause and skip, volume and mute, shuffle and repeat, what's playing, and your HEOS favorites as sources.
 
-- Package id: `dev.runewatt.examples.heos`
+- Package id: `runewatt.heos`
 - Domain: `heos`
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

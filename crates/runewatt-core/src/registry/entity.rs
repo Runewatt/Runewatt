@@ -183,6 +183,41 @@ impl EntityRegistry {
         self.entities.read().iter().find(|e| &e.entity_id == entity_id).cloned()
     }
 
+    /// Move an integration's ownership without changing entity IDs or owner customizations.
+    /// Call only for a host-approved package rename, before the replacement starts.
+    pub fn rename_platform(&self, old: &str, new: &str) -> Result<(), RegistryError> {
+        if old == new {
+            return Ok(());
+        }
+        let mut entries = self.entities.write();
+        for e in entries.iter().filter(|e| e.platform == old) {
+            if entries.iter().any(|other| {
+                other.platform == new
+                    && other.entity_id.domain() == e.entity_id.domain()
+                    && other.unique_id == e.unique_id
+            }) {
+                return Err(RegistryError::AlreadyExists(format!("{new}: {}", e.unique_id)));
+            }
+        }
+        let mut changed = Vec::new();
+        for e in entries.iter_mut().filter(|e| e.platform == old) {
+            e.platform = new.into();
+            if e.config_entry_id.as_deref() == Some(old) {
+                e.config_entry_id = Some(new.into());
+            }
+            e.modified_at = time::now();
+            changed.push(e.entity_id.clone());
+        }
+        if !changed.is_empty() {
+            self.save(&entries)?;
+        }
+        drop(entries);
+        for id in changed {
+            self.fire("update", &id, None);
+        }
+        Ok(())
+    }
+
     pub fn get_entity_id(&self, domain: &str, platform: &str, unique_id: &str) -> Option<EntityId> {
         self.entities
             .read()

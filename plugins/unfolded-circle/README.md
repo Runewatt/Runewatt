@@ -2,7 +2,7 @@
 
 Unfolded Circle Remote Two and Remote 3 over their local API: the battery, whether it's charging and on its charger, and your activities as switches you can start and stop from automations.
 
-- Package id: `dev.runewatt.examples.unfolded-circle`
+- Package id: `runewatt.unfolded-circle`
 - Domain: `unfolded_circle`
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

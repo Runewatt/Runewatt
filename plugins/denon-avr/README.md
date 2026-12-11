@@ -2,7 +2,7 @@
 
 Denon and Marantz AV receivers over their network control port: power, volume, mute, inputs, surround mode, and Zone 2 and 3, plus a service that sends any command from the receiver's control protocol.
 
-- Package id: `dev.runewatt.examples.denon-avr`
+- Package id: `runewatt.denon-avr`
 - Domain: `denonavr` (service `denonavr.send_command`)
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

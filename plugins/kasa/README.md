@@ -2,7 +2,7 @@
 
 TP-Link Kasa and Tapo plugs, power strips, wall switches, dimmers, bulbs and light strips on your local network, without the cloud: on/off, brightness, color temperature and color, and power and energy for plugs that measure it. Finds devices by itself, or uses the addresses you enter.
 
-- Package id: `dev.runewatt.examples.kasa`
+- Package id: `runewatt.kasa`
 - Domain: `kasa` (service `kasa.discover` asks the network again and says what answered, what couldn't be added and why)
 - Needs the `runewatt:udp@0.1.0` and `runewatt:lan@0.1.0` extensions (see [docs/plugins.md](../../docs/plugins.md#udp-runewattudp))
 

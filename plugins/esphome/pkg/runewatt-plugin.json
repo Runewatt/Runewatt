@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "id": "dev.runewatt.examples.esphome",
+  "id": "runewatt.esphome",
   "name": "ESPHome",
   "version": "0.1.0",
   "api": "0.2.0",

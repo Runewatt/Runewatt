@@ -2,7 +2,7 @@
 
 Roku TVs and streaming players over ECP, their local control protocol: power and volume on TVs, play and pause, the installed apps as sources, and any remote button. Finds devices on the network by themselves, or uses the addresses you enter.
 
-- Package id: `dev.runewatt.examples.roku`
+- Package id: `runewatt.roku`
 - Domain: `roku_ecp` (services `roku_ecp.discover` and `roku_ecp.send_key`)
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

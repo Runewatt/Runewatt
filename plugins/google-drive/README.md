@@ -2,7 +2,7 @@
 
 Keeps Runewatt's off-site backup copies in Google Drive. Backups are encrypted before they leave the server, and the backup key never goes with them, so Google (and this plugin) sees only encrypted files.
 
-- Package id: `dev.runewatt.examples.google_drive`
+- Package id: `runewatt.google_drive`
 - Domain: `google_drive` (it has no entities; it only answers the server's backup steps)
 - Needs the `runewatt:backup@0.1.0` extension and the **Keep copies of your backups** permission (see [docs/plugins.md](../../docs/plugins.md#backup-storage-runewattbackup)).
 

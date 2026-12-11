@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "id": "dev.runewatt.examples.sonos",
+  "id": "runewatt.sonos",
   "name": "Sonos",
   "version": "0.1.0",
   "api": "0.2.0",

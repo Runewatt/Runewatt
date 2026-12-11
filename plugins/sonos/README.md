@@ -2,7 +2,7 @@
 
 Sonos speakers over their local UPnP API: play/pause/stop/skip, volume and mute, now-playing title/artist/album/art. Finds players by SSDP.
 
-- Package id: `dev.runewatt.examples.sonos`
+- Package id: `runewatt.sonos`
 - Domain: `sonos_upnp` (was `sonos` in the prototype; `sonos` is a reserved domain)
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

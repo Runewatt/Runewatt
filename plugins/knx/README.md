@@ -2,7 +2,7 @@
 
 KNX through a KNXnet/IP gateway or interface: lights (with dimming), switches, binary sensors, sensors and covers on the group addresses you set up.
 
-- Package id: `dev.runewatt.examples.knx`
+- Package id: `runewatt.knx`
 - Domain: `knx_bus`
 - Needs the `runewatt:udp@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#udp-runewattudp))
 

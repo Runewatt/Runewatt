@@ -190,7 +190,8 @@ describe('plugins page', () => {
     form.dispatchEvent(new Event('submit'))
 
     // The consent sheet says where it was built, then installs it; the sources sheet makes way for it.
-    await until(() => !!document.body.textContent?.includes('Built by github.com/alice/garage-door'))
+    await until(() => !!document.querySelector('.prov .source')?.textContent?.includes('alice/garage-door'))
+    expect(document.querySelector('.prov .pt')?.textContent).toContain('Built on GitHub')
     await until(() => !document.querySelector('[data-testid="sources-sheet"]'))
     const ack = document.querySelector<HTMLInputElement>('.ack input')
     if (ack) {
@@ -225,7 +226,8 @@ describe('plugins page', () => {
     expect(btn.textContent).toContain('Update to v1.1.0')
     btn.click()
     // The same sheet as installing it: where it was built, then install.
-    await until(() => !!document.body.textContent?.includes('Built by github.com/sam/pool-pump'))
+    await until(() => !!document.querySelector('.prov .source')?.textContent?.includes('sam/pool-pump'))
+    expect(document.querySelector('.prov .pt')?.textContent).toContain('Built on GitHub')
     const ack = document.querySelector<HTMLInputElement>('.ack input')
     if (ack) {
       ack.checked = true

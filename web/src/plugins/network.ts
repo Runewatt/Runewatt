@@ -179,7 +179,7 @@ export function agentBrief(i: Inspection): string {
     'Probes only reach hosts the last scan listed. Ask me before sending anything that changes settings on the device or could lock me out.',
     '',
     '## If it has a web API',
-    "Runewatt's HTTP devices plugin (`dev.runewatt.examples.rest`) turns one into entities without code. Write its Devices " +
+    "Runewatt's HTTP devices plugin (`runewatt.rest`) turns one into entities without code. Write its Devices " +
       'setting for me: a JSON list of devices, each with a "name", a "url" and "entities". An entity has a "type" (sensor, ' +
       'binary_sensor, switch, button or number) and a "name"; readings take a "get" path and a "value" (a JSON path like ' +
       '`status.temp` or `sensors[0].value`) or a "regex" for text answers; switches take "turn_on" and "turn_off", buttons ' +

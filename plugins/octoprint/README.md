@@ -2,7 +2,7 @@
 
 3D printers run by OctoPrint: what the printer is doing, the file being printed, progress and time left, nozzle and bed temperatures, whether it's printing or stuck on an error, buttons to pause, resume and cancel, and a service that sends G-code.
 
-- Package id: `dev.runewatt.examples.octoprint`
+- Package id: `runewatt.octoprint`
 - Domain: `octoprint`
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

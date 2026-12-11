@@ -2,7 +2,7 @@
 
 What each app on your Jellyfin (or Emby) server is playing, as a media player you can pause, seek, skip, stop and turn up or down; how many movies, shows and songs your library holds; and a message on a TV with `jellyfin.message`.
 
-- Package id: `dev.runewatt.examples.jellyfin`
+- Package id: `runewatt.jellyfin`
 - Domain: `jellyfin` (service `jellyfin.message` with `message`, optional `title` and `seconds`)
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
 import { HassCommandError } from '@/ha/client'
+import { officialPluginId } from '@/plugins/identity'
 import type { CatalogStatus, ConsentDiff, Discovered, GithubAccount, GithubUpdate, InstallPlan, InstalledPlugin, PluginProcess, PluginStatsEvent, RegistryPlugin } from '@/plugins/types'
 import { useHass } from './hass'
 import { useToasts } from './toasts'
@@ -150,7 +151,7 @@ export const usePlugins = defineStore('plugins', () => {
         // Install exactly the package the consent sheet showed (gate L-6).
         expected_sha256: p.provenance?.digest || undefined,
       })
-      installed.value = [...installed.value.filter((x) => x.plugin_id !== inst.plugin_id), inst]
+      installed.value = [...installed.value.filter((x) => officialPluginId(x.plugin_id) !== officialPluginId(inst.plugin_id)), inst]
       toasts.push(t('ok.installed', { name: p.name }), 'success')
       setTimeout(refresh, 2500)
       return true

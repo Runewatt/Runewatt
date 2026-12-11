@@ -2,7 +2,7 @@
 
 Pair and control HomeKit (HAP over IP) accessories locally, with no Apple hub: thermostats (incl. ecobee), sensors, lights, switches, outlets, locks, window coverings and fans, with live event updates.
 
-- Package id: `dev.runewatt.examples.homekit`
+- Package id: `runewatt.homekit`
 - Domain: `hap_controller` (was `homekit` in the prototype; `homekit` is a reserved domain)
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

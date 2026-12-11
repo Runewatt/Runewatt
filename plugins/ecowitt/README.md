@@ -2,7 +2,7 @@
 
 Ecowitt weather stations through their Wi-Fi gateway or console (GW1100, GW1200, GW2000, GW3000, WS3900, WN1980 and others), over the gateway's local HTTP API: the outdoor array's temperature, humidity, wind, rain, sun and UV, the indoor sensor, and each add-on sensor the gateway hears.
 
-- Package id: `dev.runewatt.examples.ecowitt`
+- Package id: `runewatt.ecowitt`
 - Domain: `ecowitt` (service `ecowitt.discover`)
 - Needs the `runewatt:lan@0.1.0` and `runewatt:udp@0.1.0` extensions (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

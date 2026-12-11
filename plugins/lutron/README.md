@@ -2,7 +2,7 @@
 
 Lutron Caséta Smart Bridge (and Smart Bridge Pro) over its local LEAP API: dimmers, switches, fans, shades, occupancy sensors and Pico remotes, with instant updates. Pairs with the button on the bridge.
 
-- Package id: `dev.runewatt.examples.lutron`
+- Package id: `runewatt.lutron`
 - Domain: `lutron`
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

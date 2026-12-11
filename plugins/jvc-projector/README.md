@@ -2,7 +2,7 @@
 
 Control JVC D-ILA projectors (DLA-NZ/NX/RS series) over the LAN control port: power, input, picture mode, remote keys, light-source hours.
 
-- Package id: `dev.runewatt.examples.jvc_projector`
+- Package id: `runewatt.jvc_projector`
 - Domain: `jvc_projector`
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

@@ -2,7 +2,7 @@
 
 Your network printers: whether each is idle, printing or stopped, problems like paper jams, empty trays and open covers, and how much ink or toner is left in each cartridge. Works with any printer that does AirPrint or IPP Everywhere (nearly every network printer since about 2010), and with printers shared from a print server.
 
-- Package id: `dev.runewatt.examples.ipp`
+- Package id: `runewatt.ipp`
 - Domain: `ipp` (service `ipp.discover` looks for new printers)
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

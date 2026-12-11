@@ -2,7 +2,7 @@
 
 Echo devices: announcements/TTS, media control, DND, sensors. SCAFFOLD.
 
-- Package id: `dev.runewatt.examples.alexa`
+- Package id: `runewatt.alexa`
 - Domain: `alexa_smart_home` (was `alexa` in the prototype; `alexa` is a reserved domain)
 
 ## Notes

@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.6.87 (2026-12-11)
+
+### Changed
+
+- All 70 shipped integrations and theme packs use `runewatt.<name>` package IDs. Catalogs, trust scopes, discovery references, demos and documentation use the official names; third-party namespaces and SDK test fixtures remain independent.
+- Compatible existing installs migrate from the trusted bundle while preserving grants, disabled state, settings, pairing keys, device/entity IDs and customizations. A replacement requiring additional consent or incompatible settings leaves the existing install in place for review. Package signatures are checked without rewriting signed manifests.
+- Legacy plugin links, theme selections and off-site backup selections keep working. A stale online catalog cannot offer the old ID as a duplicate of the bundled replacement. The package store retains the packages referenced by the fallback lockfile for recovery.
+
 ## v0.6.86 (2026-12-11)
 
 ### Changed

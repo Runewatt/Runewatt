@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 use tokio_tungstenite::tungstenite::Message;
 
-const ARCADE: &str = "dev.runewatt.examples.theme_neon_arcade";
+const ARCADE: &str = "runewatt.theme_neon_arcade";
 
 fn plugins_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins")

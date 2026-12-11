@@ -444,7 +444,7 @@ pub fn hosts(heard: &Heard, found: &[Found]) -> Vec<Host> {
 pub fn kind(h: &Host, own: bool, gateway: bool) -> &'static str {
     let has = |t: &str| h.services.iter().any(|s| s.kind.eq_ignore_ascii_case(t));
     let ssdp = |part: &str| h.services.iter().any(|s| s.via == "ssdp" && s.kind.contains(part));
-    // Catalog ids are reverse-DNS (`dev.runewatt.examples.hue`); the last part names the plugin.
+    // Catalog ids are reverse-DNS (`runewatt.hue`); the last part names the plugin.
     let plugin = |ids: &[&str]| h.plugins.iter().any(|p| ids.contains(&p.rsplit('.').next().unwrap_or(p)));
     let maker = |names: &[&str]| h.maker.as_deref().is_some_and(|m| names.iter().any(|n| m.contains(n)));
     let console = h.console.as_ref();
@@ -666,10 +666,10 @@ mod tests {
             ..Host::default()
         };
         let kind = |h: &Host| kind(h, false, false);
-        assert_eq!(kind(&with(&["dev.runewatt.examples.sofabaton"], None)), "hub");
-        assert_eq!(kind(&with(&["dev.runewatt.examples.wled"], None)), "light");
-        assert_eq!(kind(&with(&["dev.runewatt.examples.ir"], None)), "hub");
-        assert_eq!(kind(&with(&["dev.runewatt.examples.kasa"], Some("TP-LINK TECHNOLOGIES"))), "smart");
+        assert_eq!(kind(&with(&["runewatt.sofabaton"], None)), "hub");
+        assert_eq!(kind(&with(&["runewatt.wled"], None)), "light");
+        assert_eq!(kind(&with(&["runewatt.ir"], None)), "hub");
+        assert_eq!(kind(&with(&["runewatt.kasa"], Some("TP-LINK TECHNOLOGIES"))), "smart");
         assert_eq!(kind(&with(&[], Some("Hangzhou BroadLink Technology"))), "hub");
         assert_eq!(kind(&with(&[], Some("Global Cache"))), "hub");
         assert_eq!(kind(&with(&["dev.example.irrigation"], None)), "unknown");

@@ -2,7 +2,7 @@
 
 Govee lights over their LAN API: on/off, brightness, color temperature and RGB color. Finds lights on the network by themselves, or uses the addresses you enter.
 
-- Package id: `dev.runewatt.examples.govee`
+- Package id: `runewatt.govee`
 - Domain: `govee_lights` (service `govee_lights.discover` looks for new lights)
 - Needs the `runewatt:udp@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#udp-runewattudp))
 - **Switch on "LAN Control" for each light in the Govee app**, or it won't answer.

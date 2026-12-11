@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "id": "dev.runewatt.examples.ecowitt",
+  "id": "runewatt.ecowitt",
   "name": "Ecowitt",
   "version": "0.1.0",
   "api": "0.2.0",

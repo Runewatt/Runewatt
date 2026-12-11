@@ -2,7 +2,7 @@
 
 Reolink cameras, video doorbells and NVRs (and the cameras on a Home Hub) through their local HTTP API: live video, motion and the camera's own person, vehicle, animal and package detection, doorbell presses, and the spotlight, infrared lights and siren on models that have them.
 
-- Package id: `dev.runewatt.examples.reolink`
+- Package id: `runewatt.reolink`
 - Domain: `reolink` (service `reolink.ptz`)
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

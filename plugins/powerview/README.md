@@ -2,7 +2,7 @@
 
 Hunter Douglas / Luxaflex PowerView shades through the local hub (Gen 2) or gateway (Gen 3): open, close, position, stop, battery.
 
-- Package id: `dev.runewatt.examples.powerview`
+- Package id: `runewatt.powerview`
 - Domain: `powerview`
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

@@ -26,6 +26,9 @@ def main():
     manifests = [json.loads((d / 'runewatt-plugin.json').read_text()) for d in dirs]
     ids = [m['id'] for m in manifests]
     assert len(ids) == len(set(ids)) and ids
+    migrations = json.loads((ROOT / 'id-migrations.json').read_text())
+    assert all(id.startswith('runewatt.') for id in ids), 'Official packages use runewatt.<name>'
+    assert set(migrations.values()) <= set(ids), 'Legacy aliases must name shipped packages'
     assert not any(x in n for n in integrations for x in ['fixture', 'hello', 'probe', 'malicious', 'compat', 'virtual-thermostat'])
     if not args.skip_build:
         subprocess.run(['cargo', 'build', '--release', '--locked', '--target', 'wasm32-wasip2',

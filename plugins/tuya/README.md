@@ -2,7 +2,7 @@
 
 Tuya Wi-Fi devices (plugs, switches, bulbs, fans, heaters and the rest sold under Smart Life and hundreds of other brands) over their local connection, without the cloud while running, found on the network by what they announce. With a Tuya cloud project set up, each device's local key and what its data points are come from the cloud once: bulbs become lights, curtains covers, fans fans, and thermostats and air conditioners climate entities; the other data points switches, numbers with their ranges and units, choices from a list and readings. Without one, each on/off data point becomes a switch and every other one a sensor. `tuya_local.set_dp` sets any data point.
 
-- Package id: `dev.runewatt.examples.tuya`
+- Package id: `runewatt.tuya`
 - Domain: `tuya_local`
 - Needs the `runewatt:lan@0.1.0` and `runewatt:udp@0.1.0` extensions (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

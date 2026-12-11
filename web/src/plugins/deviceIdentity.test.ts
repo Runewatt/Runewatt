@@ -47,8 +47,8 @@ it('recognizes Awair, Onkyo and Plex from the evidence the scan already collects
   expect(deviceIdentity(host({ name: 'AWAIR-ELEM-14156E' }))).toMatchObject({ product: 'Awair', icon: 'mdi:air-filter', brandMark: 'AW' })
   expect(deviceIdentity(host({ model: 'Onkyo TX-NR6100', kind: 'media' }))).toMatchObject({ product: 'Onkyo', icon: 'mdi:audio-video', brandMark: 'ON' })
   expect(deviceIdentity(host({ maker: 'Onkyo Corporation', kind: 'media', name: 'Living room' }))).toMatchObject({ kind: 'media', brandMark: 'ON' })
-  expect(deviceIdentity(host({ plugins: ['dev.runewatt.examples.plex'] }))).toMatchObject({ product: 'Plex', icon: 'si:plex' })
-  expect(deviceIdentity(host({ kind: 'storage', plugins: ['dev.runewatt.examples.plex'] }))).toMatchObject({ kind: 'storage', icon: 'mdi:nas', brandIcon: 'si:plex' })
+  expect(deviceIdentity(host({ plugins: ['runewatt.plex'] }))).toMatchObject({ product: 'Plex', icon: 'si:plex' })
+  expect(deviceIdentity(host({ kind: 'storage', plugins: ['runewatt.plex'] }))).toMatchObject({ kind: 'storage', icon: 'mdi:nas', brandIcon: 'si:plex' })
 })
 
 it('has a bundled glyph for representative products and brands', async () => {

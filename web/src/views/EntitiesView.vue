@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { officialPluginId } from '@/plugins/identity'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
@@ -20,18 +21,18 @@ function origin(id: string) {
   if (platform === 'runewatt') return id === 'sun.sun' ? t('pu.src_sun') : t('pu.src_builtin')
   if (platform === 'ha_bridge') return 'Home Assistant'
   if (!platform) return t('pu.src_unknown')
-  return plugins.installed.find((p) => p.id === platform)?.name ?? cap(platform.replace(/_/g, ' '))
+  return plugins.installed.find((p) => officialPluginId(p.id) === officialPluginId(platform))?.name ?? cap(platform.replace(/_/g, ' '))
 }
 onMounted(() => { void plugins.refresh() })
 const now = useNow(30_000)
 const route = useRoute()
 const router = useRouter()
-const plugin = computed(() => typeof route.query.plugin === 'string' ? route.query.plugin : null)
+const plugin = computed(() => typeof route.query.plugin === 'string' ? officialPluginId(route.query.plugin) : null)
 const area = computed(() => typeof route.query.area === 'string' ? route.query.area : null)
 const areaLabel = computed(() => hass.areas.find((a) => a.area_id === area.value)?.name ?? area.value ?? '')
 const inArea = computed(() => area.value ? new Set((hass.areaGroups.groups.get(area.value) ?? []).map((e) => e.entity_id)) : null)
 const belongs = (id: string) =>
-  (!plugin.value || hass.registry.some((r) => r.entity_id === id && r.platform === plugin.value)) && (!inArea.value || inArea.value.has(id))
+  (!plugin.value || hass.registry.some((r) => r.entity_id === id && officialPluginId(r.platform) === plugin.value)) && (!inArea.value || inArea.value.has(id))
 const q = ref('')
 const domain = ref<string | null>(null)
 const active = ref(0)

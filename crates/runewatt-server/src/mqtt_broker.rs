@@ -1004,7 +1004,7 @@ mod tests {
         (Session::new(b.clone(), Sink::Pipe(tx, Arc::new(AtomicUsize::new(0))), false, "test".into()), rx)
     }
     fn plugin(b: &Arc<Broker>) -> Box<dyn Stream> {
-        Internal(b.clone()).connect("dev.runewatt.examples.mqtt").unwrap()
+        Internal(b.clone()).connect("runewatt.mqtt").unwrap()
     }
     fn drain(rx: &std::sync::mpsc::Receiver<Vec<u8>>) -> Vec<Vec<u8>> {
         rx.try_iter().collect()

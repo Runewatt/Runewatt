@@ -2,7 +2,7 @@
 
 Matter devices over Wi-Fi, Ethernet and Thread, through the open-source Open Home Foundation Matter Server (matter.js; the same WebSocket API as the older python-matter-server): lights, plugs, switches, locks, blinds, thermostats and sensors, including Matter bridges (Hue, Aqara, SwitchBot, IKEA DIRIGERA ...).
 
-- Package id: `dev.runewatt.examples.matter`
+- Package id: `runewatt.matter`
 - Domain: `matter_server` (was `matter` in the prototype; `matter` is a reserved domain)
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

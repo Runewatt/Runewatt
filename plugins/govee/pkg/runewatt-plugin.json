@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "id": "dev.runewatt.examples.govee",
+  "id": "runewatt.govee",
   "name": "Govee",
   "version": "0.1.0",
   "api": "0.2.0",

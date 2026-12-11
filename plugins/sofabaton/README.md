@@ -2,7 +2,7 @@
 
 SofaBaton X2 universal remote hubs through your MQTT broker: start and stop activities, press macros, favorites and any remote key, and see activity changes made on the remote. The hub is the one sending the infrared, so this is how Runewatt controls the TV and AV gear behind it.
 
-- Package id: `dev.runewatt.examples.sofabaton`
+- Package id: `runewatt.sofabaton`
 - Domain: `sofabaton` (services `sofabaton.send_key` and `sofabaton.refresh`)
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

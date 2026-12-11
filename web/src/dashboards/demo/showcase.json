@@ -374,7 +374,7 @@
    "id": "showcase-rooms",
    "title": "Rooms",
    "icon": "grid",
-   "theme": "pack:dev.runewatt.examples.theme_linen/linen",
+   "theme": "pack:runewatt.theme_linen/linen",
    "columns": 3,
    "sections": [
     {
@@ -423,7 +423,7 @@
        "title": "Frame gallery",
        "entity": "media_player.living_room_frame",
        "options": {
-        "plugin_id": "dev.runewatt.examples.samsung_tv",
+        "plugin_id": "runewatt.samsung_tv",
         "page_id": "gallery"
        }
       }

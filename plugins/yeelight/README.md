@@ -2,7 +2,7 @@
 
 Yeelight lights over their LAN protocol: on/off, brightness, color temperature and RGB color, with transitions. Finds bulbs on the network by themselves, or uses the addresses you enter.
 
-- Package id: `dev.runewatt.examples.yeelight`
+- Package id: `runewatt.yeelight`
 - Domain: `yeelight_lights` (service `yeelight_lights.discover` looks for new bulbs)
 - Needs the `runewatt:lan@0.1.0` and `runewatt:udp@0.1.0` extensions (see [docs/plugins.md](../../docs/plugins.md#udp-runewattudp))
 - **Switch on "LAN Control" for each bulb in the Yeelight app**, or it won't answer.

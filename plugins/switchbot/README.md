@@ -2,7 +2,7 @@
 
 SwitchBot devices over Bluetooth, through this machine's own adapter and without a SwitchBot hub: Bots, Curtains, Meters (and Meter Plus), Contact Sensors and Motion Sensors.
 
-- Package id: `dev.runewatt.examples.switchbot`
+- Package id: `runewatt.switchbot`
 - Domain: `switchbot`
 - Needs the `runewatt:ble@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#bluetooth-runewattble)), so a Linux host with BlueZ and an adapter. In Docker, share `/run/dbus` ([docs/docker.md](../../docs/docker.md#bluetooth)).
 

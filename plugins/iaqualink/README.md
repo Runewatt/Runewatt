@@ -2,7 +2,7 @@
 
 Jandy/Zodiac iAqualink pool and spa controllers via the iAqualink cloud: temperatures, pumps, heaters with set points, and auxiliary circuits (lights, cleaners, features).
 
-- Package id: `dev.runewatt.examples.iaqualink`
+- Package id: `runewatt.iaqualink`
 - Domain: `iaqualink`
 
 ## Notes

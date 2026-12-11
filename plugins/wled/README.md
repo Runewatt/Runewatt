@@ -2,7 +2,7 @@
 
 WLED LED controllers over their local JSON API: on/off, brightness, color (RGB or RGBW), effects and presets. Finds controllers on the network by themselves, or uses the addresses you enter.
 
-- Package id: `dev.runewatt.examples.wled`
+- Package id: `runewatt.wled`
 - Domain: `wled_lights` (service `wled_lights.discover` looks for new controllers)
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

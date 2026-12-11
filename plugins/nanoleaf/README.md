@@ -2,7 +2,7 @@
 
 Nanoleaf light panels (Light Panels, Canvas, Shapes, Elements and Lines) over their local Open API: on and off, brightness, color, color temperature and the effects saved on the panels. Finds panels on the network by themselves, or uses the addresses you enter.
 
-- Package id: `dev.runewatt.examples.nanoleaf`
+- Package id: `runewatt.nanoleaf`
 - Domain: `nanoleaf` (service `nanoleaf.discover` looks for new panels)
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

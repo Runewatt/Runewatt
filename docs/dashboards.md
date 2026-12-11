@@ -16,7 +16,7 @@ A dashboard is a JSON document (`format: 1`):
 ```json
 {
   "format": 1, "id": "game-night", "title": "Game night", "icon": "sparkle",
-  "theme": "pack:dev.runewatt.examples.theme_neon_arcade/neon-arcade",
+  "theme": "pack:runewatt.theme_neon_arcade/neon-arcade",
   "theme_overrides": { "palette": { "accent": "#ff4fd8" } },
   "sections": [
     { "id": "vibe", "title": "Set the vibe", "columns": 6, "theme_overrides": { … },
@@ -334,7 +334,7 @@ Colors are re-normalized to hex, so even a validator bug can't pass through `var
 A theme pack is an `.rwp` with `"kind": "theme"` in `runewatt-plugin.json`:
 
 ```json
-{ "manifest_version": 1, "kind": "theme", "id": "dev.runewatt.examples.theme_neon_arcade",
+{ "manifest_version": 1, "kind": "theme", "id": "runewatt.theme_neon_arcade",
   "name": "Neon Arcade", "version": "1.0.0", "api": "0.1.0", "description": "…",
   "themes": ["themes/neon-arcade.json", "themes/neon-noir.json"],
   "templates": ["templates/game-night.json"], "icon": "assets/icon.png" }

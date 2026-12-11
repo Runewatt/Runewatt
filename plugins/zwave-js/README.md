@@ -2,7 +2,7 @@
 
 Z-Wave devices through Z-Wave JS Server (built into Z-Wave JS UI and the Home Assistant add-on): switches, dimmers, shades, locks, garage doors, thermostats, sensors, meters and scene controllers, with S2 inclusion.
 
-- Package id: `dev.runewatt.examples.zwave_js`
+- Package id: `runewatt.zwave_js`
 - Domain: `zwave_js_server` (was `zwave_js` in the prototype; `zwave_js` is a reserved domain)
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

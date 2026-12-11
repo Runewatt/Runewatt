@@ -1,7 +1,7 @@
 {
   "manifest_version": 1,
   "kind": "theme",
-  "id": "dev.runewatt.examples.theme_neon_arcade",
+  "id": "runewatt.theme_neon_arcade",
   "name": "Neon",
   "version": "1.0.1",
   "api": "0.1.0",

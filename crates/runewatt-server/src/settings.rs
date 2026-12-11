@@ -917,6 +917,12 @@ pub fn view_with_plugins(settings: &Settings, core: &CoreConfig, plugins: Option
             .into_iter()
             .map(|(id, name)| (format!("plugin:{id}"), format!("{name} (a plugin)")))
             .collect();
+        if let Some(chosen) = v["value"].as_str().and_then(|s| s.strip_prefix("plugin:")) {
+            let current = format!("plugin:{}", runewatt_pkg::official_ids::canonical(chosen));
+            if extra.iter().any(|(id, _)| id == &current) {
+                v["value"] = json!(current);
+            }
+        }
         if let Some(chosen) = v["value"].as_str().filter(|s| s.starts_with("plugin:"))
             && !extra.iter().any(|(k, _)| k == chosen)
         {

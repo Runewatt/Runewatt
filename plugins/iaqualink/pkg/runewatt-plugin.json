@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "id": "dev.runewatt.examples.iaqualink",
+  "id": "runewatt.iaqualink",
   "name": "Jandy iAqualink",
   "version": "0.1.1",
   "api": "0.2.0",

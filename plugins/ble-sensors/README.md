@@ -2,7 +2,7 @@
 
 Bluetooth thermometers and sensors that announce their readings in their own formats, heard by this machine's own Bluetooth adapter: Xiaomi's MiBeacon (Mi thermometers, Flower Care, door and motion sensors), Qingping's own format (thermometers, barometers, CO2 and air monitors, door and motion sensors), Govee thermometers (H5072, H5074, H5075, H5179, H5101, H5102, H5177 and others), Inkbird thermometers (IBS-TH, IBS-TH2, ITH-11-B, ITH-13-B, IBS-P02B) and barbecue probes (iBBQ, xBBQ), ThermoBeacon hygrometers, and SensorPush thermometers (HT1, HT.w, HTP.xw, TC.x). Temperature, humidity, battery, pressure, CO2 and particulates, plant moisture, conductivity and light, doors and motion. Yeelight Bluetooth remotes, dimmers and buttons fire events. Thermometers flashed with PVVX or ATC firmware send BTHome: use the BTHome plugin for those.
 
-- Package id: `dev.runewatt.examples.ble-sensors`
+- Package id: `runewatt.ble-sensors`
 - Domain: `ble_sensors`
 - Needs the `runewatt:ble@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md))
 

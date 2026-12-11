@@ -2,7 +2,7 @@
 
 Frigate, the open-source NVR with object detection: each Frigate camera with live video and its latest picture, whether a person, car or other tracked object is in view of each camera and each zone and how many, and Frigate's own health.
 
-- Package id: `dev.runewatt.examples.frigate`
+- Package id: `runewatt.frigate`
 - Domain: `frigate`
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

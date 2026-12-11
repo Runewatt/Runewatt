@@ -31,12 +31,17 @@ export interface NewThing {
 
 /** Settings that are new, by key: their field carries the pip, and saving one counts as using it. */
 /** Plugins new to the catalog, by id: their catalog card carries the pip. */
-export const NEW_PLUGINS: Record<string, string[]> = { 'dev.runewatt.examples.ir': ['uc-docks', 'ir-air-conditioners', 'ir-catalog', 'ir-blasters'], 'dev.runewatt.examples.consoles': ['steam-wake', 'game-consoles'], 'dev.runewatt.examples.kasa': ['kasa-tapo'], 'dev.runewatt.examples.nut': ['nut-ups'], 'dev.runewatt.examples.ipp': ['printers'], 'dev.runewatt.examples.pihole': ['pihole'], 'dev.runewatt.examples.adguard': ['adguard'], 'dev.runewatt.examples.jellyfin': ['jellyfin'], 'dev.runewatt.examples.fronius': ['fronius'], 'dev.runewatt.examples.elgato': ['elgato'], 'dev.runewatt.examples.denon-avr': ['denon-avr'], 'dev.runewatt.examples.tesla-wall-connector': ['tesla-wall-connector'], 'dev.runewatt.examples.octoprint': ['octoprint'], 'dev.runewatt.examples.unfolded-circle': ['unfolded-circle'], 'dev.runewatt.examples.moonraker': ['moonraker'], 'dev.runewatt.examples.rest': ['http-devices'], 'dev.runewatt.examples.kodi': ['kodi'], 'dev.runewatt.examples.plex': ['plex'], 'dev.runewatt.examples.bond': ['bond'], 'dev.runewatt.examples.ecowitt': ['ecowitt'], 'dev.runewatt.examples.reolink': ['reolink'], 'dev.runewatt.examples.daikin': ['daikin'], 'dev.runewatt.examples.frigate': ['frigate'] }
+export const NEW_PLUGINS: Record<string, string[]> = { 'runewatt.ir': ['uc-docks', 'ir-air-conditioners', 'ir-catalog', 'ir-blasters'], 'runewatt.consoles': ['steam-wake', 'game-consoles'], 'runewatt.kasa': ['kasa-tapo'], 'runewatt.nut': ['nut-ups'], 'runewatt.ipp': ['printers'], 'runewatt.pihole': ['pihole'], 'runewatt.adguard': ['adguard'], 'runewatt.jellyfin': ['jellyfin'], 'runewatt.fronius': ['fronius'], 'runewatt.elgato': ['elgato'], 'runewatt.denon-avr': ['denon-avr'], 'runewatt.tesla-wall-connector': ['tesla-wall-connector'], 'runewatt.octoprint': ['octoprint'], 'runewatt.unfolded-circle': ['unfolded-circle'], 'runewatt.moonraker': ['moonraker'], 'runewatt.rest': ['http-devices'], 'runewatt.kodi': ['kodi'], 'runewatt.plex': ['plex'], 'runewatt.bond': ['bond'], 'runewatt.ecowitt': ['ecowitt'], 'runewatt.reolink': ['reolink'], 'runewatt.daikin': ['daikin'], 'runewatt.frigate': ['frigate'] }
 
 export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', backup_offsite: 'sftp-backups', plugin_isolation: 'plugin-process', unit_system: 'temperature-units', coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies', mqtt_broker: 'mqtt-broker' }
 
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
+  {
+    id: 'official-plugin-ids', date: '2026-12-11', where: '/plugins', crumb: ['Plugins'],
+    title: 'Official plugins have simpler IDs',
+    body: 'Shipped plugins now use names such as runewatt.hue and runewatt.esphome. Compatible installs keep their settings, paired devices and permissions as they move to the new IDs.',
+  },
   {
     id: 'quieter-entity-declarations', date: '2026-12-11', where: '/plugins', crumb: ['Plugins'],
     title: 'Less friction when adding devices',

@@ -18,7 +18,7 @@ manifest, rendered by Runewatt’s reusable gallery component. It also provides 
 compact dashboard card. Use Refresh/Load photos to start; device changes and
 uploads require confirmation. No plugin JavaScript runs in the browser.
 
-Without hardware, open `/plugin-pages/dev.runewatt.examples.samsung_tv/gallery?entity=media_player.living_room_frame&demo`. The demo
+Without hardware, open `/plugin-pages/runewatt.samsung_tv/gallery?entity=media_player.living_room_frame&demo`. The demo
 uses bundled images and the same browser job/chunk client. Uploaded demo photos
 exist only in the current browser session.
 

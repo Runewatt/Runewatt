@@ -2,7 +2,7 @@
 
 ESPHome devices over the native API (plaintext or encrypted), including ratgdo garage door controllers, and Bluetooth sensors (BTHome, Xiaomi, Qingping, Govee, Inkbird, ThermoBeacon and SensorPush) heard through ESPHome Bluetooth proxies.
 
-- Package id: `dev.runewatt.examples.esphome`
+- Package id: `runewatt.esphome`
 - Domain: `esphome_native` (was `esphome` in the prototype; `esphome` is a reserved domain)
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

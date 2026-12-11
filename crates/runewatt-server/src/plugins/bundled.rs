@@ -37,7 +37,7 @@ mod tests {
             path.join("index.json"),
             json!({
                 "index_version":1, "name":"runewatt", "plugins":[
-                    {"id":"dev.runewatt.examples.hue", "name":"Hue", "versions":[]}
+                    {"id":"runewatt.hue", "name":"Hue", "versions":[]}
                 ]
             })
             .to_string(),
@@ -53,7 +53,7 @@ mod tests {
         let trust = root.path().join("config/trust");
         for version in ["old", "new"] {
             let dir = root.path().join(version);
-            bundle(&dir, "dev.runewatt.examples.hue");
+            bundle(&dir, "runewatt.hue");
             register(&dir, &trust).unwrap();
             register(&dir, &trust).unwrap();
         }

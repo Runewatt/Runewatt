@@ -2,7 +2,7 @@
 
 WiZ lights over their local UDP API: on/off, brightness, color temperature and RGB color. Finds bulbs on the network by themselves, or uses the addresses you enter.
 
-- Package id: `dev.runewatt.examples.wiz`
+- Package id: `runewatt.wiz`
 - Domain: `wiz_lights` (service `wiz_lights.discover` looks for new bulbs)
 - Needs the `runewatt:udp@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#udp-runewattudp))
 

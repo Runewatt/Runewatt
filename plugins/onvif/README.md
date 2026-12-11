@@ -2,7 +2,7 @@
 
 IP cameras and NVRs that speak ONVIF (Hikvision, Dahua, Amcrest, Reolink, Axis, Tapo and most others): the plugin finds them on the network, asks each camera which streams it has and where they are, and every stream becomes a camera with live video in the web app. Motion, people, tamper and the camera's other events become sensors. Cameras that pan, tilt and zoom move with `onvif.ptz`, presets included. Runewatt plays the video itself ([docs/cameras.md](../../docs/cameras.md)); the plugin only says where it is.
 
-- Package id: `dev.runewatt.examples.onvif`
+- Package id: `runewatt.onvif`
 - Domain: `onvif`
 - Needs the `runewatt:lan@0.1.0` and `runewatt:udp@0.1.0` extensions (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

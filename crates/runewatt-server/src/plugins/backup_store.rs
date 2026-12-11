@@ -156,13 +156,17 @@ pub struct PluginStore {
 impl PluginStore {
     /// The plugin `id`, if it's running and may keep backups.
     pub fn new(sys: Arc<PluginSystem>, id: &str) -> Result<Self> {
-        let Some((info, _)) = sys.manager.list().into_iter().find(|(i, _)| i.id == id) else {
+        let Some((info, _)) =
+            sys.manager.list().into_iter().find(|(i, _)| {
+                runewatt_pkg::official_ids::canonical(&i.id) == runewatt_pkg::official_ids::canonical(id)
+            })
+        else {
             bail!("the plugin {id} isn't installed, or is turned off");
         };
         if !info.granted.iter().any(|g| g == CAPABILITY) {
             bail!("the plugin {} isn't allowed to keep backups ({CAPABILITY})", info.name);
         }
-        Ok(Self { sys, id: id.to_owned(), name: info.name })
+        Ok(Self { sys, id: info.id, name: info.name })
     }
 
     /// Where copies go, for people: the plugin's name.

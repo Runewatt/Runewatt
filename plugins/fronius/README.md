@@ -2,7 +2,7 @@
 
 Fronius solar inverters through their local Solar API: what the panels make, what the home uses, what goes to and comes from the grid, the battery's charge, and energy totals for the Energy page. No cloud account.
 
-- Package id: `dev.runewatt.examples.fronius`
+- Package id: `runewatt.fronius`
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 
 ## Notes

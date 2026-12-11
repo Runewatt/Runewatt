@@ -2,7 +2,7 @@
 
 Your Pi-hole: how many queries it answered today and how many it blocked, how many domains its blocklists hold, how many clients use it, and a switch that pauses blocking (for a few minutes with `pihole.disable`, or until it's turned back on). Works with Pi-hole 6 and Pi-hole 5.
 
-- Package id: `dev.runewatt.examples.pihole`
+- Package id: `runewatt.pihole`
 - Domain: `pihole` (services `pihole.disable` with an optional `duration` in minutes, and `pihole.enable`)
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

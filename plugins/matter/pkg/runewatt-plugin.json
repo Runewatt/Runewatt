@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "id": "dev.runewatt.examples.matter",
+  "id": "runewatt.matter",
   "name": "Matter (via the Open Home Foundation Matter Server)",
   "version": "0.1.0",
   "api": "0.2.0",

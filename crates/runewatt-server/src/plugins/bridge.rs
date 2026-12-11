@@ -174,6 +174,8 @@ pub struct CoreBridge {
     /// Entities whose states have a temperature unit, as their plugins wrote them.
     natives: Mutex<HashMap<EntityId, NativeState>>,
     storage: PluginStorage,
+    /// Only populated by verified official package upgrades, never by guest input.
+    state_ids: RwLock<HashMap<String, String>>,
     http: HttpClient,
     /// The transfers of backups that plugins keep (`runewatt:backup`).
     pub backup_transfers: Arc<super::backup_store::Transfers>,
@@ -317,6 +319,7 @@ impl CoreBridge {
             catalogs: RwLock::new(HashMap::new()),
             natives: Mutex::new(HashMap::new()),
             storage: PluginStorage::new(data_dir),
+            state_ids: RwLock::new(HashMap::new()),
             http,
             backup_transfers: Arc::default(),
         }))
@@ -325,6 +328,26 @@ impl CoreBridge {
     /// Set (before loading) what the bridge enforces for a plugin.
     pub fn set_policy(&self, plugin_id: &str, policy: PluginPolicy) {
         self.policies.write().insert(plugin_id.to_owned(), policy);
+    }
+
+    /// Restore a renamed official package's existing device/entity ownership. Replaying this
+    /// after a restart is harmless; collisions are refused rather than merging integrations.
+    pub fn prepare_identity(&self, entry: &runewatt_pkg::LockEntry) -> anyhow::Result<()> {
+        let old = entry.state_id()?;
+        if old != entry.id {
+            self.runewatt.registries.entities.rename_platform(old, &entry.id)?;
+            self.runewatt.registries.devices.rename_identifier_domain(old, &entry.id)?;
+            self.router.release_owner(old);
+            for meta in self.entities.write().values_mut().filter(|m| m.plugin == old) {
+                meta.plugin.clone_from(&entry.id);
+            }
+            self.state_ids.write().insert(entry.id.clone(), old.into());
+        }
+        Ok(())
+    }
+
+    fn state_id(&self, id: &str) -> String {
+        self.state_ids.read().get(id).cloned().unwrap_or_else(|| id.into())
     }
 
     /// Set (before loading) a plugin's translations.
@@ -414,7 +437,8 @@ impl CoreBridge {
             }
         }
         self.policies.write().remove(plugin_id);
-        self.storage.purge(plugin_id);
+        self.storage.purge(&self.state_id(plugin_id));
+        self.state_ids.write().remove(plugin_id);
     }
 
     fn handler(&self, plugin_id: &str) -> Result<Arc<dyn PluginHandler>, ServiceError> {
@@ -624,7 +648,7 @@ impl CoreBridge {
         // id, and the codes users send to it, to whoever registered first.
         let base = friendly_name.as_deref().map(slug).filter(|s| !s.is_empty());
         let suggested_object_id = if sensitive {
-            let prefix = sensitive_prefix(plugin_id);
+            let prefix = sensitive_prefix(&self.state_id(plugin_id));
             Some(format!("{prefix}_{}", base.unwrap_or_else(|| slug(&desc.unique_id))))
         } else {
             base
@@ -755,7 +779,7 @@ impl HostBridge for CoreBridge {
         self.call_ctx.lock().remove(plugin_id);
         if matches!(reason, StopReason::Requested) {
             // Re-read from disk on next start instead of caching every store forever.
-            self.storage.evict(plugin_id);
+            self.storage.evict(&self.state_id(plugin_id));
         }
         if let Some(subs) = self.subs.lock().remove(plugin_id) {
             for s in subs {
@@ -1086,17 +1110,17 @@ impl HostBridge for CoreBridge {
 
     async fn storage_get(&self, plugin_id: &str, key: &str) -> BridgeResult<Option<Vec<u8>>> {
         check_storage_key(key)?;
-        self.storage.get(plugin_id, key)
+        self.storage.get(&self.state_id(plugin_id), key)
     }
     async fn storage_set(&self, plugin_id: &str, key: &str, value: Vec<u8>) -> BridgeResult<()> {
         check_storage_key(key)?;
         if let Some(g) = self.policy(plugin_id).grants {
             // The same sum the plugin host makes: what's stored, less the old value, plus the
             // new one, each key charged its overhead.
-            let used = self.storage.usage(plugin_id)?;
+            let used = self.storage.usage(&self.state_id(plugin_id))?;
             let old = self
                 .storage
-                .get(plugin_id, key)?
+                .get(&self.state_id(plugin_id), key)?
                 .map(|v| (v.len() + key.len()) as u64 + STORAGE_KEY_OVERHEAD)
                 .unwrap_or(0);
             let new = used.saturating_sub(old) + (key.len() + value.len()) as u64 + STORAGE_KEY_OVERHEAD;
@@ -1107,25 +1131,25 @@ impl HostBridge for CoreBridge {
                 )));
             }
         }
-        self.storage.set(plugin_id, key, value).await
+        self.storage.set(&self.state_id(plugin_id), key, value).await
     }
     async fn storage_delete(&self, plugin_id: &str, key: &str) -> BridgeResult<()> {
         check_storage_key(key)?;
-        self.storage.delete(plugin_id, key).await
+        self.storage.delete(&self.state_id(plugin_id), key).await
     }
     async fn storage_list(&self, plugin_id: &str, prefix: &str) -> BridgeResult<Vec<String>> {
-        let mut keys = self.storage.list(plugin_id, prefix)?;
+        let mut keys = self.storage.list(&self.state_id(plugin_id), prefix)?;
         keys.retain(|k| !k.starts_with(RESERVED_STORAGE_PREFIX));
         Ok(keys)
     }
     async fn lan_state_get(&self, plugin_id: &str) -> BridgeResult<Option<Vec<u8>>> {
-        self.storage.get(plugin_id, LAN_STATE_KEY)
+        self.storage.get(&self.state_id(plugin_id), LAN_STATE_KEY)
     }
     async fn lan_state_set(&self, plugin_id: &str, state: Vec<u8>) -> BridgeResult<()> {
-        self.storage.set(plugin_id, LAN_STATE_KEY, state).await
+        self.storage.set(&self.state_id(plugin_id), LAN_STATE_KEY, state).await
     }
     async fn storage_usage(&self, plugin_id: &str) -> BridgeResult<u64> {
-        self.storage.usage(plugin_id)
+        self.storage.usage(&self.state_id(plugin_id))
     }
 
     async fn http_fetch(&self, plugin_id: &str, req: HttpRequest) -> BridgeResult<HttpResponse> {
@@ -1161,6 +1185,43 @@ mod tests {
 
     fn denied<T: std::fmt::Debug>(r: BridgeResult<T>) {
         assert!(matches!(r, Err(BridgeError::Denied(_))), "{r:?}");
+    }
+
+    #[tokio::test]
+    async fn official_identity_keeps_storage_pairing_keys_and_sensitive_entity_ids() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let rw = Runewatt::new_in_memory();
+        let tmp = tempfile::tempdir().unwrap();
+        let bridge = CoreBridge::new(rw.clone(), EntityServiceRouter::new(rw.clone()), tmp.path().into()).unwrap();
+        let old = "dev.runewatt.examples.esphome";
+        let new = "runewatt.esphome";
+        for id in [old, new] {
+            bridge.set_policy(id, PluginPolicy { entity_domains: vec!["lock".into()], ..Default::default() });
+        }
+        bridge.storage_set(old, "pairing", b"paired".to_vec()).await.unwrap();
+        bridge.lan_state_set(old, b"private keys".to_vec()).await.unwrap();
+        let desc = EntityDescription::new("lock", "front-door");
+        let initial = || StateUpdate { state: "locked".into(), attributes: json!({}) };
+        let before = bridge.register_entity(old, desc.clone(), initial()).await.unwrap();
+        bridge.plugin_stopped(old, StopReason::Requested).await;
+        let entry: runewatt_pkg::LockEntry = serde_json::from_value(json!({
+            "id":new, "state_id":old, "version":"1.0.0", "api":"0.1.0",
+            "manifest_digest":"sha256:test", "package_sha256":"sha256:test",
+            "approved_capabilities":[], "signed_by":[]
+        }))
+        .unwrap();
+        bridge.prepare_identity(&entry).unwrap();
+        bridge.prepare_identity(&entry).unwrap();
+        assert_eq!(bridge.storage_get(new, "pairing").await.unwrap(), Some(b"paired".to_vec()));
+        assert_eq!(bridge.lan_state_get(new).await.unwrap(), Some(b"private keys".to_vec()));
+        assert_eq!(bridge.storage_get("org.alternative.esphome", "pairing").await.unwrap(), None);
+        let after = bridge.register_entity(new, desc, initial()).await.unwrap();
+        assert_eq!(before, after);
+        assert_eq!(rw.registries.entities.list().len(), 1);
+        assert_eq!(rw.registries.entities.list()[0].platform, new);
+        assert!(bridge.entities_of(old).is_empty());
+        bridge.purge(new);
+        assert_eq!(bridge.storage_get(old, "pairing").await.unwrap(), None);
     }
 
     #[test]

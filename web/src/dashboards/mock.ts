@@ -23,7 +23,7 @@ interface DemoPack {
 
 export const DEMO_PACKS = packsJson as DemoPack[]
 
-const IMAGE_URLS: Record<string, string> = { 'dev.runewatt.examples.theme_neon_arcade/assets/skyline.jpg': skylineUrl }
+const IMAGE_URLS: Record<string, string> = { 'runewatt.theme_neon_arcade/assets/skyline.jpg': skylineUrl }
 
 /** A stable 64-hex id per pack image (the real server uses the sha256 of the re-encoded image). */
 export function demoAssetId(packId: string, path: string): string {
@@ -62,11 +62,11 @@ export function demoPackRegistry(): RegistryPlugin[] {
     const templates = (p.templates as Dashboard[]).map((d) => ({ id: d.id, title: d.title }))
     const actions = (p.templates as Dashboard[]).flatMap((d) => dashboardActions(d))
     return {
-      ref: `dev.runewatt.examples/${p.dir}:${p.version}`,
+      ref: `${p.id}@${p.version}`,
       id: p.id,
       name: p.name,
       version: p.version,
-      publisher: 'Runewatt examples (dev key)',
+      publisher: 'Runewatt',
       summary: p.description,
       category: 'theme',
       kind: 'theme',
@@ -77,7 +77,7 @@ export function demoPackRegistry(): RegistryPlugin[] {
         actions: actions.filter((a, i) => actions.findIndex((b) => b.service === a.service) === i),
         images: p.images.length,
       },
-      provenance: { tier: 'signed', verified: false, signed: true, signer: 'Runewatt examples (dev key)', claimed_author: 'Runewatt contributors', digest: demoAssetId(p.id, 'pkg') },
+      provenance: { tier: 'signed', verified: false, signed: true, signer: 'Runewatt (demo)', claimed_author: 'Runewatt contributors', digest: demoAssetId(p.id, 'pkg') },
       size_bytes: p.dir === 'neon-arcade' ? 238_000 : 14_000,
       installs: p.dir === 'neon-arcade' ? 3_420 : 8_910,
       updated: '2026-11-25',

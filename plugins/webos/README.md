@@ -2,7 +2,7 @@
 
 LG webOS TVs (2014 and later) over their local second-screen connection: power, volume and mute, inputs and apps as sources, play and pause, channel up and down, remote buttons, on-screen messages, and any other request the TV takes.
 
-- Package id: `dev.runewatt.examples.webos`
+- Package id: `runewatt.webos`
 - Domain: `webos`
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

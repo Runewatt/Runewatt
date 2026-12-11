@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "id": "dev.runewatt.examples.unifi",
+  "id": "runewatt.unifi",
   "name": "UniFi Network",
   "version": "0.0.1",
   "api": "0.2.0",

@@ -480,7 +480,7 @@ async fn malicious_plugin_is_contained() {
     server.shutdown().await.unwrap();
 }
 
-const CAMERA: &str = "dev.runewatt.examples.rtsp_camera";
+const CAMERA: &str = "runewatt.rtsp_camera";
 
 /// A server with only the RTSP camera plugin, pointed at `host:port`.
 async fn start_camera(dir: &tempfile::TempDir, host: &str, port: u16, own_ips_are_lan: bool) -> Server {
@@ -695,7 +695,7 @@ impl MqttDevice {
 /// up on first start shows up as an entity and takes commands.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn mqtt_plugin_on_the_built_in_broker() {
-    const MQTT: &str = "dev.runewatt.examples.mqtt";
+    const MQTT: &str = "runewatt.mqtt";
     let dir = tempfile::tempdir().unwrap();
     plugins::cli_trust_add(dir.path(), &plugins_dir().join("dev-keys/dev.pub.json")).unwrap();
     plugins::cli_install(dir.path(), &dist("mqtt.rwp"), Grants::All, false, Some(json!({}))).unwrap();

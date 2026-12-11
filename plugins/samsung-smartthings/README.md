@@ -2,7 +2,7 @@
 
 Samsung SmartThings: every device on your SmartThings account (Samsung appliances, TVs, and partner devices like ecobee, locks and sensors), mapped by capability, through the official SmartThings API with OAuth.
 
-- Package id: `dev.runewatt.examples.samsung_smartthings`
+- Package id: `runewatt.samsung_smartthings`
 - Domain: `smartthings`
 
 ## Notes

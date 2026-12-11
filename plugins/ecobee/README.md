@@ -2,7 +2,7 @@
 
 ecobee thermostats and room sensors via ecobee's cloud API. Signs in with your ecobee.com account (with MFA), no developer key needed: HVAC mode, set points, fan, resume schedule, remote sensor temperature and occupancy.
 
-- Package id: `dev.runewatt.examples.ecobee`
+- Package id: `runewatt.ecobee`
 - Domain: `ecobee_cloud` (was `ecobee` in the prototype; `ecobee` is a reserved domain)
 
 ## Notes

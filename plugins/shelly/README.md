@@ -2,7 +2,7 @@
 
 Shelly Gen2 and later devices (Plus, Pro, Mini, Gen3, Gen4) over their local RPC, with no MQTT setup: relays, shutters with their position, dimmers, switch inputs, power and energy meters, and temperature, humidity, illuminance and battery sensors. Changes show as they happen, and button presses come as events. Finds devices on the network by themselves, or uses the addresses you enter.
 
-- Package id: `dev.runewatt.examples.shelly`
+- Package id: `runewatt.shelly`
 - Domain: `shelly_devices` (service `shelly_devices.discover` looks for new devices)
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

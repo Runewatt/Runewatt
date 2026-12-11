@@ -4,23 +4,25 @@ import type { ThemeEntry } from './types'
 import ThemeSwatch from './ThemeSwatch.vue'
 import { useDashboards } from './store'
 import { t } from '@/i18n'
+import { officialThemeRef } from '@/plugins/identity'
 const props = defineProps<{ entries: ThemeEntry[]; current?: string | null }>()
 const emit = defineEmits<{ pick: [ref: string] }>()
 const store = useDashboards()
 const preview = ref('')
-const selected = computed(() => props.entries.find(t => t.ref === preview.value) ?? props.entries.find(t => t.ref === props.current) ?? props.entries[0]!)
+const currentRef = computed(() => officialThemeRef(props.current ?? ''))
+const selected = computed(() => props.entries.find(t => t.ref === preview.value) ?? props.entries.find(t => t.ref === currentRef.value) ?? props.entries[0]!)
 const image = computed(() => selected.value.theme.background?.kind === 'image' ? store.resolveAsset(selected.value.theme.background.asset) : null)
 function pick(t: ThemeEntry) { preview.value = t.ref; emit('pick', t.ref) }
 </script>
 <template>
-  <article class="family" :class="{ selected: entries.some(t => t.ref === current) }">
+  <article class="family" :class="{ selected: entries.some(t => t.ref === currentRef) }">
     <button class="preview" type="button" @click="pick(selected)">
       <ThemeSwatch :theme="selected.theme" :image="image" />
       <strong>{{ selected.theme.family ?? selected.theme.name }}</strong>
       <span>{{ selected.theme.variant ?? selected.theme.name }}</span>
     </button>
     <div v-if="entries.length > 1" class="swatches" :aria-label="t('ps.palette')">
-      <button v-for="t in entries" :key="t.ref" type="button" :title="t.theme.variant ?? t.theme.name" :aria-label="t.theme.variant ?? t.theme.name" :aria-pressed="current === t.ref" @click="pick(t)">
+      <button v-for="t in entries" :key="t.ref" type="button" :title="t.theme.variant ?? t.theme.name" :aria-label="t.theme.variant ?? t.theme.name" :aria-pressed="currentRef === t.ref" @click="pick(t)">
         <span v-for="key in ['bg', 'ink', 'accent']" :key="key" :style="{ background: t.theme.palette[key] }" />
       </button>
     </div>

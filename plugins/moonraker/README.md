@@ -2,7 +2,7 @@
 
 Klipper 3D printers through Moonraker, the API behind Mainsail and Fluidd: what the printer is doing, the file being printed, progress and time left, nozzle and bed temperatures, whether it's printing or shut down on an error, buttons to pause, resume and cancel, and a service that sends G-code or runs macros.
 
-- Package id: `dev.runewatt.examples.moonraker`
+- Package id: `runewatt.moonraker`
 - Domain: `moonraker`
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 

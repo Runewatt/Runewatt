@@ -3,7 +3,7 @@
   "id": "morning",
   "title": "Morning glance",
   "icon": "sun",
-  "theme": "pack:dev.runewatt.examples.theme_linen/linen",
+  "theme": "pack:runewatt.theme_linen/linen",
   "sections": [
     {
       "id": "journal",
