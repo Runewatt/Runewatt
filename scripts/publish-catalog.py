@@ -19,6 +19,10 @@ import subprocess
 import tarfile
 import tempfile
 import zipfile
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'plugins'))
+from release_catalog import load_release_catalog, select_release_packages
 
 # The workflow that builds the release packages (called from release.yml on main).
 BUILD_WORKFLOW = '.github/workflows/docker.yml'
@@ -65,6 +69,8 @@ def publish(rwp, out, repo):
         raise ValueError('Expected one native amd64 release archive')
     existing = {a['name'] for a in release['assets']}
     root = Path(__file__).resolve().parent.parent
+    _, _, approved = load_release_catalog(root / 'plugins')
+    allowed_ids = {manifest['id'] for manifest in approved}
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         run('gh', 'release', 'download', tag, '--repo', repo, '--pattern', archives[0]['name'], '--dir', work)
@@ -80,9 +86,9 @@ def publish(rwp, out, repo):
                 path = Path(member.name)
                 if member.isfile() and path.parent.name == 'plugins' and path.suffix == '.rwp':
                     (pkg_dir / path.name).write_bytes(tar.extractfile(member).read())
-        packages = sorted(pkg_dir.glob('*.rwp'))
-        if not packages:
-            raise ValueError('Release has no bundled plugins')
+        # The latest published archive can predate a catalog withdrawal. Apply today's
+        # admission list before signing, attesting or uploading any of its packages.
+        packages = select_release_packages(sorted(pkg_dir.glob('*.rwp')), allowed_ids)
         key = work / 'publisher.key.json'
         key.write_text(os.environ['PLUGIN_SIGNING_KEY'])
         pins, bundles = [], {}

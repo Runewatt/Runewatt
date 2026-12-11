@@ -1,5 +1,9 @@
 # Lutron Caséta
 
+Not included in the normal catalog: the release build currently lacks the real LAP
+pairing credential. Its placeholder passes fake-device tests but cannot pair with a
+Smart Bridge. A reproducible build/setup path is tracked in [TODO.md](../../TODO.md).
+
 Lutron Caséta Smart Bridge (and Smart Bridge Pro) over its local LEAP API: dimmers, switches, fans, shades, occupancy sensors and Pico remotes, with instant updates. Pairs with the button on the bridge.
 
 - Package id: `runewatt.lutron`

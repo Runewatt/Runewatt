@@ -1,0 +1,109 @@
+# Catalog audit — 2026-12-11
+
+The v0.7.9 audit covered the 73 integrations previously in `release-plugins.json`:
+manifest claims, status-only implementation patterns, protocol-test coverage and release
+build prerequisites. It found two status-only scaffolds and one release-build blocker.
+The normal catalog now contains 70 integrations and two themes.
+
+| Withheld integration | Evidence | Requirement to return |
+|---|---|---|
+| Alexa | Its implementation only registers `scaffold-status`; no sign-in, discovery or commands exist. | Working account setup and device operations, with protocol/error-path tests. |
+| UniFi | Its implementation only registers `scaffold-status`; no controller requests exist. | Working authentication, controller discovery, device/client data and supported controls, with protocol/error-path tests. |
+| Lutron | `build.rs` embeds placeholder LAP credentials when assets are absent. The release Dockerfile and `release.py` do not supply them. The real pairing path refuses this build; fake tests accept it. | A reproducible, verified credential build or setup path, tested independently of the fake's placeholder acceptance. |
+
+Alexa and UniFi remain development previews in the source tree. Their manifests describe
+that limitation, and no longer ask for credentials or network access. Lutron retains its
+development implementation and instructions. Nothing here uninstalls an existing package,
+deletes its settings, revokes its signatures or removes legacy ID migrations.
+
+`plugins/release_catalog.py` applies the admission list to both release packaging and online
+publishing. Old archives are filtered by each package's manifest ID before signing or upload;
+a filename cannot make a withdrawn package eligible. Tests cover exclusions, accidental
+reintroduction, old archives, duplicate identities and an empty result.
+
+The remaining entries have implemented data/control paths and protocol tests; they are not
+status-only scaffolds. This audit is not a claim of live-hardware verification or complete
+feature parity. In particular, Hue groups/scenes/sensors/push updates, advanced MQTT discovery,
+Matrix encryption and shared setup/prerequisite detection remain on [TODO.md](../TODO.md).
+Bluetooth needs an adapter, Matter needs a Matter Server (and Thread needs a border router),
+Z-Wave needs Z-Wave JS, and backup providers need their documented accounts/servers.
+
+The inventory below links implementation entrypoints and the relevant test modules. Notification
+providers share a test module; the preview module tests only status/contract behavior.
+
+
+| Integration source | Test module | Catalog |
+|---|---|---|
+| [adguard](../plugins/adguard/src/lib.rs) | [adguard](../crates/runewatt-plugin-harness/tests/plugins/adguard.rs) | Included |
+| [alexa](../plugins/alexa/src/lib.rs) | [contract](../crates/runewatt-plugin-harness/tests/plugins/contract.rs) | Withheld |
+| [awair](../plugins/awair/src/lib.rs) | [awair](../crates/runewatt-plugin-harness/tests/plugins/awair.rs) | Included |
+| [bacnet](../plugins/bacnet/src/lib.rs) | [bacnet](../crates/runewatt-plugin-harness/tests/plugins/bacnet.rs) | Included |
+| [ble-sensors](../plugins/ble-sensors/src/lib.rs) | [ble_sensors](../crates/runewatt-plugin-harness/tests/plugins/ble_sensors.rs) | Included |
+| [bond](../plugins/bond/src/lib.rs) | [bond](../crates/runewatt-plugin-harness/tests/plugins/bond.rs) | Included |
+| [bravia](../plugins/bravia/src/lib.rs) | [bravia](../crates/runewatt-plugin-harness/tests/plugins/bravia.rs) | Included |
+| [bthome](../plugins/bthome/src/lib.rs) | [bthome](../crates/runewatt-plugin-harness/tests/plugins/bthome.rs) | Included |
+| [consoles](../plugins/consoles/src/lib.rs) | [consoles](../crates/runewatt-plugin-harness/tests/plugins/consoles.rs) | Included |
+| [daikin](../plugins/daikin/src/lib.rs) | [daikin](../crates/runewatt-plugin-harness/tests/plugins/daikin.rs) | Included |
+| [denon-avr](../plugins/denon-avr/src/lib.rs) | [denon_avr](../crates/runewatt-plugin-harness/tests/plugins/denon_avr.rs) | Included |
+| [discord](../plugins/discord/src/lib.rs) | [notifications](../crates/runewatt-plugin-harness/tests/plugins/notifications.rs) | Included |
+| [dropbox](../plugins/dropbox/src/lib.rs) | [dropbox](../crates/runewatt-plugin-harness/tests/plugins/dropbox.rs) | Included |
+| [ecobee](../plugins/ecobee/src/lib.rs) | [ecobee](../crates/runewatt-plugin-harness/tests/plugins/ecobee.rs) | Included |
+| [ecowitt](../plugins/ecowitt/src/lib.rs) | [ecowitt](../crates/runewatt-plugin-harness/tests/plugins/ecowitt.rs) | Included |
+| [elgato](../plugins/elgato/src/lib.rs) | [elgato](../crates/runewatt-plugin-harness/tests/plugins/elgato.rs) | Included |
+| [esphome](../plugins/esphome/src/lib.rs) | [esphome](../crates/runewatt-plugin-harness/tests/plugins/esphome.rs) | Included |
+| [frigate](../plugins/frigate/src/lib.rs) | [frigate](../crates/runewatt-plugin-harness/tests/plugins/frigate.rs) | Included |
+| [fronius](../plugins/fronius/src/lib.rs) | [fronius](../crates/runewatt-plugin-harness/tests/plugins/fronius.rs) | Included |
+| [google-drive](../plugins/google-drive/src/lib.rs) | [google_drive](../crates/runewatt-plugin-harness/tests/plugins/google_drive.rs) | Included |
+| [govee](../plugins/govee/src/lib.rs) | [govee](../crates/runewatt-plugin-harness/tests/plugins/govee.rs) | Included |
+| [heos](../plugins/heos/src/lib.rs) | [heos](../crates/runewatt-plugin-harness/tests/plugins/heos.rs) | Included |
+| [homekit](../plugins/homekit/src/lib.rs) | [homekit](../crates/runewatt-plugin-harness/tests/plugins/homekit.rs) | Included |
+| [homekit-bridge](../plugins/homekit-bridge/src/lib.rs) | [homekit_bridge](../crates/runewatt-plugin-harness/tests/plugins/homekit_bridge.rs) | Included |
+| [hue](../plugins/hue/src/lib.rs) | [hue](../crates/runewatt-plugin-harness/tests/plugins/hue.rs) | Included |
+| [iaqualink](../plugins/iaqualink/src/lib.rs) | [iaqualink](../crates/runewatt-plugin-harness/tests/plugins/iaqualink.rs) | Included |
+| [ipp](../plugins/ipp/src/lib.rs) | [ipp](../crates/runewatt-plugin-harness/tests/plugins/ipp.rs) | Included |
+| [ir](../plugins/ir/src/lib.rs) | [ir](../crates/runewatt-plugin-harness/tests/plugins/ir.rs) | Included |
+| [jellyfin](../plugins/jellyfin/src/lib.rs) | [jellyfin](../crates/runewatt-plugin-harness/tests/plugins/jellyfin.rs) | Included |
+| [jvc-projector](../plugins/jvc-projector/src/lib.rs) | [jvc_projector](../crates/runewatt-plugin-harness/tests/plugins/jvc_projector.rs) | Included |
+| [kasa](../plugins/kasa/src/lib.rs) | [kasa](../crates/runewatt-plugin-harness/tests/plugins/kasa.rs) | Included |
+| [knx](../plugins/knx/src/lib.rs) | [knx](../crates/runewatt-plugin-harness/tests/plugins/knx.rs) | Included |
+| [kodi](../plugins/kodi/src/lib.rs) | [kodi](../crates/runewatt-plugin-harness/tests/plugins/kodi.rs) | Included |
+| [lifx](../plugins/lifx/src/lib.rs) | [lifx](../crates/runewatt-plugin-harness/tests/plugins/lifx.rs) | Included |
+| [lutron](../plugins/lutron/src/lib.rs) | [lutron](../crates/runewatt-plugin-harness/tests/plugins/lutron.rs) | Withheld |
+| [matrix](../plugins/matrix/src/lib.rs) | [notifications](../crates/runewatt-plugin-harness/tests/plugins/notifications.rs) | Included |
+| [matter](../plugins/matter/src/lib.rs) | [matter](../crates/runewatt-plugin-harness/tests/plugins/matter.rs) | Included |
+| [modbus](../plugins/modbus/src/lib.rs) | [modbus](../crates/runewatt-plugin-harness/tests/plugins/modbus.rs) | Included |
+| [moonraker](../plugins/moonraker/src/lib.rs) | [moonraker](../crates/runewatt-plugin-harness/tests/plugins/moonraker.rs) | Included |
+| [mqtt](../plugins/mqtt/src/lib.rs) | [mqtt](../crates/runewatt-plugin-harness/tests/plugins/mqtt.rs) | Included |
+| [musiccast](../plugins/musiccast/src/lib.rs) | [musiccast](../crates/runewatt-plugin-harness/tests/plugins/musiccast.rs) | Included |
+| [nanoleaf](../plugins/nanoleaf/src/lib.rs) | [nanoleaf](../crates/runewatt-plugin-harness/tests/plugins/nanoleaf.rs) | Included |
+| [ntfy](../plugins/ntfy/src/lib.rs) | [ntfy](../crates/runewatt-plugin-harness/tests/plugins/ntfy.rs) | Included |
+| [nut](../plugins/nut/src/lib.rs) | [nut](../crates/runewatt-plugin-harness/tests/plugins/nut.rs) | Included |
+| [octoprint](../plugins/octoprint/src/lib.rs) | [octoprint](../crates/runewatt-plugin-harness/tests/plugins/octoprint.rs) | Included |
+| [onedrive](../plugins/onedrive/src/lib.rs) | [onedrive](../crates/runewatt-plugin-harness/tests/plugins/onedrive.rs) | Included |
+| [onvif](../plugins/onvif/src/lib.rs) | [onvif](../crates/runewatt-plugin-harness/tests/plugins/onvif.rs) | Included |
+| [pihole](../plugins/pihole/src/lib.rs) | [pihole](../crates/runewatt-plugin-harness/tests/plugins/pihole.rs) | Included |
+| [plex](../plugins/plex/src/lib.rs) | [plex](../crates/runewatt-plugin-harness/tests/plugins/plex.rs) | Included |
+| [powerview](../plugins/powerview/src/lib.rs) | [powerview](../crates/runewatt-plugin-harness/tests/plugins/powerview.rs) | Included |
+| [reolink](../plugins/reolink/src/lib.rs) | [reolink](../crates/runewatt-plugin-harness/tests/plugins/reolink.rs) | Included |
+| [rest](../plugins/rest/src/lib.rs) | [rest](../crates/runewatt-plugin-harness/tests/plugins/rest.rs) | Included |
+| [roku](../plugins/roku/src/lib.rs) | [roku](../crates/runewatt-plugin-harness/tests/plugins/roku.rs) | Included |
+| [rtsp-camera](../plugins/rtsp-camera/src/lib.rs) | [rtsp_camera](../crates/runewatt-plugin-harness/tests/plugins/rtsp_camera.rs) | Included |
+| [samsung-smartthings](../plugins/samsung-smartthings/src/lib.rs) | [smartthings](../crates/runewatt-plugin-harness/tests/plugins/smartthings.rs) | Included |
+| [samsung-tv](../plugins/samsung-tv/src/lib.rs) | [samsung_tv](../crates/runewatt-plugin-harness/tests/plugins/samsung_tv.rs) | Included |
+| [sftp](../plugins/sftp/src/lib.rs) | [sftp](../crates/runewatt-plugin-harness/tests/plugins/sftp.rs) | Included |
+| [shelly](../plugins/shelly/src/lib.rs) | [shelly](../crates/runewatt-plugin-harness/tests/plugins/shelly.rs) | Included |
+| [slack](../plugins/slack/src/lib.rs) | [notifications](../crates/runewatt-plugin-harness/tests/plugins/notifications.rs) | Included |
+| [sofabaton](../plugins/sofabaton/src/lib.rs) | [sofabaton](../crates/runewatt-plugin-harness/tests/plugins/sofabaton.rs) | Included |
+| [sonos](../plugins/sonos/src/lib.rs) | [sonos](../crates/runewatt-plugin-harness/tests/plugins/sonos.rs) | Included |
+| [switchbot](../plugins/switchbot/src/lib.rs) | [switchbot](../crates/runewatt-plugin-harness/tests/plugins/switchbot.rs) | Included |
+| [tasmota](../plugins/tasmota/src/lib.rs) | [tasmota](../crates/runewatt-plugin-harness/tests/plugins/tasmota.rs) | Included |
+| [telegram](../plugins/telegram/src/lib.rs) | [notifications](../crates/runewatt-plugin-harness/tests/plugins/notifications.rs) | Included |
+| [tesla-wall-connector](../plugins/tesla-wall-connector/src/lib.rs) | [tesla_wall_connector](../crates/runewatt-plugin-harness/tests/plugins/tesla_wall_connector.rs) | Included |
+| [tuya](../plugins/tuya/src/lib.rs) | [tuya](../crates/runewatt-plugin-harness/tests/plugins/tuya.rs) | Included |
+| [unfolded-circle](../plugins/unfolded-circle/src/lib.rs) | [unfolded_circle](../crates/runewatt-plugin-harness/tests/plugins/unfolded_circle.rs) | Included |
+| [unifi](../plugins/unifi/src/lib.rs) | [contract](../crates/runewatt-plugin-harness/tests/plugins/contract.rs) | Withheld |
+| [webos](../plugins/webos/src/lib.rs) | [webos](../crates/runewatt-plugin-harness/tests/plugins/webos.rs) | Included |
+| [wiz](../plugins/wiz/src/lib.rs) | [wiz](../crates/runewatt-plugin-harness/tests/plugins/wiz.rs) | Included |
+| [wled](../plugins/wled/src/lib.rs) | [wled](../crates/runewatt-plugin-harness/tests/plugins/wled.rs) | Included |
+| [yeelight](../plugins/yeelight/src/lib.rs) | [yeelight](../crates/runewatt-plugin-harness/tests/plugins/yeelight.rs) | Included |
+| [zwave-js](../plugins/zwave-js/src/lib.rs) | [zwave_js](../crates/runewatt-plugin-harness/tests/plugins/zwave_js.rs) | Included |

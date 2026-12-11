@@ -74,7 +74,11 @@ fn every_plugin_honors_the_contract() {
 fn scaffolds_load_and_report_status() {
     for name in ["alexa", "unifi"] {
         let m = load_manifest(name).unwrap();
+        assert!(m.capabilities.is_empty(), "{name} must not request unused access");
+        assert!(m.config_schema.is_none(), "{name} must not ask for unused credentials");
+        assert!(m.description.contains("Nonfunctional preview"));
         let mut h = Harness::new(name).config(placeholder_config(&m)).build().unwrap();
+        assert!(h.core_only(), "{name} must not import network extensions");
         h.init().unwrap_or_else(|e| panic!("{name}: {e}"));
         let id = h.find("sensor", "scaffold-status");
         assert_eq!(h.state(&id).state, "scaffold", "{name}");

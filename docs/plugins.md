@@ -539,7 +539,11 @@ installed plugin configuration or automatically granting new permissions.
 
 `plugins/release-plugins.json` is the explicit release list. `plugins/release.py` builds only those
 integrations, packs and verifies their signatures, and produces `index.json` with relative local
-package paths. Development examples, contract fixtures, and attack fixtures are excluded.
+package paths. Development examples, contract fixtures, attack fixtures and the entries
+listed under `withheld` are excluded. The same admission rules filter the online catalog,
+even when it is republished from an older release archive. Withdrawing an entry does not
+uninstall it or remove its saved settings; legacy ID aliases and trust scopes remain.
+See the [catalog audit](catalog-audit.md) for current exclusions and their requirements.
 The build's signing secret is temporary and never shipped. Its public key is scoped to the exact
 bundled plugin IDs and travels with the release; the server registers it in the config trust store.
 Prior release keys remain there so installed packages continue to verify after upgrades.

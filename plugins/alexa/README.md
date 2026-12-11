@@ -1,6 +1,8 @@
 # Amazon Alexa
 
-Echo devices: announcements/TTS, media control, DND, sensors. SCAFFOLD.
+Nonfunctional development preview, excluded from the bundled and online catalogs.
+It only registers a diagnostic status sensor. It cannot sign in, discover Echo devices
+or send commands, and asks for no credentials or network access.
 
 - Package id: `runewatt.alexa`
 - Domain: `alexa_smart_home` (was `alexa` in the prototype; `alexa` is a reserved domain)
@@ -15,4 +17,5 @@ Echo devices: announcements/TTS, media control, DND, sensors. SCAFFOLD.
 
 ## Testing
 
-Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test plugins contract::scaffolds` (the scaffold check in the contract suite)
+Preview contract check: `cargo test -p runewatt-plugin-harness --test plugins contract::scaffolds`.
+This checks its status sensor and lack of credential/access requests; it is not a device protocol test.

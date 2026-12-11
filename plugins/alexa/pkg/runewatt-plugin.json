@@ -1,10 +1,10 @@
 {
   "manifest_version": 1,
   "id": "runewatt.alexa",
-  "name": "Amazon Alexa",
-  "version": "0.0.1",
+  "name": "Amazon Alexa (development preview)",
+  "version": "0.0.2",
   "api": "0.2.0",
-  "description": "Echo devices: announcements/TTS, media control, DND, sensors. SCAFFOLD.",
+  "description": "Nonfunctional preview. Shows development status only; it cannot connect to accounts or devices. Not included in the normal catalog.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -16,58 +16,9 @@
   "entity_domains": [
     "sensor"
   ],
-  "capabilities": [
-    {
-      "capability": "network:http",
-      "reason": "Signs in to your Amazon account and controls Echo devices through Amazon's Alexa web APIs.",
-      "optional": false
-    }
-  ],
-  "network": {
-    "allow": [
-      "www.amazon.com",
-      "api.amazon.com",
-      "alexa.amazon.com",
-      "*.amazonalexa.com"
-    ]
-  },
-  "config_schema": {
-    "type": "object",
-    "additionalProperties": false,
-    "required": [
-      "email",
-      "password"
-    ],
-    "properties": {
-      "email": {
-        "type": "string"
-      },
-      "password": {
-        "type": "string",
-        "format": "password"
-      },
-      "otp_secret": {
-        "type": "string",
-        "title": "Authenticator (TOTP) secret, optional",
-        "format": "password"
-      },
-      "region": {
-        "type": "string",
-        "enum": [
-          "us",
-          "uk",
-          "de",
-          "au",
-          "ca",
-          "jp"
-        ],
-        "default": "us"
-      }
-    }
-  },
+  "capabilities": [],
   "keywords": [
-    "sensors",
-    "cloud"
+    "development preview"
   ],
   "limits": {
     "memory_mb": 32,

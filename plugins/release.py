@@ -4,11 +4,11 @@ python plugins/release.py --rwp target/release/rwp --out /out/plugins
 The signing secret exists only in a temporary build directory, never in the output.
 """
 import argparse
-import json
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from release_catalog import load_release_catalog
 
 ROOT = Path(__file__).resolve().parent
 
@@ -20,16 +20,9 @@ def main():
     parser.add_argument('--skip-build', action='store_true', help='Use already-built WASI components')
     args = parser.parse_args()
     rwp, out = args.rwp.resolve(), args.out.resolve()
-    catalog = json.loads((ROOT / 'release-plugins.json').read_text())
+    catalog, dirs, manifests = load_release_catalog(ROOT)
     integrations = catalog['integrations']
-    dirs = [ROOT / n / 'pkg' for n in integrations] + [ROOT / 'themes' / n / 'pkg' for n in catalog['themes']]
-    manifests = [json.loads((d / 'runewatt-plugin.json').read_text()) for d in dirs]
     ids = [m['id'] for m in manifests]
-    assert len(ids) == len(set(ids)) and ids
-    migrations = json.loads((ROOT / 'id-migrations.json').read_text())
-    assert all(id.startswith('runewatt.') for id in ids), 'Official packages use runewatt.<name>'
-    assert set(migrations.values()) <= set(ids), 'Legacy aliases must name shipped packages'
-    assert not any(x in n for n in integrations for x in ['fixture', 'hello', 'probe', 'malicious', 'compat', 'virtual-thermostat'])
     if not args.skip_build:
         subprocess.run(['cargo', 'build', '--release', '--locked', '--target', 'wasm32-wasip2',
                         *[arg for name in integrations for arg in ['-p', name]]], cwd=ROOT, check=True)

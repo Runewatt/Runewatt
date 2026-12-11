@@ -1,13 +1,10 @@
 {
   "manifest_version": 1,
   "id": "runewatt.unifi",
-  "name": "UniFi Network",
-  "version": "0.0.1",
+  "name": "UniFi Network (development preview)",
+  "version": "0.0.2",
   "api": "0.2.0",
-  "extensions": [
-    "runewatt:lan@0.1.0"
-  ],
-  "description": "UniFi Network via the official Integration API: client presence (device_tracker), device status, WLAN/port controls. SCAFFOLD.",
+  "description": "Nonfunctional preview. Shows development status only; it cannot connect to accounts or devices. Not included in the normal catalog.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -19,45 +16,9 @@
   "entity_domains": [
     "sensor"
   ],
-  "capabilities": [
-    {
-      "capability": "lan:http:{config.host}",
-      "reason": "Talks to your UniFi console's local Network Integration API (self-signed HTTPS) at the address you enter."
-    }
-  ],
-  "config_schema": {
-    "type": "object",
-    "additionalProperties": false,
-    "required": [
-      "host",
-      "api_key"
-    ],
-    "properties": {
-      "host": {
-        "type": "string",
-        "title": "Console IP (UDM/UCG/Cloud Key)"
-      },
-      "api_key": {
-        "type": "string",
-        "format": "password",
-        "title": "API key (Settings > Control Plane > Integrations)"
-      },
-      "site": {
-        "type": "string",
-        "default": "default"
-      },
-      "track_clients": {
-        "type": "array",
-        "items": {
-          "type": "string"
-        },
-        "title": "Client MACs to track for presence"
-      }
-    }
-  },
+  "capabilities": [],
   "keywords": [
-    "sensors",
-    "local network"
+    "development preview"
   ],
   "limits": {
     "memory_mb": 32,

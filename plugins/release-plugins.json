@@ -6,7 +6,6 @@
     "matrix",
     "ntfy",
     "adguard",
-    "alexa",
     "awair",
     "bacnet",
     "ble-sensors",
@@ -38,7 +37,6 @@
     "kodi",
     "knx",
     "lifx",
-    "lutron",
     "matter",
     "modbus",
     "moonraker",
@@ -67,7 +65,6 @@
     "tesla-wall-connector",
     "tuya",
     "unfolded-circle",
-    "unifi",
     "webos",
     "wiz",
     "wled",
@@ -77,5 +74,10 @@
   "themes": [
     "neon-arcade",
     "linen"
-  ]
+  ],
+  "withheld": {
+    "alexa": "Status-only development preview; authentication and device control are not implemented.",
+    "unifi": "Status-only development preview; controller authentication and device support are not implemented.",
+    "lutron": "The release build lacks the real LAP pairing credential; its placeholder cannot pair with hardware."
+  }
 }

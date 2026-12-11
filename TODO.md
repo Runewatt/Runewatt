@@ -39,8 +39,12 @@ MQTT device-registry bindings remain open. See [MQTT coverage](docs/mqtt-coverag
 - [ ] UniFi: replace the scaffold with working authentication, controller discovery,
   clients/devices, presence and supported controls; test controller variants and expired
   sessions. Do not expose controls that are not implemented.
-- [ ] Remove scaffolds from normal bundled browsing or label them unmistakably as
-  nonfunctional previews. Audit Alexa and every other shipped entry for this problem.
+- [x] Audit all 73 bundled integrations and remove status-only Alexa/UniFi previews from
+  normal bundled and online browsing (v0.7.9). Previews no longer request credentials or
+  network access. The [catalog audit](docs/catalog-audit.md) records the Lutron build blocker too.
+- [ ] Restore Lutron to the catalog with a reproducible, verified pairing-credential build
+  or setup path. The default build currently embeds a placeholder that real bridges reject;
+  fake-device tests alone must not qualify it for release.
 
 ## 3. Notification destinations
 

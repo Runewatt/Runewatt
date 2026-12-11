@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.7.9 (2026-12-11)
+
+### Changed
+
+- Audited all 73 catalog integrations. Withheld Alexa and UniFi's status-only scaffolds from normal browsing, and Lutron because the release build's placeholder credential cannot pair with hardware. The catalog now offers 70 integrations and two themes; implementation work remains tracked in TODO.
+- Bundled and online publishing share the admission list. Republishing an older release cannot reintroduce withheld packages. Existing installations keep their identities, settings and trust records.
+- Alexa and UniFi development packages clearly identify themselves as nonfunctional previews and no longer request credentials or network access.
+
+### Tested
+
+- Built, signed and verified all 72 catalog packages; the resulting index exactly matches the approved list. Catalog-policy, legacy-identity and preview-contract checks pass, including filtering older archives by manifest ID.
+
 ## v0.7.8 (2026-12-11)
 
 ### Added

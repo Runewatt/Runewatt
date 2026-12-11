@@ -10,6 +10,8 @@ on:
       - .github/workflows/pages.yml
       - packaging/catalog/**
       - scripts/publish-catalog.py
+      - plugins/release-plugins.json
+      - plugins/release_catalog.py
   schedule:
     - cron: '17 * * * *'
   workflow_run:

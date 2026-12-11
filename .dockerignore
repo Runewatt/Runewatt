@@ -11,6 +11,7 @@
 !packaging/
 
 **/target/
+**/__pycache__/
 plugins/dist/
 plugins/dev-keys/
 **/*.key.json

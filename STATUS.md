@@ -1,6 +1,6 @@
 # Runewatt: status (2026-12-11)
 
-Runewatt is at **v0.7.8**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.7.9**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4.0
 marks the v0.4 security gate passing: three independent reviews of v0.3.158, and every finding
 fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
@@ -9,6 +9,12 @@ fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
 
 The active completion work is tracked in [TODO.md](TODO.md): MQTT, finished integrations,
 notifications, working setup, daily-use providers, cameras and managed Matter Server.
+
+- **Catalog audit (v0.7.9):** 70 integrations and two themes remain in normal browsing.
+  Alexa/UniFi status-only previews and Lutron's build without real pairing credentials are
+  withheld from both bundled and online catalogs, including republished older archives.
+  Development previews request no credentials or network access; existing installs keep
+  their IDs and settings. [Audit and inventory](docs/catalog-audit.md).
 
 - **MQTT completion (v0.7.2–6):** number/select/text discovery and validated
   commands; message and discovered-button events for Event automations; correct availability,

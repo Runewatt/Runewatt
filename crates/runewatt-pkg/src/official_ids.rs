@@ -31,7 +31,7 @@ mod tests {
     }
 
     #[test]
-    fn release_manifests_and_publisher_scopes_match_the_aliases() {
+    fn current_and_withheld_manifests_preserve_aliases_and_publisher_scopes() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let release: serde_json::Value =
             serde_json::from_slice(&std::fs::read(root.join("plugins/release-plugins.json")).unwrap()).unwrap();
@@ -50,9 +50,21 @@ mod tests {
                 assert!(publisher.scopes.contains(&manifest.id));
             }
         }
+        let withheld_ids: std::collections::BTreeSet<String> = release["withheld"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(|name| {
+                let path = root.join("plugins").join(name).join("pkg/runewatt-plugin.json");
+                let m: crate::Manifest = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+                assert!(!ids.contains(&m.id), "withheld package must not ship: {}", m.id);
+                m.id
+            })
+            .collect();
         for (old, new) in aliases() {
-            assert!(ids.contains(new), "alias for an unshipped package: {new}");
+            assert!(ids.contains(new) || withheld_ids.contains(new), "alias for an unknown package: {new}");
             assert!(publisher.scopes.contains(old), "older installs must remain verifiable: {old}");
+            assert!(publisher.scopes.contains(new), "current installs must remain verifiable: {new}");
         }
     }
 }

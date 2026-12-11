@@ -1,10 +1,12 @@
 # UniFi Network
 
-UniFi Network via the official Integration API: client presence (device_tracker), device status, WLAN/port controls. SCAFFOLD.
+Nonfunctional development preview, excluded from the bundled and online catalogs.
+It only registers a diagnostic status sensor. Controller authentication, discovery,
+presence and controls are not implemented. It asks for no credentials or network access.
 
 - Package id: `runewatt.unifi`
 - Domain: `unifi_network` (was `unifi` in the prototype; `unifi` is a reserved domain)
-- Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
+- The eventual controller implementation will need the LAN extension; this preview does not.
 
 ## Notes
 
@@ -15,4 +17,5 @@ UniFi Network via the official Integration API: client presence (device_tracker)
 
 ## Testing
 
-Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test plugins contract::scaffolds` (the scaffold check in the contract suite)
+Preview contract check: `cargo test -p runewatt-plugin-harness --test plugins contract::scaffolds`.
+This checks its status sensor and lack of credential/access requests; it is not a controller protocol test.

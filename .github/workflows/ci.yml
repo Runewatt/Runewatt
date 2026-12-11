@@ -33,6 +33,13 @@ jobs:
       - uses: actions/checkout@v7
       - run: python3 scripts/check-words.py
 
+  catalog:
+    name: Release catalog policy
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m unittest discover -s plugins -p test_release_catalog.py
+
   rust-lint:
     name: Rust format and clippy
     runs-on: ubuntu-24.04

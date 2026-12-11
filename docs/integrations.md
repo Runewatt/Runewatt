@@ -1,5 +1,10 @@
 # Integrations roadmap
 
+**Catalog audit (v0.7.9):** 70 integrations and two themes are offered normally. Alexa
+and UniFi are status-only previews and are withheld; Lutron is withheld because the release
+build's placeholder pairing credential cannot work with hardware. Existing installations
+are preserved. See the [full audit](catalog-audit.md) and [completion backlog](../TODO.md).
+
 **Added in v0.7.1–8:** official Telegram, Discord, Slack, Matrix and ntfy notification
 plugins, with setup fields, send pages and automation actions. Discord and Slack each
 offer bots or webhooks; ntfy supports hosted, custom internet and local servers.
@@ -15,13 +20,13 @@ and where the prototype stands. Status as of 2026-11-29.
 | 1 | JVC projector | `jvc-projector` | **functional** (8 tests) | LAN TCP 20554 | needs `runewatt:lan` |
 | 2 | Jandy iAqualink pool | `iaqualink` | **functional** (8 tests) | cloud HTTPS | **core contract only** |
 | 3 | Sonos | `sonos` | **functional** (5 tests) | LAN HTTP :1400 (UPnP/SOAP) + SSDP | needs `runewatt:lan` |
-| 4 | Alexa / Echo | `alexa` | scaffold | cloud HTTPS (unofficial) | core contract only |
+| 4 | Alexa / Echo | `alexa` | withheld; status-only preview | planned cloud HTTPS | no network access requested |
 | 5 | ecobee | `ecobee` | **functional** (6 tests) | cloud HTTPS (Auth0 login) | **core contract only** |
-| 6 | UniFi | `unifi` | scaffold | LAN HTTPS (self-signed) | needs `runewatt:lan` |
+| 6 | UniFi | `unifi` | withheld; status-only preview | planned LAN HTTPS | no network access requested |
 | 7a | Samsung TV | `samsung-tv` | **functional** (7 tests) | LAN HTTP :8001 + WebSocket/TLS :8002 + WoL | needs `runewatt:lan` |
 | 7b | Samsung appliances | `samsung-smartthings` | **functional** (4 tests) | cloud HTTPS (OAuth) | **core contract only** |
 | 8 | PowerView shades | `powerview` | **functional** (4 tests) | LAN HTTP | needs `runewatt:lan` |
-| 9 | Lutron Caséta | `lutron` | **functional** (6 tests) | LAN TLS 8083/8081 (LEAP) | needs `runewatt:lan` (+ keystore) |
+| 9 | Lutron Caséta | `lutron` | withheld; release pairing credential missing (fake tests pass) | LAN TLS 8083/8081 (LEAP) | needs `runewatt:lan` (+ keystore) |
 | 10 | Philips Hue | `hue` | **functional** (6 tests) | LAN HTTPS (private CA) + mDNS | needs `runewatt:lan` |
 | 11 | Zigbee | `mqtt` (via Zigbee2MQTT) | **functional** (6 tests) | MQTT over LAN TCP | needs `runewatt:lan` |
 | 12 | MyQ garage | `esphome` (ratgdo) | **functional** (10 tests) | LAN TCP 6053 (ESPHome API, Noise) | needs `runewatt:lan` |
