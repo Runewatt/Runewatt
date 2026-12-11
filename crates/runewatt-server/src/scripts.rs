@@ -127,7 +127,8 @@ fn check_doc(runewatt: &Runewatt, doc: &Value) -> Checked {
     let (auto, mut problems) = parse_script(doc);
     let Some(auto) = auto else { return Checked { problems, ready: None } };
     problems.extend(script_paths(validate::check(runewatt, &auto)));
-    let scopes = derive_scopes(&requirements(&auto)).map_err(|p| problems.extend(script_paths(p))).ok();
+    let scopes =
+        derive_scopes(&validate::requirements_for(runewatt, &auto)).map_err(|p| problems.extend(script_paths(p))).ok();
     let ready = if has_errors(&problems) { None } else { scopes.map(|s| (auto, s)) };
     Checked { problems, ready }
 }

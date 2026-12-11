@@ -102,6 +102,7 @@ pub fn kind_name(k: &TriggerKind) -> &'static str {
         TriggerKind::Sun { .. } => "sun",
         TriggerKind::Event { .. } => "event",
         TriggerKind::Mqtt { .. } => "mqtt",
+        TriggerKind::DeviceEvent { .. } => "device",
         TriggerKind::Tag { .. } => "tag",
         TriggerKind::Conversation { .. } => "conversation",
         TriggerKind::PersistentNotification { .. } => "persistent_notification",
@@ -264,6 +265,27 @@ pub fn match_event(t: &Trigger, index: usize, ev: &Event, change: Option<&Change
             info.vars.insert("qos".into(), ev.data.get("qos").cloned().unwrap_or(Value::from(0)));
             Some(Hit { info, hold: None })
         }
+        TriggerKind::DeviceEvent { device_id, definition } => {
+            if ev.event_type != runewatt_core::device_triggers::EVENT
+                || ev.data.get("device_id").and_then(Value::as_str) != Some(device_id.as_str())
+                || runewatt_core::device_triggers::Definition::from_value(&ev.data).as_ref() != Some(definition)
+            {
+                return None;
+            }
+            let entity = ev.data.get("entity_id").and_then(Value::as_str)?;
+            let mut info =
+                base(t, index, format!("{} {} on device {device_id}", definition.subtype, definition.trigger_type));
+            info.entity_id = Some(entity.to_owned());
+            info.event_type = Some(ev.event_type.clone());
+            info.context = Some(ev.context.clone());
+            for key in ["device_id", "domain", "type", "subtype", "topic", "payload", "payload_json", "qos"] {
+                if let Some(v) = ev.data.get(key) {
+                    info.vars.insert(key.into(), v.clone());
+                }
+            }
+            info.vars.insert("event".into(), serde_json::json!({"event_type":ev.event_type,"data":ev.data,"time_fired":ev.time_fired,"context":ev.context}));
+            Some(Hit { info, hold: None })
+        }
         TriggerKind::Event { event_types, event_data } => {
             if !event_types.contains(&ev.event_type) {
                 return None;
@@ -372,6 +394,20 @@ pub fn simulated(
             info.vars.insert("payload".into(), Value::String(payload.into()));
             info.vars.insert("payload_json".into(), serde_json::from_str(payload).unwrap_or(Value::Null));
             info.vars.insert("qos".into(), Value::from(0));
+        }
+        TriggerKind::DeviceEvent { device_id, definition } => {
+            info.event_type = Some(runewatt_core::device_triggers::EVENT.into());
+            info.description =
+                format!("{} {} on device {device_id} (simulated)", definition.subtype, definition.trigger_type);
+            info.vars.insert("device_id".into(), Value::String(device_id.clone()));
+            info.vars.insert("domain".into(), Value::String(definition.domain.clone()));
+            info.vars.insert("type".into(), Value::String(definition.trigger_type.clone()));
+            info.vars.insert("subtype".into(), Value::String(definition.subtype.clone()));
+            for key in ["topic", "payload", "payload_json", "qos"] {
+                if let Some(v) = event_data.and_then(|d| d.get(key)) {
+                    info.vars.insert(key.into(), v.clone());
+                }
+            }
         }
         TriggerKind::Event { event_types, .. } => {
             info.event_type = event_types.first().cloned();

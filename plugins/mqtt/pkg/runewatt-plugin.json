@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.mqtt",
   "name": "MQTT (with device discovery)",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0"
@@ -28,7 +28,8 @@
     "select",
     "sensor",
     "switch",
-    "text"
+    "text",
+    "event"
   ],
   "capabilities": [
     {
@@ -62,7 +63,10 @@
         "title": "Topics for automations",
         "description": "Optional MQTT topic filters, such as home/+/button. Live messages fire mqtt_client_message events; retained history is not replayed. Discovered device triggers work automatically.",
         "maxItems": 64,
-        "items": { "type": "string", "maxLength": 1024 }
+        "items": {
+          "type": "string",
+          "maxLength": 1024
+        }
       },
       "broker": {
         "type": "string",

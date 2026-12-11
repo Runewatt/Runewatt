@@ -712,6 +712,89 @@ async fn wait_template_waits_for_what_it_reads() {
     assert_eq!(calls.lock().len(), 1);
 }
 
+struct OnlyRemoteReads;
+impl Hooks for OnlyRemoteReads {
+    fn can_read(&self, _: &str, entity_id: &str) -> bool {
+        entity_id == "event.remote"
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn device_events_match_actions_and_enforce_entity_permissions_in_triggers_and_waits() {
+    let (h, _) = house();
+    let e = Engine::new(h.clone(), Arc::new(OnlyRemoteReads));
+    e.start_manual_clock(t0());
+    let trigger = json!({"trigger":"device","device_id":"remote","domain":"mqtt","type":"action","subtype":"left"});
+    e.set(auto(json!({"id":"button","alias":"Button","mode":"queued","triggers":[trigger],
+        "actions":[{"event":"pressed","event_data":{"device":"{{ trigger.device_id }}","subtype":"{{ trigger.subtype }}","platform":"{{ trigger.platform }}","payload":"{{ trigger.payload }}"}}]})),true);
+    // Generic event subscriptions must not bypass the device's entity read permission.
+    e.set(auto(json!({"id":"generic","alias":"Generic","triggers":[{"trigger":"event","event_type":runewatt_core::device_triggers::EVENT}],
+        "actions":[{"event":"generic_pressed"}]})),true);
+    let mut pressed = h.bus.subscribe(Some("pressed"));
+    let mut generic = h.bus.subscribe(Some("generic_pressed"));
+    let payload = json!({"entity_id":"event.remote","device_id":"remote","domain":"mqtt","type":"action","subtype":"left","payload":"click"});
+    let mut denied = payload.clone();
+    denied["entity_id"] = json!("event.private");
+    h.bus.fire(runewatt_core::device_triggers::EVENT, denied.clone(), Context::new());
+    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    assert!(pressed.try_recv().is_none());
+    assert!(generic.try_recv().is_none());
+    for (key, value) in [("device_id", "other"), ("subtype", "right"), ("type", "release"), ("domain", "other")] {
+        let mut wrong = payload.clone();
+        wrong[key] = json!(value);
+        h.bus.fire(runewatt_core::device_triggers::EVENT, wrong, Context::new());
+    }
+    h.bus.fire("mqtt_client_trigger", payload.clone(), Context::new());
+    for _ in 0..2 {
+        h.bus.fire(runewatt_core::device_triggers::EVENT, payload.clone(), Context::new());
+    }
+    until("two device presses", || e.traces("button").unwrap().len() == 2 && e.status("button").unwrap().running == 0)
+        .await;
+    for _ in 0..2 {
+        assert_eq!(
+            pressed.try_recv().unwrap().data,
+            json!({"device":"remote","subtype":"left","platform":"device","payload":"click"})
+        );
+    }
+    assert!(pressed.try_recv().is_none());
+    for (id, wait) in [
+        ("device_wait", trigger),
+        ("generic_wait", json!({"trigger":"event","event_type":runewatt_core::device_triggers::EVENT})),
+    ] {
+        e.set(
+            auto(json!({"id":id,"alias":"Wait","actions":[{"wait_for_trigger":[wait]},
+            {"event":"waited"}]})),
+            true,
+        );
+        let mut waited = h.bus.subscribe(Some("waited"));
+        e.trigger(id, false, None).unwrap();
+        until("device wait subscribed", || h.bus.listeners().get("*").copied().unwrap_or(0) >= 2).await;
+        h.bus.fire(runewatt_core::device_triggers::EVENT, denied.clone(), Context::new());
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        assert!(waited.try_recv().is_none());
+        h.bus.fire(runewatt_core::device_triggers::EVENT, payload.clone(), Context::new());
+        assert!(waited.recv().await.is_some());
+        until("wait completed", || e.status(id).unwrap().running == 0).await;
+    }
+}
+
+#[test]
+fn device_events_require_complete_definitions_and_cannot_be_forged_by_actions() {
+    let valid = json!({"trigger":"device","device_id":"remote","domain":"mqtt","type":"action","subtype":"left"});
+    for key in ["device_id", "domain", "type", "subtype"] {
+        let mut bad = valid.clone();
+        bad[key] = json!("");
+        let (_, problems) = parse(&json!({"alias":"Bad","triggers":[bad],"actions":[]}));
+        assert!(problems.iter().any(|p| p.severity == Severity::Error), "{key}: {problems:?}");
+    }
+    let mut hold = valid;
+    hold["for"] = json!(1);
+    let (_, problems) = parse(&json!({"alias":"Bad","triggers":[hold],"actions":[]}));
+    assert!(problems.iter().any(|p| p.severity == Severity::Error));
+    let (_, problems) = parse(&json!({"alias":"Bad","actions":[{"event":runewatt_core::device_triggers::EVENT}]}));
+    assert!(problems.iter().any(|p| p.severity == Severity::Error));
+}
+
 struct NoLockReads;
 impl Hooks for NoLockReads {
     fn can_read(&self, _: &str, entity_id: &str) -> bool {
@@ -842,7 +925,8 @@ async fn replay_walks_history_with_a_simulated_clock() {
             {"trigger": "state", "entity_id": "binary_sensor.door", "to": "on", "for": {"minutes": 5}},
             {"trigger": "time", "at": "20:00:00"},
             {"trigger": "template", "value_template": "{{ is_state('binary_sensor.door', 'on') and is_state('sensor.lux', 'dark') }}"},
-            {"trigger": "event", "event_type": "doorbell"}
+            {"trigger": "event", "event_type": "doorbell"},
+            {"trigger": "device", "device_id": "remote", "domain":"mqtt", "type":"action", "subtype":"left"}
         ],
         "conditions": "{{ is_state('sensor.lux', 'dark') }}",
         "actions": [{"action": "light.turn_on", "target": {"entity_id": "light.porch"}}]}));
@@ -875,6 +959,7 @@ async fn replay_walks_history_with_a_simulated_clock() {
     assert_eq!(r.simulated, 1, "the porch light turns on once and stays on");
     assert!(r.runs.iter().all(|t| t.dry_run && t.outcome == Outcome::Finished), "{:#?}", r.runs);
     assert!(r.notes.iter().any(|n| n.contains("event")), "{:?}", r.notes);
+    assert!(r.notes.iter().any(|n| n.contains("button presses")), "{:?}", r.notes);
     assert!(calls.lock().is_empty(), "nothing is called");
     assert_eq!(h.states.get_str("light.porch").unwrap().state, "off");
 

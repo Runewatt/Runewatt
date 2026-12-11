@@ -445,7 +445,14 @@ export class AutomationsMock {
         if (!String(t.entity_id ?? '').startsWith('calendar.')) err(`${p}/entity_id`, 'Pick a calendar, like calendar.family.')
         if (t.event !== 'start' && t.event !== 'end') err(`${p}/event`, 'event is start or end.')
       }
-      if (k === 'device') device(p, t, DEVICE_TRIGGER_TYPES)
+      if (k === 'device') {
+        if (t.domain === 'mqtt' || t.subtype !== undefined) {
+          for (const key of ['device_id', 'domain', 'type', 'subtype']) {
+            if (typeof t[key] !== 'string' || !String(t[key]).trim()) err(`${p}/${key}`, `Choose ${key.replaceAll('_', ' ')}.`)
+          }
+          if (t.for !== undefined) err(`${p}/for`, 'Button actions do not support a duration.')
+        } else device(p, t, DEVICE_TRIGGER_TYPES)
+      }
     })
     const conds = (list: Block[], prefix: string) =>
       list.forEach((c, i) => {

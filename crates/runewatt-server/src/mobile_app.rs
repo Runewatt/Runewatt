@@ -860,7 +860,7 @@ impl MobileApps {
         let Some(ty) = text(data.get("event_type")).filter(|t| t.len() <= 64) else {
             return invalid("event_type is required");
         };
-        if ty == STATE_CHANGED || !p.scopes.can_fire(&ty) {
+        if ty == STATE_CHANGED || ty == runewatt_core::device_triggers::EVENT || !p.scopes.can_fire(&ty) {
             return error("unauthorized", format!("This account may not fire {ty}"), StatusCode::UNAUTHORIZED);
         }
         let ev = data.get("event_data").and_then(Value::as_object).cloned().unwrap_or_default();

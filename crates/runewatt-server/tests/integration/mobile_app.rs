@@ -259,6 +259,9 @@ async fn a_phone_registers_reports_and_stops_when_signed_out() {
     let (s, _) =
         hook(&server, &owner_hook, "fire_event", json!({"event_type": "state_changed", "event_data": {}})).await;
     assert_eq!(s, 401, "nobody fakes state changes");
+    let (s, _) =
+        hook(&server, &owner_hook, "fire_event", json!({"event_type":"runewatt_device_trigger","event_data":{}})).await;
+    assert_eq!(s, 401, "nobody fakes registered device actions");
 
     let phones = ok(&mut owner, 3, json!({"type": "runewatt/mobile_app/list"})).await;
     assert_eq!(phones.as_array().unwrap().len(), 2, "an admin sees everyone's");

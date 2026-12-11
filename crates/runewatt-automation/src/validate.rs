@@ -100,6 +100,8 @@ fn target_devices(a: &Automation) -> Vec<String> {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Missing {
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub device_triggers: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub entities: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub devices: Vec<String>,
@@ -111,7 +113,11 @@ pub struct Missing {
 
 impl Missing {
     pub fn is_empty(&self) -> bool {
-        self.entities.is_empty() && self.devices.is_empty() && self.areas.is_empty() && self.services.is_empty()
+        self.entities.is_empty()
+            && self.devices.is_empty()
+            && self.device_triggers.is_empty()
+            && self.areas.is_empty()
+            && self.services.is_empty()
     }
 }
 
@@ -147,6 +153,14 @@ pub fn missing(runewatt: &Runewatt, known: &Known, a: &Automation) -> Missing {
     let mut devices: BTreeSet<String> = device_blocks(a).into_iter().map(|(_, d, _)| d).collect();
     devices.extend(target_devices(a));
     m.devices = devices.into_iter().filter(|d| !known.devices.contains(d)).collect();
+    m.device_triggers = device_event_blocks(a)
+        .into_iter()
+        .filter_map(|(_, device, definition)| {
+            runewatt_core::device_triggers::entities_for(runewatt, &device, &definition)
+                .is_empty()
+                .then(|| format!("{device}: {} {}", definition.subtype, definition.trigger_type))
+        })
+        .collect();
     let mut areas = BTreeSet::new();
     walk_actions(&a.actions, "/actions", &mut |act, _| {
         if let ActionKind::Service(s) = &act.kind {
@@ -176,6 +190,9 @@ pub fn requirements(a: &Automation) -> Requirements {
         }
         if let TriggerKind::Mqtt { .. } = k {
             r.listens.insert(crate::mqtt::MESSAGE.to_owned());
+        }
+        if let TriggerKind::DeviceEvent { .. } = k {
+            r.listens.insert(runewatt_core::device_triggers::EVENT.to_owned());
         }
     };
     for t in &a.triggers {
@@ -210,6 +227,53 @@ pub fn requirements(a: &Automation) -> Requirements {
         r.reads_all |= refs.all || refs.dynamic;
     }
     r
+}
+
+/// Resolve discovered device events to their exact readable event entities. This
+/// preserves narrow permissions without requiring read access to every device.
+pub fn requirements_for(runewatt: &Runewatt, a: &Automation) -> Requirements {
+    let mut r = requirements(a);
+    for (_, device, _) in device_event_blocks(a) {
+        // Registry membership survives restarts before discovery restores live attributes.
+        r.entities.extend(
+            runewatt
+                .registries
+                .entities
+                .entities_for_device(&device)
+                .into_iter()
+                .filter(|e| e.entity_id.domain() == "event")
+                .map(|e| e.entity_id.to_string()),
+        );
+    }
+    r
+}
+
+fn device_event_blocks(a: &Automation) -> Vec<(String, String, runewatt_core::device_triggers::Definition)> {
+    let mut out = Vec::new();
+    let mut add = |t: &crate::model::Trigger, path: String| {
+        if let TriggerKind::DeviceEvent { device_id, definition } = &t.kind {
+            out.push((path, device_id.clone(), definition.clone()));
+        }
+    };
+    for (i, t) in a.triggers.iter().enumerate() {
+        let i = a.source["triggers"]
+            .as_array()
+            .and_then(|ts| {
+                ts.iter().enumerate().position(|(index, x)| {
+                    x.get("id").and_then(Value::as_str).map_or_else(|| index.to_string() == t.id, |id| id == t.id)
+                })
+            })
+            .unwrap_or(i);
+        add(t, format!("/triggers/{i}"));
+    }
+    walk_actions(&a.actions, "/actions", &mut |act, path| {
+        if let ActionKind::WaitForTrigger { triggers, .. } = &act.kind {
+            for (i, t) in triggers.iter().enumerate() {
+                add(t, format!("{path}/wait_for_trigger/{i}"));
+            }
+        }
+    });
+    out
 }
 
 /// `scene.apply` and `scene.create` set the entities in their data: the calls each takes, or for
@@ -319,6 +383,17 @@ pub fn check(runewatt: &Runewatt, a: &Automation) -> Vec<Problem> {
         }
         _ => {}
     });
+    for (path, device, definition) in device_event_blocks(a) {
+        if runewatt_core::device_triggers::entities_for(runewatt, &device, &definition).is_empty() {
+            out.push(Problem::warning(
+                path,
+                format!(
+                    "{} {} has not been discovered on device {device}",
+                    definition.subtype, definition.trigger_type
+                ),
+            ));
+        }
+    }
     // A device block's entity must be one of the device's.
     for (path, device, ent) in device_blocks(a) {
         match runewatt.registries.devices.get(&device) {

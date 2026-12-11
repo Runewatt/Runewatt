@@ -53,6 +53,11 @@ function deviceFields(types: readonly string[], withFor: boolean): FieldSpec[] {
 
 export const TRIGGER_KINDS: KindSpec[] = [
   {
+    kind: 'device_event', label: 'ak.t.device_event', icon: 'cpu',
+    blank: () => ({ trigger: 'device', domain: 'mqtt', device_id: '', type: '', subtype: '' }),
+    fields: [{ key: 'device_id', label: 'ak.f.device', type: 'text' }, { key: 'type', label: 'ak.f.what', type: 'text' }],
+  },
+  {
     kind: 'state', label: 'ak.t.state', icon: 'bolt', blank: () => ({ trigger: 'state', entity_id: '', to: '' }),
     fields: [
       { key: 'entity_id', label: 'ak.f.entity', type: 'entities', placeholder: 'binary_sensor.front_door' },
@@ -280,7 +285,10 @@ export function kindsFor(section: Section): KindSpec[] {
 
 /** The kind of a block: `trigger`/`condition`, or for actions the key that says what it does. */
 export function kindOf(section: Section, b: Block): string {
-  if (section === 'triggers') return String(b.trigger ?? b.platform ?? '')
+  if (section === 'triggers') {
+    const kind = String(b.trigger ?? b.platform ?? '')
+    return kind === 'device' && ('subtype' in b || b.domain === 'mqtt') ? 'device_event' : kind
+  }
   if (section === 'conditions') return String(b.condition ?? '')
   if (typeof b.action === 'string') return 'action'
   if (typeof b.service === 'string') return 'action'
@@ -474,6 +482,7 @@ export function describeTrigger(b: Block, name: NameOf): string {
     case 'zone': return say(b.event === 'leave' ? 'as.t_leave' : 'as.t_arrive', { who: names(b.entity_id, name), zone: names(b.zone, name) })
     case 'calendar': return say(b.event === 'end' ? 'as.t_cal_end' : 'as.t_cal_start', { cal: names(b.entity_id, name), offset: offsetPart(b.offset) })
     case 'device': return say('as.t_device', { what: names(b.entity_id, name), does: deviceWords(b.type), for: dur })
+    case 'device_event': return say('as.t_device_event', { subtype: String(b.subtype ?? '').replaceAll('_', ' '), type: String(b.type ?? '').replaceAll('_', ' ') })
     case 'template': return say('as.t_template', { for: dur })
     case 'webhook': return say('as.t_webhook', { id: String(b.webhook_id ?? '').slice(0, 8), anywhere: b.local_only === false ? t('as.anywhere') : '' })
     case 'event': return b.event_type ? say('as.t_event', { event: String(b.event_type) }) : t('as.t_event_any')
@@ -776,6 +785,7 @@ export function missingItems(m: Missing | null | undefined): string[] {
   return [
     ...(m.entities ?? []),
     ...(m.devices ?? []).map((id) => t('aue.m_device', { id })),
+    ...(m.device_triggers ?? []).map((id) => t('aue.m_device_trigger', { id })),
     ...(m.areas ?? []).map((id) => t('aue.m_area', { id })),
     ...(m.services ?? []).map((id) => t('aue.m_action', { id })),
   ]

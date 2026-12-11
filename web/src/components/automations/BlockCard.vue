@@ -4,6 +4,7 @@
 import { computed, ref, watch } from 'vue'
 import { describedBy, idPart } from '@/composables/describedBy'
 import Icon from '@/components/Icon.vue'
+import DeviceTriggerPicker from './DeviceTriggerPicker.vue'
 import { t } from '@/i18n'
 import type { Block, Problem } from '@/automations/types'
 import {
@@ -177,6 +178,7 @@ const otherProblems = computed(() => (showJson.value ? props.problems : props.pr
         <small v-if="textError" :id="`${uid}-json`" class="bad-json">{{ t('ed.bad_json', { error: textError }) }}</small>
       </label>
 
+      <DeviceTriggerPicker v-else-if="kind === 'device_event'" :block="block" :name="name" @update="emit('update', $event)" />
       <div v-else class="fields">
         <template v-for="f in fields" :key="f.key">
           <label v-if="f.type === 'bool'" class="check">

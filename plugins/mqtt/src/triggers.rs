@@ -29,13 +29,18 @@ pub fn matches(filter: &str, topic: &str) -> bool {
 
 pub fn device_identifier(cfg: &Value) -> Option<String> {
     let ids = &cfg["device"]["identifiers"];
-    ids.as_str().or_else(|| ids.as_array()?.first()?.as_str()).filter(|s| !s.is_empty()).map(String::from)
+    ids.as_str()
+        .or_else(|| ids.as_array()?.first()?.as_str())
+        .filter(|s| !s.is_empty() && s.len() <= 240 && !s.chars().any(char::is_control))
+        .map(String::from)
 }
 
 pub fn valid_device(cfg: &Value) -> bool {
     cfg["automation_type"] == "trigger"
         && cfg["topic"].as_str().is_some_and(valid_filter)
-        && ["type", "subtype"].iter().all(|k| cfg[k].as_str().is_some_and(|s| !s.is_empty() && s.len() <= 255))
+        && ["type", "subtype"].iter().all(|k| {
+            cfg[k].as_str().is_some_and(|s| !s.trim().is_empty() && s.len() <= 255 && !s.chars().any(char::is_control))
+        })
         && device_identifier(cfg).is_some()
         && cfg.get("payload").is_none_or(Value::is_string)
         && cfg.get("value_template").is_none_or(Value::is_string)

@@ -215,6 +215,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "chrono"
+version = "0.4.45"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1aa79e62e7697b8e29b513a68abacf485adcd1fe8284a4316c5ae868e6633327"
+dependencies = [
+ "num-traits",
+]
+
+[[package]]
 name = "cipher"
 version = "0.4.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1004,6 +1013,7 @@ dependencies = [
 name = "mqtt"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "regex-lite",
  "runewatt-plugin-sdk",
  "serde",
@@ -1270,18 +1280,18 @@ dependencies = [
 
 [[package]]
 name = "runewatt-consoles"
-version = "0.7.10"
+version = "0.7.11"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "runewatt-ir"
-version = "0.7.10"
+version = "0.7.11"
 
 [[package]]
 name = "runewatt-kasa"
-version = "0.7.10"
+version = "0.7.11"
 dependencies = [
  "aes",
  "md-5",

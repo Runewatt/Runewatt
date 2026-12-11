@@ -7,8 +7,8 @@ record live-device/account verification separately instead of implying it happen
 ## 1. MQTT discovery and triggers — next
 
 First slice implemented in v0.7.2: number/select/text controls, message and discovered button events
-through Event triggers, availability correction and safe packet handling. Full coverage and
-MQTT device-registry bindings remain open. See [MQTT coverage](docs/mqtt-coverage.md).
+through Event triggers, availability correction and safe packet handling. Registry-bound
+device actions followed in v0.7.11; full coverage remains open. See [MQTT coverage](docs/mqtt-coverage.md).
 
 - [x] Inventory discovery coverage against Home Assistant's current MQTT contract and keep
   an explicit supported/unsupported matrix. Cover device discovery envelopes as well as
@@ -20,7 +20,8 @@ MQTT device-registry bindings remain open. See [MQTT coverage](docs/mqtt-coverag
   with repeat presses, updates/removal and retained replay covered by tests (v0.7.2).
 - [x] Native MQTT trigger syntax, editor controls and migration/import behavior, including
   automatic topic subscriptions and waits inside actions/scripts (v0.7.6).
-- [ ] Bind discovered MQTT device triggers to device registry IDs for `trigger: device`.
+- [x] Bind discovered MQTT device triggers to device registry IDs for `trigger: device`,
+  with a device/action picker, repeat presses, waits and exact entity permissions (v0.7.11).
 - [x] Device-discovery envelopes with shared settings, child-device context, updates,
   removal, reconnects and migration from/to single-component discovery (v0.7.4).
 - [x] Add protocol tests for controls, retained replay, wildcard topics, fragmented QoS 1,

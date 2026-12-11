@@ -827,6 +827,11 @@ impl Engine {
                 }
                 for (i, t) in auto.triggers.iter().enumerate() {
                     let Some(hit) = triggers::match_event(t, i, ev, change.as_ref(), &look) else { continue };
+                    if ev.event_type == runewatt_core::device_triggers::EVENT
+                        && ev.data.get("entity_id").and_then(Value::as_str).is_none_or(|e| !self.hooks.can_read(id, e))
+                    {
+                        continue;
+                    }
                     match hit.hold.filter(|d| !d.is_zero()) {
                         None => fires.push((id.clone(), hit.info)),
                         Some(d) => {
@@ -1552,9 +1557,15 @@ impl Engine {
                     };
                     let ch = Change::from_event(&ev);
                     let look = |e: &str| self.runewatt.states.get_str(e);
-                    if let Some(h) =
-                        ts.iter().enumerate().find_map(|(i, t)| triggers::match_event(t, i, &ev, ch.as_ref(), &look))
-                    {
+                    if let Some(h) = ts.iter().enumerate().find_map(|(i, t)| {
+                        let hit = triggers::match_event(t, i, &ev, ch.as_ref(), &look)?;
+                        if ev.event_type == runewatt_core::device_triggers::EVENT
+                            && ev.data.get("entity_id").and_then(Value::as_str).is_none_or(|e| !(run.can_read)(e))
+                        {
+                            return None;
+                        }
+                        Some(hit)
+                    }) {
                         break Some(h.info);
                     }
                 };

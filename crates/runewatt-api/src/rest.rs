@@ -644,6 +644,9 @@ async fn fire_event(
     if !p.scopes.can_fire(&event_type) {
         return message(StatusCode::UNAUTHORIZED, format!("Unauthorized: this token may not fire {event_type}"));
     }
+    if event_type == runewatt_core::device_triggers::EVENT {
+        return message(StatusCode::BAD_REQUEST, "Device triggers must come from a registered device.");
+    }
     if event_type == STATE_CHANGED {
         // Spoofed state_changed events would desynchronize every state subscriber.
         return message(StatusCode::BAD_REQUEST, "Firing state_changed is not allowed; use /api/states.");

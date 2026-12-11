@@ -44,7 +44,7 @@ in either direction; triggers are inactive during the handoff.
 | number | State, min/max/step, validated set-value, command template |
 | select | Options, state and validated select-option |
 | text | State, length/pattern validation and set-value; raw whitespace is preserved |
-| device_automation | Discovered topic/payload/template matches emit button/remote events |
+| device_automation | Discovered topic/payload/template matches emit button/remote events and registry-bound device actions |
 | alarm_control_panel, camera, date, datetime, device_tracker, event | Not implemented |
 | humidifier, image, infrared, lawn_mower, notify, scene | Not implemented |
 | siren, tag, time, update, vacuum, valve, water_heater | Not implemented |
@@ -55,8 +55,9 @@ means the behavior named above, not every option on that platform. RGB/XY/HS lig
 presets/fan/swing/humidity modes, fan direction/oscillation, cover tilt, JSON attributes,
 expiry/reset rules, entity naming overrides and arbitrary Jinja remain open. Device metadata
 currently uses the first identifier; connection-only identifiers and standalone devices
-with no entities do not create registry entries. Discovered triggers identify the MQTT
-device, not its internal registry ID.
+with no entities or actions do not create registry entries. Discovered actions create one
+event entity per device, so button-only remotes receive a registry ID too. The separate
+MQTT `event` discovery platform remains unimplemented.
 
 Number/select/text update optimistically after a successful publish when no state topic
 is configured, or when `optimistic` is true. Otherwise they wait for device state. A
@@ -164,11 +165,45 @@ publish with the retain flag still fires normally when the broker delivers it li
 
 ## Discovered button and remote events
 
+From v0.7.11, choose **A discovered button action** in the automation editor, then select
+the remote and its action. Each remote has one event entity listing its discovered actions;
+its state is the last press time, with `event_type` and `subtype` attributes. Repeated identical
+presses are separate events, even within the same millisecond. This native syntax also works
+inside `wait_for_trigger`:
+
+```yaml
+triggers:
+  - trigger: device
+    domain: mqtt
+    device_id: YOUR_RUNEWATT_DEVICE_ID
+    type: button_short_press
+    subtype: button_1
+actions:
+  - action: light.toggle
+    target:
+      entity_id: light.kitchen
+```
+
+Use the picker for Runewatt's device ID; an imported Home Assistant device ID needs remapping.
+The server supplies this ID from registry ownership, not the MQTT message. Trigger variables
+include `device_id`, `domain`, `type`, `subtype`, `topic`, `payload`, `payload_json` and `qos`.
+Automations receive read permission for that device's event entities; runtime checks also
+apply to waits and generic event subscriptions. Missing definitions remain visible and flag
+the automation for attention. Device actions do not support `for` or history replay.
+
+The type/subtype pair must be unique per device. Duplicate declarations are rejected with a
+plugin-log warning; invalid device envelopes preserve the previous configuration. Device
+identity follows the first MQTT device identifier and survives discovery migration. Removing
+the last action removes its event entity; rediscovering a completely deleted device may require
+selecting it again. Broker disconnect marks action entities unavailable; reannouncement or
+the next live press restores them.
+
 Single-component `device_automation` discovery subscribes automatically; no manual
 topic filter is needed. A matching live message emits `mqtt_client_trigger` with the
 same payload fields, plus `discovery_id` (the config topic), `device_identifier` (the
 MQTT device identifier, not Runewatt's internal device registry ID), `type` and `subtype`.
-Device-envelope triggers also include `component_id`; their `discovery_id` is the envelope
+These backward-compatible events now also include `entity_id`, `domain` and a host-resolved
+`device_id`. Device-envelope triggers also include `component_id`; their `discovery_id` is the envelope
 topic, so multiple triggers in the same message remain distinguishable.
 Payload matching is exact after the optional value template is applied. Repeated presses
 fire repeatedly even if their payload is identical. Removal stops the trigger.
@@ -192,8 +227,6 @@ disabled. Unsupported/missing template values are reported once for that definit
 
 ## Explicit gaps
 
-- MQTT `trigger: device` registry bindings remain pending; discovered button events use
-  the Event trigger above. Native `trigger: mqtt` is supported.
 - Additional entity domains and advanced fields on the existing domains remain incomplete.
 - Templates use a documented subset in [the plugin README](../plugins/mqtt/README.md),
   not full Jinja. This includes only supported command templates for the new controls.

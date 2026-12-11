@@ -194,6 +194,10 @@ async fn websocket_protocol() {
     send(&mut ws, json!([{"id": 18, "type": "ping"}, {"id": 19, "type": "ping"}])).await;
     recv_until(&mut ws, 18, "pong").await;
     recv_until(&mut ws, 19, "pong").await;
+    send(&mut ws, json!({"id":20,"type":"fire_event","event_type":"runewatt_device_trigger","event_data":{}})).await;
+    let (m, _) = recv_until(&mut ws, 20, "result").await;
+    assert_eq!(m["success"], false);
+    assert_eq!(m["error"]["code"], "not_allowed");
 
     server.shutdown().await.unwrap();
 }
@@ -343,6 +347,14 @@ async fn rest_api() {
     assert_eq!(r.status(), 200);
     let msg: Value = r.json().await.unwrap();
     assert_eq!(msg["message"], "Event my_event fired.");
+    let r = c
+        .post(format!("{base}/api/events/runewatt_device_trigger"))
+        .header("authorization", &auth)
+        .json(&json!({}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 400, "device actions can only be emitted by their registered integration");
     let r = c.post(format!("{base}/api/events/state_changed")).header("authorization", &auth).send().await.unwrap();
     assert_eq!(r.status(), 400);
     let r = c.get(format!("{base}/api/events")).header("authorization", &auth).send().await.unwrap();

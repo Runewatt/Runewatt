@@ -240,6 +240,10 @@ impl Engine {
             match &t.kind {
                 TriggerKind::Mqtt { .. } => notes
                     .push(format!("Trigger {} (mqtt) isn't replayed: history does not record MQTT messages.", i + 1)),
+                TriggerKind::DeviceEvent { .. } => notes.push(format!(
+                    "Trigger {} (device action) isn't replayed: history records states, not button presses.",
+                    i + 1
+                )),
                 TriggerKind::Event { .. } => {
                     notes
                         .push(format!("Trigger {} (event) isn't replayed: history records states, not events.", i + 1));
@@ -381,6 +385,7 @@ impl Engine {
                     t.kind,
                     TriggerKind::Event { .. }
                         | TriggerKind::Mqtt { .. }
+                        | TriggerKind::DeviceEvent { .. }
                         | TriggerKind::Tag { .. }
                         | TriggerKind::PersistentNotification { .. }
                 ) {

@@ -7,6 +7,7 @@
 //! those descriptions and turns them into Runewatt entities.
 
 mod discovery;
+mod event_devices;
 mod proto;
 mod tpl;
 mod triggers;
@@ -461,6 +462,7 @@ struct Mqtt {
     /// state topic -> [(unique id, role, template key)]
     routes: BTreeMap<String, Vec<(String, String, Option<String>)>>,
     device_triggers: BTreeMap<String, Value>,
+    trigger_devices: BTreeMap<String, event_devices::TriggerDevice>,
     warned_triggers: BTreeSet<String>,
     subscribed: BTreeSet<String>,
     last_ping: u64,
@@ -655,6 +657,18 @@ impl Mqtt {
                 event["device_identifier"] = json!(triggers::device_identifier(cfg));
                 event["type"] = cfg["type"].clone();
                 event["subtype"] = cfg["subtype"].clone();
+                if let Some(device) = triggers::device_identifier(cfg).and_then(|id| self.trigger_devices.get_mut(&id))
+                {
+                    event["entity_id"] = json!(device.entity.id);
+                    event["domain"] = json!("mqtt");
+                    event["device_trigger"] = json!(true);
+                    device.attributes["event_type"] = cfg["type"].clone();
+                    device.attributes["subtype"] = cfg["subtype"].clone();
+                    let time = chrono::DateTime::from_timestamp_millis(timers::now_ms().min(i64::MAX as u64) as i64)
+                        .unwrap_or(chrono::DateTime::UNIX_EPOCH)
+                        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+                    device.entity.set(&time, device.attributes.clone())?;
+                }
                 runewatt_plugin_sdk::events::fire("mqtt_client_trigger", &event)?;
             }
         }
@@ -707,6 +721,14 @@ impl Mqtt {
     }
 
     fn on_config(&mut self, topic: &str, rest: &str, payload: &str) -> Result<()> {
+        let migrating = runewatt_plugin_sdk::serde_json::from_str::<Value>(payload)
+            .ok()
+            .is_some_and(|v| v["migrate_discovery"] == true);
+        self.on_config_inner(topic, rest, payload)?;
+        self.sync_trigger_devices(migrating)
+    }
+
+    fn on_config_inner(&mut self, topic: &str, rest: &str, payload: &str) -> Result<()> {
         let parts: Vec<&str> = rest.split('/').collect();
         if !(3..=4).contains(&parts.len()) || parts.iter().any(|s| s.is_empty()) {
             return Ok(());
@@ -776,6 +798,18 @@ impl Mqtt {
         };
         let mut keys = BTreeSet::new();
         let old_keys = self.envelopes.get(topic).cloned().unwrap_or_default();
+        let mut trigger_keys = BTreeSet::new();
+        for cfg in
+            self.device_triggers.iter().filter(|(key, _)| !old_keys.contains(*key)).map(|(_, cfg)| cfg).chain(
+                components.iter().filter(|c| c.platform == "device_automation").filter_map(|c| c.config.as_ref()),
+            )
+        {
+            let key = (triggers::device_identifier(cfg), cfg["type"].to_string(), cfg["subtype"].to_string());
+            if !trigger_keys.insert(key) {
+                warn!("ignoring MQTT device config with duplicate trigger type/subtype on {topic}");
+                return Ok(());
+            }
+        }
         let trigger_count = self.device_triggers.keys().filter(|k| !old_keys.contains(*k)).count()
             + components.iter().filter(|c| c.platform == "device_automation" && c.config.is_some()).count();
         if trigger_count > 256 {
@@ -798,6 +832,12 @@ impl Mqtt {
         for key in self.envelopes.get(topic).cloned().unwrap_or_default().difference(&keys) {
             self.remove_config(key, false)?;
         }
+        // The validated snapshot can rename or swap actions between component IDs.
+        // Retire its old trigger definitions together so they cannot conflict mid-update.
+        for key in &old_keys {
+            self.device_triggers.remove(key);
+            self.warned_triggers.remove(key);
+        }
         for c in components {
             let key = format!("{topic}\0{}", c.id);
             if let Some(cfg) = c.config {
@@ -818,6 +858,15 @@ impl Mqtt {
     fn apply_config(&mut self, topic: &str, component: &str, fallback_id: &str, cfg: Value) -> Result<()> {
         let component = component.to_string();
         if component == "device_automation" {
+            if self.device_triggers.iter().any(|(key, existing)| {
+                key != topic
+                    && triggers::device_identifier(existing) == triggers::device_identifier(&cfg)
+                    && existing["type"] == cfg["type"]
+                    && existing["subtype"] == cfg["subtype"]
+            }) {
+                warn!("ignoring duplicate MQTT device trigger type/subtype on {topic}");
+                return Ok(());
+            }
             if triggers::valid_device(&cfg)
                 && (self.device_triggers.len() < 256 || self.device_triggers.contains_key(topic))
             {
@@ -1029,6 +1078,9 @@ impl Mqtt {
             e.values.clear();
         }
         self.retry_at = timers::now_ms() + 15_000;
+        for device in self.trigger_devices.values_mut() {
+            let _ = device.entity.unavailable();
+        }
     }
 }
 
@@ -1108,6 +1160,7 @@ impl Plugin for Mqtt {
             automation_topics: BTreeMap::new(),
             routes: BTreeMap::new(),
             device_triggers: BTreeMap::new(),
+            trigger_devices: BTreeMap::new(),
             warned_triggers: BTreeSet::new(),
             subscribed: BTreeSet::new(),
             last_ping: 0,

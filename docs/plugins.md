@@ -1277,6 +1277,19 @@ for subscriptions; **never follow HTTP redirects** and cap response bodies.
 
 ### The server's bridge (`runewatt-server/src/plugins/bridge.rs`)
 
+Discovered device actions use the existing event API (no WIT extension). Register an
+`event` entity attached to a device, with a `device_triggers` attribute containing at most
+256 `{ "domain": "mqtt", "type": "action", "subtype": "left" }` definitions. Each field
+must be nonempty, at most 255 UTF-8 bytes, and contain no control characters. Fire the
+plugin's permitted event with `device_trigger: true`, `entity_id` and those three fields.
+CoreBridge verifies ownership, enabled status and the exact declared definition, resolves
+the registry `device_id`, overwrites any supplied device/plugin IDs, and emits
+`runewatt_device_trigger` as well as the original event. Plugins and external clients cannot
+fire that host event directly. Device automations and waits require read permission for
+the event entity. The MQTT plugin uses one event entity per remote; a button press does
+not need to change state to fire again. `testing::MemoryBridge` records the plugin event;
+registry resolution is tested through CoreBridge.
+
 | Concern | How `CoreBridge` does it |
 |---|---|
 | Entity identity | Registered in the entity registry with **platform = plugin id**, so `(plugin, domain, unique_id)` → the same `entity_id` across restarts and reinstalls. Devices get identifiers `(plugin id, identifier)`; `suggested_area` creates/assigns the area. |

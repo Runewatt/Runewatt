@@ -201,6 +201,10 @@ pub enum TriggerKind {
         payload: Option<String>,
         value_template: Option<String>,
     },
+    DeviceEvent {
+        device_id: String,
+        definition: runewatt_core::device_triggers::Definition,
+    },
     /// An NFC tag scanned (`tag_scanned`): any of `tag_ids`, from any of `device_ids` (any
     /// device when empty), as Home Assistant's `tag` trigger.
     Tag {
@@ -952,6 +956,19 @@ fn parse_trigger(p: &mut P<'_>, v: &Value, path: &str, index: usize) -> Option<T
             };
             TriggerKind::Calendar { entity_id, event, offset: off }
         }
+        "device" if m.contains_key("subtype") || m.get("domain").and_then(Value::as_str) == Some("mqtt") => {
+            p.unknown_keys(m, path, &k(&["device_id", "domain", "type", "subtype", "metadata"]));
+            let Some(device_id) = m.get("device_id").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) else {
+                p.err(&format!("{path}/device_id"), "device_id is required");
+                return None;
+            };
+            let Some(definition) = runewatt_core::device_triggers::Definition::from_value(&Value::Object(m.clone()))
+            else {
+                p.err(path, "a discovered device trigger needs domain, type and subtype (1–255 characters each)");
+                return None;
+            };
+            TriggerKind::DeviceEvent { device_id: device_id.to_owned(), definition }
+        }
         "device" => {
             // Sugar for a state trigger on one of the device's entities.
             p.unknown_keys(m, path, &k(&["device_id", "domain", "entity_id", "type", "for", "metadata"]));
@@ -1551,6 +1568,7 @@ fn parse_action(p: &mut P<'_>, v: &Value, path: &str, depth: usize) -> Option<Ac
                     | TriggerKind::NumericState { .. }
                     | TriggerKind::Event { .. }
                     | TriggerKind::Mqtt { .. }
+                    | TriggerKind::DeviceEvent { .. }
                     | TriggerKind::Tag { .. }
                     | TriggerKind::PersistentNotification { .. }
                     | TriggerKind::Zone { .. }
@@ -1687,7 +1705,10 @@ fn parse_action(p: &mut P<'_>, v: &Value, path: &str, depth: usize) -> Option<Ac
             p.err(&format!("{path}/event"), "event must be an event type (1–64 characters)");
             return None;
         };
-        if event_type == "state_changed" || event_type == "call_service" {
+        if event_type == "state_changed"
+            || event_type == "call_service"
+            || event_type == runewatt_core::device_triggers::EVENT
+        {
             p.err(&format!("{path}/event"), format!("automations can't fire {event_type}"));
         }
         let event_data = match m.get("event_data") {

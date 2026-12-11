@@ -9,6 +9,10 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 ## Notes
 
 - **Coverage and automation examples:** [MQTT coverage](../../docs/mqtt-coverage.md).
+- **Added in v0.7.11:** discovered remotes have a device registry entry and one event entity
+  listing their actions. The automation editor's **A discovered button action** picker saves
+  native device triggers; waits and repeated presses work too. Updating the plugin adds the
+  `event` entity domain. Existing Event automations remain supported.
 - **Added in v0.7.6:** native MQTT triggers and waits subscribe automatically from enabled
   automations/scripts. The plugin update needs its new automation-topic event permission.
 - **Added in v0.7.5:** online/offline status announcements and broker-held last wills.

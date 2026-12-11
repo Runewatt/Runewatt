@@ -3851,5 +3851,13 @@
   "pv.gh_none": "Nothing has been installed from GitHub yet.",
   "pv.close_sources": "Close sources",
   "rg.none": "No private registries yet.",
-  "rg.add": "Add a registry"
+  "rg.add": "Add a registry",
+  "ak.t.device_event": "A discovered button action",
+  "as.t_device_event": "When {subtype} reports {type}",
+  "dt.choose_device": "Choose a button or remote",
+  "dt.choose_action": "Choose an action",
+  "dt.unavailable_device": "Unavailable device ({id})",
+  "dt.not_discovered": "not currently discovered",
+  "dt.no_actions": "No button actions have been discovered yet. Connect the device integration and check its discovery settings.",
+  "aue.m_device_trigger": "device action {id}"
 }

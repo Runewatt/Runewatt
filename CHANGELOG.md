@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.7.11 (2026-12-11)
+
+### Added
+
+- MQTT discovery now registers button-only devices and groups each remote's actions in one event entity. Choose **A discovered button action** in automations, then the device and action. Native `trigger: device` syntax and action waits use the real registry ID; repeated identical presses still fire.
+- Missing actions stay visible in saved automations and are reported as needing attention. Discovery updates, removal and migration maintain device identity. Existing MQTT Event automations keep working.
+- The host validates device ownership and discovered definitions before forwarding actions. Automations get exact event-entity read permissions; direct event injection through plugins, automations, REST, WebSocket or companion-app webhooks is rejected.
+
+### Tested
+
+- Broker fixtures cover grouped actions, repeated presses, retained replay, duplicate definitions, updates, removal, migration and reconnects. Automation/server tests cover registry binding, payload variables, permissions, waits and forged events. Editor tests cover selecting actions and preserving missing selections. Live-device verification remains outstanding.
+
 ## v0.7.10 (2026-12-11)
 
 ### Added

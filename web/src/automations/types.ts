@@ -39,6 +39,7 @@ export interface AutomationDoc {
 
 /** What a live automation uses that the house doesn't have (any more). */
 export interface Missing {
+  device_triggers?: string[]
   entities?: string[]
   devices?: string[]
   areas?: string[]

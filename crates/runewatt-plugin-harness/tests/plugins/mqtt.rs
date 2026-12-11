@@ -5,6 +5,101 @@ use std::time::Duration;
 const BROKER: &str = "192.168.1.5";
 
 #[test]
+fn device_action_envelope_updates_swap_definitions_atomically() {
+    let b = Broker::new();
+    let mut cfg = json!({"device":{"identifiers":["remote"],"name":"Remote"},"origin":{"name":"fixture"},"components":{
+        "one":{"platform":"device_automation","automation_type":"trigger","type":"action","subtype":"left","topic":"remote/one"},
+        "two":{"platform":"device_automation","automation_type":"trigger","type":"action","subtype":"right","topic":"remote/two"}
+    }});
+    b.publish(DEVICE_CONFIG, &cfg.to_string(), true);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let id = h.find("event", "mqtt-trigger:remote");
+    let mut invalid = cfg.clone();
+    invalid["components"]["two"]["subtype"] = json!("left");
+    b.publish(DEVICE_CONFIG, &invalid.to_string(), true);
+    tick(&mut h);
+    assert_eq!(h.attr(&id, "device_triggers").as_array().unwrap().len(), 2);
+    b.publish("remote/two", "click", false);
+    tick(&mut h);
+    assert_eq!(h.host().fired.last().unwrap().1["subtype"], "right");
+    cfg["components"]["one"]["subtype"] = json!("right");
+    cfg["components"]["two"]["subtype"] = json!("left");
+    b.publish(DEVICE_CONFIG, &cfg.to_string(), true);
+    tick(&mut h);
+    assert_eq!(h.find("event", "mqtt-trigger:remote"), id);
+    assert_eq!(h.attr(&id, "device_triggers").as_array().unwrap().len(), 2);
+    b.publish("remote/one", "click", false);
+    b.publish("remote/two", "click", false);
+    tick(&mut h);
+    assert_eq!(h.host().fired.len(), 3);
+    assert_eq!(h.host().fired[1].1["subtype"], "right");
+    assert_eq!(h.host().fired[2].1["subtype"], "left");
+}
+
+#[test]
+fn discovered_actions_share_one_event_entity_and_follow_updates_removal_and_migration() {
+    let b = Broker::new();
+    let first = "homeassistant/device_automation/remote/left/config";
+    let second = "homeassistant/device_automation/remote/right/config";
+    let cfg = json!({"automation_type":"trigger","type":"action","subtype":"left","payload":"left", "topic":"remote/action",
+        "device":{"identifiers":["remote"],"name":"Kitchen remote","manufacturer":"IKEA"}});
+    let mut right = cfg.clone();
+    right["subtype"] = json!("right");
+    right["payload"] = json!("right");
+    b.publish(first, &cfg.to_string(), true);
+    b.publish(second, &right.to_string(), true);
+    b.publish("remote/action", "left", true);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let event = h.find("event", "mqtt-trigger:remote");
+    assert_eq!(h.entity_ids(), vec![event.clone()]);
+    assert_eq!(h.attr(&event, "device_triggers").as_array().unwrap().len(), 2);
+    assert_eq!(h.state(&event).state, "unknown");
+    assert!(h.host().fired.is_empty());
+    b.publish("remote/action", "left", false);
+    b.publish("remote/action", "left", false);
+    tick(&mut h);
+    assert_eq!(h.host().fired.len(), 2);
+    assert_eq!(h.host().fired[0].1["entity_id"], event);
+    assert_eq!(h.host().fired[0].1["device_trigger"], true);
+    assert_eq!(h.host().fired[0].1["domain"], "mqtt");
+    assert_eq!(h.attr(&event, "event_type"), "action");
+    assert!(h.state(&event).state.ends_with('Z'));
+    b.kick();
+    tick(&mut h);
+    assert_eq!(h.state(&event).state, "unavailable");
+    h.advance(Duration::from_secs(17)).unwrap();
+    tick(&mut h);
+    assert_eq!(h.find("event", "mqtt-trigger:remote"), event);
+    assert_eq!(h.state(&event).state, "unknown");
+    assert_eq!(h.host().fired.len(), 2, "reconnect must not replay retained presses");
+    b.publish("homeassistant/device_automation/remote/duplicate/config", &cfg.to_string(), true);
+    tick(&mut h);
+    assert_eq!(h.attr(&event, "device_triggers").as_array().unwrap().len(), 2);
+    b.publish(first, "", true);
+    tick(&mut h);
+    assert_eq!(h.attr(&event, "device_triggers").as_array().unwrap().len(), 1);
+    let fired = h.host().fired.len();
+    b.publish("remote/action", "left", false);
+    tick(&mut h);
+    assert_eq!(h.host().fired.len(), fired);
+    b.publish(second, r#"{"migrate_discovery":true}"#, true);
+    tick(&mut h);
+    assert_eq!(h.state(&event).state, "unavailable");
+    let envelope = json!({"device":cfg["device"],"origin":{"name":"fixture"},"components":{
+        "right":{"platform":"device_automation","automation_type":"trigger","type":"action","subtype":"right","topic":"remote/new","payload":"right"}
+    }});
+    b.publish(DEVICE_CONFIG, &envelope.to_string(), true);
+    tick(&mut h);
+    assert_eq!(h.find("event", "mqtt-trigger:remote"), event);
+    b.publish("remote/new", "right", false);
+    tick(&mut h);
+    assert_eq!(h.host().fired.len(), fired + 1);
+    b.publish(DEVICE_CONFIG, "", true);
+    tick(&mut h);
+    assert!(h.entity_ids().is_empty());
+}
+
+#[test]
 fn automation_subscriptions_merge_with_scripts_and_manual_topics_and_survive_reconnect() {
     let b = Broker::new();
     b.publish("home/kitchen/button", "old", true);

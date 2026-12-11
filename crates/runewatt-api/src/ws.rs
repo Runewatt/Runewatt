@@ -854,6 +854,10 @@ impl Connection {
             ));
             return;
         }
+        if event_type == runewatt_core::device_triggers::EVENT {
+            self.out.send(error(Some(id), "not_allowed", "Device triggers must come from a registered device"));
+            return;
+        }
         if event_type == STATE_CHANGED {
             self.out.send(error(Some(id), "not_allowed", "Firing state_changed is not allowed"));
             return;

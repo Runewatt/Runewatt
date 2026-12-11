@@ -148,7 +148,7 @@ fn check_doc(runewatt: &Runewatt, doc: &Value) -> Checked {
     let (auto, mut problems) = parse(doc);
     let Some(auto) = auto else { return Checked { source: normalize(doc), problems, ready: None } };
     problems.extend(validate::check(runewatt, &auto));
-    let scopes = derive_scopes(&requirements(&auto)).map_err(|p| problems.extend(p)).ok();
+    let scopes = derive_scopes(&validate::requirements_for(runewatt, &auto)).map_err(|p| problems.extend(p)).ok();
     let ready = if has_errors(&problems) { None } else { scopes.map(|s| (auto.clone(), s)) };
     Checked { source: auto.source, problems, ready }
 }
@@ -268,6 +268,9 @@ impl Hooks for ServerHooks {
     }
 
     fn check_fire(&self, id: &str, event_type: &str) -> Result<(), String> {
+        if event_type == runewatt_core::device_triggers::EVENT {
+            return Err("Device triggers must come from a registered device".into());
+        }
         let g = self.grants.read();
         let grant = g.get(id).ok_or("unknown automation")?;
         if grant.scopes.can_fire(event_type) {

@@ -1,6 +1,6 @@
 # Runewatt: status (2026-12-11)
 
-Runewatt is at **v0.7.10**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.7.11**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4.0
 marks the v0.4 security gate passing: three independent reviews of v0.3.158, and every finding
 fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
@@ -22,13 +22,16 @@ notifications, working setup, daily-use providers, cameras and managed Matter Se
   Development previews request no credentials or network access; existing installs keep
   their IDs and settings. [Audit and inventory](docs/catalog-audit.md).
 
-- **MQTT completion (v0.7.2–6):** number/select/text discovery and validated
+- **MQTT completion (v0.7.2–11):** number/select/text discovery and validated
   commands; message and discovered-button events for Event automations; correct availability,
   route replacement/removal and bounded packet handling. Device envelopes add shared settings,
   child-device context and migration with stable entity IDs. Online/offline announcements
   request discovery after subscriptions are acknowledged; broker-held wills cover lost
   connections. Native MQTT triggers and waits add automatic subscriptions, payload matching,
-  editor fields and HA import support. Coverage and remaining gaps are
+  editor fields and HA import support. Discovered button actions now bind to persistent device
+  registry IDs, with an editor picker, native device triggers/waits and exact entity read
+  permissions. One event entity represents each remote, including button-only devices.
+  Coverage and remaining gaps are
   explicit in [docs/mqtt-coverage.md](docs/mqtt-coverage.md). Tested against a fake broker;
   real-device verification remains outstanding.
 
