@@ -187,7 +187,7 @@ are built from that declaration, so adding a setting needs no web code. WebSocke
 
 ### Temperature units
 
-**Settings › Home › Units** picks °C (Metric) or °F (US customary). Devices report in whatever unit
+**Settings › Home › Units** picks Metric (°C, km) or US units (°F, mi). Devices report in whatever unit
 they use, and Runewatt converts before a state is stored, so the web app, the API, automations
 and history all read one unit (`crates/runewatt-core/src/units.rs`):
 

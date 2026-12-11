@@ -123,7 +123,7 @@ Whatever doesn't fit is counted ("+3 more").
 States are written the way people say them: a door sensor shows Open or Closed, motion
 Detected or Clear, a person Home or Away, a thermostat its current temperature and mode, a
 playing media player its title, and numbers at most one decimal with their unit. Times and
-dates follow the home's settings: US customary units get 2:05 PM and December 10, metric
+dates follow the home's settings: US units get 2:05 PM and December 10, metric
 14:05 and 10 December. An entity that's unavailable shows a dash.
 
 A dashboard is drawn afresh each time the frame checks in (or, for a link frame, once its

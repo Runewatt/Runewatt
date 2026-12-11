@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.86 (2026-12-11)
+
+### Changed
+
+- Renamed the unit choice to “US units (°F, mi)” alongside “Metric (°C, km)” in live settings and the demo. Saved preferences and conversions are unchanged.
+
 ## v0.6.85 (2026-12-11)
 
 ### Changed

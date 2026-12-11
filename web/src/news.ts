@@ -610,7 +610,7 @@ export const NEWS: NewThing[] = [
   {
     id: 'temperature-units', date: '2026-11-28', where: '/settings/home', crumb: ['Settings', 'Home'],
     title: 'Temperatures in °F or °C',
-    body: 'Units now converts every reading: sensors, thermostats and the weather show in the unit you pick, whatever the device reports in. Setting a thermostat works in your units too.',
+    body: 'Choose Metric (°C, km) or US units (°F, mi). Sensors, thermostats and the weather show in the unit you pick, whatever the device reports in. Setting a thermostat works in your units too.',
   },
   {
     id: 'themes-art', date: '2026-11-28', where: '/settings', crumb: ['Settings', 'Appearance'],

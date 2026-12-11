@@ -563,7 +563,7 @@ fn build_specs() -> Vec<Spec> {
         Spec::core("radius", "Home radius", int_k(0, 100_000),
             |c| json!(c.radius), |c, v| c.radius = int(v))
             .at("home", "Location").help("How close a tracked device must be to count as home.").unit("m"),
-        Spec::core("unit_system", "Units", Kind::Choice(&[("metric", "Metric (°C, km)"), ("us_customary", "US customary (°F, mi)")]),
+        Spec::core("unit_system", "Units", Kind::Choice(&[("metric", "Metric (°C, km)"), ("us_customary", "US units (°F, mi)")]),
             |c| json!(c.unit_system), |c, v| c.unit_system = text(v))
             .at("home", "Units and region")
             .help("Temperatures from sensors, thermostats and weather are shown in these units, whatever the device reports in."),

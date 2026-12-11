@@ -1927,7 +1927,7 @@
   "sset.unit_system": "Units",
   "sset.unit_system.help": "Temperatures from sensors, thermostats and weather are shown in these units, whatever the device reports in.",
   "sset.unit_system.metric": "Metric (°C, km)",
-  "sset.unit_system.us_customary": "US customary (°F, mi)",
+  "sset.unit_system.us_customary": "US units (°F, mi)",
   "sset.time_zone": "Time zone",
   "sset.time_zone.help": "An IANA time zone, such as Europe/Amsterdam or America/New_York.",
   "sset.currency": "Currency",
