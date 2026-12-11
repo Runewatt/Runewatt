@@ -35,6 +35,22 @@ it('keys assignments by a device identity, never an IP or friendly display name'
   expect(deviceIconKey(host({ mac: '00:00:00:00:00:00' }))).toBeNull()
 })
 
+it('recognizes Apple model fields and mobile services without calling every Apple device an iPhone', () => {
+  const services = [{ via: 'mdns' as const, type: '_companion-link._tcp', name: 'Alex’s iPhone' }]
+  expect(deviceIdentity(host({ kind: 'computer', services }))).toMatchObject({ product: 'iPhone', kind: 'personal', source: 'name' })
+  expect(deviceIdentity(host({ kind: 'computer', services: [{ ...services[0]!, name: 'Living room', txt: { rpMd: 'iPad13,4' } }] }))).toMatchObject({ product: 'iPad', kind: 'personal', source: 'model' })
+  expect(deviceIdentity(host({ services: [{ ...services[0]!, name: 'Anonymous' }] }))).toMatchObject({ product: 'Apple device', kind: 'unknown' })
+  expect(deviceIdentity(host({ services: [{ via: 'mdns', type: '_apple-mobdev2._tcp' }] }))).toMatchObject({ product: 'Apple mobile device', kind: 'personal' })
+})
+
+it('recognizes Awair, Onkyo and Plex from the evidence the scan already collects', () => {
+  expect(deviceIdentity(host({ name: 'AWAIR-ELEM-14156E' }))).toMatchObject({ product: 'Awair', icon: 'mdi:air-filter', brandMark: 'AW' })
+  expect(deviceIdentity(host({ model: 'Onkyo TX-NR6100', kind: 'media' }))).toMatchObject({ product: 'Onkyo', icon: 'mdi:audio-video', brandMark: 'ON' })
+  expect(deviceIdentity(host({ maker: 'Onkyo Corporation', kind: 'media', name: 'Living room' }))).toMatchObject({ kind: 'media', brandMark: 'ON' })
+  expect(deviceIdentity(host({ plugins: ['dev.runewatt.examples.plex'] }))).toMatchObject({ product: 'Plex', icon: 'si:plex' })
+  expect(deviceIdentity(host({ kind: 'storage', plugins: ['dev.runewatt.examples.plex'] }))).toMatchObject({ kind: 'storage', icon: 'mdi:nas', brandIcon: 'si:plex' })
+})
+
 it('has a bundled glyph for representative products and brands', async () => {
   await loadCatalogs()
   for (const model of ['PS5', 'PS4', 'Xbox', 'Steam Deck', 'Nintendo Switch', 'iPhone15,2', 'iPad', 'MacBookPro18,3', 'iMac', 'Mac mini', 'AppleTV6,2', 'HomePod', 'Pixel 8', 'Galaxy S24', 'Chromecast', 'HP LaserJet', 'Epson EcoTank', 'Synology DiskStation', 'Sonos One']) {

@@ -70,7 +70,7 @@ const brief = computed(() => (result.value ? agentBrief(result.value) : ''))
 
       <section aria-labelledby="device-icon-h">
         <h3 id="device-icon-h">{{ t('net.device_icon') }}</h3>
-        <p v-if="identity?.product" class="hint">{{ t(identity.source === 'name' ? 'net.icon_name_hint' : 'net.icon_model_hint') }}</p>
+        <p v-if="identity?.product" class="hint">{{ t(identity.source === 'name' ? 'net.icon_name_hint' : identity.source === 'service' ? 'net.icon_service_hint' : 'net.icon_model_hint') }}</p>
         <IconPicker :model-value="icons.selected(host) || icons.icon(host)" :label="t('net.device_icon')" :disabled="!icons.ready || icons.saving || !deviceIconKey(host)" @update:model-value="icons.assign(host!, $event)" />
         <p class="hint">{{ t(deviceIconKey(host) ? 'net.icon_account_hint' : 'net.icon_no_identity') }}</p>
       </section>

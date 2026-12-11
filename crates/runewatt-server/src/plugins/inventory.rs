@@ -106,6 +106,17 @@ pub struct Host {
     /// A game console or Steam: what it said about itself (on or resting, what it's playing).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub console: Option<Console>,
+    /// Virtual-network evidence, kept separate from the device's type.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub network: Option<HostNetwork>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct HostNetwork {
+    pub kind: &'static str,
+    pub evidence: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub interface: Option<String>,
 }
 
 /// One thing a host advertises.
@@ -137,6 +148,7 @@ pub struct Heard {
     pub own: Vec<Ipv4Addr>,
     pub gateways: Vec<Ipv4Addr>,
     pub consoles: Vec<Console>,
+    pub interfaces: Vec<sysnet::InterfaceNetwork>,
 }
 
 fn v4(s: &str) -> Option<Ipv4Addr> {
@@ -183,6 +195,7 @@ pub async fn listen() -> Heard {
                 })
                 .collect();
             Heard {
+                interfaces: sysnet::interface_networks(),
                 neighbors: sysnet::neighbor_table(),
                 mdns,
                 ssdp: ssdp.into_iter().map(|r| (r, None)).collect(),
@@ -410,6 +423,18 @@ pub fn hosts(heard: &Heard, found: &[Found]) -> Vec<Host> {
     let mut out: Vec<Host> = by.into_values().collect();
     for h in &mut out {
         let ip: Ipv4Addr = h.address.parse().unwrap_or(Ipv4Addr::UNSPECIFIED);
+        h.network = sysnet::virtual_network(ip, &heard.interfaces).map(|(kind, name)| HostNetwork {
+            kind,
+            evidence: "interface",
+            interface: Some(discovery::label(name)),
+        });
+        // Older Docker bridges encoded the container IP in a locally administered MAC.
+        // This is only a hint, not proof; newer Docker versions may use unrelated MACs.
+        if h.network.is_none()
+            && heard.neighbors.iter().any(|(a, mac)| *a == ip && mac[..2] == [0x02, 0x42] && mac[2..] == ip.octets())
+        {
+            h.network = Some(HostNetwork { kind: "container", evidence: "mac", interface: None });
+        }
         h.kind = kind(h, heard.own.contains(&ip), heard.gateways.contains(&ip));
     }
     out
@@ -478,7 +503,7 @@ pub fn kind(h: &Host, own: bool, gateway: bool) -> &'static str {
         || plugin(&["tasmota", "shelly", "esphome", "tuya", "switchbot", "wiz", "kasa"])
     {
         "smart"
-    } else if has("_apple-mobdev2._tcp") || h.private_mac && h.services.is_empty() {
+    } else if has("_apple-mobdev2._tcp") || h.private_mac && h.services.is_empty() && h.network.is_none() {
         "personal"
     } else if has("_ssh._tcp")
         || has("_sftp-ssh._tcp")
@@ -512,6 +537,7 @@ mod tests {
     #[test]
     fn hosts_are_named_and_guessed_from_what_they_advertise() {
         let heard = Heard {
+            interfaces: vec![],
             neighbors: vec![
                 (Ipv4Addr::new(192, 168, 1, 1), [0x00, 0x1a, 0x11, 1, 2, 3]),
                 (Ipv4Addr::new(192, 168, 1, 20), [0x5c, 0xcf, 0x7f, 1, 2, 3]),
@@ -647,6 +673,31 @@ mod tests {
         assert_eq!(kind(&with(&[], Some("Hangzhou BroadLink Technology"))), "hub");
         assert_eq!(kind(&with(&[], Some("Global Cache"))), "hub");
         assert_eq!(kind(&with(&["dev.example.irrigation"], None)), "unknown");
+    }
+
+    #[test]
+    fn container_evidence_does_not_hide_hosts_or_turn_every_private_mac_into_a_phone() {
+        let heard = Heard {
+            neighbors: vec![
+                ("172.20.0.4".parse().unwrap(), [0x02, 0x42, 172, 20, 0, 4]),
+                ("172.21.0.4".parse().unwrap(), [0x02, 0x42, 1, 2, 3, 4]),
+                ("10.0.0.9".parse().unwrap(), [0x02, 0x42, 10, 0, 0, 9]),
+            ],
+            interfaces: vec![sysnet::InterfaceNetwork {
+                name: "br-test".into(),
+                address: "172.20.0.1".parse().unwrap(),
+                netmask: "255.255.0.0".parse().unwrap(),
+            }],
+            own: vec!["192.168.1.2".parse().unwrap(), "172.20.0.1".parse().unwrap()],
+            ..Default::default()
+        };
+        let hosts = hosts(&heard, &[]);
+        let by = |address| hosts.iter().find(|h| h.address == address).unwrap();
+        assert_eq!(by("172.20.0.4").network.as_ref().unwrap().evidence, "interface");
+        assert_eq!(by("172.20.0.4").kind, "unknown");
+        assert!(by("172.21.0.4").network.is_none());
+        assert_eq!(by("10.0.0.9").network.as_ref().unwrap().evidence, "mac");
+        assert_eq!(hosts.iter().filter(|h| h.kind == "this").count(), 2, "keep every own address for probe safety");
     }
 
     #[test]

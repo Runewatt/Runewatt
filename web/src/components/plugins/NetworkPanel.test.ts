@@ -61,8 +61,9 @@ it('lists hosts by address with what they offer, their page and their plugins', 
   network.view = view
   const el = mount()
   await nextTick()
-  const hosts = [...el.querySelectorAll('.host')] as [Element, Element, Element, Element]
-  expect(hosts.map((h) => h.querySelector('.host-name')!.textContent)).toEqual(['Office Printer', 'esp-plug', '192.168.1.30', '192.168.1.40'])
+  const all = [...el.querySelectorAll('.host')]
+  expect(all.map(h => h.querySelector('.host-name')!.textContent)).toEqual(['192.168.1.30', 'esp-plug', '192.168.1.40', 'Office Printer'])
+  const hosts = ['Office Printer', 'esp-plug', '192.168.1.30', '192.168.1.40'].map(name => all.find(h => h.querySelector('.host-name')!.textContent === name)!) as [Element, Element, Element, Element]
   const printer = hosts[0]
   expect([...printer.querySelectorAll('.chip')].map((c) => c.textContent)).toEqual(['Printing', 'Web page'])
   expect(printer.querySelector('a')!.getAttribute('href')).toBe('http://192.168.1.9/')

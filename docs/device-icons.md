@@ -45,6 +45,22 @@ rescans and DHCP address changes. Address-only hosts cannot be assigned an icon 
 the address could later belong to someone else. A changed private MAC or hostname may
 require choosing the icon again. Choices are personal rather than household-wide.
 
+The network view groups devices by purpose and combines all `this` rows into one server
+card. Its alternate addresses stay searchable. The API retains every address so the probe
+guard still rejects all local interfaces. Container/VPN/virtual labels use the most specific
+matching local interface name; `172.20.0.4` alone proves nothing. The legacy Docker MAC
+pattern `02:42:<four IP octets>` is labeled only as a possible container. No Docker socket
+access is needed. This cannot enumerate Docker containers whose interfaces are hidden
+from Runewatt's network namespace.
+
+Apple companion discovery alone identifies an Apple device, not a phone. The matcher reads
+model fields including `rpMd`, mobile-sync services, and advertised instance names. A named
+iPhone can override the old generic companion-service computer category when no desktop
+services conflict. Private MACs without usable model, name or service evidence remain
+unidentified. Awair and Onkyo use original `AW`/`ON` text badges with device silhouettes;
+these are not official logos. Plex uses the bundled Simple Icons logo, including as a badge
+on a computer or NAS running Plex.
+
 Verified with model/false-positive fixtures, account persistence and connection-switch
 tests, component assignment/reset tests, and a production build. Live browser inspection
 was unavailable in the development session; matching has not been checked against physical

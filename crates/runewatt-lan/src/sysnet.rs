@@ -161,6 +161,52 @@ pub fn wake_neighbors(hosts: &[std::net::Ipv4Addr], settle: std::time::Duration)
 /// Interfaces that are containers' or VPNs' own networks, not the home network.
 const NOT_HOME: [&str; 8] = ["docker", "br-", "veth", "virbr", "cni", "flannel", "tailscale", "zt"];
 
+/// Interface evidence for displaying virtual networks. Never infer this from an IP range alone.
+#[derive(Debug, Clone)]
+pub struct InterfaceNetwork {
+    pub name: String,
+    pub address: std::net::Ipv4Addr,
+    pub netmask: std::net::Ipv4Addr,
+}
+
+pub fn interface_networks() -> Vec<InterfaceNetwork> {
+    if_addrs::get_if_addrs()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|i| match i.addr {
+            if_addrs::IfAddr::V4(a) if a.ip.is_private() => {
+                Some(InterfaceNetwork { name: i.name, address: a.ip, netmask: a.netmask })
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The most specific local interface's virtual-network kind and name, if known.
+pub fn virtual_network(ip: std::net::Ipv4Addr, nets: &[InterfaceNetwork]) -> Option<(&'static str, &str)> {
+    let n = nets
+        .iter()
+        .filter(|n| {
+            let mask = u32::from(n.netmask);
+            mask != 0 && u32::from(ip) & mask == u32::from(n.address) & mask
+        })
+        .max_by_key(|n| (u32::from(n.netmask).count_ones(), interface_kind(&n.name).is_none()))?;
+    interface_kind(&n.name).map(|kind| (kind, n.name.as_str()))
+}
+
+fn interface_kind(name: &str) -> Option<&'static str> {
+    let name = name.to_ascii_lowercase();
+    if ["virbr", "vboxnet", "vmnet", "vethernet"].iter().any(|p| name.starts_with(p)) {
+        Some("virtual")
+    } else if ["docker", "br-", "veth", "cni", "flannel", "podman"].iter().any(|p| name.starts_with(p)) {
+        Some("container")
+    } else if ["tailscale", "zt", "wg", "tun", "utun"].iter().any(|p| name.starts_with(p)) {
+        Some("vpn")
+    } else {
+        None
+    }
+}
+
 /// Every other address on the private IPv4 networks this machine is on, at most the 254
 /// around each of its addresses (the /24 when the network is bigger), for an asked-for sweep.
 pub fn subnet_hosts() -> Vec<std::net::Ipv4Addr> {
@@ -203,6 +249,26 @@ pub fn hosts_around(nets: &[(std::net::Ipv4Addr, std::net::Ipv4Addr)]) -> Vec<st
 mod tests {
     use super::*;
     use std::net::Ipv4Addr;
+
+    #[test]
+    fn virtual_networks_require_interface_evidence_and_respect_more_specific_routes() {
+        let mut nets = vec![InterfaceNetwork {
+            name: "br-a123".into(),
+            address: "172.20.0.1".parse().unwrap(),
+            netmask: "255.255.0.0".parse().unwrap(),
+        }];
+        assert_eq!(virtual_network("172.20.0.4".parse().unwrap(), &nets), Some(("container", "br-a123")));
+        assert_eq!(virtual_network("172.21.0.4".parse().unwrap(), &nets), None);
+        nets.push(InterfaceNetwork {
+            name: "eth0".into(),
+            address: "172.20.1.1".parse().unwrap(),
+            netmask: "255.255.255.0".parse().unwrap(),
+        });
+        assert_eq!(virtual_network("172.20.1.4".parse().unwrap(), &nets), None);
+        assert_eq!(interface_kind("tailscale0"), Some("vpn"));
+        assert_eq!(interface_kind("vEthernet (WSL)"), Some("virtual"));
+        assert_eq!(interface_kind("eth0"), None);
+    }
 
     #[test]
     fn reads_complete_private_neighbors() {

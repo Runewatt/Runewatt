@@ -6,11 +6,15 @@ export interface DeviceIdentity {
   kind: HostKind
   product?: string
   brandIcon?: string
+  /** Original text badges when the bundled packs don't include a licensed brand mark. */
+  brandMark?: string
   source: 'model' | 'name' | 'service' | 'kind'
 }
 
-type Rule = { match: RegExp; product: string; icon: string; kind: HostKind; brandIcon?: string }
+type Rule = { match: RegExp; product: string; icon: string; kind: HostKind; brandIcon?: string; brandMark?: string }
 const products: Rule[] = [
+  { match: /\bawair\b/i, product: 'Awair', icon: 'mdi:air-filter', kind: 'smart', brandMark: 'AW' },
+  { match: /\bonkyo\b|\btx[ -]?(?:nr|rz|sr)\d/i, product: 'Onkyo', icon: 'mdi:audio-video', kind: 'media', brandMark: 'ON' },
   { match: /\b(?:ps5|playstation\s*5)\b/i, product: 'PlayStation 5', icon: 'si:playstation5', kind: 'game' },
   { match: /\b(?:ps4|playstation\s*4)\b/i, product: 'PlayStation 4', icon: 'si:playstation4', kind: 'game' },
   { match: /\bsteam[ -]?deck\b/i, product: 'Steam Deck', icon: 'si:steamdeck', kind: 'game' },
@@ -41,26 +45,32 @@ const brands: [RegExp, string][] = [
   [/\basus\b|asustek/i, 'si:asus'], [/\btp[ -]?link\b/i, 'si:tplink'],
   [/\bshelly\b/i, 'si:shelly'], [/\broku\b/i, 'si:roku'],
 ]
-const modelKeys = new Set(['model', 'md', 'ty', 'product', 'modelname', 'model_name', 'usb_mdl'])
+const modelKeys = new Set(['model', 'md', 'ty', 'product', 'modelname', 'model_name', 'usb_mdl', 'rpmd', 'am'])
 
 /** Presentation hints, not authoritative inventory: only advertised model fields and names.
  * Never match arbitrary TXT values, a running game's title, MAC vendor, or IP address as a model.
  */
 export function deviceIdentity(host: NetworkHost): DeviceIdentity {
   if (host.kind === 'this') return { icon: KIND_ICON.this, kind: 'this', source: 'kind' }
+  const services = host.services.map(s => s.type.toLowerCase().replace(/\.local\.?$/, ''))
+  const apple = services.includes('_companion-link._tcp') || services.includes('_apple-mobdev2._tcp')
+  const computer = services.some(s => ['_ssh._tcp', '_rfb._tcp', '_workstation._tcp', '_smb._tcp'].includes(s))
   const models = [host.console?.model, host.model, ...host.services.flatMap(s =>
     Object.entries(s.txt ?? {}).filter(([k]) => modelKeys.has(k.toLowerCase())).map(([, v]) => v),
   )].filter((s): s is string => !!s)
   const brandIcon = brands.find(([pattern]) => models.some(m => pattern.test(m)))?.[1]
     ?? (!host.private_mac ? brands.find(([pattern]) => pattern.test(host.maker ?? ''))?.[1] : undefined)
+  const brandMark = !host.private_mac && /\bonkyo\b/i.test(host.maker ?? '') ? 'ON' : undefined
   for (const [source, values] of [
-    ['model', models], ['name', [host.name, host.hostname].filter((s): s is string => !!s)],
+    ['model', models], ['name', [host.name, host.hostname, ...host.services.map(s => s.name)].filter((s): s is string => !!s)],
   ] as const) {
     for (const value of values) {
       const rule = products.find(r => r.match.test(value) && (
         source === 'model' || host.kind === 'unknown' || host.kind === r.kind
+          || (apple && !computer && ['computer', 'media'].includes(host.kind) && r.kind === 'personal')
+          || (r.product === 'Onkyo' && ['speaker', 'media'].includes(host.kind))
       ))
-      if (rule) return { icon: rule.icon, kind: rule.kind, product: rule.product, brandIcon: rule.brandIcon ?? brandIcon, source }
+      if (rule) return { icon: rule.icon, kind: rule.kind, product: rule.product, brandIcon: rule.brandIcon ?? brandIcon, brandMark: rule.brandMark, source }
     }
     // A real console response beats a user-chosen hostname even for an unknown model.
     if (source === 'model' && host.console) {
@@ -68,10 +78,24 @@ export function deviceIdentity(host: NetworkHost): DeviceIdentity {
       return { icon, kind: host.kind, product: host.console.model, source: 'model' }
     }
   }
+  if (host.plugins?.some(p => p.split('.').pop() === 'awair') || /\bawair\b/i.test(host.maker ?? '')) {
+    return { icon: 'mdi:air-filter', kind: 'smart', product: 'Awair', brandMark: 'AW', source: 'service' }
+  }
+  if (host.plugins?.some(p => p.split('.').pop() === 'plex') || services.some(s => s.includes('plex')) || /\bplex\b/i.test([host.model, host.name, ...host.services.map(s => s.name)].join(' '))) {
+    const kind = ['unknown', 'personal'].includes(host.kind) ? 'media' : host.kind
+    return { icon: kind === 'media' ? 'si:plex' : KIND_ICON[kind], kind, product: 'Plex', brandIcon: kind === 'media' ? undefined : 'si:plex', source: 'service' }
+  }
+  if (services.includes('_apple-mobdev2._tcp')) {
+    return { icon: 'lucide:smartphone', kind: 'personal', product: 'Apple mobile device', brandIcon: 'si:apple', source: 'service' }
+  }
+  if (apple) {
+    const kind = host.kind === 'computer' && !computer ? 'unknown' : host.kind
+    return { icon: kind === 'unknown' ? 'si:apple' : KIND_ICON[kind], kind, product: 'Apple device', brandIcon: kind === 'unknown' ? undefined : 'si:apple', source: 'service' }
+  }
   if (host.services.some(s => /^_(?:ipp|ipps|printer|pdl-datastream)\._tcp(?:\.local\.?)?$/i.test(s.type))) {
     return { icon: 'mdi:printer', kind: 'printer', brandIcon, source: 'service' }
   }
-  return { icon: KIND_ICON[host.kind], kind: host.kind, brandIcon, source: 'kind' }
+  return { icon: KIND_ICON[host.kind], kind: host.kind, brandIcon, brandMark, source: 'kind' }
 }
 
 /** Follow a device through DHCP changes. Never pin an assignment to a reusable IP address. */

@@ -9,6 +9,7 @@ import CapabilitySheet from '@/components/plugins/CapabilitySheet.vue'
 import FoundDeviceList from '@/components/plugins/FoundDeviceList.vue'
 import NetworkPanel from '@/components/plugins/NetworkPanel.vue'
 import { useNetwork } from '@/stores/network'
+import { networkRows } from '@/plugins/networkGroups'
 import ProvenanceBlock from '@/components/plugins/ProvenanceBlock.vue'
 import Sheet from '@/components/Sheet.vue'
 import ThemePackPreview from '@/components/plugins/ThemePackPreview.vue'
@@ -297,7 +298,7 @@ async function saveConfig(config: Record<string, unknown>) {
           </button>
           <button role="tab" type="button" class="tab" :aria-selected="tab === 'browse'" aria-controls="panel-browse" id="tab-browse" @click="tab = 'browse'"><Icon name="search" :size="16" />{{ t('pv.browse') }}</button>
           <button role="tab" type="button" class="tab" :aria-selected="tab === 'network'" aria-controls="panel-network" id="tab-network" data-testid="tab-network" @click="tab = 'network'">
-            <Icon name="mdi:lan" :size="16" />{{ t('net.tab') }}<span v-if="network.view?.hosts.length" class="count">{{ network.view.hosts.length }}</span><NewPip id="network-tab" />
+            <Icon name="mdi:lan" :size="16" />{{ t('net.tab') }}<span v-if="network.view?.hosts.length" class="count">{{ networkRows(network.view.hosts).length }}</span><NewPip id="network-tab" />
           </button>
         </div>
         <label class="searchbox">

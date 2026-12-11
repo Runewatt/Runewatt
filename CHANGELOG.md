@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.6.78 (2026-12-11)
+
+### Changed
+
+- Local network devices are grouped by their purpose. The Runewatt server appears once with all of its addresses, while the scan retains each local address for probe safety.
+- Container, VPN and virtual networks are labeled using local interface evidence. Legacy Docker MAC/IP patterns are shown as possible containers; a private IP range alone is never treated as Docker.
+- iPhone names are no longer blocked by the scanner's generic Apple-computer classification. Apple model fields and mobile services improve identification without calling every Apple device an iPhone.
+- Plex gets its bundled logo; Awair monitors and Onkyo receivers get specific device icons with original text badges where the bundled packs have no licensed brand logo.
+
 ## v0.6.77 (2026-12-11)
 
 ### Added

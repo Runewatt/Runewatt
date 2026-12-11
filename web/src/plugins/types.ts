@@ -220,6 +220,7 @@ export interface HostConsole {
 /** One host on the network (`runewatt/plugins/network`). Names and models are the device's own text. */
 export interface NetworkHost {
   address: string
+  network?: { kind: 'container' | 'vpn' | 'virtual'; evidence: 'interface' | 'mac'; interface?: string }
   mac?: string
   /** Who made its network card, from the MAC address. */
   maker?: string

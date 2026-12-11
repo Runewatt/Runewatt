@@ -39,6 +39,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'network-groups', date: '2026-12-11', where: '/plugins?network', crumb: ['Plugins', 'Local network'],
+    title: 'A clearer view of your network',
+    body: 'Devices are grouped by what they do, the Runewatt server appears once with all its addresses, and container or virtual networks are labeled when the scan has evidence. Apple devices, Awair, Plex and Onkyo are easier to recognize.',
+  },
+  {
     id: 'network-device-icons', date: '2026-12-11', where: '/plugins?network', crumb: ['Plugins', 'Local network'],
     title: 'Recognize devices at a glance',
     body: 'Local network devices now show icons matched to their models, with brand badges for phones, printers and more. Open Inspect to choose your own icon or restore the automatic choice. Your choices follow your account and stay with the device when its IP address changes.',

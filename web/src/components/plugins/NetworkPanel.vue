@@ -7,11 +7,12 @@ import NewPip from '@/components/NewPip.vue'
 import DeviceInspector from './DeviceInspector.vue'
 import NetworkDeviceIcon from './NetworkDeviceIcon.vue'
 import { deviceIdentity } from '@/plugins/deviceIdentity'
-import { t } from '@/i18n'
+import { groupedNetwork, networkRows, type NetworkRow } from '@/plugins/networkGroups'
+import { t, type Key } from '@/i18n'
 import { markSeen } from '@/news'
 import { usePlugins } from '@/stores/plugins'
 import { useNetwork } from '@/stores/network'
-import { KIND_ICON, byAddress, consoleStatus, hostTitle, kindLabel, serviceLabels } from '@/plugins/network'
+import { KIND_ICON, consoleStatus, hostTitle, kindLabel, serviceLabels } from '@/plugins/network'
 import type { HostKind, NetworkHost } from '@/plugins/types'
 
 const props = defineProps<{ q: string }>()
@@ -30,9 +31,9 @@ onMounted(() => {
   if (!network.view) void network.load()
 })
 
-const hosts = computed(() => [...(network.view?.hosts ?? [])].sort(byAddress))
-const haystack = (h: NetworkHost) =>
-  [h.name, h.hostname, h.address, h.mac, h.maker, h.model, deviceIdentity(h).product, kindLabel(deviceIdentity(h).kind), consoleStatus(h), h.console?.platform, ...serviceLabels(h), ...(h.plugins ?? []).map(pluginName)]
+const hosts = computed(() => networkRows(network.view?.hosts ?? []))
+const haystack = (h: NetworkRow) =>
+  [h.name, h.hostname, ...h.addresses, h.network?.kind, h.network?.interface, h.mac, h.maker, h.model, deviceIdentity(h).product, kindLabel(deviceIdentity(h).kind), consoleStatus(h), h.console?.platform, ...serviceLabels(h), ...(h.plugins ?? []).map(pluginName)]
     .filter(Boolean)
     .join(' ')
     .toLowerCase()
@@ -50,6 +51,7 @@ const kinds = computed(() => {
   return [...n.entries()].sort((a, b) => b[1] - a[1])
 })
 const shown = computed(() => (only.value ? searched.value.filter((h) => deviceIdentity(h).kind === only.value) : searched.value))
+const groups = computed(() => groupedNetwork(shown.value))
 
 const found = computed(() => new Map((plugins.discovered?.found ?? []).map((f) => [f.plugin_id, f])))
 const installedIds = computed(() => new Set(plugins.installed.map((p) => p.id)))
@@ -83,20 +85,24 @@ function about(h: NetworkHost) {
       </button>
     </div>
 
-    <ul v-if="shown.length" class="hosts" data-testid="network-hosts">
-      <li v-for="h in shown" :key="h.address" class="host" :data-kind="deviceIdentity(h).kind">
+    <div v-if="shown.length" data-testid="network-hosts" class="network-groups">
+      <section v-for="group in groups" :key="group.id" :aria-labelledby="`network-group-${group.id}`" :data-group="group.id">
+      <h3 :id="`network-group-${group.id}`" class="group-title">{{ t(`net.group.${group.id}` as Key) }} <span>{{ group.hosts.length }}</span></h3>
+      <ul class="hosts">
+      <li v-for="h in group.hosts" :key="h.address" class="host" :data-kind="deviceIdentity(h).kind">
         <NetworkDeviceIcon :host="h" />
         <div class="host-text">
-          <span class="host-name">{{ hostTitle(h) }}</span>
+          <span class="host-name">{{ h.kind === 'this' ? kindLabel('this') : hostTitle(h) }}</span>
           <span class="meta">{{ about(h) }}</span>
           <span v-if="h.console" class="now" :data-state="h.console.state" data-testid="console-status">
             <Icon :name="h.console.state === 'standby' ? 'mdi:power-sleep' : h.console.playing || h.console.in_game ? 'mdi:controller' : 'mdi:power'" :size="14" />{{ consoleStatus(h) }}
           </span>
           <span class="addr">
-            <span>{{ h.address }}</span>
+            <span v-for="address in h.addresses" :key="address">{{ address }}</span>
             <span v-if="h.hostname && h.hostname !== hostTitle(h)">{{ h.hostname }}</span>
             <span v-if="h.mac">{{ h.mac }}</span>
-            <span v-if="h.private_mac" class="pill" :title="t('net.private_hint')">{{ t('net.private') }}</span>
+            <span v-if="h.network" class="pill">{{ t(h.network.evidence === 'mac' ? 'net.network_possible_container' : `net.network_${h.network.kind}` as Key) }}<template v-if="h.network.interface"> · {{ h.network.interface }}</template></span>
+            <span v-else-if="h.private_mac" class="pill" :title="t('net.private_hint')">{{ t('net.private') }}</span>
           </span>
           <span v-if="serviceLabels(h).length || h.plugins?.length" class="chips">
             <span v-for="s in serviceLabels(h)" :key="s" class="chip">{{ s }}</span>
@@ -113,7 +119,9 @@ function about(h: NetworkHost) {
           </button>
         </div>
       </li>
-    </ul>
+      </ul>
+      </section>
+    </div>
     <p v-else-if="hosts.length" class="meta none">{{ t('net.none', { q }) }}</p>
     <p v-else class="meta none">{{ network.scanning ? t('net.scanning') : t('net.not_yet') }}</p>
     <DeviceInspector :host="inspecting" @close="inspecting = null" />
@@ -121,6 +129,9 @@ function about(h: NetworkHost) {
 </template>
 
 <style scoped>
+.network-groups { display: grid; gap: 20px; }
+.group-title { display: flex; gap: 8px; align-items: center; margin: 0 0 8px; font-size: var(--t-s); }
+.group-title span { color: var(--ink-muted); font-weight: 500; }
 .net-head {
   display: flex;
   align-items: center;
