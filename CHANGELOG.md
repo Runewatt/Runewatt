@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.88 (2026-12-11)
+
+### Changed
+
+- The About page gives the rune logo more space and plays its stroke-and-flash animation on arrival. Clicking replays it; reduced-motion preferences keep it still.
+
 ## v0.6.87 (2026-12-11)
 
 ### Changed

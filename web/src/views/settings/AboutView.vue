@@ -15,7 +15,7 @@ const replay = ref(0)
   <section class="about">
     <div class="identity">
       <button class="logo-replay" type="button" :aria-label="t('ab.replay_logo')" :title="t('ab.replay_logo')" @click="replay++">
-        <RuneLogo :key="replay" :animate="replay > 0" />
+        <RuneLogo :key="replay" />
       </button>
       <div class="version">
       <span class="version-label">{{ t('ab.app_version') }}<NewPip id="accessibility" /></span>
@@ -46,7 +46,7 @@ const replay = ref(0)
 <style scoped>
 .about { display: grid; gap: 20px; max-width: 720px; }
 .identity { display: flex; align-items: center; gap: 20px; }
-.logo-replay { flex: 0 0 72px; width: 72px; padding: 0; border: 0; border-radius: 17px; background: transparent; cursor: pointer; }
+.logo-replay { flex: 0 0 auto; width: clamp(88px, 20vw, 128px); padding: 0; border: 0; border-radius: 23%; background: transparent; cursor: pointer; }
 .logo-replay:focus-visible { outline: 3px solid var(--accent); outline-offset: 5px; }
 dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 24px; margin: 0; }
 .version { display: grid; gap: 4px; }
