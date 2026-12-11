@@ -2,8 +2,13 @@
   "manifest_version": 1,
   "id": "runewatt.unifi",
   "name": "UniFi Network",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "api": "0.2.0",
+  "setup": {
+    "instructions": "Enter the local controller address and a Network Integration API key from UniFi Network settings. The controller must support the Integration API. Leave Site empty to use the only available site; if there are several, enter its name or ID. Test connection checks access and refreshes devices.",
+    "status_entity": { "domain": "sensor", "unique_id": "connection" },
+    "test_service": "unifi_network.test_connection"
+  },
   "description": "Local UniFi Network device status, client presence and supported device restart controls. Uses a Network Integration API key, with automatic controller-route and site detection.",
   "authors": [
     "Runewatt contributors"

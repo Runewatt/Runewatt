@@ -277,21 +277,25 @@ const highRisk = (p: RegistryPlugin) =>
 
 async function confirm(grants: string[]) {
   if (!sheet.value) return
+  const selected = sheet.value
   const { plugin, mode, diff } = sheet.value
   if (mode === 'install') {
     if (await plugins.install(plugin, grants, !!diff)) {
-      sheet.value = null
+      if (sheet.value !== selected) return
+      const installed = plugins.installed.find(p => officialPluginId(p.id) === officialPluginId(plugin.id))
+      sheet.value = installed && !isTheme(plugin) && (installed.setup || installed.config_schema?.properties)
+        ? { plugin: installed, mode: 'edit' } : null
       tab.value = isTheme(plugin) ? 'themes' : 'installed'
       if ((plugin as RegistryPlugin).github) repo.value = ''
     }
   } else {
     await plugins.setGrants(plugin as InstalledPlugin, grants)
-    sheet.value = null
+    if (sheet.value === selected && !plugin.setup) sheet.value = null
   }
 }
 
 async function saveConfig(config: Record<string, unknown>) {
-  if (sheet.value?.mode === 'edit' && (await plugins.setConfig(sheet.value.plugin as InstalledPlugin, config))) sheet.value = null
+  if (sheet.value?.mode === 'edit') await plugins.setConfig(sheet.value.plugin as InstalledPlugin, config)
 }
 </script>
 

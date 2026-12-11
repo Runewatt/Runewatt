@@ -1,6 +1,6 @@
 # Runewatt: status (2026-12-11)
 
-Runewatt is at **v0.7.14**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.7.15**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4.0
 marks the v0.4 security gate passing: three independent reviews of v0.3.158, and every finding
 fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
@@ -9,6 +9,12 @@ fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
 
 The active completion work is tracked in [TODO.md](TODO.md): MQTT, finished integrations,
 notifications, working setup, daily-use providers, cameras and managed Matter Server.
+
+- **Shared setup (v0.7.15):** installation continues into settings; Hue and UniFi expose
+  connection status and test actions in the panel, with Hue pairing/re-pairing. Saving keeps
+  the panel open and hidden credentials intact. Server tests cover missing settings, denied
+  access and ownership; UI tests cover handoff and recovery. MQTT, Matter, notifications and
+  automated prerequisite checks still need to adopt this flow. [Setup contract](docs/plugin-setup.md).
 
 - **Hue live updates and actions (v0.7.14):** bounded SSE updates for resources, button
   presses and rotary actions. Actions use the device/action picker and exact entity

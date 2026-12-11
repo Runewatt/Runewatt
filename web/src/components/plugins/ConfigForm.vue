@@ -12,7 +12,7 @@ import NewPip from '@/components/NewPip.vue'
 // them. The server validates again before restarting the plugin, so this is a convenience, not
 // the check. `found` are addresses Runewatt heard this plugin's devices at: offered under an
 // address field (`host`, `*_host`, `hosts`, `*_hosts`) until one is in it.
-const props = defineProps<{ schema: JsonSchema; value: Record<string, unknown>; secrets?: Record<string, boolean>; found?: string[] }>()
+const props = defineProps<{ schema: JsonSchema; value: Record<string, unknown>; secrets?: Record<string, boolean>; found?: string[]; busy?: boolean }>()
 const emit = defineEmits<{ save: [config: Record<string, unknown>] }>()
 
 type Kind = 'choice' | 'switch' | 'number' | 'text' | 'multiline' | 'secret' | 'lines'
@@ -175,7 +175,7 @@ function save() {
       </button>
     </div>
     </template>
-    <button class="btn btn-primary" type="submit" :disabled="!valid">{{ t('cf.save') }}</button>
+    <button class="btn btn-primary" type="submit" :disabled="!valid || busy">{{ t('cf.save') }}</button>
   </form>
 </template>
 

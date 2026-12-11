@@ -1,5 +1,9 @@
 # UniFi Network
 
+Runewatt 0.7.15 and later continue installation into the shared setup panel. Enter or
+replace credentials there, save, and use **Test connection** to see the current result.
+Saving keeps the panel open; existing API keys stay hidden and are preserved when omitted.
+
 Local device status, client presence and supported device restart buttons through the
 Network Integration API. Included in the catalog starting with Runewatt v0.7.10.
 

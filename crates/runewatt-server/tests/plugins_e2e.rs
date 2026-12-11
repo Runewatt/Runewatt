@@ -82,6 +82,10 @@ struct Client {
 impl Client {
     async fn connect(server: &Server) -> Self {
         let token = server.initial_token.clone().unwrap();
+        Self::connect_token(server, &token).await
+    }
+
+    async fn connect_token(server: &Server, token: &str) -> Self {
         let (mut ws, _) =
             tokio_tungstenite::connect_async(format!("ws://{}/api/websocket", server.local_addr)).await.unwrap();
         let mut c = Client {
@@ -481,6 +485,74 @@ async fn malicious_plugin_is_contained() {
 }
 
 const CAMERA: &str = "runewatt.rtsp_camera";
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn shared_setup_reports_missing_config_and_recovery_without_changing_grants() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["hue", "unifi"] {
+        let package = runewatt_pkg::Package::pack_dir(plugins_dir().join(name).join("pkg")).unwrap();
+        let file = dir.path().join(format!("{name}.rwp"));
+        package.write_file(&file).unwrap();
+        plugins::cli_install(dir.path(), &file, Grants::Some(vec![]), true, None).unwrap();
+    }
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let mut c = Client::connect(&server).await;
+    c.wait_status("runewatt.hue", "running").await;
+    for id in ["runewatt.hue", "runewatt.unifi"] {
+        let status = c.ok(json!({"type":"runewatt/plugins/setup_status","plugin_id":id})).await;
+        assert_eq!(status["state"], "needs_setup", "{id}: {status}");
+    }
+    let config = json!({"host":"192.168.250.250","app_key":"private-setup-key"});
+    c.ok(json!({"type":"runewatt/plugins/set_config","plugin_id":"runewatt.hue","config":config})).await;
+    c.wait_status("runewatt.hue", "running").await;
+    let status = c.ok(json!({"type":"runewatt/plugins/setup_action","plugin_id":"runewatt.hue","service":"hue_bridge.test_connection"})).await;
+    assert_eq!(status["state"], "unavailable");
+    assert!(status["action_error"].is_string(), "a refused LAN request must not look successful");
+    assert!(!status.to_string().contains("private-setup-key"));
+    let p = c.plugin("runewatt.hue").await;
+    assert_eq!(p["grants"], json!([]));
+    assert!(p["config"].get("app_key").is_none());
+    assert_eq!(p["config_secrets"]["app_key"], true);
+    for service in ["lock.unlock", "unifi_network.test_connection", "hue_bridge.not_declared"] {
+        let response =
+            c.cmd(json!({"type":"runewatt/plugins/setup_action","plugin_id":"runewatt.hue","service":service})).await;
+        assert_eq!(response["success"], false);
+    }
+    c.ok(json!({"type":"runewatt/plugins/set_config","plugin_id":"runewatt.hue","config":{"host":"192.168.250.251"}}))
+        .await;
+    c.wait_status("runewatt.hue", "running").await;
+    assert_eq!(
+        c.plugin("runewatt.hue").await["config_secrets"]["app_key"],
+        true,
+        "editing an address preserves hidden credentials"
+    );
+    c.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.hue","enabled":false})).await;
+    let response = c
+        .cmd(json!({"type":"runewatt/plugins/setup_action","plugin_id":"runewatt.hue","service":"hue_bridge.pair"}))
+        .await;
+    assert_eq!(response["success"], false);
+    let token = c
+        .ok(json!({"type":"runewatt/tokens/create","name":"setup-reader","scopes":["plugins:read","plugins:manage"]}))
+        .await;
+    let mut limited = Client::connect_token(&server, token["token"].as_str().unwrap()).await;
+    for op in ["setup_status", "setup_action"] {
+        let response = limited
+            .cmd(
+                json!({"type":format!("runewatt/plugins/{op}"),"plugin_id":"runewatt.hue","service":"hue_bridge.pair"}),
+            )
+            .await;
+        assert_eq!(response["success"], false, "setup requires an admin token");
+    }
+    server.shutdown().await.unwrap();
+}
 
 /// A server with only the RTSP camera plugin, pointed at `host:port`.
 async fn start_camera(dir: &tempfile::TempDir, host: &str, port: u16, own_ips_are_lan: bool) -> Server {

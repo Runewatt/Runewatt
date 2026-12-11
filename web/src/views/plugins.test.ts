@@ -25,6 +25,39 @@ afterEach(() => {
 })
 
 describe('plugins page', () => {
+  it('moves installation straight into setup and ignores late results after closing the sheet', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/plugins', component: PluginsView }] })
+    const el = document.createElement('div'); document.body.appendChild(el)
+    app = createApp({ template: '<RouterView />' }).use(createPinia()).use(router)
+    await useHass().connectDemo(); await router.push('/plugins?browse'); app.mount(el)
+    await until(() => usePlugins().results.length > 0)
+    const plugins = usePlugins()
+    const available = plugins.results.find(p => !plugins.installed.some(i => i.id === p.id) && p.kind !== 'theme')!
+    const plugin = { ...available, setup: { instructions: 'Enter the bridge address.', status_entity: { domain: 'sensor', unique_id: 'connection' }, test_service: 'example.test' }, config_schema: { type: 'object', properties: { host: { type: 'string' } } } }
+    vi.spyOn(plugins, 'prepare').mockResolvedValue({ plugin, diff: null })
+    vi.spyOn(plugins, 'install').mockImplementation(async () => {
+      plugins.installed.push({ ...plugins.installed[0]!, ...plugin, plugin_id: plugin.id, config: {} }); return true
+    })
+    await router.push(`/plugins?plugin=${plugin.id}`)
+    await until(() => !!document.getElementById(`feature-plugin-${plugin.id}`))
+    const ack = document.querySelector<HTMLInputElement>('.foot .ack input'); if (ack) { ack.click(); await wait(20) }
+    document.querySelector<HTMLButtonElement>('.foot .btn-primary')!.click()
+    await until(() => !!document.querySelector('[data-testid="plugin-setup"]'))
+    expect(document.querySelector('[data-testid="cfg-host"]')).not.toBeNull()
+    expect(document.querySelector('[data-testid="plugin-setup"]')?.textContent).not.toContain('Connected')
+    // The asynchronous install must not reopen a sheet the person has dismissed.
+    await router.push('/plugins?browse')
+    await until(() => !document.getElementById(`feature-plugin-${plugin.id}`))
+    let finish!: (value: boolean) => void
+    vi.mocked(plugins.install).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    plugins.installed = plugins.installed.filter(p => p.id !== plugin.id)
+    await router.push(`/plugins?plugin=${plugin.id}`)
+    await until(() => !!document.getElementById(`feature-plugin-${plugin.id}`) && !!document.querySelector('.foot .btn-primary'))
+    const secondAck = document.querySelector<HTMLInputElement>('.foot .ack input'); if (secondAck) { secondAck.click(); await wait(20) }
+    document.querySelector<HTMLButtonElement>('.foot .btn-primary')!.click()
+    await router.push('/plugins?network'); finish(true); await wait(30)
+    expect(document.querySelector('[data-testid="plugin-setup"]')).toBeNull()
+  })
   it('follows same-page links to tabs and the exact plugin without installing it', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/plugins', component: PluginsView }] })
     const el = document.createElement('div')

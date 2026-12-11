@@ -185,7 +185,7 @@ fn bad(e: impl std::fmt::Display) -> BridgeError {
     BridgeError::Invalid(e.to_string())
 }
 
-fn to_ctx(c: &Context) -> runewatt_plugin_host::bridge::Context {
+pub(super) fn to_ctx(c: &Context) -> runewatt_plugin_host::bridge::Context {
     runewatt_plugin_host::bridge::Context {
         id: c.id.clone(),
         parent_id: c.parent_id.clone(),
@@ -418,6 +418,22 @@ impl CoreBridge {
 
     pub fn entities_of(&self, plugin_id: &str) -> Vec<EntityId> {
         self.entities.read().iter().filter(|(_, m)| m.plugin == plugin_id).map(|(e, _)| e.clone()).collect()
+    }
+
+    /// Resolve setup by the registry identity, never by a guessed/friendly entity ID.
+    pub fn setup_observation(&self, plugin: &str, domain: &str, unique_id: &str) -> Option<Value> {
+        let entry = self.runewatt.registries.entities.list().into_iter().find(|e| {
+            e.platform == plugin && e.unique_id == unique_id && e.entity_id.as_str().split('.').next() == Some(domain)
+        })?;
+        if !self.entities.read().get(&entry.entity_id).is_some_and(|e| e.plugin == plugin) {
+            return None;
+        }
+        let state = self.runewatt.states.get(&entry.entity_id)?;
+        Some(json!({"state":state.state,"error":state.attributes.get("error")}))
+    }
+
+    pub fn owns_setup_service(&self, plugin: &str, domain: &str, service: &str) -> bool {
+        self.services.read().get(&(domain.into(), service.into())).is_some_and(|owner| owner == plugin)
     }
 
     /// Forget a plugin entirely (uninstall): states, registry entries, devices, storage.

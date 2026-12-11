@@ -6,6 +6,7 @@ import ProvenanceBlock from './ProvenanceBlock.vue'
 import PluginVersion from './PluginVersion.vue'
 import PermissionChoices from './PermissionChoices.vue'
 import ConfigForm from './ConfigForm.vue'
+import SetupPanel from './SetupPanel.vue'
 import { usePlugins } from '@/stores/plugins'
 import { grantKey, riskOf, trustTier, type ConsentDiff, type InstalledPlugin, type RegistryPlugin } from '@/plugins/types'
 import { locale, t } from '@/i18n'
@@ -94,7 +95,7 @@ function inspectLimits() {
       <div class="top">
         <div>
           <div class="title-row">
-            <h2 id="cap-title">{{ t(mode === 'install' ? 'cps.install_q' : 'cps.perms_of', { name: plugin.name }) }}</h2>
+            <h2 id="cap-title">{{ t(mode === 'install' ? 'cps.install_q' : plugin.setup ? 'setup.manage' : 'cps.perms_of', { name: plugin.name }) }}</h2>
             <PluginVersion :version="plugin.version" />
           </div>
         </div>
@@ -102,6 +103,8 @@ function inspectLimits() {
       </div>
 
       <p class="summary">{{ plugin.summary }}</p>
+
+      <SetupPanel v-if="mode === 'edit' && 'plugin_id' in plugin && plugin.setup" :key="plugin.plugin_id" :plugin="plugin" :found="foundAddresses" />
 
       <ProvenanceBlock :provenance="plugin.provenance" />
 
@@ -205,7 +208,7 @@ function inspectLimits() {
         </dl>
       </details>
 
-      <section v-if="mode === 'edit' && plugin.config_schema?.properties" aria-labelledby="cfg-h">
+      <section v-if="mode === 'edit' && !plugin.setup && plugin.config_schema?.properties" aria-labelledby="cfg-h">
         <h3 id="cfg-h">{{ t('nav.settings') }}</h3>
         <ConfigForm :schema="plugin.config_schema" :value="'config' in plugin ? plugin.config ?? {} : {}"
           :secrets="'config_secrets' in plugin ? plugin.config_secrets : undefined" :found="foundAddresses"
@@ -220,7 +223,7 @@ function inspectLimits() {
           <span>{{ ackText }}</span>
         </label>
         <div class="foot-actions">
-        <button class="btn btn-ghost" type="button" @click="emit('close')">{{ t('gen.cancel') }}</button>
+        <button class="btn btn-ghost" type="button" @click="emit('close')">{{ t(mode === 'edit' ? 'gen.done' : 'gen.cancel') }}</button>
         <button class="btn btn-primary" type="button" :disabled="needsAck && !acknowledged" @click="emit('confirm', [...granted])">
           {{ mode === 'edit' ? t('cps.save') : diff ? t('cps.update') : isTheme ? t('cps.install_pack') : t('cps.install') }}
         </button>

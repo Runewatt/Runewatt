@@ -14,6 +14,8 @@ Live updates and button/rotary actions use the bridge's SSE event stream.
   to discover one bridge via mDNS. Multiple bridges require an explicit address. Press
   its link button, then run **Pair bridge** within 30 seconds. An existing application key
   can be supplied instead. **Test connection** checks authentication and refreshes resources.
+  Runewatt 0.7.15 and later keep these actions and settings together in the installation
+  panel, with a live connection result. Saving settings does not close the panel.
 - **Connection status:** `Hue connection` reports `connected`, `needs_setup`, `needs_pairing`
   or `unavailable`, with a short error. Revoked keys and network failures do not prevent the
   plugin from starting. Pairing again or changing settings recovers it. Failed polls back off

@@ -253,6 +253,9 @@ pub struct Manifest {
     /// JSON Schema for the user config.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub config_schema: Option<serde_json::Value>,
+    /// Shared installation/recovery UI; actions only call this plugin's own services.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup: Option<crate::setup::Setup>,
     /// An opt-in dashboard proposal, populated only from this plugin's discovered entities.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dashboard_suggestion: Option<DashboardSuggestion>,
@@ -449,6 +452,7 @@ impl Manifest {
 
     /// Structural validation (does not check file digests; see `Package`).
     pub fn validate(&self) -> Result<()> {
+        crate::setup::validate(self)?;
         crate::plugin_ui::validate(self)?;
         let err = |m: String| Err(Error::Manifest(m));
         if self.manifest_version != MANIFEST_VERSION {

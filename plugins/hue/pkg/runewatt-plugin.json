@@ -2,8 +2,14 @@
   "manifest_version": 1,
   "id": "runewatt.hue",
   "name": "Philips Hue",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "api": "0.2.0",
+  "setup": {
+    "instructions": "Enter your bridge address or leave it empty to discover one. To pair, press the bridge's link button, then choose Pair bridge within 30 seconds. You can also enter an existing application key.",
+    "status_entity": { "domain": "sensor", "unique_id": "connection" },
+    "test_service": "hue_bridge.test_connection",
+    "actions": [{ "service": "hue_bridge.pair", "title": "Pair bridge", "description": "Press the link button on the bridge first. This also replaces an expired or revoked pairing key." }]
+  },
   "extensions": [
     "runewatt:lan@0.1.0"
   ],

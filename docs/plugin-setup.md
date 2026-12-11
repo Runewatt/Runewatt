@@ -1,0 +1,65 @@
+# Plugin setup
+
+Runewatt 0.7.15 adds a shared setup section to the installation/settings panel. Installation
+hands off to settings, saving stays in the panel, and **Done** closes it. Hue and UniFi are
+the first adopters. MQTT, Matter and notifications still need connection probes/status
+entities and setup declarations; automated prerequisite detection remains in TODO.
+
+An optional signed `setup` field in `runewatt-plugin.json` declares the UI:
+
+```json
+{
+  "setup": {
+    "instructions": "Enter the bridge address. Press its link button before pairing.",
+    "status_entity": { "domain": "sensor", "unique_id": "connection" },
+    "test_service": "example_bridge.test_connection",
+    "actions": [
+      {
+        "service": "example_bridge.pair",
+        "title": "Pair bridge",
+        "description": "Press the link button first. This also replaces a revoked key."
+      }
+    ]
+  }
+}
+```
+
+The status entity must be owned by this plugin, identified by its domain and persistent
+unique ID. Friendly names and guessed entity IDs are never used. Its state is `connected`,
+`needs_setup`, `needs_pairing` or `unavailable`; an optional string `error` attribute explains
+the problem. Other states/missing observations mean `installed`, which does not imply a
+working connection. Missing required settings override the result to `needs_setup`.
+Stopped, disabled, revoked or crashed plugins cannot report connected from old state.
+
+The test service must make a real protocol/authentication check and update that status
+entity on success **and failure**. It receives an empty object and no entity targets. It
+must not send a notification, change a device or retry a control command as a connection
+test. Other setup actions may pair or authorize access, but only run when explicitly clicked.
+Each action has a short description so its effect is visible before the click. There are at
+most four extra actions; all services must belong to the plugin's declared domains, and
+each must actually be registered by that plugin at invocation time.
+
+The WebSocket commands `runewatt/plugins/setup_status {plugin_id}` and
+`runewatt/plugins/setup_action {plugin_id, service}` require an admin, like saving config.
+They return `{state, runtime, detail?}`, plus `action_error` if an invoked action fails.
+The server rechecks the current package, ownership and enabled/revoked status. Actions
+serialize with config/grant/install changes and use the existing host limits and grants.
+The service response is discarded because pairing responses can contain credentials.
+Configured secrets are redacted from errors; plugins must also avoid placing stored pairing
+credentials in diagnostics or error messages. Existing masked settings behavior preserves
+secrets when omitted from an update.
+
+The UI polls status only while the panel is mounted, prevents overlapping reads and repeat actions,
+and discards responses from a previous panel or operation. Status refreshes do not reset
+unsaved form values. Changing permissions remains an independent choice; testing never
+silently grants network access. Older plugins keep their settings form with no invented
+connection result. Older servers cannot install packages using this new manifest field.
+
+Translation files may provide `setup.instructions` and `setup.actions` keyed by exact
+service name, with `title` and `description` text. Translation cannot change the status
+entity or service names. The setup section is for plugins, not theme packs.
+
+Tests cover the real server with Hue/UniFi Wasm packages (missing configuration, denied
+network access, credential preservation, disabled plugins and admin/ownership enforcement),
+the existing protocol fixtures, and UI installation/pairing/error recovery. Successful
+live-hardware/account verification is recorded separately in TODO.

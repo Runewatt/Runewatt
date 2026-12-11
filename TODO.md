@@ -79,9 +79,15 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
 
 ## 4. Installation should end in a working connection
 
+The shared contract and panel landed for Hue and UniFi in v0.7.15, with real-server failure
+and permission checks and component tests for pairing/recovery. Installation now hands off
+to settings; it does not claim connectivity. [Contract and remaining adoption](docs/plugin-setup.md).
+
 - [ ] Shared setup flow for authentication, pairing, prerequisites and a connection test.
   Distinguish installed, needs setup, connected and unavailable. Do not silently accept
   a dead endpoint or report that installation alone verified the connection.
+  Adopt the shared flow in MQTT, Matter and notification providers and add automated
+  prerequisite checks; Hue/UniFi currently show instructions and probe their endpoints.
 - [ ] Make credential refresh, re-pairing, wrong accounts/addresses and prerequisite
   failures recoverable from the same panel. Preserve independent permission choices.
 - [ ] Use MQTT, Hue, UniFi, Matter and notifications as end-to-end setup test cases.

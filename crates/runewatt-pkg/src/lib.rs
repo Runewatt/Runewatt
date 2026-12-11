@@ -35,6 +35,7 @@ pub mod package;
 pub mod plugin_ui;
 pub mod provenance;
 pub mod serial;
+pub mod setup;
 pub mod sign;
 pub mod theme_pack;
 mod util;

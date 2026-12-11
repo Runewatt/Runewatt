@@ -434,6 +434,9 @@ The same grants cover a camera's video: when the core connects to a camera on a 
 
 ### LAN safety
 
+For installation, pairing and connection tests in the standard plugin panel, see the
+[shared setup contract](plugin-setup.md). Its declared actions use the same approved grants.
+
 Plugin code is untrusted, and the LAN is where that matters most. These rules apply on
 every call, on top of the grants (`crates/runewatt-lan/src/policy.rs`,
 `LanSession::check_lan_target`). `crates/runewatt-plugin-harness/tests/plugins/lan_safety.rs`

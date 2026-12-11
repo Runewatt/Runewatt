@@ -313,6 +313,7 @@ export interface DashboardSuggestion {
 }
 
 export interface RegistryPlugin {
+  setup?: PluginSetup | null
   dashboard_suggestion?: DashboardSuggestion | null
   tags?: string[]
   /** OCI-style reference, e.g. "ghcr.io/acme/runewatt-hue:1.4.0" */
@@ -342,6 +343,20 @@ export interface RegistryPlugin {
   size_bytes: number
   installs?: number
   updated: string
+}
+
+export interface PluginSetup {
+  instructions: string
+  status_entity: { domain: string; unique_id: string }
+  test_service: string
+  actions?: { service: string; title: string; description: string }[]
+}
+
+export interface SetupStatus {
+  state: 'installed' | 'needs_setup' | 'needs_pairing' | 'connected' | 'unavailable'
+  runtime: string
+  detail?: string | null
+  action_error?: string
 }
 
 export interface ThemePackSummary {
@@ -410,6 +425,7 @@ export interface InstalledPlugin extends RegistryPlugin {
   last_error?: string
   /** The config it runs with, without its secrets. */
   config?: Record<string, unknown>
+  config_hidden?: boolean
   /** Whether each secret setting (a password, a token) is set; they're never sent back. */
   config_secrets?: Record<string, boolean>
   /** Revocation reason from the catalog, if revoked. */

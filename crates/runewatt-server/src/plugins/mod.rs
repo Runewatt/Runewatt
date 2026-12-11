@@ -26,6 +26,7 @@ pub mod inventory;
 mod official;
 pub mod probes;
 pub mod registry;
+mod setup;
 pub mod storage;
 pub mod translations;
 pub mod ui;
@@ -437,6 +438,7 @@ fn registry_json(
         "capabilities": caps,
         "consent": consent_json(m),
         "config_schema": m.config_schema,
+        "setup": m.setup,
         "dashboard_suggestion": m.dashboard_suggestion,
         "provenance": Value::Object(prov),
         "size_bytes": size,
@@ -2420,6 +2422,10 @@ impl WsExtension for PluginsExt {
             WsCommandSpec::new("runewatt/plugins/logs", Need::Admin, "Recent plugin output (may contain sensitive information)"),
             WsCommandSpec::new("runewatt/plugins/list", Need::PluginsRead, "Installed plugins with status, grants and resource use")
                 .params(obj(json!({"language": language_param()}), &[])),
+            WsCommandSpec::new("runewatt/plugins/setup_status", Need::Admin, "Current connection status from the plugin's declared setup entity")
+                .params(obj(id.clone(), &["plugin_id"])),
+            WsCommandSpec::new("runewatt/plugins/setup_action", Need::Admin, "Run a declared setup action on the installed plugin; never changes grants")
+                .params(obj(json!({"plugin_id":{"type":"string"},"service":{"type":"string"}}), &["plugin_id", "service"])),
             WsCommandSpec::new("runewatt/plugins/search", Need::PluginsRead, "Search the plugin catalogs")
                 .params(obj(json!({"query": {"type": "string"}, "language": language_param()}), &[])),
             WsCommandSpec::new("runewatt/plugins/inspect", Need::PluginsRead, "Manifest, trust tier and provenance of a package").params(obj(pref.clone(), &["ref"])),
@@ -2492,6 +2498,8 @@ impl WsExtension for PluginsExt {
                 | "set_enabled"
                 | "set_grants"
                 | "set_config"
+                | "setup_status"
+                | "setup_action"
                 | "catalog_status"
                 | "discovered"
                 | "discover"
@@ -2598,6 +2606,11 @@ impl WsExtension for PluginsExt {
                             let config =
                                 req.msg.get("config").cloned().ok_or_else(|| WsError::invalid("config is required"))?;
                             sys.set_config(&plugin_id()?, config).await
+                        }
+                        "setup_status" => sys.setup_status(&plugin_id()?),
+                        "setup_action" => {
+                            let service = req.str("service").ok_or_else(|| WsError::invalid("service is required"))?;
+                            sys.setup_action(&plugin_id()?, service, req.context()).await
                         }
                         "uninstall" => sys.uninstall(&plugin_id()?).await.map(|()| Value::Null),
                         "set_enabled" => {

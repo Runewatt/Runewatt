@@ -48,7 +48,7 @@ pub const MAX_KEY_BYTES: usize = 256;
 
 /// Top-level sections a plugin translation file may have.
 pub const SECTIONS: &[&str] =
-    &["name", "description", "capabilities", "config", "entity", "services", "messages", "ui_pages"];
+    &["name", "description", "capabilities", "config", "entity", "services", "messages", "ui_pages", "setup"];
 
 const PLURAL_CATEGORIES: &[&str] = &["zero", "one", "two", "few", "many", "other"];
 
@@ -516,6 +516,16 @@ pub fn localize_manifest(m: &Manifest, cat: &Catalog, lang: &str) -> Manifest {
     let mut out = m.clone();
     out.name = cat.text(lang, &["name"], Some(&m.name), &[]).unwrap_or_default();
     out.description = cat.text(lang, &["description"], Some(&m.description), &[]).unwrap_or_default();
+    if let Some(s) = &mut out.setup {
+        s.instructions = cat.text(lang, &["setup", "instructions"], Some(&s.instructions), &[]).unwrap_or_default();
+        for a in &mut s.actions {
+            a.title =
+                cat.text(lang, &["setup", "actions", &a.service, "title"], Some(&a.title), &[]).unwrap_or_default();
+            a.description = cat
+                .text(lang, &["setup", "actions", &a.service, "description"], Some(&a.description), &[])
+                .unwrap_or_default();
+        }
+    }
     for c in &mut out.capabilities {
         let reason = c.reason.clone();
         c.reason = cat.text(lang, &["capabilities", &c.capability], Some(&reason), &[]).unwrap_or_default();
@@ -595,6 +605,13 @@ pub fn localize_page(page: &UiPage, cat: &Catalog, lang: &str) -> UiPage {
 /// Every translatable string in the manifest's declarative pages, by translation path.
 fn page_texts(m: &Manifest) -> Vec<(String, String)> {
     let mut out = vec![];
+    if let Some(s) = &m.setup {
+        out.push(("setup.instructions".into(), s.instructions.clone()));
+        for a in &s.actions {
+            out.push((format!("setup.actions.{}.title", a.service), a.title.clone()));
+            out.push((format!("setup.actions.{}.description", a.service), a.description.clone()));
+        }
+    }
     for p in &m.ui_pages {
         out.push((format!("ui_pages.{}.title", p.id), p.title.clone()));
         for (i, c) in p.components.iter().enumerate() {
@@ -786,6 +803,30 @@ fn check_file(m: &Manifest, v: &Value, strict: bool) -> std::result::Result<(), 
                 }
             }
             "ui_pages" => check_ui_pages(m, child)?,
+            "setup" => {
+                let setup = m.setup.as_ref().ok_or("setup translations need setup metadata")?;
+                for (key, value) in child.as_object().ok_or("setup must be an object")? {
+                    match key.as_str() {
+                        "instructions" => short_text(value, 2000, "setup.instructions")?,
+                        "actions" => {
+                            for (service, action) in value.as_object().ok_or("setup.actions must be an object")? {
+                                if !setup.actions.iter().any(|a| &a.service == service) {
+                                    return Err(format!("unknown setup action {service}"));
+                                }
+                                for (field, text) in action.as_object().ok_or("setup action must be an object")? {
+                                    let max = match field.as_str() {
+                                        "title" => 100,
+                                        "description" => 1000,
+                                        _ => return Err(format!("unknown setup action field {field}")),
+                                    };
+                                    short_text(text, max, "setup action text")?;
+                                }
+                            }
+                        }
+                        _ => return Err(format!("unknown setup field {key}")),
+                    }
+                }
+            }
             other => return Err(format!("unknown section {other:?} (expected {})", SECTIONS.join(", "))),
         }
     }
@@ -1031,6 +1072,28 @@ mod tests {
         let flat = cat.flatten("fr");
         assert_eq!(flat["entity.sensor.outside.name"], "Température");
         assert_eq!(flat["entity.sensor.outside.state.ok"], "Tout va bien");
+    }
+
+    #[test]
+    fn localizes_setup_copy_without_changing_actions_or_identity() {
+        let mut m = manifest();
+        m.setup = Some(
+            serde_json::from_value(json!({"instructions":"Set up the bridge.",
+            "status_entity":{"domain":"sensor","unique_id":"connection"},"test_service":"demo.test_connection",
+            "actions":[{"service":"demo.pair","title":"Pair","description":"Press the button first."}]}))
+            .unwrap(),
+        );
+        let fr = json!({"setup":{"instructions":"Configurer le pont.","actions":{"demo.pair":{"title":"Associer"}}}});
+        check_file(&m, &fr, true).unwrap();
+        let cat = Catalog::from_files(BTreeMap::from([("fr".into(), fr)]));
+        let localized = localize_manifest(&m, &cat, "fr");
+        let setup = localized.setup.unwrap();
+        assert_eq!(setup.instructions, "Configurer le pont.");
+        assert_eq!(setup.actions[0].title, "Associer");
+        assert_eq!(setup.actions[0].service, "demo.pair");
+        assert_eq!(setup.status_entity.unique_id, "connection");
+        assert!(check_file(&m, &json!({"setup":{"actions":{"other.pair":{"title":"x"}}}}), true).is_err());
+        assert!(check_file(&m, &json!({"setup":{"test_service":"other.pair"}}), true).is_err());
     }
 
     #[test]

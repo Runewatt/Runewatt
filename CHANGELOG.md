@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.7.15 (2026-12-11)
+
+### Added
+
+- Installing an integration now continues into its settings in the same panel. Hue and UniFi use a shared setup section with live connection status, a connection test, and Hue pairing/re-pairing. Saving settings keeps the panel open and preserves hidden credentials.
+- Setup distinguishes installed, needs setup, needs pairing, connected and unavailable. Running plugin code alone does not count as a connection. Missing required fields and refused network permissions remain visible as setup failures.
+- Signed setup declarations bind diagnostics to the plugin's registry identity and actions to its own registered services. Setup actions require an admin, preserve grants and never return pairing response payloads. Tests cover installation handoff, failed tests, recovery, hidden credentials, disabled plugins and foreign/undeclared actions.
+- The shared contract is ready for MQTT, Matter and notification providers; their connection probes and prerequisite checks remain on the completion backlog.
+
 ## v0.7.14 (2026-12-11)
 
 ### Added
