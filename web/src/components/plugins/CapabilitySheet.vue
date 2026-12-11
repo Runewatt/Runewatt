@@ -6,7 +6,6 @@ import ProvenanceBlock from './ProvenanceBlock.vue'
 import PluginVersion from './PluginVersion.vue'
 import PermissionChoices from './PermissionChoices.vue'
 import ConfigForm from './ConfigForm.vue'
-import NewPip from '@/components/NewPip.vue'
 import { usePlugins } from '@/stores/plugins'
 import { grantKey, riskOf, trustTier, type ConsentDiff, type InstalledPlugin, type RegistryPlugin } from '@/plugins/types'
 import { locale, t } from '@/i18n'
@@ -21,6 +20,8 @@ const emit = defineEmits<{ close: []; confirm: [grants: string[]]; config: [conf
 
 const granted = ref<Set<string>>(new Set())
 const acknowledged = ref(false)
+const packageDetails = ref<HTMLDetailsElement | null>(null)
+const resourceLimits = ref<HTMLElement | null>(null)
 
 watch(
   () => props.plugin,
@@ -63,7 +64,7 @@ const ackText = computed(() => {
   if (!trusted.value) return t(isTheme.value ? 'cps.ack_theme' : 'cps.ack_plugin')
   return t('cps.ack_control')
 })
-const count = computed(() => caps.value.filter((c) => granted.value.has(c.key)).length)
+const largeResources = computed(() => !!consent.value && (consent.value.memory_mb > 64 || consent.value.storage_kb > 16384))
 const oneDecimal = (n: number) => n.toLocaleString(locale.value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 const mb = (b: number) => `${oneDecimal(b / 1024 / 1024)} MB`
 const languageNames = (tags: string[]) => {
@@ -78,18 +79,23 @@ function toggle(id: string, optional?: boolean) {
   else next.add(id)
   granted.value = next
 }
+
+function inspectLimits() {
+  if (!packageDetails.value) return
+  packageDetails.value.open = true
+  resourceLimits.value?.focus()
+}
 </script>
 
 <template>
   <Sheet :open="!!plugin" labelledby="cap-title" width="560px" @close="emit('close')">
-    <div v-if="plugin" :id="`feature-plugin-${plugin.id}`" tabindex="-1" class="cap">
+    <div v-if="plugin" :key="plugin.id" :id="`feature-plugin-${plugin.id}`" tabindex="-1" class="cap">
       <div class="top">
         <div>
           <div class="title-row">
             <h2 id="cap-title">{{ t(mode === 'install' ? 'cps.install_q' : 'cps.perms_of', { name: plugin.name }) }}</h2>
             <PluginVersion :version="plugin.version" />
           </div>
-          <p class="sub">{{ mb(plugin.size_bytes) }}</p>
         </div>
         <button class="icon-btn" type="button" :aria-label="t('dr.close')" @click="emit('close')"><Icon name="close" /></button>
       </div>
@@ -140,13 +146,39 @@ function toggle(id: string, optional?: boolean) {
       </template>
 
       <section v-else aria-labelledby="perm-h">
-        <h3 id="perm-h">{{ t('cps.asking') }}</h3>
-        <PermissionChoices :requests="plugin.capabilities" :granted="granted" @toggle="toggle" />
+        <h3 id="perm-h">{{ t('cps.access') }}</h3>
+        <PermissionChoices v-if="plugin.capabilities.length" :requests="plugin.capabilities" :granted="granted" @toggle="toggle" />
+        <p v-else class="hint">{{ t('cps.no_access') }}</p>
       </section>
 
-      <section v-if="consent && !isTheme" aria-labelledby="scope-h">
-        <h3 id="scope-h">{{ t('cps.adds_h') }}</h3>
+      <section v-if="consent && !isTheme && (consent.network_allow.length || consent.allow_insecure_http)" class="connections" aria-labelledby="connections-h">
+        <h3 id="connections-h">{{ t('cps.connections') }}</h3>
+        <ul v-if="consent.network_allow.length" class="destinations">
+          <li v-for="host in consent.network_allow" :key="host"><code>{{ host }}</code></li>
+        </ul>
+        <p v-if="consent.allow_insecure_http" class="exception">{{ t('cps.insecure_notice') }}</p>
+      </section>
+
+      <div v-if="largeResources && !isTheme" class="resource-notice">
+        <p>{{ t('cps.resources_notice') }}</p>
+        <button type="button" class="text-action" @click="inspectLimits">{{ t('cps.inspect_limits') }}</button>
+      </div>
+
+      <details v-if="mode === 'install' && consent?.config_fields?.length && !isTheme" class="disclosure setup-details">
+        <summary>{{ t('cps.setup_after') }}</summary>
+        <p class="hint">{{ t('cps.setup_hint') }}</p>
+        <ul class="setup-fields">
+          <li v-for="f in consent.config_fields" :key="f.name">{{ f.title || f.name }}<span v-if="f.required" class="hint"> {{ t('cps.required_tag') }}</span></li>
+        </ul>
+        <p class="hint">{{ t('cps.config_note') }}</p>
+      </details>
+
+      <details ref="packageDetails" class="disclosure package-details">
+        <summary>{{ t('cps.details') }}<span v-if="consent && !isTheme" class="disclosure-hint">{{ t('cps.details_hint') }}</span></summary>
         <dl class="scope">
+          <dt>{{ t('cps.package') }}</dt><dd><code>{{ plugin.id }}</code></dd>
+          <dt>{{ t('cps.download') }}</dt><dd>{{ mb(plugin.size_bytes) }}</dd>
+          <template v-if="consent && !isTheme">
           <template v-if="consent.entity_domains.length">
             <dt>{{ t('cps.creates') }}</dt>
             <dd>
@@ -161,52 +193,37 @@ function toggle(id: string, optional?: boolean) {
           </template>
           <dt>{{ t('cps.namespace') }}</dt>
           <dd><code v-for="d in consent.domains" :key="d">{{ d }}</code></dd>
-          <template v-if="consent.network_allow.length">
-            <dt>{{ t('cps.internet') }}</dt>
-            <dd>
-              <code v-for="h in consent.network_allow" :key="h">{{ h }}</code>
-              <span v-if="consent.allow_insecure_http" class="pill pill-danger">{{ t('cps.insecure') }}</span>
-            </dd>
-          </template>
-          <dt>{{ t('cps.req_limits') }}</dt>
+          <dt ref="resourceLimits" tabindex="-1" class="resource-limits">{{ t('cps.req_limits') }}</dt>
           <dd>{{ t('cps.limits_v', { mem: consent.memory_mb.toLocaleString(locale), storage: (Math.round((consent.storage_kb / 1024) * 10) / 10).toLocaleString(locale) }) }}</dd>
-          <template v-if="consent.memory_mb > 64 || consent.storage_kb > 16384">
-            <dt>{{ t('cps.large') }}</dt><dd class="pill pill-warn">{{ t('cps.large_p') }}</dd>
-          </template>
           <template v-if="consent.ui_pages?.length"><dt>{{ t('cps.interfaces') }}</dt><dd><section v-for="p in consent.ui_pages" :key="p.title"><strong>{{p.title}}</strong><p>{{ t('cps.ui_reads') }}</p><p>{{ t('cps.ui_actions') }}</p><ul><li v-for="service in p.services" :key="service"><code>{{service}}</code></li></ul></section><p class="hint">{{ t('cps.ui_note') }}</p></dd></template>
-          <template v-if="consent.config_fields?.length">
-            <dt>{{ t('cps.config') }}</dt>
-            <dd>
-              <span class="scope-note">{{ t('cps.config_note') }}</span>
-              <span v-for="f in consent.config_fields" :key="f.name" class="pill">{{ f.title || f.name }}<template v-if="f.required"> {{ t('cps.required_tag') }}</template></span>
-            </dd>
           </template>
           <template v-if="(plugin.languages?.length ?? 0) > 1">
-            <dt>{{ t('cps.languages') }}<NewPip id="plugins-your-language" /></dt>
+            <dt>{{ t('cps.languages') }}</dt>
             <dd>{{ languageNames(plugin.languages ?? []) }}</dd>
           </template>
         </dl>
-      </section>
+      </details>
 
       <section v-if="mode === 'edit' && plugin.config_schema?.properties" aria-labelledby="cfg-h">
-        <h3 id="cfg-h">{{ t('nav.settings') }}<NewPip id="plugin-settings" /></h3>
+        <h3 id="cfg-h">{{ t('nav.settings') }}</h3>
         <ConfigForm :schema="plugin.config_schema" :value="'config' in plugin ? plugin.config ?? {} : {}"
           :secrets="'config_secrets' in plugin ? plugin.config_secrets : undefined" :found="foundAddresses"
           @save="(c) => emit('config', c)" />
       </section>
 
-      <label v-if="needsAck" class="ack">
-        <input v-model="acknowledged" type="checkbox" class="check" />
-        <span>{{ ackText }}</span>
-      </label>
-
     </div>
     <template v-if="plugin" #footer>
       <footer class="foot">
+        <label v-if="needsAck" class="ack">
+          <input v-model="acknowledged" type="checkbox" class="check" />
+          <span>{{ ackText }}</span>
+        </label>
+        <div class="foot-actions">
         <button class="btn btn-ghost" type="button" @click="emit('close')">{{ t('gen.cancel') }}</button>
         <button class="btn btn-primary" type="button" :disabled="needsAck && !acknowledged" @click="emit('confirm', [...granted])">
-          {{ isTheme ? t('cps.install_pack') : mode === 'install' ? t('cps.install_with', { count }) : t('cps.save') }}
+          {{ mode === 'edit' ? t('cps.save') : diff ? t('cps.update') : isTheme ? t('cps.install_pack') : t('cps.install') }}
         </button>
+        </div>
       </footer>
     </template>
   </Sheet>
@@ -310,6 +327,18 @@ function toggle(id: string, optional?: boolean) {
   font-size: var(--t-s);
   color: var(--ink-muted);
 }
+.hint { color: var(--ink-muted); font-size: var(--t-s); }
+.disclosure { border-top: 1px solid var(--line); padding-top: 16px; min-width: 0; }
+.disclosure > summary { cursor: pointer; font-weight: 650; }
+.disclosure > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+.disclosure-hint { display: block; margin-top: 3px; color: var(--ink-muted); font-size: var(--t-s); font-weight: 400; }
+.disclosure[open] > summary { margin-bottom: 12px; }
+.setup-fields { padding-left: 20px; margin: 10px 0; display: grid; gap: 8px; font-size: var(--t-s); }
+.destinations { display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 0; margin: 0; list-style: none; font-size: var(--t-s); }
+.destinations li { min-width: 0; }
+.exception { margin-top: 8px; color: var(--warn); font-size: var(--t-s); }
+.resource-notice { border-left: 3px solid var(--warn); padding-left: 12px; font-size: var(--t-s); }
+.text-action { padding: 4px 0; border: 0; background: transparent; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; }
 .scope {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
@@ -321,6 +350,7 @@ function toggle(id: string, optional?: boolean) {
   font-weight: 700;
   color: var(--ink-muted);
 }
+.resource-limits:focus { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
 .scope dd {
   margin: 0;
   min-width: 0;
@@ -363,11 +393,6 @@ function toggle(id: string, optional?: boolean) {
   font-size: var(--t-2xl);
   font-stretch: 85%;
 }
-.sub {
-  color: var(--ink-muted);
-  font-size: var(--t-s);
-  margin-top: 4px;
-}
 .summary {
   font-size: var(--t-m);
 }
@@ -393,14 +418,13 @@ h3 {
   background: var(--danger-soft);
 }
 .foot {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  display: grid;
   gap: 8px;
   padding: 12px 22px;
   border-top: 1px solid var(--line);
   background: var(--bg);
 }
+.foot-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .foot .btn { min-width: 0; max-width: 100%; white-space: normal; }
 @media (max-width: 480px) {
   .cap { padding: 18px 16px; }

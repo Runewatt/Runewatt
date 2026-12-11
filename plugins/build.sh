@@ -12,16 +12,18 @@ RWP="$ROOT/target/debug/rwp"
 
 mkdir -p dist dev-keys
 if [ ! -f dev-keys/dev.key.json ]; then
-  "$RWP" keygen dev --scope 'dev.runewatt.examples.*' --scope 'runewatt.*' --out dev-keys
+  "$RWP" keygen dev --scope 'dev.runewatt.examples.*' --out dev-keys
 fi
 # Keep existing local development keys useful after the official ID rename. This is a
-# public trust record only; release signing keys remain scoped to exact shipped IDs.
+# public trust record only. Official IDs stay exact: runewatt.* is a broad publisher scope
+# and must not bypass the normal trust-import check, even in local development builds.
 python3 - <<'PY'
 import json
 from pathlib import Path
 p = Path('dev-keys/dev.pub.json')
 key = json.loads(p.read_text())
-key['scopes'] = sorted(set(key['scopes']) | {'dev.runewatt.examples.*', 'runewatt.*'})
+official = set(json.loads(Path('id-migrations.json').read_text()).values())
+key['scopes'] = sorted((set(key['scopes']) - {'runewatt.*'}) | {'dev.runewatt.examples.*'} | official)
 p.write_text(json.dumps(key, indent=2) + '\n')
 PY
 

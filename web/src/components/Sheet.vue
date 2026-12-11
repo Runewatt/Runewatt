@@ -9,7 +9,7 @@ const panel = ref<HTMLElement | null>(null)
 const appVars = useAppThemeVars()
 let lastFocus: HTMLElement | null = null
 
-const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])'
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select, textarea, summary, [tabindex]:not([tabindex="-1"])'
 
 watch(
   () => props.open,

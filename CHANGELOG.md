@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.6.89 (2026-12-11)
+
+### Changed
+
+- Plugin install panels focus on access choices and a pinned Install action. Required access is described without disabled checkboxes; optional grants stay independent, with reasons visible and exact scopes expandable.
+- Setup fields, package information, entity types, interfaces and resource limits sit behind labeled disclosures. Internet destinations, unencrypted access, larger resource requests and update changes remain visible. Resource notices open their details directly, and disclosures participate in the sheet's keyboard focus loop.
+- Required acknowledgments sit beside the install action. Normal permission groups no longer repeat Review badges or a permission count on the button.
+
+### Fixed
+
+- Development builds scope their signing key to the exact official plugin IDs, fixing the trust-import failure in integration tests after the package rename.
+
 ## v0.6.88 (2026-12-11)
 
 ### Changed

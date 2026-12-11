@@ -8,7 +8,7 @@ import type { CapabilityRequest, ConsentDiff, RegistryPlugin } from '@/plugins/t
 let app: App | undefined
 afterEach(() => { app?.unmount(); document.body.innerHTML = '' })
 
-it('lets discovered and manual access be declined independently and keeps required choices locked', async () => {
+it('lets discovered and manual access be declined independently and describes required access without a false choice', async () => {
   const requests: CapabilityRequest[] = ['{discovered}', '{config.hosts}', '192.168.1.0/24'].map((scope, i) => ({
     id: 'lan:http', capability: `lan:http:${scope}`, scope: [scope], justification: `Reason ${i}`, optional: i !== 2,
   }))
@@ -24,7 +24,7 @@ it('lets discovered and manual access be declined independently and keeps requir
   app.mount(el)
   expect(el.querySelectorAll('fieldset')).toHaveLength(1)
   const boxes = [...el.querySelectorAll<HTMLInputElement>('input[type=checkbox]')]
-  expect(boxes).toHaveLength(3)
+  expect(boxes).toHaveLength(2)
   boxes[0]!.click()
   await nextTick()
   expect([...granted.value]).toEqual(['lan:http:{config.hosts}', 'lan:http:192.168.1.0/24'])
@@ -32,7 +32,9 @@ it('lets discovered and manual access be declined independently and keeps requir
   boxes[1]!.click()
   await nextTick()
   expect([...granted.value]).toEqual(['lan:http:192.168.1.0/24'])
-  expect(boxes[2]!.disabled).toBe(true)
+  const required = el.querySelector('[data-grant="lan:http:192.168.1.0/24"]')!
+  expect(required.querySelector('input')).toBeNull()
+  expect(required.textContent).toContain('Required')
   expect([...el.querySelectorAll('code')].map(c => c.textContent)).toEqual(requests.map(c => c.capability))
   expect(el.textContent).toContain('Reason 0')
   expect(el.textContent).toContain('discovery is not proof')
@@ -56,6 +58,7 @@ it('submits exact selected grants and retains acknowledgment for selected high-r
   await nextTick()
   const confirm = document.querySelector<HTMLButtonElement>('footer .btn-primary')!
   expect(confirm.disabled).toBe(true)
+  expect(document.querySelector('.sheet-footer .ack')).not.toBeNull()
   document.querySelector<HTMLInputElement>('.ack input')!.click()
   await nextTick()
   expect(confirm.disabled).toBe(false)
@@ -64,6 +67,42 @@ it('submits exact selected grants and retains acknowledgment for selected high-r
   expect(document.querySelector('.ack')).toBeNull()
   confirm.click()
   expect(submitted).toEqual(['lan:http:{config.hosts}'])
+})
+
+it('keeps unusual connections visible and opens the exact resource details on request', async () => {
+  const plugin = lockPlugin()
+  plugin.capabilities = [{ id: 'storage', capability: 'storage', justification: 'Keeps pairing information' }]
+  plugin.consent = {
+    ...plugin.consent!, network_allow: ['api.example.com'], allow_insecure_http: true, memory_mb: 128,
+    config_fields: [{ name: 'token', title: 'API token', required: true, type: 'string' }],
+  }
+  let submitted: string[] | undefined
+  const el = document.createElement('div')
+  document.body.appendChild(el)
+  app = createApp({ render: () => h(CapabilitySheet, { plugin, mode: 'install', onConfirm: grants => { submitted = grants } }) }).use(createPinia())
+  app.mount(el)
+  await nextTick()
+  const details = document.querySelector<HTMLDetailsElement>('.package-details')!
+  const setup = document.querySelector<HTMLDetailsElement>('.setup-details')!
+  expect(details.open).toBe(false)
+  expect(setup.open).toBe(false)
+  expect(setup.textContent).toContain('API token')
+  expect(setup.textContent).toContain('(required)')
+  expect(details.textContent).toContain('128 MB memory')
+  expect(document.querySelector('.connections')?.textContent).toContain('api.example.com')
+  expect(document.querySelector('.exception')?.textContent).toContain('unencrypted')
+  expect(document.querySelector('.connections')?.closest('details')).toBeNull()
+  expect(document.querySelector('.resource-notice')?.closest('details')).toBeNull()
+  document.querySelector<HTMLButtonElement>('.resource-notice button')!.click()
+  expect(details.open).toBe(true)
+  expect(document.activeElement).toBe(details.querySelector('.resource-limits'))
+  const confirm = document.querySelector<HTMLButtonElement>('footer .btn-primary')!
+  expect(confirm.textContent?.trim()).toBe('Install')
+  expect(confirm.disabled).toBe(true)
+  document.querySelector<HTMLInputElement>('.ack input')!.click()
+  await nextTick()
+  confirm.click()
+  expect(submitted).toEqual(['storage'])
 })
 
 const lockPlugin = (): RegistryPlugin => ({
