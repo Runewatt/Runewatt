@@ -1815,6 +1815,7 @@
   },
   "cps.save": "Save permissions",
   "pb.b_verified": "Verified build",
+  "pb.build_details": "Build details",
   "pb.b_repo": "Built on GitHub",
   "pb.b_signed": "Signed",
   "pb.b_community": "Community",

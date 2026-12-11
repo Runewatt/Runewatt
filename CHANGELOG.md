@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.85 (2026-12-11)
+
+### Changed
+
+- Verified and GitHub build summaries show a short trust label, repository name and linked commit hash. Workflow, transparency-log and digest information is available under Build details instead of filling the review panel.
+
 ## v0.6.84 (2026-12-11)
 
 ### Changed

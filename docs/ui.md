@@ -631,13 +631,16 @@ Shapes are in `web/src/plugins/types.ts`. Key fields the backend needs to supply
   High-risk acknowledgment uses the original selected grants, independent of presentation.
   Discovery help distinguishes host-recorded results from device identity verification.
 - **Trust tiers, not author claims.** `ProvenanceBlock` shows the server's `TrustTier`:
-  - *Verified build from github.com/owner/repo*: Sigstore build provenance pinned by a signed
-    catalog, with the workflow, the commit and the transparency-log entry.
-  - *Built by github.com/owner/repo*: installed from a GitHub repository an admin typed, built
+  - *Verified build*: Sigstore build provenance pinned by a signed catalog.
+  - *Built on GitHub*: installed from a GitHub repository an admin typed, built
     by one of its workflows (attestation checked; plugins.md).
   - *Signed by \<key name\>*: an ed25519 key in your trust store.
   - *Community*: listed in a trusted catalog only.
   - *Unverified*: sideloaded.
+
+  Verified and GitHub builds show the short repository name and a commit link. Workflow,
+  transparency-log and digest information lives in a collapsed Build details disclosure.
+  Commit links use the trusted provenance repository and full hash, never manifest claims.
 
   The manifest's `authors` / `repository` only ever appear as "Claims to be from … (not
   verified)". `trustTier()` maps v0.1 servers' `verified: true` to *Signed*, never to

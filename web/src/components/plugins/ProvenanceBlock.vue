@@ -24,10 +24,22 @@ const claimed = computed(() => {
   if (!p.claimed_author && !p.claimed_repo) return ''
   return [p.claimed_author, p.claimed_repo].filter(Boolean).join(', ')
 })
-/** How it was built, cut at `{workflow}` so the workflow can render as code: commit and log entry filled in. */
+const repository = computed(() => {
+  const p = props.provenance
+  return (tier.value === 'repo' ? p.github_repo ?? p.source_repo : p.source_repo) ?? ''
+})
+const repositoryName = computed(() => repository.value.replace(/^(?:https:\/\/)?github\.com\//i, '').replace(/\/$/, ''))
+const commitUrl = computed(() => {
+  const sha = props.provenance.commit
+  const repo = repositoryName.value
+  if (!sha || !/^[a-f0-9]{7,40}$/i.test(sha) || !/^[a-z0-9][a-z0-9-]*\/[a-z0-9_.-]+$/i.test(repo)) return undefined
+  if (['.', '..'].includes(repo.split('/')[1]!)) return undefined
+  return `https://github.com/${repo}/commit/${sha}`
+})
+/** Keep workflow and commit as slots so the commit remains a link in expanded details. */
 const built = computed(() => {
   const p = props.provenance
-  const commit = p.commit ? t('pb.at_commit', { sha: p.commit.slice(0, 7) }) : ''
+  const commit = p.commit ? t('pb.at_commit', { sha: '{commit}' }) : ''
   const log = logIndex.value != null ? t('pb.in_log', { n: logIndex.value.toLocaleString(locale.value) }) : ''
   return slotted(t(tier.value === 'verified' ? 'pb.v_d' : 'pb.r_d', { commit, log }))
 })
@@ -43,14 +55,27 @@ const workflow = computed(() => props.provenance.workflow ?? t(tier.value === 'v
     <Icon :name="ok ? 'shieldCheck' : 'shieldAlert'" :size="22" class="pi" />
     <div class="pb">
       <template v-if="tier === 'verified' || tier === 'repo'">
-        <p class="pt">{{ tier === 'verified' ? t('pb.verified_t', { repo: provenance.source_repo ?? '' }) : t('pb.repo_t', { repo: provenance.github_repo ?? provenance.source_repo ?? '' }) }}<NewPip v-if="tier === 'verified'" id="verified-plugins" /></p>
-        <p class="pd">
-          <template v-for="(part, i) in built" :key="i"
-            ><code v-if="part.slot === 'workflow'">{{ workflow }}</code
-            ><template v-else>{{ part.text }}</template></template
-          >
-          {{ tier === 'verified' ? t('pb.v_digest', { digest: short(provenance.digest) }) : t('pb.r_more') }}
+        <p class="pt">{{ badge }}<NewPip v-if="tier === 'verified'" id="verified-plugins" /></p>
+        <p v-if="repositoryName || provenance.commit" class="pd source">
+          <span v-if="repositoryName">{{ repositoryName }}</span>
+          <span v-if="repositoryName && provenance.commit" aria-hidden="true"> · </span>
+          <a v-if="commitUrl" :href="commitUrl" target="_blank" rel="noopener noreferrer"><code>{{ provenance.commit?.slice(0, 7) }}</code></a>
+          <code v-else-if="provenance.commit">{{ provenance.commit.slice(0, 7) }}</code>
         </p>
+        <details class="build-details">
+          <summary>{{ t('pb.build_details') }}</summary>
+          <p class="pd">
+            <template v-for="(part, i) in built" :key="i">
+              <code v-if="part.slot === 'workflow'">{{ workflow }}</code>
+              <template v-else-if="part.slot === 'commit'">
+                <a v-if="commitUrl" :href="commitUrl" target="_blank" rel="noopener noreferrer"><code>{{ provenance.commit?.slice(0, 7) }}</code></a>
+                <code v-else>{{ provenance.commit?.slice(0, 7) }}</code>
+              </template>
+              <template v-else>{{ part.text }}</template>
+            </template>
+            {{ tier === 'verified' ? t('pb.v_digest', { digest: short(provenance.digest) }) : t('pb.r_more') }}
+          </p>
+        </details>
       </template>
       <template v-else-if="tier === 'signed'">
         <p class="pt">{{ t('pb.signed_t', { signer: provenance.signer ?? '' }) }}</p>
@@ -127,6 +152,11 @@ const workflow = computed(() => props.provenance.workflow ?? t(tier.value === 'v
   font-size: var(--t-s);
   color: var(--ink-muted);
 }
+.source { overflow-wrap: anywhere; }
+.pb a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.build-details { min-width: 0; font-size: var(--t-xs); color: var(--ink-muted); }
+.build-details summary { cursor: pointer; }
+.build-details .pd { margin-top: 6px; overflow-wrap: anywhere; }
 .claimed {
   font-size: var(--t-xs);
   color: var(--ink-muted);

@@ -55,7 +55,7 @@ export const NEWS: NewThing[] = [
   {
     id: 'cleaner-plugin-cards', date: '2026-12-11', where: '/plugins', crumb: ['Plugins'],
     title: 'Cleaner plugin cards',
-    body: 'Versions sit in a small badge beside the name. Repeated publisher labels, entity counts and permission totals are gone from the card, leaving the entity button and trust badge to do their jobs.',
+    body: 'Versions sit in a small badge beside the name. Repeated publisher labels, entity counts and permission totals are gone. Build summaries are shorter, with a linked commit and technical information under Build details.',
   },
   {
     id: 'quieter-news', date: '2026-12-11', where: '/plugins', crumb: ['What’s new'],
