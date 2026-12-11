@@ -1,10 +1,13 @@
 <script setup lang="ts">
 // The "N new" tray: what's new in Runewatt still to see, each with the way to it, what's been seen lately, and Mark
 // all seen (with Undo on its note) or turning the pips off altogether.
-import { useRouter } from 'vue-router'
+import { nextTick, ref } from 'vue'
+import { isNavigationFailure, NavigationFailureType, useRouter } from 'vue-router'
 import Icon from './Icon.vue'
 import Sheet from './Sheet.vue'
-import { markAllSeenWithUndo, markSeen, news, newsTray, type NewThing, seenLately, setPointingOut, unseen, notesTitle, hasIntro } from '@/news'
+import { markAllSeenWithUndo, markSeen, news, newsTray, type NewThing, newsHistory, seenLately, setPointingOut, unseen, notesTitle, hasIntro } from '@/news'
+import { newsDestination, waitForNewsTarget } from '@/newsDestinations'
+import { useToasts } from '@/stores/toasts'
 import { t, type Key } from '@/i18n'
 
 // The way to a new thing is written in English; the steps the app already has names for are shown translated.
@@ -27,14 +30,38 @@ const STEP: Record<string, Key> = {
 const crumb = (n: NewThing) => n.crumb.map((s) => (STEP[s] ? t(STEP[s]) : s)).join(' › ')
 
 const router = useRouter()
+const busy = ref(false)
+let reveal = 0
 
 function close() {
   newsTray.value = false
 }
-function go(n: NewThing) {
-  markSeen(n.id)
-  close()
-  void router.push(n.where)
+async function go(n: NewThing) {
+  const destination = newsDestination(n)
+  if (!destination || busy.value) return
+  busy.value = true
+  try {
+    const to = router.resolve(destination.path)
+    // Reopen a sheet or tab even when its previous URL is still in the address bar.
+    const result = await router.push({ path: to.path, hash: to.hash, query: { ...to.query, reveal: `${Date.now()}-${++reveal}` } })
+    if (result && !isNavigationFailure(result, NavigationFailureType.duplicated)) throw new Error('navigation failed')
+    if (router.currentRoute.value.path !== to.path) throw new Error('navigation redirected')
+    const arrived = router.currentRoute.value.fullPath
+    close()
+    await nextTick()
+    if (destination.target) {
+      const target = await waitForNewsTarget(destination.target)
+      if (router.currentRoute.value.fullPath !== arrived) return
+      if (!target) throw new Error('feature unavailable')
+      target.scrollIntoView?.({ block: 'center' })
+      target.focus({ preventScroll: true })
+    }
+    markSeen(n.id)
+  } catch {
+    useToasts().push(t('nt.open_failed'), 'error')
+  } finally {
+    busy.value = false
+  }
 }
 </script>
 
@@ -56,7 +83,10 @@ function go(n: NewThing) {
               <p>{{ n.body }}</p>
               <small>{{ crumb(n) }}</small>
             </div>
-            <button type="button" class="btn btn-ghost there" @click="go(n)">{{ t('nt.take_me') }}</button>
+            <div class="actions">
+              <button v-if="newsDestination(n)" type="button" class="btn btn-ghost there" :disabled="busy" @click="go(n)">{{ t('nt.take_me') }}</button>
+              <button type="button" class="linkish" @click="markSeen(n.id)">{{ t('nt.got_it') }}</button>
+            </div>
           </li>
         </ul>
         <p v-else class="none">{{ t(news.baseline ? 'nt.steps_seen' : 'nt.all_seen') }}</p>
@@ -70,10 +100,24 @@ function go(n: NewThing) {
                 <strong>{{ n.title }}</strong>
                 <small>{{ crumb(n) }}</small>
               </div>
-              <button type="button" class="btn btn-ghost there" @click="go(n)">{{ t('nt.look_again') }}</button>
+              <button v-if="newsDestination(n)" type="button" class="btn btn-ghost there" :disabled="busy" @click="go(n)">{{ t('nt.look_again') }}</button>
             </li>
           </ul>
         </template>
+        <details v-if="newsHistory.length" class="history" data-testid="news-history">
+          <summary>{{ t('nt.history', { count: newsHistory.length }) }}</summary>
+          <ul class="rows seen">
+            <li v-for="n in newsHistory" :key="n.id" :data-history="n.id">
+              <span class="mark ring" aria-hidden="true" />
+              <div class="what">
+                <strong>{{ n.title }}</strong>
+                <p>{{ n.body }}</p>
+                <small>{{ n.date }} · {{ crumb(n) }}</small>
+              </div>
+              <button v-if="newsDestination(n)" type="button" class="btn btn-ghost there" :disabled="busy" @click="go(n)">{{ t('nt.look_again') }}</button>
+            </li>
+          </ul>
+        </details>
       </div>
 
       <footer>
@@ -164,28 +208,17 @@ function go(n: NewThing) {
 .mark.gold {
   background: var(--notice);
   outline: 1px solid color-mix(in srgb, var(--notice) 65%, var(--ink));
-  animation: glint 2.2s ease-in-out infinite;
 }
 .mark.ring {
   border: 1.5px solid var(--ink-faint);
 }
-@keyframes glint {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--notice) 55%, transparent);
-  }
-  60% {
-    box-shadow: 0 0 0 7px transparent;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .mark.gold {
-    animation: none;
-  }
-}
+
 .there {
   white-space: nowrap;
 }
+.actions { display: grid; justify-items: end; gap: 8px; }
+.history { margin-top: 20px; }
+.history summary { cursor: pointer; color: var(--ink-muted); font-weight: 600; padding-block: 8px; }
 .there::after {
   content: ' →';
 }
@@ -231,6 +264,6 @@ footer {
 @media (max-width: 540px) {
   .tray { padding: 20px 16px; }
   .rows li { grid-template-columns: auto minmax(0, 1fr); }
-  .there { grid-column: 2; justify-self: start; }
+  .there, .actions { grid-column: 2; justify-self: start; }
 }
 </style>

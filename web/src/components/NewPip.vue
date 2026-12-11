@@ -163,7 +163,6 @@ onBeforeUnmount(() => {
   /* A theme-derived edge keeps the indicator distinct from its surroundings. */
   outline: 1px solid color-mix(in srgb, var(--notice) 65%, var(--ink));
   vertical-align: middle;
-  animation: glint 2.2s ease-in-out infinite;
 }
 button.newpip {
   cursor: help;
@@ -195,20 +194,7 @@ button.newpip:focus-visible {
   color: var(--notice-ink);
   font-variant-numeric: tabular-nums;
 }
-@keyframes glint {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--notice) 55%, transparent);
-  }
-  60% {
-    box-shadow: 0 0 0 7px transparent;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .newpip {
-    animation: none;
-  }
-}
+
 .newpip-leave-active {
   transition:
     opacity 300ms,

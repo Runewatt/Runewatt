@@ -90,7 +90,7 @@ function toggle(id: string, optional?: boolean) {
 
 <template>
   <Sheet :open="!!plugin" labelledby="cap-title" width="560px" @close="emit('close')">
-    <div v-if="plugin" class="cap">
+    <div v-if="plugin" :id="`feature-plugin-${plugin.id}`" tabindex="-1" class="cap">
       <div class="top">
         <div>
           <h2 id="cap-title">{{ t(mode === 'install' ? 'cps.install_q' : 'cps.perms_of', { name: plugin.name }) }}</h2>

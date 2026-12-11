@@ -17,7 +17,7 @@ import { useSettingsPages } from '@/settings/pages'
 import { usePluginPages } from '@/plugin-ui/pageList'
 import { useAppThemeVars } from '@/themes/appVars'
 import { sharePath } from '@/share/link'
-import { newOn, newsTray, newUnder, unseen, notesTitle } from '@/news'
+import { newOn, newsTray, newsAvailable, newUnder, unseen, notesTitle } from '@/news'
 import { usePersistentNotes } from '@/stores/persistentNotes'
 import { t, type Key } from '@/i18n'
 
@@ -224,7 +224,7 @@ function onTouchEnd(e: TouchEvent) {
                   <NewPip :ids="newUnder(p.to)" />
                 </RouterLink>
               </li>
-              <li v-if="unseen.length">
+              <li v-if="unseen.length || newsAvailable">
                 <button class="item" type="button" @click="ui.menuOpen = false; newsTray = true">
                   <Icon name="sparkle" :size="20" />
                   <span>{{ notesTitle }}</span>

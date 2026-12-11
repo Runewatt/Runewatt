@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.6.79 (2026-12-11)
+
+### Changed
+
+- What's new highlights at most three releases from the last fourteen days, without feeding older announcements back in as highlights are dismissed. Release history remains available in one expandable, continuously scrolling list, and indicators no longer pulse.
+- Each highlight can be dismissed separately. Feature links open the exact plugin review/settings sheet, setting field or network panel; contextual announcements no longer link to a nearby page. Failed navigation or a missing target leaves the update unread.
+- Plugins follows query links while already open, including bare `?browse`, network tabs and individual plugin links, without installing anything.
+
 ## v0.6.78 (2026-12-11)
 
 ### Changed

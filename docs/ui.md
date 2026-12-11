@@ -320,15 +320,18 @@ the same **Take me there**, **Got it**, **Mark all seen**, Undo and pointing-out
 Later releases still appear as new. Accounts with an existing notes record retain their
 release history when upgrading.
 
-`web/src/news.ts` lists what recent releases added that people will see. Each new thing gets a
-glinting theme-colored pip where it lives (by a page's heading, or on the button it's about), a counting
-pip on the navigation that leads there (the rail, the phone menu and the settings list), and a
-row in the **N new** tray at the bottom of the rail (**What's new** in the phone menu). The tray
-has **Take me there**, what's been seen lately, **Mark all seen** with Undo, and a switch to stop
-pointing things out.
+`web/src/news.ts` keeps release history, newest first. At most three entries from the last
+fourteen days are highlights. Select that fixed window before filtering seen records or
+the first-visit baseline: dismissing highlights never feeds an older backlog into the count.
+Highlight pips use a steady theme color. The tray offers individual **Got it** actions,
+**Mark all seen** with Undo, and a switch to stop pointing things out. Older entries live in
+an expandable **Release history** with all rows laid out together and continuous scrolling.
 
-A thing is new for 60 days after its release, until it's seen: used, dismissed with **Got it**
-on its pip, or gone to from the tray.
+`newsDestinations.ts` opts entries into **Take me there** only when there is a useful exact
+destination. Plugin links open that plugin's review or settings sheet, never install it.
+Setting links focus the identified field after it loads; network links open its tab even
+when Plugins is already mounted. Contextual card announcements have no misleading nearby
+page action. An update is marked seen only after navigation succeeds and its target exists.
 
 It's for the people who run the home. Only an admin sees it. Release flags never appear on
 a dashboard; first-step flags stay until dismissed. Nothing shows on a share link.

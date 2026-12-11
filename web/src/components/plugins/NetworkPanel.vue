@@ -69,7 +69,7 @@ function about(h: NetworkHost) {
 </script>
 
 <template>
-  <section class="net" data-testid="network-panel" aria-labelledby="net-h">
+  <section id="network-panel" tabindex="-1" class="net" data-testid="network-panel" aria-labelledby="net-h">
     <div class="net-head">
       <h2 id="net-h"><Icon name="mdi:lan" :size="18" /> {{ t('net.h') }}<NewPip id="network-device-icons" /></h2>
       <button class="btn btn-small btn-primary" type="button" data-testid="network-scan" :disabled="network.scanning" @click="network.scan()">

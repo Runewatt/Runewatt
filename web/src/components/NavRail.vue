@@ -6,7 +6,7 @@ import type { IconName } from './icons'
 import { computed } from 'vue'
 import { useUi } from '@/stores/ui'
 import { usePluginPages } from '@/plugin-ui/pageList'
-import { newsTray, newUnder, unseen, notesCount, notesTitle } from '@/news'
+import { newsTray, newsAvailable, newUnder, unseen, notesCount, notesTitle } from '@/news'
 import { t, type Key } from '@/i18n'
 import { usePersistentNotes } from '@/stores/persistentNotes'
 
@@ -51,8 +51,8 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
         <span class="news-icon" aria-hidden="true"><Icon name="bell" :size="22" /><span class="news-count">{{ notes.list.length }}</span></span>
         <span>{{ t('pn.title') }}<NewPip id="notes-in-app" /></span>
       </button>
-      <button v-if="unseen.length" class="news-btn" type="button" data-testid="news-open" :aria-label="notesCount" :title="notesCount" @click="newsTray = true">
-        <span class="news-icon" aria-hidden="true"><Icon name="sparkle" :size="22" /><span class="news-count">{{ unseen.length }}</span></span>
+      <button v-if="unseen.length || newsAvailable" class="news-btn" type="button" data-testid="news-open" :aria-label="unseen.length ? notesCount : notesTitle" :title="unseen.length ? notesCount : notesTitle" @click="newsTray = true">
+        <span class="news-icon" aria-hidden="true"><Icon name="sparkle" :size="22" /><span v-if="unseen.length" class="news-count">{{ unseen.length }}</span></span>
         <span>{{ notesTitle }}</span>
       </button>
       <button class="palette-btn" type="button" @click="ui.paletteOpen = true" :aria-keyshortcuts="isMac ? 'Meta+K' : 'Control+K'">

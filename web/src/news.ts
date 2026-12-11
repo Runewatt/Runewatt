@@ -1,6 +1,5 @@
-// What's new in Runewatt: a short list of things recent releases added, each pointed out with a glinting theme-colored pip
-// where it lives until it's been seen (used, dismissed from its pip, or gone to from the tray), and gathered in the
-// navigation's "N new" tray.
+// What's new in Runewatt: three recent highlights, with older releases in a quiet history.
+// Highlights stay pointed out until used, dismissed, or opened from the navigation's tray.
 //
 // Add one with each release that brings something people will see (docs/development.md).
 //
@@ -36,8 +35,13 @@ export const NEW_PLUGINS: Record<string, string[]> = { 'dev.runewatt.examples.ir
 
 export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', backup_offsite: 'sftp-backups', plugin_isolation: 'plugin-process', unit_system: 'temperature-units', coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies', mqtt_broker: 'mqtt-broker' }
 
-/** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
+/** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
+  {
+    id: 'quieter-news', date: '2026-12-11', where: '/plugins', crumb: ['What’s new'],
+    title: 'Fewer announcements, better directions',
+    body: 'Only three recent highlights ask for your attention. Dismiss them individually, browse older updates in Release history, and use feature links to open the exact plugin or setting. Updates without a useful destination stay as notes.',
+  },
   {
     id: 'network-groups', date: '2026-12-11', where: '/plugins?network', crumb: ['Plugins', 'Local network'],
     title: 'A clearer view of your network',
@@ -700,7 +704,8 @@ export const INTRO: NewThing[] = [
 ]
 
 /** How long after its release a thing counts as new, and how long the tray keeps what's been seen. */
-export const NEW_FOR_DAYS = 60
+export const NEW_FOR_DAYS = 14
+export const HIGHLIGHT_LIMIT = 3
 const SEEN_FOR_DAYS = 30
 const DAY = 24 * 60 * 60 * 1000
 
@@ -845,11 +850,17 @@ function forMe() {
   const intro = news.baseline ? INTRO : []
   // First steps must be reachable on the initial dashboard too. Release flags stay off it.
   if (onDashboard.value) return intro
-  return [...intro, ...NEWS.filter((n) => !news.baseline?.includes(n.id) && now.value - Date.parse(n.date) < NEW_FOR_DAYS * DAY)]
+  // Cap before filtering seen records: dismissing a highlight must not reveal a backlog.
+  return [...intro, ...NEWS.filter((n) => now.value - Date.parse(n.date) < NEW_FOR_DAYS * DAY)
+    .slice(0, HIGHLIGHT_LIMIT).filter(n => !news.baseline?.includes(n.id))]
 }
 
 /** New things still to see, newest first. */
 export const unseen = computed(() => forMe().filter((n) => !news.seen[n.id]))
+/** Keep history reachable after every highlight has been dismissed, without a count badge. */
+export const newsAvailable = computed(() => useHass().ready && useHass().mode !== 'share' && loaded.value
+  && useServerSettings().supported === true && !onDashboard.value)
+export const newsHistory = computed(() => NEWS.filter(n => !forMe().some(current => current.id === n.id)))
 export const hasIntro = computed(() => unseen.value.some((n) => n.kind === 'intro'))
 export const notesTitle = computed(() => t(hasIntro.value ? 'nt.first_steps' : 'nav.whats_new'))
 export const notesCount = computed(() => hasIntro.value ? t('nt.steps_count', { count: unseen.value.length }) : t('nav.new_count', { count: unseen.value.length }))
@@ -872,17 +883,20 @@ export function newThing(id: string): NewThing | undefined {
 /** The new things still to see on this page or under it (`/settings` covers every settings page). */
 export function newUnder(path: string): string[] {
   const p = path.replace(/\/$/, '')
-  return unseen.value.filter((n) => n.where === p || (p !== '' && n.where.startsWith(`${p}/`))).map((n) => n.id)
+  return unseen.value.filter((n) => {
+    const path = n.where.split(/[?#]/)[0]!
+    return path === p || (p !== '' && path.startsWith(`${p}/`))
+  }).map((n) => n.id)
 }
 
 /** The new things still to see on exactly this page. */
 export function newOn(path: string): string[] {
   const p = path.replace(/\/$/, '')
-  return unseen.value.filter((n) => n.where === p).map((n) => n.id)
+  return unseen.value.filter((n) => n.where.split(/[?#]/)[0] === p).map((n) => n.id)
 }
 
 export function markSeen(id: string) {
-  if (!unseenIds.value.has(id)) return
+  if (!loaded.value || !newThing(id) || news.seen[id]) return
   news.seen = { ...news.seen, [id]: new Date().toISOString() }
   save()
 }

@@ -21,6 +21,7 @@ import { capabilityInfo, riskOf } from '@/plugins/types'
 import { cap } from '@/utils/entity'
 import { aroundLink, locale, slotted, t, type Key } from '@/i18n'
 import { vRoving } from '@/composables/roving'
+import { useToasts } from '@/stores/toasts'
 
 const plugins = usePlugins()
 const hass = useHass()
@@ -28,7 +29,7 @@ const route = useRoute()
 // Installed plugins, installed theme packs, and the catalog to browse for more of either.
 // ?browse opens the catalog, and ?browse=theme opens it on theme packs (the dashboard theme picker links there).
 // ?network opens the Network tab: everything on the network, plugin or not.
-const tab = ref<'installed' | 'themes' | 'browse' | 'network'>(route.query.browse ? 'browse' : route.query.network !== undefined ? 'network' : 'installed')
+const tab = ref<'installed' | 'themes' | 'browse' | 'network'>('installed')
 const network = useNetwork()
 const kind = ref<'plugins' | 'themes'>(route.query.browse === 'theme' ? 'themes' : 'plugins')
 const onlyThemes = computed(() => kind.value === 'themes')
@@ -141,11 +142,45 @@ async function githubSignOut() {
   if (a) account.value = a
 }
 
-onMounted(async () => {
+let ready = false
+let routeEpoch = 0
+let alive = true
+async function revealRoute() {
+  const epoch = ++routeEpoch
+  tab.value = route.query.network !== undefined ? 'network' : route.query.browse !== undefined || route.query.plugin ? 'browse' : 'installed'
+  kind.value = route.query.browse === 'theme' ? 'themes' : 'plugins'
+  q.value = ''
+  sheet.value = null
+  const id = route.query.plugin
+  if (!ready || typeof id !== 'string') return
+  const installed = plugins.installed.find(p => p.id === id)
+  if (installed) {
+    sheet.value = { plugin: installed, mode: 'edit' }
+    return
+  }
+  await plugins.search('')
+  if (!alive || epoch !== routeEpoch) return
+  const plugin = plugins.results.find(p => p.id === id)
+  if (!plugin) { useToasts().push(t('pv.link_missing'), 'error'); return }
+  const prepared = await plugins.prepare(plugin)
+  if (!alive || epoch !== routeEpoch) return
+  if (prepared) sheet.value = { plugin: prepared.plugin, mode: 'install', diff: prepared.diff }
+}
+watch(() => route.fullPath, () => { void revealRoute() }, { immediate: true })
+onBeforeUnmount(() => { alive = false; routeEpoch++; if (st) clearTimeout(st) })
+let loadEpoch = 0
+async function refreshPage() {
+  const epoch = ++loadEpoch
+  ready = false
+  routeEpoch++
   await plugins.refresh()
   await plugins.search('')
+  if (!alive || epoch !== loadEpoch) return
+  ready = true
+  if (route.query.plugin) await revealRoute()
   account.value = await plugins.githubAccount()
-})
+}
+onMounted(refreshPage)
 
 // The plugin process: its memory and uptime change, and it may have started again.
 const proc = computed(() => plugins.process)
@@ -203,11 +238,7 @@ const lockdown = computed(() => {
 })
 watch(
   () => hass.conn,
-  async () => {
-    await plugins.refresh()
-    await plugins.search('')
-    account.value = await plugins.githubAccount()
-  },
+  refreshPage,
 )
 
 let st: ReturnType<typeof setTimeout> | null = null

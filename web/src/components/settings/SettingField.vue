@@ -113,7 +113,7 @@ const describedBy = computed(() => [props.setting.help && `${id.value}-help`, er
 </script>
 
 <template>
-  <div class="setting" :class="{ invalid: error }" :data-key="setting.key">
+  <div :id="`setting-${setting.key}`" tabindex="-1" class="setting" :class="{ invalid: error }" :data-key="setting.key">
     <div class="top">
       <label :for="id" class="label">{{ setting.label }}</label>
       <NewPip v-if="NEW_SETTINGS[setting.key]" :id="NEW_SETTINGS[setting.key]" />

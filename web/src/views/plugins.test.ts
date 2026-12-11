@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, type App } from 'vue'
 import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -21,9 +21,48 @@ afterEach(() => {
   app?.unmount()
   app = null
   document.body.innerHTML = ''
+  vi.restoreAllMocks()
 })
 
 describe('plugins page', () => {
+  it('follows same-page links to tabs and the exact plugin without installing it', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/plugins', component: PluginsView }] })
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    app = createApp({ template: '<RouterView />' }).use(createPinia()).use(router)
+    await useHass().connectDemo()
+    await router.push('/plugins?browse')
+    app.mount(el)
+    await until(() => usePlugins().results.length > 0)
+    expect(el.querySelector('#tab-browse')?.getAttribute('aria-selected')).toBe('true')
+    await router.push('/plugins?network')
+    await until(() => !!el.querySelector('#network-panel'))
+    expect(el.querySelector('#tab-network')?.getAttribute('aria-selected')).toBe('true')
+    const plugins = usePlugins()
+    const install = vi.spyOn(plugins, 'install')
+    const existing = plugins.installed[0]!
+    await router.push(`/plugins?plugin=${existing.id}`)
+    await until(() => !!document.getElementById(`feature-plugin-${existing.id}`))
+    const available = plugins.results.find(p => !plugins.installed.some(i => i.id === p.id))!
+    await router.push(`/plugins?plugin=${available.id}`)
+    await until(() => !!document.getElementById(`feature-plugin-${available.id}`))
+    expect(document.getElementById(`feature-plugin-${existing.id}`)).toBeNull()
+    expect(install).not.toHaveBeenCalled()
+    await router.push('/plugins?browse=theme')
+    await until(() => document.getElementById(`feature-plugin-${available.id}`) === null)
+    expect(el.querySelector('#tab-browse')?.getAttribute('aria-selected')).toBe('true')
+    expect([...el.querySelectorAll('.catalog .entry')].every(e => e.classList.contains('theme'))).toBe(true)
+    // A slow catalog inspection must not reopen a sheet after leaving its link.
+    let finish!: (value: Awaited<ReturnType<typeof plugins.prepare>>) => void
+    const prepare = vi.spyOn(plugins, 'prepare').mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    await router.push(`/plugins?plugin=${available.id}`)
+    await until(() => prepare.mock.calls.length > 0)
+    await router.push('/plugins?network')
+    finish({ plugin: available, diff: null })
+    await wait(30)
+    expect(document.getElementById(`feature-plugin-${available.id}`)).toBeNull()
+  })
+
   it('keeps CPU percentages proportional, links entities, and separates themes', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/plugins', component: PluginsView }] })
     const el = document.createElement('div')

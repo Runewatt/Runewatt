@@ -9,7 +9,8 @@ import { useServerSettings } from '@/stores/settings'
 import { useAccounts } from '@/stores/accounts'
 import { useToasts } from '@/stores/toasts'
 import { router as appRouter } from '@/router'
-import { INTRO, NEWS, isNew, markAllSeenWithUndo, markSeen, news, newsTray, newOn, newUnder, setPointingOut, unseen, watchNews } from './news'
+import * as destinations from './newsDestinations'
+import { INTRO, NEWS, HIGHLIGHT_LIMIT, isNew, markAllSeenWithUndo, markSeen, news, newsTray, newOn, newUnder, setPointingOut, unseen, watchNews } from './news'
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 async function until(cond: () => boolean, ms = 3000) {
@@ -50,6 +51,7 @@ afterEach(() => {
   app = null
   document.body.innerHTML = ''
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 async function mount(before?: () => void): Promise<{ el: HTMLElement; router: Router }> {
@@ -120,7 +122,7 @@ describe("what's new", () => {
       if (m.type === 'frontend/set_user_data') kept = m.value
     } } as never
     hass.mode = 'live'
-    await until(() => unseen.value.length === NEWS.length)
+    await until(() => unseen.value.length === HIGHLIGHT_LIMIT)
     useAccounts().me = { id: 'owner', name: 'Owner', is_owner: true, is_admin: true, hasPassword: false, setupRequired: true }
     await until(() => !!news.baseline)
     expect(unseen.value.map((n) => n.id)).toEqual(INTRO.map((n) => n.id))
@@ -155,33 +157,66 @@ describe("what's new", () => {
     expect(unseen.value.map((n) => n.id)).toEqual(INTRO.map((n) => n.id))
   })
 
-  it('points it out, and the tray takes you there', async () => {
+  it('limits highlights without feeding an older backlog, and opens the actual network panel', async () => {
     const { el, router } = await mount()
     await useHass().connectDemo()
-    // The demo can change settings, so the home's location is among what's new.
-    await until(() => useServerSettings().supported === true)
-    await nextTick()
-    const count = NEWS.length
-    expect(el.querySelector('[data-testid="news-open"]')?.getAttribute('aria-label')).toBe(`${count} new`)
-    expect(newUnder('/scenes')).toEqual(['scenes'])
-    expect(newUnder('/settings')).toEqual(['batteries', 'area-entities', 'eink-oepl', 'eink-dashboards', 'eink-frames', 'names-your-language', 'settings-your-language', 'accessibility', 'sftp-backups', 'google-drive-backups', 'onedrive-backups', 'performance', 'home-map-picker', 'lan-agent', 'web-language', 'plugin-backups', 'agent-presets', 'voice-exposure', 'voice-timers', 'voice-satellites', 'voice-speak', 'voice-pipelines', 'voice-services', 'code-cards', 'first-run-token', 'plugin-process', 'map-card', 'nfc-tags', 'share-target', 'last-state', 'app-badge', 'notification-buttons', 'wall-tablet', 'zigbee-ui', 'zwave-qr', 'zwave-ui', 'zwave', 'zigbee', 'radios', 'mqtt-broker', 'offsite-backups', 'groups', 'template-sensors', 'schedules', 'ha-import-running', 'phone-app-screens', 'people', 'phone-notifications', 'phone-apps', 'temperature-units', 'themes-art', 'restore', 'passkey-autofill', 'notifications', 'app', 'trusted-proxies', 'passkeys', 'accounts', 'paste-coordinates', 'other-addresses', 'ha-import', 'home-location', 'timers'])
-    // Appearance is /settings itself.
-    expect(newOn('/settings')).toEqual(['names-your-language', 'web-language', 'themes-art'])
-    expect(el.querySelector('a[href="/scenes"] .newpip')).not.toBeNull()
-
+    await until(() => unseen.value.length === HIGHLIGHT_LIMIT)
+    expect(newUnder('/scenes')).toEqual([])
+    expect(newOn('/settings')).toEqual([])
+    expect(newUnder('/plugins')).toContain('network-groups')
     ;(el.querySelector('[data-testid="news-open"]') as HTMLButtonElement).click()
     await nextTick()
     const tray = document.querySelector('[data-testid="news-tray"]')!
-    expect(tray.textContent).toContain('Where your home is, and the sun')
-    const row = tray.querySelector('[data-news="home-location"]')!
-    ;(row.querySelector('button') as HTMLButtonElement).click()
-    await until(() => router.currentRoute.value.path === '/settings/home')
+    expect(tray.querySelectorAll('[data-news]')).toHaveLength(HIGHLIGHT_LIMIT)
+    expect(tray.querySelector('[data-testid="news-history"]')).not.toBeNull()
+    const row = tray.querySelector('[data-news="network-groups"]')!
+    ;(row.querySelector('.there') as HTMLButtonElement).click()
+    await until(() => router.currentRoute.value.query.network !== undefined)
+    // Navigation alone is not success: wait for the actual feature to mount.
+    expect(news.seen['network-groups']).toBeUndefined()
+    const panel = document.createElement('section')
+    panel.id = 'network-panel'
+    panel.tabIndex = -1
+    document.body.appendChild(panel)
+    await until(() => !!news.seen['network-groups'])
+    expect(document.activeElement).toBe(panel)
     expect(newsTray.value).toBe(false)
-    expect(isNew('home-location')).toBe(false)
-    expect(unseen.value).toHaveLength(count - 1)
-    expect(JSON.parse(localStorage.getItem('runewatt.news')!).seen).toHaveProperty('home-location')
+    expect(unseen.value).toHaveLength(HIGHLIGHT_LIMIT - 1)
+    expect(JSON.parse(localStorage.getItem('runewatt.news')!).seen).toHaveProperty('network-groups')
+    markAllSeenWithUndo()
+    expect(unseen.value).toEqual([])
     await nextTick()
-    expect(el.querySelector('[data-testid="news-open"]')?.getAttribute('aria-label')).toBe(`${count - 1} new`)
+    const historyButton = el.querySelector<HTMLButtonElement>('[data-testid="news-open"]')!
+    expect(historyButton.getAttribute('aria-label')).toBe("What's new")
+    expect(historyButton.querySelector('.news-count')).toBeNull()
+    historyButton.click()
+    await nextTick()
+    expect(document.querySelector('[data-testid="news-history"]')).not.toBeNull()
+  })
+
+  it('leaves an update unread when navigation is blocked', async () => {
+    const { el, router } = await mount()
+    await useHass().connectDemo()
+    await until(() => unseen.value.length === HIGHLIGHT_LIMIT)
+    router.beforeEach(() => false)
+    ;(el.querySelector('[data-testid="news-open"]') as HTMLButtonElement).click()
+    await nextTick()
+    document.querySelector<HTMLButtonElement>('[data-news="network-groups"] .there')!.click()
+    await until(() => useToasts().items.some(n => n.kind === 'error'))
+    expect(news.seen['network-groups']).toBeUndefined()
+    expect(newsTray.value).toBe(true)
+  })
+
+  it('leaves an update unread when its destination page opens without the feature', async () => {
+    const { el } = await mount()
+    await useHass().connectDemo()
+    await until(() => unseen.value.length === HIGHLIGHT_LIMIT)
+    vi.spyOn(destinations, 'waitForNewsTarget').mockResolvedValueOnce(null)
+    ;(el.querySelector('[data-testid="news-open"]') as HTMLButtonElement).click()
+    await nextTick()
+    document.querySelector<HTMLButtonElement>('[data-news="network-groups"] .there')!.click()
+    await until(() => useToasts().items.some(n => n.kind === 'error'))
+    expect(news.seen['network-groups']).toBeUndefined()
   })
 
   it('is only for the people who run the home', async () => {
@@ -198,7 +233,7 @@ describe("what's new", () => {
   it('never shows on a dashboard', async () => {
     const { el, router } = await mount()
     await useHass().connectDemo()
-    await until(() => unseen.value.length === NEWS.length)
+    await until(() => unseen.value.length === HIGHLIGHT_LIMIT)
     for (const p of ['/', '/d/kitchen', '/share', '/share/guest']) {
       await router.push(p)
       await nextTick()
@@ -207,15 +242,15 @@ describe("what's new", () => {
       expect(el.querySelector('.newpip:not(.newpip-leave-active)'), p).toBeNull()
     }
     await router.push('/scenes')
-    await until(() => unseen.value.length === NEWS.length)
+    await until(() => unseen.value.length === HIGHLIGHT_LIMIT)
   })
 
   it('what the account has seen is seen in every browser', async () => {
     vi.stubGlobal('localStorage', fakeStorage())
     // This browser's previous account had seen scripts; this account has seen scenes.
-    localStorage.setItem('runewatt.news', JSON.stringify({ seen: { scripts: '2026-11-28T10:00:00Z' }, off: false }))
-    news.seen = { scripts: '2026-11-28T10:00:00Z' }
-    let kept: unknown = { seen: { scenes: '2026-11-28T09:00:00Z' }, off: false }
+    localStorage.setItem('runewatt.news', JSON.stringify({ seen: { [NEWS[1]!.id]: '2026-11-28T10:00:00Z' }, off: false }))
+    news.seen = { [NEWS[1]!.id]: '2026-11-28T10:00:00Z' }
+    let kept: unknown = { seen: { [NEWS[0]!.id]: '2026-11-28T09:00:00Z' }, off: false }
     const sent: unknown[] = []
     const conn = {
       sendMessagePromise: async (m: { type: string; value?: unknown }) => {
@@ -231,8 +266,8 @@ describe("what's new", () => {
     // As a live server would be.
     hass.conn = conn as never
     hass.mode = 'live'
-    await until(() => !isNew('scenes') && isNew('scripts') && sent.length >= 1)
-    expect((kept as { seen: Record<string, string> }).seen).not.toHaveProperty('scripts')
+    await until(() => !isNew(NEWS[0]!.id) && isNew(NEWS[1]!.id) && sent.length >= 1)
+    expect((kept as { seen: Record<string, string> }).seen).not.toHaveProperty(NEWS[1]!.id)
     markSeen('timers')
     await until(() => !!(kept as { seen: Record<string, string> }).seen.timers)
   })
@@ -240,21 +275,21 @@ describe("what's new", () => {
   it('marks everything seen, with Undo, and can stop pointing things out', async () => {
     await mount()
     await useHass().connectDemo()
-    await until(() => unseen.value.length === NEWS.length)
-    markSeen('scenes')
-    expect(isNew('scenes')).toBe(false)
+    await until(() => unseen.value.length === HIGHLIGHT_LIMIT)
+    markSeen(NEWS[0]!.id)
+    expect(isNew(NEWS[0]!.id)).toBe(false)
     markAllSeenWithUndo()
     expect(unseen.value).toEqual([])
     const toast = useToasts().items.at(-1)!
-    expect(toast.message).toBe(`Marked ${NEWS.length - 1} new things seen`)
+    expect(toast.message).toBe(`Marked ${HIGHLIGHT_LIMIT - 1} new things seen`)
     toast.action!.run()
     // Undo brings back what Mark all seen took, not what was seen before.
-    expect(unseen.value.map((n) => n.id)).not.toContain('scenes')
-    expect(unseen.value).toHaveLength(NEWS.length - 1)
+    expect(unseen.value.map((n) => n.id)).not.toContain(NEWS[0]!.id)
+    expect(unseen.value).toHaveLength(HIGHLIGHT_LIMIT - 1)
     setPointingOut(false)
-    expect(isNew('scripts')).toBe(false)
+    expect(isNew(NEWS[1]!.id)).toBe(false)
     setPointingOut(true)
-    expect(isNew('scripts')).toBe(true)
+    expect(isNew(NEWS[1]!.id)).toBe(true)
   })
 
   it('nothing is new on a share link', async () => {
@@ -267,7 +302,7 @@ describe("what's new", () => {
   })
 
   // A new setting has no page of its own: its field carries the pip, and saving it counts as using it.
-  it('points out a new setting by its field until it is saved', async () => {
+  it('keeps archived settings quiet but still records their use', async () => {
     const { default: ServerSettingsView } = await import('@/views/settings/ServerSettingsView.vue')
     const el = document.createElement('div')
     document.body.appendChild(el)
@@ -282,13 +317,14 @@ describe("what's new", () => {
     await router.push('/settings/home')
     app.mount(el)
     await useHass().connectDemo()
-    await until(() => el.querySelector('[data-key="other_urls"] .newpip') !== null)
-    expect(isNew('other-addresses')).toBe(true)
+    await until(() => el.querySelector('#set-other_urls') !== null)
+    expect(el.querySelector('[data-key="other_urls"] .newpip')).toBeNull()
+    expect(el.querySelector('#setting-other_urls')).not.toBeNull()
     const box = el.querySelector<HTMLTextAreaElement>('#set-other_urls')!
     box.value = 'http://runewatt.lan:9288'
     box.dispatchEvent(new Event('input'))
     box.dispatchEvent(new Event('change'))
-    await until(() => !isNew('other-addresses'))
+    await until(() => !!news.seen['other-addresses'])
     // It fades out.
     await until(() => el.querySelector('[data-key="other_urls"] .newpip') === null)
     // It mounts the whole settings page, which is slow when the full suite runs in parallel.
