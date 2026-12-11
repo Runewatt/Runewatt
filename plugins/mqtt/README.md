@@ -9,6 +9,9 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 ## Notes
 
 - **Coverage and automation examples:** [MQTT coverage](../../docs/mqtt-coverage.md).
+- **Added in v0.7.4:** multi-component device discovery, child-device context, shared
+  settings and migration from/to individual discovery topics. Invalid envelopes keep
+  the prior configuration and explain the rejection in the plugin log.
 - **Added in v0.7.2:** number/select/text controls, discovered button/remote events and
   optional topic filters for message events. Both event types work with the automation
   editor's existing Event trigger; native MQTT trigger import remains on the backlog.

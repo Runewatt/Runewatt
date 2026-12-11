@@ -12,6 +12,26 @@ the corresponding entity or device trigger. Updated state topics stop receiving 
 from the old route; changing a unique ID replaces the entity. IDs are scoped by entity
 domain; two config topics cannot take ownership of the same ID in the same domain.
 
+Device discovery (`<prefix>/device/[<node>/]<object>/config`) is supported from
+v0.7.4. A single message can describe up to 256 components across a device and its
+child devices. It accepts `components`/`cmps`, `child_devices`/`cdevs`, `platform`/`p`
+and the existing field abbreviations. Device identifiers and an origin name are required.
+Shared state/command topics and availability are inherited; component settings can override
+them. Device and origin context cannot be overridden inside a component. Child entities
+use their own device context and reference the parent with `via_device`.
+
+Updates refresh metadata and detach old state routes. Platform-only entries, omitted
+components and removed child devices remove the corresponding entities/triggers. An empty
+payload removes everything owned by that discovery topic. Validation happens before changes:
+malformed envelopes, duplicate IDs, unsupported platforms, non-UTF-8 encoding and requested
+QoS above 0 are logged and leave the previous configuration in place.
+
+For migration, publish `{"migrate_discovery":true}` to the old discovery topic(s), publish
+the replacement configuration with the same domain and unique ID, then clear the old topics.
+Entities remain unavailable during the handoff and retain their entity IDs. Clearing an old
+topic after the handoff cannot delete entities now owned by the replacement. Migration works
+in either direction; triggers are inactive during the handoff.
+
 | Component | Implemented behavior |
 |---|---|
 | sensor, binary_sensor | State topics, value templates, units/classes and availability |
@@ -25,6 +45,18 @@ domain; two config topics cannot take ownership of the same ID in the same domai
 | select | Options, state and validated select-option |
 | text | State, length/pattern validation and set-value; raw whitespace is preserved |
 | device_automation | Discovered topic/payload/template matches emit button/remote events |
+| alarm_control_panel, camera, date, datetime, device_tracker, event | Not implemented |
+| humidifier, image, infrared, lawn_mower, notify, scene | Not implemented |
+| siren, tag, time, update, vacuum, valve, water_heater | Not implemented |
+
+The domain inventory was compared with [Home Assistant's MQTT platform list and discovery
+contract](https://www.home-assistant.io/integrations/mqtt/) on 2026-12-11. A supported domain
+means the behavior named above, not every option on that platform. RGB/XY/HS lights, climate
+presets/fan/swing/humidity modes, fan direction/oscillation, cover tilt, JSON attributes,
+expiry/reset rules, entity naming overrides and arbitrary Jinja remain open. Device metadata
+currently uses the first identifier; connection-only identifiers and standalone devices
+with no entities do not create registry entries. Discovered triggers identify the MQTT
+device, not its internal registry ID.
 
 Number/select/text update optimistically after a successful publish when no state topic
 is configured, or when `optimistic` is true. Otherwise they wait for device state. A
@@ -69,6 +101,8 @@ Single-component `device_automation` discovery subscribes automatically; no manu
 topic filter is needed. A matching live message emits `mqtt_client_trigger` with the
 same payload fields, plus `discovery_id` (the config topic), `device_identifier` (the
 MQTT device identifier, not Runewatt's internal device registry ID), `type` and `subtype`.
+Device-envelope triggers also include `component_id`; their `discovery_id` is the envelope
+topic, so multiple triggers in the same message remain distinguishable.
 Payload matching is exact after the optional value template is applied. Repeated presses
 fire repeatedly even if their payload is identical. Removal stops the trigger.
 
@@ -93,8 +127,9 @@ disabled. Unsupported/missing template values are reported once for that definit
 
 - Native `trigger: mqtt` and MQTT `trigger: device` import/editor support is still pending;
   the Event trigger above is the working path in this release.
-- Device discovery envelopes (`homeassistant/device/…/config`), additional entity domains
-  and advanced fields on the existing domains remain incomplete.
+- Additional entity domains and advanced fields on the existing domains remain incomplete.
+- Birth and will announcements are not sent yet. Reconnection restores subscriptions and
+  retained state; devices that announce discovery only after a birth message need work.
 - Templates use a documented subset in [the plugin README](../plugins/mqtt/README.md),
   not full Jinja. This includes only supported command templates for the new controls.
 - Subscriptions and outgoing commands use QoS 0; incoming QoS 1 messages are acknowledged.
@@ -105,4 +140,6 @@ disabled. Unsupported/missing template values are reported once for that definit
 
 The Wasm harness uses broker fixtures for controls, discovered triggers, wildcard message
 events, retained replay, availability, reconnection, update/removal, domain-scoped IDs,
-fragmented QoS 1 packets and malformed input. Real-device verification remains outstanding.
+fragmented QoS 1 packets and malformed input. Envelope fixtures cover shared settings,
+child devices, updates, removal, validation, ownership, reconnects and migration in both
+directions. Real-device verification remains outstanding.

@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.7.4 (2026-12-11)
+
+### Added
+
+- MQTT device discovery now accepts multi-component messages and child-device contexts, with shared topics/availability, component overrides, device metadata and button events. Updates and removal detach old routes; malformed envelopes and duplicate IDs leave the current configuration intact.
+- MQTT discovery migration preserves entity IDs when moving between individual topics and device envelopes. Old-topic cleanup cannot delete migrated entities. The coverage inventory now lists every current MQTT platform and the remaining protocol/field gaps.
+
+### Fixed
+
+- MQTT re-announcements refresh entity metadata as well as state routes, including updated units and device details.
+
 ## v0.7.3 (2026-12-11)
 
 ### Added

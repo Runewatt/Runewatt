@@ -10,6 +10,257 @@ fn tick(h: &mut Harness) {
     assert!(h.timer_errors.is_empty(), "{:?}", h.timer_errors);
 }
 
+const DEVICE_CONFIG: &str = "homeassistant/device/multi/config";
+
+#[test]
+fn discovery_migration_disables_commands_and_button_events_until_replacement() {
+    let b = Broker::new();
+    let switch_topic = "homeassistant/switch/remote/config";
+    let trigger_topic = "homeassistant/device_automation/remote/config";
+    let switch = json!({"uniq_id":"relay","dev":{"ids":"remote"},"cmd_t":"relay/set"});
+    let trigger = json!({"dev":{"ids":"remote"},"atype":"trigger","t":"remote/action","pl":"press","type":"button_short_press","stype":"button_1"});
+    b.publish(switch_topic, &switch.to_string(), true);
+    b.publish(trigger_topic, &trigger.to_string(), true);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let relay = h.find("switch", "relay");
+    h.call("switch.turn_on", &[&relay], json!({})).unwrap();
+    for topic in [switch_topic, trigger_topic] {
+        b.publish(topic, r#"{"migrate_discovery":true}"#, true);
+    }
+    tick(&mut h);
+    let sent = b.published().len();
+    assert!(h.call("switch.turn_off", &[&relay], json!({})).unwrap_err().contains("migration"));
+    assert_eq!(b.published().len(), sent);
+    b.publish("remote/action", "press", false);
+    tick(&mut h);
+    assert!(h.host().fired.is_empty());
+    let mut switch = switch;
+    let mut trigger = trigger;
+    switch.as_object_mut().unwrap().remove("dev");
+    trigger.as_object_mut().unwrap().remove("dev");
+    switch["p"] = json!("switch");
+    trigger["p"] = json!("device_automation");
+    b.publish(
+        DEVICE_CONFIG,
+        &json!({"dev":{"ids":"remote"},"o":{"name":"fixture"},"cmps":{"relay":switch,"press":trigger}}).to_string(),
+        true,
+    );
+    tick(&mut h);
+    for topic in [switch_topic, trigger_topic] {
+        b.publish(topic, "", true);
+    }
+    tick(&mut h);
+    h.call("switch.turn_off", &[&relay], json!({})).unwrap();
+    assert_eq!(b.last_to("relay/set").as_deref(), Some("OFF"));
+    b.publish("remote/action", "press", false);
+    tick(&mut h);
+    assert_eq!(h.host().fired.len(), 1);
+    assert_eq!(h.host().fired[0].1["component_id"], "press");
+}
+
+fn device_config() -> Value {
+    json!({"dev":{"ids":"multi","name":"Weather station","mf":"Fixture","sn":"123","hw":"2"},
+    "o":{"name":"fixture2mqtt"},"~":"station","stat_t":"~/state","avty_t":"~/online",
+    "cmps":{
+        "temperature":{"p":"sensor","uniq_id":"temp","name":"Temperature","val_tpl":"{{ value_json.temperature }}","unit_of_meas":"°C"},
+        "humidity":{"p":"sensor","uniq_id":"humidity","name":"Humidity","val_tpl":"{{ value_json.humidity }}"},
+        "interval":{"p":"number","uniq_id":"interval","name":"Interval","stat_t":"~/interval","cmd_t":"~/interval/set","min":1,"max":60}
+    }})
+}
+
+#[test]
+fn device_envelope_shares_settings_and_refreshes_routes_metadata_and_availability() {
+    let b = Broker::new();
+    let mut cfg = device_config();
+    b.publish(DEVICE_CONFIG, &cfg.to_string(), true);
+    b.publish("station/state", r#"{"temperature":22,"humidity":55}"#, true);
+    b.publish("station/interval", "10", true);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    assert_eq!(h.entity_ids().len(), 3);
+    let temp = h.find("sensor", "temp");
+    let humidity = h.find("sensor", "humidity");
+    let interval = h.find("number", "interval");
+    assert_eq!(h.state(&temp).state, "unavailable");
+    b.publish("station/online", "online", true);
+    tick(&mut h);
+    assert_eq!(h.state(&temp).state, "22");
+    assert_eq!(h.state(&humidity).state, "55");
+    let changed = h.host().entities[&temp].last_changed_ms;
+    b.publish(DEVICE_CONFIG, &cfg.to_string(), true);
+    tick(&mut h);
+    assert_eq!(h.host().entities[&temp].last_changed_ms, changed, "unchanged discovery must not reset state");
+    h.call("number.set_value", &[&interval], json!({"value":15})).unwrap();
+    assert_eq!(b.last_to("station/interval/set").as_deref(), Some("15"));
+    cfg["cmps"]["temperature"]["stat_t"] = json!("station/new");
+    cfg["cmps"]["temperature"]["unit_of_meas"] = json!("K");
+    b.publish(DEVICE_CONFIG, &cfg.to_string(), true);
+    tick(&mut h);
+    b.publish("station/online", "online", true);
+    b.publish("station/state", r#"{"temperature":99,"humidity":60}"#, true);
+    b.publish("station/new", r#"{"temperature":295}"#, true);
+    tick(&mut h);
+    assert_eq!(h.find("sensor", "temp"), temp);
+    assert_eq!(h.state(&temp).state, "295");
+    assert_eq!(h.host().entities[&temp].unit.as_deref(), Some("K"));
+    b.publish("station/state", r#"{"temperature":0,"humidity":61}"#, false);
+    tick(&mut h);
+    assert_eq!(h.state(&temp).state, "295", "old routes must be detached");
+    b.kick();
+    tick(&mut h);
+    h.advance(Duration::from_secs(17)).unwrap();
+    tick(&mut h);
+    assert_eq!(h.entity_ids().len(), 3);
+    assert_eq!(h.state(&temp).state, "295");
+}
+
+#[test]
+fn device_envelope_removes_platform_only_omitted_and_all_components() {
+    let b = Broker::new();
+    let mut cfg = device_config();
+    b.publish(DEVICE_CONFIG, &cfg.to_string(), true);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let humidity = h.find("sensor", "humidity");
+    cfg["cmps"]["humidity"] = json!({"p":"sensor"});
+    b.publish(DEVICE_CONFIG, &cfg.to_string(), true);
+    tick(&mut h);
+    assert!(!h.entity_ids().contains(&humidity));
+    cfg["cmps"].as_object_mut().unwrap().remove("interval");
+    b.publish(DEVICE_CONFIG, &cfg.to_string(), true);
+    tick(&mut h);
+    assert_eq!(h.entity_ids().len(), 1);
+    b.publish(DEVICE_CONFIG, "", true);
+    tick(&mut h);
+    assert!(h.entity_ids().is_empty());
+    b.kick();
+    tick(&mut h);
+    h.advance(Duration::from_secs(17)).unwrap();
+    tick(&mut h);
+    assert!(h.entity_ids().is_empty());
+}
+
+#[test]
+fn child_devices_and_device_triggers_keep_their_context_and_lifecycle() {
+    let b = Broker::new();
+    let mut cfg = json!({"device":{"identifiers":["strip"],"name":"Power strip"},"origin":{"name":"fixture"},
+    "child_devices":[{"identifiers":"outlet","name":"Outlet one","components":{
+        "outlet":{"platform":"switch","unique_id":"outlet","command_topic":"outlet/set","state_topic":"outlet/state"},
+        "press":{"platform":"device_automation","automation_type":"trigger","topic":"outlet/action","payload":"press","type":"button_short_press","subtype":"button_1"}
+    }}]});
+    b.publish(DEVICE_CONFIG, &cfg.to_string(), true);
+    b.publish("outlet/action", "press", true);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    assert!(h.host().fired.is_empty());
+    let outlet = h.find("switch", "outlet");
+    assert_eq!(h.host().entities[&outlet].device.as_deref(), Some("Outlet one"));
+    h.call("switch.turn_on", &[&outlet], json!({})).unwrap();
+    assert_eq!(b.last_to("outlet/set").as_deref(), Some("ON"));
+    b.publish("outlet/action", "press", false);
+    b.publish("outlet/action", "press", false);
+    tick(&mut h);
+    assert_eq!(h.host().fired.len(), 2);
+    assert_eq!(h.host().fired[0].1["device_identifier"], "outlet");
+    assert_eq!(h.host().fired[0].1["discovery_id"], DEVICE_CONFIG);
+    assert_eq!(h.host().fired[0].1["component_id"], "press");
+    // Change the same component key from an event trigger to an entity.
+    cfg["child_devices"][0]["components"]["press"] =
+        json!({"platform":"sensor","unique_id":"presses","state_topic":"outlet/action"});
+    b.publish(DEVICE_CONFIG, &cfg.to_string(), true);
+    tick(&mut h);
+    b.publish("outlet/action", "press", false);
+    tick(&mut h);
+    assert_eq!(h.host().fired.len(), 2);
+    assert_eq!(h.entity_ids().len(), 2);
+    cfg["child_devices"] = json!([]);
+    b.publish(DEVICE_CONFIG, &cfg.to_string(), true);
+    tick(&mut h);
+    assert!(h.entity_ids().is_empty());
+}
+
+#[test]
+fn invalid_device_updates_are_atomic_and_do_not_steal_other_discovery_ids() {
+    let b = Broker::new();
+    let good = device_config();
+    b.publish(DEVICE_CONFIG, &good.to_string(), true);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let ids = h.entity_ids();
+    let mut cases = vec![];
+    for (key, value) in
+        [("dev", json!({})), ("o", json!({})), ("cmps", json!([])), ("qos", json!(2)), ("encoding", json!("latin1"))]
+    {
+        let mut bad = good.clone();
+        bad[key] = value;
+        cases.push(bad);
+    }
+    for value in [
+        json!({"uniq_id":"bad"}),
+        json!({"p":"sensor","name":"missing id"}),
+        json!({"p":"vacuum","uniq_id":"bad"}),
+        json!({"p":"sensor","uniq_id":"temp"}),
+        json!({"p":"sensor","uniq_id":"bad","dev":{"ids":"other"}}),
+    ] {
+        let mut bad = good.clone();
+        bad["cmps"]["invalid"] = value;
+        cases.push(bad);
+    }
+    let mut child_duplicate = good.clone();
+    child_duplicate["cdevs"] = json!([{"ids":"child","cmps":{"temperature":{"p":"sensor","uniq_id":"other"}}}]);
+    cases.push(child_duplicate);
+    for bad in cases {
+        let logs = h.host().logs.len();
+        b.publish(DEVICE_CONFIG, &bad.to_string(), true);
+        tick(&mut h);
+        assert_eq!(h.entity_ids(), ids);
+        assert!(h.host().logs.len() > logs, "invalid envelope must explain the rejection");
+    }
+    let logs = h.host().logs.len();
+    b.publish("homeassistant/device/imposter/config", &good.to_string(), true);
+    tick(&mut h);
+    assert_eq!(h.entity_ids(), ids);
+    assert!(h.host().logs.len() > logs);
+    b.publish("homeassistant/device/imposter/config", "", true);
+    tick(&mut h);
+    assert_eq!(h.entity_ids(), ids);
+}
+
+#[test]
+fn migration_between_single_and_device_discovery_preserves_entity_ids_and_old_cleanup_is_safe() {
+    let b = Broker::new();
+    let old = "homeassistant/sensor/legacy/config";
+    let single = json!({"uniq_id":"temp","dev":{"ids":"multi","name":"Old name"},"stat_t":"legacy/state"});
+    b.publish(old, &single.to_string(), true);
+    b.publish("legacy/state", "20", true);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let id = h.find("sensor", "temp");
+    b.publish(old, r#"{"migrate_discovery":true}"#, true);
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, "unavailable");
+    b.publish("legacy/state", "99", false);
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, "unavailable");
+    let mut cfg = device_config();
+    cfg["cmps"].as_object_mut().unwrap().retain(|key, _| key == "temperature");
+    b.publish(DEVICE_CONFIG, &cfg.to_string(), true);
+    b.publish("station/state", r#"{"temperature":21}"#, true);
+    b.publish("station/online", "online", true);
+    b.publish(old, "", true);
+    tick(&mut h);
+    tick(&mut h);
+    assert_eq!(h.find("sensor", "temp"), id);
+    assert_eq!(h.state(&id).state, "21");
+    assert_eq!(h.entity_ids().len(), 1);
+    b.publish(DEVICE_CONFIG, r#"{"migr_discvry":true}"#, true);
+    b.publish(old, &single.to_string(), true);
+    b.publish(DEVICE_CONFIG, "", true);
+    tick(&mut h);
+    b.publish("legacy/state", "22", false);
+    tick(&mut h);
+    assert_eq!(h.find("sensor", "temp"), id);
+    assert_eq!(h.state(&id).state, "22");
+    b.publish(old, "", true);
+    tick(&mut h);
+    assert!(h.entity_ids().is_empty());
+}
+
 #[test]
 fn number_select_and_text_discovery_round_trip_and_validate_commands() {
     let b = Broker::new();

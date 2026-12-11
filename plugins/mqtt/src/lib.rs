@@ -6,6 +6,7 @@
 //! read values (templates). This plugin keeps one broker connection, follows
 //! those descriptions and turns them into Runewatt entities.
 
+mod discovery;
 mod proto;
 mod tpl;
 mod triggers;
@@ -67,6 +68,8 @@ const ABBREV: &[(&str, &str)] = &[
     ("clr_temp_val_tpl", "color_temp_value_template"),
     ("cmd_t", "command_topic"),
     ("cmd_tpl", "command_template"),
+    ("cmps", "components"),
+    ("cdevs", "child_devices"),
     ("curr_temp_t", "current_temperature_topic"),
     ("curr_temp_tpl", "current_temperature_template"),
     ("dev", "device"),
@@ -80,6 +83,9 @@ const ABBREV: &[(&str, &str)] = &[
     ("mode_stat_tpl", "mode_state_template"),
     ("obj_id", "object_id"),
     ("opt", "optimistic"),
+    ("o", "origin"),
+    ("p", "platform"),
+    ("migr_discvry", "migrate_discovery"),
     ("ops", "options"),
     ("ptrn", "pattern"),
     ("pct_cmd_t", "percentage_command_topic"),
@@ -133,6 +139,8 @@ const DEV_ABBREV: &[(&str, &str)] = &[
     ("mf", "manufacturer"),
     ("mdl", "model"),
     ("sw", "sw_version"),
+    ("hw", "hw_version"),
+    ("sn", "serial_number"),
     ("sa", "suggested_area"),
     ("via_dev", "via_device"),
 ];
@@ -425,6 +433,8 @@ struct Mqtt {
     ents: BTreeMap<String, Ent>,
     /// config topic -> unique id (so an empty retained config removes it)
     config_topics: BTreeMap<String, String>,
+    /// Device discovery topic -> internal component keys (not MQTT subscription topics).
+    envelopes: BTreeMap<String, BTreeSet<String>>,
     /// state topic -> [(unique id, role, template key)]
     routes: BTreeMap<String, Vec<(String, String, Option<String>)>>,
     device_triggers: BTreeMap<String, Value>,
@@ -574,7 +584,12 @@ impl Mqtt {
                     continue;
                 }
                 let mut event = data.clone();
+                let (discovery, component) =
+                    discovery.split_once('\0').map_or((discovery.as_str(), None), |(t, c)| (t, Some(c)));
                 event["discovery_id"] = json!(discovery);
+                if let Some(component) = component {
+                    event["component_id"] = json!(component);
+                }
                 event["device_identifier"] = json!(triggers::device_identifier(cfg));
                 event["type"] = cfg["type"].clone();
                 event["subtype"] = cfg["subtype"].clone();
@@ -636,14 +651,12 @@ impl Mqtt {
         }
         let component = parts[0].to_string();
         if payload.trim().is_empty() {
-            self.device_triggers.remove(topic);
-            self.warned_triggers.remove(topic);
-            if let Some(uid) = self.config_topics.remove(topic)
-                && let Some(e) = self.ents.remove(&uid)
-            {
-                self.unroute(&uid);
-                runewatt_plugin_sdk::entity::remove(&e.entity.id)?;
-                info!("removed {}", e.entity.id);
+            if component == "device" {
+                for key in self.envelopes.remove(topic).unwrap_or_default() {
+                    self.remove_config(&key, false)?;
+                }
+            } else {
+                self.remove_config(topic, false)?;
             }
             return Ok(());
         }
@@ -658,6 +671,90 @@ impl Mqtt {
         if !cfg.is_object() {
             return Ok(());
         }
+        if cfg["migrate_discovery"] == true {
+            if component == "device" {
+                for key in self.envelopes.remove(topic).unwrap_or_default() {
+                    self.remove_config(&key, true)?;
+                }
+            } else {
+                self.remove_config(topic, true)?;
+            }
+            return Ok(());
+        }
+        if component == "device" {
+            return self.on_device_config(topic, &cfg);
+        }
+        self.apply_config(topic, &component, &parts[..parts.len() - 1].join("_"), cfg)
+    }
+
+    fn remove_config(&mut self, key: &str, migrating: bool) -> Result<()> {
+        self.device_triggers.remove(key);
+        self.warned_triggers.remove(key);
+        if let Some(uid) = self.config_topics.remove(key) {
+            self.unroute(&uid);
+            if migrating {
+                if let Some(e) = self.ents.get_mut(&uid) {
+                    e.entity.unavailable()?;
+                }
+            } else if let Some(e) = self.ents.remove(&uid) {
+                runewatt_plugin_sdk::entity::remove(&e.entity.id)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn on_device_config(&mut self, topic: &str, cfg: &Value) -> Result<()> {
+        // Validate the entire envelope before removing or changing any current entities.
+        let components = match discovery::components(cfg) {
+            Ok(v) => v,
+            Err(e) => {
+                warn!("ignoring MQTT device config on {topic}: {e}");
+                return Ok(());
+            }
+        };
+        let mut keys = BTreeSet::new();
+        let old_keys = self.envelopes.get(topic).cloned().unwrap_or_default();
+        let trigger_count = self.device_triggers.keys().filter(|k| !old_keys.contains(*k)).count()
+            + components.iter().filter(|c| c.platform == "device_automation" && c.config.is_some()).count();
+        if trigger_count > 256 {
+            warn!("ignoring MQTT device config exceeding the device trigger limit on {topic}");
+            return Ok(());
+        }
+        for c in &components {
+            let key = format!("{topic}\0{}", c.id);
+            if c.config.is_some() {
+                keys.insert(key.clone());
+            }
+            if let Some(cfg) = &c.config {
+                let uid = format!("{}:{}", c.platform, s(cfg, "unique_id").unwrap_or(""));
+                if self.config_topics.iter().any(|(t, u)| u == &uid && t != &key) {
+                    warn!("ignoring MQTT device config with a duplicate unique ID on {topic}");
+                    return Ok(());
+                }
+            }
+        }
+        for key in self.envelopes.get(topic).cloned().unwrap_or_default().difference(&keys) {
+            self.remove_config(key, false)?;
+        }
+        for c in components {
+            let key = format!("{topic}\0{}", c.id);
+            if let Some(cfg) = c.config {
+                if (c.platform == "device_automation" && self.config_topics.contains_key(&key))
+                    || (c.platform != "device_automation" && self.device_triggers.contains_key(&key))
+                {
+                    self.remove_config(&key, false)?;
+                }
+                self.apply_config(&key, &c.platform, &c.id, cfg)?;
+            } else {
+                self.remove_config(&key, false)?;
+            }
+        }
+        self.envelopes.insert(topic.into(), keys);
+        Ok(())
+    }
+
+    fn apply_config(&mut self, topic: &str, component: &str, fallback_id: &str, cfg: Value) -> Result<()> {
+        let component = component.to_string();
         if component == "device_automation" {
             if triggers::valid_device(&cfg)
                 && (self.device_triggers.len() < 256 || self.device_triggers.contains_key(topic))
@@ -693,7 +790,7 @@ impl Mqtt {
             warn!("ignoring invalid MQTT {component} config on {topic}");
             return Ok(());
         }
-        let unique_id = s(&cfg, "unique_id").map(String::from).unwrap_or_else(|| parts[..parts.len() - 1].join("_"));
+        let unique_id = s(&cfg, "unique_id").unwrap_or(fallback_id).to_string();
         let uid = format!("{component}:{unique_id}");
         if self.config_topics.iter().any(|(t, u)| u == &uid && t != topic) {
             warn!("ignoring duplicate MQTT unique ID on {topic}");
@@ -705,6 +802,7 @@ impl Mqtt {
             }
             self.unroute(&old);
         }
+        let refresh_metadata = self.ents.get(&uid).is_none_or(|e| e.cfg != cfg);
         if self.ents.contains_key(&uid) {
             if self.ents[&uid].component != component {
                 return Ok(());
@@ -719,7 +817,8 @@ impl Mqtt {
                 e.warned = false;
             }
             e.cfg = cfg.clone();
-        } else {
+        }
+        if refresh_metadata {
             let dev = &cfg["device"];
             let dev_name = s(dev, "name").unwrap_or("");
             let name = match cfg.get("name") {
@@ -761,6 +860,12 @@ impl Mqtt {
                 if let Some(m) = s(dev, "sw_version") {
                     d = d.sw_version(m);
                 }
+                if let Some(m) = s(dev, "hw_version") {
+                    d = d.hw_version(m);
+                }
+                if let Some(m) = s(dev, "serial_number") {
+                    d = d.serial_number(m);
+                }
                 if let Some(a) = s(dev, "suggested_area") {
                     d = d.area(a);
                 }
@@ -770,18 +875,22 @@ impl Mqtt {
                 desc = desc.device(&d);
             }
             let entity = Entity::register(desc, "unknown", json!({}))?;
-            self.ents.insert(
-                uid.clone(),
-                Ent {
-                    component: component.clone(),
-                    cfg: cfg.clone(),
-                    entity,
-                    values: BTreeMap::new(),
-                    avail: BTreeMap::new(),
-                    last_avail: None,
-                    warned: false,
-                },
-            );
+            if let Some(e) = self.ents.get_mut(&uid) {
+                e.entity = entity;
+            } else {
+                self.ents.insert(
+                    uid.clone(),
+                    Ent {
+                        component: component.clone(),
+                        cfg: cfg.clone(),
+                        entity,
+                        values: BTreeMap::new(),
+                        avail: BTreeMap::new(),
+                        last_avail: None,
+                        warned: false,
+                    },
+                );
+            }
         }
         self.config_topics.insert(topic.to_string(), uid.clone());
 
@@ -914,6 +1023,7 @@ impl Plugin for Mqtt {
             conn: None,
             ents: BTreeMap::new(),
             config_topics: BTreeMap::new(),
+            envelopes: BTreeMap::new(),
             routes: BTreeMap::new(),
             device_triggers: BTreeMap::new(),
             warned_triggers: BTreeSet::new(),
@@ -961,6 +1071,9 @@ impl Plugin for Mqtt {
             self.ents.iter().filter(|(_, e)| call.entity_ids.contains(&e.entity.id)).map(|(k, _)| k.clone()).collect();
         if targets.is_empty() {
             return Err(call.unsupported());
+        }
+        if targets.iter().any(|uid| !self.config_topics.values().any(|active| active == uid)) {
+            bail!("MQTT discovery migration is in progress; wait for the replacement configuration");
         }
         for uid in targets {
             let e = &self.ents[&uid];

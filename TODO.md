@@ -10,15 +10,18 @@ First slice implemented in v0.7.2: number/select/text controls, message and disc
 through Event triggers, availability correction and safe packet handling. Full coverage and
 native MQTT trigger import/editor support remain open. See [MQTT coverage](docs/mqtt-coverage.md).
 
-- [ ] Inventory discovery coverage against Home Assistant's current MQTT contract and keep
+- [x] Inventory discovery coverage against Home Assistant's current MQTT contract and keep
   an explicit supported/unsupported matrix. Cover device discovery envelopes as well as
-  individual components, updates, deletion, reconnects and birth/availability behavior.
+  individual components, updates, deletion, reconnects and birth/availability behavior
+  (v0.7.4 inventory; unsupported behavior remains explicitly listed).
 - [x] Add number/select/text discovery and validated commands (v0.7.2); remaining entity
   domains and advanced fields are still listed in the coverage inventory.
 - [x] Message topic filters and discovered device triggers can start Event automations,
   with repeat presses, updates/removal and retained replay covered by tests (v0.7.2).
 - [ ] Native MQTT trigger syntax, editor controls and migration/import behavior; device
-  registry bindings and device-discovery envelopes rather than Event-only integration.
+  registry bindings rather than Event-only integration.
+- [x] Device-discovery envelopes with shared settings, child-device context, updates,
+  removal, reconnects and migration from/to single-component discovery (v0.7.4).
 - [x] Add protocol tests for controls, retained replay, wildcard topics, fragmented QoS 1,
   malformed packets, reconnects, config changes, duplicate IDs and availability (v0.7.2).
 - [ ] Extend protocol coverage to birth/will messages, queued overload, higher QoS and
