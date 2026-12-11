@@ -3,6 +3,10 @@
   "public_key": "H/wkRnIG5+hm/NNYfowj9FkjBrYJu32naQT/JfSJDaU=",
   "name": "runewatt-publisher",
   "scopes": [
+    "runewatt.telegram",
+    "runewatt.discord",
+    "runewatt.slack",
+    "runewatt.matrix",
     "dev.runewatt.examples.adguard",
     "dev.runewatt.examples.alexa",
     "dev.runewatt.examples.awair",

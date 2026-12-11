@@ -1,5 +1,9 @@
 {
   "integrations": [
+    "telegram",
+    "discord",
+    "slack",
+    "matrix",
     "adguard",
     "alexa",
     "awair",

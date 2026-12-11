@@ -1,0 +1,95 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.matrix",
+  "name": "Matrix",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "description": "Send notifications from a matrix.org account to unencrypted Matrix rooms. Custom homeservers and encrypted rooms are not supported yet.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "matrix"
+  ],
+  "entity_domains": [],
+  "capabilities": [
+    {
+      "capability": "network:http",
+      "reason": "Sends your notifications to Matrix.",
+      "optional": false
+    }
+  ],
+  "network": {
+    "allow": [
+      "matrix.org"
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "access_token",
+      "room_id"
+    ],
+    "properties": {
+      "access_token": {
+        "type": "string",
+        "title": "matrix.org access token",
+        "format": "password",
+        "description": "Use an access token for a dedicated matrix.org account that has joined your notification room."
+      },
+      "room_id": {
+        "type": "string",
+        "title": "Default room ID",
+        "description": "Copy the internal room ID (!…:server) from the room settings, not its #alias. The room must be unencrypted; encrypted rooms are refused."
+      }
+    }
+  },
+  "ui_pages": [
+    {
+      "id": "send",
+      "title": "Matrix notifications",
+      "icon": "mdi:message-text",
+      "placements": [
+        "page"
+      ],
+      "services": [
+        "matrix.send"
+      ],
+      "components": [
+        {
+          "type": "text",
+          "text": "Send to the default destination in this plugin's settings. You can also use matrix.send in automations and scripts. Only unencrypted rooms with a matrix.org account are supported."
+        },
+        {
+          "type": "form",
+          "label": "Send notification",
+          "service": "matrix.send",
+          "fields": [
+            {
+              "name": "title",
+              "label": "Title (optional)",
+              "kind": "text"
+            },
+            {
+              "name": "message",
+              "label": "Message",
+              "kind": "text"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "keywords": [
+    "notifications",
+    "messaging",
+    "cloud"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 64
+  }
+}

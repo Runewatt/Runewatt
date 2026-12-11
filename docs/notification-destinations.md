@@ -1,0 +1,105 @@
+# Telegram, Discord, Slack and Matrix notifications
+
+Install the destination you want from **Plugins**. All four official plugins are in the
+bundled catalog, under `runewatt.telegram`, `runewatt.discord`, `runewatt.slack` and
+`runewatt.matrix`. They send messages using your account or bot; no Runewatt relay account
+is involved. Existing Runewatt push and companion-app notifications work separately.
+
+After saving the plugin's setup fields, open **Plugin pages** and its notification page.
+Enter a message and press **Send notification** to test delivery. Installing or opening a
+page never sends a message automatically. Tokens and webhook URLs are password fields.
+
+| Plugin | Setup | Automation action | Initial limits |
+|---|---|---|---|
+| Telegram | BotFather token and a default chat ID | `telegram.send` | Text only; the person must start the bot first, or add it to their group/channel |
+| Discord | Channel webhook URL | `discord.send` | Text channels, not forum threads or direct messages; no mention pings |
+| Slack | Bot token with `chat:write`, and channel/conversation ID | `slack.send` | Invite the bot to the channel; existing DM conversation IDs work, opening a new DM is not implemented |
+| Matrix | A matrix.org account's access token and internal room ID | `matrix.send` | Only unencrypted rooms; custom homeservers and encryption are not implemented |
+
+## Telegram
+
+Create a bot using Telegram's **@BotFather** and paste its token into **Bot token**.
+Open the bot's chat and press Start before sending to yourself. For groups, add the bot;
+for channels, give it permission to post.
+
+Set **Default chat ID** to the numeric ID of the conversation, including the minus sign
+for a group, or a public channel's `@username`. To find a numeric ID, send the bot a
+message, then inspect its Bot API `getUpdates` response locally: `message.chat.id` is
+the conversation ID. Keep the token private; do not paste it into a shared URL or chat.
+This plugin does not set a webhook, poll updates or receive commands. A bot already using
+a webhook needs its existing receiver to obtain the ID instead of `getUpdates`.
+
+Protocol: [Telegram Bot API, sendMessage](https://core.telegram.org/bots/api#sendmessage).
+
+## Discord
+
+Open the text channel's **Edit Channel → Integrations → Webhooks**, create a webhook,
+and copy its URL into **Channel webhook URL**. The URL itself is the credential.
+Use a standard `https://discord.com/api/webhooks/…` URL without query parameters.
+
+The plugin waits for Discord's message acknowledgment and suppresses all mentions,
+including `@everyone` and IDs embedded in templated messages. It cannot send DMs,
+create threads, upload attachments or accept an alternate webhook in an action.
+
+Protocol: [Discord, Execute Webhook](https://docs.discord.com/developers/resources/webhook#execute-webhook).
+
+## Slack
+
+Create a Slack app, give its bot the **chat:write** OAuth scope, and install the app in
+your workspace. Paste the **Bot User OAuth Token** into **Bot token**. Invite the bot
+to the destination channel. Copy the channel ID from its details into **Default
+conversation ID**: `C…` or `G…` for channels, `D…` for an existing direct-message
+conversation. A display name or a person's user ID is not a conversation ID.
+
+Text formatting and link previews are disabled. Slack API failures are reported even
+when the HTTP request succeeds, including missing scope and a bot not in the channel.
+
+Protocol: [Slack, chat.postMessage](https://docs.slack.dev/reference/methods/chat.postMessage/).
+
+## Matrix
+
+Use a dedicated **matrix.org** account and a client access token for that account.
+Join the notification room, then copy its internal room ID (`!…:server`) from the
+room settings. The room can be on a federated server, but this first plugin version
+always authenticates and sends through **matrix.org**. It does not discover or connect
+to a custom homeserver. Use a notification room created without encryption; existing
+encrypted rooms cannot simply be switched to plaintext.
+
+Before each send, the plugin checks the room's encryption state. Encrypted rooms and
+failed/ambiguous checks are refused without sending the message. Messages use random
+transaction IDs that remain distinct across plugin restarts. Attachments, encrypted
+messages, room aliases and automatic room creation/joining are not implemented.
+
+Protocol: [Matrix Client-Server API](https://spec.matrix.org/v1.17/client-server-api/).
+
+## Automation example
+
+```yaml
+action: telegram.send
+data:
+  title: Garage
+  message: The garage door has been open for 10 minutes.
+```
+
+Use `discord.send`, `slack.send` or `matrix.send` with the same fields. For Telegram,
+Slack and Matrix, an optional `destination` string overrides the configured default
+chat, conversation or room ID. It must be reachable by the configured account; no
+credentials or server URLs are accepted in action data.
+
+`message` is required and cannot be blank. `title` is optional, at most 200 characters,
+and goes above the message. Title and message together are limited to 4,096 characters
+for Telegram, 2,000 for Discord and 4,000 for Slack/Matrix (supplementary Unicode
+characters conservatively count as two). Long messages fail before sending instead of
+being truncated or split. The send page's text inputs have the standard 1 KiB limit;
+automation actions can use the full provider limit.
+
+With `return_response`, success returns `{"accepted":true}`. This means the provider
+acknowledged the message, not that a person read it or received a phone push. Rejections,
+rate limits and missing acknowledgments fail the action and appear in automation traces.
+There is no delivery queue or automatic retry. After a timeout, delivery is unknown;
+retrying can duplicate a message. Error results do not echo provider bodies, credentials
+or message text.
+
+The Wasm harness tests provider requests, acknowledgments, rejected credentials, rate
+limits, invalid input, unconfirmed delivery and Matrix encryption checks using fake
+HTTP services. These plugins have not yet been verified with live accounts.

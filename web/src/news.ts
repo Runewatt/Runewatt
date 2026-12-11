@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'messaging-notifications', date: '2026-12-11', where: '/plugins', crumb: ['Plugins'],
+    title: 'Send notifications to your chat apps',
+    body: 'Telegram, Discord, Slack and Matrix are available as official plugins. Each adds a send page and an automation action. Matrix currently requires a matrix.org account and an unencrypted room.',
+  },
+  {
     id: 'official-plugin-ids', date: '2026-12-11', where: '/plugins', crumb: ['Plugins'],
     title: 'Official plugins have simpler IDs',
     body: 'Shipped plugins now use names such as runewatt.hue and runewatt.esphome. Compatible installs keep their settings, paired devices and permissions as they move to the new IDs.',

@@ -1,5 +1,10 @@
 # Integrations roadmap
 
+**Added in v0.7.1:** official Telegram, Discord, Slack and Matrix notification plugins,
+with setup fields, send pages and automation actions. Tested with fake provider APIs;
+live-account verification is outstanding. Matrix initially supports only matrix.org
+accounts and unencrypted rooms. See [notification destinations](notification-destinations.md).
+
 Every device on the list, with how it talks, what Runewatt contract it needs,
 and where the prototype stands. Status as of 2026-11-29.
 

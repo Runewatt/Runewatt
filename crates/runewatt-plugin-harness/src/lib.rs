@@ -145,17 +145,21 @@ fn is_fresh(name: &str) -> bool {
     let Ok(built) = std::fs::metadata(built_wasm(name)).and_then(|m| m.modified()) else { return false };
     let root = repo_root();
     let crate_dir = root.join("plugins").join(name);
-    [
+    let mut sources = vec![
         crate_dir.join("src"),
         crate_dir.join("Cargo.toml"),
         root.join("sdk/src"),
         root.join("sdk/Cargo.toml"),
         root.join("wit"),
         root.join("plugins/Cargo.lock"),
-    ]
-    .iter()
-    .filter_map(|p| newest(p))
-    .all(|t| t <= built)
+    ];
+    if matches!(name, "telegram" | "discord" | "slack" | "matrix") {
+        sources.extend([
+            root.join("plugins/notification-common/src"),
+            root.join("plugins/notification-common/Cargo.toml"),
+        ]);
+    }
+    sources.iter().filter_map(|p| newest(p)).all(|t| t <= built)
 }
 
 fn engine() -> &'static Engine {

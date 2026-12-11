@@ -46,6 +46,7 @@ mod moonraker;
 mod mqtt;
 mod musiccast;
 mod nanoleaf;
+mod notifications;
 mod nut;
 mod octoprint;
 mod onedrive;

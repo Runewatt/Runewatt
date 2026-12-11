@@ -1,5 +1,9 @@
 # Notifications
 
+For **Telegram, Discord, Slack or Matrix**, install its official notification plugin.
+See [messaging destinations](notification-destinations.md) for setup, automation actions
+and current limits. The notification options below send directly to Runewatt devices.
+
 Runewatt sends notifications straight to the Runewatt app on phones, tablets and computers: a
 door left open, the dryer finished, someone at the door. No app store, no account with anyone
 else, and no Home Assistant companion app. It's the standard Web Push that browsers have built

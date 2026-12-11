@@ -342,6 +342,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "discord"
+version = "0.1.0"
+dependencies = [
+ "notification-common",
+ "runewatt-plugin-sdk",
+]
+
+[[package]]
 name = "dropbox"
 version = "0.1.0"
 dependencies = [
@@ -815,6 +823,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "matrix"
+version = "0.1.0"
+dependencies = [
+ "notification-common",
+ "runewatt-plugin-sdk",
+]
+
+[[package]]
 name = "matter"
 version = "0.1.0"
 dependencies = [
@@ -876,6 +892,14 @@ version = "0.1.0"
 dependencies = [
  "runewatt-plugin-sdk",
  "serde",
+]
+
+[[package]]
+name = "notification-common"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "runewatt-plugin-sdk",
 ]
 
 [[package]]
@@ -1092,18 +1116,18 @@ dependencies = [
 
 [[package]]
 name = "runewatt-consoles"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "runewatt-ir"
-version = "0.7.0"
+version = "0.7.1"
 
 [[package]]
 name = "runewatt-kasa"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "aes",
  "md-5",
@@ -1275,6 +1299,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
+name = "slack"
+version = "0.1.0"
+dependencies = [
+ "notification-common",
+ "runewatt-plugin-sdk",
+]
+
+[[package]]
 name = "sofabaton"
 version = "0.1.0"
 dependencies = [
@@ -1342,6 +1374,14 @@ version = "0.1.0"
 dependencies = [
  "runewatt-plugin-sdk",
  "serde",
+]
+
+[[package]]
+name = "telegram"
+version = "0.1.0"
+dependencies = [
+ "notification-common",
+ "runewatt-plugin-sdk",
 ]
 
 [[package]]

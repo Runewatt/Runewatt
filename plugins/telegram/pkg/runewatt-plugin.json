@@ -1,0 +1,95 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.telegram",
+  "name": "Telegram",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "description": "Telegram bot notifications to people, groups and channels.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "telegram"
+  ],
+  "entity_domains": [],
+  "capabilities": [
+    {
+      "capability": "network:http",
+      "reason": "Sends your notifications to Telegram.",
+      "optional": false
+    }
+  ],
+  "network": {
+    "allow": [
+      "api.telegram.org"
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "bot_token",
+      "chat_id"
+    ],
+    "properties": {
+      "bot_token": {
+        "type": "string",
+        "title": "Bot token",
+        "format": "password",
+        "description": "Create a bot with @BotFather in Telegram and paste its token."
+      },
+      "chat_id": {
+        "type": "string",
+        "title": "Default chat ID",
+        "description": "Start a chat with your bot first, or add it to a group. Use the numeric chat ID (groups are negative) or a public channel @username."
+      }
+    }
+  },
+  "ui_pages": [
+    {
+      "id": "send",
+      "title": "Telegram notifications",
+      "icon": "mdi:message-text",
+      "placements": [
+        "page"
+      ],
+      "services": [
+        "telegram.send"
+      ],
+      "components": [
+        {
+          "type": "text",
+          "text": "Send to the default destination in this plugin's settings. You can also use telegram.send in automations and scripts."
+        },
+        {
+          "type": "form",
+          "label": "Send notification",
+          "service": "telegram.send",
+          "fields": [
+            {
+              "name": "title",
+              "label": "Title (optional)",
+              "kind": "text"
+            },
+            {
+              "name": "message",
+              "label": "Message",
+              "kind": "text"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "keywords": [
+    "notifications",
+    "messaging",
+    "cloud"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 64
+  }
+}

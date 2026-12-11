@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.7.1 (2026-12-11)
+
+### Added
+
+- Official Telegram, Discord, Slack and Matrix notification plugins in the bundled catalog. Each has secret setup fields, a Send notification page and a `.send` action for automations and scripts.
+- Plain-text messages with optional titles and destination overrides for Telegram, Slack and Matrix. Discord uses a channel webhook and suppresses mentions. Delivery requires a provider acknowledgment; API rejections, rate limits and uncertain delivery fail the action without exposing credentials or automatically retrying.
+- Matrix initially supports unencrypted rooms through a matrix.org account. It checks encryption before sending and refuses encrypted or uncheckable rooms. Custom homeservers, encryption, attachments and incoming commands are not implemented.
+
 ## v0.7.0 (2026-12-11)
 
 ### Changed

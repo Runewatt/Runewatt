@@ -1,0 +1,89 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.discord",
+  "name": "Discord",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "description": "Send notifications to a Discord channel through its webhook.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "discord"
+  ],
+  "entity_domains": [],
+  "capabilities": [
+    {
+      "capability": "network:http",
+      "reason": "Sends your notifications to Discord.",
+      "optional": false
+    }
+  ],
+  "network": {
+    "allow": [
+      "discord.com"
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "webhook_url"
+    ],
+    "properties": {
+      "webhook_url": {
+        "type": "string",
+        "title": "Channel webhook URL",
+        "format": "password",
+        "description": "In Discord, open the channel settings, Integrations, Webhooks. Create a webhook and copy its URL. Text channels only; forum threads are not supported yet."
+      }
+    }
+  },
+  "ui_pages": [
+    {
+      "id": "send",
+      "title": "Discord notifications",
+      "icon": "mdi:message-text",
+      "placements": [
+        "page"
+      ],
+      "services": [
+        "discord.send"
+      ],
+      "components": [
+        {
+          "type": "text",
+          "text": "Send to the default destination in this plugin's settings. You can also use discord.send in automations and scripts."
+        },
+        {
+          "type": "form",
+          "label": "Send notification",
+          "service": "discord.send",
+          "fields": [
+            {
+              "name": "title",
+              "label": "Title (optional)",
+              "kind": "text"
+            },
+            {
+              "name": "message",
+              "label": "Message",
+              "kind": "text"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "keywords": [
+    "notifications",
+    "messaging",
+    "cloud"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 64
+  }
+}

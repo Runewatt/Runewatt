@@ -23,6 +23,8 @@ from pathlib import Path
 p = Path('dev-keys/dev.pub.json')
 key = json.loads(p.read_text())
 official = set(json.loads(Path('id-migrations.json').read_text()).values())
+release = json.loads(Path('release-plugins.json').read_text())
+official.update(json.loads((Path(name) / 'pkg/runewatt-plugin.json').read_text())['id'] for name in release['integrations'])
 key['scopes'] = sorted((set(key['scopes']) - {'runewatt.*'}) | {'dev.runewatt.examples.*'} | official)
 p.write_text(json.dumps(key, indent=2) + '\n')
 PY
@@ -33,6 +35,7 @@ PLUGINS=(
   # Contract fixtures: previous version (0.1) and the experimental async draft
   compat-v0-1 async-hello async-lan
   # Integrations
+  telegram discord slack matrix
   adguard alexa awair bacnet ble-sensors bond bravia bthome consoles daikin denon-avr dropbox ecobee ecowitt elgato esphome frigate fronius google-drive govee heos homekit homekit-bridge hue iaqualink ipp ir jellyfin jvc-projector kasa knx kodi lifx lutron
   matter modbus moonraker mqtt musiccast nanoleaf nut octoprint onedrive onvif pihole plex powerview reolink rest roku rtsp-camera samsung-smartthings samsung-tv sftp shelly sofabaton sonos switchbot tasmota tesla-wall-connector tuya unfolded-circle unifi webos wiz wled yeelight zwave-js
 )

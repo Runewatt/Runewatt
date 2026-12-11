@@ -3,6 +3,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "notification-common", "telegram", "discord", "slack", "matrix",
     # SDK examples and security fixtures
     "virtual-thermostat", "malicious-test", "attack-fixture", "gate-fixture", "backup-fixture", "hello", "sandbox-probe",
     # Contract fixtures: the previous version (N-1) and the experimental async draft
@@ -19,6 +20,7 @@ license = "MIT-0"
 publish = false
 
 [workspace.dependencies]
+notification-common = { path = "notification-common" }
 runewatt-plugin-sdk = { path = "../sdk" }
 serde = { version = "1", features = ["derive"] }
 # Protocol crypto used by integrations (HomeKit SRP/pair-verify, Matter, Lutron, ...).
