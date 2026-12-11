@@ -4,16 +4,21 @@
 // network tools (runewatt/plugins/inspect_device).
 import { computed, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
+import IconPicker from '@/components/IconPicker.vue'
+import NetworkDeviceIcon from './NetworkDeviceIcon.vue'
+import { deviceIconKey, deviceIdentity } from '@/plugins/deviceIdentity'
+import { useNetworkIcons } from '@/stores/networkIcons'
 import Sheet from '@/components/Sheet.vue'
 import CopyButton from '@/components/settings/CopyButton.vue'
 import { t } from '@/i18n'
 import { useNetwork } from '@/stores/network'
-import { KIND_ICON, agentBrief, hostTitle, kindLabel, serviceLabel } from '@/plugins/network'
+import { agentBrief, hostTitle, kindLabel, serviceLabel } from '@/plugins/network'
 import type { Inspection, NetworkHost } from '@/plugins/types'
 
 const props = defineProps<{ host: NetworkHost | null }>()
 const emit = defineEmits<{ close: [] }>()
 const network = useNetwork()
+const icons = useNetworkIcons()
 const result = ref<Inspection | null>(null)
 const looking = ref(false)
 let asked = 0
@@ -44,6 +49,7 @@ watch(
 )
 
 const host = computed(() => result.value?.host ?? props.host)
+const identity = computed(() => host.value ? deviceIdentity(host.value) : null)
 /** Services with a TXT record worth showing. */
 const records = computed(() => (host.value?.services ?? []).filter((s) => s.txt && Object.keys(s.txt).length))
 const brief = computed(() => (result.value ? agentBrief(result.value) : ''))
@@ -53,14 +59,21 @@ const brief = computed(() => (result.value ? agentBrief(result.value) : ''))
   <Sheet :open="!!host" labelledby="inspect-title" width="560px" @close="emit('close')">
     <div v-if="host" class="tray" data-testid="device-inspector">
       <div class="top">
-        <span class="badge" aria-hidden="true"><Icon :name="KIND_ICON[host.kind]" :size="22" /></span>
+        <NetworkDeviceIcon :host="host" />
         <div class="title">
           <h2 id="inspect-title">{{ hostTitle(host) }}</h2>
-          <span class="sub">{{ kindLabel(host.kind) }} · <span class="mono">{{ host.address }}</span></span>
+          <span class="sub">{{ kindLabel(identity!.kind) }}<template v-if="identity?.product"> · {{ identity.product }}</template> · <span class="mono">{{ host.address }}</span></span>
         </div>
         <button class="icon-btn" type="button" :aria-label="t('dr.close')" @click="emit('close')"><Icon name="close" /></button>
       </div>
       <p class="hint">{{ t('net.inspect_hint') }}</p>
+
+      <section aria-labelledby="device-icon-h">
+        <h3 id="device-icon-h">{{ t('net.device_icon') }}</h3>
+        <p v-if="identity?.product" class="hint">{{ t(identity.source === 'name' ? 'net.icon_name_hint' : 'net.icon_model_hint') }}</p>
+        <IconPicker :model-value="icons.selected(host) || icons.icon(host)" :label="t('net.device_icon')" :disabled="!icons.ready || icons.saving || !deviceIconKey(host)" @update:model-value="icons.assign(host!, $event)" />
+        <p class="hint">{{ t(deviceIconKey(host) ? 'net.icon_account_hint' : 'net.icon_no_identity') }}</p>
+      </section>
 
       <section aria-labelledby="ports-h">
         <div class="sec-head">
@@ -126,16 +139,6 @@ const brief = computed(() => (result.value ? agentBrief(result.value) : ''))
   display: flex;
   align-items: center;
   gap: 12px;
-}
-.badge {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 .title {
   display: grid;

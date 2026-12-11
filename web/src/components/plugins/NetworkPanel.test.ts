@@ -3,16 +3,21 @@ import { createApp, h, nextTick, reactive, type App } from 'vue'
 import NetworkPanel from './NetworkPanel.vue'
 import type { Inspection, NetworkView } from '@/plugins/types'
 import { agentBrief } from '@/plugins/network'
+import { deviceIdentity } from '@/plugins/deviceIdentity'
 
 const network = reactive({ view: null as NetworkView | null, scanning: false, load: vi.fn(), scan: vi.fn(), inspect: vi.fn() })
+const choices = reactive({ icon: '' })
+const assign = vi.fn((_host: NetworkView['hosts'][number], icon: string) => { choices.icon = icon })
 vi.mock('@/stores/network', () => ({ useNetwork: () => network }))
+vi.mock('@/stores/networkIcons', () => ({ useNetworkIcons: () => ({ ready: true, saving: false, selected: () => choices.icon, icon: (host: NetworkView['hosts'][number]) => choices.icon || deviceIdentity(host).icon, assign }) }))
+vi.mock('@/components/IconPicker.vue', () => ({ default: { props: ['modelValue', 'label', 'disabled'], emits: ['update:modelValue'], template: `<button data-testid="pick-icon" :disabled="disabled" @click="$emit('update:modelValue', 'si:hp')">Choose an icon</button><button data-testid="reset-icon" :disabled="disabled" @click="$emit('update:modelValue', '')">Use default</button>` } }))
 vi.mock('@/stores/plugins', () => ({
   usePlugins: () => ({
     discovered: { found: [{ plugin_id: 'hue', name: 'Philips Hue', installed: false, devices: [] }] },
     installed: [{ id: 'tasmota', name: 'Tasmota' }],
   }),
 }))
-vi.mock('@/components/Icon.vue', () => ({ default: { template: '<span />' } }))
+vi.mock('@/components/Icon.vue', () => ({ default: { props: ['name'], template: '<span :data-icon="name" />' } }))
 vi.mock('@/components/NewPip.vue', () => ({ default: { template: '<span />' } }))
 vi.mock('@/news', () => ({ markSeen: vi.fn() }))
 vi.mock('@/themes/appVars', () => ({ useAppThemeVars: () => ({}) }))
@@ -22,6 +27,7 @@ afterEach(() => {
   document.body.innerHTML = ''
   network.view = null
   network.load.mockReset()
+  choices.icon = ''; assign.mockClear()
 })
 
 function mount(q = '', onReview = vi.fn()) {
@@ -122,6 +128,43 @@ it('writes a brief with the facts and the tools to try them with', () => {
   expect(b).toContain('`probe_network_host`')
   expect(b).toContain('"address": "192.168.1.20"')
   expect(b).toContain('HTTP devices plugin (`dev.runewatt.examples.rest`)')
+})
+
+it('updates the row and inspector together when an icon is assigned or reset', async () => {
+  const printer = { ...view.hosts[1]!, mac: '00:11:22:33:44:55' }
+  network.view = { ...view, hosts: [printer] }
+  network.inspect.mockResolvedValue({ host: printer, ports: [] })
+  const el = mount()
+  await nextTick()
+  expect(el.querySelector('.device-icon [data-icon="mdi:printer"]')).not.toBeNull()
+  el.querySelector<HTMLButtonElement>('[data-testid="network-inspect"]')!.click()
+  await vi.waitFor(() => expect(document.querySelector('[data-testid="pick-icon"]')).not.toBeNull())
+  document.querySelector<HTMLButtonElement>('[data-testid="pick-icon"]')!.click()
+  await nextTick()
+  expect(assign).toHaveBeenCalledWith(printer, 'si:hp')
+  expect(el.querySelector('.device-icon [data-icon="si:hp"]')).not.toBeNull()
+  expect(document.querySelector('[data-testid="device-inspector"] .device-icon [data-icon="si:hp"]')).not.toBeNull()
+  document.querySelector<HTMLButtonElement>('[data-testid="reset-icon"]')!.click()
+  await nextTick()
+  expect(el.querySelector('.device-icon [data-icon="mdi:printer"]')).not.toBeNull()
+})
+
+it('uses the matched category for filtering and keeps address-only assignments disabled', async () => {
+  network.view = { ...view, hosts: [
+    { address: '192.168.1.10', model: 'iPhone15,2', kind: 'unknown', services: [] },
+    { address: '192.168.1.11', model: 'PS5', kind: 'unknown', services: [] },
+  ] }
+  network.inspect.mockResolvedValue(null)
+  const el = mount()
+  await nextTick()
+  expect(el.querySelector('[data-icon="si:playstation5"]')).not.toBeNull()
+  el.querySelector<HTMLButtonElement>('button[data-kind="personal"]')!.click()
+  await nextTick()
+  expect(el.querySelectorAll('.host')).toHaveLength(1)
+  expect(el.querySelector('.host')!.getAttribute('data-kind')).toBe('personal')
+  el.querySelector<HTMLButtonElement>('[data-testid="network-inspect"]')!.click()
+  await nextTick()
+  expect(document.querySelector<HTMLButtonElement>('[data-testid="pick-icon"]')!.disabled).toBe(true)
 })
 
 it('never offers to inspect this machine', async () => {

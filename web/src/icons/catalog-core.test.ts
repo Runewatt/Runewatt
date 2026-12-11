@@ -23,6 +23,12 @@ it('draws the default entity icons before the whole catalog has loaded', () => {
   for (const e of shown) expect(resolveIcon(iconFor(e)).missing, iconFor(e)).toBe(false)
 })
 
+it('draws matched device shapes and brand badges without loading the full packs', () => {
+  for (const name of ['si:playstation5', 'si:hp', 'si:apple', 'lucide:smartphone', 'lucide:laptop', 'mdi:printer']) {
+    expect(resolveIcon(name).missing, name).toBe(false)
+  }
+})
+
 it('picks an icon by device class, not a door for every binary sensor', () => {
   expect(iconFor(entity('binary_sensor.remote_battery', { device_class: 'battery' }))).toBe('mdi:battery-alert')
   expect(iconFor(entity('binary_sensor.printer_error', { device_class: 'problem' }))).toBe('mdi:alert-circle-outline')

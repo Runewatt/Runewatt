@@ -5,6 +5,8 @@ import { computed, onMounted, ref } from 'vue'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import DeviceInspector from './DeviceInspector.vue'
+import NetworkDeviceIcon from './NetworkDeviceIcon.vue'
+import { deviceIdentity } from '@/plugins/deviceIdentity'
 import { t } from '@/i18n'
 import { markSeen } from '@/news'
 import { usePlugins } from '@/stores/plugins'
@@ -21,6 +23,7 @@ const inspecting = ref<NetworkHost | null>(null)
 function inspect(h: NetworkHost) {
   inspecting.value = h
   markSeen('device-inspector')
+  markSeen('network-device-icons')
 }
 
 onMounted(() => {
@@ -29,7 +32,7 @@ onMounted(() => {
 
 const hosts = computed(() => [...(network.view?.hosts ?? [])].sort(byAddress))
 const haystack = (h: NetworkHost) =>
-  [h.name, h.hostname, h.address, h.mac, h.maker, h.model, kindLabel(h.kind), consoleStatus(h), h.console?.platform, ...serviceLabels(h), ...(h.plugins ?? []).map(pluginName)]
+  [h.name, h.hostname, h.address, h.mac, h.maker, h.model, deviceIdentity(h).product, kindLabel(deviceIdentity(h).kind), consoleStatus(h), h.console?.platform, ...serviceLabels(h), ...(h.plugins ?? []).map(pluginName)]
     .filter(Boolean)
     .join(' ')
     .toLowerCase()
@@ -40,10 +43,13 @@ const searched = computed(() => {
 /** The kinds the search leaves, most common first, for the filter chips. */
 const kinds = computed(() => {
   const n = new Map<HostKind, number>()
-  for (const h of searched.value) n.set(h.kind, (n.get(h.kind) ?? 0) + 1)
+  for (const h of searched.value) {
+    const kind = deviceIdentity(h).kind
+    n.set(kind, (n.get(kind) ?? 0) + 1)
+  }
   return [...n.entries()].sort((a, b) => b[1] - a[1])
 })
-const shown = computed(() => (only.value ? searched.value.filter((h) => h.kind === only.value) : searched.value))
+const shown = computed(() => (only.value ? searched.value.filter((h) => deviceIdentity(h).kind === only.value) : searched.value))
 
 const found = computed(() => new Map((plugins.discovered?.found ?? []).map((f) => [f.plugin_id, f])))
 const installedIds = computed(() => new Set(plugins.installed.map((p) => p.id)))
@@ -52,8 +58,9 @@ function pluginName(id: string) {
 }
 /** The second line: what it is, its model and who made it, each once. */
 function about(h: NetworkHost) {
-  const parts = [kindLabel(h.kind)]
-  if (h.model) parts.push(h.model)
+  const identity = deviceIdentity(h)
+  const parts = [kindLabel(identity.kind)]
+  if (h.model || identity.product) parts.push(h.model || identity.product!)
   if (h.maker && !h.model?.toLowerCase().includes(h.maker.toLowerCase().split(' ')[0] ?? '')) parts.push(h.maker)
   return parts.join(' · ')
 }
@@ -62,7 +69,7 @@ function about(h: NetworkHost) {
 <template>
   <section class="net" data-testid="network-panel" aria-labelledby="net-h">
     <div class="net-head">
-      <h2 id="net-h"><Icon name="mdi:lan" :size="18" /> {{ t('net.h') }}<NewPip id="device-inspector" /></h2>
+      <h2 id="net-h"><Icon name="mdi:lan" :size="18" /> {{ t('net.h') }}<NewPip id="network-device-icons" /></h2>
       <button class="btn btn-small btn-primary" type="button" data-testid="network-scan" :disabled="network.scanning" @click="network.scan()">
         <Icon name="restart" :size="16" />{{ network.scanning ? t('net.scanning') : t('net.scan') }}
       </button>
@@ -77,8 +84,8 @@ function about(h: NetworkHost) {
     </div>
 
     <ul v-if="shown.length" class="hosts" data-testid="network-hosts">
-      <li v-for="h in shown" :key="h.address" class="host" :data-kind="h.kind">
-        <span class="badge" aria-hidden="true"><Icon :name="KIND_ICON[h.kind]" :size="22" /></span>
+      <li v-for="h in shown" :key="h.address" class="host" :data-kind="deviceIdentity(h).kind">
+        <NetworkDeviceIcon :host="h" />
         <div class="host-text">
           <span class="host-name">{{ hostTitle(h) }}</span>
           <span class="meta">{{ about(h) }}</span>
@@ -182,26 +189,6 @@ function about(h: NetworkHost) {
   -webkit-backdrop-filter: var(--surface-filter);
   border: 1.5px solid var(--line);
   min-width: 0;
-}
-.badge {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-}
-.host[data-kind='this'] .badge,
-.host[data-kind='router'] .badge {
-  color: var(--ink);
-  background: color-mix(in srgb, var(--ink) 10%, transparent);
-}
-.host[data-kind='unknown'] .badge,
-.host[data-kind='personal'] .badge {
-  color: var(--ink-muted);
-  background: color-mix(in srgb, var(--ink-muted) 12%, transparent);
 }
 .host-text {
   display: grid;

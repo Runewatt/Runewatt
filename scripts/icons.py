@@ -1,8 +1,8 @@
-"""Generate the offline MDI catalog from pinned @mdi/svg after npm ci. --check checks CI.
+"""Generate offline catalogs from pinned MDI, Simple Icons and Lucide after npm ci.
 
 Also writes the core set: the icons the web app, the server and the bundled plugins name in
-their code (`'mdi:door'`), paths only. It ships in the app bundle so those draw at once; the
-whole catalog (3 MB) still loads on first use for every other icon."""
+their code (`'mdi:door'`), paths only. Those draw at once; full catalogs load on demand.
+--check verifies every generated catalog in CI."""
 import json
 import re
 import sys
@@ -44,7 +44,10 @@ def shape_path(tag, attrs):
     if tag == 'line':
         return f"M{a['x1']} {a['y1']}L{a['x2']} {a['y2']}"
     if tag == 'polyline':
-        return 'M' + attrs['points'].replace(' ', ' L')
+        coordinates = re.split(r'[\s,]+', attrs['points'].strip())
+        if len(coordinates) % 2:
+            raise ValueError('A polyline must contain coordinate pairs')
+        return 'M' + ' L'.join(' '.join(coordinates[i:i+2]) for i in range(0, len(coordinates), 2))
     if tag in ('circle', 'ellipse'):
         x, y = a['cx'], a['cy']
         rx, ry = (a['r'], a['r']) if tag == 'circle' else (a['rx'], a['ry'])

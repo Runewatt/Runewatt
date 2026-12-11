@@ -39,6 +39,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'network-device-icons', date: '2026-12-11', where: '/plugins?network', crumb: ['Plugins', 'Local network'],
+    title: 'Recognize devices at a glance',
+    body: 'Local network devices now show icons matched to their models, with brand badges for phones, printers and more. Open Inspect to choose your own icon or restore the automatic choice. Your choices follow your account and stay with the device when its IP address changes.',
+  },
+  {
     id: 'offline-icon-packs', date: '2026-12-11', where: '/entities', crumb: ['Entities'],
     title: 'More icons, ready offline',
     body: 'The icon picker now includes thousands of brand marks from Simple Icons and device shapes from Lucide, alongside Material Design. Pick them for entities, helpers and dashboards without an internet connection.',

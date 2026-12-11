@@ -1,11 +1,16 @@
 # Runewatt: status (2026-11-30)
 
-Runewatt is at **v0.6.76**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.6.77**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4.0
 marks the v0.4 security gate passing: three independent reviews of v0.3.158, and every finding
 fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
 
 ## What's built
+
+- **Network device icons (v0.6.76–77):** offline MDI, Simple Icons and Lucide catalogs;
+  model/name/service matching with brand badges; per-account icon overrides keyed by MAC or
+  hostname. Matching and account/component tests pass; browser access was unavailable for a
+  visual check. Details and licenses: [docs/device-icons.md](docs/device-icons.md).
 
 - **v0.1 to v0.3:** the Home Assistant REST and WebSocket core, the wasm plugin host and its WIT
   contract, signed `.rwp` packages with Sigstore provenance and a signed index, scoped

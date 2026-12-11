@@ -27,3 +27,25 @@ Only icons named by app code ship in the initial bundle; the rest load on demand
 `python scripts/licenses.py` refreshes the About inventory.
 
 Custom imports keep their own namespace. `mdi`, `rune`, `si`, and `lucide` are reserved.
+
+## Network matching and choices
+
+The Local network list and device inspector use a shared presentation matcher. Reported
+console models, host models, and selected mDNS model fields take priority over hostnames
+and friendly names. A name match is labeled as a suggestion in the inspector. Known printing
+services establish the printer category. A MAC vendor can add a small brand badge, but
+cannot establish an iPhone, printer, or other product on its own; randomized MAC vendors
+are ignored. Unknown devices keep their category icon. These are display hints, not a claim
+of verified hardware identity or a change to the scan's API data.
+
+In Inspect, choose **Device icon** to override the automatic choice; **Use default** restores
+matching. Choices are saved to the current account on the server (browser storage in the
+demo). They follow the device's MAC address, or hostname when no MAC is available, across
+rescans and DHCP address changes. Address-only hosts cannot be assigned an icon because
+the address could later belong to someone else. A changed private MAC or hostname may
+require choosing the icon again. Choices are personal rather than household-wide.
+
+Verified with model/false-positive fixtures, account persistence and connection-switch
+tests, component assignment/reset tests, and a production build. Live browser inspection
+was unavailable in the development session; matching has not been checked against physical
+devices beyond the existing scan data and demo fixtures.

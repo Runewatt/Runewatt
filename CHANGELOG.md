@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.6.77 (2026-12-11)
+
+### Added
+
+- Local network devices show icons matched to reported models and services, with name-based suggestions as a fallback: iPhone, iPad, Mac, PS4/PS5, Xbox, Steam Deck, Switch, Pixel, Galaxy, printers, and media devices. Type icons can carry a small brand badge, such as HP on a printer. A network-card vendor alone never determines a product.
+- The device inspector lets you choose any bundled or imported icon, or restore automatic matching. Choices are kept with your account, follow a MAC or hostname across IP changes, and update the network list immediately after saving.
+
+### Fixed
+
+- Lucide polylines now preserve coordinate pairs for both upstream point formats, correcting the inbox and package shapes.
+
 ## v0.6.76 (2026-12-11)
 
 ### Added
