@@ -36,9 +36,12 @@ MQTT device-registry bindings remain open. See [MQTT coverage](docs/mqtt-coverag
 - [ ] Hue: pairing, lights, groups/rooms/zones, scenes, sensors/buttons, push updates,
   reconnects, missing permissions and removed resources. Test against protocol fixtures
   and record a real-bridge check before calling it verified on hardware.
-- [ ] UniFi: replace the scaffold with working authentication, controller discovery,
-  clients/devices, presence and supported controls; test controller variants and expired
-  sessions. Do not expose controls that are not implemented.
+- [x] UniFi local API: authentication, controller-route/site detection, devices/clients,
+  persistent MAC-based presence, supported restart controls and connection testing (v0.7.10).
+  Protocol tests cover controller variants, revoked keys/rotation, pagination and failures.
+- [ ] UniFi: automatic controller-address discovery, push updates and additional documented
+  controls (PoE/Wi-Fi), plus a real-controller check. Legacy expiring password sessions are
+  not used by the API-key implementation; do not advertise unimplemented controls.
 - [x] Audit all 73 bundled integrations and remove status-only Alexa/UniFi previews from
   normal bundled and online browsing (v0.7.9). Previews no longer request credentials or
   network access. The [catalog audit](docs/catalog-audit.md) records the Lutron build blocker too.

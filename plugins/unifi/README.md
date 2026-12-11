@@ -1,21 +1,65 @@
 # UniFi Network
 
-Nonfunctional development preview, excluded from the bundled and online catalogs.
-It only registers a diagnostic status sensor. Controller authentication, discovery,
-presence and controls are not implemented. It asks for no credentials or network access.
+Local device status, client presence and supported device restart buttons through the
+Network Integration API. Included in the catalog starting with Runewatt v0.7.10.
 
-- Package id: `runewatt.unifi`
-- Domain: `unifi_network` (was `unifi` in the prototype; `unifi` is a reserved domain)
-- The eventual controller implementation will need the LAN extension; this preview does not.
+## Setup
 
-## Notes
+1. In UniFi Network, open **Integrations** (under **Control Plane** on some versions)
+   and create a local Network API key. A cloud Site Manager key is not a substitute.
+   The installed Network version must offer the Integration API.
+2. Enter the controller hostname or IP in Runewatt, optionally with a port. Use
+   `192.168.1.2:8443` for a traditional self-hosted Network Server; UniFi OS consoles
+   normally use port 443. Enter the address without `https://` or a path.
+3. Leave controller type on Auto. It probes the UniFi OS route, then the Network
+   Server route only if the first route returns 404. It does not fall back on an
+   authentication failure or send credentials through a redirect.
+4. A single accessible site is selected automatically. With several sites, enter
+   the exact site name or ID. The connection sensor and `unifi_network.list_sites`
+   show available names/IDs; a duplicate name requires the ID.
+5. Call `unifi_network.test_connection` to check access and refresh inventory. A
+   successful response names the selected site and counts devices/connected clients.
+   Installing alone does not prove a connection. The connection sensor shows errors
+   and periodic polling recovers when access returns. Change the API key in settings
+   to recover from a revoked or replaced key.
 
-- **status**: scaffold (next up: closest to functional of the scaffolds)
-- **protocol**: GET https://<console>/proxy/network/integration/v1/sites, /sites/{siteId}/devices, /sites/{siteId}/clients with header X-API-KEY. Paginated (offset/limit). Protect uses /proxy/protect/integration/v1 with the same key.
-- **contract**: needs runewatt:lan (LAN HTTPS, self-signed cert -> trust-on-first-use or cert-sha256 pin). Live events come from the legacy websocket (wss://<console>/proxy/network/wss/s/default/events) which needs a websocket client; poll until then.
-- **reference**: developer.ui.com; HA unifi integration
+The controller receives local HTTPS requests scoped to the configured host. The host
+pins its certificate on first use; changed certificates must be resolved through the
+host's trust controls. Gateway/self-host network policy still applies. A controller
+running on the Runewatt server itself is subject to the host's self-access restriction.
 
-## Testing
+## Behavior
 
-Preview contract check: `cargo test -p runewatt-plugin-harness --test plugins contract::scaffolds`.
-This checks its status sensor and lack of credential/access requests; it is not a controller protocol test.
+- Device status sensors include model, firmware, IP and MAC addresses. Supported
+  devices have Restart buttons; offline devices cannot be restarted. A successful
+  request means the controller accepted it, not that the reboot finished. Commands
+  are never retried automatically. Removed devices lose their entities and controls.
+- Clients use `home`/`not_home` with router presence. A failed, malformed, duplicate
+  or inconsistent paginated response produces `unavailable`, never inferred absence.
+  Only complete inventories update presence. Polling defaults to 30 seconds.
+- Client MAC addresses provide stable identity even if session IDs/IPs change.
+  VPN/Teleport sessions without MACs use the controller's ID. Known clients persist
+  across plugin restarts, scoped to controller and site. A private/randomized MAC is
+  a different identity; presence is network connectivity, not physical occupancy.
+- Set Tracked MAC addresses to restrict presence tracking. An empty list tracks all
+  connected clients, including VPNs. Each inventory/history is bounded to 1000 entries;
+  oversized or shifting pages fail visibly rather than truncate silently.
+- `unifi_network.list_sites` and `unifi_network.test_connection` are read-only actions.
+  Restart uses the normal `button.press` action on one owned restart button.
+
+## Limits and verification
+
+Automatic controller *address* discovery, push events, PoE port cycling, Wi-Fi controls,
+legacy username/password sessions and UniFi Protect are not implemented. None are
+advertised as controls. API keys do not create an expiring login session; rejection,
+rotation and retry recovery are tested. Live hardware verification remains outstanding.
+
+Protocol tests cover UniFi OS and Network Server routes, explicit ports, site selection,
+pagination, presence/restart persistence, authentication and server failures, malformed
+responses, device removal, control acknowledgment and LAN permissions:
+
+`cargo test -p runewatt-plugin-harness --test plugins unifi::`
+
+References: [official local API setup](https://help.ui.com/hc/en-us/articles/30076656117655-Getting-Started-with-the-Official-UniFi-API),
+[Network OpenAPI schema](https://developer.ui.com/network/v10.6.102/openapi.json),
+[local controller addresses](https://help.ui.com/hc/en-us/articles/28457353760919-UniFi-Local-Management).

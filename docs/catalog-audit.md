@@ -3,22 +3,25 @@
 The v0.7.9 audit covered the 73 integrations previously in `release-plugins.json`:
 manifest claims, status-only implementation patterns, protocol-test coverage and release
 build prerequisites. It found two status-only scaffolds and one release-build blocker.
-The normal catalog now contains 70 integrations and two themes.
+The audit reduced the catalog to 70 integrations and two themes. v0.7.10 restores UniFi
+with a real local API implementation and protocol/error-path tests: 71 integrations and two themes.
 
-| Withheld integration | Evidence | Requirement to return |
+| Initially withheld integration | Audit evidence | Requirement to return / current status |
 |---|---|---|
 | Alexa | Its implementation only registers `scaffold-status`; no sign-in, discovery or commands exist. | Working account setup and device operations, with protocol/error-path tests. |
-| UniFi | Its implementation only registers `scaffold-status`; no controller requests exist. | Working authentication, controller discovery, device/client data and supported controls, with protocol/error-path tests. |
+| UniFi | Its implementation only registers `scaffold-status`; no controller requests exist. | Restored in v0.7.10: API-key setup, route/site detection, device/client data, presence and supported restart controls. Address discovery and live-hardware verification remain open. |
 | Lutron | `build.rs` embeds placeholder LAP credentials when assets are absent. The release Dockerfile and `release.py` do not supply them. The real pairing path refuses this build; fake tests accept it. | A reproducible, verified credential build or setup path, tested independently of the fake's placeholder acceptance. |
 
-Alexa and UniFi remain development previews in the source tree. Their manifests describe
-that limitation, and no longer ask for credentials or network access. Lutron retains its
+Alexa remains a development preview in the source tree, requests no credentials/network
+access, and is excluded from the catalog. UniFi now requests only its configured controller. Lutron retains its
 development implementation and instructions. Nothing here uninstalls an existing package,
 deletes its settings, revokes its signatures or removes legacy ID migrations.
 
 `plugins/release_catalog.py` applies the admission list to both release packaging and online
 publishing. Old archives are filtered by each package's manifest ID before signing or upload;
-a filename cannot make a withdrawn package eligible. Tests cover exclusions, accidental
+a filename cannot make a withdrawn package eligible. Restored integrations can require a
+minimum package version: UniFi requires 0.1.0, so older scaffold archives stay excluded.
+Tests cover exclusions, minimum versions, accidental
 reintroduction, old archives, duplicate identities and an empty result.
 
 The remaining entries have implemented data/control paths and protocol tests; they are not
@@ -101,7 +104,7 @@ providers share a test module; the preview module tests only status/contract beh
 | [tesla-wall-connector](../plugins/tesla-wall-connector/src/lib.rs) | [tesla_wall_connector](../crates/runewatt-plugin-harness/tests/plugins/tesla_wall_connector.rs) | Included |
 | [tuya](../plugins/tuya/src/lib.rs) | [tuya](../crates/runewatt-plugin-harness/tests/plugins/tuya.rs) | Included |
 | [unfolded-circle](../plugins/unfolded-circle/src/lib.rs) | [unfolded_circle](../crates/runewatt-plugin-harness/tests/plugins/unfolded_circle.rs) | Included |
-| [unifi](../plugins/unifi/src/lib.rs) | [contract](../crates/runewatt-plugin-harness/tests/plugins/contract.rs) | Withheld |
+| [unifi](../plugins/unifi/src/lib.rs) | [unifi](../crates/runewatt-plugin-harness/tests/plugins/unifi.rs) | Included (v0.7.10) |
 | [webos](../plugins/webos/src/lib.rs) | [webos](../crates/runewatt-plugin-harness/tests/plugins/webos.rs) | Included |
 | [wiz](../plugins/wiz/src/lib.rs) | [wiz](../crates/runewatt-plugin-harness/tests/plugins/wiz.rs) | Included |
 | [wled](../plugins/wled/src/lib.rs) | [wled](../crates/runewatt-plugin-harness/tests/plugins/wled.rs) | Included |

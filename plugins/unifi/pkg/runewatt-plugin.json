@@ -1,10 +1,10 @@
 {
   "manifest_version": 1,
   "id": "runewatt.unifi",
-  "name": "UniFi Network (development preview)",
-  "version": "0.0.2",
+  "name": "UniFi Network",
+  "version": "0.1.0",
   "api": "0.2.0",
-  "description": "Nonfunctional preview. Shows development status only; it cannot connect to accounts or devices. Not included in the normal catalog.",
+  "description": "Local UniFi Network device status, client presence and supported device restart controls. Uses a Network Integration API key, with automatic controller-route and site detection.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -14,14 +14,85 @@
     "unifi_network"
   ],
   "entity_domains": [
-    "sensor"
+    "sensor",
+    "device_tracker",
+    "button"
   ],
-  "capabilities": [],
+  "capabilities": [
+    {
+      "capability": "lan:http:{config.host}",
+      "reason": "Reads UniFi devices and clients and sends requested restart actions to the controller you enter."
+    }
+  ],
   "keywords": [
-    "development preview"
+    "network",
+    "presence",
+    "Ubiquiti",
+    "local network"
   ],
   "limits": {
     "memory_mb": 32,
     "storage_kb": 1024
+  },
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "host",
+      "api_key"
+    ],
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "Controller address",
+        "minLength": 1,
+        "description": "Local hostname or IP, optionally with a port. Network Server usually uses :8443. Do not include https:// or a path."
+      },
+      "api_key": {
+        "type": "string",
+        "title": "Network API key",
+        "format": "password",
+        "minLength": 1,
+        "description": "Create a local API key in UniFi Network > Integrations (sometimes under Control Plane). A cloud Site Manager key is not a substitute."
+      },
+      "site": {
+        "type": "string",
+        "title": "Site (optional)",
+        "description": "Leave empty when the controller has one site. Otherwise enter its exact name or ID; List sites returns both."
+      },
+      "controller_type": {
+        "type": "string",
+        "title": "Controller type",
+        "default": "auto",
+        "enum": [
+          "auto",
+          "unifi_os",
+          "network_server"
+        ]
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "title": "Refresh interval (seconds)",
+        "default": 30,
+        "minimum": 10,
+        "maximum": 3600
+      },
+      "tracked_macs": {
+        "type": "array",
+        "title": "Tracked MAC addresses (optional)",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "maxItems": 1000,
+        "description": "Leave empty to track all connected clients. Private/randomized MAC addresses appear as separate clients. Presence means connected to this site, not physical occupancy."
+      }
+    }
+  },
+  "translations": {
+    "en": "translations/en.json"
   }
 }

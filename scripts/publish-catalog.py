@@ -69,7 +69,7 @@ def publish(rwp, out, repo):
         raise ValueError('Expected one native amd64 release archive')
     existing = {a['name'] for a in release['assets']}
     root = Path(__file__).resolve().parent.parent
-    _, _, approved = load_release_catalog(root / 'plugins')
+    catalog, _, approved = load_release_catalog(root / 'plugins')
     allowed_ids = {manifest['id'] for manifest in approved}
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
@@ -88,7 +88,7 @@ def publish(rwp, out, repo):
                     (pkg_dir / path.name).write_bytes(tar.extractfile(member).read())
         # The latest published archive can predate a catalog withdrawal. Apply today's
         # admission list before signing, attesting or uploading any of its packages.
-        packages = select_release_packages(sorted(pkg_dir.glob('*.rwp')), allowed_ids)
+        packages = select_release_packages(sorted(pkg_dir.glob('*.rwp')), allowed_ids, catalog.get('minimum_versions'))
         key = work / 'publisher.key.json'
         key.write_text(os.environ['PLUGIN_SIGNING_KEY'])
         pins, bundles = [], {}

@@ -1,0 +1,11 @@
+{
+  "config": {
+    "controller_type": {
+      "options": {
+        "auto": "Auto",
+        "unifi_os": "UniFi OS",
+        "network_server": "Network Server"
+      }
+    }
+  }
+}

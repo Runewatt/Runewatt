@@ -65,6 +65,7 @@
     "tesla-wall-connector",
     "tuya",
     "unfolded-circle",
+    "unifi",
     "webos",
     "wiz",
     "wled",
@@ -75,9 +76,11 @@
     "neon-arcade",
     "linen"
   ],
+  "minimum_versions": {
+    "runewatt.unifi": "0.1.0"
+  },
   "withheld": {
     "alexa": "Status-only development preview; authentication and device control are not implemented.",
-    "unifi": "Status-only development preview; controller authentication and device support are not implemented.",
     "lutron": "The release build lacks the real LAP pairing credential; its placeholder cannot pair with hardware."
   }
 }

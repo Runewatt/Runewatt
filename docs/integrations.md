@@ -22,7 +22,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 3 | Sonos | `sonos` | **functional** (5 tests) | LAN HTTP :1400 (UPnP/SOAP) + SSDP | needs `runewatt:lan` |
 | 4 | Alexa / Echo | `alexa` | withheld; status-only preview | planned cloud HTTPS | no network access requested |
 | 5 | ecobee | `ecobee` | **functional** (6 tests) | cloud HTTPS (Auth0 login) | **core contract only** |
-| 6 | UniFi | `unifi` | withheld; status-only preview | planned LAN HTTPS | no network access requested |
+| 6 | UniFi | `unifi` | functional; protocol tested | LAN HTTPS Integration API | needs `runewatt:lan` |
 | 7a | Samsung TV | `samsung-tv` | **functional** (7 tests) | LAN HTTP :8001 + WebSocket/TLS :8002 + WoL | needs `runewatt:lan` |
 | 7b | Samsung appliances | `samsung-smartthings` | **functional** (4 tests) | cloud HTTPS (OAuth) | **core contract only** |
 | 8 | PowerView shades | `powerview` | **functional** (4 tests) | LAN HTTP | needs `runewatt:lan` |
@@ -183,14 +183,22 @@ needs none of them.
   - *SmartThings (`samsung-smartthings`).* ecobee is a SmartThings partner, so it can come
     through the SmartThings plugin (cloud, but an official route).
 
-## 6. UniFi (`unifi`): scaffold, closest to functional
+## 6. UniFi (`unifi`): functional local API
 
-- **Protocol:** official Network Integration API: `https://<console>/proxy/network/integration/v1/
-  sites`, `/sites/{id}/devices`, `/sites/{id}/clients` with `X-API-KEY`. Protect shares the key at
-  `/proxy/protect/integration/v1`.
-- **Plan:** `device_tracker` presence for chosen client MACs, AP/switch status sensors, later WLAN
-  toggle / PoE cycle. Self-signed cert → trust-on-first-use like Hue. Live events need the legacy
-  websocket (needs a websocket client over `runewatt:lan` tcp or a WASI 0.3 stream).
+- **Setup:** local Network Integration API key and controller address, with automatic
+  UniFi OS/Network Server route detection and single-site selection. Multiple sites
+  require an exact name or ID; `unifi_network.list_sites` returns both.
+- **Entities:** router-based client presence, device status/model/firmware and restart
+  buttons for supported devices. Only complete snapshots imply client absence; failures
+  mark entities unavailable. Known clients survive restarts and MACs stabilize identity.
+- **Connection test:** `unifi_network.test_connection`; the diagnostic connection sensor
+  reports setup/authentication/transport errors. Key rotation uses the normal settings.
+- **Transport:** local HTTPS with TOFU, exact configured-host permission, bounded pagination
+  and no redirected credentials or retried mutations. UniFi OS uses
+  `/proxy/network/integration/v1`; Network Server uses `/integration/v1`.
+- **Outstanding:** automatic address discovery, push events, PoE/Wi-Fi controls and
+  live-controller verification. Legacy password sessions and Protect are not supported.
+- [Setup, behavior and tests](../plugins/unifi/README.md).
 
 ## 7a. Samsung TV (`samsung-tv`): functional
 

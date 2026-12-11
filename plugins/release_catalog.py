@@ -9,6 +9,16 @@ def read_json(path):
     return json.loads(path.read_text(encoding='utf-8'))
 
 
+def stable_version(value):
+    match = re.fullmatch(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:\+[0-9A-Za-z.-]+)?', str(value))
+    return tuple(map(int, match.groups())) if match else ()
+
+
+def version_allowed(manifest, minimum_versions):
+    minimum = minimum_versions.get(manifest['id'])
+    return minimum is None or stable_version(manifest.get('version')) >= stable_version(minimum)
+
+
 def load_release_catalog(root=None):
     root = root or Path(__file__).resolve().parent
     catalog = read_json(root / 'release-plugins.json')
@@ -26,6 +36,11 @@ def load_release_catalog(root=None):
     ids = [m['id'] for m in manifests]
     if not ids or len(ids) != len(set(ids)) or any(not id.startswith('runewatt.') for id in ids):
         raise ValueError('Release packages need unique official IDs')
+    minimum_versions = catalog.get('minimum_versions', {})
+    if not set(minimum_versions) <= set(ids) or not all(stable_version(v) for v in minimum_versions.values()):
+        raise ValueError('Minimum versions must name approved packages and stable versions')
+    if not all(version_allowed(m, minimum_versions) for m in manifests):
+        raise ValueError('A release package is below its minimum approved version')
     if any(word in m.get('description', '').lower() for m in manifests for word in ['scaffold', 'nonfunctional preview']):
         raise ValueError('Nonfunctional previews cannot be released')
     if any(word in n for n in integrations for word in ['fixture', 'hello', 'probe', 'malicious', 'compat', 'virtual-thermostat']):
@@ -40,13 +55,16 @@ def load_release_catalog(root=None):
     return catalog, dirs, manifests
 
 
-def select_release_packages(packages, allowed_ids):
+def select_release_packages(packages, allowed_ids, minimum_versions=None):
     """Filter old release archives by manifest ID, never by a trusted-looking filename."""
     selected, seen = [], set()
     for package in packages:
         with zipfile.ZipFile(package) as archive:
-            plugin_id = json.loads(archive.read('runewatt-plugin.json'))['id']
-        if plugin_id not in allowed_ids:
+            manifest = json.loads(archive.read('runewatt-plugin.json'))
+        plugin_id = manifest['id']
+        if plugin_id not in allowed_ids or not version_allowed(manifest, minimum_versions or {}):
+            continue
+        if any(word in manifest.get('description', '').lower() for word in ['scaffold', 'nonfunctional preview']):
             continue
         if plugin_id in seen:
             raise ValueError(f'Duplicate release package: {plugin_id}')

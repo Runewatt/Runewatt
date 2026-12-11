@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.7.10 (2026-12-11)
+
+### Added
+
+- UniFi Network now connects to the official local Integration API with an API key, detects the controller route and lists/selects sites. Device status, persistent client presence and supported restart buttons replace the placeholder. The catalog includes it again, with a minimum package version that keeps older scaffold archives excluded.
+- A connection sensor and test action report setup/authentication failures and recover after settings change. Presence changes require complete inventories; outages and malformed or inconsistent pages mark entities unavailable. MAC-based identity survives changing client sessions and plugin restarts.
+
+### Tested
+
+- UniFi OS and Network Server protocol fixtures cover explicit ports, site selection, pagination, presence persistence, revoked keys/rotation, error recovery, device removal, restart acknowledgment and LAN permissions. Live-controller verification, automatic address discovery and additional controls remain tracked in TODO.
+
 ## v0.7.9 (2026-12-11)
 
 ### Changed

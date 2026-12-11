@@ -13,9 +13,9 @@ class ReleaseCatalogTests(unittest.TestCase):
     def test_current_catalog_withholds_unusable_integrations(self):
         catalog, _, manifests = load_release_catalog()
         ids = {m['id'] for m in manifests}
-        self.assertTrue({'alexa', 'unifi', 'lutron'} <= catalog['withheld'].keys())
-        self.assertTrue({'runewatt.alexa', 'runewatt.unifi', 'runewatt.lutron'}.isdisjoint(ids))
-        self.assertTrue({'runewatt.hue', 'runewatt.mqtt', 'runewatt.ntfy'} <= ids)
+        self.assertTrue({'alexa', 'lutron'} <= catalog['withheld'].keys())
+        self.assertTrue({'runewatt.alexa', 'runewatt.lutron'}.isdisjoint(ids))
+        self.assertTrue({'runewatt.hue', 'runewatt.mqtt', 'runewatt.ntfy', 'runewatt.unifi'} <= ids)
 
     def test_withheld_package_cannot_be_readded_by_accident(self):
         catalog = json.loads((ROOT / 'release-plugins.json').read_text(encoding='utf-8'))
@@ -26,10 +26,10 @@ class ReleaseCatalogTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Withheld'):
                 load_release_catalog(root)
 
-    def package(self, root, filename, plugin_id):
+    def package(self, root, filename, plugin_id, version='0.1.0'):
         path = root / filename
         with zipfile.ZipFile(path, 'w') as archive:
-            archive.writestr('runewatt-plugin.json', json.dumps({'id': plugin_id}))
+            archive.writestr('runewatt-plugin.json', json.dumps({'id': plugin_id, 'version': version}))
         return path
 
     def test_old_archives_are_filtered_by_identity_not_filename(self):
@@ -51,6 +51,16 @@ class ReleaseCatalogTests(unittest.TestCase):
                 select_release_packages([first, second], {'runewatt.ntfy'})
             with self.assertRaisesRegex(ValueError, 'no currently approved'):
                 select_release_packages([first], {'runewatt.hue'})
+
+    def test_restored_integration_does_not_republish_old_scaffolds(self):
+        catalog, _, _ = load_release_catalog()
+        floors = catalog['minimum_versions']
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            old = [self.package(root, f'old-{i}.rwp', 'runewatt.unifi', version)
+                   for i, version in enumerate(['0.0.1', '0.0.2', '0.1.0-preview', 'invalid'])]
+            good = self.package(root, 'current.rwp', 'runewatt.unifi', '0.1.0')
+            self.assertEqual(select_release_packages([*old, good], {'runewatt.unifi'}, floors), [good])
 
 
 if __name__ == '__main__':
