@@ -42,7 +42,6 @@ const foundAddresses = computed(() => {
   const ip = (d: { via: string; address?: string }) => (d.via === 'usb' || d.via === 'ble' ? undefined : d.address)
   return [...new Set((f?.devices ?? []).map(ip).filter((a): a is string => !!a))]
 })
-const sensitive = computed(() => consent.value?.entity_domains.filter((d) => d.sensitive).map((d) => d.domain) ?? [])
 const trusted = computed(() => {
   const tier = props.plugin ? trustTier(props.plugin.provenance) : 'sideloaded'
   return tier === 'verified' || tier === 'repo' || tier === 'signed'
@@ -54,7 +53,6 @@ const needsAck = computed(
   () =>
     caps.value.some((c) => c.risk === 'high' && granted.value.has(c.key)) ||
     !trusted.value ||
-    sensitive.value.length > 0 ||
     !!consent.value?.allow_insecure_http ||
     !!props.diff,
 )
@@ -63,7 +61,6 @@ const ackText = computed(() => {
   const gh = props.plugin?.provenance.github_repo
   if (!trusted.value && gh) return t('cps.ack_gh', { repo: gh })
   if (!trusted.value) return t(isTheme.value ? 'cps.ack_theme' : 'cps.ack_plugin')
-  if (sensitive.value.length) return t('cps.ack_sensitive', { list: sensitive.value.join(', ') })
   return t('cps.ack_control')
 })
 const count = computed(() => caps.value.filter((c) => granted.value.has(c.key)).length)
@@ -153,11 +150,8 @@ function toggle(id: string, optional?: boolean) {
           <template v-if="consent.entity_domains.length">
             <dt>{{ t('cps.creates') }}</dt>
             <dd>
-              <span v-for="d in consent.entity_domains" :key="d.domain" class="pill" :class="{ 'pill-danger': d.sensitive }">
-                {{ d.domain }}<template v-if="d.sensitive"> {{ t('cps.sensitive_tag') }}</template>
-              </span>
-              <span v-if="sensitive.length" class="scope-note">
-                {{ t('cps.sensitive_devices') }}
+              <span v-for="d in consent.entity_domains" :key="d.domain" class="pill">
+                {{ d.domain }}
               </span>
             </dd>
           </template>

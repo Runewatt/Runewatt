@@ -645,10 +645,12 @@ Shapes are in `web/src/plugins/types.ts`. Key fields the backend needs to supply
 - **Risk comes from the server** (`capability.risk`, from `runewatt_pkg::Capability::risk`). The
   client's table is only a fallback. `events:subscribe:state_changed` and `call_service` are
   high risk.
-- **"What it adds to your home"** lists the declared entity types (sensitive ones in red), the
+- **"What it adds to your home"** lists the declared entity types as neutral labels, the
   plugin's namespace, internet hosts (with a warning for plain http) and limits. Installing
-  needs an explicit acknowledgment for sensitive entity types, high-risk grants, untrusted
-  packages, plain http and upgrade diffs.
+  needs an explicit acknowledgment for selected high-risk grants, untrusted packages, plain
+  http and upgrade diffs. Declaring lock, cover or other sensitive entity types alone does not
+  require another checkbox. The server still enforces ownership, scoped grants, sensitive
+  targeting and installer authorization; an upgrade adding sensitive types still needs review.
 - **Upgrades:** "Review and install" calls `runewatt/plugins/plan` first. If the new version
   widens what was approved, the sheet shows the diff and installs with `accept_changes: true`
   only after the user ticks "I reviewed what this update adds". Network-catalog results are

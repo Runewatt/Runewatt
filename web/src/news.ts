@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'quieter-entity-declarations', date: '2026-12-11', where: '/plugins', crumb: ['Plugins'],
+    title: 'Less friction when adding devices',
+    body: 'A plugin listing lock or cover entities no longer adds red labels or an extra confirmation checkbox. Acknowledgments still apply to high-risk access, untrusted packages and changes introduced by updates.',
+  },
+  {
     id: 'plugin-panel-layout', date: '2026-12-11', where: '/plugins', crumb: ['Plugins'],
     title: 'Plugin setup fits the window',
     body: 'Long labels wrap inside plugin panels, including ESPHome setup. Install, save and cancel stay at the bottom while permissions and other details scroll above them.',

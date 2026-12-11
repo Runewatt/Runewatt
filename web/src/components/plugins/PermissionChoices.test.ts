@@ -3,7 +3,7 @@ import { createApp, h, nextTick, ref, type App } from 'vue'
 import { createPinia } from 'pinia'
 import PermissionChoices from './PermissionChoices.vue'
 import CapabilitySheet from './CapabilitySheet.vue'
-import type { CapabilityRequest, RegistryPlugin } from '@/plugins/types'
+import type { CapabilityRequest, ConsentDiff, RegistryPlugin } from '@/plugins/types'
 
 let app: App | undefined
 afterEach(() => { app?.unmount(); document.body.innerHTML = '' })
@@ -65,3 +65,65 @@ it('submits exact selected grants and retains acknowledgment for selected high-r
   confirm.click()
   expect(submitted).toEqual(['lan:http:{config.hosts}'])
 })
+
+const lockPlugin = (): RegistryPlugin => ({
+  id: 'example.doors', ref: 'example.doors@1', name: 'Doors', version: '1', publisher: 'Test',
+  summary: 'Test door plugin', category: 'security', size_bytes: 10, updated: '2026-12-11',
+  provenance: { verified: true, tier: 'verified', source_repo: 'example/doors', digest: 'abc' },
+  capabilities: [],
+  consent: {
+    domains: ['example_doors'], entity_domains: [{ domain: 'lock', sensitive: true }, { domain: 'cover', sensitive: true }],
+    network_allow: [], allow_insecure_http: false, memory_mb: 64, storage_kb: 1024,
+  },
+})
+
+it('allows trusted lock and cover declarations without an extra acknowledgment', async () => {
+  const plugin = lockPlugin()
+  let submitted: string[] | undefined
+  const el = document.createElement('div')
+  document.body.appendChild(el)
+  app = createApp({ render: () => h(CapabilitySheet, { plugin, mode: 'install', onConfirm: grants => { submitted = grants } }) }).use(createPinia())
+  app.mount(el)
+  await nextTick()
+  expect(document.querySelector('.ack')).toBeNull()
+  expect([...document.querySelectorAll('.scope .pill')].map(p => p.textContent?.trim())).toEqual(['lock', 'cover'])
+  expect(document.querySelector('.scope .pill-danger')).toBeNull()
+  const confirm = document.querySelector<HTMLButtonElement>('footer .btn-primary')!
+  expect(confirm.disabled).toBe(false)
+  confirm.click()
+  expect(submitted).toEqual([])
+})
+
+it.each(['high-risk grant', 'untrusted package', 'insecure HTTP', 'upgrade'] as const)(
+  'still requires acknowledgment for %s when declaring lock and cover entities', async reason => {
+    const plugin = lockPlugin()
+    let diff: ConsentDiff | undefined
+    if (reason === 'high-risk grant') plugin.capabilities = [{
+      id: 'services:call', capability: 'services:call:lock.unlock', scope: ['lock.unlock'],
+      justification: 'Unlock an existing lock', risk: 'high',
+    }]
+    if (reason === 'untrusted package') plugin.provenance = { verified: false, tier: 'sideloaded', digest: 'abc' }
+    if (reason === 'insecure HTTP') {
+      plugin.consent!.allow_insecure_http = true
+      plugin.consent!.network_allow = ['example.com']
+    }
+    if (reason === 'upgrade') diff = {
+      new_capabilities: [], removed_capabilities: [], network_allow_added: [], insecure_http_enabled: false,
+      domains_added: [], entity_domains_added: ['lock'], sensitive_entity_domains_added: ['lock'],
+      summary: ['Adds lock entities'], max_risk: 'high',
+    }
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    app = createApp({ render: () => h(CapabilitySheet, { plugin, mode: 'install', diff }) }).use(createPinia())
+    app.mount(el)
+    await nextTick()
+    const confirm = document.querySelector<HTMLButtonElement>('footer .btn-primary')!
+    expect(confirm.disabled).toBe(true)
+    expect(document.querySelector('.ack')?.textContent).not.toContain('will create')
+    if (reason === 'high-risk grant') expect(document.querySelector('.ack')?.textContent).toContain('control devices')
+    if (reason === 'upgrade') expect(document.querySelector('.ack')?.textContent).toContain('what this update adds')
+    document.querySelector<HTMLInputElement>('.ack input')!.click()
+    await nextTick()
+    expect(confirm.disabled).toBe(false)
+  },
+)

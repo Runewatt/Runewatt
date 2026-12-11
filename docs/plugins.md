@@ -161,7 +161,8 @@ Every plugin gets a **baseline** without asking:
 
 **Entity domains.** A plugin can only create entities of the types listed in
 `entity_domains`. Sensitive types are `lock`, `alarm_control_panel`, `cover`, `camera`,
-`device_tracker`, `siren` and `valve`. They are flagged on the consent sheet and get IDs
+`device_tracker`, `siren` and `valve`. They are listed with the other entity types on the
+consent sheet without a separate acknowledgment for declaring them, and get IDs
 namespaced by the plugin (`lock.<plugin>_front_door`), so nothing can squat on canonical
 names. They are never placed into an existing room on the plugin's say-so. Secret service
 fields (`code`) are only forwarded to a plugin when the caller named its entity

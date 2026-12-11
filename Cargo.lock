@@ -3718,7 +3718,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-api"
-version = "0.6.82"
+version = "0.6.83"
 dependencies = [
  "argon2",
  "axum",
@@ -3747,7 +3747,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-automation"
-version = "0.6.82"
+version = "0.6.83"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -3765,7 +3765,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-ble"
-version = "0.6.82"
+version = "0.6.83"
 dependencies = [
  "runewatt-pkg",
  "serde",
@@ -3774,7 +3774,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-consoles"
-version = "0.6.82"
+version = "0.6.83"
 dependencies = [
  "rcgen",
  "serde",
@@ -3782,7 +3782,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-core"
-version = "0.6.82"
+version = "0.6.83"
 dependencies = [
  "chrono",
  "futures",
@@ -3798,7 +3798,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-eink"
-version = "0.6.82"
+version = "0.6.83"
 dependencies = [
  "ab_glyph",
  "image",
@@ -3808,11 +3808,11 @@ dependencies = [
 
 [[package]]
 name = "runewatt-ir"
-version = "0.6.82"
+version = "0.6.83"
 
 [[package]]
 name = "runewatt-kasa"
-version = "0.6.82"
+version = "0.6.83"
 dependencies = [
  "aes 0.8.4",
  "md-5",
@@ -3823,7 +3823,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-lan"
-version = "0.6.82"
+version = "0.6.83"
 dependencies = [
  "ed25519-dalek",
  "if-addrs",
@@ -3848,7 +3848,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-pkg"
-version = "0.6.82"
+version = "0.6.83"
 dependencies = [
  "anyhow",
  "axum",
@@ -3877,7 +3877,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-plugin-harness"
-version = "0.6.82"
+version = "0.6.83"
 dependencies = [
  "aes 0.8.4",
  "aes-gcm",
@@ -3908,7 +3908,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-plugin-host"
-version = "0.6.82"
+version = "0.6.83"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3933,7 +3933,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-serial"
-version = "0.6.82"
+version = "0.6.83"
 dependencies = [
  "rustix",
  "serde",
@@ -3943,7 +3943,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-server"
-version = "0.6.82"
+version = "0.6.83"
 dependencies = [
  "anyhow",
  "async-trait",

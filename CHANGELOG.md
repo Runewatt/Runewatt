@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.6.83 (2026-12-11)
+
+### Changed
+
+- Declared entity types use neutral labels. Creating lock, cover or other sensitive entity types no longer adds a separate acknowledgment checkbox during plugin installation.
+- Selected high-risk access, untrusted packages, insecure HTTP and upgrade changes still require acknowledgment. Server permission, ownership, targeting and installer authorization checks are unchanged.
+
 ## v0.6.82 (2026-12-11)
 
 ### Fixed
