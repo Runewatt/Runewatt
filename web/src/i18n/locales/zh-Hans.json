@@ -1516,7 +1516,7 @@
   "pv.gh_token": "GitHub 令牌",
   "pv.theme": "主题",
   "pv.homes": {
-    "other": "，{n} 户家庭"
+    "other": "{n} 户家庭"
   },
   "pv.perms_requested": {
     "other": "请求 {count} 项权限"

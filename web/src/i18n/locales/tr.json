@@ -1567,8 +1567,8 @@
   "pv.gh_token": "GitHub belirteci",
   "pv.theme": "Tema",
   "pv.homes": {
-    "one": ", {n} ev",
-    "other": ", {n} ev"
+    "one": "{n} ev",
+    "other": "{n} ev"
   },
   "pv.perms_requested": {
     "one": "{count} izin isteniyor",

@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import Sheet from '../Sheet.vue'
 import Icon from '../Icon.vue'
 import ProvenanceBlock from './ProvenanceBlock.vue'
+import PluginVersion from './PluginVersion.vue'
 import ConfigForm from './ConfigForm.vue'
 import NewPip from '@/components/NewPip.vue'
 import { usePlugins } from '@/stores/plugins'
@@ -93,8 +94,11 @@ function toggle(id: string, optional?: boolean) {
     <div v-if="plugin" :id="`feature-plugin-${plugin.id}`" tabindex="-1" class="cap">
       <div class="top">
         <div>
-          <h2 id="cap-title">{{ t(mode === 'install' ? 'cps.install_q' : 'cps.perms_of', { name: plugin.name }) }}</h2>
-          <p class="sub">{{ t('cps.sub', { publisher: plugin.publisher, version: plugin.version, size: mb(plugin.size_bytes) }) }}</p>
+          <div class="title-row">
+            <h2 id="cap-title">{{ t(mode === 'install' ? 'cps.install_q' : 'cps.perms_of', { name: plugin.name }) }}</h2>
+            <PluginVersion :version="plugin.version" />
+          </div>
+          <p class="sub">{{ mb(plugin.size_bytes) }}</p>
         </div>
         <button class="icon-btn" type="button" :aria-label="t('dr.close')" @click="emit('close')"><Icon name="close" /></button>
       </div>
@@ -383,6 +387,7 @@ function toggle(id: string, optional?: boolean) {
   justify-content: space-between;
   gap: 12px;
 }
+.title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .top h2 {
   font-size: var(--t-2xl);
   font-stretch: 85%;

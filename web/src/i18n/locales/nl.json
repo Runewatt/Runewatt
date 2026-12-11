@@ -1568,8 +1568,8 @@
   "pv.gh_token": "GitHub-token",
   "pv.theme": "Thema",
   "pv.homes": {
-    "one": ", {n} huis",
-    "other": ", {n} huizen"
+    "one": "{n} huis",
+    "other": "{n} huizen"
   },
   "pv.perms_requested": {
     "one": "{count} recht gevraagd",

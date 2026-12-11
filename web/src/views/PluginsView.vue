@@ -11,6 +11,7 @@ import NetworkPanel from '@/components/plugins/NetworkPanel.vue'
 import { useNetwork } from '@/stores/network'
 import { networkRows } from '@/plugins/networkGroups'
 import ProvenanceBlock from '@/components/plugins/ProvenanceBlock.vue'
+import PluginVersion from '@/components/plugins/PluginVersion.vue'
 import Sheet from '@/components/Sheet.vue'
 import ThemePackPreview from '@/components/plugins/ThemePackPreview.vue'
 import RegistryAccounts from '@/components/plugins/RegistryAccounts.vue'
@@ -269,7 +270,6 @@ const mb = (b: number) => (b / 1024 / 1024).toLocaleString(locale.value, { minim
 const noneParts = computed(() => aroundLink(t('pv.none')))
 const tokenHint = computed(() => slotted(t('pv.gh_token_hint')))
 const signedIn = computed(() => slotted(t('pv.gh_signed')))
-const whoVersion = (p: { publisher: string; version: string }) => t('pv.who', { publisher: p.publisher, version: p.version })
 const statusClass = (s: string) => (s === 'running' || s === 'active' ? 'pill-on' : s === 'crashed' || s === 'invalid' ? 'pill-danger' : s === 'starting' || s === 'retrying' ? 'pill-warn' : '')
 const highRisk = (p: RegistryPlugin) =>
   p.capabilities.some((c) => riskOf(c) === 'high') || !!p.consent?.entity_domains.some((d) => d.sensitive)
@@ -388,12 +388,12 @@ async function saveConfig(config: Record<string, unknown>) {
             <div class="inst-main">
               <div class="inst-head">
                 <h2 class="pname">{{ p.name }}</h2>
+                <PluginVersion :version="p.version" />
                 <div class="caps"><button v-for="tag in tagsFor(p)" :key="tag" type="button" class="pill" @click="searchTag(tag, p)">{{ cap(tag) }}</button></div>
                 <span class="pill" :class="statusClass(p.status)"><span class="dot" aria-hidden="true"></span>{{ statusText(p.status) }}</span>
                 <ProvenanceBlock :provenance="p.provenance" compact />
               </div>
               <p v-if="isTheme(p)" class="meta">
-                {{ whoVersion(p) }}
                 {{
                   t('pv.theme_meta', {
                     themes: t('pv.n_themes', { count: p.theme_pack?.themes.length ?? 0 }),
@@ -402,7 +402,6 @@ async function saveConfig(config: Record<string, unknown>) {
                 }}
                 <RouterLink to="/dashboards/themes" class="link">{{ t('pv.open_themes') }}</RouterLink><NewPip id="theme-previews" />
               </p>
-              <p v-else class="meta">{{ whoVersion(p) }} {{ t('pv.plugin_meta', { count: p.entities, granted: p.grants.length, total: p.capabilities.length }) }}</p>
               <p v-if="foundFor(p.id)" class="meta found-on" data-testid="found-devices">
                 <Icon name="search" :size="16" />{{ t('pv.found_n', { count: foundFor(p.id)!.devices.length, devices: deviceList(foundFor(p.id)!) }) }}<NewPip id="found-nearby" />
               </p>
@@ -502,10 +501,13 @@ async function saveConfig(config: Record<string, unknown>) {
               <span v-else class="cat">{{ p.category === 'utility' ? t('pv.integration') : cap(p.category) }}</span>
               <ProvenanceBlock :provenance="p.provenance" compact />
             </div>
-            <h2 class="pname">{{ p.name }}<NewPip v-if="NEW_PLUGINS[p.id]" :ids="NEW_PLUGINS[p.id]" /></h2>
+            <div class="inst-head">
+              <h2 class="pname">{{ p.name }}<NewPip v-if="NEW_PLUGINS[p.id]" :ids="NEW_PLUGINS[p.id]" /></h2>
+              <PluginVersion :version="p.version" />
+            </div>
             <div v-if="tagsFor(p, true).length" class="caps"><button v-for="tag in tagsFor(p, true)" :key="tag" type="button" class="pill" @click="searchTag(tag, p)">{{ cap(tag) }}</button></div>
             <p class="psum">{{ p.summary }}</p>
-            <p class="meta">{{ p.publisher }}, v{{ p.version }}<template v-if="p.installs">{{ t('pv.homes', { count: p.installs, n: p.installs.toLocaleString(locale) }) }}</template></p>
+            <p v-if="p.installs" class="meta">{{ t('pv.homes', { count: p.installs, n: p.installs.toLocaleString(locale) }) }}</p>
             <ThemePackPreview v-if="isTheme(p)" :themes="p.theme_pack?.themes ?? []" :source="p" />
             <div v-else class="caps" :aria-label="t('pv.perms_requested', { count: p.capabilities.length })">
               <span v-for="c in capsFor(p)" :key="c.capability ?? c.id" class="cap-chip" :data-risk="riskOf(c)">{{ capabilityInfo(c.id).title }}</span>

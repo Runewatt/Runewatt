@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.80 (2026-12-11)
+
+### Changed
+
+- Plugin and theme versions appear in a small badge beside the name. Cards and review headers no longer repeat the signing-key label as a publisher, and installed cards omit duplicate entity and granted-permission counts. Entity buttons and trust badges retain their existing roles.
+
 ## v0.6.79 (2026-12-11)
 
 ### Changed

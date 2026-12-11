@@ -1672,10 +1672,10 @@
   "pv.gh_token": "Token GitHubu",
   "pv.theme": "Motiv",
   "pv.homes": {
-    "one": ", {n} domácnost",
-    "few": ", {n} domácnosti",
-    "many": ", {n} domácnosti",
-    "other": ", {n} domácností"
+    "one": "{n} domácnost",
+    "few": "{n} domácnosti",
+    "many": "{n} domácnosti",
+    "other": "{n} domácností"
   },
   "pv.perms_requested": {
     "one": "{count} požadované oprávnění",

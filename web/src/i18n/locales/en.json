@@ -1571,8 +1571,8 @@
   "pv.gh_token": "GitHub token",
   "pv.theme": "Theme",
   "pv.homes": {
-    "one": ", {n} home",
-    "other": ", {n} homes"
+    "one": "{n} home",
+    "other": "{n} homes"
   },
   "pv.perms_requested": {
     "one": "{count} permission requested",

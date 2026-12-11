@@ -1672,10 +1672,10 @@
   "pv.gh_token": "Токен GitHub",
   "pv.theme": "Тема",
   "pv.homes": {
-    "one": ", {n} дім",
-    "few": ", {n} доми",
-    "many": ", {n} домів",
-    "other": ", {n} дому"
+    "one": "{n} дім",
+    "few": "{n} доми",
+    "many": "{n} домів",
+    "other": "{n} дому"
   },
   "pv.perms_requested": {
     "one": "{count} запитаний дозвіл",

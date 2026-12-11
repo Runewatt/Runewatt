@@ -1516,7 +1516,7 @@
   "pv.gh_token": "GitHub 토큰",
   "pv.theme": "테마",
   "pv.homes": {
-    "other": ", {n}가구"
+    "other": "{n}가구"
   },
   "pv.perms_requested": {
     "other": "권한 {count}개 요청"

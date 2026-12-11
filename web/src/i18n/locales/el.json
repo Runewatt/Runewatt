@@ -1568,8 +1568,8 @@
   "pv.gh_token": "Token του GitHub",
   "pv.theme": "Θέμα",
   "pv.homes": {
-    "one": ", {n} σπίτι",
-    "other": ", {n} σπίτια"
+    "one": "{n} σπίτι",
+    "other": "{n} σπίτια"
   },
   "pv.perms_requested": {
     "one": "{count} ζητούμενο δικαίωμα",

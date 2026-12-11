@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'cleaner-plugin-cards', date: '2026-12-11', where: '/plugins', crumb: ['Plugins'],
+    title: 'Cleaner plugin cards',
+    body: 'Versions sit in a small badge beside the name. Repeated publisher labels, entity counts and permission totals are gone from the card, leaving the entity button and trust badge to do their jobs.',
+  },
+  {
     id: 'quieter-news', date: '2026-12-11', where: '/plugins', crumb: ['What’s new'],
     title: 'Fewer announcements, better directions',
     body: 'Only three recent highlights ask for your attention. Dismiss them individually, browse older updates in Release history, and use feature links to open the exact plugin or setting. Updates without a useful destination stay as notes.',

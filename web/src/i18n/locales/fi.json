@@ -1568,8 +1568,8 @@
   "pv.gh_token": "GitHub-tunnus",
   "pv.theme": "Teema",
   "pv.homes": {
-    "one": ", {n} koti",
-    "other": ", {n} kotia"
+    "one": "{n} koti",
+    "other": "{n} kotia"
   },
   "pv.perms_requested": {
     "one": "{count} pyydetty oikeus",

@@ -1516,7 +1516,7 @@
   "pv.gh_token": "GitHub トークン",
   "pv.theme": "テーマ",
   "pv.homes": {
-    "other": "、{n} 世帯"
+    "other": "{n} 世帯"
   },
   "pv.perms_requested": {
     "other": "{count} 個の権限を要求"

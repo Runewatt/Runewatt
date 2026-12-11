@@ -1516,7 +1516,7 @@
   "pv.gh_token": "GitHub 權杖",
   "pv.theme": "主題",
   "pv.homes": {
-    "other": "，{n} 戶家庭"
+    "other": "{n} 戶家庭"
   },
   "pv.perms_requested": {
     "other": "要求 {count} 項權限"

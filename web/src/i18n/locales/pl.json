@@ -1672,10 +1672,10 @@
   "pv.gh_token": "Token GitHuba",
   "pv.theme": "Motyw",
   "pv.homes": {
-    "one": ", {n} dom",
-    "few": ", {n} domy",
-    "many": ", {n} domów",
-    "other": ", {n} domu"
+    "one": "{n} dom",
+    "few": "{n} domy",
+    "many": "{n} domów",
+    "other": "{n} domu"
   },
   "pv.perms_requested": {
     "one": "{count} żądane uprawnienie",
