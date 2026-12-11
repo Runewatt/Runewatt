@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.7.0 (2026-12-11)
+
+### Changed
+
+- Bumped the minor version to 0.7.0, carrying forward the network discovery, official plugin naming and install-panel improvements from the 0.6 series.
+
 ## v0.6.89 (2026-12-11)
 
 ### Changed
