@@ -12,8 +12,8 @@ page never sends a message automatically. Tokens and webhook URLs are password f
 | Plugin | Setup | Automation action | Initial limits |
 |---|---|---|---|
 | Telegram | BotFather token and a default chat ID | `telegram.send` | Text only; the person must start the bot first, or add it to their group/channel |
-| Discord | Channel webhook URL | `discord.send` | Text channels, not forum threads or direct messages; no mention pings |
-| Slack | Bot token with `chat:write`, and channel/conversation ID | `slack.send` | Invite the bot to the channel; existing DM conversation IDs work, opening a new DM is not implemented |
+| Discord | Channel webhook URL **or** bot token and channel ID | `discord.send` | Bot must have channel access; no mention pings; no automatic DM/thread creation |
+| Slack | Bot token with `chat:write` and conversation ID **or** incoming webhook URL | `slack.send` | Webhook channel is fixed; bot must be invited to the channel; opening a new DM is not implemented |
 | Matrix | A matrix.org account's access token and internal room ID | `matrix.send` | Only unencrypted rooms; custom homeservers and encryption are not implemented |
 
 ## Telegram
@@ -33,17 +33,41 @@ Protocol: [Telegram Bot API, sendMessage](https://core.telegram.org/bots/api#sen
 
 ## Discord
 
+Choose **Send using: webhook** or **bot**. Existing installs default to webhook.
+Only the chosen method's fields are used; a failed request never falls back to the other
+method, even if both credentials are saved.
+
+For **bot** delivery, create an app in the Discord Developer Portal and copy its Bot token.
+Install the bot in your server with View Channel and Send Messages permissions. Enable
+Developer Mode in Discord, then right-click the destination channel and copy its ID into
+**Default channel ID**. The action's optional `destination` can name another accessible
+channel ID. This integration sends through REST and does not need a Gateway connection.
+
+For **webhook** delivery:
+
 Open the text channel's **Edit Channel → Integrations → Webhooks**, create a webhook,
-and copy its URL into **Channel webhook URL**. The URL itself is the credential.
+and copy its URL into **Webhook URL**. The URL itself is the credential.
 Use a standard `https://discord.com/api/webhooks/…` URL without query parameters.
 
-The plugin waits for Discord's message acknowledgment and suppresses all mentions,
-including `@everyone` and IDs embedded in templated messages. It cannot send DMs,
-create threads, upload attachments or accept an alternate webhook in an action.
+Both modes require Discord's message acknowledgment and suppress mentions, including
+`@everyone` and IDs embedded in templated messages. Webhook delivery waits for confirmation
+and rejects destination overrides. Neither mode creates DM conversations or threads,
+uploads attachments or accepts credentials in action data.
 
-Protocol: [Discord, Execute Webhook](https://docs.discord.com/developers/resources/webhook#execute-webhook).
+Protocol: [Discord, Execute Webhook](https://docs.discord.com/developers/resources/webhook#execute-webhook)
+and [Create Message](https://docs.discord.com/developers/resources/message#create-message).
 
 ## Slack
+
+Choose **Send using: bot** or **webhook**. Existing installs default to bot.
+
+For **webhook** delivery, enable **Incoming Webhooks** in your Slack app, add a webhook
+to your workspace and choose a channel. Paste its `https://hooks.slack.com/services/…`
+URL into **Incoming webhook URL**. No bot token or channel ID is needed in Runewatt.
+The channel is fixed by the webhook, so the action rejects destination overrides. Only
+HTTP 200 with Slack's plain-text `ok` acknowledgment is treated as accepted.
+
+For **bot** delivery:
 
 Create a Slack app, give its bot the **chat:write** OAuth scope, and install the app in
 your workspace. Paste the **Bot User OAuth Token** into **Bot token**. Invite the bot
@@ -54,7 +78,8 @@ conversation. A display name or a person's user ID is not a conversation ID.
 Text formatting and link previews are disabled. Slack API failures are reported even
 when the HTTP request succeeds, including missing scope and a bot not in the channel.
 
-Protocol: [Slack, chat.postMessage](https://docs.slack.dev/reference/methods/chat.postMessage/).
+Protocol: [Slack, chat.postMessage](https://docs.slack.dev/reference/methods/chat.postMessage/)
+and [incoming webhooks](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks).
 
 ## Matrix
 
@@ -82,7 +107,7 @@ data:
 ```
 
 Use `discord.send`, `slack.send` or `matrix.send` with the same fields. For Telegram,
-Slack and Matrix, an optional `destination` string overrides the configured default
+Matrix, and Discord/Slack **bot** delivery, an optional `destination` string overrides the configured default
 chat, conversation or room ID. It must be reachable by the configured account; no
 credentials or server URLs are accepted in action data.
 

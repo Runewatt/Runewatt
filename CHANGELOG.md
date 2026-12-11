@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.7.3 (2026-12-11)
+
+### Added
+
+- Discord notifications can use a bot token and channel ID as well as a channel webhook. Slack notifications can use an incoming webhook as well as a bot. Both expose a delivery-method choice in plugin settings; existing installs keep their previous method.
+- Bot delivery supports destination overrides; webhooks stay tied to their configured channel. Slack webhook delivery checks its plain-text acknowledgment, and both new paths report errors without echoing credentials or automatically retrying.
+
+### Fixed
+
+- Updated SofaBaton's shared MQTT packet handling for the retained-message flag added in v0.7.2, fixing the plugin catalog build.
+
 ## v0.7.2 (2026-12-11)
 
 ### Added

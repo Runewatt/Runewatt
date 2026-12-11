@@ -2,9 +2,9 @@
   "manifest_version": 1,
   "id": "runewatt.discord",
   "name": "Discord",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api": "0.2.0",
-  "description": "Send notifications to a Discord channel through its webhook.",
+  "description": "Send Discord notifications through a channel webhook or your bot.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -29,15 +29,33 @@
   "config_schema": {
     "type": "object",
     "additionalProperties": false,
-    "required": [
-      "webhook_url"
-    ],
     "properties": {
+      "delivery_method": {
+        "type": "string",
+        "title": "Send using",
+        "enum": [
+          "webhook",
+          "bot"
+        ],
+        "default": "webhook",
+        "description": "Choose a bot or a webhook, then fill in the fields for that method."
+      },
       "webhook_url": {
         "type": "string",
-        "title": "Channel webhook URL",
+        "title": "Webhook URL (webhook only)",
         "format": "password",
-        "description": "In Discord, open the channel settings, Integrations, Webhooks. Create a webhook and copy its URL. Text channels only; forum threads are not supported yet."
+        "description": "Copy the URL from a Discord text channel: Edit Channel, Integrations, Webhooks."
+      },
+      "bot_token": {
+        "type": "string",
+        "title": "Bot token (bot only)",
+        "format": "password",
+        "description": "Create an app in the Discord Developer Portal, copy its Bot token, and install the bot in your server with View Channel and Send Messages permissions."
+      },
+      "channel_id": {
+        "type": "string",
+        "title": "Default channel ID (bot only)",
+        "description": "Enable Developer Mode in Discord, then right-click the destination channel and copy its ID. The bot must have permission to send there."
       }
     }
   },

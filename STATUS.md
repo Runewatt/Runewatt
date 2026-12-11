@@ -1,6 +1,6 @@
 # Runewatt: status (2026-12-11)
 
-Runewatt is at **v0.7.2**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.7.3**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4.0
 marks the v0.4 security gate passing: three independent reviews of v0.3.158, and every finding
 fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
@@ -16,7 +16,7 @@ notifications, working setup, daily-use providers, cameras and managed Matter Se
   explicit in [docs/mqtt-coverage.md](docs/mqtt-coverage.md). Tested against a fake broker;
   real-device verification remains outstanding.
 
-- **Messaging notifications (v0.7.1):** Telegram bots, Discord channel webhooks, Slack bots
+- **Messaging notifications (v0.7.1–3):** Telegram bots, Discord and Slack bots or webhooks,
   and Matrix room messages, with setup forms, send pages and automation actions. Matrix is
   limited to matrix.org accounts and unencrypted rooms. Protocol tests use fake HTTP services;
   live-account verification is outstanding. See [notification destinations](docs/notification-destinations.md).

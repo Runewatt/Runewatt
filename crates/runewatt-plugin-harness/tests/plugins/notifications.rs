@@ -27,10 +27,18 @@ fn accepted(name: &str) -> Value {
 fn harness(
     name: &str,
     cfg: Value,
-    mut handler: impl FnMut(&Req) -> Resp + Send + 'static,
+    handler: impl FnMut(&Req) -> Resp + Send + 'static,
 ) -> (Harness, Arc<Mutex<Vec<Req>>>) {
     let requests = Arc::new(Mutex::new(Vec::new()));
-    let captured = requests.clone();
+    let handler = Arc::new(Mutex::new(handler));
+    let endpoint = || {
+        let captured = requests.clone();
+        let handler = handler.clone();
+        move |r: &Req| {
+            captured.lock().unwrap().push(r.clone());
+            handler.lock().unwrap()(r)
+        }
+    };
     let host = match name {
         "telegram" => "api.telegram.org",
         "discord" => "discord.com",
@@ -38,14 +46,11 @@ fn harness(
         "matrix" => "matrix.org",
         _ => unreachable!(),
     };
-    let h = Harness::new(name)
-        .config(cfg)
-        .net(FakeNet::new().http(host, move |r: &Req| {
-            captured.lock().unwrap().push(r.clone());
-            handler(r)
-        }))
-        .build()
-        .unwrap();
+    let mut net = FakeNet::new().http(host, endpoint());
+    if name == "slack" {
+        net = net.http("hooks.slack.com", endpoint());
+    }
+    let h = Harness::new(name).config(cfg).net(net).build().unwrap();
     (h, requests)
 }
 
@@ -81,6 +86,144 @@ fn discord_waits_for_confirmation_and_suppresses_mentions() {
     assert!(requests[0].is("POST", "/api/webhooks/123456/secret_token"));
     assert_eq!(requests[0].json()["allowed_mentions"], json!({"parse":[]}));
     assert_eq!(requests[0].json()["content"], "@everyone <@1234>");
+}
+
+fn discord_bot() -> Value {
+    json!({"delivery_method":"bot", "bot_token":"discord_secret_token", "channel_id":"123456"})
+}
+
+fn slack_webhook() -> Value {
+    json!({"delivery_method":"webhook", "webhook_url":"https://hooks.slack.com/services/T123/B123/secret_token"})
+}
+
+#[test]
+fn discord_bot_uses_bot_auth_and_validates_destination_overrides() {
+    let mut cfg = discord_bot();
+    cfg["webhook_url"] = json!("unused-invalid-webhook");
+    let (mut h, requests) = harness("discord", cfg, |r| {
+        assert_eq!(r.header("authorization"), Some("Bot discord_secret_token"));
+        assert_eq!(r.json()["allowed_mentions"], json!({"parse":[]}));
+        Resp::json(200, &accepted("discord"))
+    });
+    h.init().unwrap();
+    assert!(requests.lock().unwrap().is_empty());
+    assert_eq!(
+        h.call("discord.send", &[], json!({"title":"Garage","message":"@everyone Door open"})).unwrap(),
+        Some(json!({"accepted":true}))
+    );
+    h.call("discord.send", &[], json!({"message":"Hi","destination":"987654"})).unwrap();
+    for destination in ["0", "-1", "12/path", "18446744073709551616", "https://attacker.test"] {
+        assert!(h.call("discord.send", &[], json!({"message":"Hi","destination":destination})).is_err());
+    }
+    let requests = requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    assert!(requests[0].is("POST", "/api/v10/channels/123456/messages"));
+    assert!(requests[1].is("POST", "/api/v10/channels/987654/messages"));
+    assert_eq!(requests[0].json()["content"], "Garage\n\n@everyone Door open");
+    assert!(requests[0].query.is_empty());
+}
+
+#[test]
+fn slack_webhook_posts_to_its_fixed_channel_and_accepts_plain_ok() {
+    let mut cfg = slack_webhook();
+    cfg["bot_token"] = json!("unused-bot-secret");
+    cfg["channel_id"] = json!("C-unused");
+    let (mut h, requests) = harness("slack", cfg, |r| {
+        assert_eq!(r.host, "hooks.slack.com");
+        assert!(r.is("POST", "/services/T123/B123/secret_token"));
+        assert_eq!(r.header("authorization"), None);
+        assert!(r.json().get("channel").is_none());
+        assert_eq!(r.json()["mrkdwn"], false);
+        assert_eq!(r.json()["unfurl_links"], false);
+        Resp::text(200, "ok\n")
+    });
+    h.init().unwrap();
+    assert!(requests.lock().unwrap().is_empty());
+    assert_eq!(h.call("slack.send", &[], json!({"message":"Door open"})).unwrap(), Some(json!({"accepted":true})));
+    assert!(
+        h.call("slack.send", &[], json!({"message":"Hi","destination":"C999"}))
+            .unwrap_err()
+            .contains("configured channel")
+    );
+    assert_eq!(requests.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn selected_delivery_method_requires_its_own_credentials_without_fallback() {
+    for (name, cfg, missing) in [
+        ("discord", json!({"delivery_method":"bot","webhook_url":WEBHOOK}), "bot_token"),
+        ("discord", json!({"delivery_method":"bot","bot_token":"secret"}), "channel_id"),
+        ("discord", json!({"delivery_method":"webhook","bot_token":"secret","channel_id":"123"}), "webhook_url"),
+        ("slack", json!({"delivery_method":"webhook","bot_token":"secret","channel_id":"C123"}), "webhook_url"),
+        (
+            "slack",
+            json!({"delivery_method":"bot","webhook_url":"https://hooks.slack.com/services/T/B/secret"}),
+            "bot_token",
+        ),
+    ] {
+        let (mut h, requests) = harness(name, cfg, |_| panic!("must not send"));
+        assert!(h.init().unwrap_err().contains(missing));
+        assert!(requests.lock().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn slack_webhook_urls_are_exact_and_do_not_echo_secrets() {
+    for url in [
+        "http://hooks.slack.com/services/T/B/secret",
+        "https://hooks.slack.com.attacker.test/services/T/B/secret",
+        "https://user:secret@hooks.slack.com/services/T/B/token",
+        "https://hooks.slack.com/services/T/B/secret?query=1",
+        "https://hooks.slack.com/services/T/B/secret/path",
+        "https://hooks.slack.com/services/T//secret",
+        "https://hooks.slack.com/services/T/B/secret#fragment",
+    ] {
+        let (mut h, _) =
+            harness("slack", json!({"delivery_method":"webhook","webhook_url":url}), |_| panic!("must not send"));
+        let error = h.init().unwrap_err();
+        assert!(!error.contains("secret"), "{error}");
+    }
+}
+
+#[test]
+fn new_delivery_methods_fail_safely_without_retries_or_false_acknowledgments() {
+    for (name, cfg) in [("discord", discord_bot()), ("slack", slack_webhook())] {
+        for (status, body) in [
+            (401, "secret_token"),
+            (403, "secret_token"),
+            (429, "secret_token"),
+            (500, "secret_token"),
+            (200, "secret_token"),
+            (200, "{}"),
+            (204, "ok"),
+        ] {
+            let (mut h, requests) = harness(name, cfg.clone(), move |_| Resp::text(status, body));
+            h.init().unwrap();
+            let error = h.call(&format!("{name}.send"), &[], json!({"message":"private-message"})).unwrap_err();
+            assert!(!error.contains("secret_token") && !error.contains("private-message"), "{error}");
+            assert_eq!(requests.lock().unwrap().len(), 1);
+        }
+    }
+}
+
+#[test]
+fn changing_delivery_method_reloads_the_selected_transport() {
+    for name in ["discord", "slack"] {
+        let (mut h, requests) = harness(name, config(name), move |r| {
+            if r.host == "hooks.slack.com" { Resp::text(200, "ok") } else { Resp::json(200, &accepted(name)) }
+        });
+        h.init().unwrap();
+        h.call(&format!("{name}.send"), &[], json!({"message":"Before"})).unwrap();
+        h.reconfigure(if name == "discord" { discord_bot() } else { slack_webhook() }).unwrap();
+        h.call(&format!("{name}.send"), &[], json!({"message":"After"})).unwrap();
+        let requests = requests.lock().unwrap();
+        assert_eq!(requests.len(), 2, "config changes must not send test messages");
+        if name == "discord" {
+            assert_eq!(requests[1].header("authorization"), Some("Bot discord_secret_token"));
+        } else {
+            assert_eq!(requests[1].host, "hooks.slack.com");
+        }
+    }
 }
 
 #[test]

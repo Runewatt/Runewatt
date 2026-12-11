@@ -35,6 +35,7 @@ impl Provider {
 
 pub struct Notifier {
     provider: Provider,
+    webhook: bool,
     credential: String,
     destination: String,
 }
@@ -67,16 +68,27 @@ fn destination_ok(provider: Provider, value: &str) -> bool {
                 && value.bytes().all(|c| c.is_ascii_alphanumeric())
         }
         Provider::Matrix => value.starts_with('!') && value.contains(':') && !value.chars().any(char::is_control),
-        Provider::Discord => false,
+        Provider::Discord => value.bytes().all(|c| c.is_ascii_digit()) && value.parse::<u64>().is_ok_and(|id| id > 0),
     }
 }
 
 impl Notifier {
     pub fn new(provider: Provider, config: Config) -> Result<Self> {
+        // Defaults preserve existing installs. Never infer or fall back based on populated secrets.
+        let webhook = if matches!(provider, Provider::Discord | Provider::Slack) {
+            match config.0.get("delivery_method") {
+                None => provider == Provider::Discord,
+                Some(Value::String(method)) if method == "webhook" => true,
+                Some(Value::String(method)) if method == "bot" => false,
+                _ => return Err(Error::invalid("Choose bot or webhook as the delivery method")),
+            }
+        } else {
+            false
+        };
         let (secret, target) = match provider {
             Provider::Telegram => ("bot_token", Some("chat_id")),
-            Provider::Discord => ("webhook_url", None),
-            Provider::Slack => ("bot_token", Some("channel_id")),
+            Provider::Discord | Provider::Slack if webhook => ("webhook_url", None),
+            Provider::Discord | Provider::Slack => ("bot_token", Some("channel_id")),
             Provider::Matrix => ("access_token", Some("room_id")),
         };
         let credential = required(&config, secret)?;
@@ -92,7 +104,7 @@ impl Notifier {
                     return Err(Error::invalid("Enter the bot token from Telegram's BotFather"));
                 }
             }
-            Provider::Discord => {
+            Provider::Discord if webhook => {
                 let path = credential
                     .strip_prefix("https://discord.com/api/webhooks/")
                     .or_else(|| credential.strip_prefix("https://discord.com/api/v10/webhooks/"));
@@ -105,6 +117,22 @@ impl Notifier {
                 if !valid {
                     return Err(Error::invalid(
                         "Paste a Discord channel webhook URL from discord.com (without query parameters)",
+                    ));
+                }
+            }
+            Provider::Slack if webhook => {
+                let valid = credential.strip_prefix("https://hooks.slack.com/services/").is_some_and(|path| {
+                    let parts: Vec<_> = path.split('/').collect();
+                    parts.len() == 3
+                        && parts.iter().all(|p| {
+                            !p.is_empty()
+                                && p.len() <= 256
+                                && p.bytes().all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c))
+                        })
+                });
+                if !valid {
+                    return Err(Error::invalid(
+                        "Paste an incoming webhook URL from hooks.slack.com/services (without query parameters)",
                     ));
                 }
             }
@@ -138,7 +166,7 @@ impl Notifier {
             .name("Send notification")
             .description("Send a text notification. An optional title goes above the message. Success means the service accepted it, not that someone read it.")
             .schema(fields).response(ResponseSupport::Optional).register()?;
-        Ok(Self { provider, credential, destination })
+        Ok(Self { provider, webhook, credential, destination })
     }
 
     pub fn call(&self, call: ServiceCall) -> Result<Option<Value>> {
@@ -172,7 +200,12 @@ impl Notifier {
         }
         let destination = match data.get("destination") {
             None => self.destination.as_str(),
-            Some(Value::String(s)) if self.provider != Provider::Discord => {
+            Some(_) if self.webhook => {
+                return Err(Error::invalid(
+                    "Webhook delivery uses its configured channel; remove destination or choose bot delivery",
+                ));
+            }
+            Some(Value::String(s)) => {
                 if s.trim().is_empty() {
                     &self.destination
                 } else if destination_ok(self.provider, s) {
@@ -187,9 +220,16 @@ impl Notifier {
             Provider::Telegram => (
                 Request::post(format!("https://api.telegram.org/bot{}/sendMessage", self.credential))
                     .json(&json!({"chat_id":destination, "text":text, "link_preview_options":{"is_disabled":true}}))?, "result"),
-            Provider::Discord => (
+            Provider::Discord if self.webhook => (
                 Request::post(&self.credential).query("wait", "true")
                     .json(&json!({"content":text, "allowed_mentions":{"parse":[]}}))?, "id"),
+            Provider::Discord => (
+                Request::post(format!("https://discord.com/api/v10/channels/{destination}/messages"))
+                    .header("Authorization", format!("Bot {}", self.credential))
+                    .json(&json!({"content":text, "allowed_mentions":{"parse":[]}}))?, "id"),
+            Provider::Slack if self.webhook => (
+                Request::post(&self.credential)
+                    .json(&json!({"text":text, "mrkdwn":false, "parse":"none", "unfurl_links":false, "unfurl_media":false}))?, ""),
             Provider::Slack => (
                 Request::post("https://slack.com/api/chat.postMessage").bearer(&self.credential)
                     .json(&json!({"channel":destination, "text":text, "mrkdwn":false, "parse":"none", "unfurl_links":false, "unfurl_media":false}))?, "ts"),
@@ -212,6 +252,14 @@ impl Notifier {
         let response = send(request)?;
         if !response.ok() {
             return Err(status_error(response.status));
+        }
+        if self.provider == Provider::Slack && self.webhook {
+            if response.status != 200 || std::str::from_utf8(&response.body).ok().map(str::trim) != Some("ok") {
+                return Err(Error::msg(
+                    "Slack did not confirm the webhook message. Check the webhook and its channel; delivery is unconfirmed",
+                ));
+            }
+            return Ok(Some(json!({"accepted":true})));
         }
         let body: Value = runewatt_plugin_sdk::serde_json::from_slice(&response.body)
             .map_err(|_| Error::msg("The service returned an unreadable response; delivery is unconfirmed"))?;

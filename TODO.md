@@ -41,6 +41,8 @@ native MQTT trigger import/editor support remain open. See [MQTT coverage](docs/
 
 - [x] Telegram, Discord and Slack text notifications, setup fields, send pages and
   automation actions (v0.7.1; fake-provider tests pass, live-account checks outstanding).
+- [x] Discord bot and Slack incoming-webhook options, with explicit selection and
+  backward-compatible defaults (v0.7.3).
 - [ ] Add ntfy with topic/server configuration, authentication, send action, useful
   errors and delivery tests; cover hosted and self-hosted setup explicitly.
 - [ ] Verify the existing destinations with live accounts when available. Add attachments,

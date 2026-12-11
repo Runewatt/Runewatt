@@ -474,7 +474,8 @@ impl SofaBaton {
                 c.buf.extend(chunk);
             }
             while let Some(pk) = proto::parse(&mut c.buf)? {
-                if let Packet::Publish { topic, payload, qos, id } = pk {
+                // Retained hub state is handled like a live update.
+                if let Packet::Publish { topic, payload, qos, id, retained: _retained } = pk {
                     if qos == 1
                         && let Some(id) = id
                     {

@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'notification-delivery-methods', date: '2026-12-11', where: '/plugins', crumb: ['Plugins'],
+    title: 'Choose bots or webhooks for chat notifications',
+    body: 'Discord and Slack now offer both bot and webhook delivery in plugin settings. Existing setups keep their current method. Bots can choose another destination; webhooks use their configured channel.',
+  },
+  {
     id: 'mqtt-controls-triggers', date: '2026-12-11', where: '/plugins', crumb: ['Plugins', 'MQTT'],
     title: 'More MQTT controls and automation events',
     body: 'MQTT now discovers number, select and text controls. Discovered buttons and selected topics can start Event automations. Availability and reconnects are more reliable, and retained history does not replay button presses.',
