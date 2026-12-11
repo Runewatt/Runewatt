@@ -53,7 +53,7 @@ struct Client {
     uplink_device_id: Option<String>,
 }
 
-#[derive(Deserialize, Clone)]
+#[derive(Deserialize, Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 struct Device {
     id: String,
@@ -80,6 +80,8 @@ struct Page {
 struct SavedClients {
     scope: String,
     clients: BTreeMap<String, Client>,
+    #[serde(default)]
+    devices: Vec<Device>,
 }
 
 struct DeviceEntities {
@@ -229,7 +231,10 @@ impl Unifi {
         format!("{}:{}", self.origin, self.site.as_ref().expect("site selected").id)
     }
     fn client_entity(&self, key: &str, c: &Client) -> Result<Entity> {
-        let unique = format!("{}:client:{key}", self.scope());
+        Self::scoped_client_entity(&self.scope(), key, c)
+    }
+    fn scoped_client_entity(scope: &str, key: &str, c: &Client) -> Result<Entity> {
+        let unique = format!("{scope}:client:{key}");
         let mut info = DeviceInfo::new(&unique, &c.name);
         if let Some(m) = c.mac_address.as_deref().and_then(|m| mac(m).ok()) {
             info = info.mac(m);
@@ -243,6 +248,51 @@ impl Unifi {
     fn client_attrs(c: &Client) -> Value {
         json!({"source_type":"router", "mac":c.mac_address, "ip":c.ip_address,
             "client_id":c.id,"connection_type":c.kind,"uplink_device_id":c.uplink_device_id})
+    }
+    fn device_info(scope: &str, d: &Device) -> DeviceInfo {
+        let info = DeviceInfo::new(format!("{scope}:device:{}", d.id), &d.name)
+            .manufacturer("Ubiquiti")
+            .model(&d.model)
+            .mac(&d.mac_address);
+        if let Some(v) = &d.firmware_version { info.sw_version(v) } else { info }
+    }
+    // Reattach the prior inventory before fetching. The registry outlives the plugin;
+    // its resources must be owned again before they can be removed after reconciliation.
+    fn restore_inventory(&mut self) -> Result<()> {
+        if self.saved.scope.is_empty() {
+            return Ok(());
+        }
+        for (key, client) in &self.saved.clients {
+            let mut entity = Self::scoped_client_entity(&self.saved.scope, key, client)?;
+            entity.unavailable()?;
+            self.clients.insert(key.clone(), (entity, client.clone()));
+        }
+        for device in &self.saved.devices {
+            let info = Self::device_info(&self.saved.scope, device);
+            let sensor = Entity::register(
+                EntityDescription::new("sensor", format!("{}:device:{}", self.saved.scope, device.id))
+                    .name("Status")
+                    .device(&info)
+                    .diagnostic(),
+                "unavailable",
+                json!({}),
+            )?;
+            let restart = if device.supported {
+                Some(Entity::register(
+                    EntityDescription::new("button", format!("{}:restart:{}", self.saved.scope, device.id))
+                        .name("Restart")
+                        .device(&info)
+                        .device_class("restart")
+                        .entity_category("config"),
+                    "unavailable",
+                    json!({}),
+                )?)
+            } else {
+                None
+            };
+            self.devices.insert(device.id.clone(), DeviceEntities { sensor, restart, device: device.clone() });
+        }
+        Ok(())
     }
     fn sync(&mut self) -> Result<Value> {
         if self.site.is_none() {
@@ -277,13 +327,30 @@ impl Unifi {
         }
         let scope = self.scope();
         if self.saved.scope != scope {
-            self.saved = SavedClients { scope: scope.clone(), clients: BTreeMap::new() };
+            for (entity, _) in self.clients.values() {
+                runewatt_plugin_sdk::entity::remove(&entity.id)?;
+            }
+            for entries in self.devices.values() {
+                runewatt_plugin_sdk::entity::remove(&entries.sensor.id)?;
+                if let Some(button) = &entries.restart {
+                    runewatt_plugin_sdk::entity::remove(&button.id)?;
+                }
+            }
+            self.clients.clear();
+            self.devices.clear();
+            self.saved = SavedClients { scope: scope.clone(), ..Default::default() };
         }
         self.saved.clients.retain(|_, c| client_key(c, &self.cfg.tracked_macs).is_some());
         let mut known = self.saved.clients.clone();
         known.extend(connected.clone());
         if known.len() > MAX_ITEMS {
             bail!("UniFi client history reached 1000 entries. Set Tracked MAC addresses to limit presence tracking");
+        }
+        let excluded: Vec<_> = self.clients.keys().filter(|key| !known.contains_key(*key)).cloned().collect();
+        for key in excluded {
+            if let Some((entity, _)) = self.clients.remove(&key) {
+                runewatt_plugin_sdk::entity::remove(&entity.id)?;
+            }
         }
         for (key, c) in &known {
             if !self.clients.contains_key(key) {
@@ -308,11 +375,7 @@ impl Unifi {
             }
         }
         for d in devices {
-            let info = DeviceInfo::new(format!("{scope}:device:{}", d.id), &d.name)
-                .manufacturer("Ubiquiti")
-                .model(&d.model)
-                .mac(&d.mac_address);
-            let info = if let Some(v) = &d.firmware_version { info.sw_version(v) } else { info };
+            let info = Self::device_info(&scope, &d);
             let attrs = json!({"device_id":d.id,"ip_address":d.ip_address,"mac_address":d.mac_address,
                 "model":d.model,"firmware_version":d.firmware_version,"site_id":site.id});
             let state = d.state.to_lowercase();
@@ -350,6 +413,7 @@ impl Unifi {
             entries.device = d;
         }
         self.saved.clients = known;
+        self.saved.devices = self.devices.values().map(|e| e.device.clone()).collect();
         storage::set_json("known-clients", &self.saved)?;
         let result = json!({"site":site,"controller_type":if self.base.as_deref() == Some(OS_PATH) {"unifi_os"} else {"network_server"},"devices":self.devices.len(),"connected_clients":connected.len()});
         self.status.set("connected", result.clone())?;
@@ -426,6 +490,7 @@ impl Plugin for Unifi {
             clients: BTreeMap::new(),
             saved,
         };
+        me.restore_inventory()?;
         if let Err(e) = me.refresh() {
             warn!("{e}");
         }

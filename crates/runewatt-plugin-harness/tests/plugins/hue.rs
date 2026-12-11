@@ -63,6 +63,174 @@ fn configured(b: &Bridge) -> Harness {
     h
 }
 
+fn sensors(b: &Bridge) {
+    groups(b);
+    b.0.lock().unwrap().resources.extend([
+        json!({"id":"dev-sensor","type":"device","metadata":{"name":"Hall sensor"},"product_data":{"manufacturer_name":"Signify","model_id":"SML001"}}),
+        json!({"id":"motion","type":"motion","owner":{"rid":"dev-sensor","rtype":"device"},"enabled":true,"motion":{"motion_valid":true,"motion":false,"motion_report":{"motion":true,"changed":"2026-12-11T18:00:00Z"}}}),
+        json!({"id":"temperature","type":"temperature","owner":{"rid":"dev-sensor","rtype":"device"},"enabled":true,"temperature":{"temperature_valid":true,"temperature":12,"temperature_report":{"temperature":21.7,"changed":"2026-12-11T18:00:00Z"}}}),
+        json!({"id":"light-level","type":"light_level","owner":{"rid":"dev-sensor","rtype":"device"},"enabled":true,"light":{"light_level_valid":true,"light_level":1,"light_level_report":{"light_level":20001,"changed":"2026-12-11T18:00:00Z"}}}),
+        json!({"id":"battery","type":"device_power","owner":{"rid":"dev-sensor","rtype":"device"},"power_state":{"battery_level":83,"battery_state":"normal"}}),
+        json!({"id":"contact","type":"contact","owner":{"rid":"dev-sensor","rtype":"device"},"enabled":true,"contact_report":{"state":"contact","changed":"2026-12-11T18:00:00Z"}}),
+        json!({"id":"tamper","type":"tamper","owner":{"rid":"dev-sensor","rtype":"device"},"tamper_reports":[{"source":"battery_door","state":"not_tampered","changed":"2026-12-11T18:00:00Z"}]}),
+        json!({"id":"camera-motion","type":"camera_motion","owner":{"rid":"dev-sensor","rtype":"device"},"enabled":true,"motion":{"motion":false,"motion_valid":true}}),
+        json!({"id":"group-motion","type":"grouped_motion","owner":{"rid":"room-kitchen","rtype":"room"},"enabled":true,"motion":{"motion_report":{"motion":false}}}),
+        json!({"id":"group-light-level","type":"grouped_light_level","owner":{"rid":"room-kitchen","rtype":"room"},"enabled":true,"light":{"light_level_report":{"light_level":10001}}}),
+        json!({"id":"sensor-connectivity","type":"zigbee_connectivity","owner":{"rid":"dev-sensor","rtype":"device"},"status":"connected"}),
+    ]);
+    b.set_resource("room-kitchen", |r| {
+        r["children"].as_array_mut().unwrap().push(json!({"rid":"dev-sensor","rtype":"device"}));
+    });
+}
+
+fn refresh(h: &mut Harness) {
+    h.call("hue_bridge.test_connection", &[], json!({})).unwrap();
+}
+
+#[test]
+fn sensor_reports_use_native_units_and_prefer_modern_values() {
+    let b = Bridge::new();
+    sensors(&b);
+    let mut h = configured(&b);
+    for (domain, id, state, class, unit) in [
+        ("binary_sensor", "motion", "on", "motion", None),
+        ("sensor", "temperature", "21.7", "temperature", Some("°C")),
+        ("sensor", "light-level", "100", "illuminance", Some("lx")),
+        ("sensor", "battery", "83", "battery", Some("%")),
+        ("binary_sensor", "contact", "off", "opening", None),
+        ("binary_sensor", "tamper", "off", "tamper", None),
+        ("binary_sensor", "camera-motion", "off", "motion", None),
+        ("binary_sensor", "group-motion", "off", "motion", None),
+        ("sensor", "group-light-level", "10", "illuminance", Some("lx")),
+    ] {
+        let e = h.state(&h.find(domain, id));
+        assert_eq!(e.state, state, "{id}");
+        assert_eq!(e.device_class.as_deref(), Some(class));
+        assert_eq!(e.unit.as_deref(), unit);
+        assert!(e.device.is_some(), "{id} belongs to its Hue device or room");
+    }
+    assert_eq!(h.attr(&h.find("sensor", "light-level"), "light_level"), 20001);
+    assert_eq!(h.state(&h.find("sensor", "temperature")).device, h.state(&h.find("binary_sensor", "motion")).device);
+    assert_eq!(h.attr(&h.find("sensor", "connection"), "sensors"), 9);
+    b.set_resource("temperature", |r| r["temperature"] = json!({"temperature":-5.5,"temperature_valid":true}));
+    b.set_resource("motion", |r| r["motion"] = json!({"motion":false,"motion_valid":true}));
+    b.set_resource("light-level", |r| r["light"] = json!({"light_level":0,"light_level_valid":true}));
+    b.set_resource("contact", |r| r["contact_report"]["state"] = json!("no_contact"));
+    b.set_resource("battery", |r| r["power_state"] = json!({"battery_level":0,"battery_state":"critical"}));
+    b.set_resource("tamper", |r| {
+        r["tamper_reports"].as_array_mut().unwrap().push(json!({"source":"other","state":"tampered"}));
+    });
+    h.advance(Duration::from_secs(5)).unwrap();
+    for (domain, id, state) in [
+        ("sensor", "temperature", "-5.5"),
+        ("binary_sensor", "motion", "off"),
+        ("sensor", "light-level", "0"),
+        ("binary_sensor", "contact", "on"),
+        ("sensor", "battery", "0"),
+        ("binary_sensor", "tamper", "on"),
+    ] {
+        assert_eq!(h.state(&h.find(domain, id)).state, state);
+    }
+    assert_eq!(h.attr(&h.find("sensor", "battery"), "battery_state"), "critical");
+    assert!(b.state().puts.is_empty(), "sensors are read-only");
+}
+
+#[test]
+fn sensor_invalid_disabled_and_missing_values_never_become_observations() {
+    let b = Bridge::new();
+    sensors(&b);
+    let mut h = configured(&b);
+    for (id, field, value, domain) in [
+        (
+            "motion",
+            "motion",
+            json!({"motion":true,"motion_valid":false,"motion_report":{"motion":true}}),
+            "binary_sensor",
+        ),
+        ("motion", "motion", json!({"motion":true,"motion_report":{"motion":"false"}}), "binary_sensor"),
+        ("motion", "motion", json!(null), "binary_sensor"),
+        ("temperature", "temperature", json!({"temperature":15,"temperature_report":{"temperature":"bad"}}), "sensor"),
+        ("temperature", "temperature", json!({"temperature":15,"temperature_valid":false}), "sensor"),
+        ("temperature", "temperature", json!({"temperature":-274}), "sensor"),
+        ("light-level", "light", json!({"light_level":-1}), "sensor"),
+        ("light-level", "light", json!({"light_level":65536}), "sensor"),
+        ("light-level", "light", json!({"light_level":1.5}), "sensor"),
+        ("light-level", "light", json!({"light_level":20001,"light_level_valid":false}), "sensor"),
+        ("battery", "power_state", json!({"battery_level":101}), "sensor"),
+        ("battery", "power_state", json!({"battery_level":null}), "sensor"),
+        ("contact", "contact_report", json!({"state":"future-value"}), "binary_sensor"),
+        ("tamper", "tamper_reports", json!([]), "binary_sensor"),
+        ("tamper", "tamper_reports", json!([{"state":"not_tampered"},{"state":"future-value"}]), "binary_sensor"),
+    ] {
+        b.set_resource(id, |r| r[field] = value);
+        refresh(&mut h);
+        assert_eq!(h.state(&h.find(domain, id)).state, "unknown", "{id}");
+        assert_eq!(h.state(&h.find("light", KITCHEN)).state, "on", "bad readings do not hide working lights");
+    }
+    b.set_resource("motion", |r| {
+        r["motion"] = json!({"motion":true});
+        r["enabled"] = json!(false);
+    });
+    refresh(&mut h);
+    assert_eq!(h.state(&h.find("binary_sensor", "motion")).state, "unavailable");
+    b.set_resource("motion", |r| r["enabled"] = json!(true));
+    refresh(&mut h);
+    assert_eq!(h.state(&h.find("binary_sensor", "motion")).state, "on");
+}
+
+#[test]
+fn sensor_inventory_survives_outages_and_reconciles_metadata_and_deletion() {
+    let b = Bridge::new();
+    sensors(&b);
+    let mut h = configured(&b);
+    let temperature = h.find("sensor", "temperature");
+    let motion = h.find("binary_sensor", "motion");
+    b.set_resource("sensor-connectivity", |r| r["status"] = json!("disconnected"));
+    refresh(&mut h);
+    assert_eq!(h.state(&temperature).state, "unavailable");
+    assert_eq!(h.state(&motion).state, "unavailable");
+    assert_eq!(h.state(&h.find("light", KITCHEN)).state, "on");
+    b.set_resource("sensor-connectivity", |r| r["status"] = json!("connected"));
+    b.set_resource("dev-sensor", |r| r["metadata"]["name"] = json!("Entry sensor"));
+    refresh(&mut h);
+    assert_eq!(h.find("sensor", "temperature"), temperature);
+    assert_eq!(h.state(&temperature).state, "21.7");
+    assert_eq!(h.state(&temperature).device.as_deref(), Some("Entry sensor"));
+    b.0.lock().unwrap().responses.insert("GET /clip/v2/resource".into(), (503, json!({})));
+    h.restart().unwrap();
+    assert_eq!(h.find("sensor", "temperature"), temperature);
+    assert_eq!(h.state(&temperature).state, "unavailable");
+    b.0.lock().unwrap().responses.clear();
+    b.0.lock().unwrap().resources.retain(|r| r["id"] != "temperature");
+    h.advance(Duration::from_secs(30)).unwrap();
+    assert!(!h.entity_ids().contains(&temperature));
+    assert_eq!(h.state(&motion).state, "on");
+    assert_eq!(h.attr(&h.find("sensor", "connection"), "sensors"), 8);
+    let old_battery = h.find("sensor", "battery");
+    b.set_resource("battery", |r| {
+        r["type"] = json!("contact");
+        r["contact_report"] = json!({"state":"no_contact"});
+    });
+    refresh(&mut h);
+    assert!(!h.entity_ids().contains(&old_battery), "a reused ID does not leave a stale sensor in another domain");
+    assert_eq!(h.state(&h.find("binary_sensor", "battery")).state, "on");
+}
+
+#[test]
+fn sensor_owner_validation_preserves_inventory_until_a_complete_snapshot_arrives() {
+    let b = Bridge::new();
+    sensors(&b);
+    let mut h = configured(&b);
+    let ids = h.entity_ids();
+    b.set_resource("temperature", |r| r["owner"]["rid"] = json!("missing-owner"));
+    assert!(h.call("hue_bridge.test_connection", &[], json!({})).is_err());
+    assert_eq!(h.entity_ids(), ids);
+    assert_eq!(h.state(&h.find("sensor", "temperature")).state, "unavailable");
+    b.set_resource("temperature", |r| r["owner"]["rid"] = json!("dev-sensor"));
+    refresh(&mut h);
+    assert_eq!(h.state(&h.find("sensor", "temperature")).state, "21.7");
+}
+
 #[test]
 fn rooms_zones_and_scenes_use_their_own_resources_and_keep_names_current() {
     let b = Bridge::new();

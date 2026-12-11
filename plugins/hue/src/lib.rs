@@ -9,6 +9,7 @@
 //! first use.
 
 mod inventory;
+mod sensors;
 
 use runewatt_plugin_sdk::lan::{Trust, browse_mdns};
 use runewatt_plugin_sdk::prelude::*;
@@ -102,6 +103,7 @@ struct Hue {
     bridge_id: Option<String>,
     lights: BTreeMap<String, (Entity, Light)>,
     scenes: BTreeMap<String, (Entity, Value)>,
+    sensors: BTreeMap<String, Entity>,
     descriptions: BTreeMap<String, Value>,
     status: Entity,
     retry_at: u64,
@@ -276,7 +278,7 @@ impl Hue {
         self.apply_snapshot(&snapshot, false)?;
         storage::set_json("snapshot", &json!({"host":self.host,"resources":values}))?;
         let result = json!({"bridge_id":snapshot.bridge,"lights":snapshot.lights.iter().filter(|l| l.kind == "light").count(),
-            "groups":snapshot.lights.iter().filter(|l| l.kind == "grouped_light").count(),"scenes":self.scenes.len()});
+            "groups":snapshot.lights.iter().filter(|l| l.kind == "grouped_light").count(),"scenes":self.scenes.len(),"sensors":self.sensors.len()});
         self.status.set("connected", result.clone())?;
         self.retry_at = 0;
         Ok(result)
@@ -290,6 +292,9 @@ impl Hue {
                     entity.unavailable()?;
                 }
                 for (entity, _) in self.scenes.values_mut() {
+                    entity.unavailable()?;
+                }
+                for entity in self.sensors.values_mut() {
                     entity.unavailable()?;
                 }
                 let error = self.safe_error(&e.to_string());
@@ -469,7 +474,7 @@ impl Plugin for Hue {
             .register()?;
         ServiceDef::new("hue_bridge", "test_connection")
             .name("Test connection")
-            .description("Check the bridge and refresh its lights, rooms, zones and scenes.")
+            .description("Check the bridge and refresh its lights, rooms, zones, scenes and sensors.")
             .response(ResponseSupport::Optional)
             .register()?;
         let status = Entity::register(
@@ -484,6 +489,7 @@ impl Plugin for Hue {
             bridge_id: None,
             lights: BTreeMap::new(),
             scenes: BTreeMap::new(),
+            sensors: BTreeMap::new(),
             descriptions: BTreeMap::new(),
             status,
             retry_at: 0,

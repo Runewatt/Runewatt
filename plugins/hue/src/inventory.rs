@@ -6,6 +6,7 @@ pub struct Snapshot {
     pub resources: BTreeMap<String, Value>,
     pub lights: Vec<Light>,
     pub scenes: Vec<Value>,
+    pub sensors: Vec<String>,
 }
 
 pub fn id(value: &Value) -> Result<&str> {
@@ -42,6 +43,7 @@ impl Snapshot {
         let bridge = id(&bridges[0]["bridge_id"])?.to_owned();
         let mut lights = Vec::new();
         let mut scenes = Vec::new();
+        let mut sensors = Vec::new();
         for v in resources.values() {
             match v["type"].as_str().unwrap_or("") {
                 "light" | "grouped_light" => {
@@ -84,10 +86,17 @@ impl Snapshot {
                     id(&v["group"]["rid"])?;
                     scenes.push(v.clone());
                 }
+                kind if sensors::supported(kind) => {
+                    let owner = id(&v["owner"]["rid"])?;
+                    if !resources.contains_key(owner) {
+                        bail!("The bridge returned a sensor without its owning resource");
+                    }
+                    sensors.push(id(&v["id"])?.to_owned());
+                }
                 _ => {}
             }
         }
-        Ok(Self { bridge, resources, lights, scenes })
+        Ok(Self { bridge, resources, lights, scenes, sensors })
     }
 
     pub fn description(&self, resource: &Value, fallback: &str) -> Value {
@@ -120,16 +129,20 @@ impl Snapshot {
     }
 
     pub fn reachable(&self, l: &Light) -> bool {
-        let Some(owner) = l.owner.as_ref() else { return true };
+        self.owner_reachable(l.owner.as_ref().map(|o| o.rid.as_str()))
+    }
+
+    pub fn owner_reachable(&self, owner: Option<&str>) -> bool {
+        let Some(owner) = owner else { return true };
         !self.resources.values().any(|r| {
             r["type"] == "zigbee_connectivity"
-                && r.pointer("/owner/rid").and_then(Value::as_str) == Some(&owner.rid)
+                && r.pointer("/owner/rid").and_then(Value::as_str) == Some(owner)
                 && r["status"].as_str().is_some_and(|s| s != "connected")
         })
     }
 }
 
-fn device(value: &Value) -> DeviceInfo {
+pub(super) fn device(value: &Value) -> DeviceInfo {
     let mut d = DeviceInfo::new(value["identifier"].as_str().unwrap(), value["name"].as_str().unwrap())
         .manufacturer(value["manufacturer"].as_str().unwrap())
         .via(value["bridge"].as_str().unwrap());
@@ -230,6 +243,6 @@ impl Hue {
             }
             self.descriptions.remove(&id);
         }
-        Ok(())
+        self.apply_sensors(snapshot, offline)
     }
 }

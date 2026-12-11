@@ -41,6 +41,11 @@ running on the Runewatt server itself is subject to the host's self-access restr
   VPN/Teleport sessions without MACs use the controller's ID. Known clients persist
   across plugin restarts, scoped to controller and site. A private/randomized MAC is
   a different identity; presence is network connectivity, not physical occupancy.
+- Cached devices and clients are restored unavailable until a complete refresh succeeds.
+  Changing controller/site or the tracked-MAC filter then removes the old resources;
+  a failed new connection preserves unavailable inventory. Devices deleted during downtime
+  are reconciled too. Packages before 0.1.1 only cached clients: let the upgraded plugin
+  connect to the existing controller once before changing it so device cleanup has a baseline.
 - Set Tracked MAC addresses to restrict presence tracking. An empty list tracks all
   connected clients, including VPNs. Each inventory/history is bounded to 1000 entries;
   oversized or shifting pages fail visibly rather than truncate silently.

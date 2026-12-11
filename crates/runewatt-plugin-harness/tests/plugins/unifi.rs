@@ -130,6 +130,54 @@ fn client_history_does_not_leak_between_controllers() {
     assert!(!h.entity_ids().contains(&phone));
     assert_eq!(h.entity_ids().len(), 3);
 }
+
+#[test]
+fn controller_changes_preserve_unavailable_inventory_until_the_new_connection_works() {
+    let c = Controller::new(OS);
+    let mut h = Harness::new("unifi").config(config()).net(net(&c).http("192.168.1.4", c.clone())).build().unwrap();
+    h.init().unwrap();
+    let phone = id(&h, "device_tracker", "client", MAC);
+    let button = id(&h, "button", "restart", DEVICE);
+    c.edit(|s| {
+        s.clients.clear();
+        s.failure = Some(("/sites".into(), 503));
+    });
+    let mut cfg = config();
+    cfg["host"] = json!("192.168.1.4");
+    h.reconfigure(cfg).unwrap();
+    assert_eq!(status(&h), "unavailable");
+    assert_eq!(h.state(&phone).state, "unavailable");
+    assert_eq!(h.state(&button).state, "unavailable");
+    assert!(h.call("button.press", &[&button], json!({})).is_err());
+    h.restart().unwrap();
+    assert_eq!(h.state(&phone).state, "unavailable");
+    c.edit(|s| s.failure = None);
+    refresh(&mut h).unwrap();
+    assert!(!h.entity_ids().contains(&phone));
+    assert_eq!(h.entity_ids().len(), 3);
+    assert!(c.requests().iter().all(|r| r.method == "GET"));
+}
+
+#[test]
+fn cached_devices_deleted_during_downtime_are_removed_and_tracking_filters_reconcile() {
+    let c = Controller::new(OS);
+    let mut h = start(&c, config());
+    let sensor = id(&h, "sensor", "device", DEVICE);
+    let button = id(&h, "button", "restart", DEVICE);
+    let phone = id(&h, "device_tracker", "client", MAC);
+    c.edit(|s| s.devices.clear());
+    h.restart().unwrap();
+    assert!(!h.entity_ids().contains(&sensor));
+    assert!(!h.entity_ids().contains(&button));
+    assert_eq!(h.state(&phone).state, "home");
+    let mut cfg = config();
+    cfg["tracked_macs"] = json!(["aa:bb:cc:dd:ee:99"]);
+    h.reconfigure(cfg).unwrap();
+    assert!(!h.entity_ids().contains(&phone));
+    assert_eq!(h.entity_ids().len(), 1);
+    h.restart().unwrap();
+    assert_eq!(h.entity_ids().len(), 1, "removed entities stay removed after another restart");
+}
 fn config() -> Value {
     json!({"host":IP,"api_key":"network-key"})
 }

@@ -2,12 +2,12 @@
   "manifest_version": 1,
   "id": "runewatt.hue",
   "name": "Philips Hue",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0"
   ],
-  "description": "Control Hue lights, rooms, zones and scenes through the local bridge, with link-button pairing and connection testing.",
+  "description": "Control Hue lights, rooms, zones and scenes, and read motion, temperature, illuminance, battery, contact and tamper sensors through the local bridge.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -19,7 +19,8 @@
   "entity_domains": [
     "light",
     "scene",
-    "sensor"
+    "sensor",
+    "binary_sensor"
   ],
   "capabilities": [
     {

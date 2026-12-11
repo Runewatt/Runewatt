@@ -624,9 +624,10 @@ impl Harness {
         self.store.data_mut().lan.close_all();
     }
 
-    /// Discard the instance and start a fresh one. Storage, other integrations'
-    /// entities and the host-held LAN state (pins, keys, listener ports, audit)
-    /// survive, as on the real host; open sockets do not.
+    /// Discard the instance and start a fresh one. Storage, registered entities and
+    /// host-held LAN state (pins, keys, listener ports, audit) survive, as on the real
+    /// host; open sockets do not. Owned entities keep their IDs but become unavailable
+    /// until the new instance refreshes them, matching `CoreBridge::plugin_stopped`.
     pub fn restart(&mut self) -> Result<(), String> {
         let st = self.store.data_mut();
         let placeholder = LanSession::new(st.lan.cfg.clone(), Box::new(FakeNet::new()));
@@ -638,6 +639,16 @@ impl Harness {
         fresh.catalog = st.catalog.clone();
         fresh.locale = st.locale.clone();
         fresh.storage = std::mem::take(&mut st.storage);
+        fresh.entities = std::mem::take(&mut st.entities);
+        let now = st.now();
+        for entity in fresh.entities.values_mut() {
+            if entity.state != "unavailable" {
+                entity.last_changed_ms = now;
+            }
+            entity.state = "unavailable".into();
+            entity.attributes = json!({});
+            entity.last_updated_ms = now;
+        }
         fresh.foreign = std::mem::take(&mut st.foreign);
         fresh.real_clock = st.real_clock;
         fresh.echo_logs = st.echo_logs;

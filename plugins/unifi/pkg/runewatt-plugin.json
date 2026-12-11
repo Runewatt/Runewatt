@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.unifi",
   "name": "UniFi Network",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": "0.2.0",
   "description": "Local UniFi Network device status, client presence and supported device restart controls. Uses a Network Integration API key, with automatic controller-route and site detection.",
   "authors": [

@@ -78,6 +78,10 @@ impl Bridge {
         let mut s = self.0.lock().unwrap();
         f(s.lights.iter_mut().find(|l| l["id"] == id).unwrap());
     }
+    pub fn set_resource(&self, id: &str, f: impl FnOnce(&mut Value)) {
+        let mut s = self.0.lock().unwrap();
+        f(s.resources.iter_mut().find(|r| r["id"] == id).unwrap());
+    }
 }
 
 fn merge(dst: &mut Value, src: &Value) {

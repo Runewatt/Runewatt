@@ -1,6 +1,7 @@
 # Philips Hue
 
 Philips Hue lights, rooms, zones and scenes through the bridge's local CLIP v2 API.
+Motion, temperature, illuminance, battery, contact and tamper sensors share the same setup.
 
 - Package id: `runewatt.hue`
 - Domain: `hue_bridge` (was `hue` in the prototype; `hue` is a reserved domain)
@@ -24,9 +25,15 @@ Philips Hue lights, rooms, zones and scenes through the bridge's local CLIP v2 A
 - **Scenes:** bridge scenes appear as `scene` entities; `scene.turn_on` recalls them with an
   optional transition. The state is the bridge's last-recall timestamp when supplied, and
   `active` carries its status. Creating/editing scenes and dynamic palettes are not implemented.
+- **Sensors:** motion (including camera/grouped motion), temperature in °C, illuminance in
+  lux (including grouped light level), battery percentage/status, contact openings and tamper
+  reports. Modern report fields take precedence over legacy fields. Invalid or absent readings
+  are unknown; disabled or disconnected sensors are unavailable. Sensor entities share their
+  device's identity, metadata and suggested room. These are read-only observations; sensor
+  enable/sensitivity controls and MotionAware security/convenience-area resources remain open.
 - **Inventory:** one complete `/clip/v2/resource` snapshot is validated before changing
   entities. Bad responses preserve inventory and mark it unavailable. Successful snapshots
-  refresh names/device metadata and remove deleted lights/groups/scenes. Cached resources
+  refresh names/device metadata and remove deleted lights/groups/scenes/sensors. Cached resources
   are restored unavailable after restart, so deletion while Runewatt was stopped is reconciled.
   A bulb with disconnected Zigbee connectivity is unavailable individually.
 - **Credentials:** saved pairing keys are bound to the bridge address. A new Pair bridge
@@ -36,11 +43,12 @@ Philips Hue lights, rooms, zones and scenes through the bridge's local CLIP v2 A
 - **Transport:** local HTTPS with trust-on-first-use certificate pinning, no redirects and
   no automatic retries of commands. A successful write followed by a failed read still counts
   as accepted, while entities become unavailable. The host enforces LAN permissions.
-- **Remaining:** sensors/buttons, SSE push updates and live-bridge verification are tracked
+- **Remaining:** button/rotary events, SSE push updates and live-bridge verification are tracked
   in [TODO](../../TODO.md). This version polls; it does not claim complete Hue API coverage.
 - **Protocol references:** [CLIP v2](https://developers.meethue.com/develop/hue-api-v2/),
   [aiohue group models](https://github.com/home-assistant-libs/aiohue/blob/main/aiohue/v2/models/grouped_light.py)
-  and [scene recall](https://github.com/home-assistant-libs/aiohue/blob/main/aiohue/v2/controllers/scenes.py).
+  [scene recall](https://github.com/home-assistant-libs/aiohue/blob/main/aiohue/v2/controllers/scenes.py),
+  and [sensor models](https://github.com/home-assistant-libs/aiohue/tree/main/aiohue/v2/models).
 
 ## Testing
 
@@ -50,3 +58,5 @@ Fixtures cover pairing and stored-key scope, revoked keys/rotation, room/zone co
 scene recall, reconnects, cached deletion, malformed snapshots, invalid command values,
 HTTP/API errors, manual ports, missing permissions and ambiguous discovery. Plugin scene
 declaration and production service ownership are tested separately in the server bridge.
+Sensor fixtures cover modern/legacy reports, units, invalid and absent values, disabled and
+disconnected devices, renaming, shared device identity, cached outages and deletion after restart.

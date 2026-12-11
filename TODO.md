@@ -37,7 +37,11 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
 - [x] Hue lights, room/zone groups and scenes; link-button pairing, connection tests,
   recoverable authentication, missing permissions, cached inventory and removed resources
   (v0.7.12; protocol fixtures, not a live-bridge verification).
-- [ ] Hue sensors/buttons and push updates, with bounded event-stream parsing, reconnects
+- [x] Hue sensor readings: motion/camera/grouped motion, temperature, individual/grouped
+  illuminance, battery, contact and tamper; modern/legacy report formats, invalid/disabled
+  readings, disconnected devices and cached inventory recovery (v0.7.13; protocol fixtures).
+- [ ] Hue sensor enable/sensitivity controls and MotionAware security/convenience-area resources.
+- [ ] Hue button/rotary events and push updates, with bounded event-stream parsing, reconnects
   and no replay of old button presses. Record a real-bridge check before claiming hardware verification.
 - [x] UniFi local API: authentication, controller-route/site detection, devices/clients,
   persistent MAC-based presence, supported restart controls and connection testing (v0.7.10).
@@ -45,6 +49,9 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
 - [ ] UniFi: automatic controller-address discovery, push updates and additional documented
   controls (PoE/Wi-Fi), plus a real-controller check. Legacy expiring password sessions are
   not used by the API-key implementation; do not advertise unimplemented controls.
+- [ ] UniFi legacy registry cleanup when upgrading from packages before 0.1.1 without a
+  successful inventory refresh on the old controller. Those packages did not cache device
+  records, so an immediate controller change can leave old device entities unavailable.
 - [x] Audit all 73 bundled integrations and remove status-only Alexa/UniFi previews from
   normal bundled and online browsing (v0.7.9). Previews no longer request credentials or
   network access. The [catalog audit](docs/catalog-audit.md) records the Lutron build blocker too.

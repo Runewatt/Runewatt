@@ -26,7 +26,8 @@ reintroduction, old archives, duplicate identities and an empty result.
 
 The remaining entries have implemented data/control paths and protocol tests; they are not
 status-only scaffolds. This audit is not a claim of live-hardware verification or complete
-feature parity. Hue groups/scenes and recoverable pairing landed in v0.7.12; sensors/push updates, advanced MQTT discovery,
+feature parity. Hue groups/scenes and recoverable pairing landed in v0.7.12, and sensor readings
+in v0.7.13; button/rotary events, push updates, advanced MQTT discovery,
 Matrix encryption and shared setup/prerequisite detection remain on [TODO.md](../TODO.md).
 Bluetooth needs an adapter, Matter needs a Matter Server (and Thread needs a border router),
 Z-Wave needs Z-Wave JS, and backup providers need their documented accounts/servers.

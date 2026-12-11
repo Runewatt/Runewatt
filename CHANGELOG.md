@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.7.13 (2026-12-11)
+
+### Added
+
+- Hue sensor readings for motion, temperature, illuminance, battery, contact and tamper, including camera/grouped motion and grouped illuminance. Devices use their existing Hue identity, metadata and room suggestions.
+- Modern reports take precedence over legacy readings. Missing or invalid observations stay unknown; disabled or disconnected sensors are unavailable. Cached sensors survive outages and deleted resources are removed after a successful refresh, including after restart.
+- Protocol fixtures cover native units, modern/legacy reports, invalid values, outages, device renaming and removal. Button/rotary events, push updates, sensor controls, MotionAware areas and live-hardware verification remain on the TODO.
+
+### Fixed
+
+- The integration test harness now preserves registered entities as unavailable across restarts, matching production. Restart tests can detect stale entities and verify that renamed devices retain their entity IDs.
+- UniFi now caches its device inventory as well as clients. After a successful refresh it removes resources from a previous controller/site, devices deleted during downtime and clients excluded by a changed tracking filter. Failed connections preserve unavailable inventory.
+
 ## v0.7.12 (2026-12-11)
 
 ### Added
