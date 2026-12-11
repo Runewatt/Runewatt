@@ -2,9 +2,11 @@
 
 use runewatt_plugin_sdk::{Error, Result};
 
+pub const MAX_PACKET: usize = 1 << 20;
+
 pub enum Packet {
     ConnAck { code: u8 },
-    Publish { topic: String, payload: Vec<u8>, qos: u8, id: Option<u16> },
+    Publish { topic: String, payload: Vec<u8>, qos: u8, id: Option<u16>, retained: bool },
     SubAck,
     PingResp,
     Other,
@@ -101,6 +103,9 @@ pub fn parse(buf: &mut Vec<u8>) -> Result<Option<Packet>> {
             return Err(Error::msg("malformed MQTT length"));
         }
     }
+    if len > MAX_PACKET {
+        return Err(Error::msg("MQTT packet exceeds 1 MiB"));
+    }
     if buf.len() < i + len {
         return Ok(None);
     }
@@ -111,17 +116,29 @@ pub fn parse(buf: &mut Vec<u8>) -> Result<Option<Packet>> {
         2 => Packet::ConnAck { code: body.get(1).copied().unwrap_or(255) },
         3 => {
             let qos = (header >> 1) & 3;
-            let tl = u16::from_be_bytes([*body.first().unwrap_or(&0), *body.get(1).unwrap_or(&0)]) as usize;
-            let topic = String::from_utf8_lossy(body.get(2..2 + tl).unwrap_or_default()).to_string();
+            if qos > 1 || body.len() < 2 {
+                return Err(Error::msg("invalid MQTT publish header"));
+            }
+            let tl = u16::from_be_bytes([body[0], body[1]]) as usize;
+            let topic = body
+                .get(2..2 + tl)
+                .and_then(|s| std::str::from_utf8(s).ok())
+                .filter(|s| !s.is_empty() && !s.contains(['+', '#', '\0']))
+                .ok_or_else(|| Error::msg("invalid MQTT publish topic"))?
+                .to_owned();
             let mut p = 2 + tl;
             let id = if qos > 0 {
-                let id = u16::from_be_bytes([body[p], body[p + 1]]);
+                let bytes = body.get(p..p + 2).ok_or_else(|| Error::msg("missing MQTT packet ID"))?;
+                let id = u16::from_be_bytes([bytes[0], bytes[1]]);
+                if id == 0 {
+                    return Err(Error::msg("invalid MQTT packet ID"));
+                }
                 p += 2;
                 Some(id)
             } else {
                 None
             };
-            Packet::Publish { topic, payload: body.get(p..).unwrap_or_default().to_vec(), qos, id }
+            Packet::Publish { topic, payload: body[p..].to_vec(), qos, id, retained: header & 1 != 0 }
         }
         9 => Packet::SubAck,
         13 => Packet::PingResp,

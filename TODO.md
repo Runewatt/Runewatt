@@ -1,0 +1,96 @@
+# Completion backlog
+
+Finish the integrations we ship before adding more unfinished catalog entries. Work in
+small releases. A checked item needs protocol/error-path tests and a usable setup path;
+record live-device/account verification separately instead of implying it happened.
+
+## 1. MQTT discovery and triggers — next
+
+First slice implemented in v0.7.2: number/select/text controls, message and discovered button events
+through Event triggers, availability correction and safe packet handling. Full coverage and
+native MQTT trigger import/editor support remain open. See [MQTT coverage](docs/mqtt-coverage.md).
+
+- [ ] Inventory discovery coverage against Home Assistant's current MQTT contract and keep
+  an explicit supported/unsupported matrix. Cover device discovery envelopes as well as
+  individual components, updates, deletion, reconnects and birth/availability behavior.
+- [x] Add number/select/text discovery and validated commands (v0.7.2); remaining entity
+  domains and advanced fields are still listed in the coverage inventory.
+- [x] Message topic filters and discovered device triggers can start Event automations,
+  with repeat presses, updates/removal and retained replay covered by tests (v0.7.2).
+- [ ] Native MQTT trigger syntax, editor controls and migration/import behavior; device
+  registry bindings and device-discovery envelopes rather than Event-only integration.
+- [x] Add protocol tests for controls, retained replay, wildcard topics, fragmented QoS 1,
+  malformed packets, reconnects, config changes, duplicate IDs and availability (v0.7.2).
+- [ ] Extend protocol coverage to birth/will messages, queued overload, higher QoS and
+  advanced fields as their implementation lands.
+- [ ] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
+  keep unsupported templates visible instead of silently accepting them.
+
+## 2. Finish shipped integrations
+
+- [ ] Hue: pairing, lights, groups/rooms/zones, scenes, sensors/buttons, push updates,
+  reconnects, missing permissions and removed resources. Test against protocol fixtures
+  and record a real-bridge check before calling it verified on hardware.
+- [ ] UniFi: replace the scaffold with working authentication, controller discovery,
+  clients/devices, presence and supported controls; test controller variants and expired
+  sessions. Do not expose controls that are not implemented.
+- [ ] Remove scaffolds from normal bundled browsing or label them unmistakably as
+  nonfunctional previews. Audit Alexa and every other shipped entry for this problem.
+
+## 3. Notification destinations
+
+- [x] Telegram, Discord and Slack text notifications, setup fields, send pages and
+  automation actions (v0.7.1; fake-provider tests pass, live-account checks outstanding).
+- [ ] Add ntfy with topic/server configuration, authentication, send action, useful
+  errors and delivery tests; cover hosted and self-hosted setup explicitly.
+- [ ] Verify the existing destinations with live accounts when available. Add attachments,
+  multiple named destinations and other features only with explicit supported behavior.
+- [ ] Matrix: custom homeservers and encrypted rooms. v0.7.1 supports unencrypted rooms
+  through matrix.org only; preserve that honest setup description until expanded.
+
+## 4. Installation should end in a working connection
+
+- [ ] Shared setup flow for authentication, pairing, prerequisites and a connection test.
+  Distinguish installed, needs setup, connected and unavailable. Do not silently accept
+  a dead endpoint or report that installation alone verified the connection.
+- [ ] Make credential refresh, re-pairing, wrong accounts/addresses and prerequisite
+  failures recoverable from the same panel. Preserve independent permission choices.
+- [ ] Use MQTT, Hue, UniFi, Matter and notifications as end-to-end setup test cases.
+
+## 5. Daily-use providers and migration
+
+- [ ] Calendar provider: account setup, event ranges, time zones, recurrence and triggers.
+- [ ] Weather provider: forecast APIs, location/units, refresh and stale/error states.
+- [ ] To-do provider: list/read/create/update/complete/delete, synchronization and conflicts.
+- [ ] Rank remaining migration blockers using actual imported homes: unsupported actions,
+  templates, devices and dashboards should be listed with concrete remediation.
+
+## Cameras: keep the server's work small
+
+- [x] Existing path relays compressed RTSP video without re-encoding; the browser receives
+  WebRTC or WebSocket frames and decodes locally (see [camera design](docs/cameras.md)).
+- [ ] Measure CPU, memory and latency across multiple viewers and codec changes. Preserve
+  one camera connection, bounded buffering and slow-viewer recovery.
+- [ ] Evaluate a browser WASM decoder as a fallback for codecs that native WebCodecs/WebRTC
+  cannot decode. Compare CPU/battery, worker isolation, licensing and download size before
+  bundling it. WASM does not give a browser raw RTSP/TCP access; the relay is still needed.
+- [ ] Audio, RTSPS, broader browser fallback and stream failure/reconnect coverage. Keep
+  camera credentials server-side and retain per-camera access/revocation tests.
+
+## Matter Server: investigate a managed service
+
+- [ ] Runewatt-managed Matter Server, modeled on the existing Zigbee2MQTT service packs:
+  pinned/verifiable runtime and package, start/stop/update, health check, logs, persistent
+  fabric storage and backups. Bind its unauthenticated control API to a private interface.
+- [ ] Detect IPv6 link-local/multicast, host/container networking and commissioning
+  requirements before enabling it; cover supported operating systems explicitly.
+- [ ] Keep the Matter integration as the sandboxed client. Hosting the current Node.js
+  Matter Server inside a normal Wasm plugin is not supported: the plugin contract has no
+  subprocess/runtime facility, and its UDP extension lacks IPv6/group-join support.
+- [ ] Thread still needs a border router. Detect/explain that prerequisite; do not imply
+  installing Matter Server supplies Thread radio hardware or border routing.
+
+References checked 2026-12-11: [Matter Server OS requirements](https://github.com/matter-js/matterjs-server/blob/main/docs/os_requirements.md),
+[container deployment](https://github.com/matter-js/matterjs-server/blob/main/docs/docker.md),
+[MQTT discovery](https://www.home-assistant.io/integrations/mqtt/),
+[MQTT device triggers](https://www.home-assistant.io/integrations/device_trigger.mqtt/).

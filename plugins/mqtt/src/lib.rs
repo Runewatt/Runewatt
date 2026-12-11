@@ -8,6 +8,7 @@
 
 mod proto;
 mod tpl;
+mod triggers;
 
 use proto::Packet;
 use runewatt_plugin_sdk::lan::{TcpConn, TlsExt, Trust, tls};
@@ -36,6 +37,8 @@ struct Cfg {
     discovery_prefix: String,
     #[serde(default = "client")]
     client_id: String,
+    #[serde(default)]
+    trigger_topics: Vec<String>,
 }
 fn prefix() -> String {
     "homeassistant".into()
@@ -46,6 +49,9 @@ fn client() -> String {
 
 /// HA's discovery abbreviations (the ones this plugin reads).
 const ABBREV: &[(&str, &str)] = &[
+    ("atype", "automation_type"),
+    ("pl", "payload"),
+    ("stype", "subtype"),
     ("act_t", "action_topic"),
     ("act_tpl", "action_template"),
     ("avty", "availability"),
@@ -73,6 +79,9 @@ const ABBREV: &[(&str, &str)] = &[
     ("mode_stat_t", "mode_state_topic"),
     ("mode_stat_tpl", "mode_state_template"),
     ("obj_id", "object_id"),
+    ("opt", "optimistic"),
+    ("ops", "options"),
+    ("ptrn", "pattern"),
     ("pct_cmd_t", "percentage_command_topic"),
     ("pct_stat_t", "percentage_state_topic"),
     ("pct_val_tpl", "percentage_value_template"),
@@ -197,6 +206,7 @@ struct Ent {
     values: BTreeMap<String, String>,
     /// availability topic -> online?
     avail: BTreeMap<String, bool>,
+    last_avail: Option<bool>,
     warned: bool,
 }
 
@@ -206,10 +216,13 @@ impl Ent {
     }
 
     fn render(&mut self) -> Result<()> {
-        if !self.avail.is_empty()
-            && !self.avail.values().all(|x| *x)
-            && s(&self.cfg, "availability_mode") != Some("any")
-        {
+        let available = self.avail.is_empty()
+            || match s(&self.cfg, "availability_mode").unwrap_or("latest") {
+                "all" => self.avail.values().all(|v| *v),
+                "any" => self.avail.values().any(|v| *v),
+                _ => self.last_avail.unwrap_or(false),
+            };
+        if !available {
             self.entity.unavailable()?;
             return Ok(());
         }
@@ -227,6 +240,24 @@ impl Ent {
                 }
                 (st.unwrap_or("unknown").to_string(), a)
             }
+            "number" => (
+                num("state").filter(|n| n.is_finite()).map(|n| n.to_string()).unwrap_or_else(|| "unknown".into()),
+                json!({"min":c["min"].as_f64().unwrap_or(1.0), "max":c["max"].as_f64().unwrap_or(100.0),
+                    "step":c["step"].as_f64().unwrap_or(1.0), "mode":s(c,"mode").unwrap_or("auto")}),
+            ),
+            "select" => (
+                st.filter(|v| {
+                    c["options"].as_array().is_some_and(|options| options.iter().any(|o| o.as_str() == Some(v)))
+                })
+                .unwrap_or("unknown")
+                .into(),
+                json!({"options":c["options"]}),
+            ),
+            "text" => (
+                st.unwrap_or("unknown").into(),
+                json!({"min":c["min"].as_u64().unwrap_or(0),
+                "max":c["max"].as_u64().unwrap_or(255), "mode":s(c,"mode").unwrap_or("text"), "pattern":c["pattern"]}),
+            ),
             "binary_sensor" => {
                 let on = p(c, "payload_on", "ON");
                 let off = p(c, "payload_off", "OFF");
@@ -396,6 +427,8 @@ struct Mqtt {
     config_topics: BTreeMap<String, String>,
     /// state topic -> [(unique id, role, template key)]
     routes: BTreeMap<String, Vec<(String, String, Option<String>)>>,
+    device_triggers: BTreeMap<String, Value>,
+    warned_triggers: BTreeSet<String>,
     subscribed: BTreeSet<String>,
     last_ping: u64,
     retry_at: u64,
@@ -443,6 +476,8 @@ impl Mqtt {
         let pre = &self.cfg.discovery_prefix;
         let mut topics = vec![format!("{pre}/+/+/config"), format!("{pre}/+/+/+/config")];
         topics.extend(self.routes.keys().cloned());
+        topics.extend(self.cfg.trigger_topics.iter().cloned());
+        topics.extend(self.device_triggers.values().filter_map(|c| s(c, "topic").map(String::from)));
         self.subscribe(topics)?;
         self.last_ping = timers::now_ms();
         Ok(())
@@ -472,36 +507,79 @@ impl Mqtt {
         let mut msgs = vec![];
         {
             let Some(c) = self.conn.as_mut() else { return Ok(()) };
-            loop {
-                let chunk = c.conn.read(64 * 1024, Duration::from_millis(0))?;
-                if chunk.is_empty() {
-                    break;
-                }
-                c.buf.extend(chunk);
-            }
-            while let Some(pk) = proto::parse(&mut c.buf)? {
-                if let Packet::Publish { topic, payload, qos, id } = pk {
+            let mut reads = 0;
+            // Bound each timer turn and parse as bytes arrive rather than buffering the whole queue.
+            for _ in 0..512 {
+                let Some(pk) = proto::parse(&mut c.buf)? else {
+                    if reads >= 64 {
+                        break;
+                    }
+                    let chunk = c.conn.read(64 * 1024, Duration::from_millis(0))?;
+                    if chunk.is_empty() {
+                        break;
+                    }
+                    c.buf.extend(chunk);
+                    reads += 1;
+                    continue;
+                };
+                if let Packet::Publish { topic, payload, qos, id, retained } = pk {
                     if qos == 1
                         && let Some(id) = id
                     {
                         c.conn.write(&proto::puback(id))?;
                     }
-                    msgs.push((topic, payload));
+                    msgs.push((topic, payload, retained));
                 }
             }
         }
-        for (topic, payload) in msgs {
-            self.on_message(&topic, &String::from_utf8_lossy(&payload))?;
+        for (topic, payload, retained) in msgs {
+            if let Ok(payload) = std::str::from_utf8(&payload) {
+                self.on_message(&topic, payload, retained)?;
+            }
         }
         Ok(())
     }
 
-    fn on_message(&mut self, topic: &str, payload: &str) -> Result<()> {
+    fn on_message(&mut self, topic: &str, payload: &str, retained: bool) -> Result<()> {
         let pre = format!("{}/", self.cfg.discovery_prefix);
         if let Some(rest) = topic.strip_prefix(&pre)
             && rest.ends_with("/config")
         {
             return self.on_config(topic, rest, payload);
+        }
+        // Retained state is useful for entities, but must not replay an old button press.
+        if !retained && payload.len() <= 16 * 1024 {
+            let data = json!({"topic":topic, "payload":payload,
+                "payload_json":runewatt_plugin_sdk::serde_json::from_str::<Value>(payload).unwrap_or(Value::Null)});
+            if self.cfg.trigger_topics.iter().any(|f| triggers::matches(f, topic)) {
+                runewatt_plugin_sdk::events::fire("mqtt_client_message", &data)?;
+            }
+            for (discovery, cfg) in &self.device_triggers {
+                if !triggers::matches(s(cfg, "topic").unwrap_or(""), topic) {
+                    continue;
+                }
+                let value = match s(cfg, "value_template") {
+                    Some(t) => match tpl::render(t, payload) {
+                        Some(v) => v,
+                        None => {
+                            if self.warned_triggers.insert(discovery.clone()) {
+                                warn!("MQTT device trigger on {discovery}: unsupported template or missing value");
+                            }
+                            continue;
+                        }
+                    },
+                    None => payload.to_string(),
+                };
+                if s(cfg, "payload").is_some_and(|p| p != value) {
+                    continue;
+                }
+                let mut event = data.clone();
+                event["discovery_id"] = json!(discovery);
+                event["device_identifier"] = json!(triggers::device_identifier(cfg));
+                event["type"] = cfg["type"].clone();
+                event["subtype"] = cfg["subtype"].clone();
+                runewatt_plugin_sdk::events::fire("mqtt_client_trigger", &event)?;
+            }
         }
         let Some(targets) = self.routes.get(topic).cloned() else {
             return Ok(());
@@ -517,8 +595,10 @@ impl Mqtt {
                 };
                 if v == on {
                     e.avail.insert(avail_topic.to_string(), true);
+                    e.last_avail = Some(true);
                 } else if v == off {
                     e.avail.insert(avail_topic.to_string(), false);
+                    e.last_avail = Some(false);
                 }
                 touched.insert(uid);
                 continue;
@@ -535,6 +615,7 @@ impl Mqtt {
                         continue;
                     }
                 },
+                None if e.component == "text" => payload.to_string(),
                 None => payload.trim().to_string(),
             };
             e.values.insert(role, v);
@@ -550,11 +631,17 @@ impl Mqtt {
 
     fn on_config(&mut self, topic: &str, rest: &str, payload: &str) -> Result<()> {
         let parts: Vec<&str> = rest.split('/').collect();
+        if !(3..=4).contains(&parts.len()) || parts.iter().any(|s| s.is_empty()) {
+            return Ok(());
+        }
         let component = parts[0].to_string();
         if payload.trim().is_empty() {
+            self.device_triggers.remove(topic);
+            self.warned_triggers.remove(topic);
             if let Some(uid) = self.config_topics.remove(topic)
                 && let Some(e) = self.ents.remove(&uid)
             {
+                self.unroute(&uid);
                 runewatt_plugin_sdk::entity::remove(&e.entity.id)?;
                 info!("removed {}", e.entity.id);
             }
@@ -568,16 +655,70 @@ impl Mqtt {
             }
         };
         let cfg = normalize(&raw);
-        if !["sensor", "binary_sensor", "switch", "light", "cover", "lock", "fan", "climate", "button"]
-            .contains(&component.as_str())
+        if !cfg.is_object() {
+            return Ok(());
+        }
+        if component == "device_automation" {
+            if triggers::valid_device(&cfg)
+                && (self.device_triggers.len() < 256 || self.device_triggers.contains_key(topic))
+            {
+                let filter = s(&cfg, "topic").unwrap().to_string();
+                self.device_triggers.insert(topic.into(), cfg);
+                self.warned_triggers.remove(topic);
+                return self.subscribe(vec![filter]);
+            }
+            self.device_triggers.remove(topic);
+            warn!("ignoring invalid or excess MQTT device trigger on {topic}");
+            return Ok(());
+        }
+        if ![
+            "sensor",
+            "binary_sensor",
+            "switch",
+            "light",
+            "cover",
+            "lock",
+            "fan",
+            "climate",
+            "button",
+            "number",
+            "select",
+            "text",
+        ]
+        .contains(&component.as_str())
         {
             return Ok(());
         }
-        let uid = s(&cfg, "unique_id").map(String::from).unwrap_or_else(|| parts[..parts.len() - 1].join("_"));
+        if !valid_control(&component, &cfg) {
+            warn!("ignoring invalid MQTT {component} config on {topic}");
+            return Ok(());
+        }
+        let unique_id = s(&cfg, "unique_id").map(String::from).unwrap_or_else(|| parts[..parts.len() - 1].join("_"));
+        let uid = format!("{component}:{unique_id}");
+        if self.config_topics.iter().any(|(t, u)| u == &uid && t != topic) {
+            warn!("ignoring duplicate MQTT unique ID on {topic}");
+            return Ok(());
+        }
+        if let Some(old) = self.config_topics.get(topic).filter(|old| **old != uid).cloned() {
+            if let Some(e) = self.ents.remove(&old) {
+                runewatt_plugin_sdk::entity::remove(&e.entity.id)?;
+            }
+            self.unroute(&old);
+        }
         if self.ents.contains_key(&uid) {
+            if self.ents[&uid].component != component {
+                return Ok(());
+            }
             // Re-announced (bridges do this on restart): refresh the config, keep the entity.
             self.unroute(&uid);
-            self.ents.get_mut(&uid).unwrap().cfg = cfg.clone();
+            let e = self.ents.get_mut(&uid).unwrap();
+            if e.cfg != cfg {
+                e.values.clear();
+                e.avail.clear();
+                e.last_avail = None;
+                e.warned = false;
+            }
+            e.cfg = cfg.clone();
         } else {
             let dev = &cfg["device"];
             let dev_name = s(dev, "name").unwrap_or("");
@@ -586,8 +727,11 @@ impl Mqtt {
                 Some(Value::String(n)) => n.clone(),
                 _ => dev_name.to_string(),
             };
-            let mut desc =
-                EntityDescription::new(&component, &uid).name(if name.is_empty() { uid.clone() } else { name });
+            let mut desc = EntityDescription::new(&component, &unique_id).name(if name.is_empty() {
+                unique_id.clone()
+            } else {
+                name
+            });
             if let Some(dc) = s(&cfg, "device_class") {
                 desc = desc.device_class(dc);
             }
@@ -634,6 +778,7 @@ impl Mqtt {
                     entity,
                     values: BTreeMap::new(),
                     avail: BTreeMap::new(),
+                    last_avail: None,
                     warned: false,
                 },
             );
@@ -686,6 +831,7 @@ impl Mqtt {
             topics.push(t);
         }
         for t in avail {
+            self.ents.get_mut(&uid).unwrap().avail.entry(t.clone()).or_insert(false);
             self.routes.entry(t.clone()).or_default().push((uid.clone(), format!("avty:{t}"), None));
             topics.push(t);
         }
@@ -707,6 +853,9 @@ impl Mqtt {
         self.conn = None;
         for e in self.ents.values_mut() {
             let _ = e.entity.unavailable();
+            e.avail.values_mut().for_each(|v| *v = false);
+            e.last_avail = None;
+            e.values.clear();
         }
         self.retry_at = timers::now_ms() + 15_000;
     }
@@ -757,12 +906,17 @@ fn command(template: Option<&str>, value: &str) -> String {
 impl Plugin for Mqtt {
     fn init(config: Config) -> Result<Self> {
         let cfg: Cfg = config.de()?;
+        if cfg.trigger_topics.len() > 64 || cfg.trigger_topics.iter().any(|f| !triggers::valid_filter(f)) {
+            bail!("Trigger topics must be valid MQTT topic filters (at most 64)");
+        }
         let mut me = Mqtt {
             cfg,
             conn: None,
             ents: BTreeMap::new(),
             config_topics: BTreeMap::new(),
             routes: BTreeMap::new(),
+            device_triggers: BTreeMap::new(),
+            warned_triggers: BTreeSet::new(),
             subscribed: BTreeSet::new(),
             last_ping: 0,
             retry_at: 0,
@@ -818,6 +972,47 @@ impl Plugin for Mqtt {
             let need =
                 |t: Option<String>, what: &str| t.ok_or_else(|| Error::msg(format!("{} has no {what}", e.entity.id)));
             match (comp.as_str(), call.service.as_str()) {
+                ("number", "set_value") => {
+                    let value = call.f64("value").filter(|v| v.is_finite()).ok_or("set_value needs a finite value")?;
+                    let min = c["min"].as_f64().unwrap_or(1.0);
+                    let max = c["max"].as_f64().unwrap_or(100.0);
+                    let step = c["step"].as_f64().unwrap_or(1.0);
+                    let steps = (value - min) / step;
+                    if value < min
+                        || value > max
+                        || step <= 0.0
+                        || !steps.is_finite()
+                        || (steps - steps.round()).abs() > 1e-6
+                    {
+                        bail!("value must fit the advertised range and step");
+                    }
+                    out.push((need(cmd_t, "command topic")?, control_command(cmd_tpl, &value.to_string())?));
+                }
+                ("select", "select_option") => {
+                    let option = call.str("option").ok_or("select_option needs option")?;
+                    if !c["options"]
+                        .as_array()
+                        .is_some_and(|options| options.iter().any(|o| o.as_str() == Some(option)))
+                    {
+                        bail!("option must be one of the advertised choices");
+                    }
+                    out.push((need(cmd_t, "command topic")?, control_command(cmd_tpl, option)?));
+                }
+                ("text", "set_value") => {
+                    let value = call.str("value").ok_or("set_value needs text")?;
+                    let len = value.chars().count() as u64;
+                    if len < c["min"].as_u64().unwrap_or(0) || len > c["max"].as_u64().unwrap_or(255) {
+                        bail!("text must fit the advertised length limits");
+                    }
+                    if let Some(pattern) = s(&c, "pattern") {
+                        let re =
+                            regex_lite::Regex::new(pattern).map_err(|_| Error::invalid("unsupported text pattern"))?;
+                        if !re.is_match(value) {
+                            bail!("text does not match the advertised pattern");
+                        }
+                    }
+                    out.push((need(cmd_t, "command topic")?, control_command(cmd_tpl, value)?));
+                }
                 ("switch" | "fan" | "light", "turn_on" | "turn_off")
                     if !(comp == "light" && s(&c, "schema") == Some("json")) =>
                 {
@@ -924,8 +1119,62 @@ impl Plugin for Mqtt {
             for (t, payload) in out {
                 self.publish(&t, &payload)?;
             }
+            if matches!(comp.as_str(), "number" | "select" | "text")
+                && (s(&c, "state_topic").is_none() || c["optimistic"] == true)
+            {
+                let value = if comp == "number" {
+                    call.f64("value").unwrap().to_string()
+                } else {
+                    call.str(if comp == "select" { "option" } else { "value" }).unwrap().to_string()
+                };
+                let e = self.ents.get_mut(&uid).unwrap();
+                e.values.insert("state".into(), value);
+                e.render()?;
+            }
         }
         Ok(None)
+    }
+}
+
+fn control_command(template: Option<&str>, value: &str) -> Result<String> {
+    match template {
+        Some(t) => {
+            tpl::render(t, value).ok_or_else(|| Error::invalid("unsupported MQTT command template; nothing was sent"))
+        }
+        None => Ok(value.to_string()),
+    }
+}
+
+fn valid_control(component: &str, cfg: &Value) -> bool {
+    if !matches!(component, "number" | "select" | "text") {
+        return true;
+    }
+    if s(cfg, "command_topic").is_none_or(|t| t.is_empty() || t.contains(['+', '#', '\0'])) {
+        return false;
+    }
+    match component {
+        "number" => {
+            let min = cfg["min"].as_f64().unwrap_or(1.0);
+            let max = cfg["max"].as_f64().unwrap_or(100.0);
+            let step = cfg["step"].as_f64().unwrap_or(1.0);
+            ["min", "max", "step"].iter().all(|k| cfg.get(k).is_none_or(Value::is_number)) && min <= max && step > 0.0
+        }
+        "select" => cfg["options"].as_array().is_some_and(|options| {
+            !options.is_empty()
+                && options.len() <= 256
+                && options.iter().all(Value::is_string)
+                && options.iter().filter_map(Value::as_str).collect::<BTreeSet<_>>().len() == options.len()
+        }),
+        _ => {
+            let min = cfg["min"].as_u64().unwrap_or(0);
+            let max = cfg["max"].as_u64().unwrap_or(255);
+            ["min", "max"].iter().all(|k| cfg.get(k).is_none_or(Value::is_u64))
+                && min <= max
+                && max <= 255
+                && cfg
+                    .get("pattern")
+                    .is_none_or(|p| p.as_str().is_some_and(|s| s.len() <= 1024 && regex_lite::Regex::new(s).is_ok()))
+        }
     }
 }
 

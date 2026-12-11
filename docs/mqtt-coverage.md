@@ -1,0 +1,108 @@
+# MQTT coverage and automation events
+
+The `runewatt.mqtt` plugin connects to Runewatt's built-in broker by default, or to a
+configured external LAN broker. This is a supported-behavior inventory, not a claim of
+complete Home Assistant MQTT parity. The remaining work is in [TODO.md](../TODO.md).
+
+## Discovery and controls
+
+Single-component discovery uses `<prefix>/<component>/[<node>/]<object>/config`.
+Abbreviations and the `~` topic prefix are expanded. An empty retained config removes
+the corresponding entity or device trigger. Updated state topics stop receiving data
+from the old route; changing a unique ID replaces the entity. IDs are scoped by entity
+domain; two config topics cannot take ownership of the same ID in the same domain.
+
+| Component | Implemented behavior |
+|---|---|
+| sensor, binary_sensor | State topics, value templates, units/classes and availability |
+| switch, button | State and command payloads; press actions |
+| light | Basic and JSON schema, on/off, brightness and color temperature |
+| cover | Open/close/stop and position |
+| lock | Lock/unlock and state payloads |
+| fan | On/off and percentage |
+| climate | HVAC mode, target/current temperature and action |
+| number | State, min/max/step, validated set-value, command template |
+| select | Options, state and validated select-option |
+| text | State, length/pattern validation and set-value; raw whitespace is preserved |
+| device_automation | Discovered topic/payload/template matches emit button/remote events |
+
+Number/select/text update optimistically after a successful publish when no state topic
+is configured, or when `optimistic` is true. Otherwise they wait for device state. A
+bad command value or unsupported command template fails before publishing. Text patterns
+use the Rust regex-lite syntax; patterns it cannot compile are rejected at discovery.
+Availability waits for announcements and handles `all`, `any` and `latest` (the default).
+Old availability is discarded on a broker reconnect.
+
+## MQTT message events
+
+In the MQTT plugin settings, add **Topics for automations**, such as `home/+/button`
+or `doorbell/#`. Up to 64 filters are supported. `+` matches one level, `#` the remaining
+levels. A leading wildcard does not match `$SYS` topics. Overlapping filters generate
+one event per received message.
+
+Live messages emit `mqtt_client_message` with `topic`, `payload` (unchanged text) and
+`payload_json` (parsed JSON or null). Use the existing Event trigger in the automation
+editor, or this YAML:
+
+```yaml
+alias: Doorbell notification
+triggers:
+  - trigger: event
+    event_type: mqtt_client_message
+    event_data:
+      topic: home/front/doorbell
+      payload: pressed
+actions:
+  - action: notify.runewatt
+    data:
+      message: Someone rang the doorbell.
+```
+
+Messages must be UTF-8 text and at most 16 KiB to emit an automation event. This limit
+does not truncate messages into different actions: larger or binary payloads are skipped.
+Retained replay after subscription/reconnect never emits an automation event. A fresh
+publish with the retain flag still fires normally when the broker delivers it live.
+
+## Discovered button and remote events
+
+Single-component `device_automation` discovery subscribes automatically; no manual
+topic filter is needed. A matching live message emits `mqtt_client_trigger` with the
+same payload fields, plus `discovery_id` (the config topic), `device_identifier` (the
+MQTT device identifier, not Runewatt's internal device registry ID), `type` and `subtype`.
+Payload matching is exact after the optional value template is applied. Repeated presses
+fire repeatedly even if their payload is identical. Removal stops the trigger.
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: mqtt_client_trigger
+    event_data:
+      device_identifier: zigbee2mqtt_remote
+      type: button_short_press
+      subtype: button_1
+actions:
+  - action: light.toggle
+    target:
+      entity_id: light.kitchen
+```
+
+At most 256 discovered triggers are kept. Invalid trigger definitions are logged and
+disabled. Unsupported/missing template values are reported once for that definition.
+
+## Explicit gaps
+
+- Native `trigger: mqtt` and MQTT `trigger: device` import/editor support is still pending;
+  the Event trigger above is the working path in this release.
+- Device discovery envelopes (`homeassistant/device/…/config`), additional entity domains
+  and advanced fields on the existing domains remain incomplete.
+- Templates use a documented subset in [the plugin README](../plugins/mqtt/README.md),
+  not full Jinja. This includes only supported command templates for the new controls.
+- Subscriptions and outgoing commands use QoS 0; incoming QoS 1 messages are acknowledged.
+  MQTT 5, QoS 2 and persistent sessions are not implemented. QoS 1 is at-least-once delivery,
+  so publisher retransmissions can produce duplicate actions.
+- Packets are capped at 1 MiB and processing per timer turn is bounded. Invalid packets
+  disconnect cleanly and enter the normal reconnect loop.
+
+The Wasm harness uses broker fixtures for controls, discovered triggers, wildcard message
+events, retained replay, availability, reconnection, update/removal, domain-scoped IDs,
+fragmented QoS 1 packets and malformed input. Real-device verification remains outstanding.

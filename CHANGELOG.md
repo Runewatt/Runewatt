@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.7.2 (2026-12-11)
+
+### Added
+
+- A completion backlog covering MQTT, Hue/UniFi and scaffolds, notification destinations, working setup flows, calendar/weather/to-do providers, camera decoding and a managed Matter Server investigation.
+- MQTT number, select and text discovery with validated commands and optimistic state where configured. Selected topic filters emit message events; discovered remote/button triggers emit repeatable events for Event automations. Retained history does not replay actions after reconnecting.
+- An explicit MQTT coverage document and automation examples. Native MQTT trigger import/editor support and device discovery envelopes remain on the backlog.
+
+### Fixed
+
+- MQTT availability now waits for announcements and correctly handles all/any/latest modes. Reconnects discard old availability; replaced or deleted discovery configs detach their old routes. Unique IDs are scoped by entity domain, and duplicate config ownership is rejected.
+- Truncated MQTT publish packets fail without panicking. Packet sizes and work per timer turn are bounded; malformed input enters the normal reconnect path.
+
 ## v0.7.1 (2026-12-11)
 
 ### Added

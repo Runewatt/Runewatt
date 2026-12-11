@@ -79,6 +79,15 @@ impl Broker {
         self.0.lock().unwrap().route(topic, payload.as_bytes(), retain);
     }
 
+    /// Inject broker bytes for malformed/fragmented packet tests.
+    pub fn send_raw(&self, bytes: &[u8]) {
+        for (_, out, closed) in self.0.lock().unwrap().sessions.values_mut() {
+            if !*closed {
+                out.push_back(bytes.to_vec());
+            }
+        }
+    }
+
     /// Answer clients' publishes, as a device on the broker would: `f` gets each (topic,
     /// payload) a client publishes and returns (topic, payload) messages to send back.
     pub fn respond(&self, f: impl FnMut(&str, &str) -> Vec<(String, String)> + Send + 'static) {

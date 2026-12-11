@@ -4,6 +4,270 @@ use std::time::Duration;
 
 const BROKER: &str = "192.168.1.5";
 
+fn tick(h: &mut Harness) {
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert!(h.crashed.is_none(), "{:?}", h.crashed);
+    assert!(h.timer_errors.is_empty(), "{:?}", h.timer_errors);
+}
+
+#[test]
+fn number_select_and_text_discovery_round_trip_and_validate_commands() {
+    let b = Broker::new();
+    for (kind, cfg) in [
+        (
+            "number",
+            json!({"uniq_id":"level", "cmd_t":"level/set", "stat_t":"level/state", "min":0, "max":10, "step":0.5}),
+        ),
+        ("select", json!({"uniq_id":"preset", "cmd_t":"preset/set", "stat_t":"preset/state", "ops":["Quiet","Fast"]})),
+        (
+            "text",
+            json!({"uniq_id":"label", "cmd_t":"label/set", "stat_t":"label/state", "min":2, "max":12, "ptrn":"^[A-Za-z ]+$"}),
+        ),
+    ] {
+        b.publish(&format!("homeassistant/{kind}/control/config"), &cfg.to_string(), true);
+    }
+    b.publish("level/state", "2.5", true);
+    b.publish("preset/state", "Quiet", true);
+    b.publish("label/state", " Hello ", true);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let number = h.find("number", "level");
+    let select = h.find("select", "preset");
+    let text = h.find("text", "label");
+    assert_eq!(h.state(&number).state, "2.5");
+    assert_eq!(h.attr(&number, "step"), 0.5);
+    assert_eq!(h.attr(&select, "options"), json!(["Quiet", "Fast"]));
+    assert_eq!(h.state(&text).state, " Hello ");
+    h.call("number.set_value", &[&number], json!({"value":3.5})).unwrap();
+    h.call("select.select_option", &[&select], json!({"option":"Fast"})).unwrap();
+    h.call("text.set_value", &[&text], json!({"value":" Welcome "})).unwrap();
+    assert_eq!(b.last_to("level/set").as_deref(), Some("3.5"));
+    assert_eq!(b.last_to("preset/set").as_deref(), Some("Fast"));
+    assert_eq!(b.last_to("label/set").as_deref(), Some(" Welcome "));
+    assert_eq!(h.state(&number).state, "2.5", "wait for device acknowledgment when state_topic exists");
+    let sent = b.published().len();
+    for value in [-1.0, 3.2, 11.0] {
+        assert!(h.call("number.set_value", &[&number], json!({"value":value})).is_err());
+    }
+    assert!(h.call("select.select_option", &[&select], json!({"option":"Missing"})).is_err());
+    for value in ["a", "123", "this is too long"] {
+        assert!(h.call("text.set_value", &[&text], json!({"value":value})).is_err());
+    }
+    assert_eq!(b.published().len(), sent);
+    b.publish("level/state", "3.5", false);
+    b.publish("preset/state", "Fast", false);
+    tick(&mut h);
+    assert_eq!(h.state(&number).state, "3.5");
+    assert_eq!(h.state(&select).state, "Fast");
+}
+
+#[test]
+fn command_only_controls_update_optimistically_and_reject_invalid_discovery() {
+    let b = Broker::new();
+    b.publish(
+        "homeassistant/select/preset/config",
+        r#"{"uniq_id":"preset","cmd_t":"set","options":["Quiet","Fast"]}"#,
+        true,
+    );
+    b.publish("homeassistant/number/bad/config", r#"{"uniq_id":"bad","cmd_t":"set","step":0}"#, true);
+    b.publish(
+        "homeassistant/select/duplicate/config",
+        r#"{"uniq_id":"duplicate","cmd_t":"set","options":["a","a"]}"#,
+        true,
+    );
+    b.publish("homeassistant/text/bad/config", r#"{"uniq_id":"bad-text","cmd_t":"set","min":8,"max":2}"#, true);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    assert_eq!(h.entity_ids().len(), 1);
+    let id = h.find("select", "preset");
+    h.call("select.select_option", &[&id], json!({"option":"Fast"})).unwrap();
+    assert_eq!(h.state(&id).state, "Fast");
+}
+
+#[test]
+fn availability_modes_wait_for_the_right_announcements_and_reset_on_reconnect() {
+    let b = Broker::new();
+    for mode in ["all", "any", "latest"] {
+        b.publish(
+            &format!("homeassistant/sensor/{mode}/config"),
+            &json!({"uniq_id":mode,"stat_t":"value", "avty_mode":mode,
+            "avty":[{"t":"online/a"},{"t":"online/b"}]})
+            .to_string(),
+            true,
+        );
+    }
+    b.publish("value", "42", true);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let (all, any, latest) = (h.find("sensor", "all"), h.find("sensor", "any"), h.find("sensor", "latest"));
+    assert!([&all, &any, &latest].iter().all(|id| h.state(id).state == "unavailable"));
+    b.publish("online/a", "online", false);
+    tick(&mut h);
+    assert_eq!(h.state(&all).state, "unavailable");
+    assert_eq!(h.state(&any).state, "42");
+    assert_eq!(h.state(&latest).state, "42");
+    b.publish("online/b", "offline", false);
+    tick(&mut h);
+    assert_eq!(h.state(&any).state, "42");
+    assert_eq!(h.state(&latest).state, "unavailable");
+    b.publish("online/b", "online", false);
+    tick(&mut h);
+    assert_eq!(h.state(&all).state, "42");
+    b.publish("online/a", "offline", false);
+    b.publish("online/b", "offline", false);
+    tick(&mut h);
+    assert_eq!(h.state(&any).state, "unavailable");
+    b.publish("online/a", "online", false);
+    tick(&mut h);
+    b.kick();
+    tick(&mut h);
+    h.advance(Duration::from_secs(17)).unwrap();
+    tick(&mut h);
+    assert_eq!(h.state(&any).state, "unavailable", "old availability cannot survive reconnect");
+}
+
+#[test]
+fn discovered_buttons_fire_repeatedly_but_not_from_retained_history() {
+    let b = Broker::new();
+    let topic = "homeassistant/device_automation/remote/press/config";
+    let mut cfg = json!({"atype":"trigger","t":"remote/action","pl":"single","type":"button_short_press",
+        "stype":"button_1","dev":{"ids":["remote"]},"val_tpl":"{{ value_json.action }}"});
+    b.publish(topic, &cfg.to_string(), true);
+    b.publish("remote/action", r#"{"action":"single"}"#, true);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    assert!(h.host().fired.is_empty());
+    for action in ["single", "double", "single"] {
+        b.publish("remote/action", &json!({"action":action}).to_string(), false);
+    }
+    tick(&mut h);
+    assert_eq!(h.host().fired.len(), 2);
+    assert_eq!(h.host().fired[0].0, "mqtt_client_trigger");
+    assert_eq!(h.host().fired[0].1["device_identifier"], "remote");
+    assert_eq!(h.host().fired[0].1["subtype"], "button_1");
+    cfg["t"] = json!("remote/new");
+    b.publish(topic, &cfg.to_string(), true);
+    tick(&mut h);
+    b.publish("remote/action", r#"{"action":"single"}"#, false);
+    b.publish("remote/new", r#"{"action":"single"}"#, false);
+    tick(&mut h);
+    assert_eq!(h.host().fired.len(), 3, "updated trigger stops listening to its old topic");
+    b.publish(topic, "", true);
+    tick(&mut h);
+    b.publish("remote/new", r#"{"action":"single"}"#, false);
+    tick(&mut h);
+    assert_eq!(h.host().fired.len(), 3, "removed trigger must not fire");
+}
+
+#[test]
+fn message_events_match_wildcards_once_preserve_payload_and_skip_retained_replay() {
+    let b = Broker::new();
+    b.publish("home/kitchen/button", "old", true);
+    let mut h = start(&b, json!({"broker":BROKER,"trigger_topics":["home/+/button","home/#","#"]}));
+    assert!(h.host().fired.is_empty());
+    b.publish("home/kitchen/button", "  press  ", false);
+    b.publish("$SYS/private", "skip", false);
+    b.publish("home", r#"{"action":"single"}"#, false);
+    tick(&mut h);
+    assert_eq!(h.host().fired.len(), 2, "overlapping filters must not duplicate events");
+    assert_eq!(h.host().fired[0].0, "mqtt_client_message");
+    assert_eq!(h.host().fired[0].1["payload"], "  press  ");
+    assert_eq!(h.host().fired[1].1["payload_json"]["action"], "single");
+    b.kick();
+    tick(&mut h);
+    h.advance(Duration::from_secs(17)).unwrap();
+    tick(&mut h);
+    assert_eq!(h.host().fired.len(), 2);
+}
+
+#[test]
+fn discovery_changes_detach_old_routes_and_preserve_unique_ownership() {
+    let b = Broker::new();
+    let topic = "homeassistant/sensor/device/config";
+    b.publish(topic, r#"{"uniq_id":"one","stat_t":"old"}"#, true);
+    b.publish("old", "1", true);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let one = h.find("sensor", "one");
+    b.publish("homeassistant/sensor/duplicate/config", r#"{"uniq_id":"one","stat_t":"bad"}"#, true);
+    tick(&mut h);
+    b.publish("bad", "666", false);
+    tick(&mut h);
+    assert_eq!(h.state(&one).state, "1");
+    b.publish(topic, r#"{"uniq_id":"one","stat_t":"new"}"#, true);
+    tick(&mut h);
+    assert_eq!(h.state(&one).state, "unknown", "new topic must not inherit a stale state");
+    b.publish("old", "2", false);
+    b.publish("new", "3", false);
+    tick(&mut h);
+    assert_eq!(h.state(&one).state, "3");
+    b.publish(topic, r#"{"uniq_id":"two","stat_t":"newer"}"#, true);
+    tick(&mut h);
+    assert!(!h.entity_ids().contains(&one));
+    assert_eq!(h.entity_ids().len(), 1);
+    b.publish(topic, "", true);
+    tick(&mut h);
+    b.publish("newer", "4", false);
+    tick(&mut h);
+    assert!(h.entity_ids().is_empty());
+}
+
+#[test]
+fn malformed_packets_disconnect_cleanly_and_reconnect_without_panicking() {
+    for bytes in
+        [vec![0x32, 3, 0, 1, b'x'], vec![0x30, 2, 0, 8], vec![0x36, 3, 0, 1, b'x'], vec![0x30, 0x81, 0x80, 0x40]]
+    {
+        let b = Broker::new();
+        let mut h = start(&b, json!({"broker":BROKER}));
+        b.send_raw(&bytes);
+        tick(&mut h);
+        assert!(h.host().logs.iter().any(|(_, m)| m.contains("lost the MQTT broker")));
+        h.advance(Duration::from_secs(17)).unwrap();
+        tick(&mut h);
+        b.publish("homeassistant/sensor/recovered/config", r#"{"uniq_id":"recovered","stat_t":"good"}"#, true);
+        tick(&mut h);
+        b.publish("good", "ok", false);
+        tick(&mut h);
+        assert_eq!(h.state(&h.find("sensor", "recovered")).state, "ok");
+    }
+}
+
+#[test]
+fn fragmented_qos_one_messages_wait_for_the_whole_packet() {
+    let b = Broker::new();
+    let mut h = start(&b, json!({"broker":BROKER,"trigger_topics":["x"]}));
+    b.send_raw(&[0x32, 7, 0, 1]);
+    tick(&mut h);
+    assert!(h.host().fired.is_empty());
+    b.send_raw(&[b'x', 0, 7, b'{', b'}']);
+    tick(&mut h);
+    assert_eq!(h.host().fired.len(), 1);
+    assert_eq!(h.host().fired[0].1["payload_json"], json!({}));
+}
+
+#[test]
+fn unique_ids_are_scoped_to_domains_and_unsupported_commands_fail_closed() {
+    let b = Broker::new();
+    b.publish("homeassistant/sensor/shared/config", r#"{"uniq_id":"shared","stat_t":"shared"}"#, true);
+    b.publish(
+        "homeassistant/number/shared/config",
+        r#"{"uniq_id":"shared","cmd_t":"set","cmd_tpl":"{% if value %}wrong{% endif %}"}"#,
+        true,
+    );
+    let mut h = start(&b, json!({"broker":BROKER}));
+    assert_eq!(h.entity_ids().len(), 2);
+    let number = h.find("number", "shared");
+    assert!(h.call("number.set_value", &[&number], json!({"value":5})).unwrap_err().contains("nothing was sent"));
+    assert!(b.published().is_empty());
+}
+
+#[test]
+fn invalid_trigger_filters_fail_setup() {
+    for filter in ["", "home/#/button", "home/part+", "a\0b"] {
+        let mut h = Harness::new("mqtt")
+            .config(json!({"broker":BROKER,"trigger_topics":[filter]}))
+            .net(FakeNet::new())
+            .build()
+            .unwrap();
+        assert!(h.init().unwrap_err().contains("valid MQTT topic filters"));
+    }
+}
+
 /// Discovery payloads modeled on what the real bridges publish.
 fn announce(b: &Broker) {
     let avty = json!([{ "topic": "zigbee2mqtt/bridge/state", "value_template": "{{ value_json.state }}" }]);
