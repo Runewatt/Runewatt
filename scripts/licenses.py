@@ -92,7 +92,8 @@ def main():
         if p["version"] != entry["version"]:
             raise SystemExit(f"{path} does not match the lockfile; run npm ci")
         add("web", p["name"], p["version"], p.get("license"),
-            f'https://www.npmjs.com/package/{p["name"]}/v/{p["version"]}', license_texts(directory))
+            f'https://www.npmjs.com/package/{p["name"]}/v/{p["version"]}',
+            license_texts(directory, 'DISCLAIMER.md' if p['name'] == 'simple-icons' else None))
 
     text = "Natural Earth map data is in the public domain. No permission is needed to use Natural Earth.\nSource and terms: https://www.naturalearthdata.com/about/terms-of-use/"
     texts.append(text)

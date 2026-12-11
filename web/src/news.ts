@@ -39,6 +39,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'offline-icon-packs', date: '2026-12-11', where: '/entities', crumb: ['Entities'],
+    title: 'More icons, ready offline',
+    body: 'The icon picker now includes thousands of brand marks from Simple Icons and device shapes from Lucide, alongside Material Design. Pick them for entities, helpers and dashboards without an internet connection.',
+  },
+  {
     id: 'frigate', date: '2026-12-10', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
     title: 'Frigate cameras and what they see',
     body: 'The new Frigate plugin brings in each of your Frigate cameras with live video, and shows when a person, car, pet or anything else Frigate tracks is in view, how many, and in which zone, ready for automations. It works with Frigate’s open port or with a Frigate user and password.',

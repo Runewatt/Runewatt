@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import Icon from './Icon.vue'
 import Sheet from './Sheet.vue'
-import { loadMdi, sets } from '@/icons/catalog'
+import { loadCatalogs, sets } from '@/icons/catalog'
 import { useIconSets } from '@/stores/iconSets'
 import { useAccounts } from '@/stores/accounts'
 import { useHass } from '@/stores/hass'
@@ -54,7 +54,7 @@ async function show() {
   namespace.value = props.modelValue?.split(':')[0] || 'mdi'
   if (!catalog.value.some(s => s.namespace === namespace.value)) namespace.value = 'mdi'
   loading.value = true
-  try { await Promise.all([loadMdi(), store.refresh()]) }
+  try { await Promise.all([loadCatalogs(), store.refresh()]) }
   catch { error.value = t('ip.load_failed') }
   finally { loading.value = false }
 }

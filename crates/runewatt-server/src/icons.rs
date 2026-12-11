@@ -25,7 +25,8 @@ fn validate(v: &Value) -> Result<Value, WsError> {
     if v.to_string().len() > 500_000 {
         return Err(fail());
     }
-    let ns = v["namespace"].as_str().filter(|s| slug(s) && !["mdi", "rune"].contains(s)).ok_or_else(fail)?;
+    let ns =
+        v["namespace"].as_str().filter(|s| slug(s) && !["mdi", "rune", "si", "lucide"].contains(s)).ok_or_else(fail)?;
     let name = v["name"].as_str().filter(|s| !s.trim().is_empty() && s.len() <= 80).ok_or_else(fail)?;
     let icons = v["icons"].as_object().filter(|m| !m.is_empty() && m.len() <= 2000).ok_or_else(fail)?;
     let mut out = serde_json::Map::new();
@@ -198,7 +199,7 @@ mod tests {
     fn accepts_paths_but_rejects_reserved_names_markup_and_urls() {
         let set = json!({"namespace":"garden", "name":"Garden", "icons":{"plant":{"path":"M2 2L22 22Z", "keywords":["leaf"]}}});
         assert!(validate(&set).is_ok());
-        for namespace in ["mdi", "rune", "../x", "constructor"] {
+        for namespace in ["mdi", "rune", "si", "lucide", "../x", "constructor"] {
             let mut bad = set.clone();
             bad["namespace"] = json!(namespace);
             assert!(validate(&bad).is_err());

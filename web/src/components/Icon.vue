@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, watchEffect } from 'vue'
-import { resolveIcon, loadMdi } from '@/icons/catalog'
+import { resolveIcon, loadIconSet } from '@/icons/catalog'
 
 const props = withDefaults(defineProps<{ name: string; size?: number | string; label?: string; filled?: boolean }>(), { size: 20 })
 const glyph = computed(() => resolveIcon(props.name))
-watchEffect(() => { if (props.name.startsWith('mdi:')) void loadMdi().catch(() => {}) })
+watchEffect(() => { if (glyph.value.missing) void loadIconSet(props.name.split(':')[0] ?? '').catch(() => {}) })
 </script>
 
 <template>

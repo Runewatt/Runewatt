@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.76 (2026-12-11)
+
+### Added
+
+- Offline icon packs: 3,263 Simple Icons brand marks and 2,154 Lucide shapes join the 7,447 Material Design icons in every icon picker. Packs are pinned, generated at build preparation, and loaded on demand; no external icon service is needed. Simple Icons entries declaring separate non-CC0 licenses are excluded. About includes the licenses and upstream brand disclaimer.
+
 ## v0.6.75 (2026-12-10)
 
 ### Added
