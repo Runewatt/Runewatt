@@ -1762,7 +1762,6 @@
   "cps.limits_v": "{mem} MB bellek, {storage} MB depolama",
   "cps.required_tag": "(gerekli)",
   "cps.languages": "Diller",
-  "cps.sandbox": "Kendi bellek sınırı olan yalıtılmış bir WebAssembly korumalı alanında çalışır. Dosyalarını, ağını ya da diğer eklentileri yukarıda izin verilenin ötesinde göremez; bunu sonra değiştirebilirsin.",
   "cps.ack_diff": "Bu güncellemenin eklediklerini inceledim.",
   "cps.ack_gh": "{repo} deposuna güveniyorum; bu sürümün neyden derlendiğini kimsenin denetlememesi benim için sorun değil.",
   "cps.ack_theme": "Bu tema paketini kimin yaptığına güvendiğim hiç kimsenin kefil olmadığını anlıyorum.",

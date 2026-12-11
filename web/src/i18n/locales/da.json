@@ -1763,7 +1763,6 @@
   "cps.limits_v": "{mem} MB hukommelse, {storage} MB lager",
   "cps.required_tag": "(påkrævet)",
   "cps.languages": "Sprog",
-  "cps.sandbox": "Kører i en isoleret WebAssembly-sandkasse med sin egen hukommelsesgrænse. Den kan ikke se dine filer, dit netværk eller andre plugins ud over det, der er tilladt ovenfor, og du kan ændre det senere.",
   "cps.ack_diff": "Jeg har gennemgået, hvad denne opdatering tilføjer.",
   "cps.ack_gh": "Jeg stoler på {repo}, og det er fint, at ingen har tjekket, hvad denne release blev bygget ud fra.",
   "cps.ack_theme": "Jeg forstår, at ingen, jeg stoler på, har stået inde for, hvem der lavede denne temapakke.",

@@ -1763,7 +1763,6 @@
   "cps.limits_v": "{mem} Mt muistia, {storage} Mt tallennustilaa",
   "cps.required_tag": "(pakollinen)",
   "cps.languages": "Kielet",
-  "cps.sandbox": "Toimii eristetyssä WebAssembly-hiekkalaatikossa omalla muistirajallaan. Se ei näe tiedostojasi, verkkoasi eikä muita laajennuksia yllä sallittua enempää, ja voit muuttaa tätä myöhemmin.",
   "cps.ack_diff": "Tarkistin, mitä tämä päivitys lisää.",
   "cps.ack_gh": "Luotan kohteeseen {repo}, ja hyväksyn, ettei kukaan ole tarkistanut, mistä tämä julkaisu on koottu.",
   "cps.ack_theme": "Ymmärrän, ettei kukaan luottamani ole taannut, kuka teki tämän teemapaketin.",

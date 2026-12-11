@@ -1873,7 +1873,6 @@
   "cps.limits_v": "{mem} MB pamięci, {storage} MB miejsca",
   "cps.required_tag": "(wymagane)",
   "cps.languages": "Języki",
-  "cps.sandbox": "Działa w odizolowanej piaskownicy WebAssembly z własnym limitem pamięci. Nie widzi twoich plików, sieci ani innych wtyczek poza tym, na co pozwolono wyżej, a później możesz to zmienić.",
   "cps.ack_diff": "Sprawdziłem, co dodaje ta aktualizacja.",
   "cps.ack_gh": "Ufam {repo} i akceptuję, że nikt nie sprawdził, z czego zbudowano to wydanie.",
   "cps.ack_theme": "Rozumiem, że nikt, komu ufam, nie poręczył, kto stworzył ten pakiet motywów.",

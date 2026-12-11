@@ -1708,7 +1708,6 @@
   "cps.limits_v": "{mem} MB 記憶體，{storage} MB 儲存空間",
   "cps.required_tag": "（必要）",
   "cps.languages": "語言",
-  "cps.sandbox": "在隔離的 WebAssembly 沙箱中執行，有自己的記憶體上限。除上面允許的範圍外，它看不到你的檔案、網路或其他外掛，你之後也可以變更。",
   "cps.ack_diff": "我已檢視此更新加入的內容。",
   "cps.ack_gh": "我信任 {repo}，也接受沒有人檢查過此版本是由什麼建置的。",
   "cps.ack_theme": "我了解沒有我信任的人為此主題包的作者擔保。",

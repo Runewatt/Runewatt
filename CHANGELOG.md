@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.84 (2026-12-11)
+
+### Changed
+
+- Removed the repeated sandbox explanation from plugin install and settings panels, along with its unused styling and translations.
+
 ## v0.6.83 (2026-12-11)
 
 ### Changed

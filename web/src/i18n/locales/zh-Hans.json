@@ -1708,7 +1708,6 @@
   "cps.limits_v": "{mem} MB 内存，{storage} MB 存储",
   "cps.required_tag": "（必需）",
   "cps.languages": "语言",
-  "cps.sandbox": "在隔离的 WebAssembly 沙盒中运行，有自己的内存上限。除上面允许的范围外，它看不到你的文件、网络或其他插件，你之后也可以更改。",
   "cps.ack_diff": "我已查看此更新添加的内容。",
   "cps.ack_gh": "我信任 {repo}，也接受没有人检查过此版本是由什么构建的。",
   "cps.ack_theme": "我了解没有我信任的人为此主题包的作者担保。",

@@ -1763,7 +1763,6 @@
   "cps.limits_v": "{mem} MB minne, {storage} MB lagring",
   "cps.required_tag": "(krävs)",
   "cps.languages": "Språk",
-  "cps.sandbox": "Körs i en isolerad WebAssembly-sandlåda med egen minnesgräns. Det ser inte dina filer, ditt nätverk eller andra tillägg utöver det som tillåts ovan, och du kan ändra det senare.",
   "cps.ack_diff": "Jag har granskat vad den här uppdateringen lägger till.",
   "cps.ack_gh": "Jag litar på {repo}, och det är okej att ingen har kontrollerat vad den här releasen byggdes från.",
   "cps.ack_theme": "Jag förstår att ingen jag litar på har gått i god för vem som gjorde det här temapaketet.",

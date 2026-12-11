@@ -1873,7 +1873,6 @@
   "cps.limits_v": "{mem} MB paměti, {storage} MB úložiště",
   "cps.required_tag": "(povinné)",
   "cps.languages": "Jazyky",
-  "cps.sandbox": "Běží v izolovaném sandboxu WebAssembly s vlastním limitem paměti. Vaše soubory, síť a jiné pluginy vidí jen tak, jak je výše povoleno, a později to můžete změnit.",
   "cps.ack_diff": "Zkontroloval(a) jsem, co tato aktualizace přidává.",
   "cps.ack_gh": "Důvěřuji {repo} a nevadí mi, že nikdo nezkontroloval, z čeho bylo toto vydání sestaveno.",
   "cps.ack_theme": "Rozumím, že nikdo, komu důvěřuji, neručí za to, kdo vytvořil tento balíček motivů.",

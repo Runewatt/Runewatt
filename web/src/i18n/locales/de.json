@@ -1763,7 +1763,6 @@
   "cps.limits_v": "{mem} MB Speicher, {storage} MB Ablage",
   "cps.required_tag": "(erforderlich)",
   "cps.languages": "Sprachen",
-  "cps.sandbox": "Läuft in einer abgeschotteten WebAssembly-Sandbox mit eigener Speichergrenze. Es sieht deine Dateien, dein Netz und andere Plugins nur so weit, wie oben erlaubt, und du kannst das später ändern.",
   "cps.ack_diff": "Ich habe geprüft, was dieses Update hinzufügt.",
   "cps.ack_gh": "Ich vertraue {repo}, und es ist in Ordnung, dass niemand geprüft hat, woraus dieses Release gebaut wurde.",
   "cps.ack_theme": "Mir ist klar, dass niemand, dem ich vertraue, dafür bürgt, wer dieses Theme-Paket gemacht hat.",

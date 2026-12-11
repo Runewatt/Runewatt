@@ -40,7 +40,7 @@ export const NEWS: NewThing[] = [
   {
     id: 'quieter-entity-declarations', date: '2026-12-11', where: '/plugins', crumb: ['Plugins'],
     title: 'Less friction when adding devices',
-    body: 'A plugin listing lock or cover entities no longer adds red labels or an extra confirmation checkbox. Acknowledgments still apply to high-risk access, untrusted packages and changes introduced by updates.',
+    body: 'A plugin listing lock or cover entities no longer adds red labels or an extra confirmation checkbox. The repeated sandbox notice is gone, too. Acknowledgments still apply to high-risk access, untrusted packages and changes introduced by updates.',
   },
   {
     id: 'plugin-panel-layout', date: '2026-12-11', where: '/plugins', crumb: ['Plugins'],

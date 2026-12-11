@@ -1816,7 +1816,6 @@
   "cps.limits_v": "{mem} MB de memória, {storage} MB de armazenamento",
   "cps.required_tag": "(obrigatório)",
   "cps.languages": "Idiomas",
-  "cps.sandbox": "Corre numa sandbox WebAssembly isolada com o seu próprio limite de memória. Não vê os seus ficheiros, a rede nem outros plugins para além do permitido acima, e pode mudar isto mais tarde.",
   "cps.ack_diff": "Revi o que esta atualização acrescenta.",
   "cps.ack_gh": "Confio em {repo} e aceito que ninguém tenha verificado a partir de que esta versão foi compilada.",
   "cps.ack_theme": "Compreendo que ninguém em quem confio garantiu quem fez este pacote de temas.",

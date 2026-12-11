@@ -195,11 +195,6 @@ function toggle(id: string, optional?: boolean) {
           @save="(c) => emit('config', c)" />
       </section>
 
-      <div v-if="!isTheme" class="sandbox">
-        <Icon name="shield" :size="20" />
-        <p>{{ t('cps.sandbox') }}</p>
-      </div>
-
       <label v-if="needsAck" class="ack">
         <input v-model="acknowledged" type="checkbox" class="check" />
         <span>{{ ackText }}</span>
@@ -386,18 +381,6 @@ h3 {
   margin-top: 2px;
   accent-color: var(--accent);
   flex: none;
-}
-.sandbox {
-  display: flex;
-  gap: 12px;
-  padding: 14px;
-  border-radius: var(--radius-m);
-  background: var(--accent-soft);
-  font-size: var(--t-s);
-}
-.sandbox .icon {
-  color: var(--accent);
-  margin-top: 2px;
 }
 .ack {
   display: flex;

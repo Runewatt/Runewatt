@@ -1763,7 +1763,6 @@
   "cps.limits_v": "{mem} MB geheugen, {storage} MB opslag",
   "cps.required_tag": "(vereist)",
   "cps.languages": "Talen",
-  "cps.sandbox": "Draait in een afgeschermde WebAssembly-sandbox met een eigen geheugenlimiet. Het ziet je bestanden, netwerk en andere plugins alleen zover hierboven toegestaan, en je kunt dit later wijzigen.",
   "cps.ack_diff": "Ik heb bekeken wat deze update toevoegt.",
   "cps.ack_gh": "Ik vertrouw {repo}, en het is goed dat niemand heeft gecontroleerd waaruit deze release is gebouwd.",
   "cps.ack_theme": "Ik begrijp dat niemand die ik vertrouw instaat voor wie dit themapakket heeft gemaakt.",
