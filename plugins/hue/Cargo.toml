@@ -12,3 +12,4 @@ crate-type = ["cdylib"]
 runewatt-plugin-sdk.workspace = true
 serde.workspace = true
 url = "2.5.8"
+chrono = { version = "0.4.45", default-features = false, features = ["std"] }

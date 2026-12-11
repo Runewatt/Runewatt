@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.7.14 (2026-12-11)
+
+### Added
+
+- Hue live updates through the bridge's local event stream. Buttons and rotary dials appear in the device/action picker for automations, with repeat presses and rotation details. Snapshots never fire actions, and event IDs and report timestamps suppress replay across reconnects and restarts.
+- Independent stream permissions preserve polling and light controls when declined. Custom ports follow the configured bridge address; discovered connections use the advertised port. Failed streams back off and fall back to polling; quiet streams renew immediately.
+- Bounded parsing covers fragmented HTTP chunks and SSE lines, malformed input, inventory changes and terminal events. Production routing tests verify Hue device ownership, action definitions and exact entity permissions. Live-bridge verification remains outstanding.
+
 ## v0.7.13 (2026-12-11)
 
 ### Added

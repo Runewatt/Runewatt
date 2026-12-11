@@ -24,6 +24,8 @@
 //! non-privileged range (`1024-65535`, for device-negotiated transfers), `{config.<key>}`
 //! or `{discovered}`: only the port a discovery answer advertised for that same
 //! address, so it requires a `{discovered}` target.
+//! `{endpoint.<key>.<default>}` takes the port from the same configured `host[:port]`
+//! entry (or the explicit default); it requires a `{config.<key>}` target.
 //!
 //! The UDP grants belong to the separate `runewatt:udp@0.1.0` extension
 //! (wit/udp/v0.1.0); the others to `runewatt:lan@0.1.0`. [`LanCapability::extension`] says which.
@@ -72,6 +74,8 @@ pub enum LanPort {
     /// Explicit non-privileged port range for device-negotiated transfers.
     Range(u16, u16),
     Config(String),
+    /// Port in a configured host[:port] address, with an explicit default.
+    Endpoint(String, u16),
     Discovered,
 }
 
@@ -151,6 +155,15 @@ impl LanTarget {
 
 impl LanPort {
     fn parse(s: &str) -> Result<Self, String> {
+        if let Some(value) = s.strip_prefix("{endpoint.").and_then(|s| s.strip_suffix('}')) {
+            let (key, default) = value.rsplit_once('.').ok_or("endpoint port needs a field and default port")?;
+            let binding = format!("{{config.{key}}}");
+            if config_key(&binding).is_none() {
+                return Err("invalid endpoint config field".into());
+            }
+            let default = default.parse::<u16>().ok().filter(|p| *p != 0).ok_or("invalid endpoint default port")?;
+            return Ok(Self::Endpoint(key.into(), default));
+        }
         if let Some(k) = config_key(s) {
             return Ok(LanPort::Config(k.into()));
         }
@@ -176,6 +189,17 @@ impl LanPort {
             LanPort::Fixed(p) => *p == port,
             LanPort::Range(lo, hi) => (*lo..=*hi).contains(&port),
             LanPort::Config(k) => config.get(k).and_then(Value::as_u64) == Some(port as u64),
+            LanPort::Endpoint(k, default) => {
+                let matches = |v: &str| {
+                    endpoint(v, *default)
+                        .is_some_and(|(h, p)| h.eq_ignore_ascii_case(host.trim_matches(['[', ']'])) && p == port)
+                };
+                match config.get(k) {
+                    Some(Value::String(v)) => matches(v),
+                    Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).any(matches),
+                    _ => false,
+                }
+            }
             LanPort::Discovered => discovered_ports.iter().any(|(h, p)| *p == port && h.eq_ignore_ascii_case(host)),
         }
     }
@@ -192,6 +216,11 @@ impl LanCapability {
                 let (t, p) = (LanTarget::parse(t)?, LanPort::parse(p)?);
                 if p == LanPort::Discovered && t != LanTarget::Discovered {
                     return Err("a {discovered} port needs a {discovered} target".into());
+                }
+                if let LanPort::Endpoint(key, _) = &p
+                    && t != LanTarget::Config(key.clone())
+                {
+                    return Err("an endpoint port needs the same configured target field".into());
                 }
                 if kind == "tcp" { LanCapability::Tcp(t, p) } else { LanCapability::Udp(t, p) }
             }
@@ -338,6 +367,7 @@ impl LanPort {
             LanPort::Fixed(p) => format!("port {p}"),
             LanPort::Range(lo, hi) => format!("ports {lo}–{hi} (device-negotiated transfers)"),
             LanPort::Config(k) => format!("the port you enter in `{k}`"),
+            LanPort::Endpoint(k, default) => format!("the port in `{k}` (default {default})"),
             LanPort::Discovered => "the port the device advertises".into(),
         }
     }
@@ -359,6 +389,7 @@ impl fmt::Display for LanPort {
             LanPort::Fixed(p) => write!(f, "{p}"),
             LanPort::Range(lo, hi) => write!(f, "{lo}-{hi}"),
             LanPort::Config(k) => write!(f, "{{config.{k}}}"),
+            LanPort::Endpoint(k, default) => write!(f, "{{endpoint.{k}.{default}}}"),
             LanPort::Discovered => write!(f, "{{discovered}}"),
         }
     }
@@ -380,6 +411,24 @@ impl fmt::Display for LanCapability {
             LanCapability::UdpBind(p) => write!(f, "lan:udp-bind:{p}"),
         }
     }
+}
+
+/// A single host[:port] authority; paths, credentials and schemes are not endpoints.
+fn endpoint(raw: &str, default: u16) -> Option<(String, u16)> {
+    let raw = raw.trim();
+    if raw.is_empty() || raw.chars().any(|c| c.is_whitespace() || c.is_control() || "/\\?#@".contains(c)) {
+        return None;
+    }
+    if let Ok(ip) = raw.parse::<std::net::Ipv6Addr>() {
+        return Some((ip.to_string(), default));
+    }
+    if raw.ends_with(':') {
+        return None;
+    }
+    let u = url::Url::parse(&format!("tcp://{raw}")).ok()?;
+    let host = u.host_str()?.trim_matches(['[', ']']).to_owned();
+    let port = u.port().unwrap_or(default);
+    (port != 0).then_some((host, port))
 }
 
 /// `"192.168.1.5:8080"` -> `"192.168.1.5"` (IPv6 literals are left alone).
@@ -423,6 +472,51 @@ mod tests {
 
     fn p(s: &str) -> Result<LanCapability, String> {
         LanCapability::parse(s.strip_prefix("lan:").unwrap())
+    }
+
+    #[test]
+    fn endpoint_ports_remain_bound_to_the_same_configured_address() {
+        let cap = "lan:tcp:{config.host}:{endpoint.host.443}";
+        assert_eq!(p(cap).unwrap().to_string(), cap);
+        let port = LanPort::Endpoint("host".into(), 443);
+        for (input, host, want) in [
+            ("bridge.local", "bridge.local", 443),
+            ("192.168.1.30:8443", "192.168.1.30", 8443),
+            ("[fd00::1]:8443", "fd00::1", 8443),
+            ("fd00::1", "fd00::1", 443),
+        ] {
+            let config = json!({"host":input});
+            assert!(port.matches(want, host, &config, &[]));
+            assert!(!port.matches(22, host, &config, &[]));
+            assert!(!port.matches(want, "192.168.1.99", &config, &[]));
+        }
+        let config = json!({"host":["a.local:8443","b.local:443"]});
+        assert!(port.matches(8443, "a.local", &config, &[]));
+        assert!(!port.matches(443, "a.local", &config, &[]));
+        assert!(!port.matches(8443, "b.local", &config, &[]));
+        for input in [
+            "",
+            "host:",
+            "host:0",
+            "host:65536",
+            "host/path",
+            "user@host",
+            "https://host",
+            "host\r\nHeader:x",
+            "host?x",
+            "host\\other",
+        ] {
+            assert!(!port.matches(443, "host", &json!({"host":input}), &[]), "{input}");
+        }
+        for cap in [
+            "lan:tcp:{config.other}:{endpoint.host.443}",
+            "lan:tcp:{discovered}:{endpoint.host.443}",
+            "lan:tcp:192.168.1.0/24:{endpoint.host.443}",
+            "lan:tcp:{config.host}:{endpoint.host.0}",
+            "lan:tcp:{config.host}:{endpoint.host.65536}",
+        ] {
+            assert!(p(cap).is_err());
+        }
     }
 
     #[test]

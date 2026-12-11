@@ -7,6 +7,7 @@ pub struct Snapshot {
     pub lights: Vec<Light>,
     pub scenes: Vec<Value>,
     pub sensors: Vec<String>,
+    pub actions: Vec<String>,
 }
 
 pub fn id(value: &Value) -> Result<&str> {
@@ -44,6 +45,7 @@ impl Snapshot {
         let mut lights = Vec::new();
         let mut scenes = Vec::new();
         let mut sensors = Vec::new();
+        let mut actions = Vec::new();
         for v in resources.values() {
             match v["type"].as_str().unwrap_or("") {
                 "light" | "grouped_light" => {
@@ -93,10 +95,18 @@ impl Snapshot {
                     }
                     sensors.push(id(&v["id"])?.to_owned());
                 }
+                kind if actions::supported(kind) => {
+                    let owner = id(&v["owner"]["rid"])?;
+                    if !resources.contains_key(owner) {
+                        bail!("Hue action has no owning device");
+                    }
+                    actions::definition(v)?;
+                    actions.push(id(&v["id"])?.to_owned());
+                }
                 _ => {}
             }
         }
-        Ok(Self { bridge, resources, lights, scenes, sensors })
+        Ok(Self { bridge, resources, lights, scenes, sensors, actions })
     }
 
     pub fn description(&self, resource: &Value, fallback: &str) -> Value {
@@ -243,6 +253,7 @@ impl Hue {
             }
             self.descriptions.remove(&id);
         }
-        self.apply_sensors(snapshot, offline)
+        self.apply_sensors(snapshot, offline)?;
+        self.apply_actions(snapshot, offline)
     }
 }

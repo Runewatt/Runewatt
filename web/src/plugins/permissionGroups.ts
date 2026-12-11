@@ -14,6 +14,8 @@ function targetLabel(scope: string): string {
   if (!target) return scope // Preserve literal hosts, CIDRs and IPv6 intact.
   const label = target[2] ? t('perm.configured', { key: target[2] }) : t('perm.discovered')
   const port = target[3]
+  const endpoint = port && /^\{endpoint\.(\w+)\.(\d+)\}$/.exec(port)
+  if (endpoint) return `${label} · ${t('perm.endpoint_port', { port: endpoint[2]! })}`
   return !port ? label : `${label} · ${port === '{discovered}' ? t('perm.discovered_ports') : t('perm.port', { port })}`
 }
 

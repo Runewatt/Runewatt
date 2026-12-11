@@ -8,14 +8,16 @@
 //! bridge id, so public-roots validation can't work; this integration pins on
 //! first use.
 
+mod actions;
 mod inventory;
 mod sensors;
+mod stream;
 
 use runewatt_plugin_sdk::lan::{Trust, browse_mdns};
 use runewatt_plugin_sdk::prelude::*;
 use runewatt_plugin_sdk::services::{ResponseSupport, ServiceDef};
 use serde::Deserialize;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 const TRANSITION: u32 = 32;
 
@@ -104,6 +106,14 @@ struct Hue {
     lights: BTreeMap<String, (Entity, Light)>,
     scenes: BTreeMap<String, (Entity, Value)>,
     sensors: BTreeMap<String, Entity>,
+    actions: BTreeMap<String, actions::Action>,
+    resources: BTreeMap<String, Value>,
+    stream: Option<stream::Stream>,
+    stream_retry_at: u64,
+    stream_error: Option<String>,
+    last_snapshot: u64,
+    seen: VecDeque<String>,
+    watermarks: BTreeMap<String, i64>,
     descriptions: BTreeMap<String, Value>,
     status: Entity,
     retry_at: u64,
@@ -144,6 +154,8 @@ impl Hue {
     }
 
     fn pair(&mut self) -> Result<Value> {
+        self.stream = None;
+        self.stream_retry_at = 0;
         self.resolve_host()?;
         let r = Request::post(self.url("/api"))
             .json(&json!({ "devicetype": "runewatt#plugin", "generateclientkey": true }))?
@@ -243,7 +255,12 @@ impl Hue {
             let hosts: BTreeSet<_> = found
                 .iter()
                 .filter_map(|b| {
-                    b.addresses.iter().find(|a| !a.contains(':')).cloned().or_else(|| b.addresses.first().cloned())
+                    let host = b.addresses.iter().find(|a| !a.contains(':')).or_else(|| b.addresses.first())?;
+                    let host = address(host).ok()?;
+                    if b.port == 0 {
+                        return None;
+                    }
+                    Some(if b.port == 443 { host } else { format!("{host}:{}", b.port) })
                 })
                 .collect();
             if hosts.len() != 1 {
@@ -276,18 +293,27 @@ impl Hue {
         let values: Vec<Value> = self.get("/clip/v2/resource")?;
         let snapshot = inventory::Snapshot::parse(values.clone())?;
         self.apply_snapshot(&snapshot, false)?;
-        storage::set_json("snapshot", &json!({"host":self.host,"resources":values}))?;
+        self.resources = snapshot.resources.clone();
+        self.save_snapshot()?;
+        self.last_snapshot = timers::now_ms();
         let result = json!({"bridge_id":snapshot.bridge,"lights":snapshot.lights.iter().filter(|l| l.kind == "light").count(),
-            "groups":snapshot.lights.iter().filter(|l| l.kind == "grouped_light").count(),"scenes":self.scenes.len(),"sensors":self.sensors.len()});
+            "groups":snapshot.lights.iter().filter(|l| l.kind == "grouped_light").count(),"scenes":self.scenes.len(),"sensors":self.sensors.len(),
+            "updates":if self.stream.is_some() {"push"} else {"polling"},"stream_error":self.stream_error});
         self.status.set("connected", result.clone())?;
         self.retry_at = 0;
         Ok(result)
+    }
+
+    fn save_snapshot(&self) -> Result<()> {
+        let resources: Vec<_> = self.resources.values().collect();
+        storage::set_json("snapshot", &json!({"host":self.host,"resources":resources}))
     }
 
     fn refresh(&mut self) -> Result<Value> {
         match self.sync() {
             Ok(value) => Ok(value),
             Err(e) => {
+                self.stream = None;
                 for (entity, _) in self.lights.values_mut() {
                     entity.unavailable()?;
                 }
@@ -296,6 +322,9 @@ impl Hue {
                 }
                 for entity in self.sensors.values_mut() {
                     entity.unavailable()?;
+                }
+                for action in self.actions.values_mut() {
+                    action.entity.unavailable()?;
                 }
                 let error = self.safe_error(&e.to_string());
                 let state = if self.host.is_empty() {
@@ -490,6 +519,22 @@ impl Plugin for Hue {
             lights: BTreeMap::new(),
             scenes: BTreeMap::new(),
             sensors: BTreeMap::new(),
+            actions: BTreeMap::new(),
+            resources: BTreeMap::new(),
+            stream: None,
+            stream_retry_at: 0,
+            stream_error: None,
+            last_snapshot: 0,
+            seen: storage::get_json::<VecDeque<String>>("seen-events")?
+                .unwrap_or_default()
+                .into_iter()
+                .take(256)
+                .collect(),
+            watermarks: storage::get_json::<BTreeMap<String, i64>>("action-watermarks")?
+                .unwrap_or_default()
+                .into_iter()
+                .take(4096)
+                .collect(),
             descriptions: BTreeMap::new(),
             status,
             retry_at: 0,
@@ -506,10 +551,17 @@ impl Plugin for Hue {
             warn!("{}", me.safe_error(&e.to_string()));
         }
         timers::every("poll", Duration::from_secs(cfg.poll_seconds))?;
+        timers::every("events", Duration::from_millis(250))?;
         Ok(me)
     }
 
-    fn on_timer(&mut self, _: &str) -> Result<()> {
+    fn on_timer(&mut self, timer: &str) -> Result<()> {
+        if timer == "events" {
+            return self.event_tick();
+        }
+        if self.stream.is_some() && timers::now_ms().saturating_sub(self.last_snapshot) < 60_000 {
+            return Ok(());
+        }
         if timers::now_ms() < self.retry_at {
             return Ok(());
         }

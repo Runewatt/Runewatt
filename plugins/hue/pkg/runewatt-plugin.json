@@ -2,12 +2,12 @@
   "manifest_version": 1,
   "id": "runewatt.hue",
   "name": "Philips Hue",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0"
   ],
-  "description": "Control Hue lights, rooms, zones and scenes, and read motion, temperature, illuminance, battery, contact and tamper sensors through the local bridge.",
+  "description": "Control Hue lights, rooms and scenes, read sensors, and use buttons and dials in automations with live updates from the local bridge.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -20,9 +20,18 @@
     "light",
     "scene",
     "sensor",
-    "binary_sensor"
+    "binary_sensor",
+    "event"
   ],
   "capabilities": [
+    {
+      "capability": "lan:tcp:{config.host}:{endpoint.host.443}",
+      "reason": "Receives live Hue updates and button presses at the bridge address you entered."
+    },
+    {
+      "capability": "lan:tcp:{discovered}:{discovered}",
+      "reason": "Receives live Hue updates and button presses from the discovered bridge."
+    },
     {
       "capability": "lan:discover:mdns:_hue._tcp.local.",
       "reason": "Finds your Hue Bridge on the local network if you don't enter its address."
@@ -60,7 +69,8 @@
         "type": "integer",
         "default": 5,
         "minimum": 2,
-        "title": "Refresh interval (seconds)",
+        "title": "Polling interval (seconds)",
+        "description": "Used when live updates are unavailable.",
         "maximum": 3600
       }
     }

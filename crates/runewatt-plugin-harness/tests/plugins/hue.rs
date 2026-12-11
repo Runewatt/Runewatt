@@ -6,6 +6,336 @@ use std::time::Duration;
 const IP: &str = "192.168.1.30";
 const KITCHEN: &str = "a1b2c3d4-0000-4000-8000-000000000001";
 const HALL: &str = "a1b2c3d4-0000-4000-8000-000000000002";
+const NOW: u64 = 1797012000000;
+
+fn actions(b: &Bridge) {
+    b.0.lock().unwrap().resources.extend([
+        json!({"id":"remote","type":"device","metadata":{"name":"Dimmer"}}),
+        json!({"id":"button-one","type":"button","owner":{"rid":"remote","rtype":"device"},"metadata":{"control_id":1},"button":{"button_report":{"event":"short_release","updated":"2026-12-11T17:59:00Z"}}}),
+        json!({"id":"dial","type":"relative_rotary","owner":{"rid":"remote","rtype":"device"},"relative_rotary":{"rotary_report":{"action":"start","rotation":{"direction":"clock_wise","steps":10,"duration":100},"updated":"2026-12-11T17:59:00Z"}}}),
+    ]);
+}
+fn stream_net(b: &Bridge) -> FakeNet {
+    let a = b.clone();
+    let c = b.clone();
+    net(b)
+        .cert(&format!("{IP}:443"), &"11".repeat(32))
+        .cert(&format!("{IP}:8443"), &"11".repeat(32))
+        .tcp_with(IP, 443, move |info| {
+            assert!(info.tls);
+            Some(a.stream_session())
+        })
+        .tcp_with(IP, 8443, move |info| {
+            assert!(info.tls);
+            Some(c.stream_session())
+        })
+}
+fn streaming(b: &Bridge) -> Harness {
+    b.0.lock().unwrap().keys.push("valid-key".into());
+    let mut h =
+        Harness::new("hue").net(stream_net(b)).config(json!({"host":IP,"app_key":"valid-key"})).build().unwrap();
+    h.host_mut().clock_ms = NOW;
+    h.init().unwrap();
+    h.fire_timer("events").unwrap();
+    assert_eq!(
+        h.attr(&h.find("sensor", "connection"), "updates"),
+        "push",
+        "{:?}",
+        h.attr(&h.find("sensor", "connection"), "stream_error")
+    );
+    h
+}
+fn envelope(id: &str, kind: &str, second: u64, data: Value) -> Value {
+    json!([{"id":id,"type":kind,"creationtime":format!("2026-12-11T18:00:{second:02}Z"),"data":data}])
+}
+fn press(second: u64) -> Value {
+    json!({"id":"button-one","type":"button","button":{"button_report":{"event":"short_release","updated":format!("2026-12-11T18:00:{second:02}Z")}}})
+}
+fn fired(h: &Harness) -> Vec<Value> {
+    h.host().fired.iter().filter(|(name, _)| name == "hue_bridge_event").map(|(_, v)| v.clone()).collect()
+}
+
+#[test]
+fn push_updates_partial_resources_without_polling_and_parses_fragmented_chunks() {
+    let b = Bridge::new();
+    sensors(&b);
+    actions(&b);
+    let mut h = streaming(&b);
+    assert!(fired(&h).is_empty(), "snapshot button reports never fire");
+    let requests = b.state().requests.len();
+    b.0.lock().unwrap().stream.fragment = 3;
+    b.push_event(envelope("update-one","update",1,json!([
+        {"id":KITCHEN,"type":"light","on":{"on":false}},
+        {"id":"temperature","type":"temperature","temperature":{"temperature_report":{"temperature":19.2}}}, press(1)
+    ])));
+    h.host_mut().clock_ms = NOW + 1000;
+    for _ in 0..100 {
+        h.fire_timer("events").unwrap();
+    }
+    assert_eq!(h.state(&h.find("light", KITCHEN)).state, "off");
+    assert_eq!(h.state(&h.find("sensor", "temperature")).state, "19.2");
+    assert_eq!(b.state().requests.len(), requests, "push does not fetch the whole inventory");
+    let events = fired(&h);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["domain"], "hue");
+    assert_eq!(events[0]["type"], "short_release");
+    assert_eq!(events[0]["subtype"], "button_1");
+    assert_eq!(events[0]["entity_id"], h.find("event", "button-one"));
+    assert_eq!(events[0]["device_trigger"], true);
+    let request = &b.state().stream.requests[0];
+    assert!(request.contains("Accept-Encoding: identity"));
+    assert!(!request.to_ascii_lowercase().contains("last-event-id"));
+}
+
+#[test]
+fn buttons_repeat_but_duplicate_old_and_restart_reports_never_replay() {
+    let b = Bridge::new();
+    actions(&b);
+    let mut h = streaming(&b);
+    h.host_mut().clock_ms = NOW + 1000;
+    let event = envelope("press-one", "update", 1, json!([press(1)]));
+    b.push_event(event.clone());
+    h.fire_timer("events").unwrap();
+    b.push_event(event.clone());
+    h.fire_timer("events").unwrap();
+    b.push_event(envelope("same-report-new-envelope", "update", 1, json!([press(1)])));
+    h.fire_timer("events").unwrap();
+    assert_eq!(fired(&h).len(), 1);
+    h.restart().unwrap();
+    h.fire_timer("events").unwrap();
+    b.push_event(event);
+    h.fire_timer("events").unwrap();
+    b.push_event(envelope("old-report-different-id", "update", 1, json!([press(1)])));
+    h.fire_timer("events").unwrap();
+    assert!(fired(&h).is_empty(), "deduplication survives restart");
+    h.host_mut().clock_ms = NOW + 2000;
+    b.push_event(envelope("press-two", "update", 2, json!([press(2)])));
+    h.fire_timer("events").unwrap();
+    assert_eq!(fired(&h).len(), 1, "the same action can occur again");
+    b.0.lock().unwrap().stream.disconnects += 1;
+    h.fire_timer("events").unwrap();
+    assert_eq!(h.attr(&h.find("sensor", "connection"), "updates"), "polling");
+    assert_eq!(h.state(&h.find("event", "button-one")).state, "unavailable");
+    h.host_mut().clock_ms = NOW + 32000;
+    h.fire_timer("events").unwrap();
+    b.push_event(envelope("old-new-id", "update", 2, json!([press(2)])));
+    h.fire_timer("events").unwrap();
+    assert_eq!(fired(&h).len(), 1, "reconnecting does not replay events from the outage");
+    b.push_event(envelope("press-new", "update", 32, json!([press(32)])));
+    h.fire_timer("events").unwrap();
+    assert_eq!(fired(&h).len(), 2);
+}
+
+#[test]
+fn rotary_and_legacy_button_actions_are_validated_and_keep_their_device_definitions() {
+    let b = Bridge::new();
+    actions(&b);
+    let mut h = streaming(&b);
+    h.host_mut().clock_ms = NOW + 1000;
+    b.push_event(envelope(
+        "legacy-one",
+        "update",
+        1,
+        json!([{"id":"button-one","type":"button","button":{"last_event":"repeat"}}]),
+    ));
+    h.fire_timer("events").unwrap();
+    b.push_event(envelope("dial-one","update",1,json!([{"id":"dial","type":"relative_rotary","relative_rotary":{"rotary_report":{"action":"repeat","rotation":{"direction":"counter_clock_wise","steps":25,"duration":50},"updated":"2026-12-11T18:00:01Z"}}}])));
+    h.fire_timer("events").unwrap();
+    let events = fired(&h);
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0]["type"], "repeat");
+    assert_eq!(events[1]["type"], "repeat_counter_clock_wise");
+    assert_eq!(events[1]["rotation"]["steps"], 25);
+    assert!(
+        h.attr(&h.find("event", "dial"), "device_triggers")
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["type"] == "repeat_counter_clock_wise")
+    );
+    b.push_event(envelope("invalid-dial","update",1,json!([{"id":"dial","type":"relative_rotary","relative_rotary":{"rotary_report":{"action":"repeat","rotation":{"direction":"clock_wise","steps":99999,"duration":50},"updated":"2026-12-11T18:00:02Z"}}}])));
+    h.fire_timer("events").unwrap();
+    assert_eq!(fired(&h).len(), 2);
+}
+
+#[test]
+fn push_additions_deletion_and_bad_batches_reconcile_without_partial_actions() {
+    let b = Bridge::new();
+    actions(&b);
+    let mut h = streaming(&b);
+    h.host_mut().clock_ms = NOW + 1000;
+    b.push_event(envelope("new-sensor","add",1,json!([{"id":"new-contact","type":"contact","owner":{"rid":"remote","rtype":"device"},"enabled":true,"contact_report":{"state":"no_contact"}}])));
+    h.fire_timer("events").unwrap();
+    let contact = h.find("binary_sensor", "new-contact");
+    assert_eq!(h.state(&contact).state, "on");
+    b.push_event(envelope("remove-sensor", "delete", 1, json!([{"id":"new-contact","type":"contact"}])));
+    h.fire_timer("events").unwrap();
+    assert!(!h.entity_ids().contains(&contact));
+    b.push_event(envelope(
+        "bad-batch",
+        "update",
+        1,
+        json!([press(1),{"id":"missing-resource","type":"light","on":{"on":false}}]),
+    ));
+    h.fire_timer("events").unwrap();
+    assert!(fired(&h).is_empty());
+    assert_eq!(h.attr(&h.find("sensor", "connection"), "updates"), "polling");
+    assert_eq!(h.state(&h.find("light", KITCHEN)).state, "on");
+}
+
+#[test]
+fn stream_permission_is_independent_and_custom_address_ports_are_supported() {
+    let b = Bridge::new();
+    actions(&b);
+    b.0.lock().unwrap().keys.push("valid-key".into());
+    let mut h = Harness::new("hue")
+        .net(stream_net(&b))
+        .config(json!({"host":IP,"app_key":"valid-key"}))
+        .revoke("lan:tcp:{config.host}:{endpoint.host.443}")
+        .build()
+        .unwrap();
+    h.init().unwrap();
+    h.fire_timer("events").unwrap();
+    assert_eq!(h.attr(&h.find("sensor", "connection"), "updates"), "polling");
+    assert!(b.state().stream.requests.is_empty());
+    h.call("light.turn_off", &[&h.find("light", KITCHEN)], json!({})).unwrap();
+    let mut h = Harness::new("hue")
+        .net(stream_net(&b))
+        .config(json!({"host":format!("{IP}:8443"),"app_key":"valid-key"}))
+        .build()
+        .unwrap();
+    h.init().unwrap();
+    h.fire_timer("events").unwrap();
+    assert_eq!(h.attr(&h.find("sensor", "connection"), "updates"), "push");
+    assert!(b.state().stream.requests.last().unwrap().contains(&format!("Host: {IP}:8443")));
+}
+
+#[test]
+fn sse_identity_multiline_utf8_comments_and_final_chunk_are_supported() {
+    let b = Bridge::new();
+    actions(&b);
+    b.0.lock().unwrap().stream.response =
+        Some("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\n\r\n".into());
+    let mut h = streaming(&b);
+    h.host_mut().clock_ms = NOW + 1000;
+    let event = envelope("multiline", "update", 1, json!([press(1)]));
+    let wire = format!("\u{feff}: café\rdata: [\rdata: {}\rdata: ]\r\r", event[0]);
+    b.0.lock().unwrap().stream.fragment = 1;
+    b.0.lock().unwrap().stream.bytes.push_back(wire.into_bytes());
+    for _ in 0..200 {
+        h.fire_timer("events").unwrap();
+    }
+    assert_eq!(fired(&h).len(), 1);
+    let b = Bridge::new();
+    actions(&b);
+    let mut h = streaming(&b);
+    h.host_mut().clock_ms = NOW + 1000;
+    b.push_event(envelope("final-event", "update", 1, json!([press(1)])));
+    b.0.lock().unwrap().stream.bytes.push_back(b"0\r\n\r\n".to_vec());
+    h.fire_timer("events").unwrap();
+    assert_eq!(fired(&h).len(), 1);
+    h.fire_timer("events").unwrap();
+    assert_eq!(h.attr(&h.find("sensor", "connection"), "updates"), "polling");
+}
+
+#[test]
+fn oversized_sse_lines_and_excessive_batches_are_bounded() {
+    for data in [format!("data: {}\n\n", " ".repeat(256 * 1024)), "data: []\n\n".repeat(65)] {
+        let b = Bridge::new();
+        let mut h = streaming(&b);
+        b.0.lock().unwrap().stream.bytes.push_back(format!("{:x}\r\n{data}\r\n", data.len()).into_bytes());
+        for _ in 0..12 {
+            h.fire_timer("events").unwrap();
+        }
+        assert_eq!(h.attr(&h.find("sensor", "connection"), "updates"), "polling");
+        assert!(fired(&h).is_empty());
+        assert_eq!(b.state().stream.requests.len(), 1);
+    }
+}
+
+#[test]
+fn discovered_streams_use_the_advertised_port_and_quiet_connections_are_renewed() {
+    let b = Bridge::new();
+    b.0.lock().unwrap().keys.push("valid-key".into());
+    let copy = b.clone();
+    let network = FakeNet::new()
+        .http(IP, b.clone())
+        .cert(&format!("{IP}:8443"), &"11".repeat(32))
+        .tcp(IP, 8443, move || copy.stream_session())
+        .mdns(MdnsService {
+            instance_name: "Hue".into(),
+            service_type: "_hue._tcp.local.".into(),
+            hostname: "hue.local.".into(),
+            addresses: vec![IP.into()],
+            port: 8443,
+            txt: vec![],
+        });
+    let mut h = Harness::new("hue").net(network).config(json!({"app_key":"valid-key"})).build().unwrap();
+    h.host_mut().clock_ms = NOW;
+    h.init().unwrap();
+    h.fire_timer("events").unwrap();
+    assert_eq!(h.attr(&h.find("sensor", "connection"), "updates"), "push");
+    h.host_mut().clock_ms = NOW + 90_000;
+    h.fire_timer("events").unwrap();
+    assert_eq!(h.attr(&h.find("sensor", "connection"), "updates"), "push");
+    assert_eq!(b.state().stream.requests.len(), 2);
+}
+
+#[test]
+fn out_of_order_and_legacy_reports_do_not_lower_action_watermarks() {
+    let b = Bridge::new();
+    actions(&b);
+    let mut h = streaming(&b);
+    h.host_mut().clock_ms = NOW + 2000;
+    b.push_event(envelope("newer-first", "update", 2, json!([press(2), press(1)])));
+    h.fire_timer("events").unwrap();
+    b.push_event(envelope("newer-again", "update", 2, json!([press(2)])));
+    h.fire_timer("events").unwrap();
+    assert_eq!(fired(&h).len(), 1);
+    h.restart().unwrap();
+    h.fire_timer("events").unwrap();
+    b.push_event(envelope(
+        "legacy-then-old",
+        "update",
+        2,
+        json!([
+            {"id":"button-one","type":"button","button":{"last_event":"repeat"}}, press(2)
+        ]),
+    ));
+    h.fire_timer("events").unwrap();
+    let events = fired(&h);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["type"], "repeat");
+}
+
+#[test]
+fn stream_http_errors_oversized_frames_and_invalid_encoding_fall_back_without_retry_loops() {
+    for response in [
+        "HTTP/1.1 302 Found\r\nLocation: https://other/\r\n\r\n",
+        "HTTP/1.1 403 Forbidden\r\n\r\n",
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n",
+        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Encoding: gzip\r\n\r\n",
+    ] {
+        let b = Bridge::new();
+        b.0.lock().unwrap().keys.push("valid-key".into());
+        b.0.lock().unwrap().stream.response = Some(response.into());
+        let mut h =
+            Harness::new("hue").net(stream_net(&b)).config(json!({"host":IP,"app_key":"valid-key"})).build().unwrap();
+        h.init().unwrap();
+        h.fire_timer("events").unwrap();
+        h.fire_timer("events").unwrap();
+        assert_eq!(b.state().stream.requests.len(), 1);
+        assert_eq!(h.attr(&h.find("sensor", "connection"), "updates"), "polling");
+    }
+    for bytes in [b"100001\r\n".to_vec(), b"zz\r\n".to_vec(), b"2\r\n\xff\n\r\n".to_vec(), b"0\r\n\r\n".to_vec()] {
+        let b = Bridge::new();
+        let mut h = streaming(&b);
+        b.0.lock().unwrap().stream.bytes.push_back(bytes);
+        h.fire_timer("events").unwrap();
+        assert_eq!(h.attr(&h.find("sensor", "connection"), "updates"), "polling");
+        assert!(fired(&h).is_empty());
+    }
+}
 
 fn groups(b: &Bridge) {
     b.0.lock().unwrap().resources.extend([

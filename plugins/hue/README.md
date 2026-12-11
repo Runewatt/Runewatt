@@ -2,6 +2,7 @@
 
 Philips Hue lights, rooms, zones and scenes through the bridge's local CLIP v2 API.
 Motion, temperature, illuminance, battery, contact and tamper sensors share the same setup.
+Live updates and button/rotary actions use the bridge's SSE event stream.
 
 - Package id: `runewatt.hue`
 - Domain: `hue_bridge` (was `hue` in the prototype; `hue` is a reserved domain)
@@ -31,9 +32,27 @@ Motion, temperature, illuminance, battery, contact and tamper sensors share the 
   are unknown; disabled or disconnected sensors are unavailable. Sensor entities share their
   device's identity, metadata and suggested room. These are read-only observations; sensor
   enable/sensitivity controls and MotionAware security/convenience-area resources remain open.
+- **Buttons and dials:** each button or rotary resource gets an event entity attached to its
+  remote. Choose its action in the automation device/action picker. Button presses/releases
+  and clockwise/counterclockwise start/repeat actions are supported; rotary events carry
+  steps, duration and direction. Definitions and registry ownership are checked by the host.
+  Actions are unavailable when streaming is unavailable; polling never invents button presses.
+- **Live updates:** the pinned TLS stream uses `/eventstream/clip/v2`, with a separate TCP
+  permission. Declining that permission preserves polling and controls. Manual addresses use
+  their explicit port or 443; discovery uses the advertised port. Messages are drained every
+  250 ms, with bounded lines/events, chunks and batch sizes. Invalid input or disconnects fall
+  back to polling and retry after 30 seconds. A quiet stream is renewed immediately after
+  90 seconds without bytes, without writing synthetic bridge resources. Full inventories
+  reconcile on a polling tick once at least 60 seconds have elapsed since the last snapshot.
+- **Action replay:** reconnecting opens a fresh stream and takes a snapshot before accepting
+  actions. No Last-Event-ID is sent. Snapshots/additions never fire actions; recent event IDs
+  and the highest valid per-resource report timestamp persist before firing. Old or duplicate
+  reports are ignored. The bridge and server clocks should be synchronized: action envelopes
+  must be within 30 seconds of server time and cannot predate this connection. Actions during
+  outages are deliberately not replayed, and a crash after persistence can lose an action.
 - **Inventory:** one complete `/clip/v2/resource` snapshot is validated before changing
   entities. Bad responses preserve inventory and mark it unavailable. Successful snapshots
-  refresh names/device metadata and remove deleted lights/groups/scenes/sensors. Cached resources
+  refresh names/device metadata and remove deleted lights/groups/scenes/sensors/actions. Cached resources
   are restored unavailable after restart, so deletion while Runewatt was stopped is reconciled.
   A bulb with disconnected Zigbee connectivity is unavailable individually.
 - **Credentials:** saved pairing keys are bound to the bridge address. A new Pair bridge
@@ -43,12 +62,13 @@ Motion, temperature, illuminance, battery, contact and tamper sensors share the 
 - **Transport:** local HTTPS with trust-on-first-use certificate pinning, no redirects and
   no automatic retries of commands. A successful write followed by a failed read still counts
   as accepted, while entities become unavailable. The host enforces LAN permissions.
-- **Remaining:** button/rotary events, SSE push updates and live-bridge verification are tracked
-  in [TODO](../../TODO.md). This version polls; it does not claim complete Hue API coverage.
+- **Remaining:** sensor controls, MotionAware resources and live-bridge verification are tracked
+  in [TODO](../../TODO.md). This version does not claim complete Hue API coverage.
 - **Protocol references:** [CLIP v2](https://developers.meethue.com/develop/hue-api-v2/),
   [aiohue group models](https://github.com/home-assistant-libs/aiohue/blob/main/aiohue/v2/models/grouped_light.py)
   [scene recall](https://github.com/home-assistant-libs/aiohue/blob/main/aiohue/v2/controllers/scenes.py),
-  and [sensor models](https://github.com/home-assistant-libs/aiohue/tree/main/aiohue/v2/models).
+  [sensor/button/rotary models](https://github.com/home-assistant-libs/aiohue/tree/main/aiohue/v2/models),
+  and [SSE protocol handling](https://github.com/home-assistant-libs/aiohue/blob/main/aiohue/v2/controllers/events.py).
 
 ## Testing
 
@@ -60,3 +80,8 @@ HTTP/API errors, manual ports, missing permissions and ambiguous discovery. Plug
 declaration and production service ownership are tested separately in the server bridge.
 Sensor fixtures cover modern/legacy reports, units, invalid and absent values, disabled and
 disconnected devices, renaming, shared device identity, cached outages and deletion after restart.
+Stream fixtures cover fragmented chunks/UTF-8/CRLF, multiline SSE, final events, malformed and
+oversized frames, partial updates, additions/deletions, duplicate/stale reports, persisted
+watermarks, repeat/legacy actions, reconnects, polling fallback, permissions and discovered ports.
+Production device-routing tests also exercise Hue ownership, automation runs and waits,
+forged IDs and exact entity permissions.

@@ -690,6 +690,7 @@ dependencies = [
 name = "hue"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "runewatt-plugin-sdk",
  "serde",
  "url",
@@ -1281,18 +1282,18 @@ dependencies = [
 
 [[package]]
 name = "runewatt-consoles"
-version = "0.7.13"
+version = "0.7.14"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "runewatt-ir"
-version = "0.7.13"
+version = "0.7.14"
 
 [[package]]
 name = "runewatt-kasa"
-version = "0.7.13"
+version = "0.7.14"
 dependencies = [
  "aes",
  "md-5",

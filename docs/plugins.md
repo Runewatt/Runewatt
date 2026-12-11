@@ -422,6 +422,13 @@ advertisement can't be used to open arbitrary ports on another. A `{config.<key>
 left empty takes the default from the plugin's config schema, so `lan:tcp:{config.host}:{config.port}`
 with `"port": {"default": 554}` grants port 554 until the user changes it.
 
+For a single address field containing `host[:port]`, use
+`lan:tcp:{config.host}:{endpoint.host.443}`. It grants the port in that address, or 443
+when omitted. The target and endpoint must name the same field. Lists keep each host
+bound to its own port; an entry cannot borrow another entry's port. Hostnames, IPv4,
+bare IPv6 and bracketed IPv6 with a port are accepted; URLs, paths and credentials are not.
+This syntax also works for `lan:udp` and does not change the host's LAN safety checks.
+
 The same grants cover a camera's video: when the core connects to a camera on a plugin's behalf
 (docs/cameras.md), it checks the address with these rules first.
 

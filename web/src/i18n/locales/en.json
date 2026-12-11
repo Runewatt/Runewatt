@@ -1795,6 +1795,7 @@
   "perm.configured": "Addresses you enter ({key})",
   "perm.discovered_ports": "Advertised ports",
   "perm.port": "Port {port}",
+  "perm.endpoint_port": "Address port (default {port})",
   "perm.http": "Web requests (HTTP)",
   "perm.tcp": "Direct connections (TCP)",
   "perm.udp": "Device messages (UDP)",

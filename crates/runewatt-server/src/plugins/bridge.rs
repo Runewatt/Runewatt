@@ -1189,25 +1189,37 @@ mod tests {
 
     #[tokio::test]
     async fn device_trigger_binding_uses_registry_ownership_and_runs_device_automations() {
+        check_device_trigger_binding("runewatt.mqtt", "mqtt_client_trigger", "mqtt", "action", "left_click").await;
+    }
+
+    #[tokio::test]
+    async fn hue_actions_use_device_registry_permissions_and_run_automations() {
+        check_device_trigger_binding("runewatt.hue", "hue_bridge_event", "hue", "short_release", "button_1").await;
+    }
+
+    async fn check_device_trigger_binding(plugin: &str, source_event: &str, domain: &str, kind: &str, subtype: &str) {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let rw = Runewatt::new_in_memory();
         let tmp = tempfile::tempdir().unwrap();
         let bridge = CoreBridge::new(rw.clone(), EntityServiceRouter::new(rw.clone()), tmp.path().into()).unwrap();
-        bridge.set_policy("runewatt.mqtt", PluginPolicy { entity_domains: vec!["event".into()], ..Default::default() });
-        let mut desc = EntityDescription::new("event", "mqtt-trigger:remote");
-        desc.device =
-            Some(DeviceInfo { identifiers: vec!["mqtt:remote".into()], name: "Remote".into(), ..Default::default() });
-        let definition = json!({"domain":"mqtt","type":"action","subtype":"left_click"});
+        bridge.set_policy(plugin, PluginPolicy { entity_domains: vec!["event".into()], ..Default::default() });
+        let mut desc = EntityDescription::new("event", format!("{domain}-trigger:remote"));
+        desc.device = Some(DeviceInfo {
+            identifiers: vec![format!("{domain}:remote")],
+            name: "Remote".into(),
+            ..Default::default()
+        });
+        let definition = json!({"domain":domain,"type":kind,"subtype":subtype});
         let initial = StateUpdate { state: "unknown".into(), attributes: json!({"device_triggers":[definition]}) };
-        let entity = bridge.register_entity("runewatt.mqtt", desc.clone(), initial.clone()).await.unwrap();
+        let entity = bridge.register_entity(plugin, desc.clone(), initial.clone()).await.unwrap();
         let device = rw.registries.entities.get(&EntityId::new(&entity).unwrap()).unwrap().device_id.unwrap();
         let mut events = rw.bus.subscribe(Some(runewatt_core::device_triggers::EVENT));
         let mut clicks = rw.bus.subscribe(Some("clicked"));
         let payload = json!({"device_trigger":true,"entity_id":entity,"device_id":"forged",
-            "plugin_id":"forged","domain":"mqtt","type":"action","subtype":"left_click","payload":"click"});
+            "plugin_id":"forged","domain":domain,"type":kind,"subtype":subtype,"payload":"click"});
         let (automation, problems) = runewatt_automation::parse(
             &json!({"id":"remote","alias":"Remote", "mode":"parallel",
-            "triggers":[{"trigger":"device","device_id":device,"domain":"mqtt","type":"action","subtype":"left_click"}],
+            "triggers":[{"trigger":"device","device_id":device,"domain":domain,"type":kind,"subtype":subtype}],
             "actions":[{"event":"clicked","event_data":{"device":"{{ trigger.device_id }}","payload":"{{ trigger.payload }}"}}]}),
         );
         assert!(problems.is_empty(), "{problems:?}");
@@ -1217,7 +1229,7 @@ mod tests {
         assert!(!requirements.indirect_targets && !requirements.reads_all);
         let (waiter, problems) = runewatt_automation::parse(&json!({"id":"waiter","alias":"Waiter",
             "triggers":[{"trigger":"event","event_type":"begin"}],
-            "actions":[{"sequence":[{"wait_for_trigger":[{"trigger":"device","device_id":device,"domain":"mqtt","type":"action","subtype":"left_click"}]}]}]}));
+            "actions":[{"sequence":[{"wait_for_trigger":[{"trigger":"device","device_id":device,"domain":domain,"type":kind,"subtype":subtype}]}]}]}));
         assert!(problems.is_empty(), "{problems:?}");
         let waiter = waiter.unwrap();
         assert_eq!(runewatt_automation::validate::requirements_for(&rw, &waiter).entities, requirements.entities);
@@ -1225,10 +1237,10 @@ mod tests {
         let engine = runewatt_automation::Engine::new(rw.clone(), Arc::new(runewatt_automation::AllowAll));
         engine.set(automation.clone(), true);
         for _ in 0..2 {
-            bridge.fire_event("runewatt.mqtt", "mqtt_client_trigger", payload.clone()).await.unwrap();
+            bridge.fire_event(plugin, source_event, payload.clone()).await.unwrap();
             let event = tokio::time::timeout(Duration::from_secs(1), events.recv()).await.unwrap().unwrap();
             assert_eq!(event.data["device_id"], device);
-            assert_eq!(event.data["plugin_id"], "runewatt.mqtt");
+            assert_eq!(event.data["plugin_id"], plugin);
             engine.observe(&event);
             let click = tokio::time::timeout(Duration::from_secs(1), clicks.recv()).await.unwrap().unwrap();
             assert_eq!(click.data, json!({"device":device,"payload":"click"}));
@@ -1241,21 +1253,19 @@ mod tests {
         }
         assert_eq!(engine.traces("remote").unwrap().len(), 2, "repeat presses must not depend on state changes");
         assert!(bridge.fire_event("other", "other_trigger", payload.clone()).await.is_err());
-        assert!(
-            bridge.fire_event("runewatt.mqtt", runewatt_core::device_triggers::EVENT, payload.clone()).await.is_err()
-        );
+        assert!(bridge.fire_event(plugin, runewatt_core::device_triggers::EVENT, payload.clone()).await.is_err());
         let mut unknown = payload.clone();
         unknown["subtype"] = json!("not_discovered");
-        assert!(bridge.fire_event("runewatt.mqtt", "mqtt_client_trigger", unknown).await.is_err());
+        assert!(bridge.fire_event(plugin, source_event, unknown).await.is_err());
         bridge
             .set_state(
-                "runewatt.mqtt",
+                plugin,
                 &entity,
                 StateUpdate { state: "unknown".into(), attributes: json!({"device_triggers":[]}) },
             )
             .await
             .unwrap();
-        assert!(bridge.fire_event("runewatt.mqtt", "mqtt_client_trigger", payload.clone()).await.is_err());
+        assert!(bridge.fire_event(plugin, source_event, payload.clone()).await.is_err());
         assert!(!runewatt_automation::validate::check(&rw, &automation).is_empty());
         let missing =
             runewatt_automation::validate::missing(&rw, &runewatt_automation::validate::Known::of(&rw), &automation);
@@ -1272,14 +1282,14 @@ mod tests {
             "read permissions must survive discovery being temporarily unavailable"
         );
         // Registration after restart/reannouncement uses the same persistent registry identity.
-        let same = bridge.register_entity("runewatt.mqtt", desc, initial).await.unwrap();
+        let same = bridge.register_entity(plugin, desc, initial).await.unwrap();
         assert_eq!(same, entity);
         assert_eq!(
             rw.registries.entities.get(&EntityId::new(&same).unwrap()).unwrap().device_id.as_deref(),
             Some(device.as_str())
         );
-        bridge.remove_entity("runewatt.mqtt", &entity).await.unwrap();
-        assert!(bridge.fire_event("runewatt.mqtt", "mqtt_client_trigger", payload).await.is_err());
+        bridge.remove_entity(plugin, &entity).await.unwrap();
+        assert!(bridge.fire_event(plugin, source_event, payload).await.is_err());
     }
 
     async fn next(rx: &mut mpsc::Receiver<Event>) -> String {

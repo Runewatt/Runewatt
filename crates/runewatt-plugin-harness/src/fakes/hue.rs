@@ -1,8 +1,8 @@
 //! Simulated Hue Bridge (CLIP v2 subset).
 
-use runewatt_lan::{FakeHttp, Req, Resp};
+use runewatt_lan::{FakeHttp, FakeTcpSession, Req, Resp};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
 pub const BRIDGE_ID: &str = "001788fffe2a3b4c";
@@ -17,6 +17,16 @@ pub struct State {
     pub resources: Vec<Value>,
     pub responses: BTreeMap<String, (u16, Value)>,
     pub requests: Vec<(String, String)>,
+    pub stream: EventStream,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct EventStream {
+    pub requests: Vec<String>,
+    pub bytes: VecDeque<Vec<u8>>,
+    pub disconnects: u64,
+    pub response: Option<String>,
+    pub fragment: usize,
 }
 
 #[derive(Clone)]
@@ -63,6 +73,7 @@ impl Bridge {
             resources,
             responses: BTreeMap::new(),
             requests: vec![],
+            stream: EventStream::default(),
         })))
     }
     pub fn state(&self) -> State {
@@ -81,6 +92,62 @@ impl Bridge {
     pub fn set_resource(&self, id: &str, f: impl FnOnce(&mut Value)) {
         let mut s = self.0.lock().unwrap();
         f(s.resources.iter_mut().find(|r| r["id"] == id).unwrap());
+    }
+    pub fn stream_session(&self) -> Box<dyn FakeTcpSession> {
+        Box::new(Events {
+            bridge: self.clone(),
+            generation: self.0.lock().unwrap().stream.disconnects,
+            request: vec![],
+            ready: false,
+        })
+    }
+    pub fn push_event(&self, event: Value) {
+        let data = format!("data: {event}\n\n");
+        self.0.lock().unwrap().stream.bytes.push_back(format!("{:x}\r\n{data}\r\n", data.len()).into_bytes());
+    }
+}
+
+struct Events {
+    bridge: Bridge,
+    generation: u64,
+    request: Vec<u8>,
+    ready: bool,
+}
+impl FakeTcpSession for Events {
+    fn on_data(&mut self, data: &[u8]) -> Option<Vec<u8>> {
+        self.request.extend_from_slice(data);
+        if !self.request.ends_with(b"\r\n\r\n") {
+            return Some(vec![]);
+        }
+        let request = String::from_utf8(self.request.clone()).ok()?;
+        let mut state = self.bridge.0.lock().unwrap();
+        state.stream.requests.push(request.clone());
+        self.ready = true;
+        if !request.starts_with("GET /eventstream/clip/v2 HTTP/1.1\r\n")
+            || !state.keys.iter().any(|key| request.contains(&format!("hue-application-key: {key}\r\n")))
+        {
+            return Some(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n".to_vec());
+        }
+        let response = state.stream.response.clone().unwrap_or_else(|| {
+            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n".into()
+        });
+        Some(response.into_bytes())
+    }
+    fn poll(&mut self) -> Vec<u8> {
+        let mut state = self.bridge.0.lock().unwrap();
+        if !self.ready || state.stream.disconnects != self.generation {
+            return vec![];
+        }
+        let Some(mut bytes) = state.stream.bytes.pop_front() else { return vec![] };
+        let fragment = state.stream.fragment;
+        if fragment > 0 && bytes.len() > fragment {
+            let rest = bytes.split_off(fragment);
+            state.stream.bytes.push_front(rest);
+        }
+        bytes
+    }
+    fn is_closed(&self) -> bool {
+        self.bridge.0.lock().unwrap().stream.disconnects != self.generation
     }
 }
 

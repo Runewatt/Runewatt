@@ -6,6 +6,12 @@ const request = (id: string, scope: string, extra: Partial<CapabilityRequest> = 
   id, capability: `${id}:${scope}`, scope: [scope], justification: 'Needed for this device.', optional: true, ...extra,
 })
 
+it('explains the port taken from the configured address without exposing its binding syntax', () => {
+  const [group] = permissionGroups([request('lan:tcp', '{config.host}:{endpoint.host.443}')])
+  expect(group!.rows[0]!.label).toBe('Addresses you enter (host) · Address port (default 443)')
+  expect(group!.rows[0]!.scope).toEqual(['{config.host}:{endpoint.host.443}'])
+})
+
 it('groups the Elgato choices without collapsing or widening either grant', () => {
   const requests = [request('lan:discover:mdns', '_elg._tcp.local.'), request('lan:http', '{discovered}'), request('lan:http', '{config.hosts}')]
   const groups = permissionGroups(requests)

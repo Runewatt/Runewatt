@@ -41,8 +41,9 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   illuminance, battery, contact and tamper; modern/legacy report formats, invalid/disabled
   readings, disconnected devices and cached inventory recovery (v0.7.13; protocol fixtures).
 - [ ] Hue sensor enable/sensitivity controls and MotionAware security/convenience-area resources.
-- [ ] Hue button/rotary events and push updates, with bounded event-stream parsing, reconnects
-  and no replay of old button presses. Record a real-bridge check before claiming hardware verification.
+- [x] Hue button/rotary events and push updates, with bounded event-stream parsing, reconnects,
+  polling fallback and persisted replay suppression (v0.7.14; protocol and production routing tests).
+- [ ] Verify Hue lights, sensors, button/rotary actions and reconnects with a real bridge.
 - [x] UniFi local API: authentication, controller-route/site detection, devices/clients,
   persistent MAC-based presence, supported restart controls and connection testing (v0.7.10).
   Protocol tests cover controller variants, revoked keys/rotation, pagination and failures.
