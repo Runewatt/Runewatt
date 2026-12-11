@@ -30,6 +30,7 @@ const name = (id: string) => NAMES[id] ?? id
 
 group('plain sentences', () => {
   it('says what triggers do', () => {
+    expect(describeTrigger({ trigger: 'mqtt', topic: 'home/+/button' }, name)).toBe('When an MQTT message arrives on home/+/button')
     expect(describeTrigger({ trigger: 'state', entity_id: 'binary_sensor.hallway_motion', to: 'on', for: 120 }, name)).toBe('When Hallway motion changes to “on” for 2 min')
     expect(describeTrigger({ trigger: 'numeric_state', entity_id: 'sensor.x', above: 20, below: 30 }, name)).toBe('When sensor.x goes above 20 and below 30')
     expect(describeTrigger({ trigger: 'sun', event: 'sunset', offset: -900 }, name)).toBe('At sunset (before by 15 min)')

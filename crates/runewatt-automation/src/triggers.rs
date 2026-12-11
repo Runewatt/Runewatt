@@ -101,6 +101,7 @@ pub fn kind_name(k: &TriggerKind) -> &'static str {
         TriggerKind::TimePattern { .. } => "time_pattern",
         TriggerKind::Sun { .. } => "sun",
         TriggerKind::Event { .. } => "event",
+        TriggerKind::Mqtt { .. } => "mqtt",
         TriggerKind::Tag { .. } => "tag",
         TriggerKind::Conversation { .. } => "conversation",
         TriggerKind::PersistentNotification { .. } => "persistent_notification",
@@ -238,6 +239,31 @@ pub fn match_event(t: &Trigger, index: usize, ev: &Event, change: Option<&Change
             info.vars = change_vars(ch);
             Some(Hit { info, hold: *r#for })
         }
+        TriggerKind::Mqtt { topic, payload, value_template } => {
+            if ev.event_type != crate::mqtt::MESSAGE || ev.data.get("retained").and_then(Value::as_bool) == Some(true) {
+                return None;
+            }
+            let received_topic = ev.data.get("topic")?.as_str()?;
+            let received = ev.data.get("payload")?.as_str()?;
+            if !crate::mqtt::matches(topic, received_topic) || received.len() > 16 * 1024 {
+                return None;
+            }
+            let compared = match value_template {
+                Some(template) => crate::mqtt::value(template, received)?,
+                None => received.to_string(),
+            };
+            if payload.as_ref().is_some_and(|p| p != &compared) {
+                return None;
+            }
+            let mut info = base(t, index, format!("MQTT message on {received_topic}"));
+            info.event_type = Some(ev.event_type.clone());
+            info.context = Some(ev.context.clone());
+            info.vars.insert("topic".into(), Value::String(received_topic.into()));
+            info.vars.insert("payload".into(), Value::String(received.into()));
+            info.vars.insert("payload_json".into(), serde_json::from_str(received).unwrap_or(Value::Null));
+            info.vars.insert("qos".into(), ev.data.get("qos").cloned().unwrap_or(Value::from(0)));
+            Some(Hit { info, hold: None })
+        }
         TriggerKind::Event { event_types, event_data } => {
             if !event_types.contains(&ev.event_type) {
                 return None;
@@ -335,6 +361,17 @@ pub fn simulated(
             info.entity_id = e;
             info.from = from;
             info.to = to;
+        }
+        TriggerKind::Mqtt { topic, payload, .. } => {
+            let topic = event_data.and_then(|d| d.get("topic")).and_then(Value::as_str).unwrap_or(topic);
+            let payload =
+                event_data.and_then(|d| d.get("payload")).and_then(Value::as_str).or(payload.as_deref()).unwrap_or("");
+            info.description = format!("MQTT message on {topic} (simulated)");
+            info.event_type = Some(crate::mqtt::MESSAGE.into());
+            info.vars.insert("topic".into(), Value::String(topic.into()));
+            info.vars.insert("payload".into(), Value::String(payload.into()));
+            info.vars.insert("payload_json".into(), serde_json::from_str(payload).unwrap_or(Value::Null));
+            info.vars.insert("qos".into(), Value::from(0));
         }
         TriggerKind::Event { event_types, .. } => {
             info.event_type = event_types.first().cloned();

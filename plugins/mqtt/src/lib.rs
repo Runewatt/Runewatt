@@ -457,6 +457,7 @@ struct Mqtt {
     config_topics: BTreeMap<String, String>,
     /// Device discovery topic -> internal component keys (not MQTT subscription topics).
     envelopes: BTreeMap<String, BTreeSet<String>>,
+    automation_topics: BTreeMap<String, BTreeSet<String>>,
     /// state topic -> [(unique id, role, template key)]
     routes: BTreeMap<String, Vec<(String, String, Option<String>)>>,
     device_triggers: BTreeMap<String, Value>,
@@ -514,6 +515,7 @@ impl Mqtt {
         let mut topics = vec![format!("{pre}/+/+/config"), format!("{pre}/+/+/+/config")];
         topics.extend(self.routes.keys().cloned());
         topics.extend(self.cfg.trigger_topics.iter().cloned());
+        topics.extend(self.automation_topics.values().flatten().cloned());
         topics.extend(self.device_triggers.values().filter_map(|c| s(c, "topic").map(String::from)));
         self.subscribe(topics)?;
         self.last_ping = timers::now_ms();
@@ -569,17 +571,21 @@ impl Mqtt {
                     {
                         c.conn.write(&proto::puback(id))?;
                     }
-                    msgs.push((topic, payload, retained));
+                    msgs.push((topic, payload, retained, qos));
                 } else if let Packet::SubAck { id, count } = pk
                     && c.pending.remove(&id).map(|(n, _)| n) != Some(count)
                 {
                     bail!("unexpected MQTT subscription acknowledgment");
+                } else if let Packet::UnsubAck { id } = pk
+                    && c.pending.remove(&id).map(|(n, _)| n) != Some(0)
+                {
+                    bail!("unexpected MQTT unsubscribe acknowledgment");
                 }
             }
         }
-        for (topic, payload, retained) in msgs {
+        for (topic, payload, retained, qos) in msgs {
             if let Ok(payload) = std::str::from_utf8(&payload) {
-                self.on_message(&topic, payload, retained)?;
+                self.on_message(&topic, payload, retained, qos)?;
             }
         }
         if let Some(c) = self.conn.as_mut() {
@@ -600,7 +606,7 @@ impl Mqtt {
         Ok(())
     }
 
-    fn on_message(&mut self, topic: &str, payload: &str, retained: bool) -> Result<()> {
+    fn on_message(&mut self, topic: &str, payload: &str, retained: bool, qos: u8) -> Result<()> {
         let pre = format!("{}/", self.cfg.discovery_prefix);
         if let Some(rest) = topic.strip_prefix(&pre)
             && rest.ends_with("/config")
@@ -609,9 +615,15 @@ impl Mqtt {
         }
         // Retained state is useful for entities, but must not replay an old button press.
         if !retained && payload.len() <= 16 * 1024 {
-            let data = json!({"topic":topic, "payload":payload,
+            let data = json!({"topic":topic, "payload":payload, "qos":qos,
                 "payload_json":runewatt_plugin_sdk::serde_json::from_str::<Value>(payload).unwrap_or(Value::Null)});
-            if self.cfg.trigger_topics.iter().any(|f| triggers::matches(f, topic)) {
+            if self
+                .cfg
+                .trigger_topics
+                .iter()
+                .chain(self.automation_topics.values().flatten())
+                .any(|f| triggers::matches(f, topic))
+            {
                 runewatt_plugin_sdk::events::fire("mqtt_client_message", &data)?;
             }
             for (discovery, cfg) in &self.device_triggers {
@@ -1093,6 +1105,7 @@ impl Plugin for Mqtt {
             ents: BTreeMap::new(),
             config_topics: BTreeMap::new(),
             envelopes: BTreeMap::new(),
+            automation_topics: BTreeMap::new(),
             routes: BTreeMap::new(),
             device_triggers: BTreeMap::new(),
             warned_triggers: BTreeSet::new(),
@@ -1100,6 +1113,8 @@ impl Plugin for Mqtt {
             last_ping: 0,
             retry_at: 0,
         };
+        runewatt_plugin_sdk::events::subscribe("runewatt_mqtt_topics")?;
+        runewatt_plugin_sdk::events::fire("mqtt_client_subscription_request", &json!({}))?;
         if let Err(e) = me.open() {
             me.on_disconnect(&e);
         } else {
@@ -1135,7 +1150,68 @@ impl Plugin for Mqtt {
         Ok(())
     }
 
+    fn on_event(&mut self, event: Event) -> Result<()> {
+        if event.event_type != "runewatt_mqtt_topics" {
+            return Ok(());
+        }
+        let source = s(&event.data, "source")
+            .filter(|s| matches!(*s, "automation" | "script"))
+            .ok_or("invalid MQTT subscription source")?;
+        let topics = event.data["topics"].as_array().ok_or("MQTT topics must be a list")?;
+        if topics.len() > 256 || topics.iter().any(|t| t.as_str().is_none_or(|s| !triggers::valid_filter(s))) {
+            bail!("automations need at most 256 valid MQTT topic filters per source");
+        }
+        let topics = topics.iter().filter_map(Value::as_str).map(String::from).collect();
+        self.automation_topics.insert(source.into(), topics);
+        let result = self.reconcile_subscriptions();
+        if let Err(e) = &result {
+            self.on_disconnect(e);
+        }
+        result
+    }
+
     fn shutdown(&mut self) {
+        self.close_connection();
+    }
+
+    fn on_service_call(&mut self, call: ServiceCall) -> Result<Option<Value>> {
+        self.handle_service_call(call)
+    }
+}
+
+impl Mqtt {
+    fn reconcile_subscriptions(&mut self) -> Result<()> {
+        let pre = &self.cfg.discovery_prefix;
+        let mut wanted = BTreeSet::from([format!("{pre}/+/+/config"), format!("{pre}/+/+/+/config")]);
+        wanted.extend(self.routes.keys().cloned());
+        wanted.extend(self.cfg.trigger_topics.iter().cloned());
+        wanted.extend(self.automation_topics.values().flatten().cloned());
+        wanted.extend(self.device_triggers.values().filter_map(|c| s(c, "topic").map(String::from)));
+        let obsolete: Vec<String> = self.subscribed.difference(&wanted).cloned().collect();
+        if let Some(c) = self.conn.as_mut() {
+            for chunk in obsolete.chunks(16) {
+                let id = c.next_id;
+                c.next_id = c.next_id.wrapping_add(1).max(1);
+                if c.pending.contains_key(&id) {
+                    bail!("too many pending MQTT subscriptions");
+                }
+                // Same MQTT string encoding as SUBSCRIBE, without a requested QoS byte.
+                let mut body = id.to_be_bytes().to_vec();
+                for topic in chunk {
+                    body.extend((topic.len() as u16).to_be_bytes());
+                    body.extend(topic.as_bytes());
+                }
+                c.conn.write(&proto::packet(0xa2, body))?;
+                c.pending.insert(id, (0, timers::now_ms()));
+            }
+        }
+        for topic in obsolete {
+            self.subscribed.remove(&topic);
+        }
+        self.subscribe(wanted.into_iter().collect())
+    }
+
+    fn close_connection(&mut self) {
         if let Some(c) = self.conn.take() {
             let offline = self.cfg.status_topic.is_empty()
                 || c.conn
@@ -1152,7 +1228,7 @@ impl Plugin for Mqtt {
         }
     }
 
-    fn on_service_call(&mut self, call: ServiceCall) -> Result<Option<Value>> {
+    fn handle_service_call(&mut self, call: ServiceCall) -> Result<Option<Value>> {
         let targets: Vec<String> =
             self.ents.iter().filter(|(_, e)| call.entity_ids.contains(&e.entity.id)).map(|(k, _)| k.clone()).collect();
         if targets.is_empty() {

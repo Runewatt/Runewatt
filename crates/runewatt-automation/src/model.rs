@@ -196,6 +196,11 @@ pub enum TriggerKind {
         event_types: Vec<String>,
         event_data: Map<String, Value>,
     },
+    Mqtt {
+        topic: String,
+        payload: Option<String>,
+        value_template: Option<String>,
+    },
     /// An NFC tag scanned (`tag_scanned`): any of `tag_ids`, from any of `device_ids` (any
     /// device when empty), as Home Assistant's `tag` trigger.
     Tag {
@@ -788,7 +793,7 @@ fn sun_spec(p: &mut P<'_>, v: &Value, path: &str) -> Option<SunEvent> {
     }
 }
 
-const TRIGGER_TYPES: &str = "state, numeric_state, time, time_pattern, sun, event, tag, conversation, persistent_notification, template, webhook, mode, zone, calendar, device";
+const TRIGGER_TYPES: &str = "state, numeric_state, time, time_pattern, sun, event, mqtt, tag, conversation, persistent_notification, template, webhook, mode, zone, calendar, device";
 /// What can happen to a notification in the app, for `persistent_notification` triggers.
 /// `current` is what Home Assistant's apps are sent when they connect; it never starts one.
 pub const NOTIFICATION_UPDATES: &[&str] = &["added", "removed", "updated", "current"];
@@ -876,7 +881,7 @@ fn parse_trigger(p: &mut P<'_>, v: &Value, path: &str, index: usize) -> Option<T
     let m = p.obj(v, path, "trigger")?;
     let id = m.get("id").and_then(Value::as_str).map(str::to_owned).unwrap_or_else(|| index.to_string());
     let kind = m.get("trigger").and_then(Value::as_str).unwrap_or("");
-    let allowed: &[&str] = if kind == "template" { &["value_template"] } else { &[] };
+    let allowed: &[&str] = if matches!(kind, "template" | "mqtt") { &["value_template"] } else { &[] };
     if let Some(key) = templated_key(m, allowed) {
         p.err(
             &format!("{path}/{}", esc(key)),
@@ -894,6 +899,7 @@ fn parse_trigger(p: &mut P<'_>, v: &Value, path: &str, index: usize) -> Option<T
         "time_pattern" => "time_pattern",
         "sun" => "sun",
         "event" => "event",
+        "mqtt" => "mqtt",
         "tag" => "tag",
         "conversation" => "conversation",
         "persistent_notification" => "persistent_notification",
@@ -1149,6 +1155,35 @@ fn parse_trigger(p: &mut P<'_>, v: &Value, path: &str, index: usize) -> Option<T
                 }
             };
             TriggerKind::Sun { event: event.unwrap_or(SunEvent::Sunset), offset: off }
+        }
+        "mqtt" => {
+            p.unknown_keys(m, path, &k(&["topic", "payload", "value_template", "qos", "encoding"]));
+            let topic = m.get("topic").and_then(Value::as_str).unwrap_or("").to_string();
+            if !crate::mqtt::valid_filter(&topic) {
+                p.err(&format!("{path}/topic"), "a valid MQTT topic filter is required (up to 1024 bytes; + matches one level, # the remaining levels)");
+            }
+            let mut text = |key: &str| match m.get(key) {
+                None => None,
+                Some(Value::String(s)) => Some(s.clone()),
+                Some(_) => {
+                    p.err(&format!("{path}/{key}"), "must be text");
+                    None
+                }
+            };
+            let payload = text("payload");
+            let value_template = text("value_template");
+            if let Some(template) = &value_template
+                && let Err(error) = crate::mqtt::check_template(template)
+            {
+                p.err(&format!("{path}/value_template"), error);
+            }
+            if m.get("qos").is_some_and(|q| q.as_u64() != Some(0)) {
+                p.err(&format!("{path}/qos"), "MQTT triggers currently support QoS 0; higher QoS is not implemented");
+            }
+            if m.get("encoding").is_some_and(|e| e.as_str().is_none_or(|e| !e.eq_ignore_ascii_case("utf-8"))) {
+                p.err(&format!("{path}/encoding"), "MQTT triggers currently support UTF-8 payloads only");
+            }
+            TriggerKind::Mqtt { topic, payload, value_template }
         }
         "event" => {
             p.unknown_keys(m, path, &k(&["event_type", "event_data"]));
@@ -1515,13 +1550,14 @@ fn parse_action(p: &mut P<'_>, v: &Value, path: &str, depth: usize) -> Option<Ac
                 TriggerKind::State { .. }
                     | TriggerKind::NumericState { .. }
                     | TriggerKind::Event { .. }
+                    | TriggerKind::Mqtt { .. }
                     | TriggerKind::Tag { .. }
                     | TriggerKind::PersistentNotification { .. }
                     | TriggerKind::Zone { .. }
             ) {
                 p.err(
                     &format!("{path}/wait_for_trigger/{i}"),
-                    "wait_for_trigger supports state, numeric_state, event, tag, persistent_notification, zone, device and mode triggers",
+                    "wait_for_trigger supports state, numeric_state, event, mqtt, tag, persistent_notification, zone, device and mode triggers",
                 );
             }
         }

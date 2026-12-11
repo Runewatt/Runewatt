@@ -15,6 +15,7 @@ pub mod effects;
 pub mod engine;
 pub mod eval;
 pub mod model;
+pub mod mqtt;
 pub mod replay;
 pub mod sentence;
 pub mod sun;

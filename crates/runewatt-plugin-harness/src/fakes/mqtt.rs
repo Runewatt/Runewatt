@@ -21,6 +21,7 @@ pub struct State {
     pub wills_sent: Vec<(String, String)>,
     pub suback_code: u8,
     pub omit_suback: bool,
+    pub omit_unsuback: bool,
     wills: BTreeMap<u64, (String, String, bool)>,
     sessions: BTreeMap<u64, BrokerSession>,
     responders: Vec<Responder>,
@@ -31,6 +32,9 @@ pub struct State {
 pub struct Broker(pub Arc<Mutex<State>>);
 
 pub fn topic_matches(filter: &str, topic: &str) -> bool {
+    if topic.starts_with('$') && (filter.starts_with('#') || filter.starts_with('+')) {
+        return false;
+    }
     let (f, t): (Vec<&str>, Vec<&str>) = (filter.split('/').collect(), topic.split('/').collect());
     for (i, part) in f.iter().enumerate() {
         match *part {
@@ -273,6 +277,18 @@ impl FakeTcpSession for Session {
                         for r in retained {
                             out.extend(r);
                         }
+                    }
+                }
+                10 => {
+                    let id = [body[0], body[1]];
+                    let mut at = 2;
+                    let mut filters = vec![];
+                    while at < body.len() {
+                        filters.push(read_str(&body, &mut at));
+                    }
+                    st.sessions.get_mut(&self.id).unwrap().0.retain(|f| !filters.contains(f));
+                    if !st.omit_unsuback {
+                        out.extend([0xb0, 2, id[0], id[1]]);
                     }
                 }
                 12 => out.extend([0xD0, 0]),

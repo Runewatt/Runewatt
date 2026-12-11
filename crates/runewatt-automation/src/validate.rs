@@ -174,6 +174,9 @@ pub fn requirements(a: &Automation) -> Requirements {
         if let TriggerKind::Tag { .. } = k {
             r.listens.insert(crate::triggers::TAG_SCANNED.to_owned());
         }
+        if let TriggerKind::Mqtt { .. } = k {
+            r.listens.insert(crate::mqtt::MESSAGE.to_owned());
+        }
     };
     for t in &a.triggers {
         add_trigger(&mut r, &t.kind);

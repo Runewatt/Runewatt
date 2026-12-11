@@ -9,6 +9,8 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 ## Notes
 
 - **Coverage and automation examples:** [MQTT coverage](../../docs/mqtt-coverage.md).
+- **Added in v0.7.6:** native MQTT triggers and waits subscribe automatically from enabled
+  automations/scripts. The plugin update needs its new automation-topic event permission.
 - **Added in v0.7.5:** online/offline status announcements and broker-held last wills.
   The default topic is `homeassistant/status`; use a separate topic when Home Assistant
   shares the broker, or leave the status topic empty to disable announcements.
@@ -17,7 +19,7 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
   the prior configuration and explain the rejection in the plugin log.
 - **Added in v0.7.2:** number/select/text controls, discovered button/remote events and
   optional topic filters for message events. Both event types work with the automation
-  editor's existing Event trigger; native MQTT trigger import remains on the backlog.
+  editor's Event trigger; native MQTT triggers are also available from v0.7.6.
 - **status**: functional prototype
 - **protocol**: MQTT 3.1.1 (CONNECT/SUBSCRIBE/PUBLISH/PINGREQ; QoS 0 out, QoS 0/1 in). Discovery: <prefix>/<component>/[<node>/]<object>/config, retained JSON with HA's abbreviations (~, stat_t, cmd_t, val_tpl, avty, dev ...). Components: sensor, binary_sensor, switch, light (default and json schema), cover, lock, fan, climate, button, number, select, text, device_automation.
 - **templates**: a small Jinja subset: {{ value }}, {{ value_json.a.b }}, {{ value_json['a b'] }}, filters float/int/round(n)/lower/upper/default(x)/string. Anything else ({% if %} ...) leaves the entity 'unknown' with one warning.

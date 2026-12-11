@@ -238,6 +238,8 @@ impl Engine {
         let mut notes = Vec::new();
         for (i, t) in auto.triggers.iter().enumerate() {
             match &t.kind {
+                TriggerKind::Mqtt { .. } => notes
+                    .push(format!("Trigger {} (mqtt) isn't replayed: history does not record MQTT messages.", i + 1)),
                 TriggerKind::Event { .. } => {
                     notes
                         .push(format!("Trigger {} (event) isn't replayed: history records states, not events.", i + 1));
@@ -377,7 +379,10 @@ impl Engine {
             for (i, t) in auto.triggers.iter().enumerate() {
                 if matches!(
                     t.kind,
-                    TriggerKind::Event { .. } | TriggerKind::Tag { .. } | TriggerKind::PersistentNotification { .. }
+                    TriggerKind::Event { .. }
+                        | TriggerKind::Mqtt { .. }
+                        | TriggerKind::Tag { .. }
+                        | TriggerKind::PersistentNotification { .. }
                 ) {
                     continue;
                 }

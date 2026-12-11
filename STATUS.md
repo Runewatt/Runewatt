@@ -1,6 +1,6 @@
 # Runewatt: status (2026-12-11)
 
-Runewatt is at **v0.7.5**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.7.6**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4.0
 marks the v0.4 security gate passing: three independent reviews of v0.3.158, and every finding
 fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
@@ -10,12 +10,13 @@ fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
 The active completion work is tracked in [TODO.md](TODO.md): MQTT, finished integrations,
 notifications, working setup, daily-use providers, cameras and managed Matter Server.
 
-- **MQTT completion (v0.7.2–5):** number/select/text discovery and validated
+- **MQTT completion (v0.7.2–6):** number/select/text discovery and validated
   commands; message and discovered-button events for Event automations; correct availability,
   route replacement/removal and bounded packet handling. Device envelopes add shared settings,
   child-device context and migration with stable entity IDs. Online/offline announcements
   request discovery after subscriptions are acknowledged; broker-held wills cover lost
-  connections. Coverage and remaining gaps are
+  connections. Native MQTT triggers and waits add automatic subscriptions, payload matching,
+  editor fields and HA import support. Coverage and remaining gaps are
   explicit in [docs/mqtt-coverage.md](docs/mqtt-coverage.md). Tested against a fake broker;
   real-device verification remains outstanding.
 

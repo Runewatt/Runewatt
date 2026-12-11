@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.7.6 (2026-12-11)
+
+### Added
+
+- Native MQTT automation triggers with topic wildcards, exact payload matching, JSON value templates and message variables. The editor offers the fields, legacy Home Assistant MQTT imports work, and MQTT waits can continue an automation or script when a reply arrives. Unsupported subscription QoS and encodings remain explicit validation errors.
+- MQTT subscriptions follow enabled automations and scripts automatically, including edits, deletion and plugin restarts. Shared/manual topics stay subscribed while needed; missing subscribe/unsubscribe acknowledgments reconnect with the latest topics. The MQTT plugin update adds an event permission to receive those subscriptions.
+
+### Tested
+
+- Automation matching, repeated messages, retained replay exclusion, subscription lifecycle, import validation, broker reconnect/error paths and editor descriptions. Real-device verification remains outstanding.
+
 ## v0.7.5 (2026-12-11)
 
 ### Added

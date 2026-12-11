@@ -210,6 +210,7 @@ impl Slot {
 
 #[derive(Default)]
 struct Inner {
+    mqtt_topics: std::collections::BTreeSet<String>,
     slots: HashMap<String, Slot>,
     last_tick: Option<DateTime<Utc>>,
     /// Run context id → how many automations deep it is.
@@ -438,6 +439,7 @@ impl Engine {
     fn follow_bus(self: &Arc<Self>) {
         // Subscribe now, not in the task, so nothing fired after `start` returns is missed.
         let mut sub = self.runewatt.bus.subscribe(None);
+        self.publish_mqtt_topics(true);
         let weak = Arc::downgrade(self);
         tokio::spawn(async move {
             while let Some(ev) = sub.recv().await {
@@ -465,6 +467,24 @@ impl Engine {
     }
 
     // ------------------------------------------------------------ managing automations
+
+    fn publish_mqtt_topics(&self, force: bool) {
+        if !self.listed {
+            return;
+        }
+        // Keep snapshots ordered even when two saves finish on different threads.
+        let mut inner = self.inner.lock();
+        let topics = inner.slots.values().filter(|s| s.enabled).flat_map(|s| crate::mqtt::topics(&s.auto)).collect();
+        if !force && inner.mqtt_topics == topics {
+            return;
+        }
+        inner.mqtt_topics = topics;
+        self.runewatt.bus.fire(
+            crate::mqtt::TOPICS,
+            json!({"source":self.domain,"topics":inner.mqtt_topics}),
+            Context::new(),
+        );
+    }
 
     /// Add or replace an automation. Replacing stops its runs and timers.
     pub fn set(&self, auto: Automation, enabled: bool) {
@@ -496,6 +516,7 @@ impl Engine {
             }
         }
         self.init_templates(&id);
+        self.publish_mqtt_topics(false);
         self.publish(&id, None);
         self.ended.notify_waiters();
     }
@@ -503,6 +524,7 @@ impl Engine {
     pub fn remove(&self, id: &str) -> bool {
         let why = format!("the {} was deleted", self.domain);
         let removed = self.inner.lock().slots.remove(id).map(|mut s| s.abort_all(&why)).is_some();
+        self.publish_mqtt_topics(false);
         if removed
             && self.listed
             && let Ok(e) = EntityId::new(self.entity(id))
@@ -573,6 +595,7 @@ impl Engine {
         if enabled {
             self.init_templates(id);
         }
+        self.publish_mqtt_topics(false);
         self.publish(id, None);
         self.ended.notify_waiters();
         true
@@ -775,6 +798,9 @@ impl Engine {
 
     /// Something happened on the bus.
     pub fn observe(&self, ev: &Event) {
+        if ev.event_type == crate::mqtt::REQUEST {
+            self.publish_mqtt_topics(true);
+        }
         let change = Change::from_event(ev);
         let now = self.now();
         let look = |e: &str| self.runewatt.states.get_str(e);

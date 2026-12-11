@@ -5,6 +5,66 @@ use std::time::Duration;
 const BROKER: &str = "192.168.1.5";
 
 #[test]
+fn automation_subscriptions_merge_with_scripts_and_manual_topics_and_survive_reconnect() {
+    let b = Broker::new();
+    b.publish("home/kitchen/button", "old", true);
+    let mut h = start(&b, json!({"broker":BROKER,"trigger_topics":["manual"]}));
+    assert!(
+        h.event("runewatt_mqtt_topics", json!({"source":"automation","topics":["home/+/button","shared"]})).unwrap()
+    );
+    h.event("runewatt_mqtt_topics", json!({"source":"script","topics":["shared"]})).unwrap();
+    tick(&mut h);
+    assert!(h.host().fired.is_empty(), "adding subscriptions must not replay retained presses");
+    b.publish("home/kitchen/button", "press", false);
+    b.publish("shared", "one", false);
+    b.publish("manual", "two", false);
+    tick(&mut h);
+    assert_eq!(h.host().fired.len(), 3, "shared filters fire one event per message");
+    assert_eq!(h.host().fired[0].1["qos"], 0);
+    h.event("runewatt_mqtt_topics", json!({"source":"automation","topics":[]})).unwrap();
+    tick(&mut h);
+    assert!(!b.subscriptions().contains(&"home/+/button".into()));
+    assert!(b.subscriptions().contains(&"shared".into()));
+    assert!(b.subscriptions().contains(&"manual".into()));
+    assert!(b.subscriptions().contains(&"homeassistant/+/+/config".into()));
+    h.event("runewatt_mqtt_topics", json!({"source":"script","topics":["bad/#/filter"]})).unwrap_err();
+    b.kick();
+    tick(&mut h);
+    h.advance(Duration::from_secs(17)).unwrap();
+    tick(&mut h);
+    assert!(b.subscriptions().contains(&"shared".into()));
+    b.publish("shared", "after reconnect", false);
+    tick(&mut h);
+    assert_eq!(h.host().fired.last().unwrap().1["payload"], "after reconnect");
+    h.event("runewatt_mqtt_topics", json!({"source":"script","topics":[]})).unwrap();
+    tick(&mut h);
+    assert!(!b.subscriptions().contains(&"shared".into()));
+}
+
+#[test]
+fn automation_subscriptions_request_resync_on_init_and_recover_after_missing_unsuback() {
+    let b = Broker::new();
+    let mut h = Harness::new("mqtt")
+        .config(json!({"broker":BROKER}))
+        .net(FakeNet::new().tcp(BROKER, 1883, b.session()))
+        .build()
+        .unwrap();
+    h.init().unwrap();
+    assert!(h.host().fired.iter().any(|(name, _)| name == "mqtt_client_subscription_request"));
+    h.event("runewatt_mqtt_topics", json!({"source":"automation","topics":["old"]})).unwrap();
+    tick(&mut h);
+    b.0.lock().unwrap().omit_unsuback = true;
+    h.event("runewatt_mqtt_topics", json!({"source":"automation","topics":["new"]})).unwrap();
+    tick(&mut h);
+    h.advance(Duration::from_secs(11)).unwrap();
+    assert_eq!(b.0.lock().unwrap().wills_sent.len(), 1, "missing ack closes the connection");
+    h.advance(Duration::from_secs(17)).unwrap();
+    tick(&mut h);
+    assert!(b.subscriptions().contains(&"new".into()));
+    assert!(!b.subscriptions().contains(&"old".into()));
+}
+
+#[test]
 fn birth_requests_discovery_after_subscribing_and_repeats_after_reconnect() {
     let b = Broker::with_credentials("user", "password");
     b.respond(|topic, payload| {
@@ -786,6 +846,8 @@ fn start(b: &Broker, config: Value) -> Harness {
     h.init().unwrap();
     // Retained state arrives after the per-entity subscriptions.
     h.advance(Duration::from_secs(1)).unwrap();
+    // The automation engine consumes this setup handshake; assertions below inspect device events.
+    h.host_mut().fired.retain(|(name, _)| name != "mqtt_client_subscription_request");
     h
 }
 

@@ -99,6 +99,80 @@ fn outcomes(e: &Engine, id: &str) -> Vec<Outcome> {
 }
 
 #[tokio::test(start_paused = true)]
+async fn mqtt_native_triggers_match_live_payloads_and_expose_message_variables() {
+    let (h, _) = house();
+    let e = engine(&h);
+    e.set(auto(json!({"id":"mqtt", "alias":"MQTT button", "mode":"queued",
+        "triggers":[{"trigger":"mqtt", "topic":"home/+/button", "payload":"press", "value_template":"{{ value_json.action }}"}],
+        "actions":[{"event":"pressed", "event_data":{"topic":"{{ trigger.topic }}", "payload":"{{ trigger.payload }}", "action":"{{ trigger.payload_json.action }}", "qos":"{{ trigger.qos }}", "platform":"{{ trigger.platform }}"}}]})), true);
+    let mut pressed = h.bus.subscribe(Some("pressed"));
+    for (topic, payload, retained) in [
+        ("home/kitchen/button", r#"{"action":"press"}"#, true),
+        ("home/kitchen/button", r#"{"action":"release"}"#, false),
+        ("home/kitchen/button", "invalid JSON", false),
+        ("home/kitchen/other", r#"{"action":"press"}"#, false),
+        ("home/kitchen/button", r#"{"action":"press"}"#, false),
+        ("home/kitchen/button", r#"{"action":"press"}"#, false),
+    ] {
+        h.bus.fire(
+            crate::mqtt::MESSAGE,
+            json!({"topic":topic,"payload":payload,"retained":retained,"qos":1}),
+            Context::new(),
+        );
+    }
+    until("two repeated button presses", || {
+        e.traces("mqtt").unwrap().iter().filter(|t| t["outcome"] == "finished").count() == 2
+    })
+    .await;
+    for _ in 0..2 {
+        assert_eq!(
+            pressed.try_recv().unwrap().data,
+            json!({"topic":"home/kitchen/button", "payload":r#"{"action":"press"}"#, "action":"press", "qos":1, "platform":"mqtt"})
+        );
+    }
+    assert!(pressed.try_recv().is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn mqtt_subscriptions_follow_edits_disabling_deletion_and_plugin_restart() {
+    let (h, _) = house();
+    let e = engine(&h);
+    let mut topics = h.bus.subscribe(Some(crate::mqtt::TOPICS));
+    let a = auto(json!({"id":"mqtt", "alias":"MQTT", "triggers":[{"trigger":"mqtt","topic":"home/#"}],
+        "actions":[{"wait_for_trigger":[{"trigger":"mqtt","topic":"reply/+"}]},
+            {"enabled":false,"sequence":[{"wait_for_trigger":[{"trigger":"mqtt","topic":"disabled"}]}]}]}));
+    e.set(a, true);
+    assert_eq!(topics.try_recv().unwrap().data, json!({"source":"automation","topics":["home/#","reply/+"]}));
+    e.set_enabled("mqtt", false);
+    assert_eq!(topics.try_recv().unwrap().data["topics"], json!([]));
+    e.set_enabled("mqtt", true);
+    assert_eq!(topics.try_recv().unwrap().data["topics"], json!(["home/#", "reply/+"]));
+    e.set(auto(json!({"id":"mqtt", "alias":"Changed", "triggers":[{"trigger":"mqtt","topic":"new"}], "actions":[{"event":"done"}]})), true);
+    assert_eq!(topics.try_recv().unwrap().data["topics"], json!(["new"]));
+    h.bus.fire(crate::mqtt::REQUEST, json!({}), Context::new());
+    assert_eq!(topics.recv().await.unwrap().data["topics"], json!(["new"]));
+    assert!(e.remove("mqtt"));
+    assert_eq!(topics.try_recv().unwrap().data["topics"], json!([]));
+    let scripts = Engine::new_scripts(h.clone(), Arc::new(AllowAll));
+    scripts.set(auto(json!({"id":"script", "alias":"Reply", "actions":[{"wait_for_trigger":[{"trigger":"mqtt","topic":"script/reply"}]}]})), true);
+    assert_eq!(topics.try_recv().unwrap().data, json!({"source":"script","topics":["script/reply"]}));
+}
+
+#[tokio::test(start_paused = true)]
+async fn mqtt_wait_for_trigger_passes_the_reply_to_following_actions() {
+    let (h, _) = house();
+    let e = engine(&h);
+    e.set(auto(json!({"id":"mqtt_wait", "alias":"Wait for reply", "triggers":[{"trigger":"event","event_type":"begin"}],
+        "actions":[{"wait_for_trigger":[{"trigger":"mqtt","topic":"reply/+","payload":"ready"}], "timeout":30},
+            {"event":"done", "event_data":{"topic":"{{ wait.trigger.topic }}", "payload":"{{ wait.trigger.payload }}"}}]})), true);
+    let mut done = h.bus.subscribe(Some("done"));
+    h.bus.fire("begin", json!({}), Context::new());
+    until("waiting for a reply", || h.bus.listeners().get("*").copied().unwrap_or(0) >= 2).await;
+    h.bus.fire(crate::mqtt::MESSAGE, json!({"topic":"reply/device", "payload":"ready"}), Context::new());
+    assert_eq!(done.recv().await.unwrap().data, json!({"topic":"reply/device","payload":"ready"}));
+}
+
+#[tokio::test(start_paused = true)]
 async fn state_trigger_with_for_waits_and_cancels() {
     let (h, calls) = house();
     let e = engine(&h);

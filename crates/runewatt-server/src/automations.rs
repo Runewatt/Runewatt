@@ -1835,6 +1835,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn mqtt_import_is_disabled_and_keeps_unsupported_qos_as_a_draft() {
+        use crate::ha_import::Fate;
+        let house = Runewatt::new_in_memory();
+        let mut stored = BTreeMap::new();
+        let items = [0, 1].into_iter().map(|qos| (format!("mqtt_{qos}"), json!({"alias":"MQTT", "trigger":[{"platform":"mqtt", "topic":"home/+", "qos":qos}], "action":[{"event":"pressed"}]}))).collect();
+        let result = plan_import(&house, &mut stored, items);
+        assert!(matches!(result[0].1, Fate::Added));
+        assert!(matches!(result[1].1, Fate::Draft(_)));
+        assert!(!stored["mqtt_0"].enabled);
+        assert!(stored["mqtt_0"].scopes.contains(&"events:subscribe:mqtt_client_message".into()));
+        assert!(stored["mqtt_1"].config.is_none());
+        assert!(stored["mqtt_1"].pending.is_some());
+    }
+
+    #[test]
     fn scopes_are_the_least_needed() {
         let (a, _) = parse(&json!({"id": "x", "alias": "x",
             "triggers": [{"trigger": "state", "entity_id": "binary_sensor.door", "to": "on"}],

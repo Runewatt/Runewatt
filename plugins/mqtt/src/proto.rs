@@ -8,6 +8,7 @@ pub enum Packet {
     ConnAck { code: u8 },
     Publish { topic: String, payload: Vec<u8>, qos: u8, id: Option<u16>, retained: bool },
     SubAck { id: u16, count: usize },
+    UnsubAck { id: u16 },
     PingResp,
     Other,
 }
@@ -33,7 +34,7 @@ fn string(s: &[u8]) -> Vec<u8> {
     v
 }
 
-fn packet(header: u8, body: Vec<u8>) -> Vec<u8> {
+pub fn packet(header: u8, body: Vec<u8>) -> Vec<u8> {
     let mut out = vec![header];
     out.extend(remaining_len(body.len()));
     out.extend(body);
@@ -162,6 +163,12 @@ pub fn parse(buf: &mut Vec<u8>) -> Result<Option<Packet>> {
                 return Err(Error::msg("invalid MQTT subscription packet ID"));
             }
             Packet::SubAck { id, count: body.len() - 2 }
+        }
+        11 => {
+            if header != 0xb0 || body.len() != 2 || body == [0, 0] {
+                return Err(Error::msg("invalid MQTT unsubscribe acknowledgment"));
+            }
+            Packet::UnsubAck { id: u16::from_be_bytes([body[0], body[1]]) }
         }
         13 => Packet::PingResp,
         _ => Packet::Other,

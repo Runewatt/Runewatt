@@ -740,6 +740,25 @@ async fn mqtt_plugin_on_the_built_in_broker() {
     c.ok(json!({"type": "call_service", "domain": "switch", "service": "turn_off", "target": {"entity_id": lamp}}))
         .await;
     assert_eq!(dev.message().await, ("lamp/set".to_string(), "OFF".to_string()));
+    // Saving a native trigger subscribes the real Wasm plugin without manual topic settings.
+    let saved: Value = reqwest::Client::new()
+        .put(format!("http://{}/api/runewatt/automations/mqtt_button", server.local_addr))
+        .bearer_auth(server.initial_token.as_ref().unwrap())
+        .json(&json!({"alias":"MQTT button", "triggers":[{"platform":"mqtt", "topic":"button/+", "payload":"press", "value_template":"{{ value_json.action }}"}],
+            "actions":[{"action":"switch.turn_on", "target":{"entity_id":lamp}}]}))
+        .send().await.unwrap().json().await.unwrap();
+    assert_eq!(saved["live"], true, "{saved}");
+    assert_eq!(saved["enabled"], true, "{saved}");
+    let mut messages = server.runewatt.bus.subscribe(Some("mqtt_client_message"));
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        dev.publish("button/kitchen", r#"{"action":"press"}"#, false).await;
+        if tokio::time::timeout(Duration::from_millis(300), messages.recv()).await.is_ok() {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the native trigger never subscribed to its topic");
+    }
+    assert_eq!(dev.message().await, ("lamp/set".to_string(), "ON".to_string()));
     server.shutdown().await.unwrap();
 }
 

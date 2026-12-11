@@ -141,6 +141,14 @@ export const TRIGGER_KINDS: KindSpec[] = [
     ],
   },
   {
+    kind: 'mqtt', label: 'ak.t.mqtt', icon: 'mdi:lan', blank: () => ({ trigger: 'mqtt', topic: '' }),
+    fields: [
+      { key: 'topic', label: 'ak.f.mqtt_topic', type: 'text', placeholder: 'home/+/button', help: 'ak.h.mqtt_topic' },
+      { key: 'payload', label: 'ak.f.mqtt_payload', type: 'text', help: 'ak.h.mqtt_payload' },
+      { key: 'value_template', label: 'ak.f.template', type: 'template', help: 'ak.h.mqtt_template' },
+    ],
+  },
+  {
     kind: 'tag', label: 'ak.t.tag', icon: 'qr', blank: () => ({ trigger: 'tag', tag_id: '' }),
     fields: [
       { key: 'tag_id', label: 'ak.f.tag', type: 'list', placeholder: 'kitchen-door', help: 'ak.h.tags' },
@@ -469,6 +477,7 @@ export function describeTrigger(b: Block, name: NameOf): string {
     case 'template': return say('as.t_template', { for: dur })
     case 'webhook': return say('as.t_webhook', { id: String(b.webhook_id ?? '').slice(0, 8), anywhere: b.local_only === false ? t('as.anywhere') : '' })
     case 'event': return b.event_type ? say('as.t_event', { event: String(b.event_type) }) : t('as.t_event_any')
+    case 'mqtt': return say('as.t_mqtt', { topic: String(b.topic || '…') })
     case 'tag': {
       const tags = toList(b.tag_id).split(', ').filter(Boolean)
       const by = b.device_id ? t('as.by_device') : ''

@@ -487,6 +487,7 @@ impl SofaBaton {
                     }
                     // The shared parser validates acknowledgments; no birth barrier here.
                     Packet::SubAck { id: _id, count: _count } => {}
+                    Packet::UnsubAck { id: _id } => {}
                     _ => {}
                 }
             }

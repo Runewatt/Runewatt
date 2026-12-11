@@ -89,6 +89,49 @@ stored by the broker; clear that old retained topic explicitly if it is no longe
 
 The defaults follow [Home Assistant's discovery birth-message convention](https://www.home-assistant.io/integrations/mqtt/#birth-and-last-will-messages).
 
+## Native MQTT triggers
+
+From v0.7.6, choose **An MQTT message arrives** in the automation editor. Enter a topic
+filter and optionally an exact payload or a `value_template` that extracts a value from
+the message. No manual topic setting is needed: enabled automations and scripts tell the
+MQTT plugin which topics they need, including MQTT waits inside their actions. Editing,
+disabling and deleting an automation updates the subscriptions. Scripts and manual filters
+share the connection; removing one consumer does not unsubscribe another.
+
+```yaml
+triggers:
+  - trigger: mqtt
+    topic: home/+/button
+    payload: press
+    value_template: "{{ value_json.action }}"
+actions:
+  - action: light.turn_on
+    target:
+      entity_id: light.kitchen
+```
+
+Install/update the MQTT plugin. It uses the built-in broker by default. Existing plugin
+installations need the new `events:subscribe:runewatt_mqtt_topics` permission when updating
+to plugin version 0.5.0. The subscription list supports up to 256 unique filters each for
+automations and scripts; invalid or oversized lists are rejected in the plugin log.
+Subscribe/unsubscribe acknowledgments time out after 10 seconds and reconnect using the
+latest desired topics.
+
+Triggers expose `trigger.topic`, `trigger.payload`, `trigger.payload_json` and `trigger.qos`
+to subsequent actions. `wait_for_trigger` exposes the same fields under `wait.trigger`.
+Payload text preserves whitespace; omitting `payload` matches any live message, while
+`payload: ""` in YAML/JSON matches an empty message. Repeated identical messages each match.
+Retained replay is ignored, including after reconnect. This differs from applications
+that trigger on retained history. Messages and template output are limited to 16 KiB.
+
+Native `value_template` uses stateless MiniJinja with `value` and `value_json`, strict missing
+values and a work limit. It has no house-state functions. Invalid JSON/missing fields or
+render failures do not match. Discovery templates still use the smaller plugin subset below.
+Topic/payload templates, non-UTF-8 payloads and requested subscription QoS above 0 are rejected.
+Legacy `platform: mqtt` imports normalize to the same trigger. Imported automations stay
+disabled; unsupported options stay in a draft for correction. History replay cannot recreate
+MQTT messages and says so.
+
 ## MQTT message events
 
 In the MQTT plugin settings, add **Topics for automations**, such as `home/+/button`
@@ -96,7 +139,7 @@ or `doorbell/#`. Up to 64 filters are supported. `+` matches one level, `#` the 
 levels. A leading wildcard does not match `$SYS` topics. Overlapping filters generate
 one event per received message.
 
-Live messages emit `mqtt_client_message` with `topic`, `payload` (unchanged text) and
+Live messages emit `mqtt_client_message` with `topic`, `qos`, `payload` (unchanged text) and
 `payload_json` (parsed JSON or null). Use the existing Event trigger in the automation
 editor, or this YAML:
 
@@ -149,8 +192,8 @@ disabled. Unsupported/missing template values are reported once for that definit
 
 ## Explicit gaps
 
-- Native `trigger: mqtt` and MQTT `trigger: device` import/editor support is still pending;
-  the Event trigger above is the working path in this release.
+- MQTT `trigger: device` registry bindings remain pending; discovered button events use
+  the Event trigger above. Native `trigger: mqtt` is supported.
 - Additional entity domains and advanced fields on the existing domains remain incomplete.
 - Templates use a documented subset in [the plugin README](../plugins/mqtt/README.md),
   not full Jinja. This includes only supported command templates for the new controls.
