@@ -2,12 +2,12 @@
   "manifest_version": 1,
   "id": "runewatt.hue",
   "name": "Philips Hue",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0"
   ],
-  "description": "Philips Hue lights through the bridge's local CLIP v2 API: on/off, brightness, color temperature, xy/RGB color, transitions. Finds the bridge by mDNS and pairs with the link button.",
+  "description": "Control Hue lights, rooms, zones and scenes through the local bridge, with link-button pairing and connection testing.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -17,7 +17,9 @@
     "hue_bridge"
   ],
   "entity_domains": [
-    "light"
+    "light",
+    "scene",
+    "sensor"
   ],
   "capabilities": [
     {
@@ -44,17 +46,21 @@
     "properties": {
       "host": {
         "type": "string",
-        "title": "Bridge IP (optional; discovered via mDNS if empty)"
+        "title": "Bridge address (optional)",
+        "description": "Local hostname or IP, optionally with a port. Leave empty to discover a single Hue Bridge. If you have several bridges, enter the one to use."
       },
       "app_key": {
         "type": "string",
-        "title": "Existing application key (optional; otherwise press the link button and call hue.pair)",
-        "format": "password"
+        "title": "Existing application key (optional)",
+        "format": "password",
+        "description": "Leave empty to pair: press the bridge link button, then run Pair bridge. A saved pairing key is only reused for that bridge address."
       },
       "poll_seconds": {
         "type": "integer",
         "default": 5,
-        "minimum": 2
+        "minimum": 2,
+        "title": "Refresh interval (seconds)",
+        "maximum": 3600
       }
     }
   },

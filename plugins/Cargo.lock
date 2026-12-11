@@ -692,6 +692,7 @@ version = "0.1.0"
 dependencies = [
  "runewatt-plugin-sdk",
  "serde",
+ "url",
 ]
 
 [[package]]
@@ -1280,18 +1281,18 @@ dependencies = [
 
 [[package]]
 name = "runewatt-consoles"
-version = "0.7.11"
+version = "0.7.12"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "runewatt-ir"
-version = "0.7.11"
+version = "0.7.12"
 
 [[package]]
 name = "runewatt-kasa"
-version = "0.7.11"
+version = "0.7.12"
 dependencies = [
  "aes",
  "md-5",

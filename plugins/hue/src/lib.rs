@@ -1,18 +1,20 @@
 //! Philips Hue via the bridge's local CLIP v2 API.
 //!
 //! Bridge discovery: mDNS `_hue._tcp.local.` unless `host` is configured.
-//! Pairing: press the link button, then call `hue.pair` (POST /api with
+//! Pairing: press the link button, then call `hue_bridge.pair` (POST /api with
 //! generateclientkey); the key is kept in plugin storage.
-//! Lights: GET/PUT /clip/v2/resource/light[/<id>] with `hue-application-key`.
+//! Full resource snapshots, individual/group light controls and scene recall.
 //! TLS: the bridge's certificate is issued by Signify's private CA for the
-//! bridge id, so public-roots validation can't work; this prototype pins on
+//! bridge id, so public-roots validation can't work; this integration pins on
 //! first use.
+
+mod inventory;
 
 use runewatt_plugin_sdk::lan::{Trust, browse_mdns};
 use runewatt_plugin_sdk::prelude::*;
 use runewatt_plugin_sdk::services::{ResponseSupport, ServiceDef};
 use serde::Deserialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const TRANSITION: u32 = 32;
 
@@ -33,7 +35,6 @@ fn default_poll() -> u64 {
 struct Envelope<T> {
     #[serde(default)]
     errors: Vec<ApiError>,
-    #[serde(default = "Vec::new")]
     data: Vec<T>,
 }
 #[derive(Deserialize, Debug, Clone)]
@@ -44,6 +45,8 @@ struct ApiError {
 #[derive(Deserialize, Debug, Clone)]
 struct Light {
     id: String,
+    #[serde(rename = "type")]
+    kind: String,
     #[serde(default)]
     owner: Option<Owner>,
     metadata: Metadata,
@@ -85,7 +88,7 @@ struct MirekSchema {
 }
 #[derive(Deserialize, Debug, Clone)]
 struct Color {
-    xy: Xy,
+    xy: Option<Xy>,
 }
 #[derive(Deserialize, Debug, Clone, Copy)]
 struct Xy {
@@ -98,7 +101,11 @@ struct Hue {
     key: Option<String>,
     bridge_id: Option<String>,
     lights: BTreeMap<String, (Entity, Light)>,
-    misses: u32,
+    scenes: BTreeMap<String, (Entity, Value)>,
+    descriptions: BTreeMap<String, Value>,
+    status: Entity,
+    retry_at: u64,
+    configured_key: Option<String>,
 }
 
 impl Hue {
@@ -107,14 +114,12 @@ impl Hue {
     }
 
     fn get<T: for<'de> Deserialize<'de>>(&self, path: &str) -> Result<Vec<T>> {
-        let key = self.key.as_deref().ok_or("not paired yet: press the bridge's link button and call hue.pair")?;
+        let key = self.key.as_deref().ok_or("Press the bridge's link button, then run Pair bridge")?;
         let r = Request::get(self.url(path)).header("hue-application-key", key).send_lan(Trust::TrustOnFirstUse)?;
-        if r.status == 403 {
-            bail!("the bridge rejected the application key (unpaired?); call hue.pair again");
-        }
-        let env: Envelope<T> = r.error_for_status()?.json()?;
+        self.check_status(r.status)?;
+        let env: Envelope<T> = r.json()?;
         if let Some(e) = env.errors.first() {
-            bail!("bridge error: {}", e.description);
+            bail!("Bridge error: {}", self.safe_error(&e.description));
         }
         Ok(env.data)
     }
@@ -125,22 +130,28 @@ impl Hue {
             .header("hue-application-key", key)
             .json(body)?
             .send_lan(Trust::TrustOnFirstUse)?;
+        self.check_status(r.status)?;
         let env: Envelope<Value> = r.json()?;
         if let Some(e) = env.errors.first() {
-            bail!("bridge error: {}", e.description);
+            bail!("Bridge error: {}", self.safe_error(&e.description));
+        }
+        if !env.data.iter().any(|v| v["rid"].as_str() == path.rsplit('/').next()) {
+            bail!("The bridge did not acknowledge the command");
         }
         Ok(())
     }
 
     fn pair(&mut self) -> Result<Value> {
+        self.resolve_host()?;
         let r = Request::post(self.url("/api"))
             .json(&json!({ "devicetype": "runewatt#plugin", "generateclientkey": true }))?
             .send_lan(Trust::TrustOnFirstUse)?;
-        let v: Value = r.error_for_status()?.json()?;
+        self.check_status(r.status)?;
+        let v: Value = r.json()?;
         let first = v.get(0).cloned().unwrap_or(Value::Null);
         if let Some(err) = first.get("error") {
             if err.get("type").and_then(Value::as_u64) == Some(101) {
-                bail!("press the link button on the Hue Bridge, then call hue.pair within 30 seconds");
+                bail!("press the link button on the Hue Bridge, then run Pair bridge within 30 seconds");
             }
             bail!("pairing failed: {}", err.get("description").and_then(Value::as_str).unwrap_or("unknown"));
         }
@@ -149,15 +160,18 @@ impl Hue {
             .and_then(Value::as_str)
             .ok_or("unexpected pairing response")?
             .to_string();
+        valid_key(&user)?;
         storage::set_string("app_key", &user)?;
+        storage::set_string("paired_host", &self.host)?;
+        storage::set_json("pair_config_key", &self.configured_key)?;
         if let Some(ck) = first.pointer("/success/clientkey").and_then(Value::as_str) {
             // The client key is only needed for the Entertainment API; keep it for later.
             storage::set_string("client_key", ck)?;
         }
         self.key = Some(user);
-        self.sync()?;
+        self.refresh()?;
         info!("paired with Hue Bridge {}; {} lights", self.host, self.lights.len());
-        Ok(json!({ "paired": true, "lights": self.lights.len() }))
+        Ok(json!({ "paired": true, "lights": self.lights.len(), "scenes": self.scenes.len() }))
     }
 
     fn attrs(l: &Light) -> (String, Value) {
@@ -189,8 +203,8 @@ impl Hue {
                 let m = l.color_temperature.as_ref().unwrap().mirek.unwrap().max(1);
                 a["color_temp_kelvin"] = json!(1_000_000 / m);
             }
-            if let Some(c) = &l.color {
-                a["xy_color"] = json!([round3(c.xy.x), round3(c.xy.y)]);
+            if let Some(xy) = l.color.as_ref().and_then(|c| c.xy) {
+                a["xy_color"] = json!([round3(xy.x), round3(xy.y)]);
             }
         }
         if let Some(s) = l.color_temperature.as_ref().and_then(|c| c.mirek_schema.as_ref()) {
@@ -200,34 +214,97 @@ impl Hue {
         ((if l.on.on { "on" } else { "off" }).to_string(), a)
     }
 
-    fn sync(&mut self) -> Result<()> {
-        let lights: Vec<Light> = self.get("/clip/v2/resource/light")?;
-        if self.bridge_id.is_none() {
-            let bridge: Vec<Value> = self.get("/clip/v2/resource/bridge")?;
-            self.bridge_id = bridge.first().and_then(|b| b.get("bridge_id")).and_then(Value::as_str).map(String::from);
+    fn safe_error(&self, message: &str) -> String {
+        let value = match self.key.as_deref() {
+            Some(key) => message.replace(key, "[redacted]"),
+            None => message.to_owned(),
+        };
+        value.chars().take(240).collect()
+    }
+
+    fn check_status(&self, status: u16) -> Result<()> {
+        match status {
+            200..=299 => Ok(()),
+            401 | 403 => Err(Error::unavailable(
+                "The bridge rejected the application key. Press its link button and run Pair bridge, or replace the key in settings.",
+            )),
+            300..=399 => Err(Error::unavailable(
+                "The bridge redirected the request; redirects are not followed. Check its address.",
+            )),
+            _ => Err(Error::unavailable(format!("Hue Bridge returned HTTP {status}"))),
         }
-        for l in lights {
-            let (state, attrs) = Self::attrs(&l);
-            match self.lights.get_mut(&l.id) {
-                Some((e, cached)) => {
-                    e.set(&state, attrs)?;
-                    *cached = l;
+    }
+
+    fn resolve_host(&mut self) -> Result<()> {
+        if self.host.is_empty() {
+            let found = browse_mdns("_hue._tcp.local.", Duration::from_secs(3))?;
+            let hosts: BTreeSet<_> = found
+                .iter()
+                .filter_map(|b| {
+                    b.addresses.iter().find(|a| !a.contains(':')).cloned().or_else(|| b.addresses.first().cloned())
+                })
+                .collect();
+            if hosts.len() != 1 {
+                bail!("Found {} Hue bridges. Enter the intended bridge address in settings.", hosts.len());
+            }
+            self.host = address(hosts.first().unwrap())?;
+            info!("discovered Hue Bridge at {}", self.host);
+        }
+        if self.key.is_none() {
+            let paired_host = storage::get_string("paired_host")?;
+            let saved_config = storage::get_json::<Option<String>>("pair_config_key")?.flatten();
+            if paired_host.as_deref().is_none_or(|h| h == self.host) && saved_config == self.configured_key {
+                self.key = storage::get_string("app_key")?;
+                if self.key.is_some() && paired_host.is_none() {
+                    storage::set_string("paired_host", &self.host)?;
                 }
-                None => {
-                    let dev_id = l.owner.as_ref().map(|o| o.rid.clone()).unwrap_or_else(|| l.id.clone());
-                    let dev = DeviceInfo::new(format!("hue:{dev_id}"), &l.metadata.name)
-                        .manufacturer("Signify")
-                        .via(format!("hue:{}", self.bridge_id.clone().unwrap_or_default()));
-                    let e = Entity::register(
-                        EntityDescription::new("light", &l.id).name(&l.metadata.name).features(TRANSITION).device(&dev),
-                        &state,
-                        attrs,
-                    )?;
-                    self.lights.insert(l.id.clone(), (e, l));
-                }
+            }
+            if self.key.is_none() {
+                self.key = self.configured_key.clone();
+            }
+            if let Some(key) = &self.key {
+                valid_key(key)?;
             }
         }
         Ok(())
+    }
+
+    fn sync(&mut self) -> Result<Value> {
+        self.resolve_host()?;
+        let values: Vec<Value> = self.get("/clip/v2/resource")?;
+        let snapshot = inventory::Snapshot::parse(values.clone())?;
+        self.apply_snapshot(&snapshot, false)?;
+        storage::set_json("snapshot", &json!({"host":self.host,"resources":values}))?;
+        let result = json!({"bridge_id":snapshot.bridge,"lights":snapshot.lights.iter().filter(|l| l.kind == "light").count(),
+            "groups":snapshot.lights.iter().filter(|l| l.kind == "grouped_light").count(),"scenes":self.scenes.len()});
+        self.status.set("connected", result.clone())?;
+        self.retry_at = 0;
+        Ok(result)
+    }
+
+    fn refresh(&mut self) -> Result<Value> {
+        match self.sync() {
+            Ok(value) => Ok(value),
+            Err(e) => {
+                for (entity, _) in self.lights.values_mut() {
+                    entity.unavailable()?;
+                }
+                for (entity, _) in self.scenes.values_mut() {
+                    entity.unavailable()?;
+                }
+                let error = self.safe_error(&e.to_string());
+                let state = if self.host.is_empty() {
+                    "needs_setup"
+                } else if self.key.is_none() || error.contains("rejected the application key") {
+                    "needs_pairing"
+                } else {
+                    "unavailable"
+                };
+                self.status.set(state, json!({"error":error}))?;
+                self.retry_at = timers::now_ms().saturating_add(30_000);
+                Err(e)
+            }
+        }
     }
 
     fn light_for(&self, entity_id: &str) -> Option<(String, Light)> {
@@ -236,27 +313,68 @@ impl Hue {
 
     fn turn_on_body(call: &ServiceCall, light: &Light) -> Result<Value> {
         let mut b = json!({ "on": { "on": true } });
-        if let Some(br) = call.f64("brightness") {
-            b["dimming"] = json!({ "brightness": (br / 255.0 * 100.0).clamp(0.0, 100.0) });
-        } else if let Some(p) = call.f64("brightness_pct") {
-            b["dimming"] = json!({ "brightness": p.clamp(0.0, 100.0) });
+        if let Some(br) = number(call, "brightness", 0.0, 255.0)? {
+            if light.dimming.is_none() {
+                bail!("This light does not support brightness");
+            }
+            if br == 0.0 {
+                b["on"]["on"] = json!(false);
+            } else {
+                b["dimming"] = json!({ "brightness": br / 255.0 * 100.0 });
+            }
+        } else if let Some(p) = number(call, "brightness_pct", 0.0, 100.0)? {
+            if light.dimming.is_none() {
+                bail!("This light does not support brightness");
+            }
+            if p == 0.0 {
+                b["on"]["on"] = json!(false);
+            } else {
+                b["dimming"] = json!({ "brightness": p });
+            }
         }
-        if let Some(k) = call.f64("color_temp_kelvin") {
+        if let Some(k) = number(call, "color_temp_kelvin", 1.0, 1_000_000.0)? {
             let schema =
                 light.color_temperature.as_ref().ok_or("this light has no color temperature")?.mirek_schema.as_ref();
             let (lo, hi) = schema.map(|s| (s.mirek_minimum, s.mirek_maximum)).unwrap_or((153, 500));
             let mirek = ((1_000_000.0 / k.max(1.0)).round() as u32).clamp(lo, hi);
             b["color_temperature"] = json!({ "mirek": mirek });
         }
+        if call.data.get("color_temp_kelvin").is_some()
+            && (call.data.get("xy_color").is_some() || call.data.get("rgb_color").is_some())
+        {
+            bail!("Choose color or color temperature, not both");
+        }
+        if call.data.get("xy_color").is_some() && call.data.get("rgb_color").is_some() {
+            bail!("Choose xy_color or rgb_color, not both");
+        }
         let xy = match (call.data.get("xy_color"), call.data.get("rgb_color")) {
             (Some(Value::Array(a)), _) if a.len() == 2 => {
-                Some(Xy { x: a[0].as_f64().unwrap_or(0.3), y: a[1].as_f64().unwrap_or(0.3) })
+                let values: Vec<f64> = a
+                    .iter()
+                    .map(|v| {
+                        v.as_f64()
+                            .filter(|v| v.is_finite() && (0.0..=1.0).contains(v))
+                            .ok_or("xy_color needs two numbers between 0 and 1")
+                    })
+                    .collect::<std::result::Result<_, _>>()?;
+                if values[0] + values[1] > 1.0 {
+                    bail!("xy_color coordinates must sum to at most 1");
+                }
+                Some(Xy { x: values[0], y: values[1] })
             }
             (_, Some(Value::Array(a))) if a.len() == 3 => {
-                let c: Vec<f64> = a.iter().map(|v| v.as_f64().unwrap_or(0.0)).collect();
+                let c: Vec<f64> = a
+                    .iter()
+                    .map(|v| {
+                        v.as_f64()
+                            .filter(|v| v.is_finite() && (0.0..=255.0).contains(v))
+                            .ok_or("rgb_color needs three numbers between 0 and 255")
+                    })
+                    .collect::<std::result::Result<_, _>>()?;
                 Some(rgb_to_xy(c[0], c[1], c[2]))
             }
-            _ => None,
+            (None, None) => None,
+            _ => bail!("Use two xy_color coordinates or three rgb_color values"),
         };
         if let Some(xy) = xy {
             if light.color.is_none() {
@@ -264,8 +382,8 @@ impl Hue {
             }
             b["color"] = json!({ "xy": { "x": round4(xy.x), "y": round4(xy.y) } });
         }
-        if let Some(t) = call.f64("transition") {
-            b["dynamics"] = json!({ "duration": (t * 1000.0).round() as u64 });
+        if let Some(duration) = transition(call)? {
+            b["dynamics"] = json!({ "duration": duration });
         }
         Ok(b)
     }
@@ -292,77 +410,168 @@ fn rgb_to_xy(r: f64, g: f64, b: f64) -> Xy {
     if sum == 0.0 { Xy { x: 0.3127, y: 0.3290 } } else { Xy { x: x / sum, y: y / sum } }
 }
 
+fn address(raw: &str) -> Result<String> {
+    let raw = raw.trim();
+    if raw.chars().any(|c| c.is_whitespace() || c.is_control() || "/\\?#@".contains(c)) {
+        bail!("Enter a bridge hostname or IP, optionally with a port, without a URL path");
+    }
+    let authority = if raw.parse::<std::net::Ipv6Addr>().is_ok() { format!("[{raw}]") } else { raw.to_owned() };
+    let url = url::Url::parse(&format!("https://{authority}/"))
+        .map_err(|_| Error::invalid("Enter a valid bridge address"))?;
+    if url.host_str().is_none() {
+        bail!("Enter a valid bridge address");
+    }
+    Ok(url.origin().ascii_serialization().trim_start_matches("https://").to_owned())
+}
+
+fn valid_key(key: &str) -> Result<()> {
+    if key.is_empty() || key.len() > 512 || !key.bytes().all(|b| b.is_ascii_graphic()) {
+        bail!("Enter a valid Hue application key");
+    }
+    Ok(())
+}
+
+fn number(call: &ServiceCall, key: &str, min: f64, max: f64) -> Result<Option<f64>> {
+    call.data
+        .get(key)
+        .map(|v| {
+            v.as_f64()
+                .filter(|v| v.is_finite() && (min..=max).contains(v))
+                .ok_or_else(|| Error::invalid(format!("{key} must be between {min} and {max}")))
+        })
+        .transpose()
+}
+
+fn transition(call: &ServiceCall) -> Result<Option<u64>> {
+    let Some(value) = call.data.get("transition") else { return Ok(None) };
+    let seconds = value
+        .as_f64()
+        .filter(|v| v.is_finite() && (0.0..=65_535.0).contains(v))
+        .ok_or("Transition must be between 0 and 65535 seconds")?;
+    Ok(Some((seconds * 1000.0).round() as u64))
+}
+
 impl Plugin for Hue {
     fn init(config: Config) -> Result<Self> {
         let cfg: Cfg = config.de()?;
-        let host = match cfg.host.clone().filter(|h| !h.is_empty()) {
-            Some(h) => h,
-            None => {
-                let found = browse_mdns("_hue._tcp.local.", Duration::from_secs(3))?;
-                let b = found.first().ok_or("no Hue Bridge found via mDNS; enter its IP address")?;
-                let ip = b.addresses.first().cloned().unwrap_or_else(|| b.hostname.trim_end_matches('.').to_string());
-                info!("discovered Hue Bridge {} at {ip}", b.instance_name);
-                ip
-            }
-        };
-        let key = cfg.app_key.clone().filter(|k| !k.is_empty()).or(storage::get_string("app_key")?);
+        if !(2..=3600).contains(&cfg.poll_seconds) {
+            bail!("Refresh interval must be between 2 and 3600 seconds");
+        }
+        let host = cfg.host.as_deref().filter(|h| !h.trim().is_empty()).map(address).transpose()?.unwrap_or_default();
+        let configured_key = cfg.app_key.filter(|k| !k.is_empty());
+        if let Some(key) = &configured_key {
+            valid_key(key)?;
+        }
         ServiceDef::new("hue_bridge", "pair")
-            .description("Press the link button on the bridge, then call this within 30 seconds.")
+            .name("Pair bridge")
+            .description("Press the link button on your Hue Bridge, then run this within 30 seconds.")
             .response(ResponseSupport::Optional)
             .register()?;
-        let mut me = Hue { host, key, bridge_id: None, lights: BTreeMap::new(), misses: 0 };
-        if me.key.is_some() {
-            me.sync()?;
-            info!("Hue Bridge {} ready with {} lights", me.host, me.lights.len());
-        } else {
-            warn!("not paired: press the link button on the Hue Bridge and call hue.pair");
+        ServiceDef::new("hue_bridge", "test_connection")
+            .name("Test connection")
+            .description("Check the bridge and refresh its lights, rooms, zones and scenes.")
+            .response(ResponseSupport::Optional)
+            .register()?;
+        let status = Entity::register(
+            EntityDescription::new("sensor", "connection").name("Hue connection").diagnostic(),
+            "connecting",
+            json!({}),
+        )?;
+        let mut me = Hue {
+            host,
+            key: None,
+            configured_key,
+            bridge_id: None,
+            lights: BTreeMap::new(),
+            scenes: BTreeMap::new(),
+            descriptions: BTreeMap::new(),
+            status,
+            retry_at: 0,
+        };
+        // Re-register cached inventory unavailable so a successful refresh can remove
+        // resources deleted while Runewatt was stopped, without treating an outage as deletion.
+        if let Some(saved) = storage::get_json::<Value>("snapshot")?
+            && let Some(resources) = saved["resources"].as_array()
+            && let Ok(snapshot) = inventory::Snapshot::parse(resources.clone())
+        {
+            me.apply_snapshot(&snapshot, true)?;
         }
-        timers::every("poll", Duration::from_secs(cfg.poll_seconds.max(2)))?;
+        if let Err(e) = me.refresh() {
+            warn!("{}", me.safe_error(&e.to_string()));
+        }
+        timers::every("poll", Duration::from_secs(cfg.poll_seconds))?;
         Ok(me)
     }
 
-    fn on_timer(&mut self, _timer: &str) -> Result<()> {
-        if self.key.is_none() {
+    fn on_timer(&mut self, _: &str) -> Result<()> {
+        if timers::now_ms() < self.retry_at {
             return Ok(());
         }
-        match self.sync() {
-            Ok(()) => {
-                self.misses = 0;
-                Ok(())
-            }
-            Err(e) => {
-                self.misses += 1;
-                if self.misses >= 3 {
-                    for (ent, _) in self.lights.values_mut() {
-                        ent.unavailable()?;
-                    }
-                }
-                Err(e)
-            }
-        }
+        self.refresh().map(|_| ())
     }
 
     fn on_service_call(&mut self, call: ServiceCall) -> Result<Option<Value>> {
         if call.is("hue_bridge", "pair") {
             return self.pair().map(Some);
         }
-        for eid in call.entity_ids.clone() {
-            let Some((id, light)) = self.light_for(&eid) else { continue };
+        if call.is("hue_bridge", "test_connection") {
+            return self.refresh().map(Some);
+        }
+        if call.entity_ids.is_empty() {
+            bail!("Choose Hue lights or scenes");
+        }
+        if self.status.state() != Some("connected") {
+            bail!("The Hue Bridge is not connected. Test its connection or pair it first.");
+        }
+        // Validate every target and command before changing any device.
+        let mut commands = Vec::new();
+        for eid in &call.entity_ids {
+            if call.domain == "scene" && call.service == "turn_on" {
+                let (id, (entity, _)) = self
+                    .scenes
+                    .iter()
+                    .find(|(_, (e, _))| &e.id == eid)
+                    .ok_or("Choose a Hue scene belonging to this bridge")?;
+                if entity.state() == Some("unavailable") {
+                    bail!("This Hue scene is unavailable");
+                }
+                let mut body = json!({"recall":{"action":"active"}});
+                if let Some(duration) = transition(&call)? {
+                    body["recall"]["duration"] = json!(duration);
+                }
+                commands.push((format!("/clip/v2/resource/scene/{id}"), body));
+                continue;
+            }
+            if call.domain != "light" {
+                return Err(call.unsupported());
+            }
+            let (id, light) = self.light_for(eid).ok_or("Choose a Hue light belonging to this bridge")?;
+            if self.lights[&id].0.state() == Some("unavailable") {
+                bail!("This Hue light is unavailable");
+            }
             let body = match call.service.as_str() {
                 "turn_on" => Self::turn_on_body(&call, &light)?,
-                "turn_off" => {
-                    let mut b = json!({ "on": { "on": false } });
-                    if let Some(t) = call.f64("transition") {
-                        b["dynamics"] = json!({ "duration": (t * 1000.0).round() as u64 });
+                "turn_off" | "toggle" => {
+                    let mut b = json!({"on":{"on":call.service == "toggle" && !light.on.on}});
+                    if let Some(duration) = transition(&call)? {
+                        b["dynamics"] = json!({"duration":duration});
                     }
                     b
                 }
-                "toggle" => json!({ "on": { "on": !light.on.on } }),
                 _ => return Err(call.unsupported()),
             };
-            self.put(&format!("/clip/v2/resource/light/{id}"), &body)?;
+            commands.push((format!("/clip/v2/resource/{}/{id}", light.kind), body));
         }
-        self.sync()?;
+        for (path, body) in commands {
+            if let Err(e) = self.put(&path, &body) {
+                // Never retry commands: an interrupted response may already have applied.
+                let _ = self.refresh();
+                return Err(e);
+            }
+        }
+        if let Err(e) = self.refresh() {
+            warn!("Command accepted; state refresh failed: {}", self.safe_error(&e.to_string()));
+        }
         Ok(None)
     }
 }

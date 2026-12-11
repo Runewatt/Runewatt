@@ -2,6 +2,7 @@
 
 use runewatt_lan::{FakeHttp, Req, Resp};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 pub const BRIDGE_ID: &str = "001788fffe2a3b4c";
@@ -13,6 +14,9 @@ pub struct State {
     /// CLIP v2 light resources as JSON.
     pub lights: Vec<Value>,
     pub puts: Vec<(String, Value)>,
+    pub resources: Vec<Value>,
+    pub responses: BTreeMap<String, (u16, Value)>,
+    pub requests: Vec<(String, String)>,
 }
 
 #[derive(Clone)]
@@ -46,7 +50,20 @@ impl Bridge {
                 "mode": "normal"
             }),
         ];
-        Bridge(Arc::new(Mutex::new(State { link_button: false, keys: vec![], lights, puts: vec![] })))
+        let resources = vec![
+            json!({"id":"bridge-res","type":"bridge","bridge_id":BRIDGE_ID}),
+            json!({"id":"dev-0001","type":"device","metadata":{"name":"Kitchen Pendant"},"product_data":{"manufacturer_name":"Signify","model_id":"LCT015","software_version":"1.0"}}),
+            json!({"id":"dev-0002","type":"device","metadata":{"name":"Hall Bulb"},"product_data":{"manufacturer_name":"Signify","model_id":"LWB010"}}),
+        ];
+        Bridge(Arc::new(Mutex::new(State {
+            link_button: false,
+            keys: vec![],
+            lights,
+            puts: vec![],
+            resources,
+            responses: BTreeMap::new(),
+            requests: vec![],
+        })))
     }
     pub fn state(&self) -> State {
         self.0.lock().unwrap().clone()
@@ -77,6 +94,10 @@ fn merge(dst: &mut Value, src: &Value) {
 impl FakeHttp for Bridge {
     fn handle(&mut self, r: &Req) -> Resp {
         let mut s = self.0.lock().unwrap();
+        s.requests.push((r.method.clone(), r.path.clone()));
+        if let Some((status, body)) = s.responses.get(&format!("{} {}", r.method, r.path)) {
+            return Resp::json(*status, body);
+        }
         if r.scheme != "https" {
             return Resp::text(400, "HTTPS required");
         }
@@ -100,6 +121,10 @@ impl FakeHttp for Bridge {
             return Resp::json(403, &json!({ "errors": [{ "description": "unauthorized user" }], "data": [] }));
         }
         match (r.method.as_str(), r.path.as_str()) {
+            ("GET", "/clip/v2/resource") => {
+                let data: Vec<_> = s.resources.iter().chain(s.lights.iter()).cloned().collect();
+                Resp::json(200, &json!({"errors":[],"data":data}))
+            }
             ("GET", "/clip/v2/resource/light") => Resp::json(200, &json!({ "errors": [], "data": s.lights })),
             ("GET", "/clip/v2/resource/bridge") => Resp::json(
                 200,
@@ -126,6 +151,20 @@ impl FakeHttp for Bridge {
                 }
                 merge(l, &patch);
                 Resp::json(200, &json!({ "errors": [], "data": [{ "rid": id, "rtype": "light" }] }))
+            }
+            ("PUT", p) if p.starts_with("/clip/v2/resource/") => {
+                let id = p.rsplit('/').next().unwrap();
+                let body = r.json();
+                s.puts.push((id.to_owned(), body.clone()));
+                let Some(resource) = s.resources.iter_mut().find(|v| v["id"] == id) else {
+                    return Resp::json(404, &json!({"errors":[],"data":[]}));
+                };
+                if resource["type"] == "scene" {
+                    resource["status"] = json!({"active":"static","last_recall":"2026-12-11T18:00:00Z"});
+                } else {
+                    merge(resource, &body);
+                }
+                Resp::json(200, &json!({"errors":[],"data":[{"rid":id}]}))
             }
             _ => Resp::json(404, &json!({ "errors": [{ "description": "resource not found" }], "data": [] })),
         }

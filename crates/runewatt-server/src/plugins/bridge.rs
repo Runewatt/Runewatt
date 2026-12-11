@@ -1446,6 +1446,51 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn plugin_scenes_require_a_declared_platform_and_route_only_to_their_owner() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let rw = Runewatt::new_in_memory();
+        let tmp = tempfile::tempdir().unwrap();
+        let bridge = CoreBridge::new(rw.clone(), EntityServiceRouter::new(rw.clone()), tmp.path().into()).unwrap();
+        let initial = StateUpdate { state: "unknown".into(), attributes: json!({}) };
+        assert!(
+            bridge
+                .register_entity("runewatt.hue", EntityDescription::new("scene", "evening"), initial.clone())
+                .await
+                .is_err()
+        );
+        bridge.set_policy("runewatt.hue", PluginPolicy { entity_domains: vec!["scene".into()], ..Default::default() });
+        bridge.set_policy("other", PluginPolicy { entity_domains: vec!["scene".into()], ..Default::default() });
+        let hue = Arc::new(Recorder(Mutex::new(vec![])));
+        let other = Arc::new(Recorder(Mutex::new(vec![])));
+        bridge.plugin_started("runewatt.hue", hue.clone()).await.unwrap();
+        bridge.plugin_started("other", other.clone()).await.unwrap();
+        let scene = bridge
+            .register_entity("runewatt.hue", EntityDescription::new("scene", "evening"), initial.clone())
+            .await
+            .unwrap();
+        let other_scene =
+            bridge.register_entity("other", EntityDescription::new("scene", "other"), initial.clone()).await.unwrap();
+        rw.services
+            .call(
+                "scene",
+                "turn_on",
+                json!({"entity_id":scene,"transition":2.5}).as_object().unwrap().clone(),
+                None,
+                Context::new(),
+                false,
+            )
+            .await
+            .unwrap();
+        assert_eq!(hue.0.lock().len(), 1);
+        assert_eq!(hue.0.lock()[0].target_entity_ids, vec![scene.clone()]);
+        assert_eq!(hue.0.lock()[0].data["transition"], 2.5);
+        assert!(other.0.lock().is_empty());
+        assert!(bridge.set_state("runewatt.hue", &other_scene, initial).await.is_err());
+        bridge.remove_entity("runewatt.hue", &scene).await.unwrap();
+        assert!(rw.states.get_str(&scene).is_none());
+    }
+
     /// A thermostat that speaks °F, in a home set to °C and then to °F: it reads in the home's
     /// units, changing the setting redoes it, and setting a temperature reaches it in °F.
     #[tokio::test]

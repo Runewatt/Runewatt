@@ -18,7 +18,7 @@ const sha = (seed: string) => {
 export const MOCK_REGISTRY: RegistryPlugin[] = [
   {
     ref: 'ghcr.io/lumen-labs/runewatt-hue:1.4.0', id: 'hue', name: 'Philips Hue', version: '1.4.0', publisher: 'lumen-labs',
-    summary: 'Lights, rooms and scenes from a Hue Bridge on your network. Push updates over the bridge event stream, no polling.',
+    summary: 'Lights, rooms and scenes from a Hue Bridge on your network, with link-button pairing and connection testing.',
     dashboard_suggestion: { title: 'Lighting', icon: 'mdi:lightbulb-group', sections: [{ title: 'Your lights', icon: 'mdi:lightbulb-group', domains: ['light'] }] },
     category: 'lights', size_bytes: 1_840_000, installs: 41_200, updated: '2026-11-12',
     capabilities: [

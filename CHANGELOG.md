@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.7.12 (2026-12-11)
+
+### Added
+
+- Hue now includes room/zone light groups and bridge scenes, with capability-aware color controls and scene transitions. Complete resource snapshots refresh names, device metadata and room suggestions, remove deleted resources, and preserve unavailable inventory through outages and restarts.
+- Pair bridge and Test connection actions provide recoverable setup. A connection sensor distinguishes missing setup, pairing and network errors. Pairing keys are bound to the bridge address; revoked keys can be replaced without reinstalling.
+- Plugins can declare scene entities, using the existing owner-scoped scene action router.
+
+### Fixed
+
+- Hue commands now check HTTP status and acknowledgment, validate all targets before sending, and never retry a write. Disconnected bulbs become unavailable individually. The demo catalog no longer advertises Hue push updates before they are implemented.
+- Protocol fixtures cover group/scene controls, authentication recovery, stored-key scope, deletion, outages, permissions and malformed responses. Sensors/buttons, event-stream updates and live hardware checks remain on the TODO.
+
 ## v0.7.11 (2026-12-11)
 
 ### Added

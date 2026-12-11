@@ -165,6 +165,7 @@ pub const KNOWN_ENTITY_DOMAINS: &[&str] = &[
     "notify",
     "number",
     "remote",
+    "scene",
     "select",
     "sensor",
     "siren",
@@ -741,9 +742,10 @@ mod tests {
     #[test]
     fn entity_domains_and_own_events() {
         let mut m = base();
-        m["entity_domains"] = serde_json::json!(["climate", "lock"]);
+        m["entity_domains"] = serde_json::json!(["climate", "lock", "scene"]);
         let m = Manifest::from_slice(m.to_string().as_bytes()).unwrap();
         assert!(m.allows_entity_domain("climate"));
+        assert!(m.allows_entity_domain("scene"));
         assert!(!m.allows_entity_domain("light"));
         assert_eq!(m.sensitive_entity_domains(), vec!["lock"]);
         assert!(m.allows_own_event("demo"));

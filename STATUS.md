@@ -1,6 +1,6 @@
 # Runewatt: status (2026-12-11)
 
-Runewatt is at **v0.7.11**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.7.12**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4.0
 marks the v0.4 security gate passing: three independent reviews of v0.3.158, and every finding
 fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
@@ -9,6 +9,13 @@ fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
 
 The active completion work is tracked in [TODO.md](TODO.md): MQTT, finished integrations,
 notifications, working setup, daily-use providers, cameras and managed Matter Server.
+
+- **Hue inventory and setup (v0.7.12):** individual lights, room/zone groups and scene
+  recall use complete CLIP v2 resource snapshots. Pair bridge and Test connection recover
+  from revoked keys and outages; cached devices remain unavailable until refreshed, and
+  deleted resources are reconciled after restart. Pairing keys are bound to the bridge
+  address. Protocol and production scene-routing tests pass; sensors/buttons, push updates
+  and live-bridge verification remain open.
 
 - **UniFi local API (v0.7.10):** device status, client presence and supported restart
   controls replace the scaffold. API-key setup includes route/site detection, connection

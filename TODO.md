@@ -34,9 +34,11 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
 
 ## 2. Finish shipped integrations
 
-- [ ] Hue: pairing, lights, groups/rooms/zones, scenes, sensors/buttons, push updates,
-  reconnects, missing permissions and removed resources. Test against protocol fixtures
-  and record a real-bridge check before calling it verified on hardware.
+- [x] Hue lights, room/zone groups and scenes; link-button pairing, connection tests,
+  recoverable authentication, missing permissions, cached inventory and removed resources
+  (v0.7.12; protocol fixtures, not a live-bridge verification).
+- [ ] Hue sensors/buttons and push updates, with bounded event-stream parsing, reconnects
+  and no replay of old button presses. Record a real-bridge check before claiming hardware verification.
 - [x] UniFi local API: authentication, controller-route/site detection, devices/clients,
   persistent MAC-based presence, supported restart controls and connection testing (v0.7.10).
   Protocol tests cover controller variants, revoked keys/rotation, pagination and failures.
