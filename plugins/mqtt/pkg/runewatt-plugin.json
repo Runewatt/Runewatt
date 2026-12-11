@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.mqtt",
   "name": "MQTT (with device discovery)",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0"
@@ -88,6 +88,30 @@
       "client_id": {
         "type": "string",
         "default": "runewatt"
+      },
+      "status_topic": {
+        "type": "string",
+        "default": "homeassistant/status",
+        "title": "Connection status topic",
+        "description": "Devices can listen here to resend discovery when Runewatt comes online. Leave empty to disable. Use a separate topic if Home Assistant shares this broker.",
+        "maxLength": 1024
+      },
+      "birth_payload": {
+        "type": "string",
+        "default": "online",
+        "title": "Online message",
+        "maxLength": 16384
+      },
+      "will_payload": {
+        "type": "string",
+        "default": "offline",
+        "title": "Offline message",
+        "maxLength": 16384
+      },
+      "status_retain": {
+        "type": "boolean",
+        "default": true,
+        "title": "Keep the latest status on the broker"
       }
     }
   },

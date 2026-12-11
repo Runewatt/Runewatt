@@ -4,6 +4,141 @@ use std::time::Duration;
 
 const BROKER: &str = "192.168.1.5";
 
+#[test]
+fn birth_requests_discovery_after_subscribing_and_repeats_after_reconnect() {
+    let b = Broker::with_credentials("user", "password");
+    b.respond(|topic, payload| {
+        if topic == "homeassistant/status" && payload == "online" {
+            vec![(
+                "homeassistant/sensor/birth_only/config".into(),
+                json!({"uniq_id":"birth_only","stat_t":"birth/state"}).to_string(),
+            )]
+        } else {
+            vec![]
+        }
+    });
+    let mut h = start(&b, json!({"broker":BROKER,"username":"user","password":"password"}));
+    tick(&mut h);
+    assert_eq!(b.last_to("homeassistant/status").as_deref(), Some("online"));
+    let id = h.find("sensor", "birth_only");
+    b.publish("birth/state", "42", false);
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, "42");
+    assert_eq!(b.0.lock().unwrap().retained["homeassistant/status"], b"online");
+    b.kick();
+    assert_eq!(b.0.lock().unwrap().retained["homeassistant/status"], b"offline");
+    assert_eq!(b.0.lock().unwrap().wills_sent.len(), 1);
+    tick(&mut h);
+    h.advance(Duration::from_secs(17)).unwrap();
+    tick(&mut h);
+    tick(&mut h);
+    assert_eq!(b.published().iter().filter(|(t, p)| t == "homeassistant/status" && p == "online").count(), 2);
+    h.shutdown();
+    assert_eq!(b.last_to("homeassistant/status").as_deref(), Some("offline"));
+    assert_eq!(b.0.lock().unwrap().wills_sent.len(), 1, "clean shutdown must not publish a second will");
+    assert_eq!(b.0.lock().unwrap().retained["homeassistant/status"], b"offline");
+}
+
+#[test]
+fn status_can_be_customized_disabled_and_changed_without_leaving_the_old_topic_online() {
+    let b = Broker::new();
+    let mut h = start(
+        &b,
+        json!({"broker":BROKER,"status_topic":"runewatt/status","birth_payload":"ready","will_payload":"gone","status_retain":false}),
+    );
+    assert_eq!(b.last_to("runewatt/status").as_deref(), Some("ready"));
+    assert!(!b.0.lock().unwrap().retained.contains_key("runewatt/status"));
+    h.reconfigure(json!({"broker":BROKER,"status_topic":"new/status"})).unwrap();
+    tick(&mut h);
+    assert_eq!(b.0.lock().unwrap().wills_sent[0], ("runewatt/status".into(), "gone".into()));
+    assert_eq!(b.last_to("new/status").as_deref(), Some("online"));
+    h.reconfigure(json!({"broker":BROKER,"status_topic":""})).unwrap();
+    tick(&mut h);
+    assert_eq!(b.0.lock().unwrap().retained["new/status"], b"offline");
+    let before = (b.published().len(), b.0.lock().unwrap().wills_sent.len());
+    b.kick();
+    tick(&mut h);
+    h.advance(Duration::from_secs(17)).unwrap();
+    tick(&mut h);
+    h.shutdown();
+    assert_eq!((b.published().len(), b.0.lock().unwrap().wills_sent.len()), before);
+}
+
+#[test]
+fn denied_malformed_or_missing_suback_never_announces_online() {
+    for code in [0x80, 1, 3, 255] {
+        let b = Broker::new();
+        b.0.lock().unwrap().suback_code = code;
+        let mut h = Harness::new("mqtt")
+            .config(json!({"broker":BROKER}))
+            .net(FakeNet::new().tcp(BROKER, 1883, b.session()))
+            .build()
+            .unwrap();
+        assert!(h.init().is_err());
+        assert!(b.last_to("homeassistant/status").is_none());
+    }
+    for bytes in [&[0x90, 3, 0, 2, 0][..], &[0x90, 3, 0, 1, 0], &[0x90, 3, 0, 0, 0]] {
+        let b = Broker::new();
+        b.0.lock().unwrap().omit_suback = true;
+        let mut h = start(&b, json!({"broker":BROKER}));
+        b.send_raw(bytes);
+        tick(&mut h);
+        assert!(b.last_to("homeassistant/status").is_none());
+        assert!(!h.host().logs.is_empty());
+    }
+    let b = Broker::new();
+    b.0.lock().unwrap().omit_suback = true;
+    let mut h = start(&b, json!({"broker":BROKER}));
+    h.advance(Duration::from_secs(11)).unwrap();
+    assert!(b.last_to("homeassistant/status").is_none());
+    assert!(h.host().logs.iter().any(|(_, s)| s.contains("10 seconds")));
+    b.0.lock().unwrap().omit_suback = false;
+    h.advance(Duration::from_secs(17)).unwrap();
+    tick(&mut h);
+    assert_eq!(b.last_to("homeassistant/status").as_deref(), Some("online"));
+}
+
+#[test]
+fn invalid_status_and_credentials_fail_before_connecting() {
+    for cfg in [
+        json!({"status_topic":"bad/#"}),
+        json!({"status_topic":"bad\u{0000}topic"}),
+        json!({"birth_payload":"x".repeat(16385)}),
+        json!({"will_payload":"x".repeat(16385)}),
+        json!({"client_id":""}),
+        json!({"username":"x".repeat(65536)}),
+        json!({"password":"secret"}),
+    ] {
+        let b = Broker::new();
+        let mut cfg = cfg;
+        cfg["broker"] = json!(BROKER);
+        let result = Harness::new("mqtt").config(cfg).net(FakeNet::new().tcp(BROKER, 1883, b.session())).build();
+        if let Ok(mut h) = result {
+            assert!(h.init().is_err());
+        }
+        assert!(b.0.lock().unwrap().client_ids.is_empty());
+    }
+}
+
+#[test]
+fn queued_message_overload_is_processed_in_bounded_turns_without_losing_order() {
+    let b = Broker::new();
+    let mut h = start(&b, json!({"broker":BROKER,"trigger_topics":["load/#"]}));
+    for i in 0..1500 {
+        b.publish("load/messages", &i.to_string(), false);
+    }
+    tick(&mut h);
+    assert!(!h.host().fired.is_empty());
+    assert!(h.host().fired.len() < 1500, "one timer turn must yield before draining the queue");
+    for _ in 0..10 {
+        tick(&mut h);
+    }
+    assert_eq!(h.host().fired.len(), 1500);
+    for (i, (_, data)) in h.host().fired.iter().enumerate() {
+        assert_eq!(data["payload"], i.to_string());
+    }
+}
+
 fn tick(h: &mut Harness) {
     h.advance(Duration::from_secs(1)).unwrap();
     assert!(h.crashed.is_none(), "{:?}", h.crashed);
@@ -410,7 +545,7 @@ fn discovered_buttons_fire_repeatedly_but_not_from_retained_history() {
 fn message_events_match_wildcards_once_preserve_payload_and_skip_retained_replay() {
     let b = Broker::new();
     b.publish("home/kitchen/button", "old", true);
-    let mut h = start(&b, json!({"broker":BROKER,"trigger_topics":["home/+/button","home/#","#"]}));
+    let mut h = start(&b, json!({"broker":BROKER,"status_topic":"","trigger_topics":["home/+/button","home/#","#"]}));
     assert!(h.host().fired.is_empty());
     b.publish("home/kitchen/button", "  press  ", false);
     b.publish("$SYS/private", "skip", false);
@@ -503,8 +638,9 @@ fn unique_ids_are_scoped_to_domains_and_unsupported_commands_fail_closed() {
     let mut h = start(&b, json!({"broker":BROKER}));
     assert_eq!(h.entity_ids().len(), 2);
     let number = h.find("number", "shared");
+    let before = b.published().len();
     assert!(h.call("number.set_value", &[&number], json!({"value":5})).unwrap_err().contains("nothing was sent"));
-    assert!(b.published().is_empty());
+    assert_eq!(b.published().len(), before);
 }
 
 #[test]

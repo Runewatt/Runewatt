@@ -244,6 +244,7 @@ impl SofaBaton {
             self.cfg.username.as_deref(),
             self.cfg.password.as_deref(),
             KEEPALIVE,
+            None,
         ))?;
         let mut c = Conn { conn, buf: vec![], next_id: 1 };
         loop {
@@ -474,14 +475,19 @@ impl SofaBaton {
                 c.buf.extend(chunk);
             }
             while let Some(pk) = proto::parse(&mut c.buf)? {
-                // Retained hub state is handled like a live update.
-                if let Packet::Publish { topic, payload, qos, id, retained: _retained } = pk {
-                    if qos == 1
-                        && let Some(id) = id
-                    {
-                        c.conn.write(&proto::puback(id))?;
+                match pk {
+                    // Retained hub state is handled like a live update.
+                    Packet::Publish { topic, payload, qos, id, retained: _retained } => {
+                        if qos == 1
+                            && let Some(id) = id
+                        {
+                            c.conn.write(&proto::puback(id))?;
+                        }
+                        msgs.push((topic, payload));
                     }
-                    msgs.push((topic, payload));
+                    // The shared parser validates acknowledgments; no birth barrier here.
+                    Packet::SubAck { id: _id, count: _count } => {}
+                    _ => {}
                 }
             }
         }

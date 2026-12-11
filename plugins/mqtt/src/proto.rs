@@ -7,7 +7,7 @@ pub const MAX_PACKET: usize = 1 << 20;
 pub enum Packet {
     ConnAck { code: u8 },
     Publish { topic: String, payload: Vec<u8>, qos: u8, id: Option<u16>, retained: bool },
-    SubAck,
+    SubAck { id: u16, count: usize },
     PingResp,
     Other,
 }
@@ -40,8 +40,17 @@ fn packet(header: u8, body: Vec<u8>) -> Vec<u8> {
     out
 }
 
-pub fn connect(client_id: &str, user: Option<&str>, pass: Option<&str>, keepalive: u16) -> Vec<u8> {
+pub fn connect(
+    client_id: &str,
+    user: Option<&str>,
+    pass: Option<&str>,
+    keepalive: u16,
+    will: Option<(&str, &str, bool)>,
+) -> Vec<u8> {
     let mut flags = 0x02; // clean session
+    if let Some((_, _, retain)) = will {
+        flags |= 0x04 | if retain { 0x20 } else { 0 }; // will, QoS 0, optional retain
+    }
     if user.is_some() {
         flags |= 0x80;
     }
@@ -53,6 +62,10 @@ pub fn connect(client_id: &str, user: Option<&str>, pass: Option<&str>, keepaliv
     body.push(flags);
     body.extend(keepalive.to_be_bytes());
     body.extend(string(client_id.as_bytes()));
+    if let Some((topic, payload, _)) = will {
+        body.extend(string(topic.as_bytes()));
+        body.extend(string(payload.as_bytes()));
+    }
     if let Some(u) = user {
         body.extend(string(u.as_bytes()));
     }
@@ -140,7 +153,16 @@ pub fn parse(buf: &mut Vec<u8>) -> Result<Option<Packet>> {
             };
             Packet::Publish { topic, payload: body[p..].to_vec(), qos, id, retained: header & 1 != 0 }
         }
-        9 => Packet::SubAck,
+        9 => {
+            if header != 0x90 || body.len() < 3 || body[2..].iter().any(|code| *code != 0) {
+                return Err(Error::msg("broker refused or returned an invalid MQTT subscription acknowledgment"));
+            }
+            let id = u16::from_be_bytes([body[0], body[1]]);
+            if id == 0 {
+                return Err(Error::msg("invalid MQTT subscription packet ID"));
+            }
+            Packet::SubAck { id, count: body.len() - 2 }
+        }
         13 => Packet::PingResp,
         _ => Packet::Other,
     }))

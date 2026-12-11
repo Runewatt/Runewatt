@@ -24,8 +24,9 @@ native MQTT trigger import/editor support remain open. See [MQTT coverage](docs/
   removal, reconnects and migration from/to single-component discovery (v0.7.4).
 - [x] Add protocol tests for controls, retained replay, wildcard topics, fragmented QoS 1,
   malformed packets, reconnects, config changes, duplicate IDs and availability (v0.7.2).
-- [ ] Extend protocol coverage to birth/will messages, queued overload, higher QoS and
-  advanced fields as their implementation lands.
+- [x] Birth/will messages and queued-overload protocol coverage, including subscription
+  acknowledgments, disconnects, shutdown, reconnects and configuration changes (v0.7.5).
+- [ ] Extend protocol coverage to higher QoS and advanced fields as their implementation lands.
 - [ ] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
   keep unsupported templates visible instead of silently accepting them.
 

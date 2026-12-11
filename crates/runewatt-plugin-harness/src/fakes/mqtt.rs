@@ -18,6 +18,10 @@ pub struct State {
     /// Everything clients published: (topic, payload)
     pub published: Vec<(String, String)>,
     pub client_ids: Vec<String>,
+    pub wills_sent: Vec<(String, String)>,
+    pub suback_code: u8,
+    pub omit_suback: bool,
+    wills: BTreeMap<u64, (String, String, bool)>,
     sessions: BTreeMap<u64, BrokerSession>,
     responders: Vec<Responder>,
     next: u64,
@@ -101,8 +105,9 @@ impl Broker {
         self.published().into_iter().rev().find(|(t, _)| t == topic).map(|(_, p)| p)
     }
     pub fn kick(&self) {
-        for s in self.0.lock().unwrap().sessions.values_mut() {
-            s.2 = true;
+        let mut state = self.0.lock().unwrap();
+        for id in state.sessions.keys().copied().collect::<Vec<_>>() {
+            state.close(id);
         }
     }
     pub fn subscriptions(&self) -> Vec<String> {
@@ -122,6 +127,15 @@ impl Broker {
 }
 
 impl State {
+    fn close(&mut self, id: u64) {
+        if let Some(session) = self.sessions.get_mut(&id) {
+            session.2 = true;
+        }
+        if let Some((topic, payload, retain)) = self.wills.remove(&id) {
+            self.wills_sent.push((topic.clone(), payload.clone()));
+            self.route(&topic, payload.as_bytes(), retain);
+        }
+    }
     fn route(&mut self, topic: &str, payload: &[u8], retain: bool) {
         if retain {
             if payload.is_empty() {
@@ -143,6 +157,14 @@ struct Session {
     id: u64,
     buf: Vec<u8>,
     connected: bool,
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        let mut state = self.broker.0.lock().unwrap();
+        state.close(self.id);
+        state.sessions.remove(&self.id);
+    }
 }
 
 fn read_str(b: &[u8], at: &mut usize) -> String {
@@ -184,6 +206,11 @@ impl FakeTcpSession for Session {
                     let flags = body[at + 1];
                     at += 4;
                     let client = read_str(&body, &mut at);
+                    let will = (flags & 0x04 != 0).then(|| {
+                        let topic = read_str(&body, &mut at);
+                        let payload = read_str(&body, &mut at);
+                        (topic, payload, flags & 0x20 != 0)
+                    });
                     let user = (flags & 0x80 != 0).then(|| read_str(&body, &mut at));
                     let pass = (flags & 0x40 != 0).then(|| read_str(&body, &mut at));
                     let ok = match &st.credentials {
@@ -195,6 +222,9 @@ impl FakeTcpSession for Session {
                         return Some(out);
                     }
                     st.client_ids.push(client);
+                    if let Some(will) = will {
+                        st.wills.insert(self.id, will);
+                    }
                     self.connected = true;
                 }
                 _ if !self.connected => return None,
@@ -229,17 +259,28 @@ impl FakeTcpSession for Session {
                         .filter(|(t, _)| filters.iter().any(|f| topic_matches(f, t)))
                         .map(|(t, p)| publish_packet(t, p, true))
                         .collect();
-                    let me = st.sessions.get_mut(&self.id).unwrap();
-                    me.0.extend(filters.iter().cloned());
+                    let code = st.suback_code;
+                    if code == 0 {
+                        let me = st.sessions.get_mut(&self.id).unwrap();
+                        me.0.extend(filters.iter().cloned());
+                    }
                     let mut ack = vec![0x90, (2 + filters.len()) as u8, id[0], id[1]];
-                    ack.extend(std::iter::repeat_n(0u8, filters.len()));
-                    out.extend(ack);
-                    for r in retained {
-                        out.extend(r);
+                    ack.extend(std::iter::repeat_n(code, filters.len()));
+                    if !st.omit_suback {
+                        out.extend(ack);
+                    }
+                    if code == 0 {
+                        for r in retained {
+                            out.extend(r);
+                        }
                     }
                 }
                 12 => out.extend([0xD0, 0]),
-                14 => return None,
+                14 => {
+                    st.wills.remove(&self.id);
+                    st.close(self.id);
+                    return Some(out);
+                }
                 _ => {}
             }
         }

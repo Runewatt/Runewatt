@@ -9,6 +9,9 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 ## Notes
 
 - **Coverage and automation examples:** [MQTT coverage](../../docs/mqtt-coverage.md).
+- **Added in v0.7.5:** online/offline status announcements and broker-held last wills.
+  The default topic is `homeassistant/status`; use a separate topic when Home Assistant
+  shares the broker, or leave the status topic empty to disable announcements.
 - **Added in v0.7.4:** multi-component device discovery, child-device context, shared
   settings and migration from/to individual discovery topics. Invalid envelopes keep
   the prior configuration and explain the rejection in the plugin log.

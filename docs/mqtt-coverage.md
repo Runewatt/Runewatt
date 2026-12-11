@@ -65,6 +65,30 @@ use the Rust regex-lite syntax; patterns it cannot compile are rejected at disco
 Availability waits for announcements and handles `all`, `any` and `latest` (the default).
 Old availability is discarded on a broker reconnect.
 
+## Connection announcements
+
+From v0.7.5, Runewatt publishes `online` to `homeassistant/status` after the broker
+acknowledges the discovery and other startup subscriptions. Devices listening for that
+message can resend discovery. Each successful reconnect announces again. A rejected,
+malformed or missing subscription acknowledgment prevents the announcement; missing
+acknowledgments time out after 10 seconds and enter the normal reconnect loop.
+
+The MQTT CONNECT packet also registers `offline` on the same topic as a QoS 0 last will.
+The broker publishes it if the connection is lost. Clean shutdown publishes `offline`
+explicitly before DISCONNECT, so it does not cause a duplicate will. Both announcements
+are retained by default. Broker failure itself can delay a will until the broker recovers;
+delivery is not guaranteed while the broker is unavailable.
+
+Plugin settings offer **Connection status topic**, **Online message**, **Offline message**
+and **Keep the latest status on the broker**. An empty status topic disables both
+announcements and the will. Use a separate topic if Home Assistant shares the broker,
+and configure the device/bridge to listen to it. Status-topic changes close the old
+connection, letting its old will mark the previous topic offline before the new connection
+announces itself. Changing a retained status to non-retained does not erase history already
+stored by the broker; clear that old retained topic explicitly if it is no longer needed.
+
+The defaults follow [Home Assistant's discovery birth-message convention](https://www.home-assistant.io/integrations/mqtt/#birth-and-last-will-messages).
+
 ## MQTT message events
 
 In the MQTT plugin settings, add **Topics for automations**, such as `home/+/button`
@@ -128,8 +152,6 @@ disabled. Unsupported/missing template values are reported once for that definit
 - Native `trigger: mqtt` and MQTT `trigger: device` import/editor support is still pending;
   the Event trigger above is the working path in this release.
 - Additional entity domains and advanced fields on the existing domains remain incomplete.
-- Birth and will announcements are not sent yet. Reconnection restores subscriptions and
-  retained state; devices that announce discovery only after a birth message need work.
 - Templates use a documented subset in [the plugin README](../plugins/mqtt/README.md),
   not full Jinja. This includes only supported command templates for the new controls.
 - Subscriptions and outgoing commands use QoS 0; incoming QoS 1 messages are acknowledged.
@@ -142,4 +164,6 @@ The Wasm harness uses broker fixtures for controls, discovered triggers, wildcar
 events, retained replay, availability, reconnection, update/removal, domain-scoped IDs,
 fragmented QoS 1 packets and malformed input. Envelope fixtures cover shared settings,
 child devices, updates, removal, validation, ownership, reconnects and migration in both
-directions. Real-device verification remains outstanding.
+directions. Lifecycle fixtures cover birth-triggered discovery, last wills, clean shutdown,
+configuration changes, subscription failures/timeouts and a 1,500-message queue processed
+in order across bounded timer turns. Real-device verification remains outstanding.

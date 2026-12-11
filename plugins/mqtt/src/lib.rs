@@ -40,6 +40,26 @@ struct Cfg {
     client_id: String,
     #[serde(default)]
     trigger_topics: Vec<String>,
+    #[serde(default = "status_topic")]
+    status_topic: String,
+    #[serde(default = "online")]
+    birth_payload: String,
+    #[serde(default = "offline")]
+    will_payload: String,
+    #[serde(default = "yes")]
+    status_retain: bool,
+}
+fn status_topic() -> String {
+    "homeassistant/status".into()
+}
+fn online() -> String {
+    "online".into()
+}
+fn offline() -> String {
+    "offline".into()
+}
+fn yes() -> bool {
+    true
 }
 fn prefix() -> String {
     "homeassistant".into()
@@ -425,6 +445,8 @@ struct Conn {
     conn: TcpConn,
     buf: Vec<u8>,
     next_id: u16,
+    pending: BTreeMap<u16, (usize, u64)>,
+    birth_sent: bool,
 }
 
 struct Mqtt {
@@ -464,8 +486,13 @@ impl Mqtt {
             self.cfg.username.as_deref(),
             self.cfg.password.as_deref(),
             KEEPALIVE,
+            (!self.cfg.status_topic.is_empty()).then_some((
+                &self.cfg.status_topic,
+                &self.cfg.will_payload,
+                self.cfg.status_retain,
+            )),
         ))?;
-        let mut c = Conn { conn, buf: vec![], next_id: 1 };
+        let mut c = Conn { conn, buf: vec![], next_id: 1, pending: BTreeMap::new(), birth_sent: false };
         loop {
             match proto::parse(&mut c.buf)? {
                 Some(Packet::ConnAck { code: 0 }) => break,
@@ -502,7 +529,11 @@ impl Mqtt {
         for chunk in fresh.chunks(16) {
             let id = c.next_id;
             c.next_id = c.next_id.wrapping_add(1).max(1);
+            if c.pending.contains_key(&id) {
+                bail!("too many pending MQTT subscriptions");
+            }
             c.conn.write(&proto::subscribe(id, chunk))?;
+            c.pending.insert(id, (chunk.len(), timers::now_ms()));
         }
         self.subscribed.extend(fresh);
         Ok(())
@@ -539,12 +570,31 @@ impl Mqtt {
                         c.conn.write(&proto::puback(id))?;
                     }
                     msgs.push((topic, payload, retained));
+                } else if let Packet::SubAck { id, count } = pk
+                    && c.pending.remove(&id).map(|(n, _)| n) != Some(count)
+                {
+                    bail!("unexpected MQTT subscription acknowledgment");
                 }
             }
         }
         for (topic, payload, retained) in msgs {
             if let Ok(payload) = std::str::from_utf8(&payload) {
                 self.on_message(&topic, payload, retained)?;
+            }
+        }
+        if let Some(c) = self.conn.as_mut() {
+            if c.pending.values().any(|(_, since)| timers::now_ms().saturating_sub(*since) >= 10_000) {
+                bail!("MQTT broker did not acknowledge subscriptions within 10 seconds");
+            }
+            if !c.birth_sent && c.pending.is_empty() {
+                if !self.cfg.status_topic.is_empty() {
+                    c.conn.write(&proto::publish(
+                        &self.cfg.status_topic,
+                        self.cfg.birth_payload.as_bytes(),
+                        self.cfg.status_retain,
+                    ))?;
+                }
+                c.birth_sent = true;
             }
         }
         Ok(())
@@ -1015,6 +1065,25 @@ fn command(template: Option<&str>, value: &str) -> String {
 impl Plugin for Mqtt {
     fn init(config: Config) -> Result<Self> {
         let cfg: Cfg = config.de()?;
+        if cfg.client_id.is_empty()
+            || cfg.client_id.len() > 65535
+            || cfg.client_id.contains('\0')
+            || cfg.username.as_ref().is_some_and(|s| s.len() > 65535 || s.contains('\0'))
+            || cfg.password.as_ref().is_some_and(|s| s.len() > 65535)
+            || (cfg.password.is_some() && cfg.username.is_none())
+        {
+            bail!("MQTT client ID and credentials must fit the protocol limits; a password needs a username");
+        }
+        if !cfg.status_topic.is_empty()
+            && (cfg.status_topic.len() > 1024
+                || cfg.status_topic.contains(['+', '#', '\0'])
+                || cfg.birth_payload.len() > 16 * 1024
+                || cfg.will_payload.len() > 16 * 1024)
+        {
+            bail!(
+                "MQTT status needs a literal topic (up to 1024 bytes) and payloads up to 16 KiB; leave the topic empty to disable it"
+            );
+        }
         if cfg.trigger_topics.len() > 64 || cfg.trigger_topics.iter().any(|f| !triggers::valid_filter(f)) {
             bail!("Trigger topics must be valid MQTT topic filters (at most 64)");
         }
@@ -1064,6 +1133,23 @@ impl Plugin for Mqtt {
             }
         }
         Ok(())
+    }
+
+    fn shutdown(&mut self) {
+        if let Some(c) = self.conn.take() {
+            let offline = self.cfg.status_topic.is_empty()
+                || c.conn
+                    .write(&proto::publish(
+                        &self.cfg.status_topic,
+                        self.cfg.will_payload.as_bytes(),
+                        self.cfg.status_retain,
+                    ))
+                    .is_ok();
+            // If publishing failed, close without DISCONNECT so the broker still sends the will.
+            if offline {
+                let _ = c.conn.write(&[0xe0, 0]);
+            }
+        }
     }
 
     fn on_service_call(&mut self, call: ServiceCall) -> Result<Option<Value>> {

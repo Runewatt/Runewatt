@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.7.5 (2026-12-11)
+
+### Added
+
+- MQTT announces `online` after the broker acknowledges its subscriptions, allowing devices to resend discovery. A retained `offline` message is registered as the broker's last will and is also sent on clean shutdown. The topic, payloads and retain setting are configurable; an empty topic disables announcements.
+- MQTT detects rejected, malformed and missing subscription acknowledgments, with a 10-second timeout and normal reconnection. Protocol tests cover discovery-on-birth, credential/will encoding, shutdown, reconnects, configuration changes and ordered processing of a 1,500-message burst across bounded polling turns.
+
 ## v0.7.4 (2026-12-11)
 
 ### Added
