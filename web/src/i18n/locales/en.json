@@ -1,4 +1,5 @@
 {
+  "cps.configured_server": "The server address you enter in settings",
   "ab.dependencies": "Made with",
   "ab.dep_hint": "Libraries, fonts and map data used by the server, web app and first-party plugins, including their dependencies. The list covers optional platforms and plugins; installed components vary. License texts are included locally.",
   "ab.dep_all": "All components",

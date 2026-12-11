@@ -48,8 +48,9 @@ MQTT device-registry bindings remain open. See [MQTT coverage](docs/mqtt-coverag
   automation actions (v0.7.1; fake-provider tests pass, live-account checks outstanding).
 - [x] Discord bot and Slack incoming-webhook options, with explicit selection and
   backward-compatible defaults (v0.7.3).
-- [ ] Add ntfy with topic/server configuration, authentication, send action, useful
-  errors and delivery tests; cover hosted and self-hosted setup explicitly.
+- [x] Add ntfy with topic/server configuration, authentication, send action, useful
+  errors and delivery tests; cover hosted and self-hosted setup explicitly (v0.7.7;
+  protocol tests cover hosted, custom internet and local servers; live checks outstanding).
 - [ ] Verify the existing destinations with live accounts when available. Add attachments,
   multiple named destinations and other features only with explicit supported behavior.
 - [ ] Matrix: custom homeservers and encrypted rooms. v0.7.1 supports unencrypted rooms

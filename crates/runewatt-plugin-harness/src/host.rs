@@ -709,7 +709,7 @@ impl http::Host for HostState {
                     ));
                 }
             }
-            if !self.grants.host_allowed(&host) {
+            if !self.grants.host_allowed_with_config(&host, &self.config) {
                 return Err(HostError::Denied(format!("host {host} is not in network.allow")));
             }
             let (resp, _) = self.lan.net.fetch(&r, None, None, &PinCheck::None).map_err(core_err)?;

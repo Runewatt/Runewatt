@@ -117,6 +117,7 @@
     "runewatt.mqtt",
     "runewatt.musiccast",
     "runewatt.nanoleaf",
+    "runewatt.ntfy",
     "runewatt.nut",
     "runewatt.octoprint",
     "runewatt.onedrive",

@@ -185,6 +185,14 @@ the user, and approved:
 Risk comes from `runewatt_pkg::Capability::risk()` and the server sends it to the UI, so the
 two can't disagree.
 
+From v0.7.7, `network.allow` can include `{config.server}` (or another string property
+declared in `config_schema`). Its value is a host name or HTTP(S) server URL entered by
+the user. The host extracts one exact host; config values cannot introduce wildcard
+patterns. Defaults apply, and changing settings replaces the permitted host in both the
+plugin host and the server's independent HTTP policy. This still requires `network:http`.
+HTTPS rules, public-address checks, response limits and redirect refusal remain enforced;
+private servers use a separate `lan:http:{config.server}` grant.
+
 There is intentionally **no** capability to write other plugins' entities. To
 change something you don't own, call a service — the same path a user or
 automation takes, with the same context/audit trail.

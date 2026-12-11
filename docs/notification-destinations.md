@@ -1,8 +1,8 @@
-# Telegram, Discord, Slack and Matrix notifications
+# Telegram, Discord, Slack, Matrix and ntfy notifications
 
-Install the destination you want from **Plugins**. All four official plugins are in the
-bundled catalog, under `runewatt.telegram`, `runewatt.discord`, `runewatt.slack` and
-`runewatt.matrix`. They send messages using your account or bot; no Runewatt relay account
+Install the destination you want from **Plugins**. All five official plugins are in the
+bundled catalog, under `runewatt.telegram`, `runewatt.discord`, `runewatt.slack`,
+`runewatt.matrix` and `runewatt.ntfy`. They send messages using your account or bot; no Runewatt relay account
 is involved. Existing Runewatt push and companion-app notifications work separately.
 
 After saving the plugin's setup fields, open **Plugin pages** and its notification page.
@@ -15,6 +15,7 @@ page never sends a message automatically. Tokens and webhook URLs are password f
 | Discord | Channel webhook URL **or** bot token and channel ID | `discord.send` | Bot must have channel access; no mention pings; no automatic DM/thread creation |
 | Slack | Bot token with `chat:write` and conversation ID **or** incoming webhook URL | `slack.send` | Webhook channel is fixed; bot must be invited to the channel; opening a new DM is not implemented |
 | Matrix | A matrix.org account's access token and internal room ID | `matrix.send` | Only unencrypted rooms; custom homeservers and encryption are not implemented |
+| ntfy | Server URL, topic and optional access token | `ntfy.send` | ntfy.sh and self-hosted servers; text, title and priority; no attachments |
 
 ## Telegram
 
@@ -97,6 +98,18 @@ messages, room aliases and automatic room creation/joining are not implemented.
 
 Protocol: [Matrix Client-Server API](https://spec.matrix.org/v1.17/client-server-api/).
 
+## ntfy
+
+Use `https://ntfy.sh` or enter your own server URL, set a default topic and subscribe to
+it in your ntfy app. An optional access token authenticates publishing. For a LAN server,
+enable **Server is on my local network** and grant local access; internet servers need
+the internet permission and HTTPS. Each permission can be declined independently.
+
+`ntfy.send` accepts `message`, optional `title`, `priority` (1–5) and `topic`. It sends to
+the configured server only. Messages are limited to 4096 UTF-8 bytes and titles to 200
+characters. The server must acknowledge the correct topic before delivery is reported
+accepted. Setup and supported behavior: [ntfy README](../plugins/ntfy/README.md).
+
 ## Automation example
 
 ```yaml
@@ -106,7 +119,7 @@ data:
   message: The garage door has been open for 10 minutes.
 ```
 
-Use `discord.send`, `slack.send` or `matrix.send` with the same fields. For Telegram,
+Use `discord.send`, `slack.send`, `matrix.send` or `ntfy.send` with the same fields. For Telegram,
 Matrix, and Discord/Slack **bot** delivery, an optional `destination` string overrides the configured default
 chat, conversation or room ID. It must be reachable by the configured account; no
 credentials or server URLs are accepted in action data.

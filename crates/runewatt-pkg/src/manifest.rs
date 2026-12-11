@@ -305,7 +305,8 @@ fn default_entry() -> String {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Network {
-    /// Host patterns: `api.example.com` or `*.example.com`. Requires `network:http`.
+    /// Host patterns or `{config.<key>}` for an exact user-selected host/URL.
+    /// Requires `network:http`; config selectors must name string schema properties.
     #[serde(default)]
     pub allow: Vec<String>,
     /// Permit plain `http://` (e.g. LAN devices). Off by default.
@@ -365,6 +366,37 @@ fn valid_host_pattern(h: &str) -> bool {
                 && l.len() <= 63
                 && l.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
         })
+}
+
+/// A user-selected internet host. Config values can be host names or server URLs,
+/// but never wildcard patterns. This uses URL parsing rather than string substitution.
+pub fn network_config_key(pattern: &str) -> Option<&str> {
+    let key = pattern.strip_prefix("{config.")?.strip_suffix('}')?;
+    (!key.is_empty() && key.len() <= 64 && key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')).then_some(key)
+}
+
+pub fn resolve_network_allow(patterns: &[String], config: &serde_json::Value) -> Vec<String> {
+    patterns
+        .iter()
+        .filter_map(|pattern| {
+            let Some(key) = network_config_key(pattern) else {
+                return Some(pattern.clone());
+            };
+            let value = config.get(key)?.as_str()?.trim();
+            if value.is_empty() || value.chars().any(char::is_control) {
+                return None;
+            }
+            let input = if value.contains("://") { value.to_owned() } else { format!("https://{value}") };
+            let url = url::Url::parse(&input).ok()?;
+            if !matches!(url.scheme(), "http" | "https") || !url.username().is_empty() || url.password().is_some() {
+                return None;
+            }
+            let host = url.host()?.to_string().trim_matches(['[', ']']).trim_end_matches('.').to_ascii_lowercase();
+            // Dynamic values are exact hosts; they must never introduce a glob.
+            ((valid_host_pattern(&host) || host.parse::<std::net::IpAddr>().is_ok()) && !host.contains('*'))
+                .then_some(host)
+        })
+        .collect()
 }
 
 impl Manifest {
@@ -539,8 +571,22 @@ impl Manifest {
             return err("network.allow is set but network:http is not requested".into());
         }
         for h in &self.network.allow {
-            if !valid_host_pattern(h) {
-                return err(format!("invalid network host pattern {h:?} (use host or *.host, no scheme/port)"));
+            if !valid_host_pattern(h) && network_config_key(h).is_none() {
+                return err(format!(
+                    "invalid network host pattern {h:?} (use host, *.host or {{config.key}}; no scheme/port in static patterns)"
+                ));
+            }
+            if let Some(key) = network_config_key(h)
+                && self
+                    .config_schema
+                    .as_ref()
+                    .and_then(|s| s.get("properties"))
+                    .and_then(|p| p.get(key))
+                    .and_then(|p| p.get("type"))
+                    .and_then(serde_json::Value::as_str)
+                    != Some("string")
+            {
+                return err(format!("network.allow config field {key:?} must be declared as a string"));
             }
         }
         if self.limits.memory_mb == 0 || self.limits.memory_mb > 4096 {
@@ -602,6 +648,40 @@ mod tests {
     #[test]
     fn minimal_ok() {
         Manifest::from_slice(base().to_string().as_bytes()).unwrap();
+    }
+
+    #[test]
+    fn configured_network_hosts_are_exact_and_invalid_settings_grant_nothing() {
+        use serde_json::json;
+        let patterns = vec!["fixed.example.com".into(), "{config.server}".into()];
+        for value in ["https://Notify.Example.com:8443/ntfy", "notify.example.com", "https://notify.example.com./"] {
+            assert_eq!(
+                resolve_network_allow(&patterns, &json!({"server":value})),
+                ["fixed.example.com", "notify.example.com"]
+            );
+        }
+        for value in [
+            json!("*.example.com"),
+            json!("https://*.example.com"),
+            json!("https://user:secret@example.com"),
+            json!("file:///tmp/x"),
+            json!(""),
+            json!(["example.com"]),
+            json!(null),
+            json!("https://ex\nample.com"),
+        ] {
+            assert_eq!(resolve_network_allow(&patterns, &json!({"server":value})), ["fixed.example.com"]);
+        }
+        let mut m = base();
+        m["capabilities"] = json!([{"capability":"network:http", "reason":"Chosen server"}]);
+        assert_eq!(
+            resolve_network_allow(&patterns, &json!({"server":"https://[2001:4860:4860::8888]:8443"})),
+            ["fixed.example.com", "2001:4860:4860::8888"]
+        );
+        m["network"] = json!({"allow":["{config.server}"]});
+        assert!(Manifest::from_slice(m.to_string().as_bytes()).is_err());
+        m["config_schema"] = json!({"type":"object","properties":{"server":{"type":"string"}}});
+        assert!(Manifest::from_slice(m.to_string().as_bytes()).is_ok());
     }
 
     #[test]

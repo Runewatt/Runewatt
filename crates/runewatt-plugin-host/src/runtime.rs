@@ -1326,7 +1326,8 @@ impl Shared {
             Some(h) => h.to_string(),
             None => return Err(invalid("url has no host")),
         };
-        if !g.host_allowed(&host) {
+        let config = serde_json::from_str(&self.config_json.lock().unwrap()).unwrap_or(Value::Null);
+        if !g.host_allowed_with_config(&host, &config) {
             return Err(denied(format!("host {host} is not in this plugin's network allowlist {:?}", g.network_allow)));
         }
         let method = method.to_ascii_uppercase();

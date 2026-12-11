@@ -204,6 +204,7 @@ pub struct Grants {
     pub entity_domains: Vec<String>,
     pub capabilities: Vec<Capability>,
     pub network_allow: Vec<String>,
+    pub network_defaults: serde_json::Value,
     pub allow_insecure_http: bool,
     pub memory_bytes: usize,
     pub storage_bytes: u64,
@@ -232,6 +233,10 @@ impl Grants {
             domains: m.domains.clone(),
             entity_domains: crate::compat::entity_domains(m),
             network_allow: if net { m.network.allow.clone() } else { vec![] },
+            network_defaults: runewatt_pkg::config_schema::with_defaults(
+                m.config_schema.as_ref(),
+                &serde_json::json!({}),
+            ),
             allow_insecure_http: net && m.network.allow_insecure_http,
             lan_extension: m.has_extension(runewatt_lan::EXTENSION),
             udp_extension: m.has_extension(runewatt_lan::UDP_EXTENSION),
@@ -301,8 +306,18 @@ impl Grants {
     }
 
     pub fn host_allowed(&self, host: &str) -> bool {
-        let host = host.to_ascii_lowercase();
-        self.network_allow.iter().any(|p| glob_match(p, &host))
+        self.host_allowed_with_config(host, &serde_json::Value::Null)
+    }
+
+    pub fn host_allowed_with_config(&self, host: &str, config: &serde_json::Value) -> bool {
+        let host = host.trim_matches(['[', ']']).trim_end_matches('.').to_ascii_lowercase();
+        let mut settings = self.network_defaults.clone();
+        if let (Some(defaults), Some(values)) = (settings.as_object_mut(), config.as_object()) {
+            defaults.extend(values.clone());
+        }
+        runewatt_pkg::manifest::resolve_network_allow(&self.network_allow, &settings)
+            .iter()
+            .any(|p| glob_match(p, &host))
     }
 }
 
@@ -312,4 +327,26 @@ pub(crate) fn is_ident(s: &str) -> bool {
         && s.len() <= 64
         && s.starts_with(|c: char| c.is_ascii_lowercase())
         && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+}
+
+#[cfg(test)]
+mod network_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn configured_network_grants_follow_settings_and_cannot_add_wildcards() {
+        let manifest: Manifest = serde_json::from_value(json!({"manifest_version":1,"id":"test.network","name":"Network","version":"1.0.0","api":"0.2.0","domains":["test_network"],
+            "capabilities":[{"capability":"network:http","reason":"Chosen server"}],"network":{"allow":["{config.server}"]},
+            "config_schema":{"type":"object","properties":{"server":{"type":"string","default":"https://ntfy.sh"}}}})).unwrap();
+        let g = Grants::from_manifest(&manifest, &["network:http".into()], &HostPolicy::default());
+        assert!(g.host_allowed("ntfy.sh"));
+        let changed = json!({"server":"https://notify.example.com:8443"});
+        assert!(g.host_allowed_with_config("notify.example.com", &changed));
+        assert!(!g.host_allowed_with_config("ntfy.sh", &changed));
+        assert!(!g.host_allowed_with_config("child.notify.example.com", &changed));
+        assert!(!g.host_allowed_with_config("anything.example.com", &json!({"server":"*.example.com"})));
+        let denied = Grants::from_manifest(&manifest, &[], &HostPolicy::default());
+        assert!(!denied.host_allowed_with_config("notify.example.com", &changed));
+    }
 }

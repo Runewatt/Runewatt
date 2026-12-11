@@ -45,7 +45,7 @@ pub struct HttpClient {
 }
 
 fn host_allowed(policy: &NetPolicy, host: &str) -> bool {
-    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    let host = host.trim_matches(['[', ']']).trim_end_matches('.').to_ascii_lowercase();
     policy.allow.iter().any(|p| runewatt_pkg::glob_match(&p.to_ascii_lowercase(), &host))
 }
 
@@ -164,5 +164,8 @@ mod tests {
         assert!(host_allowed(&p, "api.weather.gov"));
         assert!(!host_allowed(&p, "evil.example.net"));
         assert!(!host_allowed(&p, "api.example.com.evil.net"));
+        let ipv6 = NetPolicy { allow: vec!["2001:4860:4860::8888".into()], allow_insecure_http: false };
+        assert!(host_allowed(&ipv6, "[2001:4860:4860::8888]"));
+        assert!(!host_allowed(&ipv6, "[::1]"));
     }
 }

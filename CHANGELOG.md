@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.7.7 (2026-12-11)
+
+### Added
+
+- Official ntfy notifications for ntfy.sh, custom internet servers and local servers, with a topic, optional access token, send page and `ntfy.send` automation action. Text, titles, topic overrides and priority are supported. Delivery requires a server acknowledgment; rejected credentials, rate limits and uncertain responses fail without leaking message contents or retrying automatically.
+- Plugins can scope internet access to an exact server selected in settings. Both permission layers follow configuration changes; dynamic settings cannot add wildcard access. Local-network access remains a separate permission.
+
+### Tested
+
+- Hosted/custom/local ntfy requests, reconfiguration, invalid input, declined permissions and provider failures against fake services. Production-host and server-policy tests cover configured hosts. Live ntfy account/server verification remains outstanding.
+
 ## v0.7.6 (2026-12-11)
 
 ### Added

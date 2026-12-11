@@ -1173,6 +1173,7 @@ mod tests {
             entity_domains: vec![],
             capabilities: caps.iter().map(|c| c.parse().unwrap()).collect(),
             network_allow: vec![],
+            network_defaults: json!({}),
             allow_insecure_http: false,
             memory_bytes: 1 << 20,
             storage_bytes,

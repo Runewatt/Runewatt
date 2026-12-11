@@ -1,7 +1,9 @@
 # Integrations roadmap
 
-**Added in v0.7.1:** official Telegram, Discord, Slack and Matrix notification plugins,
-with setup fields, send pages and automation actions. Tested with fake provider APIs;
+**Added in v0.7.1–7:** official Telegram, Discord, Slack, Matrix and ntfy notification
+plugins, with setup fields, send pages and automation actions. Discord and Slack each
+offer bots or webhooks; ntfy supports hosted, custom internet and local servers.
+Tested with fake provider APIs;
 live-account verification is outstanding. Matrix initially supports only matrix.org
 accounts and unencrypted rooms. See [notification destinations](notification-destinations.md).
 

@@ -887,7 +887,10 @@ impl PluginSystem {
                 self.theme_packs.lock().insert(m.id.clone());
                 return anyhow::Ok(());
             }
-            self.bridge.set_policy(&m.id, bridge_policy(m, &entry.approved_capabilities, &self.manager.policy()));
+            self.bridge.set_policy(
+                &m.id,
+                bridge_policy_with_config(m, &entry.approved_capabilities, &self.manager.policy(), &self.config_for(m)),
+            );
             self.bridge.set_catalog(m, runewatt_pkg::i18n::Catalog::from_package(&pkg));
             let tier = self.worker_tier(&entry, &ver);
             self.manager.load_in(&pkg, &entry.approved_capabilities, self.config_for(m), tier).await?;
@@ -1997,6 +2000,10 @@ impl PluginSystem {
         let bytes = serde_json::to_vec_pretty(&config).map_err(|e| WsError::new("unknown_error", e.to_string()))?;
         write_private(&path, &bytes).map_err(|e| WsError::new("unknown_error", e.to_string()))?;
         if entry.enabled && self.manager.status(id).is_some() {
+            self.bridge.set_policy(
+                id,
+                bridge_policy_with_config(m, &entry.approved_capabilities, &self.manager.policy(), &config),
+            );
             self.manager
                 .set_config(id, m.config_schema.as_ref(), config)
                 .await
@@ -2204,9 +2211,17 @@ pub fn view_for(scopes: &runewatt_api::scope::ScopeSet, mut v: Value) -> Value {
 
 /// The bridge's independent copy of what a plugin was granted (review L11).
 pub fn bridge_policy(m: &Manifest, approved: &[String], host: &HostPolicy) -> PluginPolicy {
+    bridge_policy_with_config(m, approved, host, &json!({}))
+}
+
+pub fn bridge_policy_with_config(m: &Manifest, approved: &[String], host: &HostPolicy, config: &Value) -> PluginPolicy {
     let g = runewatt_plugin_host::Grants::from_manifest(m, approved, host);
+    let settings = runewatt_pkg::config_schema::with_defaults(m.config_schema.as_ref(), config);
     PluginPolicy {
-        net: NetPolicy { allow: g.network_allow.clone(), allow_insecure_http: g.allow_insecure_http },
+        net: NetPolicy {
+            allow: runewatt_pkg::manifest::resolve_network_allow(&g.network_allow, &settings),
+            allow_insecure_http: g.allow_insecure_http,
+        },
         entity_domains: g.entity_domains.clone(),
         read: g
             .capabilities
@@ -2763,6 +2778,23 @@ pub fn cli_trust_list(config_dir: &Path) -> Result<Vec<runewatt_pkg::TrustedKey>
 #[cfg(test)]
 mod secret_tests {
     use super::*;
+
+    #[test]
+    fn bridge_network_policy_resolves_only_the_configured_server() {
+        let m = Manifest::from_slice(include_bytes!("../../../../plugins/ntfy/pkg/runewatt-plugin.json")).unwrap();
+        let grants = ["network:http".into()];
+        let host = HostPolicy::default();
+        assert_eq!(bridge_policy(&m, &grants, &host).net.allow, ["ntfy.sh"]);
+        let config = json!({"server":"https://notify.example.com:8443"});
+        assert_eq!(bridge_policy_with_config(&m, &grants, &host, &config).net.allow, ["notify.example.com"]);
+        assert!(bridge_policy_with_config(&m, &[], &host, &config).net.allow.is_empty());
+        assert!(
+            bridge_policy_with_config(&m, &grants, &host, &json!({"server":"https://*.example.com"}))
+                .net
+                .allow
+                .is_empty()
+        );
+    }
 
     fn manifest(dir: &str) -> Manifest {
         let path =

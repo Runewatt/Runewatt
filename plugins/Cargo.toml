@@ -3,7 +3,7 @@
 [workspace]
 resolver = "3"
 members = [
-    "notification-common", "telegram", "discord", "slack", "matrix",
+    "notification-common", "telegram", "discord", "slack", "matrix", "ntfy",
     # SDK examples and security fixtures
     "virtual-thermostat", "malicious-test", "attack-fixture", "gate-fixture", "backup-fixture", "hello", "sandbox-probe",
     # Contract fixtures: the previous version (N-1) and the experimental async draft

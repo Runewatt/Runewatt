@@ -47,6 +47,7 @@ mod mqtt;
 mod musiccast;
 mod nanoleaf;
 mod notifications;
+mod ntfy;
 mod nut;
 mod octoprint;
 mod onedrive;

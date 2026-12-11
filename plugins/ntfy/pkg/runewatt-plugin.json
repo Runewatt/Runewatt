@@ -1,0 +1,119 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.ntfy",
+  "name": "ntfy",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "description": "Send notifications to ntfy.sh or your own ntfy server.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "ntfy"
+  ],
+  "entity_domains": [],
+  "capabilities": [
+    {
+      "capability": "network:http",
+      "reason": "Sends notifications to the internet server you enter.",
+      "optional": true
+    },
+    {
+      "capability": "lan:http:{config.server}",
+      "reason": "Sends notifications to your local ntfy server when you enable the local-server setting.",
+      "optional": true
+    }
+  ],
+  "network": {
+    "allow": [
+      "{config.server}"
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "topic"
+    ],
+    "properties": {
+      "server": {
+        "type": "string",
+        "title": "Server URL",
+        "default": "https://ntfy.sh",
+        "description": "Use ntfy.sh or your own server, such as https://notify.example.com. Include its port if needed."
+      },
+      "local": {
+        "type": "boolean",
+        "title": "Server is on my local network",
+        "default": false,
+        "description": "Use the local-network permission for a server on your LAN. Local servers may use HTTP or HTTPS with a trusted certificate."
+      },
+      "topic": {
+        "type": "string",
+        "title": "Default topic",
+        "minLength": 1,
+        "maxLength": 64,
+        "pattern": "^[-_A-Za-z0-9]+$",
+        "description": "Subscribe to this topic in your ntfy app. Unprotected public topics can be read by anyone who knows the name; use a protected topic or a hard-to-guess name."
+      },
+      "access_token": {
+        "type": "string",
+        "title": "Access token (optional)",
+        "format": "password",
+        "description": "Create a token in your ntfy account with permission to publish to the topic. Leave empty if the server allows anonymous publishing."
+      }
+    }
+  },
+  "ui_pages": [
+    {
+      "id": "send",
+      "title": "ntfy notifications",
+      "icon": "mdi:message-text",
+      "placements": [
+        "page"
+      ],
+      "services": [
+        "ntfy.send"
+      ],
+      "components": [
+        {
+          "type": "text",
+          "text": "Send a test to the topic in settings. Subscribe to that topic in your ntfy app first. You can also use ntfy.send in automations and scripts."
+        },
+        {
+          "type": "form",
+          "label": "Send notification",
+          "service": "ntfy.send",
+          "fields": [
+            {
+              "name": "title",
+              "label": "Title (optional)",
+              "kind": "text"
+            },
+            {
+              "name": "message",
+              "label": "Message",
+              "kind": "text"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "keywords": [
+    "ntfy",
+    "notifications",
+    "messaging",
+    "self-hosted",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 64
+  },
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ]
+}
