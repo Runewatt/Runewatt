@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.discord",
   "name": "Discord",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "api": "0.2.0",
   "description": "Send Discord notifications through a channel webhook or your bot.",
   "authors": [

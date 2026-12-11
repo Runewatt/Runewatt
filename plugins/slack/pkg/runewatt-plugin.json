@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.slack",
   "name": "Slack",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "api": "0.2.0",
   "description": "Send Slack notifications through your bot or an incoming webhook.",
   "authors": [

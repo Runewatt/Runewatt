@@ -1,6 +1,6 @@
 # Runewatt: status (2026-12-11)
 
-Runewatt is at **v0.7.7**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.7.8**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4.0
 marks the v0.4 security gate passing: three independent reviews of v0.3.158, and every finding
 fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
@@ -20,11 +20,12 @@ notifications, working setup, daily-use providers, cameras and managed Matter Se
   explicit in [docs/mqtt-coverage.md](docs/mqtt-coverage.md). Tested against a fake broker;
   real-device verification remains outstanding.
 
-- **Messaging notifications (v0.7.1–7):** Telegram bots, Discord and Slack bots or webhooks,
+- **Messaging notifications (v0.7.1–8):** Telegram bots, Discord and Slack bots or webhooks,
   Matrix room messages, and ntfy hosted/custom/local servers, with setup forms, send pages
   and automation actions. ntfy supports anonymous publishing or access tokens, topic
-  overrides and priority; its internet permission follows the configured server. Matrix is
-  limited to matrix.org accounts and unencrypted rooms. Protocol tests use fake HTTP services;
+  overrides and priority; its internet permission follows the configured server. Matrix
+  supports matrix.org and custom internet/local homeservers, with unencrypted rooms only.
+  Protocol tests use fake HTTP services;
   live-account verification is outstanding. See [notification destinations](docs/notification-destinations.md).
 
 - **Network organization and quieter news (v0.6.78–79):** devices grouped by purpose, one

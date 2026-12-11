@@ -11,3 +11,4 @@ crate-type = ["cdylib"]
 [dependencies]
 runewatt-plugin-sdk.workspace = true
 notification-common.workspace = true
+url = "2"

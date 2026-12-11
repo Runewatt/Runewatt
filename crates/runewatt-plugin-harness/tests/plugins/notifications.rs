@@ -50,6 +50,9 @@ fn harness(
     if name == "slack" {
         net = net.http("hooks.slack.com", endpoint());
     }
+    if name == "matrix" {
+        net = net.http("chat.example.com", endpoint()).http("matrix.local", endpoint());
+    }
     let h = Harness::new(name).config(cfg).net(net).build().unwrap();
     (h, requests)
 }
@@ -289,10 +292,129 @@ fn matrix_never_sends_to_encrypted_or_uncheckable_rooms() {
 }
 
 #[test]
+fn matrix_custom_homeservers_preserve_base_paths_and_change_only_with_settings() {
+    let mut cfg = config("matrix");
+    cfg["homeserver"] = json!("https://chat.example.com:8448/client/");
+    let (mut h, requests) = harness("matrix", cfg.clone(), |r| {
+        if r.method == "GET" {
+            Resp::json(404, &json!({"errcode":"M_NOT_FOUND"}))
+        } else {
+            Resp::json(200, &accepted("matrix"))
+        }
+    });
+    h.init().unwrap();
+    assert!(requests.lock().unwrap().is_empty());
+    h.call("matrix.send", &[], json!({"message":"Custom server"})).unwrap();
+    h.call("matrix.send", &[], json!({"message":"Federated room", "destination":"!another:elsewhere.org"})).unwrap();
+    cfg["homeserver"] = json!("http://matrix.local:8008/proxy/");
+    cfg["local"] = json!(true);
+    cfg["access_token"] = json!("replacement_token");
+    h.reconfigure(cfg).unwrap();
+    h.call("matrix.send", &[], json!({"message":"Local server"})).unwrap();
+    let reqs = requests.lock().unwrap();
+    assert_eq!(reqs.len(), 6);
+    for req in &reqs[..4] {
+        assert!(req.url.starts_with("https://chat.example.com:8448/client/_matrix/client/v3/rooms/"));
+        assert_eq!(req.header("authorization"), Some("Bearer secret_token"));
+    }
+    assert!(reqs[2].path.contains("/%21another%3Aelsewhere.org/state/"));
+    assert_eq!(reqs[3].json(), json!({"msgtype":"m.text","body":"Federated room"}));
+    for req in &reqs[4..] {
+        assert!(req.url.starts_with("http://matrix.local:8008/proxy/_matrix/client/v3/rooms/"));
+        assert_eq!(req.header("authorization"), Some("Bearer replacement_token"));
+    }
+}
+
+#[test]
+fn matrix_invalid_homeserver_urls_fail_without_requests_or_credential_echoes() {
+    for server in [
+        "http://chat.example.com",
+        "chat.example.com",
+        "https://secret-user:secret-password@chat.example.com",
+        "https://chat.example.com?access_token=secret-query",
+        "https://chat.example.com#secret-fragment",
+        "file:///private",
+        "https://*.example.com",
+        "https://chat.ex\nample.com",
+        "",
+    ] {
+        let mut cfg = config("matrix");
+        cfg["homeserver"] = json!(server);
+        let (mut h, requests) = harness("matrix", cfg, |_| panic!("Invalid settings sent a request"));
+        let error = h.init().unwrap_err();
+        assert!(!error.contains("secret"), "{error}");
+        assert!(requests.lock().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn matrix_local_and_internet_permissions_are_independent_without_fallback() {
+    for local in [false, true] {
+        for deny_selected in [false, true] {
+            let mut cfg = config("matrix");
+            cfg["homeserver"] = json!(if local { "http://matrix.local:8008" } else { "https://chat.example.com" });
+            cfg["local"] = json!(local);
+            let requests = Arc::new(Mutex::new(Vec::new()));
+            let captured = requests.clone();
+            let net = FakeNet::new().http(if local { "matrix.local" } else { "chat.example.com" }, move |r: &Req| {
+                captured.lock().unwrap().push(r.clone());
+                if r.method == "GET" {
+                    Resp::json(404, &json!({"errcode":"M_NOT_FOUND"}))
+                } else {
+                    Resp::json(200, &accepted("matrix"))
+                }
+            });
+            let revoked = if local == deny_selected { "lan:http:{config.homeserver}" } else { "network:http" };
+            let mut h = Harness::new("matrix").config(cfg).net(net).revoke(revoked).build().unwrap();
+            h.init().unwrap();
+            let result = h.call("matrix.send", &[], json!({"message":"private-message"}));
+            if deny_selected {
+                let error = result.unwrap_err();
+                assert!(error.contains("plugin permissions"), "{error}");
+                assert!(!error.contains("private-message") && !error.contains("secret_token"));
+                assert!(requests.lock().unwrap().is_empty());
+            } else {
+                assert_eq!(result.unwrap(), Some(json!({"accepted":true})));
+                assert_eq!(requests.lock().unwrap().len(), 2);
+            }
+        }
+    }
+}
+
+#[test]
+fn matrix_custom_servers_refuse_redirects_encryption_and_uncertain_state_without_sending() {
+    for local in [false, true] {
+        for status in [200, 301, 401, 403, 404, 429, 500] {
+            let mut cfg = config("matrix");
+            cfg["homeserver"] = json!(if local { "http://matrix.local:8008" } else { "https://chat.example.com" });
+            cfg["local"] = json!(local);
+            let (mut h, requests) = harness("matrix", cfg, move |_| {
+                Resp::json(
+                    status,
+                    &json!({
+                        "algorithm":"m.megolm.v1.aes-sha2", "errcode":"M_UNKNOWN", "error":"secret_token private-message"
+                    }),
+                )
+            });
+            h.init().unwrap();
+            let error = h.call("matrix.send", &[], json!({"message":"private-message"})).unwrap_err();
+            assert!(error.contains("no message was sent"), "{error}");
+            assert!(!error.contains("private-message") && !error.contains("secret_token"));
+            let reqs = requests.lock().unwrap();
+            assert_eq!(reqs.len(), 1, "No redirects or retries");
+            assert_eq!(reqs[0].method, "GET");
+        }
+    }
+}
+
+#[test]
 fn invalid_inputs_fail_before_network_requests() {
     for name in ["telegram", "discord", "slack", "matrix"] {
         let (mut h, requests) = harness(name, config(name), |_| panic!("must not send"));
         h.init().unwrap();
+        if name != "matrix" {
+            assert!(h.core_only(), "{name} must not acquire LAN imports");
+        }
         for data in [
             json!({"message":"   "}),
             json!({"message":"x".repeat(5000)}),

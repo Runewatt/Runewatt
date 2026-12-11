@@ -958,6 +958,7 @@ version = "0.1.0"
 dependencies = [
  "notification-common",
  "runewatt-plugin-sdk",
+ "url",
 ]
 
 [[package]]
@@ -1270,18 +1271,18 @@ dependencies = [
 
 [[package]]
 name = "runewatt-consoles"
-version = "0.7.7"
+version = "0.7.8"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "runewatt-ir"
-version = "0.7.7"
+version = "0.7.8"
 
 [[package]]
 name = "runewatt-kasa"
-version = "0.7.7"
+version = "0.7.8"
 dependencies = [
  "aes",
  "md-5",

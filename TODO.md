@@ -53,8 +53,11 @@ MQTT device-registry bindings remain open. See [MQTT coverage](docs/mqtt-coverag
   protocol tests cover hosted, custom internet and local servers; live checks outstanding).
 - [ ] Verify the existing destinations with live accounts when available. Add attachments,
   multiple named destinations and other features only with explicit supported behavior.
-- [ ] Matrix: custom homeservers and encrypted rooms. v0.7.1 supports unencrypted rooms
-  through matrix.org only; preserve that honest setup description until expanded.
+- [x] Matrix: custom internet and local homeservers, with exact server permissions,
+  base paths/ports and reconfiguration tests (v0.7.8; live-account checks outstanding).
+- [ ] Matrix encrypted rooms: persistent device/session keys, recipient device tracking,
+  key sharing/verification and rotation, with encrypted delivery and recovery tests.
+  Plaintext-only support remains explicit in setup until this is implemented.
 
 ## 4. Installation should end in a working connection
 

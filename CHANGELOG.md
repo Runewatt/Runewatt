@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.7.8 (2026-12-11)
+
+### Added
+
+- Matrix notifications can use a custom internet or local homeserver, including ports and base paths. Existing settings continue to use matrix.org. Internet and LAN permissions are independent; room overrides never change the server receiving credentials. Encrypted rooms remain explicitly unsupported and are refused before sending.
+- Setup descriptions explain homeserver URLs, account tokens and local-server requirements. Shared notification delivery now gives a clearer error for redirects, which are not followed.
+
+### Fixed
+
+- The shared plugin contract test now supplies a valid ntfy topic instead of its generic IP-address placeholder. A fast check validates every contract fixture against its manifest before guest builds are needed.
+
+### Tested
+
+- All 443 plugin harness tests pass, including the cross-plugin contract checks and 19 messaging tests covering custom/local Matrix delivery, configuration changes, permission denial, credentials and encryption checks. Telegram, Discord and Slack retain the core-only plugin contract. Matrix's public versions endpoint responds directly without redirects; authenticated live-account delivery remains unverified.
+
 ## v0.7.7 (2026-12-11)
 
 ### Added

@@ -25,6 +25,8 @@ fn placeholder_config(m: &Manifest) -> Value {
     let props = schema.get("properties").cloned().unwrap_or(json!({}));
     for k in schema.get("required").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
         let v = match props[k]["type"].as_str() {
+            // ntfy topics are identifiers, not addresses. Keep the production schema strict.
+            Some("string") if m.id == "runewatt.ntfy" && k == "topic" => json!("runewatt-contract"),
             Some("array") => json!([]),
             Some("integer" | "number") => json!(1),
             Some("boolean") => json!(false),
@@ -33,6 +35,15 @@ fn placeholder_config(m: &Manifest) -> Value {
         cfg.insert(k.to_string(), v);
     }
     Value::Object(cfg)
+}
+
+#[test]
+fn contract_configs_satisfy_schemas_without_building_guests() {
+    for name in plugins() {
+        let m = load_manifest(&name).unwrap();
+        runewatt_plugin_host::manager::validate_config(m.config_schema.as_ref(), &placeholder_config(&m))
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
+    }
 }
 
 #[test]

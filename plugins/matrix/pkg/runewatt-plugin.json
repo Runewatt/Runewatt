@@ -2,9 +2,9 @@
   "manifest_version": 1,
   "id": "runewatt.matrix",
   "name": "Matrix",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api": "0.2.0",
-  "description": "Send notifications from a matrix.org account to unencrypted Matrix rooms. Custom homeservers and encrypted rooms are not supported yet.",
+  "description": "Send notifications through matrix.org or your own homeserver to unencrypted Matrix rooms. Encrypted rooms are not supported yet.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -17,13 +17,18 @@
   "capabilities": [
     {
       "capability": "network:http",
-      "reason": "Sends your notifications to Matrix.",
-      "optional": false
+      "reason": "Sends your notifications through the internet homeserver you enter.",
+      "optional": true
+    },
+    {
+      "capability": "lan:http:{config.homeserver}",
+      "reason": "Sends your notifications through your local homeserver when you enable the local-server setting.",
+      "optional": true
     }
   ],
   "network": {
     "allow": [
-      "matrix.org"
+      "{config.homeserver}"
     ]
   },
   "config_schema": {
@@ -34,16 +39,29 @@
       "room_id"
     ],
     "properties": {
+      "homeserver": {
+        "type": "string",
+        "title": "Homeserver URL",
+        "default": "https://matrix.org",
+        "maxLength": 2048,
+        "description": "The client API base URL from your account settings, such as https://matrix.example.com. Include a port or base path if needed. A room ID does not select the homeserver."
+      },
+      "local": {
+        "type": "boolean",
+        "title": "Homeserver is on my local network",
+        "default": false,
+        "description": "Use local-network access for a homeserver on your LAN. Local servers may use HTTP or HTTPS with a trusted certificate."
+      },
       "access_token": {
         "type": "string",
-        "title": "matrix.org access token",
+        "title": "Access token",
         "format": "password",
-        "description": "Use an access token for a dedicated matrix.org account that has joined your notification room."
+        "description": "Use a token for a dedicated account on the configured homeserver that has joined your notification room."
       },
       "room_id": {
         "type": "string",
         "title": "Default room ID",
-        "description": "Copy the internal room ID (!…:server) from the room settings, not its #alias. The room must be unencrypted; encrypted rooms are refused."
+        "description": "Copy the internal room ID (!\u2026:server) from the room settings, not its #alias. The room must be unencrypted; encrypted rooms are refused."
       }
     }
   },
@@ -61,7 +79,7 @@
       "components": [
         {
           "type": "text",
-          "text": "Send to the default destination in this plugin's settings. You can also use matrix.send in automations and scripts. Only unencrypted rooms with a matrix.org account are supported."
+          "text": "Send to the default room through the homeserver in settings. You can also use matrix.send in automations and scripts. Only unencrypted rooms are supported."
         },
         {
           "type": "form",
@@ -86,10 +104,14 @@
   "keywords": [
     "notifications",
     "messaging",
-    "cloud"
+    "self-hosted",
+    "local network"
   ],
   "limits": {
     "memory_mb": 32,
     "storage_kb": 64
-  }
+  },
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ]
 }

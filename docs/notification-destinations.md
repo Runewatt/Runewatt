@@ -14,7 +14,7 @@ page never sends a message automatically. Tokens and webhook URLs are password f
 | Telegram | BotFather token and a default chat ID | `telegram.send` | Text only; the person must start the bot first, or add it to their group/channel |
 | Discord | Channel webhook URL **or** bot token and channel ID | `discord.send` | Bot must have channel access; no mention pings; no automatic DM/thread creation |
 | Slack | Bot token with `chat:write` and conversation ID **or** incoming webhook URL | `slack.send` | Webhook channel is fixed; bot must be invited to the channel; opening a new DM is not implemented |
-| Matrix | A matrix.org account's access token and internal room ID | `matrix.send` | Only unencrypted rooms; custom homeservers and encryption are not implemented |
+| Matrix | Homeserver URL, account access token and internal room ID | `matrix.send` | matrix.org, custom internet or local homeservers; only unencrypted rooms |
 | ntfy | Server URL, topic and optional access token | `ntfy.send` | ntfy.sh and self-hosted servers; text, title and priority; no attachments |
 
 ## Telegram
@@ -84,19 +84,25 @@ and [incoming webhooks](https://docs.slack.dev/messaging/sending-messages-using-
 
 ## Matrix
 
-Use a dedicated **matrix.org** account and a client access token for that account.
-Join the notification room, then copy its internal room ID (`!…:server`) from the
-room settings. The room can be on a federated server, but this first plugin version
-always authenticates and sends through **matrix.org**. It does not discover or connect
-to a custom homeserver. Use a notification room created without encryption; existing
-encrypted rooms cannot simply be switched to plaintext.
+Use a dedicated account and its client access token. Set **Homeserver URL** to the account's
+client API base URL from its settings; existing installs default to `https://matrix.org`.
+Custom internet servers need HTTPS and internet access. For a LAN server, enable
+**Homeserver is on my local network** and grant local access; HTTP and HTTPS with trusted
+certificates are supported. Include a port/base path when needed. Use the final URL;
+redirects and automatic homeserver discovery are not followed.
+
+Join the notification room, then copy its internal room ID (`!…:server`) from room settings.
+The room can be on a federated server: its ID never changes where the account authenticates
+or sends. Use a notification room created without encryption; existing encrypted rooms
+cannot simply be switched to plaintext. If you change homeservers, update the access token
+for the new account as well.
 
 Before each send, the plugin checks the room's encryption state. Encrypted rooms and
 failed/ambiguous checks are refused without sending the message. Messages use random
 transaction IDs that remain distinct across plugin restarts. Attachments, encrypted
 messages, room aliases and automatic room creation/joining are not implemented.
 
-Protocol: [Matrix Client-Server API](https://spec.matrix.org/v1.17/client-server-api/).
+Protocol: [Matrix Client-Server API](https://spec.matrix.org/latest/client-server-api/).
 
 ## ntfy
 

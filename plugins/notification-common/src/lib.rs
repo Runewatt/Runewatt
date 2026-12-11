@@ -38,6 +38,8 @@ pub struct Notifier {
     webhook: bool,
     credential: String,
     destination: String,
+    matrix_base: String,
+    send_request: fn(Request) -> Result<Response>,
 }
 
 fn required(config: &Config, key: &str) -> Result<String> {
@@ -166,7 +168,23 @@ impl Notifier {
             .name("Send notification")
             .description("Send a text notification. An optional title goes above the message. Success means the service accepted it, not that someone read it.")
             .schema(fields).response(ResponseSupport::Optional).register()?;
-        Ok(Self { provider, webhook, credential, destination })
+        Ok(Self {
+            provider,
+            webhook,
+            credential,
+            destination,
+            matrix_base: "https://matrix.org".into(),
+            send_request: Request::send,
+        })
+    }
+
+    /// The Matrix plugin validates its base URL and selects its permitted transport.
+    /// Injecting transport here keeps LAN imports out of the other notification plugins.
+    pub fn matrix(config: Config, base: String, send_request: fn(Request) -> Result<Response>) -> Result<Self> {
+        let mut notifier = Self::new(Provider::Matrix, config)?;
+        notifier.matrix_base = base;
+        notifier.send_request = send_request;
+        Ok(notifier)
     }
 
     pub fn call(&self, call: ServiceCall) -> Result<Option<Value>> {
@@ -235,8 +253,8 @@ impl Notifier {
                     .json(&json!({"channel":destination, "text":text, "mrkdwn":false, "parse":"none", "unfurl_links":false, "unfurl_media":false}))?, "ts"),
             Provider::Matrix => {
                 let room = runewatt_plugin_sdk::util::percent_encode(destination);
-                let base = format!("https://matrix.org/_matrix/client/v3/rooms/{room}");
-                let encryption = send(Request::get(format!("{base}/state/m.room.encryption")).bearer(&self.credential))?;
+                let base = format!("{}/_matrix/client/v3/rooms/{room}", self.matrix_base);
+                let encryption = self.send(Request::get(format!("{base}/state/m.room.encryption")).bearer(&self.credential))?;
                 if encryption.ok() { return Err(Error::msg("This room is encrypted. Encrypted Matrix rooms are not supported yet; no message was sent")); }
                 let state: Value = runewatt_plugin_sdk::serde_json::from_slice(&encryption.body).unwrap_or(Value::Null);
                 if encryption.status != 404 || state["errcode"] != "M_NOT_FOUND" {
@@ -249,7 +267,7 @@ impl Notifier {
                     .json(&json!({"msgtype":"m.text", "body":text}))?, "event_id")
             }
         };
-        let response = send(request)?;
+        let response = self.send(request)?;
         if !response.ok() {
             return Err(status_error(response.status));
         }
@@ -289,11 +307,10 @@ impl Notifier {
         }
         Ok(Some(json!({"accepted":true})))
     }
-}
-
-fn send(request: Request) -> Result<Response> {
-    request.timeout(Duration::from_secs(10)).send()
-        .map_err(|_| Error::msg("Could not confirm delivery. Check network access and plugin permissions before retrying; the message may already have been sent"))
+    fn send(&self, request: Request) -> Result<Response> {
+        (self.send_request)(request.timeout(Duration::from_secs(10)))
+            .map_err(|_| Error::msg("Could not confirm delivery. Check network access and plugin permissions before retrying; the message may already have been sent"))
+    }
 }
 
 fn status_error(status: u16) -> Error {
@@ -301,6 +318,7 @@ fn status_error(status: u16) -> Error {
         401 | 403 => "Check the credentials and permission to send to this destination",
         404 => "Check the destination and webhook settings",
         429 => "Rate limited; try again later",
+        300..=399 => "Use the final server URL; redirects are not followed",
         500..=599 => "The service is having trouble; delivery is unconfirmed",
         _ => "Check the destination and message settings",
     };

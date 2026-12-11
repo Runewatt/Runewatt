@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.telegram",
   "name": "Telegram",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": "0.2.0",
   "description": "Telegram bot notifications to people, groups and channels.",
   "authors": [
