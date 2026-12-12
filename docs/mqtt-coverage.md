@@ -57,7 +57,7 @@ in either direction; triggers are inactive during the handoff.
 | scene | Activate configured payloads, QoS/retention and persistent successful-request timestamps |
 | notify | Send messages, command templates, QoS/retention and persistent successful-request timestamps |
 | lawn_mower | Activity reports, start/pause/dock/stop, templates, QoS/retention and persistent optimistic activity |
-| image | Not implemented |
+| image | Raw/base64 pictures and local URL images, templates, retained reports, scoped viewer and bounded private content |
 | infrared | Emitters/receivers, signed signal commands, live capture events, templates, QoS/retention and restored last-action timestamps |
 | valve | Binary/position reports, scaled open/close/set-position, optional stop, templates, QoS/retention and read-only capabilities |
 | water_heater | Current/target temperature, modes, power, native units, templates, per-field optimism and retained commands |
@@ -73,6 +73,60 @@ groups (including sensor groups), complete device-class/unit compatibility valid
 persisted reading age, entity naming overrides and arbitrary Jinja remain open. Standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
 event entity per device, so button-only remotes receive a registry ID too.
+
+### Images (v0.7.60)
+
+Image discovery accepts exactly one of `image_topic` (`img_t`) or `url_topic` (`url_t`).
+Image-topic payloads are raw bytes by default; `image_encoding` (`img_e`) can be `raw`
+or `b64`. Base64 is validated before decoding (ASCII whitespace is accepted).
+`content_type` (`cont_type`) defaults to `image/jpeg`; PNG, JPEG, WebP and GIF are
+supported, with the declared type checked against the file signature. URL-topic
+configurations cannot set `content_type`. `url_template` (`url_tpl`) receives `value`,
+`value_json` and `entity_id`. URLs must be HTTP(S), without embedded login or fragments.
+
+Binary MQTT publications no longer depend on UTF-8 decoding. Availability, QoS 0–2,
+wildcard subscriptions, retained images, device/child-device discovery, metadata edits,
+removal and discovery migration apply. Images arriving before the availability report
+are kept but not exposed while unavailable. Metadata edits preserve the picture;
+changing its topic/encoding/type/template clears it. Invalid reports keep the previous
+picture and timestamp, with an `image_error` diagnostic. Valid reports clear the error.
+
+An image's state is its latest accepted receipt timestamp. Attributes contain only
+`has_image`, `image_revision`, `content_type` and diagnostics. Image bytes and URL query
+strings never enter entity state/history. Current pictures stay in memory across broker
+reconnects; restart requires a new report (retained broker images are accepted).
+
+The entity card and drawer show the picture through `runewatt/image/read`, requiring
+state-read permission for that exact image. Private provider requests are not public
+services. Source URLs stay server-side; URL fetching uses the owning plugin's LAN HTTP
+permissions, a pinned resolved address, no redirects and normal HTTPS certificate
+validation. Configure **Image hosts** and allow the corresponding optional network
+permission for URL images. Topic images need no HTTP access. Internet URL sources,
+image-server authentication and self-signed image certificates remain follow-ups.
+
+The MQTT transport's existing 1 MiB packet limit includes the topic/header; base64
+reduces the usable picture size further. The plugin keeps up to 8 MiB of image bytes
+in total. On capacity exhaustion it keeps the previous picture and exposes a diagnostic;
+removal or a smaller replacement releases capacity. The server accepts up to 2 MiB per
+read, at most four concurrent reads, with a 20-second overall deadline. Browser decoding
+handles corrupt image bodies; signatures are checked, but this is not a full image decoder.
+SVG and other active document formats are not delivered.
+
+Provider bytes cross the Wasm boundary in 32 KiB chunks tied to a SHA-256 revision.
+Wrong offsets/lengths/revisions, owner changes and state changes during a read fail;
+pictures from different reports cannot be combined. The viewer coalesces rapid reports,
+loads at most once per second automatically, cancels stale display results on navigation,
+and offers explicit refresh after errors. It does not retry failed loads in a loop.
+
+Wasm tests cover raw/base64 payloads, private metadata, chunk boundaries, invalid reports,
+aggregate memory, retained restart, URL templates, availability and migration. Native
+and real-server tests cover chunk corruption, MIME mismatches, redirect rejection,
+per-entity read scopes, hidden source services and disabled plugins. Panel tests cover
+refresh coalescing, offline state, denied hosts and stale replies. Physical device
+verification remains open.
+
+Reviewed against [MQTT image](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/image.py)
+(blob `155615343e1497eaba7add6f2e6223361710ad6f`).
 
 ### Infrared emitters and receivers (v0.7.59)
 

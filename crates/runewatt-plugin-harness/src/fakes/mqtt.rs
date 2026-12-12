@@ -98,6 +98,10 @@ impl Broker {
         self.0.lock().unwrap().route(topic, payload.as_bytes(), retain);
     }
 
+    pub fn publish_bytes(&self, topic: &str, payload: &[u8], retain: bool) {
+        self.0.lock().unwrap().route(topic, payload, retain);
+    }
+
     /// Inject broker bytes for malformed/fragmented packet tests.
     pub fn send_raw(&self, bytes: &[u8]) {
         for (_, out, closed) in self.0.lock().unwrap().sessions.values_mut() {

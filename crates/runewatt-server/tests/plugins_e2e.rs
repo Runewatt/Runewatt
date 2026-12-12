@@ -926,6 +926,13 @@ impl MqttDevice {
         self.s.write_all(&mqtt_packet(0x30 | u8::from(retain), body)).await.unwrap();
     }
 
+    async fn publish_bytes(&mut self, topic: &str, payload: &[u8], retain: bool) {
+        use tokio::io::AsyncWriteExt;
+        let mut body = mqtt_str(topic);
+        body.extend(payload);
+        self.s.write_all(&mqtt_packet(0x30 | u8::from(retain), body)).await.unwrap();
+    }
+
     async fn publish_qos(&mut self, topic: &str, payload: &str, qos: u8) {
         use tokio::io::AsyncWriteExt;
         if qos == 0 {
@@ -4230,5 +4237,99 @@ async fn mqtt_infrared_sends_signed_codes_and_receives_live_signals_without_repl
     assert_eq!(server.runewatt.states.get(&ids["receiver"]).unwrap().attributes["has_signal"], false);
     assert!(tokio::time::timeout(Duration::from_millis(200), events.recv()).await.is_err());
     assert!(tokio::time::timeout(Duration::from_millis(200), device.message_qos()).await.is_err());
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_images_cross_the_real_wasm_boundary_with_scoped_reads_and_private_urls() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    let mut client = Client::connect(&server).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+    bytes.resize(130 * 1024, 0xff);
+    device.publish_bytes("photo/raw", &bytes, true).await;
+    device.publish("photo/url", "http://127.0.0.1:1/photo?token=private", true).await;
+    device
+        .publish(
+            "homeassistant/device/photos/config",
+            &json!({"dev":{"ids":"photos"},"o":{"name":"fixture"},"cmps":{
+                "raw":{"p":"image","uniq_id":"raw","img_t":"photo/raw","cont_type":"image/png","qos":2},
+                "url":{"p":"image","uniq_id":"url","url_t":"photo/url"}
+            }})
+            .to_string(),
+            true,
+        )
+        .await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut ids = std::collections::BTreeMap::new();
+    loop {
+        for e in server.runewatt.registries.entities.list() {
+            if e.platform == "runewatt.mqtt"
+                && matches!(e.unique_id.as_str(), "raw" | "url")
+                && server
+                    .runewatt
+                    .states
+                    .get(&e.entity_id)
+                    .is_some_and(|s| s.attributes.get("has_image") == Some(&json!(true)))
+            {
+                ids.insert(e.unique_id.clone(), e.entity_id);
+            }
+        }
+        if ids.len() == 2 {
+            break;
+        }
+        assert!(Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    let user = server.auth.verify(server.initial_token.as_deref().unwrap()).unwrap().user.id;
+    let (_, token) = server
+        .auth
+        .create_token_with(
+            &user,
+            "image reader",
+            &runewatt_api::scope::ScopeSet::parse_all(&[&format!("states:read:{}", ids["raw"])]).unwrap(),
+            runewatt_api::auth::TokenKind::User,
+            None,
+        )
+        .unwrap();
+    let mut reader = Client::connect_token(&server, &token).await;
+    let got = reader.ok(json!({"type":"runewatt/image/read","entity_id":ids["raw"]})).await;
+    assert_eq!(got["url"], format!("data:image/png;base64,{}", STANDARD.encode(&bytes)));
+    assert_eq!(reader.cmd(json!({"type":"runewatt/image/read","entity_id":ids["url"]})).await["success"], false);
+    let denied = client.cmd(json!({"type":"runewatt/image/read","entity_id":ids["url"]})).await;
+    assert_eq!(denied["error"]["code"], "unauthorized");
+    assert!(!denied.to_string().contains("private"));
+    let states = reader.ok(json!({"type":"get_states"})).await;
+    assert!(states.to_string().len() < 4096);
+    assert!(!states.to_string().contains("private"));
+    assert_eq!(client.cmd(json!({"type":"call_service","domain":"image","service":"content_source","target":{"entity_id":ids["url"]},"return_response":true})).await["success"],false);
+    client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":false})).await;
+    assert_eq!(reader.cmd(json!({"type":"runewatt/image/read","entity_id":ids["raw"]})).await["success"], false);
+    client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":true})).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while server.runewatt.states.get(&ids["raw"]).is_none_or(|s| s.attributes.get("has_image") != Some(&json!(true))) {
+        assert!(Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert_eq!(reader.ok(json!({"type":"runewatt/image/read","entity_id":ids["raw"]})).await["url"], got["url"]);
     server.shutdown().await.unwrap();
 }

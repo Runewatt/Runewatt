@@ -37,6 +37,8 @@ pub const FEATURES: &[&str] = &[
     // `camera.*` entities are asked `camera.stream_source` (stream and snapshot addresses and
     // the login, checked against the plugin's `lan:*` grants) and the host streams the video.
     "camera-stream",
+    // Private revision-bound image content reads and scoped browser delivery.
+    "image-content",
     // Permission-bound HTTP also accepts CalDAV read methods.
     "http-webdav",
     // Standard to-do actions and scoped list reads/subscriptions.

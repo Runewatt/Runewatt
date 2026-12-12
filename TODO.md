@@ -160,6 +160,11 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   bounded captures, QoS, failures and restart without signal/command replay. Physical IR
   hardware and automatic protocol recognition of captured remote buttons remain open.
   The v0.7.58 CI fuzz check exposed a stale nested lockfile; v0.7.59 refreshes it.
+  v0.7.60 adds MQTT image entities with binary/base64 payloads, local URL templates,
+  bounded private image storage and scoped card/drawer viewing. Protocol, UI and real-server
+  checks cover retained restart, discovery edits/migration, invalid captures, memory limits,
+  chunk integrity and read permissions. Internet image URLs, authentication/self-signed
+  image servers, physical verification and MQTT camera discovery remain open.
 
 - [x] Vacuum room cleaning (v0.7.53): persistent room-to-segment assignments,
   reviewed-map snapshots, `vacuum.clean_area`, typed segment command templates and

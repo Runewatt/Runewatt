@@ -12,6 +12,7 @@ import MediaCard from './MediaCard.vue'
 import LockTile from './LockTile.vue'
 import GenericTile from './GenericTile.vue'
 import CameraTile from './CameraTile.vue'
+import ImageTile from './ImageTile.vue'
 import FanTile from './FanTile.vue'
 import ValueTile from './ValueTile.vue'
 import PressTile from './PressTile.vue'
@@ -31,6 +32,7 @@ const BY_DOMAIN: Record<string, Component> = {
   media_player: MediaCard,
   lock: LockTile,
   camera: CameraTile,
+  image: ImageTile,
   number: ValueTile,
   input_number: ValueTile,
   button: PressTile,

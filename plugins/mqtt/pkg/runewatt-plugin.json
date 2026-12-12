@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.mqtt",
   "name": "MQTT (with device discovery)",
-  "version": "0.36.0",
+  "version": "0.37.0",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0",
@@ -45,7 +45,8 @@
     "sensor",
     "switch",
     "text",
-    "event"
+    "event",
+    "image"
   ],
   "capabilities": [
     {
@@ -64,6 +65,11 @@
     {
       "capability": "lan:tcp:{config.broker}:8883",
       "reason": "Connects to your MQTT broker over TLS, if you turn TLS on."
+    },
+    {
+      "capability": "lan:http:{config.image_hosts}",
+      "reason": "Loads images from the local hosts you allow when a device publishes an image URL.",
+      "optional": true
     }
   ],
   "discovery": {
@@ -141,6 +147,16 @@
         "type": "boolean",
         "default": true,
         "title": "Keep the latest status on the broker"
+      },
+      "image_hosts": {
+        "type": "array",
+        "title": "Image hosts",
+        "description": "Local hostnames or IP addresses allowed to supply URL images. Images sent directly over MQTT need no hosts.",
+        "maxItems": 64,
+        "items": {
+          "type": "string",
+          "maxLength": 255
+        }
       }
     }
   },

@@ -1,5 +1,9 @@
 # MQTT (with device discovery)
 
+Images are supported from v0.7.60 (package 0.37.0): binary/base64 pictures and local URL
+sources appear in entity cards and drawers. Configure **Image hosts** for URL sources.
+See [the image contract and limits](../../docs/mqtt-coverage.md#images-v0760).
+
 Infrared emitters and receivers are supported from v0.7.59 (package 0.36.0), including
 code sending, live signal capture and restart-safe timestamps. See [the infrared contract](../../docs/mqtt-coverage.md#infrared-emitters-and-receivers-v0759).
 

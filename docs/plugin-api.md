@@ -74,6 +74,15 @@ workarounds later. 0.1 plugins keep running unchanged (N-1).
    - `camera-stream`: the host plays video for `camera` entities whose owner answers
      `camera.stream_source` (docs/cameras.md).
 
+   - `image-content`: `runewatt/image/read` serves `image.*` content to scoped viewers.
+     The core privately asks the owner for `content_source`: either `{revision, url}`
+     (HTTP(S), checked against the owner's LAN grants), or `{revision, size, content_type}`.
+     Byte sources answer `content_chunk` with `{revision, offset, data}`; `data` is base64
+     for the next 32 KiB (short only at EOF). Requests carry the exact entity and revision.
+     Changed content must reject old revisions. Replies stay below the existing JSON limit;
+     image bytes/URLs belong outside entity attributes. Supported browser formats are PNG,
+     JPEG, WebP and GIF. The core bounds total size, concurrency and read time.
+
    `capabilities()` lists what the user actually granted, so a plugin can switch off an
    optional feature up front instead of waiting for `denied`. **New behavior inside an
    existing version is announced by a new feature name, never by a version check.**

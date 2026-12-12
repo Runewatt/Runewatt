@@ -19,3 +19,6 @@ chrono-tz = { version = "0.10.4", default-features = false }
 
 semver = "1"
 runewatt-ir = { path = "../../crates/runewatt-ir" }
+
+base64 = "0.22"
+url = "2"

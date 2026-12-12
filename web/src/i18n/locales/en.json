@@ -4007,5 +4007,12 @@
   "infrared.code": "Infrared code",
   "infrared.formats": "Pronto, Broadlink, Global Caché, protocol codes such as NEC:4:8, signed raw timings, or captured signal JSON.",
   "infrared.repeats": "Repeat count",
-  "infrared.send": "Send code"
+  "infrared.send": "Send code",
+  "image.picture": "Image",
+  "image.loading": "Loading image\u2026",
+  "image.waiting": "Waiting for an image",
+  "image.failed": "The image could not be loaded. Try refreshing it.",
+  "image.host_permission": "Allow this image host in the MQTT plugin settings and network permissions.",
+  "image.refresh": "Refresh image",
+  "image.updated": "Updated {when}"
 }

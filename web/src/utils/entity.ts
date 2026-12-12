@@ -108,6 +108,7 @@ export function stateLabel(e: HassEntity): string {
     if (e.state === 'off' || typeof to !== 'number') return stateWord(e.state)
     return t('state.mode_to', { mode: stateWord(e.state), temp: `${to}°` })
   }
+  if (d === 'image' && Number.isFinite(Date.parse(e.state))) return t('image.updated', { when: relativeTime(e.state) })
   if (d === 'infrared' && Number.isFinite(Date.parse(e.state))) return t(e.attributes.device_class === 'receiver' ? 'infrared.received_when' : 'mqtt_actions.sent', { when: relativeTime(e.state) })
   if (d === 'notify' && Number.isFinite(Date.parse(e.state))) return t('mqtt_actions.sent', { when: relativeTime(e.state) })
   if (d === 'scene') return common('entity.scene')!

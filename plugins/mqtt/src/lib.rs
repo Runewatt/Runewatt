@@ -18,6 +18,7 @@ mod event_cache;
 mod event_devices;
 mod fan;
 mod humidifier;
+mod images;
 mod infrared;
 mod light;
 mod lock;
@@ -106,6 +107,11 @@ struct CommandPlan {
 
 /// HA's discovery abbreviations (the ones this plugin reads).
 const ABBREV: &[(&str, &str)] = &[
+    ("img_t", "image_topic"),
+    ("img_e", "image_encoding"),
+    ("cont_type", "content_type"),
+    ("url_t", "url_topic"),
+    ("url_tpl", "url_template"),
     ("dsp_prc", "display_precision"),
     ("rel_s", "release_summary"),
     ("rel_u", "release_url"),
@@ -423,6 +429,8 @@ fn p(c: &Value, k: &str, default: &str) -> String {
 }
 
 struct Ent {
+    picture: Option<images::Picture>,
+    image_error: Option<&'static str>,
     component: String,
     cfg: Value,
     entity: Entity,
@@ -590,6 +598,7 @@ impl Ent {
             "lawn_mower" => mower::render(c, &self.values),
             "update" => update::render(c, &self.values),
             "infrared" => infrared::render(c, &self.values),
+            "image" => images::render(self.picture.as_ref()),
             "tag" => tag::render(&self.values),
             "scene" | "notify" => actions::render(&self.values),
             "date" | "time" | "datetime" => temporal::render(c, &self.values),
@@ -604,6 +613,9 @@ impl Ent {
             _ => return Ok(()),
         };
         let mut attrs = attributes::merge(&self.attributes, attrs);
+        if self.component == "image" {
+            attrs["image_error"] = json!(self.image_error);
+        }
         self.add_template_issues(&mut attrs);
         if report && (self.component == "device_tracker" || (self.component == "sensor" && sensor::force_update(c))) {
             self.entity.report(&state, attrs)?;
@@ -857,8 +869,11 @@ impl Mqtt {
                         }
                         c.conn.write(&proto::ack(if qos == 1 { 0x40 } else { 0x50 }, id))?;
                     }
-                    if deliver && let Ok(payload) = std::str::from_utf8(&payload) {
-                        self.on_message(&topic, payload, retained, qos)?;
+                    if deliver {
+                        self.on_image(&topic, &payload)?;
+                        if let Ok(payload) = std::str::from_utf8(&payload) {
+                            self.on_message(&topic, payload, retained, qos)?;
+                        }
                     }
                 }
                 Packet::PubRel { id } => {
@@ -928,6 +943,34 @@ impl Mqtt {
             if c.birth_sent && c.pending.is_empty() && c.ping_since.is_none() {
                 self.status.set("connected", json!({}))?;
             }
+        }
+        Ok(())
+    }
+
+    fn on_image(&mut self, topic: &str, payload: &[u8]) -> Result<()> {
+        let mut total: usize = self.ents.values().filter_map(|e| e.picture.as_ref()).map(|p| p.bytes.len()).sum();
+        for (uid, e) in self.ents.iter_mut().filter(|(_, e)| e.component == "image") {
+            if !self.config_topics.values().any(|active| active == uid) {
+                continue;
+            }
+            let filter = s(&e.cfg, "image_topic").or_else(|| s(&e.cfg, "url_topic")).unwrap();
+            if !triggers::matches(filter, topic) {
+                continue;
+            }
+            if let Some(p) = images::receive(&e.cfg, payload, e.picture.as_ref(), &e.entity.id) {
+                let remaining = total - e.picture.as_ref().map_or(0, |p| p.bytes.len());
+                if remaining + p.bytes.len() > images::MAX_TOTAL {
+                    e.image_error = Some("Image memory limit reached; the previous picture was kept.");
+                    e.render()?;
+                    continue;
+                }
+                total = remaining + p.bytes.len();
+                e.picture = Some(p);
+                e.image_error = None;
+            } else {
+                e.image_error = Some("The latest image report was invalid; waiting for a valid picture.");
+            }
+            e.render()?;
         }
         Ok(())
     }
@@ -1006,6 +1049,9 @@ impl Mqtt {
         let mut reported = BTreeSet::new();
         for (uid, role, tpl_key) in targets {
             let Some(e) = self.ents.get_mut(&uid) else { continue };
+            if role == "image" {
+                continue;
+            }
             if matches!(e.component.as_str(), "event" | "tag" | "infrared") && role == "state" && retained {
                 continue;
             }
@@ -1488,6 +1534,7 @@ impl Mqtt {
             "lawn_mower",
             "update",
             "infrared",
+            "image",
             "tag",
             "vacuum",
             "climate",
@@ -1570,6 +1617,10 @@ impl Mqtt {
             self.unroute(&uid);
             let e = self.ents.get_mut(&uid).unwrap();
             if e.cfg != cfg {
+                if component == "image" && !images::same_source(&e.cfg, &cfg) {
+                    e.picture = None;
+                    e.image_error = None;
+                }
                 if event_changed || action_changed || mower_changed || update_changed {
                     e.values.clear();
                     e.event_storage_error = None;
@@ -1723,6 +1774,8 @@ impl Mqtt {
                 self.ents.insert(
                     uid.clone(),
                     Ent {
+                        picture: None,
+                        image_error: None,
                         component: component.clone(),
                         cfg: cfg.clone(),
                         entity,
@@ -1750,6 +1803,10 @@ impl Mqtt {
             }
         };
         match component.as_str() {
+            "image" => {
+                add("image_topic", "image", None);
+                add("url_topic", "image", None);
+            }
             "infrared" => {
                 if infrared::receiver(&cfg) {
                     add("state_topic", "state", Some("value_template"));
@@ -2147,6 +2204,20 @@ impl Mqtt {
         if targets.iter().any(|uid| !self.config_topics.values().any(|active| active == uid)) {
             bail!("MQTT discovery migration is in progress; wait for the replacement configuration");
         }
+        if call.domain == "image" && matches!(call.service.as_str(), "content_source" | "content_chunk") {
+            if targets.len() != 1 {
+                bail!("Choose one image");
+            }
+            let e = &self.ents[&targets[0]];
+            if e.component != "image" || !e.available() || self.conn.is_none() {
+                bail!("Image is unavailable");
+            }
+            return Ok(Some(images::read(
+                e.picture.as_ref().ok_or("No image has arrived yet")?,
+                &call.service,
+                &call.data,
+            )?));
+        }
         if call.is("infrared", "get_signal") {
             if targets.len() != 1 {
                 bail!("Choose one infrared receiver");
@@ -2318,6 +2389,9 @@ fn valid_control(component: &str, cfg: &Value) -> bool {
             .any(|key| cfg.get(key).is_some_and(|v| v.as_u64().and_then(|s| s.checked_mul(1000)).is_none()))
     {
         return false;
+    }
+    if component == "image" {
+        return images::valid(cfg);
     }
     if component == "infrared" {
         return infrared::valid(cfg);
