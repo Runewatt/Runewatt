@@ -1882,6 +1882,8 @@
   "cf.saved_list": "Saved, and not shown: type them all again to change them, or leave empty to keep them.",
   "cf.saved": "Saved; leave empty to keep it.",
   "cf.found": "Found on your network:",
+  "cf.choose_found": "Choose from discovered options",
+  "cf.choose_for": "Choose {field}",
   "cf.use_found": "Use {address}",
   "setup.title": "Set up connection",
   "setup.manage": "Set up {name}",

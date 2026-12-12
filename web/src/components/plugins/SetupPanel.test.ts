@@ -19,7 +19,9 @@ it('keeps setup open through save, failed tests and pairing without sending hidd
   const el = document.createElement('div'); document.body.appendChild(el)
   app = createApp(SetupPanel, { plugin: p }).use(createPinia())
   await useHass().connectDemo()
-  let result: SetupStatus = { state: 'needs_pairing', runtime: 'running' }
+  let result: SetupStatus = { state: 'needs_pairing', runtime: 'running', config_choices: {
+    host: [{ value:'192.168.1.25', label:'Kitchen bridge', description:'Identity checked' }],
+  } }
   let complete!: (value: SetupStatus) => void
   const send = vi.spyOn(useHass().conn!, 'sendMessagePromise').mockImplementation(async (msg) => {
     if (msg.type === 'runewatt/plugins/setup_action') return new Promise(resolve => { complete = resolve }) as never
@@ -31,6 +33,12 @@ it('keeps setup open through save, failed tests and pairing without sending hidd
   app.mount(el); await flush()
   expect(el.textContent).toContain('Needs pairing')
   const host = el.querySelector<HTMLInputElement>('[data-testid="cfg-host"]')!
+  const picker = el.querySelector<HTMLSelectElement>('[data-testid="cfg-host-choices"]')!
+  expect(picker.textContent).toContain('Kitchen bridge')
+  picker.value='192.168.1.25'; picker.dispatchEvent(new Event('change')); await flush()
+  expect(host.value).toBe('192.168.1.25')
+  expect(save).not.toHaveBeenCalled()
+  expect(p.grants).toEqual(['lan:http:{config.host}'])
   host.value = 'other.local'; host.dispatchEvent(new Event('input')); await flush()
   el.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true })); await flush()
   expect(save.mock.calls[0]![1]).toEqual({ host: 'other.local' })

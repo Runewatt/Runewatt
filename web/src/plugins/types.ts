@@ -358,7 +358,10 @@ export interface SetupStatus {
   detail?: string | null
   action_error?: string
   authorization_url?: string
+  config_choices?: Record<string, ConfigChoice[]>
 }
+
+export interface ConfigChoice { value: string; label: string; description?: string }
 
 export interface ThemePackSummary {
   themes: { id: string; name: string; scheme: 'light' | 'dark'; family?: string | null; variant?: string | null; palette?: Record<string, string> }[]
@@ -391,6 +394,7 @@ export interface PluginResources {
 
 /** The subset of JSON Schema the config form renders. */
 export interface JsonSchema {
+  readOnly?: boolean
   type?: string
   title?: string
   description?: string

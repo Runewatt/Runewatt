@@ -58,6 +58,73 @@ fn redact(text: &str, manifest: &Manifest, config: &Value) -> String {
     text.chars().filter(|c| !c.is_control()).take(2000).collect()
 }
 
+/// Suggestions fill a draft setting; they never change config or grant access.
+fn config_choices(runtime: &str, observation: Option<&Value>, manifest: &Manifest, config: &Value) -> Value {
+    let mut result = Map::new();
+    if runtime != "running" {
+        return Value::Object(result);
+    }
+    let Some(choices) = observation.and_then(|o| o.get("config_choices")).and_then(Value::as_object) else {
+        return Value::Object(result);
+    };
+    let Some(properties) = manifest.config_schema.as_ref().and_then(|s| s.get("properties")).and_then(Value::as_object)
+    else {
+        return Value::Object(result);
+    };
+    let secrets = secret_fields(manifest);
+    let mut bytes = 0;
+    for (key, raw) in choices.iter().take(12) {
+        let Some(schema) = properties.get(key) else { continue };
+        if secrets.contains(key)
+            || schema["readOnly"] == true
+            || schema.get("enum").is_some()
+            || schema.get("const").is_some()
+        {
+            continue;
+        }
+        let scalar = if schema["type"] == "array" { &schema["items"] } else { schema };
+        if scalar["type"] != "string" || scalar["format"] == "password" {
+            continue;
+        }
+        let Some(options) = raw.as_array() else { continue };
+        let mut seen = std::collections::HashSet::new();
+        let mut accepted = Vec::new();
+        for option in options.iter().take(64) {
+            let Some(value) = option["value"]
+                .as_str()
+                .filter(|s| !s.trim().is_empty() && s.len() <= 512 && !s.chars().any(char::is_control))
+            else {
+                continue;
+            };
+            if redact(value, manifest, config) != value || !seen.insert(value) {
+                continue;
+            }
+            let Some(label) = option["label"].as_str().filter(|s| !s.trim().is_empty() && s.len() <= 640) else {
+                continue;
+            };
+            let label: String = redact(label, manifest, config).chars().take(160).collect();
+            let description: String = option["description"]
+                .as_str()
+                .filter(|s| s.len() <= 1120)
+                .map(|s| redact(s, manifest, config).chars().take(280).collect())
+                .unwrap_or_default();
+            let mut item = json!({"value":value,"label":label});
+            if !description.is_empty() {
+                item["description"] = json!(description);
+            }
+            bytes += item.to_string().len() + key.len();
+            if bytes > 16 * 1024 {
+                break;
+            }
+            accepted.push(item);
+        }
+        if !accepted.is_empty() {
+            result.insert(key.clone(), Value::Array(accepted));
+        }
+    }
+    Value::Object(result)
+}
+
 impl PluginSystem {
     pub fn setup_status(&self, id: &str) -> Result<Value, WsError> {
         let entry = self.entry(id)?;
@@ -67,13 +134,17 @@ impl PluginSystem {
         let (runtime, last_error) = self.status_of(id, entry.enabled && entry.revoked.is_none());
         let observation =
             self.bridge.setup_observation(id, &setup.status_entity.domain, &setup.status_entity.unique_id);
+        let config = self.config_for(m);
+        let choices = config_choices(runtime, observation.as_ref(), m, &config);
         let mut result = summary(runtime, observation);
+        if choices.as_object().is_some_and(|m| !m.is_empty()) {
+            result["config_choices"] = choices;
+        }
         if result["detail"].is_null()
             && let Some(error) = last_error
         {
             result["detail"] = json!(error);
         }
-        let config = self.config_for(m);
         if let Some(link) = result["authorization_url"].as_str() {
             // Secret fields may occur URL-encoded; never expose them through a sign-in link.
             let decoded = url::Url::parse(link)
@@ -195,6 +266,52 @@ mod tests {
         assert_eq!(summary("running", None)["state"], "installed");
         assert_eq!(summary("running", Some(json!({"state":"on"})))["state"], "installed");
         assert_eq!(summary("running", Some(json!({"state":"needs_pairing"})))["state"], "needs_pairing");
+    }
+
+    #[test]
+    fn choices_only_offer_declared_nonsecret_editable_string_fields() {
+        let mut manifest =
+            Manifest::from_slice(include_bytes!("../../../../plugins/hue/pkg/runewatt-plugin.json")).unwrap();
+        manifest.config_schema = Some(json!({"type":"object","properties":{
+            "host":{"type":"string"}, "systems":{"type":"array","items":{"type":"string"}},
+            "app_key":{"type":"string","format":"password"}, "keys":{"type":"array","items":{"type":"string","format":"password"}},
+            "fixed":{"type":"string","enum":["one"]}, "read":{"type":"string","readOnly":true},
+            "count":{"type":"integer"}
+        }}));
+        let good = json!({"value":"192.168.1.25","label":"Kitchen P2S","description":"Verified model and serial"});
+        let observation = json!({"config_choices":{
+            "host":[good.clone(),good.clone(),{"value":"private-key","label":"Do not expose"},
+                {"value":"bad\naddress","label":"Bad"},{"value":3,"label":"Bad"}],
+            "systems":[{"value":"serial-1","label":"Pool private-key"}],
+            "app_key":[good.clone()],"keys":[good.clone()],"fixed":[good.clone()],
+            "read":[good.clone()],"count":[good.clone()],"undeclared":[good.clone()]
+        }});
+        let result = config_choices("running", Some(&observation), &manifest, &json!({"app_key":"private-key"}));
+        assert_eq!(result.as_object().unwrap().len(), 2);
+        assert_eq!(result["host"], json!([good]));
+        assert_eq!(result["systems"][0]["label"], "Pool [redacted]");
+        for runtime in ["disabled", "stopped", "crashed", "retrying", "starting"] {
+            assert_eq!(config_choices(runtime, Some(&observation), &manifest, &json!({})), json!({}));
+        }
+    }
+
+    #[test]
+    fn choices_are_bounded_and_ignore_malformed_values() {
+        let manifest =
+            Manifest::from_slice(include_bytes!("../../../../plugins/hue/pkg/runewatt-plugin.json")).unwrap();
+        let options: Vec<_> = (0..200)
+            .map(|i| json!({"value":format!("host-{i}"),"label":"x".repeat(160),"description":"y".repeat(280)}))
+            .collect();
+        let observation = json!({"config_choices":{"host":options}});
+        let result = config_choices("running", Some(&observation), &manifest, &json!({}));
+        assert!(result["host"].as_array().unwrap().len() < 64);
+        assert!(result.to_string().len() <= 16 * 1024 + 32);
+        for invalid in [Value::Null, json!([]), json!({"host":"bad"}), json!({"host":[{"value":"x","label":null}]})] {
+            assert_eq!(
+                config_choices("running", Some(&json!({"config_choices":invalid})), &manifest, &json!({})),
+                json!({})
+            );
+        }
     }
 
     #[test]

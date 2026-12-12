@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { createApp, nextTick, type App } from 'vue'
+import { createApp, nextTick, reactive, type App } from 'vue'
 import { createPinia } from 'pinia'
 import ConfigForm from './ConfigForm.vue'
-import type { JsonSchema } from '@/plugins/types'
+import type { ConfigChoice, JsonSchema } from '@/plugins/types'
 
 let app: App | null = null
 afterEach(() => {
@@ -14,6 +14,7 @@ afterEach(() => {
 const schema: JsonSchema = {
   type: 'object',
   properties: {
+    host: { type: 'string', title: 'Machine address' },
     hosts: { type: 'array', items: { type: 'string' }, title: 'Addresses' },
     units: { type: 'array', items: { type: 'integer' }, default: [1] },
     password: { type: 'string', format: 'password', title: 'Password' },
@@ -24,11 +25,11 @@ const schema: JsonSchema = {
   },
 }
 
-function mount(value: Record<string, unknown>, secrets?: Record<string, boolean>) {
+function mount(value: Record<string, unknown>, secrets?: Record<string, boolean>, choices?: Record<string, ConfigChoice[]>) {
   const saved: Record<string, unknown>[] = []
   const el = document.createElement('div')
   document.body.appendChild(el)
-  app = createApp(ConfigForm, { schema, value, secrets, onSave: (c: Record<string, unknown>) => saved.push(c) })
+  app = createApp(ConfigForm, { schema, value, secrets, choices, onSave: (c: Record<string, unknown>) => saved.push(c) })
   app.mount(el)
   return { el, saved }
 }
@@ -50,6 +51,32 @@ async function submit(el: HTMLElement) {
 }
 
 describe('ConfigForm', () => {
+  it('uses named discovery choices only in the draft and keeps manual entry', async () => {
+    const choices = reactive({ host: [{ value: '192.168.1.25', label: 'P2S cutter', description: 'Identity checked' }],
+      hosts: [{ value: '192.168.1.25', label: 'P2S cutter' }] })
+    const { el, saved } = mount({ host: 'manual.local', hosts: [] }, undefined, choices)
+    const picker = el.querySelector<HTMLSelectElement>('[data-testid="cfg-host-choices"]')!
+    expect(picker.textContent).toContain('P2S cutter')
+    picker.value = '192.168.1.25'; picker.dispatchEvent(new Event('change')); await nextTick()
+    expect(field(el, 'host').value).toBe('192.168.1.25')
+    expect(el.querySelector('[data-testid="cfg-host-selected"]')?.textContent).toContain('P2S cutter · Identity checked')
+    expect(saved).toEqual([])
+    type(el, 'host', 'another.local')
+    choices.host = [{ value: '192.168.1.26', label: 'Another cutter', description: 'Pairing required' }]
+    await nextTick()
+    expect(field(el, 'host').value).toBe('another.local')
+    const listPicker = el.querySelector<HTMLSelectElement>('[data-testid="cfg-hosts-choices"]')!
+    for (let i=0;i<2;i++) { listPicker.value='192.168.1.25'; listPicker.dispatchEvent(new Event('change')); await nextTick() }
+    await submit(el)
+    expect(saved[0]).toMatchObject({ host:'another.local', hosts:['192.168.1.25'] })
+  })
+
+  it('never offers discovered values for secrets or numeric lists', () => {
+    const option = [{ value:'do-not-copy', label:'Untrusted option' }]
+    const { el } = mount({}, { api_token:true }, { password:option, keys:option, api_token:option, units:option })
+    expect(el.querySelector('[data-testid$="-choices"]')).toBeNull()
+    expect(el.textContent).not.toContain('Untrusted option')
+  })
   it('edits lists one per line', async () => {
     const { el, saved } = mount({ hosts: ['192.168.1.20', '192.168.1.21'] })
     expect(field(el, 'hosts').tagName).toBe('TEXTAREA')

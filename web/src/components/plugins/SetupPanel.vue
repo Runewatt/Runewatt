@@ -96,7 +96,7 @@ onBeforeUnmount(() => { epoch++; clearInterval(timer) })
     <p v-if="error || readError" class="error" role="alert">{{ error || readError }}</p>
     <button v-if="status && ['disabled', 'stopped'].includes(status.runtime) && !plugin.revoked" type="button" class="btn btn-ghost" :disabled="busy" @click="start">{{ t('setup.start') }}</button>
     <ConfigForm v-if="plugin.config_schema?.properties && !plugin.config_hidden" :schema="plugin.config_schema" :value="plugin.config ?? {}"
-      :secrets="plugin.config_secrets" :found="found" :busy="busy" @save="save" />
+      :secrets="plugin.config_secrets" :found="found" :choices="status?.runtime === 'running' ? status.config_choices : undefined" :busy="busy" @save="save" />
     <div v-for="a in plugin.setup.actions ?? []" :key="a.service" class="setup-action">
       <p>{{ a.description }}</p><button type="button" class="btn btn-ghost" :disabled="!canAct" @click="action(a.service)">{{ a.title }}</button>
     </div>

@@ -66,6 +66,23 @@ Translation files may provide `setup.instructions` and `setup.actions` keyed by 
 service name, with `title` and `description` text. Translation cannot change the status
 entity or service names. The setup section is for plugins, not theme packs.
 
+Plugins may publish named configuration suggestions on their owned setup status entity:
+
+```json
+{"config_choices":{"host":[{"value":"192.168.1.25","label":"Workshop cutter","description":"Model and serial verified by a live read"}]}}
+```
+
+The setup response exposes them only while the plugin runs, for declared, editable string
+settings or lists of strings. Secret, read-only, fixed-enum and undeclared fields are excluded.
+Values are bounded and deduplicated; labels/descriptions are plain text and configured secrets
+are removed. At most 12 fields, 64 options per field and 16 KiB of suggestions are returned.
+Selecting an option changes only the draft. Manual entry remains available, and the user
+must save explicitly; suggestions cannot grant access, pair devices or overwrite saved settings.
+The normal config validator still applies when saving. Refreshed options never reset unsaved
+drafts. A discovery announcement alone must be labeled unverified; only a successful protocol
+identity check can be described as verified. Plugins must clear outdated choices when account,
+network, credentials or scan lifetime changes.
+
 Tests cover the real server with Hue/UniFi Wasm packages (missing configuration, denied
 network access, credential preservation, disabled plugins and admin/ownership enforcement),
 the existing protocol fixtures, and UI installation/pairing/error recovery. Successful

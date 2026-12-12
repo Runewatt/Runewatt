@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { locale, t } from '@/i18n'
-import type { JsonSchema } from '@/plugins/types'
+import type { ConfigChoice, JsonSchema } from '@/plugins/types'
 import Icon from '../Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 
@@ -12,7 +12,7 @@ import NewPip from '@/components/NewPip.vue'
 // them. The server validates again before restarting the plugin, so this is a convenience, not
 // the check. `found` are addresses Runewatt heard this plugin's devices at: offered under an
 // address field (`host`, `*_host`, `hosts`, `*_hosts`) until one is in it.
-const props = defineProps<{ schema: JsonSchema; value: Record<string, unknown>; secrets?: Record<string, boolean>; found?: string[]; busy?: boolean }>()
+const props = defineProps<{ schema: JsonSchema; value: Record<string, unknown>; secrets?: Record<string, boolean>; found?: string[]; choices?: Record<string, ConfigChoice[]>; busy?: boolean }>()
 const emit = defineEmits<{ save: [config: Record<string, unknown>] }>()
 
 type Kind = 'choice' | 'switch' | 'number' | 'text' | 'multiline' | 'secret' | 'lines'
@@ -103,6 +103,26 @@ function use(key: string, kind: Kind, address: string) {
   draft.value[key] = kind === 'lines' ? [...lines(draft.value[key]), address].join('\n') : address
 }
 
+function choices(key: string, p: JsonSchema): ConfigChoice[] {
+  if (isSecret(key, p) || p.enum || p.readOnly || !['text', 'lines'].includes(kindOf(key, p)) || numeric(p)) return []
+  const seen = new Set<string>()
+  return (props.choices?.[key] ?? []).slice(0, 64).filter(c => {
+    if (typeof c?.value !== 'string' || typeof c.label !== 'string' || !c.value.trim() || !c.label.trim() || c.value.length > 512 || c.label.length > 160 || /[\u0000-\u001f\u007f]/.test(c.value) || seen.has(c.value)) return false
+    seen.add(c.value); return true
+  })
+}
+
+function choose(key: string, p: JsonSchema, event: Event) {
+  const select = event.target as HTMLSelectElement
+  const choice = choices(key, p).find(c => c.value === select.value)
+  if (choice && !(kindOf(key, p) === 'lines' && lines(draft.value[key]).includes(choice.value))) use(key, kindOf(key, p), choice.value)
+  select.value = ''
+}
+
+function selectedChoice(key: string, p: JsonSchema): ConfigChoice | undefined {
+  return kindOf(key, p) === 'text' ? choices(key, p).find(c => c.value === draft.value[key]) : undefined
+}
+
 function help(key: string, p: JsonSchema, kind: Kind): string {
   const d = p.description ?? ''
   const saved = isSecret(key, p) && props.secrets?.[key]
@@ -168,6 +188,14 @@ function save() {
       />
       <span :id="`cfg-${f.key}-help`" class="help" :class="{ err: problems[f.key] }">{{ problems[f.key] ?? help(f.key, f.p, f.kind) }}</span>
     </label>
+    <label v-if="choices(f.key, f.p).length" class="field">
+      <span class="help">{{ t('cf.choose_for', { field: f.p.title ?? f.key }) }}</span>
+      <select class="input" :data-testid="`cfg-${f.key}-choices`" :disabled="busy" value="" @change="choose(f.key, f.p, $event)">
+        <option value="">{{ t('cf.choose_found') }}</option>
+        <option v-for="c in choices(f.key, f.p)" :key="c.value" :value="c.value">{{ c.label }} — {{ c.value }}{{ c.description ? ` · ${c.description}` : '' }}</option>
+      </select>
+      <span v-if="selectedChoice(f.key, f.p)" class="help" :data-testid="`cfg-${f.key}-selected`">{{ selectedChoice(f.key, f.p)?.label }}<template v-if="selectedChoice(f.key, f.p)?.description"> · {{ selectedChoice(f.key, f.p)?.description }}</template></span>
+    </label>
     <div v-if="offers(f.key, f.kind).length" class="found" :data-testid="`cfg-${f.key}-found`">
       <span class="help">{{ t('cf.found') }}<NewPip id="found-addresses" /></span>
       <button v-for="a in offers(f.key, f.kind)" :key="a" type="button" class="chip" :aria-label="t('cf.use_found', { address: a })" @click="use(f.key, f.kind, a)">
@@ -182,11 +210,13 @@ function save() {
 <style scoped>
 .cfg {
   display: grid;
+  min-width: 0;
   gap: 12px;
   margin-top: 10px;
 }
 .field {
   display: grid;
+  min-width: 0;
   gap: 4px;
 }
 .lbl {
@@ -194,6 +224,10 @@ function save() {
   font-size: var(--t-s);
 }
 .input {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  box-sizing: border-box;
   padding: 8px 10px;
   border-radius: var(--radius-s, 8px);
   border: var(--outline);

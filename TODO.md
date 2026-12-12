@@ -490,6 +490,10 @@ to settings; it does not claim connectivity. [Contract and remaining adoption](d
   readiness and commissioning from the setup panel remain unfinished.
 - [ ] Make credential refresh, re-pairing, wrong accounts/addresses and prerequisite
   failures recoverable from the same panel. Preserve independent permission choices.
+  Named setup choices now fill only a settings draft, with manual entry and explicit
+  saving. Server checks exclude secrets and undeclared fields; changing suggestions
+  preserves unsaved edits. Five server and 18 UI checks pass, and a 360px panel with
+  enlarged laptop text has no overflow. Plugin-specific adoption continues below.
 - [ ] Use MQTT, Hue, UniFi, Matter and notifications as end-to-end setup test cases.
 
 ## 5. Daily-use providers and migration

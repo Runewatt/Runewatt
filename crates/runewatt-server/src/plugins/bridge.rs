@@ -436,7 +436,8 @@ impl CoreBridge {
         }
         let state = self.runewatt.states.get(&entry.entity_id)?;
         Some(json!({"state":state.state,"error":state.attributes.get("error"),
-            "authorization_url":state.attributes.get("authorization_url")}))
+            "authorization_url":state.attributes.get("authorization_url"),
+            "config_choices":state.attributes.get("config_choices")}))
     }
 
     pub fn owns_setup_service(&self, plugin: &str, domain: &str, service: &str) -> bool {
