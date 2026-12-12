@@ -142,7 +142,7 @@ fn vacuum_rejects_invalid_batches_and_custom_command_replacement() {
 }
 
 #[test]
-fn vacuum_envelopes_validate_edit_remove_and_report_room_cleaning_limit() {
+fn vacuum_envelopes_validate_edit_remove_and_report_room_cleaning() {
     let b = Broker::new();
     let mut c = config();
     c["p"] = json!("vacuum");
@@ -158,8 +158,8 @@ fn vacuum_envelopes_validate_edit_remove_and_report_room_cleaning_limit() {
     tick(&mut h);
     assert_eq!(h.state(&id).state, "docked");
     assert_eq!(h.attr(&id, "fan_speed_list"), json!(["quiet"]));
-    assert!(h.attr(&id, "mqtt_unsupported_features")[0].is_string());
-    assert_eq!(h.state(&id).supported_features & 16384, 0);
+    assert_eq!(h.attr(&id, "segments"), json!({"1":"Kitchen"}));
+    assert_eq!(h.state(&id).supported_features & 16384, 16384);
     for (key, bad) in [
         ("cmd_t", json!("bad/#")),
         ("stat_t", json!("bad/+")),
@@ -185,7 +185,7 @@ fn vacuum_envelopes_validate_edit_remove_and_report_room_cleaning_limit() {
     b.publish("bot/new", r#"{"state":"paused"}"#, false);
     tick(&mut h);
     assert_eq!(h.state(&id).state, "paused");
-    assert_eq!(h.attr(&id, "segments"), Value::Null);
+    assert_eq!(h.attr(&id, "segments"), json!({}));
     env["cmps"]["bot"] = json!({"p":"vacuum"});
     b.publish("homeassistant/device/bot/config", &env.to_string(), true);
     tick(&mut h);
@@ -221,4 +221,110 @@ fn vacuum_bounded_partial_attributes_and_failed_delivery_preserve_honest_state()
     tick(&mut h);
     assert_eq!(h.state(&id).state, "idle", "only retained reports may restore state");
     assert_eq!(b.published().iter().filter(|(t, _)| t == "bot/set").count(), 2);
+}
+
+#[test]
+fn vacuum_room_commands_validate_maps_and_render_typed_segment_arrays() {
+    for template in [
+        None,
+        Some("{{ value | tojson }}"),
+        Some(r#"{"rooms":{{ value | tojson }},"entity":{{ entity_id | tojson }}}"#),
+    ] {
+        let b = Broker::new();
+        let mut c = config();
+        c["cln_segmnts_cmd_t"] = json!("bot/rooms");
+        if let Some(t) = template {
+            c["cln_segmnts_cmd_tpl"] = json!(t);
+        }
+        discover(&b, &c);
+        let map = json!({"1":"Kitchen","2":"Hall"});
+        b.publish("bot/state", &json!({"state":"docked","segments":map}).to_string(), true);
+        let mut h = start(&b, json!({"broker":BROKER}));
+        let id = h.find("vacuum", "bot");
+        let data = json!({"segments_by_entity":{id.clone():["2","1"]},"expected_segments_by_entity":{id.clone():map}});
+        h.call("vacuum.clean_segments", &[&id], data.clone()).unwrap();
+        let sent: Value = serde_json::from_str(&b.last_to("bot/rooms").unwrap()).unwrap();
+        assert_eq!(
+            sent,
+            if template.is_some_and(|t| t.contains("rooms")) {
+                json!({"rooms":["2","1"],"entity":id})
+            } else {
+                json!(["2", "1"])
+            }
+        );
+        assert_eq!(h.state(&id).state, "docked");
+        let before = b.published().len();
+        for ids in [json!([]), json!(["3"]), json!(["1", "1"]), json!([1])] {
+            let mut bad = data.clone();
+            bad["segments_by_entity"][&id] = ids;
+            assert!(h.call("vacuum.clean_segments", &[&id], bad).is_err());
+        }
+        assert_eq!(b.published().len(), before);
+        b.publish("bot/state", r#"{"segments":{"1":"Bedroom","2":"Hall"}}"#, false);
+        tick(&mut h);
+        assert!(h.call("vacuum.clean_segments", &[&id], data.clone()).is_err());
+        for map in [json!({}), Value::Null, json!({"1":3}), json!({"":"Room"}), json!({"1":"x".repeat(129)})] {
+            b.publish("bot/state", &json!({"segments":map}).to_string(), false);
+            tick(&mut h);
+            assert_eq!(h.attr(&id, "segments"), json!({}));
+            assert!(h.call("vacuum.clean_segments", &[&id], data.clone()).is_err());
+        }
+    }
+}
+
+#[test]
+fn vacuum_room_batch_stops_after_map_changes_during_ack() {
+    for (change, changed) in [
+        (r#"{"segments":{"1":"Bedroom"}}"#, true),
+        (r#"{"state":null}"#, true),
+        (r#"{"segments":{"1":"Kitchen"}}"#, false),
+    ] {
+        let b = Broker::new();
+        let mut c = config();
+        c["cln_segmnts_cmd_t"] = json!("bot/rooms");
+        c["qos"] = json!(2);
+        discover(&b, &c);
+        c["uniq_id"] = json!("second");
+        c["stat_t"] = json!("second/state");
+        c["cln_segmnts_cmd_t"] = json!("second/rooms");
+        b.publish("homeassistant/vacuum/second/config", &c.to_string(), true);
+        for topic in ["bot/state", "second/state"] {
+            b.publish(topic, r#"{"state":"docked","segments":{"1":"Kitchen"}}"#, true);
+        }
+        let mut h = start(&b, json!({"broker":BROKER}));
+        let one = h.find("vacuum", "bot");
+        let two = h.find("vacuum", "second");
+        let data = json!({"segments_by_entity":{one.clone():["1"],two.clone():["1"]},"expected_segments_by_entity":{one.clone():{"1":"Kitchen"},two.clone():{"1":"Kitchen"}}});
+        b.respond(
+            move |topic, _| {
+                if topic == "bot/rooms" { vec![("second/state".into(), change.into())] } else { vec![] }
+            },
+        );
+        assert_eq!(h.call("vacuum.clean_segments", &[&one, &two], data).is_err(), changed);
+        assert_eq!(b.last_to("bot/rooms").as_deref(), Some("[\"1\"]"));
+        assert_eq!(b.last_to("second/rooms").is_none(), changed);
+    }
+}
+
+#[test]
+fn vacuum_room_templates_and_missing_identity_never_send_an_unintended_command() {
+    for template in ["{{ unsupported() }}", "{{ '' }}", "{{ none }}"] {
+        let b = Broker::new();
+        let mut c = config();
+        c["cln_segmnts_cmd_t"] = json!("bot/rooms");
+        c["cln_segmnts_cmd_tpl"] = json!(template);
+        discover(&b, &c);
+        b.publish("bot/state", r#"{"state":"docked","segments":{"1":"Kitchen"}}"#, true);
+        let mut h = start(&b, json!({"broker":BROKER}));
+        let id = h.find("vacuum", "bot");
+        assert!(h.call("vacuum.clean_segments", &[&id],json!({"segments_by_entity":{id.clone():["1"]},"expected_segments_by_entity":{id.clone():{"1":"Kitchen"}}})).is_err());
+        assert!(b.last_to("bot/rooms").is_none());
+    }
+    let b = Broker::new();
+    let mut c = config();
+    c.as_object_mut().unwrap().remove("uniq_id");
+    c["cln_segmnts_cmd_t"] = json!("bot/rooms");
+    discover(&b, &c);
+    let h = start(&b, json!({"broker":BROKER}));
+    assert!(h.entity_ids().iter().all(|id| !id.starts_with("vacuum.")));
 }

@@ -46,6 +46,7 @@ pub mod statistics;
 pub mod sun;
 pub mod templates;
 pub mod user_data;
+mod vacuum_rooms;
 pub mod webhooks;
 pub mod wyoming;
 pub mod zigbee;

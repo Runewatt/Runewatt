@@ -1880,13 +1880,19 @@ impl Mqtt {
                 if e.component != call.domain {
                     return Err(call.unsupported());
                 }
+                if e.component == "vacuum"
+                    && call.service == "clean_segments"
+                    && (!e.available() || e.role_value("state").is_none_or(|s| s == "unknown"))
+                {
+                    bail!("Wait for an available vacuum report before cleaning rooms");
+                }
                 let plan = match e.component.as_str() {
                     "light" => light::command(&e.cfg, &e.values, &call.service, &call.data),
                     "fan" => fan::command(&e.cfg, &e.values, &call.service, &call.data),
                     "humidifier" => humidifier::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
                     "water_heater" => water_heater::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
                     "siren" => siren::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
-                    "vacuum" => vacuum::command(&e.cfg, &e.values, &call.service, &call.data),
+                    "vacuum" => vacuum::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
                     "cover" => cover::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
                     "valve" => valve::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
                     "lock" => lock::command(&e.cfg, &e.values, &call.service, &call.data),
@@ -1907,6 +1913,16 @@ impl Mqtt {
             for (topic, payload) in plan.messages {
                 if self.ents.get(&uid).is_none_or(|e| e.cfg != cfg || !e.values.same_lifetime(&before)) {
                     bail!("MQTT device configuration changed; no further commands sent");
+                }
+                if call.domain == "vacuum"
+                    && call.service == "clean_segments"
+                    && self.ents.get(&uid).is_none_or(|e| {
+                        !e.available()
+                            || e.role_value("state").is_none_or(|s| s == "unknown")
+                            || !e.values.unchanged("segments", &before)
+                    })
+                {
+                    bail!("Vacuum map changed; no further room-cleaning commands sent");
                 }
                 self.publish_retained(&topic, &payload, qos(&cfg)?, cfg["retain"] == true, deadline)?;
             }

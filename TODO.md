@@ -128,11 +128,11 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   tests cover capability validation, report ordering and failed delivery. Physical
   vacuums and persisted readings remain open.
 
-- [ ] Vacuum room cleaning: persist room-to-segment mappings, detect changed maps, add
-  `vacuum.clean_area`, segment command templates and a mapping UI. Validate the full
-  target/room set before sending; test unmapped rooms, stale maps, permission failures,
-  restart recovery and partial delivery. v0.7.52 identifies this configuration but shows
-  it as unsupported rather than exposing a nonworking control.
+- [x] Vacuum room cleaning (v0.7.53): persistent room-to-segment assignments,
+  reviewed-map snapshots, `vacuum.clean_area`, typed segment command templates and
+  a room picker. Full target/room preflight, stale maps, permissions, persisted
+  assignments, missing reports after restart and partial delivery have regression
+  coverage. Physical-device verification remains part of the MQTT follow-up above.
 
 - [x] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
   keep unsupported templates visible instead of silently accepting them (v0.7.26).

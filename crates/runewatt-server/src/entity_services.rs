@@ -103,9 +103,17 @@ pub fn standard_services(domain: &str) -> &'static [&'static str] {
         "todo" => &["get_items", "add_item", "update_item", "remove_item", "remove_completed_items"],
         "text" | "input_text" => &["set_value"],
         "scene" => &["turn_on"],
-        "vacuum" => {
-            &["start", "stop", "pause", "return_to_base", "clean_spot", "locate", "set_fan_speed", "send_command"]
-        }
+        "vacuum" => &[
+            "start",
+            "stop",
+            "pause",
+            "return_to_base",
+            "clean_spot",
+            "locate",
+            "set_fan_speed",
+            "send_command",
+            "clean_area",
+        ],
         "water_heater" => &["set_temperature", "set_operation_mode", "turn_on", "turn_off"],
         "alarm_control_panel" => &[
             "alarm_disarm",
@@ -150,6 +158,7 @@ fn describe(domain: &str, service: &str) -> ServiceDescription {
             "end_date_time": field(json!({"text": {}})),
             "duration": field(json!({"duration": {}})),
         }),
+        ("vacuum", "clean_area") => json!({"cleaning_area_id":{"required":true,"selector":{"area":{"multiple":true}}}}),
         ("vacuum", "set_fan_speed") => json!({"fan_speed":{"required":true,"selector":{"text":{}}}}),
         ("vacuum", "send_command") => json!({
             "command":{"required":true,"selector":{"text":{}}},
@@ -376,6 +385,9 @@ impl EntityServiceRouter {
         if call.domain == "todo" {
             return self.dispatch_todo(call).await;
         }
+        if call.domain == "vacuum" && call.service == "clean_area" {
+            return self.dispatch_vacuum_rooms(call).await;
+        }
         // Entities the caller named explicitly by id (as opposed to all/area/device expansion).
         let explicit: HashSet<String> = match call.data.get("entity_id") {
             Some(Value::String(s)) => s.split(',').map(|p| p.trim().to_lowercase()).collect(),
@@ -435,6 +447,100 @@ impl EntityServiceRouter {
             (0, Some(e)) => Err(e),
             _ => Ok(response),
         }
+    }
+
+    /// Resolve the complete room selection before sending any movement commands.
+    async fn dispatch_vacuum_rooms(&self, call: ServiceCall) -> Result<Option<Value>, ServiceError> {
+        let invalid = |s: &str| ServiceError::Validation(s.into());
+        if call
+            .data
+            .keys()
+            .any(|k| k != "cleaning_area_id" && !runewatt_core::service::TARGET_KEYS.contains(&k.as_str()))
+        {
+            return Err(invalid("Unsupported room-cleaning field"));
+        }
+        let rooms: Vec<String> = match call.data.get("cleaning_area_id") {
+            Some(Value::String(s)) => vec![s.clone()],
+            Some(Value::Array(a)) if a.len() <= 64 => a
+                .iter()
+                .map(|v| v.as_str().map(str::to_owned))
+                .collect::<Option<_>>()
+                .ok_or_else(|| invalid("Choose rooms to clean"))?,
+            _ => return Err(invalid("Choose rooms to clean")),
+        };
+        if rooms.is_empty() || rooms.iter().any(|id| self.runewatt.registries.areas.get(id).is_none()) {
+            return Err(invalid("Choose existing rooms to clean"));
+        }
+        let targets: HashSet<_> = call.targets().iter().cloned().collect();
+        if targets.is_empty() || targets.len() > 64 {
+            return Err(invalid("Choose between 1 and 64 vacuums"));
+        }
+        let mut covered = HashSet::new();
+        let mut groups: BTreeMap<String, (Arc<Owner>, Vec<EntityId>, Value, Value)> = BTreeMap::new();
+        {
+            let owners = self.owners.read();
+            for id in targets {
+                let owner = owners.get(&id).ok_or_else(|| invalid("A selected vacuum has no provider"))?;
+                let entry = self
+                    .runewatt
+                    .registries
+                    .entities
+                    .get(&id)
+                    .ok_or_else(|| invalid("A selected vacuum is not registered"))?;
+                let options = entry
+                    .options
+                    .get("vacuum")
+                    .and_then(Value::as_object)
+                    .ok_or_else(|| invalid("Assign vacuum rooms first"))?;
+                let options =
+                    crate::vacuum_rooms::options(&self.runewatt, &id, options).map_err(ServiceError::Validation)?;
+                let map: BTreeMap<_, _> = options["last_seen_segments"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|s| (s["id"].as_str().unwrap().to_owned(), s["name"].clone()))
+                    .collect();
+                let mut segments = Vec::new();
+                for room in &rooms {
+                    if let Some(ids) = options["area_mapping"][room].as_array() {
+                        covered.insert(room.clone());
+                        for segment in ids {
+                            if !segments.contains(segment) {
+                                segments.push(segment.clone());
+                            }
+                        }
+                    }
+                }
+                if !segments.is_empty() {
+                    let group = groups
+                        .entry(owner.key.clone())
+                        .or_insert_with(|| (owner.clone(), vec![], json!({}), json!({})));
+                    group.2[id.as_str()] = json!(segments);
+                    group.3[id.as_str()] = json!(map);
+                    group.1.push(id);
+                }
+            }
+        }
+        if rooms.iter().any(|id| !covered.contains(id)) {
+            return Err(invalid("A selected room has no vacuum assignment; nothing was sent"));
+        }
+        let results = join_all(groups.into_values().map(|(owner, ids, segments, maps)| {
+            let sub = ServiceCall {
+                service: "clean_segments".into(),
+                entity_ids: Some(ids.clone()),
+                data: json!({"entity_id":ids,"segments_by_entity":segments,"expected_segments_by_entity":maps})
+                    .as_object()
+                    .unwrap()
+                    .clone(),
+                ..call.clone()
+            };
+            async move { tokio::time::timeout(self.deadline, (owner.handler)(sub)).await }
+        }))
+        .await;
+        if results.iter().any(|r| !matches!(r, Ok(Ok(_)))) {
+            return Err(ServiceError::Failed("Room cleaning could not be confirmed for every vacuum. Some commands may have arrived; check the vacuums before trying again".into()));
+        }
+        Ok(None)
     }
 
     /// Validate all targets before acting. Reads merge complete answers; writes wait for

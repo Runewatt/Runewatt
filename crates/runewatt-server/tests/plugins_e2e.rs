@@ -2938,10 +2938,16 @@ async fn mqtt_vacuum_controls_and_reports_work_through_production_routing() {
     let mut client = Client::connect(&server).await;
     client.wait_status("runewatt.mqtt", "running").await;
     device.publish("homeassistant/device/bot/config",&json!({"dev":{"ids":"bot"},"o":{"name":"fixture"},"cmps":{
-        "bot":{"p":"vacuum","uniq_id":"bot","cmd_t":"bot/set/action","stat_t":"bot/state","set_fan_spd_t":"bot/set/fan","send_cmd_t":"bot/set/custom","fanspd_lst":["quiet","turbo"],"sup_feat":["start","stop","pause","return_home","clean_spot","locate","fan_speed","send_command"],"qos":2,"ret":true},
+        "bot":{"p":"vacuum","uniq_id":"bot","cmd_t":"bot/set/action","stat_t":"bot/state","set_fan_spd_t":"bot/set/fan","send_cmd_t":"bot/set/custom","cln_segmnts_cmd_t":"bot/set/rooms","fanspd_lst":["quiet","turbo"],"sup_feat":["start","stop","pause","return_home","clean_spot","locate","fan_speed","send_command"],"qos":2,"ret":true},
         "readonly":{"p":"vacuum","uniq_id":"readonly","stat_t":"readonly/state"}
     }}).to_string(),true).await;
-    device.publish("bot/state", r#"{"state":"docked","fan_speed":"quiet","battery_level":90}"#, true).await;
+    device
+        .publish(
+            "bot/state",
+            r#"{"state":"docked","fan_speed":"quiet","battery_level":90,"segments":{"1":"Kitchen","2":"Hall"}}"#,
+            true,
+        )
+        .await;
     let deadline = Instant::now() + Duration::from_secs(20);
     let id = loop {
         if let Some(e) = server
@@ -3010,7 +3016,27 @@ async fn mqtt_vacuum_controls_and_reports_work_through_production_routing() {
     }
     assert_eq!(server.runewatt.states.get(&id).unwrap().attributes["battery_level"], 90);
     assert_eq!(server.runewatt.states.get(&id).unwrap().attributes["fan_speed"], "turbo");
+    client.ok(json!({"type":"config/area_registry/create","name":"Kitchen"})).await;
+    let options = json!({"area_mapping":{"kitchen":["2","1"]},"last_seen_segments":[{"id":"1","name":"Kitchen"},{"id":"2","name":"Hall"}]});
+    client
+        .ok(json!({"type":"config/entity_registry/update","entity_id":id,"options_domain":"vacuum","options":options}))
+        .await;
+    let clean = json!({"type":"call_service","domain":"vacuum","service":"clean_area","target":{"entity_id":id},"service_data":{"cleaning_area_id":["kitchen"]}});
+    client.ok(clean.clone()).await;
+    let (topic, payload, qos) = device.message_qos().await;
+    assert_eq!((topic.as_str(), payload.as_str(), qos), ("bot/set/rooms", "[\"2\",\"1\"]", 2));
+    device.publish("bot/state", r#"{"segments":{"1":"Bedroom","2":"Hall"}}"#, false).await;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while server.runewatt.states.get(&id).unwrap().attributes["segments"]["1"] != "Bedroom" {
+        assert!(Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert_eq!(client.cmd(clean).await["success"], false);
+    assert_eq!(client.cmd(json!({"type":"config/entity_registry/update","entity_id":id,"options_domain":"vacuum","options":options})).await["success"],false);
+    assert!(tokio::time::timeout(Duration::from_millis(150), device.message_qos()).await.is_err());
     server.shutdown().await.unwrap();
+    let restored = runewatt_core::Runewatt::load(dir.path()).unwrap();
+    assert_eq!(restored.registries.entities.get(&id).unwrap().options["vacuum"], options);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

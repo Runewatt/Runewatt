@@ -1,5 +1,5 @@
 //! MQTT state vacuums: reported activity, bounded attributes and validated controls.
-use super::{CommandPlan, Readings, attributes, p, s};
+use super::{CommandPlan, Readings, attributes, p, s, tpl};
 use runewatt_plugin_sdk::{prelude::*, serde_json};
 use std::collections::BTreeMap;
 
@@ -39,12 +39,21 @@ pub fn features(c: &Value) -> u32 {
             f |= bit;
         }
     }
+    if s(c, "clean_segments_command_topic").is_some() {
+        f |= 16384;
+    }
     if supported(c, "status") {
         f |= 128;
     }
     f
 }
 pub fn valid(c: &Value) -> bool {
+    if s(c, "clean_segments_command_topic").is_some() && s(c, "unique_id").is_none_or(|s| s.trim().is_empty()) {
+        return false;
+    }
+    if c.get("clean_segments_command_template").is_some_and(|v| !v.is_string()) {
+        return false;
+    }
     // HA's state-vacuum schema uses literal topics, including for state reports.
     for key in
         ["state_topic", "command_topic", "set_fan_speed_topic", "send_command_topic", "clean_segments_command_topic"]
@@ -114,6 +123,15 @@ pub fn receive(_c: &Value, values: &mut Readings, role: &str, text: &str) -> boo
         values.insert("fan_speed".into(), fan.to_string());
         touched = true;
     }
+    if let Some(map) = obj.remove("segments") {
+        // A missing field preserves the last map; an explicit invalid/reset map invalidates it.
+        let map = if valid_segments(&map) { map } else { json!({}) };
+        let text = map.to_string();
+        if values.get("segments") != Some(&text) {
+            values.insert("segments".into(), text);
+        }
+        touched = true;
+    }
     obj.retain(|key, _| {
         !attributes::protected(key) && !matches!(key.as_str(), "fan_speed_list" | "mqtt_unsupported_features")
     });
@@ -129,7 +147,7 @@ pub fn receive(_c: &Value, values: &mut Readings, role: &str, text: &str) -> boo
         cached.as_object_mut().unwrap().extend(obj.clone());
         let text = cached.to_string();
         // Separate state and JSON-attributes sources share the host's 16 KiB limit.
-        if text.len() <= 4096 && attributes::parse_report(&text).is_some() {
+        if text.len() <= 2048 && attributes::parse_report(&text).is_some() {
             values.insert("attributes".into(), text);
             touched = true;
         }
@@ -141,20 +159,59 @@ pub fn render(c: &Value, values: &BTreeMap<String, String>) -> (String, Value) {
     attrs["fan_speed"] = values.get("fan_speed").and_then(|v| serde_json::from_str(v).ok()).unwrap_or(Value::Null);
     attrs["fan_speed_list"] = c.get("fan_speed_list").cloned().unwrap_or(json!([]));
     attrs["assumed_state"] = json!(false);
-    attrs["mqtt_unsupported_features"] = json!(if s(c, "clean_segments_command_topic").is_some() {
-        vec!["Room cleaning needs room-to-segment mappings, which are not supported yet."]
-    } else {
-        vec![]
-    });
+    attrs["mqtt_unsupported_features"] = json!([]);
+    attrs["segments"] = values.get("segments").and_then(|v| serde_json::from_str(v).ok()).unwrap_or(json!({}));
     (values.get("state").cloned().unwrap_or_else(|| "unknown".into()), attrs)
 }
-pub fn command(c: &Value, _values: &BTreeMap<String, String>, service: &str, data: &Value) -> Result<CommandPlan> {
+pub fn command(
+    c: &Value,
+    values: &BTreeMap<String, String>,
+    service: &str,
+    data: &Value,
+    entity_id: &str,
+) -> Result<CommandPlan> {
     let data = data.as_object().ok_or("Vacuum data must be an object")?;
     if data.keys().any(|k| {
         !matches!(k.as_str(), "entity_id" | "device_id" | "area_id" | "floor_id" | "label_id")
-            && !matches!((service, k.as_str()), ("set_fan_speed", "fan_speed") | ("send_command", "command" | "params"))
+            && !matches!(
+                (service, k.as_str()),
+                ("set_fan_speed", "fan_speed")
+                    | ("send_command", "command" | "params")
+                    | ("clean_segments", "segments_by_entity" | "expected_segments_by_entity")
+            )
     }) {
         bail!("Unsupported field for this vacuum action; nothing was sent");
+    }
+    if service == "clean_segments" {
+        let topic = s(c, "clean_segments_command_topic").ok_or("This vacuum does not support room cleaning")?;
+        let map = values.get("segments").and_then(|v| serde_json::from_str::<Value>(v).ok()).unwrap_or(Value::Null);
+        if !valid_segments(&map) || data.get("expected_segments_by_entity").and_then(|v| v.get(entity_id)) != Some(&map)
+        {
+            bail!("The vacuum map changed; review room assignments before cleaning");
+        }
+        let ids = data
+            .get("segments_by_entity")
+            .and_then(|v| v.get(entity_id))
+            .and_then(Value::as_array)
+            .filter(|ids| !ids.is_empty() && ids.len() <= 64)
+            .ok_or("Choose vacuum segments")?;
+        if ids
+            .iter()
+            .enumerate()
+            .any(|(i, v)| v.as_str().is_none_or(|id| map.get(id).is_none()) || ids[..i].contains(v))
+        {
+            bail!("Unknown or duplicate vacuum segment; nothing was sent");
+        }
+        let raw = json!(ids).to_string();
+        let payload = match s(c, "clean_segments_command_template").filter(|s| !s.is_empty()) {
+            Some(t) => tpl::render_variables(t, &raw, &json!({"value":ids,"entity_id":entity_id}))
+                .ok_or("Invalid vacuum segment command template; nothing was sent")?,
+            None => raw,
+        };
+        if payload.is_empty() || payload == "None" {
+            bail!("Vacuum template produced no command; nothing was sent");
+        }
+        return Ok(CommandPlan { messages: vec![(topic.into(), payload)], updates: BTreeMap::new() });
     }
     let (topic, payload) = if let Some((_, _, bit, key, default)) = ACTIONS.iter().find(|a| a.1 == service) {
         if features(c) & bit == 0 {
@@ -202,4 +259,14 @@ pub fn command(c: &Value, _values: &BTreeMap<String, String>, service: &str, dat
         bail!("Unsupported vacuum action");
     };
     Ok(CommandPlan { messages: vec![(topic.into(), payload)], updates: BTreeMap::new() })
+}
+
+fn valid_segments(v: &Value) -> bool {
+    let text = |s: &str| !s.trim().is_empty() && s.len() <= 128 && !s.chars().any(char::is_control);
+    v.to_string().len() <= 2048
+        && v.as_object().is_some_and(|map| {
+            !map.is_empty()
+                && map.len() <= 64
+                && map.iter().all(|(id, name)| text(id) && name.as_str().is_some_and(text))
+        })
 }

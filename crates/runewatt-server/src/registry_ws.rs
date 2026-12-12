@@ -103,14 +103,17 @@ impl RegistryExt {
             aliases: aliases(msg)?,
             options: match (msg.get("options_domain"), msg.get("options")) {
                 (None, None) => None,
-                // Only voice's options so far (docs/voice.md).
+                // Domain options preserve the other domains.
                 (Some(Value::String(d)), Some(Value::Object(o))) if d == "conversation" => {
                     match o.get("should_expose") {
                         Some(Value::Bool(b)) => Some((d.clone(), Map::from_iter([("should_expose".into(), json!(b))]))),
                         _ => return Err(WsError::invalid("conversation options take should_expose: true or false")),
                     }
                 }
-                _ => return Err(WsError::invalid("options_domain must be \"conversation\", with options")),
+                (Some(Value::String(d)), Some(Value::Object(o))) if d == "vacuum" => {
+                    Some((d.clone(), crate::vacuum_rooms::options(&self.runewatt, &id, o).map_err(WsError::invalid)?))
+                }
+                _ => return Err(WsError::invalid("Choose conversation or vacuum options")),
             },
             name: text(msg, "name")?,
             icon: text(msg, "icon")?,
@@ -192,7 +195,7 @@ impl WsExtension for RegistryExt {
             WsCommandSpec::new(
                 "config/entity_registry/update",
                 Need::RegistryWrite,
-                "Name an entity, change its icon, area or aliases, expose it to voice (options_domain conversation), hide or disable it, or (helpers and entities nothing provides yet) change its id",
+                "Name an entity, change its icon, area or aliases, expose it to voice (options_domain conversation), assign vacuum rooms (options_domain vacuum), hide or disable it, or (helpers and entities nothing provides yet) change its id",
             )
             .params(obj(
                 &["entity_id"],

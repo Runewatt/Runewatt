@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, useId } from 'vue'
 import type { HassEntity } from '@/ha/types'
 import { useHass } from '@/stores/hass'
 import { t } from '@/i18n'
+import VacuumRooms from './VacuumRooms.vue'
 
 const props = defineProps<{ entity: HassEntity }>()
 const hass = useHass()
 const busy = ref(false)
+const paramsErrorId = useId()
 const a = computed(() => props.entity.attributes)
 const features = computed(() => Number(a.value.supported_features) || 0)
 const disabled = computed(() => busy.value || props.entity.state === 'unavailable' || !!hass.stale)
@@ -63,13 +65,13 @@ function custom() {
         <option v-for="option in speeds" :key="option" :value="option">{{ option }}</option>
       </select>
     </label>
-    <p v-if="Array.isArray(a.mqtt_unsupported_features) && a.mqtt_unsupported_features.length" class="muted">{{ t('vacuum.rooms_unavailable') }}</p>
+    <VacuumRooms v-if="features & 16384" :key="entity.entity_id" :entity="entity" />
     <details v-if="features & 256">
       <summary>{{ t('vacuum.custom_command') }}</summary>
       <form @submit.prevent="custom">
         <label>{{ t('vacuum.command') }}<input v-model="command" type="text" maxlength="1024" /></label>
-        <label>{{ t('vacuum.params') }}<textarea v-model="params" rows="3" spellcheck="false" :aria-invalid="parsed === null" /></label>
-        <p v-if="parsed === null" role="alert">{{ t('vacuum.invalid_params') }}</p>
+        <label>{{ t('vacuum.params') }}<textarea v-model="params" rows="3" spellcheck="false" :aria-invalid="parsed === null" :aria-describedby="parsed === null ? paramsErrorId : undefined" /></label>
+        <p v-if="parsed === null" :id="paramsErrorId" role="alert">{{ t('vacuum.invalid_params') }}</p>
         <button class="btn" type="submit" :disabled="!command.trim() || parsed === null">{{ t('vacuum.send') }}</button>
       </form>
     </details>

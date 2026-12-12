@@ -66,11 +66,10 @@ it('resets navigation drafts and blocks pending, unavailable and stale commands'
   expect(state.callService).toHaveBeenCalledTimes(1)
 })
 
-it('shows all speeds, removes unsupported controls and explains missing room cleaning', async () => {
+it('shows all speeds, removes unsupported controls', async () => {
   const e = entity(); e.attributes.fan_speed_list = Array.from({ length: 64 }, (_, i) => `Speed ${i}`)
-  e.attributes.mqtt_unsupported_features = ['clean_area']
   const { el, props } = await mount(e)
-  expect(el.querySelectorAll('option')).toHaveLength(65); expect(el.textContent).toContain('Room cleaning is not available yet')
+  expect(el.querySelectorAll('option')).toHaveLength(65)
   props.entity.attributes.supported_features = 4096; await flush()
   expect(el.querySelector('button')).toBeNull(); expect(el.querySelector('select')).toBeNull(); expect(el.querySelector('details')).toBeNull()
 })

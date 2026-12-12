@@ -57,7 +57,7 @@ in either direction; triggers are inactive during the handoff.
 | valve | Binary/position reports, scaled open/close/set-position, optional stop, templates, QoS/retention and read-only capabilities |
 | water_heater | Current/target temperature, modes, power, native units, templates, per-field optimism and retained commands |
 | siren | On/off/toggle, tones, volume/duration, JSON and plain reports, templates, QoS/retention and validated commands |
-| vacuum | State-schema activity/attributes, cleaning controls, fan speeds, custom commands and QoS/retention; room mapping remains open |
+| vacuum | State-schema activity/attributes, cleaning controls, fan speeds, custom commands, persistent room mapping, segment templates and QoS/retention |
 | tag, time, update | Not implemented |
 
 The domain inventory was compared with [Home Assistant's MQTT platform list and discovery
@@ -83,7 +83,7 @@ error; JSON null resets it to unknown. Missing or invalid activity preserves the
 state. Fan speed accepts strings or null. Partial status reports merge fields such as
 battery, error and cleaning time; malformed/nonfinite or out-of-range battery values
 cannot replace valid readings. Reports are bounded to 8 KiB, 256 values and 16 levels;
-merged status attributes are limited to 4 KiB. Discovery-owned metadata and control lists
+merged status attributes and segment maps are each limited to 2 KiB. Discovery-owned metadata and control lists
 cannot be overwritten by status or extra-attribute messages.
 
 Commands use configured payloads and shared retention/QoS 0/1/2 acknowledgment handling.
@@ -101,12 +101,31 @@ resets command drafts on navigation, and blocks commands while pending or discon
 Protocol, panel and production server/broker tests cover commands, read-only targets,
 partial/reset reports, discovery changes, invalid batches and delivery failure.
 
-Room cleaning is still open: `clean_segments_command_topic` is recognized and produces
-an explicit unsupported-feature message, but no clean-area capability or action. Reported
-segments can appear in status attributes; they are not room assignments. Persistent
-room-to-segment mapping, stale-map detection, `vacuum.clean_area`, segment templates and
-mapping UI need a separate implementation. Legacy vacuum schemas, physical-device
-verification and persisted readings remain unsupported or unverified.
+Room cleaning (v0.7.53) requires `unique_id` and `clean_segments_command_topic`.
+A report's `segments` object maps string IDs to names (up to 64 entries, 128 bytes
+per ID/name and 2 KiB total). Missing segments preserve the last map; explicit
+empty, null or malformed maps invalidate it. Extra JSON attributes cannot replace it.
+The device panel assigns segments to existing rooms and saves `area_mapping` and
+`last_seen_segments` under the entity registry's `vacuum` options. Saving requires
+`registry:write` and the exact map displayed during review. Assignments survive
+restart; a fresh/retained device report is still required before cleaning.
+
+`vacuum.clean_area` takes `cleaning_area_id` (one room ID or a list). Every selected
+vacuum and room is checked before dispatch; a room may span multiple vacuums.
+Missing providers, unsupported/unavailable vacuums, deleted/unmapped rooms and changed
+segment IDs or names reject the request. The plugin receives only its own segments
+and the expected map, rechecks both, then publishes a JSON array of string IDs.
+`clean_segments_command_template` can wrap that typed `value` array, for example
+`{"rooms":{{ value | tojson }}}`. The bounded template language is unchanged;
+unsupported expressions and empty/None output send nothing.
+
+The MQTT path preflights all targets and stops later publishes if a map/configuration
+changes during an earlier acknowledgment. Dispatch is not atomic across devices:
+any owner failure is returned even if another succeeded, and no command is retried
+automatically. Check device status after an uncertain result. Automated fixtures
+cover these paths, registry permissions/persistence, the panel and a real broker/Wasm
+round trip. Legacy vacuum schemas, physical-device verification and persisted readings
+remain unsupported or unverified.
 Contract reviewed on 2026-12-12 against
 [MQTT vacuum](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/vacuum.py)
 (blob `3450ff0f45a6dc94df3712759d23067583f2c773`) and

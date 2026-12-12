@@ -278,3 +278,159 @@ async fn orphans_can_be_renamed_and_removed() {
     assert!(s.runewatt.registries.entities.get(&"sensor.garage_temperature".parse().unwrap()).is_none());
     s.shutdown().await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn vacuum_rooms_validate_permissions_maps_batches_and_persist() {
+    use runewatt_core::{EntityId, registry::EntityRegistration};
+    use std::sync::{Arc, Mutex};
+    let tmp = tempfile::tempdir().unwrap();
+    let s = start(tmp.path()).await;
+    let owner = s.initial_token.clone().unwrap();
+    let mut ws = Client::connect(&s, &owner).await;
+    for name in ["Vacuum kitchen", "Vacuum hall", "Unmapped"] {
+        ws.ok(json!({"type":"config/area_registry/create","name":name})).await;
+    }
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let report = |id: &EntityId, state: &str, name: &str| {
+        s.runewatt
+            .states
+            .set(
+                id.clone(),
+                state,
+                json!({"supported_features":16384,"segments":{"1":name}}).as_object().unwrap().clone(),
+                Default::default(),
+            )
+            .unwrap();
+    };
+    let one = s
+        .runewatt
+        .registries
+        .entities
+        .get_or_create(EntityRegistration {
+            domain: "vacuum".into(),
+            platform: "test".into(),
+            unique_id: "one".into(),
+            suggested_object_id: Some("one".into()),
+            ..Default::default()
+        })
+        .unwrap()
+        .entity_id;
+    let two = s
+        .runewatt
+        .registries
+        .entities
+        .get_or_create(EntityRegistration {
+            domain: "vacuum".into(),
+            platform: "test".into(),
+            unique_id: "two".into(),
+            suggested_object_id: Some("two".into()),
+            ..Default::default()
+        })
+        .unwrap()
+        .entity_id;
+    for id in [&one, &two] {
+        let calls = calls.clone();
+        let key = id.to_string();
+        s.entity_router().claim(
+            id.clone(),
+            &key,
+            Arc::new(move |call| {
+                calls.lock().unwrap().push(call);
+                Box::pin(async { Ok(None) })
+            }),
+        );
+        report(id, "docked", "Kitchen");
+    }
+    let update = |id: &EntityId, area: &str, name: &str| json!({"type":"config/entity_registry/update","entity_id":id,"options_domain":"vacuum","options":{"area_mapping":{area:["1"]},"last_seen_segments":[{"id":"1","name":name}]}});
+    let clean = |ids: Value, rooms: Value| json!({"type":"call_service","domain":"vacuum","service":"clean_area","target":{"entity_id":ids},"service_data":{"cleaning_area_id":rooms}});
+    ws.ok(update(&one, "vacuum_kitchen", "Kitchen")).await;
+    ws.ok(update(&two, "vacuum_hall", "Kitchen")).await;
+    let original = s.runewatt.registries.entities.get(&one).unwrap().options;
+    for bad in [
+        update(&one, "missing", "Kitchen"),
+        update(&one, "vacuum_kitchen", "Old map"),
+        json!({"type":"config/entity_registry/update","entity_id":one,"options_domain":"vacuum","options":{"area_mapping":{"vacuum_kitchen":["1"],"vacuum_hall":["1"]},"last_seen_segments":[{"id":"1","name":"Kitchen"}]}}),
+    ] {
+        ws.err(bad).await;
+    }
+    let mut malformed = update(&one, "vacuum_kitchen", "Kitchen");
+    malformed["options"]["last_seen_segments"] = json!([{"id":"unknown"}]);
+    ws.err(malformed).await;
+    assert_eq!(s.runewatt.registries.entities.get(&one).unwrap().options, original);
+    let owner_id = s.auth.users().into_iter().find(|u| u.is_owner).unwrap().id;
+    let (_, token) = s
+        .auth
+        .create_token_with(
+            &owner_id,
+            "reader",
+            &ScopeSet::parse_all(&["states:read:*", "registry:read"]).unwrap(),
+            TokenKind::User,
+            None,
+        )
+        .unwrap();
+    let mut reader = Client::connect(&s, &token).await;
+    reader.err(update(&one, "vacuum_kitchen", "Kitchen")).await;
+    reader.err(clean(json!(one), json!(["vacuum_kitchen"]))).await;
+    for rooms in [json!([]), json!(["unmapped"]), json!(["vacuum_kitchen", "unmapped"])] {
+        ws.err(clean(json!([one, two]), rooms)).await;
+    }
+    report(&two, "unavailable", "Kitchen");
+    ws.err(clean(json!([one, two]), json!(["vacuum_kitchen", "vacuum_hall"]))).await;
+    report(&two, "docked", "Bedroom");
+    ws.err(clean(json!([one, two]), json!(["vacuum_kitchen", "vacuum_hall"]))).await;
+    assert!(calls.lock().unwrap().is_empty());
+    ws.ok(update(&two, "vacuum_hall", "Bedroom")).await;
+    ws.ok(clean(json!([one, two]), json!(["vacuum_kitchen", "vacuum_hall", "vacuum_kitchen"]))).await;
+    {
+        let calls = calls.lock().unwrap();
+        assert_eq!(calls.len(), 2);
+        for call in calls.iter() {
+            assert_eq!(call.service, "clean_segments");
+            assert_eq!(call.targets().len(), 1);
+            let id = call.targets()[0].as_str();
+            assert_eq!(call.data["segments_by_entity"].as_object().unwrap().len(), 1);
+            assert_eq!(call.data["segments_by_entity"][id], json!(["1"]));
+            assert_eq!(
+                call.data["expected_segments_by_entity"][id]["1"],
+                if id == two.as_str() { "Bedroom" } else { "Kitchen" }
+            );
+        }
+    }
+    s.entity_router().claim(
+        two.clone(),
+        "failing",
+        Arc::new(|_| Box::pin(async { Err(runewatt_core::ServiceError::Failed("lost ack".into())) })),
+    );
+    ws.err(clean(json!([one, two]), json!(["vacuum_kitchen", "vacuum_hall"]))).await;
+    // A successful owner must not hide partial delivery to another owner.
+    assert_eq!(calls.lock().unwrap().len(), 3);
+    assert!(s.runewatt.services.as_json()["vacuum"].get("clean_segments").is_none());
+    s.shutdown().await.unwrap();
+    let restored = runewatt_core::Runewatt::load(tmp.path()).unwrap();
+    assert_eq!(restored.registries.entities.get(&one).unwrap().options, original);
+    let router = runewatt_server::entity_services::EntityServiceRouter::new(restored.clone());
+    router.claim(
+        one.clone(),
+        "restored",
+        Arc::new(|_| Box::pin(async { panic!("No fresh report; must not dispatch") })),
+    );
+    assert!(
+        restored
+            .services
+            .call(
+                "vacuum",
+                "clean_area",
+                json!({"cleaning_area_id":["vacuum_kitchen"]}).as_object().unwrap().clone(),
+                Some(json!({"entity_id":one}).as_object().unwrap().clone()),
+                runewatt_core::Context::new(),
+                true
+            )
+            .await
+            .is_err()
+    );
+
+    assert_eq!(
+        restored.registries.entities.get(&two).unwrap().options["vacuum"]["last_seen_segments"],
+        json!([{"id":"1","name":"Bedroom"}])
+    );
+}
