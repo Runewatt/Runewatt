@@ -16,6 +16,7 @@ mod light;
 mod lock;
 mod proto;
 mod readings;
+mod switch;
 mod tpl;
 mod triggers;
 
@@ -246,6 +247,7 @@ const ABBREV: &[(&str, &str)] = &[
     ("pos_open", "position_open"),
     ("pos_t", "position_topic"),
     ("pos_tpl", "position_template"),
+    ("ret", "retain"),
     ("set_pos_t", "set_position_topic"),
     ("set_pos_tpl", "set_position_template"),
     ("spd_rng_max", "speed_range_max"),
@@ -470,25 +472,13 @@ impl Ent {
                     json!({}),
                 )
             }
-            "switch" => {
-                let on = p(c, "state_on", &p(c, "payload_on", "ON"));
-                let off = p(c, "state_off", &p(c, "payload_off", "OFF"));
-                (
-                    match st {
-                        Some(v) if v == on => "on",
-                        Some(v) if v == off => "off",
-                        _ => "unknown",
-                    }
-                    .into(),
-                    json!({}),
-                )
-            }
+            "switch" => switch::render(c, &self.values),
             "fan" => fan::render(c, &self.values),
             "light" => light::render(c, &self.values),
             "cover" => cover::render(c, &self.values),
             "lock" => lock::render(c, &self.values),
             "climate" => climate::render(c, &self.values),
-            "button" => ("unknown".into(), json!({})),
+            "button" => (st.unwrap_or("unknown").into(), json!({})),
             _ => return Ok(()),
         };
         let mut attrs = attributes::merge(&self.attributes, attrs);
@@ -929,7 +919,7 @@ impl Mqtt {
                         continue;
                     }
                 },
-                None if matches!(e.component.as_str(), "text" | "lock") => payload.to_string(),
+                None if matches!(e.component.as_str(), "text" | "lock" | "switch") => payload.to_string(),
                 None => payload.trim().to_string(),
             };
             // Presence guards deliberately return nothing for unrelated fields
@@ -950,12 +940,13 @@ impl Mqtt {
                 };
                 e.attributes = attrs;
             } else {
-                if matches!(e.component.as_str(), "light" | "fan" | "cover" | "climate" | "lock") {
+                if matches!(e.component.as_str(), "light" | "fan" | "cover" | "climate" | "lock" | "switch") {
                     let receive = match e.component.as_str() {
                         "light" => light::receive,
                         "fan" => fan::receive,
                         "cover" => cover::receive,
                         "lock" => lock::receive,
+                        "switch" => switch::receive,
                         _ => climate::receive,
                     };
                     if receive(&e.cfg, &mut e.values, &role, &v) {
@@ -1651,7 +1642,7 @@ impl Mqtt {
             bail!("MQTT discovery migration is in progress; wait for the replacement configuration");
         }
         let deadline = Instant::now() + IO;
-        if matches!(call.domain.as_str(), "light" | "fan" | "cover" | "climate" | "lock") {
+        if matches!(call.domain.as_str(), "light" | "fan" | "cover" | "climate" | "lock" | "switch" | "button") {
             let plans = targets
                 .iter()
                 .map(|uid| {
@@ -1664,6 +1655,9 @@ impl Mqtt {
                         "fan" => fan::command(&e.cfg, &e.values, &call.service, &call.data),
                         "cover" => cover::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
                         "lock" => lock::command(&e.cfg, &e.values, &call.service, &call.data),
+                        "switch" | "button" => {
+                            switch::command(&e.cfg, &e.values, &call.service, &call.data, e.component == "button")
+                        }
                         _ => climate::command(&e.cfg, &e.values, &call.service, &call.data),
                     };
                     plan.map(|plan| (uid.clone(), e.cfg.clone(), e.values.clone(), plan))
@@ -1739,13 +1733,6 @@ impl Mqtt {
                     }
                     out.push((need(cmd_t, "command topic")?, control_command(cmd_tpl, value)?));
                 }
-                ("switch", "turn_on" | "turn_off") => {
-                    let payload =
-                        if call.service == "turn_on" { p(&c, "payload_on", "ON") } else { p(&c, "payload_off", "OFF") };
-                    out.push((need(cmd_t, "command topic")?, control_command(cmd_tpl, &payload)?));
-                }
-                ("button", "press") => out
-                    .push((need(cmd_t, "command topic")?, control_command(cmd_tpl, &p(&c, "payload_press", "PRESS"))?)),
                 _ => return Err(call.unsupported()),
             }
             for (t, payload) in out {
@@ -1803,6 +1790,9 @@ fn valid_control(component: &str, cfg: &Value) -> bool {
     }
     if component == "lock" {
         return lock::valid(cfg);
+    }
+    if matches!(component, "switch" | "button") {
+        return switch::valid(cfg, component == "button");
     }
     if component == "climate" {
         return climate::valid(cfg);

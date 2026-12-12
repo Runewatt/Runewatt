@@ -2060,3 +2060,110 @@ async fn mqtt_lock_codes_latch_and_reports_work_through_the_production_host() {
     }
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_switches_and_buttons_reconcile_commands_reports_and_retained_delivery() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    device.subscribe_qos("controls/+/set", 2).await;
+    let mut client = Client::connect(&server).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    device.publish("homeassistant/device/controls/config", &json!({"dev":{"ids":["controls"]},"o":{"name":"fixture"},"qos":2,"cmps":{
+        "relay":{"p":"switch","uniq_id":"relay","cmd_t":"controls/relay/set","pl_on":true,"pl_off":false,"ret":true,
+            "cmd_tpl":"{\"power\":{{ value }}}"},
+        "reported":{"p":"switch","uniq_id":"reported","cmd_t":"controls/reported/set","stat_t":"controls/reported/state"},
+        "restart":{"p":"button","uniq_id":"restart","cmd_t":"controls/restart/set","pl_prs":"REBOOT","ret":true}
+    }}).to_string(), true).await;
+    device.publish("controls/reported/state", "OFF", true).await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let ids = loop {
+        let ids: std::collections::BTreeMap<_, _> = server
+            .runewatt
+            .registries
+            .entities
+            .list()
+            .into_iter()
+            .filter(|e| {
+                e.platform == "runewatt.mqtt" && ["relay", "reported", "restart"].contains(&e.unique_id.as_str())
+            })
+            .map(|e| (e.unique_id, e.entity_id))
+            .collect();
+        if ids.len() == 3
+            && ids.values().all(|id| server.runewatt.states.get(id).is_some())
+            && server.runewatt.states.get(&ids["reported"]).unwrap().state == "off"
+        {
+            break ids;
+        }
+        assert!(Instant::now() < deadline, "switch/button discovery did not reach the host");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    assert_eq!(server.runewatt.states.get(&ids["relay"]).unwrap().state, "off");
+    assert_eq!(server.runewatt.states.get(&ids["relay"]).unwrap().attributes["assumed_state"], true);
+    assert_eq!(server.runewatt.states.get(&ids["restart"]).unwrap().state, "unknown");
+    for (domain, service, key, expected) in [
+        ("switch", "toggle", "relay", r#"{"power":true}"#),
+        ("switch", "turn_on", "reported", "ON"),
+        ("button", "press", "restart", "REBOOT"),
+    ] {
+        let bad = client
+            .cmd(json!({"type":"call_service","domain":domain,"service":service,
+            "target":{"entity_id":ids[key].to_string()},"service_data":{"surprise":true}}))
+            .await;
+        assert_eq!(bad["success"], false);
+        client
+            .ok(json!({"type":"call_service","domain":domain,"service":service,
+            "target":{"entity_id":ids[key].to_string()},"service_data":{}}))
+            .await;
+        let (topic, payload, qos) = device.message_qos().await;
+        assert_eq!((topic, payload, qos), (format!("controls/{key}/set"), expected.into(), 2));
+    }
+    assert_eq!(server.runewatt.states.get(&ids["relay"]).unwrap().state, "on");
+    assert_eq!(server.runewatt.states.get(&ids["reported"]).unwrap().state, "off", "wait for the physical report");
+    let pressed = server.runewatt.states.get(&ids["restart"]).unwrap().state.clone();
+    assert!(chrono::DateTime::parse_from_rfc3339(&pressed).is_ok());
+    for (payload, state) in [("ON", "on"), ("None", "unknown"), ("OFF", "off")] {
+        device.publish("controls/reported/state", payload, false).await;
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while server.runewatt.states.get(&ids["reported"]).unwrap().state != state {
+            assert!(Instant::now() < deadline, "switch report did not reach {state}");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+    // A new subscriber must receive only commands whose discovery requested retention.
+    drop(device);
+    let (mut late, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    late.subscribe_qos("controls/+/set", 2).await;
+    let mut retained = vec![late.message_qos().await, late.message_qos().await];
+    retained.sort();
+    assert_eq!(
+        retained,
+        vec![
+            ("controls/relay/set".into(), r#"{"power":true}"#.into(), 2),
+            ("controls/restart/set".into(), "REBOOT".into(), 2)
+        ]
+    );
+    client
+        .ok(json!({"type":"call_service","domain":"button","service":"press",
+        "target":{"entity_id":ids["restart"].to_string()},"service_data":{}}))
+        .await;
+    assert_eq!(late.message_qos().await, ("controls/restart/set".into(), "REBOOT".into(), 2));
+    assert_ne!(server.runewatt.states.get(&ids["restart"]).unwrap().state, pressed);
+    server.shutdown().await.unwrap();
+}

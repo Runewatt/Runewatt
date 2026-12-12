@@ -35,7 +35,8 @@ in either direction; triggers are inactive during the handoff.
 | Component | Implemented behavior |
 |---|---|
 | sensor, binary_sensor | State topics, value templates, units/classes, availability and expiry; binary-sensor off delays |
-| switch, button | State and command payloads; press actions |
+| switch | On/off/toggle, custom command/state payloads, reset reports, optimism, QoS and retained commands |
+| button | Press payloads/templates, QoS/retention and successful press timestamps |
 | light | Basic/JSON on/off, brightness, temperature, RGB/RGBW/RGBWW/HS/XY, white and effects; JSON transition/flash |
 | cover | Open/close/stop, validated position and tilt; stopped reports and disabled commands |
 | lock | Lock/unlock/latch commands, code validation/templates, state/reset payloads and optimism |
@@ -51,13 +52,48 @@ in either direction; triggers are inactive during the handoff.
 
 The domain inventory was compared with [Home Assistant's MQTT platform list and discovery
 contract](https://www.home-assistant.io/integrations/mqtt/) on 2026-12-11. A supported domain
-means the behavior named above, not every option on that platform. Template-schema lights, climate/cover/lock
+means the behavior named above, not every option on that platform. Template-schema lights, switch/climate/cover/lock
 groups, sensor reset rules,
 `force_update`, persisted reading age, entity naming overrides and arbitrary Jinja remain open. Device metadata
 currently uses the first identifier; connection-only identifiers and standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
 event entity per device, so button-only remotes receive a registry ID too. The separate
 MQTT `event` discovery platform remains unimplemented.
+
+### Switches and buttons (v0.7.39)
+
+Switches support `turn_on`, `turn_off` and `toggle`. Command-only switches, or those
+with `optimistic: true`, start off with `assumed_state: true` and update after successful
+publication/acknowledgment. Other switches start unknown and wait for state reports.
+Toggle requires a known on/off state. `payload_on`/`payload_off` control outgoing
+commands; `state_on`/`state_off` can define separate report values. String, boolean
+and numeric payloads are accepted; raw state payload whitespace is preserved.
+`None` resets to unknown, while empty and unrecognized reports preserve the previous
+state. Fresh reports received during acknowledgment override optimistic estimates.
+
+Buttons publish `payload_press` (default `PRESS`) on every explicit press. Their
+state records the UTC time of the press request only after successful publication/
+acknowledgment. This confirms sending, not the device's physical action. Button press
+timestamps and optimistic switch state are not restored after a reconnect or restart.
+
+Both domains support `command_template`, QoS 0/1/2 and `retain` (including `ret`).
+Retention defaults to false. Every targeted control and template is validated before
+publishing. Unknown fields, mixed domains and unsupported templates send nothing;
+delivery failures never retry commands automatically. Invalid discovery edits retain
+the working configuration. Removal/recreation during an acknowledgment stops commands
+to the replaced target. Reported switch readings reset on configuration changes and
+reconnects; old topics detach. Ambiguous, empty or reset-colliding state payloads are
+rejected. Switch groups, persisted optimistic state, MQTT 5 message expiry and
+arbitrary Jinja remain unsupported.
+
+Wasm protocol fixtures cover commands, state/reset reports, templates, scalar payloads,
+retention, preflight validation, failed acknowledgments and discovery changes. A
+production-server/broker test checks the normal setup, commands, reports and retained
+delivery to a new subscriber. Physical devices remain unverified. Contract reviewed
+against [MQTT switches](https://www.home-assistant.io/integrations/switch.mqtt/) and
+[MQTT buttons](https://www.home-assistant.io/integrations/button.mqtt/), plus upstream
+switch/button sources (`b4ac6cc2f16ee7940f32be6dd62d58fe03db980a` /
+`cdaa5ba4be70a3d8b406253263cf4cbf3b00550c`), on 2026-12-12.
 
 ### Reports received during commands (v0.7.38)
 

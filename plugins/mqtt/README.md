@@ -8,6 +8,12 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 
 ## Notes
 
+- **Added in v0.7.39 (package 0.18.0):** command-only/optimistic switches, toggles,
+  separate command/report payloads and reset handling. Switch/button commands honor
+  retention (including `ret`), validate all targets before sending and never retry
+  after failed delivery. Buttons record successful press-request timestamps. Discovery
+  edits and reconnects clear cached readings; persisted state and switch groups remain open.
+
 - **Fixed in v0.7.38 (package 0.17.1):** device reports received while a command awaits
   acknowledgment take priority over optimistic estimates, even when the reported
   value is unchanged. Partial reports affect only their fields. Removing or changing

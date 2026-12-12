@@ -45,7 +45,7 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   v0.7.33 adds fan direction/oscillation/presets, per-field reports and resets,
   validated speed ranges and service-editor fields. Protocol, production-host and
   UI tests cover error paths, retained commands and discrete speed selection;
-  physical-fan checks and relative-speed actions remain open.
+  physical-fan checks remain open; relative-speed actions follow in v0.7.36 below.
   v0.7.34 adds cover tilt controls, legacy/angle-based tilt ranges, validated movement,
   disabled capabilities and stopped/position reconciliation. Protocol, device-panel and
   production-host tests cover command failures, retained ordering and QoS 2 routing;
@@ -66,6 +66,13 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   Fresh reports override pending optimistic estimates even when values repeat;
   partial reports preserve unrelated updates. Discovery replacement invalidates old
   command plans. Protocol regressions cover acknowledgment interleavings and lifecycle changes.
+  v0.7.39 adds switch optimism/toggle/reset handling and switch/button retained commands,
+  including the abbreviated retention setting. Commands validate every target and preserve
+  reports received during acknowledgment; buttons record successful press-request times.
+  Protocol and production-host tests cover failure/recovery, discovery changes, scalar
+  payloads and retained replay. Persisted state, switch groups and live-device checks remain open.
+  Number/select/text commands still need retained-command support and validation of all
+  targets before the first publish, matching the other writable MQTT domains.
 - [x] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
   keep unsupported templates visible instead of silently accepting them (v0.7.26).
   Synthetic fixtures record reviewed upstream revisions and exercise readings, commands,

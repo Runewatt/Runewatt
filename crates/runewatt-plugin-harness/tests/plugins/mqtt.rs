@@ -16,6 +16,8 @@ mod light;
 mod lock;
 #[path = "mqtt_reports.rs"]
 mod reports;
+#[path = "mqtt_switch.rs"]
+mod switch;
 
 #[test]
 fn action_template_diagnostics_update_without_changing_trigger_identity() {
@@ -2067,10 +2069,9 @@ fn device_envelope_qos_is_inherited_overridden_and_validated_before_updates() {
 fn invalid_command_topic_is_rejected_without_sending_or_losing_the_connection() {
     let b = Broker::new();
     b.publish("homeassistant/button/test/config", r#"{"uniq_id":"test","cmd_t":"bad/#","qos":2}"#, true);
-    let mut h = start(&b, json!({"broker":BROKER}));
-    let before = b.published().len();
-    assert!(h.call("button.press", &[&h.find("button", "test")], json!({})).unwrap_err().contains("nothing was sent"));
-    assert_eq!(b.published().len(), before);
+    let h = start(&b, json!({"broker":BROKER}));
+    assert!(!h.host().entities.values().any(|e| e.domain == "button"));
+    assert!(b.last_to("bad/#").is_none());
     assert_eq!(h.state(&h.find("sensor", "__runewatt_mqtt_connection")).state, "connected");
 }
 
