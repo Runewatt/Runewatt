@@ -559,6 +559,8 @@ impl Ent {
             humidifier::cache::retain(&self.cfg, &mut self.values);
         } else if self.component == "valve" {
             valve::cache::retain(&self.cfg, &mut self.values);
+        } else if self.component == "siren" {
+            siren::cache::retain(&self.cfg, &mut self.values);
         }
         self.attributes = json!({});
         if !cached {
@@ -1339,6 +1341,7 @@ impl Mqtt {
                                 | "water_heater"
                                 | "humidifier"
                                 | "valve"
+                                | "siren"
                         ) {
                             e.persist_control(&self.cfg, &uid);
                         }
@@ -1849,7 +1852,7 @@ impl Mqtt {
                 && let Err(error) = optimistic_cache::restore(&self.cfg, &uid, &component, &cfg, &mut restored)
             {
                 restored.clear();
-                if matches!(component.as_str(), "switch" | "lock" | "cover" | "humidifier" | "valve") {
+                if matches!(component.as_str(), "switch" | "lock" | "cover" | "humidifier" | "valve" | "siren") {
                     restored.insert("state".into(), "unknown".into());
                 } else if component == "climate" {
                     climate::cache::unknown(&cfg, &mut restored);

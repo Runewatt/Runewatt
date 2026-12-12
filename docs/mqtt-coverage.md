@@ -628,14 +628,24 @@ commands update estimates after delivery. Fresh reports win independently for ea
 parameter during acknowledgment. Off leaves the last parameter values intact. Duration
 is sent to the device; Runewatt does not invent an auto-off timer or assume the device has
 stopped. Retention and QoS 0/1/2 use shared delivery handling; failed commands are not
-retried. Discovery changes and reconnects clear stale readings until new reports arrive.
+retried. Reported-only sirens clear readings on reconnect until new reports arrive.
+Optimistic sirens preserve accepted state and options across reconnects and restarts
+without sending any command. Recovery keeps numeric and named tones distinct, preserves
+zero values and explicit unknown-state resets, and remains gated by availability.
+Metadata-only edits and discovery migration preserve the estimate; command/report
+contract changes, capability changes, identity replacement and removal discard it.
+Corrupt snapshots become unknown with a visible restore diagnostic. Failed storage
+removes the older estimate; failed command delivery cannot replace accepted values.
 
 The device panel stages tone, duration and percentage volume before an explicit On action.
 Off stays separate from option validation. Unknown options remain blank, all advertised
 tones appear immediately, and drafts reset on reports/navigation. Pending, unavailable
 and disconnected states disable commands. Protocol, panel and real server/broker tests
 cover zero values, templates, partial reports, invalid batches, report ordering and failed
-delivery. Physical sirens and persisted readings remain unverified or unsupported.
+delivery. Wasm recovery tests also cover saved-state corruption, storage quotas,
+acknowledgment ordering and discovery lifecycle; production broker tests cover full
+server restart without discovery reannouncement or sound replay and explicit toggle.
+Physical sirens remain unverified.
 Contract reviewed on 2026-12-12 against
 [MQTT siren](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/siren.py)
 (blob `5b030bc51798aa55ad8cb6ca8650c16030839dfe`) and

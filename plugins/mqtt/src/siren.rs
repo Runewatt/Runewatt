@@ -4,6 +4,8 @@ use runewatt_plugin_sdk::prelude::*;
 use runewatt_plugin_sdk::serde_json;
 use std::collections::BTreeMap;
 
+pub(super) mod cache;
+
 const MAX_INTEGER: f64 = 9_007_199_254_740_991.0;
 fn optimistic(c: &Value) -> bool {
     c["optimistic"] == true || s(c, "state_topic").is_none()

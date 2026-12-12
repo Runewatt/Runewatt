@@ -4968,6 +4968,13 @@ async fn mqtt_optimistic_controls_recover_from_disk_without_sending_device_comma
             "open",
         ),
         (
+            "siren",
+            "turn_on",
+            json!({"av_tones":[0,"doorbell"]}),
+            json!({"tone":"doorbell","volume_level":0.25,"duration":10}),
+            "on",
+        ),
+        (
             "fan",
             "turn_on",
             json!({"pct_cmd_t":"recovery/fan-speed/set","spd_rng_min":1,"spd_rng_max":3,
@@ -5002,7 +5009,11 @@ async fn mqtt_optimistic_controls_recover_from_disk_without_sending_device_comma
         wait_mqtt_state(
             &server,
             &id,
-            if matches!(domain, "switch" | "light" | "fan" | "climate" | "water_heater") { "off" } else { "unknown" },
+            if matches!(domain, "switch" | "light" | "fan" | "climate" | "water_heater" | "siren") {
+                "off"
+            } else {
+                "unknown"
+            },
         )
         .await;
         client.ok(json!({"type":"call_service","domain":domain,"service":service,"target":{"entity_id":[id]},"service_data":data})).await;
@@ -5072,6 +5083,11 @@ async fn mqtt_optimistic_controls_recover_from_disk_without_sending_device_comma
     client.ok(json!({"type":"call_service","domain":"switch","service":"toggle","target":{"entity_id":[id]},"service_data":{}})).await;
     assert_eq!(observer.message().await, ("recovery/switch/set".into(), "OFF".into()));
     wait_mqtt_state(&server, id, "off").await;
+    let id = &controls.iter().find(|(id, _, _)| id.starts_with("siren.")).unwrap().0;
+    client.ok(json!({"type":"call_service","domain":"siren","service":"toggle","target":{"entity_id":[id]},"service_data":{}})).await;
+    assert_eq!(observer.message().await, ("recovery/siren/set".into(), r#"{"state":"OFF"}"#.into()));
+    wait_mqtt_state(&server, id, "off").await;
+    assert_eq!(server.runewatt.states.get_str(id).unwrap().attributes["tone"], "doorbell");
     let id = &controls.last().unwrap().0;
     client.ok(json!({"type":"call_service","domain":"fan","service":"increase_speed","target":{"entity_id":[id]},"service_data":{}})).await;
     assert_eq!(observer.message().await, ("recovery/fan-speed/set".into(), "3".into()));

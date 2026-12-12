@@ -141,7 +141,11 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   v0.7.51 adds sirens/chimes with typed tones, volume/duration, plain/JSON reports,
   command/off templates and explicit device-panel actions. Protocol, panel and
   production-host tests cover zero values, invalid batches, partial reports and
-  acknowledgment/failure handling. Physical sirens and persisted readings remain open.
+  acknowledgment/failure handling. MQTT 0.55.0 adds persisted optimistic siren state,
+  typed tones, volume and duration, with no sound replay on reconnect or restart.
+  Six recovery tests and a real server/broker disk-restart test cover availability,
+  corruption, discovery lifecycle, failed writes/delivery and explicit restored-state
+  toggle. The complete 345-test MQTT Wasm suite passes. Physical sirens remain unverified.
   v0.7.52 adds state-schema vacuums: cleaning controls, fan speeds, custom commands,
   partial status reports and device-panel actions. Protocol, panel and production-host
   tests cover capability validation, report ordering and failed delivery. Physical
