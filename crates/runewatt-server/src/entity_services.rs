@@ -8,13 +8,15 @@
 //!
 //! Hardening (review H2):
 //! * owners are called concurrently, each with its own deadline; a slow or hung owner can't
-//!   hold the caller for longer than [`OWNER_DEADLINE`] and the others still run. The call
-//!   succeeds if at least one owner did (partial success, the failures are logged);
+//!   hold the caller for longer than [`OWNER_DEADLINE`] and the others still run.
+//!   Control calls succeed if at least one owner did (partial success, failures are logged).
+//!   Calendar reads instead require a valid answer from every requested calendar;
 //! * secret fields (`code`) are only forwarded to owners whose entities the caller named
 //!   explicitly by entity id. An owner reached only through `all`, an area or a device never
 //!   sees the code.
 
 use futures::future::{BoxFuture, join_all};
+use futures::{StreamExt, stream::FuturesUnordered};
 use parking_lot::{Mutex, RwLock};
 use runewatt_core::{EntityId, Runewatt, ServiceCall, ServiceDescription, ServiceError, ServiceHandler};
 use serde_json::{Value, json};
@@ -78,6 +80,7 @@ pub fn standard_services(domain: &str) -> &'static [&'static str] {
         "input_datetime" => &["set_datetime"],
         "timer" => &["start", "pause", "cancel", "finish", "change"],
         "schedule" => &["get_schedule"],
+        "calendar" => &["get_events"],
         "text" | "input_text" => &["set_value"],
         "scene" => &["turn_on"],
         "vacuum" => &["start", "stop", "pause", "return_to_base"],
@@ -90,6 +93,11 @@ pub fn standard_services(domain: &str) -> &'static [&'static str] {
 fn describe(domain: &str, service: &str) -> ServiceDescription {
     let field = |sel: Value| json!({"selector": sel});
     let fields = match (domain, service) {
+        ("calendar", "get_events") => json!({
+            "start_date_time": field(json!({"text": {}})),
+            "end_date_time": field(json!({"text": {}})),
+            "duration": field(json!({"duration": {}})),
+        }),
         ("light", "turn_on" | "toggle") => json!({
             "brightness": field(json!({"number": {"min": 0, "max": 255}})),
             "brightness_pct": field(json!({"number": {"min": 0, "max": 100, "unit_of_measurement": "%"}})),
@@ -144,7 +152,7 @@ fn describe(domain: &str, service: &str) -> ServiceDescription {
         }),
         _ => json!({}),
     };
-    let supports_response = if (domain, service) == ("schedule", "get_schedule") {
+    let supports_response = if matches!((domain, service), ("schedule", "get_schedule") | ("calendar", "get_events")) {
         runewatt_core::service::SupportsResponse::Only
     } else {
         Default::default()
@@ -258,6 +266,9 @@ impl EntityServiceRouter {
     }
 
     async fn dispatch(&self, call: ServiceCall) -> Result<Option<Value>, ServiceError> {
+        if call.domain == "calendar" && call.service == "get_events" {
+            return self.dispatch_calendar(call).await;
+        }
         // Entities the caller named explicitly by id (as opposed to all/area/device expansion).
         let explicit: HashSet<String> = match call.data.get("entity_id") {
             Some(Value::String(s)) => s.split(',').map(|p| p.trim().to_lowercase()).collect(),
@@ -317,5 +328,82 @@ impl EntityServiceRouter {
             (0, Some(e)) => Err(e),
             _ => Ok(response),
         }
+    }
+
+    /// Agenda reads must not silently succeed with the last provider's response or with a
+    /// partial result. Validate ownership and merge every requested calendar independently.
+    async fn dispatch_calendar(&self, mut call: ServiceCall) -> Result<Option<Value>, ServiceError> {
+        use runewatt_core::calendar::{CalendarRange, MAX_EVENTS, MAX_RESPONSE_BYTES, normalize_events};
+        let zone: chrono_tz::Tz = self
+            .runewatt
+            .config
+            .read()
+            .time_zone
+            .parse()
+            .map_err(|_| ServiceError::Validation("Invalid home timezone".into()))?;
+        let range = CalendarRange::from_data(&call.data, runewatt_core::time::now(), &zone)?;
+        range.write_data(&mut call.data);
+        let targets: HashSet<_> = call.targets().iter().filter(|e| e.domain() == "calendar").cloned().collect();
+        if targets.is_empty() || targets.len() > 256 {
+            return Err(ServiceError::Validation("Select between 1 and 256 calendars".into()));
+        }
+        let mut groups: BTreeMap<String, (Arc<Owner>, Vec<EntityId>)> = BTreeMap::new();
+        {
+            let owners = self.owners.read();
+            for entity in targets {
+                let owner = owners
+                    .get(&entity)
+                    .ok_or_else(|| ServiceError::Failed("A requested calendar has no provider".into()))?;
+                groups.entry(owner.key.clone()).or_insert_with(|| (owner.clone(), vec![])).1.push(entity);
+            }
+        }
+        let calls = groups.into_values().map(|(owner, entities)| {
+            let mut sub = ServiceCall { entity_ids: Some(entities.clone()), ..call.clone() };
+            // Owners receive only their own targets, in both representations.
+            for key in ["entity_id", "area_id", "device_id", "floor_id", "label_id", "code"] {
+                sub.data.remove(key);
+            }
+            sub.data.insert("entity_id".into(), json!(entities));
+            async move {
+                let answer = tokio::time::timeout(self.deadline, (owner.handler)(sub)).await;
+                (entities, answer)
+            }
+        });
+        let mut result = serde_json::Map::new();
+        let mut bytes = 0usize;
+        let mut count = 0usize;
+        let mut calls: FuturesUnordered<_> = calls.collect();
+        while let Some((entities, answer)) = calls.next().await {
+            // Provider errors may contain credentials or calendar contents. Keep them out of
+            // public service errors and logs; a failure is not an empty schedule.
+            let answer = answer
+                .ok()
+                .and_then(Result::ok)
+                .flatten()
+                .ok_or_else(|| ServiceError::Failed("A calendar provider could not return events".into()))?;
+            bytes = bytes.saturating_add(answer.to_string().len());
+            if bytes > MAX_RESPONSE_BYTES {
+                return Err(ServiceError::Failed("Calendar response exceeds 4 MiB; request a shorter range".into()));
+            }
+            let entries = answer
+                .as_object()
+                .filter(|v| v.len() == entities.len())
+                .ok_or_else(|| ServiceError::Failed("Calendar provider returned unexpected entities".into()))?;
+            for entity in entities {
+                let events = entries
+                    .get(entity.as_str())
+                    .and_then(|v| v.get("events"))
+                    .ok_or_else(|| ServiceError::Failed("Calendar provider omitted a requested calendar".into()))?;
+                count = count.saturating_add(events.as_array().map_or(0, Vec::len));
+                if count > MAX_EVENTS {
+                    return Err(ServiceError::Failed(
+                        "Calendar response exceeds 10000 events; request a shorter range".into(),
+                    ));
+                }
+                let events = normalize_events(events, range, &zone)?;
+                result.insert(entity.to_string(), json!({"events":events}));
+            }
+        }
+        Ok(Some(Value::Object(result)))
     }
 }

@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.7.28 (2026-12-11)
+
+### Calendar retrieval foundation
+
+- Add Open-Meteo to the official publisher key's exact package scopes, fixing the release validation failure from v0.7.27. The key remains restricted to named official packages.
+- Register `calendar.get_events` for calendar providers and merge all requested calendars. Missing providers, failed calls, malformed events and excessive responses fail explicitly instead of returning an incomplete agenda. Providers receive only their own targets.
+- Add readable-calendar listing and event-range REST endpoints with per-entity scope checks. Read-only tokens can read their calendars without gaining arbitrary action permissions; unavailable providers return 503 and private provider errors stay out of responses.
+- Normalize offset/local timestamps, reject ambiguous daylight-saving times without an offset, preserve exclusive all-day dates and sort overlapping events. Bound ranges and response sizes without silent truncation. Protocol/error-path tests and real-server permission tests cover the contract.
+- A bundled calendar provider is still pending. CalDAV setup/discovery, recurrence expansion and provider-driven trigger verification remain on the completion backlog.
+
 ## v0.7.27 (2026-12-11)
 
 ### Weather forecasts with working setup

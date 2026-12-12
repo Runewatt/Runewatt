@@ -75,6 +75,14 @@ pub fn routes() -> Vec<RouteSpec> {
                 .describe("Entities outside the token's states:read globs are omitted.")
                 .response(states_list()),
         ),
+        RouteSpec::get("/api/calendars", "get_calendars", "calendars", Need::StatesRead, "Calendars the token may read", || get(get_calendars))
+            .response(json!({"type":"array","items":{"type":"object","properties":{"entity_id":{"type":"string"},"name":{"type":"string"}}}})),
+        RouteSpec::get("/api/calendars/{entity_id}", "get_calendar_events", "calendars", Need::StatesRead, "Calendar events in a date range", || get(get_calendar_events))
+            .path_param("entity_id", "Calendar entity ID")
+            .query("start", true, "Inclusive range start with UTC offset", json!({"type":"string","format":"date-time"}))
+            .query("end", true, "Exclusive range end with UTC offset", json!({"type":"string","format":"date-time"}))
+            .describe("Maximum range: 366 days. Unreadable calendars return 404; unavailable providers return 503. Requires only states:read for this calendar.")
+            .response(json!({"type":"array","items":{"type":"object","additionalProperties":true}})),
         with_state(
             RouteSpec::get("/api/states/{entity_id}", "get_state", "states", Need::StatesRead, "One entity's state", || get(get_state))
                 .path_param("entity_id", "Entity id, e.g. light.kitchen")
@@ -248,6 +256,49 @@ async fn get_states(Authed(p): Authed, State(s): State<AppState>) -> Json<Value>
     Json(json!(
         all.iter().filter(|st| p.scopes.can_read_entity(st.entity_id.as_str())).map(|s| &**s).collect::<Vec<_>>()
     ))
+}
+
+async fn get_calendars(Authed(p): Authed, State(s): State<AppState>) -> Json<Value> {
+    let mut calendars: Vec<_> = s.runewatt.states.all_in_domain("calendar").into_iter()
+        .filter(|state| p.scopes.can_read_entity(state.entity_id.as_str()))
+        .map(|state| json!({"entity_id":state.entity_id,"name":state.attributes.get("friendly_name").and_then(Value::as_str).unwrap_or(state.entity_id.as_str())}))
+        .collect();
+    calendars.sort_by(|a, b| a["entity_id"].as_str().cmp(&b["entity_id"].as_str()));
+    Json(json!(calendars))
+}
+
+async fn get_calendar_events(
+    Authed(p): Authed,
+    State(s): State<AppState>,
+    Path(entity_id): Path<String>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    use runewatt_core::calendar::{CalendarRange, rest_event};
+    if !p.scopes.can_read_entity(&entity_id)
+        || !s.runewatt.states.get_str(&entity_id).is_some_and(|s| s.entity_id.domain() == "calendar")
+    {
+        return message(StatusCode::NOT_FOUND, "Calendar not found.");
+    }
+    let parse = |key| {
+        query.get(key).and_then(|v| chrono::DateTime::parse_from_rfc3339(v).ok()).map(|v| v.with_timezone(&chrono::Utc))
+    };
+    let (Some(start), Some(end)) = (parse("start"), parse("end")) else {
+        return message(StatusCode::BAD_REQUEST, "start and end must be timestamps with UTC offsets.");
+    };
+    let range = match CalendarRange::new(start, end) {
+        Ok(range) => range,
+        Err(e) => return message(StatusCode::BAD_REQUEST, e.to_string()),
+    };
+    let mut data = Map::new();
+    range.write_data(&mut data);
+    data.insert("entity_id".into(), json!(entity_id));
+    match s.runewatt.services.call("calendar", "get_events", data, None, s.activity.context(&p), true).await {
+        Ok(Some(value)) => match value.get(&entity_id).and_then(|v| v.get("events")).and_then(Value::as_array) {
+            Some(events) => Json(json!(events.iter().cloned().map(rest_event).collect::<Vec<_>>())).into_response(),
+            None => message(StatusCode::SERVICE_UNAVAILABLE, "Calendar provider could not return events."),
+        },
+        _ => message(StatusCode::SERVICE_UNAVAILABLE, "Calendar provider could not return events."),
+    }
 }
 
 async fn get_state(Authed(p): Authed, State(s): State<AppState>, Path(entity_id): Path<String>) -> Response {

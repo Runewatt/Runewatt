@@ -121,6 +121,10 @@ to settings; it does not claim connectivity. [Contract and remaining adoption](d
 ## 5. Daily-use providers and migration
 
 - [ ] Calendar provider: account setup, event ranges, time zones, recurrence and triggers.
+  The shared read API lands in v0.7.28: bounded `calendar.get_events`, multi-provider merging,
+  timezone validation and scoped calendar REST endpoints, with protocol/error-path and
+  real-server permission tests. [Calendar contract and remaining work](docs/calendars.md).
+  CalDAV account setup/discovery, recurrence expansion and provider-driven triggers remain open.
 - [x] Weather provider: forecast APIs, location/units, refresh and stale/error states
   (v0.7.27, [Open-Meteo](plugins/open-meteo/README.md)). Includes seven daily / up to
   48 hourly forecasts, cached setup checks, home temperature units, selectable wind/rain

@@ -10,6 +10,7 @@
 //! * [`registry`] — entity / device / area registries persisted to `<config>/.storage`.
 //! * [`Runewatt`] — bundles all of the above (the moral equivalent of HA's `hass` object).
 
+pub mod calendar;
 pub mod config;
 pub mod context;
 pub mod device_triggers;

@@ -13,6 +13,7 @@ mod adhoc;
 mod api;
 mod automations;
 mod backup;
+mod calendar;
 mod cameras;
 mod connections;
 mod dashboards;
