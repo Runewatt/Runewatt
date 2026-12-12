@@ -1,0 +1,19 @@
+{
+  "manifest_version":1,"id":"runewatt.subzero","name":"Sub-Zero / Wolf / Cove","version":"0.1.0","api":"0.2.0",
+  "description":"Read-only monitoring of connected Sub-Zero, Wolf and Cove appliances through the Owner's App cloud. Withheld pending owner/model validation.",
+  "authors":["Runewatt contributors"],"license":"MIT-0 AND MIT","entry":"plugin.wasm","domains":["subzero"],"entity_domains":["sensor","binary_sensor"],
+  "setup":{
+    "instructions":"First pair your supported connected appliance in the Sub-Zero Group Owner's App. Enter that account email and password in Settings, save, then Start sign-in. If phone verification is required, choose Send SMS code, enter the received code in Verification code, save, then Verify code within five minutes. CAPTCHA or unsupported federation requires manual attention; this integration does not bypass them. Available appliance IDs appear after connection; leave Device IDs empty for all.",
+    "status_entity":{"domain":"sensor","unique_id":"connection"},"test_service":"subzero.test_connection",
+    "actions":[{"service":"subzero.sign_in","title":"Start sign-in","description":"Use the account email and password saved in Settings."},{"service":"subzero.send_code","title":"Send SMS code","description":"Send one code to the phone already registered with the account."},{"service":"subzero.verify_code","title":"Verify code","description":"Verify the code saved in Settings."}]
+  },
+  "capabilities":[{"capability":"network:http","reason":"Sign in to the owner cloud and request read-only appliance snapshots."}],
+  "network":{"allow":["login.subzero-wolf.com","prod.iot.subzero.com"]},
+  "config_schema":{"type":"object","additionalProperties":false,"properties":{
+    "email":{"type":"string","title":"Owner's App email"},"password":{"type":"string","title":"Password","format":"password","description":"Used only when Start sign-in is chosen."},
+    "verification_code":{"type":"string","title":"Verification code","format":"password","description":"Save the SMS code, then choose Verify code."},
+    "device_ids":{"type":"array","items":{"type":"string"},"title":"Device IDs","description":"Optional IDs listed by the connection status. Empty monitors all appliances."},
+    "poll_seconds":{"type":"integer","title":"Refresh interval (seconds)","default":60,"minimum":60,"maximum":3600}
+  }},
+  "keywords":["Sub-Zero","Wolf","Cove","oven","refrigerator","dishwasher"],"limits":{"memory_mb":32,"storage_kb":1024}
+}

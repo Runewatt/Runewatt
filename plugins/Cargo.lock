@@ -1659,6 +1659,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
+name = "subzero"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "getrandom 0.3.4",
+ "runewatt-plugin-sdk",
+ "serde",
+ "sha2",
+ "url",
+]
+
+[[package]]
 name = "switchbot"
 version = "0.1.0"
 dependencies = [

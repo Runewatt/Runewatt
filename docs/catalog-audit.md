@@ -19,6 +19,9 @@ Automatic callback capture and immediate SSE updates are not claimed.
 LG ThinQ laundry polling follows with personal-token/country setup and ten Wasm
 protocol/automation tests: 76 integrations and two themes. Model profiles determine
 readable properties; push notifications and household-model verification remain open.
+Sub-Zero/Wolf/Cove remains withheld despite a tested read-only monitor and ordinary
+email/password/SMS setup: CAPTCHA/federated/additional challenge flows and real owner
+account/model validation remain incomplete. Ten protocol tests do not imply hardware parity.
 
 | Initially withheld integration | Audit evidence | Requirement to return / current status |
 |---|---|---|
@@ -118,6 +121,7 @@ providers share a test module; the preview module tests only status/contract beh
 | [slack](../plugins/slack/src/lib.rs) | [notifications](../crates/runewatt-plugin-harness/tests/plugins/notifications.rs) | Included |
 | [sofabaton](../plugins/sofabaton/src/lib.rs) | [sofabaton](../crates/runewatt-plugin-harness/tests/plugins/sofabaton.rs) | Included |
 | [sonos](../plugins/sonos/src/lib.rs) | [sonos](../crates/runewatt-plugin-harness/tests/plugins/sonos.rs) | Included |
+| [subzero](../plugins/subzero/src/lib.rs) | [subzero](../crates/runewatt-plugin-harness/tests/plugins/subzero.rs) | Withheld; login challenge and owner/model validation gaps |
 | [switchbot](../plugins/switchbot/src/lib.rs) | [switchbot](../crates/runewatt-plugin-harness/tests/plugins/switchbot.rs) | Included |
 | [tasmota](../plugins/tasmota/src/lib.rs) | [tasmota](../crates/runewatt-plugin-harness/tests/plugins/tasmota.rs) | Included |
 | [telegram](../plugins/telegram/src/lib.rs) | [notifications](../crates/runewatt-plugin-harness/tests/plugins/notifications.rs) | Included |

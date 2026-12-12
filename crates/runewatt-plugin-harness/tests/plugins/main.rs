@@ -70,6 +70,7 @@ mod shelly;
 mod smartthings;
 mod sofabaton;
 mod sonos;
+mod subzero;
 mod switchbot;
 mod tasmota;
 mod tesla_wall_connector;

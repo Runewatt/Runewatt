@@ -337,7 +337,8 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
 
 Inventory checked 2026-12-12: the xTool monitor is implemented but withheld pending
 the integration work below. Miele cloud monitoring is implemented and admitted to the
-catalog, alongside LG ThinQ laundry polling. Sub-Zero/Wolf/Cove remains in progress. SmartThings supports main
+catalog, alongside LG ThinQ laundry polling. Sub-Zero/Wolf/Cove monitoring is implemented
+but withheld for remaining sign-in/model validation. SmartThings supports main
 and named washer/dryer/dishwasher/oven components; actual household models remain unverified.
 
 - [ ] Add a local xTool monitor, prioritizing P2/P2S. The owner's model is provisionally
@@ -423,6 +424,13 @@ and named washer/dryer/dishwasher/oven components; actual household models remai
   setup, model-derived devices/entities, status, temperatures, preheat/timer events and
   alerts where available. Cover token refresh/re-authentication and cloud push recovery.
   Evaluate local BLE separately; do not claim all Wolf models are connected or supported.
+  Source-only Sub-Zero 0.1.0 implements email/password and bounded SMS setup,
+  PKCE/state/nonce validation, account-scoped rotating credentials, appliance selection
+  and read-only reported snapshots. Ten Wasm tests verify setup, malformed responses,
+  persistent-401 reauthentication, stale-data recovery and fixed read-only requests;
+  build/clippy pass. CAPTCHA/additional challenges, actual owner login/SMS, household
+  models and Celsius settings remain unverified or unsupported. SignalR/Firebase/BLE,
+  guaranteed preheat/completion notifications and controls remain open. Keep withheld.
 
 References: [maintained xTool integration](https://github.com/thecodingdad/ha-xtool)
 ([protocols](https://github.com/thecodingdad/ha-xtool/blob/main/docs/PROTOCOL.md));
