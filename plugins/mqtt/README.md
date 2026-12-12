@@ -8,6 +8,10 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 
 ## Notes
 
+- **Added in v0.7.26 (package 0.11.0):** Zigbee2MQTT presence guards, nested if/else
+  and defined checks; unsupported templates are visible in entity attributes. Partial
+  messages preserve readings and expiry. Command-template failures no longer send raw
+  fallback values; cover `position` and additional command-template abbreviations work.
 - **Added in v0.7.25 (package 0.10.0):** JSON attribute topics/templates and `tojson`,
   sensor/binary-sensor `expire_after`, and binary-sensor `off_delay`. Malformed details
   keep the previous snapshot. Repeated valid readings refresh timers; attributes and
@@ -43,7 +47,7 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
   editor's Event trigger; native MQTT triggers are also available from v0.7.6.
 - **status**: functional prototype
 - **protocol**: MQTT 3.1.1 (CONNECT/SUBSCRIBE/PUBLISH/PINGREQ; QoS 0/1/2 commands and discovery subscriptions). Discovery: <prefix>/<component>/[<node>/]<object>/config, retained JSON with HA's abbreviations (~, stat_t, cmd_t, val_tpl, avty, dev ...). Components: sensor, binary_sensor, switch, light (default and json schema), cover, lock, fan, climate, button, number, select, text, device_automation.
-- **templates**: a small Jinja subset: {{ value }}, {{ value_json.a.b }}, {{ value_json['a b'] }}, filters float/int/round(n)/lower/upper/default(x)/string/tojson. Anything else ({% if %} ...) preserves the last valid value with one warning; an entity with no reading stays unknown or unavailable.
+- **templates**: a bounded Jinja subset: value/JSON paths, simple if/else and presence checks, and float/int/round(n)/lower/upper/default(x)/string/tojson filters. Unsupported syntax is reported in `mqtt_template_errors` attributes and logs. Missing data preserves readings; failed numeric conversion needs an explicit fallback to produce a value. See the coverage guide for syntax and size limits.
 - **covers**: Zigbee (Zigbee2MQTT, homeassistant: true), Z-Wave (Z-Wave JS UI gateway with HA discovery), ESPHome (mqtt: component), Shelly (with HA discovery firmware/scripts), Tasmota (SetOption19 1), OpenMQTTGateway (BLE sensors, 433 MHz), rtl_433 (with its HA discovery script), Frigate, Valetudo, Teslamate ...
 - **broker**: Runewatt's own by default (`runewatt`, no login: docs/mqtt-broker.md), or your broker's address.
 - **contract**: works today over runewatt:lan tcp. A host-provided runewatt:mqtt (shared broker connection, messages as events) would be better once several plugins use MQTT.

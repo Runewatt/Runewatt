@@ -1,0 +1,37 @@
+{
+  "discovery": [
+    {"topic":"homeassistant/sensor/fixture_z2m/temperature/config","config":{"unique_id":"fixture-z2m-temp","name":"Temperature","device":{"identifiers":["fixture-z2m"],"name":"Entry sensor","manufacturer":"Fixture"},"state_topic":"zigbee2mqtt/Entry","value_template":"{% if \"temperature\" in value_json %}{{ value_json[\"temperature\"] }}{% endif %}","availability":[{"topic":"zigbee2mqtt/bridge/state","value_template":"{{ value_json.state }}"}],"unit_of_measurement":"°C","state_class":"measurement"}},
+    {"topic":"homeassistant/binary_sensor/fixture_z2m/contact/config","config":{"unique_id":"fixture-z2m-contact","device":{"identifiers":["fixture-z2m"]},"state_topic":"zigbee2mqtt/Entry","value_template":"{% if \"contact\" in value_json %}{% if value_json[\"contact\"] %}true{% else %}false{% endif %}{% endif %}","payload_on":false,"payload_off":true,"device_class":"door"}},
+    {"topic":"homeassistant/cover/fixture_z2m/position/config","config":{"unique_id":"fixture-z2m-cover","device":{"identifiers":["fixture-z2m-cover"]},"position_topic":"zigbee2mqtt/Blind","position_template":"{% if \"position\" in value_json %}{{ value_json[\"position\"] }}{% endif %}","set_position_topic":"zigbee2mqtt/Blind/set","set_position_template":"{\"position\": {{ position }}}"}},
+    {"topic":"homeassistant/sensor/fixture_esp/temperature/config","config":{"uniq_id":"fixture-esp-temp","dev":{"ids":["fixture-esp"],"name":"Workshop","mf":"esphome"},"stat_t":"workshop/sensor/temperature/state","avty_t":"workshop/status","unit_of_meas":"°C","dev_cla":"temperature","stat_cla":"measurement","exp_aft":120}},
+    {"topic":"homeassistant/switch/fixture_esp/relay/config","config":{"uniq_id":"fixture-esp-relay","dev":{"ids":["fixture-esp"]},"stat_t":"workshop/switch/relay/state","cmd_t":"workshop/switch/relay/command","avty_t":"workshop/status"}},
+    {"topic":"homeassistant/switch/fixture_tasmota/relay/config","config":{"uniq_id":"fixture-tasmota-relay","dev":{"ids":["fixture-tasmota"],"name":"Plug","mf":"Tasmota"},"stat_t":"stat/plug/RESULT","cmd_t":"cmnd/plug/POWER","val_tpl":"{{value_json.POWER}}","pl_on":"ON","pl_off":"OFF","avty_t":"tele/plug/LWT","pl_avail":"Online","pl_not_avail":"Offline"}},
+    {"topic":"homeassistant/sensor/fixture_tasmota/power/config","config":{"uniq_id":"fixture-tasmota-power","dev":{"ids":["fixture-tasmota"]},"stat_t":"tele/plug/SENSOR","val_tpl":"{{value_json['ENERGY']['Power']}}","unit_of_meas":"W","dev_cla":"power","json_attr_t":"tele/plug/STATE","avty_t":"tele/plug/LWT","pl_avail":"Online","pl_not_avail":"Offline"}}
+  ],
+  "messages": [
+    {"topic":"zigbee2mqtt/bridge/state","payload":"{\"state\":\"online\"}"},
+    {"topic":"zigbee2mqtt/Entry","payload":"{\"temperature\":0,\"contact\":false}"},
+    {"topic":"zigbee2mqtt/Blind","payload":"{\"position\":35}"},
+    {"topic":"workshop/status","payload":"online"},
+    {"topic":"workshop/sensor/temperature/state","payload":"18.75"},
+    {"topic":"workshop/switch/relay/state","payload":"ON"},
+    {"topic":"tele/plug/LWT","payload":"Online"},
+    {"topic":"stat/plug/RESULT","payload":"{\"POWER\":\"ON\"}"},
+    {"topic":"tele/plug/SENSOR","payload":"{\"ENERGY\":{\"Power\":42}}"},
+    {"topic":"tele/plug/STATE","payload":"{\"Wifi\":{\"RSSI\":82},\"Uptime\":\"0T01:00:00\"}"}
+  ],
+  "expected": [
+    {"domain":"sensor","id":"fixture-z2m-temp","state":"0"},
+    {"domain":"binary_sensor","id":"fixture-z2m-contact","state":"on"},
+    {"domain":"cover","id":"fixture-z2m-cover","state":"open","attributes":{"current_position":35}},
+    {"domain":"sensor","id":"fixture-esp-temp","state":"18.75"},
+    {"domain":"switch","id":"fixture-esp-relay","state":"on"},
+    {"domain":"switch","id":"fixture-tasmota-relay","state":"on"},
+    {"domain":"sensor","id":"fixture-tasmota-power","state":"42","attributes":{"Wifi":{"RSSI":82}}}
+  ],
+  "commands": [
+    {"domain":"cover","id":"fixture-z2m-cover","service":"cover.set_cover_position","data":{"position":60},"topic":"zigbee2mqtt/Blind/set","payload":"{\"position\": 60}"},
+    {"domain":"switch","id":"fixture-esp-relay","service":"switch.turn_off","data":{},"topic":"workshop/switch/relay/command","payload":"OFF"},
+    {"domain":"switch","id":"fixture-tasmota-relay","service":"switch.turn_off","data":{},"topic":"cmnd/plug/POWER","payload":"OFF"}
+  ]
+}

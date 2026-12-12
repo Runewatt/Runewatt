@@ -37,8 +37,12 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   JSON attributes, sensor expiry and binary-sensor off delays follow in v0.7.25, with
   bounded payloads, lifecycle tests and production-host verification. Other advanced
   fields remain open; persistent MQTT sessions are not implemented.
-- [ ] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
-  keep unsupported templates visible instead of silently accepting them.
+- [x] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
+  keep unsupported templates visible instead of silently accepting them (v0.7.26).
+  Synthetic fixtures record reviewed upstream revisions and exercise readings, commands,
+  partial messages, reconnect replay and removal. Unsupported syntax appears in entity
+  attributes and logs, including remote actions. The 65 MQTT Wasm tests and production-host
+  expiry/diagnostic test pass; advanced domain features and live-device checks remain open.
 
 ## 2. Finish shipped integrations
 

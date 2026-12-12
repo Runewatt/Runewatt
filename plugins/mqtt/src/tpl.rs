@@ -1,80 +1,281 @@
-//! A deliberately small subset of Jinja for MQTT value templates.
-//!
-//! Supported: `{{ value }}`, `{{ value_json.a.b }}`, `{{ value_json['a b'] }}`,
-//! `{{ value_json.list[0] }}`, and filters `float`, `int`, `round(n)`,
-//! `lower`, `upper`, `string`, `tojson`, `default(x)` / `d(x)`. Plain text around the
-//! expressions is kept. Anything else returns `None`.
+//! Bounded MQTT templates, including Zigbee2MQTT presence guards.
+//! Every branch is parsed before evaluation; templates cannot perform I/O.
+use runewatt_plugin_sdk::{Value, serde_json};
 
-use runewatt_plugin_sdk::Value;
+const MAX_TEMPLATE: usize = 8192;
+const MAX_OUTPUT: usize = 16384;
+type Checked<T> = Result<T, &'static str>;
 
-pub fn render(template: &str, payload: &str) -> Option<String> {
-    let json: Option<Value> = runewatt_plugin_sdk::serde_json::from_str(payload).ok();
-    let mut out = String::new();
-    let mut rest = template;
-    if rest.contains("{%") {
-        return None;
-    }
-    while let Some(start) = rest.find("{{") {
-        out.push_str(&rest[..start]);
-        let end = rest[start..].find("}}")? + start;
-        out.push_str(&expr(rest[start + 2..end].trim(), payload, json.as_ref())?);
-        rest = &rest[end + 2..];
-    }
-    out.push_str(rest);
-    Some(out.trim().to_string())
+enum Node {
+    Text(String),
+    Expr(Expr),
+    If(Condition, Vec<Node>, Vec<Node>),
+}
+enum Head {
+    Input(String),
+    Json(Vec<Key>),
+    Literal(Value),
+}
+enum Key {
+    Name(String),
+    Index(usize),
+}
+struct Expr {
+    head: Head,
+    filters: Vec<(String, Option<Value>)>,
+}
+enum Condition {
+    HasKey(String, Vec<Key>),
+    Defined(Expr, bool),
+    Truthy(Expr),
+}
+struct Parser<'a> {
+    rest: &'a str,
+    nodes: usize,
 }
 
-fn expr(e: &str, payload: &str, json: Option<&Value>) -> Option<String> {
-    let mut parts = e.split('|').map(str::trim);
-    let head = parts.next()?;
-    let mut v: Option<Value> = if head == "value" {
-        Some(Value::String(payload.to_string()))
-    } else if let Some(path) = head.strip_prefix("value_json") {
-        lookup(json?, path)
-    } else if let Ok(n) = head.parse::<f64>() {
-        Some(Value::from(n))
-    } else if head.len() >= 2
-        && (head.starts_with('\'') && head.ends_with('\'') || head.starts_with('"') && head.ends_with('"'))
-    {
-        Some(Value::String(head[1..head.len() - 1].to_string()))
-    } else {
-        return None;
-    };
-    for f in parts {
-        let (name, arg) = match f.split_once('(') {
-            Some((n, a)) => (n.trim(), Some(a.trim_end_matches(')').trim().trim_matches(|c| c == '\'' || c == '"'))),
-            None => (f, None),
-        };
-        v = match name {
-            "default" | "d" => v
-                .filter(|x| !x.is_null())
-                .or_else(|| arg.map(|a| a.parse::<f64>().map(Value::from).unwrap_or(Value::String(a.into())))),
-            "float" => Some(Value::from(num(v.as_ref()).unwrap_or(0.0))),
-            "int" => Some(Value::from(num(v.as_ref()).unwrap_or(0.0).trunc() as i64)),
-            "round" => {
-                let p: i32 = arg.and_then(|a| a.parse().ok()).unwrap_or(0);
-                let m = 10f64.powi(p);
-                Some(Value::from((num(v.as_ref())? * m).round() / m))
+impl<'a> Parser<'a> {
+    fn section(&mut self, depth: usize) -> Checked<(Vec<Node>, Option<&'a str>)> {
+        if depth > 8 {
+            return Err("Template nesting exceeds 8 levels");
+        }
+        let mut out = Vec::new();
+        while !self.rest.is_empty() {
+            self.nodes += 1;
+            if self.nodes > 256 {
+                return Err("Template exceeds 256 parts");
             }
-            "lower" => Some(Value::String(text(v.as_ref()?).to_lowercase())),
-            "upper" => Some(Value::String(text(v.as_ref()?).to_uppercase())),
-            "string" => Some(Value::String(text(v.as_ref()?))),
-            "tojson" if arg.is_none() => Some(Value::String(v.as_ref()?.to_string())),
-            _ => return None,
+            let next = [self.rest.find("{{"), self.rest.find("{%"), self.rest.find("{#")].into_iter().flatten().min();
+            let Some(start) = next else {
+                out.push(Node::Text(self.rest.into()));
+                self.rest = "";
+                break;
+            };
+            if start > 0 {
+                self.nodes += 1;
+                if self.nodes > 256 {
+                    return Err("Template exceeds 256 parts");
+                }
+                out.push(Node::Text(self.rest[..start].into()));
+            }
+            let expr = self.rest[start..].starts_with("{{");
+            if self.rest[start..].starts_with("{#") {
+                return Err("Template comments are not supported");
+            }
+            let close = if expr { "}}" } else { "%}" };
+            let body = &self.rest[start + 2..];
+            let end = outside(body, close).ok_or("Unclosed template expression or block")?;
+            let body_text = body[..end].trim();
+            self.rest = &body[end + 2..];
+            if expr {
+                out.push(Node::Expr(expression(body_text)?));
+            } else if matches!(body_text, "else" | "endif") {
+                return Ok((out, Some(body_text)));
+            } else if let Some(cond) = body_text.strip_prefix("if ") {
+                let cond = condition(cond.trim())?;
+                let (yes, end) = self.section(depth + 1)?;
+                let no = match end {
+                    Some("else") => {
+                        let (no, end) = self.section(depth + 1)?;
+                        if end != Some("endif") {
+                            return Err("Expected endif after else");
+                        }
+                        no
+                    }
+                    Some("endif") => Vec::new(),
+                    _ => return Err("Missing endif"),
+                };
+                out.push(Node::If(cond, yes, no));
+            } else {
+                return Err("Only if, else and endif blocks are supported");
+            }
+        }
+        Ok((out, None))
+    }
+}
+
+fn compile(template: &str) -> Checked<Vec<Node>> {
+    if template.len() > MAX_TEMPLATE {
+        return Err("Template exceeds 8 KiB");
+    }
+    let (nodes, end) = Parser { rest: template, nodes: 0 }.section(0)?;
+    if end.is_some() {
+        return Err("Unexpected else or endif");
+    }
+    Ok(nodes)
+}
+pub fn check(template: &str) -> Checked<()> {
+    compile(template).map(|_| ())
+}
+pub fn render(template: &str, payload: &str) -> Option<String> {
+    render_input(template, payload, "value")
+}
+pub fn render_input(template: &str, payload: &str, input: &str) -> Option<String> {
+    render_message(template, payload, input).filter(|(_, emitted)| *emitted).map(|(s, _)| s)
+}
+pub fn render_message(template: &str, payload: &str, input: &str) -> Option<(String, bool)> {
+    if payload.len() > 65536 {
+        return None;
+    }
+    let nodes = compile(template).ok()?;
+    let json = serde_json::from_str(payload).ok();
+    let mut out = String::new();
+    let emitted = render_nodes(&nodes, payload, input, &json, &mut out)?;
+    Some((out.trim().into(), emitted))
+}
+fn render_nodes(nodes: &[Node], payload: &str, input: &str, json: &Option<Value>, out: &mut String) -> Option<bool> {
+    let mut emitted = false;
+    for node in nodes {
+        let value = match node {
+            Node::Text(t) if t.trim().is_empty() => {
+                if out.len().saturating_add(t.len()) > MAX_OUTPUT {
+                    return None;
+                }
+                out.push_str(t);
+                continue;
+            }
+            Node::Text(t) => t.clone(),
+            Node::Expr(e) => text(&e.eval(payload, input, json)?),
+            Node::If(c, yes, no) => {
+                let yes_branch = match c {
+                    Condition::HasKey(key, path) => lookup(json.as_ref(), path)?.as_object()?.contains_key(key),
+                    Condition::Defined(e, positive) => e.eval(payload, input, json).is_some() == *positive,
+                    Condition::Truthy(e) => e.eval(payload, input, json).as_ref().is_some_and(truthy),
+                };
+                emitted |= render_nodes(if yes_branch { yes } else { no }, payload, input, json, out)?;
+                continue;
+            }
         };
+        emitted = true;
+        if out.len().saturating_add(value.len()) > MAX_OUTPUT {
+            return None;
+        }
+        out.push_str(&value);
     }
-    Some(text(&v?))
+    Some(emitted)
+}
+fn condition(src: &str) -> Checked<Condition> {
+    if src.starts_with(['\'', '"']) {
+        let (key, rest) = quoted(src)?;
+        if let Some(object) = rest.trim_start().strip_prefix("in ") {
+            let Some(path) = object.trim().strip_prefix("value_json") else {
+                return Err("Presence guards require a JSON object");
+            };
+            return Ok(Condition::HasKey(key, parse_path(path)?));
+        }
+    }
+    if let Some(e) = src.strip_suffix(" is defined") {
+        return Ok(Condition::Defined(condition_value(e.trim())?, true));
+    }
+    if let Some(e) = src.strip_suffix(" is not defined") {
+        return Ok(Condition::Defined(condition_value(e.trim())?, false));
+    }
+    Ok(Condition::Truthy(condition_value(src)?))
 }
 
-fn num(v: Option<&Value>) -> Option<f64> {
-    match v? {
-        Value::Number(n) => n.as_f64(),
-        Value::String(s) => s.trim().parse().ok(),
-        Value::Bool(b) => Some(*b as u8 as f64),
-        _ => None,
+fn condition_value(src: &str) -> Checked<Expr> {
+    let e = expression(src)?;
+    if !e.filters.is_empty() {
+        return Err("Conditions accept values and presence checks, not filters");
+    }
+    Ok(e)
+}
+fn expression(src: &str) -> Checked<Expr> {
+    let mut parts = Vec::new();
+    let mut rest = src;
+    while let Some(i) = outside(rest, "|") {
+        parts.push(rest[..i].trim());
+        rest = &rest[i + 1..];
+    }
+    parts.push(rest.trim());
+    if parts.len() > 17 {
+        return Err("Template expression exceeds 16 filters");
+    }
+    let head = match parts[0] {
+        "value" | "position" => Head::Input(parts[0].into()),
+        s if s.starts_with("value_json") => Head::Json(parse_path(&s[10..])?),
+        s => Head::Literal(literal(s)?),
+    };
+    let mut filters = Vec::new();
+    for filter in &parts[1..] {
+        let (name, arg) = match filter.split_once('(') {
+            Some((name, arg)) => {
+                let arg = arg.strip_suffix(')').ok_or("Unclosed filter arguments")?.trim();
+                (name.trim(), Some(literal(arg)?))
+            }
+            None => (*filter, None),
+        };
+        match name {
+            "lower" | "upper" | "string" | "tojson" if arg.is_none() => {}
+            "default" | "d" if arg.is_some() => {}
+            "float" | "int" if arg.as_ref().is_none_or(|a| num(a).is_some()) => {}
+            "round" if arg.as_ref().is_none_or(|a| a.as_i64().is_some_and(|p| (-8..=8).contains(&p))) => {}
+            _ => return Err("Unsupported filter or filter arguments"),
+        }
+        filters.push((name.into(), arg));
+    }
+    Ok(Expr { head, filters })
+}
+impl Expr {
+    fn eval(&self, payload: &str, input: &str, json: &Option<Value>) -> Option<Value> {
+        let mut v = match &self.head {
+            Head::Input(name) => (name == input || name == "value").then(|| Value::String(payload.into())),
+            Head::Json(path) => lookup(json.as_ref(), path).cloned(),
+            Head::Literal(v) => Some(v.clone()),
+        };
+        for (name, arg) in &self.filters {
+            v = match name.as_str() {
+                "default" | "d" => v.filter(|v| !v.is_null()).or_else(|| arg.clone()),
+                "int" => Some(Value::from(v.as_ref().and_then(integer).or_else(|| arg.as_ref().and_then(integer))?)),
+                "float" => {
+                    let n = v.as_ref().and_then(num).or_else(|| arg.as_ref().and_then(num))?;
+                    Some(Value::from(n))
+                }
+                "round" => {
+                    let scale = 10_f64.powi(arg.as_ref().and_then(Value::as_i64).unwrap_or(0) as i32);
+                    let n = (num(v.as_ref()?)? * scale).round() / scale;
+                    if !n.is_finite() {
+                        return None;
+                    }
+                    Some(Value::from(n))
+                }
+                "lower" => Some(Value::String(text(v.as_ref()?).to_lowercase())),
+                "upper" => Some(Value::String(text(v.as_ref()?).to_uppercase())),
+                "string" => Some(Value::String(text(v.as_ref()?))),
+                "tojson" => Some(Value::String(v.as_ref()?.to_string())),
+                _ => return None,
+            };
+        }
+        v
     }
 }
+fn num(v: &Value) -> Option<f64> {
+    let n = match v {
+        Value::Number(n) => n.as_f64()?,
+        Value::String(s) => s.trim().parse().ok()?,
+        Value::Bool(b) => *b as u8 as f64,
+        _ => return None,
+    };
+    n.is_finite().then_some(n)
+}
 
+fn integer(v: &Value) -> Option<i64> {
+    if let Some(n) = v.as_i64().or_else(|| v.as_str()?.parse().ok()) {
+        return Some(n);
+    }
+    let n = num(v)?.trunc();
+    (n >= i64::MIN as f64 && n < -(i64::MIN as f64)).then_some(n as i64)
+}
+fn truthy(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().is_some_and(|n| n != 0.0),
+        Value::String(s) => !s.is_empty(),
+        Value::Array(a) => !a.is_empty(),
+        Value::Object(m) => !m.is_empty(),
+    }
+}
 pub fn text(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
@@ -86,45 +287,141 @@ pub fn text(v: &Value) -> String {
         other => other.to_string(),
     }
 }
-
-fn lookup(root: &Value, mut path: &str) -> Option<Value> {
-    let mut cur = root;
-    while !path.is_empty() {
-        if let Some(r) = path.strip_prefix('.') {
-            let end = r.find(['.', '[']).unwrap_or(r.len());
-            cur = cur.get(&r[..end])?;
-            path = &r[end..];
-        } else {
-            let r = path.strip_prefix('[')?;
-            let end = r.find(']')?;
-            let key = r[..end].trim();
-            cur = if let Ok(i) = key.parse::<usize>() {
-                cur.get(i)?
-            } else {
-                cur.get(key.trim_matches(|c| c == '\'' || c == '"'))?
-            };
-            path = &r[end + 1..];
+fn literal(src: &str) -> Checked<Value> {
+    if src.starts_with(['\'', '"']) {
+        let (s, rest) = quoted(src)?;
+        if !rest.is_empty() {
+            return Err("Unexpected text after a quoted value");
+        }
+        return Ok(Value::String(s));
+    }
+    match src {
+        "true" | "True" => Ok(Value::Bool(true)),
+        "false" | "False" => Ok(Value::Bool(false)),
+        "none" | "None" => Ok(Value::Null),
+        _ => {
+            let n: f64 = src.parse().map_err(|_| "Unsupported expression or variable")?;
+            if !n.is_finite() {
+                return Err("Numbers must be finite");
+            }
+            Ok(src.parse::<i64>().map(Value::from).unwrap_or_else(|_| Value::from(n)))
         }
     }
-    Some(cur.clone())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::render;
-
-    #[test]
-    fn subset() {
-        let p = r#"{"temperature": 21.456, "contact": false, "a b": {"x": [5, 6]}, "state": "ON"}"#;
-        assert_eq!(render("{{ value_json.temperature }}", p).unwrap(), "21.456");
-        assert_eq!(render("{{ value_json.temperature | round(1) }}", p).unwrap(), "21.5");
-        assert_eq!(render("{{ value_json.contact }}", p).unwrap(), "false");
-        assert_eq!(render("{{ value_json['a b'].x[1] }}", p).unwrap(), "6");
-        assert_eq!(render("{{ value_json.state | lower }}", p).unwrap(), "on");
-        assert_eq!(render("{{ value_json.missing | default('n/a') }}", p).unwrap(), "n/a");
-        assert_eq!(render("{{ value | int }}", "42.9").unwrap(), "42");
-        assert_eq!(render("{{ value }}", "online").unwrap(), "online");
-        assert!(render("{% if value_json.x %}1{% endif %}", p).is_none());
-        assert!(render("{{ value_json.missing }}", p).is_none());
+fn quoted(src: &str) -> Checked<(String, &str)> {
+    let quote = src.chars().next().ok_or("Expected a quoted string")?;
+    if !matches!(quote, '\'' | '"') {
+        return Err("Expected a quoted string");
     }
+    let mut chars = src[1..].char_indices();
+    let mut out = String::new();
+    while let Some((i, ch)) = chars.next() {
+        if ch == quote {
+            return Ok((out, &src[i + 2..]));
+        }
+        if ch == '\\' {
+            let (_, escaped) = chars.next().ok_or("Unclosed string escape")?;
+            out.push(match escaped {
+                '\\' | '\'' | '"' => escaped,
+                'n' => '\n',
+                'r' => '\r',
+                't' => '\t',
+                _ => return Err("Unsupported string escape"),
+            });
+        } else {
+            out.push(ch);
+        }
+    }
+    Err("Unclosed quoted string")
+}
+/// Find a delimiter outside strings, including quoted JSON keys and defaults.
+fn outside(src: &str, delimiter: &str) -> Option<usize> {
+    let mut quote = None;
+    let mut escaped = false;
+    for (i, ch) in src.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if let Some(q) = quote {
+            if ch == '\\' {
+                escaped = true;
+            } else if ch == q {
+                quote = None;
+            }
+        } else if matches!(ch, '\'' | '"') {
+            quote = Some(ch);
+        } else if src[i..].starts_with(delimiter) {
+            return Some(i);
+        }
+    }
+    None
+}
+fn parse_path(mut path: &str) -> Checked<Vec<Key>> {
+    let mut out = Vec::new();
+    while !path.is_empty() {
+        if out.len() >= 32 {
+            return Err("JSON path exceeds 32 levels");
+        }
+        if let Some(rest) = path.strip_prefix('.') {
+            let end = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(rest.len());
+            let key = &rest[..end];
+            if key.is_empty() || key.starts_with(|c: char| c.is_ascii_digit()) {
+                return Err("Invalid JSON field name");
+            }
+            out.push(Key::Name(key.into()));
+            path = &rest[end..];
+        } else if let Some(rest) = path.strip_prefix('[') {
+            let rest = rest.trim_start();
+            if rest.starts_with(['\'', '"']) {
+                let (key, rest) = quoted(rest)?;
+                path = rest.trim_start().strip_prefix(']').ok_or("Unclosed JSON key")?;
+                out.push(Key::Name(key));
+            } else {
+                let (index, rest) = rest.split_once(']').ok_or("Unclosed JSON index")?;
+                out.push(Key::Index(index.trim().parse().map_err(|_| "JSON indices must be nonnegative integers")?));
+                path = rest;
+            }
+        } else {
+            return Err("Unsupported JSON path operation");
+        }
+    }
+    Ok(out)
+}
+fn lookup<'a>(mut value: Option<&'a Value>, path: &[Key]) -> Option<&'a Value> {
+    for key in path {
+        value = match key {
+            Key::Name(k) => value?.get(k),
+            Key::Index(i) => value?.get(*i),
+        };
+    }
+    value
+}
+/// Diagnostics omit payload/template contents and have a fixed size bound.
+pub fn issues(config: &Value) -> Value {
+    let mut issues = serde_json::Map::new();
+    if let Some(config) = config.as_object() {
+        for (key, value) in config {
+            if key.ends_with("template") {
+                let reason = value.as_str().ok_or("Template must be text").and_then(check);
+                if let Err(reason) = reason {
+                    issues.insert(key.chars().take(80).collect(), Value::from(reason));
+                }
+            }
+            if issues.len() >= 16 {
+                break;
+            }
+        }
+    }
+    for (i, entry) in config["availability"].as_array().into_iter().flatten().enumerate() {
+        if issues.len() >= 16 {
+            break;
+        }
+        if let Some(t) = entry.get("value_template")
+            && let Err(reason) = t.as_str().ok_or("Template must be text").and_then(check)
+        {
+            issues.insert(format!("availability[{i}].value_template"), Value::from(reason));
+        }
+    }
+    Value::Object(issues)
 }

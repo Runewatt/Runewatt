@@ -1,5 +1,5 @@
 //! One meaningful event entity per remote, shared by all of its discovered actions.
-use super::{Mqtt, s, triggers};
+use super::{Mqtt, s, tpl, triggers};
 use runewatt_plugin_sdk::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -40,8 +40,20 @@ pub fn info(device: &Value, identifier: &str) -> DeviceInfo {
 impl Mqtt {
     pub fn sync_trigger_devices(&mut self, migrating: bool) -> Result<()> {
         let mut groups: BTreeMap<String, (Value, Vec<Value>)> = BTreeMap::new();
+        let mut issues = BTreeMap::<String, Value>::new();
         for cfg in self.device_triggers.values() {
             let Some(id) = triggers::device_identifier(cfg) else { continue };
+            if let Some(t) = s(cfg, "value_template")
+                && let Err(reason) = tpl::check(t)
+            {
+                let issue = issues.entry(id.clone()).or_insert(json!({"count":0,"actions":[]}));
+                issue["count"] = json!(issue["count"].as_u64().unwrap() + 1);
+                let examples = issue["actions"].as_array_mut().unwrap();
+                if examples.len() < 8 {
+                    examples.push(json!({"type":s(cfg,"type").unwrap_or("").chars().take(48).collect::<String>(),
+                        "subtype":s(cfg,"subtype").unwrap_or("").chars().take(48).collect::<String>(), "error":reason}));
+                }
+            }
             let previous = self.trigger_devices.get(&id).map(|d| d.device.clone()).unwrap_or(json!({}));
             let (device, definitions) = groups.entry(id).or_insert_with(|| (previous, vec![]));
             if let (Some(device), Some(update)) = (device.as_object_mut(), cfg["device"].as_object()) {
@@ -60,9 +72,11 @@ impl Mqtt {
             }
         }
         for (id, (device, definitions)) in groups {
+            let errors = issues.remove(&id).unwrap_or(Value::Null);
             if self.trigger_devices.get(&id).is_some_and(|d| {
                 d.device == device
                     && d.definitions == definitions
+                    && d.attributes["mqtt_template_errors"] == errors
                     && !d.migrating
                     && d.entity.state() != Some("unavailable")
             }) {
@@ -72,6 +86,11 @@ impl Mqtt {
             let state =
                 old.and_then(|d| d.entity.state()).filter(|s| *s != "unavailable").unwrap_or("unknown").to_string();
             let mut attrs = old.map(|d| d.attributes.clone()).unwrap_or(json!({}));
+            if errors.is_null() {
+                attrs.as_object_mut().unwrap().remove("mqtt_template_errors");
+            } else {
+                attrs["mqtt_template_errors"] = errors;
+            }
             attrs["device_triggers"] = json!(definitions);
             attrs["event_types"] =
                 json!(definitions.iter().filter_map(|d| d["type"].as_str()).collect::<BTreeSet<_>>());

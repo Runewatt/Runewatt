@@ -129,9 +129,11 @@ fn production_host_resolves_default_and_changed_internet_servers() {
     let h = Hosted::new("ntfy").config(json!({"topic":"home"})).build().unwrap();
     // Hosted's HTTP stub answers plain text. Reaching it must fail as unconfirmed,
     // not as a permission failure; no external network is used.
-    assert!(h.call("ntfy.send", &[], json!({"message":"test"})).unwrap_err().contains("unreadable"));
+    let error = h.call("ntfy.send", &[], json!({"message":"test"})).unwrap_err();
+    assert!(error.contains("unreadable"), "default server: {error}; plugin status: {:?}", h.status());
     h.reconfigure(json!({"topic":"home", "server":"https://notify.example.com"})).unwrap();
-    assert!(h.call("ntfy.send", &[], json!({"message":"test"})).unwrap_err().contains("unreadable"));
+    let error = h.call("ntfy.send", &[], json!({"message":"test"})).unwrap_err();
+    assert!(error.contains("unreadable"), "changed server: {error}; plugin status: {:?}", h.status());
     let reqs = h.bridge().http_requests();
     assert_eq!(reqs.len(), 2);
     assert_eq!(reqs[0].1.url, "https://ntfy.sh/");

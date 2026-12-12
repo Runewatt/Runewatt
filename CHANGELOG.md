@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.7.26 (2026-12-11)
+
+### MQTT device template compatibility
+
+- MQTT package 0.11.0 supports the presence guards emitted by current Zigbee2MQTT discovery, nested if/else blocks and defined checks. Partial updates preserve other readings and their expiry deadlines, including valid zero/false values and explicit empty text.
+- Unsupported or malformed templates appear in entity attributes before the first reading, including action templates on remote event entities. Corrected discovery clears the diagnostics. Template work, nesting, input and output are bounded; invalid numeric conversions preserve readings instead of inventing zero.
+- Command templates no longer fall back to raw device values on failure. Cover position variables and brightness, color-temperature, fan-percentage and climate-mode command templates are honored, including discovery abbreviations.
+- Synthetic fixtures reviewed against pinned Zigbee2MQTT, ESPHome and Tasmota generators exercise readings, commands, updates, reconnects and removal. They do not replace live-device verification or claim support for every ecosystem feature. Improve ntfy hosted-test failure diagnostics after an intermittent release-test failure.
+
 ## v0.7.25 (2026-12-11)
 
 ### MQTT discovery details and stale readings

@@ -29,6 +29,7 @@ fn protected(key: &str) -> bool {
     matches!(
         key,
         "available"
+            | "mqtt_template_errors"
             | "device_info"
             | "entity_category"
             | "entity_id"

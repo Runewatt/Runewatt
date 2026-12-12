@@ -5,6 +5,307 @@ use std::time::Duration;
 const BROKER: &str = "192.168.1.5";
 
 #[test]
+fn action_template_diagnostics_update_without_changing_trigger_identity() {
+    let b = Broker::new();
+    let topic = "homeassistant/device_automation/guard/config";
+    let mut cfg = json!({"automation_type":"trigger","type":"action","subtype":"left","topic":"remote/action",
+        "payload":"left","device":{"identifiers":["guard-remote"]},"value_template":"{{ unsupported() }}"});
+    b.publish(topic, &cfg.to_string(), true);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let id = h.find("event", "mqtt-trigger:guard-remote");
+    assert_eq!(h.attr(&id, "mqtt_template_errors")["count"], 1);
+    b.publish("remote/action", r#"{"action":"left"}"#, false);
+    tick(&mut h);
+    assert!(h.host().fired.is_empty());
+    b.kick();
+    tick(&mut h);
+    assert_eq!(h.attr(&id, "mqtt_template_errors")["count"], 1);
+    h.advance(Duration::from_secs(17)).unwrap();
+    tick(&mut h);
+    cfg["value_template"] = json!("{% if 'action' in value_json %}{{ value_json.action }}{% endif %}");
+    b.publish(topic, &cfg.to_string(), true);
+    tick(&mut h);
+    assert_eq!(h.find("event", "mqtt-trigger:guard-remote"), id);
+    assert_eq!(h.attr(&id, "mqtt_template_errors"), Value::Null);
+    let warnings = h.host().logs.len();
+    b.publish("remote/action", r#"{"battery":90}"#, false);
+    tick(&mut h);
+    assert!(h.host().fired.is_empty());
+    assert_eq!(h.host().logs.len(), warnings);
+    b.publish("remote/action", r#"{"action":"left"}"#, false);
+    b.publish("remote/action", r#"{"action":"left"}"#, false);
+    tick(&mut h);
+    assert_eq!(h.host().fired.len(), 2);
+}
+
+#[test]
+fn light_fan_and_climate_command_template_abbreviations_are_honored() {
+    let b = Broker::new();
+    for (domain, cfg) in [
+        (
+            "light",
+            json!({"uniq_id":"light","cmd_t":"light/set","bri_cmd_t":"brightness","bri_cmd_tpl":"B={{ value }}",
+            "clr_temp_cmd_t":"color","clr_temp_cmd_tpl":"K={{ value }}", "on_cmd_type":"brightness"}),
+        ),
+        ("fan", json!({"uniq_id":"fan","cmd_t":"fan/set","pct_cmd_t":"speed","pct_cmd_tpl":"S={{ value }}"})),
+        ("climate", json!({"uniq_id":"climate","mode_cmd_t":"mode","mode_cmd_tpl":"M={{ value }}"})),
+    ] {
+        b.publish(&format!("homeassistant/{domain}/templates/config"), &cfg.to_string(), true);
+    }
+    let mut h = start(&b, json!({"broker":BROKER}));
+    h.call("light.turn_on", &[&h.find("light", "light")], json!({"brightness":100,"color_temp_kelvin":2500})).unwrap();
+    assert_eq!(b.last_to("brightness").as_deref(), Some("B=100"));
+    assert_eq!(b.last_to("color").as_deref(), Some("K=400"));
+    assert!(b.last_to("light/set").is_none());
+    h.call("fan.set_percentage", &[&h.find("fan", "fan")], json!({"percentage":50})).unwrap();
+    assert_eq!(b.last_to("speed").as_deref(), Some("S=50"));
+    h.call("climate.set_hvac_mode", &[&h.find("climate", "climate")], json!({"hvac_mode":"heat"})).unwrap();
+    assert_eq!(b.last_to("mode").as_deref(), Some("M=heat"));
+}
+
+#[test]
+fn upstream_discovery_shapes_round_trip_and_survive_reconnect_and_removal() {
+    let fixture: Value = serde_json::from_str(include_str!("fixtures/mqtt/compatibility.json")).unwrap();
+    let b = Broker::new();
+    for d in fixture["discovery"].as_array().unwrap() {
+        b.publish(d["topic"].as_str().unwrap(), &d["config"].to_string(), true);
+    }
+    for m in fixture["messages"].as_array().unwrap() {
+        b.publish(m["topic"].as_str().unwrap(), m["payload"].as_str().unwrap(), true);
+    }
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let verify = |h: &Harness| {
+        for expected in fixture["expected"].as_array().unwrap() {
+            let id = h.find(expected["domain"].as_str().unwrap(), expected["id"].as_str().unwrap());
+            assert_eq!(h.state(&id).state, expected["state"].as_str().unwrap(), "{id}");
+            assert_eq!(h.attr(&id, "mqtt_template_errors"), Value::Null, "{id}");
+            for (key, value) in expected["attributes"].as_object().into_iter().flatten() {
+                assert_eq!(h.attr(&id, key), *value, "{id} {key}");
+            }
+        }
+    };
+    verify(&h);
+    for command in fixture["commands"].as_array().unwrap() {
+        let id = h.find(command["domain"].as_str().unwrap(), command["id"].as_str().unwrap());
+        h.call(command["service"].as_str().unwrap(), &[&id], command["data"].clone()).unwrap();
+        assert_eq!(b.last_to(command["topic"].as_str().unwrap()).as_deref(), command["payload"].as_str());
+    }
+    b.publish("zigbee2mqtt/Entry", r#"{"battery":90}"#, false);
+    b.publish("zigbee2mqtt/Blind", r#"{"linkquality":80}"#, false);
+    tick(&mut h);
+    verify(&h);
+    b.publish("zigbee2mqtt/Entry", r#"{"contact":true}"#, false);
+    tick(&mut h);
+    assert_eq!(h.state(&h.find("binary_sensor", "fixture-z2m-contact")).state, "off");
+    assert_eq!(h.state(&h.find("sensor", "fixture-z2m-temp")).state, "0");
+    b.kick();
+    tick(&mut h);
+    h.advance(Duration::from_secs(17)).unwrap();
+    tick(&mut h);
+    verify(&h);
+    for d in fixture["discovery"].as_array().unwrap() {
+        b.publish(d["topic"].as_str().unwrap(), "", true);
+    }
+    tick(&mut h);
+    assert!(discovered_ids(&h).is_empty());
+}
+
+#[test]
+fn template_guards_do_not_clear_text_or_refresh_expiry_for_unrelated_messages() {
+    let b = Broker::new();
+    for (domain, extra) in [("sensor", json!({"expire_after":4})), ("text", json!({"command_topic":"set"}))] {
+        let mut cfg = json!({"unique_id":domain,"state_topic":"shared", "value_template":
+            format!("{{% if \"{domain}\" in value_json %}}{{{{ value_json[\"{domain}\"] }}}}{{% endif %}}")});
+        cfg.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        b.publish(&format!("homeassistant/{domain}/guard/config"), &cfg.to_string(), true);
+    }
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let sensor = h.find("sensor", "sensor");
+    let text = h.find("text", "text");
+    b.publish("shared", r#"{"sensor":0,"text":"hello"}"#, false);
+    tick(&mut h);
+    for _ in 0..4 {
+        b.publish("shared", r#"{"battery":99}"#, false);
+        tick(&mut h);
+    }
+    assert_eq!(h.state(&sensor).state, "unavailable");
+    assert_eq!(h.state(&text).state, "hello");
+    b.publish("shared", r#"{"sensor":1,"text":""}"#, false);
+    tick(&mut h);
+    assert_eq!(h.state(&sensor).state, "1");
+    assert_eq!(h.state(&text).state, "", "an explicitly present empty text is still a valid update");
+    assert!(!h.host().logs.iter().any(|(_, m)| m.contains("template")));
+}
+
+#[test]
+fn template_conditions_filters_and_quoted_delimiters_follow_the_declared_subset() {
+    let b = Broker::new();
+    let mut h = start(&b, json!({"broker":BROKER}));
+    for (template, payload, expected) in [
+        (r#"{% if value_json.a %}yes{% else %}no{% endif %}"#, r#"{"a":false}"#, "no"),
+        (r#"{% if value_json.a is defined %}present{% else %}absent{% endif %}"#, r#"{"a":null}"#, "present"),
+        (r#"{% if value_json.a is not defined %}absent{% else %}present{% endif %}"#, "{}", "absent"),
+        (r#"{{ value_json['a|b}}'][0] | int }}"#, r#"{"a|b}}":[42.9]}"#, "42"),
+        (r#"{{ value_json.missing | default('a|b)') }}"#, "{}", "a|b)"),
+        (r#"{{ 'a\'b' }}"#, "{}", "a'b"),
+        (r#"{{ value_json['温度'] | round(2) }}"#, r#"{"温度":21.456}"#, "21.46"),
+        (r#"{{ value | float(3) }}"#, "bad", "3"),
+        (r#"{{ value | int(2) }}"#, "NaN", "2"),
+        (r#"{{ value | int }}"#, "9007199254740993", "9007199254740993"),
+        (
+            r#"{% if 'a' in value_json %}{{ value_json.a | tojson }}{% endif %}"#,
+            r#"{"a":{"x":false}}"#,
+            r#"{"x":false}"#,
+        ),
+    ] {
+        b.publish(
+            "homeassistant/sensor/expression/config",
+            &json!({"unique_id":"expression","state_topic":"expression",
+            "value_template":template})
+            .to_string(),
+            true,
+        );
+        tick(&mut h);
+        let id = h.find("sensor", "expression");
+        assert_eq!(h.attr(&id, "mqtt_template_errors"), Value::Null, "{template}");
+        b.publish("expression", payload, false);
+        tick(&mut h);
+        assert_eq!(h.state(&id).state, expected, "{template}");
+    }
+}
+
+#[test]
+fn invalid_template_syntax_is_visible_before_messages_and_clears_on_edit() {
+    let b = Broker::new();
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let bad = [
+        "{{ value | round(2 }}".to_string(),
+        "{{ value | round(1000000) }}".into(),
+        "{{ value | lower(2) }}".into(),
+        "{{ value_json[a] }}".into(),
+        "{{ value_json.a.split(',') }}".into(),
+        "{{ 'a' + 'b' }}".into(),
+        "{{ states('sensor.x') }}".into(),
+        "{% if true %}ok{% else %}{{ unknown() }}{% endif %}".into(),
+        "{% else %}orphan".into(),
+        "{% if value | float %}ON{% else %}OFF{% endif %}".into(),
+        "{% if true %}missing end".into(),
+        "{% if true %}x{% else %}y{% else %}z{% endif %}".into(),
+        "x".repeat(8193),
+        "{{ value }}".repeat(257),
+        format!("{}yes{}", "{% if true %}".repeat(9), "{% endif %}".repeat(9)),
+        format!("{{{{ value {} }}}}", "| lower ".repeat(17)),
+    ];
+    for template in bad {
+        b.publish(
+            "homeassistant/sensor/bad/config",
+            &json!({"unique_id":"bad","state_topic":"bad/state", "value_template":template,
+            "availability":[{"topic":"online","value_template":"{{ unsupported() }}"}]})
+            .to_string(),
+            true,
+        );
+        tick(&mut h);
+        let id = h.find("sensor", "bad");
+        assert_eq!(h.state(&id).state, "unavailable");
+        let issues = h.attr(&id, "mqtt_template_errors");
+        assert!(issues["value_template"].is_string(), "{template}");
+        assert!(issues["availability[0].value_template"].is_string());
+        b.publish("bad/state", "test", false);
+        tick(&mut h);
+        assert_eq!(h.state(&id).state, "unavailable");
+    }
+    b.publish(
+        "homeassistant/sensor/bad/config",
+        r#"{"unique_id":"bad","state_topic":"bad/state","value_template":"{{ value }}"}"#,
+        true,
+    );
+    tick(&mut h);
+    b.publish("bad/state", "recovered", false);
+    tick(&mut h);
+    let id = h.find("sensor", "bad");
+    assert_eq!(h.state(&id).state, "recovered");
+    assert_eq!(h.attr(&id, "mqtt_template_errors"), Value::Null);
+}
+
+#[test]
+fn failed_numeric_conversion_and_output_limits_preserve_the_last_reading() {
+    let b = Broker::new();
+    let mut h = start(&b, json!({"broker":BROKER}));
+    for (template, good, invalid) in [
+        ("{{ value | float }}", "21", "bad".into()),
+        ("{{ value | int }}", "21", "Infinity".into()),
+        ("{{ value | int }}", "21", "9223372036854775808".into()),
+        ("{{ value }}{{ value }}", "2", "x".repeat(8193)),
+        ("{{ value }}", "2", "x".repeat(65537)),
+    ] {
+        b.publish(
+            "homeassistant/sensor/bounds/config",
+            &json!({"unique_id":"bounds","state_topic":"bounds", "value_template":template}).to_string(),
+            true,
+        );
+        tick(&mut h);
+        b.publish("bounds", good, false);
+        tick(&mut h);
+        let id = h.find("sensor", "bounds");
+        let before = h.state(&id).state.clone();
+        b.publish("bounds", &invalid, false);
+        tick(&mut h);
+        assert_eq!(h.state(&id).state, before);
+        assert_eq!(h.state(&h.find("sensor", "__runewatt_mqtt_connection")).state, "connected");
+    }
+}
+
+#[test]
+fn unsupported_command_templates_never_fall_back_to_raw_device_commands() {
+    let b = Broker::new();
+    let mut h = start(&b, json!({"broker":BROKER}));
+    for (domain, service, field, data, extras) in [
+        ("switch", "turn_on", "command_template", json!({}), json!({})),
+        (
+            "light",
+            "turn_on",
+            "command_template",
+            json!({"brightness":100}),
+            json!({"brightness_command_topic":"brightness"}),
+        ),
+        (
+            "fan",
+            "set_percentage",
+            "percentage_command_template",
+            json!({"percentage":50}),
+            json!({"percentage_command_topic":"speed"}),
+        ),
+        (
+            "cover",
+            "set_cover_position",
+            "set_position_template",
+            json!({"position":50}),
+            json!({"set_position_topic":"position"}),
+        ),
+        ("lock", "unlock", "command_template", json!({}), json!({})),
+        ("button", "press", "command_template", json!({}), json!({})),
+        (
+            "climate",
+            "set_temperature",
+            "temperature_command_template",
+            json!({"temperature":20,"hvac_mode":"heat"}),
+            json!({"mode_command_topic":"mode","temperature_command_topic":"temperature"}),
+        ),
+    ] {
+        let mut cfg = json!({"unique_id":domain,"command_topic":"command"});
+        cfg.as_object_mut().unwrap().extend(extras.as_object().unwrap().clone());
+        cfg[field] = json!("{{ value | unsupported_filter }}");
+        b.publish(&format!("homeassistant/{domain}/bad_command/config"), &cfg.to_string(), true);
+        tick(&mut h);
+        let id = h.find(domain, domain);
+        assert!(h.attr(&id, "mqtt_template_errors")[field].is_string());
+        let before = b.published().len();
+        assert!(h.call(&format!("{domain}.{service}"), &[&id], data).unwrap_err().contains("nothing was sent"));
+        assert_eq!(b.published().len(), before, "{domain} must not send even an earlier command from this request");
+    }
+}
+
+#[test]
 fn json_attributes_share_state_topics_extract_objects_and_protect_metadata() {
     let b = Broker::new();
     b.publish("homeassistant/sensor/details/config", &json!({"uniq_id":"details","~":"device", "stat_t":"~/state",
@@ -1074,7 +1375,7 @@ fn unique_ids_are_scoped_to_domains_and_unsupported_commands_fail_closed() {
     b.publish("homeassistant/sensor/shared/config", r#"{"uniq_id":"shared","stat_t":"shared"}"#, true);
     b.publish(
         "homeassistant/number/shared/config",
-        r#"{"uniq_id":"shared","cmd_t":"set","cmd_tpl":"{% if value %}wrong{% endif %}"}"#,
+        r#"{"uniq_id":"shared","cmd_t":"set","cmd_tpl":"{% for x in value %}wrong{% endfor %}"}"#,
         true,
     );
     let mut h = start(&b, json!({"broker":BROKER}));
@@ -1386,11 +1687,12 @@ fn unsupported_template_warns_once() {
     let b = Broker::new();
     b.publish(
         "homeassistant/sensor/x/fancy/config",
-        &json!({ "name": "Fancy", "uniq_id": "fancy", "stat_t": "x/fancy", "val_tpl": "{% if value_json.a %}yes{% else %}no{% endif %}" })
+        &json!({ "name": "Fancy", "uniq_id": "fancy", "stat_t": "x/fancy", "val_tpl": "{% for x in value_json.a %}{{ x }}{% endfor %}" })
             .to_string(),
         true,
     );
     let mut h = start(&b, json!({ "broker": BROKER }));
+    assert!(h.attr(&h.find("sensor", "fancy"), "mqtt_template_errors")["value_template"].is_string());
     b.publish("x/fancy", r#"{"a":1}"#, false);
     b.publish("x/fancy", r#"{"a":0}"#, false);
     h.advance(Duration::from_secs(1)).unwrap();

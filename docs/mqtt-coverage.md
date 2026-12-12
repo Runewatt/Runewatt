@@ -102,6 +102,51 @@ that would make an old measurement appear fresh. Reading age is not restored acr
 server restarts. References: [MQTT sensor](https://www.home-assistant.io/integrations/sensor.mqtt/)
 and [MQTT binary sensor](https://www.home-assistant.io/integrations/binary_sensor.mqtt/).
 
+## Device templates and compatibility fixtures
+
+Package 0.11.0 (v0.7.26) supports the presence guards emitted by current Zigbee2MQTT:
+
+```jinja
+{% if "temperature" in value_json %}{{ value_json["temperature"] }}{% endif %}
+```
+
+Missing fields produce no update. Zero and false remain valid readings; a present empty
+text value can clear a text entity. Nested `if`/`else`/`endif`, truthiness of a value,
+`is defined` / `is not defined`, and quoted-key membership in JSON objects are supported.
+Conditions cannot contain filters, arithmetic or function calls. No loops, macros, imports,
+HA state functions, inline conditionals, regex helpers or arbitrary Python/Jinja operations
+are available. All branches are checked, including a branch that is not selected.
+
+Expressions accept `value`, `value_json` paths, quoted strings, finite numbers and boolean/
+null literals. Cover-position command templates additionally receive `position`. Supported
+filters are `float`, `int`, `round`, `lower`, `upper`, `string`, `default`/`d`, and `tojson`.
+Numeric conversions require a valid value or an explicit numeric fallback, such as
+`float(0)`; invalid input without a fallback leaves the previous reading alone. Integer
+conversion preserves signed 64-bit integers and rejects overflow. `round` takes one
+integer precision from -8 to 8. `default(x)` substitutes missing/null values. Other filter
+arguments are rejected. Quoted keys/defaults may contain delimiters and simple escaped
+quotes, backslashes, tabs or newlines; Unicode escapes in template strings are not supported.
+
+Limits are 8 KiB of template source, 64 KiB of input, 16 KiB of rendered output, 8 nested
+blocks, 256 parts, 16 filters per expression and 32 JSON path levels. Unsupported syntax
+appears under **mqtt_template_errors** in entity attributes before a state message arrives,
+and in the plugin log. Remote event entities list affected action templates. Diagnostics
+are bounded, omit payload/template contents, survive disconnects and clear after discovery
+is corrected. Missing runtime data is distinct from unsupported syntax. A failed command
+template returns an error without substituting a raw command value.
+
+Brightness, color-temperature, fan-percentage, cover-position and climate-mode command
+templates are applied where those controls are supported. The corresponding abbreviations
+are expanded. Multi-part commands for one entity are validated before their first publish;
+commands already sent to earlier entities in a multi-target service call are not rolled back.
+
+[Synthetic compatibility fixtures](../crates/runewatt-plugin-harness/tests/plugins/fixtures/mqtt/README.md)
+record the upstream revisions reviewed for Zigbee2MQTT, ESPHome and Tasmota. Tests cover
+retained discovery, state/attributes, commands, partial updates, reconnect replay and deletion.
+Tasmota fixtures use its legacy Home Assistant discovery firmware mode, not native Tasmota
+discovery. Existing fixtures also exercise Z-Wave JS UI and Shelly shapes. Advanced
+color/climate/event features and live-device verification remain separate work.
+
 ## Delivery quality
 
 Discovery `qos` accepts the integers 0, 1 or 2 (default 0). This applies to state,
@@ -298,8 +343,8 @@ disabled. Unsupported/missing template values are reported once for that definit
 ## Explicit gaps
 
 - Additional entity domains and advanced fields on the existing domains remain incomplete.
-- Templates use a documented subset in [the plugin README](../plugins/mqtt/README.md),
-  not full Jinja. This includes only supported command templates for the new controls.
+- Templates use the documented subset above, not full Jinja. Unsupported syntax is
+  reported in entity attributes and logs; advanced domain features remain separate gaps.
 - Discovery subscriptions and commands support QoS 0/1/2 from v0.7.22; native automation
   subscriptions follow in v0.7.23. Manually configured message-topic filters request QoS 0.
   The built-in broker supports QoS 0/1/2 delivery from v0.7.24, with bounded queues,

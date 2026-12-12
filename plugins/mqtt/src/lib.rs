@@ -85,10 +85,12 @@ const ABBREV: &[(&str, &str)] = &[
     ("avty_t", "availability_topic"),
     ("avty_tpl", "availability_template"),
     ("bri_cmd_t", "brightness_command_topic"),
+    ("bri_cmd_tpl", "brightness_command_template"),
     ("bri_scl", "brightness_scale"),
     ("bri_stat_t", "brightness_state_topic"),
     ("bri_val_tpl", "brightness_value_template"),
     ("clr_temp_cmd_t", "color_temp_command_topic"),
+    ("clr_temp_cmd_tpl", "color_temp_command_template"),
     ("clr_temp_stat_t", "color_temp_state_topic"),
     ("clr_temp_val_tpl", "color_temp_value_template"),
     ("cmd_t", "command_topic"),
@@ -107,10 +109,12 @@ const ABBREV: &[(&str, &str)] = &[
     ("max_temp", "max_temp"),
     ("min_temp", "min_temp"),
     ("mode_cmd_t", "mode_command_topic"),
+    ("mode_cmd_tpl", "mode_command_template"),
     ("mode_stat_t", "mode_state_topic"),
     ("mode_stat_tpl", "mode_state_template"),
     ("obj_id", "object_id"),
     ("off_dly", "off_delay"),
+    ("on_cmd_type", "on_command_type"),
     ("opt", "optimistic"),
     ("o", "origin"),
     ("p", "platform"),
@@ -118,6 +122,7 @@ const ABBREV: &[(&str, &str)] = &[
     ("ops", "options"),
     ("ptrn", "pattern"),
     ("pct_cmd_t", "percentage_command_topic"),
+    ("pct_cmd_tpl", "percentage_command_template"),
     ("pct_stat_t", "percentage_state_topic"),
     ("pct_val_tpl", "percentage_value_template"),
     ("pl_avail", "payload_available"),
@@ -249,6 +254,7 @@ struct Ent {
     warned_attributes: bool,
     expires_at: Option<u64>,
     off_at: Option<u64>,
+    template_issues: Value,
 }
 
 impl Ent {
@@ -307,7 +313,9 @@ impl Ent {
                 _ => self.last_avail.unwrap_or(false),
             };
         if !available || (self.expire_after().is_some() && self.expires_at.is_none_or(|t| timers::now_ms() >= t)) {
-            self.entity.unavailable()?;
+            let mut attrs = json!({});
+            self.add_template_issues(&mut attrs);
+            self.entity.set("unavailable", attrs)?;
             return Ok(());
         }
         let c = &self.cfg;
@@ -474,8 +482,16 @@ impl Ent {
             "button" => ("unknown".into(), json!({})),
             _ => return Ok(()),
         };
-        self.entity.set(&state, attributes::merge(&self.attributes, attrs))?;
+        let mut attrs = attributes::merge(&self.attributes, attrs);
+        self.add_template_issues(&mut attrs);
+        self.entity.set(&state, attrs)?;
         Ok(())
+    }
+
+    fn add_template_issues(&self, attrs: &mut Value) {
+        if self.template_issues.as_object().is_some_and(|m| !m.is_empty()) {
+            attrs["mqtt_template_errors"] = self.template_issues.clone();
+        }
     }
 }
 
@@ -821,8 +837,9 @@ impl Mqtt {
                     continue;
                 }
                 let value = match s(cfg, "value_template") {
-                    Some(t) => match tpl::render(t, payload) {
-                        Some(v) => v,
+                    Some(t) => match tpl::render_message(t, payload, "value") {
+                        Some((_, false)) => continue,
+                        Some((v, true)) => v,
                         None => {
                             if self.warned_triggers.insert(discovery.clone()) {
                                 warn!("MQTT device trigger on {discovery}: unsupported template or missing value");
@@ -872,7 +889,10 @@ impl Mqtt {
             if let Some(avail_topic) = role.strip_prefix("avty:") {
                 let (on, off, t) = availability_entry(&e.cfg, avail_topic);
                 let v = match t {
-                    Some(t) => tpl::render(&t, payload).unwrap_or_default(),
+                    Some(t) => match tpl::render(&t, payload) {
+                        Some(v) => v,
+                        None => continue,
+                    },
                     None => payload.trim().to_string(),
                 };
                 if v == on {
@@ -886,9 +906,11 @@ impl Mqtt {
                 continue;
             }
             let template = tpl_key.and_then(|k| s(&e.cfg, &k).map(String::from));
+            let templated = template.is_some();
             let v = match template {
-                Some(t) => match tpl::render(&t, payload) {
-                    Some(v) => v,
+                Some(t) => match tpl::render_message(&t, payload, "value") {
+                    Some((_, false)) => continue,
+                    Some((v, true)) => v,
                     None => {
                         if !e.warned {
                             warn!("{}: template {t:?} isn't supported (or the value is missing)", e.entity.id);
@@ -900,6 +922,11 @@ impl Mqtt {
                 None if e.component == "text" => payload.to_string(),
                 None => payload.trim().to_string(),
             };
+            // Presence guards deliberately return nothing for unrelated fields
+            // on a shared state topic. This must not erase or refresh a reading.
+            if templated && v.is_empty() && role != "attributes" && e.component != "text" {
+                continue;
+            }
             if role == "attributes" {
                 let Some(attrs) = attributes::parse(&v) else {
                     if !e.warned_attributes {
@@ -1083,8 +1110,16 @@ impl Mqtt {
             if triggers::valid_device(&cfg)
                 && (self.device_triggers.len() < 256 || self.device_triggers.contains_key(topic))
             {
+                if self.device_triggers.get(topic) != Some(&cfg) {
+                    self.warned_triggers.remove(topic);
+                    if let Some(t) = s(&cfg, "value_template")
+                        && let Err(reason) = tpl::check(t)
+                    {
+                        warn!("MQTT device trigger on {topic}: template isn't supported: {reason}");
+                        self.warned_triggers.insert(topic.into());
+                    }
+                }
                 self.device_triggers.insert(topic.into(), cfg);
-                self.warned_triggers.remove(topic);
                 return Ok(());
             }
             self.device_triggers.remove(topic);
@@ -1220,6 +1255,7 @@ impl Mqtt {
                         warned_attributes: false,
                         expires_at: None,
                         off_at: None,
+                        template_issues: json!({}),
                     },
                 );
             }
@@ -1275,6 +1311,13 @@ impl Mqtt {
             self.routes.entry(t.clone()).or_default().push((uid.clone(), format!("avty:{t}"), None));
         }
         if let Some(e) = self.ents.get_mut(&uid) {
+            if refresh_metadata {
+                e.template_issues = tpl::issues(&cfg);
+                if e.template_issues.as_object().is_some_and(|m| !m.is_empty()) {
+                    warn!("{}: MQTT template syntax isn't supported: {}", e.entity.id, e.template_issues);
+                    e.warned = true;
+                }
+            }
             e.render()?;
         }
         Ok(())
@@ -1294,14 +1337,20 @@ impl Mqtt {
         warn!("lost the MQTT broker: {e}; reconnecting in 15 s");
         self.conn = None;
         for e in self.ents.values_mut() {
-            let _ = e.entity.unavailable();
+            let mut attrs = json!({});
+            e.add_template_issues(&mut attrs);
+            let _ = e.entity.set("unavailable", attrs);
             e.avail.values_mut().for_each(|v| *v = false);
             e.last_avail = None;
             e.clear_readings();
         }
         self.retry_at = timers::now_ms() + 15_000;
         for device in self.trigger_devices.values_mut() {
-            let _ = device.entity.unavailable();
+            let mut attrs = json!({});
+            if let Some(errors) = device.attributes.get("mqtt_template_errors") {
+                attrs["mqtt_template_errors"] = errors.clone();
+            }
+            let _ = device.entity.set("unavailable", attrs);
         }
     }
 }
@@ -1338,13 +1387,6 @@ fn features(component: &str, c: &Value) -> u32 {
             }
         }
         _ => 0,
-    }
-}
-
-fn command(template: Option<&str>, value: &str) -> String {
-    match template {
-        Some(t) => tpl::render(t, value).unwrap_or_else(|| value.to_string()),
-        None => value.to_string(),
     }
 }
 
@@ -1648,25 +1690,37 @@ impl Mqtt {
                     if comp == "light" && on {
                         let scale = c["brightness_scale"].as_f64().unwrap_or(255.0);
                         if let (Some(b), Some(bt)) = (call.f64("brightness"), s(&c, "brightness_command_topic")) {
-                            out.push((bt.into(), format!("{}", (b / 255.0 * scale).round() as i64)));
+                            out.push((
+                                bt.into(),
+                                control_command(
+                                    s(&c, "brightness_command_template"),
+                                    &format!("{}", (b / 255.0 * scale).round() as i64),
+                                )?,
+                            ));
                         }
                         if let (Some(k), Some(ct)) = (call.f64("color_temp_kelvin"), s(&c, "color_temp_command_topic"))
                         {
-                            out.push((ct.into(), format!("{}", (1_000_000.0 / k).round() as i64)));
+                            out.push((
+                                ct.into(),
+                                control_command(
+                                    s(&c, "color_temp_command_template"),
+                                    &format!("{}", (1_000_000.0 / k).round() as i64),
+                                )?,
+                            ));
                         }
                         if !out.is_empty() && s(&c, "on_command_type") == Some("brightness") {
                             // device turns on from the brightness command alone
                         } else {
-                            out.insert(0, (topic, command(cmd_tpl, &payload)));
+                            out.insert(0, (topic, control_command(cmd_tpl, &payload)?));
                         }
                     } else {
-                        out.push((topic, command(cmd_tpl, &payload)));
+                        out.push((topic, control_command(cmd_tpl, &payload)?));
                     }
                     if comp == "fan"
                         && on
                         && let (Some(pct), Some(pt)) = (call.f64("percentage"), s(&c, "percentage_command_topic"))
                     {
-                        out.push((pt.into(), fan_speed(&c, pct)));
+                        out.push((pt.into(), fan_speed(&c, pct)?));
                     }
                 }
                 ("light", "turn_on" | "turn_off") => {
@@ -1688,22 +1742,24 @@ impl Mqtt {
                 ("fan", "set_percentage") => {
                     let pct = call.f64("percentage").ok_or("set_percentage needs percentage")?;
                     if pct <= 0.0 {
-                        out.push((need(cmd_t, "command topic")?, p(&c, "payload_off", "OFF")));
+                        out.push((
+                            need(cmd_t, "command topic")?,
+                            control_command(cmd_tpl, &p(&c, "payload_off", "OFF"))?,
+                        ));
                     } else {
                         out.push((
                             need(s(&c, "percentage_command_topic").map(String::from), "percentage topic")?,
-                            fan_speed(&c, pct),
+                            fan_speed(&c, pct)?,
                         ));
                     }
                 }
                 ("cover", "open_cover") => {
-                    out.push((need(cmd_t, "command topic")?, command(cmd_tpl, &p(&c, "payload_open", "OPEN"))))
+                    out.push((need(cmd_t, "command topic")?, control_command(cmd_tpl, &p(&c, "payload_open", "OPEN"))?))
                 }
-                ("cover", "close_cover") => {
-                    out.push((need(cmd_t, "command topic")?, command(cmd_tpl, &p(&c, "payload_close", "CLOSE"))))
-                }
+                ("cover", "close_cover") => out
+                    .push((need(cmd_t, "command topic")?, control_command(cmd_tpl, &p(&c, "payload_close", "CLOSE"))?)),
                 ("cover", "stop_cover") => {
-                    out.push((need(cmd_t, "command topic")?, command(cmd_tpl, &p(&c, "payload_stop", "STOP"))))
+                    out.push((need(cmd_t, "command topic")?, control_command(cmd_tpl, &p(&c, "payload_stop", "STOP"))?))
                 }
                 ("cover", "set_cover_position") => {
                     let pos = call.f64("position").ok_or("set_cover_position needs position")?;
@@ -1712,32 +1768,35 @@ impl Mqtt {
                     let raw = format!("{}", (cl + (o - cl) * pos / 100.0).round() as i64);
                     out.push((
                         need(s(&c, "set_position_topic").map(String::from), "set position topic")?,
-                        command(s(&c, "set_position_template"), &raw),
+                        control_command_input(s(&c, "set_position_template"), &raw, "position")?,
                     ));
                 }
                 ("lock", "lock") => {
-                    out.push((need(cmd_t, "command topic")?, command(cmd_tpl, &p(&c, "payload_lock", "LOCK"))))
+                    out.push((need(cmd_t, "command topic")?, control_command(cmd_tpl, &p(&c, "payload_lock", "LOCK"))?))
                 }
-                ("lock", "unlock") => {
-                    out.push((need(cmd_t, "command topic")?, command(cmd_tpl, &p(&c, "payload_unlock", "UNLOCK"))))
-                }
-                ("button", "press") => {
-                    out.push((need(cmd_t, "command topic")?, command(cmd_tpl, &p(&c, "payload_press", "PRESS"))))
-                }
+                ("lock", "unlock") => out.push((
+                    need(cmd_t, "command topic")?,
+                    control_command(cmd_tpl, &p(&c, "payload_unlock", "UNLOCK"))?,
+                )),
+                ("button", "press") => out
+                    .push((need(cmd_t, "command topic")?, control_command(cmd_tpl, &p(&c, "payload_press", "PRESS"))?)),
                 ("climate", "set_hvac_mode") => {
                     let m = call.str("hvac_mode").ok_or("set_hvac_mode needs hvac_mode")?.to_string();
-                    out.push((need(s(&c, "mode_command_topic").map(String::from), "mode command topic")?, m));
+                    out.push((
+                        need(s(&c, "mode_command_topic").map(String::from), "mode command topic")?,
+                        control_command(s(&c, "mode_command_template"), &m)?,
+                    ));
                 }
                 ("climate", "set_temperature") => {
                     if let Some(m) = call.str("hvac_mode").map(String::from)
                         && let Some(t) = s(&c, "mode_command_topic")
                     {
-                        out.push((t.into(), m));
+                        out.push((t.into(), control_command(s(&c, "mode_command_template"), &m)?));
                     }
                     let t = call.f64("temperature").ok_or("set_temperature needs temperature")?;
                     out.push((
                         need(s(&c, "temperature_command_topic").map(String::from), "temperature command topic")?,
-                        command(s(&c, "temperature_command_template"), &tpl::text(&json!(t))),
+                        control_command(s(&c, "temperature_command_template"), &tpl::text(&json!(t)))?,
                     ));
                 }
                 _ => return Err(call.unsupported()),
@@ -1763,15 +1822,27 @@ impl Mqtt {
 }
 
 fn control_command(template: Option<&str>, value: &str) -> Result<String> {
+    control_command_input(template, value, "value")
+}
+
+fn control_command_input(template: Option<&str>, value: &str, input: &str) -> Result<String> {
     match template {
-        Some(t) => {
-            tpl::render(t, value).ok_or_else(|| Error::invalid("unsupported MQTT command template; nothing was sent"))
-        }
+        Some(t) => tpl::render_input(t, value, input)
+            .ok_or_else(|| Error::invalid("unsupported or invalid MQTT command template; nothing was sent")),
         None => Ok(value.to_string()),
     }
 }
 
 fn valid_control(component: &str, cfg: &Value) -> bool {
+    if cfg.as_object().is_some_and(|m| m.iter().any(|(k, v)| k.ends_with("template") && !v.is_string()))
+        || cfg["availability"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|a| a.get("value_template").is_some_and(|v| !v.is_string()))
+    {
+        return false;
+    }
     if cfg.get("json_attributes_topic").is_some_and(|v| v.as_str().is_none_or(|s| !triggers::valid_filter(s)))
         || cfg.get("json_attributes_template").is_some_and(|v| !v.is_string())
         || ["expire_after", "off_delay"]
@@ -1812,10 +1883,10 @@ fn valid_control(component: &str, cfg: &Value) -> bool {
     }
 }
 
-fn fan_speed(c: &Value, pct: f64) -> String {
+fn fan_speed(c: &Value, pct: f64) -> Result<String> {
     let (lo, hi) = (c["speed_range_min"].as_f64().unwrap_or(1.0), c["speed_range_max"].as_f64().unwrap_or(100.0));
     let v = (lo - 1.0 + pct / 100.0 * (hi - lo + 1.0)).round().clamp(lo, hi);
-    command(s(c, "percentage_command_template"), &format!("{}", v as i64))
+    control_command(s(c, "percentage_command_template"), &format!("{}", v as i64))
 }
 
 export_plugin!(Mqtt);

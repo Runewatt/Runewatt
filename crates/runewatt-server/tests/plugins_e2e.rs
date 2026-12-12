@@ -1388,16 +1388,11 @@ async fn mqtt_attributes_and_expiry_work_through_the_production_host() {
     assert_eq!(code, 0);
     let mut client = Client::connect(&server).await;
     client.wait_status("runewatt.mqtt", "running").await;
-    device
-        .publish(
-            "homeassistant/sensor/advanced/config",
-            &json!({"unique_id":"advanced", "name":"Advanced",
+    let mut discovery = json!({"unique_id":"advanced", "name":"Advanced",
         "state_topic":"advanced/state", "json_attributes_topic":"advanced/attrs", "expire_after":3,
-        "unit_of_measurement":"°C", "device_class":"temperature"})
-            .to_string(),
-            true,
-        )
-        .await;
+        "value_template":"{% if 'temperature' in value_json %}{{ value_json.temperature }}{% endif %}",
+        "unit_of_measurement":"°C", "device_class":"temperature"});
+    device.publish("homeassistant/sensor/advanced/config", &discovery.to_string(), true).await;
     let deadline = Instant::now() + Duration::from_secs(20);
     let id = loop {
         if let Some(e) = server
@@ -1435,7 +1430,7 @@ async fn mqtt_attributes_and_expiry_work_through_the_production_host() {
     attrs.insert("supported_features".into(), json!(999));
     attrs.insert("unit_of_measurement".into(), json!("wrong"));
     device.publish("advanced/attrs", &Value::Object(attrs).to_string(), true).await;
-    device.publish("advanced/state", "21", true).await;
+    device.publish("advanced/state", r#"{"temperature":21}"#, true).await;
     wait_state(&server, &id, "21").await;
     let state = server.runewatt.states.get_str(&id).unwrap();
     assert_eq!(state.attributes["detail249"], 249);
@@ -1444,16 +1439,33 @@ async fn mqtt_attributes_and_expiry_work_through_the_production_host() {
     assert_eq!(state.attributes["unit_of_measurement"], "°C");
     assert_ne!(state.attributes.get("supported_features"), Some(&json!(999)));
     device.publish("advanced/attrs", &json!({"too_many":vec![0;300]}).to_string(), false).await;
-    device.publish("advanced/state", "22", false).await;
+    device.publish("advanced/state", r#"{"temperature":22}"#, false).await;
     wait_state(&server, &id, "22").await;
     assert_eq!(server.runewatt.states.get_str(&id).unwrap().attributes["detail249"], 249);
+    device.publish("advanced/state", r#"{"battery":80}"#, false).await;
     wait_state(&server, &id, "unavailable").await;
     device.publish("advanced/attrs", r#"{"battery":80}"#, false).await;
-    device.publish("advanced/state", "23", false).await;
+    device.publish("advanced/state", r#"{"temperature":23}"#, false).await;
     wait_state(&server, &id, "23").await;
     let state = server.runewatt.states.get_str(&id).unwrap();
     assert_eq!(state.attributes["battery"], 80);
     assert!(!state.attributes.contains_key("detail249"));
+    discovery["value_template"] = json!("{{ value_json.temperature | unsupported_filter }}");
+    device.publish("homeassistant/sensor/advanced/config", &discovery.to_string(), true).await;
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        let states = client.ok(json!({"type":"get_states"})).await;
+        if states
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["entity_id"] == id && s["attributes"]["mqtt_template_errors"]["value_template"].is_string())
+        {
+            break;
+        }
+        assert!(Instant::now() < deadline, "template diagnostics did not reach the client API");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
     client
         .ok(json!({"type":"call_service", "domain":"mqtt_client", "service":"test_connection", "service_data":{}}))
         .await;
