@@ -4653,7 +4653,7 @@ async fn mqtt_group_members_use_real_entity_ids_and_keep_group_commands_scoped()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn mqtt_expiring_sensor_recovers_from_disk_without_a_retained_reading() {
+async fn mqtt_timed_readings_recover_original_deadlines_from_disk_without_retained_state() {
     async fn start_saved(dir: &std::path::Path) -> Server {
         runewatt_server::start(ServerOptions {
             config_dir: dir.into(),
@@ -4711,6 +4711,36 @@ async fn mqtt_expiring_sensor_recovers_from_disk_without_a_retained_reading() {
         tokio::time::sleep(Duration::from_millis(25)).await;
     };
     wait(&server, &id, "unavailable").await;
+    device
+        .publish(
+            "homeassistant/binary_sensor/persistent_motion/config",
+            &json!({
+                "uniq_id":"persistent-motion", "stat_t":"motion/state", "off_dly":8, "exp_aft":16,
+                "pl_on":"active", "pl_off":"clear"
+            })
+            .to_string(),
+            true,
+        )
+        .await;
+    let end = Instant::now() + Duration::from_secs(20);
+    let motion = loop {
+        if let Some(e) = server
+            .runewatt
+            .registries
+            .entities
+            .list()
+            .into_iter()
+            .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == "persistent-motion")
+        {
+            break e.entity_id.to_string();
+        }
+        assert!(Instant::now() < end);
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    };
+    wait(&server, &motion, "unavailable").await;
+    device.publish("motion/state", "active", false).await;
+    wait(&server, &motion, "on").await;
+    let motion_reported = Instant::now();
     device.publish("meter/state", r#"{"total":42,"reset":"2026-12-12T00:00:00Z"}"#, false).await;
     wait(&server, &id, "42").await;
     let reported = Instant::now();
@@ -4724,13 +4754,22 @@ async fn mqtt_expiring_sensor_recovers_from_disk_without_a_retained_reading() {
     let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
     assert_eq!(code, 0);
     wait(&server, &id, "42").await;
+    wait(&server, &motion, "on").await;
+    wait(&server, &motion, "off").await;
+    assert!(motion_reported.elapsed() >= Duration::from_secs(7), "restart must not turn motion off early");
+    assert!(motion_reported.elapsed() < Duration::from_secs(11), "restart must not extend the off delay");
     assert_eq!(server.runewatt.states.get_str(&id).unwrap().attributes["last_reset"], "2026-12-12T00:00:00Z");
     wait(&server, &id, "unavailable").await;
     assert!(reported.elapsed() < Duration::from_secs(15), "restart must not grant another full expiry interval");
+    wait(&server, &motion, "unavailable").await;
+    assert!(motion_reported.elapsed() < Duration::from_secs(19), "automatic OFF must not extend expiry");
     client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":false})).await;
     client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":true})).await;
     client.wait_status("runewatt.mqtt", "running").await;
     wait(&server, &id, "unavailable").await;
+    wait(&server, &motion, "unavailable").await;
+    device.publish("motion/state", "clear", false).await;
+    wait(&server, &motion, "off").await;
     device.publish("meter/state", r#"{"total":43}"#, false).await;
     wait(&server, &id, "43").await;
     server.shutdown().await.unwrap();

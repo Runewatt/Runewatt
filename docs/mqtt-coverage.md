@@ -1428,8 +1428,8 @@ rather than treating every packet on a state topic as evidence of fresh state.
 its latest ON. Repeated ON restarts the delay; OFF or the literal `None` (unknown) cancels
 it. Zero resets on the same processing turn; omitting the field disables it. Automatic
 OFF does not refresh expiry. Timers run on the plugin's one-second polling interval.
-Identical discovery reannouncements preserve deadlines. Binary-sensor config edits
-and reconnects clear readings and timers; binary-sensor restart recovery remains open.
+Identical discovery reannouncements preserve deadlines. From v0.7.69, timed binary
+sensors also preserve readings and deadlines across metadata edits, reconnects and restarts.
 
 ### Expiring sensor recovery (v0.7.64)
 
@@ -1449,8 +1449,8 @@ to remove the older snapshot so it cannot masquerade as the latest measurement.
 
 A retained reading has no trustworthy original age in MQTT 3.1.1, so receiving it starts
 a new expiry period; avoid retained state when that would make an old measurement appear
-fresh. This limitation is unchanged. Binary-sensor timers, non-expiring readings and
-optimistic controls are not covered by this sensor cache.
+fresh. This limitation is unchanged. Binary-sensor timers use the cache described below;
+non-expiring ordinary sensor readings and optimistic controls remain outside this cache.
 
 Wasm fixtures cover restart expiry, repeated/reset/invalid readings, metadata edits,
 availability, reconnects, account isolation, password rotation, clock reversal, corrupt
@@ -1462,6 +1462,41 @@ Physical sensors remain unverified.
 Contract reviewed against [MQTT sensor](https://www.home-assistant.io/integrations/sensor.mqtt/)
 and [sensor.py](https://github.com/home-assistant/core/blob/306f8a036dedd723e218226537ee8aa95ae54875/homeassistant/components/mqtt/sensor.py).
 Binary timing reference: [MQTT binary sensor](https://www.home-assistant.io/integrations/binary_sensor.mqtt/).
+
+### Timed binary-sensor recovery (v0.7.69)
+
+Binary sensors with positive `expire_after` or configured `off_delay` persist their
+normalized ON/OFF/unknown state, report time and original deadlines. Restarting or
+reconnecting preserves the remaining time. If the delayed OFF passed while Runewatt
+was stopped, recovery starts OFF; if expiry passed, the reading stays unavailable.
+An off-delay-only sensor can recover its OFF state without an expiry deadline.
+Automatic OFF and restoration never refresh expiry or write a new reading snapshot.
+
+Availability still gates recovered state. Accepted repeated ON reports renew both
+deadlines; OFF or unknown reports cancel delayed OFF and renew expiry. Invalid or
+empty reports, attributes and availability do not extend either timer. Untimed binary
+sensors retain their existing behavior. JSON attributes are not persisted.
+
+The separate binary cache has a 4 KiB read limit and uses the same broker/TLS/account/
+prefix/ID isolation as the sensor cache. Metadata edits and discovery migration preserve
+age. Changes to the state topic, template, payload mappings, device class or timers
+invalidate recovery; removing or replacing discovery clears the old snapshot. Invalid
+versions, states or deadlines expose `mqtt_restore_error`; clock reversal and expired
+readings are ignored. Failed writes keep live reports working and attempt to remove the
+previous snapshot. A later accepted report retries persistence and clears the diagnostic
+on success. Retained state replay still starts fresh timers because MQTT 3.1.1 supplies
+no original report timestamp.
+
+Wasm fixtures cover both deadlines, custom payloads, reset/repeated/invalid reports,
+zero and omitted delays, downtime, availability, reconnects, account changes, password
+rotation, metadata/source edits, migration/removal, corrupt storage and write failures.
+The production-broker test restarts the server on the same data directory and verifies
+non-retained motion remains ON until its original delayed OFF, then expires at its
+original deadline. Physical motion/door sensors remain unverified.
+
+Reference: [Home Assistant MQTT binary sensor](https://www.home-assistant.io/integrations/binary_sensor.mqtt/).
+Expiry recovery follows the remaining-time contract; preserving delayed OFF across
+restart is an additional Runewatt behavior.
 
 ## Device templates and compatibility fixtures
 

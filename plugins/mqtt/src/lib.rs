@@ -9,6 +9,7 @@
 mod actions;
 mod alarm;
 mod attributes;
+mod binary_cache;
 mod climate;
 mod cover;
 mod devices;
@@ -455,6 +456,7 @@ struct Ent {
     warned_attributes: bool,
     expires_at: Option<u64>,
     off_at: Option<u64>,
+    received_at: Option<u64>,
     template_issues: Value,
     event_storage_error: Option<&'static str>,
 }
@@ -494,14 +496,19 @@ impl Ent {
             }
         }
     }
-    fn persist_sensor(&mut self, broker: &Cfg, uid: &str) {
-        if !sensor_cache::enabled(&self.component, &self.cfg)
-            || self.expires_at.is_none()
-            || !self.values.contains_key("state")
+    fn persist_reading(&mut self, broker: &Cfg, uid: &str) {
+        let result = if binary_cache::enabled(&self.component, &self.cfg) {
+            let Some(at) = self.received_at else { return };
+            binary_cache::save(broker, uid, &self.cfg, &self.values, at)
+        } else if sensor_cache::enabled(&self.component, &self.cfg)
+            && self.expires_at.is_some()
+            && self.values.contains_key("state")
         {
+            sensor_cache::save(broker, uid, &self.cfg, &self.values, self.expires_at)
+        } else {
             return;
-        }
-        match sensor_cache::save(broker, uid, &self.cfg, &self.values, self.expires_at) {
+        };
+        match result {
             Ok(()) => self.event_storage_error = None,
             Err(error) => {
                 if self.event_storage_error.is_none() {
@@ -512,7 +519,9 @@ impl Ent {
         }
     }
     fn clear_readings(&mut self) {
-        if !sensor_cache::enabled(&self.component, &self.cfg)
+        let cached =
+            sensor_cache::enabled(&self.component, &self.cfg) || binary_cache::enabled(&self.component, &self.cfg);
+        if !cached
             && self.component != "event"
             && self.component != "update"
             && !actions::owns(&self.component)
@@ -521,10 +530,11 @@ impl Ent {
             self.values.clear();
         }
         self.attributes = json!({});
-        if !sensor_cache::enabled(&self.component, &self.cfg) {
+        if !cached {
             self.expires_at = None;
+            self.off_at = None;
+            self.received_at = None;
         }
-        self.off_at = None;
     }
 
     fn state_received(&mut self, value: &str, now: u64) -> bool {
@@ -533,6 +543,7 @@ impl Ent {
             if value != on && value != p(&self.cfg, "payload_off", "OFF") && value != "None" {
                 return false;
             }
+            self.received_at = Some(now);
             self.off_at =
                 (value == on).then(|| self.cfg["off_delay"].as_u64()).flatten().map(|s| now.saturating_add(s * 1000));
         }
@@ -540,7 +551,7 @@ impl Ent {
         true
     }
 
-    fn advance(&mut self, now: u64) -> Result<()> {
+    fn settle_timers(&mut self, now: u64) -> bool {
         let off = self.off_at.is_some_and(|t| now >= t);
         let expired = self.expires_at.is_some_and(|t| now >= t);
         if off {
@@ -550,7 +561,11 @@ impl Ent {
         if expired {
             self.expires_at = None;
         }
-        if off || expired {
+        off || expired
+    }
+
+    fn advance(&mut self, now: u64) -> Result<()> {
+        if self.settle_timers(now) {
             self.render()?;
         }
         Ok(())
@@ -570,6 +585,8 @@ impl Ent {
     }
 
     fn render_report(&mut self, report: bool) -> Result<()> {
+        // Reports/availability may arrive before the timer tick after reconnect.
+        self.settle_timers(timers::now_ms());
         if !self.available() || (self.expire_after().is_some() && self.expires_at.is_none_or(|t| timers::now_ms() >= t))
         {
             let mut attrs = if self.component == "event" {
@@ -608,19 +625,7 @@ impl Ent {
                 json!({"min":c["min"].as_u64().unwrap_or(0),
                 "max":c["max"].as_u64().unwrap_or(255), "mode":s(c,"mode").unwrap_or("text"), "pattern":c["pattern"]}),
             ),
-            "binary_sensor" => {
-                let on = p(c, "payload_on", "ON");
-                let off = p(c, "payload_off", "OFF");
-                (
-                    match st {
-                        Some(v) if v == on => "on",
-                        Some(v) if v == off => "off",
-                        _ => "unknown",
-                    }
-                    .into(),
-                    json!({}),
-                )
-            }
+            "binary_sensor" => binary_cache::render(c, &self.values),
             "switch" => switch::render(c, &self.values),
             "fan" => fan::render(c, &self.values),
             "humidifier" => humidifier::render(c, &self.values),
@@ -1327,7 +1332,7 @@ impl Mqtt {
                 if role == "state" && !e.state_received(&v, timers::now_ms()) {
                     continue;
                 }
-                if e.component == "sensor" {
+                if matches!(e.component.as_str(), "sensor" | "binary_sensor") {
                     persist_sensors.insert(uid.clone());
                 }
                 e.values.insert(role, v);
@@ -1338,7 +1343,7 @@ impl Mqtt {
         for uid in touched {
             if let Some(e) = self.ents.get_mut(&uid) {
                 if persist_sensors.contains(&uid) {
-                    e.persist_sensor(&self.cfg, &uid);
+                    e.persist_reading(&self.cfg, &uid);
                 }
                 e.render_report(reported.contains(&uid))?;
             }
@@ -1400,6 +1405,12 @@ impl Mqtt {
     }
 
     fn remove_config(&mut self, key: &str, migrating: bool) -> Result<()> {
+        if !migrating
+            && let Some(uid) = self.config_topics.get(key)
+            && self.ents.get(uid).is_some_and(|e| e.component == "binary_sensor")
+        {
+            binary_cache::forget(&self.cfg, uid)?;
+        }
         if !migrating
             && let Some(uid) = self.config_topics.get(key)
             && self.ents.get(uid).is_some_and(|e| e.component == "sensor")
@@ -1630,6 +1641,9 @@ impl Mqtt {
             return Ok(());
         }
         if let Some(old) = self.config_topics.get(topic).filter(|old| **old != uid).cloned() {
+            if self.ents.get(&old).is_some_and(|e| e.component == "binary_sensor") {
+                binary_cache::forget(&self.cfg, &old)?;
+            }
             if self.ents.get(&old).is_some_and(|e| e.component == "sensor") {
                 sensor_cache::forget(&self.cfg, &old)?;
             }
@@ -1656,6 +1670,11 @@ impl Mqtt {
         if self.ents.contains_key(&uid) {
             if self.ents[&uid].component != component {
                 return Ok(());
+            }
+            let binary_changed = component == "binary_sensor"
+                && binary_cache::signature(&self.ents[&uid].cfg) != binary_cache::signature(&cfg);
+            if binary_changed {
+                binary_cache::forget(&self.cfg, &uid)?;
             }
             let sensor_changed =
                 component == "sensor" && sensor_cache::signature(&self.ents[&uid].cfg) != sensor_cache::signature(&cfg);
@@ -1690,9 +1709,17 @@ impl Mqtt {
                     e.picture = None;
                     e.image_error = None;
                 }
-                if event_changed || action_changed || mower_changed || update_changed || sensor_changed {
-                    if sensor_changed {
+                if event_changed
+                    || action_changed
+                    || mower_changed
+                    || update_changed
+                    || sensor_changed
+                    || binary_changed
+                {
+                    if sensor_changed || binary_changed {
                         e.expires_at = None;
+                        e.off_at = None;
+                        e.received_at = None;
                     }
                     e.values.clear();
                     e.event_storage_error = None;
@@ -1766,6 +1793,20 @@ impl Mqtt {
             let mut restored = Readings::new(self.next_entity_instance.wrapping_add(1));
             let mut restore_error = None;
             let mut restored_expiry = None;
+            let mut restored_binary = binary_cache::Times::default();
+            if binary_cache::enabled(&component, &cfg) && !self.ents.contains_key(&uid) {
+                match binary_cache::restore(&self.cfg, &uid, &cfg, &mut restored) {
+                    Ok(times) => {
+                        restored_expiry = times.expires;
+                        restored_binary = times;
+                    }
+                    Err(error) => {
+                        restored.clear();
+                        warn!("cannot restore MQTT binary sensor {uid}: {error}");
+                        restore_error = Some("Stored reading could not be read; waiting for a live reading.");
+                    }
+                }
+            }
             if sensor_cache::enabled(&component, &cfg) && !self.ents.contains_key(&uid) {
                 match sensor_cache::restore(&self.cfg, &uid, &cfg, &mut restored) {
                     Ok(end) => restored_expiry = end,
@@ -1806,11 +1847,19 @@ impl Mqtt {
             }
             // Never insert an intermediate unknown state before a restored event:
             // recovery-aware state automations must see unavailable -> old timestamp.
-            let (initial, attrs) = if sensor_cache::enabled(&component, &cfg) {
-                if let Some(e) = self.ents.get(&uid) {
-                    let (state, attrs) = sensor::render(&cfg, &e.values);
+            let (initial, attrs) = if sensor_cache::enabled(&component, &cfg) || binary_cache::enabled(&component, &cfg)
+            {
+                if let Some(e) = self.ents.get_mut(&uid) {
+                    e.settle_timers(timers::now_ms());
+                    let (state, attrs) = if component == "binary_sensor" {
+                        binary_cache::render(&cfg, &e.values)
+                    } else {
+                        sensor::render(&cfg, &e.values)
+                    };
                     (
-                        if e.available() && e.expires_at.is_some_and(|t| timers::now_ms() < t) {
+                        if e.available()
+                            && (e.expire_after().is_none() || e.expires_at.is_some_and(|t| timers::now_ms() < t))
+                        {
                             state
                         } else {
                             "unavailable".into()
@@ -1886,7 +1935,8 @@ impl Mqtt {
                         attributes: json!({}),
                         warned_attributes: false,
                         expires_at: restored_expiry,
-                        off_at: None,
+                        off_at: restored_binary.off,
+                        received_at: restored_binary.received,
                         template_issues: json!({}),
                         event_storage_error: restore_error,
                     },

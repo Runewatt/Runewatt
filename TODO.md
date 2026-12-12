@@ -83,7 +83,7 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   Accepted repeated readings/attributes retain history samples; invalid reports, idle
   timers and unchanged discovery do not. Protocol, production-host and recorder tests
   cover defaults, discovery edits/reconnects, history APIs and disk persistence.
-  Expiring sensor reading age follows in v0.7.64; binary-sensor/non-expiring recovery
+  Expiring sensor reading age follows in v0.7.64 and timed binaries in v0.7.69; non-expiring recovery
   and complete unit compatibility remain open. Group membership follows in v0.7.63.
   v0.7.43 preserves all device identifiers, normalized connections and model IDs for
   readings and remote actions, including connection-only devices. Aliases share device
@@ -184,7 +184,11 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   deadline across restarts/reconnects. Availability still gates recovery; invalid reports,
   attributes and metadata edits cannot extend age. Protocol and production-broker tests
   cover disk restart, expiry, account isolation, corrupt/full storage and source changes.
-  Binary-sensor timers, non-expiring readings, optimistic controls and physical checks remain open.
+  Timed binary sensors follow in v0.7.69: original expiry and delayed-OFF deadlines survive
+  restarts/reconnects, with expired readings unavailable and elapsed OFF delays settled
+  before recovery. Protocol and production-broker tests cover disk restart, availability,
+  repeated/reset/invalid reports, metadata/source edits, migration/removal and storage failures.
+  Non-expiring ordinary readings, optimistic controls and physical checks remain open.
 
 - [ ] Reproduce the 2026-12-12 live MQTT compatibility warnings with the actual discovery
   payloads: Z-Wave `homeassistant/light/nodeID_8/rgb_dimmer/config` is rejected;

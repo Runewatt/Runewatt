@@ -1,5 +1,8 @@
 # MQTT (with device discovery)
 
+Timed motion/door sensors preserve their expiry and delayed-OFF deadlines across restart
+from v0.7.69 (package 0.44.0). See [recovery behavior and limits](../../docs/mqtt-coverage.md#timed-binary-sensor-recovery-v0769).
+
 Z-Wave JS UI RGB+CCT templates are supported from v0.7.68 (package 0.43.0), including
 shared RGB/white reports, warm/cold white commands and bounded local expressions.
 See [template support and limits](../../docs/mqtt-coverage.md#device-templates-and-compatibility-fixtures).

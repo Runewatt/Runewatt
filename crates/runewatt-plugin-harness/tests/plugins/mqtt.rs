@@ -8,6 +8,8 @@ const BROKER: &str = "192.168.1.5";
 mod actions;
 #[path = "mqtt_alarm.rs"]
 mod alarm;
+#[path = "mqtt_binary_cache.rs"]
+mod binary_cache;
 #[path = "mqtt_bridge_templates.rs"]
 mod bridge_templates;
 #[path = "mqtt_camera.rs"]
