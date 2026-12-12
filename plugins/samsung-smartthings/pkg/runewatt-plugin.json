@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.samsung_smartthings",
   "name": "SmartThings",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "api": "0.2.0",
   "description": "SmartThings OAuth integration for supported lights, TVs, thermostats, locks and sensors, plus read-only washer, dryer, dishwasher and oven monitoring by reported component capabilities.",
   "authors": [
@@ -22,6 +22,15 @@
     "sensor",
     "switch"
   ],
+  "setup": {
+    "instructions": "Create a SmartThings API Access App with the requested device/location scopes and a redirect URL you control. Save its client ID, secret and exact redirect URL in Settings. Choose Start sign-in, open the SmartThings link and approve access. Paste the complete redirected browser address into Callback URL, save, then choose Finish sign-in within ten minutes. The redirect page need not load. The protected saved callback is ignored after completion; replace it for a new sign-in.",
+    "status_entity": {"domain":"sensor", "unique_id":"connection"},
+    "test_service":"smartthings.test_connection",
+    "actions":[
+      {"service":"smartthings.authorize", "title":"Start sign-in", "description":"Open a state-checked browser sign-in for your SmartThings account."},
+      {"service":"smartthings.complete_sign_in", "title":"Finish sign-in", "description":"Validate and exchange the complete Callback URL saved in Settings."}
+    ]
+  },
   "capabilities": [
     {
       "capability": "network:http",
@@ -36,15 +45,12 @@
   },
   "config_schema": {
     "type": "object",
-    "required": [
-      "client_id",
-      "client_secret"
-    ],
     "additionalProperties": false,
     "properties": {
       "client_id": {
         "type": "string",
-        "title": "OAuth client id (SmartThings CLI: smartthings apps:create, type OAuth-In App)"
+        "title": "Client ID",
+        "description": "From your SmartThings API Access App (OAuth-In App). See developer.smartthings.com/docs/service-integrations/app-setup."
       },
       "client_secret": {
         "type": "string",
@@ -52,13 +58,18 @@
       },
       "redirect_uri": {
         "type": "string",
-        "default": "https://httpbin.org/get",
-        "title": "Redirect URI registered with the app"
+        "title": "Registered redirect URL",
+        "description": "Exact HTTPS callback URL you control and registered with your app. Loopback HTTP is allowed. Do not use a third-party callback site."
+      },
+      "callback_url": {
+        "type":"string", "format":"password", "title":"Callback URL",
+        "description":"Full browser address after approval, including code and state. Save then choose Finish sign-in. Replace the protected saved value for the next sign-in."
       },
       "refresh_token": {
         "type": "string",
         "format": "password",
-        "title": "Existing refresh token (optional; otherwise use smartthings.authorize)"
+        "title": "Existing refresh token (advanced, optional)",
+        "description": "Use normal sign-in unless migrating your own credentials. Rejected imports are not retried until settings change or a new sign-in succeeds."
       },
       "poll_seconds": {
         "type": "integer",

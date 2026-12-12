@@ -400,8 +400,14 @@ and named washer/dryer/dishwasher/oven components; actual household models remai
   physical devices, correct oven states/phases, validated reported timing/progress,
   health gating, rate-limit backoff and startup/outage recovery. Fourteen Wasm tests
   cover these paths and existing controls; build/clippy pass. Samsung-specific
-  capabilities, live inventory reconciliation, normal setup-panel adoption and physical
+  capabilities, live inventory reconciliation and physical
   household verification remain open; no completion event is inferred from a timer.
+  SmartThings 0.3.0 adds normal sign-in/callback/connection-test setup, fixes the OAuth
+  endpoint paths, removes the third-party redirect default, validates expiring random
+  state and binds rotating tokens to configured credentials. Rejected credentials stop
+  retrying across restarts; errors never echo token-response bodies. Twenty-three Wasm
+  tests and a packaged-server setup smoke pass. Manual callback handoff and the explicit
+  advanced code-completion service remain; live account verification is still separate.
 - [ ] Miele dishwasher: add account/device selection and monitoring using the official
   Miele API; evaluate the local protocol as an alternative. Include program, phase,
   remaining time, door and alerts only where reported; test authentication, stale data,

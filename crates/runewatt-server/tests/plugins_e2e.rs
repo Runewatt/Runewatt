@@ -5168,3 +5168,59 @@ async fn miele_setup_handoff_preserves_secrets_and_does_not_grant_network_access
     assert_eq!(client.plugin(id).await["grants"], json!([]));
     server.shutdown().await.unwrap();
 }
+
+/// Exercise normal SmartThings setup through a packaged component and the real
+/// WebSocket API, without a live account or a token exchange. The package keeps
+/// its existing required HTTP grant; setup must not add any permissions.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn smartthings_setup_handoff_validates_callback_and_preserves_secrets() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("samsung-smartthings/pkg")).unwrap();
+    let file = dir.path().join("smartthings.rwp");
+    package.write_file(&file).unwrap();
+    let id = "runewatt.samsung_smartthings";
+    let cfg = json!({"client_id":"public-client", "client_secret":"private-smartthings-secret",
+        "redirect_uri":"https://runewatt.example/smartthings"});
+    plugins::cli_install(dir.path(), &file, Grants::Some(vec!["network:http".into()]), true, Some(cfg)).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let mut client = Client::connect(&server).await;
+    client.wait_status(id, "running").await;
+    let initial = client.ok(json!({"type":"runewatt/plugins/setup_status","plugin_id":id})).await;
+    assert_eq!(initial["state"], "needs_setup");
+    let started = client
+        .ok(json!({"type":"runewatt/plugins/setup_action","plugin_id":id,"service":"smartthings.authorize"}))
+        .await;
+    assert_eq!(started["state"], "needs_pairing", "{started}");
+    let url = url::Url::parse(started["authorization_url"].as_str().unwrap()).unwrap();
+    assert_eq!(url.host_str(), Some("api.smartthings.com"));
+    assert_eq!(url.path(), "/oauth/authorize");
+    assert!(url.query_pairs().any(|(key, value)| key == "scope" && value == "r:devices:* x:devices:* r:locations:*"));
+    assert!(!started.to_string().contains("private-smartthings-secret"));
+    assert!(!started["detail"].as_str().unwrap().contains("https://"));
+    client
+        .ok(json!({"type":"runewatt/plugins/set_config","plugin_id":id,"config":{
+        "client_id":"public-client", "redirect_uri":"https://runewatt.example/smartthings",
+        "callback_url":"https://runewatt.example/smartthings?code=private-one-time-code&state=wrong"}}))
+        .await;
+    client.wait_status(id, "running").await;
+    let configured = client.plugin(id).await;
+    assert_eq!(configured["config_secrets"]["client_secret"], true);
+    assert_eq!(configured["config_secrets"]["callback_url"], true);
+    assert!(!configured.to_string().contains("private-smartthings-secret"));
+    assert!(!configured.to_string().contains("private-one-time-code"));
+    let rejected = client
+        .ok(json!({"type":"runewatt/plugins/setup_action","plugin_id":id,"service":"smartthings.complete_sign_in"}))
+        .await;
+    assert!(rejected["action_error"].as_str().unwrap().contains("state does not match"), "{rejected}");
+    assert!(!rejected.to_string().contains("private-one-time-code"));
+    assert_eq!(client.plugin(id).await["grants"], json!(["network:http"]));
+    server.shutdown().await.unwrap();
+}

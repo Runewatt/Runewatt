@@ -11,5 +11,8 @@ crate-type = ["cdylib"]
 [dependencies]
 runewatt-plugin-sdk.workspace = true
 serde.workspace = true
+sha2.workspace = true
+getrandom.workspace = true
+url = "2"
 
 chrono = { version = "0.4.45", default-features = false, features = ["std"] }

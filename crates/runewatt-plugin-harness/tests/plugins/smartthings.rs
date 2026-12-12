@@ -1,10 +1,10 @@
-use runewatt_harness::fakes::smartthings::{CLIENT_ID, CLIENT_SECRET, CODE, Cloud};
+use runewatt_harness::fakes::smartthings::{CLIENT_ID, CLIENT_SECRET, CODE, Cloud, REDIRECT};
 use runewatt_harness::*;
 use std::time::Duration;
 
 fn harness(c: &Cloud) -> Harness {
     let mut h = Harness::new("samsung-smartthings")
-        .config(json!({ "client_id": CLIENT_ID, "client_secret": CLIENT_SECRET }))
+        .config(config())
         .net(FakeNet::new().http("api.smartthings.com", c.clone()))
         .build()
         .unwrap();
@@ -12,13 +12,26 @@ fn harness(c: &Cloud) -> Harness {
     h
 }
 
+fn config() -> Value {
+    json!({ "client_id": CLIENT_ID, "client_secret": CLIENT_SECRET, "redirect_uri":REDIRECT })
+}
+fn callback(h: &mut Harness) -> String {
+    let response = h.call("smartthings.authorize", &[], json!({})).unwrap().unwrap();
+    let url = response["url"].as_str().unwrap();
+    assert!(url.starts_with("https://api.smartthings.com/oauth/authorize?"));
+    assert!(url.contains("scope=r%3Adevices%3A"));
+    assert!(!url.contains(CLIENT_SECRET));
+    let pending: Value = serde_json::from_slice(&h.host().storage["pending"]).unwrap();
+    assert_eq!(pending["state"].as_str().unwrap().len(), 64);
+    format!("{REDIRECT}?code={CODE}&state={}", pending["state"].as_str().unwrap())
+}
+
 fn authorized(c: &Cloud) -> Harness {
     let mut h = harness(c);
-    let r = h.call("smartthings.authorize", &[], json!({})).unwrap().unwrap();
-    let url = r["url"].as_str().unwrap();
-    assert!(url.starts_with("https://api.smartthings.com/v1/oauth/authorize?client_id=st-client&response_type=code"));
-    assert!(url.contains("scope=r%3Adevices%3A%2A"));
-    h.call("smartthings.finish", &[], json!({ "code": CODE })).unwrap();
+    let mut cfg = config();
+    cfg["callback_url"] = json!(callback(&mut h));
+    h.reconfigure(cfg).unwrap();
+    h.call("smartthings.complete_sign_in", &[], json!({})).unwrap();
     h
 }
 
@@ -94,10 +107,11 @@ fn tokens_refresh_rotate_and_persist() {
 fn unauthorized_start_and_bad_code() {
     let c = Cloud::new();
     let mut h = harness(&c);
-    assert!(h.entity_ids().is_empty());
+    assert_eq!(h.entity_ids().len(), 1);
     assert!(h.host().logs.iter().any(|(_, m)| m.contains("smartthings.authorize")));
     let e = h.call("smartthings.finish", &[], json!({ "code": "nope" })).unwrap_err();
-    assert!(e.contains("invalid_grant"), "{e}");
+    assert!(e.contains("authorization failed"), "{e}");
+    assert!(!e.contains("never-print-this-token"));
 }
 
 fn component(id: &str, label: &str, caps: &[&str]) -> Value {
@@ -278,7 +292,7 @@ fn revoked_authentication_is_unavailable_and_can_be_authorized_again_after_resta
     c.expire();
     c.0.lock().unwrap().revoke_refresh = true;
     poll(&mut h);
-    assert!(h.host().entities.values().all(|e| e.state == "unavailable"));
+    assert!(h.host().entities.values().filter(|e| e.unique_id != "connection").all(|e| e.state == "unavailable"));
     h.restart().unwrap();
     assert!(h.call("smartthings.authorize", &[], json!({})).unwrap().is_some());
     h.call("smartthings.finish", &[], json!({"code":CODE})).unwrap();
@@ -302,7 +316,7 @@ fn rate_limits_pause_requests_and_pagination_cannot_send_tokens_to_a_different_h
     c.0.lock().unwrap().next_page = Some("https://untrusted.example/devices".into());
     let mut h = harness(&c);
     assert!(h.call("smartthings.finish", &[], json!({"code":CODE})).unwrap_err().contains("invalid API page URL"));
-    assert!(h.entity_ids().is_empty());
+    assert!(h.entity_ids().len() == 1);
     assert!(!h.host().http_log.iter().any(|r| r.url.contains("untrusted")));
 }
 #[test]
@@ -339,7 +353,13 @@ fn startup_inventory_outage_retries_complete_discovery_and_recovers_without_reau
         // Fresh plugin instance has no in-memory devices. The host retains IDs,
         // but no earlier reading may remain available after failed discovery.
         h.restart().unwrap();
-        assert!(h.host().entities.values().all(|e| e.state == "unavailable" && e.attributes == json!({})));
+        assert!(
+            h.host()
+                .entities
+                .values()
+                .filter(|e| e.unique_id != "connection")
+                .all(|e| e.state == "unavailable" && e.attributes == json!({}))
+        );
         assert!(h.host().logs.iter().any(|(_, message)| message.contains("connection failed")));
         assert!(h.call("smartthings.authorize", &[], json!({})).unwrap().is_some());
         let attempts = c.0.lock().unwrap().requests.iter().filter(|p| *p == "/v1/devices").count();
@@ -388,7 +408,7 @@ fn partial_start_registration_failure_retries_inventory_and_does_not_leave_orpha
         let limit = h.host().policy.max_entities;
         h.host_mut().policy.max_entities = cap;
         assert!(h.call("smartthings.finish", &[], json!({"code":CODE})).is_err());
-        assert!(h.host().entities.values().all(|e| e.state == "unavailable"));
+        assert!(h.host().entities.values().filter(|e| e.unique_id != "connection").all(|e| e.state == "unavailable"));
         h.host_mut().policy.max_entities = limit;
         poll(&mut h);
         assert_eq!(h.state("sensor.washer").state, "run");
@@ -397,4 +417,240 @@ fn partial_start_registration_failure_retries_inventory_and_does_not_leave_orpha
         assert_eq!(h.state("lock.front_door_lock").state, "locked");
         assert!(c.0.lock().unwrap().commands.is_empty());
     }
+}
+
+fn connection(h: &Harness) -> String {
+    h.state(&h.find("sensor", "connection")).state.clone()
+}
+fn token_requests(c: &Cloud) -> usize {
+    c.0.lock().unwrap().requests.iter().filter(|p| p.as_str() == "/oauth/token").count()
+}
+fn save_callback(h: &mut Harness, callback: &str) {
+    let mut cfg = config();
+    cfg["callback_url"] = json!(callback);
+    h.reconfigure(cfg).unwrap();
+}
+
+#[test]
+fn normal_setup_survives_restart_and_consumes_only_the_checked_callback() {
+    let c = Cloud::new();
+    let mut h = harness(&c);
+    assert_eq!(connection(&h), "needs_setup");
+    let cb = callback(&mut h);
+    let setup = h.find("sensor", "connection");
+    assert!(h.attr(&setup, "authorization_url").as_str().unwrap().contains("state="));
+    assert!(!h.attr(&setup, "error").as_str().unwrap().contains("https://"));
+    h.restart().unwrap();
+    assert_eq!(connection(&h), "needs_pairing");
+    save_callback(&mut h, &cb);
+    h.call("smartthings.complete_sign_in", &[], json!({})).unwrap();
+    assert_eq!(connection(&h), "connected");
+    assert!(!h.host().storage.contains_key("pending"));
+    assert!(h.call("smartthings.complete_sign_in", &[], json!({})).is_err());
+    assert_eq!(token_requests(&c), 1);
+    let tokens: Value = serde_json::from_slice(&h.host().storage["tokens"]).unwrap();
+    assert_eq!(tokens["binding"].as_str().unwrap().len(), 64);
+    assert_eq!(tokens["installed_app_id"], "fixture-installation");
+    h.restart().unwrap();
+    h.call("smartthings.test_connection", &[], json!({})).unwrap();
+    assert_eq!(connection(&h), "connected");
+    assert_eq!(token_requests(&c), 1);
+}
+
+#[test]
+fn setup_rejects_wrong_state_redirect_duplicate_query_denial_and_expiry_without_token_calls() {
+    let c = Cloud::new();
+    let mut h = harness(&c);
+    let cb = callback(&mut h);
+    for bad in [
+        cb.replace("state=", "state=wrong"),
+        cb.replace("runewatt.example", "attacker.example"),
+        format!("{cb}&state=duplicate"),
+        format!("{cb}&code=duplicate"),
+        format!("{cb}#fragment"),
+    ] {
+        save_callback(&mut h, &bad);
+        assert!(h.call("smartthings.complete_sign_in", &[], json!({})).is_err());
+        assert_eq!(token_requests(&c), 0);
+    }
+    save_callback(&mut h, &format!("{cb}&error=access_denied"));
+    assert!(h.call("smartthings.complete_sign_in", &[], json!({})).unwrap_err().contains("denied"));
+    assert_eq!(connection(&h), "needs_setup");
+    let cb = callback(&mut h);
+    h.advance(Duration::from_secs(601)).unwrap();
+    save_callback(&mut h, &cb);
+    assert!(h.call("smartthings.complete_sign_in", &[], json!({})).is_err());
+    assert_eq!(token_requests(&c), 0);
+}
+
+#[test]
+fn empty_install_is_configurable_and_new_authorization_requires_an_explicit_safe_redirect() {
+    let c = Cloud::new();
+    let mut h = Harness::new("samsung-smartthings")
+        .config(json!({}))
+        .net(FakeNet::new().http("api.smartthings.com", c.clone()))
+        .build()
+        .unwrap();
+    h.init().unwrap();
+    assert_eq!(connection(&h), "needs_setup");
+    assert!(h.call("smartthings.authorize", &[], json!({})).is_err());
+    for redirect in [
+        "",
+        "http://external.example/callback",
+        "https://user:password@example.com/callback",
+        "https://example.com/callback?x=1",
+    ] {
+        let mut cfg = config();
+        cfg["redirect_uri"] = json!(redirect);
+        h.reconfigure(cfg).unwrap();
+        assert!(h.call("smartthings.authorize", &[], json!({})).is_err());
+    }
+    assert!(c.0.lock().unwrap().requests.is_empty());
+    h.reconfigure(config()).unwrap();
+    // Explicit advanced compatibility path still accepts caller-validated codes.
+    h.call("smartthings.finish", &[], json!({"code":CODE})).unwrap();
+    assert_eq!(connection(&h), "connected");
+}
+
+#[test]
+fn legacy_tokens_are_verified_before_use_and_config_changes_invalidate_the_binding() {
+    let c = Cloud::new();
+    let mut h = authorized(&c);
+    let mut tokens: Value = serde_json::from_slice(&h.host().storage["tokens"]).unwrap();
+    tokens.as_object_mut().unwrap().remove("binding");
+    h.host_mut().storage.insert("tokens".into(), serde_json::to_vec(&tokens).unwrap());
+    c.0.lock().unwrap().requests.clear();
+    h.restart().unwrap();
+    assert_eq!(c.0.lock().unwrap().requests.first().unwrap(), "/oauth/token");
+    let tokens: Value = serde_json::from_slice(&h.host().storage["tokens"]).unwrap();
+    assert!(!tokens["binding"].as_str().unwrap().is_empty());
+    let before = token_requests(&c);
+    let mut cfg = config();
+    cfg["client_secret"] = json!("different-secret");
+    h.reconfigure(cfg).unwrap();
+    assert_eq!(connection(&h), "needs_setup");
+    assert_eq!(h.state("sensor.washer").state, "unavailable");
+    h.restart().unwrap();
+    h.advance(Duration::from_secs(300)).unwrap();
+    assert_eq!(token_requests(&c), before);
+    assert!(!h.host().storage.contains_key("tokens"));
+}
+
+#[test]
+fn rejected_imports_do_not_retry_after_restart_and_replacing_the_seed_recovers() {
+    let c = Cloud::new();
+    let mut h = harness(&c);
+    let mut cfg = config();
+    cfg["refresh_token"] = json!("invalid-seed");
+    h.reconfigure(cfg.clone()).unwrap();
+    assert_eq!(connection(&h), "needs_setup");
+    assert_eq!(token_requests(&c), 1);
+    h.advance(Duration::from_secs(300)).unwrap();
+    h.restart().unwrap();
+    h.advance(Duration::from_secs(300)).unwrap();
+    assert_eq!(token_requests(&c), 1);
+    c.0.lock().unwrap().refresh = "fresh-seed".into();
+    cfg["refresh_token"] = json!("fresh-seed");
+    h.reconfigure(cfg).unwrap();
+    assert_eq!(connection(&h), "connected");
+    assert_eq!(h.state("sensor.washer").state, "run");
+    assert!(!h.host().storage.contains_key("rejected_seed"));
+}
+
+#[test]
+fn non_json_auth_errors_stop_or_back_off_without_exposing_response_content() {
+    for status in [400, 401, 403, 429, 503] {
+        let c = Cloud::new();
+        let mut h = authorized(&c);
+        {
+            let mut s = c.0.lock().unwrap();
+            s.token_error = Some(status);
+            s.token_error_text = true;
+            s.access = "expired".into();
+        }
+        poll(&mut h);
+        assert_eq!(h.state("sensor.washer").state, "unavailable");
+        let count = token_requests(&c);
+        if status == 429 || status == 503 {
+            assert_eq!(connection(&h), "unavailable");
+            h.advance(Duration::from_secs(60)).unwrap();
+            assert_eq!(token_requests(&c), count);
+            c.0.lock().unwrap().token_error = None;
+            poll(&mut h);
+            assert_eq!(connection(&h), "connected");
+        } else {
+            assert_eq!(connection(&h), "needs_setup");
+            assert!(!h.host().storage.contains_key("tokens"));
+            h.advance(Duration::from_secs(300)).unwrap();
+            h.restart().unwrap();
+            assert_eq!(token_requests(&c), count);
+        }
+        let exposed = format!("{:?} {:?} {:?}", h.host().logs, h.host().entities, h.timer_errors);
+        assert!(!exposed.contains("never-print-this-token"));
+        assert!(!exposed.contains(CLIENT_SECRET));
+    }
+}
+
+#[test]
+fn incomplete_rotated_token_response_requires_new_sign_in_instead_of_reusing_consumed_refresh() {
+    let c = Cloud::new();
+    let mut h = authorized(&c);
+    {
+        let mut s = c.0.lock().unwrap();
+        s.incomplete_tokens = true;
+        s.access = "expired".into();
+    }
+    poll(&mut h);
+    assert_eq!(connection(&h), "needs_setup");
+    assert!(!h.host().storage.contains_key("tokens"));
+    let count = token_requests(&c);
+    h.advance(Duration::from_secs(300)).unwrap();
+    h.restart().unwrap();
+    assert_eq!(token_requests(&c), count);
+    c.0.lock().unwrap().incomplete_tokens = false;
+    let cb = callback(&mut h);
+    save_callback(&mut h, &cb);
+    h.call("smartthings.complete_sign_in", &[], json!({})).unwrap();
+    assert_eq!(connection(&h), "connected");
+}
+
+#[test]
+fn failed_reauthorization_preserves_existing_tokens_and_removes_consumed_sign_in_link() {
+    let c = Cloud::new();
+    let mut h = authorized(&c);
+    let tokens = h.host().storage["tokens"].clone();
+    let cb = callback(&mut h).replace(&format!("code={CODE}"), "code=invalid");
+    save_callback(&mut h, &cb);
+    let error = h.call("smartthings.complete_sign_in", &[], json!({})).unwrap_err();
+    assert!(error.contains("authorization failed"));
+    assert!(!error.contains("never-print-this-token"));
+    assert_eq!(h.host().storage["tokens"], tokens);
+    assert!(!h.host().storage.contains_key("pending"));
+    let setup = h.find("sensor", "connection");
+    assert!(h.attr(&setup, "authorization_url").is_null());
+    assert_eq!(h.state("sensor.washer").state, "run");
+    let count = token_requests(&c);
+    poll(&mut h);
+    assert_eq!(connection(&h), "connected");
+    assert_eq!(token_requests(&c), count);
+}
+
+#[test]
+fn corrupt_stored_tokens_recover_to_setup_without_exposing_values() {
+    let c = Cloud::new();
+    let mut h = authorized(&c);
+    h.host_mut().storage.insert("tokens".into(), br#"{"expires_at_ms":"never-print-this-token"}"#.to_vec());
+    let count = token_requests(&c);
+    h.restart().unwrap();
+    assert_eq!(connection(&h), "needs_setup");
+    assert!(!h.host().storage.contains_key("tokens"));
+    h.advance(Duration::from_secs(300)).unwrap();
+    assert_eq!(token_requests(&c), count);
+    assert!(
+        !format!("{:?} {:?} {:?}", h.host().logs, h.host().entities, h.timer_errors).contains("never-print-this-token")
+    );
+    let cb = callback(&mut h);
+    save_callback(&mut h, &cb);
+    h.call("smartthings.complete_sign_in", &[], json!({})).unwrap();
+    assert_eq!(connection(&h), "connected");
 }

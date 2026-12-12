@@ -28,7 +28,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 5 | ecobee | `ecobee` | **functional** (6 tests) | cloud HTTPS (Auth0 login) | **core contract only** |
 | 6 | UniFi | `unifi` | functional; protocol tested | LAN HTTPS Integration API | needs `runewatt:lan` |
 | 7a | Samsung TV | `samsung-tv` | **functional** (7 tests) | LAN HTTP :8001 + WebSocket/TLS :8002 + WoL | needs `runewatt:lan` |
-| 7b | Samsung appliances | `samsung-smartthings` | **functional** (4 tests) | cloud HTTPS (OAuth) | **core contract only** |
+| 7b | Samsung appliances | `samsung-smartthings` | Named appliance components and normal sign-in; 23 protocol/setup tests plus packaged-server smoke; household models unverified | cloud HTTPS (OAuth) | **core contract only** |
 | 7c | Miele connected appliances | `miele` | Read-only monitoring; seven protocol/automation tests; live account and dishwasher unverified | Official cloud HTTPS (OAuth); manual browser callback handoff in Setup | **core contract only** |
 | 7d | LG ThinQ laundry | `lg-thinq` | Profile-backed monitoring; nine protocol/automation tests; household models unverified | Official cloud HTTPS (personal token); polling | **core contract only** |
 | 8 | PowerView shades | `powerview` | **functional** (4 tests) | LAN HTTP | needs `runewatt:lan` |

@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 pub const CLIENT_ID: &str = "st-client";
 pub const CLIENT_SECRET: &str = "st-secret";
 pub const CODE: &str = "Ab12Cd";
-pub const REDIRECT: &str = "https://httpbin.org/get";
+pub const REDIRECT: &str = "https://runewatt.example/smartthings";
 
 pub struct State {
     pub access: String,
@@ -25,6 +25,9 @@ pub struct State {
     pub revoke_refresh: bool,
     pub next_page: Option<String>,
     pub failed_inventory_page: Option<u8>,
+    pub token_error: Option<u16>,
+    pub incomplete_tokens: bool,
+    pub token_error_text: bool,
 }
 
 #[derive(Clone)]
@@ -91,6 +94,9 @@ impl Cloud {
             revoke_refresh: false,
             next_page: None,
             failed_inventory_page: None,
+            token_error: None,
+            incomplete_tokens: false,
+            token_error_text: false,
         })))
     }
     pub fn expire(&self) {
@@ -110,7 +116,19 @@ impl FakeHttp for Cloud {
     fn handle(&mut self, r: &Req) -> Resp {
         let mut s = self.0.lock().unwrap();
         s.requests.push(r.path.clone());
-        if r.path == "/v1/oauth/token" && r.method == "POST" {
+        if r.path == "/oauth/token" && r.method == "POST" {
+            if let Some(status) = s.token_error {
+                let mut response = if s.token_error_text {
+                    Resp::text(status, if status == 401 { "" } else { "never-print-this-token" })
+                } else {
+                    Resp::json(
+                        status,
+                        &json!({"error":"private-token-error", "client_secret":CLIENT_SECRET, "refresh_token":"never-print-this-token"}),
+                    )
+                };
+                response.headers.push(("Retry-After".into(), "90".into()));
+                return response;
+            }
             let want = format!("Basic {}", b64(&format!("{CLIENT_ID}:{CLIENT_SECRET}")));
             if r.header("authorization") != Some(want.as_str()) || r.form("client_id").as_deref() != Some(CLIENT_ID) {
                 return Resp::json(401, &json!({ "error": "invalid_client" }));
@@ -131,14 +149,17 @@ impl FakeHttp for Cloud {
                 _ => false,
             };
             if !ok {
-                return Resp::json(400, &json!({ "error": "invalid_grant" }));
+                return Resp::json(400, &json!({ "error": "invalid_grant", "private":"never-print-this-token" }));
             }
             s.token_gen += 1;
             s.access = format!("at-{}", s.token_gen);
             s.refresh = format!("rt-{}", s.token_gen);
+            if s.incomplete_tokens {
+                return Resp::json(200, &json!({"access_token":s.access,"expires_in":86399}));
+            }
             return Resp::json(
                 200,
-                &json!({ "access_token": s.access, "refresh_token": s.refresh, "token_type": "bearer", "expires_in": 86399, "scope": "r:devices:* x:devices:*" }),
+                &json!({ "access_token": s.access, "refresh_token": s.refresh, "token_type": "bearer", "expires_in": 86399, "scope": "r:devices:* x:devices:*", "installed_app_id":"fixture-installation" }),
             );
         }
         if r.header("authorization") != Some(&format!("Bearer {}", s.access)) || s.access == "expired" {

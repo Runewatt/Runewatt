@@ -1,9 +1,9 @@
 //! SmartThings via the official API.
 //!
 //! ```text
-//! Auth:     smartthings.authorize -> URL to open; you approve; SmartThings redirects to
-//!           redirect_uri?code=...; smartthings.finish {"code"} exchanges it.
-//!           POST /v1/oauth/token (Basic client_id:secret), 24 h access tokens,
+//! Auth:     normal Setup uses authorize + a saved, state-checked Callback URL.
+//!           smartthings.finish {"code"} remains an advanced compatibility service.
+//!           POST /oauth/token (Basic client_id:secret), 24 h access tokens,
 //!           refresh tokens rotate and are persisted every time.
 //! Devices:  GET /v1/devices (paged), GET /v1/devices/{id}/status
 //! Commands: POST /v1/devices/{id}/commands {"commands":[{component,capability,command,arguments}]}
@@ -13,28 +13,27 @@
 
 use runewatt_plugin_sdk::prelude::*;
 use runewatt_plugin_sdk::services::{ResponseSupport, ServiceDef};
-use runewatt_plugin_sdk::util::{base64_encode, percent_encode};
+use runewatt_plugin_sdk::util::percent_encode;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod appliance;
+mod auth;
 
 const API: &str = "https://api.smartthings.com/v1";
 const SCOPES: &str = "r:devices:* x:devices:* r:locations:*";
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
+#[serde(default)]
 struct Cfg {
     client_id: String,
     client_secret: String,
-    #[serde(default = "default_redirect")]
     redirect_uri: String,
+    callback_url: String,
     #[serde(default)]
     refresh_token: Option<String>,
     #[serde(default = "default_poll")]
     poll_seconds: u64,
-}
-fn default_redirect() -> String {
-    "https://httpbin.org/get".into()
 }
 fn default_poll() -> u64 {
     30
@@ -45,6 +44,10 @@ struct Tokens {
     access: String,
     refresh: String,
     expires_at_ms: u64,
+    #[serde(default)]
+    binding: String,
+    #[serde(default)]
+    installed_app_id: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -75,6 +78,8 @@ struct St {
     devices: BTreeMap<String, Device>,
     retry_at_ms: u64,
     started: bool,
+    setup: Entity,
+    failures: u32,
 }
 
 fn has(caps: &[String], c: &str) -> bool {
@@ -131,91 +136,6 @@ fn unit(status: &Value, cap: &str, attr: &str) -> Option<String> {
 }
 
 impl St {
-    // ---- auth -----------------------------------------------------------
-
-    fn basic(&self) -> String {
-        format!("Basic {}", base64_encode(format!("{}:{}", self.cfg.client_id, self.cfg.client_secret).as_bytes()))
-    }
-
-    fn token_request(&mut self, fields: &[(&str, &str)]) -> Result<()> {
-        let r = Request::post(format!("{API}/oauth/token"))
-            .header("Authorization", self.basic())
-            .header("Accept", "application/json")
-            .form(fields)
-            .send()?;
-        if !r.ok() {
-            let body = r.text().unwrap_or_default();
-            bail!(
-                "SmartThings token request failed (HTTP {}): {}",
-                r.status,
-                body.chars().take(200).collect::<String>()
-            );
-        }
-        let v: Value = r.json()?;
-        let access = v["access_token"].as_str().ok_or("no access_token")?.to_string();
-        let refresh = v["refresh_token"]
-            .as_str()
-            .map(String::from)
-            .or_else(|| self.tokens.as_ref().map(|t| t.refresh.clone()))
-            .ok_or("no refresh_token")?;
-        let ttl = v["expires_in"].as_u64().unwrap_or(86_400);
-        let t = Tokens { access, refresh, expires_at_ms: timers::now_ms() + ttl * 1000 };
-        storage::set_json("tokens", &t)?;
-        self.tokens = Some(t);
-        Ok(())
-    }
-
-    fn refresh(&mut self) -> Result<()> {
-        let rt = self.tokens.as_ref().map(|t| t.refresh.clone()).ok_or("not authorized: call smartthings.authorize")?;
-        let cid = self.cfg.client_id.clone();
-        self.token_request(&[("grant_type", "refresh_token"), ("refresh_token", &rt), ("client_id", &cid)])
-    }
-
-    fn authorize_url(&self) -> String {
-        format!(
-            "{API}/oauth/authorize?client_id={}&response_type=code&redirect_uri={}&scope={}",
-            percent_encode(&self.cfg.client_id),
-            percent_encode(&self.cfg.redirect_uri),
-            percent_encode(SCOPES)
-        )
-    }
-
-    /// API call with proactive + reactive (401) refresh.
-    fn api(&mut self, method: &str, path: &str, body: Option<&Value>) -> Result<Value> {
-        if timers::now_ms() < self.retry_at_ms {
-            bail!("SmartThings is waiting before retrying the API");
-        }
-        if self.tokens.as_ref().is_some_and(|t| timers::now_ms() + 300_000 >= t.expires_at_ms) {
-            self.refresh()?;
-        }
-        for attempt in 0..2 {
-            let tok = self.tokens.as_ref().ok_or("not authorized: call smartthings.authorize")?.access.clone();
-            let url = if path.starts_with("https://api.smartthings.com/v1/") {
-                path.to_string()
-            } else if path.starts_with('/') && !path.starts_with("//") {
-                format!("{API}{path}")
-            } else {
-                bail!("SmartThings returned an invalid API page URL");
-            };
-            let mut req = Request::new(method, url).bearer(&tok).header("Accept", "application/json");
-            if let Some(b) = body {
-                req = req.json(b)?;
-            }
-            let r = req.send()?;
-            if r.status == 401 && attempt == 0 {
-                self.refresh()?;
-                continue;
-            }
-            if r.status == 429 {
-                let seconds = r.header("Retry-After").and_then(|v| v.parse::<u64>().ok()).unwrap_or(60).clamp(15, 3600);
-                self.retry_at_ms = timers::now_ms().saturating_add(seconds * 1000);
-                bail!("SmartThings rate limit hit; waiting before retrying");
-            }
-            return r.error_for_status()?.json();
-        }
-        unreachable!()
-    }
-
     // ---- devices --------------------------------------------------------
 
     fn discover(&mut self) -> Result<()> {
@@ -449,9 +369,11 @@ impl St {
     }
     fn poll(&mut self) -> Result<()> {
         let ids: BTreeSet<String> = self.devices.values().map(|d| d.id.clone()).collect();
+        let mut failed = false;
         for id in ids {
-            if timers::now_ms() < self.retry_at_ms {
+            if self.tokens.is_none() || timers::now_ms() < self.retry_at_ms {
                 self.unavailable(&id)?;
+                failed = true;
                 continue;
             }
             // Health is cloud connectivity evidence, not proof of a fresh appliance
@@ -461,11 +383,13 @@ impl St {
                     Ok(health) if health["state"] == "ONLINE" => {}
                     Ok(_) => {
                         self.unavailable(&id)?;
+                        failed = true;
                         continue;
                     }
                     Err(e) => {
                         warn!("health for {id} failed: {e}");
                         self.unavailable(&id)?;
+                        failed = true;
                         continue;
                     }
                 }
@@ -475,11 +399,13 @@ impl St {
                 Err(e) => {
                     warn!("status for {id} failed: {e}");
                     self.unavailable(&id)?;
+                    failed = true;
                     continue;
                 }
             };
             for d in self.devices.values_mut().filter(|d| d.id == id) {
                 if !status["components"][&d.component].is_object() {
+                    failed = true;
                     d.status = Value::Null;
                     d.entity.unavailable()?;
                     for (_, _, entity) in &mut d.extras {
@@ -490,6 +416,11 @@ impl St {
                 d.status = status["components"][&d.component].clone();
                 Self::publish(d)?;
             }
+        }
+        if self.tokens.is_some() {
+            self.status(if failed { "unavailable" } else { "connected" }, if failed {
+                "Some SmartThings devices are unavailable or could not be read. Monitoring will retry automatically."
+            } else { "SmartThings is connected. Devices reflect their reported capabilities." })?;
         }
         Ok(())
     }
@@ -515,13 +446,12 @@ impl St {
     fn start(&mut self) -> Result<()> {
         self.started = false;
         if let Err(error) = self.discover().and_then(|_| self.poll()) {
-            let ids: BTreeSet<_> = self.devices.values().map(|d| d.id.clone()).collect();
-            for id in ids {
-                self.unavailable(&id)?;
-            }
+            self.all_unavailable()?;
+            self.transient(&error.to_string())?;
             return Err(error);
         }
         self.started = true;
+        self.failures = 0;
         info!("SmartThings: {} components", self.devices.len());
         Ok(())
     }
@@ -535,54 +465,101 @@ impl Plugin for St {
             .response(ResponseSupport::Only)
             .register()?;
         ServiceDef::new("smartthings", "finish")
-            .description("Finish authorizing with the `code` from the redirect URL.")
+            .description("Advanced compatibility service: exchange a code after the caller validates the OAuth callback/state. Normal setup uses complete_sign_in.")
             .schema(json!({"type":"object","required":["code"],"properties":{"code":{"type":"string"}}}))
             .register()?;
-        timers::every("poll", Duration::from_secs(cfg.poll_seconds.max(15)))?;
-        let mut tokens: Option<Tokens> = storage::get_json("tokens")?;
-        if tokens.is_none()
-            && let Some(rt) = cfg.refresh_token.clone().filter(|s| !s.is_empty())
-        {
-            tokens = Some(Tokens { access: String::new(), refresh: rt, expires_at_ms: 0 });
+        for (service, description) in [
+            ("complete_sign_in", "Finish sign-in using the state-checked Callback URL saved in Settings."),
+            ("test_connection", "Check SmartThings authorization and refresh device monitoring."),
+        ] {
+            ServiceDef::new("smartthings", service).description(description).register()?;
         }
-        let mut me = St { cfg, tokens, devices: BTreeMap::new(), retry_at_ms: 0, started: false };
+        timers::every("poll", Duration::from_secs(cfg.poll_seconds.max(15)))?;
+        let setup = Entity::register(
+            EntityDescription::new("sensor", "connection").name("SmartThings connection").diagnostic(),
+            "needs_setup",
+            json!({"error":"Enter your SmartThings client credentials and your own registered redirect URL, then start sign-in."}),
+        )?;
+        let mut me =
+            St { cfg, tokens: None, devices: BTreeMap::new(), retry_at_ms: 0, started: false, setup, failures: 0 };
+        me.load_tokens()?;
         if me.tokens.is_some() {
             if let Err(error) = me.start() {
                 warn!("SmartThings connection failed; authorization can be retried: {error}");
             }
         } else {
-            warn!("not authorized: call smartthings.authorize, open the URL, then smartthings.finish with the code");
+            info!("SmartThings needs authorization. Open the plugin Setup panel to sign in.");
         }
+        me.present_pending()?;
         Ok(me)
     }
 
     fn on_timer(&mut self, _timer: &str) -> Result<()> {
-        if self.tokens.is_none() {
-            return Ok(());
+        if self.tokens.is_some() && timers::now_ms() >= self.retry_at_ms {
+            let result = if !self.started || self.devices.is_empty() { self.start() } else { self.poll() };
+            if let Err(error) = result {
+                warn!("SmartThings monitoring failed: {error}");
+            }
         }
-        if !self.started || self.devices.is_empty() {
-            return self.start();
+        self.present_pending()
+    }
+
+    fn on_config_changed(&mut self, config: Config) -> Result<()> {
+        let cfg: Cfg = config.de()?;
+        let changed = cfg.binding() != self.cfg.binding();
+        let seed_changed = cfg.refresh_token != self.cfg.refresh_token;
+        self.cfg = cfg;
+        timers::every("poll", Duration::from_secs(self.cfg.poll_seconds.max(15)))?;
+        if changed || seed_changed {
+            self.all_unavailable()?;
+            self.devices.clear();
+            self.started = false;
+            self.tokens = None;
+            self.retry_at_ms = 0;
+            self.failures = 0;
+            storage::delete("tokens")?;
+            storage::delete("pending")?;
+            self.status(
+                "needs_setup",
+                "SmartThings credentials changed. Start sign-in again or supply a valid refresh token.",
+            )?;
+            self.load_tokens()?;
+            if self.tokens.is_some()
+                && let Err(error) = self.start()
+            {
+                warn!("SmartThings connection failed: {error}");
+            }
         }
-        self.poll()
+        self.present_pending()
     }
 
     fn on_service_call(&mut self, call: ServiceCall) -> Result<Option<Value>> {
         match (call.domain.as_str(), call.service.as_str()) {
             ("smartthings", "authorize") => {
-                return Ok(Some(
-                    json!({ "url": self.authorize_url(), "then": "after approving, copy `code` from the redirect URL and call smartthings.finish" }),
-                ));
+                return self.authorize().map(Some);
             }
             ("smartthings", "finish") => {
                 let code = call.str("code").ok_or("missing code")?.to_string();
-                let (cid, ru) = (self.cfg.client_id.clone(), self.cfg.redirect_uri.clone());
-                self.token_request(&[
-                    ("grant_type", "authorization_code"),
-                    ("code", &code),
-                    ("client_id", &cid),
-                    ("redirect_uri", &ru),
-                ])?;
-                self.start()?;
+                self.finish_code(&code)?;
+                return Ok(None);
+            }
+            ("smartthings", "complete_sign_in") => {
+                self.complete_callback()?;
+                return Ok(None);
+            }
+            ("smartthings", "test_connection") => {
+                if self.tokens.is_none() {
+                    bail!("Start sign-in and finish it before testing the connection.");
+                }
+                if timers::now_ms() < self.retry_at_ms {
+                    bail!("SmartThings is waiting before retrying. Test again later.");
+                }
+                if self.started {
+                    self.poll()?;
+                } else {
+                    self.start()?;
+                }
+                self.present_pending()?;
                 return Ok(None);
             }
             _ => {}
