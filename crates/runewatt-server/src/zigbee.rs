@@ -393,7 +393,7 @@ impl Zigbee {
             .env("FORCE_COLOR", "0")
             .env("ZIGBEE2MQTT_CONFIG_MQTT_SERVER", format!("mqtt://{}", reach(addr)))
             .env("ZIGBEE2MQTT_CONFIG_MQTT_USER", MQTT_USER)
-            .env("ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD", self.broker.reserve(MQTT_USER, &RESERVED))
+            .env("ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD", self.broker.reserve(MQTT_USER, &RESERVED)?)
             .env("ZIGBEE2MQTT_CONFIG_SERIAL_PORT", &saved.stick)
             .env("ZIGBEE2MQTT_CONFIG_FRONTEND_ENABLED", "true")
             .env("ZIGBEE2MQTT_CONFIG_FRONTEND_HOST", "127.0.0.1")

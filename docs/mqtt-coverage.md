@@ -1455,11 +1455,10 @@ optimistic controls are not covered by this sensor cache.
 Wasm fixtures cover restart expiry, repeated/reset/invalid readings, metadata edits,
 availability, reconnects, account isolation, password rotation, clock reversal, corrupt
 storage, failed replacement, removal and recovery. A production-broker test restarts the
-server on the same data directory, reannounces discovery without a measurement, and checks the
-restored value/reset timestamp and original expiry. The built-in broker's retained map
-is currently memory-only: after a full server restart, devices/bridges must reannounce
-discovery before cached sensor readings can restore. Broker retention persistence is
-tracked separately in TODO.md. Physical sensors remain unverified.
+server on the same data directory and checks the restored value/reset timestamp and original
+expiry without another measurement. From v0.7.67 it also requires discovery to recover from
+the [durable broker store](mqtt-broker.md#what-it-does-and-doesnt), with no reannouncement.
+Physical sensors remain unverified.
 Contract reviewed against [MQTT sensor](https://www.home-assistant.io/integrations/sensor.mqtt/)
 and [sensor.py](https://github.com/home-assistant/core/blob/306f8a036dedd723e218226537ee8aa95ae54875/homeassistant/components/mqtt/sensor.py).
 Binary timing reference: [MQTT binary sensor](https://www.home-assistant.io/integrations/binary_sensor.mqtt/).
@@ -1548,8 +1547,8 @@ the original UTF-8 `payload`, including malformed JSON. This read-only endpoint 
 not publish MQTT messages or require disclosure of the MQTT password. It accepts exact
 discovery topics, excludes reserved namespaces, caps payloads at 64 KiB and disables
 response caching. Missing retained announcements return 404, oversized payloads 413,
-and non-UTF-8 payloads 422. It does not inspect external brokers; a bridge may need to
-reannounce discovery after a server restart while retained storage remains memory-only.
+and non-UTF-8 payloads 422. It does not inspect external brokers. From v0.7.67 the built-in
+broker retains discovery across restarts, so those announcements remain inspectable.
 
 Reviewed sources: [Z-Wave configuration templates](https://github.com/zwave-js/zwave-js-ui/blob/5cdea4259bd925ba84a09ceae69d13b8b0699ea7/api/hass/configurations.ts),
 [Z-Wave discovery generation](https://github.com/zwave-js/zwave-js-ui/blob/5cdea4259bd925ba84a09ceae69d13b8b0699ea7/api/lib/Gateway.ts),

@@ -65,8 +65,24 @@ acknowledgments arrive.
 Not there: MQTT 5 (clients are told to use 3.1.1), TLS, sessions that outlive their connection
 (`clean session` off is accepted but nothing is kept for the client while it's away), and
 access rules you set yourself. There is no replay of unacknowledged deliveries across
-reconnects or restarts. Retained messages are kept up to 64 MiB in all, in memory, so devices
-must announce themselves again after Runewatt restarts.
+reconnects or restarts. Retained messages have separate durable storage.
+
+From v0.7.67, retained messages are saved in `mqtt-retained.db` in the config directory.
+Discovery, state and availability announcements return after a restart without devices
+publishing them again. Original QoS levels survive too. An empty retained publication
+deletes the saved value; a non-retained publication does not replace it. This also applies
+to retained commands: a device subscribing after a restart receives the saved command.
+Use command retention only when that replay is intended. MQTT 3.1.1 does not report a
+retained value's original age, so an expiry-based sensor can consider replayed state fresh.
+
+Retained writes and deletions commit before delivery or MQTT acknowledgment. If storage is
+full, busy or unwritable, the broker closes the publishing connection without acknowledging
+the retained update and keeps the previous value. A later retry can succeed once storage
+recovers. Limits are 64 MiB of topic/payload data and 100,000 retained topics; the SQLite
+database is capped at 128 MiB, with a bounded rollback journal. Deletes and smaller
+replacements can free capacity. A damaged, oversized or unsupported database prevents
+startup with an error, preserving the file instead of silently discarding it. Normal
+encrypted backups include a consistent snapshot of retained data and topic restrictions.
 
 **The radio programs' controls are theirs.** Zigbee2MQTT and Z-Wave JS UI, when Runewatt runs
 them (docs/radios.md), sign in with a user name and password of their own, not the one devices
@@ -78,6 +94,12 @@ network key). Plugins, devices and anonymous clients can't publish there, and do
 said there, whatever they subscribe to. Nothing retained there from before Runewatt started the
 program is kept, and nobody else can connect with the program's client id. Their devices' own
 topics stay open, so the MQTT plugin still turns them into entities.
+
+Their topic restrictions persist and apply before either radio program starts. Private
+control payloads and radio credentials are never stored in the retained database. Changing
+a reservation atomically clears retained values under both its old and new filters;
+failed changes preserve the existing restrictions. Wills are checked against the current
+restrictions when the connection ends, including wills registered before a topic was reserved.
 
 **Anonymous devices.** Some devices can't send a user name and password. Turn on **Devices
 without a password** for them; anything on your network can then read MQTT messages and send

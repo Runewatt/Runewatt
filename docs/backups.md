@@ -61,6 +61,11 @@ Making a backup while the server runs is safe. Settings files are always written
 SQLite databases are copied with `VACUUM INTO`, which gives a consistent copy of a database
 in use.
 
+From v0.7.67 this includes `mqtt-retained.db`: retained MQTT announcements and radio-topic
+restrictions return with the restored home. Private radio control payloads are excluded
+from that store. Retained device commands replay when a device subscribes, as they do
+after an ordinary broker restart.
+
 ## Off-site copies
 
 After each backup, Runewatt can copy it to storage away from this machine:

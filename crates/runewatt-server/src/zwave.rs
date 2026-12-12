@@ -530,7 +530,7 @@ impl Zwave {
                     &format!("{PREFIX}/_CLIENTS/+/api/#"),
                     &format!("{PREFIX}/_EVENTS/ZWAVE_GATEWAY-{NAME}/controller/#"),
                 ],
-            ),
+            )?,
             ..self.mqtt.clone()
         };
         write_settings(&data, &saved.stick, reach(addr), &own)?;

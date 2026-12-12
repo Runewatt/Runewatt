@@ -202,10 +202,14 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   scope/revocation, reserved-topic isolation, malformed payloads and size limits are tested.
   Deploy v0.7.66 before using it to capture the reported device's announcement.
 
-- [ ] Persist the built-in broker's retained messages across server restarts. Its
-  current map is memory-only, so discovery must be reannounced after a full restart.
-  Cover atomic writes, bounded storage, deletion/ACL changes, restart replay and
-  retained command/availability behavior separately from persistent MQTT sessions.
+- [x] Persist the built-in broker's retained messages across server restarts (v0.7.67).
+  Bounded SQLite storage commits updates/deletions before delivery or acknowledgment,
+  preserves QoS and rejects failed writes without replacing the previous value. Radio
+  restrictions persist before services start; private control payloads stay in memory.
+  Protocol tests cover restart replay, retained commands/wills, limits, read-only/full
+  storage, atomic reservation changes, stale handles and damaged/future databases.
+  Production tests restore discovery and an expiring sensor without reannouncement,
+  preserving its original reading deadline. Persistent MQTT sessions remain separate work.
 
 - [x] Vacuum room cleaning (v0.7.53): persistent room-to-segment assignments,
   reviewed-map snapshots, `vacuum.clean_area`, typed segment command templates and

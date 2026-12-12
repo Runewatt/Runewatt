@@ -4719,11 +4719,10 @@ async fn mqtt_expiring_sensor_recovers_from_disk_without_a_retained_reading() {
     let server = start_saved(dir.path()).await;
     let mut client = Client::connect_token(&server, &token).await;
     client.wait_status("runewatt.mqtt", "running").await;
-    // The built-in broker's retained map is currently memory-only. A bridge
-    // reannounces discovery after birth; it sends no new measurement here.
+    // Discovery is restored from the built-in broker's durable retained store.
+    // Neither discovery nor the measurement is reannounced after restart.
     let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
     assert_eq!(code, 0);
-    device.publish("homeassistant/sensor/persistent/config", &discovery, true).await;
     wait(&server, &id, "42").await;
     assert_eq!(server.runewatt.states.get_str(&id).unwrap().attributes["last_reset"], "2026-12-12T00:00:00Z");
     wait(&server, &id, "unavailable").await;

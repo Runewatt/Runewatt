@@ -281,7 +281,8 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
         background.push(demo::setup(&runewatt, &router).context("demo setup")?);
     }
     // Plugins reach the broker as `runewatt`; devices over TCP once the listener is up.
-    let mqtt = mqtt_broker::Broker::new(opts.mqtt.clone());
+    let mqtt =
+        mqtt_broker::Broker::open(opts.mqtt.clone(), &opts.config_dir).context("opening MQTT retained storage")?;
     // Zigbee2MQTT, run by Runewatt on the broker for a USB stick (Settings › Radios).
     let zigbee = zigbee::Zigbee::new(&opts.config_dir, mqtt.clone());
     let zwave = zwave::Zwave::new(&opts.config_dir, mqtt.clone(), opts.mqtt.clone());
@@ -581,6 +582,7 @@ impl Server {
         for b in &self.background {
             b.abort();
         }
+        self.mqtt.close();
         // History is written in batches; wait for the last one, then close the databases, so
         // the files are released even while something (a lingering connection, an automation
         // task) still holds the recorder.

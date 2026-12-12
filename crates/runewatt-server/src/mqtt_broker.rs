@@ -35,6 +35,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::time::Instant;
 
+mod store;
+
 /// The name plugins reach the broker by.
 pub const LOCAL_NAME: &str = "runewatt";
 /// The port plugins use for it, whatever port devices use.
@@ -64,6 +66,8 @@ pub const MAX_INFLIGHT: usize = 128;
 pub const ACK_WITHIN: Duration = Duration::from_secs(60);
 /// Retained messages, all topics together.
 pub const MAX_RETAINED_BYTES: usize = 64 << 20;
+/// Bound map and database overhead for many tiny retained messages.
+pub const MAX_RETAINED_MESSAGES: usize = 100_000;
 /// A client must say who it is this soon after connecting.
 pub const CONNECT_WITHIN: Duration = Duration::from_secs(10);
 
@@ -338,6 +342,9 @@ struct State {
     retained: BTreeMap<String, Retained>,
     retained_bytes: usize,
     retained_full_warned: bool,
+    retained_error_warned: bool,
+    store: Option<store::Store>,
+    closed: bool,
     next: u64,
     /// Runewatt's own listeners, by topic filter.
     taps: Vec<(String, Tap)>,
@@ -432,23 +439,50 @@ impl State {
         self.reserved_by(topic).is_none_or(|i| owns == Some(i))
     }
 
-    fn route(&mut self, topic: &str, payload: &[u8], retain: bool, qos: u8) {
+    fn route(&mut self, topic: &str, payload: &[u8], retain: bool, qos: u8) -> bool {
+        if self.closed
+            || !valid_topic(topic)
+            || topic.len() > u16::MAX as usize
+            || topic.len() + payload.len() + 4 > MAX_PACKET
+            || qos > 2
+        {
+            return false;
+        }
         if retain {
+            let previous = self.retained.get(topic).map_or(0, |m| m.payload.len() + topic.len());
+            if !payload.is_empty()
+                && (self.retained_bytes - previous + topic.len() + payload.len() > MAX_RETAINED_BYTES
+                    || (previous == 0 && self.retained.len() >= MAX_RETAINED_MESSAGES))
+            {
+                if !self.retained_full_warned {
+                    self.retained_full_warned = true;
+                    tracing::warn!(
+                        "MQTT broker: retained storage is full; refusing retained publications until space is freed"
+                    );
+                }
+                return false;
+            }
+            // Radio controls may contain keys or executable requests. They stay in memory
+            // only; durable reservations prevent access before the radio starts again.
+            if self.reserved_by(topic).is_none()
+                && let Some(store) = &self.store
+            {
+                if let Err(error) = store.write(topic, payload, qos) {
+                    if !self.retained_error_warned {
+                        tracing::error!(%error, "MQTT broker: cannot save retained publication; not delivering or acknowledging it");
+                        self.retained_error_warned = true;
+                    }
+                    return false;
+                }
+                self.retained_error_warned = false;
+            }
+            self.retained_full_warned = false;
             if let Some(old) = self.retained.remove(topic) {
                 self.retained_bytes -= old.payload.len() + topic.len();
             }
             if !payload.is_empty() {
-                if self.retained_bytes + payload.len() + topic.len() <= MAX_RETAINED_BYTES {
-                    self.retained_bytes += payload.len() + topic.len();
-                    self.retained.insert(topic.to_string(), Retained { payload: payload.to_vec(), qos });
-                } else if !self.retained_full_warned {
-                    self.retained_full_warned = true;
-                    tracing::warn!(
-                        topic,
-                        "MQTT broker: retained messages are past {} MiB; not keeping more",
-                        MAX_RETAINED_BYTES >> 20
-                    );
-                }
+                self.retained_bytes += payload.len() + topic.len();
+                self.retained.insert(topic.to_string(), Retained { payload: payload.to_vec(), qos });
             }
         }
         for (f, tap) in &self.taps {
@@ -473,6 +507,7 @@ impl State {
             tracing::warn!(key, "MQTT broker: closing a client whose delivery queue is full");
             self.remove(key);
         }
+        true
     }
 
     /// Take client `key` off the broker, sending its will if it has one.
@@ -481,7 +516,9 @@ impl State {
         if self.by_id.get(&c.id) == Some(&key) {
             self.by_id.remove(&c.id);
         }
-        if let Some(w) = c.will {
+        if let Some(w) = c.will
+            && self.may(c.owns, &w.topic)
+        {
             self.route(&w.topic, &w.payload, w.retain, w.qos);
         }
     }
@@ -650,11 +687,14 @@ impl Session {
                     tracing::warn!(who = %self.who, client = %c.id, topic, "MQTT broker: refused a publish to a radio program's control topic");
                 }
                 match qos {
-                    0 if ok => st.route(&topic, b.0, retain, qos),
-                    0 => {}
+                    0 => {
+                        if ok && !st.route(&topic, b.0, retain, qos) {
+                            return Flow::Close;
+                        }
+                    }
                     1 => {
-                        if ok {
-                            st.route(&topic, b.0, retain, qos);
+                        if ok && !st.route(&topic, b.0, retain, qos) {
+                            return Flow::Close;
                         }
                         if !self.reply(&st, ack(0x40, id)) {
                             return Flow::Close;
@@ -666,10 +706,10 @@ impl Session {
                             if self.qos2.len() >= MAX_INFLIGHT {
                                 return Flow::Close;
                             }
-                            self.qos2.insert(id, Instant::now());
-                            if ok {
-                                st.route(&topic, b.0, retain, qos);
+                            if ok && !st.route(&topic, b.0, retain, qos) {
+                                return Flow::Close;
                             }
+                            self.qos2.insert(id, Instant::now());
                         }
                         if !self.reply(&st, ack(0x50, id)) {
                             return Flow::Close;
@@ -849,6 +889,9 @@ impl Session {
         }
         let broker = self.broker.clone();
         let mut st = broker.state.lock();
+        if st.closed {
+            return refuse(self, 3);
+        }
         if id.is_empty() {
             if !clean {
                 return refuse(self, 2);
@@ -935,6 +978,24 @@ impl Broker {
         Arc::new(Broker { opts, state: Mutex::new(State::default()), pending: Mutex::default() })
     }
 
+    /// Production broker: restore retained values and topic restrictions before accepting clients.
+    pub fn open(opts: MqttOptions, config_dir: &Path) -> anyhow::Result<Arc<Self>> {
+        let state = store::Store::open(config_dir)?;
+        Ok(Arc::new(Broker { opts, state: Mutex::new(state), pending: Mutex::default() }))
+    }
+
+    /// End connections (publishing their wills), then release the database even if an old
+    /// plugin or network task still holds a broker reference. No writes follow this call.
+    pub(crate) fn close(&self) {
+        let mut st = self.state.lock();
+        let keys: Vec<_> = st.clients.keys().copied().collect();
+        for key in keys {
+            st.remove(key);
+        }
+        st.closed = true;
+        st.store.take();
+    }
+
     pub fn enabled(&self) -> bool {
         self.opts.enabled
     }
@@ -962,23 +1023,34 @@ impl Broker {
     ///
     /// Whatever is retained under those topics is forgotten: anyone could have left a message
     /// there before they were reserved, for the program to find when it subscribes (v0.4 review).
-    pub fn reserve(&self, username: &str, filters: &[&str]) -> String {
+    pub fn reserve(&self, username: &str, filters: &[&str]) -> anyhow::Result<String> {
         let mut st = self.state.lock();
-        let planted: Vec<String> =
-            st.retained.keys().filter(|t| filters.iter().any(|f| topic_matches(f, t))).cloned().collect();
+        anyhow::ensure!(!st.closed, "MQTT broker is closed");
+        let filters: Vec<String> = filters.iter().map(ToString::to_string).collect();
+        store::Store::validate_reservation(username, &filters)?;
+        let old_filters =
+            st.reserved.iter().find(|r| r.username == username).map(|r| r.filters.as_slice()).unwrap_or_default();
+        let planted: Vec<String> = st
+            .retained
+            .keys()
+            .filter(|t| filters.iter().chain(old_filters).any(|f| topic_matches(f, t)))
+            .cloned()
+            .collect();
+        if let Some(store) = &mut st.store {
+            store.reserve(username, &filters, &planted)?;
+        }
         for t in planted {
             if let Some(old) = st.retained.remove(&t) {
                 st.retained_bytes -= old.payload.len() + t.len();
             }
         }
-        let filters = filters.iter().map(ToString::to_string).collect();
         if let Some(r) = st.reserved.iter_mut().find(|r| r.username == username) {
             r.filters = filters;
-            return r.password.clone();
+            return Ok(r.password.clone());
         }
         let password = hex::encode(rand::random::<[u8; 24]>());
         st.reserved.push(Reserved { username: username.to_string(), password: password.clone(), filters });
-        password
+        Ok(password)
     }
 
     /// What's retained under `topic` (Zigbee2MQTT's `bridge/state`, for one).
@@ -1405,7 +1477,7 @@ mod tests {
         );
         assert_eq!(topics(10, 16), ["tasmota/discovery/A0/config", "zigbee2mqtt/bridge/state"]);
         assert_eq!(topics(1, 1024), ["tasmota/discovery/A0/config"]);
-        b.reserve("zigbee", &["zigbee2mqtt/#"]);
+        b.reserve("zigbee", &["zigbee2mqtt/#"]).unwrap();
         b.publish("zigbee2mqtt/bridge/state", b"online", true);
         assert_eq!(topics(10, 1024), ["tasmota/discovery/A0/config", "tasmota/discovery/B1/config"]);
     }
@@ -1518,8 +1590,12 @@ mod tests {
     #[test]
     fn radio_control_topics_are_the_programs_alone() {
         let b = broker(false);
-        let pass = b.reserve("runewatt-zwave", &["zwave/_CLIENTS/+/api/#"]);
-        assert_eq!(b.reserve("runewatt-zwave", &["zwave/_CLIENTS/+/api/#"]), pass, "the same while Runewatt runs");
+        let pass = b.reserve("runewatt-zwave", &["zwave/_CLIENTS/+/api/#"]).unwrap();
+        assert_eq!(
+            b.reserve("runewatt-zwave", &["zwave/_CLIENTS/+/api/#"]).unwrap(),
+            pass,
+            "the same while Runewatt runs"
+        );
         let api = "zwave/_CLIENTS/ZWAVE_GATEWAY-runewatt/api/driverFunction/set";
         // Z-Wave JS UI, with its own password, listening for API calls.
         let (mut zui, zrx) = device(&b);
@@ -1579,7 +1655,7 @@ mod tests {
         d.feed(&publish(save, r#"{"name":"x.js","code":"evil"}"#, true));
         drain(&drx);
         assert!(b.retained(save).is_some(), "kept until the topic is reserved");
-        let pass = b.reserve("runewatt-zigbee", &["zigbee2mqtt/bridge/request/#"]);
+        let pass = b.reserve("runewatt-zigbee", &["zigbee2mqtt/bridge/request/#"]).unwrap();
         assert!(b.retained(save).is_none(), "forgotten when it is");
         let (mut z2m, zrx) = device(&b);
         z2m.feed(&connect("zigbee2mqtt", Some(("runewatt-zigbee", &pass)), None));
@@ -1905,7 +1981,7 @@ mod tests {
         source.close();
         assert_eq!(drain(&received), vec![publish_packet("status", b"offline", false, 2, 1)]);
         complete(&mut observer, &received, 2, 1);
-        b.reserve("radio", &["radio/control/#"]);
+        b.reserve("radio", &["radio/control/#"]).unwrap();
         b.state.lock().route("radio/control/key", b"secret", true, 2);
         assert!(drain(&received).is_empty());
         observer.feed(&subscribe_levels(2, &[("radio/#", 2)]));
@@ -1986,5 +2062,211 @@ mod tests {
         assert_eq!(drain(&rx), vec![ack(0x70, 99)]);
         let (mut modern, _) = connected(&b, "modern");
         assert_eq!(modern.feed(&ack(0x6A, 99)), Flow::Close);
+    }
+
+    #[test]
+    fn retained_storage_replays_qos_and_deletions_without_a_shutdown_flush() {
+        let dir = tempfile::tempdir().unwrap();
+        let opts = MqttOptions { anonymous: true, ..Default::default() };
+        let b = Broker::open(opts.clone(), dir.path()).unwrap();
+        let (mut publisher, rx) = connected(&b, "publisher");
+        for qos in 0..=2 {
+            let topic = format!("state/{qos}");
+            assert_eq!(publisher.feed(&publish_packet(&topic, b"old", true, qos, 1)), Flow::Continue);
+            if qos == 2 {
+                publisher.feed(&ack(0x62, 1));
+            }
+            drain(&rx);
+        }
+        assert_eq!(publisher.feed(&publish_packet("state/1", b"new", true, 1, 2)), Flow::Continue);
+        assert_eq!(drain(&rx), vec![ack(0x40, 2)]);
+        assert_eq!(publisher.feed(&publish_packet("state/0", b"", true, 1, 3)), Flow::Continue);
+        assert_eq!(drain(&rx), vec![ack(0x40, 3)]);
+        assert_eq!(publisher.feed(&publish_packet("lamp/set", b"ON", true, 2, 4)), Flow::Continue);
+        publisher.feed(&ack(0x62, 4));
+        drain(&rx);
+        b.publish("transient", b"not stored", false);
+        // A second connection to disk sees committed values immediately, with no close or flush.
+        let recovered = Broker::open(opts, dir.path()).unwrap();
+        assert!(recovered.retained("state/0").is_none());
+        assert!(recovered.retained("transient").is_none());
+        let (mut subscriber, replies) = connected(&recovered, "subscriber");
+        assert_eq!(subscriber.feed(&subscribe_levels(7, &[("#", 2)])), Flow::Continue);
+        assert_eq!(
+            drain(&replies),
+            vec![
+                vec![0x90, 3, 0, 7, 2],
+                publish_packet("lamp/set", b"ON", true, 2, 1),
+                publish_packet("state/1", b"new", true, 1, 2),
+                publish_packet("state/2", b"old", true, 2, 3)
+            ]
+        );
+    }
+
+    #[test]
+    fn retained_write_failure_is_not_delivered_acknowledged_or_committed_and_can_recover() {
+        let dir = tempfile::tempdir().unwrap();
+        let b = Broker::open(MqttOptions { anonymous: true, ..Default::default() }, dir.path()).unwrap();
+        b.publish("state", b"previous", true);
+        let (mut subscriber, events) = connected(&b, "subscriber");
+        subscriber.feed(&subscribe_levels(1, &[("state", 0)]));
+        drain(&events);
+        b.state.lock().store.as_ref().unwrap().read_only(true);
+        for qos in 0..=2 {
+            let (mut publisher, replies) = connected(&b, &format!("writer{qos}"));
+            assert_eq!(publisher.feed(&publish_packet("state", b"unsaved", true, qos, 1)), Flow::Close);
+            assert!(drain(&replies).is_empty());
+            assert!(drain(&events).is_empty());
+            assert_eq!(b.retained("state"), Some(b"previous".to_vec()));
+            assert!(publisher.qos2.is_empty());
+        }
+        let (mut deletion, replies) = connected(&b, "deletion");
+        assert_eq!(deletion.feed(&publish_packet("state", b"", true, 1, 1)), Flow::Close);
+        assert!(drain(&replies).is_empty());
+        assert_eq!(b.retained("state"), Some(b"previous".to_vec()));
+        b.state.lock().store.as_ref().unwrap().read_only(false);
+        let (mut publisher, replies) = connected(&b, "retry");
+        assert_eq!(publisher.feed(&publish_packet("state", b"saved", true, 2, 1)), Flow::Continue);
+        assert_eq!(drain(&replies), vec![ack(0x50, 1)]);
+        assert_eq!(drain(&events), vec![publish_packet("state", b"saved", false, 0, 0)]);
+        publisher.feed(&ack(0x62, 1));
+        drain(&replies);
+        assert_eq!(publisher.feed(&publish_packet("state", b"", true, 1, 2)), Flow::Continue);
+        assert_eq!(drain(&replies), vec![ack(0x40, 2)]);
+        assert!(Broker::open(MqttOptions::default(), dir.path()).unwrap().retained("state").is_none());
+    }
+
+    #[test]
+    fn retained_reservations_survive_restart_and_changes_purge_both_namespaces_atomically() {
+        let dir = tempfile::tempdir().unwrap();
+        let opts = MqttOptions { anonymous: true, ..Default::default() };
+        let b = Broker::open(opts.clone(), dir.path()).unwrap();
+        b.publish("radio/old/key", b"planted", true);
+        let pass = b.reserve("radio", &["radio/old/#"]).unwrap();
+        assert!(b.retained("radio/old/key").is_none());
+        b.publish("radio/old/key", b"private", true);
+        b.publish("radio/new/key", b"another planted value", true);
+        b.state.lock().store.as_ref().unwrap().read_only(true);
+        assert!(b.reserve("radio", &["radio/new/#"]).is_err());
+        assert!(b.state.lock().reserved_by("radio/old/key").is_some());
+        assert_eq!(b.retained("radio/new/key"), Some(b"another planted value".to_vec()));
+        b.state.lock().store.as_ref().unwrap().read_only(false);
+        assert_eq!(b.reserve("radio", &["radio/new/#"]).unwrap(), pass);
+        assert!(b.retained("radio/old/key").is_none());
+        assert!(b.retained("radio/new/key").is_none());
+        b.publish("radio/new/key", b"new private value", true);
+        b.close();
+        let recovered = Broker::open(opts, dir.path()).unwrap();
+        assert!(recovered.retained("radio/old/key").is_none());
+        assert!(recovered.retained("radio/new/key").is_none());
+        let (mut device, replies) = connected(&recovered, "ordinary device");
+        device.feed(&publish_packet("radio/new/key", b"attack", true, 1, 1));
+        assert_eq!(drain(&replies), vec![ack(0x40, 1)]);
+        assert!(recovered.retained("radio/new/key").is_none());
+        assert_ne!(recovered.reserve("radio", &["radio/new/#"]).unwrap(), pass);
+        let db = rusqlite::Connection::open(dir.path().join(store::FILE)).unwrap();
+        assert_eq!(db.query_row("SELECT COUNT(*) FROM retained", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+    }
+
+    #[test]
+    fn retained_limits_preserve_previous_values_and_deletion_frees_capacity() {
+        let b = Broker::new(MqttOptions::default());
+        let mut st = b.state.lock();
+        for i in 0..MAX_RETAINED_MESSAGES {
+            let t = format!("t/{i}");
+            st.retained_bytes += t.len() + 1;
+            st.retained.insert(t, Retained { payload: vec![1], qos: 0 });
+        }
+        assert!(!st.route("overflow", b"x", true, 0));
+        assert!(st.route("t/0", b"replacement", true, 1));
+        assert!(st.route("t/1", b"", true, 1));
+        assert!(st.route("new", b"x", true, 0));
+        st.retained_bytes = MAX_RETAINED_BYTES;
+        assert!(!st.route("t/0", b"a replacement larger than before", true, 1));
+        assert_eq!(st.retained["t/0"].payload, b"replacement");
+        assert!(st.route("t/0", b"short", true, 1));
+    }
+
+    #[test]
+    fn closing_broker_saves_wills_and_stops_old_handles_from_writing() {
+        let dir = tempfile::tempdir().unwrap();
+        let opts = MqttOptions { anonymous: true, ..Default::default() };
+        let b = Broker::open(opts.clone(), dir.path()).unwrap();
+        let (mut device, _rx) = device(&b);
+        assert_eq!(device.feed(&connect("device", None, Some(("availability", "offline")))), Flow::Continue);
+        b.publish("availability", b"online", true);
+        b.close();
+        b.publish("availability", b"late old write", true);
+        assert_eq!(device.feed(&publish_packet("availability", b"late packet", true, 1, 1)), Flow::Close);
+        let recovered = Broker::open(opts, dir.path()).unwrap();
+        assert_eq!(recovered.retained("availability"), Some(b"offline".to_vec()));
+        let (mut late, _) = tests::device(&b);
+        assert_eq!(late.feed(&connect("late", None, None)), Flow::Close);
+    }
+
+    #[test]
+    fn reserving_a_topic_also_blocks_a_preexisting_unauthorized_will() {
+        let b = broker(true);
+        let (mut device, _rx) = device(&b);
+        device.feed(&connect("old", None, Some(("control/key", "planted"))));
+        b.reserve("radio", &["control/#"]).unwrap();
+        drop(device);
+        assert!(b.retained("control/key").is_none());
+    }
+
+    #[test]
+    fn retained_storage_refuses_damage_invalid_records_and_future_formats_without_erasing_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(store::FILE);
+        std::fs::write(&path, b"broken database").unwrap();
+        assert!(Broker::open(MqttOptions::default(), dir.path()).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"broken database");
+        std::fs::remove_file(&path).unwrap();
+        Broker::open(MqttOptions::default(), dir.path()).unwrap().close();
+        let db = rusqlite::Connection::open(&path).unwrap();
+        db.pragma_update(None, "user_version", 2).unwrap();
+        assert!(Broker::open(MqttOptions::default(), dir.path()).is_err());
+        assert_eq!(db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 2);
+        db.pragma_update(None, "user_version", 1).unwrap();
+        db.execute("INSERT INTO retained VALUES('invalid/#',X'01',0)", []).unwrap();
+        assert!(Broker::open(MqttOptions::default(), dir.path()).is_err());
+        assert_eq!(db.query_row("SELECT COUNT(*) FROM retained", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
+        db.execute("DELETE FROM retained", []).unwrap();
+        db.execute("INSERT INTO retained VALUES('large',zeroblob(?1),0)", [(MAX_PACKET + 1) as i64]).unwrap();
+        assert!(Broker::open(MqttOptions::default(), dir.path()).is_err());
+    }
+    #[test]
+    fn retained_database_full_rolls_back_replacement_and_recovers_after_space_returns() {
+        let dir = tempfile::tempdir().unwrap();
+        let b = Broker::open(MqttOptions::default(), dir.path()).unwrap();
+        b.publish("kept", b"old value", true);
+        b.state.lock().store.as_ref().unwrap().fill_limit(true);
+        let large = vec![42; 128 << 10];
+        assert!(!b.state.lock().route("kept", &large, true, 1));
+        assert_eq!(b.retained("kept"), Some(b"old value".to_vec()));
+        let db = rusqlite::Connection::open(dir.path().join(store::FILE)).unwrap();
+        let saved: Vec<u8> = db.query_row("SELECT payload FROM retained WHERE topic='kept'", [], |r| r.get(0)).unwrap();
+        assert_eq!(saved, b"old value");
+        b.state.lock().store.as_ref().unwrap().fill_limit(false);
+        assert!(b.state.lock().route("kept", &large, true, 1));
+        assert_eq!(b.retained("kept"), Some(large));
+    }
+    #[test]
+    fn retained_reservation_purge_failure_rolls_back_the_new_restriction() {
+        let dir = tempfile::tempdir().unwrap();
+        let b = Broker::open(MqttOptions::default(), dir.path()).unwrap();
+        b.reserve("radio", &["old/#"]).unwrap();
+        b.publish("new/control", b"planted", true);
+        let db = rusqlite::Connection::open(dir.path().join(store::FILE)).unwrap();
+        db.execute_batch("CREATE TRIGGER fail_delete BEFORE DELETE ON retained BEGIN SELECT RAISE(ABORT,'test deletion failure'); END;").unwrap();
+        assert!(b.reserve("radio", &["new/#"]).is_err());
+        assert_eq!(b.retained("new/control"), Some(b"planted".to_vec()));
+        assert!(b.state.lock().reserved_by("old/control").is_some());
+        let filters: String =
+            db.query_row("SELECT filters FROM reservations WHERE username='radio'", [], |r| r.get(0)).unwrap();
+        assert_eq!(filters, r#"["old/#"]"#);
+        db.execute_batch("DROP TRIGGER fail_delete").unwrap();
+        b.reserve("radio", &["new/#"]).unwrap();
+        assert!(b.retained("new/control").is_none());
     }
 }
