@@ -785,10 +785,31 @@ advertised mode, and provides explicit power controls. It waits for reported val
 blocks overlapping/unavailable requests, and discards unfinished edits on navigation.
 Service-editor fields expose humidity and mode actions to automations. Protocol fixtures,
 UI checks and a production-server/broker test cover commands and error paths; physical
-humidifiers/dehumidifiers remain unverified. Persisted state and arbitrary Jinja remain
-unsupported. Contract reviewed on 2026-12-12 against
+humidifiers/dehumidifiers remain unverified. Arbitrary Jinja remains unsupported.
+Contract reviewed on 2026-12-12 against
 [HA's MQTT humidifier implementation](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/humidifier.py)
 (blob `5004124b0ba86c1cb1f39b6109217bab607ea54c`).
+
+#### Humidifier field recovery (v0.7.77)
+
+Power, target humidity and mode estimates recover independently when their field has
+no state topic or `optimistic` is enabled. Restarting and reconnecting send no device
+commands. Settings retained while off, fractional command targets, rounded reports,
+zero targets and explicit reset values survive. Current humidity and action always
+wait for device evidence; availability is still evaluated independently.
+
+Only writable, enabled fields are stored. Fully reported controls and disabled modes
+are excluded. Metadata edits and discovery-envelope migration preserve estimates;
+changes to identity, source topics, templates, ranges, modes, device class or payloads
+invalidate them. Corrupt snapshots leave fields unknown, failed delivery preserves
+the previous accepted settings, and failed storage attempts discard older snapshots.
+Reports arriving during command acknowledgment take precedence over estimates.
+
+Seven protocol tests cover these paths, including reconnect, custom reset payloads,
+rounding, mixed reported/estimated fields and discovery removal. A production-server
+and broker test verifies complete disk restart, no command replay and an explicit
+toggle based on recovered power. This persistence is additional Runewatt behavior;
+physical humidifier/dehumidifier verification remains open.
 
 ### Device trackers (v0.7.47)
 

@@ -555,6 +555,8 @@ impl Ent {
             climate::cache::retain(&self.cfg, &mut self.values);
         } else if self.component == "water_heater" {
             water_heater::cache::retain(&self.cfg, &mut self.values);
+        } else if self.component == "humidifier" {
+            humidifier::cache::retain(&self.cfg, &mut self.values);
         }
         self.attributes = json!({});
         if !cached {
@@ -1326,7 +1328,7 @@ impl Mqtt {
                     if receive(&e.cfg, &mut e.values, &role, &v) {
                         if matches!(
                             e.component.as_str(),
-                            "switch" | "light" | "fan" | "lock" | "cover" | "climate" | "water_heater"
+                            "switch" | "light" | "fan" | "lock" | "cover" | "climate" | "water_heater" | "humidifier"
                         ) {
                             e.persist_control(&self.cfg, &uid);
                         }
@@ -1837,7 +1839,7 @@ impl Mqtt {
                 && let Err(error) = optimistic_cache::restore(&self.cfg, &uid, &component, &cfg, &mut restored)
             {
                 restored.clear();
-                if matches!(component.as_str(), "switch" | "lock" | "cover") {
+                if matches!(component.as_str(), "switch" | "lock" | "cover" | "humidifier") {
                     restored.insert("state".into(), "unknown".into());
                 } else if component == "climate" {
                     climate::cache::unknown(&cfg, &mut restored);

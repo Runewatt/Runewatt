@@ -4944,6 +4944,14 @@ async fn mqtt_optimistic_controls_recover_from_disk_without_sending_device_comma
             "eco",
         ),
         (
+            "humidifier",
+            "turn_on",
+            json!({"hum_cmd_t":"recovery/humidifier-humidity/set",
+                "mode_cmd_t":"recovery/humidifier-mode/set","modes":["auto","quiet"]}),
+            json!({}),
+            "on",
+        ),
+        (
             "fan",
             "turn_on",
             json!({"pct_cmd_t":"recovery/fan-speed/set","spd_rng_min":1,"spd_rng_max":3,
@@ -4983,6 +4991,15 @@ async fn mqtt_optimistic_controls_recover_from_disk_without_sending_device_comma
         .await;
         client.ok(json!({"type":"call_service","domain":domain,"service":service,"target":{"entity_id":[id]},"service_data":data})).await;
         assert_eq!(device.message().await.0, format!("recovery/{domain}/set"));
+        if domain == "humidifier" {
+            for (service, data, field, payload) in [
+                ("set_humidity", json!({"humidity":45}), "humidity", "45"),
+                ("set_mode", json!({"mode":"quiet"}), "mode", "quiet"),
+            ] {
+                client.ok(json!({"type":"call_service","domain":"humidifier","service":service,"target":{"entity_id":[id]},"service_data":data})).await;
+                assert_eq!(device.message().await, (format!("recovery/humidifier-{field}/set"), payload.into()));
+            }
+        }
         if domain == "water_heater" {
             assert_eq!(device.message().await, ("recovery/water-heater-temperature/set".into(), "55".into()));
         }
@@ -5055,5 +5072,9 @@ async fn mqtt_optimistic_controls_recover_from_disk_without_sending_device_comma
     client.ok(json!({"type":"call_service","domain":"water_heater","service":"turn_off","target":{"entity_id":[id]},"service_data":{}})).await;
     assert_eq!(observer.message().await, ("recovery/water-heater-power/set".into(), "OFF".into()));
     wait_mqtt_state(&server, id, "eco").await;
+    let id = &controls.iter().find(|(id, _, _)| id.starts_with("humidifier.")).unwrap().0;
+    client.ok(json!({"type":"call_service","domain":"humidifier","service":"toggle","target":{"entity_id":[id]},"service_data":{}})).await;
+    assert_eq!(observer.message().await, ("recovery/humidifier/set".into(), "OFF".into()));
+    wait_mqtt_state(&server, id, "off").await;
     server.shutdown().await.unwrap();
 }

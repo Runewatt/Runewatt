@@ -224,6 +224,11 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   or restoring tank measurements. Protocol and production-broker tests cover disk
   restart, mixed fields, native units, resets, power commands, failed delivery/storage
   and discovery lifecycle. Other optimistic domains and physical-heater checks remain open.
+  v0.7.77 adds independent humidifier power/target/mode recovery without replaying
+  commands or restoring measurements. Protocol and production-broker tests cover disk
+  restart, explicit toggle, fractional targets, rounded reports, resets, disabled modes,
+  mixed fields, failures and discovery lifecycle. Other optimistic domains and physical
+  humidifier/dehumidifier checks remain open.
 
 - [ ] Reproduce the 2026-12-12 live MQTT compatibility warnings with the actual discovery
   payloads: Z-Wave `homeassistant/light/nodeID_8/rgb_dimmer/config` is rejected;

@@ -1,5 +1,9 @@
 # MQTT (with device discovery)
 
+Estimated humidifier power, target humidity and modes recover independently from
+v0.7.77 (package 0.52.0), without replaying commands or restoring old measurements.
+See [humidifier recovery](../../docs/mqtt-coverage.md#humidifier-field-recovery-v0777).
+
 Estimated water-heater modes and temperature targets recover from v0.7.76 (package
 0.51.0), without replaying commands or restoring old tank measurements.
 See [water-heater recovery](../../docs/mqtt-coverage.md#water-heater-field-recovery-v0776).

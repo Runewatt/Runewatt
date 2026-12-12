@@ -34,6 +34,8 @@ mod fan_cache;
 mod groups;
 #[path = "mqtt_humidifier.rs"]
 mod humidifier;
+#[path = "mqtt_humidifier_cache.rs"]
+mod humidifier_cache;
 #[path = "mqtt_images.rs"]
 mod images;
 #[path = "mqtt_infrared.rs"]

@@ -3,6 +3,8 @@ use super::{CommandPlan, Readings, p, s, tpl, triggers};
 use runewatt_plugin_sdk::prelude::*;
 use std::collections::BTreeMap;
 
+pub(super) mod cache;
+
 pub const FIELDS: &[(&str, &str, &str)] = &[
     ("state", "state_topic", "state_value_template"),
     ("humidity", "target_humidity_state_topic", "target_humidity_state_template"),
