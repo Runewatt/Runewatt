@@ -62,8 +62,10 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   reports, per-command validation and optimistic updates after acknowledgment. The
   device panel accepts codes and exposes supported latch controls. Protocol, UI and
   production-host checks cover failures and exact-target code routing; live locks remain open.
-  Apply the lock report-ordering fix to the other optimistic domains, including
-  unchanged and partial reports received while commands await acknowledgment.
+  v0.7.38 extends report ordering to lights, fans, covers, climate and value controls.
+  Fresh reports override pending optimistic estimates even when values repeat;
+  partial reports preserve unrelated updates. Discovery replacement invalidates old
+  command plans. Protocol regressions cover acknowledgment interleavings and lifecycle changes.
 - [x] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
   keep unsupported templates visible instead of silently accepting them (v0.7.26).
   Synthetic fixtures record reviewed upstream revisions and exercise readings, commands,

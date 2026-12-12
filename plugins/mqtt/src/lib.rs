@@ -15,10 +15,12 @@ mod fan;
 mod light;
 mod lock;
 mod proto;
+mod readings;
 mod tpl;
 mod triggers;
 
 use proto::Packet;
+use readings::Readings;
 use runewatt_plugin_sdk::lan::{TcpConn, TlsExt, Trust, tls};
 use runewatt_plugin_sdk::prelude::*;
 use runewatt_plugin_sdk::services::{ResponseSupport, ServiceDef};
@@ -350,7 +352,7 @@ struct Ent {
     cfg: Value,
     entity: Entity,
     /// role -> last raw value
-    values: BTreeMap<String, String>,
+    values: Readings,
     /// availability topic -> online?
     avail: BTreeMap<String, bool>,
     last_avail: Option<bool>,
@@ -550,6 +552,7 @@ struct Mqtt {
     auth_failed: bool,
     conn: Option<Conn>,
     ents: BTreeMap<String, Ent>,
+    next_entity_instance: u64,
     /// config topic -> unique id (so an empty retained config removes it)
     config_topics: BTreeMap<String, String>,
     /// Device discovery topic -> internal component keys (not MQTT subscription topics).
@@ -1264,13 +1267,14 @@ impl Mqtt {
             if let Some(e) = self.ents.get_mut(&uid) {
                 e.entity = entity;
             } else {
+                self.next_entity_instance = self.next_entity_instance.wrapping_add(1);
                 self.ents.insert(
                     uid.clone(),
                     Ent {
                         component: component.clone(),
                         cfg: cfg.clone(),
                         entity,
-                        values: BTreeMap::new(),
+                        values: Readings::new(self.next_entity_instance),
                         avail: BTreeMap::new(),
                         last_avail: None,
                         warned: false,
@@ -1447,6 +1451,7 @@ impl Plugin for Mqtt {
             auth_failed: false,
             conn: None,
             ents: BTreeMap::new(),
+            next_entity_instance: 0,
             config_topics: BTreeMap::new(),
             envelopes: BTreeMap::new(),
             automation_topics: BTreeMap::new(),
@@ -1666,17 +1671,14 @@ impl Mqtt {
                 .collect::<Result<Vec<_>>>()?;
             for (uid, cfg, before, plan) in plans {
                 for (topic, payload) in plan.messages {
-                    if self.ents.get(&uid).is_none_or(|e| e.cfg != cfg) {
+                    if self.ents.get(&uid).is_none_or(|e| e.cfg != cfg || !e.values.same_lifetime(&before)) {
                         bail!("MQTT device configuration changed; no further commands sent");
                     }
                     self.publish_retained(&topic, &payload, qos(&cfg)?, cfg["retain"] == true, deadline)?;
                 }
-                if let Some(e) = self.ents.get_mut(&uid).filter(|e| e.cfg == cfg) {
-                    if e.component == "lock" && lock::reported_since(&e.values, &before) {
-                        continue;
-                    }
+                if let Some(e) = self.ents.get_mut(&uid).filter(|e| e.cfg == cfg && e.values.same_lifetime(&before)) {
                     for (role, value) in plan.updates {
-                        if e.values.get(&role) == before.get(&role) {
+                        if e.values.unchanged(&role, &before) {
                             e.values.insert(role, value);
                         }
                     }
@@ -1688,6 +1690,7 @@ impl Mqtt {
         for uid in targets {
             let e = self.ents.get(&uid).ok_or("MQTT entity changed during the command")?;
             let c = e.cfg.clone();
+            let before = e.values.clone();
             let comp = e.component.clone();
             let cmd_t = s(&c, "command_topic").map(String::from);
             let cmd_tpl = s(&c, "command_template");
@@ -1756,7 +1759,10 @@ impl Mqtt {
                 } else {
                     call.str(if comp == "select" { "option" } else { "value" }).unwrap().to_string()
                 };
-                let Some(e) = self.ents.get_mut(&uid).filter(|e| e.cfg == c) else { continue };
+                let Some(e) = self.ents.get_mut(&uid).filter(|e| e.cfg == c && e.values.unchanged("state", &before))
+                else {
+                    continue;
+                };
                 e.values.insert("state".into(), value);
                 e.render()?;
             }

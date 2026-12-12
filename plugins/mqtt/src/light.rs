@@ -191,7 +191,7 @@ fn parse_number(text: &str) -> Option<Value> {
         .map(|n| if n.fract() == 0.0 && n.abs() < 1e15 { json!(n as i64) } else { json!(n) })
 }
 
-pub fn receive(c: &Value, values: &mut BTreeMap<String, String>, role: &str, payload: &str) -> bool {
+pub fn receive(c: &Value, values: &mut super::Readings, role: &str, payload: &str) -> bool {
     if payload.len() > 65536 || payload.is_empty() {
         return false;
     }

@@ -90,7 +90,7 @@ pub fn valid(c: &Value) -> bool {
     }
     true
 }
-pub fn receive(c: &Value, values: &mut BTreeMap<String, String>, role: &str, text: &str) -> bool {
+pub fn receive(c: &Value, values: &mut super::Readings, role: &str, text: &str) -> bool {
     if text.is_empty() || text.len() > 65536 {
         return false;
     }

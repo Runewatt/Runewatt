@@ -59,6 +59,23 @@ with no entities or actions do not create registry entries. Discovered actions c
 event entity per device, so button-only remotes receive a registry ID too. The separate
 MQTT `event` discovery platform remains unimplemented.
 
+### Reports received during commands (v0.7.38)
+
+Lights, fans, covers, climate, locks, numbers, selects and text controls track writes
+to each reading. A report received while a command awaits acknowledgment takes priority
+over that field's optimistic estimate, even if the value repeats or changes and returns.
+Partial reports leave unrelated optimistic fields eligible to update. Reports rejected
+by the domain's validation do not advance its readings; attribute-only messages do not
+override control fields. Climate reports also protect derived setpoint selection and
+the last active mode used by `turn_on`.
+
+Changing discovery, removing and recreating an entity, or clearing readings on reconnect
+invalidates pending estimates and remaining messages in an existing command plan. Returning
+to identical configuration does not revive that plan. Deterministic Wasm/broker regressions
+cover QoS acknowledgment interleavings, repeated and partial reports, malformed light
+reports and discovery replacement. Production-host tests exercise the same control paths;
+these checks do not replace physical-device verification.
+
 ### Lock controls (v0.7.37)
 
 Locks support `lock` and `unlock`, plus `open` when `payload_open` is configured.

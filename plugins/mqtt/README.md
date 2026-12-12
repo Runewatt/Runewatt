@@ -8,6 +8,11 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 
 ## Notes
 
+- **Fixed in v0.7.38 (package 0.17.1):** device reports received while a command awaits
+  acknowledgment take priority over optimistic estimates, even when the reported
+  value is unchanged. Partial reports affect only their fields. Removing or changing
+  discovery invalidates the old command plan, including when the same config returns.
+
 - **Added in v0.7.37 (package 0.17.0):** lock code formats and command templates,
   optional latch opening, all movement states and reset reports. Invalid reports
   preserve state; commands validate all targets before publishing and never retry

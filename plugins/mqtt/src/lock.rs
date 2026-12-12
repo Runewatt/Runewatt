@@ -12,11 +12,6 @@ const STATES: &[(&str, &str, &str)] = &[
     ("state_open", "OPEN", "open"),
     ("state_opening", "OPENING", "opening"),
 ];
-const REPORT_REVISION: &str = "__lock_report_revision";
-
-pub fn reported_since(values: &BTreeMap<String, String>, before: &BTreeMap<String, String>) -> bool {
-    values.get(REPORT_REVISION) != before.get(REPORT_REVISION)
-}
 
 pub fn features(c: &Value) -> u32 {
     u32::from(s(c, "payload_open").is_some())
@@ -52,7 +47,7 @@ pub fn valid(c: &Value) -> bool {
     locked != unlocked && s(c, "payload_open").is_none_or(|v| v != locked && v != unlocked)
 }
 
-pub fn receive(c: &Value, values: &mut BTreeMap<String, String>, role: &str, text: &str) -> bool {
+pub fn receive(c: &Value, values: &mut super::Readings, role: &str, text: &str) -> bool {
     if role != "state" || text.trim().is_empty() || text.len() > 65536 {
         return false;
     }
@@ -64,9 +59,6 @@ pub fn receive(c: &Value, values: &mut BTreeMap<String, String>, role: &str, tex
         return false;
     };
     values.insert("state".into(), state.into());
-    // An unchanged report is still newer evidence than an optimistic command.
-    let revision = values.get(REPORT_REVISION).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0).wrapping_add(1);
-    values.insert(REPORT_REVISION.into(), revision.to_string());
     true
 }
 

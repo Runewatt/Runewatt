@@ -193,7 +193,7 @@ pub fn valid(c: &Value) -> bool {
     }
     p(c, "payload_on", "ON") != p(c, "payload_off", "OFF")
 }
-pub fn receive(c: &Value, values: &mut BTreeMap<String, String>, role: &str, text: &str) -> bool {
+pub fn receive(c: &Value, values: &mut super::Readings, role: &str, text: &str) -> bool {
     if text.is_empty() || text.len() > 65536 || !FIELDS.iter().any(|f| f.0 == role) {
         return false;
     }
@@ -226,6 +226,12 @@ pub fn receive(c: &Value, values: &mut BTreeMap<String, String>, role: &str, tex
     if role == "mode" && !matches!(value.as_str(), "off" | "None") {
         values.insert("last_mode".into(), value.clone());
     }
+    if role == "mode" {
+        values.touch("last_mode");
+    }
+    if matches!(role, "mode" | "temp" | "low" | "high") {
+        values.touch("setpoints");
+    }
     if value != "None" {
         if role == "temp" {
             values.insert("setpoints".into(), "single".into());
@@ -233,14 +239,16 @@ pub fn receive(c: &Value, values: &mut BTreeMap<String, String>, role: &str, tex
         if matches!(role, "low" | "high") {
             values.insert("setpoints".into(), "range".into());
         }
-        if role == "mode" {
-            swap(c, values, &value);
+        if role == "mode"
+            && let Some(mode) = setpoint_mode(c, &value)
+        {
+            values.insert("setpoints".into(), mode.into());
         }
     }
     values.insert(role.into(), value);
     true
 }
-fn swap(c: &Value, values: &mut BTreeMap<String, String>, mode: &str) {
+fn setpoint_mode(c: &Value, mode: &str) -> Option<&'static str> {
     if (has(c, "temperature") || s(c, "temperature_state_topic").is_some())
         && (has(c, "temperature_low")
             || has(c, "temperature_high")
@@ -248,12 +256,13 @@ fn swap(c: &Value, values: &mut BTreeMap<String, String>, mode: &str) {
             || s(c, "temperature_high_state_topic").is_some())
     {
         if mode == "heat_cool" && optimistic(c, "temp") {
-            values.insert("setpoints".into(), "range".into());
+            return Some("range");
         }
         if matches!(mode, "heat" | "cool") && optimistic(c, "low") && optimistic(c, "high") {
-            values.insert("setpoints".into(), "single".into());
+            return Some("single");
         }
     }
+    None
 }
 pub fn render(c: &Value, values: &BTreeMap<String, String>) -> (String, Value) {
     let (lo, hi) = bounds(c);
@@ -434,7 +443,9 @@ pub fn command(c: &Value, values: &BTreeMap<String, String>, service: &str, data
         plan.messages.push((s(c, &format!("{prefix}_command_topic")).unwrap().into(), payload));
         if optimistic(c, role) {
             if role == "mode" {
-                swap(c, &mut plan.updates, &value);
+                if let Some(mode) = setpoint_mode(c, &value) {
+                    plan.updates.insert("setpoints".into(), mode.into());
+                }
                 if value != "off" {
                     plan.updates.insert("last_mode".into(), value.clone());
                 }
