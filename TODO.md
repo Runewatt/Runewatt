@@ -322,6 +322,47 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   or setup path. The default build currently embeds a placeholder that real bridges reject;
   fake-device tests alone must not qualify it for release.
 
+## Home equipment: xTool and connected appliances
+
+Inventory checked 2026-12-12: no native xTool, LG ThinQ, Miele or Sub-Zero/Wolf/Cove
+plugin exists. SmartThings ships basic washer/dryer/dishwasher/oven operating-state
+sensors with job state and completion time; actual household models remain unverified.
+
+- [ ] Add a local xTool monitor, prioritizing P2/P2S. The owner's model is provisionally
+  P2S (recalled as “PS2S”); determine model, serial and firmware from the device during
+  setup rather than requiring a guess. Cover legacy REST and newer P2S TLS-WebSocket
+  firmware, manual hosts and verified discovery, connection testing and re-pairing where
+  required. Group machine status, running/paused state, job progress/completion, reported
+  temperatures and accessory state under the machine. Expose only reported capabilities.
+  Test offline/reconnect, malformed/partial reports, XCS/Studio connection contention,
+  job event deduplication and exhaust-fan automations. An unreachable machine must not
+  become “job finished.” Monitoring must not start jobs or alter machine settings.
+  Keep real P2/P2S verification separate from fixtures; no catalog scaffold.
+- [ ] LG laundry: add ThinQ account setup and appliance discovery, cycle/job state,
+  remaining/completion time and notifications where supported. Cover credential expiry,
+  region errors, rate limits, device grouping and unavailable/recovery behavior. Confirm
+  whether the household washer/dryer use LG ThinQ or Samsung SmartThings.
+- [ ] Samsung laundry: verify and complete the existing SmartThings appliance mappings
+  against the household models, including named components, cycle transitions, timing,
+  authentication/recovery and setup tests. The current generic mapping is not evidence
+  that every Samsung appliance capability works.
+- [ ] Miele dishwasher: add account/device selection and monitoring using the official
+  Miele API; evaluate the local protocol as an alternative. Include program, phase,
+  remaining time, door and alerts only where reported; test authentication, stale data,
+  reconnects and cycle-completion automations. Confirm the dishwasher's connectivity.
+- [ ] Wolf appliances: identify connected models and add Sub-Zero Group Owner account
+  setup, model-derived devices/entities, status, temperatures, preheat/timer events and
+  alerts where available. Cover token refresh/re-authentication and cloud push recovery.
+  Evaluate local BLE separately; do not claim all Wolf models are connected or supported.
+
+References: [maintained xTool integration](https://github.com/thecodingdad/ha-xtool)
+([protocols](https://github.com/thecodingdad/ha-xtool/blob/main/docs/PROTOCOL.md));
+[BassXT archive and successor](https://github.com/BassXT/xtool);
+[LG ThinQ](https://www.home-assistant.io/integrations/lg_thinq/);
+[Miele](https://www.home-assistant.io/integrations/miele/);
+[Sub-Zero/Wolf/Cove integration](https://github.com/orienw/ha-subzero);
+[manufacturer connectivity](https://www.subzero-wolf.com/owners/connected-appliances).
+
 ## 3. Notification destinations
 
 - [x] Telegram, Discord and Slack text notifications, setup fields, send pages and
