@@ -82,6 +82,7 @@
     "linen"
   ],
   "minimum_versions": {
+    "runewatt.samsung_smartthings": "0.3.0",
     "runewatt.unifi": "0.1.0"
   },
   "withheld": {

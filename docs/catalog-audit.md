@@ -38,6 +38,8 @@ deletes its settings, revokes its signatures or removes legacy ID migrations.
 publishing. Old archives are filtered by each package's manifest ID before signing or upload;
 a filename cannot make a withdrawn package eligible. Restored integrations can require a
 minimum package version: UniFi requires 0.1.0, so older scaffold archives stay excluded.
+SmartThings requires 0.3.0 so archives with the incorrect OAuth endpoint paths cannot
+be republished as working setup packages.
 Tests cover exclusions, minimum versions, accidental
 reintroduction, old archives, duplicate identities and an empty result.
 
