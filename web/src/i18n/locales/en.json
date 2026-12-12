@@ -1893,6 +1893,7 @@
   "setup.working": "Working…",
   "setup.unverified": "Installed. A working connection has not been confirmed yet.",
   "setup.test": "Test connection",
+  "setup.sign_in": "Sign in at {host}",
   "setup.start": "Start plugin",
   "cf.save": "Save and restart plugin",
   "cn.server": "Server",

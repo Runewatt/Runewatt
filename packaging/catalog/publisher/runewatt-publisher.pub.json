@@ -112,6 +112,7 @@
     "runewatt.lifx",
     "runewatt.lutron",
     "runewatt.matter",
+    "runewatt.miele",
     "runewatt.modbus",
     "runewatt.moonraker",
     "runewatt.mqtt",

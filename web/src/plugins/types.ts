@@ -357,6 +357,7 @@ export interface SetupStatus {
   runtime: string
   detail?: string | null
   action_error?: string
+  authorization_url?: string
 }
 
 export interface ThemePackSummary {

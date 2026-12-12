@@ -43,6 +43,7 @@ mod lan_safety;
 mod lifx;
 mod lutron;
 mod matter;
+mod miele;
 mod modbus;
 mod moonraker;
 mod mqtt;

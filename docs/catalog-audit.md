@@ -11,6 +11,11 @@ v0.7.29 adds read-only CalDAV after protocol and live Radicale recurrence checks
 73 integrations and two themes. Other CalDAV services remain unverified.
 v0.7.30 adds CalDAV Tasks after Wasm, API, setup, UI and live Radicale CRUD/conflict checks:
 74 integrations and two themes. Other CalDAV task services remain unverified.
+The current update admits Miele's read-only official API monitor: 75 integrations and
+two themes. Shared setup supports a state-checked browser sign-in handoff, device selection,
+and token refresh. Seven deterministic WASM tests cover protocol/error paths and completion
+automations; live Miele account and household dishwasher verification remain outstanding.
+Automatic callback capture and immediate SSE updates are not claimed.
 
 | Initially withheld integration | Audit evidence | Requirement to return / current status |
 |---|---|---|
@@ -81,6 +86,7 @@ providers share a test module; the preview module tests only status/contract beh
 | [lutron](../plugins/lutron/src/lib.rs) | [lutron](../crates/runewatt-plugin-harness/tests/plugins/lutron.rs) | Withheld |
 | [matrix](../plugins/matrix/src/lib.rs) | [notifications](../crates/runewatt-plugin-harness/tests/plugins/notifications.rs) | Included |
 | [matter](../plugins/matter/src/lib.rs) | [matter](../crates/runewatt-plugin-harness/tests/plugins/matter.rs) | Included |
+| [miele](../plugins/miele/src/lib.rs) | [miele](../crates/runewatt-plugin-harness/tests/plugins/miele.rs) | Included; live account/device verification outstanding |
 | [modbus](../plugins/modbus/src/lib.rs) | [modbus](../crates/runewatt-plugin-harness/tests/plugins/modbus.rs) | Included |
 | [moonraker](../plugins/moonraker/src/lib.rs) | [moonraker](../crates/runewatt-plugin-harness/tests/plugins/moonraker.rs) | Included |
 | [mqtt](../plugins/mqtt/src/lib.rs) | [mqtt](../crates/runewatt-plugin-harness/tests/plugins/mqtt.rs) | Included |

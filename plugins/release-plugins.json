@@ -40,6 +40,7 @@
     "knx",
     "lifx",
     "matter",
+    "miele",
     "modbus",
     "moonraker",
     "mqtt",

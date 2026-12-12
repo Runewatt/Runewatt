@@ -1,0 +1,16 @@
+[package]
+name = "miele"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+runewatt-plugin-sdk.workspace = true
+serde.workspace = true
+getrandom.workspace = true
+sha2.workspace = true
+url = "2"

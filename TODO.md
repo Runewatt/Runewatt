@@ -11,7 +11,8 @@ record live-device/account verification separately instead of implying it happen
   Diagnostic/configuration-only entities no longer produce a false “No devices” message.
   MQTT is named simply “MQTT”; device membership also survives offline snapshots.
   Device grouping, exact links, keyboard navigation, offline recovery and accessibility
-  have automated coverage. Browser visual verification remains outstanding.
+  have automated coverage. Local demo screens also pass laptop browser checks;
+  household data and live-device verification remain separate.
 - [x] v0.7.79 confines the app shell to the viewport, scrolls the main content, and fits
   plugin pages inside the available space. Navigation resets the content scroll position;
   the phone navigation observes that scroll container.
@@ -335,9 +336,9 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
 ## Home equipment: xTool and connected appliances
 
 Inventory checked 2026-12-12: the xTool monitor is implemented but withheld pending
-the integration work below. No native LG ThinQ, Miele or Sub-Zero/Wolf/Cove plugin
-exists. SmartThings ships basic washer/dryer/dishwasher/oven operating-state
-sensors with job state and completion time; actual household models remain unverified.
+the integration work below. Miele cloud monitoring is implemented and admitted to the
+catalog. LG ThinQ and Sub-Zero/Wolf/Cove remain in progress. SmartThings supports main
+and named washer/dryer/dishwasher/oven components; actual household models remain unverified.
 
 - [ ] Add a local xTool monitor, prioritizing P2/P2S. The owner's model is provisionally
   P2S (recalled as “PS2S”); determine model, serial and firmware from the device during
@@ -399,6 +400,12 @@ sensors with job state and completion time; actual household models remain unver
   Miele API; evaluate the local protocol as an alternative. Include program, phase,
   remaining time, door and alerts only where reported; test authentication, stale data,
   reconnects and cycle-completion automations. Confirm the dishwasher's connectivity.
+  Miele 0.1.0 implements modern/legacy OAuth, normal setup with protected callback
+  handoff, token rotation, selected/grouped appliances and reported-only monitoring.
+  Seven Wasm tests, three server setup tests, ten UI tests and a real packaged-server
+  setup smoke pass. Catalog packaging/publisher checks pass. Automatic callback capture,
+  SSE, household account/device verification and any local protocol implementation
+  remain open; local pairing risks and requirements are assessed in the plugin README.
 - [ ] Wolf appliances: identify connected models and add Sub-Zero Group Owner account
   setup, model-derived devices/entities, status, temperatures, preheat/timer events and
   alerts where available. Cover token refresh/re-authentication and cloud push recovery.

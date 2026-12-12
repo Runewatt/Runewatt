@@ -1,0 +1,40 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.miele",
+  "name": "Miele",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "description": "Monitor connected Miele appliances through the official cloud API: reported status, program, phase, remaining time, door and alerts.",
+  "authors": ["Runewatt contributors"],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": ["miele"],
+  "entity_domains": ["sensor", "binary_sensor"],
+  "setup": {
+    "instructions": "Create your own client credentials at developer.miele.com and register a redirect URL you control. Enter those settings, choose the authorization provider for your account country, and save. Start sign-in, open the Miele link, and approve your appliances. Copy the full URL from the browser after it redirects, paste it into Callback URL, save, then Finish sign-in. The redirect page need not load; its address must match your registered redirect URL. The protected saved callback is ignored after completion; replace it when signing in again. Available device IDs appear after connection; leave Device IDs empty for all appliances.",
+    "status_entity": {"domain":"sensor", "unique_id":"connection"},
+    "test_service": "miele.test_connection",
+    "actions": [
+      {"service":"miele.authorize", "title":"Start sign-in", "description":"Generate a sign-in link valid for 10 minutes. Sign in and approve appliances on Miele's site."},
+      {"service":"miele.finish", "title":"Finish sign-in", "description":"Exchange the Callback URL saved in Settings after checking its redirect address and sign-in state."}
+    ]
+  },
+  "capabilities": [
+    {"capability":"network:http", "reason":"Signs in to Miele and reads connected appliance status. No appliance control is requested."}
+  ],
+  "network": {"allow":["api.mcs3.miele.com", "auth.domestic.miele-iot.com"]},
+  "config_schema": {
+    "type":"object", "additionalProperties":false,
+    "properties": {
+      "client_id":{"type":"string", "title":"Client ID", "description":"Your personal developer client ID from developer.miele.com."},
+      "client_secret":{"type":"string", "title":"Client secret", "format":"password"},
+      "redirect_uri":{"type":"string", "title":"Registered redirect URL", "description":"Exact HTTPS URL registered for your Miele client, without query or fragment. HTTP is allowed only on localhost. Use an address you control."},
+      "provider":{"type":"string", "title":"Authorization provider", "enum":["modern","legacy"], "default":"modern", "description":"Modern supports device-specific consent in supported European countries and Mainland China. Choose legacy for countries not yet supported there, including the US. Check Miele's authorization documentation for current availability."},
+      "callback_url":{"type":"string", "title":"Callback URL", "format":"password", "description":"Paste the complete browser address after approving sign-in, including code and state. Save, then choose Finish sign-in. The saved one-time callback is ignored after completion; replace it for a new sign-in."},
+      "device_ids":{"type":"array", "items":{"type":"string"}, "title":"Device IDs", "description":"Optional IDs from the connected appliance list. Empty selects every appliance approved in Miele consent."},
+      "poll_seconds":{"type":"integer", "title":"Refresh interval (seconds)", "default":60, "minimum":60, "maximum":3600}
+    }
+  },
+  "keywords":["dishwasher", "appliance", "cloud", "Miele"],
+  "limits":{"memory_mb":32,"storage_kb":1024}
+}

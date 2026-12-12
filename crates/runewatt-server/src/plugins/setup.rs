@@ -1,6 +1,30 @@
 //! Admin-only setup on the current, verified package, with unchanged network grants.
 use super::*;
 
+/// Only browser authorization URLs belong in this handoff, never bearer credentials.
+fn authorization_url(value: &Value) -> Option<String> {
+    let text = value.as_str()?;
+    if text.len() > 4096 || text.chars().any(char::is_control) {
+        return None;
+    }
+    let url = url::Url::parse(text).ok()?;
+    if url.scheme() != "https"
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.fragment().is_some()
+        || url.query_pairs().any(|(key, _)| {
+            matches!(
+                key.to_ascii_lowercase().as_str(),
+                "access_token" | "refresh_token" | "id_token" | "client_secret" | "password" | "code" | "token"
+            )
+        })
+    {
+        return None;
+    }
+    Some(url.to_string())
+}
+
 fn summary(runtime: &str, observation: Option<Value>) -> Value {
     if runtime != "running" {
         return json!({"state": if runtime == "starting" {"installed"} else {"unavailable"}, "runtime":runtime});
@@ -10,7 +34,13 @@ fn summary(runtime: &str, observation: Option<Value>) -> Value {
         .as_str()
         .filter(|s| matches!(*s, "connected" | "needs_setup" | "needs_pairing" | "unavailable"))
         .unwrap_or("installed");
-    json!({"state":state,"runtime":runtime,"detail":observation["error"].as_str()})
+    let mut result = json!({"state":state,"runtime":runtime,"detail":observation["error"].as_str()});
+    if state == "needs_pairing"
+        && let Some(url) = authorization_url(&observation["authorization_url"])
+    {
+        result["authorization_url"] = json!(url);
+    }
+    result
 }
 
 fn redact(text: &str, manifest: &Manifest, config: &Value) -> String {
@@ -44,6 +74,23 @@ impl PluginSystem {
             result["detail"] = json!(error);
         }
         let config = self.config_for(m);
+        if let Some(link) = result["authorization_url"].as_str() {
+            // Secret fields may occur URL-encoded; never expose them through a sign-in link.
+            let decoded = url::Url::parse(link)
+                .ok()
+                .map(|u| u.query_pairs().map(|(_, v)| v.into_owned()).collect::<Vec<_>>())
+                .unwrap_or_default();
+            let contains_secret = secret_fields(m).iter().any(|field| {
+                config
+                    .get(field)
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                    .is_some_and(|secret| link.contains(secret) || decoded.iter().any(|v| v.contains(secret)))
+            });
+            if contains_secret {
+                result.as_object_mut().unwrap().remove("authorization_url");
+            }
+        }
         if entry.enabled
             && entry.revoked.is_none()
             && m.config_schema.as_ref().is_some_and(|s| {
@@ -148,5 +195,30 @@ mod tests {
         assert_eq!(summary("running", None)["state"], "installed");
         assert_eq!(summary("running", Some(json!({"state":"on"})))["state"], "installed");
         assert_eq!(summary("running", Some(json!({"state":"needs_pairing"})))["state"], "needs_pairing");
+    }
+
+    #[test]
+    fn authorization_handoff_accepts_only_https_without_embedded_credentials() {
+        let valid = json!("https://auth.example/authorize?client_id=public&state=random&scope=read");
+        assert!(authorization_url(&valid).is_some());
+        for bad in [
+            "javascript:alert(1)",
+            "http://auth.example/login",
+            "https://user:password@auth.example/login",
+            "https://auth.example/login#access_token=private",
+            "https://auth.example/login?client_secret=private",
+            "https://auth.example/login?%61ccess_token=private",
+            "https://auth.example/login?code=private",
+        ] {
+            assert!(authorization_url(&json!(bad)).is_none(), "{bad}");
+        }
+        assert!(authorization_url(&json!(format!("https://auth.example/{}", "x".repeat(4096)))).is_none());
+        let observation = json!({"state":"needs_pairing","authorization_url":valid});
+        assert_eq!(summary("running", Some(observation.clone()))["authorization_url"], valid);
+        assert!(summary("disabled", Some(observation))["authorization_url"].is_null());
+        assert!(
+            summary("running", Some(json!({"state":"connected","authorization_url":valid})))["authorization_url"]
+                .is_null()
+        );
     }
 }

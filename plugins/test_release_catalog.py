@@ -1,4 +1,5 @@
 import json
+import shlex
 from pathlib import Path
 import tempfile
 import unittest
@@ -10,6 +11,14 @@ ROOT = Path(__file__).resolve().parent
 
 
 class ReleaseCatalogTests(unittest.TestCase):
+    def test_development_build_packs_every_admitted_integration(self):
+        catalog, _, _ = load_release_catalog()
+        script = (ROOT / 'build.sh').read_text(encoding='utf-8')
+        package_list = script.split('PLUGINS=(', 1)[1].split('\n)', 1)[0]
+        packaged = set(shlex.split(package_list, comments=True))
+        self.assertTrue(set(catalog['integrations']) <= packaged,
+                        f"build.sh does not pack: {set(catalog['integrations']) - packaged}")
+
     def test_release_publisher_covers_every_catalog_identity_exactly(self):
         _, _, manifests = load_release_catalog()
         publisher = json.loads((ROOT.parent / 'packaging/catalog/publisher/runewatt-publisher.pub.json').read_text(encoding='utf-8'))

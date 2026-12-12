@@ -5115,3 +5115,56 @@ async fn mqtt_optimistic_controls_recover_from_disk_without_sending_device_comma
     assert_eq!(server.runewatt.states.get_str(id).unwrap().attributes["current_position"], 0);
     server.shutdown().await.unwrap();
 }
+
+/// Pack and install the admitted Miele component through the real server. This
+/// handoff smoke needs neither a live account nor permission to contact Miele.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn miele_setup_handoff_preserves_secrets_and_does_not_grant_network_access() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("miele/pkg")).unwrap();
+    let file = dir.path().join("miele.rwp");
+    package.write_file(&file).unwrap();
+    let id = "runewatt.miele";
+    let cfg = json!({"client_id":"public-client", "client_secret":"private-miele-secret",
+        "redirect_uri":"https://runewatt.example/miele", "provider":"modern"});
+    plugins::cli_install(dir.path(), &file, Grants::Some(vec![]), true, Some(cfg)).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let mut client = Client::connect(&server).await;
+    client.wait_status(id, "running").await;
+    let initial = client.ok(json!({"type":"runewatt/plugins/setup_status","plugin_id":id})).await;
+    assert_eq!(initial["state"], "needs_setup");
+    let started =
+        client.ok(json!({"type":"runewatt/plugins/setup_action","plugin_id":id,"service":"miele.authorize"})).await;
+    assert_eq!(started["state"], "needs_pairing", "{started}");
+    let url = url::Url::parse(started["authorization_url"].as_str().unwrap()).unwrap();
+    assert_eq!(url.host_str(), Some("auth.domestic.miele-iot.com"));
+    assert!(url.query_pairs().any(|(key, value)| key == "scope" && value == "openid mcs_thirdparty_read"));
+    assert!(!started.to_string().contains("private-miele-secret"));
+    assert!(!started["detail"].as_str().unwrap().contains("https://"));
+    let callback = "https://runewatt.example/miele?code=private-one-time-code&state=wrong";
+    client
+        .ok(json!({"type":"runewatt/plugins/set_config","plugin_id":id,"config":{
+        "client_id":"public-client", "redirect_uri":"https://runewatt.example/miele",
+        "provider":"modern", "callback_url":callback}}))
+        .await;
+    client.wait_status(id, "running").await;
+    let configured = client.plugin(id).await;
+    assert_eq!(configured["config_secrets"]["client_secret"], true);
+    assert_eq!(configured["config_secrets"]["callback_url"], true);
+    assert!(!configured.to_string().contains("private-miele-secret"));
+    assert!(!configured.to_string().contains("private-one-time-code"));
+    let rejected =
+        client.ok(json!({"type":"runewatt/plugins/setup_action","plugin_id":id,"service":"miele.finish"})).await;
+    assert!(rejected["action_error"].as_str().unwrap().contains("state does not match"), "{rejected}");
+    assert!(!rejected.to_string().contains("private-one-time-code"));
+    assert_eq!(client.plugin(id).await["grants"], json!([]));
+    server.shutdown().await.unwrap();
+}

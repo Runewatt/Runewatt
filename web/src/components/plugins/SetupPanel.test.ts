@@ -48,3 +48,37 @@ it('keeps setup open through save, failed tests and pairing without sending hidd
   expect(p.grants).toEqual(['lan:http:{config.host}'])
   expect(send.mock.calls.filter(([m]) => m.type === 'runewatt/plugins/setup_action').map(([m]) => m.service)).toEqual(['hue_bridge.test_connection', 'hue_bridge.pair'])
 })
+
+it.each([
+  ['https://auth.example/authorize?client_id=public&state=random&scope=read', true],
+  ['http://auth.example/authorize', false],
+  ['javascript:alert(1)', false],
+  ['https://user:password@auth.example/', false],
+  ['https://auth.example/#access_token=private', false],
+  ['https://auth.example/?client_secret=private', false],
+  ['https://auth.example/?%61ccess_token=private', false],
+  ['https://auth.example/?code=private', false],
+  [`https://auth.example/${'x'.repeat(4096)}`, false],
+])('renders safe external sign-in handoffs: %s', async (authorization_url, allowed) => {
+  const p: InstalledPlugin = { ...initialInstalled()[0]!, setup: {
+    instructions: 'Sign in and paste the returned address into Settings.',
+    status_entity: { domain: 'sensor', unique_id: 'connection' }, test_service: 'miele.test_connection',
+  } }
+  const el = document.createElement('div'); document.body.appendChild(el)
+  app = createApp(SetupPanel, { plugin: p }).use(createPinia())
+  await useHass().connectDemo()
+  vi.spyOn(useHass().conn!, 'sendMessagePromise').mockResolvedValue({
+    state: 'needs_pairing', runtime: 'running', authorization_url,
+  } as never)
+  app.mount(el); await flush()
+  const link = el.querySelector<HTMLAnchorElement>('[data-testid="setup-authorization"]')
+  expect(!!link).toBe(allowed)
+  if (link) {
+    expect(link.textContent).toBe('Sign in at auth.example')
+    expect(link.href).toBe(authorization_url)
+    expect(link.rel).toBe('noopener noreferrer')
+    expect(link.target).toBe('_blank')
+    expect(link.getAttribute('referrerpolicy')).toBe('no-referrer')
+  }
+  expect(el.textContent).not.toContain(authorization_url)
+})

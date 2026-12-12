@@ -21,6 +21,16 @@ const labels: Record<SetupStatus['state'], Key> = {
 }
 const label = computed(() => t(labels[status.value?.state ?? 'installed']))
 const canAct = computed(() => status.value?.runtime === 'running' && !busy.value)
+const authorization = computed(() => {
+  const text = status.value?.authorization_url
+  if (status.value?.state !== 'needs_pairing' || !canAct.value || !text || text.length > 4096 || /[\u0000-\u001f\u007f]/.test(text)) return null
+  try {
+    const url = new URL(text)
+    if (url.protocol !== 'https:' || !url.hostname || url.username || url.password || url.hash) return null
+    if ([...url.searchParams.keys()].some(key => ['access_token', 'refresh_token', 'id_token', 'client_secret', 'password', 'code', 'token'].includes(key.toLowerCase()))) return null
+    return { href: url.href, host: url.hostname }
+  } catch { return null }
+})
 
 async function refresh() {
   if (reading || busy.value || !hass.conn) return
@@ -82,6 +92,7 @@ onBeforeUnmount(() => { epoch++; clearInterval(timer) })
     <p>{{ plugin.setup.instructions }}</p>
     <p v-if="status?.state === 'installed'" class="hint">{{ t('setup.unverified') }}</p>
     <p v-if="status?.detail" class="detail">{{ status.detail }}</p>
+    <a v-if="authorization" :href="authorization.href" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" data-testid="setup-authorization">{{ t('setup.sign_in', { host: authorization.host }) }}</a>
     <p v-if="error || readError" class="error" role="alert">{{ error || readError }}</p>
     <button v-if="status && ['disabled', 'stopped'].includes(status.runtime) && !plugin.revoked" type="button" class="btn btn-ghost" :disabled="busy" @click="start">{{ t('setup.start') }}</button>
     <ConfigForm v-if="plugin.config_schema?.properties && !plugin.config_hidden" :schema="plugin.config_schema" :value="plugin.config ?? {}"
