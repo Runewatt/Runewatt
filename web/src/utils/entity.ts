@@ -104,6 +104,7 @@ export function stateLabel(e: HassEntity): string {
     if (e.state === 'off' || typeof to !== 'number') return stateWord(e.state)
     return t('state.mode_to', { mode: stateWord(e.state), temp: `${to}°` })
   }
+  if (d === 'notify' && Number.isFinite(Date.parse(e.state))) return t('mqtt_actions.sent', { when: relativeTime(e.state) })
   if (d === 'scene') return common('entity.scene')!
   if (d === 'weather') return weatherWord(e.state)
   return stateWord(e.state)
@@ -161,6 +162,7 @@ function defaultIconFor(e: HassEntity): IconName {
     case 'media_player': return dc === 'tv' ? 'mdi:television' : dc === 'receiver' ? 'mdi:audio-video' : 'mdi:speaker'
     case 'camera': return 'mdi:camera'
     case 'lock': return e.state === 'unlocked' ? 'mdi:lock-open' : 'mdi:lock'
+    case 'notify': return 'mdi:message-text-outline'
     case 'scene': return 'mdi:creation'
     case 'weather': return 'mdi:weather-cloudy'
     case 'fan': return 'mdi:fan'

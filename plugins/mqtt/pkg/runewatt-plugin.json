@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.mqtt",
   "name": "MQTT (with device discovery)",
-  "version": "0.31.0",
+  "version": "0.32.0",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0",
@@ -23,6 +23,8 @@
     "date",
     "time",
     "datetime",
+    "scene",
+    "notify",
     "binary_sensor",
     "button",
     "climate",

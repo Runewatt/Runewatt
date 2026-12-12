@@ -1,10 +1,18 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick, type App } from 'vue'
 import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import ScenesView from './ScenesView.vue'
 import SceneEditorView from './SceneEditorView.vue'
 import { useHass } from '@/stores/hass'
+import { useUi } from '@/stores/ui'
+
+vi.mock('@/ha/mockData', async (original) => {
+  const data = await original<typeof import('@/ha/mockData')>()
+  return { ...data, DEMO_SEEDS: [...data.DEMO_SEEDS, ...Array.from({ length: 30 }, (_, i) => ({
+    entity_id: `scene.device_${i}`, state: 'unknown', attributes: { friendly_name: `Device scene ${i}` },
+  }))] }
+})
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -24,6 +32,7 @@ afterEach(() => {
   app?.unmount()
   app = null
   document.body.innerHTML = ''
+  vi.restoreAllMocks()
 })
 
 async function mount(path: string): Promise<{ el: HTMLElement; hass: ReturnType<typeof useHass>; router: Router }> {
@@ -55,6 +64,21 @@ function fill(el: HTMLElement, sel: string, value: string, event = 'input') {
 }
 
 describe('scenes page', () => {
+  it('lists every device scene, filters them and opens exact details without offering an editor', async () => {
+    const { el, hass, router } = await mount('/scenes')
+    await until(() => el.querySelector('[data-scene="morning"]') !== null)
+    expect(el.querySelectorAll('[data-scene^="scene.device_"]')).toHaveLength(30)
+    const call = vi.spyOn(hass, 'callService').mockResolvedValue(null)
+    const row = el.querySelector<HTMLElement>('[data-scene="scene.device_29"]')!
+    row.querySelector<HTMLButtonElement>('button')!.click(); await nextTick()
+    expect(call).toHaveBeenCalledWith('scene', 'turn_on', {}, { entity_id: 'scene.device_29' })
+    row.querySelector<HTMLButtonElement>('button.main')!.click(); await nextTick()
+    expect(useUi().drawerEntity).toBe('scene.device_29'); expect(router.currentRoute.value.path).toBe('/scenes')
+    fill(el, 'input[type=search]', 'scene.device_29'); await nextTick()
+    expect(el.querySelectorAll('[data-scene^="scene.device_"]')).toHaveLength(1)
+    call.mockRestore()
+  })
+
   it('activates a scene from the list', async () => {
     const { el, hass } = await mount('/scenes')
     await until(() => el.querySelector('[data-scene="morning"]') !== null)

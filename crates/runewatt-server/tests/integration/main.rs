@@ -23,6 +23,7 @@ mod ha_import;
 mod helpers;
 mod logbook;
 mod mobile_app;
+mod notify_entities;
 mod phone_scope;
 mod registry;
 mod resilience;

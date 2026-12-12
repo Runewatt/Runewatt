@@ -54,7 +54,9 @@ in either direction; triggers are inactive during the handoff.
 | camera | Not implemented |
 | date, time, datetime | ISO reports, set-value actions, report timezones, templates, per-field optimism and QoS/retention |
 | humidifier | Power, current/target humidity, modes, action reports, templates, per-field optimism and retained commands |
-| image, infrared, lawn_mower, notify, scene | Not implemented |
+| scene | Activate configured payloads, QoS/retention and persistent successful-request timestamps |
+| notify | Send messages, command templates, QoS/retention and persistent successful-request timestamps |
+| image, infrared, lawn_mower | Not implemented |
 | valve | Binary/position reports, scaled open/close/set-position, optional stop, templates, QoS/retention and read-only capabilities |
 | water_heater | Current/target temperature, modes, power, native units, templates, per-field optimism and retained commands |
 | siren | On/off/toggle, tones, volume/duration, JSON and plain reports, templates, QoS/retention and validated commands |
@@ -68,6 +70,51 @@ groups (including sensor groups), complete device-class/unit compatibility valid
 persisted reading age, entity naming overrides and arbitrary Jinja remain open. Standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
 event entity per device, so button-only remotes receive a registry ID too.
+
+### Scenes and notification targets (v0.7.55)
+
+Individual and device-envelope discovery supports `scene` and `notify`, with a
+required command topic, availability, JSON attributes, QoS 0/1/2 and retained
+commands. They have no state subscription. `scene.turn_on` sends `payload_on`
+(default `ON`); transition arguments and scene command templates are rejected.
+`notify.send_message` sends the exact message, including whitespace and Unicode,
+with an optional command template receiving string `value` and `entity_id`.
+Messages are limited to 1–16384 UTF-8 bytes. Unsupported templates or empty/None
+results fail before publishing. MQTT has no separate title field: a nonempty
+`title` is rejected with guidance to include it in the message.
+
+All selected MQTT targets are validated before any publish. The server routes
+only each provider's own targets and rejects explicit non-notification entities
+or missing providers. Device/area selection filters unrelated entity domains.
+Any provider delivery failure is reported even if another provider succeeded;
+there is no automatic retry. MQTT acknowledgments confirm protocol delivery,
+not that a physical device displayed a message or completed a scene.
+
+Successful requests record distinct timestamps. A bounded, versioned cache stores
+only the timestamp and configuration signature, never the notification body.
+It is scoped to broker, TLS, account, discovery prefix and entity identity.
+Reconnects, restarts and metadata edits preserve it; command changes or discovery
+removal clear it. Restoring a timestamp never resends an action. Invalid or full
+storage produces a diagnostic; a cache write failure after delivery does not
+report the already-sent command as a failed send.
+
+The device panel offers explicit Activate and Send controls, blocks pending/offline
+actions and preserves a failed message draft. Discovered scenes also appear on the
+Scenes page; their names open exact entity details, and all local rows render
+immediately. Protocol tests cover configuration changes, bounds, templates,
+QoS/retention, failed delivery and storage recovery. UI, service-routing and real
+broker/Wasm tests cover exact targets, permissions and restart without replay.
+Physical-device verification remains outstanding.
+
+Contracts reviewed on 2026-12-12 against Home Assistant's MQTT
+[scene](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/scene.py)
+(blob `b7b53ca38bf05ca1829fc2b35a995c3f4e04b295`) and
+[notify](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/notify.py)
+(blob `3f5975328d03ef333fcf55f8f9481ddd9c8b286c`) platforms, plus
+[notification entities](https://github.com/home-assistant/core/blob/dev/homeassistant/components/notify/entity.py)
+(blob `aa78a84a332a0f6c792a213d75f5b8b367f92d93`) and
+[notification services](https://github.com/home-assistant/core/blob/dev/homeassistant/components/notify/services.py)
+(blob `a210ee436c08b0330bf316486f128634a650fe01`).
 
 ### Date and time controls (v0.7.54)
 

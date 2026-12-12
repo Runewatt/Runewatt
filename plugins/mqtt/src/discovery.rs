@@ -120,6 +120,8 @@ fn add_components(root: &Value, device: &Value, cmps: &Value, out: &mut Vec<Comp
             "date",
             "time",
             "datetime",
+            "scene",
+            "notify",
             "device_automation",
         ]
         .contains(&platform)

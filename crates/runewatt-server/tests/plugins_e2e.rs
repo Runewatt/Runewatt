@@ -3674,3 +3674,106 @@ async fn mqtt_temporal_controls_use_home_timezone_and_reported_state() {
     }
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_scenes_and_notifications_route_and_restore_without_replaying() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    device.subscribe_qos("actions/set/#", 2).await;
+    let mut client = Client::connect(&server).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    device
+        .publish(
+            "homeassistant/device/actions/config",
+            &json!({"dev":{"ids":"actions"},"o":{"name":"fixture"},"cmps":{
+                "scene":{"p":"scene","uniq_id":"movie","cmd_t":"actions/set/scene","pl_on":"MOVIE","qos":2},
+                "notify":{"p":"notify","uniq_id":"display","cmd_t":"actions/set/notify","qos":2}
+            }})
+            .to_string(),
+            true,
+        )
+        .await;
+    let mut ids = std::collections::BTreeMap::new();
+    for (domain, uid) in [("scene", "movie"), ("notify", "display")] {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            if let Some(e) = server
+                .runewatt
+                .registries
+                .entities
+                .list()
+                .into_iter()
+                .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == uid)
+                && server.runewatt.states.get(&e.entity_id).is_some_and(|s| s.state == "unknown")
+            {
+                ids.insert(domain, e.entity_id);
+                break;
+            }
+            assert!(Instant::now() < deadline);
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    }
+    let services = client.ok(json!({"type":"get_services"})).await;
+    assert!(services["scene"].get("apply").is_some());
+    assert!(services["notify"].get("runewatt").is_some());
+    assert_eq!(services["notify"]["send_message"]["fields"]["message"]["required"], true);
+    for (domain, service, data, wire) in [
+        ("scene", "turn_on", json!({}), "MOVIE"),
+        ("notify", "send_message", json!({"message":"  hello 🌍\n  "}), "  hello 🌍\n  "),
+    ] {
+        client.ok(json!({"type":"call_service","domain":domain,"service":service,"target":{"entity_id":ids[domain]},"service_data":data})).await;
+        let (topic, payload, qos) = device.message_qos().await;
+        assert_eq!(topic, format!("actions/set/{domain}"));
+        assert_eq!(payload, wire);
+        assert_eq!(qos, 2);
+        assert!(server.runewatt.states.get(&ids[domain]).unwrap().state.ends_with('Z'));
+    }
+    for data in [json!({"message":"hi","title":"Unsupported"}), json!({"message":""})] {
+        assert_eq!(client.cmd(json!({"type":"call_service","domain":"notify","service":"send_message","target":{"entity_id":ids["notify"]},"service_data":data})).await["success"],false);
+    }
+    let user = server.auth.verify(server.initial_token.as_deref().unwrap()).unwrap().user.id;
+    let (_, token) = server
+        .auth
+        .create_token_with(
+            &user,
+            "reader",
+            &runewatt_api::scope::ScopeSet::parse_all(&["states:read:*"]).unwrap(),
+            runewatt_api::auth::TokenKind::User,
+            None,
+        )
+        .unwrap();
+    let mut reader = Client::connect_token(&server, &token).await;
+    for (domain, service, data) in
+        [("scene", "turn_on", json!({})), ("notify", "send_message", json!({"message":"no"}))]
+    {
+        assert_eq!(reader.cmd(json!({"type":"call_service","domain":domain,"service":service,"target":{"entity_id":ids[domain]},"service_data":data})).await["success"],false);
+    }
+    let before: Vec<_> =
+        ids.values().map(|id| (id.clone(), server.runewatt.states.get(id).unwrap().state.clone())).collect();
+    client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":false})).await;
+    client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":true})).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while before.iter().any(|(id, state)| server.runewatt.states.get(id).is_none_or(|s| s.state != *state)) {
+        assert!(Instant::now() < deadline, "action timestamps did not restore");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(tokio::time::timeout(Duration::from_millis(200), device.message_qos()).await.is_err());
+    server.shutdown().await.unwrap();
+}

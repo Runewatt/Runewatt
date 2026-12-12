@@ -4,6 +4,8 @@ use std::time::Duration;
 
 const BROKER: &str = "192.168.1.5";
 
+#[path = "mqtt_actions.rs"]
+mod actions;
 #[path = "mqtt_alarm.rs"]
 mod alarm;
 #[path = "mqtt_climate.rs"]

@@ -3,6 +3,8 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
+import SceneExtras from '@/components/cards/SceneExtras.vue'
+import { useUi } from '@/stores/ui'
 import NewPip from '@/components/NewPip.vue'
 import { ago } from '@/automations/model'
 import { entitiesOf } from '@/scenes/model'
@@ -15,6 +17,9 @@ const store = useScenes()
 const hass = useHass()
 const router = useRouter()
 const q = ref('')
+const ui = useUi()
+const external = computed(() => hass.entityList.filter(e => e.entity_id.startsWith('scene.') && !store.list.some(s => s.entity_id === e.entity_id)).sort((a, b) => name(a.entity_id).localeCompare(name(b.entity_id))))
+const shownExternal = computed(() => external.value.filter(e => `${name(e.entity_id)} ${e.entity_id}`.toLowerCase().includes(q.value.trim().toLowerCase())))
 
 onMounted(() => store.refresh())
 watch(() => hass.conn, () => store.refresh())
@@ -53,7 +58,7 @@ const none = computed(() => aroundLink(t('sc.none')))
     </div>
 
     <template v-else>
-      <label v-if="store.list.length > 6" class="searchbox">
+      <label v-if="store.list.length + external.length > 6" class="searchbox">
         <Icon name="search" :size="18" />
         <span class="visually-hidden">{{ t('sc.search') }}</span>
         <input v-model="q" type="search" class="sinput" :placeholder="t('sc.search')" />
@@ -71,8 +76,16 @@ const none = computed(() => aroundLink(t('sc.none')))
           <span class="pill">{{ t('sc.entities', { count: entitiesOf(s.config).length }) }}</span>
           <span class="when" :title="store.lastActivated(s) ? new Date(store.lastActivated(s)!).toLocaleString(locale) : ''">{{ store.lastActivated(s) ? t('sc.activated', { when: ago(store.lastActivated(s)) }) : t('sc.not_activated') }}</span>
         </li>
-        <li v-if="!store.list.length && !store.loading" class="none">
+        <li v-if="!store.list.length && !external.length && !store.loading" class="none">
           {{ none[0] }}<RouterLink to="/scenes/new" class="link">{{ t('sc.make_first') }}</RouterLink>{{ none[1] }}
+        </li>
+      </ul>
+      <h2 v-if="shownExternal.length">{{ t('mqtt_actions.device_scenes') }}</h2>
+      <ul class="list">
+        <li v-for="e in shownExternal" :key="e.entity_id" class="item" :data-scene="e.entity_id">
+          <SceneExtras :entity="e" />
+          <button type="button" class="main" @click="ui.openEntity(e.entity_id)"><span class="alias">{{ name(e.entity_id) }}</span></button>
+          <span class="when">{{ Number.isFinite(Date.parse(e.state)) ? t('sc.activated', { when: ago(e.state) }) : t('sc.not_activated') }}</span>
         </li>
       </ul>
     </template>

@@ -6,6 +6,7 @@
 //! read values (templates). This plugin keeps one broker connection, follows
 //! those descriptions and turns them into Runewatt entities.
 
+mod actions;
 mod alarm;
 mod attributes;
 mod climate;
@@ -431,7 +432,7 @@ impl Ent {
     }
 
     fn clear_readings(&mut self) {
-        if self.component != "event" {
+        if self.component != "event" && !actions::owns(&self.component) {
             self.values.clear();
         }
         self.attributes = json!({});
@@ -536,6 +537,7 @@ impl Ent {
             "humidifier" => humidifier::render(c, &self.values),
             "water_heater" => water_heater::render(c, &self.values),
             "siren" => siren::render(c, &self.values),
+            "scene" | "notify" => actions::render(&self.values),
             "date" | "time" | "datetime" => temporal::render(c, &self.values),
             "vacuum" => vacuum::render(c, &self.values),
             "light" => light::render(c, &self.values),
@@ -1199,6 +1201,12 @@ impl Mqtt {
         {
             event_cache::forget(&self.cfg, uid)?;
         }
+        if !migrating
+            && let Some(uid) = self.config_topics.get(key)
+            && self.ents.get(uid).is_some_and(|e| actions::owns(&e.component))
+        {
+            actions::forget(&self.cfg, uid)?;
+        }
         self.device_triggers.remove(key);
         self.warned_triggers.remove(key);
         if let Some(uid) = self.config_topics.remove(key) {
@@ -1365,6 +1373,8 @@ impl Mqtt {
             "date",
             "time",
             "datetime",
+            "scene",
+            "notify",
         ]
         .contains(&component.as_str())
         {
@@ -1392,6 +1402,9 @@ impl Mqtt {
             if self.ents.get(&old).is_some_and(|e| e.component == "event") {
                 event_cache::forget(&self.cfg, &old)?;
             }
+            if self.ents.get(&old).is_some_and(|e| actions::owns(&e.component)) {
+                actions::forget(&self.cfg, &old)?;
+            }
             if let Some(e) = self.ents.remove(&old) {
                 runewatt_plugin_sdk::entity::remove(&e.entity.id)?;
             }
@@ -1404,6 +1417,11 @@ impl Mqtt {
             }
             let event_changed =
                 component == "event" && event_cache::signature(&self.ents[&uid].cfg) != event_cache::signature(&cfg);
+            let action_changed =
+                actions::owns(&component) && actions::signature(&self.ents[&uid].cfg) != actions::signature(&cfg);
+            if action_changed {
+                actions::forget(&self.cfg, &uid)?;
+            }
             if event_changed {
                 event_cache::forget(&self.cfg, &uid)?;
             }
@@ -1411,7 +1429,7 @@ impl Mqtt {
             self.unroute(&uid);
             let e = self.ents.get_mut(&uid).unwrap();
             if e.cfg != cfg {
-                if event_changed {
+                if event_changed || action_changed {
                     e.values.clear();
                     e.event_storage_error = None;
                 }
@@ -1470,6 +1488,13 @@ impl Mqtt {
                 warn!("cannot restore MQTT event {uid}: {error}");
                 restore_error = Some("Stored last event could not be read; waiting for a live event.");
             }
+            if actions::owns(&component)
+                && !self.ents.contains_key(&uid)
+                && let Err(error) = actions::restore(&self.cfg, &uid, &cfg, &mut restored)
+            {
+                warn!("cannot restore MQTT action {uid}: {error}");
+                restore_error = Some("Stored action timestamp could not be read.");
+            }
             // Never insert an intermediate unknown state before a restored event:
             // recovery-aware state automations must see unavailable -> old timestamp.
             let (initial, attrs) = if component == "event" {
@@ -1478,6 +1503,13 @@ impl Mqtt {
                     (if e.available() { state } else { "unavailable".into() }, attrs)
                 } else {
                     ("unavailable".into(), event::render(&cfg, &restored).1)
+                }
+            } else if actions::owns(&component) {
+                if let Some(e) = self.ents.get(&uid) {
+                    let (state, attrs) = actions::render(&e.values);
+                    (if e.available() { state } else { "unavailable".into() }, attrs)
+                } else {
+                    ("unavailable".into(), actions::render(&restored).1)
                 }
             } else {
                 ("unknown".into(), json!({}))
@@ -1559,7 +1591,7 @@ impl Mqtt {
                     add(topic, role, Some(if s(&cfg, template).is_some() { template } else { "value_template" }));
                 }
             }
-            "button" => {}
+            "button" | "scene" | "notify" => {}
             "sensor" => {
                 add("state_topic", "state", Some("value_template"));
                 if s(&cfg, "last_reset_value_template").is_some() {
@@ -1914,6 +1946,9 @@ impl Mqtt {
                     "humidifier" => humidifier::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
                     "water_heater" => water_heater::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
                     "siren" => siren::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
+                    "scene" | "notify" => {
+                        actions::command(&e.component, &e.cfg, &call.service, &call.data, &e.entity.id)
+                    }
                     "date" | "time" | "datetime" => {
                         temporal::command(&e.component, &e.cfg, &call.service, &call.data, &e.entity.id)
                     }
@@ -1957,6 +1992,18 @@ impl Mqtt {
                         e.values.insert(role, value);
                     }
                 }
+                if actions::owns(&e.component) {
+                    e.values.insert("state".into(), actions::recorded(&e.values)?);
+                    match actions::save(&self.cfg, &uid, &e.cfg, &e.values) {
+                        Ok(()) => e.event_storage_error = None,
+                        Err(error) => {
+                            if e.event_storage_error.is_none() {
+                                warn!("cannot persist MQTT action {uid}: {error}");
+                            }
+                            e.event_storage_error = Some("Action was sent, but timestamp persistence failed.");
+                        }
+                    }
+                }
                 e.render()?;
             }
         }
@@ -1996,6 +2043,9 @@ fn valid_control(component: &str, cfg: &Value) -> bool {
             .any(|key| cfg.get(key).is_some_and(|v| v.as_u64().and_then(|s| s.checked_mul(1000)).is_none()))
     {
         return false;
+    }
+    if actions::owns(component) {
+        return actions::valid(component, cfg);
     }
     if matches!(component, "date" | "time" | "datetime") {
         return temporal::valid(component, cfg);

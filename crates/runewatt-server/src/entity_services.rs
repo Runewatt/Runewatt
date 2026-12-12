@@ -9,7 +9,8 @@
 //! Hardening (review H2):
 //! * owners are called concurrently, each with its own deadline; a slow or hung owner can't
 //!   hold the caller for longer than [`OWNER_DEADLINE`] and the others still run.
-//!   Control calls succeed if at least one owner did (partial success, failures are logged).
+//!   Control calls usually succeed if at least one owner did (failures are logged).
+//!   Notifications report any delivery failure so callers cannot mistake partial delivery for success.
 //!   Calendar reads instead require a valid answer from every requested calendar;
 //! * secret fields (`code`) are only forwarded to owners whose entities the caller named
 //!   explicitly by entity id. An owner reached only through `all`, an area or a device never
@@ -103,6 +104,7 @@ pub fn standard_services(domain: &str) -> &'static [&'static str] {
         "todo" => &["get_items", "add_item", "update_item", "remove_item", "remove_completed_items"],
         "text" | "input_text" | "date" | "time" | "datetime" => &["set_value"],
         "scene" => &["turn_on"],
+        "notify" => &["send_message"],
         "vacuum" => &[
             "start",
             "stop",
@@ -131,6 +133,9 @@ pub fn standard_services(domain: &str) -> &'static [&'static str] {
 fn describe(domain: &str, service: &str) -> ServiceDescription {
     let field = |sel: Value| json!({"selector": sel});
     let fields = match (domain, service) {
+        ("notify", "send_message") => {
+            json!({"message":{"required":true,"selector":{"text":{"multiline":true}}},"title":{"description":"Only for targets that support titles","selector":{"text":{}}}})
+        }
         ("todo", "get_items") => json!({
             "status": field(json!({"select":{"options":["needs_action","completed"],"multiple":true}})),
         }),
@@ -399,6 +404,12 @@ impl EntityServiceRouter {
         if call.domain == "vacuum" && call.service == "clean_area" {
             return self.dispatch_vacuum_rooms(call).await;
         }
+        if call.domain == "notify"
+            && (call.data.get("message").and_then(Value::as_str).is_none_or(str::is_empty)
+                || call.data.get("title").is_some_and(|v| !v.is_null() && !v.is_string()))
+        {
+            return Err(ServiceError::Validation("A notification needs a message and an optional text title".into()));
+        }
         // Entities the caller named explicitly by id (as opposed to all/area/device expansion).
         let explicit: HashSet<String> = match call.data.get("entity_id") {
             Some(Value::String(s)) => s.split(',').map(|p| p.trim().to_lowercase()).collect(),
@@ -411,7 +422,13 @@ impl EntityServiceRouter {
             let owners = self.owners.read();
             for e in call.targets() {
                 if e.domain() != call.domain {
+                    if call.domain == "notify" && explicit.contains(e.as_str()) {
+                        return Err(ServiceError::Validation("Choose notification entities".into()));
+                    }
                     continue;
+                }
+                if call.domain == "notify" && !owners.contains_key(e) {
+                    return Err(ServiceError::Validation("A selected notification target has no provider".into()));
                 }
                 if let Some(o) = owners.get(e) {
                     groups.entry(o.key.clone()).or_insert_with(|| (o.clone(), vec![])).1.push(e.clone());
@@ -419,11 +436,20 @@ impl EntityServiceRouter {
             }
         }
         if groups.is_empty() {
+            if call.domain == "notify" {
+                return Err(ServiceError::Validation("Choose a notification target".into()));
+            }
             return Ok(None);
         }
         let deadline = self.deadline;
         let calls = groups.into_iter().map(|(key, (owner, entities))| {
             let mut sub = ServiceCall { entity_ids: Some(entities.clone()), ..call.clone() };
+            if call.domain == "notify" {
+                for key in runewatt_core::service::TARGET_KEYS {
+                    sub.data.remove(key);
+                }
+                sub.data.insert("entity_id".into(), json!(entities));
+            }
             if !entities.iter().any(|e| explicit.contains(e.as_str())) {
                 for k in SECRET_KEYS {
                     sub.data.remove(*k);
@@ -453,6 +479,9 @@ impl EntityServiceRouter {
                     first_err.get_or_insert(e);
                 }
             }
+        }
+        if call.domain == "notify" && first_err.is_some() {
+            return Err(ServiceError::Failed("Notification delivery could not be confirmed for every target; some messages may have arrived. Check before trying again".into()));
         }
         match (ok, first_err) {
             (0, Some(e)) => Err(e),
