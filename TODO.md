@@ -371,8 +371,13 @@ sensors with job state and completion time; actual household models remain unver
     monitor's outputs and a fake exhaust-fan service for both firmware protocols:
     running starts the fan, confirmed completion runs the finish action, and
     outages, cancellation/failure and reconnect do not produce false completion.
-  - [ ] Finish verified UDP discovery, V2 accessory polling and richer reported
-    alarms/temperatures.
+  - [x] P2/P2S reported peripherals, temperatures and alarm monitoring, with bounded
+    optional polling, literal-zero preservation, unknown/unavailable recovery and scoped
+    live alarm events. Fix V2 CPU temperature units and queued WebSocket updates.
+    Thirty-one Wasm harness tests and 23 native protocol tests pass; protocol/plugin
+    clippy passes. External paired-accessory protocols and unrecognized alarm channels
+    remain unsupported; reported alarms are never inferred from a missing field.
+  - [ ] Finish verified UDP discovery.
     Verify against the household cutter before claiming physical P2/P2S
     compatibility. The implemented monitor is explicitly withheld from normal
     catalog browsing until this remaining integration work is complete.

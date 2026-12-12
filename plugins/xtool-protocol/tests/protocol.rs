@@ -291,3 +291,14 @@ fn v2_elapsed_aliases_preserve_zero_and_do_not_invent_percentage() {
     assert_eq!(status::v2_progress(&json!({"totalTime":90})).unwrap().elapsed_seconds, Some(90.0));
     assert_eq!(status::v2_progress(&json!({"workingTime":-1,"time":80})).unwrap().elapsed_seconds, Some(80.0));
 }
+
+#[test]
+fn controller_temperature_uses_the_protocol_unit_and_preserves_zero() {
+    let legacy = json!({"curMode":{"mode":"P_IDLE"},"cpuTemp":42.5});
+    assert_eq!(status::snapshot(&legacy).unwrap().cpu_celsius, Some(42.5));
+    let v2 = json!({"curMode":{"mode":"P_IDLE"},"cpuTemp":42500});
+    assert_eq!(status::v2_snapshot(&v2).unwrap().cpu_celsius, Some(42.5));
+    let zero = json!({"curMode":{"mode":"P_IDLE"},"cpuTemp":0});
+    assert_eq!(status::v2_snapshot(&zero).unwrap().cpu_celsius, Some(0.0));
+    assert_eq!(status::v2_snapshot(&json!({"curMode":{"mode":"P_IDLE"},"cpuTemp":"bad"})).unwrap().cpu_celsius, None);
+}

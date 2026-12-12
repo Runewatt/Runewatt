@@ -54,6 +54,16 @@ pub fn ping(now_ms: u64, session: Option<&str>) -> Result<Value> {
     request("/v1/user/ping", PING_ID, now_ms, session)
 }
 
+pub fn peripheral(kind: crate::peripheral::Kind, id: u16, now_ms: u64, session: Option<&str>) -> Result<Value> {
+    if id == PING_ID {
+        return Err(Error::InvalidRequest);
+    }
+    let kind = kind.v2_type().ok_or(Error::InvalidRequest)?;
+    let mut value = request("/v1/peripheral/param", id, now_ms, session)?;
+    value["params"] = json!({"type":kind});
+    Ok(value)
+}
+
 pub fn parity(id: u16, now_ms: u64, user_id: &str, timezone: &str, permanent_token: &str) -> Result<Value> {
     if id == PING_ID
         || user_id.is_empty()

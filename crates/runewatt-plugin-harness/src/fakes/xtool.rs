@@ -2,6 +2,7 @@
 use super::wsserver;
 use runewatt_lan::{ConnInfo, FakeHttp, FakeTcpSession, Req, Resp};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 pub struct State {
@@ -11,6 +12,9 @@ pub struct State {
     pub status: Value,
     pub progress: Value,
     pub gap: Value,
+    pub peripherals: BTreeMap<String, Value>,
+    pub peripheral_codes: BTreeMap<String, i64>,
+    pub during_peripheral: Vec<Value>,
     pub require_pair: bool,
     pub confirmed: bool,
     pub denied: bool,
@@ -42,9 +46,12 @@ impl Cutter {
             legacy,
             offline: false,
             info: json!({"deviceName":if legacy {"P2"} else {"P2S"},"sn":"fixture-1","firmware":{"package_version":"test-1"}}),
-            status: json!({"curMode":{"mode":"P_IDLE","taskId":"job-1"},"cpuTemp":42}),
+            status: json!({"curMode":{"mode":"P_IDLE","taskId":"job-1"},"cpuTemp":if legacy {42} else {42000}}),
             progress: json!({"total":200,"value":50,"time":30}),
             gap: json!({"state":"off"}),
+            peripherals: BTreeMap::new(),
+            peripheral_codes: BTreeMap::new(),
+            during_peripheral: vec![],
             require_pair: false,
             confirmed: false,
             denied: false,
@@ -72,7 +79,8 @@ impl Cutter {
         self.0.lock().unwrap()
     }
     pub fn mode(&self, mode: &str, task: &str) {
-        self.state().status = json!({"curMode":{"mode":mode,"taskId":task},"cpuTemp":42});
+        let mut state = self.state();
+        state.status = json!({"curMode":{"mode":mode,"taskId":task},"cpuTemp":if state.legacy {42} else {42000}});
     }
     pub fn factory(&self) -> impl FnMut(&ConnInfo) -> Option<Box<dyn FakeTcpSession>> + Send + 'static {
         let cutter = self.clone();
@@ -108,6 +116,12 @@ fn read(state: &State, path: &str) -> Option<Value> {
     })
 }
 
+fn peripheral(state: &State, kind: &str) -> (i64, Value) {
+    let value = state.peripherals.get(kind).cloned().or_else(|| (kind == "gap").then(|| state.gap.clone()));
+    let code = state.peripheral_codes.get(kind).copied().unwrap_or(if value.is_some() { 0 } else { 404 });
+    (code, value.unwrap_or(json!({})))
+}
+
 impl FakeHttp for Cutter {
     fn handle(&mut self, request: &Req) -> Resp {
         let mut state = self.state();
@@ -117,7 +131,21 @@ impl FakeHttp for Cutter {
         if !state.legacy {
             return Resp::not_found();
         }
-        for path in ["/device/machineInfo", "/device/runningStatus", "/processing/progress", "/peripheral/gap"] {
+        if request.method == "GET"
+            && let Some(kind) = request.path.strip_prefix("/peripheral/")
+        {
+            state.requests.push(json!({"method":"GET","url":request.path,"query":request.query}));
+            if matches!(kind, "water_pump" | "water_tmp" | "water_flow" | "cooling_fan" | "smoking_fan")
+                && request.q("action") != Some("get")
+            {
+                return Resp::json(400, &json!({"code":1}));
+            }
+            let (code, data) = peripheral(&state, kind);
+            let pending = std::mem::take(&mut state.during_peripheral);
+            state.legacy_pushes.extend(pending);
+            return Resp::json(200, &json!({"code":code,"data":data}));
+        }
+        for path in ["/device/machineInfo", "/device/runningStatus", "/processing/progress"] {
             if request.is("GET", path) {
                 if path == "/device/runningStatus" {
                     let pending = std::mem::take(&mut state.during_status);
@@ -312,6 +340,15 @@ impl FakeTcpSession for Session {
                 (401, json!({}))
             } else if path == "/v1/user/ping" {
                 (0, json!({}))
+            } else if path == "/v1/peripheral/param" {
+                let kind = value["params"]["type"].as_str()?;
+                if value["data"] != json!({}) {
+                    return None;
+                }
+                let response = peripheral(&state, kind);
+                let pending = std::mem::take(&mut state.during_peripheral);
+                state.pushes.extend(pending);
+                response
             } else {
                 read(&state, path).map(|body| (0, body)).unwrap_or((404, json!({})))
             };

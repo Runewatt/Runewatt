@@ -17,7 +17,22 @@ fn start(cutter: &Cutter) -> Harness {
     host
 }
 fn state(host: &Harness, name: &str) -> String {
-    let domain = if matches!(name, "running" | "lid" | "drawer") { "binary_sensor" } else { "sensor" };
+    let domain = if matches!(
+        name,
+        "running"
+            | "lid"
+            | "drawer"
+            | "lid_locked"
+            | "safety_key"
+            | "water_pump"
+            | "water_level_ok"
+            | "cooling_fan"
+            | "exhaust_fan"
+    ) {
+        "binary_sensor"
+    } else {
+        "sensor"
+    };
     let unique = if name == "connection" { name.into() } else { format!("{KEY}_{name}") };
     host.state(&host.find(domain, &unique)).state.clone()
 }
@@ -53,6 +68,7 @@ fn xtool_v2_pairs_binary_requests_and_keeps_session_token_out_of_entities() {
     cutter.state().nested_id = true;
     let mut host = start(&cutter);
     assert_eq!(state(&host, "connection"), "connected");
+    assert_eq!(state(&host, "cpu_temperature"), "42", "V2 millidegrees must be shown as degrees Celsius");
     advance(&mut host, 7);
     let state = cutter.state();
     assert_eq!(state.requests[0]["data"]["userID"], "mk-guest");
@@ -233,12 +249,14 @@ fn xtool_restart_preserves_device_ids_pairing_and_completion_deduplication() {
     let cutter = Cutter::new(false);
     cutter.mode("P_WORKING", "job-1");
     let mut host = start(&cutter);
+    advance(&mut host, 10);
     let ids = host.entity_ids();
     cutter.state().pushes.push(json!({"url":"/work/result","data":{"module":"WORK_RESULT","type":"WORK_FINISHED","info":{"result":"success","taskId":"job-1"}}}));
     advance(&mut host, 1);
     assert_eq!(finished(&host), 1);
     cutter.state().require_pair = true;
     host.restart().unwrap();
+    advance(&mut host, 10);
     assert_eq!(host.entity_ids(), ids);
     assert_eq!(state(&host, "connection"), "connected");
     cutter.state().pushes.push(json!({"url":"/work/result","data":{"module":"WORK_RESULT","type":"WORK_FINISHED","info":{"result":"success","taskId":"job-1"}}}));
@@ -326,7 +344,7 @@ fn xtool_legacy_binary_and_text_pushes_update_before_poll_and_keep_temperature()
         cutter.state().legacy_text = text;
         cutter.state().fragment = true;
         let mut host = start(&cutter);
-        let reads = cutter.state().requests.len();
+        let reads = cutter.state().requests.iter().filter(|r| r["url"] == "/device/runningStatus").count();
         legacy_mode(&cutter, "Work", "working", Some("live-job"));
         cutter.state().legacy_pushes.push(json!({"module":"GAP","type":"OPEN","info":""}));
         cutter.state().legacy_pushes.push(json!({"module":"DRAWER","type":"OPEN","info":""}));
@@ -336,7 +354,11 @@ fn xtool_legacy_binary_and_text_pushes_update_before_poll_and_keep_temperature()
         assert_eq!(state(&host, "lid"), "on");
         assert_eq!(state(&host, "drawer"), "on");
         assert_eq!(state(&host, "cpu_temperature"), "42");
-        assert_eq!(cutter.state().requests.len(), reads, "pushes must not force an HTTP poll");
+        assert_eq!(
+            cutter.state().requests.iter().filter(|r| r["url"] == "/device/runningStatus").count(),
+            reads,
+            "pushes must not force a job-status poll"
+        );
         legacy_mode(&cutter, "Work", "workPause", None);
         advance(&mut host, 1);
         assert_eq!(state(&host, "status"), "paused");
@@ -420,6 +442,247 @@ fn xtool_legacy_corrupt_push_does_not_trap_or_finish_job() {
     assert_eq!(state(&host, "running"), "on");
     assert_eq!(finished(&host), 0);
     assert_eq!(host.attr(&host.find("sensor", "connection"), "updates"), json!("polling"));
+}
+
+fn reported_peripherals(cutter: &Cutter) {
+    cutter.state().peripherals.extend([
+        ("drawer".into(), json!({"state":"on"})),
+        ("digital_lock".into(), json!({"state":"on"})),
+        ("machine_lock".into(), json!({"state":"on"})),
+        ("water_pump".into(), json!({"state":"off"})),
+        ("water_line".into(), json!({"state":"off"})),
+        ("water_tmp".into(), json!({"temp":0,"value":30})),
+        ("water_flow".into(), json!({"flow":0,"value":5})),
+        ("cooling_fan".into(), json!({"state":"on"})),
+        ("smoking_fan".into(), json!({"state":"off"})),
+    ]);
+}
+fn peripheral_reads(cutter: &Cutter, kind: &str) -> usize {
+    cutter
+        .state()
+        .requests
+        .iter()
+        .filter(|r| {
+            r["url"] == format!("/peripheral/{kind}")
+                || (r["url"] == "/v1/peripheral/param" && r["params"]["type"] == kind)
+        })
+        .count()
+}
+
+#[test]
+fn xtool_peripherals_are_grouped_reported_measurements_on_both_protocols() {
+    for legacy in [true, false] {
+        let cutter = Cutter::new(legacy);
+        reported_peripherals(&cutter);
+        let mut host = start(&cutter);
+        assert!(!host.entity_ids().iter().any(|id| id.ends_with("water_flow")));
+        advance(&mut host, 12);
+        for (key, expected) in
+            [("drawer", "on"), ("water_pump", "off"), ("water_temperature", "0"), ("water_flow", "0")]
+        {
+            assert_eq!(state(&host, key), expected, "legacy={legacy} {key}");
+        }
+        if legacy {
+            assert_eq!(state(&host, "lid_locked"), "on");
+            assert_eq!(state(&host, "cooling_fan"), "on");
+            assert_eq!(state(&host, "exhaust_fan"), "off");
+            assert!(
+                cutter
+                    .state()
+                    .requests
+                    .iter()
+                    .filter(|r| r["url"] == "/peripheral/water_tmp")
+                    .all(|r| r["query"] == json!([["action", "get"]]))
+            );
+        } else {
+            assert_eq!(state(&host, "safety_key"), "on");
+            assert_eq!(state(&host, "water_level_ok"), "off");
+            assert!(
+                cutter
+                    .state()
+                    .requests
+                    .iter()
+                    .filter(|r| r["url"] == "/v1/peripheral/param")
+                    .all(|r| r["method"] == "GET" && r["data"] == json!({}))
+            );
+        }
+        for (key, unit) in [("water_temperature", "°C"), ("water_flow", "L/min")] {
+            let id = host.find("sensor", &format!("{KEY}_{key}"));
+            assert_eq!(host.host().entities[&id].unit.as_deref(), Some(unit));
+            assert_eq!(host.attr(&id, "state_class"), "measurement");
+        }
+        assert!(host.host().entities.values().all(|entity| entity.device_identifiers == vec![KEY]));
+        assert_eq!(finished(&host), 0);
+    }
+}
+
+#[test]
+fn xtool_missing_or_invalid_peripherals_do_not_invent_entities_or_leave_stale_values() {
+    for legacy in [true, false] {
+        let cutter = Cutter::new(legacy);
+        cutter.state().peripherals.insert("water_tmp".into(), json!({"temp":true}));
+        let mut host = start(&cutter);
+        advance(&mut host, 12);
+        assert!(!host.entity_ids().iter().any(|id| id.ends_with("water_temperature")));
+        cutter.state().peripherals.insert("water_tmp".into(), json!({"temperature":22.5}));
+        advance(&mut host, 45);
+        assert_eq!(state(&host, "water_temperature"), "22.5");
+        cutter.state().peripherals.insert("water_tmp".into(), json!({}));
+        advance(&mut host, 45);
+        assert_eq!(state(&host, "water_temperature"), "unknown");
+        cutter.state().peripheral_codes.insert("water_tmp".into(), 500);
+        advance(&mut host, 45);
+        assert_eq!(state(&host, "water_temperature"), "unavailable");
+        assert_eq!(state(&host, "connection"), "connected");
+        cutter.state().peripheral_codes.remove("water_tmp");
+        cutter.state().peripherals.insert("water_tmp".into(), json!({"temperature":23}));
+        advance(&mut host, 45);
+        assert_eq!(state(&host, "water_temperature"), "23");
+    }
+}
+
+#[test]
+fn xtool_unsupported_peripherals_are_retried_only_after_reconnect() {
+    for legacy in [true, false] {
+        let cutter = Cutter::new(legacy);
+        cutter.state().peripheral_codes.insert("water_tmp".into(), -3);
+        let mut host = start(&cutter);
+        advance(&mut host, 90);
+        assert_eq!(peripheral_reads(&cutter, "water_tmp"), 1);
+        assert!(!host.entity_ids().iter().any(|id| id.ends_with("water_temperature")));
+        cutter.state().peripheral_codes.remove("water_tmp");
+        cutter.state().peripherals.insert("water_tmp".into(), json!({"value":21}));
+        host.call("xtool.test_connection", &[], json!({})).unwrap();
+        advance(&mut host, 12);
+        assert_eq!(state(&host, "water_temperature"), "21");
+        assert_eq!(peripheral_reads(&cutter, "water_tmp"), 2);
+    }
+}
+
+#[test]
+fn xtool_peripheral_authentication_failure_requires_pairing_and_invalidates_measurements() {
+    for legacy in [true, false] {
+        let cutter = Cutter::new(legacy);
+        reported_peripherals(&cutter);
+        let mut host = start(&cutter);
+        advance(&mut host, 12);
+        cutter.state().peripheral_codes.insert("water_tmp".into(), 401);
+        advance(&mut host, 45);
+        assert_eq!(state(&host, "connection"), "needs_pairing");
+        for name in ["running", "water_temperature", "water_flow", "drawer"] {
+            assert_eq!(state(&host, name), "unavailable");
+        }
+        assert_eq!(finished(&host), 0);
+    }
+}
+
+#[test]
+fn xtool_peripheral_reads_are_spread_out_and_newer_pushes_override_the_reply() {
+    for legacy in [true, false] {
+        let cutter = Cutter::new(legacy);
+        reported_peripherals(&cutter);
+        let mut host = start(&cutter);
+        let module = if legacy { "DRAWER" } else { "GAP" };
+        let message = json!({"module":module,"type":"OPEN"});
+        cutter.state().peripherals.insert("drawer".into(), json!({"state":"off"}));
+        cutter.state().during_peripheral =
+            vec![if legacy { message } else { json!({"url":"/gap/status","data":message}) }];
+        for turn in 0..12 {
+            let before = cutter
+                .state()
+                .requests
+                .iter()
+                .filter(|r| r["url"].as_str().is_some_and(|url| url.contains("/peripheral/")))
+                .count();
+            advance(&mut host, 1);
+            let after = cutter
+                .state()
+                .requests
+                .iter()
+                .filter(|r| r["url"].as_str().is_some_and(|url| url.contains("/peripheral/")))
+                .count();
+            assert!(after - before <= 1, "one optional read per timer turn");
+            if turn == 0 {
+                assert_eq!(state(&host, if legacy { "drawer" } else { "lid" }), "on");
+            }
+        }
+        let count = peripheral_reads(&cutter, "water_tmp");
+        advance(&mut host, 15);
+        assert_eq!(peripheral_reads(&cutter, "water_tmp"), count, "completed sweeps rest before polling again");
+    }
+}
+
+#[test]
+fn xtool_v2_peripheral_pushes_update_immediately_without_coercing_unknown_to_off() {
+    let cutter = Cutter::new(false);
+    reported_peripherals(&cutter);
+    let mut host = start(&cutter);
+    advance(&mut host, 12);
+    let reads = peripheral_reads(&cutter, "water_tmp");
+    cutter.state().pushes.extend([
+        json!({"url":"/peripheral/water_tmp","data":{"info":{"temp":0,"value":30}}}),
+        json!({"url":"/peripheral/water_pump","data":{"info":"on"}}),
+    ]);
+    advance(&mut host, 1);
+    assert_eq!(state(&host, "water_temperature"), "0");
+    assert_eq!(state(&host, "water_pump"), "on");
+    cutter.state().pushes.push(json!({"url":"/peripheral/water_pump","data":{"info":"unknown"}}));
+    advance(&mut host, 1);
+    assert_eq!(state(&host, "water_pump"), "on");
+    assert_eq!(peripheral_reads(&cutter, "water_tmp"), reads);
+}
+
+#[test]
+fn xtool_active_alarm_snapshot_requires_explicit_data_to_clear() {
+    for legacy in [true, false] {
+        let cutter = Cutter::new(legacy);
+        cutter.state().status["curAlarmInfo"] =
+            json!({"alarm":[{"module":"WATER_FLOW","type":"VALUE_LOW","level":"warning"}]});
+        let mut host = start(&cutter);
+        assert_eq!(state(&host, "reported_alarms"), "1");
+        let id = host.find("sensor", &format!("{KEY}_reported_alarms"));
+        assert_eq!(host.attr(&id, "alarms")[0]["message"], "Cooling water flow low");
+        assert!(
+            !host.host().fired.iter().any(|(name, _)| name == "xtool_alarm"),
+            "initial snapshots must not replay warning events"
+        );
+        cutter.state().status["curAlarmInfo"] = json!({"alarm":null});
+        advance(&mut host, 5);
+        assert_eq!(state(&host, "reported_alarms"), "unknown");
+        cutter.state().status.as_object_mut().unwrap().remove("curAlarmInfo");
+        advance(&mut host, 5);
+        assert_eq!(state(&host, "reported_alarms"), "unknown");
+        cutter.state().status["curAlarmInfo"] = json!({"alarm":[]});
+        advance(&mut host, 5);
+        assert_eq!(state(&host, "reported_alarms"), "0");
+        assert_eq!(finished(&host), 0);
+    }
+}
+
+#[test]
+fn xtool_live_alarm_events_are_scoped_to_the_cutter_and_not_replayed_on_reconnect() {
+    for legacy in [true, false] {
+        let cutter = Cutter::new(legacy);
+        let mut host = start(&cutter);
+        let alarm = json!({"module":"CONTROLLER","type":"TMP_HIGH","info":"MASTER","level":"error"});
+        if legacy {
+            cutter.state().legacy_pushes.push(alarm);
+        } else {
+            cutter.state().pushes.push(json!({"url":"/temperature/alarm","data":alarm}));
+        }
+        advance(&mut host, 1);
+        assert_eq!(state(&host, "last_alarm"), "temperature");
+        let events: Vec<_> = host.host().fired.iter().filter(|(name, _)| name == "xtool_alarm").collect();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].1["serial_number"], "fixture-1");
+        assert_eq!(events[0].1["detail"], "MASTER");
+        assert_eq!(events[0].1["entity_id"], host.find("sensor", &format!("{KEY}_last_alarm")));
+        assert_eq!(finished(&host), 0);
+        host.call("xtool.test_connection", &[], json!({})).unwrap();
+        advance(&mut host, 5);
+        assert_eq!(state(&host, "last_alarm"), "unavailable");
+        assert_eq!(host.host().fired.iter().filter(|(name, _)| name == "xtool_alarm").count(), 1);
+    }
 }
 
 /// Replay the real Wasm monitor's outputs through the real automation engine. Only the

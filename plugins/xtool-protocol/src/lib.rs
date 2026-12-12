@@ -1,4 +1,6 @@
 //! Read-only P2/P2S protocol building blocks. See README.md for reviewed sources and limits.
+pub mod alarm;
+pub mod peripheral;
 pub mod rpc;
 pub mod status;
 pub mod wire;

@@ -6,6 +6,7 @@ use runewatt_plugin_sdk::{
 };
 use std::time::Instant;
 use xtool_protocol::{
+    peripheral::Kind,
     rpc::{self, Incoming, ReadPath},
     status, wire,
 };
@@ -51,6 +52,32 @@ pub fn rest(host: &str, path: &str) -> Result<Value> {
     Ok(protocol(status::rest_body(&value))?.clone())
 }
 
+pub fn rest_peripheral(host: &str, kind: Kind) -> Result<Option<Value>> {
+    let path = kind.legacy_path().ok_or("Unsupported xTool peripheral route")?;
+    let response =
+        Request::get(format!("http://{}:8080{path}", authority(host))).timeout(IO).send_lan(Trust::PublicRoots)?;
+    if matches!(response.status, 404 | 501) {
+        return Ok(None);
+    }
+    if matches!(response.status, 401 | 403) {
+        bail!("xTool needs pairing again");
+    }
+    if !response.ok() {
+        bail!("xTool peripheral request failed ({})", response.status);
+    }
+    if response.body.len() > wire::MAX_PAYLOAD {
+        bail!("xTool peripheral response exceeds the size limit");
+    }
+    let value: Value = response.json().map_err(|_| Error::msg("xTool returned invalid peripheral JSON"))?;
+    if matches!(value["code"].as_i64(), Some(-3 | -2 | 1 | 10 | 404)) {
+        return Ok(None);
+    }
+    if matches!(value["code"].as_i64(), Some(401 | 403 | 406)) {
+        bail!("xTool needs pairing again");
+    }
+    Ok(Some(protocol(status::rest_body(&value))?.clone()))
+}
+
 /// Original P2 push channel. A successful HTTP identity read is required before opening it.
 pub struct Legacy {
     socket: WebSocket,
@@ -94,6 +121,7 @@ impl Legacy {
                     Some("STATUS_CONTROLLER") => "/work/mode",
                     Some("GAP") => "/gap/status",
                     Some("DRAWER") => "/drawer/status",
+                    _ if xtool_protocol::alarm::push("/legacy/alarm", &value).is_some() => "/legacy/alarm",
                     _ => continue,
                 };
                 if self.pushes.len() >= 128 {
@@ -155,9 +183,9 @@ impl V2 {
         self.socket.send_binary(&protocol(wire::encode(value))?)
     }
 
-    fn receive(&mut self, wait: Duration) -> Result<Vec<Incoming>> {
+    fn receive(&mut self, wait: Duration) -> Result<(Vec<Incoming>, bool)> {
         let Some(message) = self.socket.recv(wait)? else {
-            return Ok(vec![]);
+            return Ok((vec![], false));
         };
         let Message::Binary(bytes) = message else {
             bail!("xTool instruction connection closed or returned a non-binary message");
@@ -177,7 +205,7 @@ impl V2 {
                 response => responses.push(response),
             }
         }
-        Ok(responses)
+        Ok((responses, true))
     }
 
     pub fn request(&mut self, value: Value) -> Result<(i64, Value)> {
@@ -189,7 +217,7 @@ impl V2 {
             if remaining.is_zero() {
                 break;
             }
-            for response in self.receive(remaining)? {
+            for response in self.receive(remaining)?.0 {
                 if let Incoming::Response { id, code, data } = response
                     && u64::from(id) == expected
                 {
@@ -213,12 +241,28 @@ impl V2 {
         Ok(data)
     }
 
+    pub fn peripheral(&mut self, kind: Kind) -> Result<Option<Value>> {
+        let id = self.id();
+        let request = protocol(rpc::peripheral(kind, id, timers::now_ms(), self.session.as_deref()))?;
+        let (code, data) = self.request(request)?;
+        if matches!(code, 401 | 403 | 406) {
+            bail!("xTool needs pairing again");
+        }
+        if matches!(code, -3 | -2 | 1 | 10 | 404) {
+            return Ok(None);
+        }
+        if code != 0 {
+            bail!("xTool peripheral request failed ({code})");
+        }
+        Ok(Some(data))
+    }
+
     pub fn heartbeat(&mut self) -> Result<()> {
         let now = timers::now_ms();
         for _ in 0..16 {
-            let before = self.last_rx;
-            self.receive(Duration::ZERO)?;
-            if self.last_rx == before {
+            // Several queued frames can arrive in the same millisecond. The
+            // wall clock cannot tell whether a read consumed another frame.
+            if !self.receive(Duration::ZERO)?.1 {
                 break;
             }
         }

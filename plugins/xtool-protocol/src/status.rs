@@ -92,6 +92,14 @@ pub fn snapshot(body: &Value) -> Result<Snapshot> {
     })
 }
 
+/// The V2 runtime reader reports controller temperature in millidegrees Celsius.
+/// Legacy HTTP firmware already reports degrees Celsius.
+pub fn v2_snapshot(body: &Value) -> Result<Snapshot> {
+    let mut value = snapshot(body)?;
+    value.cpu_celsius = value.cpu_celsius.map(|temperature| temperature / 1000.0);
+    Ok(value)
+}
+
 #[derive(Debug, PartialEq)]
 pub struct Progress {
     pub percent: Option<f64>,

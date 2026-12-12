@@ -1,4 +1,5 @@
 //! Local, read-only P2/P2S monitoring. See README.md for supported paths and verification limits.
+mod peripherals;
 mod transport;
 use runewatt_plugin_sdk::{
     prelude::*,
@@ -97,6 +98,7 @@ struct Monitor {
     live_error: Option<String>,
     stopping: bool,
     stopped_task: Option<String>,
+    peripherals: peripherals::Poller,
 }
 
 impl Monitor {
@@ -217,6 +219,7 @@ impl Monitor {
         }
     }
     fn connect(&mut self, pairing: bool) -> Result<()> {
+        self.peripherals = peripherals::Poller::default();
         self.legacy = None;
         self.legacy_retry = 0;
         self.live_error = None;
@@ -355,7 +358,13 @@ impl Monitor {
     }
     fn refresh(&mut self) -> Result<()> {
         let body = self.read(ReadPath::RunningStatus)?;
-        self.show_status(protocol(status::snapshot(&body))?, true)?;
+        let snapshot = if matches!(self.connection, Some(Connection::V2(_))) {
+            status::v2_snapshot(&body)
+        } else {
+            status::snapshot(&body)
+        };
+        self.show_status(protocol(snapshot)?, true)?;
+        self.show_alarms(&body)?;
         let progress = match self.read(ReadPath::Progress) {
             Ok(body) => {
                 if matches!(self.connection, Some(Connection::V2(_))) {
@@ -377,13 +386,7 @@ impl Monitor {
             }
         }
         if matches!(self.connection, Some(Connection::Rest)) {
-            let gap = transport::rest(&self.cfg.host, "/peripheral/gap").ok();
-            let state = gap.as_ref().and_then(|v| v["state"].as_str()).filter(|s| matches!(*s, "on" | "off"));
-            if let Some(state) = state {
-                self.entity("lid", "binary_sensor", "Lid", None, Some("opening"))?.set(state, json!({}))?;
-            } else if let Some(entity) = self.entities.get_mut("lid") {
-                entity.set("unknown", json!({}))?;
-            }
+            self.read_peripheral(xtool_protocol::peripheral::Kind::Lid)?;
         }
         self.legacy_tick()?;
         self.pushes()?;
@@ -397,6 +400,11 @@ impl Monitor {
         Ok(())
     }
     fn pushes(&mut self) -> Result<()> {
+        // A request's reply may be followed by newer pushed state. Apply it in
+        // this timer turn so the published state ends with the latest report.
+        if let Some(Connection::V2(v2)) = self.connection.as_mut() {
+            v2.heartbeat()?;
+        }
         let pushes = match self.connection.as_mut() {
             Some(Connection::V2(v2)) => std::mem::take(&mut v2.pushes),
             Some(Connection::Rest) => {
@@ -405,6 +413,14 @@ impl Monitor {
             _ => vec![],
         };
         for push in pushes {
+            if let Some((kind, reading)) =
+                push["url"].as_str().and_then(|url| xtool_protocol::peripheral::pushed(url, &push["data"]))
+            {
+                self.show_peripheral(kind, Some(reading))?;
+            }
+            if let Some(alarm) = push["url"].as_str().and_then(|url| xtool_protocol::alarm::push(url, &push["data"])) {
+                self.report_alarm(alarm)?;
+            }
             if push["url"] == "/work/mode" && push["data"]["module"] == "STATUS_CONTROLLER" {
                 if push["data"]["type"] == "WORK_STOPED" {
                     self.stopping = true;
@@ -507,6 +523,8 @@ impl Monitor {
         if timers::now_ms() >= self.next_poll {
             self.refresh()?;
         } else {
+            self.poll_peripheral()?;
+            self.legacy_tick()?;
             self.pushes()?;
         }
         Ok(())
@@ -598,6 +616,7 @@ impl Plugin for Monitor {
             live_error: None,
             stopping: false,
             stopped_task: None,
+            peripherals: peripherals::Poller::default(),
         };
         monitor.save()?;
         if let Err(error) = monitor.connect(false) {
