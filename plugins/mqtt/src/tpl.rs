@@ -119,6 +119,9 @@ pub fn render_message(template: &str, payload: &str, input: &str) -> Option<(Str
 pub fn render_variables(template: &str, payload: &str, variables: &Value) -> Option<String> {
     render_with(template, payload, "value", variables).filter(|(_, emitted)| *emitted).map(|(s, _)| s)
 }
+pub fn render_message_variables(template: &str, payload: &str, variables: &Value) -> Option<(String, bool)> {
+    render_with(template, payload, "value", variables)
+}
 fn render_with(template: &str, payload: &str, input: &str, variables: &Value) -> Option<(String, bool)> {
     if payload.len() > 65536 {
         return None;
@@ -206,7 +209,9 @@ fn expression(src: &str) -> Checked<Expr> {
     }
     let head = match parts[0] {
         "value" | "position" | "red" | "green" | "blue" | "white" | "cold_white" | "warm_white" | "hue" | "sat"
-        | "x" | "y" => Head::Input(parts[0].into()),
+        | "x" | "y" | "tilt_position" | "position_open" | "position_closed" | "tilt_min" | "tilt_max" | "entity_id" => {
+            Head::Input(parts[0].into())
+        }
         s if s.starts_with("value_json") => Head::Json(parse_path(&s[10..])?),
         s => Head::Literal(literal(s)?),
     };

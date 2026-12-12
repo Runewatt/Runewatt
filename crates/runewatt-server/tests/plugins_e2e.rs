@@ -1580,7 +1580,7 @@ async fn mqtt_qos_commands_work_with_the_built_in_broker() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn mqtt_color_lights_and_fans_work_through_the_production_host() {
+async fn mqtt_lights_fans_and_covers_work_through_the_production_host() {
     let dir = tempfile::tempdir().unwrap();
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
@@ -1714,6 +1714,48 @@ async fn mqtt_color_lights_and_fans_work_through_the_production_host() {
     client.ok(json!({"type":"call_service","domain":"fan","service":"set_percentage","target":{"entity_id":fan.to_string()},"service_data":{"percentage":66}})).await;
     assert_eq!(device.message_qos().await, ("fan/power/set".into(), "ON".into(), 2));
     assert_eq!(device.message_qos().await, ("fan/speed/set".into(), "4".into(), 2));
+    device.subscribe_qos("cover/+/set", 2).await;
+    device.publish("homeassistant/device/cover/config", &json!({"dev":{"ids":["cover"]},"o":{"name":"fixture"},"qos":2,"cmps":{
+        "cover":{"p":"cover","uniq_id":"cover","cmd_t":"cover/power/set","pos_t":"cover/position/state","set_pos_t":"cover/position/set",
+        "pos_clsd":200,"pos_open":0,"tilt_cmd_t":"cover/tilt/set","tilt_status_t":"cover/tilt/state","tilt_min":0,"tilt_max":180,
+        "tilt_strt_ang":-90,"tilt_end_ang":90}
+    }}).to_string(), true).await;
+    device.publish("cover/position/state", "150", true).await;
+    device.publish("cover/tilt/state", "90", true).await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let cover = loop {
+        if let Some(e) = server
+            .runewatt
+            .registries
+            .entities
+            .list()
+            .into_iter()
+            .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == "cover")
+            && server.runewatt.states.get(&e.entity_id).is_some_and(|s| {
+                s.attributes.get("current_position") == Some(&json!(25))
+                    && s.attributes.get("current_tilt_position") == Some(&json!(50))
+            })
+        {
+            break e.entity_id;
+        }
+        assert!(Instant::now() < deadline, "cover envelope/report did not reach the host");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    let services = client.ok(json!({"type":"get_services"})).await;
+    assert_eq!(services["cover"]["set_cover_tilt_position"]["fields"]["tilt_position"]["required"], true);
+    assert_eq!(server.runewatt.states.get(&cover).unwrap().attributes["supported_features"], 255);
+    for (service, data, topic, payload) in [
+        ("set_cover_position", json!({"position":75}), "cover/position/set", "50"),
+        ("set_cover_tilt_position", json!({"tilt_position":75}), "cover/tilt/set", "135"),
+        ("open_cover_tilt", json!({}), "cover/tilt/set", "90"),
+        ("stop_cover_tilt", json!({}), "cover/tilt/set", "STOP"),
+    ] {
+        client.ok(json!({"type":"call_service","domain":"cover","service":service,"target":{"entity_id":cover.to_string()},"service_data":data})).await;
+        assert_eq!(device.message_qos().await, (topic.into(), payload.into(), 2));
+    }
+    assert_eq!(server.runewatt.states.get(&cover).unwrap().attributes["current_tilt_position"], 50);
+    let bad=client.cmd(json!({"type":"call_service","domain":"cover","service":"set_cover_position","target":{"entity_id":cover.to_string()},"service_data":{"position":101}})).await;
+    assert_eq!(bad["success"], false);
     server.shutdown().await.unwrap();
 }
 

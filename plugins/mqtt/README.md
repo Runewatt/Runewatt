@@ -8,6 +8,12 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 
 ## Notes
 
+- **Added in v0.7.34 (package 0.14.0):** cover tilt, legacy and angle-based tilt settings,
+  validated positions and disabled movement commands. The device panel exposes position
+  and tilt controls only when supported. Stopped reports reconcile with later positions;
+  invalid readings preserve known state. Command templates distinguish percentages from
+  raw device values, and commands honor QoS/retention without automatic retries.
+
 - **Added in v0.7.33 (package 0.13.0):** fan direction, oscillation and presets,
   per-field reports/reset payloads, validated speed ranges, command templates and
   retention. The fan panel exposes these capabilities; numbered speed selection

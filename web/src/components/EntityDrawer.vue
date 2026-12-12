@@ -8,6 +8,7 @@ import EntityCard from './cards/EntityCard.vue'
 import MediaExtras from './cards/MediaExtras.vue'
 import FanExtras from './cards/FanExtras.vue'
 import LightExtras from './cards/LightExtras.vue'
+import CoverExtras from './cards/CoverExtras.vue'
 import CameraPlayer from './CameraPlayer.vue'
 import EntitySettings from './EntitySettings.vue'
 import TodoItems from './TodoItems.vue'
@@ -134,6 +135,7 @@ async function copyId() {
         <MediaExtras v-if="isMedia" :entity="entity" />
         <FanExtras v-else-if="isFan" :entity="entity" />
         <LightExtras v-else-if="domainOf(entity.entity_id) === 'light'" :key="entity.entity_id" :entity="entity" />
+        <CoverExtras v-else-if="domainOf(entity.entity_id) === 'cover'" :key="entity.entity_id" :entity="entity" />
       </div>
       <EntityPages :entity-id="entity.entity_id" @open="ui.closeEntity()" />
       <TodoItems v-if="domainOf(entity.entity_id) === 'todo'" :key="entity.entity_id" :entity="entity" />

@@ -46,6 +46,10 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   validated speed ranges and service-editor fields. Protocol, production-host and
   UI tests cover error paths, retained commands and discrete speed selection;
   physical-fan checks and relative-speed actions remain open.
+  v0.7.34 adds cover tilt controls, legacy/angle-based tilt ranges, validated movement,
+  disabled capabilities and stopped/position reconciliation. Protocol, device-panel and
+  production-host tests cover command failures, retained ordering and QoS 2 routing;
+  live physical-cover checks and the other advanced domains remain open.
 - [x] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
   keep unsupported templates visible instead of silently accepting them (v0.7.26).
   Synthetic fixtures record reviewed upstream revisions and exercise readings, commands,

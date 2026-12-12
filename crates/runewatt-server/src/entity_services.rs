@@ -52,7 +52,17 @@ pub fn standard_services(domain: &str) -> &'static [&'static str] {
             "set_humidity",
             "set_swing_mode",
         ],
-        "cover" => &["open_cover", "close_cover", "stop_cover", "toggle", "set_cover_position"],
+        "cover" => &[
+            "open_cover",
+            "close_cover",
+            "stop_cover",
+            "toggle",
+            "set_cover_position",
+            "open_cover_tilt",
+            "close_cover_tilt",
+            "stop_cover_tilt",
+            "set_cover_tilt_position",
+        ],
         "valve" => &["open_valve", "close_valve", "stop_valve", "toggle", "set_valve_position"],
         "lock" => &["lock", "unlock", "open"],
         "media_player" => &[
@@ -149,7 +159,10 @@ fn describe(domain: &str, service: &str) -> ServiceDescription {
         ("climate", "set_hvac_mode") => {
             json!({"hvac_mode": field(json!({"select": {"options": ["off", "heat", "cool", "heat_cool", "auto", "dry", "fan_only"]}}))})
         }
-        ("cover", "set_cover_position") => json!({"position": field(json!({"number": {"min": 0, "max": 100}}))}),
+        ("cover", "set_cover_position" | "set_cover_tilt_position") => {
+            let key = if service == "set_cover_position" { "position" } else { "tilt_position" };
+            json!({key: {"required":true,"selector":{"number":{"min":0,"max":100,"unit_of_measurement":"%"}}}})
+        }
         ("media_player", "volume_set") => {
             json!({"volume_level": field(json!({"number": {"min": 0, "max": 1, "step": 0.01}}))})
         }

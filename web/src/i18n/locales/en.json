@@ -3905,5 +3905,13 @@
   "light.cool_white": "Cool white",
   "light.warm_white": "Warm white",
   "light.effect": "Effect",
-  "light.choose_effect": "Choose an effect"
+  "light.choose_effect": "Choose an effect",
+  "cover.controls": "Cover controls",
+  "cover.position": "Position",
+  "cover.tilt": "Tilt",
+  "cover.set_position": "Set position",
+  "cover.set_tilt": "Set tilt",
+  "cover.open_tilt": "Open slats",
+  "cover.close_tilt": "Close slats",
+  "cover.stop_tilt": "Stop tilt"
 }

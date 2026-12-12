@@ -7,6 +7,7 @@
 //! those descriptions and turns them into Runewatt entities.
 
 mod attributes;
+mod cover;
 mod discovery;
 mod event_devices;
 mod fan;
@@ -82,6 +83,19 @@ struct CommandPlan {
 
 /// HA's discovery abbreviations (the ones this plugin reads).
 const ABBREV: &[(&str, &str)] = &[
+    ("clsd_tilt_pos", "closed_tilt_positions"),
+    ("open_tilt_pos", "open_tilt_position"),
+    ("pl_stop_tilt", "payload_stop_tilt"),
+    ("stat_stopped", "state_stopped"),
+    ("tilt_clsd_val", "tilt_closed_value"),
+    ("tilt_cmd_t", "tilt_command_topic"),
+    ("tilt_cmd_tpl", "tilt_command_template"),
+    ("tilt_end_ang", "tilt_end_angle"),
+    ("tilt_opnd_val", "tilt_opened_value"),
+    ("tilt_opt", "tilt_optimistic"),
+    ("tilt_status_t", "tilt_status_topic"),
+    ("tilt_status_tpl", "tilt_status_template"),
+    ("tilt_strt_ang", "tilt_start_angle"),
     ("dir_cmd_t", "direction_command_topic"),
     ("dir_cmd_tpl", "direction_command_template"),
     ("dir_stat_t", "direction_state_topic"),
@@ -432,29 +446,7 @@ impl Ent {
             }
             "fan" => fan::render(c, &self.values),
             "light" => light::render(c, &self.values),
-            "cover" => {
-                let mut a = json!({});
-                let pos = num("pos").map(|v| {
-                    let (o, cl) =
-                        (c["position_open"].as_f64().unwrap_or(100.0), c["position_closed"].as_f64().unwrap_or(0.0));
-                    ((v - cl) / (o - cl) * 100.0).round().clamp(0.0, 100.0) as i64
-                });
-                if let Some(pos) = pos {
-                    a["current_position"] = json!(pos);
-                }
-                let state = match st {
-                    Some(v) if v == p(c, "state_opening", "opening") => "opening",
-                    Some(v) if v == p(c, "state_closing", "closing") => "closing",
-                    Some(v) if v == p(c, "state_open", "open") => "open",
-                    Some(v) if v == p(c, "state_closed", "closed") => "closed",
-                    _ => match pos {
-                        Some(0) => "closed",
-                        Some(_) => "open",
-                        None => "unknown",
-                    },
-                };
-                (state.into(), a)
-            }
+            "cover" => cover::render(c, &self.values),
             "lock" => (
                 match st {
                     Some(v) if v == p(c, "state_locked", "LOCKED") => "locked",
@@ -912,7 +904,13 @@ impl Mqtt {
             let template = tpl_key.and_then(|k| s(&e.cfg, &k).map(String::from));
             let templated = template.is_some();
             let v = match template {
-                Some(t) => match tpl::render_message(&t, payload, "value") {
+                Some(t) => match if e.component == "cover" {
+                    let mut vars = cover::variables(&e.cfg);
+                    vars["entity_id"] = json!(e.entity.id);
+                    tpl::render_message_variables(&t, payload, &vars)
+                } else {
+                    tpl::render_message(&t, payload, "value")
+                } {
                     Some((_, false)) => continue,
                     Some((v, true)) => v,
                     None => {
@@ -944,8 +942,12 @@ impl Mqtt {
                 };
                 e.attributes = attrs;
             } else {
-                if matches!(e.component.as_str(), "light" | "fan") {
-                    let receive = if e.component == "light" { light::receive } else { fan::receive };
+                if matches!(e.component.as_str(), "light" | "fan" | "cover") {
+                    let receive = match e.component.as_str() {
+                        "light" => light::receive,
+                        "fan" => fan::receive,
+                        _ => cover::receive,
+                    };
                     if receive(&e.cfg, &mut e.values, &role, &v) {
                         touched.insert(uid);
                     }
@@ -1304,6 +1306,7 @@ impl Mqtt {
             "cover" => {
                 add("state_topic", "state", Some("value_template"));
                 add("position_topic", "pos", Some("position_template"));
+                add("tilt_status_topic", "tilt", Some("tilt_status_template"));
             }
             "climate" => {
                 add("mode_state_topic", "mode", Some("mode_state_template"));
@@ -1386,19 +1389,7 @@ fn availability_entry(cfg: &Value, topic: &str) -> (String, String, Option<Strin
 fn features(component: &str, c: &Value) -> u32 {
     match component {
         "light" => light::features(c),
-        "cover" => {
-            let mut f = 0;
-            if c.get("command_topic").is_some() {
-                f |= 1 | 2;
-                if c.get("payload_stop").is_none_or(|v| !v.is_null()) {
-                    f |= 8;
-                }
-            }
-            if c.get("set_position_topic").is_some() {
-                f |= 4;
-            }
-            f
-        }
+        "cover" => cover::features(c),
         "fan" => fan::features(c),
         "climate" => {
             if c.get("temperature_command_topic").is_some() {
@@ -1651,7 +1642,7 @@ impl Mqtt {
             bail!("MQTT discovery migration is in progress; wait for the replacement configuration");
         }
         let deadline = Instant::now() + IO;
-        if matches!(call.domain.as_str(), "light" | "fan") {
+        if matches!(call.domain.as_str(), "light" | "fan" | "cover") {
             let plans = targets
                 .iter()
                 .map(|uid| {
@@ -1659,9 +1650,12 @@ impl Mqtt {
                     if e.component != call.domain {
                         return Err(call.unsupported());
                     }
-                    let command = if e.component == "light" { light::command } else { fan::command };
-                    command(&e.cfg, &e.values, &call.service, &call.data)
-                        .map(|plan| (uid.clone(), e.cfg.clone(), e.values.clone(), plan))
+                    let plan = match e.component.as_str() {
+                        "light" => light::command(&e.cfg, &e.values, &call.service, &call.data),
+                        "fan" => fan::command(&e.cfg, &e.values, &call.service, &call.data),
+                        _ => cover::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
+                    };
+                    plan.map(|plan| (uid.clone(), e.cfg.clone(), e.values.clone(), plan))
                 })
                 .collect::<Result<Vec<_>>>()?;
             for (uid, cfg, before, plan) in plans {
@@ -1737,24 +1731,6 @@ impl Mqtt {
                     let payload =
                         if call.service == "turn_on" { p(&c, "payload_on", "ON") } else { p(&c, "payload_off", "OFF") };
                     out.push((need(cmd_t, "command topic")?, control_command(cmd_tpl, &payload)?));
-                }
-                ("cover", "open_cover") => {
-                    out.push((need(cmd_t, "command topic")?, control_command(cmd_tpl, &p(&c, "payload_open", "OPEN"))?))
-                }
-                ("cover", "close_cover") => out
-                    .push((need(cmd_t, "command topic")?, control_command(cmd_tpl, &p(&c, "payload_close", "CLOSE"))?)),
-                ("cover", "stop_cover") => {
-                    out.push((need(cmd_t, "command topic")?, control_command(cmd_tpl, &p(&c, "payload_stop", "STOP"))?))
-                }
-                ("cover", "set_cover_position") => {
-                    let pos = call.f64("position").ok_or("set_cover_position needs position")?;
-                    let (o, cl) =
-                        (c["position_open"].as_f64().unwrap_or(100.0), c["position_closed"].as_f64().unwrap_or(0.0));
-                    let raw = format!("{}", (cl + (o - cl) * pos / 100.0).round() as i64);
-                    out.push((
-                        need(s(&c, "set_position_topic").map(String::from), "set position topic")?,
-                        control_command_input(s(&c, "set_position_template"), &raw, "position")?,
-                    ));
                 }
                 ("lock", "lock") => {
                     out.push((need(cmd_t, "command topic")?, control_command(cmd_tpl, &p(&c, "payload_lock", "LOCK"))?))
@@ -1835,6 +1811,9 @@ fn valid_control(component: &str, cfg: &Value) -> bool {
             .any(|key| cfg.get(key).is_some_and(|v| v.as_u64().and_then(|s| s.checked_mul(1000)).is_none()))
     {
         return false;
+    }
+    if component == "cover" {
+        return cover::valid(cfg);
     }
     if component == "fan" {
         return fan::valid(cfg);

@@ -37,7 +37,7 @@ in either direction; triggers are inactive during the handoff.
 | sensor, binary_sensor | State topics, value templates, units/classes, availability and expiry; binary-sensor off delays |
 | switch, button | State and command payloads; press actions |
 | light | Basic/JSON on/off, brightness, temperature, RGB/RGBW/RGBWW/HS/XY, white and effects; JSON transition/flash |
-| cover | Open/close/stop and position |
+| cover | Open/close/stop, validated position and tilt; stopped reports and disabled commands |
 | lock | Lock/unlock and state payloads |
 | fan | On/off, ranged speeds, direction, oscillation and presets, with per-field state reporting |
 | climate | HVAC mode, target/current temperature and action |
@@ -52,12 +52,55 @@ in either direction; triggers are inactive during the handoff.
 The domain inventory was compared with [Home Assistant's MQTT platform list and discovery
 contract](https://www.home-assistant.io/integrations/mqtt/) on 2026-12-11. A supported domain
 means the behavior named above, not every option on that platform. Template-schema lights, climate
-presets/fan/swing/humidity modes, fan relative-speed actions, cover tilt, sensor reset rules,
+presets/fan/swing/humidity modes, fan relative-speed actions, cover groups, sensor reset rules,
 `force_update`, persisted reading age, entity naming overrides and arbitrary Jinja remain open. Device metadata
 currently uses the first identifier; connection-only identifiers and standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
 event entity per device, so button-only remotes receive a registry ID too. The separate
 MQTT `event` discovery platform remains unimplemented.
+
+### Cover movement and tilt (v0.7.34)
+
+Covers expose only advertised commands. Null `payload_open`, `payload_close`,
+`payload_stop` and `payload_stop_tilt` disable those controls. Position and tilt
+services validate finite percentages from 0 to 100 before publishing to any target.
+Position ranges may run in either direction; tilt ranges must increase. Raw endpoints
+are bounded integers within -1,000,000 to 1,000,000 and cannot be equal. Invalid discovery
+edits leave the previous configuration intact. Invalid reports preserve known readings;
+missing readings stay unknown. A separate state topic owns movement state, while
+`stopped` reconciles with position regardless of retained-message arrival order.
+
+Tilt supports command/status topics and templates, `tilt_min`/`tilt_max`,
+`tilt_optimistic`, legacy raw `tilt_opened_value`/`tilt_closed_value`, and modern
+`open_tilt_position`/`closed_tilt_positions` or paired start/end angles. Legacy
+command values must fit the advertised range, including their defaults of 100 and 0.
+Legacy and modern tilt settings cannot be mixed. When both ends close the slats,
+close chooses the flatter end, or the nearer end for equal angles. Tilt-only devices
+can expose controls without pretending to know the cover's movement state.
+
+Position reports may contain a JSON object with numeric `position` and optional
+`tilt_position`. Both fields must be valid before either changes. Combined tilt reports
+disable automatic tilt optimism; explicit `tilt_optimistic` still wins. Otherwise each
+command waits for the configured report unless optimism is enabled or no applicable
+report topic exists. Failed acknowledgments never produce optimistic success or retries.
+
+Command templates receive the raw device value as `value`, the requested percentage
+as `position` or `tilt_position`, and `position_open`, `position_closed`, `tilt_min`,
+`tilt_max` and `entity_id`. Legacy tilt open/close templates receive the raw legacy
+value as `tilt_position`. Report templates also receive the configured range variables
+and entity ID. The bounded template subset still applies; arbitrary Jinja and cover
+groups are unsupported. Existing templates that relied on the old raw `position`
+variable should use `value` instead.
+
+The device panel provides position and tilt forms plus open/close/stop slat controls;
+unsupported controls are hidden, and unavailable or pending controls are disabled.
+Protocol fixtures exercise ranges, templates, invalid requests/reports, config edits,
+reconnects, retained ordering, QoS 0/1/2, retention and acknowledgment failures. The
+production-host test covers device envelopes, service metadata and QoS 2 commands.
+UI tests cover capability visibility, unknown readings and failed sends. Live physical
+cover verification remains outstanding. Contract reviewed against
+[Home Assistant MQTT cover](https://www.home-assistant.io/integrations/cover.mqtt/)
+and its source revision `c12dc9d7c28ed6c3ad35ea2680b08cc12191e9b2` on 2026-12-12.
 
 Number/select/text update optimistically after a successful publish when no state topic
 is configured, or when `optimistic` is true. Otherwise they wait for device state. A
