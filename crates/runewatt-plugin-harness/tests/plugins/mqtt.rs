@@ -60,10 +60,10 @@ mod reports;
 mod sensor;
 #[path = "mqtt_sensor_cache.rs"]
 mod sensor_cache;
-#[path = "mqtt_siren_cache.rs"]
-mod siren_cache;
 #[path = "mqtt_siren.rs"]
 mod siren;
+#[path = "mqtt_siren_cache.rs"]
+mod siren_cache;
 #[path = "mqtt_switch.rs"]
 mod switch;
 #[path = "mqtt_tag.rs"]
