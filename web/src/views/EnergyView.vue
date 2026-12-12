@@ -605,7 +605,7 @@ const meterFields = computed(() => [
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(140px, calc(50% - 5px)), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
   gap: 10px;
 }
 .etile {
@@ -616,6 +616,8 @@ const meterFields = computed(() => [
   border-radius: var(--radius-m);
   background: var(--surface);
   border: var(--outline);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .tlabel,
 .thint {

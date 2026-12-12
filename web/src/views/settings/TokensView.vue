@@ -186,17 +186,21 @@ async function revoke(id: string) {
 .tokens {
   display: grid;
   gap: 24px;
+  min-width: 0;
+  container-type: inline-size;
 }
 .intro {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 16px;
 }
 .intro-copy {
   display: grid;
   gap: 6px;
+  flex: 1 1 24rem;
+  min-width: 0;
 }
 h2 {
   font-size: var(--t-xl);
@@ -273,10 +277,12 @@ code {
 .tok-main {
   grid-area: main;
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 4px 14px;
   align-items: start;
+  min-width: 0;
 }
+.ident { min-width: 0; overflow-wrap: anywhere; }
 .kind {
   grid-row: span 2;
   width: 42px;
@@ -342,7 +348,7 @@ code {
 .facts dd {
   margin: 0;
   font-weight: 700;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .facts .warn {
   color: var(--warn);
@@ -373,7 +379,7 @@ code {
   font-size: var(--t-s);
   color: var(--ink-muted);
 }
-@media (max-width: 1200px) {
+@container (max-width: 60rem) {
   .tok,
   .tok.confirming {
     grid-template-columns: 1fr;

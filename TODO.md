@@ -15,6 +15,12 @@ record live-device/account verification separately instead of implying it happen
 - [x] v0.7.79 confines the app shell to the viewport, scrolls the main content, and fits
   plugin pages inside the available space. Navigation resets the content scroll position;
   the phone navigation observes that scroll container.
+- [x] Review laptop layouts at 1366×768 and 1280×768 with larger text. People and
+  presence headings keep descriptions beside their actions, with secondary help collapsed.
+  Token details use the available content width, navigation scales with text, area fields
+  fit their rows, and energy totals fit their cards. All 24 reviewed screens pass horizontal
+  overflow checks; account, presence, token and three catalog install panels also fit.
+  Install actions remain visible while their content scrolls. Verified in local demo mode.
 
 ## 1. MQTT discovery and triggers — next
 

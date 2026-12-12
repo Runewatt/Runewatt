@@ -167,8 +167,8 @@ async function remove(a: AreaRegistryEntry) {
   border-color: transparent;
   font-weight: 650;
   padding-inline: 8px;
-  margin-inline: -8px;
-  width: calc(100% + 16px);
+  width: 100%;
+  min-width: 0;
 }
 .what .name:hover {
   border-color: var(--control-line);

@@ -100,7 +100,7 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
   display: grid;
   justify-items: center;
   gap: 4px;
-  width: 76px;
+  width: calc(var(--nav-w) - 12px);
   padding: 6px 0;
   color: var(--ink-muted);
   text-decoration: none;
@@ -113,6 +113,7 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
   text-align: center;
   line-height: 1.2;
   hyphens: auto;
+  overflow-wrap: anywhere;
 }
 .link-icon {
   display: grid;
@@ -142,12 +143,13 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
   display: grid;
   justify-items: center;
   gap: 4px;
-  width: 76px;
+  width: calc(var(--nav-w) - 12px);
   max-width: 100%;
   padding: 6px 2px;
   border-radius: var(--radius-m);
   color: var(--ink-muted);
   hyphens: auto;
+  overflow-wrap: anywhere;
   font-size: var(--t-xs);
   font-weight: 700;
   cursor: pointer;

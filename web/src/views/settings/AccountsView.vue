@@ -375,10 +375,12 @@ async function removePerson() {
 
     <section v-if="accounts.canManage" class="card" :aria-label="tr('ac.people')">
       <div class="head">
-        <h2><Icon name="people" :size="18" />{{ tr('ac.people') }}<NewPip id="accounts" /></h2>
-        <button class="btn" type="button" data-testid="add-person" @click="openAdd"><Icon name="plus" :size="16" />{{ tr('ac.add_person') }}</button>
+        <div class="head-copy">
+          <h2><Icon name="people" :size="18" />{{ tr('ac.people') }}<NewPip id="accounts" /></h2>
+          <p class="hint">{{ tr('ac.roles_hint') }}</p>
+        </div>
+        <button class="btn" type="button" data-testid="add-person" @click="openAdd"><Icon name="plus" :size="16" />{{ tr('ac.add_account') }}</button>
       </div>
-      <p class="hint">{{ tr('ac.roles_hint') }}</p>
       <ul class="people">
         <li v-for="a in people" :key="a.id" :data-account="a.id" :class="{ off: !a.is_active }">
           <span class="avatar" aria-hidden="true">{{ a.name.slice(0, 1).toUpperCase() }}</span>
@@ -395,20 +397,26 @@ async function removePerson() {
 
     <section v-if="accounts.canManage && persons.supported" class="card" :aria-label="tr('ac.whos_home')" data-testid="persons">
       <div class="head">
-        <h2><Icon name="home" :size="18" />{{ tr('ac.whos_home') }}<NewPip id="people" /></h2>
-        <button class="btn" type="button" data-testid="add-someone" @click="openPerson()"><Icon name="plus" :size="16" />{{ tr('ac.no_account') }}</button>
+        <div class="head-copy">
+          <h2><Icon name="home" :size="18" />{{ tr('ac.whos_home') }}<NewPip id="people" /></h2>
+          <p class="hint">{{ tr('ac.presence_summary') }}</p>
+        </div>
+        <button class="btn" type="button" data-testid="add-someone" @click="openPerson()"><Icon name="plus" :size="16" />{{ tr('ac.add_person') }}</button>
       </div>
-      <p class="hint">
-        <template v-for="(part, i) in slotted(tr('ac.persons_hint'))" :key="i"
-          ><code v-if="part.slot">zone.home</code><template v-else>{{ part.text }}</template></template
-        >{{ ' ' }}
-        <a :href="PEOPLE_DOCS" target="_blank" rel="noopener">{{ tr('ac.how') }}</a>
-      </p>
-      <p class="hint" data-testid="map-hint">
-        <template v-for="(part, i) in slotted(tr('ac.map_hint'))" :key="i"
-          ><strong v-if="part.slot">{{ tr('ct.map') }}</strong><template v-else>{{ part.text }}</template></template
-        ><NewPip id="map-card" />
-      </p>
+      <details class="presence-help">
+        <summary>{{ tr('ac.how') }}</summary>
+        <p class="hint">
+          <template v-for="(part, i) in slotted(tr('ac.persons_hint'))" :key="i"
+            ><code v-if="part.slot">zone.home</code><template v-else>{{ part.text }}</template></template
+          >{{ ' ' }}
+          <a :href="PEOPLE_DOCS" target="_blank" rel="noopener">{{ tr('ac.presence_guide') }}</a>
+        </p>
+        <p class="hint" data-testid="map-hint">
+          <template v-for="(part, i) in slotted(tr('ac.map_hint'))" :key="i"
+            ><strong v-if="part.slot">{{ tr('ct.map') }}</strong><template v-else>{{ part.text }}</template></template
+          ><NewPip id="map-card" />
+        </p>
+      </details>
       <ul class="people" data-testid="person-list">
         <li v-for="p in persons.list" :key="p.id" :data-person="p.id">
           <span class="avatar" aria-hidden="true">{{ p.name.slice(0, 1).toUpperCase() }}</span>
@@ -425,7 +433,7 @@ async function removePerson() {
     <Sheet :open="who.open" labelledby="person-title" @close="who.open = false">
       <form class="sheet-form" data-testid="person-form" @submit.prevent="savePerson">
         <header class="top">
-          <h2 id="person-title">{{ who.id ? who.name || tr('ac.person') : tr('ac.no_account') }}</h2>
+          <h2 id="person-title">{{ who.id ? who.name || tr('ac.person') : tr('ac.add_person') }}</h2>
           <button class="icon-btn" type="button" :aria-label="tr('dr.close')" @click="who.open = false"><Icon name="close" /></button>
         </header>
         <label class="field"><span>{{ tr('nd.name') }}</span><input v-model="who.name" class="input" data-autofocus required maxlength="64" /></label>
@@ -531,7 +539,8 @@ async function removePerson() {
 <style scoped>
 .accounts {
   display: grid;
-  gap: 16px;
+  gap: 32px;
+  min-width: 0;
 }
 h2 {
   display: flex;
@@ -547,11 +556,23 @@ h3 {
 }
 .head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
 }
+.head-copy {
+  display: grid;
+  gap: 8px;
+  flex: 1 1 22rem;
+  min-width: 0;
+  max-width: 65ch;
+}
+.head > .btn { flex: none; max-width: 100%; white-space: normal; }
+.presence-help { margin-top: 12px; max-width: 65ch; }
+.presence-help summary { width: fit-content; cursor: pointer; color: var(--ink-muted); font-size: var(--t-s); }
+.presence-help[open] summary { margin-bottom: 8px; }
+.presence-help .hint + .hint { margin-top: 8px; }
 .head .btn,
 .people .btn,
 .keys .btn,
@@ -648,6 +669,7 @@ h3 {
   display: grid;
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .name small {
   color: var(--ink-muted);
