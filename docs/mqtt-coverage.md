@@ -24,7 +24,7 @@ Updates refresh metadata and detach old state routes. Platform-only entries, omi
 components and removed child devices remove the corresponding entities/triggers. An empty
 payload removes everything owned by that discovery topic. Validation happens before changes:
 malformed envelopes, duplicate IDs, unsupported platforms, non-UTF-8 encoding and requested
-QoS above 0 are logged and leave the previous configuration in place.
+QoS outside 0–2 are logged and leave the previous configuration in place.
 
 For migration, publish `{"migrate_discovery":true}` to the old discovery topic(s), publish
 the replacement configuration with the same domain and unique ID, then clear the old topics.
@@ -65,6 +65,31 @@ bad command value or unsupported command template fails before publishing. Text 
 use the Rust regex-lite syntax; patterns it cannot compile are rejected at discovery.
 Availability waits for announcements and handles `all`, `any` and `latest` (the default).
 Old availability is discarded on a broker reconnect.
+
+## Delivery quality
+
+Discovery `qos` accepts the integers 0, 1 or 2 (default 0). This applies to state,
+availability and discovered-action subscriptions and commands. Device-envelope settings
+are inherited unless a component overrides them. Invalid settings preserve the previous
+configuration. Shared topics use the highest requested QoS and are resubscribed when it
+changes. Broker grants may be lower than requested; grants above the request or refused,
+malformed or missing acknowledgments cause a visible connection failure.
+
+At QoS 1/2 a command waits for PUBACK or the PUBREC/PUBREL/PUBCOMP exchange, within a
+single five-second deadline for the service call. A broker acknowledgment confirms receipt,
+not device execution or authorization by a downstream device. Missing/wrong replies close
+the connection and report failure; commands are never automatically replayed after an
+uncertain outcome. Optimistic controls update only after acknowledgment at those levels.
+
+QoS 2 input follows receiver method B: deliver once on PUBLISH, remember its ID until
+PUBREL, and acknowledge duplicates without repeating actions. Repeated/unknown PUBRELs
+receive PUBCOMP; a new PUBLISH may reuse the ID after release. At most 128 incomplete input
+handshakes are held; exceeding this disconnects rather than growing memory. A clean
+reconnect clears that state. Retained history never fires automation events. QoS 1 is
+at-least-once and does not suppress repeated actions. These are connection-level guarantees;
+there is no persistent-session recovery across reconnects or server restarts.
+
+Protocol reference: [MQTT 3.1.1 delivery rules](https://docs.oasis-open.org/mqtt/mqtt/v3.1.1/os/mqtt-v3.1.1-os.html).
 
 ## Connection announcements
 
@@ -230,9 +255,10 @@ disabled. Unsupported/missing template values are reported once for that definit
 - Additional entity domains and advanced fields on the existing domains remain incomplete.
 - Templates use a documented subset in [the plugin README](../plugins/mqtt/README.md),
   not full Jinja. This includes only supported command templates for the new controls.
-- Subscriptions and outgoing commands use QoS 0; incoming QoS 1 messages are acknowledged.
-  MQTT 5, QoS 2 and persistent sessions are not implemented. QoS 1 is at-least-once delivery,
-  so publisher retransmissions can produce duplicate actions.
+- Discovery subscriptions and commands support QoS 0/1/2 from v0.7.22. Native automation
+  and manually configured message-topic subscriptions still request QoS 0. The built-in
+  broker accepts QoS 1/2 publications but grants subscription QoS 0. MQTT 5 and persistent
+  sessions remain unimplemented. QoS 1 retransmissions can produce duplicate actions.
 - Packets are capped at 1 MiB and processing per timer turn is bounded. Invalid packets
   disconnect cleanly and enter the normal reconnect loop.
 

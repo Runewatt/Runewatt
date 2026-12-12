@@ -29,6 +29,9 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
 - [x] Birth/will messages and queued-overload protocol coverage, including subscription
   acknowledgments, disconnects, shutdown, reconnects and configuration changes (v0.7.5).
 - [ ] Extend protocol coverage to higher QoS and advanced fields as their implementation lands.
+  Discovery subscriptions and commands support QoS 0/1/2 in v0.7.22, with acknowledgment,
+  duplicate, failure/recovery and built-in-broker tests. Native automation subscription QoS,
+  higher-QoS outbound delivery from the built-in broker and advanced discovery fields remain open.
 - [ ] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
   keep unsupported templates visible instead of silently accepting them.
 

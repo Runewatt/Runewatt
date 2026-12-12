@@ -445,13 +445,46 @@ fn light_modes(c: &Value) -> Vec<&'static str> {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PublishStage {
+    Ack,
+    Rec,
+    Comp,
+}
+
 struct Conn {
     conn: TcpConn,
     buf: Vec<u8>,
     next_id: u16,
-    pending: BTreeMap<u16, (usize, u64)>,
+    pending: BTreeMap<u16, (Vec<u8>, u64)>,
+    incoming_qos2: BTreeSet<u16>,
+    outgoing: Option<(u16, PublishStage)>,
     birth_sent: bool,
     ping_since: Option<u64>,
+}
+
+impl Conn {
+    fn packet_id(&mut self) -> Result<u16> {
+        for _ in 0..u16::MAX {
+            let id = self.next_id;
+            self.next_id = self.next_id.wrapping_add(1).max(1);
+            if !self.pending.contains_key(&id) && self.outgoing.is_none_or(|(active, _)| active != id) {
+                return Ok(id);
+            }
+        }
+        bail!("too many pending MQTT packets")
+    }
+}
+
+fn qos(config: &Value) -> Result<u8> {
+    match config.get("qos") {
+        None => Ok(0),
+        Some(value) => value
+            .as_u64()
+            .filter(|q| *q <= 2)
+            .map(|q| q as u8)
+            .ok_or_else(|| Error::invalid("MQTT QoS must be 0, 1 or 2")),
+    }
 }
 
 struct Mqtt {
@@ -470,7 +503,7 @@ struct Mqtt {
     device_triggers: BTreeMap<String, Value>,
     trigger_devices: BTreeMap<String, event_devices::TriggerDevice>,
     warned_triggers: BTreeSet<String>,
-    subscribed: BTreeSet<String>,
+    subscribed: BTreeMap<String, u8>,
     last_ping: u64,
     retry_at: u64,
 }
@@ -503,8 +536,16 @@ impl Mqtt {
                 self.cfg.status_retain,
             )),
         ))?;
-        let mut c =
-            Conn { conn, buf: vec![], next_id: 1, pending: BTreeMap::new(), birth_sent: false, ping_since: None };
+        let mut c = Conn {
+            conn,
+            buf: vec![],
+            next_id: 1,
+            pending: BTreeMap::new(),
+            incoming_qos2: BTreeSet::new(),
+            outgoing: None,
+            birth_sent: false,
+            ping_since: None,
+        };
         let deadline = Instant::now() + IO;
         loop {
             match proto::parse(&mut c.buf)? {
@@ -530,39 +571,61 @@ impl Mqtt {
         info!("connected to MQTT broker {}:{port}", self.cfg.broker);
         self.conn = Some(c);
         self.subscribed.clear();
-        let pre = &self.cfg.discovery_prefix;
-        let mut topics = vec![format!("{pre}/+/+/config"), format!("{pre}/+/+/+/config")];
-        topics.extend(self.routes.keys().cloned());
-        topics.extend(self.cfg.trigger_topics.iter().cloned());
-        topics.extend(self.automation_topics.values().flatten().cloned());
-        topics.extend(self.device_triggers.values().filter_map(|c| s(c, "topic").map(String::from)));
-        self.subscribe(topics)?;
+        self.reconcile_subscriptions()?;
         self.last_ping = timers::now_ms();
         Ok(())
     }
 
-    fn subscribe(&mut self, topics: Vec<String>) -> Result<()> {
-        let fresh: Vec<String> = topics.into_iter().filter(|t| !self.subscribed.contains(t)).collect();
-        if fresh.is_empty() {
-            return Ok(());
-        }
+    fn subscribe(&mut self, topics: BTreeMap<String, u8>) -> Result<()> {
+        let fresh: Vec<_> = topics.into_iter().filter(|(t, q)| self.subscribed.get(t) != Some(q)).collect();
         let Some(c) = self.conn.as_mut() else { return Ok(()) };
         for chunk in fresh.chunks(16) {
-            let id = c.next_id;
-            c.next_id = c.next_id.wrapping_add(1).max(1);
-            if c.pending.contains_key(&id) {
-                bail!("too many pending MQTT subscriptions");
-            }
+            let id = c.packet_id()?;
             c.conn.write(&proto::subscribe(id, chunk))?;
-            c.pending.insert(id, (chunk.len(), timers::now_ms()));
+            c.pending.insert(id, (chunk.iter().map(|(_, q)| *q).collect(), timers::now_ms()));
         }
         self.subscribed.extend(fresh);
         Ok(())
     }
 
-    fn publish(&mut self, topic: &str, payload: &str) -> Result<()> {
+    fn publish(&mut self, topic: &str, payload: &str, qos: u8, deadline: Instant) -> Result<()> {
+        if topic.is_empty()
+            || topic.len() > u16::MAX as usize
+            || topic.contains(['+', '#', '\0'])
+            || topic.len() + payload.len() + 4 > proto::MAX_PACKET
+        {
+            return Err(Error::invalid("invalid or oversized MQTT command; nothing was sent"));
+        }
+        let result = self.publish_confirmed(topic, payload, qos, deadline);
+        if let Err(e) = &result {
+            self.on_disconnect(e);
+        }
+        result
+    }
+
+    fn publish_confirmed(&mut self, topic: &str, payload: &str, qos: u8, deadline: Instant) -> Result<()> {
+        if Instant::now() >= deadline {
+            bail!("MQTT command deadline exceeded; no further commands sent");
+        }
         let c = self.conn.as_mut().ok_or("not connected to the MQTT broker")?;
-        c.conn.write(&proto::publish(topic, payload.as_bytes(), false))
+        if qos == 0 {
+            return c.conn.write(&proto::publish(topic, payload.as_bytes(), false));
+        }
+        let id = c.packet_id()?;
+        c.outgoing = Some((id, if qos == 1 { PublishStage::Ack } else { PublishStage::Rec }));
+        c.conn.write(&proto::publish_qos(topic, payload.as_bytes(), qos, id))?;
+        // Acknowledgment is broker receipt, not device execution. Never retry a command
+        // after an uncertain outcome or carry it into a fresh clean session.
+        for _ in 0..8 {
+            self.drain_wait(deadline.saturating_duration_since(Instant::now()))?;
+            if self.conn.as_ref().is_some_and(|c| c.outgoing.is_none()) {
+                return Ok(());
+            }
+            if Instant::now() >= deadline {
+                break;
+            }
+        }
+        bail!("MQTT broker did not confirm the command; delivery is uncertain and was not retried")
     }
 
     fn drain(&mut self) -> Result<()> {
@@ -571,52 +634,90 @@ impl Mqtt {
 
     fn drain_wait(&mut self, wait: Duration) -> Result<()> {
         let deadline = Instant::now() + wait;
-        let mut msgs = vec![];
-        {
+        let mut reads = 0;
+        // Bound work and process each accepted publication before parsing the next packet.
+        for _ in 0..512 {
             let Some(c) = self.conn.as_mut() else { return Ok(()) };
-            let mut reads = 0;
-            // Bound each timer turn and parse as bytes arrive rather than buffering the whole queue.
-            for _ in 0..512 {
-                let Some(pk) = proto::parse(&mut c.buf)? else {
-                    if reads >= 64 {
-                        break;
-                    }
-                    let left = if c.ping_since.is_some() || !c.pending.is_empty() {
-                        deadline.saturating_duration_since(Instant::now())
-                    } else {
-                        Duration::ZERO
-                    };
-                    let chunk = c.conn.read(64 * 1024, left)?;
-                    if chunk.is_empty() {
-                        break;
-                    }
-                    c.buf.extend(chunk);
-                    reads += 1;
-                    continue;
+            let Some(pk) = proto::parse(&mut c.buf)? else {
+                if reads >= 64 {
+                    break;
+                }
+                let left = if c.ping_since.is_some() || !c.pending.is_empty() || c.outgoing.is_some() {
+                    deadline.saturating_duration_since(Instant::now())
+                } else {
+                    Duration::ZERO
                 };
-                if let Packet::Publish { topic, payload, qos, id, retained } = pk {
-                    if qos == 1
-                        && let Some(id) = id
-                    {
-                        c.conn.write(&proto::puback(id))?;
+                let chunk = c.conn.read(64 * 1024, left)?;
+                if chunk.is_empty() {
+                    break;
+                }
+                c.buf.extend(chunk);
+                reads += 1;
+                continue;
+            };
+            match pk {
+                Packet::Publish { topic, payload, qos, id, retained } => {
+                    let mut deliver = true;
+                    if let Some(id) = id {
+                        if qos == 2 {
+                            if c.incoming_qos2.len() >= 128 && !c.incoming_qos2.contains(&id) {
+                                bail!("too many incomplete MQTT QoS 2 deliveries");
+                            }
+                            // Receiver method B: deliver once on PUBLISH, retain only its
+                            // ID until PUBREL, acknowledge duplicates without replay.
+                            deliver = c.incoming_qos2.insert(id);
+                        }
+                        c.conn.write(&proto::ack(if qos == 1 { 0x40 } else { 0x50 }, id))?;
                     }
-                    msgs.push((topic, payload, retained, qos));
-                } else if let Packet::PingResp = pk {
+                    if deliver && let Ok(payload) = std::str::from_utf8(&payload) {
+                        self.on_message(&topic, payload, retained, qos)?;
+                    }
+                }
+                Packet::PubRel { id } => {
+                    c.incoming_qos2.remove(&id);
+                    c.conn.write(&proto::ack(0x70, id))?;
+                }
+                Packet::PubRec { id } => {
+                    if let Some((active, stage)) = c.outgoing
+                        && active == id
+                    {
+                        if stage == PublishStage::Ack {
+                            bail!("unexpected MQTT PUBREC");
+                        }
+                        c.outgoing = Some((id, PublishStage::Comp));
+                        c.conn.write(&proto::ack(0x62, id))?;
+                    }
+                }
+                Packet::PubAck { id } | Packet::PubComp { id } => {
+                    if let Some((active, stage)) = c.outgoing
+                        && active == id
+                    {
+                        let expected =
+                            if matches!(pk, Packet::PubAck { .. }) { PublishStage::Ack } else { PublishStage::Comp };
+                        if stage != expected {
+                            bail!("unexpected MQTT publish acknowledgment");
+                        }
+                        c.outgoing = None;
+                    }
+                }
+                Packet::PingResp => {
                     c.ping_since = None;
-                } else if let Packet::SubAck { id, count } = pk
-                    && c.pending.remove(&id).map(|(n, _)| n) != Some(count)
-                {
-                    bail!("unexpected MQTT subscription acknowledgment");
-                } else if let Packet::UnsubAck { id } = pk
-                    && c.pending.remove(&id).map(|(n, _)| n) != Some(0)
-                {
+                }
+                Packet::SubAck { id, granted } => {
+                    let Some((requested, _)) = c.pending.remove(&id) else {
+                        bail!("unexpected MQTT subscription acknowledgment");
+                    };
+                    if requested.is_empty()
+                        || requested.len() != granted.len()
+                        || requested.iter().zip(&granted).any(|(r, g)| g > r)
+                    {
+                        bail!("unexpected MQTT subscription acknowledgment");
+                    }
+                }
+                Packet::UnsubAck { id } if c.pending.remove(&id).is_none_or(|(requested, _)| !requested.is_empty()) => {
                     bail!("unexpected MQTT unsubscribe acknowledgment");
                 }
-            }
-        }
-        for (topic, payload, retained, qos) in msgs {
-            if let Ok(payload) = std::str::from_utf8(&payload) {
-                self.on_message(&topic, payload, retained, qos)?;
+                _ => {}
             }
         }
         if let Some(c) = self.conn.as_mut() {
@@ -760,7 +861,8 @@ impl Mqtt {
             .ok()
             .is_some_and(|v| v["migrate_discovery"] == true);
         self.on_config_inner(topic, rest, payload)?;
-        self.sync_trigger_devices(migrating)
+        self.sync_trigger_devices(migrating)?;
+        self.reconcile_subscriptions()
     }
 
     fn on_config_inner(&mut self, topic: &str, rest: &str, payload: &str) -> Result<()> {
@@ -891,6 +993,10 @@ impl Mqtt {
     }
 
     fn apply_config(&mut self, topic: &str, component: &str, fallback_id: &str, cfg: Value) -> Result<()> {
+        if let Err(e) = qos(&cfg) {
+            warn!("ignoring invalid MQTT discovery on {topic}: {e}");
+            return Ok(());
+        }
         let component = component.to_string();
         if component == "device_automation" {
             if self.device_triggers.iter().any(|(key, existing)| {
@@ -905,10 +1011,9 @@ impl Mqtt {
             if triggers::valid_device(&cfg)
                 && (self.device_triggers.len() < 256 || self.device_triggers.contains_key(topic))
             {
-                let filter = s(&cfg, "topic").unwrap().to_string();
                 self.device_triggers.insert(topic.into(), cfg);
                 self.warned_triggers.remove(topic);
-                return self.subscribe(vec![filter]);
+                return Ok(());
             }
             self.device_triggers.remove(topic);
             warn!("ignoring invalid or excess MQTT device trigger on {topic}");
@@ -1084,20 +1189,17 @@ impl Mqtt {
         if let Some(t) = s(&cfg, "availability_topic") {
             avail.push(t.to_string());
         }
-        let mut topics = vec![];
         for (t, role, tk) in routes {
             self.routes.entry(t.clone()).or_default().push((uid.clone(), role.to_string(), tk.map(String::from)));
-            topics.push(t);
         }
         for t in avail {
             self.ents.get_mut(&uid).unwrap().avail.entry(t.clone()).or_insert(false);
             self.routes.entry(t.clone()).or_default().push((uid.clone(), format!("avty:{t}"), None));
-            topics.push(t);
         }
         if let Some(e) = self.ents.get_mut(&uid) {
             e.render()?;
         }
-        self.subscribe(topics)
+        Ok(())
     }
 
     fn unroute(&mut self, uid: &str) {
@@ -1216,7 +1318,7 @@ impl Plugin for Mqtt {
             device_triggers: BTreeMap::new(),
             trigger_devices: BTreeMap::new(),
             warned_triggers: BTreeSet::new(),
-            subscribed: BTreeSet::new(),
+            subscribed: BTreeMap::new(),
             last_ping: 0,
             retry_at: 0,
         };
@@ -1323,19 +1425,30 @@ impl Mqtt {
 
     fn reconcile_subscriptions(&mut self) -> Result<()> {
         let pre = &self.cfg.discovery_prefix;
-        let mut wanted = BTreeSet::from([format!("{pre}/+/+/config"), format!("{pre}/+/+/+/config")]);
-        wanted.extend(self.routes.keys().cloned());
-        wanted.extend(self.cfg.trigger_topics.iter().cloned());
-        wanted.extend(self.automation_topics.values().flatten().cloned());
-        wanted.extend(self.device_triggers.values().filter_map(|c| s(c, "topic").map(String::from)));
-        let obsolete: Vec<String> = self.subscribed.difference(&wanted).cloned().collect();
+        let mut wanted = BTreeMap::from([(format!("{pre}/+/+/config"), 0), (format!("{pre}/+/+/+/config"), 0)]);
+        for topic in self.cfg.trigger_topics.iter().chain(self.automation_topics.values().flatten()) {
+            wanted.entry(topic.clone()).or_insert(0);
+        }
+        for (topic, routes) in &self.routes {
+            let level = routes
+                .iter()
+                .filter_map(|(uid, _, _)| self.ents.get(uid))
+                .map(|e| qos(&e.cfg).unwrap_or(0))
+                .max()
+                .unwrap_or(0);
+            let entry = wanted.entry(topic.clone()).or_insert(0);
+            *entry = (*entry).max(level);
+        }
+        for config in self.device_triggers.values() {
+            if let Some(topic) = s(config, "topic") {
+                let entry = wanted.entry(topic.to_string()).or_insert(0);
+                *entry = (*entry).max(qos(config)?);
+            }
+        }
+        let obsolete: Vec<_> = self.subscribed.keys().filter(|t| !wanted.contains_key(*t)).cloned().collect();
         if let Some(c) = self.conn.as_mut() {
             for chunk in obsolete.chunks(16) {
-                let id = c.next_id;
-                c.next_id = c.next_id.wrapping_add(1).max(1);
-                if c.pending.contains_key(&id) {
-                    bail!("too many pending MQTT subscriptions");
-                }
+                let id = c.packet_id()?;
                 // Same MQTT string encoding as SUBSCRIBE, without a requested QoS byte.
                 let mut body = id.to_be_bytes().to_vec();
                 for topic in chunk {
@@ -1343,13 +1456,13 @@ impl Mqtt {
                     body.extend(topic.as_bytes());
                 }
                 c.conn.write(&proto::packet(0xa2, body))?;
-                c.pending.insert(id, (0, timers::now_ms()));
+                c.pending.insert(id, (vec![], timers::now_ms()));
             }
         }
         for topic in obsolete {
             self.subscribed.remove(&topic);
         }
-        self.subscribe(wanted.into_iter().collect())
+        self.subscribe(wanted)
     }
 
     fn close_connection(&mut self) {
@@ -1378,8 +1491,9 @@ impl Mqtt {
         if targets.iter().any(|uid| !self.config_topics.values().any(|active| active == uid)) {
             bail!("MQTT discovery migration is in progress; wait for the replacement configuration");
         }
+        let deadline = Instant::now() + IO;
         for uid in targets {
-            let e = &self.ents[&uid];
+            let e = self.ents.get(&uid).ok_or("MQTT entity changed during the command")?;
             let c = e.cfg.clone();
             let comp = e.component.clone();
             let cmd_t = s(&c, "command_topic").map(String::from);
@@ -1533,7 +1647,7 @@ impl Mqtt {
                 _ => return Err(call.unsupported()),
             }
             for (t, payload) in out {
-                self.publish(&t, &payload)?;
+                self.publish(&t, &payload, qos(&c)?, deadline)?;
             }
             if matches!(comp.as_str(), "number" | "select" | "text")
                 && (s(&c, "state_topic").is_none() || c["optimistic"] == true)
@@ -1543,7 +1657,7 @@ impl Mqtt {
                 } else {
                     call.str(if comp == "select" { "option" } else { "value" }).unwrap().to_string()
                 };
-                let e = self.ents.get_mut(&uid).unwrap();
+                let Some(e) = self.ents.get_mut(&uid).filter(|e| e.cfg == c) else { continue };
                 e.values.insert("state".into(), value);
                 e.render()?;
             }

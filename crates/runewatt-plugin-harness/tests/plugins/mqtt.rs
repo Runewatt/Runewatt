@@ -476,7 +476,7 @@ fn invalid_device_updates_are_atomic_and_do_not_steal_other_discovery_ids() {
     let ids = discovered_ids(&h);
     let mut cases = vec![];
     for (key, value) in
-        [("dev", json!({})), ("o", json!({})), ("cmps", json!([])), ("qos", json!(2)), ("encoding", json!("latin1"))]
+        [("dev", json!({})), ("o", json!({})), ("cmps", json!([])), ("qos", json!(3)), ("encoding", json!("latin1"))]
     {
         let mut bad = good.clone();
         bad[key] = value;
@@ -1227,4 +1227,248 @@ fn setup_settles_subscriptions_created_by_discovery_during_the_ping() {
     tick(&mut h);
     assert_eq!(h.state(&h.find("sensor", "during-test")).state, "42");
     assert_eq!(b.0.lock().unwrap().client_ids.len(), 1);
+}
+
+fn qos_publish(topic: &str, payload: &str, qos: u8, id: u16, duplicate: bool, retained: bool) -> Vec<u8> {
+    let mut body = (topic.len() as u16).to_be_bytes().to_vec();
+    body.extend(topic.as_bytes());
+    if qos > 0 {
+        body.extend(id.to_be_bytes());
+    }
+    body.extend(payload.as_bytes());
+    let mut packet = vec![0x30 | qos << 1 | u8::from(duplicate) << 3 | u8::from(retained)];
+    let mut len = body.len();
+    loop {
+        let mut byte = (len % 128) as u8;
+        len /= 128;
+        if len > 0 {
+            byte |= 128;
+        }
+        packet.push(byte);
+        if len == 0 {
+            break;
+        }
+    }
+    packet.extend(body);
+    packet
+}
+
+fn ack_packets(b: &Broker, header: u8) -> Vec<Vec<u8>> {
+    b.0.lock().unwrap().packets.iter().filter(|(h, _)| *h == header).map(|(_, body)| body.clone()).collect()
+}
+
+#[test]
+fn qos_one_and_two_commands_wait_for_broker_acknowledgment() {
+    for qos in [1, 2] {
+        let b = Broker::new();
+        b.0.lock().unwrap().grant_requested_qos = true;
+        b.publish(
+            "homeassistant/number/level/config",
+            &json!({"uniq_id":"level","cmd_t":"level/set","stat_t":"level/state","optimistic":true,"qos":qos})
+                .to_string(),
+            true,
+        );
+        let mut h = start(&b, json!({"broker":BROKER}));
+        let id = h.find("number", "level");
+        assert!(b.0.lock().unwrap().subscription_requests.contains(&("level/state".into(), qos)));
+        h.call("number.set_value", &[&id], json!({"value":7})).unwrap();
+        assert_eq!(h.state(&id).state, "7");
+        assert_eq!(b.last_to("level/set").as_deref(), Some("7"));
+        let publishes = ack_packets(&b, 0x30 | qos << 1);
+        assert_eq!(publishes.len(), 1);
+        let body = &publishes[0];
+        let offset = 2 + u16::from_be_bytes([body[0], body[1]]) as usize;
+        let packet_id = &body[offset..offset + 2];
+        assert_ne!(packet_id, [0, 0]);
+        if qos == 2 {
+            assert_eq!(ack_packets(&b, 0x62), vec![packet_id.to_vec()]);
+        }
+    }
+}
+
+#[test]
+fn qos_two_duplicate_publish_and_release_never_repeat_actions_but_ids_can_be_reused() {
+    let b = Broker::new();
+    let mut h = start(&b, json!({"broker":BROKER,"trigger_topics":["button"]}));
+    let first = qos_publish("button", "press", 2, 7, false, false);
+    b.send_raw(&first[..4]);
+    tick(&mut h);
+    assert!(h.host().fired.is_empty());
+    b.send_raw(&first[4..]);
+    b.send_raw(&qos_publish("button", "press", 2, 7, true, false));
+    tick(&mut h);
+    assert_eq!(h.host().fired.len(), 1);
+    assert_eq!(h.host().fired[0].1["qos"], 2);
+    assert_eq!(ack_packets(&b, 0x50), vec![vec![0, 7], vec![0, 7]]);
+    b.send_raw(&[0x62, 2, 0, 7, 0x62, 2, 0, 7, 0x62, 2, 0, 99]);
+    tick(&mut h);
+    assert_eq!(h.host().fired.len(), 1);
+    assert_eq!(ack_packets(&b, 0x70), vec![vec![0, 7], vec![0, 7], vec![0, 99]]);
+    b.send_raw(&first);
+    tick(&mut h);
+    assert_eq!(h.host().fired.len(), 2);
+}
+
+#[test]
+fn qos_two_retained_history_stays_quiet_and_clean_reconnect_resets_packet_ids() {
+    let b = Broker::new();
+    let mut h = start(&b, json!({"broker":BROKER,"trigger_topics":["button"]}));
+    b.send_raw(&qos_publish("button", "old", 2, 9, false, true));
+    tick(&mut h);
+    assert!(h.host().fired.is_empty());
+    b.kick();
+    tick(&mut h);
+    h.advance(Duration::from_secs(17)).unwrap();
+    tick(&mut h);
+    b.send_raw(&qos_publish("button", "new", 2, 9, false, false));
+    tick(&mut h);
+    assert_eq!(h.host().fired.len(), 1);
+    assert_eq!(h.host().fired[0].1["payload"], "new");
+}
+
+#[test]
+fn qos_two_incomplete_deliveries_are_bounded() {
+    let b = Broker::new();
+    let mut h = start(&b, json!({"broker":BROKER,"trigger_topics":["button"]}));
+    for id in 1..=129 {
+        b.send_raw(&qos_publish("button", "press", 2, id, false, false));
+    }
+    tick(&mut h);
+    assert_eq!(h.host().fired.len(), 128);
+    assert_eq!(h.state(&h.find("sensor", "__runewatt_mqtt_connection")).state, "unavailable");
+}
+
+#[test]
+fn qos_commands_are_not_retried_after_missing_or_wrong_acknowledgments() {
+    for failure in ["puback", "pubrec", "pubcomp", "wrong"] {
+        let b = Broker::new();
+        {
+            let mut state = b.0.lock().unwrap();
+            state.omit_puback = failure == "puback";
+            state.omit_pubrec = failure == "pubrec";
+            state.omit_pubcomp = failure == "pubcomp";
+            state.publish_ack_header = (failure == "wrong").then_some(0x40);
+        }
+        let qos = if failure == "puback" { 1 } else { 2 };
+        b.publish(
+            "homeassistant/number/level/config",
+            &json!({"uniq_id":"level","cmd_t":"level/set","qos":qos}).to_string(),
+            true,
+        );
+        let mut h = start(&b, json!({"broker":BROKER}));
+        let id = h.find("number", "level");
+        assert!(h.call("number.set_value", &[&id], json!({"value":8})).is_err());
+        assert_eq!(h.state(&id).state, "unavailable");
+        h.advance(Duration::from_secs(17)).unwrap();
+        tick(&mut h);
+        assert_eq!(b.published().iter().filter(|(t, _)| t == "level/set").count(), 1, "{failure}");
+    }
+}
+
+#[test]
+fn duplicate_pubrec_repeats_only_pubrel_and_never_the_command() {
+    let b = Broker::new();
+    b.0.lock().unwrap().duplicate_pubrec = true;
+    b.publish("homeassistant/button/test/config", r#"{"uniq_id":"test","cmd_t":"test/set","qos":2}"#, true);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let id = h.find("button", "test");
+    h.call("button.press", &[&id], json!({})).unwrap();
+    assert_eq!(ack_packets(&b, 0x62).len(), 2);
+    assert_eq!(b.published().iter().filter(|(t, _)| t == "test/set").count(), 1);
+}
+
+#[test]
+fn shared_subscription_qos_tracks_the_highest_consumer_and_downgrades_after_removal() {
+    let b = Broker::new();
+    b.0.lock().unwrap().grant_requested_qos = true;
+    let one = "homeassistant/sensor/one/config";
+    let two = "homeassistant/sensor/two/config";
+    b.publish(one, r#"{"uniq_id":"one","stat_t":"shared","qos":1}"#, true);
+    b.publish(two, r#"{"uniq_id":"two","stat_t":"shared","qos":2}"#, true);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let last = || b.0.lock().unwrap().subscription_requests.iter().rev().find(|(t, _)| t == "shared").cloned();
+    assert_eq!(last(), Some(("shared".into(), 2)));
+    b.publish(two, "", true);
+    tick(&mut h);
+    assert_eq!(last(), Some(("shared".into(), 1)));
+    b.publish(one, "", true);
+    tick(&mut h);
+    assert!(!b.subscriptions().contains(&"shared".into()));
+}
+
+#[test]
+fn invalid_qos_preserves_discovery_and_command_ack_can_process_entity_removal() {
+    let b = Broker::new();
+    let topic = "homeassistant/number/level/config";
+    let mut cfg = json!({"uniq_id":"level","cmd_t":"level/set","qos":2});
+    b.publish(topic, &cfg.to_string(), true);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let id = h.find("number", "level");
+    for invalid in [json!(3), json!(-1), json!(1.5), json!("2"), Value::Null] {
+        cfg["qos"] = invalid;
+        b.publish(topic, &cfg.to_string(), true);
+        tick(&mut h);
+        assert_eq!(h.find("number", "level"), id);
+    }
+    b.respond(move |t, _| if t == "level/set" { vec![(topic.into(), String::new())] } else { vec![] });
+    h.call("number.set_value", &[&id], json!({"value":8})).unwrap();
+    assert!(!h.entity_ids().contains(&id));
+    assert_eq!(ack_packets(&b, 0x34).len(), 1, "invalid configs did not replace QoS 2");
+}
+
+#[test]
+fn malformed_qos_acknowledgments_disconnect_without_crashing() {
+    for bytes in [
+        vec![0x61, 2, 0, 1],
+        vec![0x62, 2, 0, 0],
+        vec![0x50, 3, 0, 1, 0],
+        vec![0x71, 2, 0, 1],
+        qos_publish("button", "bad", 0, 0, true, false),
+    ] {
+        let b = Broker::new();
+        let mut h = start(&b, json!({"broker":BROKER}));
+        b.send_raw(&bytes);
+        tick(&mut h);
+        assert_eq!(h.state(&h.find("sensor", "__runewatt_mqtt_connection")).state, "unavailable");
+    }
+}
+
+#[test]
+fn device_envelope_qos_is_inherited_overridden_and_validated_before_updates() {
+    let b = Broker::new();
+    b.0.lock().unwrap().grant_requested_qos = true;
+    let mut cfg = json!({"device":{"identifiers":["remote"]},"origin":{"name":"fixture"},"qos":2,"components":{
+        "temperature":{"platform":"sensor","unique_id":"temp","state_topic":"remote/temp"},
+        "action":{"platform":"device_automation","automation_type":"trigger","topic":"remote/action","type":"action","subtype":"press","qos":1}
+    }});
+    b.publish(DEVICE_CONFIG, &cfg.to_string(), true);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    {
+        let state = b.0.lock().unwrap();
+        assert!(state.subscription_requests.contains(&("remote/temp".into(), 2)));
+        assert!(state.subscription_requests.contains(&("remote/action".into(), 1)));
+    }
+    cfg["components"]["action"]["qos"] = json!(3);
+    cfg["components"]["temperature"]["state_topic"] = json!("bad/state");
+    b.publish(DEVICE_CONFIG, &cfg.to_string(), true);
+    tick(&mut h);
+    assert!(!b.subscriptions().contains(&"bad/state".into()));
+    b.send_raw(&qos_publish("remote/temp", "21", 2, 1, false, false));
+    b.send_raw(&qos_publish("remote/action", "click", 1, 2, false, false));
+    b.send_raw(&qos_publish("remote/action", "click", 1, 2, true, false));
+    tick(&mut h);
+    assert_eq!(h.state(&h.find("sensor", "temp")).state, "21");
+    assert_eq!(h.host().fired.len(), 2, "QoS 1 remains at-least-once delivery");
+    assert_eq!(ack_packets(&b, 0x40), vec![vec![0, 2], vec![0, 2]]);
+}
+
+#[test]
+fn invalid_command_topic_is_rejected_without_sending_or_losing_the_connection() {
+    let b = Broker::new();
+    b.publish("homeassistant/button/test/config", r#"{"uniq_id":"test","cmd_t":"bad/#","qos":2}"#, true);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let before = b.published().len();
+    assert!(h.call("button.press", &[&h.find("button", "test")], json!({})).unwrap_err().contains("nothing was sent"));
+    assert_eq!(b.published().len(), before);
+    assert_eq!(h.state(&h.find("sensor", "__runewatt_mqtt_connection")).state, "connected");
 }

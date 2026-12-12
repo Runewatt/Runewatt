@@ -7,8 +7,12 @@ pub const MAX_PACKET: usize = 1 << 20;
 pub enum Packet {
     ConnAck { code: u8 },
     Publish { topic: String, payload: Vec<u8>, qos: u8, id: Option<u16>, retained: bool },
-    SubAck { id: u16, count: usize },
+    SubAck { id: u16, granted: Vec<u8> },
     UnsubAck { id: u16 },
+    PubAck { id: u16 },
+    PubRec { id: u16 },
+    PubRel { id: u16 },
+    PubComp { id: u16 },
     PingResp,
     Other,
 }
@@ -76,11 +80,11 @@ pub fn connect(
     packet(0x10, body)
 }
 
-pub fn subscribe(id: u16, topics: &[String]) -> Vec<u8> {
+pub fn subscribe(id: u16, topics: &[(String, u8)]) -> Vec<u8> {
     let mut body = id.to_be_bytes().to_vec();
-    for t in topics {
+    for (t, qos) in topics {
         body.extend(string(t.as_bytes()));
-        body.push(0); // QoS 0
+        body.push(*qos);
     }
     packet(0x82, body)
 }
@@ -91,8 +95,15 @@ pub fn publish(topic: &str, payload: &[u8], retain: bool) -> Vec<u8> {
     packet(0x30 | retain as u8, body)
 }
 
-pub fn puback(id: u16) -> Vec<u8> {
-    packet(0x40, id.to_be_bytes().to_vec())
+pub fn publish_qos(topic: &str, payload: &[u8], qos: u8, id: u16) -> Vec<u8> {
+    let mut body = string(topic.as_bytes());
+    body.extend(id.to_be_bytes());
+    body.extend(payload);
+    packet(0x30 | (qos << 1), body)
+}
+
+pub fn ack(header: u8, id: u16) -> Vec<u8> {
+    packet(header, id.to_be_bytes().to_vec())
 }
 
 pub fn pingreq() -> Vec<u8> {
@@ -136,7 +147,7 @@ pub fn parse(buf: &mut Vec<u8>) -> Result<Option<Packet>> {
         }
         3 => {
             let qos = (header >> 1) & 3;
-            if qos > 1 || body.len() < 2 {
+            if qos > 2 || (qos == 0 && header & 8 != 0) || body.len() < 2 {
                 return Err(Error::msg("invalid MQTT publish header"));
             }
             let tl = u16::from_be_bytes([body[0], body[1]]) as usize;
@@ -160,15 +171,28 @@ pub fn parse(buf: &mut Vec<u8>) -> Result<Option<Packet>> {
             };
             Packet::Publish { topic, payload: body[p..].to_vec(), qos, id, retained: header & 1 != 0 }
         }
+        4..=7 => {
+            let expected = if header >> 4 == 6 { 0x62 } else { header & 0xf0 };
+            if header != expected || body.len() != 2 || body == [0, 0] {
+                return Err(Error::msg("invalid MQTT publish acknowledgment"));
+            }
+            let id = u16::from_be_bytes([body[0], body[1]]);
+            match header >> 4 {
+                4 => Packet::PubAck { id },
+                5 => Packet::PubRec { id },
+                6 => Packet::PubRel { id },
+                _ => Packet::PubComp { id },
+            }
+        }
         9 => {
-            if header != 0x90 || body.len() < 3 || body[2..].iter().any(|code| *code != 0) {
+            if header != 0x90 || body.len() < 3 || body[2..].iter().any(|code| *code > 2) {
                 return Err(Error::msg("broker refused or returned an invalid MQTT subscription acknowledgment"));
             }
             let id = u16::from_be_bytes([body[0], body[1]]);
             if id == 0 {
                 return Err(Error::msg("invalid MQTT subscription packet ID"));
             }
-            Packet::SubAck { id, count: body.len() - 2 }
+            Packet::SubAck { id, granted: body[2..].to_vec() }
         }
         11 => {
             if header != 0xb0 || body.len() != 2 || body == [0, 0] {

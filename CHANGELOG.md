@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.7.22 (2026-12-11)
+
+### Added
+
+- MQTT discovery now honors QoS 0, 1 and 2 for state, availability and discovered-action subscriptions and device commands. Shared topics request the highest required level and adjust when consumers change. Device-envelope defaults and component overrides are validated before updates.
+- QoS 1/2 commands wait for the broker acknowledgment within a bounded deadline. Missing or invalid replies report failure without optimistic success or automatic command replay. Broker receipt does not confirm device execution.
+- Incoming QoS 2 deliveries suppress duplicates during their handshake, acknowledge repeated releases, allow packet-ID reuse and discard session state on reconnect. Incomplete handshakes are bounded, and retained history does not fire automations. The built-in broker can grant a lower subscription QoS; native automation topic subscriptions still request QoS 0.
+
 ## v0.7.21 (2026-12-11)
 
 ### Fixed

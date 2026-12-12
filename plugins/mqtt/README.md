@@ -8,6 +8,14 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 
 ## Notes
 
+- **Added in v0.7.22:** discovery `qos` supports 0, 1 and 2, including device-envelope defaults
+  and component overrides. Commands at QoS 1/2 wait for broker acknowledgment, with one
+  five-second deadline per service call and no automatic replay after a failure. Acknowledgment
+  confirms broker receipt, not device execution. Retained history stays out of automations;
+  QoS 2 duplicate suppression lasts for its handshake within the current clean session.
+  The broker may grant a lower subscription QoS (the built-in broker grants 0). Native
+  automation and manually entered message-topic subscriptions still request QoS 0.
+
 - **Coverage and automation examples:** [MQTT coverage](../../docs/mqtt-coverage.md).
 - **Added in v0.7.11:** discovered remotes have a device registry entry and one event entity
   listing their actions. The automation editor's **A discovered button action** picker saves
@@ -25,7 +33,7 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
   optional topic filters for message events. Both event types work with the automation
   editor's Event trigger; native MQTT triggers are also available from v0.7.6.
 - **status**: functional prototype
-- **protocol**: MQTT 3.1.1 (CONNECT/SUBSCRIBE/PUBLISH/PINGREQ; QoS 0 out, QoS 0/1 in). Discovery: <prefix>/<component>/[<node>/]<object>/config, retained JSON with HA's abbreviations (~, stat_t, cmd_t, val_tpl, avty, dev ...). Components: sensor, binary_sensor, switch, light (default and json schema), cover, lock, fan, climate, button, number, select, text, device_automation.
+- **protocol**: MQTT 3.1.1 (CONNECT/SUBSCRIBE/PUBLISH/PINGREQ; QoS 0/1/2 commands and discovery subscriptions). Discovery: <prefix>/<component>/[<node>/]<object>/config, retained JSON with HA's abbreviations (~, stat_t, cmd_t, val_tpl, avty, dev ...). Components: sensor, binary_sensor, switch, light (default and json schema), cover, lock, fan, climate, button, number, select, text, device_automation.
 - **templates**: a small Jinja subset: {{ value }}, {{ value_json.a.b }}, {{ value_json['a b'] }}, filters float/int/round(n)/lower/upper/default(x)/string. Anything else ({% if %} ...) leaves the entity 'unknown' with one warning.
 - **covers**: Zigbee (Zigbee2MQTT, homeassistant: true), Z-Wave (Z-Wave JS UI gateway with HA discovery), ESPHome (mqtt: component), Shelly (with HA discovery firmware/scripts), Tasmota (SetOption19 1), OpenMQTTGateway (BLE sensors, 433 MHz), rtl_433 (with its HA discovery script), Frigate, Valetudo, Teslamate ...
 - **broker**: Runewatt's own by default (`runewatt`, no login: docs/mqtt-broker.md), or your broker's address.

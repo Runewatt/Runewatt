@@ -127,9 +127,7 @@ fn add_components(root: &Value, device: &Value, cmps: &Value, out: &mut Vec<Comp
         }
         merged.as_object_mut().unwrap().extend(fields.clone());
         let merged = normalize(&merged);
-        if merged.get("qos").is_some_and(|q| q.as_u64() != Some(0)) {
-            bail!("device discovery currently supports QoS 0 subscriptions only");
-        }
+        super::qos(&merged)?;
         if s(&merged, "encoding").is_some_and(|e| !e.eq_ignore_ascii_case("utf-8")) {
             bail!("device discovery currently supports UTF-8 only");
         }

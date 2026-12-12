@@ -1242,3 +1242,63 @@ async fn installs_a_plugin_from_a_private_github_repository() {
     c.wait_status(THERMO, "running").await;
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_qos_commands_work_with_the_built_in_broker() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    device.subscribe("level/+/set").await;
+    let mut client = Client::connect(&server).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    for qos in [0, 1, 2] {
+        let uid = format!("level-{qos}");
+        let topic = format!("level/{qos}/set");
+        device
+            .publish(
+                &format!("homeassistant/number/level{qos}/config"),
+                &json!({"unique_id":uid,"name":format!("Level {qos}"),"command_topic":topic,
+                "state_topic":format!("level/{qos}/state"),"optimistic":true,"qos":qos})
+                .to_string(),
+                true,
+            )
+            .await;
+        let deadline = Instant::now() + Duration::from_secs(15);
+        let id = loop {
+            if let Some(e) = server
+                .runewatt
+                .registries
+                .entities
+                .list()
+                .into_iter()
+                .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == uid)
+            {
+                break e.entity_id;
+            }
+            assert!(Instant::now() < deadline, "QoS {qos} discovery did not create an entity");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        };
+        client
+            .ok(json!({"type":"call_service","domain":"number","service":"set_value",
+            "target":{"entity_id":id.to_string()},"service_data":{"value":7}}))
+            .await;
+        assert_eq!(device.message().await, (topic, "7".into()));
+        assert_eq!(server.runewatt.states.get(&id).unwrap().state, "7");
+    }
+    server.shutdown().await.unwrap();
+}
