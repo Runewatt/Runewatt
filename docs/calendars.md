@@ -1,9 +1,10 @@
 # Calendars
 
-The calendar read API is implemented in v0.7.28. A bundled calendar provider is still
-pending: these endpoints alone do not connect an account or expand recurring events.
-The next provider work is CalDAV setup, discovery, bounded recurrence expansion, timezone
-handling, refresh/recovery, and tests that drive calendar automations through the real provider.
+The calendar read API was added in v0.7.28. v0.7.29 bundles the read-only
+[CalDAV provider](../plugins/caldav/README.md): account discovery, event reads, server-side
+recurrence expansion, timezone handling and refresh/recovery. Live Radicale verification
+covers exclusions, moved occurrences and daylight-saving changes. Other services remain
+unverified; event creation/editing/deletion is not implemented.
 
 ## Read events
 
@@ -56,14 +57,18 @@ returning them. The router validates, filters overlapping events, and sorts chro
 All-day events use `YYYY-MM-DD` start/end values, with an exclusive end date. Timed events
 use ISO timestamps and are normalized to UTC. A zero-duration timed event is included when
 its start is inside the range. Events ending at the range start or starting at its end are
-excluded. Date-only bounds are interpreted in the home timezone; provider-specific all-day
-timezone semantics remain part of the provider work. Separate events with the same title and
+excluded. Date-only event bounds use the calendar entity's `time_zone` attribute, falling back to
+the home timezone when absent. An invalid declared timezone fails the request. Separate events with the same title and
 start remain separate in the read response.
 
 Action responses preserve date/time strings. REST wraps them in `{date: "YYYY-MM-DD"}` or
-`{dateTime: "..."}` objects. Provider retrieval and existing automation scheduling are separate:
-the automation fetch cap, event identity deduplication and trigger coverage still need review
-with the new provider before calendar support is considered complete.
+`{dateTime: "..."}` objects. Calendar automations fetch a 30-minute window every 15 minutes or when the calendar changes.
+The requested window includes positive and negative trigger offsets; editing or enabling
+an automation invalidates it, including when a prior read is still pending. The shared
+10,000-event limit applies. UID and recurrence identity distinguish same-title events;
+attribute previews and fetched occurrences are deduplicated. All-day triggers use the event's
+`time_zone`, falling back to the home timezone. Protocol, automation, API and setup tests are
+separate checks; a live provider-driven automation check remains outstanding.
 
 References: [calendar action](https://www.home-assistant.io/actions/calendar.get_events/),
 [REST API](https://contributors.home-assistant.io/core/internals/rest-api/).

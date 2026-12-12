@@ -400,7 +400,16 @@ impl EntityServiceRouter {
                         "Calendar response exceeds 10000 events; request a shorter range".into(),
                     ));
                 }
-                let events = normalize_events(events, range, &zone)?;
+                let calendar_zone = self
+                    .runewatt
+                    .states
+                    .get(&entity)
+                    .and_then(|s| s.attributes.get("time_zone").and_then(Value::as_str).map(str::to_owned))
+                    .map(|s| s.parse::<chrono_tz::Tz>())
+                    .transpose()
+                    .map_err(|_| ServiceError::Failed("Calendar provider has an invalid timezone".into()))?
+                    .unwrap_or(zone);
+                let events = normalize_events(events, range, &calendar_zone)?;
                 result.insert(entity.to_string(), json!({"events":events}));
             }
         }

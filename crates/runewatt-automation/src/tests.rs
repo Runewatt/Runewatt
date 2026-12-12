@@ -1243,6 +1243,114 @@ async fn calendar_triggers_see_every_event_the_calendar_lists() {
     assert_eq!(asked.lock()[0], ("2026-11-26T12:19:00+00:00".to_owned(), "2026-11-26T12:50:00+00:00".to_owned()));
 }
 
+#[test]
+fn calendar_occurrence_identity_and_all_day_timezone() {
+    use crate::engine::calendar_hits;
+    use crate::model::{CalendarEdge, TriggerKind};
+    let kind = TriggerKind::Calendar { entity_id: "calendar.work".into(), event: CalendarEdge::Start, offset: 0 };
+    let event = json!({"message":"Same title","start_time":"2026-03-08","end_time":"2026-03-09","uid":"one","recurrence_id":"2026-03-08","time_zone":"America/New_York"});
+    let mut other = event.clone();
+    other["uid"] = json!("two");
+    let rows = vec![
+        event.as_object().unwrap().clone(),
+        other.as_object().unwrap().clone(),
+        event.as_object().unwrap().clone(),
+    ];
+    let current = Utc.with_ymd_and_hms(2026, 3, 8, 5, 0, 0).unwrap();
+    let cal = |_: &str| rows.clone();
+    let hits = calendar_hits(&kind, current - chrono::Duration::seconds(1), current, &chrono_tz::UTC, &cal);
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[0].1["calendar_event"]["uid"], "one");
+    assert_eq!(hits[1].1["calendar_event"]["uid"], "two");
+    assert!(
+        calendar_hits(
+            &kind,
+            current - chrono::Duration::hours(5) - chrono::Duration::seconds(1),
+            current - chrono::Duration::hours(5),
+            &chrono_tz::UTC,
+            &cal
+        )
+        .is_empty()
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn calendar_fetches_ranges_for_large_positive_and_negative_offsets() {
+    let (h, _) = house();
+    let asked: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let log = asked.clone();
+    h.services.register_fn("calendar","get_events",ServiceDescription {supports_response:runewatt_core::SupportsResponse::Only,..Default::default()},move |call:runewatt_core::ServiceCall| {
+        log.lock().push(json!(call.data));
+        async move { Ok(Some(json!({"calendar.work":{"events":[
+            {"summary":"Later","start":"2026-11-26T14:30:00Z","end":"2026-11-26T15:30:00Z","uid":"later"},
+            {"summary":"Earlier","start":"2026-11-26T10:30:00Z","end":"2026-11-26T11:30:00Z","uid":"earlier"}
+        ]}}))) }
+    }).unwrap();
+    set_attrs(&h, "calendar.work", "off", json!({}));
+    let e = engine(&h);
+    for (id, offset) in [("early", "-02:00:00"), ("late", "02:00:00")] {
+        e.set(auto(json!({"id":id,"alias":id,"triggers":[{"trigger":"calendar","entity_id":"calendar.work","event":"start","offset":offset}],"actions":[{"event":"calendar_fired"}]})),true);
+    }
+    let at = |m| Utc.with_ymd_and_hms(2026, 11, 26, 12, m, 0).unwrap();
+    e.tick_at(at(20));
+    until("calendar range fetched", || !asked.lock().is_empty()).await;
+    tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+    assert_eq!(asked.lock()[0]["start_date_time"], "2026-11-26T10:19:00+00:00");
+    assert_eq!(asked.lock()[0]["end_date_time"], "2026-11-26T14:50:00+00:00");
+    e.tick_at(at(30));
+    until("both offset triggers fired", || {
+        e.traces("early").unwrap().len() == 1 && e.traces("late").unwrap().len() == 1
+    })
+    .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn calendar_offset_edits_refresh_even_when_an_old_request_is_in_flight() {
+    let (h, _) = house();
+    let asked: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let log = asked.clone();
+    let release = gate.clone();
+    h.services
+        .register_fn(
+            "calendar",
+            "get_events",
+            ServiceDescription { supports_response: runewatt_core::SupportsResponse::Only, ..Default::default() },
+            move |call: runewatt_core::ServiceCall| {
+                let first = {
+                    let mut log = log.lock();
+                    log.push(json!(call.data));
+                    log.len() == 1
+                };
+                let release = release.clone();
+                async move {
+                    if first {
+                        release.notified().await;
+                    }
+                    Ok(Some(json!({"calendar.work":{"events":[]}})))
+                }
+            },
+        )
+        .unwrap();
+    set_attrs(&h, "calendar.work", "off", json!({}));
+    let e = engine(&h);
+    let automation = |offset| {
+        auto(json!({"id":"edited","triggers":[{
+        "trigger":"calendar","entity_id":"calendar.work","event":"start","offset":offset
+    }],"actions":[{"event":"done"}]}))
+    };
+    e.set(automation("00:00:00"), true);
+    let now = Utc.with_ymd_and_hms(2026, 11, 26, 12, 20, 0).unwrap();
+    e.tick_at(now);
+    until("first request started", || asked.lock().len() == 1).await;
+    e.set(automation("-02:00:00"), true);
+    gate.notify_one();
+    tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+    e.tick_at(now + chrono::Duration::seconds(1));
+    until("edited offset fetched", || asked.lock().len() == 2).await;
+    assert_eq!(asked.lock()[1]["end_date_time"], "2026-11-26T14:50:01+00:00");
+}
+
 #[tokio::test(start_paused = true)]
 async fn parallel_branches_run_together_and_the_first_error_stops_the_rest() {
     let (h, calls) = house();

@@ -10,6 +10,7 @@ mod ble_sensors;
 mod bond;
 mod bravia;
 mod bthome;
+mod caldav;
 mod consoles;
 mod contract;
 mod daikin;

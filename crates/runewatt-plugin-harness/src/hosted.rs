@@ -145,9 +145,19 @@ impl Hosted {
         self.rt.block_on(self.bridge.call(call)).map_err(|e| e.to_string())
     }
 
-    /// Change the config. The plugin applies it live or is restarted with it.
+    /// Change the config and wait for the plugin to finish applying it or restarting.
     pub fn reconfigure(&self, config: Value) -> Result<()> {
-        self.rt.block_on(self.mgr.set_config(&self.id, None, config)).map_err(|e| anyhow!("{e}"))
+        self.rt.block_on(self.mgr.set_config(&self.id, None, config)).map_err(|e| anyhow!("{e}"))?;
+        let start = Instant::now();
+        loop {
+            match self.status() {
+                Some(PluginStatus::Running) => return Ok(()),
+                Some(PluginStatus::Starting | PluginStatus::Restarting { .. } | PluginStatus::Waiting { .. })
+                    if start.elapsed() < Duration::from_secs(15) => {}
+                status => bail!("{} did not become ready after reconfiguration: {status:?}", self.id),
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 
     pub fn state(&self, entity_id: &str) -> Option<EntityState> {

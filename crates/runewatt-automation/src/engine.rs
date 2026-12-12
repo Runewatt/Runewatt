@@ -401,12 +401,35 @@ impl Engine {
     /// Ask `entity_id` for its events from just before `now` to [`CALENDAR_AHEAD_MINUTES`] on.
     /// A calendar that can't answer keeps firing from its attributes.
     async fn fetch_calendar(self: Arc<Self>, entity_id: String, now: DateTime<Utc>) {
+        let (minimum, maximum) = {
+            let inner = self.inner.lock();
+            inner
+                .slots
+                .values()
+                .filter(|s| s.enabled)
+                .flat_map(|s| s.auto.triggers.iter())
+                .filter_map(|t| match &t.kind {
+                    TriggerKind::Calendar { entity_id: id, offset, .. } if id == &entity_id => Some(*offset),
+                    _ => None,
+                })
+                .fold((0i64, 0i64), |(lo, hi), offset| (lo.min(offset), hi.max(offset)))
+        };
+        let range = Cd::try_seconds(maximum)
+            .and_then(|d| now.checked_sub_signed(d))
+            .and_then(|start| start.checked_sub_signed(Cd::minutes(1)))
+            .zip(
+                Cd::try_seconds(minimum)
+                    .and_then(|d| now.checked_sub_signed(d))
+                    .and_then(|end| end.checked_add_signed(Cd::minutes(CALENDAR_AHEAD_MINUTES))),
+            );
+        let Some((start, end)) = range.filter(|(start, end)| *end - *start <= Cd::days(366)) else {
+            self.inner.lock().fetching.remove(&entity_id);
+            tracing::warn!("Calendar trigger offsets exceed the supported event range");
+            return;
+        };
         let mut data = Map::new();
-        data.insert("start_date_time".into(), json!(runewatt_core::time::isoformat(&(now - Cd::minutes(1)))));
-        data.insert(
-            "end_date_time".into(),
-            json!(runewatt_core::time::isoformat(&(now + Cd::minutes(CALENDAR_AHEAD_MINUTES)))),
-        );
+        data.insert("start_date_time".into(), json!(runewatt_core::time::isoformat(&start)));
+        data.insert("end_date_time".into(), json!(runewatt_core::time::isoformat(&end)));
         let mut target = Map::new();
         target.insert("entity_id".into(), json!(entity_id));
         let call = self.runewatt.services.call("calendar", "get_events", data, Some(target), Context::new(), true);
@@ -425,7 +448,7 @@ impl Engine {
         let mut inner = self.inner.lock();
         inner.fetching.remove(&entity_id);
         if inner.calendars.contains_key(&entity_id) {
-            inner.upcoming.insert(entity_id, Upcoming { fetched: now, events });
+            inner.upcoming.insert(entity_id, Upcoming { fetched: now, offsets: (minimum, maximum), events });
         }
     }
 
@@ -496,6 +519,7 @@ impl Engine {
         let id = auto.id.clone();
         {
             let mut inner = self.inner.lock();
+            inner.upcoming.clear();
             match inner.slots.get_mut(&id) {
                 Some(slot) => {
                     slot.abort_all(&format!("the {} was changed", self.domain));
@@ -596,6 +620,7 @@ impl Engine {
                 slot.templates.clear();
             }
             slot.enabled = enabled;
+            inner.upcoming.clear();
         }
         if enabled {
             self.init_templates(id);
@@ -918,6 +943,7 @@ impl Engine {
             let prev = std::mem::take(&mut inner.calendars);
             let upcoming = std::mem::take(&mut inner.upcoming);
             let mut seen_calendars = HashMap::new();
+            let mut offsets = HashMap::<String, (i64, i64)>::new();
             let cal = |e: &str| -> Vec<Map<String, Value>> {
                 let mut v: Vec<Map<String, Value>> = prev.get(e).cloned().into_iter().collect();
                 if let Some(s) = self.runewatt.states.get_str(e)
@@ -939,10 +965,13 @@ impl Engine {
                         .map(|(i, _)| (id.clone(), slot.auto.clone(), *i)),
                 );
                 for t in &slot.auto.triggers {
-                    if let TriggerKind::Calendar { entity_id, .. } = &t.kind
+                    if let TriggerKind::Calendar { entity_id, offset, .. } = &t.kind
                         && let Some(s) = self.runewatt.states.get_str(entity_id)
                     {
                         seen_calendars.insert(entity_id.clone(), s.attributes.clone());
+                        let bounds = offsets.entry(entity_id.clone()).or_default();
+                        bounds.0 = bounds.0.min(*offset);
+                        bounds.1 = bounds.1.max(*offset);
                     }
                 }
                 let Some(last) = last else { continue };
@@ -965,9 +994,11 @@ impl Engine {
             if self.runewatt.services.has_service("calendar", "get_events") {
                 for (e, attrs) in &seen_calendars {
                     let changed = prev.get(e).is_some_and(|p| p != attrs);
-                    let stale = upcoming
-                        .get(e)
-                        .is_none_or(|u| now - u.fetched >= Cd::minutes(CALENDAR_REFRESH_MINUTES) || u.fetched > now);
+                    let stale = upcoming.get(e).is_none_or(|u| {
+                        now - u.fetched >= Cd::minutes(CALENDAR_REFRESH_MINUTES)
+                            || u.fetched > now
+                            || offsets.get(e) != Some(&u.offsets)
+                    });
                     if (changed || stale) && inner.fetching.insert(e.clone()) {
                         to_fetch.push(e.clone());
                     }
@@ -1870,6 +1901,7 @@ pub(crate) type Calendars<'a> = &'a dyn Fn(&str) -> Vec<Map<String, Value>>;
 /// `calendar.get_events` (or when it fails) still fire from their attributes.
 struct Upcoming {
     fetched: DateTime<Utc>,
+    offsets: (i64, i64),
     events: Vec<Map<String, Value>>,
 }
 
@@ -1884,9 +1916,12 @@ fn events_from_response(v: &Value, entity_id: &str) -> Vec<Map<String, Value>> {
     let Some(events) = v.get(entity_id).and_then(|c| c.get("events")).and_then(Value::as_array) else {
         return Vec::new();
     };
+    if events.len() > runewatt_core::calendar::MAX_EVENTS {
+        tracing::warn!("Calendar provider exceeded the automation event limit");
+        return Vec::new();
+    }
     events
         .iter()
-        .take(200)
         .filter_map(|ev| {
             let start = ev.get("start")?.as_str()?;
             let end = ev.get("end")?.as_str()?;
@@ -1897,6 +1932,11 @@ fn events_from_response(v: &Value, entity_id: &str) -> Vec<Map<String, Value>> {
             a.insert("all_day".into(), json!(start.len() == 10));
             a.insert("description".into(), ev.get("description").cloned().unwrap_or(Value::Null));
             a.insert("location".into(), ev.get("location").cloned().unwrap_or(Value::Null));
+            for key in ["uid", "recurrence_id", "time_zone"] {
+                if let Some(value) = ev.get(key) {
+                    a.insert(key.into(), value.clone());
+                }
+            }
             Some(a)
         })
         .collect()
@@ -1913,18 +1953,35 @@ pub(crate) fn calendar_hits(
 ) -> Vec<(String, Map<String, Value>)> {
     let TriggerKind::Calendar { entity_id, event, offset } = kind else { return Vec::new() };
     let key = if *event == CalendarEdge::Start { "start_time" } else { "end_time" };
-    let mut seen: Vec<(DateTime<Utc>, String)> = Vec::new();
+    let mut seen = HashSet::new();
     let mut out = Vec::new();
     for a in cal(entity_id) {
-        let Some(at) = calendar_time(a.get(key), tz).map(|t| t + Cd::seconds(*offset)) else { continue };
+        let zone = a.get("time_zone").and_then(Value::as_str).and_then(|s| s.parse::<Tz>().ok()).unwrap_or(*tz);
+        let Some(at) = calendar_time(a.get(key), &zone)
+            .and_then(|t| Cd::try_seconds(*offset).and_then(|d| t.checked_add_signed(d)))
+        else {
+            continue;
+        };
         if at <= last || at > now {
             continue;
         }
         let summary = a.get("message").and_then(Value::as_str).unwrap_or("an event").to_owned();
-        if seen.contains(&(at, summary.clone())) {
+        let identity = if let Some(uid) = a.get("uid").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+            json!([uid, a.get("recurrence_id"), at]).to_string()
+        } else {
+            json!([
+                at,
+                summary,
+                calendar_time(a.get("start_time"), &zone),
+                calendar_time(a.get("end_time"), &zone),
+                a.get("description").and_then(Value::as_str).unwrap_or(""),
+                a.get("location").and_then(Value::as_str).unwrap_or("")
+            ])
+            .to_string()
+        };
+        if !seen.insert(identity) {
             continue;
         }
-        seen.push((at, summary.clone()));
         let off = if *offset != 0 { format!(" ({offset:+}s)") } else { String::new() };
         let mut vars = Map::new();
         vars.insert("event".into(), json!(event.as_str()));
@@ -1959,6 +2016,9 @@ fn calendar_event(a: &Map<String, Value>) -> Value {
         "all_day": a.get("all_day").and_then(Value::as_bool).unwrap_or(false),
         "description": a.get("description"),
         "location": a.get("location"),
+        "uid": a.get("uid"),
+        "recurrence_id": a.get("recurrence_id"),
+        "time_zone": a.get("time_zone"),
     })
 }
 

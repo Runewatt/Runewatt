@@ -7,6 +7,8 @@ The audit reduced the catalog to 70 integrations and two themes. v0.7.10 restore
 with a real local API implementation and protocol/error-path tests: 71 integrations and two themes.
 v0.7.27 adds Open-Meteo after protocol, setup, real-server and live free-endpoint checks:
 72 integrations and two themes. Paid-account verification remains outstanding.
+v0.7.29 adds read-only CalDAV after protocol and live Radicale recurrence checks:
+73 integrations and two themes. Other CalDAV services remain unverified.
 
 | Initially withheld integration | Audit evidence | Requirement to return / current status |
 |---|---|---|
@@ -86,6 +88,7 @@ providers share a test module; the preview module tests only status/contract beh
 | [nut](../plugins/nut/src/lib.rs) | [nut](../crates/runewatt-plugin-harness/tests/plugins/nut.rs) | Included |
 | [octoprint](../plugins/octoprint/src/lib.rs) | [octoprint](../crates/runewatt-plugin-harness/tests/plugins/octoprint.rs) | Included |
 | [onedrive](../plugins/onedrive/src/lib.rs) | [onedrive](../crates/runewatt-plugin-harness/tests/plugins/onedrive.rs) | Included |
+| [caldav](../plugins/caldav/src/lib.rs) | [caldav](../crates/runewatt-plugin-harness/tests/plugins/caldav.rs) | Included from v0.7.29 |
 | [open-meteo](../plugins/open-meteo/src/lib.rs) | [open_meteo](../crates/runewatt-plugin-harness/tests/plugins/open_meteo.rs) | Included from v0.7.27 |
 | [onvif](../plugins/onvif/src/lib.rs) | [onvif](../crates/runewatt-plugin-harness/tests/plugins/onvif.rs) | Included |
 | [pihole](../plugins/pihole/src/lib.rs) | [pihole](../crates/runewatt-plugin-harness/tests/plugins/pihole.rs) | Included |

@@ -1720,11 +1720,15 @@ impl Actor {
                             let _ = ack.send(());
                         }
                         Ok(false) => {
+                            // The acknowledgment means the new config is accepted, not that
+                            // init has finished. Publish this before waking readiness waiters.
+                            self.set(PluginStatus::Starting);
                             inst.shutdown(Duration::from_secs(5)).await;
                             let _ = ack.send(());
                             return Outcome::Reload;
                         }
                         Err(e) => {
+                            self.set(PluginStatus::Starting);
                             let _ = ack.send(());
                             return Outcome::Crashed(e.message(), None);
                         }

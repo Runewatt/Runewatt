@@ -1354,7 +1354,10 @@ impl Shared {
             return Err(denied(format!("host {host} is not in this plugin's network allowlist {:?}", g.network_allow)));
         }
         let method = method.to_ascii_uppercase();
-        if !matches!(method.as_str(), "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS") {
+        if !matches!(
+            method.as_str(),
+            "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS" | "PROPFIND" | "REPORT"
+        ) {
             return Err(invalid(format!("method {method} not allowed")));
         }
         if headers.len() > 64 || headers.iter().any(|(k, v)| k.len() + v.len() > 8192) {

@@ -64,6 +64,40 @@ async fn calendar_merges_owners_and_keeps_distinct_events() {
 }
 
 #[tokio::test]
+async fn calendar_all_day_bounds_use_each_calendar_timezone() {
+    let h = Runewatt::new_in_memory();
+    h.config.write().time_zone = "UTC".into();
+    let router = EntityServiceRouter::new(h.clone());
+    let calls = Arc::new(AtomicUsize::new(0));
+    for (id, zone) in [("calendar.ny", "America/New_York"), ("calendar.tokyo", "Asia/Tokyo")] {
+        let id = EntityId::new(id).unwrap();
+        h.states
+            .set(id.clone(), "off", json!({"time_zone":zone}).as_object().unwrap().clone(), SetStateOptions::default())
+            .unwrap();
+        router.claim(
+            id,
+            zone,
+            answer(json!([{"summary":"Day","start":"2026-03-08","end":"2026-03-09"}]), calls.clone()),
+        );
+    }
+    let result = h
+        .services
+        .call(
+            "calendar",
+            "get_events",
+            json!({"start_date_time":"2026-03-09T02:00:00Z","duration":{"hours":1}}).as_object().unwrap().clone(),
+            Some(json!({"entity_id":["calendar.ny","calendar.tokyo"]}).as_object().unwrap().clone()),
+            Context::new(),
+            true,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(result["calendar.ny"]["events"].as_array().unwrap().len(), 1);
+    assert!(result["calendar.tokyo"]["events"].as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn calendar_refuses_missing_malformed_foreign_and_partial_answers() {
     let h = Runewatt::new_in_memory();
     let router = EntityServiceRouter::with_deadline(h.clone(), Duration::from_millis(20));

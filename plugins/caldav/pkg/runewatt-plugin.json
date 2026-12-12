@@ -1,0 +1,21 @@
+{
+  "manifest_version":1, "id":"runewatt.caldav", "name":"CalDAV", "version":"0.1.0", "api":"0.2.0",
+  "description":"Read calendars from a CalDAV account, including recurring events, and use their events in automations.",
+  "authors":["Runewatt contributors"], "license":"MIT-0", "entry":"plugin.wasm",
+  "domains":["caldav"], "entity_domains":["calendar","sensor"], "extensions":["runewatt:lan@0.1.0","runewatt:locale@0.1.0"],
+  "capabilities":[
+    {"capability":"network:http","reason":"Reads calendars from the internet CalDAV server you enter.","optional":true},
+    {"capability":"lan:http:{config.server}","reason":"Reads calendars from your configured local CalDAV server when local access is selected.","optional":true}
+  ],
+  "network":{"allow":["{config.server}"]},
+  "config_schema":{"type":"object","additionalProperties":false,"properties":{
+    "server":{"type":"string","title":"CalDAV URL","maxLength":2048,"description":"Your account's CalDAV endpoint, calendar-home URL, or one calendar URL. Use the final URL, including its path and trailing slash."},
+    "username":{"type":"string","title":"Username","maxLength":512},
+    "password":{"type":"string","title":"App password","format":"password","maxLength":2048,"description":"Use an app password when your provider requires one."},
+    "local":{"type":"boolean","title":"Server is on my local network","default":false,"description":"Local servers may use HTTP or HTTPS with a trusted certificate."},
+    "time_zone":{"type":"string","title":"Calendar timezone (optional)","default":"","maxLength":100,"description":"Leave empty to follow your home's timezone. Override with a name such as America/New_York for all-day and floating-time events. Timed events with explicit offsets retain their own instant."}
+  }},
+  "setup":{"instructions":"Save your CalDAV account, then check the connection. The check discovers calendars and reads events from the first calendar; remaining calendars refresh automatically. The server must support CalDAV recurrence expansion. Requires Runewatt 0.7.29 or later for internet CalDAV access.","status_entity":{"domain":"sensor","unique_id":"connection"},"test_service":"caldav.test_connection"},
+  "keywords":["calendar","caldav","nextcloud","radicale","events"],
+  "limits":{"memory_mb":64,"storage_kb":512}
+}
