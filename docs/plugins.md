@@ -1343,6 +1343,14 @@ only) `runewatt/plugins/list`, `search`, `inspect`, `install {ref, grants[]}`, `
 `<id>@<version>` resolved against `--plugin-index` catalogs and `<config>/plugins/index.json`.
 Grants are fixed for an instance's lifetime, so changing them restarts the plugin.
 
+The installed plugin's **Logs** button opens a full-screen viewer (v0.7.65) with
+monospace messages, severity colors, literal text search and level filters. Live mode
+refreshes every five seconds; Pause freezes the view, Refresh requests one snapshot,
+and Copy filtered preserves original timestamps and message text. Scrolling up stops
+automatic following; Jump to latest resumes it. Errors pause polling until an explicit
+retry. The existing admin-only endpoint supplies the latest 200 messages since server
+startup; this viewer does not add historical storage or expand access.
+
 Resource stats come from the host: memory via a tracking `ResourceLimiter`, CPU % as wall time
 spent inside plugin calls over the sampling window, restarts as crash count.
 

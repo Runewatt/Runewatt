@@ -2,7 +2,7 @@
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useAppThemeVars } from '@/themes/appVars'
 
-const props = withDefaults(defineProps<{ open: boolean; labelledby: string; width?: string }>(), { width: '460px' })
+const props = withDefaults(defineProps<{ open: boolean; labelledby: string; width?: string; fullscreen?: boolean }>(), { width: '460px' })
 const emit = defineEmits<{ close: [] }>()
 const panel = ref<HTMLElement | null>(null)
 // Always the app theme (see themes/appVars.ts), whatever dashboard opened the sheet.
@@ -62,7 +62,7 @@ function onKey(e: KeyboardEvent) {
     <Transition name="sheet">
       <div v-if="open" class="sheet-root" data-app-theme :style="appVars">
         <div class="scrim" @click="emit('close')"></div>
-        <div ref="panel" class="panel" :class="{ 'with-footer': !!$slots.footer }" role="dialog" aria-modal="true" :aria-labelledby="labelledby" :style="{ '--w': width }">
+        <div ref="panel" class="panel" :class="{ 'with-footer': !!$slots.footer, fullscreen }" role="dialog" aria-modal="true" :aria-labelledby="labelledby" :style="{ '--w': width }">
           <template v-if="$slots.footer">
             <div class="sheet-content"><slot /></div>
             <div class="sheet-footer"><slot name="footer" /></div>
@@ -145,4 +145,16 @@ function onKey(e: KeyboardEvent) {
   }
   .panel.with-footer { height: 88dvh; }
 }
+.panel.fullscreen {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+  padding: 0;
+}
+.sheet-enter-from .panel.fullscreen,
+.sheet-leave-to .panel.fullscreen { transform: none; }
 </style>

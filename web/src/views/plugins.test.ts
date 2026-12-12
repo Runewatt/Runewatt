@@ -25,6 +25,23 @@ afterEach(() => {
 })
 
 describe('plugins page', () => {
+  it('opens the selected plugin logs in a full-screen viewer and returns to its card', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/plugins', component: PluginsView }] })
+    const el = document.createElement('div'); document.body.append(el)
+    app = createApp({ template: '<RouterView />' }).use(createPinia()).use(router)
+    await useHass().connectDemo(); await router.push('/plugins'); app.mount(el)
+    await until(() => usePlugins().installed.length > 0 && !!el.querySelector('.installed .inst'))
+    const card = el.querySelector('.installed .inst')!
+    const logs = [...card.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'Logs')!
+    logs.focus(); logs.click()
+    await until(() => !!document.querySelector('.panel.fullscreen .log-viewer'))
+    expect(document.querySelector('#plugin-log-title')?.textContent).toContain(card.querySelector('.pname')!.textContent)
+    expect(document.querySelector('input[type="search"]')).not.toBeNull()
+    document.querySelector<HTMLButtonElement>('[aria-label="Close logs"]')!.click()
+    await until(() => !document.querySelector('.panel.fullscreen'))
+    expect(document.activeElement).toBe(logs)
+  })
+
   it('moves installation straight into setup and ignores late results after closing the sheet', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/plugins', component: PluginsView }] })
     const el = document.createElement('div'); document.body.appendChild(el)

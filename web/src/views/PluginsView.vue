@@ -13,6 +13,7 @@ import { useNetwork } from '@/stores/network'
 import { networkRows } from '@/plugins/networkGroups'
 import ProvenanceBlock from '@/components/plugins/ProvenanceBlock.vue'
 import PluginVersion from '@/components/plugins/PluginVersion.vue'
+import PluginLogs from '@/components/plugins/PluginLogs.vue'
 import Sheet from '@/components/Sheet.vue'
 import ThemePackPreview from '@/components/plugins/ThemePackPreview.vue'
 import RegistryAccounts from '@/components/plugins/RegistryAccounts.vue'
@@ -55,20 +56,7 @@ function searchTag(tag: string, p: RegistryPlugin) {
   tab.value = 'browse'
 }
 const logPlugin = ref<InstalledPlugin | null>(null)
-const logLines = ref<{ time: string; level: string; message: string }[]>([])
-const logError = ref('')
-const logBusy = ref(false)
-async function refreshLogs() {
-  if (!hass.conn || !logPlugin.value || logBusy.value) return
-  const id = logPlugin.value.id
-  logBusy.value = true
-  try {
-    const lines = await hass.conn.sendMessagePromise<typeof logLines.value>({ type: 'runewatt/plugins/logs', plugin_id: id })
-    if (logPlugin.value?.id === id) { logLines.value = lines; logError.value = '' }
-  } catch (e) { logError.value = e instanceof Error ? e.message : String(e) }
-  finally { logBusy.value = false }
-}
-function openLogs(p: InstalledPlugin) { logPlugin.value = p; logLines.value = []; void refreshLogs() }
+function openLogs(p: InstalledPlugin) { logPlugin.value = p }
 const capsFor = (p: RegistryPlugin) => [...new Map(p.capabilities.map((c) => [capabilityInfo(c.id).title, c])).values()]
 /** A card's tags, without the ones it already says: in the catalog the category is the card's eyebrow. */
 const tagsFor = (p: RegistryPlugin, catalog = false) =>
@@ -211,7 +199,6 @@ function workerLine(w: WorkerStatus) {
   return s + t('pv.end')
 }
 const processTimer = setInterval(() => {
-  if (logPlugin.value) void refreshLogs()
   if (proc.value?.enabled && tab.value === 'installed') void plugins.refreshProcess()
 }, 10_000)
 onBeforeUnmount(() => clearInterval(processTimer))
@@ -575,16 +562,7 @@ async function saveConfig(config: Record<string, unknown>) {
         <RegistryAccounts v-if="account" class="src" />
       </section>
     </Sheet>
-    <Sheet :open="!!logPlugin" labelledby="plugin-log-title" width="850px" @close="logPlugin = null">
-      <section class="plugin-logs">
-        <div class="log-head"><h2 id="plugin-log-title">{{ t('pv.logs_h', { name: logPlugin?.name ?? '' }) }}</h2><button type="button" class="icon-btn" :aria-label="t('pv.close_logs')" @click="logPlugin = null"><Icon name="close" /></button></div>
-        <p class="meta">{{ t('pv.logs_note') }}</p>
-        <button class="btn btn-small" type="button" :disabled="logBusy" @click="refreshLogs()">{{ t('pv.refresh') }}</button>
-        <p v-if="logError" role="alert">{{ logError }}</p>
-        <p v-else-if="!logLines.length">{{ logBusy ? t('pv.reading_logs') : t('pv.no_logs') }}</p>
-        <pre v-for="(line, i) in logLines" :key="i">{{ line.time }} [{{ line.level }}] {{ line.message }}</pre>
-      </section>
-    </Sheet>
+    <PluginLogs :plugin="logPlugin" @close="logPlugin = null" />
     <CapabilitySheet
       :plugin="sheet?.plugin ?? null"
       :mode="sheet?.mode ?? 'install'"
@@ -599,9 +577,6 @@ async function saveConfig(config: Record<string, unknown>) {
 <style scoped>
 .entity-count { background: var(--selection-soft); color: var(--selection); }
 .entity-count strong { font-size: var(--t-l); }
-.log-head { display: flex; justify-content: space-between; gap: 16px; align-items: center; }
-.plugin-logs { padding: 24px; }
-.plugin-logs pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--t-xs); margin: 8px 0; }
 
 .upd {
   display: flex;

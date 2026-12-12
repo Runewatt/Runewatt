@@ -186,6 +186,13 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   cover disk restart, expiry, account isolation, corrupt/full storage and source changes.
   Binary-sensor timers, non-expiring readings, optimistic controls and physical checks remain open.
 
+- [ ] Reproduce the 2026-12-12 live MQTT compatibility warnings with the actual discovery
+  payloads: Z-Wave `homeassistant/light/nodeID_8/rgb_dimmer/config` is rejected;
+  number/switch availability templates report "Unexpected text after a quoted value";
+  Zigbee2MQTT `bridge_network_map` reports "Unsupported expression or variable".
+  Add captured-payload fixtures and support the emitted syntax without weakening
+  bounded template evaluation. Log messages alone do not contain the failing templates.
+
 - [ ] Persist the built-in broker's retained messages across server restarts. Its
   current map is memory-only, so discovery must be reannounced after a full restart.
   Cover atomic writes, bounded storage, deletion/ACL changes, restart replay and
@@ -260,6 +267,12 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   Plaintext-only support remains explicit in setup until this is implemented.
 
 ## 4. Installation should end in a working connection
+
+- [x] Plugin logs (v0.7.65): full-screen viewer, monospace rows, severity/search
+  highlighting, text and level filters, live/pause/refresh, exact filtered copying,
+  and scroll preservation. Tests cover stale requests, errors, focus restoration,
+  complete snapshots and polling. Browser visual verification remains outstanding
+  because the browser inspection host was unavailable during this change.
 
 The shared contract and panel landed for Hue and UniFi in v0.7.15, with real-server failure
 and permission checks and component tests for pairing/recovery. Installation now hands off
