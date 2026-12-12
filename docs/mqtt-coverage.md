@@ -34,7 +34,8 @@ in either direction; triggers are inactive during the handoff.
 
 | Component | Implemented behavior |
 |---|---|
-| sensor, binary_sensor | State topics, value templates, units/classes, availability and expiry; binary-sensor off delays |
+| sensor | Numeric/text/enum/date/timestamp reports, resets, meter reset metadata, templates, units/classes, availability and expiry |
+| binary_sensor | State topics, value templates, units/classes, availability, expiry and off delays |
 | switch | On/off/toggle, custom command/state payloads, reset reports, optimism, QoS and retained commands |
 | button | Press payloads/templates, QoS/retention and successful press timestamps |
 | light | Basic/JSON on/off, brightness, temperature, RGB/RGBW/RGBWW/HS/XY, white and effects; JSON transition/flash |
@@ -53,12 +54,54 @@ in either direction; triggers are inactive during the handoff.
 The domain inventory was compared with [Home Assistant's MQTT platform list and discovery
 contract](https://www.home-assistant.io/integrations/mqtt/) on 2026-12-11. A supported domain
 means the behavior named above, not every option on that platform. Template-schema lights, switch/climate/cover/lock
-groups, sensor reset rules,
+groups (including sensor groups), complete device-class/unit compatibility validation,
 `force_update`, persisted reading age, entity naming overrides and arbitrary Jinja remain open. Device metadata
 currently uses the first identifier; connection-only identifiers and standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
 event entity per device, so button-only remotes receive a registry ID too. The separate
 MQTT `event` discovery platform remains unimplemented.
+
+### Sensor readings and resets (v0.7.41)
+
+The literal `None` resets a sensor to unknown. A directly rendered JSON `null` in a
+sensor value template does the same; missing values and unselected presence-guard
+branches preserve the old reading. Other domains retain their existing null behavior.
+Plain sensors accept text and empty values, preserving raw payload whitespace. States
+longer than 255 Unicode characters are ignored before reaching the host.
+
+Known numeric device classes, nonempty units, a state class or a suggested display
+precision require finite numeric readings. Empty, nonnumeric and non-finite reports
+preserve the last reading and do not refresh expiry. Numeric spelling and precision
+are retained, with surrounding whitespace removed. A custom device class alone does
+not require numbers. `suggested_display_precision` / `sug_dsp_prc` is exposed as a
+metadata hint; this plugin does not round the raw reading to it.
+
+Enum sensors expose and validate `options` / `ops` when provided. Lists must be
+nonempty, distinct, at most 256 strings and 4 KiB of JSON; each option is bounded by
+the state's 255-character limit. Options require device class `enum` and cannot be
+combined with units or a state class. Unit and class metadata strings are bounded
+to 128 bytes. Invalid discovery edits preserve the previous configuration.
+
+Date sensors accept `YYYY-MM-DD` or RFC 3339 timestamps and retain the date in the
+reported offset. Timestamp and uptime sensors accept RFC 3339 with an explicit
+offset or `Z`, normalized to UTC. Invalid temporal reports preserve previous values;
+naive datetimes, epoch conversion templates and uptime drift suppression are not
+implemented by this path.
+
+`last_reset_value_template` / `lrst_val_tpl` is supported for `state_class: total`.
+It extracts an RFC 3339 timestamp from the same state topic and publishes UTC
+`last_reset` metadata. Missing or invalid reset values preserve the previous reset.
+Reset metadata can update independently of the measurement and never refreshes its
+expiry. JSON attributes cannot override reset, options or precision metadata.
+Configuration changes and reconnects clear readings, reset metadata and old routes.
+
+Wasm fixtures cover null/reset handling, finite numbers, expiry, options, temporal
+values, bounds and lifecycle changes. Production-host tests cover these readings,
+255-character Unicode states, reset metadata, attribute protection and invalid
+messages failing to extend expiry. Physical sensors remain unverified. `force_update`,
+persisted reading age, sensor groups and full unit compatibility validation remain open.
+Contract reviewed against [MQTT sensor](https://www.home-assistant.io/integrations/sensor.mqtt/)
+and source revision `306f8a036dedd723e218226537ee8aa95ae54875` on 2026-12-12.
 
 ### Number, select and text commands (v0.7.40)
 

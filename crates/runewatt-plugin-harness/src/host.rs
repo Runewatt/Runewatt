@@ -466,7 +466,7 @@ impl entities::Host for HostState {
                 d.domain
             )));
         }
-        if initial.state.len() > 255 {
+        if initial.state.chars().count() > 255 {
             return Err(HostError::Invalid("state is longer than 255 characters".into()));
         }
         let attrs = self.attributes(&initial.attributes)?;
@@ -547,7 +547,7 @@ impl entities::Host for HostState {
     }
 
     fn update(&mut self, entity_id: String, u: StateUpdate) -> Result<(), HostError> {
-        if u.state.len() > 255 {
+        if u.state.chars().count() > 255 {
             return Err(HostError::Invalid("state is longer than 255 characters".into()));
         }
         let attrs = self.attributes(&u.attributes)?;

@@ -8,6 +8,12 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 
 ## Notes
 
+- **Added in v0.7.41 (package 0.19.0):** validated numeric, text, enum and temporal
+  sensor reports, explicit null/reset handling, and total-meter reset timestamps.
+  Invalid readings preserve the last value without extending expiry. Options and
+  metadata are bounded, and discovery edits/reconnects clear old readings and reset
+  metadata. Force updates, persisted reading age and full unit validation remain open.
+
 - **Fixed in v0.7.40 (package 0.18.1):** number/select/text commands honor retention
   and validate every target before sending. Invalid ranges, choices, text constraints,
   templates or extra fields cannot partially change a batch. Discovery replacement

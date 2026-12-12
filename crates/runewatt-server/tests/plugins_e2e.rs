@@ -1871,7 +1871,7 @@ async fn mqtt_climate_controls_and_temperature_units_work_through_the_production
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn mqtt_attributes_and_expiry_work_through_the_production_host() {
+async fn mqtt_sensor_reports_attributes_and_expiry_work_through_the_production_host() {
     let dir = tempfile::tempdir().unwrap();
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
@@ -1954,6 +1954,76 @@ async fn mqtt_attributes_and_expiry_work_through_the_production_host() {
     let state = server.runewatt.states.get_str(&id).unwrap();
     assert_eq!(state.attributes["battery"], 80);
     assert!(!state.attributes.contains_key("detail249"));
+    device.publish("advanced/state", r#"{"temperature":null}"#, false).await;
+    wait_state(&server, &id, "unknown").await;
+    device.publish("advanced/state", r#"{"temperature":24}"#, false).await;
+    wait_state(&server, &id, "24").await;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        device.publish("advanced/state", r#"{"temperature":"bad"}"#, false).await;
+        if server.runewatt.states.get_str(&id).unwrap().state == "unavailable" {
+            break;
+        }
+        assert!(Instant::now() < deadline, "invalid sensor readings kept refreshing expiry");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    device.publish("advanced/state", r#"{"temperature":25}"#, false).await;
+    wait_state(&server, &id, "25").await;
+
+    // Date, enum, raw Unicode and meter metadata use the real plugin host's limits.
+    for (name, extra, payload, expected) in [
+        ("date", json!({"dev_cla":"date"}), "2026-12-12".to_string(), "2026-12-12".to_string()),
+        ("time", json!({"dev_cla":"timestamp"}), "2026-12-12T23:30:00-05:00".into(), "2026-12-13T04:30:00Z".into()),
+        ("enum", json!({"dev_cla":"enum","ops":["idle","running"]}), "running".into(), "running".into()),
+        ("unicode", json!({}), "🙂".repeat(255), "🙂".repeat(255)),
+        (
+            "meter",
+            json!({"stat_cla":"total","unit_of_meas":"kWh","val_tpl":"{{ value_json.total }}",
+            "lrst_val_tpl":"{{ value_json.reset }}","json_attr_t":"sensor/meter/attributes"}),
+            r#"{"total":12,"reset":"2026-12-12T10:00:00-05:00"}"#.into(),
+            "12".into(),
+        ),
+    ] {
+        let mut cfg = json!({"uniq_id":name,"stat_t":format!("sensor/{name}/state")});
+        cfg.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        device.publish(&format!("homeassistant/sensor/{name}/config"), &cfg.to_string(), true).await;
+        device.publish(&format!("sensor/{name}/state"), &payload, true).await;
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let sensor_id = loop {
+            if let Some(e) = server
+                .runewatt
+                .registries
+                .entities
+                .list()
+                .into_iter()
+                .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == name)
+            {
+                break e.entity_id;
+            }
+            assert!(Instant::now() < deadline, "{name} sensor was not discovered");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        };
+        wait_state(&server, sensor_id.as_ref(), &expected).await;
+        if name == "enum" {
+            assert_eq!(
+                server.runewatt.states.get(&sensor_id).unwrap().attributes["options"],
+                json!(["idle", "running"])
+            );
+        }
+        if name == "meter" {
+            assert_eq!(
+                server.runewatt.states.get(&sensor_id).unwrap().attributes["last_reset"],
+                "2026-12-12T15:00:00Z"
+            );
+            device.publish("sensor/meter/attributes", r#"{"last_reset":"spoof"}"#, false).await;
+            device.publish("sensor/meter/state", r#"{"total":13,"reset":"bad"}"#, false).await;
+            wait_state(&server, sensor_id.as_ref(), "13").await;
+            assert_eq!(
+                server.runewatt.states.get(&sensor_id).unwrap().attributes["last_reset"],
+                "2026-12-12T15:00:00Z"
+            );
+        }
+    }
     discovery["value_template"] = json!("{{ value_json.temperature | unsupported_filter }}");
     device.publish("homeassistant/sensor/advanced/config", &discovery.to_string(), true).await;
     let deadline = Instant::now() + Duration::from_secs(15);

@@ -114,22 +114,31 @@ pub fn render_input(template: &str, payload: &str, input: &str) -> Option<String
     render_message(template, payload, input).filter(|(_, emitted)| *emitted).map(|(s, _)| s)
 }
 pub fn render_message(template: &str, payload: &str, input: &str) -> Option<(String, bool)> {
-    render_with(template, payload, input, &Value::Null)
+    render_with(template, payload, input, &Value::Null, "")
 }
 pub fn render_variables(template: &str, payload: &str, variables: &Value) -> Option<String> {
-    render_with(template, payload, "value", variables).filter(|(_, emitted)| *emitted).map(|(s, _)| s)
+    render_with(template, payload, "value", variables, "").filter(|(_, emitted)| *emitted).map(|(s, _)| s)
 }
 pub fn render_message_variables(template: &str, payload: &str, variables: &Value) -> Option<(String, bool)> {
-    render_with(template, payload, "value", variables)
+    render_with(template, payload, "value", variables, "")
 }
-fn render_with(template: &str, payload: &str, input: &str, variables: &Value) -> Option<(String, bool)> {
+pub fn render_sensor_message(template: &str, payload: &str, variables: &Value) -> Option<(String, bool)> {
+    render_with(template, payload, "value", variables, "None")
+}
+fn render_with(
+    template: &str,
+    payload: &str,
+    input: &str,
+    variables: &Value,
+    null_text: &str,
+) -> Option<(String, bool)> {
     if payload.len() > 65536 {
         return None;
     }
     let nodes = compile(template).ok()?;
     let json = serde_json::from_str(payload).ok();
     let mut out = String::new();
-    let emitted = render_nodes(&nodes, payload, input, &json, variables, &mut out)?;
+    let emitted = render_nodes(&nodes, payload, input, &json, variables, &mut out, null_text)?;
     Some((out.trim().into(), emitted))
 }
 fn render_nodes(
@@ -139,6 +148,7 @@ fn render_nodes(
     json: &Option<Value>,
     variables: &Value,
     out: &mut String,
+    null_text: &str,
 ) -> Option<bool> {
     let mut emitted = false;
     for node in nodes {
@@ -151,14 +161,18 @@ fn render_nodes(
                 continue;
             }
             Node::Text(t) => t.clone(),
-            Node::Expr(e) => text(&e.eval(payload, input, json, variables)?),
+            Node::Expr(e) => {
+                let value = e.eval(payload, input, json, variables)?;
+                if value.is_null() { null_text.into() } else { text(&value) }
+            }
             Node::If(c, yes, no) => {
                 let yes_branch = match c {
                     Condition::HasKey(key, path) => lookup(json.as_ref(), path)?.as_object()?.contains_key(key),
                     Condition::Defined(e, positive) => e.eval(payload, input, json, variables).is_some() == *positive,
                     Condition::Truthy(e) => e.eval(payload, input, json, variables).as_ref().is_some_and(truthy),
                 };
-                emitted |= render_nodes(if yes_branch { yes } else { no }, payload, input, json, variables, out)?;
+                emitted |=
+                    render_nodes(if yes_branch { yes } else { no }, payload, input, json, variables, out, null_text)?;
                 continue;
             }
         };

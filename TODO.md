@@ -75,6 +75,11 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   the first publish. All writable MQTT domains now share command execution, acknowledgment
   handling and discovery-lifetime guards. Protocol and production-broker tests cover
   invalid batches, retained replay, empty text, templates and delivery failure/recovery.
+  v0.7.41 adds sensor numeric/enum/temporal validation, null/reset handling and total-meter
+  reset metadata. Invalid readings cannot refresh expiry; metadata and Unicode states
+  are bounded consistently with the production host. Protocol and production-host tests
+  cover reports, reset metadata, attributes, discovery edits and reconnects. Force updates,
+  persisted reading age, sensor groups and complete unit compatibility remain open.
 - [x] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
   keep unsupported templates visible instead of silently accepting them (v0.7.26).
   Synthetic fixtures record reviewed upstream revisions and exercise readings, commands,

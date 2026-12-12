@@ -16,6 +16,7 @@ mod light;
 mod lock;
 mod proto;
 mod readings;
+mod sensor;
 mod switch;
 mod tpl;
 mod triggers;
@@ -253,6 +254,8 @@ const ABBREV: &[(&str, &str)] = &[
     ("set_pos_tpl", "set_position_template"),
     ("spd_rng_max", "speed_range_max"),
     ("spd_rng_min", "speed_range_min"),
+    ("lrst_val_tpl", "last_reset_value_template"),
+    ("sug_dsp_prc", "suggested_display_precision"),
     ("stat_cla", "state_class"),
     ("stat_clsd", "state_closed"),
     ("stat_closing", "state_closing"),
@@ -432,16 +435,7 @@ impl Ent {
         let st = self.role_value("state");
         let num = |r: &str| self.role_value(r).and_then(|v| v.trim().parse::<f64>().ok());
         let (state, attrs): (String, Value) = match self.component.as_str() {
-            "sensor" => {
-                let mut a = json!({});
-                if let Some(u) = s(c, "unit_of_measurement") {
-                    a["unit_of_measurement"] = json!(u);
-                }
-                if let Some(sc) = s(c, "state_class") {
-                    a["state_class"] = json!(sc);
-                }
-                (st.unwrap_or("unknown").to_string(), a)
-            }
+            "sensor" => sensor::render(c, &self.values),
             "number" => (
                 num("state").filter(|n| n.is_finite()).map(|n| n.to_string()).unwrap_or_else(|| "unknown".into()),
                 json!({"min":c["min"].as_f64().unwrap_or(1.0), "max":c["max"].as_f64().unwrap_or(100.0),
@@ -899,8 +893,10 @@ impl Mqtt {
             }
             let template = tpl_key.and_then(|k| s(&e.cfg, &k).map(String::from));
             let templated = template.is_some();
-            let v = match template {
-                Some(t) => match if e.component == "cover" {
+            let mut v = match template {
+                Some(t) => match if e.component == "sensor" && role != "attributes" {
+                    tpl::render_sensor_message(&t, payload, &json!({"entity_id":e.entity.id}))
+                } else if e.component == "cover" {
                     let mut vars = cover::variables(&e.cfg);
                     vars["entity_id"] = json!(e.entity.id);
                     tpl::render_message_variables(&t, payload, &vars)
@@ -917,12 +913,12 @@ impl Mqtt {
                         continue;
                     }
                 },
-                None if matches!(e.component.as_str(), "text" | "lock" | "switch") => payload.to_string(),
+                None if matches!(e.component.as_str(), "text" | "lock" | "switch" | "sensor") => payload.to_string(),
                 None => payload.trim().to_string(),
             };
             // Presence guards deliberately return nothing for unrelated fields
             // on a shared state topic. This must not erase or refresh a reading.
-            if templated && v.is_empty() && role != "attributes" && e.component != "text" {
+            if templated && v.is_empty() && role != "attributes" && !matches!(e.component.as_str(), "text" | "sensor") {
                 continue;
             }
             if role == "attributes" {
@@ -951,6 +947,16 @@ impl Mqtt {
                         touched.insert(uid);
                     }
                     continue;
+                }
+                if e.component == "sensor" {
+                    if role == "last_reset" {
+                        if sensor::reset(&mut e.values, &v) {
+                            touched.insert(uid);
+                        }
+                        continue;
+                    }
+                    let Some(state) = sensor::state(&e.cfg, &v) else { continue };
+                    v = state;
                 }
                 if role == "state" && !e.state_received(&v, timers::now_ms()) {
                     continue;
@@ -1317,6 +1323,12 @@ impl Mqtt {
                 }
             }
             "button" => {}
+            "sensor" => {
+                add("state_topic", "state", Some("value_template"));
+                if s(&cfg, "last_reset_value_template").is_some() {
+                    add("state_topic", "last_reset", Some("last_reset_value_template"));
+                }
+            }
             _ => add("state_topic", "state", Some("value_template")),
         }
         add("json_attributes_topic", "attributes", Some("json_attributes_template"));
@@ -1713,6 +1725,9 @@ fn valid_control(component: &str, cfg: &Value) -> bool {
             .any(|key| cfg.get(key).is_some_and(|v| v.as_u64().and_then(|s| s.checked_mul(1000)).is_none()))
     {
         return false;
+    }
+    if component == "sensor" {
+        return sensor::valid(cfg);
     }
     if component == "lock" {
         return lock::valid(cfg);
