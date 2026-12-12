@@ -105,6 +105,7 @@ fn add_components(root: &Value, device: &Value, cmps: &Value, out: &mut Vec<Comp
             "switch",
             "light",
             "cover",
+            "valve",
             "lock",
             "fan",
             "humidifier",
@@ -134,6 +135,9 @@ fn add_components(root: &Value, device: &Value, cmps: &Value, out: &mut Vec<Comp
         }
         merged.as_object_mut().unwrap().extend(fields.clone());
         let mut merged = normalize(&merged);
+        if platform == "valve" {
+            super::valve::normalize(&mut merged);
+        }
         if platform == "humidifier" {
             super::humidifier::normalize(&mut merged);
         }

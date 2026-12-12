@@ -192,6 +192,9 @@ fn describe(domain: &str, service: &str) -> ServiceDescription {
         ("climate" | "humidifier", "set_humidity") => {
             json!({"humidity":{"required":true,"selector":{"number":{"min":0,"max":100,"unit_of_measurement":"%"}}}})
         }
+        ("valve", "set_valve_position") => {
+            json!({"position":{"required":true,"selector":{"number":{"min":0,"max":100,"step":1,"unit_of_measurement":"%"}}}})
+        }
         ("cover", "set_cover_position" | "set_cover_tilt_position") => {
             let key = if service == "set_cover_position" { "position" } else { "tilt_position" };
             json!({key: {"required":true,"selector":{"number":{"min":0,"max":100,"unit_of_measurement":"%"}}}})

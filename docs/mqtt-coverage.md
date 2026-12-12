@@ -54,7 +54,8 @@ in either direction; triggers are inactive during the handoff.
 | camera, date, datetime | Not implemented |
 | humidifier | Power, current/target humidity, modes, action reports, templates, per-field optimism and retained commands |
 | image, infrared, lawn_mower, notify, scene | Not implemented |
-| siren, tag, time, update, vacuum, valve, water_heater | Not implemented |
+| valve | Binary/position reports, scaled open/close/set-position, optional stop, templates, QoS/retention and read-only capabilities |
+| siren, tag, time, update, vacuum, water_heater | Not implemented |
 
 The domain inventory was compared with [Home Assistant's MQTT platform list and discovery
 contract](https://www.home-assistant.io/integrations/mqtt/) on 2026-12-11. A supported domain
@@ -63,6 +64,48 @@ groups (including sensor groups), complete device-class/unit compatibility valid
 persisted reading age, entity naming overrides and arbitrary Jinja remain open. Standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
 event entity per device, so button-only remotes receive a registry ID too.
+
+### Valves (v0.7.49)
+
+Both discovery forms accept binary and position-reporting valves, including water/gas
+classes, availability, JSON attributes and templates. `reports_position` (`pos`) selects
+position reporting. Positions use configurable integer closed/open endpoints (defaults
+0/100, bounded to ±1,000,000); reversed ranges work. Equal endpoints are rejected.
+Finite reports are scaled to whole percentages and clamped to 0–100. Position commands
+accept whole percentages only and scale to the device range using nearest-even rounding.
+
+Binary reports accept configured open/closed/opening/closing strings or a JSON object
+containing `state`. Position reports accept a number, a movement state, or JSON containing
+`position` and optional movement `state`. JSON missing the required field and malformed
+or nonfinite values cannot replace a valid reading. Numeric reports clear movement unless
+an explicit movement state accompanies them. `None` clears binary state or reported
+position; a position reset preserves the last explicitly reported movement state.
+
+Open/close default to `OPEN`/`CLOSE` for binary valves; null disables either action.
+Position-reporting valves use scaled 100%/0% commands for open/close and prohibit binary
+open/close payload/state overrides. Stop exists only when `payload_stop` is configured.
+Without a command topic, valves advertise no writable capabilities. Toggle stops a move
+when stop is supported; otherwise it uses the closed state and last reported direction.
+Unknown state requires an explicit open/close choice.
+
+Command/value templates receive `entity_id`, `position_open` and `position_closed`;
+position commands also receive normalized `position`, with the native value in `value`.
+Commands share preflight validation, retention and QoS 0/1/2 acknowledgment handling.
+Without a state topic (or with `optimistic` enabled), successful movement commands update
+estimates. Fresh position/movement reports override pending estimates. Stop never invents
+a stopped position; failed sends are not retried automatically. Discovery edits/reconnects
+clear readings until fresh or retained reports arrive, with availability required again.
+
+The device panel exposes advertised movement controls and a validated position input,
+keeps unknown positions unknown, and resets unfinished edits on navigation. Service-editor
+metadata exposes position actions to automations. Protocol fixtures, UI tests and a real
+server/broker test cover control routing, read-only valves, invalid batches, movement and
+failure recovery. Physical valves and persisted state restoration remain unverified or
+unsupported. Contract reviewed on 2026-12-12 against
+[MQTT valve](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/valve.py)
+(blob `d6315610573eb7c3f7f1fb544b4a123d75478cf1`) and the
+[valve entity](https://github.com/home-assistant/core/blob/dev/homeassistant/components/valve/entity.py)
+(blob `a434f98234127d3984ea81a20d513df7dffb0c03`).
 
 ### Humidifiers and dehumidifiers (v0.7.48)
 

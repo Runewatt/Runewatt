@@ -2594,6 +2594,104 @@ async fn mqtt_tracker_locations_flow_through_people_and_zone_membership() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_valve_controls_and_reports_work_through_production_routing() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    device.subscribe_qos("valve/set", 2).await;
+    let mut client = Client::connect(&server).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    device.publish("homeassistant/device/valve/config",&json!({"dev":{"ids":"valve"},"o":{"name":"fixture"},"cmps":{
+        "valve":{"p":"valve","uniq_id":"valve","cmd_t":"valve/set","stat_t":"valve/state","pos":true,"pos_clsd":200,"pos_open":0,"pl_stop":"HALT","qos":2,"ret":true,"dev_cla":"water"},
+        "readonly":{"p":"valve","uniq_id":"readonly","stat_t":"readonly/state","pos":true}
+    }}).to_string(),true).await;
+    device.publish("valve/state", "200", true).await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let id = loop {
+        if let Some(e) = server
+            .runewatt
+            .registries
+            .entities
+            .list()
+            .into_iter()
+            .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == "valve")
+            && server.runewatt.states.get(&e.entity_id).is_some_and(|s| s.state == "closed")
+        {
+            break e.entity_id;
+        }
+        assert!(Instant::now() < deadline, "valve discovery did not reach host");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    };
+    let services = client.ok(json!({"type":"get_services"})).await;
+    assert_eq!(services["valve"]["set_valve_position"]["fields"]["position"]["selector"]["number"]["step"], 1);
+    for (service, data, expected) in [
+        ("open_valve", json!({}), "0"),
+        ("close_valve", json!({}), "200"),
+        ("stop_valve", json!({}), "HALT"),
+        ("set_valve_position", json!({"position":25}), "150"),
+        ("toggle", json!({}), "0"),
+    ] {
+        client.ok(json!({"type":"call_service","domain":"valve","service":service,"target":{"entity_id":id},"service_data":data})).await;
+        let (topic, payload, qos) = device.message_qos().await;
+        assert_eq!((topic.as_str(), payload.as_str(), qos), ("valve/set", expected, 2));
+        assert_eq!(server.runewatt.states.get(&id).unwrap().state, "closed");
+    }
+    for bad in [json!(-1), json!(101), json!(25.5), json!("50")] {
+        let response=client.cmd(json!({"type":"call_service","domain":"valve","service":"set_valve_position","target":{"entity_id":id},"service_data":{"position":bad}})).await;
+        assert_eq!(response["success"], false);
+    }
+    let ro = server
+        .runewatt
+        .registries
+        .entities
+        .list()
+        .into_iter()
+        .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == "readonly")
+        .unwrap();
+    assert_eq!(
+        server
+            .runewatt
+            .states
+            .get(&ro.entity_id)
+            .unwrap()
+            .attributes
+            .get("supported_features")
+            .and_then(Value::as_u64)
+            .unwrap_or(0),
+        0
+    );
+    let response=client.cmd(json!({"type":"call_service","domain":"valve","service":"open_valve","target":{"entity_id":[id.to_string(),ro.entity_id.to_string()]},"service_data":{}})).await;
+    assert_eq!(response["success"], false);
+    device.publish("valve/state", r#"{"position":100,"state":"closing"}"#, false).await;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while server.runewatt.states.get(&id).unwrap().state != "closing" {
+        assert!(Instant::now() < deadline, "movement report did not arrive");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert_eq!(server.runewatt.states.get(&id).unwrap().attributes["current_position"], 50);
+    client.ok(json!({"type":"call_service","domain":"valve","service":"toggle","target":{"entity_id":id},"service_data":{}})).await;
+    let (_, payload, _) = device.message_qos().await;
+    assert_eq!(payload, "HALT");
+    assert_eq!(server.runewatt.states.get(&id).unwrap().state, "closing");
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn mqtt_humidifier_controls_and_reports_work_through_production_routing() {
     let dir = tempfile::tempdir().unwrap();
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();

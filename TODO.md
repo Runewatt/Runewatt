@@ -110,6 +110,10 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   actions, templates and per-field optimism. Protocol, device-panel and production-host
   tests cover validation, report ordering, QoS/retention and failed delivery/recovery.
   Physical-device verification and the remaining MQTT domains stay open.
+  v0.7.49 adds binary/position-reporting valves, native/inverted range conversion,
+  supported movement controls, templates and report ordering. Protocol, device-panel
+  and production-host checks cover read-only valves, invalid batches, QoS/retention,
+  motion reports and failure recovery. Physical-valve verification remains open.
 
 - [x] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
   keep unsupported templates visible instead of silently accepting them (v0.7.26).

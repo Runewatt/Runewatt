@@ -32,6 +32,8 @@ mod switch;
 mod tracker;
 #[path = "mqtt_values.rs"]
 mod values;
+#[path = "mqtt_valve.rs"]
+mod valve;
 
 #[test]
 fn action_template_diagnostics_update_without_changing_trigger_identity() {
