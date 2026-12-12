@@ -37,6 +37,11 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   JSON attributes, sensor expiry and binary-sensor off delays follow in v0.7.25, with
   bounded payloads, lifecycle tests and production-host verification. Other advanced
   fields remain open; persistent MQTT sessions are not implemented.
+  v0.7.32 adds basic/JSON RGB/RGBW/RGBWW/HS/XY lights, white channels, effects,
+  temperature units, transitions/flash, command retention and device-panel controls.
+  Protocol and production-host coverage checks partial reports, invalid requests,
+  discovery edits, reconnects and acknowledgment failures. Template-schema lights,
+  other advanced domain fields and live physical-light checks remain open.
 - [x] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
   keep unsupported templates visible instead of silently accepting them (v0.7.26).
   Synthetic fixtures record reviewed upstream revisions and exercise readings, commands,

@@ -9,6 +9,7 @@
 mod attributes;
 mod discovery;
 mod event_devices;
+mod light;
 mod proto;
 mod tpl;
 mod triggers;
@@ -75,6 +76,36 @@ fn client() -> String {
 
 /// HA's discovery abbreviations (the ones this plugin reads).
 const ABBREV: &[(&str, &str)] = &[
+    ("clr_mode_stat_t", "color_mode_state_topic"),
+    ("clr_mode_val_tpl", "color_mode_value_template"),
+    ("clr_temp_k", "color_temp_kelvin"),
+    ("fx_cmd_t", "effect_command_topic"),
+    ("fx_cmd_tpl", "effect_command_template"),
+    ("fx_stat_t", "effect_state_topic"),
+    ("fx_val_tpl", "effect_value_template"),
+    ("fx_list", "effect_list"),
+    ("whit_cmd_t", "white_command_topic"),
+    ("whit_scl", "white_scale"),
+    ("rgb_cmd_t", "rgb_command_topic"),
+    ("rgb_cmd_tpl", "rgb_command_template"),
+    ("rgb_stat_t", "rgb_state_topic"),
+    ("rgb_val_tpl", "rgb_value_template"),
+    ("rgbw_cmd_t", "rgbw_command_topic"),
+    ("rgbw_cmd_tpl", "rgbw_command_template"),
+    ("rgbw_stat_t", "rgbw_state_topic"),
+    ("rgbw_val_tpl", "rgbw_value_template"),
+    ("rgbww_cmd_t", "rgbww_command_topic"),
+    ("rgbww_cmd_tpl", "rgbww_command_template"),
+    ("rgbww_stat_t", "rgbww_state_topic"),
+    ("rgbww_val_tpl", "rgbww_value_template"),
+    ("hs_cmd_t", "hs_command_topic"),
+    ("hs_cmd_tpl", "hs_command_template"),
+    ("hs_stat_t", "hs_state_topic"),
+    ("hs_val_tpl", "hs_value_template"),
+    ("xy_cmd_t", "xy_command_topic"),
+    ("xy_cmd_tpl", "xy_command_template"),
+    ("xy_stat_t", "xy_state_topic"),
+    ("xy_val_tpl", "xy_value_template"),
     ("atype", "automation_type"),
     ("pl", "payload"),
     ("stype", "subtype"),
@@ -381,47 +412,7 @@ impl Ent {
                 }
                 (state.into(), a)
             }
-            "light" if s(c, "schema") == Some("json") => {
-                let v: Value =
-                    st.and_then(|x| runewatt_plugin_sdk::serde_json::from_str(x).ok()).unwrap_or(Value::Null);
-                let on = v["state"].as_str().map(|x| x.eq_ignore_ascii_case("ON"));
-                let modes = light_modes(c);
-                let mut a = json!({ "supported_color_modes": modes });
-                if on == Some(true) {
-                    let scale = c["brightness_scale"].as_f64().unwrap_or(255.0);
-                    if let Some(b) = v["brightness"].as_f64() {
-                        a["brightness"] = json!((b / scale * 255.0).round() as i64);
-                    }
-                    if let Some(m) = v["color_temp"].as_f64().filter(|m| *m > 0.0) {
-                        a["color_temp_kelvin"] = json!((1_000_000.0 / m).round() as i64);
-                    }
-                    let cm = v["color_mode"].as_str().filter(|m| modes.contains(m)).unwrap_or(modes[0]);
-                    a["color_mode"] = json!(cm);
-                }
-                (on.map(|o| if o { "on" } else { "off" }).unwrap_or("unknown").into(), a)
-            }
-            "light" => {
-                let on = p(c, "state_on", &p(c, "payload_on", "ON"));
-                let off = p(c, "state_off", &p(c, "payload_off", "OFF"));
-                let modes = light_modes(c);
-                let mut a = json!({ "supported_color_modes": modes });
-                let state = match st {
-                    Some(v) if v == on => "on",
-                    Some(v) if v == off => "off",
-                    _ => "unknown",
-                };
-                if state == "on" {
-                    a["color_mode"] = json!(modes[0]);
-                    if let Some(b) = num("bri") {
-                        a["brightness"] =
-                            json!((b / c["brightness_scale"].as_f64().unwrap_or(255.0) * 255.0).round() as i64);
-                    }
-                    if let Some(m) = num("ct").filter(|m| *m > 0.0) {
-                        a["color_temp_kelvin"] = json!((1_000_000.0 / m).round() as i64);
-                    }
-                }
-                (state.into(), a)
-            }
+            "light" => light::render(c, &self.values),
             "cover" => {
                 let mut a = json!({});
                 let pos = num("pos").map(|v| {
@@ -492,24 +483,6 @@ impl Ent {
         if self.template_issues.as_object().is_some_and(|m| !m.is_empty()) {
             attrs["mqtt_template_errors"] = self.template_issues.clone();
         }
-    }
-}
-
-fn light_modes(c: &Value) -> Vec<&'static str> {
-    let listed: Vec<&str> =
-        c["supported_color_modes"].as_array().map(|m| m.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
-    let ct = listed.contains(&"color_temp")
-        || c["color_temp"].as_bool() == Some(true)
-        || c.get("color_temp_command_topic").is_some();
-    let bri = c["brightness"].as_bool() == Some(true)
-        || c.get("brightness_command_topic").is_some()
-        || listed.contains(&"brightness");
-    if ct {
-        vec!["color_temp"]
-    } else if bri {
-        vec!["brightness"]
-    } else {
-        vec!["onoff"]
     }
 }
 
@@ -657,6 +630,9 @@ impl Mqtt {
     }
 
     fn publish(&mut self, topic: &str, payload: &str, qos: u8, deadline: Instant) -> Result<()> {
+        self.publish_retained(topic, payload, qos, false, deadline)
+    }
+    fn publish_retained(&mut self, topic: &str, payload: &str, qos: u8, retain: bool, deadline: Instant) -> Result<()> {
         if topic.is_empty()
             || topic.len() > u16::MAX as usize
             || topic.contains(['+', '#', '\0'])
@@ -664,24 +640,33 @@ impl Mqtt {
         {
             return Err(Error::invalid("invalid or oversized MQTT command; nothing was sent"));
         }
-        let result = self.publish_confirmed(topic, payload, qos, deadline);
+        let result = self.publish_confirmed(topic, payload, qos, retain, deadline);
         if let Err(e) = &result {
             self.on_disconnect(e);
         }
         result
     }
 
-    fn publish_confirmed(&mut self, topic: &str, payload: &str, qos: u8, deadline: Instant) -> Result<()> {
+    fn publish_confirmed(
+        &mut self,
+        topic: &str,
+        payload: &str,
+        qos: u8,
+        retain: bool,
+        deadline: Instant,
+    ) -> Result<()> {
         if Instant::now() >= deadline {
             bail!("MQTT command deadline exceeded; no further commands sent");
         }
         let c = self.conn.as_mut().ok_or("not connected to the MQTT broker")?;
         if qos == 0 {
-            return c.conn.write(&proto::publish(topic, payload.as_bytes(), false));
+            return c.conn.write(&proto::publish(topic, payload.as_bytes(), retain));
         }
         let id = c.packet_id()?;
         c.outgoing = Some((id, if qos == 1 { PublishStage::Ack } else { PublishStage::Rec }));
-        c.conn.write(&proto::publish_qos(topic, payload.as_bytes(), qos, id))?;
+        let mut packet = proto::publish_qos(topic, payload.as_bytes(), qos, id);
+        packet[0] |= u8::from(retain);
+        c.conn.write(&packet)?;
         // Acknowledgment is broker receipt, not device execution. Never retry a command
         // after an uncertain outcome or carry it into a fresh clean session.
         for _ in 0..8 {
@@ -940,6 +925,12 @@ impl Mqtt {
                 };
                 e.attributes = attrs;
             } else {
+                if e.component == "light" {
+                    if light::receive(&e.cfg, &mut e.values, &role, &v) {
+                        touched.insert(uid);
+                    }
+                    continue;
+                }
                 if role == "state" && !e.state_received(&v, timers::now_ms()) {
                     continue;
                 }
@@ -1279,6 +1270,13 @@ impl Mqtt {
                 add("state_topic", "state", Some("state_value_template"));
                 add("brightness_state_topic", "bri", Some("brightness_value_template"));
                 add("color_temp_state_topic", "ct", Some("color_temp_value_template"));
+                add("rgb_state_topic", "rgb", Some("rgb_value_template"));
+                add("rgbw_state_topic", "rgbw", Some("rgbw_value_template"));
+                add("rgbww_state_topic", "rgbww", Some("rgbww_value_template"));
+                add("hs_state_topic", "hs", Some("hs_value_template"));
+                add("xy_state_topic", "xy", Some("xy_value_template"));
+                add("color_mode_state_topic", "color_mode", Some("color_mode_value_template"));
+                add("effect_state_topic", "effect", Some("effect_value_template"));
             }
             "cover" => {
                 add("state_topic", "state", Some("value_template"));
@@ -1364,7 +1362,7 @@ fn availability_entry(cfg: &Value, topic: &str) -> (String, String, Option<Strin
 
 fn features(component: &str, c: &Value) -> u32 {
     match component {
-        "light" if light_modes(c)[0] != "onoff" => 32,
+        "light" => light::features(c),
         "cover" => {
             let mut f = 0;
             if c.get("command_topic").is_some() {
@@ -1630,6 +1628,33 @@ impl Mqtt {
             bail!("MQTT discovery migration is in progress; wait for the replacement configuration");
         }
         let deadline = Instant::now() + IO;
+        if call.domain == "light" {
+            let plans = targets
+                .iter()
+                .map(|uid| {
+                    let e = &self.ents[uid];
+                    light::command(&e.cfg, &e.values, &call.service, &call.data)
+                        .map(|plan| (uid.clone(), e.cfg.clone(), e.values.clone(), plan))
+                })
+                .collect::<Result<Vec<_>>>()?;
+            for (uid, cfg, before, plan) in plans {
+                for (topic, payload) in plan.messages {
+                    if self.ents.get(&uid).is_none_or(|e| e.cfg != cfg) {
+                        bail!("MQTT light configuration changed; no further commands sent");
+                    }
+                    self.publish_retained(&topic, &payload, qos(&cfg)?, cfg["retain"] == true, deadline)?;
+                }
+                if let Some(e) = self.ents.get_mut(&uid).filter(|e| e.cfg == cfg) {
+                    for (role, value) in plan.updates {
+                        if e.values.get(&role) == before.get(&role) {
+                            e.values.insert(role, value);
+                        }
+                    }
+                    e.render()?;
+                }
+            }
+            return Ok(None);
+        }
         for uid in targets {
             let e = self.ents.get(&uid).ok_or("MQTT entity changed during the command")?;
             let c = e.cfg.clone();
@@ -1681,63 +1706,16 @@ impl Mqtt {
                     }
                     out.push((need(cmd_t, "command topic")?, control_command(cmd_tpl, value)?));
                 }
-                ("switch" | "fan" | "light", "turn_on" | "turn_off")
-                    if !(comp == "light" && s(&c, "schema") == Some("json")) =>
-                {
+                ("switch" | "fan", "turn_on" | "turn_off") => {
                     let on = call.service == "turn_on";
                     let payload = if on { p(&c, "payload_on", "ON") } else { p(&c, "payload_off", "OFF") };
-                    let topic = need(cmd_t.clone(), "command topic")?;
-                    if comp == "light" && on {
-                        let scale = c["brightness_scale"].as_f64().unwrap_or(255.0);
-                        if let (Some(b), Some(bt)) = (call.f64("brightness"), s(&c, "brightness_command_topic")) {
-                            out.push((
-                                bt.into(),
-                                control_command(
-                                    s(&c, "brightness_command_template"),
-                                    &format!("{}", (b / 255.0 * scale).round() as i64),
-                                )?,
-                            ));
-                        }
-                        if let (Some(k), Some(ct)) = (call.f64("color_temp_kelvin"), s(&c, "color_temp_command_topic"))
-                        {
-                            out.push((
-                                ct.into(),
-                                control_command(
-                                    s(&c, "color_temp_command_template"),
-                                    &format!("{}", (1_000_000.0 / k).round() as i64),
-                                )?,
-                            ));
-                        }
-                        if !out.is_empty() && s(&c, "on_command_type") == Some("brightness") {
-                            // device turns on from the brightness command alone
-                        } else {
-                            out.insert(0, (topic, control_command(cmd_tpl, &payload)?));
-                        }
-                    } else {
-                        out.push((topic, control_command(cmd_tpl, &payload)?));
-                    }
+                    out.push((need(cmd_t, "command topic")?, control_command(cmd_tpl, &payload)?));
                     if comp == "fan"
                         && on
                         && let (Some(pct), Some(pt)) = (call.f64("percentage"), s(&c, "percentage_command_topic"))
                     {
                         out.push((pt.into(), fan_speed(&c, pct)?));
                     }
-                }
-                ("light", "turn_on" | "turn_off") => {
-                    let mut body = json!({ "state": if call.service == "turn_on" { "ON" } else { "OFF" } });
-                    if call.service == "turn_on" {
-                        let scale = c["brightness_scale"].as_f64().unwrap_or(255.0);
-                        if let Some(b) = call.f64("brightness") {
-                            body["brightness"] = json!((b / 255.0 * scale).round() as i64);
-                        }
-                        if let Some(k) = call.f64("color_temp_kelvin") {
-                            body["color_temp"] = json!((1_000_000.0 / k).round() as i64);
-                        }
-                    }
-                    if let Some(t) = call.f64("transition") {
-                        body["transition"] = json!(t);
-                    }
-                    out.push((need(cmd_t, "command topic")?, body.to_string()));
                 }
                 ("fan", "set_percentage") => {
                     let pct = call.f64("percentage").ok_or("set_percentage needs percentage")?;
@@ -1850,6 +1828,9 @@ fn valid_control(component: &str, cfg: &Value) -> bool {
             .any(|key| cfg.get(key).is_some_and(|v| v.as_u64().and_then(|s| s.checked_mul(1000)).is_none()))
     {
         return false;
+    }
+    if component == "light" {
+        return light::valid(cfg);
     }
     if !matches!(component, "number" | "select" | "text") {
         return true;

@@ -114,16 +114,29 @@ pub fn render_input(template: &str, payload: &str, input: &str) -> Option<String
     render_message(template, payload, input).filter(|(_, emitted)| *emitted).map(|(s, _)| s)
 }
 pub fn render_message(template: &str, payload: &str, input: &str) -> Option<(String, bool)> {
+    render_with(template, payload, input, &Value::Null)
+}
+pub fn render_variables(template: &str, payload: &str, variables: &Value) -> Option<String> {
+    render_with(template, payload, "value", variables).filter(|(_, emitted)| *emitted).map(|(s, _)| s)
+}
+fn render_with(template: &str, payload: &str, input: &str, variables: &Value) -> Option<(String, bool)> {
     if payload.len() > 65536 {
         return None;
     }
     let nodes = compile(template).ok()?;
     let json = serde_json::from_str(payload).ok();
     let mut out = String::new();
-    let emitted = render_nodes(&nodes, payload, input, &json, &mut out)?;
+    let emitted = render_nodes(&nodes, payload, input, &json, variables, &mut out)?;
     Some((out.trim().into(), emitted))
 }
-fn render_nodes(nodes: &[Node], payload: &str, input: &str, json: &Option<Value>, out: &mut String) -> Option<bool> {
+fn render_nodes(
+    nodes: &[Node],
+    payload: &str,
+    input: &str,
+    json: &Option<Value>,
+    variables: &Value,
+    out: &mut String,
+) -> Option<bool> {
     let mut emitted = false;
     for node in nodes {
         let value = match node {
@@ -135,14 +148,14 @@ fn render_nodes(nodes: &[Node], payload: &str, input: &str, json: &Option<Value>
                 continue;
             }
             Node::Text(t) => t.clone(),
-            Node::Expr(e) => text(&e.eval(payload, input, json)?),
+            Node::Expr(e) => text(&e.eval(payload, input, json, variables)?),
             Node::If(c, yes, no) => {
                 let yes_branch = match c {
                     Condition::HasKey(key, path) => lookup(json.as_ref(), path)?.as_object()?.contains_key(key),
-                    Condition::Defined(e, positive) => e.eval(payload, input, json).is_some() == *positive,
-                    Condition::Truthy(e) => e.eval(payload, input, json).as_ref().is_some_and(truthy),
+                    Condition::Defined(e, positive) => e.eval(payload, input, json, variables).is_some() == *positive,
+                    Condition::Truthy(e) => e.eval(payload, input, json, variables).as_ref().is_some_and(truthy),
                 };
-                emitted |= render_nodes(if yes_branch { yes } else { no }, payload, input, json, out)?;
+                emitted |= render_nodes(if yes_branch { yes } else { no }, payload, input, json, variables, out)?;
                 continue;
             }
         };
@@ -192,7 +205,8 @@ fn expression(src: &str) -> Checked<Expr> {
         return Err("Template expression exceeds 16 filters");
     }
     let head = match parts[0] {
-        "value" | "position" => Head::Input(parts[0].into()),
+        "value" | "position" | "red" | "green" | "blue" | "white" | "cold_white" | "warm_white" | "hue" | "sat"
+        | "x" | "y" => Head::Input(parts[0].into()),
         s if s.starts_with("value_json") => Head::Json(parse_path(&s[10..])?),
         s => Head::Literal(literal(s)?),
     };
@@ -217,9 +231,12 @@ fn expression(src: &str) -> Checked<Expr> {
     Ok(Expr { head, filters })
 }
 impl Expr {
-    fn eval(&self, payload: &str, input: &str, json: &Option<Value>) -> Option<Value> {
+    fn eval(&self, payload: &str, input: &str, json: &Option<Value>, variables: &Value) -> Option<Value> {
         let mut v = match &self.head {
-            Head::Input(name) => (name == input || name == "value").then(|| Value::String(payload.into())),
+            Head::Input(name) => variables
+                .get(name)
+                .cloned()
+                .or_else(|| (name == input || name == "value").then(|| Value::String(payload.into()))),
             Head::Json(path) => lookup(json.as_ref(), path).cloned(),
             Head::Literal(v) => Some(v.clone()),
         };

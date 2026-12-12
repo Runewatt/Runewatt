@@ -2,6 +2,7 @@ import type { HassEntity } from '@/ha/types'
 import type { IconName } from '@/components/icons'
 import { common, locale, t, type Key } from '@/i18n'
 import { rtf } from '@/utils/time'
+import { colorMode, lightHex } from '@/utils/light'
 
 export const domainOf = (entityId: string) => entityId.slice(0, entityId.indexOf('.'))
 
@@ -204,8 +205,10 @@ function defaultIconFor(e: HassEntity): IconName {
 /** The color a light is emitting, as an rgb() string, or null when off. */
 export function lightColor(e: HassEntity): string | null {
   if (domainOf(e.entity_id) !== 'light' || e.state !== 'on') return null
+  if (e.attributes.color_mode === 'color_temp' || e.attributes.color_mode === 'white') return 'var(--glow)'
   const rgb = e.attributes.rgb_color
-  if (Array.isArray(rgb) && rgb.length === 3) return `rgb(${rgb.join(' ')})`
+  if ((!e.attributes.color_mode || e.attributes.color_mode === 'rgb') && Array.isArray(rgb) && rgb.length === 3) return `rgb(${rgb.join(' ')})`
+  if (colorMode(e)) return lightHex(e)
   return 'var(--glow)'
 }
 

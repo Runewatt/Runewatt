@@ -8,6 +8,12 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 
 ## Notes
 
+- **Added in v0.7.32 (package 0.12.0):** basic/JSON RGB, RGBW, RGBWW, HS and XY
+  lights, white channels, effects, Kelvin/mired temperature settings and JSON
+  transitions/flash. The details panel offers color, temperature, white-channel and
+  effect controls only when supported. Brightness percentages now work, including
+  lights that encode intensity in color channels. Partial reports keep known fields;
+  failed commands are never repeated automatically. See the coverage guide for limits.
 - **Added in v0.7.26 (package 0.11.0):** Zigbee2MQTT presence guards, nested if/else
   and defined checks; unsupported templates are visible in entity attributes. Partial
   messages preserve readings and expiry. Command-template failures no longer send raw

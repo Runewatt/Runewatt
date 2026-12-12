@@ -1566,6 +1566,85 @@ async fn mqtt_qos_commands_work_with_the_built_in_broker() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_color_lights_work_through_the_production_host() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    device.subscribe_qos("color/set", 2).await;
+    let mut client = Client::connect(&server).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    device.publish("homeassistant/light/color/config", &json!({"unique_id":"color", "name":"Color light",
+        "schema":"json", "command_topic":"color/set", "state_topic":"color/state", "qos":2,
+        "supported_color_modes":["rgbww","color_temp"], "brightness":true, "effect":true, "effect_list":["steady","pulse"]}).to_string(), true).await;
+    device
+        .publish(
+            "color/state",
+            r#"{"state":"ON","color_mode":"rgbww","color":{"r":255,"g":40,"b":0,"c":30,"w":20},"brightness":100}"#,
+            true,
+        )
+        .await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let id = loop {
+        if let Some(e) = server
+            .runewatt
+            .registries
+            .entities
+            .list()
+            .into_iter()
+            .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == "color")
+            && server
+                .runewatt
+                .states
+                .get(&e.entity_id)
+                .is_some_and(|s| s.attributes.get("rgbww_color") == Some(&json!([255, 40, 0, 30, 20])))
+        {
+            break e.entity_id;
+        }
+        assert!(Instant::now() < deadline, "color discovery/report did not reach the host");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    client
+        .ok(json!({"type":"call_service","domain":"light","service":"turn_on", "target":{"entity_id":id.to_string()},
+        "service_data":{"rgbww_color":[0,255,40,10,20],"brightness_pct":50,"effect":"pulse","transition":1}}))
+        .await;
+    let (topic, payload, qos) = device.message_qos().await;
+    assert_eq!((topic.as_str(), qos), ("color/set", 2));
+    assert_eq!(
+        serde_json::from_str::<Value>(&payload).unwrap(),
+        json!({"state":"ON","color":{"r":0,"g":255,"b":40,"c":10,"w":20},"brightness":128,"effect":"pulse","transition":1.0})
+    );
+    assert_eq!(server.runewatt.states.get(&id).unwrap().attributes["brightness"], 100);
+    device.publish("color/state", r#"{"brightness":128}"#, false).await;
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        let state = server.runewatt.states.get(&id).unwrap();
+        if state.attributes["brightness"] == 128 {
+            assert_eq!(state.state, "on");
+            assert_eq!(state.attributes["rgbww_color"], json!([255, 40, 0, 30, 20]));
+            break;
+        }
+        assert!(Instant::now() < deadline, "partial brightness report was not applied");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn mqtt_attributes_and_expiry_work_through_the_production_host() {
     let dir = tempfile::tempdir().unwrap();
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();

@@ -36,7 +36,7 @@ in either direction; triggers are inactive during the handoff.
 |---|---|
 | sensor, binary_sensor | State topics, value templates, units/classes, availability and expiry; binary-sensor off delays |
 | switch, button | State and command payloads; press actions |
-| light | Basic and JSON schema, on/off, brightness and color temperature |
+| light | Basic/JSON on/off, brightness, temperature, RGB/RGBW/RGBWW/HS/XY, white and effects; JSON transition/flash |
 | cover | Open/close/stop and position |
 | lock | Lock/unlock and state payloads |
 | fan | On/off and percentage |
@@ -51,7 +51,7 @@ in either direction; triggers are inactive during the handoff.
 
 The domain inventory was compared with [Home Assistant's MQTT platform list and discovery
 contract](https://www.home-assistant.io/integrations/mqtt/) on 2026-12-11. A supported domain
-means the behavior named above, not every option on that platform. RGB/XY/HS lights, climate
+means the behavior named above, not every option on that platform. Template-schema lights, climate
 presets/fan/swing/humidity modes, fan direction/oscillation, cover tilt, sensor reset rules,
 `force_update`, persisted reading age, entity naming overrides and arbitrary Jinja remain open. Device metadata
 currently uses the first identifier; connection-only identifiers and standalone devices
@@ -65,6 +65,62 @@ bad command value or unsupported command template fails before publishing. Text 
 use the Rust regex-lite syntax; patterns it cannot compile are rejected at discovery.
 Availability waits for announcements and handles `all`, `any` and `latest` (the default).
 Old availability is discarded on a broker reconnect.
+
+## Color lights
+
+Runewatt v0.7.32 (MQTT package 0.12.0) supports basic and JSON lights with
+RGB, RGBW, RGBWW, HS and XY modes. Open a light's details for a color picker,
+temperature control, independent white channels and its advertised effect list.
+Controls send the device's native mode; color previews are approximate sRGB and
+can differ from the physical lamp's gamut. Brightness remains on the main card.
+
+Basic discovery accepts separate command/state topics and bounded value/command
+templates for each color mode, temperature and effects, plus explicit color-mode
+reports. Color command templates expose `red`, `green`, `blue`, `white`,
+`cold_white`, `warm_white`, `hue`, `sat`, `x` and `y` where applicable. CSV values
+are the default wire format. JSON discovery uses `supported_color_modes` (or
+legacy mode flags) and a `color` object: `r/g/b`, `r/g/b/w`, `r/g/b/c/w`, `h/s`
+or `x/y`. RGB channels are integers from 0–255; hue is 0–360, saturation 0–100,
+and XY channels 0–1. Unknown modes and malformed or out-of-range reports preserve
+the prior readings. Valid partial JSON reports preserve omitted fields.
+
+Both schemas support `brightness` (0–255), `brightness_pct` (0–100),
+`color_temp_kelvin`, one of `rgb_color` / `rgbw_color` / `rgbww_color` /
+`hs_color` / `xy_color`, `white` and `effect` on `light.turn_on` when advertised.
+Choose one color mode per call. Brightness zero turns the light off; `white`
+already includes its intensity, so a second brightness field is rejected.
+Temperature commands honor discovery bounds and `color_temp_kelvin` wire units;
+otherwise they convert to mireds. Defaults are 2000–6535 K. Effects must appear
+in the advertised string array (up to 256 effects, 128 bytes each). Basic lights
+honor `on_command_type`: style commands precede ON by default, `first` reverses
+that order, and `brightness` omits ON. `retain` applies to every light command
+at QoS 0, 1 or 2. JSON lights also support `transition` (0–3600 seconds, unless
+disabled) and `flash` (`short` or `long`, using the configured durations).
+
+For RGB-family lights without a separate brightness command, dimming scales the
+color channels. Without a separate brightness report, basic RGB-family state
+uses the largest channel as intensity and normalizes the channels to 255;
+all-zero reports leave the previous color intact. State messages are limited to
+64 KiB. Failed validation, including an invalid target in a multi-light request,
+happens before publication. Later network failure can leave a partially applied
+command: broker acknowledgment is not device confirmation, and commands are not
+retried automatically. Lights with state reports wait for them unless explicitly
+optimistic; command-only fields update after successful publication. A newer
+device report during acknowledgment takes precedence over that estimate.
+
+Configuration edits clear cached colors and detach old topics; invalid edits
+preserve the working configuration. Reconnects clear prior readings. The same
+rules apply to device-discovery envelopes. Template-schema lights are rejected;
+arbitrary Jinja, device-gamut calibration and persistent MQTT sessions remain
+unsupported. Protocol fixtures cover all five color modes, lifecycle changes,
+templates, retention, ordering and failure paths. A production-host test exercises
+discovery, API commands, QoS 2 and partial reports with the built-in broker; live
+physical-light verification remains outstanding.
+
+Contracts reviewed: [MQTT light](https://www.home-assistant.io/integrations/light.mqtt/)
+and Home Assistant core's basic/JSON light implementations (file revisions
+`e4dbe8beb851c07c93d1ccaec4725c7450792272` and
+`8e65b820d21bb3b7e0bfe2e274880de7b0724651`).
 
 ## JSON details and reading lifetime
 

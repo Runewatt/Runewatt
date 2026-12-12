@@ -3897,5 +3897,13 @@
   "todo.offset": "Include the timezone offset, for example -05:00, or Z for UTC.",
   "todo.save": "Save",
   "todo.cancel": "Cancel",
-  "todo.delete": "Delete task"
+  "todo.delete": "Delete task",
+  "light.controls": "Light controls",
+  "light.color": "Color",
+  "light.temperature": "White temperature",
+  "light.white": "White light",
+  "light.cool_white": "Cool white",
+  "light.warm_white": "Warm white",
+  "light.effect": "Effect",
+  "light.choose_effect": "Choose an effect"
 }

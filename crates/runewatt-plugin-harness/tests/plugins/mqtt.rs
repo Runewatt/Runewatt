@@ -4,6 +4,9 @@ use std::time::Duration;
 
 const BROKER: &str = "192.168.1.5";
 
+#[path = "mqtt_light.rs"]
+mod light;
+
 #[test]
 fn action_template_diagnostics_update_without_changing_trigger_identity() {
     let b = Broker::new();
@@ -1553,7 +1556,7 @@ fn discovery_builds_entities_from_retained_configs() {
     assert_eq!(h.state(&light).state, "on");
     assert_eq!(h.attr(&light, "brightness"), json!(128)); // 127 of 254 -> 128 of 255
     assert_eq!(h.attr(&light, "color_temp_kelvin"), json!(2703));
-    assert_eq!(h.attr(&light, "supported_color_modes"), json!(["color_temp"]));
+    assert_eq!(h.attr(&light, "supported_color_modes"), json!(["color_temp", "xy"]));
 
     let door = h.find("binary_sensor", "0x00158d0001a2b3c4_contact_zigbee2mqtt");
     assert_eq!(door, "binary_sensor.front_door_sensor_door");
