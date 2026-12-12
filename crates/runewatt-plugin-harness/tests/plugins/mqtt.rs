@@ -24,6 +24,8 @@ mod humidifier;
 mod light;
 #[path = "mqtt_lock.rs"]
 mod lock;
+#[path = "mqtt_mower.rs"]
+mod mower;
 #[path = "mqtt_reports.rs"]
 mod reports;
 #[path = "mqtt_sensor.rs"]

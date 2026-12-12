@@ -35,6 +35,8 @@ export function isActive(e: HassEntity): boolean {
       return e.state === 'open' || e.state === 'opening' || e.state === 'closing'
     case 'lock':
       return e.state === 'unlocked' || e.state === 'unlocking'
+    case 'lawn_mower':
+      return e.state === 'mowing' || e.state === 'returning'
     case 'media_player':
       return e.state === 'playing'
     case 'climate':

@@ -137,6 +137,12 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   server-routing and real-broker tests cover templates, target validation, partial
   delivery, QoS/retention, failed sends and recovery without replay. Physical-device
   verification and the remaining domains/advanced fields stay open.
+  v0.7.56 adds lawn-mower activity reports, supported movement controls, command
+  templates and persistent optimistic activity. Protocol, panel and production-host
+  checks cover read-only devices, invalid batches, fresh reports during acknowledgment,
+  delivery failures, discovery migration and restart without replay. Unrelated discovery
+  edits now preserve unchanged availability across MQTT domains. Physical mowers
+  and the remaining domains/advanced fields stay open.
 
 - [x] Vacuum room cleaning (v0.7.53): persistent room-to-segment assignments,
   reviewed-map snapshots, `vacuum.clean_area`, typed segment command templates and

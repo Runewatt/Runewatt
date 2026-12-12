@@ -20,6 +20,7 @@ mod fan;
 mod humidifier;
 mod light;
 mod lock;
+mod mower;
 mod proto;
 mod readings;
 mod sensor;
@@ -102,6 +103,16 @@ struct CommandPlan {
 
 /// HA's discovery abbreviations (the ones this plugin reads).
 const ABBREV: &[(&str, &str)] = &[
+    ("act_stat_t", "activity_state_topic"),
+    ("act_val_tpl", "activity_value_template"),
+    ("dock_cmd_t", "dock_command_topic"),
+    ("dock_cmd_tpl", "dock_command_template"),
+    ("pause_cmd_t", "pause_command_topic"),
+    ("pause_mw_cmd_tpl", "pause_command_template"),
+    ("stop_cmd_t", "stop_command_topic"),
+    ("stop_cmd_tpl", "stop_command_template"),
+    ("strt_mw_cmd_t", "start_mowing_command_topic"),
+    ("strt_mw_cmd_tpl", "start_mowing_command_template"),
     ("pl_ret", "payload_return_to_base"),
     ("pl_strt", "payload_start"),
     ("pl_paus", "payload_pause"),
@@ -431,8 +442,22 @@ impl Ent {
             .filter(|s| *s > 0)
     }
 
+    fn persist_mower(&mut self, broker: &Cfg, uid: &str) {
+        match mower::save(broker, uid, &self.cfg, &self.values) {
+            Ok(()) => self.event_storage_error = None,
+            Err(error) => {
+                if self.event_storage_error.is_none() {
+                    warn!("cannot persist mower activity {uid}: {error}");
+                }
+                self.event_storage_error = Some("Mower activity persistence failed; restart history may be lost.");
+            }
+        }
+    }
     fn clear_readings(&mut self) {
-        if self.component != "event" && !actions::owns(&self.component) {
+        if self.component != "event"
+            && !actions::owns(&self.component)
+            && !(self.component == "lawn_mower" && mower::optimistic(&self.cfg))
+        {
             self.values.clear();
         }
         self.attributes = json!({});
@@ -537,6 +562,7 @@ impl Ent {
             "humidifier" => humidifier::render(c, &self.values),
             "water_heater" => water_heater::render(c, &self.values),
             "siren" => siren::render(c, &self.values),
+            "lawn_mower" => mower::render(c, &self.values),
             "scene" | "notify" => actions::render(&self.values),
             "date" | "time" | "datetime" => temporal::render(c, &self.values),
             "vacuum" => vacuum::render(c, &self.values),
@@ -977,41 +1003,44 @@ impl Mqtt {
             let template = tpl_key.and_then(|k| s(&e.cfg, &k).map(String::from));
             let templated = template.is_some();
             let mut v = match template {
-                Some(t) => match if matches!(e.component.as_str(), "sensor" | "date" | "time" | "datetime")
-                    && role != "attributes"
-                {
-                    tpl::render_sensor_message(&t, payload, &json!({"entity_id":e.entity.id}))
-                } else if matches!(
-                    e.component.as_str(),
-                    "event"
-                        | "alarm_control_panel"
-                        | "humidifier"
-                        | "water_heater"
-                        | "siren"
-                        | "vacuum"
-                        | "date"
-                        | "time"
-                        | "datetime"
-                ) {
-                    tpl::render_message_variables(&t, payload, &json!({"entity_id":e.entity.id}))
-                } else if matches!(e.component.as_str(), "cover" | "valve") {
-                    let mut vars =
-                        if e.component == "valve" { valve::variables(&e.cfg) } else { cover::variables(&e.cfg) };
-                    vars["entity_id"] = json!(e.entity.id);
-                    tpl::render_message_variables(&t, payload, &vars)
-                } else {
-                    tpl::render_message(&t, payload, "value")
-                } {
-                    Some((_, false)) => continue,
-                    Some((v, true)) => v,
-                    None => {
-                        if !e.warned {
-                            warn!("{}: template {t:?} isn't supported (or the value is missing)", e.entity.id);
-                            e.warned = true;
+                Some(t) => {
+                    match if matches!(e.component.as_str(), "sensor" | "date" | "time" | "datetime" | "lawn_mower")
+                        && role != "attributes"
+                    {
+                        tpl::render_sensor_message(&t, payload, &json!({"entity_id":e.entity.id}))
+                    } else if matches!(
+                        e.component.as_str(),
+                        "event"
+                            | "alarm_control_panel"
+                            | "humidifier"
+                            | "water_heater"
+                            | "siren"
+                            | "lawn_mower"
+                            | "vacuum"
+                            | "date"
+                            | "time"
+                            | "datetime"
+                    ) {
+                        tpl::render_message_variables(&t, payload, &json!({"entity_id":e.entity.id}))
+                    } else if matches!(e.component.as_str(), "cover" | "valve") {
+                        let mut vars =
+                            if e.component == "valve" { valve::variables(&e.cfg) } else { cover::variables(&e.cfg) };
+                        vars["entity_id"] = json!(e.entity.id);
+                        tpl::render_message_variables(&t, payload, &vars)
+                    } else {
+                        tpl::render_message(&t, payload, "value")
+                    } {
+                        Some((_, false)) => continue,
+                        Some((v, true)) => v,
+                        None => {
+                            if !e.warned {
+                                warn!("{}: template {t:?} isn't supported (or the value is missing)", e.entity.id);
+                                e.warned = true;
+                            }
+                            continue;
                         }
-                        continue;
                     }
-                },
+                }
                 None if matches!(
                     e.component.as_str(),
                     "text"
@@ -1023,6 +1052,7 @@ impl Mqtt {
                         | "humidifier"
                         | "water_heater"
                         | "siren"
+                        | "lawn_mower"
                         | "vacuum"
                         | "valve"
                 ) =>
@@ -1093,6 +1123,7 @@ impl Mqtt {
                         | "humidifier"
                         | "water_heater"
                         | "siren"
+                        | "lawn_mower"
                         | "vacuum"
                         | "valve"
                 ) {
@@ -1102,6 +1133,7 @@ impl Mqtt {
                         "humidifier" => humidifier::receive,
                         "water_heater" => water_heater::receive,
                         "siren" => siren::receive,
+                        "lawn_mower" => mower::receive,
                         "vacuum" => vacuum::receive,
                         "cover" => cover::receive,
                         "valve" => valve::receive,
@@ -1111,6 +1143,9 @@ impl Mqtt {
                         _ => climate::receive,
                     };
                     if receive(&e.cfg, &mut e.values, &role, &v) {
+                        if e.component == "lawn_mower" {
+                            e.persist_mower(&self.cfg, &uid);
+                        }
                         touched.insert(uid);
                     }
                     continue;
@@ -1206,6 +1241,12 @@ impl Mqtt {
             && self.ents.get(uid).is_some_and(|e| actions::owns(&e.component))
         {
             actions::forget(&self.cfg, uid)?;
+        }
+        if !migrating
+            && let Some(uid) = self.config_topics.get(key)
+            && self.ents.get(uid).is_some_and(|e| e.component == "lawn_mower")
+        {
+            mower::forget(&self.cfg, uid)?;
         }
         self.device_triggers.remove(key);
         self.warned_triggers.remove(key);
@@ -1364,6 +1405,7 @@ impl Mqtt {
             "humidifier",
             "water_heater",
             "siren",
+            "lawn_mower",
             "vacuum",
             "climate",
             "button",
@@ -1405,6 +1447,9 @@ impl Mqtt {
             if self.ents.get(&old).is_some_and(|e| actions::owns(&e.component)) {
                 actions::forget(&self.cfg, &old)?;
             }
+            if self.ents.get(&old).is_some_and(|e| e.component == "lawn_mower") {
+                mower::forget(&self.cfg, &old)?;
+            }
             if let Some(e) = self.ents.remove(&old) {
                 runewatt_plugin_sdk::entity::remove(&e.entity.id)?;
             }
@@ -1419,6 +1464,11 @@ impl Mqtt {
                 component == "event" && event_cache::signature(&self.ents[&uid].cfg) != event_cache::signature(&cfg);
             let action_changed =
                 actions::owns(&component) && actions::signature(&self.ents[&uid].cfg) != actions::signature(&cfg);
+            let mower_changed =
+                component == "lawn_mower" && mower::signature(&self.ents[&uid].cfg) != mower::signature(&cfg);
+            if mower_changed {
+                mower::forget(&self.cfg, &uid)?;
+            }
             if action_changed {
                 actions::forget(&self.cfg, &uid)?;
             }
@@ -1429,13 +1479,27 @@ impl Mqtt {
             self.unroute(&uid);
             let e = self.ents.get_mut(&uid).unwrap();
             if e.cfg != cfg {
-                if event_changed || action_changed {
+                if event_changed || action_changed || mower_changed {
                     e.values.clear();
                     e.event_storage_error = None;
                 }
                 e.clear_readings();
-                e.avail.clear();
-                e.last_avail = None;
+                // Unchanged subscriptions won't replay retained availability. Keep their last
+                // accepted report across unrelated metadata/command edits.
+                if [
+                    "availability",
+                    "availability_topic",
+                    "availability_template",
+                    "availability_mode",
+                    "payload_available",
+                    "payload_not_available",
+                ]
+                .iter()
+                .any(|key| e.cfg[*key] != cfg[*key])
+                {
+                    e.avail.clear();
+                    e.last_avail = None;
+                }
                 e.warned = false;
                 e.warned_attributes = false;
             }
@@ -1495,6 +1559,13 @@ impl Mqtt {
                 warn!("cannot restore MQTT action {uid}: {error}");
                 restore_error = Some("Stored action timestamp could not be read.");
             }
+            if component == "lawn_mower"
+                && !self.ents.contains_key(&uid)
+                && let Err(error) = mower::restore(&self.cfg, &uid, &cfg, &mut restored)
+            {
+                warn!("cannot restore MQTT mower {uid}: {error}");
+                restore_error = Some("Stored mower activity could not be read.");
+            }
             // Never insert an intermediate unknown state before a restored event:
             // recovery-aware state automations must see unavailable -> old timestamp.
             let (initial, attrs) = if component == "event" {
@@ -1503,6 +1574,13 @@ impl Mqtt {
                     (if e.available() { state } else { "unavailable".into() }, attrs)
                 } else {
                     ("unavailable".into(), event::render(&cfg, &restored).1)
+                }
+            } else if component == "lawn_mower" {
+                if let Some(e) = self.ents.get(&uid) {
+                    let (state, attrs) = mower::render(&cfg, &e.values);
+                    (if e.available() { state } else { "unavailable".into() }, attrs)
+                } else {
+                    ("unavailable".into(), mower::render(&cfg, &restored).1)
                 }
             } else if actions::owns(&component) {
                 if let Some(e) = self.ents.get(&uid) {
@@ -1551,6 +1629,7 @@ impl Mqtt {
         match component.as_str() {
             "vacuum" => add("state_topic", "state", None),
             "siren" => add("state_topic", "state", Some("state_value_template")),
+            "lawn_mower" => add("activity_state_topic", "state", Some("activity_value_template")),
             "water_heater" => {
                 for (role, topic, template) in water_heater::FIELDS {
                     add(topic, role, Some(if s(&cfg, template).is_some() { template } else { "value_template" }));
@@ -1678,6 +1757,7 @@ fn features(component: &str, c: &Value) -> u32 {
         "humidifier" => humidifier::features(c),
         "water_heater" => water_heater::features(c),
         "siren" => siren::features(c),
+        "lawn_mower" => mower::features(c),
         "vacuum" => vacuum::features(c),
         "climate" => climate::features(c),
         "lock" => lock::features(c),
@@ -1946,6 +2026,7 @@ impl Mqtt {
                     "humidifier" => humidifier::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
                     "water_heater" => water_heater::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
                     "siren" => siren::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
+                    "lawn_mower" => mower::command(&e.cfg, &call.service, &call.data, &e.entity.id),
                     "scene" | "notify" => {
                         actions::command(&e.component, &e.cfg, &call.service, &call.data, &e.entity.id)
                     }
@@ -1991,6 +2072,9 @@ impl Mqtt {
                     if e.values.unchanged(&role, &before) {
                         e.values.insert(role, value);
                     }
+                }
+                if e.component == "lawn_mower" {
+                    e.persist_mower(&self.cfg, &uid);
                 }
                 if actions::owns(&e.component) {
                     e.values.insert("state".into(), actions::recorded(&e.values)?);
@@ -2043,6 +2127,9 @@ fn valid_control(component: &str, cfg: &Value) -> bool {
             .any(|key| cfg.get(key).is_some_and(|v| v.as_u64().and_then(|s| s.checked_mul(1000)).is_none()))
     {
         return false;
+    }
+    if component == "lawn_mower" {
+        return mower::valid(cfg);
     }
     if actions::owns(component) {
         return actions::valid(component, cfg);

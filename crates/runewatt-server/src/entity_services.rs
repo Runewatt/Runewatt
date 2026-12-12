@@ -105,6 +105,7 @@ pub fn standard_services(domain: &str) -> &'static [&'static str] {
         "text" | "input_text" | "date" | "time" | "datetime" => &["set_value"],
         "scene" => &["turn_on"],
         "notify" => &["send_message"],
+        "lawn_mower" => &["start_mowing", "pause", "dock", "stop"],
         "vacuum" => &[
             "start",
             "stop",

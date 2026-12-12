@@ -56,7 +56,8 @@ in either direction; triggers are inactive during the handoff.
 | humidifier | Power, current/target humidity, modes, action reports, templates, per-field optimism and retained commands |
 | scene | Activate configured payloads, QoS/retention and persistent successful-request timestamps |
 | notify | Send messages, command templates, QoS/retention and persistent successful-request timestamps |
-| image, infrared, lawn_mower | Not implemented |
+| lawn_mower | Activity reports, start/pause/dock/stop, templates, QoS/retention and persistent optimistic activity |
+| image, infrared | Not implemented |
 | valve | Binary/position reports, scaled open/close/set-position, optional stop, templates, QoS/retention and read-only capabilities |
 | water_heater | Current/target temperature, modes, power, native units, templates, per-field optimism and retained commands |
 | siren | On/off/toggle, tones, volume/duration, JSON and plain reports, templates, QoS/retention and validated commands |
@@ -70,6 +71,51 @@ groups (including sensor groups), complete device-class/unit compatibility valid
 persisted reading age, entity naming overrides and arbitrary Jinja remain open. Standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
 event entity per device, so button-only remotes receive a registry ID too.
+
+### Lawn mowers (v0.7.56)
+
+Single-component and device-envelope discovery accepts `activity_state_topic`, an
+optional activity template, and independent start-mowing, pause, dock and stop
+command topics/templates. Abbreviations and topic prefixes are supported. Capabilities
+come from the command topics; report-only mowers expose no movement controls.
+Activity reports accept `mowing`, `paused`, `docked`, `returning`, `idle` and `error`.
+Case-insensitive `None` and template JSON null reset activity to unknown; empty,
+missing and invalid readings preserve the previous activity. Extra JSON attributes
+cannot override capabilities, optimistic mode or restoration diagnostics.
+
+Actions are `lawn_mower.start_mowing`, `pause`, `dock` and `stop`. Default wire payloads
+are those action names. Each command template receives string `value` and `entity_id`.
+Unsupported actions/fields, unsupported templates and empty/None template output
+fail before publication. All selected MQTT targets are preflighted, with shared
+configuration-lifetime guards, QoS 0/1/2 acknowledgments and optional retained commands.
+Delivery failures are not retried automatically.
+
+With `optimistic: true`, or without an activity topic, successful commands estimate
+mowing, paused, docked or idle respectively. A fresh report received during the
+acknowledgment wins, even if it repeats the previous reading or resets it. Otherwise,
+commands leave activity unchanged until the mower reports. The panel shows only
+supported explicit actions, labels estimates and blocks pending/disconnected actions.
+An acknowledgment confirms MQTT delivery, not physical mower movement.
+
+Optimistic activity uses a bounded, versioned cache scoped to broker, TLS, account,
+discovery prefix and entity identity. Reconnects, restarts, metadata edits and discovery
+migration preserve it without sending commands. Metadata edits also preserve unchanged
+availability reports; changing availability settings requires a new report. Command/report configuration changes
+or discovery removal clear it. Corrupt/full storage produces a diagnostic rather than
+retrying an already-delivered movement command. Report-driven mowers wait for a fresh
+or retained report after restart; saved estimates are not treated as fresh reports.
+
+Protocol tests cover activity validation, templates, capabilities, invalid batches,
+report ordering, acknowledgments, failed delivery, account/configuration changes,
+storage recovery and migration. Panel and real broker/Wasm tests cover actions,
+permissions and recovery without replay. Physical-mower verification remains open.
+Contracts reviewed on 2026-12-12 against Home Assistant's MQTT
+[lawn mower](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/lawn_mower.py)
+(blob `141028c37e30872e60be4837c16036e82d0d8397`),
+[activity and feature constants](https://github.com/home-assistant/core/blob/dev/homeassistant/components/lawn_mower/const.py)
+(blob `4096d8bb11362360c4627b1357a1cf3841d31ef1`), and
+[discovery abbreviations](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/abbreviations.py)
+(blob `032dc64ac67f2f7532bc1133758dd3cb5024f5b9`).
 
 ### Scenes and notification targets (v0.7.55)
 

@@ -129,8 +129,8 @@ fn tracker_templates_availability_and_repeated_reports_preserve_freshness() {
     cfg["stat_t"] = json!("new/state");
     discover(&b, cfg);
     tick(&mut h);
-    assert_eq!(h.state(&id).state, "unavailable");
-    b.publish("phone/online", "online", false);
+    // The report route changed, but unchanged availability remains online.
+    assert_eq!(h.state(&id).state, "unknown");
     b.publish("phone/state", r#"{"location":"home"}"#, false);
     tick(&mut h);
     assert_eq!(h.state(&id).state, "unknown");

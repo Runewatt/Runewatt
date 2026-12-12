@@ -111,6 +111,7 @@ fn add_components(root: &Value, device: &Value, cmps: &Value, out: &mut Vec<Comp
             "humidifier",
             "water_heater",
             "siren",
+            "lawn_mower",
             "vacuum",
             "climate",
             "button",

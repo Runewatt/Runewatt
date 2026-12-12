@@ -3777,3 +3777,128 @@ async fn mqtt_scenes_and_notifications_route_and_restore_without_replaying() {
     assert!(tokio::time::timeout(Duration::from_millis(200), device.message_qos()).await.is_err());
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_mowers_route_supported_actions_and_restore_only_estimates() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    device.subscribe_qos("mower/set/#", 2).await;
+    let mut client = Client::connect(&server).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+
+    device.publish("homeassistant/device/mowers/config", &json!({"dev":{"ids":"mowers"},"o":{"name":"fixture"},"cmps":{
+        "reported":{"p":"lawn_mower","uniq_id":"reported","act_stat_t":"mower/activity","qos":2,
+        "strt_mw_cmd_t":"mower/set/start","pause_cmd_t":"mower/set/pause","dock_cmd_t":"mower/set/dock","stop_cmd_t":"mower/set/stop"},
+        "estimated":{"p":"lawn_mower","uniq_id":"estimated","strt_mw_cmd_t":"mower/set/estimated","qos":2},
+        "readonly":{"p":"lawn_mower","uniq_id":"readonly","act_stat_t":"mower/readonly"}
+    }}).to_string(),true).await;
+    let mut ids = std::collections::BTreeMap::new();
+    for uid in ["reported", "estimated", "readonly"] {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            if let Some(e) = server
+                .runewatt
+                .registries
+                .entities
+                .list()
+                .into_iter()
+                .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == uid)
+                && server.runewatt.states.get(&e.entity_id).is_some_and(|s| s.state == "unknown")
+            {
+                ids.insert(uid, e.entity_id);
+                break;
+            }
+            assert!(Instant::now() < deadline);
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    }
+    let services = client.ok(json!({"type":"get_services"})).await;
+    for name in ["start_mowing", "pause", "dock", "stop"] {
+        assert!(services["lawn_mower"].get(name).is_some());
+    }
+    assert_eq!(server.runewatt.states.get(&ids["reported"]).unwrap().attributes["supported_features"], 15);
+    assert_eq!(
+        server
+            .runewatt
+            .states
+            .get(&ids["readonly"])
+            .unwrap()
+            .attributes
+            .get("supported_features")
+            .and_then(Value::as_u64)
+            .unwrap_or(0),
+        0
+    );
+    device.publish("mower/activity", "idle", false).await;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while server.runewatt.states.get(&ids["reported"]).unwrap().state != "idle" {
+        assert!(Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    for (action, topic) in [("start_mowing", "start"), ("pause", "pause"), ("dock", "dock"), ("stop", "stop")] {
+        client.ok(json!({"type":"call_service","domain":"lawn_mower","service":action,"target":{"entity_id":ids["reported"]}})).await;
+        let (wire, payload, qos) = device.message_qos().await;
+        assert_eq!(wire, format!("mower/set/{topic}"));
+        assert_eq!(payload, action);
+        assert_eq!(qos, 2);
+        assert_eq!(
+            server.runewatt.states.get(&ids["reported"]).unwrap().state,
+            "idle",
+            "reported state stays authoritative"
+        );
+    }
+    for (target, data) in
+        [(json!([ids["reported"], ids["readonly"]]), json!({})), (json!(ids["reported"]), json!({"speed":2}))]
+    {
+        assert_eq!(client.cmd(json!({"type":"call_service","domain":"lawn_mower","service":"start_mowing","target":{"entity_id":target},"service_data":data})).await["success"],false);
+    }
+    let user = server.auth.verify(server.initial_token.as_deref().unwrap()).unwrap().user.id;
+    let (_, token) = server
+        .auth
+        .create_token_with(
+            &user,
+            "reader",
+            &runewatt_api::scope::ScopeSet::parse_all(&["states:read:*"]).unwrap(),
+            runewatt_api::auth::TokenKind::User,
+            None,
+        )
+        .unwrap();
+    let mut reader = Client::connect_token(&server, &token).await;
+    assert_eq!(reader.cmd(json!({"type":"call_service","domain":"lawn_mower","service":"start_mowing","target":{"entity_id":ids["estimated"]}})).await["success"],false);
+    assert!(tokio::time::timeout(Duration::from_millis(200), device.message_qos()).await.is_err());
+    client.ok(json!({"type":"call_service","domain":"lawn_mower","service":"start_mowing","target":{"entity_id":ids["estimated"]}})).await;
+    let (topic, payload, qos) = device.message_qos().await;
+    assert_eq!(topic, "mower/set/estimated");
+    assert_eq!(payload, "start_mowing");
+    assert_eq!(qos, 2);
+    assert_eq!(server.runewatt.states.get(&ids["estimated"]).unwrap().state, "mowing");
+    client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":false})).await;
+    client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":true})).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while server.runewatt.states.get(&ids["estimated"]).is_none_or(|s| s.state != "mowing")
+        || server.runewatt.states.get(&ids["reported"]).is_none_or(|s| s.state != "unknown")
+    {
+        assert!(Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert_eq!(server.runewatt.states.get(&ids["estimated"]).unwrap().attributes["assumed_state"], true);
+    assert!(tokio::time::timeout(Duration::from_millis(200), device.message_qos()).await.is_err());
+    server.shutdown().await.unwrap();
+}

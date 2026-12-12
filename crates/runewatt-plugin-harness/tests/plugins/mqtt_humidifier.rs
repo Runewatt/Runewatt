@@ -199,8 +199,8 @@ fn humidifier_envelopes_templates_availability_edits_and_removal() {
     envelope["cmps"]["dry"].as_object_mut().unwrap().remove("hum_state_tpl");
     b.publish("homeassistant/device/dry/config", &envelope.to_string(), true);
     tick(&mut h);
-    assert_eq!(h.state(&id).state, "unavailable");
-    b.publish("dry/online", "online", false);
+    // The report route changed, but unchanged availability remains online.
+    assert_eq!(h.state(&id).state, "unknown");
     b.publish("dry/new", "60", false);
     tick(&mut h);
     assert_eq!(h.attr(&id, "humidity"), 60.0);
