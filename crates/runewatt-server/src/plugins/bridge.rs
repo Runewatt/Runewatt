@@ -1090,6 +1090,34 @@ impl HostBridge for CoreBridge {
         }
         let parent = self.parent_of(plugin_id);
         let ctx = Self::plugin_ctx(parent.as_ref());
+        if data.get("tag_scan") == Some(&Value::Bool(true)) {
+            if event_type == "tag_scanned" || data.get("device_trigger") == Some(&Value::Bool(true)) {
+                return Err(BridgeError::Invalid("tag scan needs one source event".into()));
+            }
+            let entity = data
+                .get("entity_id")
+                .and_then(Value::as_str)
+                .ok_or_else(|| BridgeError::Invalid("tag scan needs its reader entity".into()))?;
+            let (id, _) = self.owned(plugin_id, entity)?;
+            let state =
+                self.runewatt.states.get(&id).ok_or_else(|| BridgeError::Invalid("tag reader has no state".into()))?;
+            if id.domain() != "event"
+                || state.state == "unavailable"
+                || state.attributes.get("tag_scanner") != Some(&Value::Bool(true))
+            {
+                return Err(BridgeError::Invalid("entity is not an available tag reader".into()));
+            }
+            let tag = data
+                .get("tag_id")
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty() && s.len() <= 255 && !s.chars().any(char::is_control))
+                .ok_or_else(|| BridgeError::Invalid("invalid tag ID".into()))?;
+            let device = self.runewatt.registries.entities.get(&id).and_then(|e| e.device_id);
+            let scan = json!({"entity_id":id,"tag_id":tag,"device_id":device,"plugin_id":plugin_id});
+            self.runewatt.bus.fire("tag_scanned", scan, ctx.clone());
+            data["device_id"] = json!(device);
+            data["plugin_id"] = json!(plugin_id);
+        }
         if data.get("device_trigger") == Some(&Value::Bool(true)) {
             let entity_id = data
                 .get("entity_id")
@@ -1575,6 +1603,70 @@ mod tests {
         );
         bridge.remove_entity(plugin, &entity).await.unwrap();
         assert!(bridge.fire_event(plugin, source_event, payload).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn tag_scans_bind_owned_available_readers_and_reject_forgery() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let rw = Runewatt::new_in_memory();
+        let tmp = tempfile::tempdir().unwrap();
+        let bridge = CoreBridge::new(rw.clone(), EntityServiceRouter::new(rw.clone()), tmp.path().into()).unwrap();
+        let plugin = "runewatt.mqtt";
+        bridge.set_policy(plugin, PluginPolicy { entity_domains: vec!["event".into()], ..Default::default() });
+        let mut desc = EntityDescription::new("event", "reader");
+        desc.device =
+            Some(DeviceInfo { identifiers: vec!["reader".into()], name: "Reader".into(), ..Default::default() });
+        let initial = StateUpdate { state: "unknown".into(), attributes: json!({"tag_scanner":true}) };
+        let entity = bridge.register_entity(plugin, desc, initial.clone()).await.unwrap();
+        let device = rw.registries.entities.get(&EntityId::new(&entity).unwrap()).unwrap().device_id.unwrap();
+        let payload =
+            json!({"tag_scan":true,"entity_id":entity,"tag_id":"kitchen","device_id":"forged","plugin_id":"forged"});
+        let mut scans = rw.bus.subscribe(Some("tag_scanned"));
+        for _ in 0..2 {
+            bridge.fire_event(plugin, "mqtt_client_tag", payload.clone()).await.unwrap();
+            let scan = tokio::time::timeout(Duration::from_secs(1), scans.recv()).await.unwrap().unwrap();
+            assert_eq!(scan.data["device_id"], device);
+            assert_eq!(scan.data["plugin_id"], plugin);
+            assert_eq!(scan.data["tag_id"], "kitchen");
+        }
+        assert!(bridge.fire_event("foreign", "foreign_scan", payload.clone()).await.is_err());
+        for bad in [
+            json!({"tag_scan":true,"tag_id":"kitchen"}),
+            json!({"tag_scan":true,"entity_id":entity,"tag_id":""}),
+            json!({"tag_scan":true,"entity_id":entity,"tag_id":"x".repeat(256)}),
+            json!({"tag_scan":true,"entity_id":entity,"tag_id":"bad\ninside"}),
+            json!({"tag_scan":true,"device_trigger":true,"entity_id":entity,"tag_id":"kitchen"}),
+        ] {
+            assert!(bridge.fire_event(plugin, "mqtt_client_tag", bad).await.is_err());
+        }
+        bridge
+            .set_state(
+                plugin,
+                &entity,
+                StateUpdate { state: "unavailable".into(), attributes: json!({"tag_scanner":true}) },
+            )
+            .await
+            .unwrap();
+        assert!(bridge.fire_event(plugin, "mqtt_client_tag", payload.clone()).await.is_err());
+        bridge
+            .set_state(plugin, &entity, StateUpdate { state: "unknown".into(), attributes: json!({}) })
+            .await
+            .unwrap();
+        assert!(bridge.fire_event(plugin, "mqtt_client_tag", payload.clone()).await.is_err());
+        assert!(tokio::time::timeout(Duration::from_millis(100), scans.recv()).await.is_err());
+        let plain = bridge.register_entity(plugin, EntityDescription::new("event", "plain"), initial).await.unwrap();
+        bridge
+            .fire_event(
+                plugin,
+                "mqtt_client_tag",
+                json!({"tag_scan":true,"entity_id":plain,"tag_id":"plain","device_id":"forged"}),
+            )
+            .await
+            .unwrap();
+        let scan = tokio::time::timeout(Duration::from_secs(1), scans.recv()).await.unwrap().unwrap();
+        assert!(scan.data["device_id"].is_null());
+        bridge.remove_entity(plugin, &entity).await.unwrap();
+        assert!(bridge.fire_event(plugin, "mqtt_client_tag", payload).await.is_err());
     }
 
     async fn next(rx: &mut mpsc::Receiver<Event>) -> String {

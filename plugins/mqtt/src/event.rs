@@ -36,7 +36,7 @@ pub fn valid(c: &Value) -> bool {
 }
 
 pub fn reserved(id: &str) -> bool {
-    id.starts_with("mqtt-trigger:") || id.starts_with("mqtt-connection:")
+    id.starts_with("mqtt-trigger:") || id.starts_with("mqtt-connection:") || id.starts_with("mqtt-tag-scanner:")
 }
 
 pub fn receive(c: &Value, values: &mut Readings, payload: &str, now: u64) -> bool {

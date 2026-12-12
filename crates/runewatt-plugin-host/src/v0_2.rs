@@ -32,6 +32,8 @@ pub const FEATURES: &[&str] = &[
     // Entity descriptions can request history samples for identical reports.
     "entity-force-update",
     "tracker-location",
+    // Bind scans from plugin-owned reader entities to native tag triggers.
+    "tag-scans",
     // `camera.*` entities are asked `camera.stream_source` (stream and snapshot addresses and
     // the login, checked against the plugin's `lan:*` grants) and the host streams the video.
     "camera-stream",

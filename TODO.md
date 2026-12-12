@@ -143,6 +143,11 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   delivery failures, discovery migration and restart without replay. Unrelated discovery
   edits now preserve unchanged availability across MQTT domains. Physical mowers
   and the remaining domains/advanced fields stay open.
+  v0.7.57 adds MQTT tag readers, scan observers and native tag automation events bound
+  to the reader's registry identity. Protocol and host tests cover repeated scans,
+  retained replay suppression, templates, discovery edits/migration/removal and invalid
+  reader references. Real-broker tests exercise native tag automations and restart.
+  Physical readers and the remaining domains/advanced fields stay open.
 
 - [x] Vacuum room cleaning (v0.7.53): persistent room-to-segment assignments,
   reviewed-map snapshots, `vacuum.clean_area`, typed segment command templates and

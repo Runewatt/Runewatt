@@ -112,6 +112,7 @@ fn add_components(root: &Value, device: &Value, cmps: &Value, out: &mut Vec<Comp
             "water_heater",
             "siren",
             "lawn_mower",
+            "tag",
             "vacuum",
             "climate",
             "button",
@@ -166,6 +167,10 @@ fn add_components(root: &Value, device: &Value, cmps: &Value, out: &mut Vec<Comp
         if platform == "device_automation" {
             if !triggers::valid_device(&merged) {
                 bail!("invalid device trigger in discovery");
+            }
+        } else if platform == "tag" {
+            if !super::tag::valid(&merged) {
+                bail!("invalid tag reader in discovery");
             }
         } else if s(&merged, "unique_id").is_none_or(|v| v.is_empty()) || !valid_control(platform, &merged) {
             bail!("component needs a unique ID and valid control settings");

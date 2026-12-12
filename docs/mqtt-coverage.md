@@ -62,7 +62,8 @@ in either direction; triggers are inactive during the handoff.
 | water_heater | Current/target temperature, modes, power, native units, templates, per-field optimism and retained commands |
 | siren | On/off/toggle, tones, volume/duration, JSON and plain reports, templates, QoS/retention and validated commands |
 | vacuum | State-schema activity/attributes, cleaning controls, fan speeds, custom commands, persistent room mapping, segment templates and QoS/retention |
-| tag, update | Not implemented |
+| tag | Reader discovery, scan templates, native tag triggers, registry device binding and retained replay suppression |
+| update | Not implemented |
 
 The domain inventory was compared with [Home Assistant's MQTT platform list and discovery
 contract](https://www.home-assistant.io/integrations/mqtt/) on 2026-12-11. A supported domain
@@ -71,6 +72,53 @@ groups (including sensor groups), complete device-class/unit compatibility valid
 persisted reading age, entity naming overrides and arbitrary Jinja remain open. Standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
 event entity per device, so button-only remotes receive a registry ID too.
+
+### Tag readers (v0.7.57)
+
+`tag` discovery accepts a required `topic` (`t`), optional `value_template`
+(`val_tpl`), QoS 0/1/2 and optional device metadata. Individual discovery and device
+or child-device envelopes work; tags do not require `unique_id`. A scan observer
+appears as an event entity, showing the last tag ID and receipt time. Device metadata
+attaches it to the reader's registry device. Readers without device metadata still
+work, with no device restriction available for their native tag triggers.
+
+Tag IDs are trimmed, nonempty UTF-8 strings up to 255 bytes without control characters.
+Empty or missing template results, JSON null from a template, invalid/oversized IDs
+and unsupported expressions produce no scan. Repeat scans each emit an event and get
+distinct observer timestamps. Retained MQTT messages are deliberately ignored: reconnect
+and restart must not rerun an old tag action. Reader availability, when configured,
+also gates scans. This retained-message policy is stricter than Home Assistant's
+MQTT tag implementation.
+
+Native `tag_scanned` events include `tag_id`, the observer `entity_id`, the registry's
+`device_id` (or null) and the owning plugin. The host derives identity from an owned,
+available reader entity, rejecting forged, missing or removed reader references.
+Use the existing **Tag** automation trigger, optionally restricted to the reader's
+registry device ID:
+
+```yaml
+triggers:
+  - trigger: tag
+    tag_id: kitchen
+    device_id: YOUR_READER_DEVICE_ID
+```
+
+Changing scan topics detaches the old route; clearing discovery removes the reader.
+Migration pauses scans during the handoff. Runewatt also accepts an optional unique ID
+for a stable observer identity when moving between individual and device discovery;
+otherwise identity follows the discovery object. Observer IDs use a reserved namespace
+so ordinary event discovery cannot replace them. Last-scan display history is not
+restored across restart; restoring discovery never emits a scan.
+
+The host advertises `tag-scans` from v0.7.57. Older hosts show an update diagnostic on
+the observer and do not claim native tag automation support. Protocol fixtures and
+host tests cover scan validation, repeated messages, templates, QoS subscriptions,
+availability, discovery updates/removal, migration and registry ownership. Real-broker
+Wasm tests exercise device-filtered native tag automations, readers without device
+metadata and restart without replay. Physical-reader verification remains open.
+The contract was reviewed on 2026-12-12 against Home Assistant's MQTT
+[tag reader](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/tag.py)
+(blob `ff29de78df460d47ac3dfb4efd92da039ab5999b`).
 
 ### Lawn mowers (v0.7.56)
 

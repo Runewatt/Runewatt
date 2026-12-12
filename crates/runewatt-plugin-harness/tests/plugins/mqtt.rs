@@ -34,6 +34,8 @@ mod sensor;
 mod siren;
 #[path = "mqtt_switch.rs"]
 mod switch;
+#[path = "mqtt_tag.rs"]
+mod tag;
 #[path = "mqtt_temporal.rs"]
 mod temporal;
 #[path = "mqtt_tracker.rs"]

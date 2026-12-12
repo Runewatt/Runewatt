@@ -3902,3 +3902,100 @@ async fn mqtt_mowers_route_supported_actions_and_restore_only_estimates() {
     assert!(tokio::time::timeout(Duration::from_millis(200), device.message_qos()).await.is_err());
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_tag_readers_trigger_native_automations_without_retained_replay() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    let mut client = Client::connect(&server).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    let mut scans = server.runewatt.bus.subscribe(Some("tag_scanned"));
+    device.publish("reader/scan", "kitchen", true).await;
+    device.publish("homeassistant/device/reader/config",&json!({"dev":{"ids":"reader","name":"Reader"},"o":{"name":"fixture"},"cmps":{"scan":{"p":"tag","t":"reader/scan","qos":2}}}).to_string(),true).await;
+    device.publish("homeassistant/tag/plain/config", r#"{"t":"plain/scan"}"#, true).await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let (id, reader) = loop {
+        let entities: Vec<_> = server
+            .runewatt
+            .registries
+            .entities
+            .list()
+            .into_iter()
+            .filter(|e| {
+                e.platform == "runewatt.mqtt"
+                    && e.unique_id.starts_with("mqtt-tag-scanner:")
+                    && server
+                        .runewatt
+                        .states
+                        .get(&e.entity_id)
+                        .is_some_and(|s| s.attributes.get("tag_scanner") == Some(&json!(true)))
+            })
+            .collect();
+        if entities.len() == 2
+            && let Some(e) = entities.iter().find(|e| e.device_id.is_some())
+        {
+            break (e.entity_id.clone(), e.device_id.clone().unwrap());
+        }
+        assert!(Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    };
+    assert!(tokio::time::timeout(Duration::from_millis(150), scans.recv()).await.is_err());
+    let saved:Value=reqwest::Client::new().put(format!("http://{}/api/runewatt/automations/tag_reader",server.local_addr))
+        .bearer_auth(server.initial_token.as_ref().unwrap()).json(&json!({"alias":"Tag reader","mode":"parallel",
+        "triggers":[{"trigger":"tag","tag_id":"kitchen","device_id":reader}],
+        "actions":[{"event":"tag_observed","event_data":{"tag":"{{ trigger.tag_id }}","reader":"{{ trigger.device_id }}"}}]}))
+        .send().await.unwrap().json().await.unwrap();
+    assert_eq!(saved["live"], true, "{saved}");
+    let mut observed = server.runewatt.bus.subscribe(Some("tag_observed"));
+    for _ in 0..3 {
+        device.publish("reader/scan", "  kitchen  ", false).await;
+        let scan = tokio::time::timeout(Duration::from_secs(5), scans.recv()).await.unwrap().unwrap();
+        assert_eq!(scan.data["device_id"], reader);
+        assert_eq!(scan.data["entity_id"], id.as_str());
+        let action = tokio::time::timeout(Duration::from_secs(5), observed.recv()).await.unwrap().unwrap();
+        assert_eq!(action.data["tag"], "kitchen");
+        assert_eq!(action.data["reader"], reader);
+    }
+    device.publish("plain/scan", "kitchen", false).await;
+    let plain = tokio::time::timeout(Duration::from_secs(5), scans.recv()).await.unwrap().unwrap();
+    assert!(plain.data["device_id"].is_null());
+    assert!(tokio::time::timeout(Duration::from_millis(150), observed.recv()).await.is_err());
+    client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":false})).await;
+    client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":true})).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while server.runewatt.states.get(&id).is_none_or(|s| s.state != "unknown") {
+        assert!(Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(tokio::time::timeout(Duration::from_millis(200), scans.recv()).await.is_err());
+    assert!(tokio::time::timeout(Duration::from_millis(100), observed.recv()).await.is_err());
+    device.publish("reader/scan", "kitchen", false).await;
+    assert!(tokio::time::timeout(Duration::from_secs(5), observed.recv()).await.unwrap().is_some());
+    scans.recv().await.unwrap();
+    device.publish("homeassistant/device/reader/config", "", true).await;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while server.runewatt.states.get(&id).is_some() {
+        assert!(Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    device.publish("reader/scan", "kitchen", false).await;
+    assert!(tokio::time::timeout(Duration::from_millis(200), scans.recv()).await.is_err());
+    server.shutdown().await.unwrap();
+}

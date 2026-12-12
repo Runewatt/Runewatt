@@ -26,6 +26,7 @@ mod readings;
 mod sensor;
 mod siren;
 mod switch;
+mod tag;
 mod temporal;
 mod tpl;
 mod tracker;
@@ -512,6 +513,8 @@ impl Ent {
         {
             let mut attrs = if self.component == "event" {
                 attributes::merge(&self.attributes, event::render(&self.cfg, &self.values).1)
+            } else if self.component == "tag" {
+                attributes::merge(&self.attributes, tag::render(&self.values).1)
             } else {
                 json!({})
             };
@@ -563,6 +566,7 @@ impl Ent {
             "water_heater" => water_heater::render(c, &self.values),
             "siren" => siren::render(c, &self.values),
             "lawn_mower" => mower::render(c, &self.values),
+            "tag" => tag::render(&self.values),
             "scene" | "notify" => actions::render(&self.values),
             "date" | "time" | "datetime" => temporal::render(c, &self.values),
             "vacuum" => vacuum::render(c, &self.values),
@@ -978,7 +982,7 @@ impl Mqtt {
         let mut reported = BTreeSet::new();
         for (uid, role, tpl_key) in targets {
             let Some(e) = self.ents.get_mut(&uid) else { continue };
-            if e.component == "event" && role == "state" && retained {
+            if matches!(e.component.as_str(), "event" | "tag") && role == "state" && retained {
                 continue;
             }
             if let Some(avail_topic) = role.strip_prefix("avty:") {
@@ -1085,6 +1089,20 @@ impl Mqtt {
                 if matches!(e.component.as_str(), "date" | "time" | "datetime") {
                     if temporal::receive(&e.component, &e.cfg, &mut e.values, &v) {
                         touched.insert(uid);
+                    }
+                    continue;
+                }
+                if e.component == "tag" {
+                    if e.available()
+                        && let Some(tag_id) = tag::receive(&mut e.values, &v)?
+                    {
+                        e.render()?;
+                        if runewatt_plugin_sdk::host_info::has_feature("tag-scans") {
+                            runewatt_plugin_sdk::events::fire(
+                                "mqtt_client_tag",
+                                &json!({"tag_scan":true,"entity_id":e.entity.id,"tag_id":tag_id}),
+                            )?;
+                        }
                     }
                     continue;
                 }
@@ -1254,7 +1272,11 @@ impl Mqtt {
             self.unroute(&uid);
             if migrating {
                 if let Some(e) = self.ents.get_mut(&uid) {
-                    e.entity.unavailable()?;
+                    if e.component == "tag" {
+                        e.entity.set("unavailable", tag::render(&e.values).1)?;
+                    } else {
+                        e.entity.unavailable()?;
+                    }
                 }
             } else if let Some(e) = self.ents.remove(&uid) {
                 runewatt_plugin_sdk::entity::remove(&e.entity.id)?;
@@ -1406,6 +1428,7 @@ impl Mqtt {
             "water_heater",
             "siren",
             "lawn_mower",
+            "tag",
             "vacuum",
             "climate",
             "button",
@@ -1513,11 +1536,12 @@ impl Mqtt {
                 Some(Value::String(n)) => n.clone(),
                 _ => dev_name.to_string(),
             };
-            let mut desc = EntityDescription::new(&component, &unique_id).name(if name.is_empty() {
-                unique_id.clone()
+            let mut desc = (if component == "tag" {
+                EntityDescription::new("event", tag::observer_id(&unique_id)).icon("mdi:nfc-variant")
             } else {
-                name
-            });
+                EntityDescription::new(&component, &unique_id)
+            })
+            .name(if name.is_empty() { unique_id.clone() } else { name });
             if let Some(dc) = s(&cfg, "device_class") {
                 desc = desc.device_class(dc);
             }
@@ -1575,6 +1599,13 @@ impl Mqtt {
                 } else {
                     ("unavailable".into(), event::render(&cfg, &restored).1)
                 }
+            } else if component == "tag" {
+                if let Some(e) = self.ents.get(&uid) {
+                    let (state, attrs) = tag::render(&e.values);
+                    (if e.available() { state } else { "unavailable".into() }, attrs)
+                } else {
+                    ("unavailable".into(), tag::render(&restored).1)
+                }
             } else if component == "lawn_mower" {
                 if let Some(e) = self.ents.get(&uid) {
                     let (state, attrs) = mower::render(&cfg, &e.values);
@@ -1627,6 +1658,7 @@ impl Mqtt {
             }
         };
         match component.as_str() {
+            "tag" => add("topic", "state", Some("value_template")),
             "vacuum" => add("state_topic", "state", None),
             "siren" => add("state_topic", "state", Some("state_value_template")),
             "lawn_mower" => add("activity_state_topic", "state", Some("activity_value_template")),
@@ -1723,7 +1755,7 @@ impl Mqtt {
         warn!("lost the MQTT broker: {e}; reconnecting in 15 s");
         self.conn = None;
         for e in self.ents.values_mut() {
-            let mut attrs = json!({});
+            let mut attrs = if e.component == "tag" { tag::render(&e.values).1 } else { json!({}) };
             e.add_template_issues(&mut attrs);
             let _ = e.entity.set("unavailable", attrs);
             e.avail.values_mut().for_each(|v| *v = false);
@@ -2127,6 +2159,9 @@ fn valid_control(component: &str, cfg: &Value) -> bool {
             .any(|key| cfg.get(key).is_some_and(|v| v.as_u64().and_then(|s| s.checked_mul(1000)).is_none()))
     {
         return false;
+    }
+    if component == "tag" {
+        return tag::valid(cfg);
     }
     if component == "lawn_mower" {
         return mower::valid(cfg);

@@ -61,6 +61,12 @@ workarounds later. 0.1 plugins keep running unchanged (N-1).
    - `todo-services`: standard task actions and scoped item reads/subscriptions (docs/tasks.md).
    - `config-reload`: `on-config-changed` is called before falling back to a restart.
    - `entity-extra`: `entity-description.extra` keys are applied.
+   - `tag-scans`: a permitted source event with `tag_scan: true`, `tag_id` and an owned
+     event `entity_id` marked `tag_scanner: true` produces a native `tag_scanned` event.
+     The host requires an available reader and derives its device ID from the registry;
+     incoming device/plugin IDs cannot override that identity. Tag IDs are nonempty,
+     at most 255 UTF-8 bytes and contain no control characters. A source event cannot
+     simultaneously request a device trigger or be named `tag_scanned` itself.
    - `tracker-location`: opt-in `extra.resolve_tracker_location` resolves device tracker
      coordinates or `in_zones` against zones covered by its entity-read grants.
    - `entity-force-update`: boolean `extra.force_update` records identical reports as
