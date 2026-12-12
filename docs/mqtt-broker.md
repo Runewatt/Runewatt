@@ -43,15 +43,30 @@ bridge networking, publish the port too: `-p 1883:1883`, or in Compose:
 ## What it does, and doesn't
 
 MQTT 3.1.1 (and 3.1): retained messages, wills, `+` and `#` wildcards, keepalive, user name
-and password. Messages go out at QoS 0: subscriptions are granted QoS 0, and QoS 1 and 2
-publishes are acknowledged as the protocol asks. That's what discovery and device control use
-on a home network.
+and password. From v0.7.24, subscriptions can request QoS 0, 1 or 2. Delivery uses the highest
+matching subscription level, capped by the publisher's level. Overlapping filters produce
+one delivery. Retained messages and wills preserve their publication level. Runewatt's own
+internal radio-control publications remain QoS 0.
+
+QoS 1 waits for PUBACK; QoS 2 completes the PUBREC/PUBREL/PUBCOMP exchange. Duplicate QoS 2
+publications are suppressed until release, and duplicate PUBREC replies resend only PUBREL.
+An acknowledgment confirms broker receipt, not that a device executed a command. These
+behaviors follow the [MQTT delivery rules](https://docs.oasis-open.org/mqtt/mqtt/v3.1.1/os/mqtt-v3.1.1-os.html).
+
+Each connection permits 128 incomplete handshakes in either direction. Outbound bursts wait
+behind that window, up to 10,000 queued/incomplete messages or 16 MiB of retained delivery
+data (one packet up to the 16 MiB packet limit can enter an empty queue). The transport queue
+has its own 10,000-message/16 MiB cap. A full reliable-delivery queue closes that client;
+QoS 0 traffic can still be dropped when a client is behind. Missing acknowledgments close
+the connection after 60 seconds, even if it sends keepalive traffic. Repeated acknowledgments
+do not extend that deadline. Larger retained discovery sets flow through the window as
+acknowledgments arrive.
 
 Not there: MQTT 5 (clients are told to use 3.1.1), TLS, sessions that outlive their connection
 (`clean session` off is accepted but nothing is kept for the client while it's away), and
-access rules you set yourself. A client that falls more than 10,000 messages (or 16 MiB) behind misses the
-newest ones; retained messages are kept up to 64 MiB in all, in memory, so devices announce
-themselves again after Runewatt restarts (Zigbee2MQTT, ESPHome, Shelly and Tasmota all do).
+access rules you set yourself. There is no replay of unacknowledged deliveries across
+reconnects or restarts. Retained messages are kept up to 64 MiB in all, in memory, so devices
+must announce themselves again after Runewatt restarts.
 
 **The radio programs' controls are theirs.** Zigbee2MQTT and Z-Wave JS UI, when Runewatt runs
 them (docs/radios.md), sign in with a user name and password of their own, not the one devices

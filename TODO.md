@@ -32,8 +32,9 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   Discovery subscriptions and commands support QoS 0/1/2 in v0.7.22, with acknowledgment,
   duplicate, failure/recovery and built-in-broker tests. Native automation/script subscription
   QoS follows in v0.7.23, including imports, editor controls, nested waits and shared-filter
-  updates. Higher-QoS outbound delivery from the built-in broker and advanced discovery
-  fields remain open.
+  updates. The built-in broker adds QoS 1/2 delivery in v0.7.24, with retained bursts,
+  queue limits, acknowledgment timeouts, legacy protocol flags and real-server coverage.
+  Advanced discovery fields remain open; persistent MQTT sessions are not implemented.
 - [ ] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
   keep unsupported templates visible instead of silently accepting them.
 

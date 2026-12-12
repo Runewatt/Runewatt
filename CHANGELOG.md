@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.7.24 (2026-12-11)
+
+### Built-in MQTT delivery quality
+
+- The built-in broker now grants and delivers QoS 0, 1 and 2. Shared subscriptions use their highest matching level, capped by the publisher's level. Retained messages and wills preserve that level; subscription edits take effect without duplicate deliveries from overlapping filters.
+- QoS 1/2 deliveries complete their acknowledgment handshakes, with duplicate handling and packet-ID reuse. Large retained bursts flow through a bounded delivery window. Full reliable-delivery queues and 60-second acknowledgment timeouts close the affected connection, including clients that keep sending pings.
+- Protocol tests cover every publisher/subscriber level combination, 1,500-message retained bursts, queue limits, reconnects, malformed packets, legacy MQTT flags and protected radio topics. The real-server test sends commands and triggers at all three levels through the Wasm plugin and a TCP device.
+- Sessions remain tied to their connection: there is no replay of unacknowledged messages after a reconnect or restart. QoS 0 can still drop under transport pressure.
+
 ## v0.7.23 (2026-12-11)
 
 ### MQTT automation delivery quality

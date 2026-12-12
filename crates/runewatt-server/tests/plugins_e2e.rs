@@ -925,25 +925,60 @@ impl MqttDevice {
         self.s.write_all(&mqtt_packet(0x30 | u8::from(retain), body)).await.unwrap();
     }
 
+    async fn publish_qos(&mut self, topic: &str, payload: &str, qos: u8) {
+        use tokio::io::AsyncWriteExt;
+        if qos == 0 {
+            self.publish(topic, payload, false).await;
+            return;
+        }
+        let mut body = mqtt_str(topic);
+        body.extend(7u16.to_be_bytes());
+        body.extend(payload.as_bytes());
+        self.s.write_all(&mqtt_packet(0x30 | (qos << 1), body)).await.unwrap();
+        assert_eq!(self.packet().await, (if qos == 1 { 0x40 } else { 0x50 }, vec![0, 7]));
+        if qos == 2 {
+            self.s.write_all(&[0x62, 2, 0, 7]).await.unwrap();
+            assert_eq!(self.packet().await, (0x70, vec![0, 7]));
+        }
+    }
+
     async fn subscribe(&mut self, filter: &str) {
+        self.subscribe_qos(filter, 0).await;
+    }
+
+    async fn subscribe_qos(&mut self, filter: &str, qos: u8) {
         use tokio::io::AsyncWriteExt;
         let mut body = 1u16.to_be_bytes().to_vec();
         body.extend(mqtt_str(filter));
-        body.push(0);
+        body.push(qos);
         self.s.write_all(&mqtt_packet(0x82, body)).await.unwrap();
-        assert_eq!(self.packet().await.0 >> 4, 9, "SUBACK");
+        assert_eq!(self.packet().await, (0x90, vec![0, 1, qos]));
     }
 
-    /// The next message published to the device.
-    async fn message(&mut self) -> (String, String) {
-        loop {
-            let (h, body) = self.packet().await;
-            if h >> 4 == 3 {
-                let n = u16::from_be_bytes([body[0], body[1]]) as usize;
-                let topic = String::from_utf8(body[2..2 + n].to_vec()).unwrap();
-                return (topic, String::from_utf8_lossy(&body[2 + n..]).to_string());
+    /// The next message published to the device, including its full acknowledgment.
+    async fn message_qos(&mut self) -> (String, String, u8) {
+        use tokio::io::AsyncWriteExt;
+        let (h, body) = self.packet().await;
+        assert_eq!(h >> 4, 3, "PUBLISH");
+        let n = u16::from_be_bytes([body[0], body[1]]) as usize;
+        let topic = String::from_utf8(body[2..2 + n].to_vec()).unwrap();
+        let qos = (h >> 1) & 3;
+        let mut offset = 2 + n;
+        if qos != 0 {
+            let id = body[offset..offset + 2].to_vec();
+            offset += 2;
+            self.s.write_all(&mqtt_packet(if qos == 1 { 0x40 } else { 0x50 }, id.clone())).await.unwrap();
+            if qos == 2 {
+                assert_eq!(self.packet().await, (0x62, id.clone()));
+                self.s.write_all(&mqtt_packet(0x70, id)).await.unwrap();
             }
         }
+        (topic, String::from_utf8(body[offset..].to_vec()).unwrap(), qos)
+    }
+
+    async fn message(&mut self) -> (String, String) {
+        let (topic, payload, _) = self.message_qos().await;
+        (topic, payload)
     }
 }
 
@@ -1263,7 +1298,7 @@ async fn mqtt_qos_commands_work_with_the_built_in_broker() {
     let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
     let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
     assert_eq!(code, 0);
-    device.subscribe("level/+/set").await;
+    device.subscribe_qos("level/+/set", 2).await;
     let mut client = Client::connect(&server).await;
     client.wait_status("runewatt.mqtt", "running").await;
     for qos in [0, 1, 2] {
@@ -1297,31 +1332,36 @@ async fn mqtt_qos_commands_work_with_the_built_in_broker() {
             .ok(json!({"type":"call_service","domain":"number","service":"set_value",
             "target":{"entity_id":id.to_string()},"service_data":{"value":7}}))
             .await;
-        assert_eq!(device.message().await, (topic, "7".into()));
+        assert_eq!(device.message_qos().await, (topic, "7".into(), qos));
         assert_eq!(server.runewatt.states.get(&id).unwrap().state, "7");
     }
-    // The real API, automation engine and Wasm plugin accept a QoS 2 trigger even
-    // when this broker grants 0. The message variable is the received level.
+    // The real API, automation engine and Wasm plugin carry QoS 2 through to the
+    // broker. Lower publisher levels still match and report their received QoS.
     let mut topics = server.runewatt.bus.subscribe(Some("runewatt_mqtt_topics"));
     let mut fired = server.runewatt.bus.subscribe(Some("native_qos_test"));
     let saved: Value = reqwest::Client::new()
         .put(format!("http://{}/api/runewatt/automations/native_qos", server.local_addr))
         .bearer_auth(server.initial_token.as_ref().unwrap())
-        .json(&json!({"alias":"Native QoS", "triggers":[{"platform":"mqtt", "topic":"native/button", "qos":2, "payload":"press"}],
-            "actions":[{"event":"native_qos_test", "event_data":{"qos":"{{ trigger.qos }}"}}]}))
+        .json(&json!({"alias":"Native QoS", "triggers":[{"platform":"mqtt", "topic":"native/button", "qos":2}],
+            "actions":[{"event":"native_qos_test", "event_data":{"qos":"{{ trigger.qos }}", "payload":"{{ trigger.payload }}"}}]}))
         .send().await.unwrap().json().await.unwrap();
     assert_eq!(saved["live"], true, "{saved}");
     assert_eq!(saved["enabled"], true, "{saved}");
     let snapshot = tokio::time::timeout(Duration::from_secs(5), topics.recv()).await.unwrap().unwrap();
     assert_eq!(snapshot.data["subscriptions"], json!({"native/button":2}));
-    let deadline = Instant::now() + Duration::from_secs(15);
-    loop {
-        device.publish("native/button", "press", false).await;
-        if let Ok(Some(event)) = tokio::time::timeout(Duration::from_millis(500), fired.recv()).await {
-            assert_eq!(event.data["qos"], 0);
-            break;
+    for qos in 0..=2 {
+        let payload = format!("press-{qos}");
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            device.publish_qos("native/button", &payload, qos).await;
+            if let Ok(Some(event)) = tokio::time::timeout(Duration::from_millis(500), fired.recv()).await
+                && event.data["payload"] == payload
+            {
+                assert_eq!(event.data["qos"], qos);
+                break;
+            }
+            assert!(Instant::now() < deadline, "the native QoS {qos} trigger did not execute");
         }
-        assert!(Instant::now() < deadline, "the native QoS trigger did not execute");
     }
     server.shutdown().await.unwrap();
 }

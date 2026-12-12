@@ -266,8 +266,9 @@ disabled. Unsupported/missing template values are reported once for that definit
   not full Jinja. This includes only supported command templates for the new controls.
 - Discovery subscriptions and commands support QoS 0/1/2 from v0.7.22; native automation
   subscriptions follow in v0.7.23. Manually configured message-topic filters request QoS 0.
-  The built-in broker accepts QoS 1/2 publications but grants subscription QoS 0. MQTT 5 and persistent
-  sessions remain unimplemented. QoS 1 retransmissions can produce duplicate actions.
+  The built-in broker supports QoS 0/1/2 delivery from v0.7.24, with bounded queues,
+  acknowledgments and timeouts; see [broker limits](mqtt-broker.md#what-it-does-and-doesnt).
+  MQTT 5 and persistent sessions remain unimplemented. QoS 1 retransmissions can produce duplicate actions.
 - Packets are capped at 1 MiB and processing per timer turn is bounded. Invalid packets
   disconnect cleanly and enter the normal reconnect loop.
 

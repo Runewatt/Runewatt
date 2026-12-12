@@ -17,7 +17,8 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
   five-second deadline per service call and no automatic replay after a failure. Acknowledgment
   confirms broker receipt, not device execution. Retained history stays out of automations;
   QoS 2 duplicate suppression lasts for its handshake within the current clean session.
-  The broker may grant a lower subscription QoS (the built-in broker grants 0). Manually
+  The broker may grant a lower subscription QoS (the built-in broker supports all three
+  levels from v0.7.24). Manually
   entered message-topic filters still request QoS 0.
 
 - **Coverage and automation examples:** [MQTT coverage](../../docs/mqtt-coverage.md).

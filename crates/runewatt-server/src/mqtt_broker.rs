@@ -12,11 +12,10 @@
 //! network key). Only that program's session, and Runewatt itself, publishes or hears them.
 //! Plugins, devices and anonymous clients don't, whatever they subscribe to.
 //!
-//! What it does: retained messages, wills, `+` and `#` wildcards, keepalive. Messages go out
-//! at QoS 0 (subscriptions are granted QoS 0; QoS 1 and 2 publishes are acknowledged as the
-//! protocol asks). A session ends with its connection. A client that falls more than
-//! [`MAX_QUEUE`] messages (or [`MAX_QUEUED_BYTES`]) behind misses the newest ones rather than
-//! holding memory.
+//! Retained messages, wills, `+` and `#` wildcards, keepalive and QoS 0/1/2 delivery.
+//! A session ends with its connection. QoS handshakes and waiting deliveries are bounded;
+//! missing acknowledgments or a full reliable-delivery queue close that client. QoS 0
+//! transport overflow drops messages. No unacknowledged traffic is replayed on reconnect.
 //!
 //! Before a device has said who it is (CONNECT, with the password), it gets little: a packet of
 //! at most [`MAX_PREAUTH_PACKET`], [`CONNECT_WITHIN`] from when it connected whatever it sends,
@@ -26,7 +25,7 @@
 
 use parking_lot::Mutex;
 use runewatt_lan::{LanError, LocalService, Stream};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
 use std::sync::Arc;
@@ -46,7 +45,7 @@ pub const PASSWORD_FILE: &str = "mqtt_password";
 pub const MAX_PACKET: usize = 16 << 20;
 /// Clients connected at once.
 pub const MAX_CLIENTS: usize = 256;
-/// Messages waiting for one client before newer ones are dropped.
+/// Transport messages and queued/incomplete deliveries allowed per client.
 pub const MAX_QUEUE: usize = 10_000;
 /// Bytes waiting for one device before newer messages are dropped (one larger message still
 /// goes when nothing else is waiting).
@@ -59,6 +58,10 @@ pub const MAX_PENDING: usize = 128;
 pub const MAX_PENDING_PER_IP: usize = 16;
 /// Subscriptions per client.
 pub const MAX_SUBSCRIPTIONS: usize = 1_000;
+/// QoS handshakes in progress in either direction on one connection.
+pub const MAX_INFLIGHT: usize = 128;
+/// Stop a connection that accepts messages but never acknowledges them.
+pub const ACK_WITHIN: Duration = Duration::from_secs(60);
 /// Retained messages, all topics together.
 pub const MAX_RETAINED_BYTES: usize = 64 << 20;
 /// A client must say who it is this soon after connecting.
@@ -177,12 +180,51 @@ struct Will {
     topic: String,
     payload: Vec<u8>,
     retain: bool,
+    qos: u8,
+}
+
+#[derive(Clone)]
+struct Retained {
+    payload: Vec<u8>,
+    qos: u8,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PublishStage {
+    Ack,
+    Rec,
+    Comp,
+}
+
+struct Outgoing {
+    stage: PublishStage,
+    packet: Vec<u8>,
+    since: Instant,
+}
+
+struct Delivery {
+    topic: String,
+    payload: Vec<u8>,
+    qos: u8,
+    retain: bool,
+}
+
+impl Delivery {
+    fn bytes(&self) -> usize {
+        self.topic.len() + self.payload.len() + 9
+    }
 }
 
 struct Client {
     id: String,
+    protocol: u8,
     sink: Sink,
-    subs: Vec<String>,
+    subs: BTreeMap<String, u8>,
+    next_packet_id: u16,
+    inflight: BTreeMap<u16, Outgoing>,
+    outgoing: VecDeque<Delivery>,
+    /// Bytes retained in the waiting queue and incomplete handshakes.
+    outgoing_bytes: usize,
     will: Option<Will>,
     /// Messages it missed because it was behind; warned about once.
     dropped: u64,
@@ -190,6 +232,96 @@ struct Client {
     owns: Option<usize>,
     /// Whether it was told off for publishing to topics it doesn't own (logged once).
     refused: bool,
+}
+
+impl Client {
+    fn level(&self, topic: &str) -> Option<u8> {
+        self.subs.iter().filter(|(filter, _)| topic_matches(filter, topic)).map(|(_, qos)| *qos).max()
+    }
+
+    fn deadline(&self) -> Option<Instant> {
+        self.inflight.values().map(|p| p.since + ACK_WITHIN).min()
+    }
+
+    /// A false result ends the connection; QoS 1/2 must not silently drop under pressure.
+    fn deliver(&mut self, topic: &str, payload: &[u8], retain: bool, qos: u8) -> bool {
+        if qos == 0 && self.outgoing.is_empty() {
+            if !self.sink.send(publish_packet(topic, payload, retain, 0, 0)) {
+                self.dropped += 1;
+                if self.dropped == 1 {
+                    tracing::warn!(client = %self.id, "MQTT broker: client is too far behind; dropping QoS 0 messages for it");
+                }
+            }
+            return true;
+        }
+        let bytes = topic.len() + payload.len() + 9;
+        if self.outgoing.len() + self.inflight.len() >= MAX_QUEUE
+            || (self.outgoing_bytes != 0 && self.outgoing_bytes + bytes > MAX_QUEUED_BYTES)
+        {
+            return false;
+        }
+        self.outgoing_bytes += bytes;
+        self.outgoing.push_back(Delivery { topic: topic.into(), payload: payload.into(), qos, retain });
+        self.flush()
+    }
+
+    fn flush(&mut self) -> bool {
+        while self.outgoing.front().is_some_and(|d| d.qos == 0 || self.inflight.len() < MAX_INFLIGHT) {
+            let delivery = self.outgoing.pop_front().expect("checked");
+            self.outgoing_bytes -= delivery.bytes();
+            let id = if delivery.qos == 0 {
+                0
+            } else {
+                loop {
+                    self.next_packet_id = self.next_packet_id.wrapping_add(1).max(1);
+                    if !self.inflight.contains_key(&self.next_packet_id) {
+                        break self.next_packet_id;
+                    }
+                }
+            };
+            let packet = publish_packet(&delivery.topic, &delivery.payload, delivery.retain, delivery.qos, id);
+            if !self.sink.send(packet.clone()) {
+                return false;
+            }
+            if delivery.qos != 0 {
+                self.outgoing_bytes += packet.len();
+                self.inflight.insert(
+                    id,
+                    Outgoing {
+                        stage: if delivery.qos == 1 { PublishStage::Ack } else { PublishStage::Rec },
+                        packet,
+                        since: Instant::now(),
+                    },
+                );
+            }
+        }
+        true
+    }
+
+    fn acknowledge(&mut self, kind: u8, id: u16) -> bool {
+        let Some(pending) = self.inflight.get_mut(&id) else { return true };
+        match (kind, pending.stage) {
+            (4, PublishStage::Ack) | (7, PublishStage::Comp) => {
+                let pending = self.inflight.remove(&id).expect("checked");
+                self.outgoing_bytes -= pending.packet.len();
+                self.flush()
+            }
+            (5, PublishStage::Rec | PublishStage::Comp) => {
+                if pending.stage == PublishStage::Rec {
+                    self.outgoing_bytes -= pending.packet.len();
+                    pending.packet = ack(0x62, id);
+                    self.outgoing_bytes += pending.packet.len();
+                    pending.stage = PublishStage::Comp;
+                    pending.since = Instant::now();
+                } else if self.protocol == 3 {
+                    pending.packet[0] |= 8;
+                }
+                // A duplicate PUBREC repeats only PUBREL, never the application message.
+                self.sink.send(pending.packet.clone())
+            }
+            _ => false,
+        }
+    }
 }
 
 /// Topics only one client may publish to or hear: a built-in radio program's control topics.
@@ -203,7 +335,7 @@ struct Reserved {
 struct State {
     clients: HashMap<u64, Client>,
     by_id: HashMap<String, u64>,
-    retained: BTreeMap<String, Vec<u8>>,
+    retained: BTreeMap<String, Retained>,
     retained_bytes: usize,
     retained_full_warned: bool,
     next: u64,
@@ -270,13 +402,16 @@ fn encode_len(mut n: usize, out: &mut Vec<u8>) {
     }
 }
 
-fn publish_packet(topic: &str, payload: &[u8], retain: bool) -> Vec<u8> {
-    let len = 2 + topic.len() + payload.len();
+fn publish_packet(topic: &str, payload: &[u8], retain: bool, qos: u8, id: u16) -> Vec<u8> {
+    let len = 2 + topic.len() + payload.len() + if qos == 0 { 0 } else { 2 };
     let mut out = Vec::with_capacity(len + 5);
-    out.push(0x30 | u8::from(retain));
+    out.push(0x30 | (qos << 1) | u8::from(retain));
     encode_len(len, &mut out);
     out.extend((topic.len() as u16).to_be_bytes());
     out.extend(topic.as_bytes());
+    if qos != 0 {
+        out.extend(id.to_be_bytes());
+    }
     out.extend(payload);
     out
 }
@@ -297,15 +432,15 @@ impl State {
         self.reserved_by(topic).is_none_or(|i| owns == Some(i))
     }
 
-    fn route(&mut self, topic: &str, payload: &[u8], retain: bool) {
+    fn route(&mut self, topic: &str, payload: &[u8], retain: bool, qos: u8) {
         if retain {
             if let Some(old) = self.retained.remove(topic) {
-                self.retained_bytes -= old.len() + topic.len();
+                self.retained_bytes -= old.payload.len() + topic.len();
             }
             if !payload.is_empty() {
                 if self.retained_bytes + payload.len() + topic.len() <= MAX_RETAINED_BYTES {
                     self.retained_bytes += payload.len() + topic.len();
-                    self.retained.insert(topic.to_string(), payload.to_vec());
+                    self.retained.insert(topic.to_string(), Retained { payload: payload.to_vec(), qos });
                 } else if !self.retained_full_warned {
                     self.retained_full_warned = true;
                     tracing::warn!(
@@ -321,19 +456,22 @@ impl State {
                 tap(topic, payload);
             }
         }
-        // Subscribers get it without the retain flag: it's news, not a stored value.
-        let packet = publish_packet(topic, payload, false);
+        // Subscribers get the highest matching level, capped by the publisher's level.
         let reserved = self.reserved_by(topic);
-        for c in self.clients.values_mut() {
+        let mut failed = Vec::new();
+        for (key, c) in &mut self.clients {
             if reserved.is_some_and(|i| c.owns != Some(i)) {
                 continue;
             }
-            if c.subs.iter().any(|f| topic_matches(f, topic)) && !c.sink.send(packet.clone()) {
-                c.dropped += 1;
-                if c.dropped == 1 {
-                    tracing::warn!(client = %c.id, "MQTT broker: client is too far behind; dropping messages for it");
-                }
+            if let Some(level) = c.level(topic)
+                && !c.deliver(topic, payload, false, qos.min(level))
+            {
+                failed.push(*key);
             }
+        }
+        for key in failed {
+            tracing::warn!(key, "MQTT broker: closing a client whose delivery queue is full");
+            self.remove(key);
         }
     }
 
@@ -344,7 +482,7 @@ impl State {
             self.by_id.remove(&c.id);
         }
         if let Some(w) = c.will {
-            self.route(&w.topic, &w.payload, w.retain);
+            self.route(&w.topic, &w.payload, w.retain, w.qos);
         }
     }
 }
@@ -395,26 +533,50 @@ struct Session {
     internal: bool,
     who: String,
     keepalive: u16,
+    protocol: u8,
     /// QoS 2 publishes received and not yet released.
-    qos2: HashSet<u16>,
+    qos2: BTreeMap<u16, Instant>,
 }
 
 impl Session {
     fn new(broker: Arc<Broker>, sink: Sink, internal: bool, who: String) -> Self {
-        Session { broker, key: None, sink: Some(sink), buf: vec![], internal, who, keepalive: 0, qos2: HashSet::new() }
+        Session {
+            broker,
+            key: None,
+            sink: Some(sink),
+            buf: vec![],
+            internal,
+            who,
+            keepalive: 0,
+            protocol: 4,
+            qos2: BTreeMap::new(),
+        }
     }
 
     /// Send to this client.
-    fn reply(&self, st: &State, b: Vec<u8>) {
+    fn reply(&self, st: &State, b: Vec<u8>) -> bool {
         if let Some(c) = self.key.and_then(|k| st.clients.get(&k)) {
-            c.sink.send(b);
-        } else if let Some(s) = &self.sink {
-            s.send(b);
+            c.sink.send(b)
+        } else {
+            self.sink.as_ref().is_some_and(|s| s.send(b))
         }
+    }
+
+    fn acknowledgment_deadline(&self) -> Option<Instant> {
+        let incoming = self.qos2.values().map(|since| *since + ACK_WITHIN).min();
+        let outgoing = self.key.and_then(|k| self.broker.state.lock().clients.get(&k).and_then(Client::deadline));
+        incoming.into_iter().chain(outgoing).min()
+    }
+
+    fn acknowledgment_expired(&self) -> bool {
+        self.acknowledgment_deadline().is_some_and(|d| Instant::now() >= d)
     }
 
     /// Handle whatever complete packets `data` finishes.
     fn feed(&mut self, data: &[u8]) -> Flow {
+        if self.acknowledgment_expired() {
+            return Flow::Close;
+        }
         self.buf.extend_from_slice(data);
         loop {
             let (mut len, mut i) = (0usize, 1usize);
@@ -447,6 +609,15 @@ impl Session {
 
     fn packet(&mut self, header: u8, body: &[u8]) -> Flow {
         let kind = header >> 4;
+        let flags_valid = match kind {
+            3 => (header >> 1) & 3 != 3 && !((header >> 1) & 3 == 0 && header & 8 != 0),
+            6 | 8 | 10 => header & 15 == 2 || (self.protocol == 3 && header & 15 == 10),
+            1 | 4 | 5 | 7 | 12 | 14 => header & 15 == 0,
+            _ => false,
+        };
+        if !flags_valid {
+            return Flow::Close;
+        }
         if self.key.is_none() {
             return if kind == 1 { self.connect(body) } else { Flow::Close };
         }
@@ -464,8 +635,8 @@ impl Session {
                 let Some(topic) = b.string().filter(|t| valid_topic(t)) else { return Flow::Close };
                 let id = if qos > 0 {
                     match b.u16() {
-                        Some(id) => id,
-                        None => return Flow::Close,
+                        Some(id) if id != 0 => id,
+                        _ => return Flow::Close,
                     }
                 } else {
                     0
@@ -479,44 +650,62 @@ impl Session {
                     tracing::warn!(who = %self.who, client = %c.id, topic, "MQTT broker: refused a publish to a radio program's control topic");
                 }
                 match qos {
-                    0 if ok => st.route(&topic, b.0, retain),
+                    0 if ok => st.route(&topic, b.0, retain, qos),
                     0 => {}
                     1 => {
                         if ok {
-                            st.route(&topic, b.0, retain);
+                            st.route(&topic, b.0, retain, qos);
                         }
-                        self.reply(&st, ack(0x40, id));
+                        if !self.reply(&st, ack(0x40, id)) {
+                            return Flow::Close;
+                        }
                     }
                     2 => {
                         // Delivered once, however often the client sends it before PUBREL.
-                        if self.qos2.insert(id) && ok {
-                            st.route(&topic, b.0, retain);
+                        if !self.qos2.contains_key(&id) {
+                            if self.qos2.len() >= MAX_INFLIGHT {
+                                return Flow::Close;
+                            }
+                            self.qos2.insert(id, Instant::now());
+                            if ok {
+                                st.route(&topic, b.0, retain, qos);
+                            }
                         }
-                        self.reply(&st, ack(0x50, id));
+                        if !self.reply(&st, ack(0x50, id)) {
+                            return Flow::Close;
+                        }
                     }
                     _ => return Flow::Close,
                 }
             }
-            // PUBREL
-            6 => {
-                let Some(id) = b.u16() else { return Flow::Close };
-                self.qos2.remove(&id);
-                self.reply(&st, ack(0x70, id));
+            // Incoming QoS 2 releases and outgoing QoS 1/2 acknowledgments.
+            4..=7 => {
+                let Some(id) = b.u16().filter(|id| *id != 0) else { return Flow::Close };
+                if !b.0.is_empty() {
+                    return Flow::Close;
+                }
+                if kind == 6 {
+                    self.qos2.remove(&id);
+                    if !self.reply(&st, ack(0x70, id)) {
+                        return Flow::Close;
+                    }
+                } else if !st.clients.get_mut(&self.key.expect("connected")).expect("checked").acknowledge(kind, id) {
+                    return Flow::Close;
+                }
             }
-            // PUBACK, PUBREC, PUBCOMP: everything goes out at QoS 0, so there's nothing to do.
-            4 | 5 | 7 => {}
             8 => {
-                let Some(id) = b.u16() else { return Flow::Close };
+                let Some(id) = b.u16().filter(|id| *id != 0) else { return Flow::Close };
                 let mut granted = vec![];
                 let mut added = vec![];
                 while !b.0.is_empty() {
                     let (Some(f), Some(q)) = (b.string(), b.u8()) else { return Flow::Close };
+                    if q > 2 {
+                        return Flow::Close;
+                    }
                     let c = st.clients.get_mut(&self.key.expect("connected")).expect("checked");
-                    if valid_filter(&f) && q <= 2 && (c.subs.contains(&f) || c.subs.len() < MAX_SUBSCRIPTIONS) {
-                        if !c.subs.contains(&f) {
-                            c.subs.push(f.clone());
-                        }
-                        granted.push(0);
+                    if valid_filter(&f) && (c.subs.contains_key(&f) || c.subs.len() < MAX_SUBSCRIPTIONS) {
+                        c.subs.insert(f.clone(), q);
+                        granted.push(q);
                         added.push(f);
                     } else {
                         granted.push(0x80);
@@ -529,29 +718,53 @@ impl Session {
                 encode_len(2 + granted.len(), &mut out);
                 out.extend(id.to_be_bytes());
                 out.extend(granted);
-                self.reply(&st, out);
+                if !self.reply(&st, out) {
+                    return Flow::Close;
+                }
                 // What's retained under the new filters, flagged as stored values.
-                let owns = st.clients.get(&self.key.expect("connected")).and_then(|c| c.owns);
-                let mut sent = HashSet::new();
-                for f in &added {
-                    for (t, p) in st.retained.iter().filter(|(t, _)| topic_matches(f, t) && st.may(owns, t)) {
-                        if sent.insert(t.clone()) {
-                            self.reply(&st, publish_packet(t, p, true));
-                        }
+                let key = self.key.expect("connected");
+                let owns = st.clients.get(&key).and_then(|c| c.owns);
+                // Borrow disjoint fields: a large retained set need not be cloned up front.
+                let State { clients, retained, reserved, .. } = &mut *st;
+                let client = clients.get_mut(&key).expect("checked");
+                for (topic, message) in retained.iter() {
+                    if added.iter().any(|f| topic_matches(f, topic))
+                        && reserved
+                            .iter()
+                            .position(|r| r.filters.iter().any(|f| topic_matches(f, topic)))
+                            .is_none_or(|i| owns == Some(i))
+                        && !client.deliver(
+                            topic,
+                            &message.payload,
+                            true,
+                            message.qos.min(client.level(topic).unwrap_or(0)),
+                        )
+                    {
+                        return Flow::Close;
                     }
                 }
             }
+
             10 => {
-                let Some(id) = b.u16() else { return Flow::Close };
+                let Some(id) = b.u16().filter(|id| *id != 0) else { return Flow::Close };
                 let c = st.clients.get_mut(&self.key.expect("connected")).expect("checked");
-                while !b.0.is_empty() {
-                    let Some(f) = b.string() else { return Flow::Close };
-                    c.subs.retain(|s| *s != f);
+                if b.0.is_empty() {
+                    return Flow::Close;
                 }
-                self.reply(&st, ack(0xB0, id));
+                while !b.0.is_empty() {
+                    let Some(f) = b.string().filter(|f| valid_filter(f)) else { return Flow::Close };
+                    c.subs.remove(&f);
+                }
+                if !self.reply(&st, ack(0xB0, id)) {
+                    return Flow::Close;
+                }
             }
-            12 => self.reply(&st, vec![0xD0, 0]),
-            14 => {
+            12 if b.0.is_empty() => {
+                if !self.reply(&st, vec![0xD0, 0]) {
+                    return Flow::Close;
+                }
+            }
+            14 if b.0.is_empty() => {
                 if let Some(c) = st.clients.get_mut(&self.key.expect("connected")) {
                     c.will = None;
                 }
@@ -578,7 +791,7 @@ impl Session {
             ("MQTT", _) => return refuse(self, 1),
             _ => return Flow::Close,
         }
-        if flags & 1 != 0 {
+        if flags & 1 != 0 || (flags >> 3) & 3 == 3 || (flags & 4 == 0 && flags & 0x38 != 0) {
             return Flow::Close;
         }
         let clean = flags & 0x02 != 0;
@@ -588,7 +801,7 @@ impl Session {
             if !valid_topic(&topic) {
                 return Flow::Close;
             }
-            Some(Will { topic, payload: payload.to_vec(), retain: flags & 0x20 != 0 })
+            Some(Will { topic, payload: payload.to_vec(), retain: flags & 0x20 != 0, qos: (flags >> 3) & 3 })
         } else {
             None
         };
@@ -608,6 +821,9 @@ impl Session {
         } else {
             None
         };
+        if !b.0.is_empty() {
+            return Flow::Close;
+        }
         let opts = &self.broker.opts;
         // A radio program, with the user name and password Runewatt made up for it.
         let owns = match (&user, self.internal) {
@@ -664,9 +880,26 @@ impl Session {
         st.by_id.insert(id.clone(), key);
         // A will is a publish like any other.
         let will = will.filter(|w| st.may(owns, &w.topic));
-        st.clients.insert(key, Client { id, sink, subs: vec![], will, dropped: 0, owns, refused: false });
+        st.clients.insert(
+            key,
+            Client {
+                id,
+                protocol: level,
+                sink,
+                subs: BTreeMap::new(),
+                next_packet_id: 0,
+                inflight: BTreeMap::new(),
+                outgoing: VecDeque::new(),
+                outgoing_bytes: 0,
+                will,
+                dropped: 0,
+                owns,
+                refused: false,
+            },
+        );
         self.key = Some(key);
         self.keepalive = keepalive;
+        self.protocol = level;
         Flow::Continue
     }
 
@@ -714,7 +947,7 @@ impl Broker {
     /// Send `payload` to `topic`'s subscribers from Runewatt itself (asking Zigbee2MQTT to let
     /// devices join, for one).
     pub fn publish(&self, topic: &str, payload: &[u8], retain: bool) {
-        self.state.lock().route(topic, payload, retain);
+        self.state.lock().route(topic, payload, retain, 0);
     }
 
     /// Have `tap` called with every message to a topic `filter` matches (Z-Wave JS UI's
@@ -735,7 +968,7 @@ impl Broker {
             st.retained.keys().filter(|t| filters.iter().any(|f| topic_matches(f, t))).cloned().collect();
         for t in planted {
             if let Some(old) = st.retained.remove(&t) {
-                st.retained_bytes -= old.len() + t.len();
+                st.retained_bytes -= old.payload.len() + t.len();
             }
         }
         let filters = filters.iter().map(ToString::to_string).collect();
@@ -750,7 +983,7 @@ impl Broker {
 
     /// What's retained under `topic` (Zigbee2MQTT's `bridge/state`, for one).
     pub fn retained(&self, topic: &str) -> Option<Vec<u8>> {
-        self.state.lock().retained.get(topic).cloned()
+        self.state.lock().retained.get(topic).map(|m| m.payload.clone())
     }
 
     /// Retained messages under any of `filters`, at most `max` of them, each at most `bytes`
@@ -759,10 +992,10 @@ impl Broker {
         let st = self.state.lock();
         st.retained
             .iter()
-            .filter(|(t, p)| p.len() <= bytes && filters.iter().any(|f| topic_matches(f, t)))
+            .filter(|(t, p)| p.payload.len() <= bytes && filters.iter().any(|f| topic_matches(f, t)))
             .filter(|(t, _)| !st.reserved.iter().any(|r| r.filters.iter().any(|f| topic_matches(f, t))))
             .take(max)
-            .map(|(t, p)| (t.clone(), p.clone()))
+            .map(|(t, p)| (t.clone(), p.payload.clone()))
             .collect()
     }
 
@@ -799,6 +1032,7 @@ impl Broker {
             // then doesn't keep a connection that never logs in.
             let deadline =
                 if s.key.is_none() { Some(accepted + CONNECT_WITHIN) } else { s.quiet_limit().map(|d| heard + d) };
+            let deadline = deadline.into_iter().chain(s.acknowledgment_deadline()).min();
             let quiet = async {
                 match deadline {
                     Some(d) => tokio::time::sleep_until(d).await,
@@ -820,9 +1054,11 @@ impl Broker {
                 },
                 m = rx.recv() => match m {
                     Some(b) => {
-                        let written = wr.write_all(&b).await;
+                        let write_deadline = s.acknowledgment_deadline().into_iter()
+                            .chain(Some(Instant::now() + ACK_WITHIN)).min().expect("write bound");
+                        let written = tokio::time::timeout_at(write_deadline, wr.write_all(&b)).await;
                         queued.fetch_sub(b.len(), Ordering::Relaxed);
-                        if written.is_err() {
+                        if !matches!(written, Ok(Ok(()))) {
                             break;
                         }
                     }
@@ -834,10 +1070,13 @@ impl Broker {
                 }
             }
         }
-        // A refusal (or anything else already queued) still goes out.
-        while let Ok(b) = rx.try_recv() {
-            if wr.write_all(&b).await.is_err() {
-                break;
+        // Send a CONNECT refusal, but don't flush stale deliveries after a protocol timeout.
+        let drain_deadline = Instant::now() + Duration::from_secs(1);
+        if s.key.is_none() {
+            while let Ok(b) = rx.try_recv() {
+                if !matches!(tokio::time::timeout_at(drain_deadline, wr.write_all(&b)).await, Ok(Ok(()))) {
+                    break;
+                }
             }
         }
         s.close();
@@ -888,6 +1127,19 @@ struct Pipe {
 }
 
 impl Pipe {
+    fn expire(&mut self) -> bool {
+        if !self.closed && self.s.acknowledgment_expired() {
+            self.s.close();
+            self.closed = true;
+            self.pending.clear();
+            while let Ok(bytes) = self.rx.try_recv() {
+                self.took(bytes);
+            }
+            return true;
+        }
+        false
+    }
+
     /// The next message from the broker, counted off the queue.
     fn took(&self, b: Vec<u8>) -> Vec<u8> {
         self.queued.fetch_sub(b.len(), Ordering::Relaxed);
@@ -909,10 +1161,24 @@ impl Stream for Pipe {
 
     fn read(&mut self, max: usize, timeout: Duration) -> Result<Vec<u8>, LanError> {
         use std::sync::mpsc::RecvTimeoutError;
+        if self.expire() {
+            return Err(LanError::Unavailable("the broker closed the connection".into()));
+        }
+        let timeout = self
+            .s
+            .acknowledgment_deadline()
+            .map(|d| timeout.min(d.saturating_duration_since(Instant::now())))
+            .unwrap_or(timeout);
         if self.pending.is_empty() {
             match self.rx.recv_timeout(timeout) {
                 Ok(b) => self.pending = self.took(b),
-                Err(RecvTimeoutError::Timeout) => return Ok(vec![]),
+                Err(RecvTimeoutError::Timeout) => {
+                    return if self.expire() {
+                        Err(LanError::Unavailable("MQTT acknowledgment timed out".into()))
+                    } else {
+                        Ok(vec![])
+                    };
+                }
                 Err(RecvTimeoutError::Disconnected) => {
                     return Err(LanError::Unavailable("the broker closed the connection".into()));
                 }
@@ -930,6 +1196,9 @@ impl Stream for Pipe {
 
     fn readable(&mut self) -> bool {
         use std::sync::mpsc::TryRecvError;
+        if self.expire() {
+            return true;
+        }
         if !self.pending.is_empty() {
             return true;
         }
@@ -987,12 +1256,12 @@ mod tests {
         let mut body = id.to_be_bytes().to_vec();
         for f in filters {
             body.extend(string(f));
-            body.push(1);
+            body.push(0);
         }
         packet(0x82, body)
     }
     fn publish(topic: &str, payload: &str, retain: bool) -> Vec<u8> {
-        publish_packet(topic, payload.as_bytes(), retain)
+        publish_packet(topic, payload.as_bytes(), retain, 0, 0)
     }
 
     fn broker(anonymous: bool) -> Arc<Broker> {
@@ -1166,7 +1435,10 @@ mod tests {
         // The device drops off without a goodbye: its will goes out and is retained.
         d.close();
         assert_eq!(read_all(&mut p), publish("zigbee2mqtt/bridge/state", "offline", false));
-        assert_eq!(b.state.lock().retained.get("zigbee2mqtt/bridge/state").map(Vec::as_slice), Some(&b"offline"[..]));
+        assert_eq!(
+            b.state.lock().retained.get("zigbee2mqtt/bridge/state").map(|m| m.payload.as_slice()),
+            Some(&b"offline"[..])
+        );
         // An empty retained message clears it.
         let (mut d, _rx) = device(&b);
         d.feed(&connect("z2m", Some(("runewatt", "secret")), None));
@@ -1322,5 +1594,384 @@ mod tests {
         assert!(PendingSlot::take(&b, "2001:db8:1:2:ffff::1".parse().unwrap()).is_none(), "same /64");
         assert!(PendingSlot::take(&b, "2001:db8:1:3::1".parse().unwrap()).is_some(), "another /64");
         drop(slots);
+    }
+
+    fn subscribe_levels(id: u16, filters: &[(&str, u8)]) -> Vec<u8> {
+        let mut body = id.to_be_bytes().to_vec();
+        for (filter, qos) in filters {
+            body.extend(string(filter));
+            body.push(*qos);
+        }
+        packet(0x82, body)
+    }
+
+    fn connected(b: &Arc<Broker>, id: &str) -> (Session, std::sync::mpsc::Receiver<Vec<u8>>) {
+        let (mut session, rx) = device(b);
+        assert_eq!(session.feed(&connect(id, None, None)), Flow::Continue);
+        assert_eq!(drain(&rx), vec![vec![0x20, 2, 0, 0]]);
+        (session, rx)
+    }
+
+    fn complete(s: &mut Session, rx: &std::sync::mpsc::Receiver<Vec<u8>>, qos: u8, id: u16) {
+        if qos == 1 {
+            assert_eq!(s.feed(&ack(0x40, id)), Flow::Continue);
+        } else if qos == 2 {
+            assert_eq!(s.feed(&ack(0x50, id)), Flow::Continue);
+            assert_eq!(drain(rx), vec![ack(0x62, id)]);
+            assert_eq!(s.feed(&ack(0x70, id)), Flow::Continue);
+        }
+    }
+
+    #[test]
+    fn outbound_levels_cover_every_publisher_and_subscriber_combination() {
+        for requested in 0..=2 {
+            for sent in 0..=2 {
+                let b = broker(true);
+                let (mut subscriber, rx) = connected(&b, "subscriber");
+                assert_eq!(subscriber.feed(&subscribe_levels(10, &[("t", requested)])), Flow::Continue);
+                assert_eq!(drain(&rx), vec![vec![0x90, 3, 0, 10, requested]]);
+                let (mut publisher, replies) = connected(&b, "publisher");
+                assert_eq!(publisher.feed(&publish_packet("t", b"message", false, sent, 99)), Flow::Continue);
+                let level = requested.min(sent);
+                assert_eq!(drain(&rx), vec![publish_packet("t", b"message", false, level, 1)]);
+                complete(&mut subscriber, &rx, level, 1);
+                assert!(drain(&rx).is_empty());
+                let st = b.state.lock();
+                let c = &st.clients[&subscriber.key.unwrap()];
+                assert!(c.inflight.is_empty());
+                assert_eq!(c.outgoing_bytes, 0);
+                drop(st);
+                match sent {
+                    0 => assert!(drain(&replies).is_empty()),
+                    1 => assert_eq!(drain(&replies), vec![ack(0x40, 99)]),
+                    2 => {
+                        assert_eq!(drain(&replies), vec![ack(0x50, 99)]);
+                        assert_eq!(publisher.feed(&ack(0x62, 99)), Flow::Continue);
+                        assert_eq!(drain(&replies), vec![ack(0x70, 99)]);
+                    }
+                    _ => unreachable!(),
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn retained_levels_overlap_resubscribe_and_unsubscribe() {
+        let b = broker(true);
+        let (mut publisher, replies) = connected(&b, "publisher");
+        publisher.feed(&publish_packet("state/a", b"value", true, 2, 42));
+        assert_eq!(drain(&replies), vec![ack(0x50, 42)]);
+        publisher.feed(&ack(0x62, 42));
+        drain(&replies);
+        let (mut subscriber, rx) = connected(&b, "subscriber");
+        subscriber.feed(&subscribe_levels(1, &[("state/#", 1), ("state/+", 2)]));
+        assert_eq!(drain(&rx), vec![vec![0x90, 4, 0, 1, 1, 2], publish_packet("state/a", b"value", true, 2, 1)]);
+        complete(&mut subscriber, &rx, 2, 1);
+        subscriber.feed(&subscribe_levels(2, &[("state/+", 0)]));
+        assert_eq!(drain(&rx), vec![vec![0x90, 3, 0, 2, 0], publish_packet("state/a", b"value", true, 1, 2)]);
+        complete(&mut subscriber, &rx, 1, 2);
+        let mut unsubscribe = 3u16.to_be_bytes().to_vec();
+        unsubscribe.extend(string("state/#"));
+        subscriber.feed(&packet(0xA2, unsubscribe));
+        assert_eq!(drain(&rx), vec![ack(0xB0, 3)]);
+        publisher.feed(&publish_packet("state/a", b"", true, 2, 42));
+        assert_eq!(drain(&rx), vec![publish_packet("state/a", b"", false, 0, 0)]);
+        assert!(b.retained("state/a").is_none());
+        assert_eq!(b.state.lock().retained_bytes, 0);
+    }
+
+    #[test]
+    fn duplicate_qos_two_handshakes_and_packet_id_reuse() {
+        let b = broker(true);
+        let (mut subscriber, rx) = connected(&b, "subscriber");
+        subscriber.feed(&subscribe_levels(1, &[("t", 2)]));
+        drain(&rx);
+        let (mut publisher, replies) = connected(&b, "publisher");
+        let mut publication = publish_packet("t", b"once", false, 2, 7);
+        publisher.feed(&publication);
+        publication[0] |= 8;
+        publisher.feed(&publication);
+        assert_eq!(drain(&replies), vec![ack(0x50, 7), ack(0x50, 7)]);
+        assert_eq!(drain(&rx), vec![publish_packet("t", b"once", false, 2, 1)]);
+        for _ in 0..2 {
+            subscriber.feed(&ack(0x50, 1));
+            assert_eq!(drain(&rx), vec![ack(0x62, 1)]);
+            publisher.feed(&ack(0x62, 7));
+            assert_eq!(drain(&replies), vec![ack(0x70, 7)]);
+        }
+        subscriber.feed(&ack(0x70, 1));
+        subscriber.feed(&ack(0x70, 1));
+        assert_eq!(b.state.lock().clients[&subscriber.key.unwrap()].outgoing_bytes, 0);
+        publisher.feed(&publish_packet("t", b"new", false, 2, 7));
+        assert_eq!(drain(&rx), vec![publish_packet("t", b"new", false, 2, 2)]);
+    }
+
+    #[test]
+    fn packet_ids_wrap_without_reusing_incomplete_deliveries() {
+        let b = broker(true);
+        let (mut subscriber, rx) = connected(&b, "subscriber");
+        subscriber.feed(&subscribe_levels(1, &[("t", 1)]));
+        drain(&rx);
+        let key = subscriber.key.unwrap();
+        b.state.lock().clients.get_mut(&key).unwrap().next_packet_id = u16::MAX - 1;
+        for id in [u16::MAX, 1, 2] {
+            b.state.lock().route("t", b"x", false, 1);
+            assert_eq!(drain(&rx), vec![publish_packet("t", b"x", false, 1, id)]);
+            b.state.lock().clients.get_mut(&key).unwrap().next_packet_id = u16::MAX - 1;
+        }
+        subscriber.feed(&ack(0x40, 1));
+        b.state.lock().route("t", b"reused", false, 1);
+        assert_eq!(drain(&rx), vec![publish_packet("t", b"reused", false, 1, 1)]);
+        assert_eq!(b.state.lock().clients[&key].inflight.len(), 3);
+    }
+
+    #[test]
+    fn retained_burst_flows_through_a_bounded_window_in_order() {
+        for qos in [1, 2] {
+            let b = broker(true);
+            let (mut publisher, replies) = connected(&b, "publisher");
+            for i in 0..1500 {
+                publisher.feed(&publish_packet(&format!("state/{i:04}"), b"value", true, qos, 1));
+                assert_eq!(drain(&replies), vec![ack(if qos == 1 { 0x40 } else { 0x50 }, 1)]);
+                if qos == 2 {
+                    publisher.feed(&ack(0x62, 1));
+                    assert_eq!(drain(&replies), vec![ack(0x70, 1)]);
+                }
+            }
+            let (mut subscriber, rx) = connected(&b, "subscriber");
+            subscriber.feed(&subscribe_levels(9, &[("state/#", 2)]));
+            assert_eq!(rx.try_recv().unwrap(), vec![0x90, 3, 0, 9, 2]);
+            let key = subscriber.key.unwrap();
+            assert_eq!(b.state.lock().clients[&key].inflight.len(), MAX_INFLIGHT);
+            assert_eq!(b.state.lock().clients[&key].outgoing.len(), 1500 - MAX_INFLIGHT);
+            let (mut publications, mut completed) = (0, 0);
+            while completed < 1500 {
+                let next = rx.try_recv().expect("pending delivery or release");
+                if next[0] >> 4 == 3 {
+                    let id = publications + 1;
+                    assert_eq!(next, publish_packet(&format!("state/{publications:04}"), b"value", true, qos, id));
+                    publications += 1;
+                    assert_eq!(subscriber.feed(&ack(if qos == 1 { 0x40 } else { 0x50 }, id)), Flow::Continue);
+                    if qos == 1 {
+                        completed += 1;
+                    }
+                } else {
+                    assert_eq!(next, ack(0x62, completed + 1));
+                    assert_eq!(subscriber.feed(&ack(0x70, completed + 1)), Flow::Continue);
+                    completed += 1;
+                }
+                assert!(b.state.lock().clients[&key].inflight.len() <= MAX_INFLIGHT);
+            }
+            assert_eq!(publications, 1500);
+            assert!(drain(&rx).is_empty());
+            let st = b.state.lock();
+            let client = &st.clients[&key];
+            assert!(client.inflight.is_empty() && client.outgoing.is_empty());
+            assert_eq!(client.outgoing_bytes, 0);
+        }
+    }
+
+    #[test]
+    fn full_delivery_queues_close_only_the_slow_client_and_publish_its_will() {
+        for payload in [vec![b'x'; 1], vec![b'x'; 1 << 20]] {
+            let b = broker(true);
+            let (mut observer, received) = connected(&b, "observer");
+            observer.feed(&subscribe(1, &["status"]));
+            drain(&received);
+            let (mut subscriber, rx) = device(&b);
+            subscriber.feed(&connect("slow", None, Some(("status", "offline"))));
+            subscriber.feed(&subscribe_levels(2, &[("t", 1)]));
+            drain(&rx);
+            let key = subscriber.key.unwrap();
+            for i in 0..=MAX_QUEUE {
+                b.state.lock().route("t", &payload, false, 1);
+                if !b.state.lock().clients.contains_key(&key) {
+                    break;
+                }
+                assert!(i < MAX_QUEUE, "queue never reached its limit");
+                assert!(b.state.lock().clients[&key].outgoing_bytes <= MAX_QUEUED_BYTES);
+            }
+            assert!(!b.state.lock().clients.contains_key(&key));
+            assert_eq!(b.clients(), 1);
+            assert_eq!(drain(&received), vec![publish("status", "offline", false)]);
+            assert_eq!(subscriber.feed(&[0xC0, 0]), Flow::Close);
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn missing_acknowledgments_expire_even_with_keepalive_traffic() {
+        let b = broker(true);
+        for (qos, received) in [(1, false), (2, false), (2, true)] {
+            let mut subscriber = plugin(&b);
+            subscriber.write(&connect("subscriber", None, None)).unwrap();
+            subscriber.write(&subscribe_levels(1, &[("t", qos)])).unwrap();
+            read_all(&mut subscriber);
+            b.state.lock().route("t", b"x", false, qos);
+            assert_eq!(read_all(&mut subscriber), publish_packet("t", b"x", false, qos, 1));
+            if received {
+                subscriber.write(&ack(0x50, 1)).unwrap();
+                assert_eq!(read_all(&mut subscriber), ack(0x62, 1));
+            }
+            tokio::time::advance(ACK_WITHIN - Duration::from_secs(1)).await;
+            subscriber.write(&[0xC0, 0]).unwrap();
+            assert_eq!(read_all(&mut subscriber), vec![0xD0, 0]);
+            if received {
+                subscriber.write(&ack(0x50, 1)).unwrap();
+                assert_eq!(read_all(&mut subscriber), ack(0x62, 1));
+            }
+            tokio::time::advance(Duration::from_secs(2)).await;
+            assert!(subscriber.readable());
+            assert!(subscriber.read(1024, Duration::ZERO).is_err());
+            assert_eq!(b.clients(), 0);
+        }
+        let (mut publisher, replies) = connected(&b, "publisher");
+        publisher.feed(&publish_packet("t", b"x", false, 2, 1));
+        assert_eq!(drain(&replies), vec![ack(0x50, 1)]);
+        tokio::time::advance(ACK_WITHIN + Duration::from_secs(1)).await;
+        assert_eq!(publisher.feed(&[0xC0, 0]), Flow::Close);
+    }
+
+    #[test]
+    fn malformed_headers_ids_and_acknowledgment_stages_close_cleanly() {
+        for bytes in [
+            vec![0x41, 2, 0, 1],
+            vec![0x60, 2, 0, 1],
+            vec![0x50, 2, 0, 0],
+            vec![0x70, 3, 0, 1, 9],
+            vec![0x40, 1, 1],
+            vec![0xC0, 1, 0],
+            publish_packet("t", b"x", false, 2, 0),
+            vec![0x38, 3, 0, 1, b't'],
+            subscribe_levels(0, &[("t", 1)]),
+            subscribe_levels(1, &[("t", 3)]),
+            vec![0xA2, 2, 0, 1],
+        ] {
+            let b = broker(true);
+            let (mut session, _) = connected(&b, "client");
+            assert_eq!(session.feed(&bytes), Flow::Close, "{bytes:?}");
+        }
+        for (qos, bad_ack) in [(1, 0x50), (1, 0x70), (2, 0x40), (2, 0x70)] {
+            let b = broker(true);
+            let (mut subscriber, rx) = connected(&b, "client");
+            subscriber.feed(&subscribe_levels(1, &[("t", qos)]));
+            drain(&rx);
+            b.state.lock().route("t", b"x", false, qos);
+            assert_eq!(subscriber.feed(&ack(bad_ack, 1)), Flow::Close);
+        }
+    }
+
+    #[test]
+    fn incoming_qos_two_is_bounded_and_reconnect_discards_session_state() {
+        let b = broker(true);
+        let (mut publisher, replies) = connected(&b, "publisher");
+        for id in 1..=MAX_INFLIGHT as u16 {
+            assert_eq!(publisher.feed(&publish_packet("t", b"x", false, 2, id)), Flow::Continue);
+            assert_eq!(drain(&replies), vec![ack(0x50, id)]);
+        }
+        assert_eq!(publisher.feed(&publish_packet("t", b"x", false, 2, MAX_INFLIGHT as u16 + 1)), Flow::Close);
+        assert_eq!(publisher.qos2.len(), MAX_INFLIGHT);
+        publisher.close();
+        let (mut publisher, replies) = connected(&b, "publisher");
+        assert!(publisher.qos2.is_empty());
+        assert_eq!(publisher.feed(&publish_packet("t", b"new", false, 2, 1)), Flow::Continue);
+        assert_eq!(drain(&replies), vec![ack(0x50, 1)]);
+    }
+
+    #[test]
+    fn wills_keep_their_qos_and_protected_retained_topics_stay_private() {
+        let b = broker(true);
+        let (mut observer, received) = connected(&b, "observer");
+        observer.feed(&subscribe_levels(1, &[("#", 2)]));
+        drain(&received);
+        let (mut source, replies) = device(&b);
+        let mut connection = connect("source", None, Some(("status", "offline")));
+        // Fixed header is two bytes and MQTT protocol name is six bytes.
+        connection[9] |= 2 << 3;
+        assert_eq!(source.feed(&connection), Flow::Continue);
+        drain(&replies);
+        source.close();
+        assert_eq!(drain(&received), vec![publish_packet("status", b"offline", false, 2, 1)]);
+        complete(&mut observer, &received, 2, 1);
+        b.reserve("radio", &["radio/control/#"]);
+        b.state.lock().route("radio/control/key", b"secret", true, 2);
+        assert!(drain(&received).is_empty());
+        observer.feed(&subscribe_levels(2, &[("radio/#", 2)]));
+        assert_eq!(drain(&received), vec![vec![0x90, 3, 0, 2, 2]]);
+        observer.feed(&publish_packet("radio/control/key", b"overwrite", true, 2, 99));
+        assert_eq!(drain(&received), vec![ack(0x50, 99)]);
+        assert_eq!(b.retained("radio/control/key"), Some(b"secret".to_vec()));
+    }
+
+    #[test]
+    fn replacing_a_client_discards_outstanding_deliveries_and_old_acks() {
+        let b = broker(true);
+        let (mut old, rx) = connected(&b, "subscriber");
+        old.feed(&subscribe_levels(1, &[("t", 2)]));
+        drain(&rx);
+        b.state.lock().route("t", b"old", false, 2);
+        assert_eq!(drain(&rx), vec![publish_packet("t", b"old", false, 2, 1)]);
+        let (mut fresh, replies) = connected(&b, "subscriber");
+        assert_eq!(old.feed(&ack(0x50, 1)), Flow::Close);
+        fresh.feed(&subscribe_levels(1, &[("t", 2)]));
+        assert_eq!(drain(&replies), vec![vec![0x90, 3, 0, 1, 2]]);
+        b.state.lock().route("t", b"new", false, 2);
+        assert_eq!(drain(&replies), vec![publish_packet("t", b"new", false, 2, 1)]);
+        complete(&mut fresh, &replies, 2, 1);
+    }
+
+    #[tokio::test]
+    async fn tcp_connection_closes_when_an_acknowledgment_deadline_expires() {
+        let b = broker(true);
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(b.clone().serve(listener));
+        let mut socket = TcpStream::connect(address).await.unwrap();
+        socket.write_all(&connect("tcp", None, None)).await.unwrap();
+        let mut connack = [0; 4];
+        tokio::time::timeout(Duration::from_secs(5), socket.read_exact(&mut connack)).await.unwrap().unwrap();
+        assert_eq!(connack, [0x20, 2, 0, 0]);
+        socket.write_all(&subscribe_levels(1, &[("t", 1)])).await.unwrap();
+        let mut suback = [0; 5];
+        tokio::time::timeout(Duration::from_secs(5), socket.read_exact(&mut suback)).await.unwrap().unwrap();
+        assert_eq!(suback, [0x90, 3, 0, 1, 1]);
+        b.state.lock().route("t", b"x", false, 1);
+        let expected = publish_packet("t", b"x", false, 1, 1);
+        let mut publication = vec![0; expected.len()];
+        tokio::time::timeout(Duration::from_secs(5), socket.read_exact(&mut publication)).await.unwrap().unwrap();
+        assert_eq!(publication, expected);
+        tokio::time::pause();
+        tokio::time::advance(ACK_WITHIN + Duration::from_secs(1)).await;
+        tokio::task::yield_now().await;
+        tokio::time::resume();
+        let mut next = [0; 1];
+        assert_eq!(tokio::time::timeout(Duration::from_secs(2), socket.read(&mut next)).await.unwrap().unwrap(), 0);
+        assert_eq!(b.clients(), 0);
+        server.abort();
+    }
+
+    #[test]
+    fn legacy_mqtt_three_one_duplicate_flags_follow_its_protocol() {
+        let b = broker(true);
+        let (mut subscriber, rx) = device(&b);
+        let mut body = string("MQIsdp");
+        body.extend([3, 2, 0, 60]);
+        body.extend(string("legacy"));
+        assert_eq!(subscriber.feed(&packet(0x10, body)), Flow::Continue);
+        drain(&rx);
+        let mut subscription = subscribe_levels(1, &[("t", 2)]);
+        subscription[0] |= 8;
+        assert_eq!(subscriber.feed(&subscription), Flow::Continue);
+        drain(&rx);
+        b.state.lock().route("t", b"x", false, 2);
+        assert_eq!(drain(&rx), vec![publish_packet("t", b"x", false, 2, 1)]);
+        subscriber.feed(&ack(0x50, 1));
+        assert_eq!(drain(&rx), vec![ack(0x62, 1)]);
+        subscriber.feed(&ack(0x50, 1));
+        assert_eq!(drain(&rx), vec![ack(0x6A, 1)]);
+        subscriber.feed(&ack(0x70, 1));
+        assert_eq!(subscriber.feed(&ack(0x6A, 99)), Flow::Continue);
+        assert_eq!(drain(&rx), vec![ack(0x70, 99)]);
+        let (mut modern, _) = connected(&b, "modern");
+        assert_eq!(modern.feed(&ack(0x6A, 99)), Flow::Close);
     }
 }
