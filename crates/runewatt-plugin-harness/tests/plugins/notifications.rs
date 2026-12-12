@@ -165,7 +165,7 @@ fn selected_delivery_method_requires_its_own_credentials_without_fallback() {
         ),
     ] {
         let (mut h, requests) = harness(name, cfg, |_| panic!("must not send"));
-        assert!(h.init().unwrap_err().contains(missing));
+        assert!(setup_error(&mut h, name).contains(missing));
         assert!(requests.lock().unwrap().is_empty());
     }
 }
@@ -183,7 +183,7 @@ fn slack_webhook_urls_are_exact_and_do_not_echo_secrets() {
     ] {
         let (mut h, _) =
             harness("slack", json!({"delivery_method":"webhook","webhook_url":url}), |_| panic!("must not send"));
-        let error = h.init().unwrap_err();
+        let error = setup_error(&mut h, "slack");
         assert!(!error.contains("secret"), "{error}");
     }
 }
@@ -434,7 +434,7 @@ fn invalid_inputs_fail_before_network_requests() {
         "https://user:pass@discord.com/api/webhooks/1/secret",
     ] {
         let (mut h, requests) = harness("discord", json!({"webhook_url":url}), |_| panic!("must not send"));
-        let error = h.init().unwrap_err();
+        let error = setup_error(&mut h, "discord");
         assert!(!error.contains("secret"));
         assert!(requests.lock().unwrap().is_empty());
     }
@@ -487,4 +487,227 @@ fn missing_or_malformed_acknowledgments_are_not_success() {
             assert!(!error.contains("secret_token"), "{error}");
         }
     }
+}
+
+fn setup_error(h: &mut Harness, domain: &str) -> String {
+    if let Err(error) = h.init() {
+        return error;
+    }
+    assert_eq!(h.state(&h.find("sensor", "connection")).state, "needs_setup");
+    h.call(&format!("{domain}.test_connection"), &[], json!({})).unwrap_err()
+}
+
+fn probe_reply(name: &str, r: &Req) -> Resp {
+    let body = match name {
+        "telegram" if r.path.ends_with("/getMe") => json!({"ok":true,"result":{"id":123456,"is_bot":true}}),
+        "telegram" => json!({"ok":true,"result":{"id":-12345,"type":"group"}}),
+        "discord" if r.path.ends_with("/@me") => json!({"id":"999","bot":true}),
+        "discord" if r.path.contains("/channels/") => json!({"id":"123456","type":0}),
+        "discord" => json!({"id":"123456","type":1,"channel_id":"777","token":"must-not-leak"}),
+        "slack" => json!({"ok":true,"bot_id":"B123","team_id":"T123","user_id":"U123"}),
+        "matrix" if r.path.ends_with("/whoami") => json!({"user_id":"@notify:example.org"}),
+        "matrix" if r.path.contains("/m.room.member/") => json!({"membership":"join"}),
+        "matrix" => return Resp::json(404, &json!({"errcode":"M_NOT_FOUND"})),
+        _ => unreachable!(),
+    };
+    Resp::json(200, &body)
+}
+
+#[test]
+fn setup_probes_credentials_and_destinations_without_sending() {
+    for (name, cfg) in [
+        ("telegram", config("telegram")),
+        ("discord", config("discord")),
+        ("discord", discord_bot()),
+        ("slack", config("slack")),
+        ("matrix", config("matrix")),
+    ] {
+        let (mut h, requests) = harness(name, cfg, move |r| probe_reply(name, r));
+        h.init().unwrap();
+        let status = h.find("sensor", "connection");
+        assert_eq!(h.state(&status).state, "installed");
+        assert!(requests.lock().unwrap().is_empty());
+        h.call(&format!("{name}.test_connection"), &[], json!({})).unwrap();
+        assert_eq!(h.state(&status).state, "connected");
+        assert!(!h.attr(&status, "error").to_string().contains("must-not-leak"));
+        for r in requests.lock().unwrap().iter() {
+            assert!(
+                r.method == "GET" || (name == "slack" && r.is("POST", "/api/auth.test")),
+                "{} {}",
+                r.method,
+                r.path
+            );
+            assert!(!r.path.contains("sendMessage") && !r.path.contains("postMessage") && !r.path.contains("/send/"));
+        }
+    }
+}
+
+#[test]
+fn slack_webhook_stays_unverified_until_explicit_delivery() {
+    let (mut h, requests) = harness("slack", slack_webhook(), |_| Resp::text(200, "ok"));
+    h.init().unwrap();
+    h.call("slack.test_connection", &[], json!({})).unwrap();
+    assert!(requests.lock().unwrap().is_empty());
+    assert_eq!(h.state(&h.find("sensor", "connection")).state, "installed");
+    h.call("slack.test_delivery", &[], json!({})).unwrap();
+    assert_eq!(h.state(&h.find("sensor", "connection")).state, "connected");
+    let r = requests.lock().unwrap();
+    assert_eq!(r.len(), 1);
+    assert_eq!(r[0].json()["text"], "Runewatt test notification.");
+}
+
+#[test]
+fn explicit_delivery_uses_the_configured_destination_and_existing_safety_checks() {
+    for name in ["telegram", "discord", "slack", "matrix"] {
+        let (mut h, requests) = harness(name, config(name), move |r| {
+            if r.path.ends_with("/m.room.encryption") {
+                Resp::json(404, &json!({"errcode":"M_NOT_FOUND"}))
+            } else {
+                Resp::json(200, &accepted(name))
+            }
+        });
+        h.init().unwrap();
+        let service = format!("{name}.test_delivery");
+        assert!(h.call(&service, &[], json!({"destination":"different"})).is_err());
+        assert!(requests.lock().unwrap().is_empty());
+        h.call(&service, &[], json!({})).unwrap();
+        assert_eq!(h.state(&h.find("sensor", "connection")).state, "connected");
+        let r = requests.lock().unwrap();
+        let delivery = r.last().unwrap().json();
+        let field = match name {
+            "discord" => "content",
+            "matrix" => "body",
+            _ => "text",
+        };
+        assert_eq!(delivery[field], "Runewatt test notification.");
+        if name == "discord" {
+            assert_eq!(delivery["allowed_mentions"]["parse"], json!([]));
+        }
+    }
+}
+
+#[test]
+fn failed_probes_are_sanitized_not_retried_and_recover_after_configuration() {
+    for name in ["telegram", "discord", "slack", "matrix"] {
+        let fail = Arc::new(Mutex::new(true));
+        let switch = fail.clone();
+        let (mut h, requests) = harness(name, config(name), move |r| {
+            if *switch.lock().unwrap() {
+                Resp::json(401, &json!({"error":"secret-token-private-message"}))
+            } else {
+                probe_reply(name, r)
+            }
+        });
+        h.init().unwrap();
+        let service = format!("{name}.test_connection");
+        let error = h.call(&service, &[], json!({})).unwrap_err();
+        assert!(!error.contains("secret-token-private-message"));
+        assert_eq!(requests.lock().unwrap().len(), 1);
+        assert_eq!(h.state(&h.find("sensor", "connection")).state, "needs_setup");
+        *fail.lock().unwrap() = false;
+        h.reconfigure(config(name)).unwrap();
+        assert_eq!(h.state(&h.find("sensor", "connection")).state, "installed");
+        h.call(&service, &[], json!({})).unwrap();
+        assert_eq!(h.state(&h.find("sensor", "connection")).state, "connected");
+    }
+}
+
+#[test]
+fn malformed_or_wrong_identity_probe_responses_never_mark_connected() {
+    for name in ["telegram", "discord", "slack", "matrix"] {
+        let (mut h, _) = harness(name, config(name), |_| {
+            Resp::json(200, &json!({"ok":true,"result":{},"id":"999","type":1,"channel_id":"777"}))
+        });
+        h.init().unwrap();
+        assert!(h.call(&format!("{name}.test_connection"), &[], json!({})).is_err());
+        assert_ne!(h.state(&h.find("sensor", "connection")).state, "connected");
+    }
+}
+
+#[test]
+fn missing_configuration_stays_recoverable_without_network_requests() {
+    let (mut h, requests) = harness("discord", json!({"delivery_method":"bot"}), |r| probe_reply("discord", r));
+    h.init().unwrap();
+    assert_eq!(h.state(&h.find("sensor", "connection")).state, "needs_setup");
+    assert!(h.call("discord.test_delivery", &[], json!({})).is_err());
+    assert!(requests.lock().unwrap().is_empty());
+    h.reconfigure(discord_bot()).unwrap();
+    h.call("discord.test_connection", &[], json!({})).unwrap();
+    assert_eq!(h.state(&h.find("sensor", "connection")).state, "connected");
+}
+
+#[test]
+fn matrix_setup_refuses_encrypted_rooms_or_missing_membership() {
+    for joined in [false, true] {
+        let (mut h, requests) = harness("matrix", config("matrix"), move |r| {
+            if r.path.ends_with("/whoami") {
+                probe_reply("matrix", r)
+            } else if r.path.contains("/m.room.member/") {
+                Resp::json(200, &json!({"membership":if joined {"join"} else {"invite"}}))
+            } else {
+                Resp::json(200, &json!({"algorithm":"m.megolm.v1.aes-sha2"}))
+            }
+        });
+        h.init().unwrap();
+        assert!(h.call("matrix.test_connection", &[], json!({})).is_err());
+        assert_eq!(h.state(&h.find("sensor", "connection")).state, "needs_setup");
+        assert!(requests.lock().unwrap().iter().all(|r| r.method == "GET"));
+    }
+}
+
+#[test]
+fn probe_outages_and_unreadable_responses_are_unavailable_without_retries() {
+    for status in [200, 301, 429, 500] {
+        let (mut h, requests) = harness("slack", config("slack"), move |_| {
+            if status == 200 {
+                Resp::json(200, &json!({"ok":false,"error":"ratelimited","secret":"private"}))
+            } else {
+                Resp::text(status, "private-secret-token")
+            }
+        });
+        h.init().unwrap();
+        let error = h.call("slack.test_connection", &[], json!({})).unwrap_err();
+        assert!(!error.contains("private"));
+        assert_eq!(h.state(&h.find("sensor", "connection")).state, "unavailable");
+        assert_eq!(requests.lock().unwrap().len(), 1);
+    }
+    let (mut h, _) = harness("discord", config("discord"), |_| Resp::text(200, "secret invalid JSON"));
+    h.init().unwrap();
+    let error = h.call("discord.test_connection", &[], json!({})).unwrap_err();
+    assert!(!error.contains("secret"));
+    assert_eq!(h.state(&h.find("sensor", "connection")).state, "unavailable");
+}
+
+#[test]
+fn setup_uses_matrix_local_transport_and_preserves_independent_grants() {
+    for local in [false, true] {
+        let host = if local { "matrix.local" } else { "chat.example.com" };
+        let mut cfg = config("matrix");
+        cfg["homeserver"] = json!(format!("{}://{host}/base", if local { "http" } else { "https" }));
+        cfg["local"] = json!(local);
+        let mut h = Harness::new("matrix")
+            .config(cfg)
+            .revoke(if local { "network:http" } else { "lan:http:{config.homeserver}" })
+            .net(FakeNet::new().http(host, |r: &Req| {
+                assert!(r.path.starts_with("/base/_matrix/"));
+                assert_eq!(r.header("authorization"), Some("Bearer secret_token"));
+                probe_reply("matrix", r)
+            }))
+            .build()
+            .unwrap();
+        h.init().unwrap();
+        h.call("matrix.test_connection", &[], json!({})).unwrap();
+        assert_eq!(h.state(&h.find("sensor", "connection")).state, "connected");
+    }
+}
+
+#[test]
+fn failed_test_delivery_is_not_retried_or_marked_connected() {
+    let (mut h, requests) = harness("slack", slack_webhook(), |_| Resp::text(500, "private webhook token"));
+    h.init().unwrap();
+    let error = h.call("slack.test_delivery", &[], json!({})).unwrap_err();
+    assert!(!error.contains("private"));
+    h.advance(std::time::Duration::from_secs(60)).unwrap();
+    assert_eq!(requests.lock().unwrap().len(), 1);
+    assert_eq!(h.state(&h.find("sensor", "connection")).state, "unavailable");
 }

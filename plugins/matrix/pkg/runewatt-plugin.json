@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.matrix",
   "name": "Matrix",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "api": "0.2.0",
   "description": "Send notifications through matrix.org or your own homeserver to unencrypted Matrix rooms. Encrypted rooms are not supported yet.",
   "authors": [
@@ -13,7 +13,9 @@
   "domains": [
     "matrix"
   ],
-  "entity_domains": [],
+  "entity_domains": [
+    "sensor"
+  ],
   "capabilities": [
     {
       "capability": "network:http",
@@ -61,7 +63,7 @@
       "room_id": {
         "type": "string",
         "title": "Default room ID",
-        "description": "Copy the internal room ID (!\u2026:server) from the room settings, not its #alias. The room must be unencrypted; encrypted rooms are refused."
+        "description": "Copy the internal room ID (!…:server) from the room settings, not its #alias. The room must be unencrypted; encrypted rooms are refused."
       }
     }
   },
@@ -113,5 +115,20 @@
   },
   "extensions": [
     "runewatt:lan@0.1.0"
-  ]
+  ],
+  "setup": {
+    "instructions": "Save your credentials and destination, then test the connection. Connection checks send no messages. Use Send test notification to confirm delivery to the configured destination. The account must already have joined an unencrypted room.",
+    "status_entity": {
+      "domain": "sensor",
+      "unique_id": "connection"
+    },
+    "test_service": "matrix.test_connection",
+    "actions": [
+      {
+        "service": "matrix.test_delivery",
+        "title": "Send test notification",
+        "description": "Sends one message saying \"Runewatt test notification.\" to the destination in settings. It is not retried automatically."
+      }
+    ]
+  }
 }

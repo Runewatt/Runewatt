@@ -4,8 +4,9 @@ Runewatt 0.7.15 adds a shared setup section to the installation/settings panel. 
 hands off to settings, saving stays in the panel, and **Done** closes it. Hue and UniFi are
 the first adopters. MQTT follows in 0.7.16, including a real-server test against the built-in
 broker and permission recovery. Matter follows in 0.7.17 with a server API probe, snapshot
-validation and recovery tests. Notification providers still need setup adoption; automated
-prerequisite detection and Matter commissioning from the setup panel remain in TODO.
+validation and recovery tests. Telegram, Discord, Slack, Matrix and ntfy follow in 0.7.18
+with connection checks and explicit test messages. Automated prerequisite detection and
+Matter commissioning from the setup panel remain in TODO.
 
 An optional signed `setup` field in `runewatt-plugin.json` declares the UI:
 
@@ -37,6 +38,10 @@ The test service must make a real protocol/authentication check and update that 
 entity on success **and failure**. It receives an empty object and no entity targets. It
 must not send a notification, change a device or retry a control command as a connection
 test. Other setup actions may pair or authorize access, but only run when explicitly clicked.
+When a provider has no read-only check (Slack incoming webhooks), testing must leave it
+`installed` and explain the explicit delivery action. A partial check must name what it
+verified and what remains unchecked; ntfy server health does not verify publishing access,
+and Slack token authentication does not verify channel access.
 Each action has a short description so its effect is visible before the click. There are at
 most four extra actions; all services must belong to the plugin's declared domains, and
 each must actually be registered by that plugin at invocation time.
@@ -65,3 +70,8 @@ Tests cover the real server with Hue/UniFi Wasm packages (missing configuration,
 network access, credential preservation, disabled plugins and admin/ownership enforcement),
 the existing protocol fixtures, and UI installation/pairing/error recovery. Successful
 live-hardware/account verification is recorded separately in TODO.
+
+Notification setup tests cover bot/webhook selection, sanitized failures, explicit delivery,
+Matrix membership/encryption and ntfy health. Real-server tests verify secret preservation,
+method changes, disabled actions and denied optional network grants. Status reflects the
+last explicit setup check, resets when settings reload, and is not continuous monitoring.

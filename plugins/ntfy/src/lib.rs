@@ -1,4 +1,5 @@
 //! ntfy text notifications. No implicit sends, redirects or retries.
+mod setup;
 use runewatt_plugin_sdk::{
     http::Request,
     lan::Trust,
@@ -8,6 +9,8 @@ use runewatt_plugin_sdk::{
 use std::time::Duration;
 
 struct Ntfy {
+    status: Option<Entity>,
+    config_error: Option<String>,
     server: String,
     local: bool,
     topic: String,
@@ -18,8 +21,8 @@ fn topic_ok(topic: &str) -> bool {
     !topic.is_empty() && topic.len() <= 64 && topic.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
 }
 
-impl Plugin for Ntfy {
-    fn init(config: Config) -> Result<Self> {
+impl Ntfy {
+    fn configured(config: Config) -> Result<Self> {
         let server = config.0.get("server").and_then(Value::as_str).unwrap_or("https://ntfy.sh");
         let local = config.0.get("local").and_then(Value::as_bool).unwrap_or(false);
         if server.chars().any(char::is_control) {
@@ -59,10 +62,10 @@ impl Plugin for Ntfy {
                 "topic":{"type":"string","title":"Topic (optional)","description":"Leave unset to use the topic in settings.","minLength":1,"maxLength":64},
                 "priority":{"type":"integer","title":"Priority","minimum":1,"maximum":5,"default":3}
             }})).response(ResponseSupport::Optional).register()?;
-        Ok(Self { server: url.into(), local, topic, token })
+        Ok(Self { server: url.into(), local, topic, token, status: None, config_error: None })
     }
 
-    fn on_service_call(&mut self, call: ServiceCall) -> Result<Option<Value>> {
+    fn deliver(&self, call: ServiceCall) -> Result<Option<Value>> {
         if !call.is("ntfy", "send") {
             return Err(call.unsupported());
         }
@@ -122,6 +125,35 @@ impl Plugin for Ntfy {
             return Err(Error::msg("ntfy did not confirm the message for this topic; delivery is unconfirmed"));
         }
         Ok(Some(json!({"accepted":true})))
+    }
+}
+
+impl Plugin for Ntfy {
+    fn init(config: Config) -> Result<Self> {
+        let mut notifier = match Self::configured(config) {
+            Ok(notifier) => notifier,
+            Err(Error::Host(runewatt_plugin_sdk::HostError::Invalid(error))) => Self {
+                server: String::new(),
+                local: false,
+                topic: String::new(),
+                token: String::new(),
+                status: None,
+                config_error: Some(error),
+            },
+            Err(error) => return Err(error),
+        };
+        notifier.register_setup()?;
+        Ok(notifier)
+    }
+
+    fn on_service_call(&mut self, call: ServiceCall) -> Result<Option<Value>> {
+        if call.is("ntfy", "test_connection") || call.is("ntfy", "test_delivery") {
+            return self.setup_call(call);
+        }
+        if let Some(error) = &self.config_error {
+            return Err(Error::invalid(error));
+        }
+        self.deliver(call)
     }
 }
 

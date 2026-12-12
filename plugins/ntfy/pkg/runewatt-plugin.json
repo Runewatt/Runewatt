@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.ntfy",
   "name": "ntfy",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api": "0.2.0",
   "description": "Send notifications to ntfy.sh or your own ntfy server.",
   "authors": [
@@ -13,7 +13,9 @@
   "domains": [
     "ntfy"
   ],
-  "entity_domains": [],
+  "entity_domains": [
+    "sensor"
+  ],
   "capabilities": [
     {
       "capability": "network:http",
@@ -115,5 +117,20 @@
   },
   "extensions": [
     "runewatt:lan@0.1.0"
-  ]
+  ],
+  "setup": {
+    "instructions": "Save the server and topic, then test the connection. The health check does not verify publishing permission. Send a test notification to confirm delivery to your topic.",
+    "status_entity": {
+      "domain": "sensor",
+      "unique_id": "connection"
+    },
+    "test_service": "ntfy.test_connection",
+    "actions": [
+      {
+        "service": "ntfy.test_delivery",
+        "title": "Send test notification",
+        "description": "Sends one message saying \"Runewatt test notification.\" to the topic in settings. Not retried automatically."
+      }
+    ]
+  }
 }

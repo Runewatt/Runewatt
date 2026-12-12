@@ -1,5 +1,6 @@
 //! Shared delivery handling for the official notification plugins.
 //! Never return remote bodies or transport errors: they can contain credentials or messages.
+mod setup;
 use runewatt_plugin_sdk::{
     http::{Request, Response},
     prelude::*,
@@ -34,6 +35,8 @@ impl Provider {
 }
 
 pub struct Notifier {
+    status: Option<Entity>,
+    config_error: Option<String>,
     provider: Provider,
     webhook: bool,
     credential: String,
@@ -76,6 +79,25 @@ fn destination_ok(provider: Provider, value: &str) -> bool {
 
 impl Notifier {
     pub fn new(provider: Provider, config: Config) -> Result<Self> {
+        let mut notifier = match Self::configured(provider, config) {
+            Ok(notifier) => notifier,
+            Err(Error::Host(runewatt_plugin_sdk::HostError::Invalid(error))) => Self {
+                provider,
+                webhook: false,
+                credential: String::new(),
+                destination: String::new(),
+                matrix_base: "https://matrix.org".into(),
+                send_request: Request::send,
+                status: None,
+                config_error: Some(error),
+            },
+            Err(error) => return Err(error),
+        };
+        notifier.register_setup()?;
+        Ok(notifier)
+    }
+
+    fn configured(provider: Provider, config: Config) -> Result<Self> {
         // Defaults preserve existing installs. Never infer or fall back based on populated secrets.
         let webhook = if matches!(provider, Provider::Discord | Provider::Slack) {
             match config.0.get("delivery_method") {
@@ -169,6 +191,8 @@ impl Notifier {
             .description("Send a text notification. An optional title goes above the message. Success means the service accepted it, not that someone read it.")
             .schema(fields).response(ResponseSupport::Optional).register()?;
         Ok(Self {
+            status: None,
+            config_error: None,
             provider,
             webhook,
             credential,
@@ -187,7 +211,17 @@ impl Notifier {
         Ok(notifier)
     }
 
-    pub fn call(&self, call: ServiceCall) -> Result<Option<Value>> {
+    pub fn call(&mut self, call: ServiceCall) -> Result<Option<Value>> {
+        if call.is(self.provider.domain(), "test_connection") || call.is(self.provider.domain(), "test_delivery") {
+            return self.setup_call(call);
+        }
+        if let Some(error) = &self.config_error {
+            return Err(Error::invalid(error));
+        }
+        self.deliver(call)
+    }
+
+    fn deliver(&self, call: ServiceCall) -> Result<Option<Value>> {
         if !call.is(self.provider.domain(), "send") {
             return Err(call.unsupported());
         }

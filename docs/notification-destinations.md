@@ -5,9 +5,28 @@ bundled catalog, under `runewatt.telegram`, `runewatt.discord`, `runewatt.slack`
 `runewatt.matrix` and `runewatt.ntfy`. They send messages using your account or bot; no Runewatt relay account
 is involved. Existing Runewatt push and companion-app notifications work separately.
 
-After saving the plugin's setup fields, open **Plugin pages** and its notification page.
-Enter a message and press **Send notification** to test delivery. Installing or opening a
-page never sends a message automatically. Tokens and webhook URLs are password fields.
+After saving settings, use **Test connection** in the setup panel. This sends no message.
+**Send test notification** sends one message saying “Runewatt test notification.” to the
+configured destination. For a custom message, open **Plugin pages** and its notification page.
+Installing, saving settings or opening a page never sends a message automatically. Tokens
+and webhook URLs are password fields and remain saved when omitted from a settings update.
+
+Connection checks have specific limits:
+
+| Provider | What the check verifies |
+|---|---|
+| Telegram | Bot identity and access to the configured chat |
+| Discord webhook | Incoming webhook identity and associated channel |
+| Discord bot | Bot identity and access to a text channel/thread |
+| Slack bot | Token authentication only; channel access and delivery need a test message |
+| Slack webhook | No read-only verification endpoint; remains **Installed** until an explicit test message succeeds |
+| Matrix | Account identity, joined membership and an unencrypted room |
+| ntfy | Server health only; publishing permission and delivery need a test message |
+
+A successful connection check does not prove message delivery. Setup status records the
+last explicit check, resets after settings reload, and is not continuous monitoring.
+Rejected credentials, inaccessible destinations and unavailable endpoints remain visible;
+tests never add permissions or retry messages automatically.
 
 | Plugin | Setup | Automation action | Initial limits |
 |---|---|---|---|
@@ -147,3 +166,11 @@ or message text.
 The Wasm harness tests provider requests, acknowledgments, rejected credentials, rate
 limits, invalid input, unconfirmed delivery and Matrix encryption checks using fake
 HTTP services. These plugins have not yet been verified with live accounts.
+
+Setup references: [Telegram getMe](https://core.telegram.org/bots/api#getme) and
+[getChat](https://core.telegram.org/bots/api#getchat),
+[Discord webhook lookup](https://docs.discord.com/developers/resources/webhook#get-webhook-with-token),
+[channel lookup](https://docs.discord.com/developers/resources/channel#get-channel),
+[Slack auth.test](https://docs.slack.dev/reference/methods/auth.test/),
+[Matrix account identity](https://spec.matrix.org/latest/client-server-api/#get_matrixclientv3accountwhoami),
+and [ntfy health checks](https://docs.ntfy.sh/config/#health-checks).

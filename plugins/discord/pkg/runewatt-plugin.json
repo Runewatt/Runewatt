@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.discord",
   "name": "Discord",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "api": "0.2.0",
   "description": "Send Discord notifications through a channel webhook or your bot.",
   "authors": [
@@ -13,7 +13,9 @@
   "domains": [
     "discord"
   ],
-  "entity_domains": [],
+  "entity_domains": [
+    "sensor"
+  ],
   "capabilities": [
     {
       "capability": "network:http",
@@ -103,5 +105,20 @@
   "limits": {
     "memory_mb": 32,
     "storage_kb": 64
+  },
+  "setup": {
+    "instructions": "Save your credentials and destination, then test the connection. Connection checks send no messages. Use Send test notification to confirm delivery to the configured destination.",
+    "status_entity": {
+      "domain": "sensor",
+      "unique_id": "connection"
+    },
+    "test_service": "discord.test_connection",
+    "actions": [
+      {
+        "service": "discord.test_delivery",
+        "title": "Send test notification",
+        "description": "Sends one message saying \"Runewatt test notification.\" to the destination in settings. It is not retried automatically."
+      }
+    ]
   }
 }

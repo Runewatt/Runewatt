@@ -489,6 +489,83 @@ async fn malicious_plugin_is_contained() {
 const CAMERA: &str = "runewatt.rtsp_camera";
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn notification_setup_preserves_secrets_and_requires_explicit_delivery() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("slack/pkg")).unwrap();
+    let file = dir.path().join("slack.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let mut c = Client::connect(&server).await;
+    let id = "runewatt.slack";
+    c.wait_status(id, "running").await;
+    let status = c.ok(json!({"type":"runewatt/plugins/setup_status","plugin_id":id})).await;
+    assert_eq!(status["state"], "needs_setup");
+    let config = json!({"delivery_method":"webhook","webhook_url":"https://hooks.slack.com/services/T123/B123/private-setup-secret"});
+    c.ok(json!({"type":"runewatt/plugins/set_config","plugin_id":id,"config":config})).await;
+    c.wait_status(id, "running").await;
+    let action = json!({"type":"runewatt/plugins/setup_action","plugin_id":id,"service":"slack.test_connection"});
+    let status = c.ok(action.clone()).await;
+    assert_eq!(status["state"], "installed", "a webhook cannot be verified by a read-only request");
+    assert!(status["detail"].as_str().unwrap().contains("Send test notification"));
+    // A webhook connection check does not contact Slack. Delivery is tested with fake providers.
+    assert!(!status.to_string().contains("private-setup-secret"));
+    assert_eq!(c.plugin(id).await["grants"], json!(["network:http"]));
+    c.ok(json!({"type":"runewatt/plugins/set_config","plugin_id":id,"config":{"delivery_method":"webhook"}})).await;
+    c.wait_status(id, "running").await;
+    assert_eq!(c.plugin(id).await["config_secrets"]["webhook_url"], true);
+    assert_eq!(c.ok(action).await["state"], "installed");
+    c.ok(json!({"type":"runewatt/plugins/set_config","plugin_id":id,"config":{"delivery_method":"bot"}})).await;
+    c.wait_status(id, "running").await;
+    let status = c.ok(json!({"type":"runewatt/plugins/setup_status","plugin_id":id})).await;
+    assert_eq!(status["state"], "needs_setup", "changing methods never falls back to the saved webhook");
+    c.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":id,"enabled":false})).await;
+    assert_eq!(
+        c.cmd(json!({"type":"runewatt/plugins/setup_action","plugin_id":id,"service":"slack.test_delivery"})).await["success"],
+        false
+    );
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn ntfy_notification_setup_never_grants_network_for_tests() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("ntfy/pkg")).unwrap();
+    let file = dir.path().join("ntfy.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::Some(vec![]), true, Some(json!({"topic":"setup-test"}))).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let mut c = Client::connect(&server).await;
+    let id = "runewatt.ntfy";
+    c.wait_status(id, "running").await;
+    // No network grant: neither action can contact a real server or send a message.
+    for service in ["ntfy.test_connection", "ntfy.test_delivery"] {
+        let status = c.ok(json!({"type":"runewatt/plugins/setup_action","plugin_id":id,"service":service})).await;
+        assert_eq!(status["state"], "unavailable");
+        assert!(status["action_error"].is_string());
+        assert_eq!(status["runtime"], "running");
+        assert_eq!(c.plugin(id).await["grants"], json!([]));
+    }
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn matter_shared_setup_checks_server_and_recovers_with_independent_grants() {
     let fixture = matter_server::start().await;
     let dir = tempfile::tempdir().unwrap();

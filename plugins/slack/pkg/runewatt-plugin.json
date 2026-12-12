@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.slack",
   "name": "Slack",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "api": "0.2.0",
   "description": "Send Slack notifications through your bot or an incoming webhook.",
   "authors": [
@@ -13,7 +13,9 @@
   "domains": [
     "slack"
   ],
-  "entity_domains": [],
+  "entity_domains": [
+    "sensor"
+  ],
   "capabilities": [
     {
       "capability": "network:http",
@@ -104,5 +106,20 @@
   "limits": {
     "memory_mb": 32,
     "storage_kb": 64
+  },
+  "setup": {
+    "instructions": "Save your credentials and destination, then test the connection. Connection checks send no messages. Use Send test notification to confirm delivery to the configured destination. Slack webhook verification requires sending a test notification; bot connection checks verify the token only.",
+    "status_entity": {
+      "domain": "sensor",
+      "unique_id": "connection"
+    },
+    "test_service": "slack.test_connection",
+    "actions": [
+      {
+        "service": "slack.test_delivery",
+        "title": "Send test notification",
+        "description": "Sends one message saying \"Runewatt test notification.\" to the destination in settings. It is not retried automatically."
+      }
+    ]
   }
 }

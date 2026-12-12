@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.telegram",
   "name": "Telegram",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "api": "0.2.0",
   "description": "Telegram bot notifications to people, groups and channels.",
   "authors": [
@@ -13,7 +13,9 @@
   "domains": [
     "telegram"
   ],
-  "entity_domains": [],
+  "entity_domains": [
+    "sensor"
+  ],
   "capabilities": [
     {
       "capability": "network:http",
@@ -91,5 +93,20 @@
   "limits": {
     "memory_mb": 32,
     "storage_kb": 64
+  },
+  "setup": {
+    "instructions": "Save your credentials and destination, then test the connection. Connection checks send no messages. Use Send test notification to confirm delivery to the configured destination.",
+    "status_entity": {
+      "domain": "sensor",
+      "unique_id": "connection"
+    },
+    "test_service": "telegram.test_connection",
+    "actions": [
+      {
+        "service": "telegram.test_delivery",
+        "title": "Send test notification",
+        "description": "Sends one message saying \"Runewatt test notification.\" to the destination in settings. It is not retried automatically."
+      }
+    ]
   }
 }

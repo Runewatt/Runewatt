@@ -69,7 +69,9 @@ fn ntfy_rejects_invalid_config_and_message_data_before_network_access() {
         json!({"topic":"home", "access_token":"bad\nheader"}),
     ] {
         let (mut h, requests) = harness(config, |_| panic!("invalid config sent a request"));
-        assert!(h.init().is_err());
+        h.init().unwrap();
+        assert_eq!(h.state(&h.find("sensor", "connection")).state, "needs_setup");
+        assert!(h.call("ntfy.test_connection", &[], json!({})).is_err());
         assert!(requests.lock().unwrap().is_empty());
     }
     let (mut h, requests) = harness(json!({"topic":"home"}), |_| panic!("invalid message sent a request"));
@@ -134,4 +136,89 @@ fn production_host_resolves_default_and_changed_internet_servers() {
     assert_eq!(reqs.len(), 2);
     assert_eq!(reqs[0].1.url, "https://ntfy.sh/");
     assert_eq!(reqs[1].1.url, "https://notify.example.com/");
+}
+
+#[test]
+fn ntfy_setup_separates_health_from_explicit_delivery_and_honors_server_paths() {
+    for config in [
+        json!({"topic":"home","access_token":"tk_private"}),
+        json!({"topic":"home","server":"https://notify.example.com/base","access_token":"tk_private"}),
+        json!({"topic":"home","server":"http://ntfy.local:8080/base","local":true,"access_token":"tk_private"}),
+    ] {
+        let base = if config.get("server").is_some() { "/base/" } else { "/" };
+        let (mut h, requests) = harness(config, |r| {
+            if r.method == "GET" {
+                Resp::json(200, &json!({"healthy":true}))
+            } else {
+                Resp::json(200, &accepted("home"))
+            }
+        });
+        h.init().unwrap();
+        let status = h.find("sensor", "connection");
+        assert_eq!(h.state(&status).state, "installed");
+        assert!(requests.lock().unwrap().is_empty());
+        h.call("ntfy.test_connection", &[], json!({})).unwrap();
+        assert_eq!(h.state(&status).state, "connected");
+        assert!(
+            h.attr(&status, "error").as_str().unwrap().contains("Publishing permission and delivery are unchecked")
+        );
+        assert!(h.call("ntfy.test_delivery", &[], json!({"topic":"elsewhere"})).is_err());
+        h.call("ntfy.test_delivery", &[], json!({})).unwrap();
+        assert_eq!(h.state(&status).state, "connected");
+        let r = requests.lock().unwrap();
+        assert_eq!(r.len(), 2);
+        assert!(r[0].is("GET", &format!("{base}v1/health")));
+        assert!(r[0].header("Authorization").is_none());
+        assert!(r[1].is("POST", base));
+        assert_eq!(r[1].header("Authorization"), Some("Bearer tk_private"));
+        assert_eq!(r[1].json()["message"], "Runewatt test notification.");
+        assert_eq!(r[1].json()["topic"], "home");
+    }
+}
+
+#[test]
+fn ntfy_setup_failure_is_sanitized_not_retried_and_recovers() {
+    for (status, body) in
+        [(301, json!({})), (500, json!({"error":"tk_private"})), (200, json!({"healthy":false})), (200, json!({}))]
+    {
+        let fail = Arc::new(Mutex::new(true));
+        let switch = fail.clone();
+        let (mut h, requests) = harness(json!({"topic":"home","access_token":"tk_private"}), move |_| {
+            if *switch.lock().unwrap() { Resp::json(status, &body) } else { Resp::json(200, &json!({"healthy":true})) }
+        });
+        h.init().unwrap();
+        let error = h.call("ntfy.test_connection", &[], json!({})).unwrap_err();
+        assert!(!error.contains("tk_private"));
+        assert_eq!(h.state(&h.find("sensor", "connection")).state, "unavailable");
+        assert_eq!(requests.lock().unwrap().len(), 1);
+        *fail.lock().unwrap() = false;
+        h.call("ntfy.test_connection", &[], json!({})).unwrap();
+        assert_eq!(h.state(&h.find("sensor", "connection")).state, "connected");
+    }
+    let (mut h, requests) = harness(json!({"topic":"home","server":"http://ntfy.sh"}), |r| {
+        assert!(r.is("GET", "/v1/health"));
+        Resp::json(200, &json!({"healthy":true}))
+    });
+    h.init().unwrap();
+    assert_eq!(h.state(&h.find("sensor", "connection")).state, "needs_setup");
+    assert!(h.call("ntfy.test_delivery", &[], json!({})).is_err());
+    assert!(requests.lock().unwrap().is_empty());
+    h.reconfigure(json!({"topic":"home"})).unwrap();
+    h.call("ntfy.test_connection", &[], json!({})).unwrap();
+    assert_eq!(h.state(&h.find("sensor", "connection")).state, "connected");
+}
+
+#[test]
+fn ntfy_setup_tests_preserve_independent_permissions() {
+    for (config, revoked) in [
+        (json!({"topic":"home"}), "network:http"),
+        (json!({"topic":"home","server":"http://ntfy.local:8080","local":true}), "lan:http:{config.server}"),
+    ] {
+        let mut h = Harness::new("ntfy").config(config).revoke(revoked).build().unwrap();
+        h.init().unwrap();
+        assert!(h.call("ntfy.test_connection", &[], json!({})).unwrap_err().contains("permissions"));
+        assert_eq!(h.state(&h.find("sensor", "connection")).state, "unavailable");
+        assert!(h.call("ntfy.test_delivery", &[], json!({})).unwrap_err().contains("permissions"));
+        assert_eq!(h.state(&h.find("sensor", "connection")).state, "unavailable");
+    }
 }

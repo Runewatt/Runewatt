@@ -73,6 +73,10 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   multiple named destinations and other features only with explicit supported behavior.
 - [x] Matrix: custom internet and local homeservers, with exact server permissions,
   base paths/ports and reconfiguration tests (v0.7.8; live-account checks outstanding).
+- [x] Shared setup for Telegram, Discord (bot/webhook), Slack (bot/webhook), Matrix and
+  ntfy, with honest connection checks and an explicit test message (v0.7.18). Protocol
+  fixtures and real-server tests cover failures, saved secrets and independent grants;
+  live-account verification remains outstanding.
 - [ ] Matrix encrypted rooms: persistent device/session keys, recipient device tracking,
   key sharing/verification and rotation, with encrypted delivery and recovery tests.
   Plaintext-only support remains explicit in setup until this is implemented.
@@ -88,8 +92,9 @@ to settings; it does not claim connectivity. [Contract and remaining adoption](d
   a dead endpoint or report that installation alone verified the connection.
   MQTT adopted it in v0.7.16 with authenticated connection/subscription/ping checks and
   real-server coverage for default setup, denied permissions and recovery. Matter follows in
-  v0.7.17 with a server probe, snapshot validation and prerequisite guidance. Adopt the flow
-  in notification providers and add automated prerequisite checks; Matter radio/network
+  v0.7.17 with a server probe, snapshot validation and prerequisite guidance. Notification
+  providers follow in v0.7.18 with read-only checks and explicit delivery tests. Add
+  automated prerequisite checks; Matter radio/network
   readiness and commissioning from the setup panel remain unfinished.
 - [ ] Make credential refresh, re-pairing, wrong accounts/addresses and prerequisite
   failures recoverable from the same panel. Preserve independent permission choices.

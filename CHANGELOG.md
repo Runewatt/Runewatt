@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.7.18 (2026-12-11)
+
+### Added
+
+- Telegram, Discord, Slack, Matrix and ntfy now use the shared setup panel with connection status, a message-free connection check and an explicit **Send test notification** action. Discord and Slack support both bot and webhook setup.
+- Checks explain their limits: Slack bot authentication does not verify channel access, Slack webhooks require a test message, and ntfy health does not verify publishing permission. Matrix checks account identity, room membership and encryption before reporting readiness.
+- Protocol and real-server tests cover failed authentication, unavailable providers, malformed replies, local/internet permissions, saved credentials, method changes and explicit delivery. No test grants permissions or retries a message automatically. Live-account checks remain outstanding.
+
+### Fixed
+
+- Incomplete notification credentials remain editable with a **Needs setup** status. Changing between bot and webhook never silently uses credentials from the other method. Provider errors do not expose tokens, webhook URLs or message text.
+
 ## v0.7.17 (2026-12-11)
 
 ### Added
