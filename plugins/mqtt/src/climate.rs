@@ -3,6 +3,8 @@ use super::{CommandPlan, control_command, p, s, tpl, triggers};
 use runewatt_plugin_sdk::prelude::*;
 use std::collections::BTreeMap;
 
+pub(super) mod cache;
+
 // role, report topic, report template, command prefix, public attribute
 pub const FIELDS: &[(&str, &str, &str, &str, &str)] = &[
     ("mode", "mode_state_topic", "mode_state_template", "mode", "hvac_mode"),

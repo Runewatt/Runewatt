@@ -215,6 +215,11 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   fields still require evidence. Protocol and production-broker tests cover full disk
   restart, slat endpoint selection, stops, resets, failures and discovery lifecycle.
   Other optimistic domains and physical-cover verification remain open.
+  v0.7.75 adds per-field climate recovery for targets, modes, presets and fan/swing
+  settings, including inactive setpoints and the last active mode. Measurements and
+  reported/read-only fields still require evidence. Protocol and production-broker
+  tests cover disk restart, no replay, native units, resets, corruption, failures and
+  discovery lifecycle. Other optimistic domains and physical-HVAC checks remain open.
 
 - [ ] Reproduce the 2026-12-12 live MQTT compatibility warnings with the actual discovery
   payloads: Z-Wave `homeassistant/light/nodeID_8/rgb_dimmer/config` is rejected;

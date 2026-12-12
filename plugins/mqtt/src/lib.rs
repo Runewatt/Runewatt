@@ -551,6 +551,8 @@ impl Ent {
             fan::cache::retain(&self.cfg, &mut self.values);
         } else if self.component == "cover" {
             cover::cache::retain(&self.cfg, &mut self.values);
+        } else if self.component == "climate" {
+            climate::cache::retain(&self.cfg, &mut self.values);
         }
         self.attributes = json!({});
         if !cached {
@@ -1320,7 +1322,7 @@ impl Mqtt {
                         _ => climate::receive,
                     };
                     if receive(&e.cfg, &mut e.values, &role, &v) {
-                        if matches!(e.component.as_str(), "switch" | "light" | "fan" | "lock" | "cover") {
+                        if matches!(e.component.as_str(), "switch" | "light" | "fan" | "lock" | "cover" | "climate") {
                             e.persist_control(&self.cfg, &uid);
                         }
                         if e.component == "update" {
@@ -1832,6 +1834,8 @@ impl Mqtt {
                 restored.clear();
                 if matches!(component.as_str(), "switch" | "lock" | "cover") {
                     restored.insert("state".into(), "unknown".into());
+                } else if component == "climate" {
+                    climate::cache::unknown(&cfg, &mut restored);
                 } else if matches!(component.as_str(), "light" | "fan") {
                     restored.insert("state".into(), "None".into());
                 }

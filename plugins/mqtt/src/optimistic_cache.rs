@@ -1,16 +1,17 @@
 //! Recover command estimates without replaying device commands.
-use super::{Cfg, Readings, cover, fan, light, lock, switch, value_control};
+use super::{Cfg, Readings, climate, cover, fan, light, lock, switch, value_control};
 use runewatt_plugin_sdk::{prelude::*, serde_json};
 use sha2::{Digest, Sha256};
 
 pub fn owns(component: &str) -> bool {
-    matches!(component, "switch" | "number" | "select" | "text" | "light" | "fan" | "lock" | "cover")
+    matches!(component, "switch" | "number" | "select" | "text" | "light" | "fan" | "lock" | "cover" | "climate")
 }
 pub fn enabled(component: &str, c: &Value) -> bool {
     match component {
         "light" => light::cache::enabled(c),
         "fan" => fan::cache::enabled(c),
         "cover" => cover::cache::enabled(c),
+        "climate" => climate::cache::enabled(c),
         _ => owns(component) && value_control::optimistic(c),
     }
 }
@@ -32,6 +33,9 @@ pub fn signature(component: &str, c: &Value) -> String {
     }
     if component == "cover" {
         return digest(cover::cache::signature(c));
+    }
+    if component == "climate" {
+        return digest(climate::cache::signature(c));
     }
     digest(json!([
         c["command_topic"],
@@ -58,6 +62,7 @@ pub fn render(component: &str, c: &Value, values: &Readings) -> (String, Value) 
         "light" => light::render(c, values),
         "fan" => fan::render(c, values),
         "cover" => cover::render(c, values),
+        "climate" => climate::render(c, values),
         "switch" => switch::render(c, values),
         "lock" => lock::render(c, values),
         _ => value_control::render(component, c, values),
@@ -71,6 +76,8 @@ pub fn save(b: &Cfg, uid: &str, component: &str, c: &Value, values: &Readings) -
         saved["values"] = json!(fan::cache::fields(c, values));
     } else if component == "cover" {
         saved["values"] = json!(cover::cache::fields(c, values));
+    } else if component == "climate" {
+        saved["values"] = json!(climate::cache::fields(c, values));
     } else {
         saved["state"] = json!(values.get("state"));
     }
@@ -101,6 +108,9 @@ pub fn restore(b: &Cfg, uid: &str, component: &str, c: &Value, values: &mut Read
     }
     if component == "cover" {
         return cover::cache::restore(c, &saved["values"], values);
+    }
+    if component == "climate" {
+        return climate::cache::restore(c, &saved["values"], values);
     }
     match saved.get("state") {
         Some(Value::Null) if !matches!(component, "switch" | "lock") => {

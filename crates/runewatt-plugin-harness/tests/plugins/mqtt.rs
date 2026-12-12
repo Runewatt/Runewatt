@@ -16,6 +16,8 @@ mod bridge_templates;
 mod camera;
 #[path = "mqtt_climate.rs"]
 mod climate;
+#[path = "mqtt_climate_cache.rs"]
+mod climate_cache;
 #[path = "mqtt_cover.rs"]
 mod cover;
 #[path = "mqtt_cover_cache.rs"]

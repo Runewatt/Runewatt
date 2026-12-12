@@ -4926,6 +4926,15 @@ async fn mqtt_optimistic_controls_recover_from_disk_without_sending_device_comma
             "open",
         ),
         (
+            "climate",
+            "set_temperature",
+            json!({"mode_cmd_t":"recovery/climate/set","modes":["off","heat","heat_cool"],
+                "temp_cmd_t":"recovery/climate-temperature/set","temp_unit":"C", "min_temp":7,"max_temp":35,
+                "pr_mode_cmd_t":"recovery/climate-preset/set","pr_modes":["eco","comfort"]}),
+            json!({"temperature":22,"hvac_mode":"heat"}),
+            "heat",
+        ),
+        (
             "fan",
             "turn_on",
             json!({"pct_cmd_t":"recovery/fan-speed/set","spd_rng_min":1,"spd_rng_max":3,
@@ -4957,10 +4966,19 @@ async fn mqtt_optimistic_controls_recover_from_disk_without_sending_device_comma
         };
         wait_mqtt_state(&server, &id, "unavailable").await;
         device.publish("recovery/online", "online", false).await;
-        wait_mqtt_state(&server, &id, if matches!(domain, "switch" | "light" | "fan") { "off" } else { "unknown" })
-            .await;
+        wait_mqtt_state(
+            &server,
+            &id,
+            if matches!(domain, "switch" | "light" | "fan" | "climate") { "off" } else { "unknown" },
+        )
+        .await;
         client.ok(json!({"type":"call_service","domain":domain,"service":service,"target":{"entity_id":[id]},"service_data":data})).await;
         assert_eq!(device.message().await.0, format!("recovery/{domain}/set"));
+        if domain == "climate" {
+            assert_eq!(device.message().await, ("recovery/climate-temperature/set".into(), "22".into()));
+            client.ok(json!({"type":"call_service","domain":"climate","service":"set_preset_mode","target":{"entity_id":[id]},"service_data":{"preset_mode":"eco"}})).await;
+            assert_eq!(device.message().await, ("recovery/climate-preset/set".into(), "eco".into()));
+        }
         if domain == "cover" {
             client.ok(json!({"type":"call_service","domain":"cover","service":"set_cover_tilt_position","target":{"entity_id":[id]},"service_data":{"tilt_position":75}})).await;
             assert_eq!(device.message().await, ("recovery/cover-tilt/set".into(), "135".into()));
@@ -5016,5 +5034,10 @@ async fn mqtt_optimistic_controls_recover_from_disk_without_sending_device_comma
     let id = &controls.iter().find(|(id, _, _)| id.starts_with("cover.")).unwrap().0;
     client.ok(json!({"type":"call_service","domain":"cover","service":"close_cover_tilt","target":{"entity_id":[id]},"service_data":{}})).await;
     assert_eq!(observer.message().await, ("recovery/cover-tilt/set".into(), "180".into()));
+    let id = &controls.iter().find(|(id, _, _)| id.starts_with("climate.")).unwrap().0;
+    for (service, expected) in [("turn_off", "off"), ("turn_on", "heat")] {
+        client.ok(json!({"type":"call_service","domain":"climate","service":service,"target":{"entity_id":[id]},"service_data":{}})).await;
+        assert_eq!(observer.message().await, ("recovery/climate/set".into(), expected.into()));
+    }
     server.shutdown().await.unwrap();
 }

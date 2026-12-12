@@ -1,5 +1,9 @@
 # MQTT (with device discovery)
 
+Estimated thermostat targets, modes and fan/swing settings recover from v0.7.75
+(package 0.50.0), without sending HVAC commands. Measured readings still require device
+evidence. See [climate recovery](../../docs/mqtt-coverage.md#climate-field-recovery-v0775).
+
 Estimated cover positions and tilt recover from v0.7.74 (package 0.49.0), without
 sending movement commands. Combined tilt-report capability also survives restart.
 See [cover recovery](../../docs/mqtt-coverage.md#cover-field-recovery-v0774).

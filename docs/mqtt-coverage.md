@@ -1277,6 +1277,39 @@ readings, pending/failing sends and navigation. Live physical-HVAC verification 
 [Home Assistant MQTT climate](https://www.home-assistant.io/integrations/climate.mqtt/)
 and source revision `b68558c4c454d0984e077b27f42df297f5c642b8` on 2026-12-12.
 
+### Climate field recovery (v0.7.75)
+
+MQTT package 0.50.0 preserves writable estimated HVAC modes, single/range temperature
+targets, target humidity, fan/preset and vertical/horizontal swing choices across
+reconnects and plugin/server restarts. Each field must have a command topic and
+either lack its report topic or have `optimistic: true`. Measured temperature,
+measured humidity, HVAC action and read-only/reported fields still need fresh or
+retained device evidence. Availability remains a separate gate.
+
+Snapshots retain native temperature units, inactive targets, the active single/range
+selection and an estimated mode's last active mode for a later explicit turn-on.
+Recovery sends no HVAC commands. Newer reports during acknowledgment win over pending
+estimates. Accepted reports retain the report-validation bounds, which may differ from
+command limits; recovery does not clamp them. Explicit resets remain cleared rather
+than becoming the configured initial temperature. Invalid saved fields reject the
+snapshot and suppress initial-value fallbacks until a valid report or command updates
+them. With no snapshot, ordinary configured initial values still apply.
+
+The bounded, versioned cache is scoped to broker/account/discovery prefix and identity.
+Metadata edits and discovery migration preserve it. Topic/template, unit, range, choice,
+initial-value, power-payload and optimism changes invalidate it; removal or identity
+replacement clears it. Failed writes keep live values, expose a diagnostic and attempt
+to remove the older snapshot. A separate power command neither invents an HVAC mode nor
+clears unresolved persistence errors.
+
+Eight protocol tests cover Fahrenheit settings, hidden targets, mixed fields,
+measurements, resets, ordering, storage/delivery failures, read-only fields and discovery
+lifecycle. The production-broker test restarts the full server from disk, observes no
+recovery commands, and verifies explicit off/on resumes the restored active mode.
+Physical HVAC equipment remains unverified. The MQTT climate implementation was
+rechecked at file revision `b68558c4c454d0984e077b27f42df297f5c642b8` on 2026-12-12;
+this durable recovery is additional Runewatt behavior.
+
 ### Cover movement and tilt (v0.7.34)
 
 Covers expose only advertised commands. Null `payload_open`, `payload_close`,
