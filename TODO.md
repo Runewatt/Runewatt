@@ -174,7 +174,7 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   RGB/HS commands, temperature, effects, flash/transition, QoS and retained commands.
   Protocol and production-broker tests cover partial reports, invalid fields, bounded
   templates, batch preflight, discovery edits, reconnects and acknowledgment failures.
-  Optimistic light-state persistence and physical template-light checks remain open.
+  Optimistic light-state persistence follows in v0.7.71 below; physical template-light checks remain open.
   v0.7.63 adds device-controlled group membership across MQTT discovery components.
   Member IDs resolve within the same plugin/domain and update after discovery changes;
   the drawer opens exact members. Group controls keep their own topics and permissions.
@@ -194,6 +194,11 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   production-broker tests cover disk restart, no replay, availability, account isolation,
   discovery lifecycle, corrupt/full storage and text/reset bounds. Non-expiring ordinary
   readings, other optimistic control domains and physical checks remain open.
+  v0.7.71 adds per-field light recovery across basic/JSON/template schemas. Estimated
+  brightness, colors, temperature/effects and power survive restart without commands;
+  reported fields still wait for device evidence. Protocol and production-broker tests
+  cover mixed fields, resets, normalized values, hidden off-state settings, no replay,
+  failures and discovery lifecycle. Other optimistic control domains remain open.
 
 - [ ] Reproduce the 2026-12-12 live MQTT compatibility warnings with the actual discovery
   payloads: Z-Wave `homeassistant/light/nodeID_8/rgb_dimmer/config` is rejected;

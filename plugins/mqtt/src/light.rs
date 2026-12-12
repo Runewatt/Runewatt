@@ -4,6 +4,7 @@ use super::{CommandPlan as Plan, control_command, p, s, tpl, triggers};
 use runewatt_plugin_sdk::prelude::*;
 use std::collections::BTreeMap;
 
+pub(super) mod cache;
 mod template;
 
 pub const COLORS: &[(&str, &[&str], &[&str])] = &[
@@ -646,26 +647,32 @@ pub fn command(c: &Value, values: &BTreeMap<String, String>, service: &str, data
     if messages.is_empty() {
         return Err(Error::invalid("No command can turn this light on"));
     }
-    changes.retain(|role, _| {
-        if c["optimistic"] == true {
-            return true;
-        }
-        if json_schema(c) {
-            return s(c, "state_topic").is_none();
-        }
-        if role == "bri"
-            && s(c, "brightness_command_topic").is_none()
-            && ["rgb", "rgbw", "rgbww"].iter().any(|m| s(c, &format!("{m}_state_topic")).is_some())
-        {
-            return false;
-        }
-        let topic = match role.as_str() {
-            "bri" => "brightness_state_topic".into(),
-            "ct" => "color_temp_state_topic".into(),
-            "state" => "state_topic".into(),
-            role => format!("{role}_state_topic"),
-        };
-        s(c, &topic).is_none()
-    });
+    changes.retain(|role, _| optimistic(c, role));
     Ok(Plan { messages, updates: changes })
+}
+
+/// The same per-field optimism governs command estimates and restart recovery.
+pub fn optimistic(c: &Value, role: &str) -> bool {
+    if template::schema(c) {
+        return optimistic(&template::config(c), role);
+    }
+    if c["optimistic"] == true {
+        return true;
+    }
+    if json_schema(c) {
+        return s(c, "state_topic").is_none();
+    }
+    if role == "bri"
+        && s(c, "brightness_command_topic").is_none()
+        && ["rgb", "rgbw", "rgbww"].iter().any(|m| s(c, &format!("{m}_state_topic")).is_some())
+    {
+        return false;
+    }
+    let topic = match role {
+        "bri" => "brightness_state_topic".into(),
+        "ct" => "color_temp_state_topic".into(),
+        "state" => "state_topic".into(),
+        role => format!("{role}_state_topic"),
+    };
+    s(c, &topic).is_none()
 }

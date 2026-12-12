@@ -1,5 +1,8 @@
 # MQTT (with device discovery)
 
+Estimated light settings recover field by field from v0.7.71 (package 0.46.0), across
+basic, JSON and template schemas, without sending commands. See [light recovery](../../docs/mqtt-coverage.md#light-field-recovery-v0771).
+
 Optimistic switches, numbers, selections and text controls recover their last accepted
 state from v0.7.70 (package 0.45.0), without resending commands. See [recovery and report validation](../../docs/mqtt-coverage.md#optimistic-switchvalue-recovery-v0770).
 

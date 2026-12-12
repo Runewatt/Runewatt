@@ -4901,6 +4901,14 @@ async fn mqtt_optimistic_controls_recover_from_disk_without_sending_device_comma
         ("number", "set_value", json!({"min":0,"max":10,"step":0.5}), json!({"value":2.5}), "2.5"),
         ("select", "select_option", json!({"ops":["Quiet","Fast"]}), json!({"option":"Quiet"}), "Quiet"),
         ("text", "set_value", json!({}), json!({"value":" A🙂 "}), " A🙂 "),
+        (
+            "light",
+            "turn_on",
+            json!({"schema":"json","supported_color_modes":["rgb","color_temp"],
+            "brightness":true,"effect":true,"effect_list":["steady","pulse"]}),
+            json!({"brightness":73,"rgb_color":[255,40,10],"effect":"pulse"}),
+            "on",
+        ),
     ] {
         cfg["uniq_id"] = json!(domain);
         cfg["cmd_t"] = json!(format!("recovery/{domain}/set"));
@@ -4924,11 +4932,12 @@ async fn mqtt_optimistic_controls_recover_from_disk_without_sending_device_comma
         };
         wait_mqtt_state(&server, &id, "unavailable").await;
         device.publish("recovery/online", "online", false).await;
-        wait_mqtt_state(&server, &id, if domain == "switch" { "off" } else { "unknown" }).await;
+        wait_mqtt_state(&server, &id, if matches!(domain, "switch" | "light") { "off" } else { "unknown" }).await;
         client.ok(json!({"type":"call_service","domain":domain,"service":service,"target":{"entity_id":[id]},"service_data":data})).await;
         assert_eq!(device.message().await.0, format!("recovery/{domain}/set"));
         wait_mqtt_state(&server, &id, value).await;
-        controls.push((id, value));
+        let attrs = server.runewatt.states.get_str(&id).unwrap().attributes.clone();
+        controls.push((id, value, attrs));
     }
     // Stop the plugin before server shutdown so the new broker observer can subscribe
     // before recovery begins. No discovery or state is reannounced after restart.
@@ -4941,13 +4950,14 @@ async fn mqtt_optimistic_controls_recover_from_disk_without_sending_device_comma
     let mut client = Client::connect_token(&server, &token).await;
     client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":true})).await;
     client.wait_status("runewatt.mqtt", "running").await;
-    for (id, _) in &controls {
+    for (id, _, _) in &controls {
         wait_mqtt_state(&server, id, "unavailable").await;
     }
     observer.publish("recovery/online", "online", true).await;
-    for (id, value) in &controls {
+    for (id, value, attrs) in &controls {
         wait_mqtt_state(&server, id, value).await;
         assert_eq!(server.runewatt.states.get_str(id).unwrap().attributes["assumed_state"], true);
+        assert_eq!(&server.runewatt.states.get_str(id).unwrap().attributes, attrs);
     }
     assert!(
         tokio::time::timeout(Duration::from_millis(700), observer.message()).await.is_err(),

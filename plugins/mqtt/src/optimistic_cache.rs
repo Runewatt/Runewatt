@@ -1,13 +1,13 @@
 //! Recover command estimates without replaying device commands.
-use super::{Cfg, Readings, switch, value_control};
+use super::{Cfg, Readings, light, switch, value_control};
 use runewatt_plugin_sdk::{prelude::*, serde_json};
 use sha2::{Digest, Sha256};
 
 pub fn owns(component: &str) -> bool {
-    matches!(component, "switch" | "number" | "select" | "text")
+    matches!(component, "switch" | "number" | "select" | "text" | "light")
 }
 pub fn enabled(component: &str, c: &Value) -> bool {
-    owns(component) && value_control::optimistic(c)
+    if component == "light" { light::cache::enabled(c) } else { owns(component) && value_control::optimistic(c) }
 }
 fn digest(value: Value) -> String {
     format!("{:x}", Sha256::digest(value.to_string().as_bytes()))
@@ -15,7 +15,10 @@ fn digest(value: Value) -> String {
 fn key(b: &Cfg, uid: &str) -> String {
     format!("mqtt-control-v1:{}", digest(json!([b.broker, b.tls, b.username, b.discovery_prefix, uid])))
 }
-pub fn signature(c: &Value) -> String {
+pub fn signature(component: &str, c: &Value) -> String {
+    if component == "light" {
+        return digest(light::cache::signature(c));
+    }
     digest(json!([
         c["command_topic"],
         c["command_template"],
@@ -37,11 +40,20 @@ pub fn signature(c: &Value) -> String {
     ]))
 }
 pub fn render(component: &str, c: &Value, values: &Readings) -> (String, Value) {
-    if component == "switch" { switch::render(c, values) } else { value_control::render(component, c, values) }
+    match component {
+        "light" => light::render(c, values),
+        "switch" => switch::render(c, values),
+        _ => value_control::render(component, c, values),
+    }
 }
-pub fn save(b: &Cfg, uid: &str, c: &Value, values: &Readings) -> Result<()> {
-    let result =
-        storage::set_json(&key(b, uid), &json!({"version":1,"config":signature(c),"state":values.get("state")}));
+pub fn save(b: &Cfg, uid: &str, component: &str, c: &Value, values: &Readings) -> Result<()> {
+    let mut saved = json!({"version":1,"config":signature(component,c)});
+    if component == "light" {
+        saved["values"] = json!(light::cache::fields(c, values));
+    } else {
+        saved["state"] = json!(values.get("state"));
+    }
+    let result = storage::set_json(&key(b, uid), &saved);
     // Never substitute an older estimate if storing its replacement failed.
     if result.is_err() {
         let _ = forget(b, uid);
@@ -57,8 +69,11 @@ pub fn restore(b: &Cfg, uid: &str, component: &str, c: &Value, values: &mut Read
     if saved["version"] != 1 {
         bail!("Unsupported stored control state version");
     }
-    if saved["config"] != signature(c) {
+    if saved["config"] != signature(component, c) {
         return Ok(());
+    }
+    if component == "light" {
+        return light::cache::restore(c, &saved["values"], values);
     }
     match saved.get("state") {
         Some(Value::Null) if component != "switch" => {

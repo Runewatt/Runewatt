@@ -501,7 +501,7 @@ impl Ent {
         if !optimistic_cache::enabled(&self.component, &self.cfg) {
             return;
         }
-        match optimistic_cache::save(broker, uid, &self.cfg, &self.values) {
+        match optimistic_cache::save(broker, uid, &self.component, &self.cfg, &self.values) {
             Ok(()) => self.event_storage_error = None,
             Err(error) => {
                 if self.event_storage_error.is_none() {
@@ -544,6 +544,9 @@ impl Ent {
             && !optimistic_cache::enabled(&self.component, &self.cfg)
         {
             self.values.clear();
+        }
+        if self.component == "light" {
+            light::cache::retain(&self.cfg, &mut self.values);
         }
         self.attributes = json!({});
         if !cached {
@@ -1313,7 +1316,7 @@ impl Mqtt {
                         _ => climate::receive,
                     };
                     if receive(&e.cfg, &mut e.values, &role, &v) {
-                        if e.component == "switch" {
+                        if matches!(e.component.as_str(), "switch" | "light") {
                             e.persist_control(&self.cfg, &uid);
                         }
                         if e.component == "update" {
@@ -1690,7 +1693,8 @@ impl Mqtt {
                 return Ok(());
             }
             let control_changed = optimistic_cache::owns(&component)
-                && optimistic_cache::signature(&self.ents[&uid].cfg) != optimistic_cache::signature(&cfg);
+                && optimistic_cache::signature(&component, &self.ents[&uid].cfg)
+                    != optimistic_cache::signature(&component, &cfg);
             if control_changed {
                 optimistic_cache::forget(&self.cfg, &uid)?;
             }
@@ -1824,6 +1828,8 @@ impl Mqtt {
                 restored.clear();
                 if component == "switch" {
                     restored.insert("state".into(), "unknown".into());
+                } else if component == "light" {
+                    restored.insert("state".into(), "None".into());
                 }
                 warn!("cannot restore MQTT control {uid}: {error}");
                 restore_error = Some("Stored control state could not be read; waiting for a report or command.");

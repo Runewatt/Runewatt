@@ -1393,8 +1393,9 @@ retried automatically. Lights with state reports wait for them unless explicitly
 optimistic; command-only fields update after successful publication. A newer
 device report during acknowledgment takes precedence over that estimate.
 
-Configuration edits clear cached colors and detach old topics; invalid edits
-preserve the working configuration. Reconnects clear prior readings. The same
+Source/capability edits clear cached colors and detach old topics; invalid edits
+preserve the working configuration. From v0.7.71, metadata edits and reconnects keep
+estimated fields as described below, while reported fields need fresh evidence. The same
 rules apply to device-discovery envelopes. Template-schema support follows below;
 arbitrary Jinja, device-gamut calibration and persistent MQTT sessions remain
 unsupported. Protocol fixtures cover all five color modes, lifecycle changes,
@@ -1441,8 +1442,8 @@ Without a state topic or state template, or with `optimistic: true`, successful
 publication updates the estimated state. Otherwise reports confirm changes.
 Fresh reports received while waiting for acknowledgment override estimates.
 QoS 0–2, retained commands, availability, edits, removal and reconnects use the
-shared MQTT lifecycle. Readings are cleared on reconnect/restart and recovered
-from retained device reports; optimistic state persistence remains open.
+shared MQTT lifecycle. Reported fields recover from fresh or retained device reports;
+optimistic field persistence follows in v0.7.71 below.
 
 Protocol tests cover partial/invalid reports, color conversion, command variables,
 missing-variable failures, batch preflight, QoS/retention, edits, device envelopes,
@@ -1451,6 +1452,47 @@ payloads, retained recovery, API validation and QoS 2 with the built-in broker.
 Physical template lights remain unverified. Contract reviewed against
 [Home Assistant's template implementation](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/light/schema_template.py),
 file revision `60644eb09e62b3c99206e0c81883774d37f3d3c4`.
+
+### Light field recovery (v0.7.71)
+
+Basic, JSON and template lights persist their estimated power, brightness, color,
+color temperature, active color mode and effect. Recovery uses the same per-field
+optimism rules as command handling. A basic light with a reported power state but
+command-only brightness restores the brightness estimate and waits for a power report.
+Brightness derived from an RGB report remains reported state when there is no separate
+brightness command; it is not restored as an estimate. Forced optimism applies to the
+configured fields even when state topics exist. JSON and template lights use their
+existing schema-wide optimism rules.
+
+Saved values use native brightness (0–255), Kelvin and validated color arrays; recovery
+does not rescale or reapply templates. Zero brightness is preserved. Turning a light off
+keeps its remembered color/brightness/effect for a subsequent explicit turn-on. Recovery
+never sends an ON, brightness, color, effect or other device command. Availability still
+gates visibility; reports received during acknowledgment remain authoritative. Reset
+reports clear the corresponding cached fields, and unknown power remains unknown.
+
+Only supported estimated fields enter the cache. Full snapshots replace previous fields,
+including removals. Metadata edits and discovery migration preserve estimates; changes to
+sources, templates, payloads, schema, capabilities, scales or temperature/effect ranges
+invalidate them. Removal/identity replacement clears the old cache. Non-optimistic fields
+are cleared on reconnect and require a new or retained report. Invalid commands and failed
+delivery do not replace prior successful estimates or retry; a multi-message command can
+still have partially reached the device before failure.
+
+Light snapshots share the control cache's broker/TLS/account/prefix/ID isolation, 4 KiB
+read bound and visible `mqtt_restore_error` handling. Restore validates every field before
+applying any of them. Unsupported roles, impossible colors, invalid temperatures/effects
+or malformed storage yield unknown power until a report or command establishes it.
+Write failures preserve live control and attempt to delete the older snapshot. The
+v0.7.70 switch/number/select/text cache format and signatures remain compatible.
+
+Wasm tests cover all three schemas, all supported color modes, scaled/zero brightness,
+mired endpoints, hidden values while off, mixed report/estimate controls, resets,
+acknowledgment ordering, failures, discovery lifecycle and corruption. The production
+restart test restores brightness/RGB/effect attributes from disk while a broker observer
+confirms that no device commands are emitted. Physical light verification remains open.
+Reference: [MQTT light](https://www.home-assistant.io/integrations/light.mqtt/), and the
+basic/JSON/template source revisions recorded above, rechecked on 2026-12-12.
 
 ## JSON details and reading lifetime
 

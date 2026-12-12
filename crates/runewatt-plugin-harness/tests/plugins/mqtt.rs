@@ -34,6 +34,8 @@ mod images;
 mod infrared;
 #[path = "mqtt_light.rs"]
 mod light;
+#[path = "mqtt_light_cache.rs"]
+mod light_cache;
 #[path = "mqtt_light_template.rs"]
 mod light_template;
 #[path = "mqtt_lock.rs"]
