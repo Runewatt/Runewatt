@@ -16,7 +16,7 @@ two themes. Shared setup supports a state-checked browser sign-in handoff, devic
 and token refresh. Seven deterministic WASM tests cover protocol/error paths and completion
 automations; live Miele account and household dishwasher verification remain outstanding.
 Automatic callback capture and immediate SSE updates are not claimed.
-LG ThinQ laundry polling follows with personal-token/country setup and nine Wasm
+LG ThinQ laundry polling follows with personal-token/country setup and ten Wasm
 protocol/automation tests: 76 integrations and two themes. Model profiles determine
 readable properties; push notifications and household-model verification remain open.
 

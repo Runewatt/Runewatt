@@ -361,6 +361,48 @@ fn washtower_and_washcombo_locations_do_not_mix_cycles() {
 }
 
 #[test]
+fn profile_refresh_preserves_identity_when_main_changes_between_object_and_location_array() {
+    let c = Cloud::new();
+    {
+        let mut s = c.0.lock().unwrap();
+        s.profiles.get_mut("washer-1").unwrap()["property"] = property();
+        s.states.insert("washer-1".into(), report("RUNNING"));
+    }
+    let mut h = ready(&c);
+    let id = h.find("sensor", &uid("washer-1", "main", "currentState"));
+    let identities: Vec<_> = h.host().entities.keys().cloned().collect();
+    assert_eq!(h.state(&id).state, "running");
+
+    for (array, mode) in [(true, "RINSING"), (false, "SPINNING")] {
+        {
+            let mut s = c.0.lock().unwrap();
+            let mut props = property();
+            let mut state = report(mode);
+            if array {
+                props["location"] = json!({"locationName":"MAIN"});
+                state["location"] = json!({"locationName":"MAIN"});
+                props = json!([props]);
+                state = json!([state]);
+            }
+            s.profiles.get_mut("washer-1").unwrap()["property"] = props;
+            s.states.insert("washer-1".into(), state);
+        }
+        let previous_state = h.state(&id).state.clone();
+        h.call("lg_thinq.test_connection", &[], json!({})).unwrap();
+        h.advance(Duration::from_secs(1)).unwrap();
+        // A fresh profile must not re-register an existing measurement as unavailable.
+        assert_eq!(h.state(&id).state, previous_state);
+        h.advance(Duration::from_secs(4)).unwrap();
+        assert_eq!(h.find("sensor", &uid("washer-1", "main", "currentState")), id);
+        assert_eq!(h.host().entities.keys().cloned().collect::<Vec<_>>(), identities);
+        assert_eq!(h.state(&id).state, mode.to_ascii_lowercase());
+        assert_eq!(value(&h, "washer-1", "remaining_time"), "59");
+        advance(&mut h);
+        assert_eq!(h.state(&id).state, mode.to_ascii_lowercase());
+    }
+}
+
+#[test]
 fn completion_automation_requires_a_reported_cycle_transition_not_zero_or_recovery() {
     use runewatt_core::{Context, EntityId, Runewatt, ServiceDescription, SetStateOptions};
     let c = Cloud::new();

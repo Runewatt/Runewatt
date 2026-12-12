@@ -186,15 +186,18 @@ impl Monitor {
         let parts = protocol::parts(device, profile, state.unwrap_or(&Value::Null))?;
         let mut observed = BTreeSet::new();
         for part in parts {
+            // Object profiles use "main", while location arrays report "MAIN".
+            // Match the registered identity for both the cache and stale-field cleanup.
+            let location = part.key.to_ascii_lowercase();
             let info = DeviceInfo::new(format!("lg_thinq:{}", device.id), &device.alias)
                 .manufacturer("LG")
                 .model(&device.model);
             for reading in protocol::readings(&part) {
-                let key = format!("{}/{}/{}", device.id, part.key, reading.key);
+                let key = format!("{}/{}/{}", device.id, location, reading.key);
                 let unique = format!(
                     "{}_{}_{}",
                     device.id.bytes().map(|b| format!("{b:02x}")).collect::<String>(),
-                    part.key.to_ascii_lowercase(),
+                    location,
                     reading.key
                 );
                 if !self.entities.contains_key(&key) {

@@ -388,8 +388,9 @@ and named washer/dryer/dishwasher/oven components; actual household models remai
   whether the household washer/dryer use LG ThinQ or Samsung SmartThings.
   LG ThinQ 0.1.0 implements personal-token/country setup, model-profile-backed laundry
   readings, multi-section device grouping, reported errors and durations, persistent
-  rate limits and unavailable/recovery behavior. Nine Wasm tests include real automation
-  state transitions, two-device throttling and non-JSON auth failures; build/clippy pass.
+  rate limits and unavailable/recovery behavior. Ten Wasm tests include real automation
+  state transitions, two-device throttling, profile-shape identity changes and non-JSON
+  auth failures; build/clippy pass.
   Admitted for polling monitoring. AWS IoT push, appliance control/energy history and
   household-model verification remain separate; countdowns do not imply completion.
 - [ ] Samsung laundry: verify and complete the existing SmartThings appliance mappings

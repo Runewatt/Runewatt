@@ -30,7 +30,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 7a | Samsung TV | `samsung-tv` | **functional** (7 tests) | LAN HTTP :8001 + WebSocket/TLS :8002 + WoL | needs `runewatt:lan` |
 | 7b | Samsung appliances | `samsung-smartthings` | Named appliance components and normal sign-in; 23 protocol/setup tests plus packaged-server smoke; household models unverified | cloud HTTPS (OAuth) | **core contract only** |
 | 7c | Miele connected appliances | `miele` | Read-only monitoring; seven protocol/automation tests; live account and dishwasher unverified | Official cloud HTTPS (OAuth); manual browser callback handoff in Setup | **core contract only** |
-| 7d | LG ThinQ laundry | `lg-thinq` | Profile-backed monitoring; nine protocol/automation tests; household models unverified | Official cloud HTTPS (personal token); polling | **core contract only** |
+| 7d | LG ThinQ laundry | `lg-thinq` | Profile-backed monitoring; ten protocol/automation tests; household models unverified | Official cloud HTTPS (personal token); polling | **core contract only** |
 | 8 | PowerView shades | `powerview` | **functional** (4 tests) | LAN HTTP | needs `runewatt:lan` |
 | 9 | Lutron Caséta | `lutron` | withheld; release pairing credential missing (fake tests pass) | LAN TLS 8083/8081 (LEAP) | needs `runewatt:lan` (+ keystore) |
 | 10 | Philips Hue | `hue` | **functional** (6 tests) | LAN HTTPS (private CA) + mDNS | needs `runewatt:lan` |
