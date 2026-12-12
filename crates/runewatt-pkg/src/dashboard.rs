@@ -55,7 +55,7 @@ const TAP_TOGGLE_DOMAINS: &[&str] = &["light", "switch", "fan", "input_boolean",
 /// Card types that take `tap_action` / `hold_action`.
 const TAP_TYPES: &[&str] =
     &["button", "area", "statistic", "gauge", "image", "weather", "value-text", "markdown", "clock"];
-const ALARM_MODES: &[&str] = &["home", "away", "night", "vacation"];
+const ALARM_MODES: &[&str] = &["home", "away", "night", "vacation", "custom_bypass"];
 const NEEDS_ENTITY: &[&str] = &["tile", "toggle", "slider", "gauge", "image", "weather", "statistic", "alarm-panel"];
 const NEEDS_ENTITIES: &[&str] = &["chart", "list", "glance", "logbook", "map"];
 /// What a map card can show: people, their trackers, and zones.
@@ -868,13 +868,15 @@ fn card(v: &mut V, path: &str, val: &Value) -> Option<Value> {
         "alarm-panel" => {
             if let Some(m) = opts.get("modes") {
                 let names: Vec<&str> = m.as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-                let ok = m.as_array().is_some_and(|a| !a.is_empty() && a.len() <= 4 && names.len() == a.len())
+                let ok = m
+                    .as_array()
+                    .is_some_and(|a| !a.is_empty() && a.len() <= ALARM_MODES.len() && names.len() == a.len())
                     && names.iter().all(|n| ALARM_MODES.contains(n))
                     && names.iter().collect::<std::collections::BTreeSet<_>>().len() == names.len();
                 if ok {
                     om.insert("modes".into(), m.clone());
                 } else {
-                    v.err(&format!("{op}.modes"), "must list home, away, night and/or vacation");
+                    v.err(&format!("{op}.modes"), "must list home, away, night, vacation and/or custom_bypass");
                 }
             }
         }
@@ -1416,7 +1418,7 @@ mod tests {
     #[test]
     fn alarm_panels_and_tap_calls_are_listed_for_consent() {
         let d = json!({"format": 1, "id": "d", "title": "D", "sections": [{"id": "s", "cards": [
-            {"id": "a", "type": "alarm-panel", "entity": "alarm_control_panel.home", "options": {"modes": ["night"]}},
+            {"id": "a", "type": "alarm-panel", "entity": "alarm_control_panel.home", "options": {"modes": ["night", "custom_bypass", "vacation"]}},
             {"id": "b", "type": "button", "hold_action": {"action": "call", "call": {"label": "Open", "service": "switch.turn_on", "target": {"entity_id": ["lock.front_door"]}, "confirm": true}}},
         ]}]});
         let ok = validate_dashboard(&d).unwrap();
@@ -1424,6 +1426,8 @@ mod tests {
             dashboard_actions(&ok),
             vec![
                 ("alarm_control_panel.alarm_arm_night".to_string(), true),
+                ("alarm_control_panel.alarm_arm_custom_bypass".to_string(), true),
+                ("alarm_control_panel.alarm_arm_vacation".to_string(), true),
                 ("alarm_control_panel.alarm_disarm".to_string(), true),
                 ("switch.turn_on".to_string(), true),
             ]

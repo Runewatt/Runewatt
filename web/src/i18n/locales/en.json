@@ -3284,6 +3284,9 @@
   "al.arm_away": "Arm away",
   "al.arm_night": "Arm night",
   "al.arm_vacation": "Arm vacation",
+  "al.arm_custom_bypass": "Arm custom bypass",
+  "ce.mode_custom_bypass": "Custom bypass",
+  "al.armed_custom_bypass": "Armed custom bypass",
   "al.disarm": "Disarm",
   "al.done": "{action}: done",
   "al.code_digits": {

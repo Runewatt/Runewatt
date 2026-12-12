@@ -105,7 +105,15 @@ pub fn standard_services(domain: &str) -> &'static [&'static str] {
         "scene" => &["turn_on"],
         "vacuum" => &["start", "stop", "pause", "return_to_base"],
         "water_heater" => &["set_temperature", "set_operation_mode"],
-        "alarm_control_panel" => &["alarm_disarm", "alarm_arm_home", "alarm_arm_away", "alarm_arm_night"],
+        "alarm_control_panel" => &[
+            "alarm_disarm",
+            "alarm_arm_home",
+            "alarm_arm_away",
+            "alarm_arm_night",
+            "alarm_arm_vacation",
+            "alarm_arm_custom_bypass",
+            "alarm_trigger",
+        ],
         _ => &[],
     }
 }
@@ -166,6 +174,7 @@ fn describe(domain: &str, service: &str) -> ServiceDescription {
         ("fan", "oscillate") => json!({"oscillating":{"required":true,"selector":{"boolean":{}}}}),
         ("fan", "set_preset_mode") => json!({"preset_mode":{"required":true,"selector":{"text":{}}}}),
         ("lock", "lock" | "unlock" | "open") => json!({"code":field(json!({"text":{"type":"password"}}))}),
+        ("alarm_control_panel", _) => json!({"code":field(json!({"text":{"type":"password"}}))}),
         ("climate" | "water_heater", "set_temperature") => json!({
             "temperature": field(json!({"number": {"min": 0, "max": 250, "step": 0.1}})),
             "target_temp_high": field(json!({"number": {"min": 0, "max": 250, "step": 0.1}})),

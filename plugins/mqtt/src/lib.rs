@@ -6,6 +6,7 @@
 //! read values (templates). This plugin keeps one broker connection, follows
 //! those descriptions and turns them into Runewatt entities.
 
+mod alarm;
 mod attributes;
 mod climate;
 mod cover;
@@ -93,6 +94,17 @@ struct CommandPlan {
 
 /// HA's discovery abbreviations (the ones this plugin reads).
 const ABBREV: &[(&str, &str)] = &[
+    ("cod_arm_req", "code_arm_required"),
+    ("cod_dis_req", "code_disarm_required"),
+    ("cod_trig_req", "code_trigger_required"),
+    ("pl_arm_away", "payload_arm_away"),
+    ("pl_arm_home", "payload_arm_home"),
+    ("pl_arm_nite", "payload_arm_night"),
+    ("pl_arm_vacation", "payload_arm_vacation"),
+    ("pl_arm_custom_b", "payload_arm_custom_bypass"),
+    ("pl_disarm", "payload_disarm"),
+    ("pl_trig", "payload_trigger"),
+    ("sup_feat", "supported_features"),
     ("evt_typ", "event_types"),
     ("cod_form", "code_format"),
     ("pl_rst", "payload_reset"),
@@ -495,6 +507,7 @@ impl Ent {
             "light" => light::render(c, &self.values),
             "cover" => cover::render(c, &self.values),
             "lock" => lock::render(c, &self.values),
+            "alarm_control_panel" => alarm::render(c, &self.values),
             "climate" => climate::render(c, &self.values),
             "button" => (st.unwrap_or("unknown").into(), json!({})),
             _ => return Ok(()),
@@ -929,7 +942,7 @@ impl Mqtt {
             let mut v = match template {
                 Some(t) => match if e.component == "sensor" && role != "attributes" {
                     tpl::render_sensor_message(&t, payload, &json!({"entity_id":e.entity.id}))
-                } else if e.component == "event" {
+                } else if matches!(e.component.as_str(), "event" | "alarm_control_panel") {
                     tpl::render_message_variables(&t, payload, &json!({"entity_id":e.entity.id}))
                 } else if e.component == "cover" {
                     let mut vars = cover::variables(&e.cfg);
@@ -948,7 +961,13 @@ impl Mqtt {
                         continue;
                     }
                 },
-                None if matches!(e.component.as_str(), "text" | "lock" | "switch" | "sensor") => payload.to_string(),
+                None if matches!(
+                    e.component.as_str(),
+                    "text" | "lock" | "switch" | "sensor" | "alarm_control_panel"
+                ) =>
+                {
+                    payload.to_string()
+                }
                 None => payload.trim().to_string(),
             };
             // Presence guards deliberately return nothing for unrelated fields
@@ -985,12 +1004,16 @@ impl Mqtt {
                     }
                     continue;
                 }
-                if matches!(e.component.as_str(), "light" | "fan" | "cover" | "climate" | "lock" | "switch") {
+                if matches!(
+                    e.component.as_str(),
+                    "light" | "fan" | "cover" | "climate" | "lock" | "switch" | "alarm_control_panel"
+                ) {
                     let receive = match e.component.as_str() {
                         "light" => light::receive,
                         "fan" => fan::receive,
                         "cover" => cover::receive,
                         "lock" => lock::receive,
+                        "alarm_control_panel" => alarm::receive,
                         "switch" => switch::receive,
                         _ => climate::receive,
                     };
@@ -1214,6 +1237,7 @@ impl Mqtt {
         }
         if ![
             "sensor",
+            "alarm_control_panel",
             "event",
             "binary_sensor",
             "switch",
@@ -1487,6 +1511,7 @@ fn features(component: &str, c: &Value) -> u32 {
         "fan" => fan::features(c),
         "climate" => climate::features(c),
         "lock" => lock::features(c),
+        "alarm_control_panel" => alarm::features(c),
         _ => 0,
     }
 }
@@ -1744,6 +1769,7 @@ impl Mqtt {
                     "fan" => fan::command(&e.cfg, &e.values, &call.service, &call.data),
                     "cover" => cover::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
                     "lock" => lock::command(&e.cfg, &e.values, &call.service, &call.data),
+                    "alarm_control_panel" => alarm::command(&e.cfg, &call.service, &call.data, &e.entity.id),
                     "switch" | "button" => {
                         switch::command(&e.cfg, &e.values, &call.service, &call.data, e.component == "button")
                     }
@@ -1817,6 +1843,9 @@ fn valid_control(component: &str, cfg: &Value) -> bool {
     }
     if component == "lock" {
         return lock::valid(cfg);
+    }
+    if component == "alarm_control_panel" {
+        return alarm::valid(cfg);
     }
     if matches!(component, "switch" | "button") {
         return switch::valid(cfg, component == "button");

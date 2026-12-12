@@ -114,7 +114,10 @@
    "options": {
     "modes": [
      "home",
-     "night"
+     "away",
+     "night",
+     "vacation",
+     "custom_bypass"
     ]
    }
   },

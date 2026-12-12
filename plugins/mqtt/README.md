@@ -8,6 +8,12 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 
 ## Notes
 
+- **Added in v0.7.46 (package 0.23.0):** alarm-panel discovery with reported states,
+  supported modes, code-aware arm/disarm/trigger actions, templates and QoS/retention.
+  Commands wait for panel reports; failed delivery is not retried. Alarm cards support
+  text/long numeric codes and filter unsupported modes. Protocol, production-host and
+  card tests cover failure/recovery; physical panels remain unverified.
+
 - **Added in v0.7.45 (package 0.22.1):** restore the last event timestamp/details across
   reconnects and restarts, scoped to broker/account and event configuration. Metadata
   edits and discovery migration preserve history; topic/template/type changes clear it.
@@ -128,7 +134,7 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
   optional topic filters for message events. Both event types work with the automation
   editor's Event trigger; native MQTT triggers are also available from v0.7.6.
 - **status**: see the coverage guide for implemented behavior and remaining gaps
-- **protocol**: MQTT 3.1.1 (CONNECT/SUBSCRIBE/PUBLISH/PINGREQ; QoS 0/1/2 commands and discovery subscriptions). Discovery: <prefix>/<component>/[<node>/]<object>/config, retained JSON with HA's abbreviations (~, stat_t, cmd_t, val_tpl, avty, dev ...). Components: sensor, binary_sensor, switch, light (default and json schema), cover, lock, fan, climate, button, number, select, text, event, device_automation.
+- **protocol**: MQTT 3.1.1 (CONNECT/SUBSCRIBE/PUBLISH/PINGREQ; QoS 0/1/2 commands and discovery subscriptions). Discovery: <prefix>/<component>/[<node>/]<object>/config, retained JSON with HA's abbreviations (~, stat_t, cmd_t, val_tpl, avty, dev ...). Components: sensor, binary_sensor, switch, light (default and json schema), cover, lock, fan, climate, button, number, select, text, event, alarm_control_panel, device_automation.
 - **templates**: a bounded Jinja subset: value/JSON paths, simple if/else and presence checks, and float/int/round(n)/lower/upper/default(x)/string/tojson filters. Unsupported syntax is reported in `mqtt_template_errors` attributes and logs. Missing data preserves readings; failed numeric conversion needs an explicit fallback to produce a value. See the coverage guide for syntax and size limits.
 - **covers**: Zigbee (Zigbee2MQTT, homeassistant: true), Z-Wave (Z-Wave JS UI gateway with HA discovery), ESPHome (mqtt: component), Shelly (with HA discovery firmware/scripts), Tasmota (SetOption19 1), OpenMQTTGateway (BLE sensors, 433 MHz), rtl_433 (with its HA discovery script), Frigate, Valetudo, Teslamate ...
 - **broker**: Runewatt's own by default (`runewatt`, no login: docs/mqtt-broker.md), or your broker's address.

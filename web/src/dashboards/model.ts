@@ -36,7 +36,7 @@ export const SLIDER_ATTRS = ['brightness', 'position', 'temperature', 'volume', 
 export const TAP_TOGGLE_DOMAINS = [...TOGGLE_DOMAINS, 'scene', 'script']
 /** Card types that take `tap_action` / `hold_action`. */
 export const TAP_TYPES: CardType[] = ['button', 'area', 'statistic', 'gauge', 'image', 'weather', 'value-text', 'markdown', 'clock']
-export const ALARM_MODES = ['home', 'away', 'night', 'vacation'] as const
+export const ALARM_MODES = ['home', 'away', 'night', 'vacation', 'custom_bypass'] as const
 
 /** Option keys each card type accepts (the Rust validator has the same table). */
 export const OPTION_KEYS: Record<CardType, string[]> = {
@@ -570,8 +570,8 @@ function checkOptions(v: V, path: string, o: Card) {
       break
     case 'alarm-panel': {
       const m = op.modes
-      if (m !== undefined && (!Array.isArray(m) || !m.length || m.length > 4 || new Set(m).size !== m.length || !m.every((x) => (ALARM_MODES as readonly string[]).includes(x as string))))
-        v.bad(`${path}.modes`, 'dz.some_of', { list: 'home, away, night, vacation' })
+      if (m !== undefined && (!Array.isArray(m) || !m.length || m.length > ALARM_MODES.length || new Set(m).size !== m.length || !m.every((x) => (ALARM_MODES as readonly string[]).includes(x as string))))
+        v.bad(`${path}.modes`, 'dz.some_of', { list: 'home, away, night, vacation, custom_bypass' })
       break
     }
     case 'clock':

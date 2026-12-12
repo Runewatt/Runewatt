@@ -98,6 +98,10 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   and restarts, scoped to broker/account and event configuration. Tests cover migration,
   topic changes, corrupt/full storage and production automations ignoring recovery.
   Physical-device checks remain open.
+  v0.7.46 adds alarm-panel discovery, reported states, all arm/disarm/trigger actions,
+  supported modes and independent code requirements/templates. Protocol, production-host
+  and card tests cover exact-target codes, batch validation, QoS, failure/recovery and
+  text/long numeric code entry. Physical alarm-panel checks remain open.
 - [x] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
   keep unsupported templates visible instead of silently accepting them (v0.7.26).
   Synthetic fixtures record reviewed upstream revisions and exercise readings, commands,

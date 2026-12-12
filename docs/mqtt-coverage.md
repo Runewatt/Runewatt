@@ -49,7 +49,8 @@ in either direction; triggers are inactive during the handoff.
 | text | State, length/pattern validation, command template and retained set-value; raw whitespace is preserved |
 | device_automation | Discovered topic/payload/template matches emit button/remote events and registry-bound device actions |
 | event | Validated JSON event types, distinct receipt timestamps, templates, availability and retained replay suppression |
-| alarm_control_panel, camera, date, datetime, device_tracker | Not implemented |
+| alarm_control_panel | Reported alarm states, all arm/disarm/trigger commands, supported modes, code checks/templates and QoS/retention |
+| camera, date, datetime, device_tracker | Not implemented |
 | humidifier, image, infrared, lawn_mower, notify, scene | Not implemented |
 | siren, tag, time, update, vacuum, valve, water_heater | Not implemented |
 
@@ -60,6 +61,58 @@ groups (including sensor groups), complete device-class/unit compatibility valid
 persisted reading age, entity naming overrides and arbitrary Jinja remain open. Standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
 event entity per device, so button-only remotes receive a registry ID too.
+
+### Alarm panels (v0.7.46)
+
+Single-component and device-envelope discovery accept `alarm_control_panel`, with
+required state and command topics. Reports accept the ten standard lowercase states:
+disarmed; armed home/away/night/vacation/custom bypass; pending; arming; disarming; and
+triggered (multiword states use underscores). `None` resets to unknown. Empty, malformed
+or unrecognized reports preserve the last state. Value templates, availability, JSON
+attributes and QoS use the shared MQTT paths.
+
+The seven standard services cover disarm, five arming modes and trigger. Optional
+`supported_features` / `sup_feat` lists `arm_home`, `arm_away`, `arm_night`, `arm_vacation`,
+`arm_custom_bypass` and `trigger`; omission enables all six, and an empty list leaves
+disarm only. Feature edits replace the previous list. The matching `payload_*` fields
+and abbreviations override uppercase command defaults such as `ARM_HOME` and `DISARM`.
+
+An optional nonempty string `code` requires an exact match when that action requires
+a code. `REMOTE_CODE` and `REMOTE_CODE_TEXT` instead require a nonempty supplied code
+for validation by the device. The independent `code_arm_required`, `code_disarm_required`
+and `code_trigger_required` flags default to true; with no configured code, actions do
+not require one. Codes remain strings, preserving leading zeroes. Configured and supplied
+codes and custom payloads are bounded to 1024 bytes. Code failures never include the code
+in their error message, and configured codes are not included in entity state attributes.
+
+The default command template is `{{ action }}`. A panel that validates codes remotely
+needs a template that includes `code`, for example:
+
+```json
+{"command_template":"{\"action\":{{ action | tojson }},\"code\":{{ code | tojson }}}"}
+```
+
+Templates can also use `entity_id` and the documented bounded subset. Invalid templates,
+unknown actions/fields, unsupported modes and code failures reject the entire target
+batch before publishing. The host forwards codes only to explicitly named entity targets.
+QoS 0/1/2 and command retention are supported; failed delivery is not retried. Commands
+never predict an armed/disarmed state: the panel must report it, even after acknowledgment.
+Reconnects clear readings until the panel supplies a retained or live report.
+
+Alarm cards accept text and numeric codes, filter configured modes by device features,
+offer custom bypass in card settings and allow disarming while arming or unknown.
+Pending confirmations and codes clear on target/state/capability changes; pending or
+unavailable controls cannot send again. Trigger remains available through service actions.
+The existing alarm confirmation and host permission policies still apply.
+
+Wasm tests cover all states/actions, codes and independent requirements, templates,
+metadata protection, invalid batches, discovery edits/removal, envelopes, availability,
+QoS, retained commands and failure/reconnect behavior. Production-host tests cover all
+seven services, password field metadata, exact-target code routing and real broker reports.
+Card tests cover text/long numeric codes, feature filtering, target changes and failures.
+Physical alarm panels remain unverified. Contract reviewed against
+[MQTT alarm panels](https://www.home-assistant.io/integrations/alarm_control_panel.mqtt/)
+and source revision `404d5b635231f0702f27d411b8b8a3714e969fcf` on 2026-12-12.
 
 ### Event discovery (v0.7.44)
 

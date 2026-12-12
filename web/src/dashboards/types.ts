@@ -114,7 +114,7 @@ export type Condition =
   /** Any one of these (one level deep). */
   | { any: Condition[] }
 
-export type AlarmMode = 'home' | 'away' | 'night' | 'vacation'
+export type AlarmMode = 'home' | 'away' | 'night' | 'vacation' | 'custom_bypass'
 
 export interface CardOptions {
   attribute?: 'brightness' | 'position' | 'temperature' | 'volume' | 'value'
