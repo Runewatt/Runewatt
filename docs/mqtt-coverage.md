@@ -1428,13 +1428,41 @@ rather than treating every packet on a state topic as evidence of fresh state.
 its latest ON. Repeated ON restarts the delay; OFF or the literal `None` (unknown) cancels
 it. Zero resets on the same processing turn; omitting the field disables it. Automatic
 OFF does not refresh expiry. Timers run on the plugin's one-second polling interval.
-Identical discovery reannouncements preserve deadlines; config edits clear them.
+Identical discovery reannouncements preserve deadlines. Binary-sensor config edits
+and reconnects clear readings and timers; binary-sensor restart recovery remains open.
 
-Reconnects discard old readings and deadlines. A retained reading has no trustworthy
-age in MQTT 3.1.1, so receiving it starts a new expiry period; avoid retained state when
-that would make an old measurement appear fresh. Reading age is not restored across
-server restarts. References: [MQTT sensor](https://www.home-assistant.io/integrations/sensor.mqtt/)
-and [MQTT binary sensor](https://www.home-assistant.io/integrations/binary_sensor.mqtt/).
+### Expiring sensor recovery (v0.7.64)
+
+Sensors with a positive `expire_after` persist their accepted, normalized reading,
+meter reset timestamp and original deadline. Restart/reconnect recovery uses only the
+remaining interval and still requires normal broker/device availability. Expired readings
+and timestamps ahead of the current clock do not restore. Accepted repeated values renew
+the deadline; availability, JSON attributes, invalid readings and restoration do not.
+JSON attributes are not persisted. Sensors without expiry retain their existing behavior.
+
+Caches are bounded to 4 KiB and scoped by broker, TLS mode, account, discovery prefix
+and unique ID. Password rotation keeps history. Metadata-only edits and discovery
+migration preserve age; changing the source, template, units, validation settings or
+expiry invalidates it. Removing discovery clears its cache. Corruption/storage failures
+leave live reports working and expose `mqtt_restore_error`; failed replacements attempt
+to remove the older snapshot so it cannot masquerade as the latest measurement.
+
+A retained reading has no trustworthy original age in MQTT 3.1.1, so receiving it starts
+a new expiry period; avoid retained state when that would make an old measurement appear
+fresh. This limitation is unchanged. Binary-sensor timers, non-expiring readings and
+optimistic controls are not covered by this sensor cache.
+
+Wasm fixtures cover restart expiry, repeated/reset/invalid readings, metadata edits,
+availability, reconnects, account isolation, password rotation, clock reversal, corrupt
+storage, failed replacement, removal and recovery. A production-broker test restarts the
+server on the same data directory, reannounces discovery without a measurement, and checks the
+restored value/reset timestamp and original expiry. The built-in broker's retained map
+is currently memory-only: after a full server restart, devices/bridges must reannounce
+discovery before cached sensor readings can restore. Broker retention persistence is
+tracked separately in TODO.md. Physical sensors remain unverified.
+Contract reviewed against [MQTT sensor](https://www.home-assistant.io/integrations/sensor.mqtt/)
+and [sensor.py](https://github.com/home-assistant/core/blob/306f8a036dedd723e218226537ee8aa95ae54875/homeassistant/components/mqtt/sensor.py).
+Binary timing reference: [MQTT binary sensor](https://www.home-assistant.io/integrations/binary_sensor.mqtt/).
 
 ## Device templates and compatibility fixtures
 

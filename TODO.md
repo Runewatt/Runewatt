@@ -83,7 +83,8 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   Accepted repeated readings/attributes retain history samples; invalid reports, idle
   timers and unchanged discovery do not. Protocol, production-host and recorder tests
   cover defaults, discovery edits/reconnects, history APIs and disk persistence.
-  Persisted reading age and complete unit compatibility remain open; group membership follows in v0.7.63.
+  Expiring sensor reading age follows in v0.7.64; binary-sensor/non-expiring recovery
+  and complete unit compatibility remain open. Group membership follows in v0.7.63.
   v0.7.43 preserves all device identifiers, normalized connections and model IDs for
   readings and remote actions, including connection-only devices. Aliases share device
   and action identities; malformed metadata and conflicting child/action definitions
@@ -179,6 +180,16 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   the drawer opens exact members. Group controls keep their own topics and permissions.
   Protocol, UI and production-broker tests cover late/removed members, invalid edits,
   cycles, migration, reconnects, scoped control and list bounds. Physical groups remain unverified.
+  v0.7.64 restores expiring sensor readings and meter reset timestamps with their original
+  deadline across restarts/reconnects. Availability still gates recovery; invalid reports,
+  attributes and metadata edits cannot extend age. Protocol and production-broker tests
+  cover disk restart, expiry, account isolation, corrupt/full storage and source changes.
+  Binary-sensor timers, non-expiring readings, optimistic controls and physical checks remain open.
+
+- [ ] Persist the built-in broker's retained messages across server restarts. Its
+  current map is memory-only, so discovery must be reannounced after a full restart.
+  Cover atomic writes, bounded storage, deletion/ACL changes, restart replay and
+  retained command/availability behavior separately from persistent MQTT sessions.
 
 - [x] Vacuum room cleaning (v0.7.53): persistent room-to-segment assignments,
   reviewed-map snapshots, `vacuum.clean_area`, typed segment command templates and

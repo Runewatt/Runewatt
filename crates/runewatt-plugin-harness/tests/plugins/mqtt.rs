@@ -40,6 +40,8 @@ mod mower;
 mod reports;
 #[path = "mqtt_sensor.rs"]
 mod sensor;
+#[path = "mqtt_sensor_cache.rs"]
+mod sensor_cache;
 #[path = "mqtt_siren.rs"]
 mod siren;
 #[path = "mqtt_switch.rs"]

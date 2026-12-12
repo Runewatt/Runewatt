@@ -27,6 +27,7 @@ mod mower;
 mod proto;
 mod readings;
 mod sensor;
+mod sensor_cache;
 mod siren;
 mod switch;
 mod tag;
@@ -493,8 +494,26 @@ impl Ent {
             }
         }
     }
+    fn persist_sensor(&mut self, broker: &Cfg, uid: &str) {
+        if !sensor_cache::enabled(&self.component, &self.cfg)
+            || self.expires_at.is_none()
+            || !self.values.contains_key("state")
+        {
+            return;
+        }
+        match sensor_cache::save(broker, uid, &self.cfg, &self.values, self.expires_at) {
+            Ok(()) => self.event_storage_error = None,
+            Err(error) => {
+                if self.event_storage_error.is_none() {
+                    warn!("cannot persist sensor {uid}: {error}");
+                }
+                self.event_storage_error = Some("Reading persistence failed; restart recovery may be lost.");
+            }
+        }
+    }
     fn clear_readings(&mut self) {
-        if self.component != "event"
+        if !sensor_cache::enabled(&self.component, &self.cfg)
+            && self.component != "event"
             && self.component != "update"
             && !actions::owns(&self.component)
             && !(self.component == "lawn_mower" && mower::optimistic(&self.cfg))
@@ -502,7 +521,9 @@ impl Ent {
             self.values.clear();
         }
         self.attributes = json!({});
-        self.expires_at = None;
+        if !sensor_cache::enabled(&self.component, &self.cfg) {
+            self.expires_at = None;
+        }
         self.off_at = None;
     }
 
@@ -1071,6 +1092,7 @@ impl Mqtt {
         }
         let mut touched = BTreeSet::new();
         let mut reported = BTreeSet::new();
+        let mut persist_sensors = BTreeSet::new();
         for (uid, role, tpl_key) in targets {
             let Some(e) = self.ents.get_mut(&uid) else { continue };
             if role == "image" {
@@ -1293,6 +1315,7 @@ impl Mqtt {
                 if e.component == "sensor" {
                     if role == "last_reset" {
                         if sensor::reset(&mut e.values, &v) {
+                            persist_sensors.insert(uid.clone());
                             reported.insert(uid.clone());
                             touched.insert(uid);
                         }
@@ -1304,6 +1327,9 @@ impl Mqtt {
                 if role == "state" && !e.state_received(&v, timers::now_ms()) {
                     continue;
                 }
+                if e.component == "sensor" {
+                    persist_sensors.insert(uid.clone());
+                }
                 e.values.insert(role, v);
             }
             reported.insert(uid.clone());
@@ -1311,6 +1337,9 @@ impl Mqtt {
         }
         for uid in touched {
             if let Some(e) = self.ents.get_mut(&uid) {
+                if persist_sensors.contains(&uid) {
+                    e.persist_sensor(&self.cfg, &uid);
+                }
                 e.render_report(reported.contains(&uid))?;
             }
         }
@@ -1371,6 +1400,12 @@ impl Mqtt {
     }
 
     fn remove_config(&mut self, key: &str, migrating: bool) -> Result<()> {
+        if !migrating
+            && let Some(uid) = self.config_topics.get(key)
+            && self.ents.get(uid).is_some_and(|e| e.component == "sensor")
+        {
+            sensor_cache::forget(&self.cfg, uid)?;
+        }
         if !migrating
             && let Some(uid) = self.config_topics.get(key)
             && self.ents.get(uid).is_some_and(|e| e.component == "event")
@@ -1595,6 +1630,9 @@ impl Mqtt {
             return Ok(());
         }
         if let Some(old) = self.config_topics.get(topic).filter(|old| **old != uid).cloned() {
+            if self.ents.get(&old).is_some_and(|e| e.component == "sensor") {
+                sensor_cache::forget(&self.cfg, &old)?;
+            }
             if self.ents.get(&old).is_some_and(|e| e.component == "event") {
                 event_cache::forget(&self.cfg, &old)?;
             }
@@ -1618,6 +1656,11 @@ impl Mqtt {
         if self.ents.contains_key(&uid) {
             if self.ents[&uid].component != component {
                 return Ok(());
+            }
+            let sensor_changed =
+                component == "sensor" && sensor_cache::signature(&self.ents[&uid].cfg) != sensor_cache::signature(&cfg);
+            if sensor_changed {
+                sensor_cache::forget(&self.cfg, &uid)?;
             }
             let event_changed =
                 component == "event" && event_cache::signature(&self.ents[&uid].cfg) != event_cache::signature(&cfg);
@@ -1647,7 +1690,10 @@ impl Mqtt {
                     e.picture = None;
                     e.image_error = None;
                 }
-                if event_changed || action_changed || mower_changed || update_changed {
+                if event_changed || action_changed || mower_changed || update_changed || sensor_changed {
+                    if sensor_changed {
+                        e.expires_at = None;
+                    }
                     e.values.clear();
                     e.event_storage_error = None;
                 }
@@ -1719,6 +1765,17 @@ impl Mqtt {
             }
             let mut restored = Readings::new(self.next_entity_instance.wrapping_add(1));
             let mut restore_error = None;
+            let mut restored_expiry = None;
+            if sensor_cache::enabled(&component, &cfg) && !self.ents.contains_key(&uid) {
+                match sensor_cache::restore(&self.cfg, &uid, &cfg, &mut restored) {
+                    Ok(end) => restored_expiry = end,
+                    Err(error) => {
+                        restored.clear();
+                        warn!("cannot restore MQTT sensor {uid}: {error}");
+                        restore_error = Some("Stored reading could not be read; waiting for a live reading.");
+                    }
+                }
+            }
             if component == "event"
                 && !self.ents.contains_key(&uid)
                 && let Err(error) = event_cache::restore(&self.cfg, &uid, &cfg, &mut restored)
@@ -1749,7 +1806,21 @@ impl Mqtt {
             }
             // Never insert an intermediate unknown state before a restored event:
             // recovery-aware state automations must see unavailable -> old timestamp.
-            let (initial, attrs) = if component == "event" {
+            let (initial, attrs) = if sensor_cache::enabled(&component, &cfg) {
+                if let Some(e) = self.ents.get(&uid) {
+                    let (state, attrs) = sensor::render(&cfg, &e.values);
+                    (
+                        if e.available() && e.expires_at.is_some_and(|t| timers::now_ms() < t) {
+                            state
+                        } else {
+                            "unavailable".into()
+                        },
+                        attrs,
+                    )
+                } else {
+                    ("unavailable".into(), json!({}))
+                }
+            } else if component == "event" {
                 if let Some(e) = self.ents.get(&uid) {
                     let (state, attrs) = event::render(&cfg, &e.values);
                     (if e.available() { state } else { "unavailable".into() }, attrs)
@@ -1814,7 +1885,7 @@ impl Mqtt {
                         warned: false,
                         attributes: json!({}),
                         warned_attributes: false,
-                        expires_at: None,
+                        expires_at: restored_expiry,
                         off_at: None,
                         template_issues: json!({}),
                         event_storage_error: restore_error,
