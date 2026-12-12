@@ -4670,7 +4670,11 @@ async fn wait_mqtt_state(server: &Server, id: &str, expected: &str) {
         if server.runewatt.states.get_str(id).is_some_and(|s| s.state == expected) {
             return;
         }
-        assert!(Instant::now() < end, "sensor did not reach {expected}");
+        assert!(
+            Instant::now() < end,
+            "{id} did not reach {expected}; last state: {:?}",
+            server.runewatt.states.get_str(id).map(|s| s.state.clone())
+        );
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
 }
@@ -4739,6 +4743,9 @@ async fn mqtt_timed_readings_recover_original_deadlines_from_disk_without_retain
         tokio::time::sleep(Duration::from_millis(25)).await;
     };
     wait_mqtt_state(&server, &motion, "unavailable").await;
+    // Registration precedes the broker's SUBACK. Synchronize with the real
+    // subscription before sending a deliberately unretained measurement.
+    client.ok(json!({"type":"call_service","domain":"mqtt_client","service":"test_connection"})).await;
     device.publish("motion/state", "active", false).await;
     wait_mqtt_state(&server, &motion, "on").await;
     let motion_reported = Instant::now();
@@ -4769,6 +4776,8 @@ async fn mqtt_timed_readings_recover_original_deadlines_from_disk_without_retain
     client.wait_status("runewatt.mqtt", "running").await;
     wait_mqtt_state(&server, &id, "unavailable").await;
     wait_mqtt_state(&server, &motion, "unavailable").await;
+    // "Running" describes the plugin process, not completed subscriptions.
+    client.ok(json!({"type":"call_service","domain":"mqtt_client","service":"test_connection"})).await;
     device.publish("motion/state", "clear", false).await;
     wait_mqtt_state(&server, &motion, "off").await;
     device.publish("meter/state", r#"{"total":43}"#, false).await;
