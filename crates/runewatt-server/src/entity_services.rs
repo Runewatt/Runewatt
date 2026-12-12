@@ -35,9 +35,17 @@ pub fn standard_services(domain: &str) -> &'static [&'static str] {
     match domain {
         "remote" => &["turn_on", "turn_off", "toggle", "send_command", "learn_command", "delete_command"],
         "light" | "switch" | "fan" | "input_boolean" | "siren" | "humidifier" => match domain {
-            "fan" => {
-                &["turn_on", "turn_off", "toggle", "set_percentage", "oscillate", "set_direction", "set_preset_mode"]
-            }
+            "fan" => &[
+                "turn_on",
+                "turn_off",
+                "toggle",
+                "set_percentage",
+                "increase_speed",
+                "decrease_speed",
+                "oscillate",
+                "set_direction",
+                "set_preset_mode",
+            ],
             "humidifier" => &["turn_on", "turn_off", "toggle", "set_humidity", "set_mode"],
             _ => &["turn_on", "turn_off", "toggle"],
         },
@@ -146,6 +154,12 @@ fn describe(domain: &str, service: &str) -> ServiceDescription {
         ("fan", "set_percentage") => {
             json!({"percentage":{"required":true,"selector":{"number":{"min":0,"max":100,"unit_of_measurement":"%"}}}})
         }
+        ("fan", "increase_speed" | "decrease_speed") => json!({
+            "percentage_step": {
+                "description":"Optional percentage change; leave empty to move by one supported speed.",
+                "selector":{"number":{"min":0,"max":100,"step":1,"unit_of_measurement":"%"}}
+            }
+        }),
         ("fan", "set_direction") => {
             json!({"direction":{"required":true,"selector":{"select":{"options":["forward","reverse"]}}}})
         }

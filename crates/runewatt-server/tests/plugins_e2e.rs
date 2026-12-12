@@ -1714,6 +1714,37 @@ async fn mqtt_lights_fans_and_covers_work_through_the_production_host() {
     client.ok(json!({"type":"call_service","domain":"fan","service":"set_percentage","target":{"entity_id":fan.to_string()},"service_data":{"percentage":66}})).await;
     assert_eq!(device.message_qos().await, ("fan/power/set".into(), "ON".into(), 2));
     assert_eq!(device.message_qos().await, ("fan/speed/set".into(), "4".into(), 2));
+    for service in ["increase_speed", "decrease_speed"] {
+        let field = &services["fan"][service]["fields"]["percentage_step"];
+        assert_eq!(field["selector"]["number"]["step"], 1);
+        assert_ne!(field["required"], true);
+    }
+    // Relative commands use the current report, not the last requested percentage.
+    client.ok(json!({"type":"call_service","domain":"fan","service":"increase_speed","target":{"entity_id":fan.to_string()},"service_data":{}})).await;
+    assert_eq!(device.message_qos().await, ("fan/power/set".into(), "ON".into(), 2));
+    assert_eq!(device.message_qos().await, ("fan/speed/set".into(), "3".into(), 2));
+    device.publish("fan/power/state", "ON", false).await;
+    device.publish("fan/speed/state", "4", false).await;
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        let state = server.runewatt.states.get(&fan).unwrap();
+        if state.state == "on" && state.attributes["percentage"] == 66 {
+            break;
+        }
+        assert!(Instant::now() < deadline, "fan speed report was not applied");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    for (service, data, payload) in [
+        ("increase_speed", json!({}), "5"),
+        ("decrease_speed", json!({}), "3"),
+        ("decrease_speed", json!({"percentage_step":10}), "4"),
+    ] {
+        client.ok(json!({"type":"call_service","domain":"fan","service":service,"target":{"entity_id":fan.to_string()},"service_data":data})).await;
+        assert_eq!(device.message_qos().await, ("fan/speed/set".into(), payload.into(), 2));
+        assert_eq!(server.runewatt.states.get(&fan).unwrap().attributes["percentage"], 66);
+    }
+    let bad = client.cmd(json!({"type":"call_service","domain":"fan","service":"decrease_speed","target":{"entity_id":fan.to_string()},"service_data":{"percentage_step":-1}})).await;
+    assert_eq!(bad["success"], false);
     device.subscribe_qos("cover/+/set", 2).await;
     device.publish("homeassistant/device/cover/config", &json!({"dev":{"ids":["cover"]},"o":{"name":"fixture"},"qos":2,"cmps":{
         "cover":{"p":"cover","uniq_id":"cover","cmd_t":"cover/power/set","pos_t":"cover/position/state","set_pos_t":"cover/position/set",

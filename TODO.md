@@ -55,6 +55,9 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   production-host tests verify preflight validation, per-field reports, QoS, failure
   recovery and home/device unit conversion. The device panel adds the controls and
   cancels pending thermostat adjustments on navigation; live HVAC checks remain open.
+  v0.7.36 adds MQTT fan increase/decrease-speed actions, optional percentage steps,
+  discrete speed bands and action metadata. Protocol and production-host tests
+  cover reported/optimistic state, invalid targets, unknown speed and delivery failures.
 - [x] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
   keep unsupported templates visible instead of silently accepting them (v0.7.26).
   Synthetic fixtures record reviewed upstream revisions and exercise readings, commands,

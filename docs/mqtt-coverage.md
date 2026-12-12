@@ -52,7 +52,7 @@ in either direction; triggers are inactive during the handoff.
 The domain inventory was compared with [Home Assistant's MQTT platform list and discovery
 contract](https://www.home-assistant.io/integrations/mqtt/) on 2026-12-11. A supported domain
 means the behavior named above, not every option on that platform. Template-schema lights, climate/cover
-groups, fan relative-speed actions, sensor reset rules,
+groups, sensor reset rules,
 `force_update`, persisted reading age, entity naming overrides and arbitrary Jinja remain open. Device metadata
 currently uses the first identifier; connection-only identifiers and standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
@@ -194,13 +194,30 @@ publication; network failure may leave an earlier command applied, without an
 automatic retry. Edits, removal, reconnects and device envelopes share the same
 discovery lifecycle as other domains.
 
+From v0.7.36 (package 0.16.0), `fan.increase_speed` and `fan.decrease_speed` move
+one advertised speed band by default. An optional integer `percentage_step` from
+0 to 100 adds/subtracts that percentage instead, clamped to 0–100; zero is a no-op.
+Discrete speeds use the same device mapping as `set_percentage`, so a small custom
+step may remain within the current band. A decrease to zero turns the fan off;
+increasing an off fan starts at zero even if an older speed report remains cached.
+An unknown speed rejects the action unless the fan is known to be off. Set an
+explicit percentage or wait for a report first. Reported fans do not accumulate
+unconfirmed requests; each call uses the last report. Optimistic fields update only
+after successful publication. All targets require speed control and pass validation
+before any command is sent. Action metadata describes the optional step. In the
+automation editor's data field, enter `{"percentage_step":10}` for a ten-point change
+or `{}` for one supported speed.
+
 Protocol fixtures cover these controls, invalid discovery and command data,
 reset payloads, retention and failed acknowledgments. The production-host test
 checks a fan device envelope, API field descriptions, QoS 2 commands and waiting
-for actual reports. Physical fans remain unverified. Fan groups, relative-speed
-service actions and arbitrary Jinja are still unsupported. Contract reviewed:
+for actual reports, plus relative actions from off and reported speeds. Physical fans
+remain unverified. Fan groups and arbitrary Jinja are still unsupported. Contract reviewed:
 [MQTT fan](https://www.home-assistant.io/integrations/fan.mqtt/) and the core fan
 implementation, file revision `7cf298cee82454dfb619f827acea703299a053d8`.
+Relative actions were reviewed against the [fan action contract](https://www.home-assistant.io/actions/fan.increase_speed/)
+and core fan entity revision `cb5ee01919a9c7b6cf51afd8cfd3dabb56bbeaaa` on 2026-12-12.
+Runewatt deliberately rejects an unknown starting speed instead of treating it as zero.
 
 ## Color lights
 

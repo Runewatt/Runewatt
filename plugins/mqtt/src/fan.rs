@@ -184,6 +184,7 @@ pub fn command(c: &Value, values: &BTreeMap<String, String>, service: &str, data
             && !match service {
                 "turn_on" => matches!(key.as_str(), "percentage" | "preset_mode"),
                 "set_percentage" => key == "percentage",
+                "increase_speed" | "decrease_speed" => key == "percentage_step",
                 "set_preset_mode" => key == "preset_mode",
                 "set_direction" => key == "direction",
                 "oscillate" => key == "oscillating",
@@ -193,14 +194,48 @@ pub fn command(c: &Value, values: &BTreeMap<String, String>, service: &str, data
         return Err(Error::invalid("Unsupported field for this fan action"));
     }
     let mut plan = CommandPlan { messages: vec![], updates: BTreeMap::new() };
-    let pct = data
-        .get("percentage")
-        .map(|v| {
-            v.as_f64()
-                .filter(|n| n.is_finite() && (0.0..=100.0).contains(n))
-                .ok_or_else(|| Error::invalid("Percentage must be between 0 and 100"))
-        })
-        .transpose()?;
+    let relative = matches!(service, "increase_speed" | "decrease_speed");
+    let pct = if relative {
+        if !has(c, "percentage_") {
+            return Err(Error::invalid("This fan has no speed control"));
+        }
+        let step = data
+            .get("percentage_step")
+            .map(|v| {
+                v.as_f64()
+                    .filter(|n| n.is_finite() && (0.0..=100.0).contains(n) && n.fract() == 0.0)
+                    .ok_or_else(|| Error::invalid("Percentage step must be a whole number between 0 and 100"))
+            })
+            .transpose()?;
+        if step == Some(0.0) {
+            return Ok(plan);
+        }
+        let (_, attrs) = render(c, values);
+        let current = attrs["percentage"]
+            .as_f64()
+            .ok_or_else(|| Error::invalid("Fan speed is unknown; wait for a report or set an explicit percentage"))?;
+        let direction = if service == "increase_speed" { 1.0 } else { -1.0 };
+        let next = if let Some(step) = step {
+            current + direction * step
+        } else {
+            // Move between the advertised speed bands. Adding a rounded percentage
+            // step can skip speeds (or get stuck) on three- and six-speed fans.
+            let (lo, hi) = range(c);
+            let count = (hi - lo + 1).min(100) as f64;
+            let index = (current * count / 100.0).ceil();
+            ((index + direction) * 100.0 / count).floor()
+        }
+        .clamp(0.0, 100.0);
+        Some(next)
+    } else {
+        data.get("percentage")
+            .map(|v| {
+                v.as_f64()
+                    .filter(|n| n.is_finite() && (0.0..=100.0).contains(n))
+                    .ok_or_else(|| Error::invalid("Percentage must be between 0 and 100"))
+            })
+            .transpose()?
+    };
     let preset = data
         .get("preset_mode")
         .map(|v| {
@@ -224,7 +259,7 @@ pub fn command(c: &Value, values: &BTreeMap<String, String>, service: &str, data
         Ok(())
     };
     match service {
-        "turn_on" | "turn_off" | "set_percentage" => {
+        "turn_on" | "turn_off" | "set_percentage" | "increase_speed" | "decrease_speed" => {
             if service == "set_percentage" && pct.is_none() {
                 return Err(Error::invalid("Set percentage needs a percentage"));
             }

@@ -275,3 +275,135 @@ fn fan_qos_retention_new_reports_and_failed_acknowledgments_are_honest() {
     tick(&mut h);
     assert_eq!(b.published().iter().filter(|(t, _)| t == "fan/power").count(), 1);
 }
+
+#[test]
+fn relative_speeds_visit_every_band_without_rounding_skips() {
+    let b = Broker::new();
+    let mut h = start(&b, json!({"broker":BROKER}));
+    for speeds in [2, 3, 6, 7, 99, 100, 1000] {
+        let cfg = json!({"uniq_id":"fan","cmd_t":"fan/power","pct_cmd_t":"fan/speed/set",
+            "pct_cmd_tpl":"S:{{ value }}","spd_rng_min":3,"spd_rng_max":speeds+2});
+        discover(&b, &cfg);
+        tick(&mut h);
+        let id = h.find("fan", "fan");
+        let bands = speeds.min(100);
+        assert_eq!(h.state(&id).state, "off");
+        for band in 1..=bands {
+            h.call("fan.increase_speed", &[&id], json!({})).unwrap();
+            let pct = band * 100 / bands;
+            let raw = 2 + (speeds * pct + 99) / 100;
+            assert_eq!(b.last_to("fan/speed/set"), Some(format!("S:{raw}")), "{speeds} speeds, band {band}");
+            assert_eq!(h.attr(&id, "percentage"), pct);
+            assert_eq!(h.state(&id).state, "on");
+        }
+        h.call("fan.increase_speed", &[&id], json!({})).unwrap();
+        assert_eq!(h.attr(&id, "percentage"), 100);
+        for band in (0..bands).rev() {
+            h.call("fan.decrease_speed", &[&id], json!({})).unwrap();
+            assert_eq!(h.attr(&id, "percentage"), band * 100 / bands);
+        }
+        assert_eq!(h.state(&id).state, "off");
+        h.call("fan.decrease_speed", &[&id], json!({})).unwrap();
+        assert_eq!(h.state(&id).state, "off");
+    }
+}
+
+#[test]
+fn relative_speeds_use_reports_custom_steps_and_explicit_off_state() {
+    let b = Broker::new();
+    discover(&b, &config());
+    reports(&b);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let id = h.find("fan", "fan");
+    for (service, data, topic, payload) in [
+        ("increase_speed", json!({}), "fan/speed/set", "5"),
+        ("decrease_speed", json!({}), "fan/speed/set", "3"),
+        ("decrease_speed", json!({"percentage_step":10}), "fan/speed/set", "4"),
+        ("increase_speed", json!({"percentage_step":100}), "fan/speed/set", "5"),
+        ("decrease_speed", json!({"percentage_step":100}), "fan/power", "stop"),
+    ] {
+        let count = b.published().len();
+        h.call(&format!("fan.{service}"), &[&id], data).unwrap();
+        assert_eq!(&b.published()[count..], &[(topic.into(), payload.into())]);
+        assert_eq!(h.attr(&id, "percentage"), 66, "must wait for a report");
+    }
+    b.publish("fan/state", "stop", false);
+    tick(&mut h);
+    let count = b.published().len();
+    h.call("fan.increase_speed", &[&id], json!({})).unwrap();
+    assert_eq!(&b.published()[count..], &[("fan/power".into(), "run".into()), ("fan/speed/set".into(), "3".into())]);
+    assert_eq!(h.attr(&id, "percentage"), 0, "off report overrides stale speed");
+    let count = b.published().len();
+    h.call("fan.increase_speed", &[&id], json!({"percentage_step":0})).unwrap();
+    assert_eq!(b.published().len(), count, "zero step must not turn on the fan");
+}
+
+#[test]
+fn relative_speed_invalid_unknown_and_unsupported_targets_publish_nothing() {
+    let b = Broker::new();
+    discover(&b, &config());
+    b.publish("homeassistant/fan/plain/config", r#"{"uniq_id":"plain","cmd_t":"plain"}"#, true);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let id = h.find("fan", "fan");
+    let count = b.published().len();
+    for service in ["fan.increase_speed", "fan.decrease_speed"] {
+        assert!(h.call(service, &[&id], json!({})).is_err(), "unknown speed must not be treated as zero");
+        for step in [json!(-1), json!(101), json!(0.5), json!("10"), json!(null), json!(true)] {
+            assert!(h.call(service, &[&id], json!({"percentage_step":step})).is_err());
+        }
+        assert!(h.call(service, &[&id], json!({"percentage":20})).is_err());
+    }
+    assert_eq!(b.published().len(), count);
+    reports(&b);
+    tick(&mut h);
+    let plain = h.find("fan", "plain");
+    assert!(h.call("fan.increase_speed", &[&id, &plain], json!({})).is_err());
+    assert_eq!(b.published().len(), count);
+    b.publish("fan/speed", "None", false);
+    tick(&mut h);
+    assert!(h.call("fan.increase_speed", &[&id], json!({})).is_err());
+    let mut cfg = config();
+    cfg["pct_cmd_tpl"] = json!("{{ unsupported() }}");
+    discover(&b, &cfg);
+    reports(&b);
+    tick(&mut h);
+    assert!(h.call("fan.increase_speed", &[&id], json!({})).is_err());
+    assert_eq!(b.published().len(), count);
+}
+
+#[test]
+fn relative_speed_qos_preserves_new_reports_and_never_replays_failed_commands() {
+    for qos in 0..=2 {
+        let b = Broker::new();
+        let mut cfg = config();
+        cfg["qos"] = json!(qos);
+        cfg["retain"] = json!(true);
+        cfg["optimistic"] = json!(true);
+        discover(&b, &cfg);
+        reports(&b);
+        let mut h = start(&b, json!({"broker":BROKER}));
+        let id = h.find("fan", "fan");
+        if qos > 0 {
+            b.respond(
+                |topic, _| if topic == "fan/speed/set" { vec![("fan/speed".into(), "3".into())] } else { vec![] },
+            );
+        }
+        h.call("fan.increase_speed", &[&id], json!({})).unwrap();
+        assert_eq!(b.0.lock().unwrap().retained["fan/speed/set"], b"5");
+        assert_eq!(h.attr(&id, "percentage"), if qos == 0 { 100 } else { 33 });
+    }
+    let b = Broker::new();
+    let mut cfg = config();
+    cfg["qos"] = json!(1);
+    cfg["optimistic"] = json!(true);
+    discover(&b, &cfg);
+    reports(&b);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let id = h.find("fan", "fan");
+    b.0.lock().unwrap().omit_puback = true;
+    assert!(h.call("fan.increase_speed", &[&id], json!({})).is_err());
+    assert_eq!(h.state(&id).state, "unavailable");
+    h.advance(Duration::from_secs(17)).unwrap();
+    tick(&mut h);
+    assert_eq!(b.published().iter().filter(|(t, _)| t == "fan/speed/set").count(), 1);
+}

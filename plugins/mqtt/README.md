@@ -8,6 +8,12 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 
 ## Notes
 
+- **Added in v0.7.36 (package 0.16.0):** fan increase/decrease-speed actions with an
+  optional percentage step. Omit it to move one supported speed, including discrete
+  three- or six-speed fans. Unknown speeds require a report or an explicit speed;
+  failed commands are not retried. Automation data accepts `{"percentage_step":10}`
+  for a ten-point change or `{}` for one supported speed.
+
 - **Added in v0.7.35 (package 0.15.0):** climate presets, fan/swing/horizontal swing
   modes, target/current humidity, temperature ranges and power commands. Discovery
   controls which actions appear. Requests validate all targets and templates before
