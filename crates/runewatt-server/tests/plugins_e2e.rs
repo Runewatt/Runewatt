@@ -4679,6 +4679,44 @@ async fn wait_mqtt_state(server: &Server, id: &str, expected: &str) {
     }
 }
 
+fn mqtt_timed_cache(dir: &std::path::Path, prefix: &str) -> Value {
+    // A new reader each time checks the actual durable file, not the running
+    // server's in-memory storage cache. This fixture has one record per kind.
+    let storage = plugins::storage::PluginStorage::new(dir.join("plugins/data"));
+    let keys = storage.list("runewatt.mqtt", prefix).unwrap();
+    assert_eq!(keys.len(), 1, "expected one persisted {prefix} reading");
+    serde_json::from_slice(&storage.get("runewatt.mqtt", &keys[0]).unwrap().unwrap()).unwrap()
+}
+
+async fn wait_mqtt_timed_state(server: &Server, id: &str, expected: &str, phase: &str, due: Option<u64>) {
+    let now_ms = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
+    // Allow the real timer to become due, plus the ordinary state-delivery
+    // budget. Deadline identity is checked on disk rather than inferred from
+    // a narrow wall-clock upper bound that also charges unrelated CI work.
+    let end =
+        Instant::now() + Duration::from_millis(due.unwrap_or(0).saturating_sub(now_ms())) + Duration::from_secs(20);
+    let started = Instant::now();
+    loop {
+        let state = server.runewatt.states.get_str(id).map(|s| s.state.clone());
+        if state.as_deref() == Some(expected) {
+            assert!(due.is_none_or(|due| now_ms() >= due), "{phase}: {id} reached {expected} before {due:?}");
+            eprintln!(
+                "MQTT timed recovery {phase}: {id}={expected}, now={}, due={due:?}, wait={:?}",
+                now_ms(),
+                started.elapsed()
+            );
+            return;
+        }
+        assert!(
+            Instant::now() < end,
+            "MQTT timed recovery {phase}: {id} did not reach {expected}; last={state:?}, now={}, due={due:?}, wait={:?}",
+            now_ms(),
+            started.elapsed()
+        );
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn mqtt_timed_readings_recover_original_deadlines_from_disk_without_retained_state() {
     let dir = tempfile::tempdir().unwrap();
@@ -4694,7 +4732,7 @@ async fn mqtt_timed_readings_recover_original_deadlines_from_disk_without_retain
     let mut client = Client::connect_token(&server, &token).await;
     client.wait_status("runewatt.mqtt", "running").await;
     let discovery = json!({
-        "uniq_id":"persistent", "name":"Persistent meter", "stat_t":"meter/state", "exp_aft":12,
+        "uniq_id":"persistent", "name":"Persistent meter", "stat_t":"meter/state", "exp_aft":45,
         "unit_of_meas":"kWh", "stat_cla":"total", "val_tpl":"{{ value_json.total }}",
         "lrst_val_tpl":"{{ value_json.reset }}"
     })
@@ -4720,7 +4758,7 @@ async fn mqtt_timed_readings_recover_original_deadlines_from_disk_without_retain
         .publish(
             "homeassistant/binary_sensor/persistent_motion/config",
             &json!({
-                "uniq_id":"persistent-motion", "stat_t":"motion/state", "off_dly":8, "exp_aft":16,
+                "uniq_id":"persistent-motion", "stat_t":"motion/state", "off_dly":30, "exp_aft":60,
                 "pl_on":"active", "pl_off":"clear"
             })
             .to_string(),
@@ -4747,30 +4785,60 @@ async fn mqtt_timed_readings_recover_original_deadlines_from_disk_without_retain
     // subscription before sending a deliberately unretained measurement.
     client.ok(json!({"type":"call_service","domain":"mqtt_client","service":"test_connection"})).await;
     device.publish("motion/state", "active", false).await;
-    wait_mqtt_state(&server, &motion, "on").await;
-    let motion_reported = Instant::now();
+    wait_mqtt_timed_state(&server, &motion, "on", "initial nonretained motion", None).await;
     device.publish("meter/state", r#"{"total":42,"reset":"2026-12-12T00:00:00Z"}"#, false).await;
-    wait_mqtt_state(&server, &id, "42").await;
-    let reported = Instant::now();
-    tokio::time::sleep(Duration::from_secs(3)).await;
+    wait_mqtt_timed_state(&server, &id, "42", "initial nonretained meter", None).await;
+    let binary_saved = mqtt_timed_cache(dir.path(), "mqtt-binary-v1:");
+    let sensor_saved = mqtt_timed_cache(dir.path(), "mqtt-sensor-v1:");
+    let off_at = binary_saved["off_at"].as_u64().unwrap();
+    let binary_expires = binary_saved["expires_at"].as_u64().unwrap();
+    let sensor_expires = sensor_saved["expires_at"].as_u64().unwrap();
+    assert_eq!(off_at, binary_saved["received_at"].as_u64().unwrap() + 30_000);
+    assert_eq!(binary_expires, binary_saved["received_at"].as_u64().unwrap() + 60_000);
+    assert_eq!(sensor_expires, sensor_saved["received_at"].as_u64().unwrap() + 45_000);
+    eprintln!("MQTT timed recovery before shutdown: binary={binary_saved}, sensor={sensor_saved}");
     server.shutdown().await.unwrap();
+    // Deliberately exceed the old eight-second ON window while the server is
+    // stopped. Startup load must not be mistaken for a fresh report or an
+    // early OFF. Wider windows leave headroom for concurrent Wasm startup.
+    tokio::time::sleep(Duration::from_secs(10)).await;
     let server = start_saved_mqtt(dir.path()).await;
     let mut client = Client::connect_token(&server, &token).await;
     client.wait_status("runewatt.mqtt", "running").await;
     // Discovery is restored from the built-in broker's durable retained store.
-    // Neither discovery nor the measurement is reannounced after restart.
-    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
-    assert_eq!(code, 0);
-    wait_mqtt_state(&server, &id, "42").await;
-    wait_mqtt_state(&server, &motion, "on").await;
-    wait_mqtt_state(&server, &motion, "off").await;
-    assert!(motion_reported.elapsed() >= Duration::from_secs(7), "restart must not turn motion off early");
-    assert!(motion_reported.elapsed() < Duration::from_secs(11), "restart must not extend the off delay");
+    // Neither discovery nor the measurement is reannounced after restart, and
+    // no device publisher is connected during recovery or expiry.
+    wait_mqtt_timed_state(&server, &id, "42", "meter restored from disk", None).await;
+    wait_mqtt_timed_state(&server, &motion, "on", "motion restored from disk", None).await;
+    assert_eq!(
+        mqtt_timed_cache(dir.path(), "mqtt-binary-v1:"),
+        binary_saved,
+        "restart must preserve motion's original report and both deadlines"
+    );
+    assert_eq!(
+        mqtt_timed_cache(dir.path(), "mqtt-sensor-v1:"),
+        sensor_saved,
+        "restart must preserve the meter's original report and expiry"
+    );
+    wait_mqtt_timed_state(&server, &motion, "off", "original automatic OFF deadline", Some(off_at)).await;
+    assert_eq!(
+        mqtt_timed_cache(dir.path(), "mqtt-binary-v1:"),
+        binary_saved,
+        "automatic OFF must not renew the report or expiry"
+    );
     assert_eq!(server.runewatt.states.get_str(&id).unwrap().attributes["last_reset"], "2026-12-12T00:00:00Z");
-    wait_mqtt_state(&server, &id, "unavailable").await;
-    assert!(reported.elapsed() < Duration::from_secs(15), "restart must not grant another full expiry interval");
-    wait_mqtt_state(&server, &motion, "unavailable").await;
-    assert!(motion_reported.elapsed() < Duration::from_secs(19), "automatic OFF must not extend expiry");
+    wait_mqtt_timed_state(&server, &id, "unavailable", "original meter expiry", Some(sensor_expires)).await;
+    wait_mqtt_timed_state(&server, &motion, "unavailable", "original motion expiry", Some(binary_expires)).await;
+    assert_eq!(
+        mqtt_timed_cache(dir.path(), "mqtt-sensor-v1:"),
+        sensor_saved,
+        "expiry must not replace the original meter reading"
+    );
+    assert_eq!(
+        mqtt_timed_cache(dir.path(), "mqtt-binary-v1:"),
+        binary_saved,
+        "expiry must not replace the original motion reading"
+    );
     client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":false})).await;
     client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":true})).await;
     client.wait_status("runewatt.mqtt", "running").await;
@@ -4778,10 +4846,14 @@ async fn mqtt_timed_readings_recover_original_deadlines_from_disk_without_retain
     wait_mqtt_state(&server, &motion, "unavailable").await;
     // "Running" describes the plugin process, not completed subscriptions.
     client.ok(json!({"type":"call_service","domain":"mqtt_client","service":"test_connection"})).await;
+    // This raw fixture does not send keepalive pings. Connect only when needed,
+    // so the broker cannot time out an idle publisher during the expiry waits.
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
     device.publish("motion/state", "clear", false).await;
-    wait_mqtt_state(&server, &motion, "off").await;
+    wait_mqtt_timed_state(&server, &motion, "off", "fresh motion after expired reload", None).await;
     device.publish("meter/state", r#"{"total":43}"#, false).await;
-    wait_mqtt_state(&server, &id, "43").await;
+    wait_mqtt_timed_state(&server, &id, "43", "fresh meter after expired reload", None).await;
     server.shutdown().await.unwrap();
 }
 
