@@ -56,7 +56,8 @@ in either direction; triggers are inactive during the handoff.
 | image, infrared, lawn_mower, notify, scene | Not implemented |
 | valve | Binary/position reports, scaled open/close/set-position, optional stop, templates, QoS/retention and read-only capabilities |
 | water_heater | Current/target temperature, modes, power, native units, templates, per-field optimism and retained commands |
-| siren, tag, time, update, vacuum | Not implemented |
+| siren | On/off/toggle, tones, volume/duration, JSON and plain reports, templates, QoS/retention and validated commands |
+| tag, time, update, vacuum | Not implemented |
 
 The domain inventory was compared with [Home Assistant's MQTT platform list and discovery
 contract](https://www.home-assistant.io/integrations/mqtt/) on 2026-12-11. A supported domain
@@ -65,6 +66,52 @@ groups (including sensor groups), complete device-class/unit compatibility valid
 persisted reading age, entity naming overrides and arbitrary Jinja remain open. Standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
 event entity per device, so button-only remotes receive a registry ID too.
+
+### Sirens and chimes (v0.7.51)
+
+Individual and device-envelope discovery support on/off/toggle, custom command/state
+payloads, availability, JSON attributes and state templates. A command topic is required.
+Duration and volume support default to enabled and can be disabled independently.
+`available_tones` accepts a list or a single string/integer; lists are limited to 64 unique
+entries and 4 KiB, with strings up to 128 bytes and integers within JavaScript's exact
+integer range. Typed tones are preserved, including zero. Numeric text from automation
+editors can select a numeric tone when no exact string match exists.
+
+Turn-on accepts only advertised tones, finite volume from 0 to 1 and nonnegative whole
+seconds within JavaScript's exact integer range. Zero volume and zero duration are valid.
+Unsupported options and invalid targets reject the complete batch before publishing.
+Off and toggle do not accept turn-on options. Toggle requires a known on/off state.
+Default command payloads are JSON containing `state` and the supplied options. Custom
+command templates receive `value`, `state`, `entity_id` and any supplied `tone`, `duration`
+and `volume_level`; an off-specific template overrides the ordinary template. Missing
+variables, unsupported syntax and output suppressed to empty/`None` send nothing and
+cannot create a command estimate.
+
+State reports accept configured on/off strings or `None`, and JSON with independent
+`state`, `tone`, `duration` and `volume_level` fields. Missing fields preserve earlier
+readings. Invalid parameter blocks preserve earlier parameters; a valid accompanying
+state still updates. Unsupported parameters in reports are ignored. `None` resets state
+to unknown without discarding tone/duration/volume. Extra JSON attributes cannot spoof
+these readings or the tone list. Siren state payloads are bounded to 8 KiB.
+
+Without a state topic (or with `optimistic` enabled), initial state is off and successful
+commands update estimates after delivery. Fresh reports win independently for each
+parameter during acknowledgment. Off leaves the last parameter values intact. Duration
+is sent to the device; Runewatt does not invent an auto-off timer or assume the device has
+stopped. Retention and QoS 0/1/2 use shared delivery handling; failed commands are not
+retried. Discovery changes and reconnects clear stale readings until new reports arrive.
+
+The device panel stages tone, duration and percentage volume before an explicit On action.
+Off stays separate from option validation. Unknown options remain blank, all advertised
+tones appear immediately, and drafts reset on reports/navigation. Pending, unavailable
+and disconnected states disable commands. Protocol, panel and real server/broker tests
+cover zero values, templates, partial reports, invalid batches, report ordering and failed
+delivery. Physical sirens and persisted readings remain unverified or unsupported.
+Contract reviewed on 2026-12-12 against
+[MQTT siren](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/siren.py)
+(blob `5b030bc51798aa55ad8cb6ca8650c16030839dfe`) and
+[siren services](https://github.com/home-assistant/core/blob/dev/homeassistant/components/siren/services.py)
+(blob `345f8bdf06b14b553fed455ea86914ff84653a45`).
 
 ### Water heaters (v0.7.50)
 

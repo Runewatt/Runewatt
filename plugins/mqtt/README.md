@@ -8,6 +8,12 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 
 ## Notes
 
+- **Added in v0.7.51 (package 0.28.0):** sirens and chimes with numeric/named tones,
+  duration/volume, plain and JSON reports, on/off templates and acknowledged estimates.
+  The device panel stages options before an explicit action. Protocol, UI and production
+  checks cover invalid requests, partial reports, zero values and delivery failure;
+  physical sirens remain unverified.
+
 - **Added in v0.7.50 (package 0.27.0):** water heaters with current/target temperature,
   operating modes, separate power commands, native Celsius/Fahrenheit units, templates
   and per-field command estimates. Read-only heaters expose readings without writable

@@ -224,7 +224,7 @@ fn expression(src: &str) -> Checked<Expr> {
     let head = match parts[0] {
         "value" | "position" | "red" | "green" | "blue" | "white" | "cold_white" | "warm_white" | "hue" | "sat"
         | "x" | "y" | "tilt_position" | "position_open" | "position_closed" | "tilt_min" | "tilt_max" | "entity_id"
-        | "code" | "action" => Head::Input(parts[0].into()),
+        | "code" | "action" | "state" | "tone" | "duration" | "volume_level" => Head::Input(parts[0].into()),
         s if s.starts_with("value_json") => Head::Json(parse_path(&s[10..])?),
         s => Head::Literal(literal(s)?),
     };

@@ -26,6 +26,8 @@ mod lock;
 mod reports;
 #[path = "mqtt_sensor.rs"]
 mod sensor;
+#[path = "mqtt_siren.rs"]
+mod siren;
 #[path = "mqtt_switch.rs"]
 mod switch;
 #[path = "mqtt_tracker.rs"]

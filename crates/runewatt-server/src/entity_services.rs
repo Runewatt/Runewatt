@@ -148,6 +148,11 @@ fn describe(domain: &str, service: &str) -> ServiceDescription {
             "end_date_time": field(json!({"text": {}})),
             "duration": field(json!({"duration": {}})),
         }),
+        ("siren", "turn_on") => json!({
+            "tone":field(json!({"text":{}})),
+            "duration":field(json!({"number":{"min":0,"step":1,"unit_of_measurement":"seconds"}})),
+            "volume_level":field(json!({"number":{"min":0,"max":1,"step":0.01}})),
+        }),
         ("light", "turn_on" | "toggle") => json!({
             "brightness": field(json!({"number": {"min": 0, "max": 255}})),
             "brightness_pct": field(json!({"number": {"min": 0, "max": 100, "unit_of_measurement": "%"}})),

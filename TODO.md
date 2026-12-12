@@ -119,6 +119,10 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   and production-host checks cover read-only devices, invalid combined requests,
   report ordering, edits and delivery failure. Physical heaters, persisted readings
   and the remaining MQTT domains stay open.
+  v0.7.51 adds sirens/chimes with typed tones, volume/duration, plain/JSON reports,
+  command/off templates and explicit device-panel actions. Protocol, panel and
+  production-host tests cover zero values, invalid batches, partial reports and
+  acknowledgment/failure handling. Physical sirens and persisted readings remain open.
 
 - [x] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
   keep unsupported templates visible instead of silently accepting them (v0.7.26).

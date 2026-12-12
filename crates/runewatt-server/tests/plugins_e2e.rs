@@ -2804,6 +2804,117 @@ async fn mqtt_water_heater_controls_and_reports_work_through_production_routing(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_siren_controls_and_reports_work_through_production_routing() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    device.subscribe_qos("chime/set", 2).await;
+    let mut client = Client::connect(&server).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    device.publish("homeassistant/device/chime/config",&json!({"dev":{"ids":"chime"},"o":{"name":"fixture"},"cmps":{
+        "chime":{"p":"siren","uniq_id":"chime","cmd_t":"chime/set","stat_t":"chime/state","av_tones":[0,1,"doorbell"],"qos":2,"ret":true,"cmd_off_tpl":"STOP"},
+        "basic":{"p":"siren","uniq_id":"basic","cmd_t":"basic/set","sup_dur":false,"sup_vol":false}
+    }}).to_string(),true).await;
+    device.publish("chime/state", r#"{"state":"OFF","tone":0,"volume_level":0,"duration":0}"#, true).await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let id = loop {
+        if let Some(e) = server
+            .runewatt
+            .registries
+            .entities
+            .list()
+            .into_iter()
+            .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == "chime")
+            && server
+                .runewatt
+                .states
+                .get(&e.entity_id)
+                .is_some_and(|s| s.state == "off" && s.attributes.get("tone") == Some(&json!(0)))
+        {
+            break e.entity_id;
+        }
+        assert!(Instant::now() < deadline, "siren discovery did not reach host");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    };
+    let services = client.ok(json!({"type":"get_services"})).await;
+    assert_eq!(services["siren"]["turn_on"]["fields"]["duration"]["selector"]["number"]["step"], 1);
+    assert_eq!(services["siren"]["turn_on"]["fields"]["volume_level"]["selector"]["number"]["max"], 1);
+    for (service, data, expected) in [
+        (
+            "turn_on",
+            json!({"tone":0,"duration":0,"volume_level":0}),
+            json!({"state":"ON","tone":0,"duration":0,"volume_level":0.0}),
+        ),
+        (
+            "turn_on",
+            json!({"tone":"doorbell","duration":5,"volume_level":0.5}),
+            json!({"state":"ON","tone":"doorbell","duration":5,"volume_level":0.5}),
+        ),
+        ("toggle", json!({}), json!({"state":"ON"})),
+    ] {
+        client.ok(json!({"type":"call_service","domain":"siren","service":service,"target":{"entity_id":id},"service_data":data})).await;
+        let (topic, payload, qos) = device.message_qos().await;
+        assert_eq!((topic.as_str(), qos), ("chime/set", 2));
+        assert_eq!(serde_json::from_str::<Value>(&payload).unwrap(), expected);
+        assert_eq!(server.runewatt.states.get(&id).unwrap().state, "off");
+        assert_eq!(server.runewatt.states.get(&id).unwrap().attributes["tone"], 0);
+    }
+    for bad in [json!({"tone":2}), json!({"duration":-1}), json!({"duration":0.5}), json!({"volume_level":2})] {
+        let response=client.cmd(json!({"type":"call_service","domain":"siren","service":"turn_on","target":{"entity_id":id},"service_data":bad})).await;
+        assert_eq!(response["success"], false);
+    }
+    let basic = server
+        .runewatt
+        .registries
+        .entities
+        .list()
+        .into_iter()
+        .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == "basic")
+        .unwrap();
+    assert_eq!(server.runewatt.states.get(&basic.entity_id).unwrap().attributes["supported_features"], 3);
+    let response=client.cmd(json!({"type":"call_service","domain":"siren","service":"turn_on","target":{"entity_id":[id.to_string(),basic.entity_id.to_string()]},"service_data":{"tone":0}})).await;
+    assert_eq!(response["success"], false);
+    client.ok(json!({"type":"call_service","domain":"siren","service":"turn_off","target":{"entity_id":id},"service_data":{}})).await;
+    let (_, payload, qos) = device.message_qos().await;
+    assert_eq!((payload.as_str(), qos), ("STOP", 2));
+    device.publish("chime/state", r#"{"state":"ON","tone":"doorbell","duration":8}"#, false).await;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while server.runewatt.states.get(&id).unwrap().state != "on" {
+        assert!(Instant::now() < deadline, "reported siren state did not arrive");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert_eq!(server.runewatt.states.get(&id).unwrap().attributes["tone"], "doorbell");
+    assert_eq!(server.runewatt.states.get(&id).unwrap().attributes["volume_level"], 0.0);
+    client.ok(json!({"type":"call_service","domain":"siren","service":"toggle","target":{"entity_id":id},"service_data":{}})).await;
+    let (_, payload, _) = device.message_qos().await;
+    assert_eq!(payload, "STOP");
+    device.publish("chime/state", "None", false).await;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while server.runewatt.states.get(&id).unwrap().state != "unknown" {
+        assert!(Instant::now() < deadline, "siren reset did not arrive");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    let response=client.cmd(json!({"type":"call_service","domain":"siren","service":"toggle","target":{"entity_id":id},"service_data":{}})).await;
+    assert_eq!(response["success"], false);
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn mqtt_humidifier_controls_and_reports_work_through_production_routing() {
     let dir = tempfile::tempdir().unwrap();
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
