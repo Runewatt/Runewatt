@@ -58,6 +58,12 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   v0.7.36 adds MQTT fan increase/decrease-speed actions, optional percentage steps,
   discrete speed bands and action metadata. Protocol and production-host tests
   cover reported/optimistic state, invalid targets, unknown speed and delivery failures.
+  v0.7.37 completes MQTT lock/open commands, code formats/templates, opening and reset
+  reports, per-command validation and optimistic updates after acknowledgment. The
+  device panel accepts codes and exposes supported latch controls. Protocol, UI and
+  production-host checks cover failures and exact-target code routing; live locks remain open.
+  Apply the lock report-ordering fix to the other optimistic domains, including
+  unchanged and partial reports received while commands await acknowledgment.
 - [x] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
   keep unsupported templates visible instead of silently accepting them (v0.7.26).
   Synthetic fixtures record reviewed upstream revisions and exercise readings, commands,

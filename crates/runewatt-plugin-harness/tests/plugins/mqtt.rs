@@ -12,6 +12,8 @@ mod cover;
 mod fan;
 #[path = "mqtt_light.rs"]
 mod light;
+#[path = "mqtt_lock.rs"]
+mod lock;
 
 #[test]
 fn action_template_diagnostics_update_without_changing_trigger_identity() {

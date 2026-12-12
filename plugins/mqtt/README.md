@@ -8,6 +8,12 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 
 ## Notes
 
+- **Added in v0.7.37 (package 0.17.0):** lock code formats and command templates,
+  optional latch opening, all movement states and reset reports. Invalid reports
+  preserve state; commands validate all targets before publishing and never retry
+  automatically. The device panel accepts codes, clears them after each attempt,
+  and shows latch opening only when supported. Physical-lock checks remain outstanding.
+
 - **Added in v0.7.36 (package 0.16.0):** fan increase/decrease-speed actions with an
   optional percentage step. Omit it to move one supported speed, including discrete
   three- or six-speed fans. Unknown speeds require a report or an explicit speed;

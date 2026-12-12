@@ -10,6 +10,7 @@ import FanExtras from './cards/FanExtras.vue'
 import LightExtras from './cards/LightExtras.vue'
 import CoverExtras from './cards/CoverExtras.vue'
 import ClimateExtras from './cards/ClimateExtras.vue'
+import LockExtras from './cards/LockExtras.vue'
 import CameraPlayer from './CameraPlayer.vue'
 import EntitySettings from './EntitySettings.vue'
 import TodoItems from './TodoItems.vue'
@@ -132,7 +133,8 @@ async function copyId() {
       </div>
 
       <div v-if="showCard" class="control">
-        <EntityCard :entity="entity" :area-name="area" />
+        <LockExtras v-if="domainOf(entity.entity_id) === 'lock'" :key="entity.entity_id" :entity="entity" />
+        <EntityCard v-else :entity="entity" :area-name="area" />
         <MediaExtras v-if="isMedia" :entity="entity" />
         <FanExtras v-else-if="isFan" :entity="entity" />
         <LightExtras v-else-if="domainOf(entity.entity_id) === 'light'" :key="entity.entity_id" :entity="entity" />

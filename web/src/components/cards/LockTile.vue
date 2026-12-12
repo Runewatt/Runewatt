@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { HassEntity } from '@/ha/types'
 import Icon from '../Icon.vue'
 import { useHass } from '@/stores/hass'
@@ -15,28 +15,38 @@ const appVars = useAppThemeVars()
 const ui = useUi()
 const name = computed(() => entityName(props.entity, props.areaName))
 const locked = computed(() => props.entity.state === 'locked')
-const busy = computed(() => props.entity.state === 'locking' || props.entity.state === 'unlocking')
+const pending = ref(false)
+const busy = computed(() => pending.value || ['locking', 'unlocking', 'opening', 'unavailable'].includes(props.entity.state) || !!hass.stale)
 
 // Unlocking a door is consequential: require a second tap within 3 seconds.
 const arming = ref(false)
 let t: ReturnType<typeof setTimeout> | null = null
 onBeforeUnmount(() => t && clearTimeout(t))
+function disarm() {
+  arming.value = false
+  if (t) clearTimeout(t)
+  t = null
+}
+watch([() => props.entity.entity_id, () => props.entity.state, () => props.entity.attributes.code_format, () => hass.stale], disarm)
 
-function press() {
+async function press() {
   if (busy.value) return
-  if (!locked.value) {
-    hass.callService('lock', 'lock', undefined, { entity_id: props.entity.entity_id }).catch(() => {})
+  if (typeof props.entity.attributes.code_format === 'string') {
+    disarm()
+    ui.openEntity(props.entity.entity_id)
     return
   }
   // On a share link the PIN (or a refusal) follows straight away.
-  if (!arming.value && hass.mode !== 'share') {
+  if (locked.value && !arming.value && hass.mode !== 'share') {
     arming.value = true
     t = setTimeout(() => (arming.value = false), 3000)
     return
   }
-  arming.value = false
-  if (t) clearTimeout(t)
-  hass.callService('lock', 'unlock', undefined, { entity_id: props.entity.entity_id }).catch(() => {})
+  disarm()
+  pending.value = true
+  try { await hass.callService('lock', locked.value ? 'unlock' : 'lock', undefined, { entity_id: props.entity.entity_id }) }
+  catch { /* The store displays the failure. */ }
+  finally { pending.value = false }
 }
 
 const label = computed(() => {
@@ -47,7 +57,7 @@ const label = computed(() => {
 
 <template>
   <article class="tile lock" :class="{ alert: !locked && !busy, arming, pending: busy }" :style="arming ? appVars : undefined" :data-app-theme="arming ? '' : undefined">
-    <button class="tile-main" type="button" :aria-label="tr(locked ? 'dt.lock_unlock' : 'dt.lock_lock', { name, state: label })" @click="press">
+    <button class="tile-main" type="button" :disabled="busy" :aria-label="tr(locked ? 'dt.lock_unlock' : 'dt.lock_lock', { name, state: label })" @click="press">
       <span class="tile-icon"><Icon :name="locked || entity.state === 'locking' ? 'lock' : 'unlock'" :size="22" /></span>
       <span class="tile-text">
         <span class="tile-name">{{ name }}</span>

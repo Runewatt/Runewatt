@@ -1975,3 +1975,88 @@ async fn mqtt_attributes_and_expiry_work_through_the_production_host() {
         .await;
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_lock_codes_latch_and_reports_work_through_the_production_host() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    device.subscribe_qos("door/set", 2).await;
+    let mut client = Client::connect(&server).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    device
+        .publish(
+            "homeassistant/device/door/config",
+            &json!({"dev":{"ids":["door"]},"o":{"name":"fixture"},"qos":2,"cmps":{
+                "lock":{"p":"lock","uniq_id":"door","cmd_t":"door/set","stat_t":"door/state","pl_open":"RELEASE",
+                    "cod_form":"^\\d{4}$","cmd_tpl":"{\"action\":{{ value | tojson }},\"code\":{{ code | tojson }}}"}
+            }})
+            .to_string(),
+            true,
+        )
+        .await;
+    device.publish("door/state", "LOCKED", true).await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let id = loop {
+        if let Some(e) = server
+            .runewatt
+            .registries
+            .entities
+            .list()
+            .into_iter()
+            .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == "door")
+            && server.runewatt.states.get(&e.entity_id).is_some_and(|s| s.state == "locked")
+        {
+            break e.entity_id;
+        }
+        assert!(Instant::now() < deadline, "lock discovery/report did not reach the host");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    assert_eq!(server.runewatt.states.get(&id).unwrap().attributes["supported_features"], 1);
+    assert_eq!(server.runewatt.states.get(&id).unwrap().attributes["code_format"], r"^\d{4}$");
+    let services = client.ok(json!({"type":"get_services"})).await;
+    assert_eq!(services["lock"]["open"]["fields"]["code"]["selector"]["text"]["type"], "password");
+    for (target, data) in
+        [(id.to_string(), json!({"code":"123"})), (id.to_string(), json!({})), ("all".into(), json!({"code":"0123"}))]
+    {
+        let reply = client
+            .cmd(json!({"type":"call_service","domain":"lock","service":"unlock",
+            "target":{"entity_id":target},"service_data":data}))
+            .await;
+        assert_eq!(reply["success"], false, "invalid/missing codes or broad targets must not receive the code");
+    }
+    for (service, expected) in [("lock", "LOCK"), ("unlock", "UNLOCK"), ("open", "RELEASE")] {
+        client
+            .ok(json!({"type":"call_service","domain":"lock","service":service,
+            "target":{"entity_id":id.to_string()},"service_data":{"code":"0123"}}))
+            .await;
+        let (topic, payload, qos) = device.message_qos().await;
+        assert_eq!((topic.as_str(), qos), ("door/set", 2));
+        assert_eq!(serde_json::from_str::<Value>(&payload).unwrap(), json!({"action":expected,"code":"0123"}));
+        assert_eq!(server.runewatt.states.get(&id).unwrap().state, "locked");
+    }
+    for (payload, state) in [("OPENING", "opening"), ("OPEN", "open"), ("None", "unknown")] {
+        device.publish("door/state", payload, false).await;
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while server.runewatt.states.get(&id).unwrap().state != state {
+            assert!(Instant::now() < deadline, "lock report did not reach {state}");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+    server.shutdown().await.unwrap();
+}

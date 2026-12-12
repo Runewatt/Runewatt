@@ -13,6 +13,7 @@ mod discovery;
 mod event_devices;
 mod fan;
 mod light;
+mod lock;
 mod proto;
 mod tpl;
 mod triggers;
@@ -84,6 +85,11 @@ struct CommandPlan {
 
 /// HA's discovery abbreviations (the ones this plugin reads).
 const ABBREV: &[(&str, &str)] = &[
+    ("cod_form", "code_format"),
+    ("pl_rst", "payload_reset"),
+    ("stat_jam", "state_jammed"),
+    ("stat_locking", "state_locking"),
+    ("stat_unlocking", "state_unlocking"),
     ("curr_hum_t", "current_humidity_topic"),
     ("curr_hum_tpl", "current_humidity_template"),
     ("fan_mode_cmd_tpl", "fan_mode_command_template"),
@@ -478,18 +484,7 @@ impl Ent {
             "fan" => fan::render(c, &self.values),
             "light" => light::render(c, &self.values),
             "cover" => cover::render(c, &self.values),
-            "lock" => (
-                match st {
-                    Some(v) if v == p(c, "state_locked", "LOCKED") => "locked",
-                    Some(v) if v == p(c, "state_unlocked", "UNLOCKED") => "unlocked",
-                    Some(v) if v == p(c, "state_jammed", "JAMMED") => "jammed",
-                    Some(v) if v == p(c, "state_locking", "LOCKING") => "locking",
-                    Some(v) if v == p(c, "state_unlocking", "UNLOCKING") => "unlocking",
-                    _ => "unknown",
-                }
-                .into(),
-                json!({}),
-            ),
+            "lock" => lock::render(c, &self.values),
             "climate" => climate::render(c, &self.values),
             "button" => ("unknown".into(), json!({})),
             _ => return Ok(()),
@@ -931,7 +926,7 @@ impl Mqtt {
                         continue;
                     }
                 },
-                None if e.component == "text" => payload.to_string(),
+                None if matches!(e.component.as_str(), "text" | "lock") => payload.to_string(),
                 None => payload.trim().to_string(),
             };
             // Presence guards deliberately return nothing for unrelated fields
@@ -952,11 +947,12 @@ impl Mqtt {
                 };
                 e.attributes = attrs;
             } else {
-                if matches!(e.component.as_str(), "light" | "fan" | "cover" | "climate") {
+                if matches!(e.component.as_str(), "light" | "fan" | "cover" | "climate" | "lock") {
                     let receive = match e.component.as_str() {
                         "light" => light::receive,
                         "fan" => fan::receive,
                         "cover" => cover::receive,
+                        "lock" => lock::receive,
                         _ => climate::receive,
                     };
                     if receive(&e.cfg, &mut e.values, &role, &v) {
@@ -1405,6 +1401,7 @@ fn features(component: &str, c: &Value) -> u32 {
         "cover" => cover::features(c),
         "fan" => fan::features(c),
         "climate" => climate::features(c),
+        "lock" => lock::features(c),
         _ => 0,
     }
 }
@@ -1649,7 +1646,7 @@ impl Mqtt {
             bail!("MQTT discovery migration is in progress; wait for the replacement configuration");
         }
         let deadline = Instant::now() + IO;
-        if matches!(call.domain.as_str(), "light" | "fan" | "cover" | "climate") {
+        if matches!(call.domain.as_str(), "light" | "fan" | "cover" | "climate" | "lock") {
             let plans = targets
                 .iter()
                 .map(|uid| {
@@ -1661,6 +1658,7 @@ impl Mqtt {
                         "light" => light::command(&e.cfg, &e.values, &call.service, &call.data),
                         "fan" => fan::command(&e.cfg, &e.values, &call.service, &call.data),
                         "cover" => cover::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
+                        "lock" => lock::command(&e.cfg, &e.values, &call.service, &call.data),
                         _ => climate::command(&e.cfg, &e.values, &call.service, &call.data),
                     };
                     plan.map(|plan| (uid.clone(), e.cfg.clone(), e.values.clone(), plan))
@@ -1674,6 +1672,9 @@ impl Mqtt {
                     self.publish_retained(&topic, &payload, qos(&cfg)?, cfg["retain"] == true, deadline)?;
                 }
                 if let Some(e) = self.ents.get_mut(&uid).filter(|e| e.cfg == cfg) {
+                    if e.component == "lock" && lock::reported_since(&e.values, &before) {
+                        continue;
+                    }
                     for (role, value) in plan.updates {
                         if e.values.get(&role) == before.get(&role) {
                             e.values.insert(role, value);
@@ -1740,13 +1741,6 @@ impl Mqtt {
                         if call.service == "turn_on" { p(&c, "payload_on", "ON") } else { p(&c, "payload_off", "OFF") };
                     out.push((need(cmd_t, "command topic")?, control_command(cmd_tpl, &payload)?));
                 }
-                ("lock", "lock") => {
-                    out.push((need(cmd_t, "command topic")?, control_command(cmd_tpl, &p(&c, "payload_lock", "LOCK"))?))
-                }
-                ("lock", "unlock") => out.push((
-                    need(cmd_t, "command topic")?,
-                    control_command(cmd_tpl, &p(&c, "payload_unlock", "UNLOCK"))?,
-                )),
                 ("button", "press") => out
                     .push((need(cmd_t, "command topic")?, control_command(cmd_tpl, &p(&c, "payload_press", "PRESS"))?)),
                 _ => return Err(call.unsupported()),
@@ -1800,6 +1794,9 @@ fn valid_control(component: &str, cfg: &Value) -> bool {
             .any(|key| cfg.get(key).is_some_and(|v| v.as_u64().and_then(|s| s.checked_mul(1000)).is_none()))
     {
         return false;
+    }
+    if component == "lock" {
+        return lock::valid(cfg);
     }
     if component == "climate" {
         return climate::valid(cfg);

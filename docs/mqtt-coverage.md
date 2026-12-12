@@ -38,7 +38,7 @@ in either direction; triggers are inactive during the handoff.
 | switch, button | State and command payloads; press actions |
 | light | Basic/JSON on/off, brightness, temperature, RGB/RGBW/RGBWW/HS/XY, white and effects; JSON transition/flash |
 | cover | Open/close/stop, validated position and tilt; stopped reports and disabled commands |
-| lock | Lock/unlock and state payloads |
+| lock | Lock/unlock/latch commands, code validation/templates, state/reset payloads and optimism |
 | fan | On/off, ranged speeds, direction, oscillation and presets, with per-field state reporting |
 | climate | HVAC mode/power, scalar/ranged temperatures, humidity, presets, fan and both swing modes |
 | number | State, min/max/step, validated set-value, command template |
@@ -51,13 +51,54 @@ in either direction; triggers are inactive during the handoff.
 
 The domain inventory was compared with [Home Assistant's MQTT platform list and discovery
 contract](https://www.home-assistant.io/integrations/mqtt/) on 2026-12-11. A supported domain
-means the behavior named above, not every option on that platform. Template-schema lights, climate/cover
+means the behavior named above, not every option on that platform. Template-schema lights, climate/cover/lock
 groups, sensor reset rules,
 `force_update`, persisted reading age, entity naming overrides and arbitrary Jinja remain open. Device metadata
 currently uses the first identifier; connection-only identifiers and standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
 event entity per device, so button-only remotes receive a registry ID too. The separate
 MQTT `event` discovery platform remains unimplemented.
+
+### Lock controls (v0.7.37)
+
+Locks support `lock` and `unlock`, plus `open` when `payload_open` is configured.
+Custom command and state payloads, discovery abbreviations, `value_template`,
+`command_template`, `payload_reset`, QoS 0/1/2 and command retention are supported.
+Reports recognize locked, unlocked, locking, unlocking, jammed, open and opening.
+Invalid or empty reports preserve the previous state; reset reports clear it to
+unknown. Missing readings start unknown, including command-only locks. Configuration
+edits and reconnects clear old readings and detach obsolete routes.
+
+`code_format` accepts the bounded regex-lite subset (up to 1 KiB); unsupported regex
+features reject the discovery update and preserve the previous configuration.
+Supplied codes must be text up to 1 KiB. The format matches from the beginning;
+use a trailing `$` to require the entire code. An omitted code is validated as empty
+text. No default code is saved. Command templates receive `value` and `code`;
+the latter is null when omitted. Use `{{ code | tojson }}` for JSON escaping or
+`{{ code | default('') }}` for an empty fallback. Template failures send nothing.
+Errors do not include the supplied code. JSON attributes cannot override the code
+format, supported features or last operator (`changed_by`, currently unknown).
+
+All targeted MQTT locks and templates are validated before the first publication.
+Reported locks wait for the device; command-only or explicitly optimistic locks update
+after successful publication/acknowledgment. A newer report during acknowledgment
+wins, including a repeated report with the same value. Failures never claim success
+or replay lock commands automatically. An explicit
+`retain` setting applies to commands; it defaults to false. Broker acknowledgment
+confirms receipt, not physical movement.
+
+The device panel offers lock/unlock, optional latch opening and a masked code field.
+Codes clear after each attempt and when switching locks. Dashboard tiles open that
+panel for locks advertising a code format. Moving, unavailable and pending controls
+are disabled; an armed dashboard unlock does not carry over to a different lock.
+The host only forwards codes to explicitly targeted owners; broad-only targets do
+not receive the code. Protocol fixtures, UI tests and a real-server/broker test cover
+these behaviors, including device envelopes and QoS 2. Physical locks, lock groups,
+MQTT 5 expiry and arbitrary Jinja remain unverified or unsupported.
+
+Contract reviewed against [MQTT lock](https://www.home-assistant.io/integrations/lock.mqtt/)
+and its source revision `5814b4f52664736ec7345fcb6891af86f16332f2` on 2026-12-12.
+Runewatt keeps a missing initial state unknown instead of assuming unlocked.
 
 ### Climate controls (v0.7.35)
 
