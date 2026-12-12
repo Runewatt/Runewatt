@@ -20,6 +20,8 @@ mod event;
 mod fan;
 #[path = "mqtt_humidifier.rs"]
 mod humidifier;
+#[path = "mqtt_infrared.rs"]
+mod infrared;
 #[path = "mqtt_light.rs"]
 mod light;
 #[path = "mqtt_lock.rs"]

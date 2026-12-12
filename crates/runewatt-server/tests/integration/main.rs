@@ -21,6 +21,7 @@ mod gate_regressions;
 mod ha_bridge;
 mod ha_import;
 mod helpers;
+mod infrared_entities;
 mod logbook;
 mod mobile_app;
 mod notify_entities;

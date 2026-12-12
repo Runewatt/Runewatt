@@ -224,7 +224,8 @@ fn expression(src: &str) -> Checked<Expr> {
     let head = match parts[0] {
         "value" | "position" | "red" | "green" | "blue" | "white" | "cold_white" | "warm_white" | "hue" | "sat"
         | "x" | "y" | "tilt_position" | "position_open" | "position_closed" | "tilt_min" | "tilt_max" | "entity_id"
-        | "code" | "action" | "state" | "tone" | "duration" | "volume_level" => Head::Input(parts[0].into()),
+        | "code" | "action" | "state" | "tone" | "duration" | "volume_level" | "timings" | "modulation"
+        | "repeat_count" => Head::Input(parts[0].into()),
         s if s.starts_with("value_json") => Head::Json(parse_path(&s[10..])?),
         s => Head::Literal(literal(s)?),
     };
@@ -239,6 +240,7 @@ fn expression(src: &str) -> Checked<Expr> {
         };
         match name {
             "lower" | "upper" | "string" | "tojson" if arg.is_none() => {}
+            "join" if arg.as_ref().is_none_or(Value::is_string) => {}
             "default" | "d" if arg.is_some() => {}
             "float" | "int" if arg.as_ref().is_none_or(|a| num(a).is_some()) => {}
             "round" if arg.as_ref().is_none_or(|a| a.as_i64().is_some_and(|p| (-8..=8).contains(&p))) => {}
@@ -278,6 +280,24 @@ impl Expr {
                 "upper" => Some(Value::String(text(v.as_ref()?).to_uppercase())),
                 "string" => Some(Value::String(text(v.as_ref()?))),
                 "tojson" => Some(Value::String(v.as_ref()?.to_string())),
+                "join" => {
+                    let items = v.as_ref()?.as_array()?;
+                    let separator = arg.as_ref().and_then(Value::as_str).unwrap_or("");
+                    let mut joined = String::new();
+                    for (i, item) in items.iter().enumerate() {
+                        if item.is_array() || item.is_object() {
+                            return None;
+                        }
+                        let part = text(item);
+                        let sep = if i == 0 { "" } else { separator };
+                        if joined.len() + sep.len() + part.len() > MAX_OUTPUT {
+                            return None;
+                        }
+                        joined.push_str(sep);
+                        joined.push_str(&part);
+                    }
+                    Some(Value::String(joined))
+                }
                 _ => return None,
             };
         }

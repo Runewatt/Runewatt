@@ -14,7 +14,7 @@
 //!   Calendar reads instead require a valid answer from every requested calendar;
 //! * secret fields (`code`) are only forwarded to owners whose entities the caller named
 //!   explicitly by entity id. An owner reached only through `all`, an area or a device never
-//!   sees the code.
+//!   sees the code. Infrared `code` is a signal, not an access code, and follows ordinary targeting.
 
 use futures::future::{BoxFuture, join_all};
 use futures::{StreamExt, stream::FuturesUnordered};
@@ -105,6 +105,7 @@ pub fn standard_services(domain: &str) -> &'static [&'static str] {
         "text" | "input_text" | "date" | "time" | "datetime" => &["set_value"],
         "scene" => &["turn_on"],
         "notify" => &["send_message"],
+        "infrared" => &["send_command", "get_signal"],
         "update" => &["install", "skip", "clear_skipped"],
         "lawn_mower" => &["start_mowing", "pause", "dock", "stop"],
         "vacuum" => &[
@@ -182,6 +183,13 @@ fn describe(domain: &str, service: &str) -> ServiceDescription {
             "rgb_color": field(json!({"color_rgb": {}})),
             "color_temp_kelvin": field(json!({"color_temp": {"unit": "kelvin"}})),
             "transition": field(json!({"number": {"min": 0, "max": 300, "unit_of_measurement": "seconds"}})),
+        }),
+        ("infrared", "get_signal") => json!({"received_at":field(json!({"text":{}}))}),
+        ("infrared", "send_command") => json!({
+            "code":field(json!({"text":{"multiline":true}})),
+            "timings":field(json!({"object":{}})),
+            "modulation":field(json!({"number":{"min":0,"max":500000,"unit_of_measurement":"Hz"}})),
+            "repeat_count":field(json!({"number":{"min":0,"max":32,"step":1}}))
         }),
         ("update", "install") => json!({
             "version":field(json!({"text":{}})),
@@ -276,7 +284,7 @@ fn describe(domain: &str, service: &str) -> ServiceDescription {
     };
     let supports_response = if matches!(
         (domain, service),
-        ("schedule", "get_schedule") | ("calendar", "get_events") | ("todo", "get_items")
+        ("schedule", "get_schedule") | ("calendar", "get_events") | ("todo", "get_items") | ("infrared", "get_signal")
     ) {
         runewatt_core::service::SupportsResponse::Only
     } else {
@@ -416,7 +424,7 @@ impl EntityServiceRouter {
         {
             return Err(ServiceError::Validation("A notification needs a message and an optional text title".into()));
         }
-        let strict_targets = matches!(call.domain.as_str(), "notify" | "update");
+        let strict_targets = matches!(call.domain.as_str(), "notify" | "update" | "infrared");
         if call.domain == "update"
             && (call.data.get("version").is_some_and(|v| !v.is_null() && !v.is_string())
                 || call.data.get("backup").is_some_and(|v| !v.is_null() && !v.is_boolean()))
@@ -442,6 +450,22 @@ impl EntityServiceRouter {
                 }
                 if strict_targets && !owners.contains_key(e) {
                     return Err(ServiceError::Validation("A selected target has no provider".into()));
+                }
+                if call.domain == "infrared" {
+                    let state = self
+                        .runewatt
+                        .states
+                        .get(e)
+                        .ok_or_else(|| ServiceError::Validation("Infrared device is unavailable".into()))?;
+                    let role = if call.service == "get_signal" { "receiver" } else { "emitter" };
+                    if state.state == "unavailable"
+                        || state.attributes.get("device_class").and_then(Value::as_str) != Some(role)
+                        || (role == "receiver" && state.attributes.get("has_signal") != Some(&json!(true)))
+                    {
+                        return Err(ServiceError::Validation(format!(
+                            "Choose an available infrared {role} with the requested capability"
+                        )));
+                    }
                 }
                 if call.domain == "update" && call.service == "install" {
                     let state = self
@@ -470,6 +494,12 @@ impl EntityServiceRouter {
                 }
             }
         }
+        if call.domain == "infrared"
+            && call.service == "get_signal"
+            && groups.values().map(|(_, ids)| ids.len()).sum::<usize>() != 1
+        {
+            return Err(ServiceError::Validation("Choose one infrared receiver".into()));
+        }
         if groups.is_empty() {
             if strict_targets {
                 return Err(ServiceError::Validation(format!("Choose a {} target", call.domain)));
@@ -485,7 +515,7 @@ impl EntityServiceRouter {
                 }
                 sub.data.insert("entity_id".into(), json!(entities));
             }
-            if !entities.iter().any(|e| explicit.contains(e.as_str())) {
+            if call.domain != "infrared" && !entities.iter().any(|e| explicit.contains(e.as_str())) {
                 for k in SECRET_KEYS {
                     sub.data.remove(*k);
                 }
@@ -517,6 +547,12 @@ impl EntityServiceRouter {
         }
         if call.domain == "notify" && first_err.is_some() {
             return Err(ServiceError::Failed("Notification delivery could not be confirmed for every target; some messages may have arrived. Check before trying again".into()));
+        }
+        if call.domain == "infrared" && first_err.is_some() {
+            return Err(ServiceError::Failed(
+                "Infrared action could not be confirmed for every target; check device status before trying again"
+                    .into(),
+            ));
         }
         if call.domain == "update" && first_err.is_some() {
             return Err(ServiceError::Failed("Update action could not be confirmed for every target; some devices may have acted. Check their status before trying again".into()));

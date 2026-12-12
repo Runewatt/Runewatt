@@ -3996,5 +3996,16 @@
   "device_update.show": "Show this update",
   "device_update.available": "Update available",
   "device_update.current": "Up to date",
-  "device_update.skipped_state": "Update skipped"
+  "device_update.skipped_state": "Update skipped",
+  "infrared.received_when": "Received {when}",
+  "infrared.controls": "Infrared controls",
+  "infrared.receive_hint": "Press a button on a remote pointed at this receiver.",
+  "infrared.received": "Received {count} timings.",
+  "infrared.read": "View received signal",
+  "infrared.read_failed": "Could not read the signal. Try again after the next button press.",
+  "infrared.signal": "Received signal",
+  "infrared.code": "Infrared code",
+  "infrared.formats": "Pronto, Broadlink, Global Caché, protocol codes such as NEC:4:8, signed raw timings, or captured signal JSON.",
+  "infrared.repeats": "Repeat count",
+  "infrared.send": "Send code"
 }

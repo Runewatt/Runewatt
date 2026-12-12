@@ -159,6 +159,7 @@ pub const KNOWN_ENTITY_DOMAINS: &[&str] = &[
     "fan",
     "humidifier",
     "image",
+    "infrared",
     "lawn_mower",
     "light",
     "lock",

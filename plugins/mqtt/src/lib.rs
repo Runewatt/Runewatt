@@ -18,6 +18,7 @@ mod event_cache;
 mod event_devices;
 mod fan;
 mod humidifier;
+mod infrared;
 mod light;
 mod lock;
 mod mower;
@@ -588,6 +589,7 @@ impl Ent {
             "siren" => siren::render(c, &self.values),
             "lawn_mower" => mower::render(c, &self.values),
             "update" => update::render(c, &self.values),
+            "infrared" => infrared::render(c, &self.values),
             "tag" => tag::render(&self.values),
             "scene" | "notify" => actions::render(&self.values),
             "date" | "time" | "datetime" => temporal::render(c, &self.values),
@@ -1004,7 +1006,7 @@ impl Mqtt {
         let mut reported = BTreeSet::new();
         for (uid, role, tpl_key) in targets {
             let Some(e) = self.ents.get_mut(&uid) else { continue };
-            if matches!(e.component.as_str(), "event" | "tag") && role == "state" && retained {
+            if matches!(e.component.as_str(), "event" | "tag" | "infrared") && role == "state" && retained {
                 continue;
             }
             if let Some(avail_topic) = role.strip_prefix("avty:") {
@@ -1043,6 +1045,7 @@ impl Mqtt {
                             | "siren"
                             | "lawn_mower"
                             | "update"
+                            | "infrared"
                             | "vacuum"
                             | "date"
                             | "time"
@@ -1081,6 +1084,7 @@ impl Mqtt {
                         | "siren"
                         | "lawn_mower"
                         | "update"
+                        | "infrared"
                         | "vacuum"
                         | "valve"
                 ) =>
@@ -1113,6 +1117,24 @@ impl Mqtt {
                 if matches!(e.component.as_str(), "date" | "time" | "datetime") {
                     if temporal::receive(&e.component, &e.cfg, &mut e.values, &v) {
                         touched.insert(uid);
+                    }
+                    continue;
+                }
+                if e.component == "infrared" {
+                    if infrared::receiver(&e.cfg)
+                        && e.available()
+                        && let Some(signal) = infrared::receive(&mut e.values, &v)?
+                    {
+                        match actions::save(&self.cfg, &uid, &e.cfg, &e.values) {
+                            Ok(()) => e.event_storage_error = None,
+                            Err(error) => {
+                                warn!("cannot persist infrared receipt {uid}: {error}");
+                                e.event_storage_error = Some("Signal received, but timestamp persistence failed.");
+                            }
+                        }
+                        e.render()?;
+                        let event = infrared::capture_event(&signal, &e.entity.id, e.values.get("state").unwrap());
+                        runewatt_plugin_sdk::events::fire("mqtt_client_infrared", &event)?;
                     }
                     continue;
                 }
@@ -1167,6 +1189,7 @@ impl Mqtt {
                         | "siren"
                         | "lawn_mower"
                         | "update"
+                        | "infrared"
                         | "vacuum"
                         | "valve"
                 ) {
@@ -1464,6 +1487,7 @@ impl Mqtt {
             "siren",
             "lawn_mower",
             "update",
+            "infrared",
             "tag",
             "vacuum",
             "climate",
@@ -1586,7 +1610,10 @@ impl Mqtt {
                 EntityDescription::new(&component, &unique_id)
             })
             .name(if name.is_empty() { unique_id.clone() } else { name });
-            if let Some(dc) = s(&cfg, "device_class") {
+            if component == "infrared" {
+                desc = desc.device_class(s(&cfg, "schema").unwrap()).icon("mdi:remote");
+            }
+            if let Some(dc) = s(&cfg, "device_class").filter(|_| component != "infrared") {
                 desc = desc.device_class(dc);
             }
             if component == "device_tracker" {
@@ -1657,6 +1684,13 @@ impl Mqtt {
                 } else {
                     ("unavailable".into(), tag::render(&restored).1)
                 }
+            } else if component == "infrared" {
+                if let Some(e) = self.ents.get(&uid) {
+                    let (state, attrs) = infrared::render(&cfg, &e.values);
+                    (if e.available() { state } else { "unavailable".into() }, attrs)
+                } else {
+                    ("unavailable".into(), infrared::render(&cfg, &restored).1)
+                }
             } else if component == "update" {
                 if let Some(e) = self.ents.get(&uid) {
                     let (state, attrs) = update::render(&cfg, &e.values);
@@ -1716,6 +1750,11 @@ impl Mqtt {
             }
         };
         match component.as_str() {
+            "infrared" => {
+                if infrared::receiver(&cfg) {
+                    add("state_topic", "state", Some("value_template"));
+                }
+            }
             "update" => {
                 add("state_topic", "state", Some("value_template"));
                 add("latest_version_topic", "latest", Some("latest_version_template"));
@@ -2108,6 +2147,29 @@ impl Mqtt {
         if targets.iter().any(|uid| !self.config_topics.values().any(|active| active == uid)) {
             bail!("MQTT discovery migration is in progress; wait for the replacement configuration");
         }
+        if call.is("infrared", "get_signal") {
+            if targets.len() != 1 {
+                bail!("Choose one infrared receiver");
+            }
+            let e = &self.ents[&targets[0]];
+            if e.component != "infrared" || !infrared::receiver(&e.cfg) || !e.available() {
+                bail!("Choose an available infrared receiver");
+            }
+            if call.data.as_object().is_none_or(|d| {
+                d.keys().any(|k| {
+                    !matches!(
+                        k.as_str(),
+                        "entity_id" | "device_id" | "area_id" | "floor_id" | "label_id" | "received_at"
+                    )
+                })
+            }) {
+                bail!("Unsupported signal query field");
+            }
+            if call.data.get("received_at").is_some_and(|v| !v.is_string()) {
+                bail!("received_at must be a capture timestamp");
+            }
+            return Ok(Some(infrared::last(&e.values, s(&call.data, "received_at"))?));
+        }
         let deadline = Instant::now() + IO;
         let plans = targets
             .iter()
@@ -2122,8 +2184,8 @@ impl Mqtt {
                 {
                     bail!("Wait for an available vacuum report before cleaning rooms");
                 }
-                if e.component == "update" && !e.available() {
-                    bail!("Update device is unavailable");
+                if matches!(e.component.as_str(), "update" | "infrared") && !e.available() {
+                    bail!("Device is unavailable");
                 }
                 let plan = match e.component.as_str() {
                     "light" => light::command(&e.cfg, &e.values, &call.service, &call.data),
@@ -2131,6 +2193,7 @@ impl Mqtt {
                     "humidifier" => humidifier::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
                     "water_heater" => water_heater::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
                     "siren" => siren::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
+                    "infrared" => infrared::command(&e.cfg, &call.service, &call.data, &e.entity.id),
                     "update" => update::command(&e.cfg, &e.values, &call.service, &call.data),
                     "lawn_mower" => mower::command(&e.cfg, &call.service, &call.data, &e.entity.id),
                     "scene" | "notify" => {
@@ -2255,6 +2318,9 @@ fn valid_control(component: &str, cfg: &Value) -> bool {
             .any(|key| cfg.get(key).is_some_and(|v| v.as_u64().and_then(|s| s.checked_mul(1000)).is_none()))
     {
         return false;
+    }
+    if component == "infrared" {
+        return infrared::valid(cfg);
     }
     if component == "update" {
         return update::valid(cfg);

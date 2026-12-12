@@ -4115,3 +4115,120 @@ async fn mqtt_updates_route_install_and_restore_skip_without_replay() {
     assert!(tokio::time::timeout(Duration::from_millis(200), device.message_qos()).await.is_err());
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_infrared_sends_signed_codes_and_receives_live_signals_without_replay() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    device.subscribe_qos("ir/send", 2).await;
+    let mut client = Client::connect(&server).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    let mut events = server.runewatt.bus.subscribe(Some("mqtt_client_infrared"));
+    let signal = r#"{"timings":[9000,-4500,562],"modulation":38000}"#;
+    device.publish("ir/receive", signal, true).await;
+    device
+        .publish(
+            "homeassistant/device/infrared/config",
+            &json!({"dev":{"ids":"infrared"},"o":{"name":"fixture"},"cmps":{
+                "tx":{"p":"infrared","uniq_id":"emitter","schema":"emitter","cmd_t":"ir/send","qos":2},
+                "rx":{"p":"infrared","uniq_id":"receiver","schema":"receiver","stat_t":"ir/receive","qos":2}
+            }})
+            .to_string(),
+            true,
+        )
+        .await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut ids = std::collections::BTreeMap::new();
+    loop {
+        for e in server.runewatt.registries.entities.list() {
+            if e.platform == "runewatt.mqtt"
+                && matches!(e.unique_id.as_str(), "emitter" | "receiver")
+                && server.runewatt.states.get(&e.entity_id).is_some_and(|s| s.state == "unknown")
+            {
+                ids.insert(e.unique_id.clone(), e.entity_id);
+            }
+        }
+        if ids.len() == 2 {
+            break;
+        }
+        assert!(Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(tokio::time::timeout(Duration::from_millis(200), events.recv()).await.is_err());
+    let services = client.ok(json!({"type":"get_services"})).await;
+    assert!(services["infrared"].get("send_command").is_some());
+    assert!(services["infrared"].get("get_signal").is_some());
+    for _ in 0..3 {
+        device.publish("ir/receive", signal, false).await;
+        let event = tokio::time::timeout(Duration::from_secs(5), events.recv()).await.unwrap().unwrap();
+        assert_eq!(event.data["timings"], json!([9000, -4500, 562]));
+        assert_eq!(event.data["entity_id"], ids["receiver"].as_str());
+    }
+    let large: Vec<i64> = (0..4096).map(|i| if i % 2 == 0 { 100 } else { -200 }).collect();
+    device.publish("ir/receive", &json!({"timings":large,"modulation":null}).to_string(), false).await;
+    let event = tokio::time::timeout(Duration::from_secs(5), events.recv()).await.unwrap().unwrap();
+    assert_eq!(event.data["timings"], Value::Null);
+    assert_eq!(event.data["timing_count"], 4096);
+    assert_eq!(event.data["signal_id"].as_str().unwrap().len(), 64);
+    let got=client.ok(json!({"type":"call_service","domain":"infrared","service":"get_signal","target":{"entity_id":ids["receiver"]},"return_response":true})).await;
+    assert_eq!(got["response"]["timings"], json!(large));
+    for target in [json!(ids["receiver"]), json!([ids["emitter"], ids["receiver"]])] {
+        assert_eq!(client.cmd(json!({"type":"call_service","domain":"infrared","service":"send_command","target":{"entity_id":target},"service_data":{"code":"NEC:4:8"}})).await["success"],false);
+    }
+    let user = server.auth.verify(server.initial_token.as_deref().unwrap()).unwrap().user.id;
+    let (_, token) = server
+        .auth
+        .create_token_with(
+            &user,
+            "reader",
+            &runewatt_api::scope::ScopeSet::parse_all(&["states:read:*"]).unwrap(),
+            runewatt_api::auth::TokenKind::User,
+            None,
+        )
+        .unwrap();
+    let mut reader = Client::connect_token(&server, &token).await;
+    for service in ["send_command", "get_signal"] {
+        assert_eq!(reader.cmd(json!({"type":"call_service","domain":"infrared","service":service,"target":{"entity_id":ids[if service=="send_command" {"emitter"} else {"receiver"}]},"service_data":{"code":"NEC:4:8"},"return_response":service=="get_signal"})).await["success"],false);
+    }
+    assert!(tokio::time::timeout(Duration::from_millis(200), device.message_qos()).await.is_err());
+    client.ok(json!({"type":"call_service","domain":"infrared","service":"send_command","target":{"entity_id":ids["emitter"]},"service_data":{"code":"38000: +9000 -4500 +562 -40000"}})).await;
+    let (topic, payload, qos) = device.message_qos().await;
+    assert_eq!(topic, "ir/send");
+    assert_eq!(qos, 2);
+    assert_eq!(
+        serde_json::from_str::<Value>(&payload).unwrap(),
+        json!({"timings":[9000,-4500,562,-40000],"modulation":38000,"repeat_count":0})
+    );
+    let tx_stamp = server.runewatt.states.get(&ids["emitter"]).unwrap().state.clone();
+    let rx_stamp = server.runewatt.states.get(&ids["receiver"]).unwrap().state.clone();
+    client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":false})).await;
+    client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":true})).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while server.runewatt.states.get(&ids["emitter"]).is_none_or(|s| s.state != tx_stamp)
+        || server.runewatt.states.get(&ids["receiver"]).is_none_or(|s| s.state != rx_stamp)
+    {
+        assert!(Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert_eq!(server.runewatt.states.get(&ids["receiver"]).unwrap().attributes["has_signal"], false);
+    assert!(tokio::time::timeout(Duration::from_millis(200), events.recv()).await.is_err());
+    assert!(tokio::time::timeout(Duration::from_millis(200), device.message_qos()).await.is_err());
+    server.shutdown().await.unwrap();
+}

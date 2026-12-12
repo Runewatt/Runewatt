@@ -57,7 +57,8 @@ in either direction; triggers are inactive during the handoff.
 | scene | Activate configured payloads, QoS/retention and persistent successful-request timestamps |
 | notify | Send messages, command templates, QoS/retention and persistent successful-request timestamps |
 | lawn_mower | Activity reports, start/pause/dock/stop, templates, QoS/retention and persistent optimistic activity |
-| image, infrared | Not implemented |
+| image | Not implemented |
+| infrared | Emitters/receivers, signed signal commands, live capture events, templates, QoS/retention and restored last-action timestamps |
 | valve | Binary/position reports, scaled open/close/set-position, optional stop, templates, QoS/retention and read-only capabilities |
 | water_heater | Current/target temperature, modes, power, native units, templates, per-field optimism and retained commands |
 | siren | On/off/toggle, tones, volume/duration, JSON and plain reports, templates, QoS/retention and validated commands |
@@ -72,6 +73,80 @@ groups (including sensor groups), complete device-class/unit compatibility valid
 persisted reading age, entity naming overrides and arbitrary Jinja remain open. Standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
 event entity per device, so button-only remotes receive a registry ID too.
+
+### Infrared emitters and receivers (v0.7.59)
+
+`infrared` is a native entity platform from v0.7.59. MQTT discovery requires
+`schema: emitter` with `command_topic`, or `schema: receiver` with `state_topic`.
+Single-component, device and child-device envelopes, availability, updates, removal
+and discovery migration work. Entity device classes follow the schema; JSON attributes
+cannot change the role or signal metadata. The MQTT package needs a v0.7.59 or newer
+host to recognize this platform.
+
+An emitter's panel accepts Pronto, Broadlink, Global Caché, protocol codes such as
+`NEC:4:8`, signed raw timings, or JSON copied from a receiver. `infrared.send_command`
+accepts either `code` or `timings` plus optional `modulation`, with `repeat_count`
+0–32 (default 0). Timings use signed microseconds: positive pulses and negative gaps.
+Code parsing uses Runewatt's existing IR formats; protocol repeat sections are expanded
+when available. Raw/captured timings are forwarded exactly as supplied. The wire JSON
+contains `timings`, `modulation` and `repeat_count`; the latter is also passed to the
+emitter for its protocol-specific handling. A `command_template` receives these typed
+variables plus `value` (the default JSON) and `entity_id`. For example:
+
+```jinja
+{{ modulation }};{{ repeat_count }};{{ timings | join(';') }}
+```
+
+`join` accepts flat arrays with an optional literal string separator and respects the
+existing 16 KiB template output limit. Commands use discovery QoS 0/1/2 and `retain`.
+Every target is checked before publishing; receivers and unavailable emitters fail.
+Partial failures across providers are reported. IR `code` values are signal data, so
+explicit, device and area targets forward them to the selected owners. They do not use
+the lock/alarm access-code restriction. A successful request records a monotonic receipt
+timestamp, not proof that the appliance reacted. Failed delivery is never automatically
+retried. Retained commands can replay at the broker and should be configured only when
+the device protocol calls for that.
+
+Receivers accept JSON with a nonempty `timings` array and optional integer/null
+`modulation`, after `value_template`. Extra JSON fields are ignored. A valid live message
+records a distinct timestamp and fires `mqtt_client_infrared` with `entity_id`,
+`received_at`, a stable SHA-256 `signal_id`, `timing_count`, `modulation`, and `timings`
+for captures of at most 256 timings. Larger captures set `timings: null` to stay within
+the host event budget; their fingerprint remains directly matchable in automations.
+Retained signals, unavailable receivers,
+missing template fields and malformed signals produce no capture event. Repeated
+identical live signals still produce distinct events. Use an Event automation filtered
+by the receiver's `entity_id`; subscribing requires the corresponding event permission.
+Unlike Home Assistant's internal recognized-signal callbacks, Runewatt surfaces every
+valid live capture; protocol recognition/decoding into remote-button actions remains
+outside this MQTT receiver.
+
+The panel's **View received signal** action calls `infrared.get_signal`, a response-only
+service requiring exactly one available receiver with a live capture. The JSON includes
+`received_at` and `signal_id`, and can be copied into an emitter's code field. The optional
+`received_at` query field requires an exact capture timestamp, rejecting a superseded
+capture instead of silently returning a different signal. Service permission is
+required; permission to read entity states alone does not expose capture contents.
+State attributes hold only `has_signal`, `signal_id`, `timing_count` and `modulation`, keeping large
+captures out of state history. Captures and events are not persisted or replayed after
+restart. Last send/receive timestamps are persisted using the scoped action cache;
+metadata edits and migration preserve them, while command/report/schema changes and
+discovery removal clear them. Storage failures are visible without retrying transmissions.
+
+Signals are limited to 4,096 nonzero integer timings, each within ±10,000,000 µs and
+30,000,000 µs total absolute duration. Modulation is null, 0 (unmodulated), or 10–500 kHz.
+Incoming/code payloads are bounded to 56 KiB; rendered commands to 60 KiB (templates
+retain their tighter bound). Physical IR hardware verification remains open. Protocol,
+UI, service-routing and real-broker checks cover sign preservation, capture size,
+repeats, role/permission checks, templates, invalid input, availability, migration,
+failed acknowledgments and restart without replay.
+
+Reviewed against [MQTT infrared](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/infrared.py)
+(blob `cf447e0baa9b4434ae39b05da3c3b5f96e91dada`),
+[infrared entities](https://github.com/home-assistant/core/blob/dev/homeassistant/components/infrared/entity.py)
+(blob `8cf6f484bf4fb585aae65e41a6e474ad3072f9d2`) and
+[signed NEC timings](https://github.com/home-assistant-libs/infrared-protocols/blob/main/infrared_protocols/commands/nec.py)
+(blob `d7f6362b0ac143746ee534cfe9a83e0591308110`).
 
 ### Firmware and software updates (v0.7.58)
 
@@ -1196,7 +1271,7 @@ are available. All branches are checked, including a branch that is not selected
 
 Expressions accept `value`, `value_json` paths, quoted strings, finite numbers and boolean/
 null literals. Cover-position command templates additionally receive `position`. Supported
-filters are `float`, `int`, `round`, `lower`, `upper`, `string`, `default`/`d`, and `tojson`.
+filters are `float`, `int`, `round`, `lower`, `upper`, `string`, `default`/`d`, `tojson`, and flat-array `join`.
 Numeric conversions require a valid value or an explicit numeric fallback, such as
 `float(0)`; invalid input without a fallback leaves the previous reading alone. Integer
 conversion preserves signed 64-bit integers and rejects overflow. `round` takes one

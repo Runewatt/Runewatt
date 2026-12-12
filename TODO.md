@@ -154,6 +154,12 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   permissions, partial delivery, persistence failures and restart without command replay.
   Physical firmware installations, broader version strategies and the remaining domains/
   advanced fields stay open; see the MQTT coverage contract.
+  v0.7.59 adds MQTT infrared emitters/receivers, signed timing commands, code-format
+  conversion, live capture events, receiver inspection and persistent action timestamps.
+  Protocol, panel, routing and production-broker tests cover roles, permissions, templates,
+  bounded captures, QoS, failures and restart without signal/command replay. Physical IR
+  hardware and automatic protocol recognition of captured remote buttons remain open.
+  The v0.7.58 CI fuzz check exposed a stale nested lockfile; v0.7.59 refreshes it.
 
 - [x] Vacuum room cleaning (v0.7.53): persistent room-to-segment assignments,
   reviewed-map snapshots, `vacuum.clean_area`, typed segment command templates and

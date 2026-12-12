@@ -1,5 +1,8 @@
 # MQTT (with device discovery)
 
+Infrared emitters and receivers are supported from v0.7.59 (package 0.36.0), including
+code sending, live signal capture and restart-safe timestamps. See [the infrared contract](../../docs/mqtt-coverage.md#infrared-emitters-and-receivers-v0759).
+
 Firmware/software update entities are supported from v0.7.58 (package 0.35.0), including
 version/progress reports, release notes, explicit installation and persistent skip
 preferences. See [the update contract and limits](../../docs/mqtt-coverage.md#firmware-and-software-updates-v0758).

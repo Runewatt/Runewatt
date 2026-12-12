@@ -5,7 +5,7 @@ use runewatt_plugin_sdk::{prelude::*, serde_json};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 pub fn owns(component: &str) -> bool {
-    matches!(component, "scene" | "notify")
+    matches!(component, "scene" | "notify" | "infrared")
 }
 pub fn valid(component: &str, c: &Value) -> bool {
     if s(c, "command_topic").is_none_or(|t| t.is_empty() || t.len() > 65535 || t.contains(['+', '#', '\0']))
@@ -85,6 +85,15 @@ fn key(b: &Cfg, uid: &str) -> String {
     format!("mqtt-action-v1:{}", digest(json!([b.broker, b.tls, b.username, b.discovery_prefix, uid])))
 }
 pub fn signature(c: &Value) -> String {
+    if matches!(s(c, "schema"), Some("emitter" | "receiver")) {
+        return digest(json!([
+            c["schema"],
+            c["command_topic"],
+            c["command_template"],
+            c["state_topic"],
+            c["value_template"]
+        ]));
+    }
     digest(json!([c["command_topic"], c["command_template"], c["payload_on"]]))
 }
 pub fn save(b: &Cfg, uid: &str, c: &Value, values: &Readings) -> Result<()> {
