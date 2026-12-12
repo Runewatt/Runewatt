@@ -58,6 +58,7 @@ workarounds later. 0.1 plugins keep running unchanged (N-1).
    contract version, the host build and a list of feature names. Plugins test for
    features instead of comparing versions. Features so far:
    - `http-webdav`: `network:http` accepts PROPFIND and REPORT under the existing URL permissions.
+   - `todo-services`: standard task actions and scoped item reads/subscriptions (docs/tasks.md).
    - `config-reload`: `on-config-changed` is called before falling back to a restart.
    - `entity-extra`: `entity-description.extra` keys are applied.
    - `camera-stream`: the host plays video for `camera` entities whose owner answers

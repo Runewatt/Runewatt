@@ -11,6 +11,7 @@ mod bond;
 mod bravia;
 mod bthome;
 mod caldav;
+mod caldav_todo;
 mod consoles;
 mod contract;
 mod daikin;

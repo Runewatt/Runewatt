@@ -81,6 +81,7 @@ pub fn standard_services(domain: &str) -> &'static [&'static str] {
         "timer" => &["start", "pause", "cancel", "finish", "change"],
         "schedule" => &["get_schedule"],
         "calendar" => &["get_events"],
+        "todo" => &["get_items", "add_item", "update_item", "remove_item", "remove_completed_items"],
         "text" | "input_text" => &["set_value"],
         "scene" => &["turn_on"],
         "vacuum" => &["start", "stop", "pause", "return_to_base"],
@@ -93,6 +94,28 @@ pub fn standard_services(domain: &str) -> &'static [&'static str] {
 fn describe(domain: &str, service: &str) -> ServiceDescription {
     let field = |sel: Value| json!({"selector": sel});
     let fields = match (domain, service) {
+        ("todo", "get_items") => json!({
+            "status": field(json!({"select":{"options":["needs_action","completed"],"multiple":true}})),
+        }),
+        ("todo", "add_item") => json!({
+            "item": {"required":true,"selector":{"text":{}}},
+            "due_date": field(json!({"date":{}})),
+            "due_datetime": field(json!({"datetime":{}})),
+            "description": field(json!({"text":{"multiline":true}})),
+        }),
+        ("todo", "update_item") => json!({
+            "item": {"required":true,"selector":{"text":{}}},
+            "rename": field(json!({"text":{}})),
+            "status": field(json!({"select":{"options":["needs_action","completed"]}})),
+            "due_date": field(json!({"date":{}})),
+            "due_datetime": field(json!({"datetime":{}})),
+            "description": field(json!({"text":{"multiline":true}})),
+            "expected_revision": field(json!({"text":{}})),
+        }),
+        ("todo", "remove_item") => json!({
+            "item": {"required":true,"selector":{"text":{}}},
+            "expected_revision": field(json!({"text":{}})),
+        }),
         ("calendar", "get_events") => json!({
             "start_date_time": field(json!({"text": {}})),
             "end_date_time": field(json!({"text": {}})),
@@ -152,7 +175,10 @@ fn describe(domain: &str, service: &str) -> ServiceDescription {
         }),
         _ => json!({}),
     };
-    let supports_response = if matches!((domain, service), ("schedule", "get_schedule") | ("calendar", "get_events")) {
+    let supports_response = if matches!(
+        (domain, service),
+        ("schedule", "get_schedule") | ("calendar", "get_events") | ("todo", "get_items")
+    ) {
         runewatt_core::service::SupportsResponse::Only
     } else {
         Default::default()
@@ -269,6 +295,9 @@ impl EntityServiceRouter {
         if call.domain == "calendar" && call.service == "get_events" {
             return self.dispatch_calendar(call).await;
         }
+        if call.domain == "todo" {
+            return self.dispatch_todo(call).await;
+        }
         // Entities the caller named explicitly by id (as opposed to all/area/device expansion).
         let explicit: HashSet<String> = match call.data.get("entity_id") {
             Some(Value::String(s)) => s.split(',').map(|p| p.trim().to_lowercase()).collect(),
@@ -328,6 +357,113 @@ impl EntityServiceRouter {
             (0, Some(e)) => Err(e),
             _ => Ok(response),
         }
+    }
+
+    /// Validate all targets before acting. Reads merge complete answers; writes wait for
+    /// every owner and never hide a failure behind another owner's success.
+    async fn dispatch_todo(&self, mut call: ServiceCall) -> Result<Option<Value>, ServiceError> {
+        use runewatt_core::todo::{MAX_ITEMS, MAX_RESPONSE_BYTES, normalize_action, normalize_items};
+        let zone: chrono_tz::Tz = self
+            .runewatt
+            .config
+            .read()
+            .time_zone
+            .parse()
+            .map_err(|_| ServiceError::Validation("Invalid home timezone".into()))?;
+        normalize_action(&call.service, &mut call.data, &zone)?;
+        let read = call.service == "get_items";
+        let statuses: Vec<String> = call
+            .data
+            .get("status")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect();
+        let targets: HashSet<_> = call.targets().iter().filter(|e| e.domain() == "todo").cloned().collect();
+        if targets.is_empty() || targets.len() > 256 {
+            return Err(ServiceError::Validation("Select between 1 and 256 to-do lists".into()));
+        }
+        if call.data.contains_key("expected_revision")
+            && targets.iter().any(|id| {
+                self.runewatt
+                    .states
+                    .get(id)
+                    .is_none_or(|s| s.attributes.get("supports_revision") != Some(&Value::Bool(true)))
+            })
+        {
+            return Err(ServiceError::Validation("A selected list does not support expected item revisions".into()));
+        }
+        let mut groups: BTreeMap<String, (Arc<Owner>, Vec<EntityId>)> = BTreeMap::new();
+        {
+            let owners = self.owners.read();
+            for entity in targets {
+                let owner = owners
+                    .get(&entity)
+                    .ok_or_else(|| ServiceError::Failed("A requested to-do list has no provider".into()))?;
+                groups.entry(owner.key.clone()).or_insert_with(|| (owner.clone(), vec![])).1.push(entity);
+            }
+        }
+        let mut calls: FuturesUnordered<_> = groups
+            .into_values()
+            .map(|(owner, entities)| {
+                let mut sub = ServiceCall { entity_ids: Some(entities.clone()), ..call.clone() };
+                for key in runewatt_core::service::TARGET_KEYS {
+                    sub.data.remove(key);
+                }
+                sub.data.insert("entity_id".into(), json!(entities));
+                async move { (entities, tokio::time::timeout(self.deadline, (owner.handler)(sub)).await) }
+            })
+            .collect();
+        let mut result = serde_json::Map::new();
+        let (mut bytes, mut count, mut failed) = (0usize, 0usize, false);
+        while let Some((entities, answer)) = calls.next().await {
+            if !read {
+                failed |= !matches!(answer, Ok(Ok(_)));
+                continue;
+            }
+            let answer = answer
+                .ok()
+                .and_then(Result::ok)
+                .flatten()
+                .ok_or_else(|| ServiceError::Failed("A to-do provider could not return its items".into()))?;
+            bytes = bytes.saturating_add(answer.to_string().len());
+            if bytes > MAX_RESPONSE_BYTES {
+                return Err(ServiceError::Failed("To-do response exceeds 4 MiB; request fewer lists".into()));
+            }
+            let entries = answer
+                .as_object()
+                .filter(|v| v.len() == entities.len())
+                .ok_or_else(|| ServiceError::Failed("To-do provider returned unexpected entities".into()))?;
+            for entity in entities {
+                let items = entries
+                    .get(entity.as_str())
+                    .and_then(|v| v.get("items"))
+                    .ok_or_else(|| ServiceError::Failed("To-do provider omitted a requested list".into()))?;
+                count = count.saturating_add(items.as_array().map_or(0, Vec::len));
+                if count > MAX_ITEMS {
+                    return Err(ServiceError::Failed("To-do response exceeds 10000 items; request fewer lists".into()));
+                }
+                let list_zone = self
+                    .runewatt
+                    .states
+                    .get(&entity)
+                    .and_then(|s| s.attributes.get("time_zone").and_then(Value::as_str).map(str::to_owned))
+                    .map(|s| s.parse::<chrono_tz::Tz>())
+                    .transpose()
+                    .map_err(|_| ServiceError::Failed("To-do provider has an invalid timezone".into()))?
+                    .unwrap_or(zone);
+                result.insert(entity.to_string(), json!({"items":normalize_items(items, &statuses, &list_zone)?}));
+            }
+        }
+        if failed {
+            return Err(ServiceError::Failed(
+                "To-do changes could not be confirmed. Reload before trying again; some changes may already be applied"
+                    .into(),
+            ));
+        }
+        Ok(read.then_some(Value::Object(result)))
     }
 
     /// Agenda reads must not silently succeed with the last provider's response or with a

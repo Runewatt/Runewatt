@@ -1193,6 +1193,66 @@ async fn caldav_setup_preserves_secrets_permissions_and_unavailable_calendar_inv
     server.shutdown().await.unwrap();
 }
 
+/// Real setup, secret preservation and unavailable task reads without external accounts.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn caldav_tasks_setup_preserves_secrets_permissions_and_inventory() {
+    use sha2::{Digest, Sha256};
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("caldav-todo/pkg")).unwrap();
+    let file = dir.path().join("caldav-todo.rwp");
+    package.write_file(&file).unwrap();
+    let id = "runewatt.caldav-todo";
+    plugins::cli_install(dir.path(), &file, Grants::Some(vec![]), true, Some(json!({}))).unwrap();
+    let scope = format!("{:x}", Sha256::digest(br#"["https://cal.example/account/","alice"]"#));
+    let saved = json!({"scope":scope,"lists":[{"url":"https://cal.example/home/work/","name":"Work"}],"entity_ids":[]});
+    plugins::storage::PluginStorage::new(dir.path().join("plugins/data"))
+        .set(id, "lists-v1", serde_json::to_vec(&saved).unwrap())
+        .await
+        .unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let mut c = Client::connect(&server).await;
+    c.wait_status(id, "running").await;
+    assert_eq!(c.ok(json!({"type":"runewatt/plugins/setup_status","plugin_id":id})).await["state"], "needs_setup");
+    c.ok(json!({"type":"runewatt/plugins/set_config","plugin_id":id,"config":{
+        "server":"https://cal.example/account/","username":"alice","password":"private-calendar-key"
+    }}))
+    .await;
+    c.wait_status(id, "running").await;
+    let states = c.ok(json!({"type":"get_states"})).await;
+    let calendar =
+        states.as_array().unwrap().iter().find(|s| s["entity_id"].as_str().unwrap().starts_with("todo.")).unwrap();
+    assert_eq!(calendar["state"], "unavailable");
+    let entity = calendar["entity_id"].as_str().unwrap();
+    let response = c.cmd(json!({"type":"todo/item/list","entity_id":entity})).await;
+    assert_eq!(response["error"]["code"], "unavailable");
+    assert!(!response.to_string().contains("private-calendar-key"));
+    for local in [false, true] {
+        c.ok(json!({"type":"runewatt/plugins/set_config","plugin_id":id,"config":{
+            "server":"https://cal.example/account/","username":"alice","local":local
+        }}))
+        .await;
+        c.wait_status(id, "running").await;
+        let setup = c
+            .ok(json!({"type":"runewatt/plugins/setup_action","plugin_id":id,"service":"caldav_todo.test_connection"}))
+            .await;
+        assert_eq!(setup["state"], "unavailable", "{setup}");
+        assert!(setup["action_error"].as_str().unwrap().contains("permission"), "{setup}");
+        assert!(!setup.to_string().contains("private-calendar-key"));
+        let plugin = c.plugin(id).await;
+        assert_eq!(plugin["grants"], json!([]));
+        assert_eq!(plugin["config_secrets"]["password"], true);
+    }
+    server.shutdown().await.unwrap();
+}
+
 /// A stand-in for GitHub: the release API and its download, on loopback.
 async fn fake_github(rwp: Vec<u8>) -> String {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};

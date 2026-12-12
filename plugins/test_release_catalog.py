@@ -10,6 +10,12 @@ ROOT = Path(__file__).resolve().parent
 
 
 class ReleaseCatalogTests(unittest.TestCase):
+    def test_release_publisher_covers_every_catalog_identity_exactly(self):
+        _, _, manifests = load_release_catalog()
+        publisher = json.loads((ROOT.parent / 'packaging/catalog/publisher/runewatt-publisher.pub.json').read_text(encoding='utf-8'))
+        self.assertTrue({m['id'] for m in manifests} <= set(publisher['scopes']))
+        self.assertNotIn('runewatt.*', publisher['scopes'])
+
     def test_current_catalog_withholds_unusable_integrations(self):
         catalog, _, manifests = load_release_catalog()
         ids = {m['id'] for m in manifests}

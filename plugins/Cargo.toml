@@ -3,7 +3,7 @@
 [workspace]
 resolver = "3"
 members = [
-    "caldav",
+    "caldav", "caldav-common", "caldav-todo",
     "open-meteo",
     "notification-common", "telegram", "discord", "slack", "matrix", "ntfy",
     # SDK examples and security fixtures

@@ -160,6 +160,9 @@ fn is_fresh(name: &str) -> bool {
             root.join("plugins/notification-common/Cargo.toml"),
         ]);
     }
+    if matches!(name, "caldav" | "caldav-todo") {
+        sources.extend([root.join("plugins/caldav-common/src"), root.join("plugins/caldav-common/Cargo.toml")]);
+    }
     sources.iter().filter_map(|p| newest(p)).all(|t| t <= built)
 }
 

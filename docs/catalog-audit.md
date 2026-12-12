@@ -9,6 +9,8 @@ v0.7.27 adds Open-Meteo after protocol, setup, real-server and live free-endpoin
 72 integrations and two themes. Paid-account verification remains outstanding.
 v0.7.29 adds read-only CalDAV after protocol and live Radicale recurrence checks:
 73 integrations and two themes. Other CalDAV services remain unverified.
+v0.7.30 adds CalDAV Tasks after Wasm, API, setup, UI and live Radicale CRUD/conflict checks:
+74 integrations and two themes. Other CalDAV task services remain unverified.
 
 | Initially withheld integration | Audit evidence | Requirement to return / current status |
 |---|---|---|
@@ -89,6 +91,7 @@ providers share a test module; the preview module tests only status/contract beh
 | [octoprint](../plugins/octoprint/src/lib.rs) | [octoprint](../crates/runewatt-plugin-harness/tests/plugins/octoprint.rs) | Included |
 | [onedrive](../plugins/onedrive/src/lib.rs) | [onedrive](../crates/runewatt-plugin-harness/tests/plugins/onedrive.rs) | Included |
 | [caldav](../plugins/caldav/src/lib.rs) | [caldav](../crates/runewatt-plugin-harness/tests/plugins/caldav.rs) | Included from v0.7.29 |
+| [caldav-todo](../plugins/caldav-todo/src/lib.rs) | [caldav_todo](../crates/runewatt-plugin-harness/tests/plugins/caldav_todo.rs) | Included from v0.7.30 |
 | [open-meteo](../plugins/open-meteo/src/lib.rs) | [open_meteo](../crates/runewatt-plugin-harness/tests/plugins/open_meteo.rs) | Included from v0.7.27 |
 | [onvif](../plugins/onvif/src/lib.rs) | [onvif](../crates/runewatt-plugin-harness/tests/plugins/onvif.rs) | Included |
 | [pihole](../plugins/pihole/src/lib.rs) | [pihole](../crates/runewatt-plugin-harness/tests/plugins/pihole.rs) | Included |

@@ -9,6 +9,7 @@ import MediaExtras from './cards/MediaExtras.vue'
 import FanExtras from './cards/FanExtras.vue'
 import CameraPlayer from './CameraPlayer.vue'
 import EntitySettings from './EntitySettings.vue'
+import TodoItems from './TodoItems.vue'
 import EntityPages from '@/plugin-ui/EntityPages.vue'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
@@ -93,7 +94,7 @@ function attrText(v: unknown): string {
   if (Array.isArray(v) && v.every((x) => typeof x === 'string' || typeof x === 'number')) return v.join(', ')
   return typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v)
 }
-const showCard = computed(() => entity.value && !['sensor', 'binary_sensor', 'weather', 'scene', 'camera'].includes(domainOf(entity.value.entity_id)))
+const showCard = computed(() => entity.value && !['sensor', 'binary_sensor', 'weather', 'scene', 'camera', 'todo'].includes(domainOf(entity.value.entity_id)))
 
 async function copyId() {
   if (!entity.value) return
@@ -133,6 +134,7 @@ async function copyId() {
         <FanExtras v-else-if="isFan" :entity="entity" />
       </div>
       <EntityPages :entity-id="entity.entity_id" @open="ui.closeEntity()" />
+      <TodoItems v-if="domainOf(entity.entity_id) === 'todo'" :key="entity.entity_id" :entity="entity" />
 
       <section v-if="numeric" class="block">
         <h3>{{ t('dr.last_24h') }}</h3>

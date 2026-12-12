@@ -9,12 +9,10 @@ publish.workspace = true
 crate-type = ["cdylib"]
 
 [dependencies]
+caldav-common = { path = "../caldav-common" }
 runewatt-plugin-sdk.workspace = true
 serde.workspace = true
 sha2.workspace = true
-url = "2"
-base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["std", "serde"] }
 chrono-tz = "0.10.4"
-roxmltree = "0.21.3"
 ical = { version = "0.11.0", default-features = false, features = ["ical"] }

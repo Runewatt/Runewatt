@@ -35,7 +35,7 @@ PLUGINS=(
   # Contract fixtures: previous version (0.1) and the experimental async draft
   compat-v0-1 async-hello async-lan
   # Integrations
-  telegram discord slack matrix ntfy open-meteo caldav
+  telegram discord slack matrix ntfy open-meteo caldav caldav-todo
   adguard alexa awair bacnet ble-sensors bond bravia bthome consoles daikin denon-avr dropbox ecobee ecowitt elgato esphome frigate fronius google-drive govee heos homekit homekit-bridge hue iaqualink ipp ir jellyfin jvc-projector kasa knx kodi lifx lutron
   matter modbus moonraker mqtt musiccast nanoleaf nut octoprint onedrive onvif pihole plex powerview reolink rest roku rtsp-camera samsung-smartthings samsung-tv sftp shelly sofabaton sonos switchbot tasmota tesla-wall-connector tuya unfolded-circle unifi webos wiz wled yeelight zwave-js
 )

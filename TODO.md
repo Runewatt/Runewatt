@@ -139,7 +139,11 @@ to settings; it does not claim connectivity. [Contract and remaining adoption](d
   units, restart-safe caching/backoff and visible stale/error states. Ten Wasm fixture
   tests, real-server API/permission checks and card tests pass. A live free-endpoint
   Wasm check passed using Berlin example coordinates; paid accounts remain unverified.
-- [ ] To-do provider: list/read/create/update/complete/delete, synchronization and conflicts.
+- [x] To-do provider: list/read/create/update/complete/delete, synchronization and conflicts.
+  v0.7.30 adds CalDAV Tasks, standard actions and scoped subscriptions, entity-panel editing,
+  conditional writes and refresh recovery. Wasm/API/setup/UI tests and live Radicale
+  CRUD/external-edit verification pass; [limits and unverified servers](plugins/caldav-todo/README.md)
+  are documented.
 - [ ] Rank remaining migration blockers using actual imported homes: unsupported actions,
   templates, devices and dashboards should be listed with concrete remediation.
 

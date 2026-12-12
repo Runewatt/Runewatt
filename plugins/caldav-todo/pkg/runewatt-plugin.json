@@ -1,0 +1,97 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.caldav-todo",
+  "name": "CalDAV Tasks",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "description": "Read, create, edit and complete tasks in CalDAV lists, with conditional writes that detect concurrent changes.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "caldav_todo"
+  ],
+  "entity_domains": [
+    "todo",
+    "sensor"
+  ],
+  "extensions": [
+    "runewatt:lan@0.1.0",
+    "runewatt:locale@0.1.0"
+  ],
+  "capabilities": [
+    {
+      "capability": "network:http",
+      "reason": "Reads and changes tasks on the internet CalDAV server you enter.",
+      "optional": true
+    },
+    {
+      "capability": "lan:http:{config.server}",
+      "reason": "Reads and changes tasks on your configured local CalDAV server when local access is selected.",
+      "optional": true
+    }
+  ],
+  "network": {
+    "allow": [
+      "{config.server}"
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "server": {
+        "type": "string",
+        "title": "CalDAV task URL",
+        "maxLength": 2048,
+        "description": "Your account's CalDAV endpoint, calendar-home URL, or one calendar URL. Use the final URL, including its path and trailing slash."
+      },
+      "username": {
+        "type": "string",
+        "title": "Username",
+        "maxLength": 512
+      },
+      "password": {
+        "type": "string",
+        "title": "App password",
+        "format": "password",
+        "maxLength": 2048,
+        "description": "Use an app password when your provider requires one."
+      },
+      "local": {
+        "type": "boolean",
+        "title": "Server is on my local network",
+        "default": false,
+        "description": "Local servers may use HTTP or HTTPS with a trusted certificate."
+      },
+      "time_zone": {
+        "type": "string",
+        "title": "Task timezone (optional)",
+        "default": "",
+        "maxLength": 100,
+        "description": "Leave empty to follow your home timezone, or enter an IANA name. Used for floating due times; explicit offsets retain their instant."
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Save your CalDAV account, then check the connection. The check discovers task lists and reads the first; remaining lists refresh automatically. It does not create a test task. Editing permission is checked when you save. Requires Runewatt 0.7.30 or later.",
+    "status_entity": {
+      "domain": "sensor",
+      "unique_id": "connection"
+    },
+    "test_service": "caldav_todo.test_connection"
+  },
+  "keywords": [
+    "tasks",
+    "todo",
+    "caldav",
+    "nextcloud",
+    "radicale"
+  ],
+  "limits": {
+    "memory_mb": 64,
+    "storage_kb": 512
+  }
+}

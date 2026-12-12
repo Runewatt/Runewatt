@@ -151,6 +151,11 @@ fn core_commands() -> Vec<WsCommandSpec> {
         WsCommandSpec::new("weather/subscribe_forecast", Need::StatesRead, "A weather entity's forecasts of one type, now and whenever they change (as Home Assistant has it)")
             .params(obj(json!({"entity_id": {"type": "string"}, "forecast_type": {"type": "string", "enum": ["daily", "hourly", "twice_daily"]}}), &["entity_id", "forecast_type"]))
             .subscription(),
+        WsCommandSpec::new("todo/item/list", Need::StatesRead, "Read all items in a permitted to-do list")
+            .params(obj(json!({"entity_id":{"type":"string"}}), &["entity_id"])),
+        WsCommandSpec::new("todo/item/subscribe", Need::StatesRead, "To-do items initially and when the provider's item revision changes")
+            .params(obj(json!({"entity_id":{"type":"string"}}), &["entity_id"]))
+            .subscription(),
         WsCommandSpec::new("config/entity_registry/list", Need::Browse, "Entity registry (filtered to readable entities unless registry:read)"),
         WsCommandSpec::new("config/entity_registry/get", Need::Browse, "One entity registry entry")
             .params(obj(json!({"entity_id": {"type": "string"}}), &["entity_id"])),
@@ -600,6 +605,8 @@ impl Connection {
             }
             "subscribe_entities" => self.subscribe_entities(id, &msg),
             "weather/subscribe_forecast" => self.subscribe_forecast(id, &msg),
+            "todo/item/list" => self.todo_items(id, &msg, false),
+            "todo/item/subscribe" => self.todo_items(id, &msg, true),
             "config/entity_registry/list" => {
                 self.out.send(result(id, entity_registry_json(h, &scopes)));
             }
@@ -954,6 +961,68 @@ impl Connection {
         self.subs.insert(id, handle);
     }
 
+    fn todo_items(&mut self, id: u64, msg: &Value, subscribe: bool) {
+        let Some(entity) = msg.get("entity_id").and_then(Value::as_str).map(str::to_owned) else {
+            self.out.send(error(Some(id), "invalid_format", "entity_id is required"));
+            return;
+        };
+        let rw = self.state.runewatt.clone();
+        if !entity.starts_with("todo.")
+            || !self.scopes().can_read_entity(&entity)
+            || rw.states.get_str(&entity).is_none()
+        {
+            self.out.send(error(Some(id), "not_found", "To-do list not found"));
+            return;
+        }
+        if subscribe && !self.room_for_one_more(id) {
+            return;
+        }
+        let out = self.out.clone();
+        // Install the listener before reading, so changes during the initial fetch are seen.
+        let mut changes = rw.bus.subscribe(Some(STATE_CHANGED));
+        let handle = tokio::spawn(async move {
+            let mut last = todo_marker(&rw, &entity);
+            let items = todo_items(&rw, &entity).await;
+            if !subscribe {
+                if let Some(items) = items {
+                    out.send(result(id, json!({"items":items})));
+                } else {
+                    out.send(error(Some(id), "unavailable", "The to-do list could not be read"));
+                }
+                return;
+            }
+            out.send(result(id, Value::Null));
+            let payload = match items {
+                Some(items) => json!({"items":items}),
+                None => json!({"items":null,"error":"unavailable"}),
+            };
+            if !out.send(event_msg(id, payload)) {
+                return;
+            }
+            while let Some(event) = changes.recv().await {
+                if event.data.get("entity_id").and_then(Value::as_str) != Some(entity.as_str()) {
+                    continue;
+                }
+                let marker = todo_marker(&rw, &entity);
+                if marker == last {
+                    continue;
+                }
+                // Failed reads produce an unavailable update, not a successful empty list.
+                let payload = match todo_items(&rw, &entity).await {
+                    Some(items) => json!({"items":items}),
+                    None => json!({"items":null,"error":"unavailable"}),
+                };
+                last = marker;
+                if !out.send(event_msg(id, payload)) {
+                    break;
+                }
+            }
+        });
+        if subscribe {
+            self.subs.insert(id, handle);
+        }
+    }
+
     /// `weather/subscribe_forecast`, as Home Assistant has it: a weather entity's forecasts of one
     /// type, as `{"type", "forecast"}` events, the first right away and another whenever they
     /// change. See [`forecast`] for where they come from.
@@ -1009,6 +1078,32 @@ impl Connection {
 }
 
 const FORECAST_TYPES: &[&str] = &["daily", "hourly", "twice_daily"];
+
+fn todo_marker(rw: &runewatt_core::Runewatt, entity: &str) -> Value {
+    rw.states
+        .get_str(entity)
+        .map_or(Value::Null, |s| json!([s.state, s.attributes.get("items_revision"), s.attributes.get("time_zone")]))
+}
+
+async fn todo_items(rw: &runewatt_core::Runewatt, entity: &str) -> Option<Value> {
+    let state = rw.states.get_str(entity)?;
+    if matches!(state.state.as_str(), "unavailable" | "unknown") {
+        return None;
+    }
+    let answer = rw
+        .services
+        .call(
+            "todo",
+            "get_items",
+            json!({"status":["needs_action","completed"]}).as_object()?.clone(),
+            Some(json!({"entity_id":entity}).as_object()?.clone()),
+            Context::new(),
+            true,
+        )
+        .await
+        .ok()??;
+    answer.get(entity)?.get("items").filter(|v| v.is_array()).cloned()
+}
 
 /// A weather entity's forecasts of one type (`daily`, `hourly` or `twice_daily`): its
 /// `forecast`, `forecast_hourly` or `forecast_twice_daily` attribute, as plugins' weather

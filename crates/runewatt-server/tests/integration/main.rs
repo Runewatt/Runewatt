@@ -33,4 +33,5 @@ mod scripts;
 mod share_links;
 mod statistics;
 mod templates;
+mod todo;
 mod weather;

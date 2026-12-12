@@ -1,4 +1,5 @@
 //! Bounded CalDAV discovery and RFC 4791 expanded event reads.
+pub mod values;
 use base64::Engine;
 use chrono::{DateTime, Timelike, Utc};
 use roxmltree::{Document, Node};
@@ -15,6 +16,21 @@ pub const MAX_BODY: usize = 1024 * 1024;
 pub struct Calendar {
     pub url: String,
     pub name: String,
+}
+
+#[derive(Clone)]
+pub struct TaskResource {
+    pub url: String,
+    pub etag: String,
+    pub data: String,
+}
+
+pub fn strong_etag(value: &str) -> bool {
+    value.len() >= 2
+        && value.len() <= 256
+        && value.starts_with('"')
+        && value.ends_with('"')
+        && value[1..value.len() - 1].bytes().all(|b| b == 0x21 || (0x23..=0x7e).contains(&b))
 }
 
 pub struct Client {
@@ -128,19 +144,31 @@ impl Client {
         Ok(url)
     }
 
-    pub fn request(&self, method: &str, url: &Url, depth: &str, body: String) -> Result<String> {
+    fn exchange(
+        &self,
+        method: &str,
+        url: &Url,
+        depth: Option<&str>,
+        content_type: &str,
+        body: String,
+        condition: Option<(&str, &str)>,
+    ) -> Result<Response> {
         let remaining = self.deadline.get().saturating_sub(timers::now_ms());
         if remaining < 250 {
             return Err(Error::msg("Calendar requests took too long; try fewer calendars or a shorter range"));
         }
         let url = self.resolve(&self.base, url.as_str())?;
-        let request = Request::new(method, url.as_str())
+        let mut request = Request::new(method, url.as_str())
             .header("Authorization", &self.authorization)
-            .header("Depth", depth)
-            .header("Content-Type", "application/xml; charset=utf-8")
-            .header("Accept", "application/xml, text/xml")
+            .header("Content-Type", content_type)
             .body(body)
             .timeout(Duration::from_millis(remaining.min(2000)));
+        if let Some(depth) = depth {
+            request = request.header("Depth", depth);
+        }
+        if let Some((name, value)) = condition {
+            request = request.header(name, value);
+        }
         let reply = if self.local { request.send_lan(Trust::PublicRoots) } else { request.send() };
         let reply = reply.map_err(|e| match e {
             Error::Host(HostError::Denied(_)) => {
@@ -149,7 +177,7 @@ impl Client {
             _ => Error::msg("Could not reach the CalDAV server. Check its URL, certificate and network connection"),
         })?;
         match reply.status {
-            207 => {}
+            200..=299 => {}
             401 | 403 => {
                 return Err(Error::msg(
                     "CalDAV sign-in or calendar access was refused. Check the username and app password",
@@ -160,7 +188,14 @@ impl Client {
                     "The CalDAV URL redirects. Enter the final account or calendar URL in settings",
                 ));
             }
-            404 => return Err(Error::msg("The CalDAV account or calendar was not found. Check the URL")),
+            404 => {
+                return Err(Error::msg("The CalDAV account or item was not found. Refresh the list and check the URL"));
+            }
+            409 | 412 => {
+                return Err(Error::Host(HostError::Conflict(
+                    "The item changed on the server. Refresh before editing again".into(),
+                )));
+            }
             429 | 503 => {
                 return Err(Error::msg("The CalDAV server is busy or rate-limiting requests. Try again later"));
             }
@@ -174,6 +209,14 @@ impl Client {
         if reply.body.len() > MAX_BODY {
             return Err(Error::msg("Calendar response exceeds 1 MiB; request a shorter range"));
         }
+        Ok(reply)
+    }
+
+    pub fn request(&self, method: &str, url: &Url, depth: &str, body: String) -> Result<String> {
+        let reply = self.exchange(method, url, Some(depth), "application/xml; charset=utf-8", body, None)?;
+        if reply.status != 207 {
+            return Err(Error::msg(format!("The CalDAV server could not answer this request (HTTP {})", reply.status)));
+        }
         String::from_utf8(reply.body).map_err(|_| bad())
     }
 
@@ -183,6 +226,14 @@ impl Client {
     }
 
     pub fn discover(&self) -> Result<Vec<Calendar>> {
+        self.discover_kind("VEVENT")
+    }
+
+    pub fn discover_tasks(&self) -> Result<Vec<Calendar>> {
+        self.discover_kind("VTODO")
+    }
+
+    fn discover_kind(&self, component: &str) -> Result<Vec<Calendar>> {
         let mut at = self.base.clone();
         let mut visited = std::collections::HashSet::new();
         for _ in 0..2 {
@@ -197,13 +248,13 @@ impl Client {
             }
             let row = rows[0];
             let props = properties(row)?;
-            if let Some(calendar) = self.calendar(&at, row, &props)? {
+            if let Some(calendar) = self.calendar(&at, row, &props, component)? {
                 return Ok(vec![calendar]);
             }
             if let Some(home) = prop(&props, CAL, "calendar-home-set")? {
                 let href = child(home, DAV, "href").and_then(|n| n.text()).ok_or_else(bad)?;
                 let home = self.resolve(&at, href)?;
-                return self.list(&home);
+                return self.list(&home, component);
             }
             if let Some(principal) = prop(&props, DAV, "current-user-principal")? {
                 let href = child(principal, DAV, "href").and_then(|n| n.text()).ok_or_else(bad)?;
@@ -214,17 +265,17 @@ impl Client {
                 }
             }
             // An explicitly entered calendar-home collection often has no home-set property.
-            return self.list(&at);
+            return self.list(&at, component);
         }
         Err(Error::msg("Could not find the calendar home. Enter its CalDAV URL directly"))
     }
 
-    fn list(&self, url: &Url) -> Result<Vec<Calendar>> {
+    fn list(&self, url: &Url, component: &str) -> Result<Vec<Calendar>> {
         let body = self.probe(url, "1")?;
         let doc = xml(&body)?;
         let mut out = std::collections::BTreeMap::new();
         for row in responses(&doc)? {
-            if let Some(calendar) = self.calendar(url, row, &properties(row)?)?
+            if let Some(calendar) = self.calendar(url, row, &properties(row)?, component)?
                 && out.insert(calendar.url.clone(), calendar).is_some()
             {
                 return Err(bad());
@@ -236,14 +287,20 @@ impl Client {
         Ok(out.into_values().collect())
     }
 
-    fn calendar(&self, at: &Url, row: Node<'_, '_>, props: &[Node<'_, '_>]) -> Result<Option<Calendar>> {
+    fn calendar(
+        &self,
+        at: &Url,
+        row: Node<'_, '_>,
+        props: &[Node<'_, '_>],
+        component: &str,
+    ) -> Result<Option<Calendar>> {
         // A failed/missing required property is an incomplete inventory, not a removed calendar.
         let kind = prop(props, DAV, "resourcetype")?.ok_or_else(bad)?;
         if child(kind, CAL, "calendar").is_none() {
             return Ok(None);
         }
         if prop(props, CAL, "supported-calendar-component-set")?.is_some_and(|n| {
-            !n.children().any(|n| n.has_tag_name((CAL, "comp")) && n.attribute("name") == Some("VEVENT"))
+            !n.children().any(|n| n.has_tag_name((CAL, "comp")) && n.attribute("name") == Some(component))
         }) {
             return Ok(None);
         }
@@ -284,5 +341,79 @@ impl Client {
             out.push(data.to_owned());
         }
         Ok(out)
+    }
+
+    fn task_url(&self, calendar: &Calendar, href: &str) -> Result<Url> {
+        let collection = self.resolve(&self.base, &calendar.url)?;
+        let url = self.resolve(&collection, href)?;
+        let lower = url.path().to_ascii_lowercase();
+        if !collection.path().ends_with('/')
+            || url.path() == collection.path()
+            || !url.path().starts_with(collection.path())
+            || lower.contains("%2f")
+            || lower.contains("%5c")
+        {
+            return Err(Error::msg("The task URL is outside the selected list"));
+        }
+        Ok(url)
+    }
+
+    pub fn tasks(&self, calendar: &Calendar) -> Result<Vec<TaskResource>> {
+        let url = self.resolve(&self.base, &calendar.url)?;
+        let body = self.request("REPORT", &url, "1", format!(
+            "<c:calendar-query xmlns:d='{DAV}' xmlns:c='{CAL}'><d:prop><d:getetag/><c:calendar-data/></d:prop><c:filter><c:comp-filter name='VCALENDAR'><c:comp-filter name='VTODO'/></c:comp-filter></c:filter></c:calendar-query>"))?;
+        let doc = xml(&body)?;
+        let mut out = Vec::new();
+        let mut hrefs = std::collections::HashSet::new();
+        for row in responses(&doc)? {
+            let href = child(row, DAV, "href").and_then(|n| n.text()).ok_or_else(bad)?;
+            let url = self.task_url(calendar, href)?.to_string();
+            if !hrefs.insert(url.clone()) {
+                return Err(bad());
+            }
+            let props = properties(row)?;
+            let etag =
+                prop(&props, DAV, "getetag")?.and_then(|n| n.text()).filter(|s| strong_etag(s)).ok_or_else(|| {
+                    Error::msg("This server must provide strong item revisions (ETags) for conflict-safe task editing")
+                })?;
+            let data = prop(&props, CAL, "calendar-data")?.and_then(|n| n.text()).ok_or_else(bad)?;
+            out.push(TaskResource { url, etag: etag.into(), data: data.into() });
+        }
+        Ok(out)
+    }
+
+    /// Every mutation is conditional and is sent once. A lost acknowledgment is an
+    /// unconfirmed write; callers must refresh instead of automatically repeating it.
+    pub fn write_task(
+        &self,
+        calendar: &Calendar,
+        resource: &TaskResource,
+        body: Option<String>,
+        create: bool,
+    ) -> Result<()> {
+        let url = self.task_url(calendar, &resource.url)?;
+        let condition = if create {
+            ("If-None-Match", "*")
+        } else {
+            if !strong_etag(&resource.etag) {
+                return Err(Error::invalid("The item needs a strong revision before editing"));
+            }
+            ("If-Match", resource.etag.as_str())
+        };
+        let method = if body.is_some() { "PUT" } else { "DELETE" };
+        let response = self.exchange(
+            method,
+            &url,
+            None,
+            "text/calendar; charset=utf-8",
+            body.unwrap_or_default(),
+            Some(condition),
+        )?;
+        if !matches!(response.status, 200 | 201 | 204) {
+            return Err(Error::msg(
+                "The CalDAV server did not confirm the task change. Refresh the list before retrying",
+            ));
+        }
+        Ok(())
     }
 }

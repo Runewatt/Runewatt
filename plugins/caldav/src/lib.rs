@@ -1,6 +1,6 @@
 //! CalDAV calendars through a permission-bound HTTP client.
 mod events;
-mod protocol;
+use caldav_common as protocol;
 use chrono::{DateTime, Duration as Cd, Utc};
 use chrono_tz::Tz;
 use events::Event;

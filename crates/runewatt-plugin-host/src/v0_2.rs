@@ -34,6 +34,8 @@ pub const FEATURES: &[&str] = &[
     "camera-stream",
     // Permission-bound HTTP also accepts CalDAV read methods.
     "http-webdav",
+    // Standard to-do actions and scoped list reads/subscriptions.
+    "todo-services",
 ];
 
 impl From<b::BridgeError> for t::Error {
