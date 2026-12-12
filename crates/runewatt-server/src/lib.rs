@@ -24,6 +24,7 @@ pub mod images;
 pub mod media_art;
 pub mod mobile_app;
 pub mod mqtt_broker;
+mod mqtt_diagnostics;
 pub mod notify;
 pub mod offsite;
 pub mod performance;
@@ -307,6 +308,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     // Who changed what, kept with history (the durable logbook).
     state.activity.set_store(recorder.clone());
     let mut extra_routes = recorder::history_routes(recorder.clone());
+    extra_routes.extend(mqtt_diagnostics::routes(mqtt.clone()));
     // Automations run as the actor the activity log knows them by, so they start after it.
     let automations = automations::AutomationSystem::start(&runewatt, state.activity.clone(), Some(&opts.config_dir));
     automations.set_recorder(recorder.clone());

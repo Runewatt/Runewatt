@@ -127,7 +127,9 @@ pub fn valid(c: &Value) -> bool {
         {
             return false;
         }
-        if list.len() > 1 && list.iter().any(|m| m == "onoff" || m == "brightness") {
+        // Basic lights derive modes from their command topics. Z-Wave JS UI also
+        // advertises brightness/onoff here; only JSON lights use this as their mode contract.
+        if json_schema(c) && list.len() > 1 && list.iter().any(|m| m == "onoff" || m == "brightness") {
             return false;
         }
     }

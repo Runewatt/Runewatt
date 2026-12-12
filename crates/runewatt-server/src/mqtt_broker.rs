@@ -986,6 +986,19 @@ impl Broker {
         self.state.lock().retained.get(topic).map(|m| m.payload.clone())
     }
 
+    /// Exact diagnostic read, excluding reserved namespaces and checking the limit before copying.
+    pub(crate) fn retained_for_diagnostics(&self, topic: &str, max_bytes: usize) -> Result<Option<Vec<u8>>, usize> {
+        let st = self.state.lock();
+        if st.reserved.iter().any(|r| r.filters.iter().any(|f| topic_matches(f, topic))) {
+            return Ok(None);
+        }
+        let Some(message) = st.retained.get(topic) else { return Ok(None) };
+        if message.payload.len() > max_bytes {
+            return Err(message.payload.len());
+        }
+        Ok(Some(message.payload.clone()))
+    }
+
     /// Retained messages under any of `filters`, at most `max` of them, each at most `bytes`
     /// long (discovery reads devices' announcements from these). Reserved topics are left out.
     pub fn retained_under(&self, filters: &[String], max: usize, bytes: usize) -> Vec<(String, Vec<u8>)> {

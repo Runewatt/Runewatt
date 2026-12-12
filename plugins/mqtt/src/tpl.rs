@@ -15,6 +15,9 @@ enum Head {
     Input(String),
     Json(Vec<Key>),
     Literal(Value),
+    Select(Box<Condition>, Box<Expr>, Box<Expr>),
+    Object(Vec<(String, Expr)>),
+    Clock(String, bool),
 }
 enum Key {
     Name(String),
@@ -28,6 +31,7 @@ enum Condition {
     HasKey(String, Vec<Key>),
     Defined(Expr, bool),
     Truthy(Expr),
+    Compare(Expr, Expr, bool),
 }
 struct Parser<'a> {
     rest: &'a str,
@@ -166,11 +170,7 @@ fn render_nodes(
                 if value.is_null() { null_text.into() } else { text(&value) }
             }
             Node::If(c, yes, no) => {
-                let yes_branch = match c {
-                    Condition::HasKey(key, path) => lookup(json.as_ref(), path)?.as_object()?.contains_key(key),
-                    Condition::Defined(e, positive) => e.eval(payload, input, json, variables).is_some() == *positive,
-                    Condition::Truthy(e) => e.eval(payload, input, json, variables).as_ref().is_some_and(truthy),
-                };
+                let yes_branch = c.eval(payload, input, json, variables)?;
                 emitted |=
                     render_nodes(if yes_branch { yes } else { no }, payload, input, json, variables, out, null_text)?;
                 continue;
@@ -184,7 +184,61 @@ fn render_nodes(
     }
     Some(emitted)
 }
+impl Condition {
+    fn eval(&self, payload: &str, input: &str, json: &Option<Value>, variables: &Value) -> Option<bool> {
+        Some(match self {
+            Self::HasKey(key, path) => lookup(json.as_ref(), path)?.as_object()?.contains_key(key),
+            Self::Defined(e, positive) => e.eval(payload, input, json, variables).is_some() == *positive,
+            Self::Truthy(e) => e.eval(payload, input, json, variables).as_ref().is_some_and(truthy),
+            Self::Compare(a, b, equal) => {
+                let a = a.eval(payload, input, json, variables)?;
+                let b = b.eval(payload, input, json, variables)?;
+                let same = if a.is_number() && b.is_number() { numbers_equal(&a, &b) } else { a == b };
+                same == *equal
+            }
+        })
+    }
+}
+fn numbers_equal(a: &Value, b: &Value) -> bool {
+    if let (Some(a), Some(b)) = (a.as_i64(), b.as_i64()) {
+        return a == b;
+    }
+    if let (Some(a), Some(b)) = (a.as_u64(), b.as_u64()) {
+        return a == b;
+    }
+    let (integer, float) = if a.is_f64() {
+        (b, a.as_f64().unwrap())
+    } else if b.is_f64() {
+        (a, b.as_f64().unwrap())
+    } else {
+        return false;
+    };
+    if integer.is_f64() {
+        return integer.as_f64() == Some(float);
+    }
+    if float.fract() != 0.0 {
+        return false;
+    }
+    if let Some(n) = integer.as_i64() {
+        float >= i64::MIN as f64 && float < -(i64::MIN as f64) && float as i64 == n
+    } else if let Some(n) = integer.as_u64() {
+        float >= 0.0 && float < u64::MAX as f64 && float as u64 == n
+    } else {
+        false
+    }
+}
+fn budget(depth: usize, nodes: &mut usize) -> Checked<()> {
+    *nodes += 1;
+    if depth > 8 || *nodes > 256 {
+        return Err("Expression exceeds 8 levels or 256 parts");
+    }
+    Ok(())
+}
 fn condition(src: &str) -> Checked<Condition> {
+    condition_at(src, 0, &mut 0)
+}
+fn condition_at(src: &str, depth: usize, nodes: &mut usize) -> Checked<Condition> {
+    budget(depth, nodes)?;
     if src.starts_with(['\'', '"']) {
         let (key, rest) = quoted(src)?;
         if let Some(object) = rest.trim_start().strip_prefix("in ") {
@@ -194,23 +248,40 @@ fn condition(src: &str) -> Checked<Condition> {
             return Ok(Condition::HasKey(key, parse_path(path)?));
         }
     }
+    for (op, equal) in [("==", true), ("!=", false)] {
+        if let Some(i) = outside(src, op) {
+            return Ok(Condition::Compare(
+                expression_at(src[..i].trim(), depth + 1, nodes)?,
+                expression_at(src[i + op.len()..].trim(), depth + 1, nodes)?,
+                equal,
+            ));
+        }
+    }
     if let Some(e) = src.strip_suffix(" is defined") {
-        return Ok(Condition::Defined(condition_value(e.trim())?, true));
+        return Ok(Condition::Defined(expression_at(e.trim(), depth + 1, nodes)?, true));
     }
     if let Some(e) = src.strip_suffix(" is not defined") {
-        return Ok(Condition::Defined(condition_value(e.trim())?, false));
+        return Ok(Condition::Defined(expression_at(e.trim(), depth + 1, nodes)?, false));
     }
-    Ok(Condition::Truthy(condition_value(src)?))
-}
-
-fn condition_value(src: &str) -> Checked<Expr> {
-    let e = expression(src)?;
-    if !e.filters.is_empty() {
-        return Err("Conditions accept values and presence checks, not filters");
-    }
-    Ok(e)
+    Ok(Condition::Truthy(expression_at(src, depth + 1, nodes)?))
 }
 fn expression(src: &str) -> Checked<Expr> {
+    expression_at(src, 0, &mut 0)
+}
+fn expression_at(src: &str, depth: usize, nodes: &mut usize) -> Checked<Expr> {
+    budget(depth, nodes)?;
+    if let Some(i) = outside(src, " if ") {
+        let rest = &src[i + 4..];
+        let end = outside(rest, " else ").ok_or("Conditional expressions require else")?;
+        return Ok(Expr {
+            head: Head::Select(
+                Box::new(condition_at(rest[..end].trim(), depth + 1, nodes)?),
+                Box::new(expression_at(src[..i].trim(), depth + 1, nodes)?),
+                Box::new(expression_at(rest[end + 6..].trim(), depth + 1, nodes)?),
+            ),
+            filters: vec![],
+        });
+    }
     let mut parts = Vec::new();
     let mut rest = src;
     while let Some(i) = outside(rest, "|") {
@@ -229,6 +300,49 @@ fn expression(src: &str) -> Checked<Expr> {
             Head::Input(parts[0].into())
         }
         s if s.starts_with("value_json") => Head::Json(parse_path(&s[10..])?),
+        s if s.starts_with('{') => {
+            let mut rest = s.strip_prefix('{').and_then(|s| s.strip_suffix('}')).ok_or("Unclosed object")?.trim();
+            let mut entries = Vec::new();
+            while !rest.is_empty() {
+                if entries.len() >= 32 {
+                    return Err("Object exceeds 32 entries");
+                }
+                let end = outside(rest, ",").unwrap_or(rest.len());
+                let entry = rest[..end].trim();
+                let split = outside(entry, ":").ok_or("Object entries require a key and value")?;
+                let key = literal(entry[..split].trim())?.as_str().ok_or("Object keys must be strings")?.to_string();
+                if entries.iter().any(|(k, _)| k == &key) {
+                    return Err("Duplicate object key");
+                }
+                entries.push((key, expression_at(entry[split + 1..].trim(), depth + 1, nodes)?));
+                rest = if end < rest.len() { rest[end + 1..].trim() } else { "" };
+            }
+            Head::Object(entries)
+        }
+        s if s.starts_with("now().strftime(") || s.starts_with("utcnow().strftime(") => {
+            let utc = s.starts_with("utcnow()");
+            let arg = s
+                .split_once('(')
+                .unwrap()
+                .1
+                .strip_prefix(").strftime(")
+                .and_then(|s| s.strip_suffix(')'))
+                .ok_or("Invalid clock format expression")?;
+            let format = literal(arg.trim())?.as_str().ok_or("Clock format must be a string")?.to_string();
+            if format.len() > 128
+                || chrono::format::StrftimeItems::new(&format).any(|i| matches!(i, chrono::format::Item::Error))
+            {
+                return Err("Invalid or oversized clock format");
+            }
+            // Some strftime directives are accepted for parsing only. Reject them
+            // before a message arrives rather than letting formatting panic.
+            let mut probe = String::new();
+            let epoch = chrono::DateTime::from_timestamp(0, 0).unwrap();
+            if std::fmt::write(&mut probe, format_args!("{}", epoch.format(&format))).is_err() {
+                return Err("Unsupported clock format directive");
+            }
+            Head::Clock(format, utc)
+        }
         s => Head::Literal(literal(s)?),
     };
     let mut filters = Vec::new();
@@ -241,7 +355,7 @@ fn expression(src: &str) -> Checked<Expr> {
             None => (*filter, None),
         };
         match name {
-            "lower" | "upper" | "string" | "tojson" if arg.is_none() => {}
+            "lower" | "upper" | "string" | "tojson" | "to_json" if arg.is_none() => {}
             "join" if arg.as_ref().is_none_or(Value::is_string) => {}
             "default" | "d" if arg.is_some() => {}
             "float" | "int" if arg.as_ref().is_none_or(|a| num(a).is_some()) => {}
@@ -261,6 +375,35 @@ impl Expr {
                 .or_else(|| (name == input || name == "value").then(|| Value::String(payload.into()))),
             Head::Json(path) => lookup(json.as_ref(), path).cloned(),
             Head::Literal(v) => Some(v.clone()),
+            Head::Select(c, yes, no) => {
+                if c.eval(payload, input, json, variables)? { yes } else { no }.eval(payload, input, json, variables)
+            }
+            Head::Object(entries) => {
+                let mut map = serde_json::Map::new();
+                let mut size = 2;
+                for (key, expr) in entries {
+                    let value = expr.eval(payload, input, json, variables)?;
+                    size += key.len() * 6 + value.to_string().len() + 4;
+                    if size > MAX_OUTPUT {
+                        return None;
+                    }
+                    map.insert(key.clone(), value);
+                }
+                Some(Value::Object(map))
+            }
+            Head::Clock(format, utc) => {
+                let now = chrono::DateTime::from_timestamp_millis(
+                    i64::try_from(runewatt_plugin_sdk::timers::now_ms()).ok()?,
+                )?;
+                let zone = if *utc {
+                    chrono_tz::UTC
+                } else {
+                    runewatt_plugin_sdk::locale::current().time_zone.parse::<chrono_tz::Tz>().ok()?
+                };
+                let mut rendered = String::new();
+                std::fmt::write(&mut rendered, format_args!("{}", now.with_timezone(&zone).format(format))).ok()?;
+                Some(Value::String(rendered))
+            }
         };
         for (name, arg) in &self.filters {
             v = match name.as_str() {
@@ -281,7 +424,7 @@ impl Expr {
                 "lower" => Some(Value::String(text(v.as_ref()?).to_lowercase())),
                 "upper" => Some(Value::String(text(v.as_ref()?).to_uppercase())),
                 "string" => Some(Value::String(text(v.as_ref()?))),
-                "tojson" => Some(Value::String(v.as_ref()?.to_string())),
+                "tojson" | "to_json" => Some(Value::String(v.as_ref()?.to_string())),
                 "join" => {
                     let items = v.as_ref()?.as_array()?;
                     let separator = arg.as_ref().and_then(Value::as_str).unwrap_or("");
@@ -391,10 +534,11 @@ fn quoted(src: &str) -> Checked<(String, &str)> {
     }
     Err("Unclosed quoted string")
 }
-/// Find a delimiter outside strings, including quoted JSON keys and defaults.
+/// Find a delimiter outside strings and nested expressions/objects.
 fn outside(src: &str, delimiter: &str) -> Option<usize> {
     let mut quote = None;
     let mut escaped = false;
+    let mut groups = Vec::new();
     for (i, ch) in src.char_indices() {
         if escaped {
             escaped = false;
@@ -408,8 +552,19 @@ fn outside(src: &str, delimiter: &str) -> Option<usize> {
             }
         } else if matches!(ch, '\'' | '"') {
             quote = Some(ch);
-        } else if src[i..].starts_with(delimiter) {
+        } else if groups.is_empty() && src[i..].starts_with(delimiter) {
             return Some(i);
+        } else if matches!(ch, '(' | '[' | '{') {
+            groups.push(ch);
+        } else if matches!(ch, ')' | ']' | '}') {
+            let expected = match ch {
+                ')' => '(',
+                ']' => '[',
+                _ => '{',
+            };
+            if groups.pop() != Some(expected) {
+                return None;
+            }
         }
     }
     None

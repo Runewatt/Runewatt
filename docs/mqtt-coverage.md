@@ -1475,13 +1475,20 @@ Package 0.11.0 (v0.7.26) supports the presence guards emitted by current Zigbee2
 Missing fields produce no update. Zero and false remain valid readings; a present empty
 text value can clear a text entity. Nested `if`/`else`/`endif`, truthiness of a value,
 `is defined` / `is not defined`, and quoted-key membership in JSON objects are supported.
-Conditions cannot contain filters, arithmetic or function calls. No loops, macros, imports,
-HA state functions, inline conditionals, regex helpers or arbitrary Python/Jinja operations
-are available. All branches are checked, including a branch that is not selected.
+From v0.7.66, conditions also accept supported filters and `==` / `!=` comparisons,
+and expressions accept `a if condition else b` (including chained alternatives).
+Only the selected branch evaluates, but all branches are checked before any message or
+command is handled. Missing values do not silently become numeric zero; integer equality
+keeps adjacent large integers distinct. No loops, assignments, macros, imports,
+HA state functions, arithmetic, regex helpers or arbitrary Python/Jinja operations are available.
 
 Expressions accept `value`, `value_json` paths, quoted strings, finite numbers and boolean/
 null literals. Cover-position command templates additionally receive `position`. Supported
-filters are `float`, `int`, `round`, `lower`, `upper`, `string`, `default`/`d`, `tojson`, and flat-array `join`.
+filters are `float`, `int`, `round`, `lower`, `upper`, `string`, `default`/`d`,
+`tojson`/`to_json`, and flat-array `join`. Bounded object expressions with quoted keys
+can build JSON commands, for example `{{ {'red': red, 'green': green, 'blue': blue}|to_json }}`.
+Duplicate keys and missing values reject the expression. Delimiters inside strings,
+filter arguments or nested objects do not split the outer expression.
 Numeric conversions require a valid value or an explicit numeric fallback, such as
 `float(0)`; invalid input without a fallback leaves the previous reading alone. Integer
 conversion preserves signed 64-bit integers and rejects overflow. `round` takes one
@@ -1489,8 +1496,15 @@ integer precision from -8 to 8. `default(x)` substitutes missing/null values. Ot
 arguments are rejected. Quoted keys/defaults may contain delimiters and simple escaped
 quotes, backslashes, tabs or newlines; Unicode escapes in template strings are not supported.
 
+`now().strftime('format')` and `utcnow().strftime('format')` format the report-time clock.
+`now()` uses the current home time zone; `utcnow()` uses UTC. A constant format is required
+and validated before use. These are the only supported clock operations; they do not
+schedule periodic updates. Format strings are limited to 128 bytes and use Chrono's
+supported strftime directives; parsing-only and malformed directives are rejected.
+
 Limits are 8 KiB of template source, 64 KiB of input, 16 KiB of rendered output, 8 nested
-blocks, 256 parts, 16 filters per expression and 32 JSON path levels. Unsupported syntax
+blocks, 256 template parts, 8 expression levels / 256 expression parts, 32 object entries,
+16 filters per expression and 32 JSON path levels. Unsupported syntax
 appears under **mqtt_template_errors** in entity attributes before a state message arrives,
 and in the plugin log. Remote event entities list affected action templates. Diagnostics
 are bounded, omit payload/template contents, survive disconnects and clear after discovery
@@ -1508,6 +1522,38 @@ retained discovery, state/attributes, commands, partial updates, reconnect repla
 Tasmota fixtures use its legacy Home Assistant discovery firmware mode, not native Tasmota
 discovery. Existing fixtures also exercise Z-Wave JS UI and Shelly shapes. Advanced
 color/climate/event features and live-device verification remain separate work.
+
+### Z-Wave JS UI and Zigbee2MQTT warning fixes (v0.7.66)
+
+Upstream-derived fixtures reproduce the templates corresponding to the reported
+availability and network-map warnings: Z-Wave JS UI emits conditional `true`/`false`
+and `online`/`offline` availability; Zigbee2MQTT emits a report-time network-map timestamp
+and JSON map attributes. Those templates now evaluate without unsupported-syntax warnings.
+
+Z-Wave JS UI's basic RGB discovery advertises `rgb` alongside `brightness` or `onoff`.
+Basic lights derive their actual modes from command topics and now accept these redundant
+hints; JSON-schema lights retain their stricter mode contract. State comparisons,
+brightness scaling and dictionary-based RGB commands work together in protocol and
+production-broker tests, including offline state and reconnects.
+
+These fixtures are derived from upstream source, not captured from the reported device.
+The exact live payload and physical control remain unverified. Newer Z-Wave white-channel
+templates also use local assignments, arithmetic, boolean combinations and min/max filters;
+those remain unsupported and must not be mistaken for working white-channel control.
+
+An administrator can inspect one retained announcement on the built-in broker through
+`GET /api/runewatt/mqtt/discovery?topic=homeassistant/light/nodeID_8/rgb_dimmer/config`,
+using a Runewatt bearer token with the `admin` scope. The response contains `topic` and
+the original UTF-8 `payload`, including malformed JSON. This read-only endpoint does
+not publish MQTT messages or require disclosure of the MQTT password. It accepts exact
+discovery topics, excludes reserved namespaces, caps payloads at 64 KiB and disables
+response caching. Missing retained announcements return 404, oversized payloads 413,
+and non-UTF-8 payloads 422. It does not inspect external brokers; a bridge may need to
+reannounce discovery after a server restart while retained storage remains memory-only.
+
+Reviewed sources: [Z-Wave configuration templates](https://github.com/zwave-js/zwave-js-ui/blob/5cdea4259bd925ba84a09ceae69d13b8b0699ea7/api/hass/configurations.ts),
+[Z-Wave discovery generation](https://github.com/zwave-js/zwave-js-ui/blob/5cdea4259bd925ba84a09ceae69d13b8b0699ea7/api/lib/Gateway.ts),
+and [Zigbee2MQTT discovery](https://github.com/Koenkk/zigbee2mqtt/blob/11eb3b11ecf942e1668ffefa250dc039734e30c6/lib/extension/homeassistant.ts).
 
 ## Delivery quality
 

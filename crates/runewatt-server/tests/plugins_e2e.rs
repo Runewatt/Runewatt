@@ -4736,3 +4736,84 @@ async fn mqtt_expiring_sensor_recovers_from_disk_without_a_retained_reading() {
     wait(&server, &id, "43").await;
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_zwave_rgb_and_conditional_availability_work_through_the_production_broker() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    device.subscribe_qos("zwave/color/set", 2).await;
+    let mut client = Client::connect(&server).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    device.publish("homeassistant/light/nodeID_8/rgb_dimmer/config", &json!({
+        "uniq_id":"zwave-rgb", "name":"Z-Wave RGB dimmer", "stat_t":"zwave/brightness", "cmd_t":"zwave/brightness/set",
+        "bri_stat_t":"zwave/brightness", "bri_cmd_t":"zwave/brightness/set", "bri_scl":99,
+        "stat_val_tpl":"{{ 'OFF' if value_json.value == 0 else 'ON' }}", "bri_val_tpl":"{{ value_json.value }}",
+        "on_cmd_type":"brightness", "sup_clrm":["rgb","brightness"], "qos":2,
+        "rgb_stat_t":"zwave/color", "rgb_cmd_t":"zwave/color/set",
+        "rgb_val_tpl":"{{ value_json.value.red }},{{ value_json.value.green }},{{ value_json.value.blue }}",
+        "rgb_cmd_tpl":"{{ {'red': red, 'green': green, 'blue': blue}|to_json }}",
+        "avty":[{"topic":"zwave/status","value_template":"{{'online' if value_json.value else 'offline'}}"}]
+    }).to_string(),true).await;
+    device.publish("zwave/brightness", r#"{"value":99}"#, true).await;
+    device.publish("zwave/color", r#"{"value":{"red":255,"green":0,"blue":0}}"#, true).await;
+    let end = Instant::now() + Duration::from_secs(20);
+    let id = loop {
+        if let Some(e) = server
+            .runewatt
+            .registries
+            .entities
+            .list()
+            .into_iter()
+            .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == "zwave-rgb")
+        {
+            break e.entity_id;
+        }
+        assert!(Instant::now() < end, "Z-Wave RGB discovery was rejected");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    };
+    async fn wait(server: &Server, id: &str, state: &str) {
+        let end = Instant::now() + Duration::from_secs(15);
+        while server.runewatt.states.get_str(id).is_none_or(|s| s.state != state) {
+            assert!(Instant::now() < end, "did not reach {state}");
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    }
+    wait(&server, id.as_ref(), "unavailable").await;
+    device.publish("zwave/status", r#"{"value":true}"#, true).await;
+    wait(&server, id.as_ref(), "on").await;
+    let state = server.runewatt.states.get(&id).unwrap();
+    assert!(!state.attributes.contains_key("mqtt_template_errors"));
+    assert_eq!(state.attributes["supported_color_modes"], json!(["rgb"]));
+    client.ok(json!({"type":"call_service","domain":"light","service":"turn_on","target":{"entity_id":id},"service_data":{"rgb_color":[0,255,128],"brightness":128}})).await;
+    let (topic, payload, qos) = device.message_qos().await;
+    assert_eq!(topic, "zwave/color/set");
+    assert_eq!(qos, 2);
+    let color: Value = serde_json::from_str(&payload).unwrap();
+    assert_eq!(color["green"].as_f64(), Some(255.0));
+    assert_eq!(color["blue"].as_f64(), Some(128.0));
+    device.publish("zwave/status", r#"{"value":false}"#, true).await;
+    wait(&server, id.as_ref(), "unavailable").await;
+    assert!(tokio::time::timeout(Duration::from_millis(100), device.message_qos()).await.is_err());
+    device.publish("zwave/status", r#"{"value":true}"#, true).await;
+    client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":false})).await;
+    client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":true})).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    wait(&server, id.as_ref(), "on").await;
+    server.shutdown().await.unwrap();
+}

@@ -8,6 +8,8 @@ const BROKER: &str = "192.168.1.5";
 mod actions;
 #[path = "mqtt_alarm.rs"]
 mod alarm;
+#[path = "mqtt_bridge_templates.rs"]
+mod bridge_templates;
 #[path = "mqtt_camera.rs"]
 mod camera;
 #[path = "mqtt_climate.rs"]
@@ -247,7 +249,7 @@ fn invalid_template_syntax_is_visible_before_messages_and_clears_on_edit() {
         "{{ states('sensor.x') }}".into(),
         "{% if true %}ok{% else %}{{ unknown() }}{% endif %}".into(),
         "{% else %}orphan".into(),
-        "{% if value | float %}ON{% else %}OFF{% endif %}".into(),
+        "{% if value | unsupported %}ON{% else %}OFF{% endif %}".into(),
         "{% if true %}missing end".into(),
         "{% if true %}x{% else %}y{% else %}z{% endif %}".into(),
         "x".repeat(8193),

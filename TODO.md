@@ -190,8 +190,17 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   payloads: Z-Wave `homeassistant/light/nodeID_8/rgb_dimmer/config` is rejected;
   number/switch availability templates report "Unexpected text after a quoted value";
   Zigbee2MQTT `bridge_network_map` reports "Unsupported expression or variable".
-  Add captured-payload fixtures and support the emitted syntax without weakening
-  bounded template evaluation. Log messages alone do not contain the failing templates.
+  v0.7.66 adds upstream-derived fixtures and bounded inline conditions/comparisons,
+  JSON object commands and report-time clock formatting. Basic RGB mode hints no longer
+  reject discovery. Protocol and production-broker tests cover availability gating,
+  scaled brightness, RGB commands, reconnects and bounded error paths.
+  Still obtain the exact live discovery payload and verify the physical device;
+  newer white-channel templates need assignments/arithmetic/boolean/min-max support.
+  Log messages alone do not contain the failing templates.
+  An admin-only, read-only HTTPS endpoint now retrieves one bounded retained discovery
+  payload from the built-in broker, without sharing broker credentials. Authentication,
+  scope/revocation, reserved-topic isolation, malformed payloads and size limits are tested.
+  Deploy v0.7.66 before using it to capture the reported device's announcement.
 
 - [ ] Persist the built-in broker's retained messages across server restarts. Its
   current map is memory-only, so discovery must be reannounced after a full restart.
