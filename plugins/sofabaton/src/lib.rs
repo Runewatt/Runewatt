@@ -13,6 +13,8 @@
 //! This follows the community's reading of the protocol (there's no published spec), and
 //! accepts the activity id at the top of an answer or inside `data`.
 
+// Shared codec includes packet types and writers this QoS 0 client does not use.
+#[allow(dead_code)]
 #[path = "../../mqtt/src/proto.rs"]
 mod proto;
 
@@ -262,10 +264,10 @@ impl SofaBaton {
             }
         }
         info!("connected to MQTT broker {}:{port}", self.cfg.broker);
-        let topics: Vec<String> =
+        let topics: Vec<(String, u8)> =
             ["list", "activity_control_up", "keys_list", "macro_keys_list", "favorites_keys_list"]
                 .iter()
-                .map(|t| format!("activity/+/{t}"))
+                .map(|t| (format!("activity/+/{t}"), 0))
                 .collect();
         c.conn.write(&proto::subscribe(c.next_id, &topics))?;
         c.next_id += 1;
@@ -481,12 +483,19 @@ impl SofaBaton {
                         if qos == 1
                             && let Some(id) = id
                         {
-                            c.conn.write(&proto::puback(id))?;
+                            c.conn.write(&proto::ack(0x40, id))?;
+                        }
+                        if qos > 1 {
+                            bail!("broker delivered QoS 2 to a QoS 0 subscription");
                         }
                         msgs.push((topic, payload));
                     }
                     // The shared parser validates acknowledgments; no birth barrier here.
-                    Packet::SubAck { id: _id, count: _count } => {}
+                    Packet::SubAck { id: _id, granted } => {
+                        if granted.iter().any(|qos| *qos != 0) {
+                            bail!("broker granted more than the requested QoS 0");
+                        }
+                    }
                     Packet::UnsubAck { id: _id } => {}
                     _ => {}
                 }

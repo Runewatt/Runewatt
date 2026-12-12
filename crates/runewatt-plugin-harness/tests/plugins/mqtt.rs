@@ -1472,3 +1472,78 @@ fn invalid_command_topic_is_rejected_without_sending_or_losing_the_connection() 
     assert_eq!(b.published().len(), before);
     assert_eq!(h.state(&h.find("sensor", "__runewatt_mqtt_connection")).state, "connected");
 }
+
+#[test]
+fn native_subscription_levels_merge_with_scripts_discovery_and_manual_topics() {
+    let b = Broker::new();
+    b.0.lock().unwrap().grant_requested_qos = true;
+    let mut h = start(&b, json!({"broker":BROKER,"trigger_topics":["shared"]}));
+    let send = |h: &mut Harness, source: &str, qos: u8| {
+        h.event("runewatt_mqtt_topics", json!({"source":source,"topics":["shared"],"subscriptions":{"shared":qos}}))
+            .unwrap()
+    };
+    let level = || b.0.lock().unwrap().subscription_requests.iter().rev().find(|(t, _)| t == "shared").unwrap().1;
+    send(&mut h, "automation", 1);
+    tick(&mut h);
+    assert_eq!(level(), 1);
+    send(&mut h, "script", 2);
+    tick(&mut h);
+    assert_eq!(level(), 2);
+    send(&mut h, "automation", 0);
+    tick(&mut h);
+    assert_eq!(level(), 2);
+    b.kick();
+    tick(&mut h);
+    h.advance(Duration::from_secs(17)).unwrap();
+    tick(&mut h);
+    assert_eq!(level(), 2, "reconnect preserves requested levels");
+    h.event("runewatt_mqtt_topics", json!({"source":"script","topics":[],"subscriptions":{}})).unwrap();
+    tick(&mut h);
+    assert_eq!(level(), 0);
+    b.publish("homeassistant/sensor/shared/config", r#"{"uniq_id":"shared","stat_t":"shared","qos":2}"#, true);
+    tick(&mut h);
+    assert_eq!(level(), 2);
+    h.event("runewatt_mqtt_topics", json!({"source":"automation","topics":[],"subscriptions":{}})).unwrap();
+    tick(&mut h);
+    assert_eq!(level(), 2, "discovery still requires the topic");
+    b.publish("homeassistant/sensor/shared/config", "", true);
+    tick(&mut h);
+    assert_eq!(level(), 0, "the manual topic remains at its default level");
+}
+
+#[test]
+fn invalid_native_qos_snapshots_preserve_the_last_working_subscription() {
+    let b = Broker::new();
+    b.0.lock().unwrap().grant_requested_qos = true;
+    let mut h = start(&b, json!({"broker":BROKER}));
+    h.event("runewatt_mqtt_topics", json!({"source":"automation","topics":["button"],"subscriptions":{"button":2}}))
+        .unwrap();
+    tick(&mut h);
+    let before = b.0.lock().unwrap().subscription_requests.clone();
+    for bad in [
+        json!({"button":3}),
+        json!({"button":-1}),
+        json!({"button":1.5}),
+        json!({"button":"2"}),
+        json!({"button":null}),
+        json!({"different":2}),
+        json!({}),
+        json!([]),
+        Value::Null,
+    ] {
+        assert!(
+            h.event("runewatt_mqtt_topics", json!({"source":"automation","topics":["button"],"subscriptions":bad}))
+                .is_err()
+        );
+    }
+    assert_eq!(b.0.lock().unwrap().subscription_requests, before);
+    b.send_raw(&qos_publish("button", "click", 2, 8, false, false));
+    b.send_raw(&qos_publish("button", "click", 2, 8, true, false));
+    tick(&mut h);
+    assert_eq!(h.host().fired.len(), 1);
+    assert_eq!(h.host().fired[0].1["qos"], 2);
+    // An older host's topic-only snapshot still means QoS 0.
+    h.event("runewatt_mqtt_topics", json!({"source":"automation","topics":["button"]})).unwrap();
+    tick(&mut h);
+    assert_eq!(b.0.lock().unwrap().subscription_requests.last(), Some(&("button".into(), 0)));
+}

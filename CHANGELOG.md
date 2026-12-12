@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.7.23 (2026-12-11)
+
+### MQTT automation delivery quality
+
+- MQTT triggers and waits now accept QoS 0, 1 or 2 in the editor, YAML/JSON and imported automations. Update the MQTT plugin to package 0.9.0 to use the requested level.
+- Shared topic filters use the highest level needed by enabled automations, scripts and discovered devices. QoS-only edits, disabling, removal and reconnects update the broker subscription; invalid snapshots preserve the previous working settings.
+- Older hosts and plugins retain their QoS 0 behavior. The broker may grant a lower level, and triggers still accept lower-level deliveries; message variables report the received QoS. The built-in broker continues to deliver at QoS 0.
+
+- Fix SofaBaton compatibility with the shared MQTT packet API so the complete plugin catalog builds. Its subscription level remains QoS 0.
+
 ## v0.7.22 (2026-12-11)
 
 ### Added

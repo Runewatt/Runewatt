@@ -16,6 +16,9 @@ export interface FieldSpec {
   label: Key
   type: FieldType
   options?: readonly string[]
+  /** Store numeric select values as numbers (for fields such as MQTT QoS). */
+  numeric?: boolean
+  defaultValue?: string
   /** An example value, shown as is. */
   placeholder?: string
   /** A placeholder in words, translated. */
@@ -151,6 +154,7 @@ export const TRIGGER_KINDS: KindSpec[] = [
       { key: 'topic', label: 'ak.f.mqtt_topic', type: 'text', placeholder: 'home/+/button', help: 'ak.h.mqtt_topic' },
       { key: 'payload', label: 'ak.f.mqtt_payload', type: 'text', help: 'ak.h.mqtt_payload' },
       { key: 'value_template', label: 'ak.f.template', type: 'template', help: 'ak.h.mqtt_template' },
+      { key: 'qos', label: 'ak.f.mqtt_qos', type: 'select', options: ['0', '1', '2'], numeric: true, defaultValue: '0', help: 'ak.h.mqtt_qos' },
     ],
   },
   {

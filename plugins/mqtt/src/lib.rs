@@ -497,7 +497,7 @@ struct Mqtt {
     config_topics: BTreeMap<String, String>,
     /// Device discovery topic -> internal component keys (not MQTT subscription topics).
     envelopes: BTreeMap<String, BTreeSet<String>>,
-    automation_topics: BTreeMap<String, BTreeSet<String>>,
+    automation_topics: BTreeMap<String, BTreeMap<String, u8>>,
     /// state topic -> [(unique id, role, template key)]
     routes: BTreeMap<String, Vec<(String, String, Option<String>)>>,
     device_triggers: BTreeMap<String, Value>,
@@ -759,7 +759,7 @@ impl Mqtt {
                 .cfg
                 .trigger_topics
                 .iter()
-                .chain(self.automation_topics.values().flatten())
+                .chain(self.automation_topics.values().flat_map(|topics| topics.keys()))
                 .any(|f| triggers::matches(f, topic))
             {
                 runewatt_plugin_sdk::events::fire("mqtt_client_message", &data)?;
@@ -1365,7 +1365,18 @@ impl Plugin for Mqtt {
         if topics.len() > 256 || topics.iter().any(|t| t.as_str().is_none_or(|s| !triggers::valid_filter(s))) {
             bail!("automations need at most 256 valid MQTT topic filters per source");
         }
-        let topics = topics.iter().filter_map(Value::as_str).map(String::from).collect();
+        let mut topics: BTreeMap<String, u8> =
+            topics.iter().filter_map(Value::as_str).map(|t| (t.to_string(), 0)).collect();
+        if let Some(subscriptions) = event.data.get("subscriptions") {
+            let subscriptions = subscriptions.as_object().ok_or("MQTT subscriptions must be an object")?;
+            if subscriptions.len() != topics.len() || subscriptions.keys().any(|t| !topics.contains_key(t)) {
+                bail!("MQTT subscription levels must match the topic list");
+            }
+            for (topic, value) in subscriptions {
+                let level = value.as_u64().filter(|q| *q <= 2).ok_or("MQTT QoS must be 0, 1 or 2")?;
+                topics.insert(topic.clone(), level as u8);
+            }
+        }
         self.automation_topics.insert(source.into(), topics);
         let result = self.reconcile_subscriptions();
         if let Err(e) = &result {
@@ -1426,8 +1437,12 @@ impl Mqtt {
     fn reconcile_subscriptions(&mut self) -> Result<()> {
         let pre = &self.cfg.discovery_prefix;
         let mut wanted = BTreeMap::from([(format!("{pre}/+/+/config"), 0), (format!("{pre}/+/+/+/config"), 0)]);
-        for topic in self.cfg.trigger_topics.iter().chain(self.automation_topics.values().flatten()) {
+        for topic in &self.cfg.trigger_topics {
             wanted.entry(topic.clone()).or_insert(0);
+        }
+        for (topic, qos) in self.automation_topics.values().flat_map(|topics| topics.iter()) {
+            let level = wanted.entry(topic.clone()).or_insert(0);
+            *level = (*level).max(*qos);
         }
         for (topic, routes) in &self.routes {
             let level = routes

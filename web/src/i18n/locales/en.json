@@ -1161,6 +1161,8 @@
   "ak.t.event": "An event fires",
   "ak.t.mqtt": "An MQTT message arrives",
   "ak.f.mqtt_topic": "Topic",
+  "ak.f.mqtt_qos": "Delivery quality (QoS)",
+  "ak.h.mqtt_qos": "0: best effort. 1: acknowledged, duplicates possible. 2: protocol duplicates suppressed. The broker may grant a lower level.",
   "ak.f.mqtt_payload": "Matching payload (optional)",
   "ak.h.mqtt_topic": "Requires the MQTT plugin. Topics are subscribed automatically. + matches one level; # matches the remaining levels.",
   "ak.h.mqtt_payload": "Leave unset to match any live message. Retained history does not trigger automations.",

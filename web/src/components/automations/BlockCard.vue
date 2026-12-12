@@ -108,7 +108,7 @@ function value(f: FieldSpec): string {
     case 'duration':
       return durationText(v)
     default:
-      return v === undefined || v === null ? '' : String(v)
+      return v === undefined || v === null ? f.defaultValue ?? '' : String(v)
   }
 }
 
@@ -119,6 +119,8 @@ function onInput(f: FieldSpec, raw: string) {
       return set(f, fromList(raw))
     case 'number':
       return set(f, raw === '' ? undefined : Number(raw))
+    case 'select':
+      return set(f, raw === '' ? undefined : f.numeric ? Number(raw) : raw)
     case 'duration':
       return set(f, parseDuration(raw))
     default:

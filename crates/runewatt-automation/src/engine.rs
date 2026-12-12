@@ -210,7 +210,7 @@ impl Slot {
 
 #[derive(Default)]
 struct Inner {
-    mqtt_topics: std::collections::BTreeSet<String>,
+    mqtt_topics: std::collections::BTreeMap<String, u8>,
     slots: HashMap<String, Slot>,
     last_tick: Option<DateTime<Utc>>,
     /// Run context id → how many automations deep it is.
@@ -474,14 +474,19 @@ impl Engine {
         }
         // Keep snapshots ordered even when two saves finish on different threads.
         let mut inner = self.inner.lock();
-        let topics = inner.slots.values().filter(|s| s.enabled).flat_map(|s| crate::mqtt::topics(&s.auto)).collect();
+        let mut topics = std::collections::BTreeMap::<String, u8>::new();
+        for (topic, qos) in inner.slots.values().filter(|s| s.enabled).flat_map(|s| crate::mqtt::subscriptions(&s.auto))
+        {
+            let level = topics.entry(topic).or_insert(0);
+            *level = (*level).max(qos);
+        }
         if !force && inner.mqtt_topics == topics {
             return;
         }
         inner.mqtt_topics = topics;
         self.runewatt.bus.fire(
             crate::mqtt::TOPICS,
-            json!({"source":self.domain,"topics":inner.mqtt_topics}),
+            json!({"source":self.domain,"topics":inner.mqtt_topics.keys().collect::<Vec<_>>(),"subscriptions":inner.mqtt_topics}),
             Context::new(),
         );
     }

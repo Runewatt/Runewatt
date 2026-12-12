@@ -103,7 +103,7 @@ async fn mqtt_native_triggers_match_live_payloads_and_expose_message_variables()
     let (h, _) = house();
     let e = engine(&h);
     e.set(auto(json!({"id":"mqtt", "alias":"MQTT button", "mode":"queued",
-        "triggers":[{"trigger":"mqtt", "topic":"home/+/button", "payload":"press", "value_template":"{{ value_json.action }}"}],
+        "triggers":[{"trigger":"mqtt", "topic":"home/+/button", "qos":2, "payload":"press", "value_template":"{{ value_json.action }}"}],
         "actions":[{"event":"pressed", "event_data":{"topic":"{{ trigger.topic }}", "payload":"{{ trigger.payload }}", "action":"{{ trigger.payload_json.action }}", "qos":"{{ trigger.qos }}", "platform":"{{ trigger.platform }}"}}]})), true);
     let mut pressed = h.bus.subscribe(Some("pressed"));
     for (topic, payload, retained) in [
@@ -142,7 +142,10 @@ async fn mqtt_subscriptions_follow_edits_disabling_deletion_and_plugin_restart()
         "actions":[{"wait_for_trigger":[{"trigger":"mqtt","topic":"reply/+"}]},
             {"enabled":false,"sequence":[{"wait_for_trigger":[{"trigger":"mqtt","topic":"disabled"}]}]}]}));
     e.set(a, true);
-    assert_eq!(topics.try_recv().unwrap().data, json!({"source":"automation","topics":["home/#","reply/+"]}));
+    assert_eq!(
+        topics.try_recv().unwrap().data,
+        json!({"source":"automation","topics":["home/#","reply/+"],"subscriptions":{"home/#":0,"reply/+":0}})
+    );
     e.set_enabled("mqtt", false);
     assert_eq!(topics.try_recv().unwrap().data["topics"], json!([]));
     e.set_enabled("mqtt", true);
@@ -155,7 +158,10 @@ async fn mqtt_subscriptions_follow_edits_disabling_deletion_and_plugin_restart()
     assert_eq!(topics.try_recv().unwrap().data["topics"], json!([]));
     let scripts = Engine::new_scripts(h.clone(), Arc::new(AllowAll));
     scripts.set(auto(json!({"id":"script", "alias":"Reply", "actions":[{"wait_for_trigger":[{"trigger":"mqtt","topic":"script/reply"}]}]})), true);
-    assert_eq!(topics.try_recv().unwrap().data, json!({"source":"script","topics":["script/reply"]}));
+    assert_eq!(
+        topics.try_recv().unwrap().data,
+        json!({"source":"script","topics":["script/reply"],"subscriptions":{"script/reply":0}})
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -1443,4 +1449,31 @@ async fn scripts_run_with_fields_are_on_while_running_and_stop() {
     assert_eq!(e.run_with("nothing", Map::new(), None), Err(EngineError::NotFound));
     assert!(e.remove("goodnight"));
     assert!(h.states.get_str("script.goodnight").is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn mqtt_qos_snapshots_merge_consumers_and_report_level_only_changes() {
+    let (h, _) = house();
+    let e = engine(&h);
+    let mut events = h.bus.subscribe(Some(crate::mqtt::TOPICS));
+    let make = |id: &str, qos: u8| {
+        auto(json!({"id":id,"triggers":[{"trigger":"mqtt","topic":"shared","qos":qos}],
+        "actions":[{"event":"done"}]}))
+    };
+    e.set(make("one", 1), true);
+    assert_eq!(events.try_recv().unwrap().data["subscriptions"], json!({"shared":1}));
+    e.set(make("two", 2), true);
+    assert_eq!(events.try_recv().unwrap().data["subscriptions"], json!({"shared":2}));
+    e.set(make("one", 0), true);
+    assert!(events.try_recv().is_none(), "lower consumer cannot downgrade a shared subscription");
+    e.set_enabled("two", false);
+    assert_eq!(events.try_recv().unwrap().data["subscriptions"], json!({"shared":0}));
+    e.set(make("one", 1), true);
+    let snapshot = events.try_recv().unwrap();
+    assert_eq!(snapshot.data["topics"], json!(["shared"]));
+    assert_eq!(snapshot.data["subscriptions"], json!({"shared":1}));
+    h.bus.fire(crate::mqtt::REQUEST, json!({}), Context::new());
+    assert_eq!(events.recv().await.unwrap().data, snapshot.data);
+    e.remove("one");
+    assert_eq!(events.try_recv().unwrap().data["subscriptions"], json!({}));
 }

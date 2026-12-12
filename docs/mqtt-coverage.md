@@ -124,10 +124,19 @@ MQTT plugin which topics they need, including MQTT waits inside their actions. E
 disabling and deleting an automation updates the subscriptions. Scripts and manual filters
 share the connection; removing one consumer does not unsubscribe another.
 
+From v0.7.23 with MQTT plugin 0.9.0, **Delivery quality (QoS)** accepts 0, 1 or 2
+(default 0). Imports and nested waits preserve this setting. Automations, scripts and
+discovery share the highest requested level for each filter; edits, disabling and removal
+can lower it when no other consumer needs the higher level. Reconnects restore the latest
+levels. Older plugin versions still request 0 for native triggers, so update the plugin too.
+The broker can grant a lower level, and a publisher can send below that level. `trigger.qos`
+reports the received message level; the requested level does not filter out lower deliveries.
+
 ```yaml
 triggers:
   - trigger: mqtt
     topic: home/+/button
+    qos: 1
     payload: press
     value_template: "{{ value_json.action }}"
 actions:
@@ -153,7 +162,7 @@ that trigger on retained history. Messages and template output are limited to 16
 Native `value_template` uses stateless MiniJinja with `value` and `value_json`, strict missing
 values and a work limit. It has no house-state functions. Invalid JSON/missing fields or
 render failures do not match. Discovery templates still use the smaller plugin subset below.
-Topic/payload templates, non-UTF-8 payloads and requested subscription QoS above 0 are rejected.
+Topic/payload templates, non-UTF-8 payloads and invalid QoS values are rejected.
 Legacy `platform: mqtt` imports normalize to the same trigger. Imported automations stay
 disabled; unsupported options stay in a draft for correction. History replay cannot recreate
 MQTT messages and says so.
@@ -255,9 +264,9 @@ disabled. Unsupported/missing template values are reported once for that definit
 - Additional entity domains and advanced fields on the existing domains remain incomplete.
 - Templates use a documented subset in [the plugin README](../plugins/mqtt/README.md),
   not full Jinja. This includes only supported command templates for the new controls.
-- Discovery subscriptions and commands support QoS 0/1/2 from v0.7.22. Native automation
-  and manually configured message-topic subscriptions still request QoS 0. The built-in
-  broker accepts QoS 1/2 publications but grants subscription QoS 0. MQTT 5 and persistent
+- Discovery subscriptions and commands support QoS 0/1/2 from v0.7.22; native automation
+  subscriptions follow in v0.7.23. Manually configured message-topic filters request QoS 0.
+  The built-in broker accepts QoS 1/2 publications but grants subscription QoS 0. MQTT 5 and persistent
   sessions remain unimplemented. QoS 1 retransmissions can produce duplicate actions.
 - Packets are capped at 1 MiB and processing per timer turn is bounded. Invalid packets
   disconnect cleanly and enter the normal reconnect loop.

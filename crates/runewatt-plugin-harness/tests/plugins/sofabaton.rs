@@ -120,3 +120,26 @@ fn bad_config() {
         .unwrap();
     assert!(h.init().unwrap_err().contains("isn't a MAC address"));
 }
+
+#[test]
+fn shared_codec_keeps_zero_level_subscriptions_and_acknowledges_qos_one_updates() {
+    let (b, _hub, mut h) = setup(json!({"broker":BROKER,"hubs":[MAC]}));
+    assert!(b.0.lock().unwrap().subscription_requests.iter().all(|(_, qos)| *qos == 0));
+    let topic = format!("activity/{MAC}/activity_control_up");
+    let payload = br#"{"activity_id":101,"state":"on"}"#;
+    let mut body = (topic.len() as u16).to_be_bytes().to_vec();
+    body.extend(topic.as_bytes());
+    body.extend(7u16.to_be_bytes());
+    body.extend(payload);
+    assert!(body.len() < 128);
+    let mut packet = vec![0x32, body.len() as u8];
+    packet.extend(body);
+    b.send_raw(&packet);
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(h.state(&h.find("select", &format!("sofabaton-{MAC}-activity"))).state, "Watch TV");
+    assert!(b.0.lock().unwrap().packets.contains(&(0x40, vec![0, 7])));
+    // Invalid grants must not make the integration pretend it has a working subscription.
+    b.send_raw(&[0x90, 3, 0, 1, 2]);
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(h.state(&h.find("select", &format!("sofabaton-{MAC}-activity"))).state, "unavailable");
+}

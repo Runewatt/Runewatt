@@ -198,6 +198,7 @@ pub enum TriggerKind {
     },
     Mqtt {
         topic: String,
+        qos: u8,
         payload: Option<String>,
         value_template: Option<String>,
     },
@@ -1194,13 +1195,20 @@ fn parse_trigger(p: &mut P<'_>, v: &Value, path: &str, index: usize) -> Option<T
             {
                 p.err(&format!("{path}/value_template"), error);
             }
-            if m.get("qos").is_some_and(|q| q.as_u64() != Some(0)) {
-                p.err(&format!("{path}/qos"), "MQTT triggers currently support QoS 0; higher QoS is not implemented");
-            }
+            let qos = match m.get("qos") {
+                None => 0,
+                Some(value) => match value.as_u64().filter(|q| *q <= 2) {
+                    Some(qos) => qos as u8,
+                    None => {
+                        p.err(&format!("{path}/qos"), "MQTT QoS must be 0, 1 or 2");
+                        0
+                    }
+                },
+            };
             if m.get("encoding").is_some_and(|e| e.as_str().is_none_or(|e| !e.eq_ignore_ascii_case("utf-8"))) {
                 p.err(&format!("{path}/encoding"), "MQTT triggers currently support UTF-8 payloads only");
             }
-            TriggerKind::Mqtt { topic, payload, value_template }
+            TriggerKind::Mqtt { topic, qos, payload, value_template }
         }
         "event" => {
             p.unknown_keys(m, path, &k(&["event_type", "event_data"]));

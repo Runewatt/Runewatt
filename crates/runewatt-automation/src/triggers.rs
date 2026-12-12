@@ -240,7 +240,7 @@ pub fn match_event(t: &Trigger, index: usize, ev: &Event, change: Option<&Change
             info.vars = change_vars(ch);
             Some(Hit { info, hold: *r#for })
         }
-        TriggerKind::Mqtt { topic, payload, value_template } => {
+        TriggerKind::Mqtt { topic, payload, value_template, .. } => {
             if ev.event_type != crate::mqtt::MESSAGE || ev.data.get("retained").and_then(Value::as_bool) == Some(true) {
                 return None;
             }

@@ -1300,5 +1300,28 @@ async fn mqtt_qos_commands_work_with_the_built_in_broker() {
         assert_eq!(device.message().await, (topic, "7".into()));
         assert_eq!(server.runewatt.states.get(&id).unwrap().state, "7");
     }
+    // The real API, automation engine and Wasm plugin accept a QoS 2 trigger even
+    // when this broker grants 0. The message variable is the received level.
+    let mut topics = server.runewatt.bus.subscribe(Some("runewatt_mqtt_topics"));
+    let mut fired = server.runewatt.bus.subscribe(Some("native_qos_test"));
+    let saved: Value = reqwest::Client::new()
+        .put(format!("http://{}/api/runewatt/automations/native_qos", server.local_addr))
+        .bearer_auth(server.initial_token.as_ref().unwrap())
+        .json(&json!({"alias":"Native QoS", "triggers":[{"platform":"mqtt", "topic":"native/button", "qos":2, "payload":"press"}],
+            "actions":[{"event":"native_qos_test", "event_data":{"qos":"{{ trigger.qos }}"}}]}))
+        .send().await.unwrap().json().await.unwrap();
+    assert_eq!(saved["live"], true, "{saved}");
+    assert_eq!(saved["enabled"], true, "{saved}");
+    let snapshot = tokio::time::timeout(Duration::from_secs(5), topics.recv()).await.unwrap().unwrap();
+    assert_eq!(snapshot.data["subscriptions"], json!({"native/button":2}));
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        device.publish("native/button", "press", false).await;
+        if let Ok(Some(event)) = tokio::time::timeout(Duration::from_millis(500), fired.recv()).await {
+            assert_eq!(event.data["qos"], 0);
+            break;
+        }
+        assert!(Instant::now() < deadline, "the native QoS trigger did not execute");
+    }
     server.shutdown().await.unwrap();
 }

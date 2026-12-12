@@ -8,13 +8,17 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 
 ## Notes
 
+- **Added in v0.7.23 (package 0.9.0):** native automation and script subscriptions accept
+  QoS 0, 1 or 2, including imported triggers and nested waits. Shared filters use the highest
+  requested level across automation, script and discovery consumers; edits and reconnects
+  keep it current. Older hosts with topic-only snapshots remain supported at QoS 0.
 - **Added in v0.7.22:** discovery `qos` supports 0, 1 and 2, including device-envelope defaults
   and component overrides. Commands at QoS 1/2 wait for broker acknowledgment, with one
   five-second deadline per service call and no automatic replay after a failure. Acknowledgment
   confirms broker receipt, not device execution. Retained history stays out of automations;
   QoS 2 duplicate suppression lasts for its handshake within the current clean session.
-  The broker may grant a lower subscription QoS (the built-in broker grants 0). Native
-  automation and manually entered message-topic subscriptions still request QoS 0.
+  The broker may grant a lower subscription QoS (the built-in broker grants 0). Manually
+  entered message-topic filters still request QoS 0.
 
 - **Coverage and automation examples:** [MQTT coverage](../../docs/mqtt-coverage.md).
 - **Added in v0.7.11:** discovered remotes have a device registry entry and one event entity

@@ -2,7 +2,7 @@
 use crate::model::{ActionKind, Automation, TriggerKind, walk_actions};
 use minijinja::{Environment, UndefinedBehavior};
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 pub const MESSAGE: &str = "mqtt_client_message";
 pub const REQUEST: &str = "mqtt_client_subscription_request";
@@ -87,11 +87,12 @@ pub fn value(template: &str, payload: &str) -> Option<String> {
     String::from_utf8(output.0).ok()
 }
 
-pub fn topics(auto: &Automation) -> BTreeSet<String> {
-    let mut topics = BTreeSet::new();
+pub fn subscriptions(auto: &Automation) -> BTreeMap<String, u8> {
+    let mut topics = BTreeMap::<String, u8>::new();
     let mut add = |kind: &TriggerKind| {
-        if let TriggerKind::Mqtt { topic, .. } = kind {
-            topics.insert(topic.clone());
+        if let TriggerKind::Mqtt { topic, qos, .. } = kind {
+            let level = topics.entry(topic.clone()).or_insert(0);
+            *level = (*level).max(*qos);
         }
     };
     for trigger in &auto.triggers {
@@ -150,6 +151,25 @@ mod tests {
     }
 
     #[test]
+    fn mqtt_subscription_levels_survive_import_and_nested_waits() {
+        for qos in [0, 1, 2] {
+            let (auto, problems) =
+                parse(&json!({"id":"imported","trigger":[{"platform":"mqtt","topic":"x","qos":qos}],
+                "action":[{"event":"done"}]}));
+            assert!(problems.iter().all(|p| p.severity != Severity::Error), "{problems:?}");
+            assert_eq!(subscriptions(&auto.unwrap()), BTreeMap::from([("x".into(), qos)]));
+        }
+        let (auto, problems) = parse(&json!({"id":"nested","triggers":[
+            {"trigger":"mqtt","topic":"shared","qos":1},
+            {"trigger":"mqtt","topic":"disabled","qos":2,"enabled":false}],
+            "actions":[{"sequence":[{"wait_for_trigger":[{"trigger":"mqtt","topic":"shared","qos":2}]}]},
+                {"enabled":false,"sequence":[{"wait_for_trigger":[{"trigger":"mqtt","topic":"ignored","qos":2}]}]},
+                {"wait_for_trigger":[{"trigger":"mqtt","topic":"default"}]}]}));
+        assert!(problems.iter().all(|p| p.severity != Severity::Error), "{problems:?}");
+        assert_eq!(subscriptions(&auto.unwrap()), BTreeMap::from([("shared".into(), 2), ("default".into(), 0)]));
+    }
+
+    #[test]
     fn imported_mqtt_is_validated_without_losing_empty_payloads() {
         let (auto, problems) = parse(
             &json!({"id":"mqtt", "trigger":[{"platform":"mqtt", "topic":"x/+", "payload":"", "qos":0, "encoding":"utf-8"}], "action":[{"event":"done"}]}),
@@ -158,7 +178,11 @@ mod tests {
         assert!(matches!(&auto.unwrap().triggers[0].kind, TriggerKind::Mqtt { payload: Some(p), .. } if p.is_empty()));
         for extra in [
             json!({"topic":"x/#/y"}),
-            json!({"qos":1}),
+            json!({"qos":3}),
+            json!({"qos":-1}),
+            json!({"qos":1.5}),
+            json!({"qos":"2"}),
+            json!({"qos":null}),
             json!({"encoding":"ascii"}),
             json!({"payload":1}),
             json!({"value_template":"{{ broken"}),
