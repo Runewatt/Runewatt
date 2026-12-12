@@ -1086,6 +1086,7 @@ dependencies = [
  "regex-lite",
  "runewatt-plugin-sdk",
  "serde",
+ "sha2",
 ]
 
 [[package]]
@@ -1386,18 +1387,18 @@ dependencies = [
 
 [[package]]
 name = "runewatt-consoles"
-version = "0.7.42"
+version = "0.7.43"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "runewatt-ir"
-version = "0.7.42"
+version = "0.7.43"
 
 [[package]]
 name = "runewatt-kasa"
-version = "0.7.42"
+version = "0.7.43"
 dependencies = [
  "aes",
  "md-5",

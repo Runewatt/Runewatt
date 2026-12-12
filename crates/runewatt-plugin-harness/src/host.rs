@@ -61,6 +61,9 @@ pub struct EntityRecord {
     pub unit: Option<String>,
     pub supported_features: u32,
     pub device: Option<String>,
+    pub device_identifiers: Vec<String>,
+    pub device_connections: Vec<(String, String)>,
+    pub device_model_id: Option<String>,
     pub state: String,
     pub attributes: Value,
     pub last_changed_ms: u64,
@@ -507,6 +510,9 @@ impl entities::Host for HostState {
             e.device_class = d.device_class;
             e.unit = d.unit_of_measurement;
             e.supported_features = d.supported_features;
+            e.device_identifiers = d.device.as_ref().map(|d| d.identifiers.clone()).unwrap_or_default();
+            e.device_connections = d.device.as_ref().map(|d| d.connections.clone()).unwrap_or_default();
+            e.device_model_id = d.device.as_ref().and_then(|d| d.model_id.clone());
             e.device = d.device.map(|x| x.name);
             e.state = initial.state;
             e.attributes = attrs;
@@ -535,6 +541,9 @@ impl entities::Host for HostState {
                 device_class: d.device_class,
                 unit: d.unit_of_measurement,
                 supported_features: d.supported_features,
+                device_identifiers: d.device.as_ref().map(|d| d.identifiers.clone()).unwrap_or_default(),
+                device_connections: d.device.as_ref().map(|d| d.connections.clone()).unwrap_or_default(),
+                device_model_id: d.device.as_ref().and_then(|d| d.model_id.clone()),
                 device: d.device.map(|x| x.name),
                 state: initial.state,
                 attributes: attrs,

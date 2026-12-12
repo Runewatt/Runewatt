@@ -9,6 +9,7 @@
 mod attributes;
 mod climate;
 mod cover;
+mod devices;
 mod discovery;
 mod event_devices;
 mod fan;
@@ -283,9 +284,11 @@ const ABBREV: &[(&str, &str)] = &[
     ("val_tpl", "value_template"),
 ];
 const DEV_ABBREV: &[(&str, &str)] = &[
+    ("cns", "connections"),
     ("ids", "identifiers"),
     ("mf", "manufacturer"),
     ("mdl", "model"),
+    ("mdl_id", "model_id"),
     ("sw", "sw_version"),
     ("hw", "hw_version"),
     ("sn", "serial_number"),
@@ -857,8 +860,7 @@ impl Mqtt {
                 event["device_identifier"] = json!(triggers::device_identifier(cfg));
                 event["type"] = cfg["type"].clone();
                 event["subtype"] = cfg["subtype"].clone();
-                if let Some(device) = triggers::device_identifier(cfg).and_then(|id| self.trigger_devices.get_mut(&id))
-                {
+                if let Some(device) = self.trigger_key(cfg).and_then(|id| self.trigger_devices.get_mut(&id)) {
                     event["entity_id"] = json!(device.entity.id);
                     event["domain"] = json!("mqtt");
                     event["device_trigger"] = json!(true);
@@ -1034,7 +1036,7 @@ impl Mqtt {
         if component == "device" {
             return self.on_device_config(topic, &cfg);
         }
-        self.apply_config(topic, &component, &parts[..parts.len() - 1].join("_"), cfg)
+        self.apply_config(topic, &component, &parts[..parts.len() - 1].join("_"), cfg, false)
     }
 
     fn remove_config(&mut self, key: &str, migrating: bool) -> Result<()> {
@@ -1064,22 +1066,20 @@ impl Mqtt {
         };
         let mut keys = BTreeSet::new();
         let old_keys = self.envelopes.get(topic).cloned().unwrap_or_default();
-        let mut trigger_keys = BTreeSet::new();
-        for cfg in
-            self.device_triggers.iter().filter(|(key, _)| !old_keys.contains(*key)).map(|(_, cfg)| cfg).chain(
-                components.iter().filter(|c| c.platform == "device_automation").filter_map(|c| c.config.as_ref()),
-            )
-        {
-            let key = (triggers::device_identifier(cfg), cfg["type"].to_string(), cfg["subtype"].to_string());
-            if !trigger_keys.insert(key) {
-                warn!("ignoring MQTT device config with duplicate trigger type/subtype on {topic}");
-                return Ok(());
-            }
-        }
-        let trigger_count = self.device_triggers.keys().filter(|k| !old_keys.contains(*k)).count()
-            + components.iter().filter(|c| c.platform == "device_automation" && c.config.is_some()).count();
+        let trigger_configs: Vec<_> = self
+            .device_triggers
+            .iter()
+            .filter(|(key, _)| !old_keys.contains(*key))
+            .map(|(_, cfg)| cfg)
+            .chain(components.iter().filter(|c| c.platform == "device_automation").filter_map(|c| c.config.as_ref()))
+            .collect();
+        let trigger_count = trigger_configs.len();
         if trigger_count > 256 {
             warn!("ignoring MQTT device config exceeding the device trigger limit on {topic}");
+            return Ok(());
+        }
+        if !self.valid_trigger_snapshot(trigger_configs) {
+            warn!("ignoring MQTT device config with conflicting remote metadata or actions on {topic}");
             return Ok(());
         }
         for c in &components {
@@ -1112,7 +1112,7 @@ impl Mqtt {
                 {
                     self.remove_config(&key, false)?;
                 }
-                self.apply_config(&key, &c.platform, &c.id, cfg)?;
+                self.apply_config(&key, &c.platform, &c.id, cfg, true)?;
             } else {
                 self.remove_config(&key, false)?;
             }
@@ -1121,7 +1121,14 @@ impl Mqtt {
         Ok(())
     }
 
-    fn apply_config(&mut self, topic: &str, component: &str, fallback_id: &str, mut cfg: Value) -> Result<()> {
+    fn apply_config(
+        &mut self,
+        topic: &str,
+        component: &str,
+        fallback_id: &str,
+        mut cfg: Value,
+        prevalidated: bool,
+    ) -> Result<()> {
         if component == "climate" {
             climate::default_unit(&mut cfg);
         }
@@ -1131,17 +1138,16 @@ impl Mqtt {
         }
         let component = component.to_string();
         if component == "device_automation" {
-            if self.device_triggers.iter().any(|(key, existing)| {
-                key != topic
-                    && triggers::device_identifier(existing) == triggers::device_identifier(&cfg)
-                    && existing["type"] == cfg["type"]
-                    && existing["subtype"] == cfg["subtype"]
-            }) {
-                warn!("ignoring duplicate MQTT device trigger type/subtype on {topic}");
-                return Ok(());
-            }
             if triggers::valid_device(&cfg)
                 && (self.device_triggers.len() < 256 || self.device_triggers.contains_key(topic))
+                && (prevalidated
+                    || self.valid_trigger_snapshot(
+                        self.device_triggers
+                            .iter()
+                            .filter(|(key, _)| *key != topic)
+                            .map(|(_, cfg)| cfg)
+                            .chain(std::iter::once(&cfg)),
+                    ))
             {
                 if self.device_triggers.get(topic) != Some(&cfg) {
                     self.warned_triggers.remove(topic);
@@ -1155,7 +1161,6 @@ impl Mqtt {
                 self.device_triggers.insert(topic.into(), cfg);
                 return Ok(());
             }
-            self.device_triggers.remove(topic);
             warn!("ignoring invalid or excess MQTT device trigger on {topic}");
             return Ok(());
         }
@@ -1243,34 +1248,7 @@ impl Mqtt {
                 desc = desc.diagnostic();
             }
             desc = desc.features(features(&component, &cfg));
-            let ident = dev["identifiers"]
-                .as_array()
-                .and_then(|a| a.first())
-                .map(tpl::text)
-                .or_else(|| s(dev, "identifiers").map(String::from));
-            if let Some(ident) = ident {
-                let mut d = DeviceInfo::new(format!("mqtt:{ident}"), dev_name);
-                if let Some(m) = s(dev, "manufacturer") {
-                    d = d.manufacturer(m);
-                }
-                if let Some(m) = s(dev, "model") {
-                    d = d.model(m);
-                }
-                if let Some(m) = s(dev, "sw_version") {
-                    d = d.sw_version(m);
-                }
-                if let Some(m) = s(dev, "hw_version") {
-                    d = d.hw_version(m);
-                }
-                if let Some(m) = s(dev, "serial_number") {
-                    d = d.serial_number(m);
-                }
-                if let Some(a) = s(dev, "suggested_area") {
-                    d = d.area(a);
-                }
-                if let Some(v) = s(dev, "via_device") {
-                    d = d.via(format!("mqtt:{v}"));
-                }
+            if let Some(d) = devices::info(dev) {
                 desc = desc.device(&d);
             }
             let entity = Entity::register(desc, "unknown", json!({}))?;
@@ -1724,6 +1702,9 @@ fn control_command_input(template: Option<&str>, value: &str, input: &str) -> Re
 }
 
 fn valid_control(component: &str, cfg: &Value) -> bool {
+    if cfg.get("device").is_some_and(|d| devices::parse(d).is_none()) {
+        return false;
+    }
     if cfg.as_object().is_some_and(|m| m.iter().any(|(k, v)| k.ends_with("template") && !v.is_string()))
         || cfg["availability"]
             .as_array()

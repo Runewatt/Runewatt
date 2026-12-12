@@ -84,6 +84,13 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   timers and unchanged discovery do not. Protocol, production-host and recorder tests
   cover defaults, discovery edits/reconnects, history APIs and disk persistence.
   Persisted reading age, sensor groups and complete unit compatibility remain open.
+  v0.7.43 preserves all device identifiers, normalized connections and model IDs for
+  readings and remote actions, including connection-only devices. Aliases share device
+  and action identities; malformed metadata and conflicting child/action definitions
+  are rejected before replacement. Wasm and production-host tests cover registry links,
+  action routing, foreign-device isolation and persistence. Standalone device registration,
+  component child devices, configuration URLs and registry consolidation remain open;
+  see the coverage guide for cold-start event identity and parent-link limitations.
 - [x] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
   keep unsupported templates visible instead of silently accepting them (v0.7.26).
   Synthetic fixtures record reviewed upstream revisions and exercise readings, commands,

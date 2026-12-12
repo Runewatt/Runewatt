@@ -28,11 +28,8 @@ pub fn matches(filter: &str, topic: &str) -> bool {
 }
 
 pub fn device_identifier(cfg: &Value) -> Option<String> {
-    let ids = &cfg["device"]["identifiers"];
-    ids.as_str()
-        .or_else(|| ids.as_array()?.first()?.as_str())
-        .filter(|s| !s.is_empty() && s.len() <= 240 && !s.chars().any(char::is_control))
-        .map(String::from)
+    let device = super::devices::parse(&cfg["device"])?;
+    Some(device.identifiers.first().cloned().unwrap_or_else(|| device.key()))
 }
 
 pub fn valid_device(cfg: &Value) -> bool {

@@ -8,6 +8,8 @@ const BROKER: &str = "192.168.1.5";
 mod climate;
 #[path = "mqtt_cover.rs"]
 mod cover;
+#[path = "mqtt_devices.rs"]
+mod devices;
 #[path = "mqtt_fan.rs"]
 mod fan;
 #[path = "mqtt_light.rs"]

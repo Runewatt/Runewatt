@@ -8,6 +8,12 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 
 ## Notes
 
+- **Added in v0.7.43 (package 0.21.0):** all device identifiers, normalized network
+  connections, connection-only devices and model IDs. Readings and remote actions share
+  registry devices through their aliases; remote aliases keep one action entity while
+  running. Invalid metadata and duplicate child/action identities preserve discovery.
+  The coverage guide records bounds, ownership behavior and remaining metadata gaps.
+
 - **Added in v0.7.42 (package 0.20.0):** sensor `force_update` / `frc_upd` and implicit
   forcing for JSON attribute topics. Accepted repeated reports reach state events and
   history; invalid input, idle timers and unchanged discovery do not add samples.

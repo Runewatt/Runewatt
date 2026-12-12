@@ -15,7 +15,8 @@ domain; two config topics cannot take ownership of the same ID in the same domai
 Device discovery (`<prefix>/device/[<node>/]<object>/config`) is supported from
 v0.7.4. A single message can describe up to 256 components across a device and its
 child devices. It accepts `components`/`cmps`, `child_devices`/`cdevs`, `platform`/`p`
-and the existing field abbreviations. Device identifiers and an origin name are required.
+and the existing field abbreviations. Device identifiers or connections and an origin name
+are required; parents with children still need an identifier for the parent link.
 Shared state/command topics and availability are inherited; component settings can override
 them. Device and origin context cannot be overridden inside a component. Child entities
 use their own device context and reference the parent with `via_device`.
@@ -55,11 +56,52 @@ The domain inventory was compared with [Home Assistant's MQTT platform list and 
 contract](https://www.home-assistant.io/integrations/mqtt/) on 2026-12-11. A supported domain
 means the behavior named above, not every option on that platform. Template-schema lights, switch/climate/cover/lock
 groups (including sensor groups), complete device-class/unit compatibility validation,
-persisted reading age, entity naming overrides and arbitrary Jinja remain open. Device metadata
-currently uses the first identifier; connection-only identifiers and standalone devices
+persisted reading age, entity naming overrides and arbitrary Jinja remain open. Standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
 event entity per device, so button-only remotes receive a registry ID too. The separate
 MQTT `event` discovery platform remains unimplemented.
+
+### Device identity and metadata (v0.7.43)
+
+Readings and remote actions pass all advertised identifiers to the registry, plus
+`connections` / `cns` and `model_id` / `mdl_id`. A single identifier string or a list
+is accepted. Duplicate entries are removed. MAC addresses in colon, hyphen, dotted
+or compact hexadecimal form are normalized to lowercase colon form. Other connection
+types and values follow the host's lowercase matching behavior.
+
+Connection-only devices receive a stable plugin-owned identifier derived from their
+first sorted, normalized connection. This lets sensors and actions share a registry
+entry without claiming a different integration's device. A connection already owned
+by another integration is ignored by the host; MQTT keeps a separate owned entry.
+Discovery cannot rename or attach to the other integration's device.
+
+Each declaration accepts at most 16 identifiers and 16 connection pairs. Identifiers
+are nonempty strings up to 240 bytes; connection types and values are limited to
+32 and 128 bytes. Descriptive fields are bounded to 255 characters. Invalid shapes,
+control characters, malformed MAC addresses and oversized metadata are rejected
+before replacing existing discovery. The registry also caps accumulated identities.
+An entity's own identifiers cannot become its `via_device` parent.
+
+Remote actions sharing an identifier or connection use one event entity. Alias reordering
+and additional aliases retain its identity while running; duplicate action type/subtype
+definitions are rejected across alias chains, and merged metadata must fit the bounds.
+The registry retains advertised aliases across restarts. A remote's event-entity unique
+ID on a cold start still derives from the first discovered identifier; changing that
+identifier while stopped can replace that event entity, while the registry device
+remains matched through its aliases. Explicit event-entity references need review then.
+
+Device envelopes check every child identifier and normalized connection for overlap
+with the parent and other children before applying changes. A parent with children
+still requires an explicit identifier for parent links. Connection-only roots without
+children are accepted. Standalone devices, `configuration_url`, individual-component
+`child_device`, and consolidation of already separate registry devices remain open.
+
+Wasm fixtures cover bounds, edits, reconnects, aliases and remote routing. A production
+broker/host test checks shared registry IDs, model/serial metadata, alias-based parents,
+device-action events, foreign-device isolation and persistence. Physical devices remain
+unverified. Contract reviewed against [MQTT discovery](https://www.home-assistant.io/integrations/mqtt/)
+and [its schema](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/schemas.py)
+(file revision `85c85ef690e0b85419f10e708dd65ad4003ad4aa`, 2026-12-12).
 
 ### Sensor readings, resets and repeated reports (v0.7.41–42)
 

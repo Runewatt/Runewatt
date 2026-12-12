@@ -2165,6 +2165,186 @@ async fn mqtt_force_update_reaches_events_and_history_through_the_production_hos
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_device_aliases_connections_and_remote_actions_share_owned_registry_entries() {
+    use runewatt_core::registry::{DeviceEntry, DeviceInfo};
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    let mut client = Client::connect(&server).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    async fn entity(server: &Server, unique: &str) -> String {
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            if let Some(e) = server
+                .runewatt
+                .registries
+                .entities
+                .list()
+                .into_iter()
+                .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == unique)
+            {
+                return e.entity_id.to_string();
+            }
+            assert!(Instant::now() < deadline, "missing entity {unique}");
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    }
+    fn registered(server: &Server, entity: &str) -> DeviceEntry {
+        let id = server
+            .runewatt
+            .registries
+            .entities
+            .get(&runewatt_core::EntityId::new(entity).unwrap())
+            .unwrap()
+            .device_id
+            .unwrap();
+        server.runewatt.registries.devices.get(&id).unwrap()
+    }
+    device
+        .publish(
+            "homeassistant/sensor/hub/config",
+            &json!({"uniq_id":"hub","stat_t":"hub/state",
+        "dev":{"ids":["hub","hub-alias"],"name":"Bridge"}})
+            .to_string(),
+            true,
+        )
+        .await;
+    let hub = registered(&server, &entity(&server, "hub").await);
+    let mut config = json!({"uniq_id":"reading","stat_t":"reading/state","name":"Power",
+        "dev":{"ids":["main","alias"],"cns":[["MAC","AA-BB-CC-DD-EE-FF"]],"name":"Meter",
+        "mf":"Maker","mdl":"Meter","mdl_id":"PM-1","sn":"1234","via_dev":"hub-alias"}});
+    device.publish("homeassistant/sensor/reading/config", &config.to_string(), true).await;
+    let reading = entity(&server, "reading").await;
+    let meter = registered(&server, &reading);
+    assert_eq!(
+        meter.identifiers,
+        [("runewatt.mqtt".into(), "mqtt:main".into()), ("runewatt.mqtt".into(), "mqtt:alias".into())]
+    );
+    assert_eq!(meter.connections, [("mac".into(), "aa:bb:cc:dd:ee:ff".into())]);
+    assert_eq!(meter.model_id.as_deref(), Some("PM-1"));
+    assert_eq!(meter.serial_number.as_deref(), Some("1234"));
+    assert_eq!(meter.via_device_id.as_deref(), Some(hub.id.as_str()));
+    device
+        .publish(
+            "homeassistant/sensor/battery/config",
+            &json!({"uniq_id":"battery","stat_t":"battery/state",
+        "dev":{"ids":"alias","name":"Meter"}})
+            .to_string(),
+            true,
+        )
+        .await;
+    let battery = entity(&server, "battery").await;
+    assert_eq!(registered(&server, &battery).id, meter.id);
+    device
+        .publish(
+            "homeassistant/device_automation/remote/config",
+            &json!({"atype":"trigger","type":"action",
+        "stype":"press","t":"remote/action","pl":"press","dev":{"ids":"alias","name":"Meter"}})
+            .to_string(),
+            true,
+        )
+        .await;
+    let remote = entity(&server, "mqtt-trigger:alias").await;
+    assert_eq!(registered(&server, &remote).id, meter.id);
+    let mut actions = server.runewatt.bus.subscribe(Some(runewatt_core::device_triggers::EVENT));
+    device.publish("remote/action", "press", false).await;
+    let action = tokio::time::timeout(Duration::from_secs(10), actions.recv()).await.unwrap().unwrap();
+    assert_eq!(action.data["device_id"], meter.id);
+    assert_eq!(action.data["entity_id"], remote);
+    config["dev"]["ids"] = json!(["alias", "main"]);
+    config["dev"]["mdl_id"] = json!("PM-2");
+    device.publish("homeassistant/sensor/reading/config", &config.to_string(), true).await;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while registered(&server, &reading).model_id.as_deref() != Some("PM-2") {
+        assert!(Instant::now() < deadline, "device metadata did not refresh");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert_eq!(registered(&server, &reading).id, meter.id);
+    // A connection-only sensor joins the same owned device despite having no IDs in discovery.
+    device
+        .publish(
+            "homeassistant/sensor/connection/config",
+            &json!({"uniq_id":"connection","stat_t":"connection/state",
+        "dev":{"cns":[["mac","aabb.ccdd.eeff"]],"name":"Meter"}})
+            .to_string(),
+            true,
+        )
+        .await;
+    assert_eq!(registered(&server, &entity(&server, "connection").await).id, meter.id);
+    // A fresh connection-only device and remote must share an owned, persistent entry.
+    device
+        .publish(
+            "homeassistant/sensor/solo/config",
+            &json!({"uniq_id":"solo","stat_t":"solo/state",
+        "dev":{"cns":[["mac","00:11:22:33:44:55"]],"name":"Solo"}})
+            .to_string(),
+            true,
+        )
+        .await;
+    let solo = registered(&server, &entity(&server, "solo").await);
+    assert!(solo.identifiers[0].1.starts_with("mqtt-connection:"));
+    device
+        .publish(
+            "homeassistant/device_automation/solo/config",
+            &json!({"atype":"trigger","type":"action","stype":"solo",
+        "t":"solo/action","dev":{"cns":[["mac","0011.2233.4455"]],"name":"Solo"}})
+            .to_string(),
+            true,
+        )
+        .await;
+    let unique = format!("{}-trigger", solo.identifiers[0].1);
+    let solo_remote = entity(&server, &unique).await;
+    assert_eq!(registered(&server, &solo_remote).id, solo.id);
+    device.publish("solo/action", "press", false).await;
+    let action = tokio::time::timeout(Duration::from_secs(10), actions.recv()).await.unwrap().unwrap();
+    assert_eq!(action.data["device_id"], solo.id);
+    // Advertising another integration's MAC cannot attach to or rename its device.
+    let foreign = server
+        .runewatt
+        .registries
+        .devices
+        .get_or_create(DeviceInfo {
+            identifiers: vec![("foreign".into(), "router".into())],
+            connections: vec![("mac".into(), "11:22:33:44:55:66".into())],
+            name: Some("Real router".into()),
+            ..Default::default()
+        })
+        .unwrap();
+    device
+        .publish(
+            "homeassistant/sensor/foreign/config",
+            &json!({"uniq_id":"foreign","stat_t":"foreign/state",
+        "dev":{"cns":[["mac","11:22:33:44:55:66"]],"name":"Imposter"}})
+            .to_string(),
+            true,
+        )
+        .await;
+    let isolated = registered(&server, &entity(&server, "foreign").await);
+    assert_ne!(isolated.id, foreign.id);
+    assert!(isolated.connections.is_empty());
+    assert_eq!(server.runewatt.registries.devices.get(&foreign.id).unwrap().name.as_deref(), Some("Real router"));
+    server.shutdown().await.unwrap();
+    let restored = runewatt_core::Runewatt::load(dir.path()).unwrap();
+    assert_eq!(restored.registries.devices.get(&meter.id).unwrap().model_id.as_deref(), Some("PM-2"));
+    assert_eq!(restored.registries.devices.get(&solo.id).unwrap().identifiers, solo.identifiers);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn mqtt_lock_codes_latch_and_reports_work_through_the_production_host() {
     let dir = tempfile::tempdir().unwrap();
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();

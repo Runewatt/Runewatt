@@ -1,5 +1,5 @@
 //! Expand device discovery envelopes before applying any entity changes.
-use super::{DEV_ABBREV, expand, normalize, s, triggers, valid_control};
+use super::{DEV_ABBREV, devices, expand, normalize, s, triggers, valid_control};
 use runewatt_plugin_sdk::prelude::*;
 use std::collections::BTreeSet;
 
@@ -26,9 +26,7 @@ const SHARED: &[&str] = &[
 
 pub fn components(root: &Value) -> Result<Vec<Component>> {
     let device = &root["device"];
-    if triggers::device_identifier(root).is_none() {
-        bail!("device discovery needs device identifiers");
-    }
+    let parent = devices::parse(device).ok_or("device discovery needs valid device metadata")?;
     if s(&root["origin"], "name").is_none_or(|v| v.trim().is_empty()) {
         bail!("device discovery needs an origin name");
     }
@@ -44,7 +42,8 @@ pub fn components(root: &Value) -> Result<Vec<Component>> {
         if children.len() > 256 {
             bail!("too many child devices (maximum 256)");
         }
-        let mut devices = BTreeSet::from([triggers::device_identifier(root).unwrap()]);
+        let parent_id = parent.identifiers.first().cloned();
+        let mut known_devices = vec![parent];
         for child in children {
             let mut child = expand(child, DEV_ABBREV);
             let cmps = child
@@ -57,11 +56,15 @@ pub fn components(root: &Value) -> Result<Vec<Component>> {
             }
             child.as_object_mut().unwrap().remove("components");
             child.as_object_mut().unwrap().remove("cmps");
-            let id = triggers::device_identifier(&json!({"device":child})).ok_or("child device needs identifiers")?;
-            if !devices.insert(id) {
-                bail!("duplicate device identifier in device discovery");
+            let parsed = devices::parse(&child).ok_or("child device needs valid metadata")?;
+            if parsed.identifiers.is_empty() {
+                bail!("child device needs identifiers");
             }
-            child["via_device"] = json!(triggers::device_identifier(root).unwrap());
+            if known_devices.iter().any(|old| old.overlaps(&parsed)) {
+                bail!("duplicate device identifier or connection in device discovery");
+            }
+            known_devices.push(parsed);
+            child["via_device"] = json!(parent_id.as_ref().ok_or("a parent with child devices needs an identifier")?);
             add_components(root, &child, &cmps, &mut out)?;
         }
     }
