@@ -4652,36 +4652,37 @@ async fn mqtt_group_members_use_real_entity_ids_and_keep_group_commands_scoped()
     server.shutdown().await.unwrap();
 }
 
+async fn start_saved_mqtt(dir: &std::path::Path) -> Server {
+    runewatt_server::start(ServerOptions {
+        config_dir: dir.into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap()
+}
+async fn wait_mqtt_state(server: &Server, id: &str, expected: &str) {
+    let end = Instant::now() + Duration::from_secs(20);
+    loop {
+        if server.runewatt.states.get_str(id).is_some_and(|s| s.state == expected) {
+            return;
+        }
+        assert!(Instant::now() < end, "sensor did not reach {expected}");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn mqtt_timed_readings_recover_original_deadlines_from_disk_without_retained_state() {
-    async fn start_saved(dir: &std::path::Path) -> Server {
-        runewatt_server::start(ServerOptions {
-            config_dir: dir.into(),
-            bind: "127.0.0.1:0".parse().unwrap(),
-            demo: false,
-            plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
-            mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
-            ..Default::default()
-        })
-        .await
-        .unwrap()
-    }
-    async fn wait(server: &Server, id: &str, expected: &str) {
-        let end = Instant::now() + Duration::from_secs(20);
-        loop {
-            if server.runewatt.states.get_str(id).is_some_and(|s| s.state == expected) {
-                return;
-            }
-            assert!(Instant::now() < end, "sensor did not reach {expected}");
-            tokio::time::sleep(Duration::from_millis(25)).await;
-        }
-    }
     let dir = tempfile::tempdir().unwrap();
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
     plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
-    let server = start_saved(dir.path()).await;
+    let server = start_saved_mqtt(dir.path()).await;
     let token = server.initial_token.clone().unwrap();
     let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
     let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
@@ -4710,7 +4711,7 @@ async fn mqtt_timed_readings_recover_original_deadlines_from_disk_without_retain
         assert!(Instant::now() < end);
         tokio::time::sleep(Duration::from_millis(25)).await;
     };
-    wait(&server, &id, "unavailable").await;
+    wait_mqtt_state(&server, &id, "unavailable").await;
     device
         .publish(
             "homeassistant/binary_sensor/persistent_motion/config",
@@ -4737,41 +4738,41 @@ async fn mqtt_timed_readings_recover_original_deadlines_from_disk_without_retain
         assert!(Instant::now() < end);
         tokio::time::sleep(Duration::from_millis(25)).await;
     };
-    wait(&server, &motion, "unavailable").await;
+    wait_mqtt_state(&server, &motion, "unavailable").await;
     device.publish("motion/state", "active", false).await;
-    wait(&server, &motion, "on").await;
+    wait_mqtt_state(&server, &motion, "on").await;
     let motion_reported = Instant::now();
     device.publish("meter/state", r#"{"total":42,"reset":"2026-12-12T00:00:00Z"}"#, false).await;
-    wait(&server, &id, "42").await;
+    wait_mqtt_state(&server, &id, "42").await;
     let reported = Instant::now();
     tokio::time::sleep(Duration::from_secs(3)).await;
     server.shutdown().await.unwrap();
-    let server = start_saved(dir.path()).await;
+    let server = start_saved_mqtt(dir.path()).await;
     let mut client = Client::connect_token(&server, &token).await;
     client.wait_status("runewatt.mqtt", "running").await;
     // Discovery is restored from the built-in broker's durable retained store.
     // Neither discovery nor the measurement is reannounced after restart.
     let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
     assert_eq!(code, 0);
-    wait(&server, &id, "42").await;
-    wait(&server, &motion, "on").await;
-    wait(&server, &motion, "off").await;
+    wait_mqtt_state(&server, &id, "42").await;
+    wait_mqtt_state(&server, &motion, "on").await;
+    wait_mqtt_state(&server, &motion, "off").await;
     assert!(motion_reported.elapsed() >= Duration::from_secs(7), "restart must not turn motion off early");
     assert!(motion_reported.elapsed() < Duration::from_secs(11), "restart must not extend the off delay");
     assert_eq!(server.runewatt.states.get_str(&id).unwrap().attributes["last_reset"], "2026-12-12T00:00:00Z");
-    wait(&server, &id, "unavailable").await;
+    wait_mqtt_state(&server, &id, "unavailable").await;
     assert!(reported.elapsed() < Duration::from_secs(15), "restart must not grant another full expiry interval");
-    wait(&server, &motion, "unavailable").await;
+    wait_mqtt_state(&server, &motion, "unavailable").await;
     assert!(motion_reported.elapsed() < Duration::from_secs(19), "automatic OFF must not extend expiry");
     client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":false})).await;
     client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":true})).await;
     client.wait_status("runewatt.mqtt", "running").await;
-    wait(&server, &id, "unavailable").await;
-    wait(&server, &motion, "unavailable").await;
+    wait_mqtt_state(&server, &id, "unavailable").await;
+    wait_mqtt_state(&server, &motion, "unavailable").await;
     device.publish("motion/state", "clear", false).await;
-    wait(&server, &motion, "off").await;
+    wait_mqtt_state(&server, &motion, "off").await;
     device.publish("meter/state", r#"{"total":43}"#, false).await;
-    wait(&server, &id, "43").await;
+    wait_mqtt_state(&server, &id, "43").await;
     server.shutdown().await.unwrap();
 }
 
@@ -4876,5 +4877,86 @@ async fn mqtt_zwave_rgb_white_and_conditional_availability_work_through_the_prod
     client.wait_status("runewatt.mqtt", "running").await;
     wait(&server, id.as_ref(), "on").await;
     wait_white(&server, id.as_ref()).await;
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_optimistic_controls_recover_from_disk_without_sending_device_commands() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = start_saved_mqtt(dir.path()).await;
+    let token = server.initial_token.clone().unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    device.subscribe("recovery/+/set").await;
+    let mut client = Client::connect_token(&server, &token).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    let mut controls = vec![];
+    for (domain, service, mut cfg, data, value) in [
+        ("switch", "turn_on", json!({}), json!({}), "on"),
+        ("number", "set_value", json!({"min":0,"max":10,"step":0.5}), json!({"value":2.5}), "2.5"),
+        ("select", "select_option", json!({"ops":["Quiet","Fast"]}), json!({"option":"Quiet"}), "Quiet"),
+        ("text", "set_value", json!({}), json!({"value":" A🙂 "}), " A🙂 "),
+    ] {
+        cfg["uniq_id"] = json!(domain);
+        cfg["cmd_t"] = json!(format!("recovery/{domain}/set"));
+        cfg["qos"] = json!(2);
+        cfg["avty_t"] = json!("recovery/online");
+        device.publish(&format!("homeassistant/{domain}/recovery/config"), &cfg.to_string(), true).await;
+        let end = Instant::now() + Duration::from_secs(20);
+        let id = loop {
+            if let Some(e) = server
+                .runewatt
+                .registries
+                .entities
+                .list()
+                .into_iter()
+                .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == domain)
+            {
+                break e.entity_id.to_string();
+            }
+            assert!(Instant::now() < end);
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        };
+        wait_mqtt_state(&server, &id, "unavailable").await;
+        device.publish("recovery/online", "online", false).await;
+        wait_mqtt_state(&server, &id, if domain == "switch" { "off" } else { "unknown" }).await;
+        client.ok(json!({"type":"call_service","domain":domain,"service":service,"target":{"entity_id":[id]},"service_data":data})).await;
+        assert_eq!(device.message().await.0, format!("recovery/{domain}/set"));
+        wait_mqtt_state(&server, &id, value).await;
+        controls.push((id, value));
+    }
+    // Stop the plugin before server shutdown so the new broker observer can subscribe
+    // before recovery begins. No discovery or state is reannounced after restart.
+    client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":false})).await;
+    server.shutdown().await.unwrap();
+    let server = start_saved_mqtt(dir.path()).await;
+    let (mut observer, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    observer.subscribe("recovery/+/set").await;
+    let mut client = Client::connect_token(&server, &token).await;
+    client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":true})).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    for (id, _) in &controls {
+        wait_mqtt_state(&server, id, "unavailable").await;
+    }
+    observer.publish("recovery/online", "online", true).await;
+    for (id, value) in &controls {
+        wait_mqtt_state(&server, id, value).await;
+        assert_eq!(server.runewatt.states.get_str(id).unwrap().attributes["assumed_state"], true);
+    }
+    assert!(
+        tokio::time::timeout(Duration::from_millis(700), observer.message()).await.is_err(),
+        "recovery must not send commands"
+    );
+    // The first explicit toggle uses the restored switch state.
+    let id = &controls[0].0;
+    client.ok(json!({"type":"call_service","domain":"switch","service":"toggle","target":{"entity_id":[id]},"service_data":{}})).await;
+    assert_eq!(observer.message().await, ("recovery/switch/set".into(), "OFF".into()));
+    wait_mqtt_state(&server, id, "off").await;
     server.shutdown().await.unwrap();
 }

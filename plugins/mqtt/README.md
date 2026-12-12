@@ -1,5 +1,8 @@
 # MQTT (with device discovery)
 
+Optimistic switches, numbers, selections and text controls recover their last accepted
+state from v0.7.70 (package 0.45.0), without resending commands. See [recovery and report validation](../../docs/mqtt-coverage.md#optimistic-switchvalue-recovery-v0770).
+
 Timed motion/door sensors preserve their expiry and delayed-OFF deadlines across restart
 from v0.7.69 (package 0.44.0). See [recovery behavior and limits](../../docs/mqtt-coverage.md#timed-binary-sensor-recovery-v0769).
 

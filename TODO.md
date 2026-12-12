@@ -188,7 +188,12 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   restarts/reconnects, with expired readings unavailable and elapsed OFF delays settled
   before recovery. Protocol and production-broker tests cover disk restart, availability,
   repeated/reset/invalid reports, metadata/source edits, migration/removal and storage failures.
-  Non-expiring ordinary readings, optimistic controls and physical checks remain open.
+  v0.7.70 restores optimistic switch/number/select/text states after successful commands
+  or accepted reports, without publishing commands during recovery. Fresh reports win
+  during acknowledgment; invalid values cannot replace usable state. Protocol and
+  production-broker tests cover disk restart, no replay, availability, account isolation,
+  discovery lifecycle, corrupt/full storage and text/reset bounds. Non-expiring ordinary
+  readings, other optimistic control domains and physical checks remain open.
 
 - [ ] Reproduce the 2026-12-12 live MQTT compatibility warnings with the actual discovery
   payloads: Z-Wave `homeassistant/light/nodeID_8/rgb_dimmer/config` is rejected;

@@ -25,6 +25,7 @@ mod infrared;
 mod light;
 mod lock;
 mod mower;
+mod optimistic_cache;
 mod proto;
 mod readings;
 mod sensor;
@@ -496,6 +497,20 @@ impl Ent {
             }
         }
     }
+    fn persist_control(&mut self, broker: &Cfg, uid: &str) {
+        if !optimistic_cache::enabled(&self.component, &self.cfg) {
+            return;
+        }
+        match optimistic_cache::save(broker, uid, &self.cfg, &self.values) {
+            Ok(()) => self.event_storage_error = None,
+            Err(error) => {
+                if self.event_storage_error.is_none() {
+                    warn!("cannot persist MQTT control {uid}: {error}");
+                }
+                self.event_storage_error = Some("Control state persistence failed; restart recovery may be lost.");
+            }
+        }
+    }
     fn persist_reading(&mut self, broker: &Cfg, uid: &str) {
         let result = if binary_cache::enabled(&self.component, &self.cfg) {
             let Some(at) = self.received_at else { return };
@@ -526,6 +541,7 @@ impl Ent {
             && self.component != "update"
             && !actions::owns(&self.component)
             && !(self.component == "lawn_mower" && mower::optimistic(&self.cfg))
+            && !optimistic_cache::enabled(&self.component, &self.cfg)
         {
             self.values.clear();
         }
@@ -602,29 +618,11 @@ impl Ent {
         }
         let c = &self.cfg;
         let st = self.role_value("state");
-        let num = |r: &str| self.role_value(r).and_then(|v| v.trim().parse::<f64>().ok());
         let (state, attrs): (String, Value) = match self.component.as_str() {
             "sensor" => sensor::render(c, &self.values),
             "event" => event::render(c, &self.values),
             "device_tracker" => tracker::render(c, &self.values),
-            "number" => (
-                num("state").filter(|n| n.is_finite()).map(|n| n.to_string()).unwrap_or_else(|| "unknown".into()),
-                json!({"min":c["min"].as_f64().unwrap_or(1.0), "max":c["max"].as_f64().unwrap_or(100.0),
-                    "step":c["step"].as_f64().unwrap_or(1.0), "mode":s(c,"mode").unwrap_or("auto")}),
-            ),
-            "select" => (
-                st.filter(|v| {
-                    c["options"].as_array().is_some_and(|options| options.iter().any(|o| o.as_str() == Some(v)))
-                })
-                .unwrap_or("unknown")
-                .into(),
-                json!({"options":c["options"]}),
-            ),
-            "text" => (
-                st.unwrap_or("unknown").into(),
-                json!({"min":c["min"].as_u64().unwrap_or(0),
-                "max":c["max"].as_u64().unwrap_or(255), "mode":s(c,"mode").unwrap_or("text"), "pattern":c["pattern"]}),
-            ),
+            "number" | "select" | "text" => value_control::render(&self.component, c, &self.values),
             "binary_sensor" => binary_cache::render(c, &self.values),
             "switch" => switch::render(c, &self.values),
             "fan" => fan::render(c, &self.values),
@@ -1171,6 +1169,7 @@ impl Mqtt {
                 None if matches!(
                     e.component.as_str(),
                     "text"
+                        | "select"
                         | "lock"
                         | "switch"
                         | "sensor"
@@ -1211,6 +1210,13 @@ impl Mqtt {
                 }
                 e.attributes = attrs;
             } else {
+                if matches!(e.component.as_str(), "number" | "select" | "text") {
+                    if value_control::receive(&e.component, &e.cfg, &mut e.values, &v) {
+                        e.persist_control(&self.cfg, &uid);
+                        touched.insert(uid);
+                    }
+                    continue;
+                }
                 if matches!(e.component.as_str(), "date" | "time" | "datetime") {
                     if temporal::receive(&e.component, &e.cfg, &mut e.values, &v) {
                         touched.insert(uid);
@@ -1307,6 +1313,9 @@ impl Mqtt {
                         _ => climate::receive,
                     };
                     if receive(&e.cfg, &mut e.values, &role, &v) {
+                        if e.component == "switch" {
+                            e.persist_control(&self.cfg, &uid);
+                        }
                         if e.component == "update" {
                             e.persist_update(&self.cfg, &uid);
                         }
@@ -1405,6 +1414,12 @@ impl Mqtt {
     }
 
     fn remove_config(&mut self, key: &str, migrating: bool) -> Result<()> {
+        if !migrating
+            && let Some(uid) = self.config_topics.get(key)
+            && self.ents.get(uid).is_some_and(|e| optimistic_cache::owns(&e.component))
+        {
+            optimistic_cache::forget(&self.cfg, uid)?;
+        }
         if !migrating
             && let Some(uid) = self.config_topics.get(key)
             && self.ents.get(uid).is_some_and(|e| e.component == "binary_sensor")
@@ -1641,6 +1656,9 @@ impl Mqtt {
             return Ok(());
         }
         if let Some(old) = self.config_topics.get(topic).filter(|old| **old != uid).cloned() {
+            if self.ents.get(&old).is_some_and(|e| optimistic_cache::owns(&e.component)) {
+                optimistic_cache::forget(&self.cfg, &old)?;
+            }
             if self.ents.get(&old).is_some_and(|e| e.component == "binary_sensor") {
                 binary_cache::forget(&self.cfg, &old)?;
             }
@@ -1670,6 +1688,11 @@ impl Mqtt {
         if self.ents.contains_key(&uid) {
             if self.ents[&uid].component != component {
                 return Ok(());
+            }
+            let control_changed = optimistic_cache::owns(&component)
+                && optimistic_cache::signature(&self.ents[&uid].cfg) != optimistic_cache::signature(&cfg);
+            if control_changed {
+                optimistic_cache::forget(&self.cfg, &uid)?;
             }
             let binary_changed = component == "binary_sensor"
                 && binary_cache::signature(&self.ents[&uid].cfg) != binary_cache::signature(&cfg);
@@ -1715,6 +1738,7 @@ impl Mqtt {
                     || update_changed
                     || sensor_changed
                     || binary_changed
+                    || control_changed
                 {
                     if sensor_changed || binary_changed {
                         e.expires_at = None;
@@ -1793,6 +1817,17 @@ impl Mqtt {
             let mut restored = Readings::new(self.next_entity_instance.wrapping_add(1));
             let mut restore_error = None;
             let mut restored_expiry = None;
+            if optimistic_cache::enabled(&component, &cfg)
+                && !self.ents.contains_key(&uid)
+                && let Err(error) = optimistic_cache::restore(&self.cfg, &uid, &component, &cfg, &mut restored)
+            {
+                restored.clear();
+                if component == "switch" {
+                    restored.insert("state".into(), "unknown".into());
+                }
+                warn!("cannot restore MQTT control {uid}: {error}");
+                restore_error = Some("Stored control state could not be read; waiting for a report or command.");
+            }
             let mut restored_binary = binary_cache::Times::default();
             if binary_cache::enabled(&component, &cfg) && !self.ents.contains_key(&uid) {
                 match binary_cache::restore(&self.cfg, &uid, &cfg, &mut restored) {
@@ -1868,6 +1903,13 @@ impl Mqtt {
                     )
                 } else {
                     ("unavailable".into(), json!({}))
+                }
+            } else if optimistic_cache::enabled(&component, &cfg) {
+                if let Some(e) = self.ents.get(&uid) {
+                    let (state, attrs) = optimistic_cache::render(&component, &cfg, &e.values);
+                    (if e.available() { state } else { "unavailable".into() }, attrs)
+                } else {
+                    ("unavailable".into(), optimistic_cache::render(&component, &cfg, &restored).1)
                 }
             } else if component == "event" {
                 if let Some(e) = self.ents.get(&uid) {
@@ -2497,6 +2539,7 @@ impl Mqtt {
                 if e.component == "lawn_mower" {
                     e.persist_mower(&self.cfg, &uid);
                 }
+                e.persist_control(&self.cfg, &uid);
                 if actions::owns(&e.component) {
                     e.values.insert("state".into(), actions::recorded(&e.values)?);
                     match actions::save(&self.cfg, &uid, &e.cfg, &e.values) {
@@ -2640,7 +2683,7 @@ fn valid_control(component: &str, cfg: &Value) -> bool {
         "select" => cfg["options"].as_array().is_some_and(|options| {
             !options.is_empty()
                 && options.len() <= 256
-                && options.iter().all(Value::is_string)
+                && options.iter().all(|v| v.as_str().is_some_and(|s| s.chars().count() <= 255))
                 && options.iter().filter_map(Value::as_str).collect::<BTreeSet<_>>().len() == options.len()
         }),
         _ => {

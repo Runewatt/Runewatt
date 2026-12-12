@@ -1050,11 +1050,63 @@ preserve the previous discovery configuration.
 
 Protocol fixtures cover these paths, including failed acknowledgments and reconnects.
 A production-server/broker test checks multi-target validation, state reports, QoS 2
-and retained delivery to new subscribers for all three domains. Physical-device checks,
-persisted optimistic values, MQTT 5 message expiry and arbitrary Jinja remain open.
+and retained delivery to new subscribers for all three domains. Optimistic recovery
+follows in v0.7.70 below. Physical-device checks, MQTT 5 message expiry and arbitrary
+Jinja remain open.
 Contract reviewed against [MQTT number](https://www.home-assistant.io/integrations/number.mqtt/),
 [select](https://www.home-assistant.io/integrations/select.mqtt/) and
 [text](https://www.home-assistant.io/integrations/text.mqtt/) on 2026-12-12.
+
+### Optimistic switch/value recovery (v0.7.70)
+
+Switches, numbers, selects and text controls with `optimistic: true`, or no state topic,
+persist their latest accepted state after a report or successful command delivery.
+Restart/reconnect restores the value without publishing any device commands. A switch
+can toggle from its restored value. Fresh reports received during acknowledgment win
+over command estimates, including repeated reports and explicit resets. A failed
+command does not replace the previous successful estimate or retry automatically.
+`assumed_state: true` identifies these values as estimates, including number/select/text
+controls; this does not confirm that the physical device acted.
+
+Availability still requires a fresh or retained online report. Metadata-only edits and
+discovery migration preserve saved values; changes to command/state topics or templates,
+payloads, validation settings, units or optimistic mode invalidate them. Removing or
+replacing discovery clears the old snapshot. Non-optimistic controls wait for fresh or
+retained reports and do not use this cache. JSON attributes are not persisted.
+
+The cache is limited to 4 KiB per read and scoped to broker, TLS, account, discovery
+prefix and unique ID. Password rotation preserves state. Invalid versions/values expose
+`mqtt_restore_error` and recover as unknown; a storage-write failure leaves live control
+working, reports the persistence error and attempts to remove the older snapshot.
+Only a later accepted report or successful command clears that error after saving.
+
+Number reports must be finite and within the configured range; command step alignment
+does not constrain reported measurements. Invalid number/select reports preserve the
+previous value. `None` resets numbers/selections to unknown. Text reports preserve empty
+strings, whitespace and literal `None`/`unknown` text. Reported text is bounded to 255
+Unicode characters; command length/pattern restrictions still apply only to commands.
+Selection labels are also bounded to 255 characters and preserve surrounding spaces.
+Values too long for the host after numeric normalization are rejected before storage or
+command publication. Reset snapshots use a separate null marker, so they cannot collide
+with literal text or option labels.
+
+Wasm fixtures cover restart/reconnect, report/acknowledgment ordering, corruption and
+write failures, availability, account/prefix isolation, password rotation, migration,
+metadata/source/validation edits, replacement/removal, empty text and Unicode bounds.
+A production-broker test restarts the server from disk, observes all command topics
+before enabling the plugin, verifies restored values and confirms no command replay.
+The next explicit switch toggle uses the restored state. Physical controls and persisted
+optimistic state for other domains remain open.
+
+Contract reviewed against the current Home Assistant MQTT
+[switch](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/switch.py),
+[number](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/number.py),
+[select](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/select.py) and
+[text](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/text.py) implementations
+on 2026-12-12 (file revisions `b4ac6cc2f16ee7940f32be6dd62d58fe03db980a`,
+`9edcb999da48b863d715394cea4075ab1bfb3eaf`, `36bc10dccb988b62ef03bf9e1766d5694826c923`,
+`9cd40fd53aa9e344300ef634ebcfb3144566ea5c`). Text-state persistence is additional Runewatt
+behavior; the reviewed upstream text platform does not restore it.
 
 ### Switches and buttons (v0.7.39)
 
@@ -1070,17 +1122,17 @@ state. Fresh reports received during acknowledgment override optimistic estimate
 Buttons publish `payload_press` (default `PRESS`) on every explicit press. Their
 state records the UTC time of the press request only after successful publication/
 acknowledgment. This confirms sending, not the device's physical action. Button press
-timestamps and optimistic switch state are not restored after a reconnect or restart.
+timestamps are not restored after a reconnect or restart. Optimistic switch state
+recovers from v0.7.70 as described below.
 
 Both domains support `command_template`, QoS 0/1/2 and `retain` (including `ret`).
 Retention defaults to false. Every targeted control and template is validated before
 publishing. Unknown fields, mixed domains and unsupported templates send nothing;
 delivery failures never retry commands automatically. Invalid discovery edits retain
 the working configuration. Removal/recreation during an acknowledgment stops commands
-to the replaced target. Reported switch readings reset on configuration changes and
-reconnects; old topics detach. Ambiguous, empty or reset-colliding state payloads are
-rejected. Persisted optimistic state, MQTT 5 message expiry and
-arbitrary Jinja remain unsupported.
+to the replaced target. Non-optimistic switch readings reset on configuration changes
+and reconnects; old topics detach. Ambiguous, empty or reset-colliding state payloads
+are rejected. MQTT 5 message expiry and arbitrary Jinja remain unsupported.
 
 Wasm protocol fixtures cover commands, state/reset reports, templates, scalar payloads,
 retention, preflight validation, failed acknowledgments and discovery changes. A

@@ -40,6 +40,8 @@ mod light_template;
 mod lock;
 #[path = "mqtt_mower.rs"]
 mod mower;
+#[path = "mqtt_optimistic_cache.rs"]
+mod optimistic_cache;
 #[path = "mqtt_reports.rs"]
 mod reports;
 #[path = "mqtt_sensor.rs"]
