@@ -51,14 +51,15 @@ in either direction; triggers are inactive during the handoff.
 | event | Validated JSON event types, distinct receipt timestamps, templates, availability and retained replay suppression |
 | alarm_control_panel | Reported alarm states, all arm/disarm/trigger commands, supported modes, code checks/templates and QoS/retention |
 | device_tracker | Home/away/custom reports, GPS and explicit zones, source types, templates, availability and fresh-report timestamps |
-| camera, date, datetime | Not implemented |
+| camera | Not implemented |
+| date, time, datetime | ISO reports, set-value actions, report timezones, templates, per-field optimism and QoS/retention |
 | humidifier | Power, current/target humidity, modes, action reports, templates, per-field optimism and retained commands |
 | image, infrared, lawn_mower, notify, scene | Not implemented |
 | valve | Binary/position reports, scaled open/close/set-position, optional stop, templates, QoS/retention and read-only capabilities |
 | water_heater | Current/target temperature, modes, power, native units, templates, per-field optimism and retained commands |
 | siren | On/off/toggle, tones, volume/duration, JSON and plain reports, templates, QoS/retention and validated commands |
 | vacuum | State-schema activity/attributes, cleaning controls, fan speeds, custom commands, persistent room mapping, segment templates and QoS/retention |
-| tag, time, update | Not implemented |
+| tag, update | Not implemented |
 
 The domain inventory was compared with [Home Assistant's MQTT platform list and discovery
 contract](https://www.home-assistant.io/integrations/mqtt/) on 2026-12-11. A supported domain
@@ -67,6 +68,53 @@ groups (including sensor groups), complete device-class/unit compatibility valid
 persisted reading age, entity naming overrides and arbitrary Jinja remain open. Standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
 event entity per device, so button-only remotes receive a registry ID too.
+
+### Date and time controls (v0.7.54)
+
+`date`, `time` and `datetime` discovery works in individual and device envelopes.
+A command topic is required; the state topic is optional. Value/command templates,
+availability, JSON attributes, QoS 0/1/2, retained commands and optimistic mode use
+the shared MQTT lifecycle. Missing state topics imply optimistic mode; estimates
+are applied only after successful delivery, and a report received during the
+acknowledgment wins. Failures do not trigger an automatic retry.
+
+Dates use `YYYY-MM-DD`; times use `HH:MM[:SS[.ffffff]]`. Date/time values use an
+ISO date and time separated by `T` or a space. Reports without a configured
+`timezone` (`tz`) require an explicit RFC 3339 offset. With a valid IANA report
+timezone, reports must be local times without an offset; they are converted to UTC.
+Invalid dates, leap seconds, out-of-range years, conflicting offsets and ambiguous
+or nonexistent local times are rejected without replacing the last reading. Empty
+messages preserve it; `None` or a template's JSON null resets it to unknown. Dates
+use years 1–9999 and fractional seconds support up to six digits. Locale-dependent
+freeform expressions such as “tomorrow” or `12/31/2026` are not interpreted.
+
+Actions are `date.set_value` with `date`, `time.set_value` with `time`, and
+`datetime.set_value` with `datetime`. The server resolves offset-free date/time
+commands in the home's timezone. A repeated or skipped daylight-saving time needs
+an explicit offset. The wire command preserves the caller's offset independently
+of the report timezone, matching the upstream command contract. Templates receive
+`value` as the normalized ISO string plus `entity_id`; the bounded template language
+applies, so Python datetime methods and arbitrary Jinja are not supported. All
+MQTT targets are validated before sending any command.
+
+The device panel uses explicit Set actions and the home timezone, preserves edits
+across status reports, and resets drafts on navigation. Native date/time inputs
+support ordinary values; exact-text editing preserves microseconds that native
+browser inputs cannot represent. An optional UTC offset disambiguates repeated
+local times. Non-optimistic controls wait for a device report before changing state.
+Tests cover protocol and discovery changes, templates, metadata protection, QoS,
+retention, acknowledgment interleavings, failure/recovery, panel behavior, permissions
+and a real broker/Wasm round trip. Physical-device checks remain outstanding.
+
+Contracts reviewed on 2026-12-12 against Home Assistant's MQTT
+[date](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/date.py)
+(blob `d1e8a8858a30d042064c2506a06699f52c14dcfd`),
+[time](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/time.py)
+(blob `8f498b695e2b28d864e70480b430a71e47fdce74`), and
+[datetime](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/datetime.py)
+(blob `c10508fd3d0c9d3bb35e4a7e8859300001fb20df`) platforms, plus
+[datetime services](https://github.com/home-assistant/core/blob/dev/homeassistant/components/datetime/services.py)
+(blob `479a44fdacb80e460b03ac5194659d1240652e65`).
 
 ### Vacuums (v0.7.52)
 

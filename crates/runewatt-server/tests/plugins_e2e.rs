@@ -3576,3 +3576,101 @@ async fn mqtt_value_controls_validate_batches_and_retain_commands_through_the_pr
     );
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_temporal_controls_use_home_timezone_and_reported_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    device.subscribe_qos("clock/set/#", 2).await;
+    let mut client = Client::connect(&server).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    server.runewatt.config.write().time_zone = "America/New_York".into();
+    device.publish("homeassistant/device/clock/config",&json!({"dev":{"ids":"clock"},"o":{"name":"fixture"},"cmps":{
+        "date":{"p":"date","uniq_id":"date","cmd_t":"clock/set/date","stat_t":"clock/date","qos":2},
+        "time":{"p":"time","uniq_id":"time","cmd_t":"clock/set/time","stat_t":"clock/time","qos":2},
+        "datetime":{"p":"datetime","uniq_id":"datetime","cmd_t":"clock/set/datetime","stat_t":"clock/datetime","tz":"America/New_York","qos":2}
+    }}).to_string(),true).await;
+    for (topic, value) in
+        [("clock/date", "2028-02-29"), ("clock/time", "07:30"), ("clock/datetime", "2026-07-01T12:00")]
+    {
+        device.publish(topic, value, true).await;
+    }
+    let mut ids = std::collections::BTreeMap::new();
+    for (domain, expected) in [("date", "2028-02-29"), ("time", "07:30:00"), ("datetime", "2026-07-01T16:00:00Z")] {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            if let Some(entry) = server
+                .runewatt
+                .registries
+                .entities
+                .list()
+                .into_iter()
+                .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == domain)
+                && server.runewatt.states.get(&entry.entity_id).is_some_and(|s| s.state == expected)
+            {
+                ids.insert(domain, entry.entity_id);
+                break;
+            }
+            assert!(Instant::now() < deadline, "{domain} discovery did not arrive");
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    }
+    let services = client.ok(json!({"type":"get_services"})).await;
+    for (domain, input, wire) in [
+        ("date", "2028-03-01", "2028-03-01"),
+        ("time", "08:45", "08:45:00"),
+        ("datetime", "2026-07-02T12:00", "2026-07-02T12:00:00-04:00"),
+    ] {
+        assert_eq!(services[domain]["set_value"]["fields"][domain]["required"], true);
+        let old = server.runewatt.states.get(&ids[domain]).unwrap().state.clone();
+        client.ok(json!({"type":"call_service","domain":domain,"service":"set_value","target":{"entity_id":ids[domain]},"service_data":{domain:input}})).await;
+        let (topic, payload, qos) = device.message_qos().await;
+        assert_eq!(topic, format!("clock/set/{domain}"));
+        assert_eq!(payload, wire);
+        assert_eq!(qos, 2);
+        assert_eq!(server.runewatt.states.get(&ids[domain]).unwrap().state, old);
+    }
+    for value in ["2026-03-08T02:30", "2026-11-01T01:30", "2026-02-30T12:00"] {
+        assert_eq!(client.cmd(json!({"type":"call_service","domain":"datetime","service":"set_value","target":{"entity_id":ids["datetime"]},"service_data":{"datetime":value}})).await["success"],false);
+    }
+    client.ok(json!({"type":"call_service","domain":"datetime","service":"set_value","target":{"entity_id":ids["datetime"]},"service_data":{"datetime":"2026-11-01T01:30:00-05:00"}})).await;
+    let (_, payload, _) = device.message_qos().await;
+    assert_eq!(payload, "2026-11-01T01:30:00-05:00");
+    let user = server.auth.verify(server.initial_token.as_deref().unwrap()).unwrap().user.id;
+    let (_, token) = server
+        .auth
+        .create_token_with(
+            &user,
+            "reader",
+            &runewatt_api::scope::ScopeSet::parse_all(&["states:read:*"]).unwrap(),
+            runewatt_api::auth::TokenKind::User,
+            None,
+        )
+        .unwrap();
+    let mut reader = Client::connect_token(&server, &token).await;
+    assert_eq!(reader.cmd(json!({"type":"call_service","domain":"date","service":"set_value","target":{"entity_id":ids["date"]},"service_data":{"date":"2028-03-01"}})).await["success"],false);
+    assert!(tokio::time::timeout(Duration::from_millis(150), device.message_qos()).await.is_err());
+    device.publish("clock/datetime", "2026-07-02T12:00", false).await;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while server.runewatt.states.get(&ids["datetime"]).unwrap().state != "2026-07-02T16:00:00Z" {
+        assert!(Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    server.shutdown().await.unwrap();
+}

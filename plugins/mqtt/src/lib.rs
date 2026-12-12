@@ -24,6 +24,7 @@ mod readings;
 mod sensor;
 mod siren;
 mod switch;
+mod temporal;
 mod tpl;
 mod tracker;
 mod triggers;
@@ -321,6 +322,7 @@ const ABBREV: &[(&str, &str)] = &[
     ("temp_stat_tpl", "temperature_state_template"),
     ("temp_step", "temp_step"),
     ("uniq_id", "unique_id"),
+    ("tz", "timezone"),
     ("unit_of_meas", "unit_of_measurement"),
     ("val_tpl", "value_template"),
 ];
@@ -534,6 +536,7 @@ impl Ent {
             "humidifier" => humidifier::render(c, &self.values),
             "water_heater" => water_heater::render(c, &self.values),
             "siren" => siren::render(c, &self.values),
+            "date" | "time" | "datetime" => temporal::render(c, &self.values),
             "vacuum" => vacuum::render(c, &self.values),
             "light" => light::render(c, &self.values),
             "cover" => cover::render(c, &self.values),
@@ -972,11 +975,21 @@ impl Mqtt {
             let template = tpl_key.and_then(|k| s(&e.cfg, &k).map(String::from));
             let templated = template.is_some();
             let mut v = match template {
-                Some(t) => match if e.component == "sensor" && role != "attributes" {
+                Some(t) => match if matches!(e.component.as_str(), "sensor" | "date" | "time" | "datetime")
+                    && role != "attributes"
+                {
                     tpl::render_sensor_message(&t, payload, &json!({"entity_id":e.entity.id}))
                 } else if matches!(
                     e.component.as_str(),
-                    "event" | "alarm_control_panel" | "humidifier" | "water_heater" | "siren" | "vacuum"
+                    "event"
+                        | "alarm_control_panel"
+                        | "humidifier"
+                        | "water_heater"
+                        | "siren"
+                        | "vacuum"
+                        | "date"
+                        | "time"
+                        | "datetime"
                 ) {
                     tpl::render_message_variables(&t, payload, &json!({"entity_id":e.entity.id}))
                 } else if matches!(e.component.as_str(), "cover" | "valve") {
@@ -1037,6 +1050,12 @@ impl Mqtt {
                 }
                 e.attributes = attrs;
             } else {
+                if matches!(e.component.as_str(), "date" | "time" | "datetime") {
+                    if temporal::receive(&e.component, &e.cfg, &mut e.values, &v) {
+                        touched.insert(uid);
+                    }
+                    continue;
+                }
                 if e.component == "device_tracker" {
                     if tracker::receive(&e.cfg, &mut e.values, &v) {
                         reported.insert(uid.clone());
@@ -1343,6 +1362,9 @@ impl Mqtt {
             "number",
             "select",
             "text",
+            "date",
+            "time",
+            "datetime",
         ]
         .contains(&component.as_str())
         {
@@ -1892,6 +1914,9 @@ impl Mqtt {
                     "humidifier" => humidifier::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
                     "water_heater" => water_heater::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
                     "siren" => siren::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
+                    "date" | "time" | "datetime" => {
+                        temporal::command(&e.component, &e.cfg, &call.service, &call.data, &e.entity.id)
+                    }
                     "vacuum" => vacuum::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
                     "cover" => cover::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
                     "valve" => valve::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
@@ -1971,6 +1996,9 @@ fn valid_control(component: &str, cfg: &Value) -> bool {
             .any(|key| cfg.get(key).is_some_and(|v| v.as_u64().and_then(|s| s.checked_mul(1000)).is_none()))
     {
         return false;
+    }
+    if matches!(component, "date" | "time" | "datetime") {
+        return temporal::valid(component, cfg);
     }
     if component == "sensor" {
         return sensor::valid(cfg);

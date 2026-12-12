@@ -1083,6 +1083,7 @@ name = "mqtt"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "chrono-tz",
  "regex-lite",
  "runewatt-plugin-sdk",
  "serde",
@@ -1387,18 +1388,18 @@ dependencies = [
 
 [[package]]
 name = "runewatt-consoles"
-version = "0.7.53"
+version = "0.7.54"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "runewatt-ir"
-version = "0.7.53"
+version = "0.7.54"
 
 [[package]]
 name = "runewatt-kasa"
-version = "0.7.53"
+version = "0.7.54"
 dependencies = [
  "aes",
  "md-5",

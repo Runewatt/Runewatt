@@ -117,6 +117,9 @@ fn add_components(root: &Value, device: &Value, cmps: &Value, out: &mut Vec<Comp
             "number",
             "select",
             "text",
+            "date",
+            "time",
+            "datetime",
             "device_automation",
         ]
         .contains(&platform)

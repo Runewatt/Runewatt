@@ -127,6 +127,11 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   partial status reports and device-panel actions. Protocol, panel and production-host
   tests cover capability validation, report ordering and failed delivery. Physical
   vacuums and persisted readings remain open.
+  v0.7.54 adds date/time/datetime discovery, ISO report validation, timezone-aware
+  date/time actions, command templates and explicit device-panel editing. Protocol,
+  panel and production-host tests cover leap dates, daylight-saving gaps/repeats,
+  partial/null reports, precision, permissions and delivery/recovery. Physical-device
+  checks, persisted readings and the remaining domains/advanced fields stay open.
 
 - [x] Vacuum room cleaning (v0.7.53): persistent room-to-segment assignments,
   reviewed-map snapshots, `vacuum.clean_area`, typed segment command templates and

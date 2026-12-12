@@ -15,6 +15,7 @@ import HumidifierExtras from './cards/HumidifierExtras.vue'
 import WaterHeaterExtras from './cards/WaterHeaterExtras.vue'
 import SirenExtras from './cards/SirenExtras.vue'
 import VacuumExtras from './cards/VacuumExtras.vue'
+import TemporalExtras from './cards/TemporalExtras.vue'
 import LockExtras from './cards/LockExtras.vue'
 import CameraPlayer from './CameraPlayer.vue'
 import EntitySettings from './EntitySettings.vue'
@@ -145,6 +146,7 @@ async function copyId() {
         <LightExtras v-else-if="domainOf(entity.entity_id) === 'light'" :key="entity.entity_id" :entity="entity" />
         <ValveExtras v-else-if="domainOf(entity.entity_id) === 'valve'" :key="entity.entity_id" :entity="entity" />
         <CoverExtras v-else-if="domainOf(entity.entity_id) === 'cover'" :key="entity.entity_id" :entity="entity" />
+        <TemporalExtras v-else-if="['date', 'time', 'datetime'].includes(domainOf(entity.entity_id))" :key="entity.entity_id" :entity="entity" />
         <VacuumExtras v-else-if="domainOf(entity.entity_id) === 'vacuum'" :key="entity.entity_id" :entity="entity" />
         <SirenExtras v-else-if="domainOf(entity.entity_id) === 'siren'" :key="entity.entity_id" :entity="entity" />
         <WaterHeaterExtras v-else-if="domainOf(entity.entity_id) === 'water_heater'" :key="entity.entity_id" :entity="entity" />

@@ -101,7 +101,7 @@ pub fn standard_services(domain: &str) -> &'static [&'static str] {
         "schedule" => &["get_schedule"],
         "calendar" => &["get_events"],
         "todo" => &["get_items", "add_item", "update_item", "remove_item", "remove_completed_items"],
-        "text" | "input_text" => &["set_value"],
+        "text" | "input_text" | "date" | "time" | "datetime" => &["set_value"],
         "scene" => &["turn_on"],
         "vacuum" => &[
             "start",
@@ -235,6 +235,7 @@ fn describe(domain: &str, service: &str) -> ServiceDescription {
         ("input_select", "select_next" | "select_previous") => json!({"cycle": field(json!({"boolean": {}}))}),
         ("input_select", "set_options") => json!({"options": field(json!({"text": {"multiple": true}}))}),
         ("counter", "set_value") => json!({"value": field(json!({"number": {"step": 1, "mode": "box"}}))}),
+        ("date" | "time" | "datetime", "set_value") => json!({domain:{"required":true,"selector":{domain:{}}}}),
         ("input_datetime", "set_datetime") => json!({
             "date": field(json!({"text": {}})),
             "time": field(json!({"time": {}})),
@@ -378,7 +379,17 @@ impl EntityServiceRouter {
         }
     }
 
-    async fn dispatch(&self, call: ServiceCall) -> Result<Option<Value>, ServiceError> {
+    async fn dispatch(&self, mut call: ServiceCall) -> Result<Option<Value>, ServiceError> {
+        if call.domain == "datetime" && call.service == "set_value" {
+            let input = call
+                .data
+                .get("datetime")
+                .and_then(Value::as_str)
+                .ok_or_else(|| ServiceError::Validation("datetime is required".into()))?;
+            let normalized = crate::temporal::datetime(input, &self.runewatt.config.read().time_zone)
+                .map_err(ServiceError::Validation)?;
+            call.data.insert("datetime".into(), json!(normalized));
+        }
         if call.domain == "calendar" && call.service == "get_events" {
             return self.dispatch_calendar(call).await;
         }
