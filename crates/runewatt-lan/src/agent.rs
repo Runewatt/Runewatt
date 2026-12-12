@@ -663,10 +663,14 @@ impl Agent {
                     .local_ip()
                     .ok_or_else(|| LanError::Unavailable("the LAN agent can't tell its address".into()))?;
                 r.addresses = vec![ip.to_string()];
+                // Publish and replace ownership under the same lock as withdrawal.
+                // Otherwise the old connection can withdraw the newly published
+                // record before this request installs its generation.
+                let mut ads = self.ads.lock().unwrap();
                 net.advertise(&r)?;
                 let full = full_name(&r.service_type, &r.instance_name);
                 let generation = self.next_id.fetch_add(1, Ordering::Relaxed);
-                self.ads.lock().unwrap().insert(full.clone(), generation);
+                ads.insert(full.clone(), generation);
                 Answer::Hold { service_type: r.service_type, instance: r.instance_name, full, generation }
             }
             Request::Udp { port, .. } => {
