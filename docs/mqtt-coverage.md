@@ -48,7 +48,8 @@ in either direction; triggers are inactive during the handoff.
 | select | Options, state, validated select-option, command template and retained commands |
 | text | State, length/pattern validation, command template and retained set-value; raw whitespace is preserved |
 | device_automation | Discovered topic/payload/template matches emit button/remote events and registry-bound device actions |
-| alarm_control_panel, camera, date, datetime, device_tracker, event | Not implemented |
+| event | Validated JSON event types, distinct receipt timestamps, templates, availability and retained replay suppression |
+| alarm_control_panel, camera, date, datetime, device_tracker | Not implemented |
 | humidifier, image, infrared, lawn_mower, notify, scene | Not implemented |
 | siren, tag, time, update, vacuum, valve, water_heater | Not implemented |
 
@@ -58,8 +59,58 @@ means the behavior named above, not every option on that platform. Template-sche
 groups (including sensor groups), complete device-class/unit compatibility validation,
 persisted reading age, entity naming overrides and arbitrary Jinja remain open. Standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
-event entity per device, so button-only remotes receive a registry ID too. The separate
-MQTT `event` discovery platform remains unimplemented.
+event entity per device, so button-only remotes receive a registry ID too.
+
+### Event discovery (v0.7.44)
+
+The separate `event` platform accepts a required `state_topic` and `event_types` /
+`evt_typ` list (or one string). Device classes `button`, `doorbell` and `motion` are
+accepted case-insensitively. Single-component and device-envelope discovery share
+availability, QoS, JSON attributes and the documented value-template subset, including
+presence guards and `entity_id`.
+
+Publish a JSON object such as `{"event_type":"ring","press_count":1}`. The type must
+match a declared value. Each accepted message records a UTC receipt timestamp and its
+event details. Repeated events advance by at least one millisecond, even within the
+same processing tick, so state-triggered automations and history see each event.
+New events replace old event details. Invalid messages preserve the previous event;
+attribute-only updates preserve its timestamp. Payloads cannot replace identity,
+declared event types or device-action capabilities.
+
+Messages received with the MQTT retained flag are ignored on the event state route.
+This prevents an old press from firing when subscribing or reconnecting. Live reports
+still follow the broker's delivery semantics; QoS 1 can redeliver a message. Config
+changes, reconnects and restarts clear the last event to unknown. Restoring the last
+event timestamp/details without replaying it remains open. Availability can hide and
+later reveal an event, so state automations should exclude recovery from unavailable:
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: event.doorbell
+    not_from: [unavailable]
+    not_to: [unknown, unavailable]
+conditions:
+  - condition: template
+    value_template: "{{ trigger.to_state.attributes.event_type == 'ring' }}"
+actions:
+  - action: light.turn_on
+    target:
+      entity_id: light.porch
+```
+
+Event payloads are limited to 2 KiB and the shared JSON node/depth bounds. Up to 64
+distinct nonempty event types fit within 1 KiB of JSON, each at most 128 bytes. Invalid
+discovery edits preserve the existing routes and event. Reserved internal remote-action
+IDs cannot be claimed by ordinary event discovery.
+
+Wasm tests cover repeats, templates, malformed data, bounds, metadata protection,
+edits/removal, envelopes and reconnects. A production broker/host test checks real
+automation execution and history, large attribute snapshots, QoS 2 and restart replay
+suppression. Physical devices remain unverified. Contract reviewed against
+[MQTT event](https://www.home-assistant.io/integrations/event.mqtt/) and the MQTT/event
+entity source revisions `866e3a8a58ae92dffb8d6dbf5ee651260a45a3f5` /
+`f118894bc209f0b3e533037019c4784bba85ee2c` on 2026-12-12.
 
 ### Device identity and metadata (v0.7.43)
 

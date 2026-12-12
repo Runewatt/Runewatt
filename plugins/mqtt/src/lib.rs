@@ -11,6 +11,7 @@ mod climate;
 mod cover;
 mod devices;
 mod discovery;
+mod event;
 mod event_devices;
 mod fan;
 mod light;
@@ -91,6 +92,7 @@ struct CommandPlan {
 
 /// HA's discovery abbreviations (the ones this plugin reads).
 const ABBREV: &[(&str, &str)] = &[
+    ("evt_typ", "event_types"),
     ("cod_form", "code_format"),
     ("pl_rst", "payload_reset"),
     ("stat_jam", "state_jammed"),
@@ -434,7 +436,11 @@ impl Ent {
                 _ => self.last_avail.unwrap_or(false),
             };
         if !available || (self.expire_after().is_some() && self.expires_at.is_none_or(|t| timers::now_ms() >= t)) {
-            let mut attrs = json!({});
+            let mut attrs = if self.component == "event" {
+                attributes::merge(&self.attributes, event::render(&self.cfg, &self.values).1)
+            } else {
+                json!({})
+            };
             self.add_template_issues(&mut attrs);
             self.entity.set("unavailable", attrs)?;
             return Ok(());
@@ -444,6 +450,7 @@ impl Ent {
         let num = |r: &str| self.role_value(r).and_then(|v| v.trim().parse::<f64>().ok());
         let (state, attrs): (String, Value) = match self.component.as_str() {
             "sensor" => sensor::render(c, &self.values),
+            "event" => event::render(c, &self.values),
             "number" => (
                 num("state").filter(|n| n.is_finite()).map(|n| n.to_string()).unwrap_or_else(|| "unknown".into()),
                 json!({"min":c["min"].as_f64().unwrap_or(1.0), "max":c["max"].as_f64().unwrap_or(100.0),
@@ -884,6 +891,9 @@ impl Mqtt {
         let mut reported = BTreeSet::new();
         for (uid, role, tpl_key) in targets {
             let Some(e) = self.ents.get_mut(&uid) else { continue };
+            if e.component == "event" && role == "state" && retained {
+                continue;
+            }
             if let Some(avail_topic) = role.strip_prefix("avty:") {
                 let (on, off, t) = availability_entry(&e.cfg, avail_topic);
                 let v = match t {
@@ -908,6 +918,8 @@ impl Mqtt {
             let mut v = match template {
                 Some(t) => match if e.component == "sensor" && role != "attributes" {
                     tpl::render_sensor_message(&t, payload, &json!({"entity_id":e.entity.id}))
+                } else if e.component == "event" {
+                    tpl::render_message_variables(&t, payload, &json!({"entity_id":e.entity.id}))
                 } else if e.component == "cover" {
                     let mut vars = cover::variables(&e.cfg);
                     vars["entity_id"] = json!(e.entity.id);
@@ -946,6 +958,12 @@ impl Mqtt {
                 };
                 e.attributes = attrs;
             } else {
+                if e.component == "event" {
+                    if event::receive(&e.cfg, &mut e.values, &v, timers::now_ms()) {
+                        touched.insert(uid);
+                    }
+                    continue;
+                }
                 if matches!(e.component.as_str(), "light" | "fan" | "cover" | "climate" | "lock" | "switch") {
                     let receive = match e.component.as_str() {
                         "light" => light::receive,
@@ -1132,6 +1150,9 @@ impl Mqtt {
         if component == "climate" {
             climate::default_unit(&mut cfg);
         }
+        if component == "event" {
+            event::normalize(&mut cfg);
+        }
         if let Err(e) = qos(&cfg) {
             warn!("ignoring invalid MQTT discovery on {topic}: {e}");
             return Ok(());
@@ -1166,6 +1187,7 @@ impl Mqtt {
         }
         if ![
             "sensor",
+            "event",
             "binary_sensor",
             "switch",
             "light",
@@ -1187,6 +1209,10 @@ impl Mqtt {
             return Ok(());
         }
         let unique_id = s(&cfg, "unique_id").unwrap_or(fallback_id).to_string();
+        if component == "event" && event::reserved(&unique_id) {
+            warn!("ignoring MQTT event discovery using a reserved remote action ID");
+            return Ok(());
+        }
         if component == "sensor" && unique_id == CONNECTION_ID {
             warn!("ignoring MQTT discovery using the reserved connection sensor ID");
             return Ok(());
@@ -1724,6 +1750,9 @@ fn valid_control(component: &str, cfg: &Value) -> bool {
     }
     if component == "sensor" {
         return sensor::valid(cfg);
+    }
+    if component == "event" {
+        return event::valid(cfg);
     }
     if component == "lock" {
         return lock::valid(cfg);

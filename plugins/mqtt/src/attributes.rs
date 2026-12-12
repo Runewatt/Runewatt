@@ -31,6 +31,8 @@ fn protected(key: &str) -> bool {
         "available"
             | "mqtt_template_errors"
             | "device_info"
+            | "device_triggers"
+            | "event_types"
             | "entity_category"
             | "entity_id"
             | "entity_registry_enabled_default"

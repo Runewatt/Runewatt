@@ -2345,6 +2345,162 @@ async fn mqtt_device_aliases_connections_and_remote_actions_share_owned_registry
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_event_discovery_fires_each_real_event_once_through_automations_and_history() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    let mut client = Client::connect(&server).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    device.publish("events/press", r#"{"event_type":"ring","press_count":99}"#, true).await;
+    device
+        .publish(
+            "homeassistant/event/doorbell/config",
+            &json!({"uniq_id":"doorbell","name":"Doorbell",
+        "stat_t":"events/press","json_attr_t":"events/attrs","evt_typ":["ring","double"],"qos":2,
+        "dev_cla":"doorbell","dev":{"ids":"doorbell","name":"Front door"}})
+            .to_string(),
+            true,
+        )
+        .await;
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let id = loop {
+        if let Some(e) = server
+            .runewatt
+            .registries
+            .entities
+            .list()
+            .into_iter()
+            .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == "doorbell")
+        {
+            break e.entity_id.to_string();
+        }
+        assert!(Instant::now() < deadline, "missing event entity");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    };
+    // Exercise the combined attribute budget through the real host.
+    device
+        .publish(
+            "events/attrs",
+            &json!({"battery":90,"details":"x".repeat(7000),
+        "event_type":"fake","event_types":["fake"],"device_triggers":[{}]})
+            .to_string(),
+            true,
+        )
+        .await;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        if server.runewatt.states.get_str(&id).is_some_and(|s| s.attributes.get("battery") == Some(&json!(90))) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "event attributes not received");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    let state = server.runewatt.states.get_str(&id).unwrap();
+    assert_eq!(state.state, "unknown");
+    assert_eq!(state.attributes["event_types"], json!(["ring", "double"]));
+    assert_eq!(state.attributes["event_type"], Value::Null);
+    assert!(!state.attributes.contains_key("device_triggers"));
+    let saved:Value=reqwest::Client::new()
+        .put(format!("http://{}/api/runewatt/automations/mqtt_event",server.local_addr))
+        .bearer_auth(server.initial_token.as_ref().unwrap())
+        .json(&json!({"alias":"Doorbell events","mode":"parallel",
+            "triggers":[{"trigger":"state","entity_id":id,"not_from":["unavailable"],"not_to":["unknown","unavailable"]}],
+            "conditions":[{"condition":"template","value_template":"{{ trigger.to_state.attributes.event_type == 'ring' }}"}],
+            "actions":[{"event":"mqtt_event_observed","event_data":{"kind":"{{ trigger.to_state.attributes.event_type }}",
+                "timestamp":"{{ trigger.to_state.state }}","count":"{{ trigger.to_state.attributes.press_count }}"}}]}))
+        .send().await.unwrap().json().await.unwrap();
+    assert_eq!(saved["live"], true, "{saved}");
+    assert_eq!(saved["enabled"], true, "{saved}");
+    let mut observed = server.runewatt.bus.subscribe(Some("mqtt_event_observed"));
+    let start = chrono::Utc::now() - chrono::Duration::seconds(1);
+    for count in 1..=3 {
+        device
+            .publish(
+                "events/press",
+                &json!({"event_type":"ring","press_count":count,"detail":"x".repeat(1700)}).to_string(),
+                false,
+            )
+            .await;
+    }
+    let mut timestamps = std::collections::BTreeSet::new();
+    let mut counts = std::collections::BTreeSet::new();
+    for _ in 0..3 {
+        let event = tokio::time::timeout(Duration::from_secs(15), observed.recv()).await.unwrap().unwrap();
+        assert_eq!(event.data["kind"], "ring");
+        timestamps.insert(event.data["timestamp"].as_str().unwrap().to_string());
+        counts.insert(event.data["count"].as_i64().unwrap());
+    }
+    assert_eq!(counts, std::collections::BTreeSet::from([1, 2, 3]));
+    assert_eq!(timestamps.len(), 3);
+    // Attribute-only and invalid messages cannot trigger another event automation.
+    device.publish("events/attrs", r#"{"battery":80,"event_type":"fake"}"#, false).await;
+    for payload in ["ring", r#"{"event_type":"invalid"}"#, r#"{"value":"ring"}"#] {
+        device.publish("events/press", payload, false).await;
+    }
+    device.publish_qos("events/press", r#"{"event_type":"ring","press_count":4}"#, 2).await;
+    let event = tokio::time::timeout(Duration::from_secs(15), observed.recv()).await.unwrap().unwrap();
+    assert_eq!(event.data["count"], 4);
+    assert!(timestamps.insert(event.data["timestamp"].as_str().unwrap().to_string()));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let history = client
+            .ok(json!({"type":"history/history_during_period","start_time":start.to_rfc3339(),
+            "entity_ids":[id],"no_attributes":true}))
+            .await;
+        let recorded: std::collections::BTreeSet<_> = history[&id]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|p| p["s"].as_str())
+            .filter(|s| s.ends_with('Z'))
+            .map(str::to_string)
+            .collect();
+        if recorded == timestamps {
+            break;
+        }
+        assert!(Instant::now() < deadline, "missing or phantom event timestamps: {history}");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(observed.try_recv().is_none());
+    client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":false})).await;
+    client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":true})).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        if server
+            .runewatt
+            .states
+            .get_str(&id)
+            .is_some_and(|s| s.state == "unknown" && s.attributes.get("battery") == Some(&json!(90)))
+        {
+            break;
+        }
+        assert!(Instant::now() < deadline, "event did not reconnect without replay");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    device.publish_qos("events/press", r#"{"event_type":"ring","press_count":5}"#, 2).await;
+    let event = tokio::time::timeout(Duration::from_secs(15), observed.recv()).await.unwrap().unwrap();
+    assert_eq!(event.data["count"], 5);
+    assert!(observed.try_recv().is_none());
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn mqtt_lock_codes_latch_and_reports_work_through_the_production_host() {
     let dir = tempfile::tempdir().unwrap();
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();

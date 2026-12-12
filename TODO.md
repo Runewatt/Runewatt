@@ -91,6 +91,10 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   action routing, foreign-device isolation and persistence. Standalone device registration,
   component child devices, configuration URLs and registry consolidation remain open;
   see the coverage guide for cold-start event identity and parent-link limitations.
+  v0.7.44 adds event discovery for buttons, doorbells and motion, with validated types,
+  templates and distinct timestamps for repeated events. Wasm and production-host tests
+  cover automation/history delivery, retained replay suppression, bounds, edits/removal,
+  availability and restart. Last-event restoration and physical-device checks remain open.
 - [x] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
   keep unsupported templates visible instead of silently accepting them (v0.7.26).
   Synthetic fixtures record reviewed upstream revisions and exercise readings, commands,

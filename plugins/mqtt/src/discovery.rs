@@ -98,6 +98,7 @@ fn add_components(root: &Value, device: &Value, cmps: &Value, out: &mut Vec<Comp
         let platform = s(&config, "platform").ok_or("component needs a platform")?;
         if ![
             "sensor",
+            "event",
             "binary_sensor",
             "switch",
             "light",
