@@ -2915,6 +2915,105 @@ async fn mqtt_siren_controls_and_reports_work_through_production_routing() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_vacuum_controls_and_reports_work_through_production_routing() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    device.subscribe_qos("bot/set/#", 2).await;
+    let mut client = Client::connect(&server).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    device.publish("homeassistant/device/bot/config",&json!({"dev":{"ids":"bot"},"o":{"name":"fixture"},"cmps":{
+        "bot":{"p":"vacuum","uniq_id":"bot","cmd_t":"bot/set/action","stat_t":"bot/state","set_fan_spd_t":"bot/set/fan","send_cmd_t":"bot/set/custom","fanspd_lst":["quiet","turbo"],"sup_feat":["start","stop","pause","return_home","clean_spot","locate","fan_speed","send_command"],"qos":2,"ret":true},
+        "readonly":{"p":"vacuum","uniq_id":"readonly","stat_t":"readonly/state"}
+    }}).to_string(),true).await;
+    device.publish("bot/state", r#"{"state":"docked","fan_speed":"quiet","battery_level":90}"#, true).await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let id = loop {
+        if let Some(e) = server
+            .runewatt
+            .registries
+            .entities
+            .list()
+            .into_iter()
+            .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == "bot")
+            && server.runewatt.states.get(&e.entity_id).is_some_and(|s| s.state == "docked")
+        {
+            break e.entity_id;
+        }
+        assert!(Instant::now() < deadline, "vacuum discovery did not reach host");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    };
+    let services = client.ok(json!({"type":"get_services"})).await;
+    assert_eq!(services["vacuum"]["set_fan_speed"]["fields"]["fan_speed"]["required"], true);
+    assert_eq!(services["vacuum"]["send_command"]["fields"]["command"]["required"], true);
+    for (service, data, topic, payload) in [
+        ("start", json!({}), "bot/set/action", "start"),
+        ("stop", json!({}), "bot/set/action", "stop"),
+        ("pause", json!({}), "bot/set/action", "pause"),
+        ("return_to_base", json!({}), "bot/set/action", "return_to_base"),
+        ("clean_spot", json!({}), "bot/set/action", "clean_spot"),
+        ("locate", json!({}), "bot/set/action", "locate"),
+        ("set_fan_speed", json!({"fan_speed":"turbo"}), "bot/set/fan", "turbo"),
+        ("send_command", json!({"command":"reset_filter"}), "bot/set/custom", "reset_filter"),
+    ] {
+        client.ok(json!({"type":"call_service","domain":"vacuum","service":service,"target":{"entity_id":id},"service_data":data})).await;
+        let (actual_topic, actual_payload, qos) = device.message_qos().await;
+        assert_eq!((actual_topic.as_str(), actual_payload.as_str(), qos), (topic, payload, 2));
+        assert_eq!(server.runewatt.states.get(&id).unwrap().state, "docked");
+    }
+    for (service, data) in [
+        ("send_command", json!({"command":"clean","params":{"command":"reset"}})),
+        ("send_command", json!({"command":"clean","params":[1]})),
+        ("set_fan_speed", json!({"fan_speed":"bad"})),
+    ] {
+        let response=client.cmd(json!({"type":"call_service","domain":"vacuum","service":service,"target":{"entity_id":id},"service_data":data})).await;
+        assert_eq!(response["success"], false);
+    }
+    let ro = server
+        .runewatt
+        .registries
+        .entities
+        .list()
+        .into_iter()
+        .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == "readonly")
+        .unwrap();
+    assert_eq!(server.runewatt.states.get(&ro.entity_id).unwrap().attributes["supported_features"], 4096);
+    let response=client.cmd(json!({"type":"call_service","domain":"vacuum","service":"start","target":{"entity_id":[id.to_string(),ro.entity_id.to_string()]},"service_data":{}})).await;
+    assert_eq!(response["success"], false);
+    client.ok(json!({"type":"call_service","domain":"vacuum","service":"send_command","target":{"entity_id":id},"service_data":{"command":"custom_clean","params":{"zone":[1,2],"repeat":2}}})).await;
+    let (topic, payload, qos) = device.message_qos().await;
+    assert_eq!((topic.as_str(), qos), ("bot/set/custom", 2));
+    assert_eq!(
+        serde_json::from_str::<Value>(&payload).unwrap(),
+        json!({"command":"custom_clean","zone":[1,2],"repeat":2})
+    );
+    device.publish("bot/state", r#"{"state":"cleaning","fan_speed":"turbo"}"#, false).await;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while server.runewatt.states.get(&id).unwrap().state != "cleaning" {
+        assert!(Instant::now() < deadline, "vacuum report did not arrive");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert_eq!(server.runewatt.states.get(&id).unwrap().attributes["battery_level"], 90);
+    assert_eq!(server.runewatt.states.get(&id).unwrap().attributes["fan_speed"], "turbo");
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn mqtt_humidifier_controls_and_reports_work_through_production_routing() {
     let dir = tempfile::tempdir().unwrap();
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();

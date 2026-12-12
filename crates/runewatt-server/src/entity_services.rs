@@ -103,7 +103,9 @@ pub fn standard_services(domain: &str) -> &'static [&'static str] {
         "todo" => &["get_items", "add_item", "update_item", "remove_item", "remove_completed_items"],
         "text" | "input_text" => &["set_value"],
         "scene" => &["turn_on"],
-        "vacuum" => &["start", "stop", "pause", "return_to_base"],
+        "vacuum" => {
+            &["start", "stop", "pause", "return_to_base", "clean_spot", "locate", "set_fan_speed", "send_command"]
+        }
         "water_heater" => &["set_temperature", "set_operation_mode", "turn_on", "turn_off"],
         "alarm_control_panel" => &[
             "alarm_disarm",
@@ -147,6 +149,11 @@ fn describe(domain: &str, service: &str) -> ServiceDescription {
             "start_date_time": field(json!({"text": {}})),
             "end_date_time": field(json!({"text": {}})),
             "duration": field(json!({"duration": {}})),
+        }),
+        ("vacuum", "set_fan_speed") => json!({"fan_speed":{"required":true,"selector":{"text":{}}}}),
+        ("vacuum", "send_command") => json!({
+            "command":{"required":true,"selector":{"text":{}}},
+            "params":field(json!({"object":{}}))
         }),
         ("siren", "turn_on") => json!({
             "tone":field(json!({"text":{}})),

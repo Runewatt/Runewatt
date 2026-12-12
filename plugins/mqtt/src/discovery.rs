@@ -111,6 +111,7 @@ fn add_components(root: &Value, device: &Value, cmps: &Value, out: &mut Vec<Comp
             "humidifier",
             "water_heater",
             "siren",
+            "vacuum",
             "climate",
             "button",
             "number",
@@ -139,6 +140,9 @@ fn add_components(root: &Value, device: &Value, cmps: &Value, out: &mut Vec<Comp
         let mut merged = normalize(&merged);
         if platform == "valve" {
             super::valve::normalize(&mut merged);
+        }
+        if platform == "vacuum" {
+            super::vacuum::normalize(&mut merged);
         }
         if platform == "siren" {
             super::siren::normalize(&mut merged);

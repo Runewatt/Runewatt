@@ -2,12 +2,18 @@
 use runewatt_plugin_sdk::{Value, serde_json};
 
 pub fn parse(payload: &str) -> Option<Value> {
+    let mut value = parse_report(payload)?;
+    value.as_object_mut()?.retain(|key, _| !protected(key));
+    Some(value)
+}
+
+pub fn parse_report(payload: &str) -> Option<Value> {
     // Leave room for platform attributes within the host's 16 KiB / 128 KiB heap
     // limits. A compact array can cost far more memory than its wire size.
     if payload.len() > 8 * 1024 {
         return None;
     }
-    let mut value: Value = serde_json::from_str(payload).ok()?;
+    let value: Value = serde_json::from_str(payload).ok()?;
     let mut stack = vec![(&value, 0)];
     let mut nodes = 0;
     while let Some((v, depth)) = stack.pop() {
@@ -21,11 +27,11 @@ pub fn parse(payload: &str) -> Option<Value> {
             _ => {}
         }
     }
-    value.as_object_mut()?.retain(|key, _| !protected(key));
+    value.as_object()?;
     Some(value)
 }
 
-fn protected(key: &str) -> bool {
+pub(super) fn protected(key: &str) -> bool {
     matches!(
         key,
         "available"

@@ -57,7 +57,8 @@ in either direction; triggers are inactive during the handoff.
 | valve | Binary/position reports, scaled open/close/set-position, optional stop, templates, QoS/retention and read-only capabilities |
 | water_heater | Current/target temperature, modes, power, native units, templates, per-field optimism and retained commands |
 | siren | On/off/toggle, tones, volume/duration, JSON and plain reports, templates, QoS/retention and validated commands |
-| tag, time, update, vacuum | Not implemented |
+| vacuum | State-schema activity/attributes, cleaning controls, fan speeds, custom commands and QoS/retention; room mapping remains open |
+| tag, time, update | Not implemented |
 
 The domain inventory was compared with [Home Assistant's MQTT platform list and discovery
 contract](https://www.home-assistant.io/integrations/mqtt/) on 2026-12-11. A supported domain
@@ -66,6 +67,51 @@ groups (including sensor groups), complete device-class/unit compatibility valid
 persisted reading age, entity naming overrides and arbitrary Jinja remain open. Standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
 event entity per device, so button-only remotes receive a registry ID too.
+
+### Vacuums (v0.7.52)
+
+State-schema vacuum discovery supports both individual and device envelopes, optional
+command/state topics, independent fan/custom-command topics, configured action payloads,
+availability and JSON attributes. Supported actions are start, stop, pause, return to dock,
+spot clean, locate, set fan speed and send command. Advertised capabilities require the
+corresponding command topic; read-only vacuums expose state without movement controls.
+Default discovery features are start, stop, return-home and spot-clean. Fan lists and
+feature lists accept a single string or array, with unique entries and bounded size.
+
+Reports are JSON objects. Activity accepts cleaning, docked, idle, paused, returning and
+error; JSON null resets it to unknown. Missing or invalid activity preserves the previous
+state. Fan speed accepts strings or null. Partial status reports merge fields such as
+battery, error and cleaning time; malformed/nonfinite or out-of-range battery values
+cannot replace valid readings. Reports are bounded to 8 KiB, 256 values and 16 levels;
+merged status attributes are limited to 4 KiB. Discovery-owned metadata and control lists
+cannot be overwritten by status or extra-attribute messages.
+
+Commands use configured payloads and shared retention/QoS 0/1/2 acknowledgment handling.
+Every target and parameter is validated before publishing. Fan changes accept only an
+advertised speed. Custom commands without parameters send the command string; object
+parameters produce JSON containing `command` plus those fields. Parameters cannot override
+`command`. Array parameters are rejected explicitly: Home Assistant's MQTT implementation
+discards arrays, which would otherwise silently send a different request. Commands do not
+estimate activity or fan speed; only reports update them. Failed delivery is not retried,
+and reconnects wait for fresh or retained state.
+
+The panel shows supported cleaning actions and all fan choices, plus custom commands in
+an expandable section. It keeps reported fan speed authoritative, validates JSON parameters,
+resets command drafts on navigation, and blocks commands while pending or disconnected.
+Protocol, panel and production server/broker tests cover commands, read-only targets,
+partial/reset reports, discovery changes, invalid batches and delivery failure.
+
+Room cleaning is still open: `clean_segments_command_topic` is recognized and produces
+an explicit unsupported-feature message, but no clean-area capability or action. Reported
+segments can appear in status attributes; they are not room assignments. Persistent
+room-to-segment mapping, stale-map detection, `vacuum.clean_area`, segment templates and
+mapping UI need a separate implementation. Legacy vacuum schemas, physical-device
+verification and persisted readings remain unsupported or unverified.
+Contract reviewed on 2026-12-12 against
+[MQTT vacuum](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/vacuum.py)
+(blob `3450ff0f45a6dc94df3712759d23067583f2c773`) and
+[vacuum services](https://github.com/home-assistant/core/blob/dev/homeassistant/components/vacuum/services.py)
+(blob `0859363eb8163fd4f24d0316cdb741d213dd4333`).
 
 ### Sirens and chimes (v0.7.51)
 

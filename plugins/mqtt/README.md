@@ -8,6 +8,12 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 
 ## Notes
 
+- **Added in v0.7.52 (package 0.29.0):** state-schema vacuums with cleaning controls,
+  fan speeds, custom commands, partial status reports and a device panel. Protocol, UI
+  and production-host checks cover invalid batches, capability handling and delivery
+  failures. Room-to-segment mapping/room cleaning remains explicitly unsupported;
+  physical vacuums remain unverified.
+
 - **Added in v0.7.51 (package 0.28.0):** sirens and chimes with numeric/named tones,
   duration/volume, plain and JSON reports, on/off templates and acknowledged estimates.
   The device panel stages options before an explicit action. Protocol, UI and production

@@ -32,6 +32,8 @@ mod siren;
 mod switch;
 #[path = "mqtt_tracker.rs"]
 mod tracker;
+#[path = "mqtt_vacuum.rs"]
+mod vacuum;
 #[path = "mqtt_values.rs"]
 mod values;
 #[path = "mqtt_valve.rs"]
@@ -1107,7 +1109,7 @@ fn invalid_device_updates_are_atomic_and_do_not_steal_other_discovery_ids() {
     for value in [
         json!({"uniq_id":"bad"}),
         json!({"p":"sensor","name":"missing id"}),
-        json!({"p":"vacuum","uniq_id":"bad"}),
+        json!({"p":"unsupported_device","uniq_id":"bad"}),
         json!({"p":"sensor","uniq_id":"temp"}),
         json!({"p":"sensor","uniq_id":"bad","dev":{"ids":"other"}}),
     ] {
@@ -1530,8 +1532,8 @@ fn announce(b: &Broker) {
         &json!({ "name": "Office ESP Restart", "uniq_id": "esp-office-restart", "cmd_t": "esp-office/button/restart/command", "ent_cat": "config" }).to_string(),
         true,
     );
-    // Something we don't model yet: ignored without errors.
-    b.publish("homeassistant/vacuum/robo/config", &json!({ "name": "Robo" }).to_string(), true);
+    // A deliberately unknown domain is ignored without errors.
+    b.publish("homeassistant/unsupported_device/robo/config", &json!({ "name": "Robo" }).to_string(), true);
 }
 
 fn retained_states(b: &Broker) {
@@ -1609,7 +1611,7 @@ fn discovery_builds_entities_from_retained_configs() {
     assert_eq!(h.state(&h.find("lock", "esp-door-lock")).state, "locked");
     let fan = h.find("fan", "esp-attic-fan");
     assert_eq!((h.state(&fan).state.as_str(), h.attr(&fan, "percentage")), ("on", json!(66)));
-    assert!(discovered_ids(&h).iter().all(|e| !e.starts_with("vacuum.")));
+    assert!(discovered_ids(&h).iter().all(|e| !e.starts_with("unsupported_device.")));
 }
 
 #[test]

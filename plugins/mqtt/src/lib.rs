@@ -27,6 +27,7 @@ mod switch;
 mod tpl;
 mod tracker;
 mod triggers;
+mod vacuum;
 mod value_control;
 mod valve;
 mod water_heater;
@@ -99,6 +100,16 @@ struct CommandPlan {
 
 /// HA's discovery abbreviations (the ones this plugin reads).
 const ABBREV: &[(&str, &str)] = &[
+    ("pl_ret", "payload_return_to_base"),
+    ("pl_strt", "payload_start"),
+    ("pl_paus", "payload_pause"),
+    ("pl_loc", "payload_locate"),
+    ("pl_cln_sp", "payload_clean_spot"),
+    ("cln_segmnts_cmd_tpl", "clean_segments_command_template"),
+    ("cln_segmnts_cmd_t", "clean_segments_command_topic"),
+    ("set_fan_spd_t", "set_fan_speed_topic"),
+    ("send_cmd_t", "send_command_topic"),
+    ("fanspd_lst", "fan_speed_list"),
     ("av_tones", "available_tones"),
     ("cmd_off_tpl", "command_off_template"),
     ("sup_dur", "support_duration"),
@@ -523,6 +534,7 @@ impl Ent {
             "humidifier" => humidifier::render(c, &self.values),
             "water_heater" => water_heater::render(c, &self.values),
             "siren" => siren::render(c, &self.values),
+            "vacuum" => vacuum::render(c, &self.values),
             "light" => light::render(c, &self.values),
             "cover" => cover::render(c, &self.values),
             "valve" => valve::render(c, &self.values),
@@ -964,7 +976,7 @@ impl Mqtt {
                     tpl::render_sensor_message(&t, payload, &json!({"entity_id":e.entity.id}))
                 } else if matches!(
                     e.component.as_str(),
-                    "event" | "alarm_control_panel" | "humidifier" | "water_heater" | "siren"
+                    "event" | "alarm_control_panel" | "humidifier" | "water_heater" | "siren" | "vacuum"
                 ) {
                     tpl::render_message_variables(&t, payload, &json!({"entity_id":e.entity.id}))
                 } else if matches!(e.component.as_str(), "cover" | "valve") {
@@ -996,6 +1008,7 @@ impl Mqtt {
                         | "humidifier"
                         | "water_heater"
                         | "siren"
+                        | "vacuum"
                         | "valve"
                 ) =>
                 {
@@ -1059,6 +1072,7 @@ impl Mqtt {
                         | "humidifier"
                         | "water_heater"
                         | "siren"
+                        | "vacuum"
                         | "valve"
                 ) {
                     let receive = match e.component.as_str() {
@@ -1067,6 +1081,7 @@ impl Mqtt {
                         "humidifier" => humidifier::receive,
                         "water_heater" => water_heater::receive,
                         "siren" => siren::receive,
+                        "vacuum" => vacuum::receive,
                         "cover" => cover::receive,
                         "valve" => valve::receive,
                         "lock" => lock::receive,
@@ -1260,6 +1275,9 @@ impl Mqtt {
         if component == "valve" {
             valve::normalize(&mut cfg);
         }
+        if component == "vacuum" {
+            vacuum::normalize(&mut cfg);
+        }
         if component == "siren" {
             siren::normalize(&mut cfg);
         }
@@ -1319,6 +1337,7 @@ impl Mqtt {
             "humidifier",
             "water_heater",
             "siren",
+            "vacuum",
             "climate",
             "button",
             "number",
@@ -1476,6 +1495,7 @@ impl Mqtt {
             }
         };
         match component.as_str() {
+            "vacuum" => add("state_topic", "state", None),
             "siren" => add("state_topic", "state", Some("state_value_template")),
             "water_heater" => {
                 for (role, topic, template) in water_heater::FIELDS {
@@ -1604,6 +1624,7 @@ fn features(component: &str, c: &Value) -> u32 {
         "humidifier" => humidifier::features(c),
         "water_heater" => water_heater::features(c),
         "siren" => siren::features(c),
+        "vacuum" => vacuum::features(c),
         "climate" => climate::features(c),
         "lock" => lock::features(c),
         "alarm_control_panel" => alarm::features(c),
@@ -1865,6 +1886,7 @@ impl Mqtt {
                     "humidifier" => humidifier::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
                     "water_heater" => water_heater::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
                     "siren" => siren::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
+                    "vacuum" => vacuum::command(&e.cfg, &e.values, &call.service, &call.data),
                     "cover" => cover::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
                     "valve" => valve::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
                     "lock" => lock::command(&e.cfg, &e.values, &call.service, &call.data),
@@ -1960,6 +1982,9 @@ fn valid_control(component: &str, cfg: &Value) -> bool {
     }
     if component == "cover" {
         return cover::valid(cfg);
+    }
+    if component == "vacuum" {
+        return vacuum::valid(cfg);
     }
     if component == "siren" {
         return siren::valid(cfg);
