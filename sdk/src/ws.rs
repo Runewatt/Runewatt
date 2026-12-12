@@ -6,7 +6,7 @@ use crate::lan::TcpConn;
 use crate::util::base64_encode;
 use crate::{Error, Result, bail};
 use sha1::{Digest, Sha1};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const GUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
@@ -123,6 +123,7 @@ impl WebSocket {
 
     /// Next message, or None if nothing complete arrived within `timeout`.
     pub fn recv(&mut self, timeout: Duration) -> Result<Option<Message>> {
+        let deadline = Instant::now() + timeout;
         loop {
             while let Some((fin, op, payload)) = self.take_frame() {
                 match op {
@@ -146,8 +147,16 @@ impl WebSocket {
                     0x1 | 0x2 => self.partial = Some((op, payload)),
                     other => bail!("unknown websocket opcode {other}"),
                 }
+                if !timeout.is_zero() && Instant::now() >= deadline {
+                    return Ok(None);
+                }
             }
-            let chunk = self.conn.read(64 * 1024, timeout)?;
+            // Control frames and fragments share one timeout; they must not restart it.
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if !timeout.is_zero() && remaining.is_zero() {
+                return Ok(None);
+            }
+            let chunk = self.conn.read(64 * 1024, remaining)?;
             if chunk.is_empty() {
                 return Ok(None);
             }

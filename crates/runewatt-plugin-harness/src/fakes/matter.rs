@@ -13,6 +13,11 @@ pub struct State {
     pub schema_version: u64,
     pub nodes: BTreeMap<u64, Value>,
     pub commands: Vec<Value>,
+    pub info_overrides: Value,
+    pub node_list: Option<Value>,
+    pub fail_command: Option<String>,
+    pub omit_command: Option<String>,
+    pub before_reply: Vec<Value>,
     sessions: BTreeMap<u64, (bool, VecDeque<String>, bool)>, // (listening, outbox, closed)
     next: u64,
     pub wifi: Option<(String, String)>,
@@ -111,6 +116,11 @@ impl Server {
             schema_version: 11,
             nodes,
             commands: vec![],
+            info_overrides: json!({}),
+            node_list: None,
+            fail_command: None,
+            omit_command: None,
+            before_reply: vec![],
             sessions: BTreeMap::new(),
             next: 0,
             wifi: None,
@@ -205,10 +215,19 @@ impl State {
         let ok = |r: Value| json!({ "message_id": id, "result": r }).to_string();
         let err = |code: u64, d: String| json!({ "message_id": id, "error_code": code, "details": d }).to_string();
         self.commands.push(msg.clone());
+        if self.omit_command.as_deref() == msg["command"].as_str() {
+            return vec![];
+        }
+        if self.fail_command.as_deref() == msg["command"].as_str() {
+            return vec![err(9, "command unavailable".into())];
+        }
         match msg["command"].as_str().unwrap_or("") {
             "start_listening" => {
                 self.sessions.get_mut(&sid).unwrap().0 = true;
-                vec![ok(Value::Array(self.nodes.values().cloned().collect()))]
+                vec![ok(self.node_list.clone().unwrap_or_else(|| Value::Array(self.nodes.values().cloned().collect())))]
+            }
+            "get_nodes" => {
+                vec![ok(self.node_list.clone().unwrap_or_else(|| Value::Array(self.nodes.values().cloned().collect())))]
             }
             "device_command" => vec![match self.command(args) {
                 Ok(r) => ok(r),
@@ -276,11 +295,14 @@ impl FakeTcpSession for Session {
                 Ok((path, resp)) if path == "/ws" => {
                     out.extend(resp);
                     self.upgraded = true;
-                    let info = json!({
+                    let mut info = json!({
                         "fabric_id": 1, "compressed_fabric_id": 0x2906C908D115D362u64, "schema_version": s.schema_version,
                         "min_supported_schema_version": 9, "sdk_version": "2025.11.0", "wifi_credentials_set": s.wifi.is_some(),
                         "thread_credentials_set": false, "bluetooth_enabled": false
                     });
+                    for (key, value) in s.info_overrides.as_object().into_iter().flatten() {
+                        info[key] = value.clone();
+                    }
                     out.extend(text_frame(&info.to_string()));
                 }
                 Ok(_) => return Some(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n".to_vec()),
@@ -294,6 +316,9 @@ impl FakeTcpSession for Session {
                     let msg: Value = serde_json::from_slice(&payload).unwrap_or(Value::Null);
                     // Our own result goes first; events caused by it follow (as the real server does).
                     let replies = s.handle(self.id, &msg);
+                    for event in std::mem::take(&mut s.before_reply) {
+                        out.extend(text_frame(&event.to_string()));
+                    }
                     for r in replies {
                         out.extend(text_frame(&r));
                     }

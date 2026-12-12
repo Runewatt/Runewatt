@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.matter",
   "name": "Matter (via the Open Home Foundation Matter Server)",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0"
@@ -42,11 +42,16 @@
     "properties": {
       "host": {
         "type": "string",
-        "title": "Matter server address"
+        "title": "Matter server address",
+        "description": "Hostname or IP address of the Matter Server. Enter the port separately.",
+        "maxLength": 253
       },
       "port": {
         "type": "integer",
-        "default": 5580
+        "default": 5580,
+        "title": "Server port",
+        "minimum": 1,
+        "maximum": 65535
       }
     }
   },
@@ -63,5 +68,13 @@
   "limits": {
     "memory_mb": 32,
     "storage_kb": 1024
+  },
+  "setup": {
+    "instructions": "Run a separate Open Home Foundation Matter Server, then enter its address and test the connection. This plugin connects to that server; it does not install it. Thread devices also need a Thread border router. A successful test checks the server API, not radio coverage or whether every device is online.",
+    "status_entity": {
+      "domain": "sensor",
+      "unique_id": "connection"
+    },
+    "test_service": "matter_server.test_connection"
   }
 }

@@ -87,8 +87,10 @@ to settings; it does not claim connectivity. [Contract and remaining adoption](d
   Distinguish installed, needs setup, connected and unavailable. Do not silently accept
   a dead endpoint or report that installation alone verified the connection.
   MQTT adopted it in v0.7.16 with authenticated connection/subscription/ping checks and
-  real-server coverage for default setup, denied permissions and recovery. Adopt the flow in
-  Matter and notification providers and add automated prerequisite checks.
+  real-server coverage for default setup, denied permissions and recovery. Matter follows in
+  v0.7.17 with a server probe, snapshot validation and prerequisite guidance. Adopt the flow
+  in notification providers and add automated prerequisite checks; Matter radio/network
+  readiness and commissioning from the setup panel remain unfinished.
 - [ ] Make credential refresh, re-pairing, wrong accounts/addresses and prerequisite
   failures recoverable from the same panel. Preserve independent permission choices.
 - [ ] Use MQTT, Hue, UniFi, Matter and notifications as end-to-end setup test cases.

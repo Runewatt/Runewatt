@@ -159,7 +159,7 @@ fn availability_and_reconnect() {
     s.report(2, "1/6/0", json!(true)); // changed while we were away
     h.advance(Duration::from_secs(16)).unwrap();
     assert_eq!(h.state(&plug).state, "on");
-    assert_eq!(h.entity_ids().len(), 13, "same entities, no duplicates: {:?}", h.entity_ids());
+    assert_eq!(h.entity_ids().len(), 14, "same entities, no duplicates: {:?}", h.entity_ids());
 }
 
 #[test]
@@ -168,5 +168,114 @@ fn old_server_is_refused_clearly() {
     s.0.lock().unwrap().schema_version = 5;
     let h = start(&s);
     assert!(h.host().logs.iter().any(|(_, m)| m.contains("too old")));
-    assert!(h.entity_ids().is_empty());
+    assert_eq!(h.entity_ids(), vec![h.find("sensor", "connection")]);
+    assert_eq!(h.state(&h.find("sensor", "connection")).state, "unavailable");
+}
+
+#[test]
+fn setup_checks_current_session_without_commissioning_or_control() {
+    let s = Server::new();
+    let mut h = start(&s);
+    let status = h.find("sensor", "connection");
+    assert_eq!(h.state(&status).state, "connected");
+    assert_eq!(h.attr(&status, "node_count"), 7);
+    s.0.lock().unwrap().commands.clear();
+    h.call("matter_server.test_connection", &[], json!({})).unwrap();
+    let commands = s.0.lock().unwrap().commands.clone();
+    assert_eq!(commands.len(), 1);
+    assert_eq!(commands[0]["command"], "get_nodes");
+    assert_eq!(h.state(&status).state, "connected");
+    assert_eq!(h.entity_ids().len(), 14);
+}
+
+#[test]
+fn setup_refuses_invalid_snapshots_without_deleting_existing_devices() {
+    let s = Server::new();
+    let mut h = start(&s);
+    let ids = h.entity_ids();
+    let node = s.0.lock().unwrap().nodes[&1].clone();
+    for result in [json!(null), json!({}), json!([{"node_id":1}]), json!([node.clone(), node])] {
+        s.0.lock().unwrap().node_list = Some(result);
+        assert!(h.call("matter_server.test_connection", &[], json!({})).is_err());
+        assert_eq!(h.state(&h.find("sensor", "connection")).state, "unavailable");
+        assert_eq!(h.entity_ids(), ids);
+        s.0.lock().unwrap().node_list = None;
+        h.call("matter_server.test_connection", &[], json!({})).unwrap();
+        assert_eq!(h.state(&h.find("sensor", "connection")).state, "connected");
+    }
+    // An actual empty fabric is a valid connection, and removes disappeared devices.
+    s.0.lock().unwrap().node_list = Some(json!([]));
+    h.call("matter_server.test_connection", &[], json!({})).unwrap();
+    assert_eq!(h.entity_ids(), vec![h.find("sensor", "connection")]);
+    assert_eq!(h.state(&h.find("sensor", "connection")).state, "connected");
+}
+
+#[test]
+fn setup_recovers_from_server_errors_missing_replies_and_schema_mismatch() {
+    let s = Server::new();
+    let mut h = start(&s);
+    for missing in [false, true] {
+        if missing {
+            s.0.lock().unwrap().omit_command = Some("get_nodes".into());
+        } else {
+            s.0.lock().unwrap().fail_command = Some("get_nodes".into());
+        }
+        assert!(h.call("matter_server.test_connection", &[], json!({})).is_err());
+        assert_eq!(h.state(&h.find("sensor", "connection")).state, "unavailable");
+        assert!(h.crashed.is_none());
+        s.0.lock().unwrap().omit_command = None;
+        s.0.lock().unwrap().fail_command = None;
+        h.call("matter_server.test_connection", &[], json!({})).unwrap();
+    }
+    for info in [json!({"compressed_fabric_id":null}), json!({"min_supported_schema_version":12})] {
+        s.0.lock().unwrap().info_overrides = info;
+        s.kick();
+        h.advance(Duration::from_secs(1)).unwrap();
+        assert!(h.call("matter_server.test_connection", &[], json!({})).is_err());
+        assert_eq!(h.state(&h.find("sensor", "connection")).state, "unavailable");
+        s.0.lock().unwrap().info_overrides = json!({});
+        h.call("matter_server.test_connection", &[], json!({})).unwrap();
+    }
+}
+
+#[test]
+fn setup_accepts_current_server_schema_and_keeps_credentials_out_of_diagnostics() {
+    let s = Server::new();
+    s.0.lock().unwrap().schema_version = 15;
+    s.0.lock().unwrap().info_overrides = json!({"min_supported_schema_version":11,"wifi_credentials_set":true,"thread_credentials_set":true,"wifi_ssid":"private-ssid","password":"private-password"});
+    let mut h = start(&s);
+    h.call("matter_server.test_connection", &[], json!({})).unwrap();
+    let status = h.find("sensor", "connection");
+    assert_eq!(h.attr(&status, "wifi_credentials_set"), true);
+    assert_eq!(h.attr(&status, "thread_credentials_set"), true);
+    assert_eq!(h.attr(&status, "schema_version"), 15);
+    assert!(h.attr(&status, "wifi_ssid").is_null());
+    assert!(h.attr(&status, "password").is_null());
+}
+
+#[test]
+fn setup_processes_events_but_bounds_a_noisy_server() {
+    let s = Server::new();
+    let mut h = start(&s);
+    s.0.lock().unwrap().before_reply = vec![json!({"event":"node_event","data":{"node_id":1,"event_id":42}})];
+    h.call("matter_server.test_connection", &[], json!({})).unwrap();
+    assert!(h.host().fired.iter().any(|(name, _)| name == "matter_server_event"));
+    s.0.lock().unwrap().before_reply = vec![json!({"event":"ignored"}); 257];
+    assert!(h.call("matter_server.test_connection", &[], json!({})).is_err());
+    assert_eq!(h.state(&h.find("sensor", "connection")).state, "unavailable");
+    assert!(h.crashed.is_none());
+    h.call("matter_server.test_connection", &[], json!({})).unwrap();
+}
+
+#[test]
+fn setup_recovers_after_correcting_an_unreachable_address() {
+    let s = Server::new();
+    let mut h = start(&s);
+    h.reconfigure(json!({"host":"192.168.250.250","port":5580})).unwrap();
+    assert_eq!(h.state(&h.find("sensor", "connection")).state, "unavailable");
+    assert!(h.call("matter_server.test_connection", &[], json!({})).is_err());
+    h.reconfigure(json!({"host":HOST,"port":PORT})).unwrap();
+    h.call("matter_server.test_connection", &[], json!({})).unwrap();
+    assert_eq!(h.state(&h.find("sensor", "connection")).state, "connected");
+    assert_eq!(h.entity_ids().len(), 14);
 }

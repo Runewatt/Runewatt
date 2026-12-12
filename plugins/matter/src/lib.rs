@@ -21,10 +21,12 @@ use runewatt_plugin_sdk::prelude::*;
 use runewatt_plugin_sdk::services::{ResponseSupport, ServiceDef};
 use runewatt_plugin_sdk::ws::{Message, WebSocket};
 use serde::Deserialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Instant;
 
-const IO: Duration = Duration::from_secs(10);
+const IO: Duration = Duration::from_secs(5);
 const MIN_SCHEMA: u64 = 9;
+const CLIENT_SCHEMA: u64 = 11;
 
 // Cluster ids
 const BASIC: u64 = 0x28;
@@ -50,6 +52,7 @@ const WATER_LEAK: u64 = 0x0043;
 
 #[derive(Deserialize)]
 struct Cfg {
+    #[serde(default)]
     host: String,
     #[serde(default = "port")]
     port: u16,
@@ -314,6 +317,8 @@ impl Node {
 
 struct Matter {
     cfg: Cfg,
+    status: Entity,
+    server_info: Value,
     ws: Option<WebSocket>,
     fabric: String,
     nodes: BTreeMap<u64, Node>,
@@ -327,9 +332,16 @@ struct Matter {
 
 impl Matter {
     fn connect(&mut self) -> Result<()> {
+        if self.cfg.host.is_empty() {
+            self.status.set("needs_setup", json!({"error":"Enter the address of your Matter Server."}))?;
+            return Ok(());
+        }
+        self.status.set("installed", json!({}))?;
+        let deadline = Instant::now() + IO;
         let conn = TcpConn::connect(&self.cfg.host, self.cfg.port, IO)?;
-        let mut ws = WebSocket::handshake(conn, &self.cfg.host, "/ws", IO)?;
-        let info = match ws.recv(IO)? {
+        let mut ws =
+            WebSocket::handshake(conn, &self.cfg.host, "/ws", deadline.saturating_duration_since(Instant::now()))?;
+        let info = match ws.recv(deadline.saturating_duration_since(Instant::now()))? {
             Some(Message::Text(t)) => runewatt_plugin_sdk::serde_json::from_str::<Value>(&t)?,
             _ => bail!("matter server sent no server info"),
         };
@@ -339,21 +351,23 @@ impl Matter {
                 "matter server schema {schema} is too old (need {MIN_SCHEMA}+); update to the current Matter Server (matterjs-server)"
             );
         }
-        self.fabric =
-            info["compressed_fabric_id"].as_u64().map(|f| format!("{f:x}")).unwrap_or_else(|| "fabric".into());
-        self.ws = Some(ws);
-        let nodes = self.request("start_listening", json!({}))?;
-        for (_, n) in std::mem::take(&mut self.nodes) {
-            for ep in n.eps {
-                self.spare.insert(ep.uid, ep.entity);
+        let minimum = match info.get("min_supported_schema_version") {
+            None => MIN_SCHEMA,
+            Some(value) => {
+                value.as_u64().filter(|v| *v <= schema).ok_or("Matter Server sent an invalid minimum schema version")?
             }
+        };
+        if minimum > CLIENT_SCHEMA {
+            bail!("Matter Server requires client schema {minimum}; update the Runewatt Matter integration");
         }
-        for n in nodes.as_array().cloned().unwrap_or_default() {
-            self.upsert_node(&n)?;
-        }
-        for (_, e) in std::mem::take(&mut self.spare) {
-            let _ = runewatt_plugin_sdk::entity::remove(&e.id);
-        }
+        let fabric = info["compressed_fabric_id"].as_u64().ok_or("Matter Server sent no valid fabric ID")?;
+        self.fabric = format!("{fabric:x}");
+        self.server_info = info.clone();
+        self.ws = Some(ws);
+        let nodes =
+            self.request_budget("start_listening", json!({}), deadline.saturating_duration_since(Instant::now()))?;
+        self.replace_nodes(&nodes)?;
+        self.connected()?;
         info!(
             "connected to matter server {} (sdk {}, schema {schema}): {} nodes",
             self.cfg.host,
@@ -361,6 +375,56 @@ impl Matter {
             self.nodes.len()
         );
         Ok(())
+    }
+
+    fn replace_nodes(&mut self, nodes: &Value) -> Result<()> {
+        let nodes = nodes.as_array().ok_or("Matter Server returned an invalid node list")?;
+        let mut ids = BTreeSet::new();
+        if nodes.len() > 4096
+            || nodes.iter().any(|n| {
+                n["node_id"].as_u64().is_none_or(|id| !ids.insert(id))
+                    || !n["attributes"].is_object()
+                    || !n["available"].is_boolean()
+            })
+        {
+            bail!("Matter Server returned invalid or duplicate nodes (maximum 4096)");
+        }
+        for (_, n) in std::mem::take(&mut self.nodes) {
+            for ep in n.eps {
+                self.spare.insert(ep.uid, ep.entity);
+            }
+        }
+        for n in nodes {
+            self.upsert_node(n)?;
+        }
+        for (_, e) in std::mem::take(&mut self.spare) {
+            let _ = runewatt_plugin_sdk::entity::remove(&e.id);
+        }
+        Ok(())
+    }
+
+    fn connected(&mut self) -> Result<()> {
+        let mut attrs = json!({"schema_version":self.server_info["schema_version"],"node_count":self.nodes.len()});
+        // Only presence flags, never credentials or arbitrary server-info fields.
+        for key in ["wifi_credentials_set", "thread_credentials_set", "bluetooth_enabled"] {
+            if let Some(value) = self.server_info[key].as_bool() {
+                attrs[key] = json!(value);
+            }
+        }
+        self.status.set("connected", attrs).map(|_| ())
+    }
+
+    fn test_connection(&mut self) -> Result<()> {
+        let deadline = Instant::now() + IO;
+        if self.ws.is_none() {
+            self.connect()?;
+            if self.ws.is_none() {
+                bail!("Enter the address of your Matter Server");
+            }
+        }
+        let nodes = self.request_budget("get_nodes", json!({}), deadline.saturating_duration_since(Instant::now()))?;
+        self.replace_nodes(&nodes)?;
+        self.connected()
     }
 
     fn send(&mut self, command: &str, args: Value) -> Result<String> {
@@ -373,12 +437,20 @@ impl Matter {
 
     /// Send a command and wait for its result, handling events that arrive meanwhile.
     fn request(&mut self, command: &str, args: Value) -> Result<Value> {
+        self.request_budget(command, args, Duration::from_secs(30))
+    }
+
+    fn request_budget(&mut self, command: &str, args: Value, timeout: Duration) -> Result<Value> {
         let id = self.send(command, args)?;
-        let deadline = timers::now_ms() + 30_000;
-        loop {
+        let deadline = Instant::now() + timeout;
+        for _ in 0..256 {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
             let msg = {
                 let ws = self.ws.as_mut().ok_or("not connected")?;
-                ws.recv(IO)?
+                ws.recv(left)?
             };
             match msg {
                 Some(Message::Text(t)) => {
@@ -387,16 +459,19 @@ impl Matter {
                         if let Some(code) = v.get("error_code") {
                             bail!("{command} failed ({code}): {}", v["details"].as_str().unwrap_or(""));
                         }
-                        return Ok(v["result"].clone());
+                        return v
+                            .get("result")
+                            .cloned()
+                            .ok_or_else(|| Error::msg("Matter Server response has no result"));
                     }
                     self.dispatch(&v)?;
                 }
                 Some(Message::Close) => bail!("matter server closed the connection"),
                 Some(_) => {}
-                None if timers::now_ms() > deadline => bail!("{command}: no answer from the matter server"),
-                None => {}
+                None => break,
             }
         }
+        bail!("{command}: no answer from the Matter Server within the request budget")
     }
 
     fn upsert_node(&mut self, n: &Value) -> Result<()> {
@@ -578,7 +653,7 @@ impl Matter {
     }
 
     fn drain(&mut self) -> Result<()> {
-        loop {
+        for _ in 0..256 {
             let msg = match self.ws.as_mut() {
                 Some(ws) => ws.recv(Duration::from_millis(0))?,
                 None => return Ok(()),
@@ -593,9 +668,13 @@ impl Matter {
                 None => return Ok(()),
             }
         }
+        Ok(())
     }
 
     fn on_disconnect(&mut self, e: &Error) {
+        let _ = self
+            .status
+            .set(if self.cfg.host.is_empty() { "needs_setup" } else { "unavailable" }, json!({"error":e.to_string()}));
         warn!("lost the matter server: {e}; reconnecting in 15 s");
         self.ws = None;
         for n in self.nodes.values_mut() {
@@ -630,7 +709,14 @@ impl Matter {
 
 impl Plugin for Matter {
     fn init(config: Config) -> Result<Self> {
-        let cfg: Cfg = config.de()?;
+        let mut cfg: Cfg = config.de()?;
+        cfg.host = cfg.host.trim().into();
+        if cfg.port == 0
+            || cfg.host.len() > 253
+            || cfg.host.bytes().any(|b| !b.is_ascii_alphanumeric() && !b".-:[]".contains(&b))
+        {
+            bail!("Enter a Matter Server hostname or IP address and a port from 1 to 65535");
+        }
         let svc = |name: &str, desc: &str, schema: Value| {
             ServiceDef::new("matter_server", name)
                 .description(desc)
@@ -658,8 +744,20 @@ impl Plugin for Matter {
             "Thread operational dataset (hex TLVs from your border router) for Thread devices.",
             json!({ "type": "object", "required": ["dataset"], "properties": { "dataset": { "type": "string" } } }),
         )?;
+        svc(
+            "test_connection",
+            "Check the Matter Server and refresh its node list without commissioning or controlling devices.",
+            json!({"type":"object"}),
+        )?;
+        let status = Entity::register(
+            EntityDescription::new("sensor", "connection").name("Matter connection").diagnostic(),
+            "installed",
+            json!({}),
+        )?;
         let mut me = Matter {
             cfg,
+            status,
+            server_info: json!({}),
             ws: None,
             fabric: String::new(),
             nodes: BTreeMap::new(),
@@ -691,6 +789,13 @@ impl Plugin for Matter {
     }
 
     fn on_service_call(&mut self, call: ServiceCall) -> Result<Option<Value>> {
+        if call.is("matter_server", "test_connection") {
+            let result = self.test_connection();
+            if let Err(e) = &result {
+                self.on_disconnect(e);
+            }
+            return result.map(|()| Some(json!({"connected":true})));
+        }
         if call.is("matter_server", "commission") {
             let raw = call.str("code").ok_or("commission needs code")?.trim();
             // Manual codes are printed as 1234-567-8901; the server wants the digits.

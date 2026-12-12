@@ -1,6 +1,8 @@
 //! End-to-end: real server + real wasm plugins (built and signed by `plugins/build.sh`),
 //! driven over Home Assistant's WebSocket protocol, REST, and the `runewatt/plugins/*` API.
 
+#[path = "support/matter_server.rs"]
+mod matter_server;
 mod support;
 
 use futures::{SinkExt, StreamExt};
@@ -485,6 +487,69 @@ async fn malicious_plugin_is_contained() {
 }
 
 const CAMERA: &str = "runewatt.rtsp_camera";
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn matter_shared_setup_checks_server_and_recovers_with_independent_grants() {
+    let fixture = matter_server::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("matter/pkg")).unwrap();
+    let file = dir.path().join("matter.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::Some(vec![]), true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions {
+            allow_unsigned: true,
+            policy: policy(),
+            local_services: runewatt_lan::LocalServices(vec![fixture.service.clone()]),
+            ..Default::default()
+        },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let mut c = Client::connect(&server).await;
+    let id = "runewatt.matter";
+    let status = c.ok(json!({"type":"runewatt/plugins/setup_status","plugin_id":id})).await;
+    assert_eq!(status["state"], "needs_setup");
+    c.ok(json!({"type":"runewatt/plugins/set_config","plugin_id":id,"config":{"host":"matter-fixture","port":5580}}))
+        .await;
+    c.wait_status(id, "running").await;
+    let action =
+        json!({"type":"runewatt/plugins/setup_action","plugin_id":id,"service":"matter_server.test_connection"});
+    let status = c.ok(action.clone()).await;
+    assert_eq!(status["state"], "unavailable");
+    assert!(status["action_error"].is_string());
+    assert!(fixture.commands.lock().unwrap().is_empty());
+    let grant = json!(["lan:tcp:{config.host}:{config.port}"]);
+    c.ok(json!({"type":"runewatt/plugins/set_grants","plugin_id":id,"grants":grant})).await;
+    c.wait_status(id, "running").await;
+    let status = c.ok(action.clone()).await;
+    assert_eq!(status["state"], "connected", "{status}");
+    assert!(status.get("action_error").is_none());
+    *fixture.result.lock().unwrap() = json!({"invalid":"snapshot"});
+    let status = c.ok(action.clone()).await;
+    assert_eq!(status["state"], "unavailable");
+    *fixture.result.lock().unwrap() = json!([]);
+    let status = c.ok(action.clone()).await;
+    assert_eq!(status["state"], "connected", "{status}");
+    *fixture.result.lock().unwrap() = json!({"ping_only":true});
+    let began = Instant::now();
+    let status = c.ok(action.clone()).await;
+    assert_eq!(status["state"], "unavailable", "{status}");
+    assert_eq!(status["runtime"], "running", "a missing API reply must not crash the plugin");
+    assert!(began.elapsed() < Duration::from_secs(9));
+    *fixture.result.lock().unwrap() = json!([]);
+    let status = c.ok(action.clone()).await;
+    assert_eq!(status["state"], "connected", "{status}");
+    assert_eq!(c.plugin(id).await["grants"], grant);
+    assert!(fixture.commands.lock().unwrap().iter().all(|s| matches!(s.as_str(), "get_nodes" | "start_listening")));
+    c.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":id,"enabled":false})).await;
+    assert_eq!(c.cmd(action).await["success"], false);
+    server.shutdown().await.unwrap();
+}
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn mqtt_shared_setup_tests_internal_broker_and_recovers_without_new_grants() {

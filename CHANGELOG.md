@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.7.17 (2026-12-11)
+
+### Added
+
+- Matter joins the shared setup panel with connection status and a read-only server test. Setup explains the separate Matter Server and Thread border-router prerequisites. A connected server does not imply all devices or commissioning prerequisites are ready.
+- The test refreshes the node list on the current session without commissioning devices or sending controls. Protocol and real-server tests cover independent grants, unavailable endpoints, missing/malformed replies, schema compatibility and recovery.
+
+### Fixed
+
+- Invalid Matter node snapshots no longer look like empty fabrics or delete existing entities. Duplicate/malformed nodes and incompatible server handshakes fail visibly; a valid empty fabric remains a successful connection.
+- WebSocket pings and fragments no longer restart read timeouts. Matter, Samsung TV, Shelly, Z-Wave JS and webOS packages include this fix.
+- Requests and event processing have bounded work budgets. Setup uses a five-second response budget, handles interleaved events, and reports failure instead of waiting indefinitely for a missing reply.
+
 ## v0.7.16 (2026-12-11)
 
 ### Added
