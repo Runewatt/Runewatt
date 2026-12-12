@@ -53,7 +53,10 @@ persisted, so restart requires a fresh event read.
 The Wasm tests cover discovery, transport permissions, authentication failures, bounded
 parsing, dates/timezones, recurrence identities, folded text, recovery and removal.
 Production-host and server tests cover WebDAV methods, setup, secrets and denied grants.
-Live Radicale testing verifies exclusions, a moved occurrence and daylight-saving changes.
+The real automation engine queries the Wasm plugin and executes actions for separate
+same-title occurrences and all-day events. Live Radicale testing verifies exclusions,
+a moved occurrence and daylight-saving changes, including actions at the resulting times
+and no action for excluded or moved-away occurrences.
 
 To repeat the isolated live check, install `radicale==3.9.0` and `requests` in a test-only
 Python environment. Configure Radicale to listen **only on 127.0.0.1:52329**, with a

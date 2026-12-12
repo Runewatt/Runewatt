@@ -120,15 +120,19 @@ to settings; it does not claim connectivity. [Contract and remaining adoption](d
 
 ## 5. Daily-use providers and migration
 
-- [ ] Calendar provider: account setup, event ranges, time zones, recurrence and triggers.
+- [x] Read-only CalDAV calendar provider: account setup, event ranges, time zones, recurrence
+  and triggers (v0.7.29).
   The shared read API lands in v0.7.28: bounded `calendar.get_events`, multi-provider merging,
   timezone validation and scoped calendar REST endpoints, with protocol/error-path and
   real-server permission tests. [Calendar contract and remaining work](docs/calendars.md).
   v0.7.29 adds read-only CalDAV account discovery, bounded expanded event reads, timezone
   handling, unavailable/recovery states and inventory cleanup. A live Radicale Wasm check
   verifies exclusions, moved occurrences and DST. Automation tests cover occurrence identity,
-  all-day timezones and offset changes during in-flight reads. A live provider-driven trigger
-  check and verification against other CalDAV services remain open.
+  all-day timezones and offset changes during in-flight reads. Provider-driven automation
+  checks verify distinct same-title events and all-day times; a live Radicale check verifies
+  actions for ordinary and moved occurrences, DST, and no action for excluded/originally
+  scheduled moved occurrences. Other CalDAV services remain unverified; event writing is
+  outside this read-only provider.
 - [x] Weather provider: forecast APIs, location/units, refresh and stale/error states
   (v0.7.27, [Open-Meteo](plugins/open-meteo/README.md)). Includes seven daily / up to
   48 hourly forecasts, cached setup checks, home temperature units, selectable wind/rain

@@ -99,6 +99,123 @@ fn calendars(h: &Harness) -> Vec<String> {
     h.host().entities.keys().filter(|id| id.starts_with("calendar.")).cloned().collect()
 }
 
+/// The real engine queries the Wasm provider, then executes an action for every occurrence.
+/// Transport is injected by the caller: protocol fixtures in CI, Radicale in the live check.
+fn assert_automation_occurrences(h: Arc<Mutex<Harness>>, id: &str, at: &str, expected: &[(&str, &str)]) {
+    use chrono::{DateTime, Duration as Cd, Utc};
+    use runewatt_core::{EntityId, Runewatt, ServiceDescription, SetStateOptions, SupportsResponse};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let at = DateTime::parse_from_rfc3339(at).unwrap().with_timezone(&Utc);
+    let home = Runewatt::new_in_memory();
+    home.config.write().time_zone = "UTC".into();
+    {
+        let h = h.lock().unwrap();
+        let state = h.state(id);
+        home.states
+            .set(
+                EntityId::new(id).unwrap(),
+                &state.state,
+                state.attributes.as_object().unwrap().clone(),
+                SetStateOptions::default(),
+            )
+            .unwrap();
+    }
+    let fetched = Arc::new(AtomicUsize::new(0));
+    let reads = fetched.clone();
+    home.services
+        .register_fn(
+            "calendar",
+            "get_events",
+            ServiceDescription { supports_response: SupportsResponse::Only, ..Default::default() },
+            move |call: runewatt_core::ServiceCall| {
+                let h = h.clone();
+                let reads = reads.clone();
+                async move {
+                    let result = tokio::task::spawn_blocking(move || {
+                        let targets: Vec<_> = call.targets().iter().map(EntityId::as_str).collect();
+                        h.lock()
+                            .unwrap()
+                            .call("calendar.get_events", &targets, json!(call.data))
+                            .map_err(runewatt_core::ServiceError::Failed)
+                    })
+                    .await
+                    .unwrap();
+                    // On the current-thread runtime the engine consumes this answer in
+                    // the same poll, before the test can advance its manual clock.
+                    if result.is_ok() {
+                        reads.fetch_add(1, Ordering::SeqCst);
+                    }
+                    result
+                }
+            },
+        )
+        .unwrap();
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    runtime.block_on(async {
+        let engine = runewatt_automation::Engine::new(home.clone(), Arc::new(runewatt_automation::AllowAll));
+        engine.start_manual_clock(at - Cd::minutes(10));
+        let (automation, problems) = runewatt_automation::parse(&json!({
+            "id":"calendar_check","mode":"parallel","max":10,
+            "triggers":[{"trigger":"calendar","entity_id":id,"event":"start"}],
+            "actions":[{"event":"caldav_triggered","event_data":{
+                "uid":"{{ trigger.calendar_event.uid }}", "recurrence_id":"{{ trigger.calendar_event.recurrence_id }}"
+            }}]
+        }));
+        assert!(problems.iter().all(|p| p.severity != runewatt_automation::Severity::Error), "{problems:?}");
+        engine.set(automation.unwrap(), true);
+        let mut events = home.bus.subscribe(Some("caldav_triggered"));
+        engine.tick_at(at - Cd::minutes(9));
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while fetched.load(Ordering::SeqCst) == 0 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("the engine must fetch events from the Wasm provider");
+        engine.tick_at(at);
+        let mut actual = Vec::new();
+        for _ in expected {
+            let event = tokio::time::timeout(Duration::from_secs(5), events.recv()).await.unwrap().unwrap();
+            actual.push((
+                event.data["uid"].as_str().unwrap().to_owned(),
+                event.data["recurrence_id"].as_str().unwrap().to_owned(),
+            ));
+        }
+        actual.sort();
+        let mut expected: Vec<_> = expected.iter().map(|(uid, rid)| (uid.to_string(), rid.to_string())).collect();
+        expected.sort();
+        assert_eq!(actual, expected);
+        engine.tick_at(at + Cd::seconds(1));
+        assert!(
+            tokio::time::timeout(Duration::from_millis(30), events.recv()).await.is_err(),
+            "duplicate occurrence fired"
+        );
+    });
+}
+
+#[test]
+fn fetched_caldav_occurrences_drive_actions_once_including_all_day_events() {
+    let f = fixture();
+    f.lock().unwrap().events = [
+        event("one", "SUMMARY:Same title\r\nDTSTART:20260101T120000Z\r\nDURATION:PT1H"),
+        event("two", "SUMMARY:Same title\r\nDTSTART:20260101T120000Z\r\nDURATION:PT1H"),
+        event("holiday", "SUMMARY:Holiday\r\nDTSTART;VALUE=DATE:20260102\r\nDURATION:P1D"),
+    ]
+    .join("");
+    let mut h = harness(config(), f);
+    h.init().unwrap();
+    h.call("caldav.test_connection", &[], json!({})).unwrap();
+    let id = calendars(&h)[0].clone();
+    let h = Arc::new(Mutex::new(h));
+    assert_automation_occurrences(
+        h.clone(),
+        &id,
+        "2026-01-01T12:00:00Z",
+        &[("one", "2026-01-01T12:00:00+00:00"), ("two", "2026-01-01T12:00:00+00:00")],
+    );
+    assert_automation_occurrences(h, &id, "2026-01-02T05:00:00Z", &[("holiday", "2026-01-02")]);
+}
+
 #[test]
 fn account_discovery_setup_and_expanded_event_reads() {
     let f = fixture();
@@ -365,4 +482,20 @@ fn live_radicale_expands_exclusions_moved_occurrences_and_daylight_saving() {
     assert_eq!(events[1]["start"], "2026-03-08T15:00:00+00:00");
     assert_eq!(events[1]["recurrence_id"], "2026-03-08T13:00:00+00:00");
     assert_eq!(events[2]["start"], "2026-03-09T13:00:00+00:00");
+    let h = Arc::new(Mutex::new(h));
+    assert_automation_occurrences(
+        h.clone(),
+        &id,
+        "2026-03-06T14:00:00Z",
+        &[("recurrence-test", "2026-03-06T14:00:00+00:00")],
+    );
+    assert_automation_occurrences(h.clone(), &id, "2026-03-07T14:00:00Z", &[]);
+    assert_automation_occurrences(h.clone(), &id, "2026-03-08T13:00:00Z", &[]);
+    assert_automation_occurrences(
+        h.clone(),
+        &id,
+        "2026-03-08T15:00:00Z",
+        &[("recurrence-test", "2026-03-08T13:00:00+00:00")],
+    );
+    assert_automation_occurrences(h, &id, "2026-03-09T13:00:00Z", &[("recurrence-test", "2026-03-09T13:00:00+00:00")]);
 }

@@ -67,8 +67,12 @@ The requested window includes positive and negative trigger offsets; editing or 
 an automation invalidates it, including when a prior read is still pending. The shared
 10,000-event limit applies. UID and recurrence identity distinguish same-title events;
 attribute previews and fetched occurrences are deduplicated. All-day triggers use the event's
-`time_zone`, falling back to the home timezone. Protocol, automation, API and setup tests are
-separate checks; a live provider-driven automation check remains outstanding.
+`time_zone`, falling back to the home timezone. The engine is tested against the actual Wasm
+provider: same-title occurrences fire separately, attribute previews do not duplicate actions,
+and all-day events fire in their calendar timezone. A live Radicale check also drives actions
+for ordinary and moved occurrences across DST, with no action for excluded occurrences or
+a moved occurrence's original time. The full server's API/setup/permission path has separate
+integration coverage; live verification of other CalDAV services remains outstanding.
 
 References: [calendar action](https://www.home-assistant.io/actions/calendar.get_events/),
 [REST API](https://contributors.home-assistant.io/core/internals/rest-api/).

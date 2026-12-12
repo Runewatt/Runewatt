@@ -42,5 +42,10 @@ snow = "0.9"
 aes = "0.8"
 aes-gcm = "0.10"
 
+[dev-dependencies]
+runewatt-automation = { path = "../runewatt-automation" }
+runewatt-core = { path = "../runewatt-core" }
+chrono = "0.4"
+
 [lints]
 workspace = true
