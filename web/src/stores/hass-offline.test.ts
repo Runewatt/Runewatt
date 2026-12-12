@@ -110,6 +110,20 @@ describe('the last-known state', () => {
     expect(s.at).toBeLessThanOrEqual(Date.now())
   }, 15_000)
 
+  it('restores device names and entity membership offline and clears them on sign-out', async () => {
+    const saved = snapshot()
+    saved.devices = [{ id: 'porch', name: 'Porch light', manufacturer: 'Example' }]
+    saved.registry = [{ entity_id: 'light.porch', device_id: 'porch', platform: 'runewatt.mqtt', unique_id: 'porch', name: null, icon: null, area_id: null, disabled_by: null, hidden_by: null }]
+    keep(saved); session(); reachable = false
+    const hass = useHass()
+    await hass.resume()
+    expect(hass.devices).toEqual(saved.devices)
+    expect(hass.registry).toEqual(saved.registry)
+    await hass.disconnect()
+    expect(hass.devices).toEqual([])
+    expect(hass.registry).toEqual([])
+  }, 15_000)
+
   it('is never kept for the demo house', async () => {
     const hass = useHass()
     await hass.connectDemo()

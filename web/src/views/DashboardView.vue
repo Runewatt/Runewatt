@@ -7,6 +7,7 @@ import { ICONS, type IconName } from '@/components/icons'
 import { useHass } from '@/stores/hass'
 import DashboardCanvas from '@/dashboards/DashboardCanvas.vue'
 import HomeHero from '@/dashboards/HomeHero.vue'
+import HomeDevices from '@/dashboards/HomeDevices.vue'
 import CardSheet from '@/dashboards/CardSheet.vue'
 import ThemePickerSheet from '@/dashboards/ThemePickerSheet.vue'
 import NewDashboardSheet from '@/dashboards/NewDashboardSheet.vue'
@@ -265,16 +266,12 @@ function rename(ev: Event) {
       </template>
 
       <div v-if="!dash.sections.some((s) => s.cards.length) && !store.editing" class="empty">
-        <Icon :name="isHome ? 'package' : 'dashboard'" :size="32" />
+        <Icon v-if="!isHome || !dash.generated" name="dashboard" :size="32" />
         <template v-if="shared">
           <h2>{{ t('db.empty_shared_title') }}</h2>
           <p>{{ t('db.empty_shared') }}</p>
         </template>
-        <template v-else-if="isHome">
-          <h2>{{ t('db.no_devices_title') }}</h2>
-          <p>{{ t('db.no_devices') }}</p>
-          <RouterLink to="/plugins" class="btn btn-primary">{{ t('db.browse') }}</RouterLink>
-        </template>
+        <HomeDevices v-else-if="isHome && dash.generated" />
         <template v-else>
           <h2>{{ t('db.empty_title') }}</h2>
           <p>{{ t('db.empty') }}</p>

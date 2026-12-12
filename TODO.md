@@ -4,6 +4,18 @@ Finish the integrations we ship before adding more unfinished catalog entries. W
 small releases. A checked item needs protocol/error-path tests and a usable setup path;
 record live-device/account verification separately instead of implying it happened.
 
+## Device inventory and navigation fixes
+
+- [x] v0.7.79 retains device registry names/models, groups entities by their devices,
+  searches that context, and links empty generated Home dashboards to the real inventory.
+  Diagnostic/configuration-only entities no longer produce a false “No devices” message.
+  MQTT is named simply “MQTT”; device membership also survives offline snapshots.
+  Device grouping, exact links, keyboard navigation, offline recovery and accessibility
+  have automated coverage. Browser visual verification remains outstanding.
+- [x] v0.7.79 confines the app shell to the viewport, scrolls the main content, and fits
+  plugin pages inside the available space. Navigation resets the content scroll position;
+  the phone navigation observes that scroll container.
+
 ## 1. MQTT discovery and triggers — next
 
 First slice implemented in v0.7.2: number/select/text controls, message and discovered button events

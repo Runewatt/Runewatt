@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { deviceName } from '@/ha/registry'
 import { officialPluginId } from '@/plugins/identity'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -15,12 +16,14 @@ import { vRoving } from '@/composables/roving'
 const hass = useHass()
 const ui = useUi()
 const plugins = usePlugins()
+const devicesById = computed(() => new Map(hass.devices.map((d) => [d.id, d])))
 const registryById = computed(() => new Map(hass.registry.map((r) => [r.entity_id, r])))
 function origin(id: string) {
   const platform = registryById.value.get(id)?.platform
   if (platform === 'runewatt') return id === 'sun.sun' ? t('pu.src_sun') : t('pu.src_builtin')
   if (platform === 'ha_bridge') return 'Home Assistant'
   if (!platform) return t('pu.src_unknown')
+  if (officialPluginId(platform) === 'runewatt.mqtt') return 'MQTT'
   return plugins.installed.find((p) => officialPluginId(p.id) === officialPluginId(platform))?.name ?? cap(platform.replace(/_/g, ' '))
 }
 onMounted(() => { void plugins.refresh() })
@@ -28,11 +31,13 @@ const now = useNow(30_000)
 const route = useRoute()
 const router = useRouter()
 const plugin = computed(() => typeof route.query.plugin === 'string' ? officialPluginId(route.query.plugin) : null)
+const device = computed(() => typeof route.query.device === 'string' ? route.query.device : null)
+const deviceLabel = computed(() => { const d = device.value && devicesById.value.get(device.value); return d ? deviceName(d) : device.value ?? '' })
 const area = computed(() => typeof route.query.area === 'string' ? route.query.area : null)
 const areaLabel = computed(() => hass.areas.find((a) => a.area_id === area.value)?.name ?? area.value ?? '')
 const inArea = computed(() => area.value ? new Set((hass.areaGroups.groups.get(area.value) ?? []).map((e) => e.entity_id)) : null)
 const belongs = (id: string) =>
-  (!plugin.value || hass.registry.some((r) => r.entity_id === id && officialPluginId(r.platform) === plugin.value)) && (!inArea.value || inArea.value.has(id))
+  (!plugin.value || hass.registry.some((r) => r.entity_id === id && officialPluginId(r.platform) === plugin.value)) && (!inArea.value || inArea.value.has(id)) && (!device.value || registryById.value.get(id)?.device_id === device.value)
 const q = ref('')
 const domain = ref<string | null>(null)
 const active = ref(0)
@@ -45,21 +50,45 @@ const domains = computed(() => {
   return [...counts.entries()].sort((a, b) => b[1] - a[1])
 })
 
-const rows = computed(() => {
+const filteredRows = computed(() => {
   const base = hass.entityList.filter((e) => belongs(e.entity_id) && (!domain.value || domainOf(e.entity_id) === domain.value))
   const withText = base.map((e) => {
     const area = hass.areaName(e.entity_id)
-    return { e, area, name: registryById.value.get(e.entity_id)?.name || registryById.value.get(e.entity_id)?.original_name || entityName(e, area) }
+    const entry = registryById.value.get(e.entity_id)
+    const device = entry?.device_id ? devicesById.value.get(entry.device_id) : undefined
+    const name = entry?.name || (entry?.original_name ? cap(entry.original_name.replace(/_/g, ' ')) : entityName(e, area))
+    return { e, area, name, device, deviceId: entry?.device_id, platform: entry?.platform ?? '' }
   })
   if (!q.value.trim()) return withText
   return withText
-    .map((r) => ({ r, s: fuzzyScore(q.value, `${r.name} ${r.area ?? ''} ${r.e.entity_id} ${stateLabel(r.e)} ${origin(r.e.entity_id)}`) }))
+    .map((r) => ({ r, s: fuzzyScore(q.value, `${r.name} ${r.device ? `${deviceName(r.device)} ${r.device.manufacturer ?? ''} ${r.device.model ?? ''}` : ''} ${r.area ?? ''} ${r.e.entity_id} ${stateLabel(r.e)} ${origin(r.e.entity_id)}`) }))
     .filter((x) => x.s >= 0)
     .sort((a, b) => b.s - a.s)
     .map((x) => x.r)
 })
 
-watch([q, domain, plugin, area], () => (active.value = 0))
+const groups = computed(() => {
+  const grouped = new Map<string, { key: string; title: string; detail: string; rows: (typeof filteredRows.value[number] & { index: number })[] }>()
+  for (const row of filteredRows.value) {
+    const key = row.deviceId ?? `source:${row.platform}`
+    let group = grouped.get(key)
+    if (!group) {
+      group = { key, title: row.device ? deviceName(row.device) : origin(row.e.entity_id),
+        detail: row.device ? [row.device.manufacturer, row.device.model, origin(row.e.entity_id)].filter(Boolean).join(' · ') : t('ent.no_device'), rows: [] }
+      grouped.set(key, group)
+    }
+    group.rows.push({ ...row, index: 0 })
+  }
+  const result = [...grouped.values()]
+  if (!q.value.trim()) result.sort((a, b) => a.title.localeCompare(b.title))
+  let index = 0
+  for (const group of result) for (const row of group.rows) row.index = index++
+  return result
+})
+const rows = computed(() => groups.value.flatMap((g) => g.rows))
+const total = computed(() => hass.entityList.filter((e) => belongs(e.entity_id)).length)
+
+watch([q, domain, plugin, area, device], () => (active.value = 0))
 const keys = computed(() => aroundLink(t('ent.keys'), 'key'))
 /** A type's name: the plugin common dictionary's, or the domain itself. */
 const typeName = (d: string) => common(`entity.${d}`) ?? cap(d.replace(/_/g, ' '))
@@ -115,11 +144,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', slash))
   <div class="page">
     <header class="head">
       <h1>{{ t('nav.entities') }}</h1>
-      <p class="sub">{{ t('ent.sub', { count: plugin || area ? rows.length : hass.entityList.length }) }}<span class="keys">{{ ' ' + keys[0] }}<kbd>/</kbd>{{ keys[1] }}</span></p>
+      <p class="sub">{{ t('ent.sub', { count: total }) }}<span class="keys">{{ ' ' + keys[0] }}<kbd>/</kbd>{{ keys[1] }}</span></p>
     </header>
 
     <p v-if="plugin" class="sub">{{ t('ent.plugin', { name: plugin }) }} <button type="button" class="link" @click="router.replace({ query: { ...route.query, plugin: undefined } })">{{ t('ent.show_all') }}</button></p>
     <p v-if="area" class="sub">{{ t('ent.area', { name: areaLabel }) }} <button type="button" class="link" @click="router.replace({ query: { ...route.query, area: undefined } })">{{ t('ent.show_all') }}</button></p>
+    <p v-if="device" class="sub">{{ deviceLabel }} <button type="button" class="link" @click="router.replace({ query: { ...route.query, device: undefined } })">{{ t('ent.show_all') }}</button></p>
     <div class="tools">
       <label class="searchbox">
         <Icon name="search" :size="18" />
@@ -127,38 +157,43 @@ onBeforeUnmount(() => window.removeEventListener('keydown', slash))
         <input ref="search" v-model="q" class="sinput" type="search" :placeholder="t('ent.search_placeholder')" @keydown="onSearchKey" />
       </label>
       <div class="chips" role="radiogroup" v-roving :aria-label="t('ent.filter')">
-        <button type="button" role="radio" class="chip" :aria-checked="domain === null" @click="domain = null">{{ t('ent.all') }} <span>{{ hass.entityList.length }}</span></button>
+        <button type="button" role="radio" class="chip" :aria-checked="domain === null" @click="domain = null">{{ t('ent.all') }} <span>{{ total }}</span></button>
         <button v-for="[d, n] in domains" :key="d" type="button" role="radio" class="chip" :aria-checked="domain === d" @click="domain = domain === d ? null : d">
           {{ typeName(d) }} <span>{{ n }}</span>
         </button>
       </div>
     </div>
 
-    <ul ref="listEl" class="list" role="listbox" :aria-label="t('nav.entities')" @keydown="onListKey">
-      <li
-        v-for="(r, i) in rows"
+    <div ref="listEl" class="list" role="listbox" :aria-label="t('nav.entities')" @keydown="onListKey">
+      <div v-for="(group, groupIndex) in groups" :key="group.key" role="group" :aria-labelledby="`device-title-${groupIndex}`">
+      <div class="device-head" aria-hidden="true">
+        <h2 :id="`device-title-${groupIndex}`">{{ group.title }}</h2><span>{{ group.rows.length }}</span>
+        <p>{{ group.detail }}</p>
+      </div>
+      <div
+        v-for="r in group.rows"
         :key="r.e.entity_id"
-        :data-idx="i"
+        :data-idx="r.index"
         role="option"
-        :aria-selected="i === active"
-        :tabindex="i === active ? 0 : -1"
+        :aria-selected="r.index === active"
+        :tabindex="r.index === active ? 0 : -1"
         class="row"
         :class="{ on: isActive(r.e) }"
-        @click="active = i; ui.openEntity(r.e.entity_id)"
-        @focus="active = i"
+        @click="active = r.index; ui.openEntity(r.e.entity_id)"
+        @focus="active = r.index"
       >
         <span class="ic"><Icon :name="iconFor(r.e)" :size="18" /></span>
         <span class="who">
           <span class="name">{{ r.name }}</span>
           <span class="eid">{{ r.e.entity_id }}</span>
-          <span class="source">{{ origin(r.e.entity_id) }}</span>
         </span>
         <span class="area">{{ r.area ?? '' }}</span>
         <span class="state num">{{ stateLabel(r.e) }}</span>
         <span class="when">{{ relativeTime(r.e.last_changed, now) }}</span>
-      </li>
-      <li v-if="!rows.length" class="none" role="presentation">{{ t('ent.none', { q }) }}</li>
-    </ul>
+      </div>
+      </div>
+    </div>
+    <p v-if="!rows.length" class="none">{{ t('ent.none', { q }) }}</p>
 
     <details v-if="disabled.length" class="disabled" data-testid="disabled-entities">
       <summary>{{ t('ent.disabled') }} <span>{{ disabled.length }}</span></summary>
@@ -177,7 +212,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', slash))
 </template>
 
 <style scoped>
-.source { font-size: var(--t-xs); color: var(--ink-muted); }
+.device-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 16px; border-top: 1px solid var(--line); background: var(--surface-2); }
+.device-head:first-child { border-top: 0; }
+.device-head h2 { font-size: var(--t-l); overflow-wrap: anywhere; }
+.device-head span, .device-head p { color: var(--ink-muted); font-size: var(--t-xs); }
+.device-head p { margin: 0; width: 100%; }
 .page {
   max-width: 1100px;
 }

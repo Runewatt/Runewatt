@@ -3,6 +3,17 @@
 
 import { locale, t, type Key } from '@/i18n'
 
+/** Physical device metadata returned by the device registry. */
+export interface DeviceRegistryEntry {
+  id: string
+  name?: string | null
+  name_by_user?: string | null
+  manufacturer?: string | null
+  model?: string | null
+  area_id?: string | null
+}
+export const deviceName = (d: DeviceRegistryEntry) => d.name_by_user || d.name || d.model || d.id
+
 /** A full entry from `config/entity_registry/list` or `/get`. */
 export interface EntityRegistryEntry {
   entity_id: string

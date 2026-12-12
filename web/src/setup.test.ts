@@ -92,6 +92,15 @@ describe('unfinished owner setup', () => {
     expect(el.querySelector('[data-testid="account-setup"]')).toBeNull()
   })
 
+  it('resets the content scroll position when changing pages', async () => {
+    const { el, router } = await mount(true)
+    const main = el.querySelector<HTMLElement>('#main')!
+    main.scrollTop = 400
+    await router.push('/entities')
+    await nextTick()
+    expect(main.scrollTop).toBe(0)
+  })
+
   it('opens normally for an owner whose account is already complete', async () => {
     const { el } = await mount(true)
     expect(el.querySelector('[data-testid="home"]')).not.toBeNull()

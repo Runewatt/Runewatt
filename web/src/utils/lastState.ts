@@ -1,3 +1,4 @@
+import type { DeviceRegistryEntry, EntityRegistryEntry } from '@/ha/registry'
 // The last-known state: what a signed-in session last showed, kept on this device so the app can
 // open on it when the server can't be reached (away from home, the server restarting). It's kept
 // in IndexedDB (a 1000-entity home is about a megabyte, too much for localStorage), as one JSON
@@ -16,6 +17,8 @@ export interface LastState {
   areas: AreaRegistryEntry[]
   entityArea: Record<string, string>
   hidden: string[]
+  devices?: DeviceRegistryEntry[]
+  registry?: EntityRegistryEntry[]
   /** What other parts of the app keep to show offline, by key (the dashboards that were opened). */
   extras: Record<string, unknown>
 }

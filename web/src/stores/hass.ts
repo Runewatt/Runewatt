@@ -14,7 +14,7 @@ import {
   type HassEntity,
   type HassServices,
 } from '@/ha/types'
-import type { EntityRegistryEntry } from '@/ha/registry'
+import type { DeviceRegistryEntry, EntityRegistryEntry } from '@/ha/registry'
 import { domainOf } from '@/utils/entity'
 import { loadJSON, saveJSON } from '@/utils/storage'
 import { clearLastState, loadLastState, saveLastState, type LastState } from '@/utils/lastState'
@@ -85,6 +85,7 @@ export const useHass = defineStore('hass', () => {
   const hiddenEntities = shallowRef<Set<string>>(new Set())
   /** Every entity registry entry this session may read, disabled ones included. */
   const registry = shallowRef<EntityRegistryEntry[]>([])
+  const devices = shallowRef<DeviceRegistryEntry[]>([])
   const optimistic = shallowRef<Record<string, Optimistic>>({})
   const ready = ref(false)
   /** Share links: what the link shows and may do (null otherwise). */
@@ -248,16 +249,18 @@ export const useHass = defineStore('hass', () => {
     const c = conn.value
     if (!c) return
     try {
-      const [areaList, reg, devices, full] = await Promise.all([
+      const [areaList, reg, deviceList, full] = await Promise.all([
         c.sendMessagePromise<AreaRegistryEntry[]>({ type: 'config/area_registry/list' }),
         c.sendMessagePromise<EntityRegistryDisplay>({ type: 'config/entity_registry/list_for_display' }),
         // Like HA's frontend: an entity without its own area inherits its device's.
-        c.sendMessagePromise<{ id: string; area_id?: string | null }[]>({ type: 'config/device_registry/list' }).catch(() => []),
+        c.sendMessagePromise<DeviceRegistryEntry[]>({ type: 'config/device_registry/list' }).catch(() => []),
         c.sendMessagePromise<EntityRegistryEntry[]>({ type: 'config/entity_registry/list' }).catch(() => []),
       ])
+      if (c !== conn.value) return
       areas.value = areaList
+      devices.value = deviceList
       const deviceArea: Record<string, string> = {}
-      for (const d of devices) if (d.area_id) deviceArea[d.id] = d.area_id
+      for (const d of deviceList) if (d.area_id) deviceArea[d.id] = d.area_id
       const map: Record<string, string> = {}
       const hidden = new Set<string>()
       for (const en of reg.entities) {
@@ -606,6 +609,8 @@ export const useHass = defineStore('hass', () => {
     areas.value = saved.areas
     entityArea.value = saved.entityArea
     hiddenEntities.value = new Set(saved.hidden)
+    devices.value = saved.devices ?? []
+    registry.value = saved.registry ?? []
   }
 
   let retryTimer: ReturnType<typeof setTimeout> | null = null
@@ -692,6 +697,8 @@ export const useHass = defineStore('hass', () => {
       areas: areas.value,
       entityArea: entityArea.value,
       hidden: [...hiddenEntities.value],
+      devices: devices.value,
+      registry: registry.value,
       extras,
     })
   }
@@ -718,6 +725,7 @@ export const useHass = defineStore('hass', () => {
     entityArea.value = {}
     hiddenEntities.value = new Set()
     registry.value = []
+    devices.value = []
     config.value = null
     mode.value = null
     share.value = null
@@ -1048,7 +1056,7 @@ export const useHass = defineStore('hass', () => {
 
   return {
     conn, mode, status, config, services, entities, entityList, areas, areaGroups, ready, share, shareError, shareEpoch,
-    registry, loadRegistries, edit, stale, offline, keep, kept,
+    registry, devices, loadRegistries, edit, stale, offline, keep, kept,
     areaName, connectDemo, connectLive, connectShare, resume, resumeShare, disconnect, logout, callService, converse, speak, talk, fetchHistory, httpSession,
     signIn, signInWithPasskey, signedOutWhy, signedInWithPassword, freshHttpSession, connectExternal,
     domainOf,

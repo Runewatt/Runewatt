@@ -1,4 +1,4 @@
-# MQTT (with device discovery)
+# MQTT
 
 Estimated valve state and position recover from v0.7.78 (package 0.53.0), preserving
 normalized positions and toggle direction without sending movement commands.

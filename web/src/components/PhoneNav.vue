@@ -78,12 +78,12 @@ const server = computed(() => {
 
 // The page title shows in the bar once the page's own heading has scrolled out of view.
 const scrolled = ref(false)
-const onScroll = () => (scrolled.value = window.scrollY > 56)
+const onScroll = () => (scrolled.value = (document.getElementById('main')?.scrollTop ?? window.scrollY) > 56)
 onMounted(() => {
-  window.addEventListener('scroll', onScroll, { passive: true })
+  window.addEventListener('scroll', onScroll, { passive: true, capture: true })
   onScroll()
 })
-onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
+onBeforeUnmount(() => window.removeEventListener('scroll', onScroll, true))
 
 // ---- the drawer ----
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])'

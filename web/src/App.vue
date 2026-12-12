@@ -31,6 +31,9 @@ useIconSets()
 const hass = useHass()
 const route = useRoute()
 const settingsPage = computed(() => route.path === '/settings' || route.path.startsWith('/settings/'))
+const pluginPage = computed(() => route.name === 'plugin-page')
+const content = ref<HTMLElement | null>(null)
+watch(() => route.fullPath, () => { if (content.value) content.value.scrollTop = 0 }, { flush: 'post' })
 const accounts = useAccounts()
 const checkingSetup = ref(false)
 let setupCheck = 0
@@ -96,7 +99,7 @@ function onKey(e: KeyboardEvent) {
   <template v-else-if="isShare">
     <div v-if="hass.mode === 'share'" class="shell share" :class="{ 'with-nav': shareNav }">
       <PhoneNav v-if="shareNav" />
-      <main id="main" class="main" tabindex="-1">
+      <main ref="content" id="main" class="main" tabindex="-1">
         <ConnectionBanner />
         <RouterView />
       </main>
@@ -107,11 +110,11 @@ function onKey(e: KeyboardEvent) {
   </template>
   <LoginView v-else-if="!hass.mode" />
   <SetupView v-else-if="hass.mode === 'live' && accounts.needsSetup" />
-  <div v-else class="shell" :class="{ 'settings-shell': settingsPage && !hass.offline }">
+  <div v-else class="shell" :class="{ 'settings-shell': settingsPage && !hass.offline, 'plugin-shell': pluginPage && !hass.offline }">
     <a class="skip" href="#main">{{ t('app.skip') }}</a>
     <NavRail />
     <PhoneNav />
-    <main id="main" class="main" tabindex="-1">
+    <main ref="content" id="main" class="main" tabindex="-1">
       <ConnectionBanner />
       <LocationNudge />
       <RouterView v-slot="{ Component, route }">
@@ -143,13 +146,17 @@ function onKey(e: KeyboardEvent) {
   to { opacity: 1; }
 }
 .shell {
-  min-height: 100dvh;
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
   display: grid;
-  grid-template-columns: var(--nav-w) 1fr;
+  grid-template-columns: var(--nav-w) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
 .shell.share {
   grid-template-columns: 1fr;
-  align-content: start;
 }
 @media (min-width: 861px) {
   .settings-shell {
@@ -171,9 +178,19 @@ function onKey(e: KeyboardEvent) {
 }
 .main {
   min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
   padding: clamp(20px, 4vw, 48px) clamp(16px, 4vw, 56px) 96px;
   outline: none;
 }
+.plugin-shell > .main {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 16px;
+}
+.plugin-shell > .main > :not(.plugin-page) { flex-shrink: 0; }
 .skip {
   position: fixed;
   left: 12px;
@@ -191,8 +208,9 @@ function onKey(e: KeyboardEvent) {
 @media (max-width: 760px) {
   .shell {
     grid-template-columns: 1fr;
-    /* Rows take their content's height, so a short page starts under the app bar instead of halfway down. */
-    align-content: start;
+  }
+  .shell:not(.share), .shell.share.with-nav {
+    grid-template-rows: auto minmax(0, 1fr);
   }
   .main {
     padding-top: 12px;
