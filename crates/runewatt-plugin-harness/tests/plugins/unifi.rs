@@ -422,3 +422,60 @@ fn public_address_and_denied_lan_access_never_receive_api_keys() {
     assert_eq!(status(&h), "unavailable");
     assert!(c.requests().is_empty());
 }
+
+// Pre-0.1.1 storage had no device records, while the core registry still had them.
+#[test]
+fn legacy_inventory_survives_failure_and_cleans_up_after_controller_change() {
+    let c = Controller::new(OS);
+    let mut h = Harness::new("unifi").config(config()).net(net(&c).http("192.168.1.4", c.clone())).build().unwrap();
+    h.init().unwrap();
+    let sensor = id(&h, "sensor", "device", DEVICE);
+    let button = id(&h, "button", "restart", DEVICE);
+    let bytes = h.host_mut().storage.get_mut("known-clients").unwrap();
+    let mut saved: Value = serde_json::from_slice(bytes).unwrap();
+    saved.as_object_mut().unwrap().remove("devices");
+    *bytes = serde_json::to_vec(&saved).unwrap();
+    c.edit(|s| {
+        s.failure = Some(("/clients".into(), 503));
+    });
+    let mut cfg = config();
+    cfg["host"] = json!("192.168.1.4");
+    h.reconfigure(cfg).unwrap();
+    assert_eq!(status(&h), "unavailable");
+    assert_eq!(h.state(&sensor).state, "unavailable");
+    assert_eq!(h.state(&button).state, "unavailable");
+    h.restart().unwrap();
+    assert!(h.entity_ids().contains(&sensor));
+    c.edit(|s| {
+        s.failure = None;
+    });
+    refresh(&mut h).unwrap();
+    assert_eq!(status(&h), "connected");
+    assert!(!h.entity_ids().contains(&sensor));
+    assert!(!h.entity_ids().contains(&button));
+    assert_eq!(h.entity_ids().len(), 4);
+    h.restart().unwrap();
+    assert_eq!(h.entity_ids().len(), 4);
+}
+
+#[test]
+fn legacy_devices_removed_while_offline_are_pruned_on_the_same_controller() {
+    let c = Controller::new(OS);
+    let mut h = start(&c, config());
+    let sensor = id(&h, "sensor", "device", DEVICE);
+    let button = id(&h, "button", "restart", DEVICE);
+    let bytes = h.host_mut().storage.get_mut("known-clients").unwrap();
+    let mut saved: Value = serde_json::from_slice(bytes).unwrap();
+    saved.as_object_mut().unwrap().remove("devices");
+    *bytes = serde_json::to_vec(&saved).unwrap();
+    c.edit(|s| {
+        s.devices.clear();
+        s.clients.clear();
+    });
+    h.restart().unwrap();
+    assert_eq!(status(&h), "connected");
+    assert!(!h.entity_ids().contains(&sensor));
+    assert!(!h.entity_ids().contains(&button));
+    assert_eq!(h.state(&id(&h, "device_tracker", "client", MAC)).state, "not_home");
+    assert_eq!(h.entity_ids().len(), 2);
+}

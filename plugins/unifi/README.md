@@ -48,8 +48,11 @@ running on the Runewatt server itself is subject to the host's self-access restr
 - Cached devices and clients are restored unavailable until a complete refresh succeeds.
   Changing controller/site or the tracked-MAC filter then removes the old resources;
   a failed new connection preserves unavailable inventory. Devices deleted during downtime
-  are reconciled too. Packages before 0.1.1 only cached clients: let the upgraded plugin
-  connect to the existing controller once before changing it so device cleanup has a baseline.
+  are reconciled too, including registry entries left by packages before 0.1.1 that never
+  cached device records. A successful complete inventory removes only this plugin's stale
+  entries; it keeps known offline clients, user customizations and shared devices. No refresh
+  against the old controller is required. This uses `runewatt:inventory@0.1.0` and requires
+  Runewatt 0.7.21 or later.
 - Set Tracked MAC addresses to restrict presence tracking. An empty list tracks all
   connected clients, including VPNs. Each inventory/history is bounded to 1000 entries;
   oversized or shifting pages fail visibly rather than truncate silently.

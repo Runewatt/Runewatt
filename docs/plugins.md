@@ -488,6 +488,26 @@ code? [standards.md](standards.md) maps which ecosystems each gap blocks, and
 
 ---
 
+## Complete inventories (`runewatt:inventory`)
+
+Source: [`wit/inventory/v0.1.0/`](../wit/inventory/v0.1.0/), package
+`runewatt:inventory@0.1.0`, world `imports`. Declare it in `extensions`; it needs no additional
+capability. Hosts before 0.7.21 cannot install packages requiring it.
+
+After a **complete successful** inventory refresh, register all current entities and call
+`runewatt_plugin_sdk::inventory::reconcile(&keep)` with their returned entity IDs. Include
+connection diagnostics, known offline devices and any other entities to retain. The host
+removes the calling plugin's other registry entries, including entries from older packages
+or previous server sessions. Never call after a partial or failed fetch. An empty list
+explicitly removes all the plugin's entities.
+
+Every retained ID must have been registered by the current instance. Duplicate, unknown or
+foreign IDs, and lists over 4096 entries, fail before any removal. Retained registry entries
+keep their user names, IDs, disabled flags and other customizations. Removal clears states,
+service ownership and cached native values; only orphan devices are removed. Other plugins'
+entities and shared devices remain. The operation is also supported by the process worker
+and the deterministic harness. Plugins must serialize refresh/registration with reconciliation.
+
 ## Backup storage (`runewatt:backup`)
 
 Source: [`wit/backup/v0.1.0/`](../wit/backup/v0.1.0/), package `runewatt:backup@0.1.0`, world

@@ -56,6 +56,7 @@ pub mod bindings {
             "../wit/ble/v0.1.0",
             "../wit/serial/v0.1.0",
             "../wit/backup/v0.1.0",
+            "../wit/inventory/v0.1.0",
             "wit",
         ],
         world: "runewatt:sdk/plugin",
@@ -72,6 +73,7 @@ pub mod ble;
 pub mod entity;
 mod error;
 pub mod http;
+pub mod inventory;
 pub mod lan;
 pub mod locale;
 pub mod serial;

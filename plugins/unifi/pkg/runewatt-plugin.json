@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.unifi",
   "name": "UniFi Network",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "api": "0.2.0",
   "setup": {
     "instructions": "Enter the local controller address and a Network Integration API key from UniFi Network settings. The controller must support the Integration API. Leave Site empty to use the only available site; if there are several, enter its name or ID. Test connection checks access and refreshes devices.",
@@ -40,7 +40,7 @@
     "storage_kb": 1024
   },
   "extensions": [
-    "runewatt:lan@0.1.0"
+    "runewatt:lan@0.1.0", "runewatt:inventory@0.1.0"
   ],
   "config_schema": {
     "type": "object",

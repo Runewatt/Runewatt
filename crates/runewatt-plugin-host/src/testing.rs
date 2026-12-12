@@ -312,6 +312,31 @@ impl HostBridge for MemoryBridge {
         Ok(())
     }
 
+    async fn reconcile_inventory(&self, plugin_id: &str, keep: &[String]) -> BridgeResult<()> {
+        let mut g = self.inner.lock().unwrap();
+        let ids: std::collections::HashSet<_> = keep.iter().collect();
+        if keep.len() > 4096 || ids.len() != keep.len() {
+            return Err(BridgeError::Invalid("invalid inventory size or duplicate entries".into()));
+        }
+        for id in keep {
+            if g.owners.get(id).map(String::as_str) != Some(plugin_id) {
+                return Err(BridgeError::Denied("inventory entity not owned by plugin".into()));
+            }
+        }
+        let stale: Vec<_> = g
+            .owners
+            .iter()
+            .filter(|(id, owner)| *owner == plugin_id && !ids.contains(id))
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in stale {
+            g.owners.remove(&id);
+            g.states.remove(&id);
+            g.registry.retain(|_, v| v != &id);
+        }
+        Ok(())
+    }
+
     async fn remove_entity(&self, plugin_id: &str, entity_id: &str) -> BridgeResult<()> {
         let mut g = self.inner.lock().unwrap();
         if g.owners.get(entity_id).map(String::as_str) != Some(plugin_id) {

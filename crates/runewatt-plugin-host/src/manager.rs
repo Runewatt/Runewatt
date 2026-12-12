@@ -16,7 +16,10 @@ use crate::bridge::*;
 use crate::host_call::Link;
 use crate::policy::{Grants, HostPolicy};
 use crate::runtime::{HostSide, Msg, PluginState, PluginStats, Shared};
-use crate::{backup_v0_1, ble_v0_1, draft_v0_3, lan_draft, lan_v0_1, locale_v0_1, serial_v0_1, udp_v0_1, v0_1, v0_2};
+use crate::{
+    backup_v0_1, ble_v0_1, draft_v0_3, inventory_v0_1, lan_draft, lan_v0_1, locale_v0_1, serial_v0_1, udp_v0_1, v0_1,
+    v0_2,
+};
 use async_trait::async_trait;
 use runewatt_pkg::Package;
 use serde::Serialize;
@@ -280,6 +283,7 @@ pub(crate) fn async_linker(engine: &Engine) -> anyhow::Result<Linker<PluginState
     udp_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     ble_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     serial_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+    inventory_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     backup_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     lan_draft::add_to_linker(&mut linker)?;
     Ok(linker)
@@ -300,6 +304,7 @@ pub(crate) fn sync_linker(engine: &Engine) -> anyhow::Result<Linker<PluginState>
     udp_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     ble_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     serial_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+    inventory_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     backup_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     Ok(linker)
 }
@@ -1016,6 +1021,7 @@ pub(crate) fn undeclared_extensions(m: &runewatt_pkg::Manifest) -> Vec<crate::ip
         (runewatt_pkg::ble::EXTENSION, runewatt_pkg::ble::WIT_PACKAGE),
         (runewatt_pkg::serial::EXTENSION, runewatt_pkg::serial::WIT_PACKAGE),
         (runewatt_pkg::capability::BACKUP_EXTENSION, "runewatt:backup"),
+        ("runewatt:inventory@0.1.0", "runewatt:inventory"),
     ]
     .into_iter()
     .filter(|(extension, _)| !m.has_extension(extension))

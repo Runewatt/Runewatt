@@ -10,7 +10,7 @@ use crate::policy::EngineKind;
 use serde::{Deserialize, Serialize};
 
 /// Bumped on any change to these types; the handshake refuses a mismatch.
-pub(crate) const PROTOCOL_VERSION: u32 = 5;
+pub(crate) const PROTOCOL_VERSION: u32 = 6;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Frame<M> {

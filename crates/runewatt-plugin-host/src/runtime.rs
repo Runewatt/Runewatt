@@ -531,6 +531,7 @@ impl HostSide {
             C::EntityUpdate { entity_id, state, attributes } => {
                 self.entity_update(entity_id, state, attributes).await.map(|()| R::Done)
             }
+            C::InventoryReconcile { keep } => self.inventory_reconcile(keep).await.map(|()| R::Done),
             C::EntityRemove { entity_id } => self.entity_remove(entity_id).await.map(|()| R::Done),
             C::EntityGet { entity_id } => {
                 self.entity_get(entity_id).await.map(|s| R::Entity(s.map(EntityStateText::from)))
@@ -850,6 +851,28 @@ impl HostSide {
         let bytes = self.charge_write(Some(&entity_id), &update, cost)?;
         self.bridge().set_state(self.id(), &entity_id, update).await?;
         self.record_bytes(&entity_id, Some(bytes));
+        Ok(())
+    }
+
+    async fn inventory_reconcile(&self, keep: Vec<String>) -> BridgeResult<()> {
+        if keep.len() > 4096 {
+            return Err(BridgeError::LimitExceeded("inventory exceeds 4096 entries".into()));
+        }
+        let mut unique = HashSet::new();
+        for id in &keep {
+            if !self.owns(id) {
+                return Err(denied("inventory must contain only entities registered by this instance"));
+            }
+            if !unique.insert(id.clone()) {
+                return Err(invalid("inventory contains duplicate entities"));
+            }
+        }
+        self.bridge().reconcile_inventory(self.id(), &keep).await?;
+        let removed: Vec<_> = self.shared.owned.lock().unwrap().difference(&unique).cloned().collect();
+        self.shared.owned.lock().unwrap().retain(|id| unique.contains(id));
+        for id in removed {
+            self.record_bytes(&id, None);
+        }
         Ok(())
     }
 

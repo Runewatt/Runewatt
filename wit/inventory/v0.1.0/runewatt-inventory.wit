@@ -1,0 +1,18 @@
+// Optional, import-only extension. Frozen once released.
+package runewatt:inventory@0.1.0;
+
+interface inventory {
+    /// Commit a complete inventory after a successful refresh. Keep these entity IDs
+    /// returned by registration; remove every other registry entry belonging to this
+    /// plugin, including entries from older versions and earlier server sessions.
+    /// All IDs must have been registered by this running instance. Duplicates, unknown
+    /// IDs and lists over 4096 entries fail before any removal. Empty removes all own
+    /// entities. Other plugins, user customizations of kept entries and shared devices
+    /// are untouched. Never call after a partial/failed inventory fetch.
+    /// Requires manifest extension "runewatt:inventory@0.1.0", no extra capability.
+    reconcile: func(keep: list<string>) -> result<_, string>;
+}
+
+world imports {
+    import inventory;
+}

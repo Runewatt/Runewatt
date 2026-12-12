@@ -436,6 +436,20 @@ impl CoreBridge {
         self.services.read().get(&(domain.into(), service.into())).is_some_and(|owner| owner == plugin)
     }
 
+    /// Remove a registry entry after checking plugin ownership.
+    fn remove_inventory_entry(&self, plugin_id: &str, id: &EntityId) {
+        let ctx = self.parent_of(plugin_id);
+        self.runewatt.states.remove(id, ctx);
+        let device = self.runewatt.registries.entities.get(id).and_then(|e| e.device_id);
+        let _ = self.runewatt.registries.entities.remove(id);
+        self.router.release(id);
+        self.entities.write().remove(id);
+        self.natives.lock().remove(id);
+        if let Some(dev) = device {
+            self.prune_device_if_orphan(&dev);
+        }
+    }
+
     /// Forget a plugin entirely (uninstall): states, registry entries, devices, storage.
     pub fn purge(&self, plugin_id: &str) {
         self.warnings.lock().remove(plugin_id);
@@ -933,18 +947,37 @@ impl HostBridge for CoreBridge {
         self.write(plugin_id, id, &meta, update)
     }
 
+    async fn reconcile_inventory(&self, plugin_id: &str, keep: &[String]) -> BridgeResult<()> {
+        if keep.len() > 4096 {
+            return Err(BridgeError::LimitExceeded("inventory exceeds 4096 entries".into()));
+        }
+        let mut ids = std::collections::HashSet::new();
+        for id in keep {
+            let (id, _) = self.owned(plugin_id, id)?;
+            if !self.runewatt.registries.entities.get(&id).is_some_and(|e| e.platform == plugin_id) {
+                return Err(BridgeError::Denied("inventory entity belongs to another plugin".into()));
+            }
+            if !ids.insert(id) {
+                return Err(BridgeError::Invalid("inventory contains duplicate entities".into()));
+            }
+        }
+        let stale: Vec<_> = self
+            .runewatt
+            .registries
+            .entities
+            .list()
+            .into_iter()
+            .filter(|e| e.platform == plugin_id && !ids.contains(&e.entity_id))
+            .collect();
+        for entry in stale {
+            self.remove_inventory_entry(plugin_id, &entry.entity_id);
+        }
+        Ok(())
+    }
+
     async fn remove_entity(&self, plugin_id: &str, entity_id: &str) -> BridgeResult<()> {
         let (id, _) = self.owned(plugin_id, entity_id)?;
-        let ctx = self.parent_of(plugin_id);
-        self.runewatt.states.remove(&id, ctx);
-        let device = self.runewatt.registries.entities.get(&id).and_then(|e| e.device_id);
-        let _ = self.runewatt.registries.entities.remove(&id);
-        self.router.release(&id);
-        self.entities.write().remove(&id);
-        self.natives.lock().remove(&id);
-        if let Some(dev) = device {
-            self.prune_device_if_orphan(&dev);
-        }
+        self.remove_inventory_entry(plugin_id, &id);
         Ok(())
     }
 
@@ -1202,6 +1235,89 @@ impl HostBridge for CoreBridge {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[tokio::test]
+    async fn inventory_reconciliation_prunes_persisted_entries_and_preserves_customizations() {
+        use runewatt_core::registry::EntityUpdate;
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let tmp = tempfile::tempdir().unwrap();
+        let rw = Runewatt::load(tmp.path()).unwrap();
+        let bridge = CoreBridge::new(rw.clone(), EntityServiceRouter::new(rw.clone()), tmp.path().into()).unwrap();
+        let plugin = "runewatt.unifi";
+        let policy = PluginPolicy { entity_domains: vec!["sensor".into()], ..Default::default() };
+        bridge.set_policy(plugin, policy.clone());
+        let desc = |uid: &str| {
+            let mut d = EntityDescription::new("sensor", uid);
+            d.device = Some(DeviceInfo { identifiers: vec![uid.into()], name: uid.into(), ..Default::default() });
+            d
+        };
+        let initial = StateUpdate { state: "online".into(), attributes: json!({}) };
+        let old = bridge.register_entity(plugin, desc("old"), initial.clone()).await.unwrap();
+        let kept = bridge.register_entity(plugin, desc("keep"), initial.clone()).await.unwrap();
+        let old_id = EntityId::new(&old).unwrap();
+        let old_device = rw.registries.entities.get(&old_id).unwrap().device_id.unwrap();
+        let renamed = EntityId::new("sensor.my_router").unwrap();
+        rw.registries
+            .entities
+            .update(
+                &EntityId::new(&kept).unwrap(),
+                EntityUpdate {
+                    new_entity_id: Some(renamed.clone()),
+                    name: Some(Some("My router".into())),
+                    disabled_by: Some(Some("user".into())),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        // A registry-owned entity from another integration shares the old device.
+        let foreign = rw
+            .register_entity(EntityRegistration {
+                domain: "sensor".into(),
+                platform: "foreign".into(),
+                unique_id: "shared".into(),
+                device_id: Some(old_device.clone()),
+                ..Default::default()
+            })
+            .unwrap();
+        rw.registries.entities.flush();
+        rw.registries.devices.flush();
+        drop(bridge);
+        drop(rw);
+        // Cold host: old entities have never been registered by this plugin instance.
+        let rw = Runewatt::load(tmp.path()).unwrap();
+        let bridge = CoreBridge::new(rw.clone(), EntityServiceRouter::new(rw.clone()), tmp.path().into()).unwrap();
+        bridge.set_policy(plugin, policy);
+        let kept = bridge.register_entity(plugin, desc("keep"), initial.clone()).await.unwrap();
+        assert_eq!(kept, renamed.to_string());
+        for invalid in [
+            vec![kept.clone(), foreign.entity_id.to_string()],
+            vec![kept.clone(), kept.clone()],
+            vec!["sensor.unknown".into()],
+            vec![kept.clone(); 4097],
+        ] {
+            assert!(bridge.reconcile_inventory(plugin, &invalid).await.is_err());
+            assert!(rw.registries.entities.get(&old_id).is_some(), "validation must precede every removal");
+        }
+        bridge.reconcile_inventory(plugin, std::slice::from_ref(&kept)).await.unwrap();
+        assert!(rw.registries.entities.get(&old_id).is_none());
+        assert!(rw.registries.devices.get(&old_device).is_some(), "shared device must remain");
+        assert!(rw.registries.entities.get(&foreign.entity_id).is_some());
+        let kept_entry = rw.registries.entities.get(&renamed).unwrap();
+        assert_eq!(kept_entry.name.as_deref(), Some("My router"));
+        assert_eq!(kept_entry.disabled_by.as_deref(), Some("user"));
+        let kept_device = kept_entry.device_id.unwrap();
+        let active = bridge.register_entity(plugin, desc("active"), initial).await.unwrap();
+        assert!(rw.states.get_str(&active).is_some());
+        bridge.reconcile_inventory(plugin, &[]).await.unwrap();
+        assert!(rw.states.get_str(&active).is_none());
+        assert!(bridge.entities_of(plugin).is_empty());
+        assert!(bridge.natives.lock().is_empty());
+        assert!(rw.registries.devices.get(&kept_device).is_none(), "orphan device is removed");
+        assert!(rw.registries.entities.get(&foreign.entity_id).is_some());
+        rw.registries.entities.flush();
+        let again = Runewatt::load(tmp.path()).unwrap();
+        assert_eq!(again.registries.entities.list().len(), 1, "cleanup persists");
+    }
 
     #[tokio::test]
     async fn device_trigger_binding_uses_registry_ownership_and_runs_device_automations() {

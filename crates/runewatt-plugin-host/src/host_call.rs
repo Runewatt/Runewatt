@@ -167,6 +167,9 @@ pub(crate) enum HostCall {
         event_type: String,
         entity_ids: Vec<String>,
     },
+    InventoryReconcile {
+        keep: Vec<String>,
+    },
 }
 
 /// [`EntityState`] with its attributes as JSON text.
@@ -349,6 +352,10 @@ impl Link {
 
     async fn call(&self, call: HostCall) -> HostReply {
         self.0.call(call).await
+    }
+
+    pub(crate) async fn inventory_reconcile(&self, keep: Vec<String>) -> BridgeResult<()> {
+        self.call(HostCall::InventoryReconcile { keep }).await.into_unit()
     }
 
     pub(crate) async fn entity_register(
@@ -595,6 +602,7 @@ mod tests {
             C::CallStarted { context: ctx() },
             C::CallFinished,
             C::EventStream { stream: 3, event_type: "state_changed".into(), entity_ids: vec!["light.den".into()] },
+            C::InventoryReconcile { keep: vec!["sensor.connection".into()] },
         ]
     }
 
@@ -631,9 +639,10 @@ mod tests {
             C::EventStream { .. } => 27,
             C::BackupRead { .. } => 28,
             C::BackupWrite { .. } => 29,
+            C::InventoryReconcile { .. } => 30,
         }
     }
-    const CALLS: usize = 30;
+    const CALLS: usize = 31;
 
     /// One of every reply, in declaration order (checked against `shape`).
     fn every_reply() -> Vec<HostReply> {

@@ -114,6 +114,7 @@ pub struct HostState {
     pub revoked: Vec<String>,
     /// The plugin's runewatt:lan session (also the network backend for `http.fetch`).
     pub lan: LanSession,
+    registered_inventory: std::collections::HashSet<String>,
     pub entities: BTreeMap<String, EntityRecord>,
     /// Entities owned by others, visible via get-state with entities:read.
     pub foreign: BTreeMap<String, EntityRecord>,
@@ -300,6 +301,7 @@ impl HostState {
             config,
             revoked,
             lan,
+            registered_inventory: Default::default(),
             entities: BTreeMap::new(),
             foreign: BTreeMap::new(),
             services: vec![],
@@ -436,6 +438,26 @@ impl host_api::Host for HostState {
     }
 }
 
+impl crate::bindings::runewatt::inventory::inventory::Host for HostState {
+    fn reconcile(&mut self, keep: Vec<String>) -> Result<(), String> {
+        if keep.len() > 4096 {
+            return Err("inventory exceeds 4096 entries".into());
+        }
+        let mut ids = std::collections::HashSet::new();
+        for id in keep {
+            if !self.registered_inventory.contains(&id) || !self.entities.contains_key(&id) {
+                return Err("inventory must contain only entities registered by this instance".into());
+            }
+            if !ids.insert(id) {
+                return Err("inventory contains duplicate entities".into());
+            }
+        }
+        self.entities.retain(|id, _| ids.contains(id));
+        self.registered_inventory.retain(|id| ids.contains(id));
+        Ok(())
+    }
+}
+
 impl entities::Host for HostState {
     fn register(&mut self, d: EntityDescription, initial: StateUpdate) -> Result<String, HostError> {
         if !self.grants.may_create_entity(&d.domain) {
@@ -489,6 +511,7 @@ impl entities::Host for HostState {
             e.state = initial.state;
             e.attributes = attrs;
             e.last_updated_ms = now;
+            self.registered_inventory.insert(e.entity_id.clone());
             return Ok(e.entity_id.clone());
         }
         if self.entities.len() >= self.policy.max_entities {
@@ -519,6 +542,7 @@ impl entities::Host for HostState {
                 last_updated_ms: now,
             },
         );
+        self.registered_inventory.insert(entity_id.clone());
         Ok(entity_id)
     }
 

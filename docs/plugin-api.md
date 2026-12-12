@@ -17,6 +17,7 @@ hold before it is frozen are in [wasi-0.3-plan.md](wasi-0.3-plan.md).
 | `runewatt:ble@0.1.0` | current extension | Bluetooth LE plugins (`ble-sensors`, `bthome`, `switchbot`) |
 | `runewatt:serial@0.1.0` | current extension | plugins for devices on the host's serial ports (SDK `serial` module) |
 | `runewatt:locale@0.1.0` | current extension | plugins that follow the home's language and regional settings (`virtual-thermostat`) |
+| `runewatt:inventory@0.1.0` | current extension | complete inventory reconciliation, including older registry entries (`unifi`) |
 | `runewatt:plugin@0.3.0-draft` | experimental, changes without notice | async implementations (`sdk/experimental`, `plugins/async-hello`) |
 | `runewatt:lan@0.2.0-draft` | experimental, changes without notice | async LAN for draft plugins (`plugins/async-lan`) |
 

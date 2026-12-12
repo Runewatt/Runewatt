@@ -336,6 +336,12 @@ pub trait HostBridge: Send + Sync + 'static {
 
     async fn remove_entity(&self, plugin_id: &str, entity_id: &str) -> BridgeResult<()>;
 
+    /// Remove own registry entries absent from a complete inventory, including entries
+    /// from earlier server sessions. Validate all kept IDs before removing anything.
+    async fn reconcile_inventory(&self, _plugin_id: &str, _keep: &[String]) -> BridgeResult<()> {
+        Err(BridgeError::Unsupported("inventory reconciliation is unavailable".into()))
+    }
+
     /// An entity's state, for `plugin_id`. The host checked that the plugin owns the entity or
     /// may read it; a bridge should check again.
     async fn get_state(&self, plugin_id: &str, entity_id: &str) -> BridgeResult<Option<EntityState>>;

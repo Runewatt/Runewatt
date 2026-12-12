@@ -19,6 +19,7 @@ pub mod bridge;
 pub mod compat;
 mod draft_v0_3;
 mod host_call;
+mod inventory_v0_1;
 #[doc(hidden)]
 pub mod ipc;
 mod lan_draft;

@@ -910,3 +910,74 @@ async fn plugins_run_in_a_worker_process() {
     assert!(worker(&mgr).running);
     mgr.unload_all().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn inventory_extension_enforces_registration_ownership_and_manifest_declaration() {
+    use runewatt_plugin_host::bridge::{EntityDescription, HostBridge, StateUpdate};
+    let manifest = runewatt_pkg::Manifest::from_slice(
+        &std::fs::read(plugins_dir().join("sandbox-probe/pkg/runewatt-plugin.json")).unwrap(),
+    )
+    .unwrap();
+    let wasm = std::fs::read(plugins_dir().join("target/wasm32-wasip2/release/sandbox_probe.wasm"))
+        .or_else(|_| std::fs::read(plugins_dir().join("sandbox-probe/pkg/plugin.wasm")))
+        .unwrap();
+    let files = std::collections::BTreeMap::from([("plugin.wasm".into(), wasm)]);
+    let pkg = Package::build(manifest.clone(), files.clone()).unwrap();
+    let plugin = &manifest.id;
+    let (bridge, mgr) = setup();
+    let initial = StateUpdate { state: "unavailable".into(), attributes: json!({}) };
+    let stale =
+        bridge.register_entity(plugin, EntityDescription::new("sensor", "legacy"), initial.clone()).await.unwrap();
+    let foreign =
+        bridge.register_entity("foreign", EntityDescription::new("sensor", "foreign"), initial).await.unwrap();
+    // Required LAN grants are irrelevant here: the probe makes no network calls.
+    let grants: Vec<_> = manifest.capabilities.iter().map(|c| c.capability.clone()).collect();
+    let mut undeclared = manifest.clone();
+    undeclared.extensions.retain(|e| e != "runewatt:inventory@0.1.0");
+    let undeclared = Package::build(undeclared, files).unwrap();
+    let err = mgr.load(&undeclared, &grants, json!({})).await.unwrap_err();
+    assert!(matches!(err, HostError::Link(ref e) if e.contains("runewatt:inventory")), "{err:?}");
+    mgr.load(&pkg, &grants, json!({})).await.unwrap();
+    let registered =
+        bridge.call(call("sandbox_probe", "inventory_register", json!({}), &[], true)).await.unwrap().unwrap();
+    let id = registered["entity_id"].as_str().unwrap();
+    for keep in [
+        vec![id.to_string(), stale.clone()],
+        vec![id.to_string(), foreign.clone()],
+        vec![id.to_string(), id.to_string()],
+        vec![id.to_string(); 4097],
+    ] {
+        let r = bridge
+            .call(call("sandbox_probe", "inventory_reconcile", json!({"keep":keep}), &[], true))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(r["ok"], false, "{r}");
+        assert!(bridge.state(&stale).is_some());
+        assert!(bridge.state(id).is_some());
+        assert!(bridge.state(&foreign).is_some());
+    }
+    let r = bridge
+        .call(call("sandbox_probe", "inventory_reconcile", json!({"keep":[id]}), &[], true))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(r["ok"], true, "{r}");
+    assert!(bridge.state(&stale).is_none());
+    let r = bridge
+        .call(call("sandbox_probe", "inventory_reconcile", json!({"keep":[]}), &[], true))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(r["ok"], true, "{r}");
+    assert!(bridge.state(id).is_none());
+    assert!(bridge.state(&foreign).is_some());
+    // Removal also releases host-side ownership; a stale ID cannot be retained again.
+    let r = bridge
+        .call(call("sandbox_probe", "inventory_reconcile", json!({"keep":[id]}), &[], true))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(r["ok"], false);
+    mgr.unload(plugin).await.unwrap();
+}

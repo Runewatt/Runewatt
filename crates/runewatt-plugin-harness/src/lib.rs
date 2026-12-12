@@ -26,6 +26,7 @@ pub mod bindings {
             "../../wit/ble/v0.1.0",
             "../../wit/serial/v0.1.0",
             "../../wit/backup/v0.1.0",
+            "../../wit/inventory/v0.1.0",
             "wit",
         ],
         world: "runewatt:harness/plugin",
@@ -402,6 +403,9 @@ impl Builder {
                     "component imports {i} but the manifest does not declare extension {}",
                     runewatt_lan::SERIAL_EXTENSION
                 );
+            }
+            if i.starts_with("runewatt:inventory") && !manifest.has_extension("runewatt:inventory@0.1.0") {
+                bail!("component imports {i} but the manifest does not declare extension runewatt:inventory@0.1.0");
             }
             if i.starts_with(runewatt_pkg::i18n::WIT_PACKAGE) && !manifest.has_extension(runewatt_pkg::i18n::EXTENSION)
             {

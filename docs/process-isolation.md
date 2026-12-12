@@ -77,7 +77,7 @@ messages), `flow.rs` (backpressure), `server.rs` (`WorkerConn`, `RemoteInstance`
   an upgrade replaces the binary on disk a new worker is still the server's own version. It gets
   a cleared environment, null stdin and stdout, stderr rate-limited into the log, `kill_on_drop`
   and `PR_SET_PDEATHSIG`.
-- A handshake (`Hello`) checks the protocol version (5) and carries the worker's lockdown.
+- A handshake (`Hello`) checks the protocol version (6) and carries the worker's lockdown.
 - Frames: a u32 length, then postcard, with JSON carried as strings (postcard can't do
   `serde_json::Value`). A frame is at most 1 MiB plus 64 KiB, so a full-size storage value fits.
   `LoadComponent` goes up to the component size cap. `HostReply`, which only the server sends,

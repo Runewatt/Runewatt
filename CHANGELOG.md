@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.7.21 (2026-12-11)
+
+### Fixed
+
+- UniFi upgrades now clean up devices left by packages before 0.1.1, including an immediate controller change. Cleanup waits for a complete successful inventory; failed connections preserve unavailable entries and known offline clients remain tracked.
+- The optional inventory extension removes only the calling plugin's stale registry entries, including entries from earlier server sessions. It preserves retained entity customizations and shared devices, validates all retained IDs before removal, and works through the isolated worker.
+
 ## v0.7.20 (2026-12-11)
 
 ### Added

@@ -20,7 +20,20 @@ fn outcome(r: Result<()>) -> Value {
 
 impl Plugin for Probe {
     fn init(_config: Config) -> Result<Self> {
-        for s in ["tcp", "scan", "hold", "discover", "wol", "keygen", "set_cert", "listen", "accept_all", "advertise"] {
+        for s in [
+            "tcp",
+            "scan",
+            "hold",
+            "discover",
+            "wol",
+            "keygen",
+            "set_cert",
+            "listen",
+            "accept_all",
+            "advertise",
+            "inventory_register",
+            "inventory_reconcile",
+        ] {
             services::ServiceDef::new("sandbox_probe", s).response(services::ResponseSupport::Optional).register()?;
         }
         Ok(Probe { held: vec![], servers: vec![] })
@@ -30,6 +43,14 @@ impl Plugin for Probe {
         let host = c.str("host").unwrap_or("").to_string();
         let port = c.f64("port").unwrap_or(80.0) as u16;
         Ok(Some(match c.service.as_str() {
+            "inventory_register" => {
+                let entity = Entity::register(EntityDescription::new("sensor", "probe"), "ok", json!({}))?;
+                json!({"entity_id":entity.id})
+            }
+            "inventory_reconcile" => {
+                let keep: Vec<String> = runewatt_plugin_sdk::serde_json::from_value(c.data["keep"].clone())?;
+                outcome(runewatt_plugin_sdk::inventory::reconcile(&keep))
+            }
             "tcp" => outcome((|| {
                 let conn = match c.str("tls") {
                     Some("tofu") => TcpConn::connect_tls(

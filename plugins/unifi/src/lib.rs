@@ -415,6 +415,15 @@ impl Unifi {
         self.saved.clients = known;
         self.saved.devices = self.devices.values().map(|e| e.device.clone()).collect();
         storage::set_json("known-clients", &self.saved)?;
+        let mut keep = vec![self.status.id.clone()];
+        keep.extend(self.clients.values().map(|(e, _)| e.id.clone()));
+        for entries in self.devices.values() {
+            keep.push(entries.sensor.id.clone());
+            if let Some(button) = &entries.restart {
+                keep.push(button.id.clone());
+            }
+        }
+        runewatt_plugin_sdk::inventory::reconcile(&keep)?;
         let result = json!({"site":site,"controller_type":if self.base.as_deref() == Some(OS_PATH) {"unifi_os"} else {"network_server"},"devices":self.devices.len(),"connected_clients":connected.len()});
         self.status.set("connected", result.clone())?;
         Ok(result)

@@ -5,7 +5,8 @@
   "version": "0.0.1",
   "api": "0.2.0",
   "extensions": [
-    "runewatt:lan@0.1.0"
+    "runewatt:lan@0.1.0",
+    "runewatt:inventory@0.1.0"
   ],
   "description": "Adversarial test plugin: tries to reach things runewatt:lan must never allow (metadata service, loopback via DNS, the router, the host itself, LAN scans, socket floods, swapped certificates). Never install this.",
   "authors": [
@@ -75,5 +76,8 @@
         "type": "string"
       }
     }
-  }
+  },
+  "entity_domains": [
+    "sensor"
+  ]
 }

@@ -138,6 +138,7 @@ pub const KNOWN_EXTENSIONS: &[&str] = &[
     crate::ble::EXTENSION,
     crate::serial::EXTENSION,
     crate::capability::BACKUP_EXTENSION,
+    "runewatt:inventory@0.1.0",
 ];
 
 /// Home Assistant entity platforms a plugin may create entities in (declared in

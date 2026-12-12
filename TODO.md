@@ -55,9 +55,10 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
 - [ ] UniFi: automatic controller-address discovery, push updates and additional documented
   controls (PoE/Wi-Fi), plus a real-controller check. Legacy expiring password sessions are
   not used by the API-key implementation; do not advertise unimplemented controls.
-- [ ] UniFi legacy registry cleanup when upgrading from packages before 0.1.1 without a
-  successful inventory refresh on the old controller. Those packages did not cache device
-  records, so an immediate controller change can leave old device entities unavailable.
+- [x] UniFi legacy registry cleanup for upgrades from packages before 0.1.1 (v0.7.21).
+  A complete successful inventory prunes this plugin's stale registry entries, including
+  uncached devices from an old controller. Failed refreshes preserve unavailable entries;
+  cold-start persistence, user customizations, shared devices and ownership are tested.
 - [x] Audit all 73 bundled integrations and remove status-only Alexa/UniFi previews from
   normal bundled and online browsing (v0.7.9). Previews no longer request credentials or
   network access. The [catalog audit](docs/catalog-audit.md) records the Lutron build blocker too.
