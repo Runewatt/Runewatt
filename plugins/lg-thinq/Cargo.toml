@@ -1,0 +1,16 @@
+[package]
+name = "lg-thinq"
+version.workspace = true
+edition.workspace = true
+license = "MIT-0 AND Apache-2.0"
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+runewatt-plugin-sdk.workspace = true
+serde.workspace = true
+getrandom.workspace = true
+sha2.workspace = true
+base64 = "0.22"

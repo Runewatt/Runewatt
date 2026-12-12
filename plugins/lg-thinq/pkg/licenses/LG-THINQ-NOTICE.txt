@@ -1,0 +1,21 @@
+LG ThinQ Connect SDK (pythinqconnect)
+Copyright 2024 LG Electronics Inc.
+SPDX-License-Identifier: Apache-2.0
+
+Source: https://github.com/thinq-connect/pythinqconnect
+Revision: bfeb37f75ae001c231dbcde771e4152b30f82346
+
+The country-to-region routing data in thinqconnect/country.py was adapted
+into plugins/lg-thinq/src/country.rs. Runewatt contributors converted the
+Python country/region mapping into a Rust fixed-host lookup. The public
+API application identifier from thinqconnect/const.py is also retained in
+plugins/lg-thinq/src/lib.rs.
+
+The upstream source is licensed under the Apache License, Version 2.0.
+The full license is provided alongside this notice in Apache-2.0.txt.
+The upstream revision contains no separate NOTICE file. This attribution
+notice was prepared by Runewatt contributors to identify the included
+material and its modifications; it does not alter the upstream license.
+
+The remaining original Runewatt implementation is licensed under MIT-0.
+No endorsement by LG Electronics Inc. is implied.

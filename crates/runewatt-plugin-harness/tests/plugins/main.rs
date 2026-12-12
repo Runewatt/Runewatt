@@ -40,6 +40,7 @@ mod kasa;
 mod knx;
 mod kodi;
 mod lan_safety;
+mod lg_thinq;
 mod lifx;
 mod lutron;
 mod matter;

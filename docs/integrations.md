@@ -1,9 +1,10 @@
 # Integrations roadmap
 
-**Current catalog:** 75 integrations and two themes are offered normally. Alexa remains
+**Current catalog:** 76 integrations and two themes are offered normally. Alexa remains
 a status-only preview; Lutron is withheld because its release pairing credential cannot
 work with hardware. UniFi has been restored with real controller requests and protocol tests.
-Miele now supplies official API monitoring and browser sign-in through normal setup;
+Miele supplies official API monitoring and browser sign-in through normal setup;
+LG ThinQ supplies profile-backed laundry polling with personal-token/country setup;
 live-account and household-device verification remain outstanding. xTool is still withheld
 while its separate integration review is completed. Existing installations are preserved.
 See the [full audit](catalog-audit.md) and [completion backlog](../TODO.md).
@@ -29,6 +30,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 7a | Samsung TV | `samsung-tv` | **functional** (7 tests) | LAN HTTP :8001 + WebSocket/TLS :8002 + WoL | needs `runewatt:lan` |
 | 7b | Samsung appliances | `samsung-smartthings` | **functional** (4 tests) | cloud HTTPS (OAuth) | **core contract only** |
 | 7c | Miele connected appliances | `miele` | Read-only monitoring; seven protocol/automation tests; live account and dishwasher unverified | Official cloud HTTPS (OAuth); manual browser callback handoff in Setup | **core contract only** |
+| 7d | LG ThinQ laundry | `lg-thinq` | Profile-backed monitoring; nine protocol/automation tests; household models unverified | Official cloud HTTPS (personal token); polling | **core contract only** |
 | 8 | PowerView shades | `powerview` | **functional** (4 tests) | LAN HTTP | needs `runewatt:lan` |
 | 9 | Lutron Caséta | `lutron` | withheld; release pairing credential missing (fake tests pass) | LAN TLS 8083/8081 (LEAP) | needs `runewatt:lan` (+ keystore) |
 | 10 | Philips Hue | `hue` | **functional** (6 tests) | LAN HTTPS (private CA) + mDNS | needs `runewatt:lan` |

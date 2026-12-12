@@ -16,6 +16,9 @@ two themes. Shared setup supports a state-checked browser sign-in handoff, devic
 and token refresh. Seven deterministic WASM tests cover protocol/error paths and completion
 automations; live Miele account and household dishwasher verification remain outstanding.
 Automatic callback capture and immediate SSE updates are not claimed.
+LG ThinQ laundry polling follows with personal-token/country setup and nine Wasm
+protocol/automation tests: 76 integrations and two themes. Model profiles determine
+readable properties; push notifications and household-model verification remain open.
 
 | Initially withheld integration | Audit evidence | Requirement to return / current status |
 |---|---|---|
@@ -82,6 +85,7 @@ providers share a test module; the preview module tests only status/contract beh
 | [kasa](../plugins/kasa/src/lib.rs) | [kasa](../crates/runewatt-plugin-harness/tests/plugins/kasa.rs) | Included |
 | [knx](../plugins/knx/src/lib.rs) | [knx](../crates/runewatt-plugin-harness/tests/plugins/knx.rs) | Included |
 | [kodi](../plugins/kodi/src/lib.rs) | [kodi](../crates/runewatt-plugin-harness/tests/plugins/kodi.rs) | Included |
+| [lg-thinq](../plugins/lg-thinq/src/lib.rs) | [lg_thinq](../crates/runewatt-plugin-harness/tests/plugins/lg_thinq.rs) | Included; polling laundry monitor, household models unverified |
 | [lifx](../plugins/lifx/src/lib.rs) | [lifx](../crates/runewatt-plugin-harness/tests/plugins/lifx.rs) | Included |
 | [lutron](../plugins/lutron/src/lib.rs) | [lutron](../crates/runewatt-plugin-harness/tests/plugins/lutron.rs) | Withheld |
 | [matrix](../plugins/matrix/src/lib.rs) | [notifications](../crates/runewatt-plugin-harness/tests/plugins/notifications.rs) | Included |

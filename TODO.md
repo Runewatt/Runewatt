@@ -337,7 +337,7 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
 
 Inventory checked 2026-12-12: the xTool monitor is implemented but withheld pending
 the integration work below. Miele cloud monitoring is implemented and admitted to the
-catalog. LG ThinQ and Sub-Zero/Wolf/Cove remain in progress. SmartThings supports main
+catalog, alongside LG ThinQ laundry polling. Sub-Zero/Wolf/Cove remains in progress. SmartThings supports main
 and named washer/dryer/dishwasher/oven components; actual household models remain unverified.
 
 - [ ] Add a local xTool monitor, prioritizing P2/P2S. The owner's model is provisionally
@@ -386,6 +386,12 @@ and named washer/dryer/dishwasher/oven components; actual household models remai
   remaining/completion time and notifications where supported. Cover credential expiry,
   region errors, rate limits, device grouping and unavailable/recovery behavior. Confirm
   whether the household washer/dryer use LG ThinQ or Samsung SmartThings.
+  LG ThinQ 0.1.0 implements personal-token/country setup, model-profile-backed laundry
+  readings, multi-section device grouping, reported errors and durations, persistent
+  rate limits and unavailable/recovery behavior. Nine Wasm tests include real automation
+  state transitions, two-device throttling and non-JSON auth failures; build/clippy pass.
+  Admitted for polling monitoring. AWS IoT push, appliance control/energy history and
+  household-model verification remain separate; countdowns do not imply completion.
 - [ ] Samsung laundry: verify and complete the existing SmartThings appliance mappings
   against the household models, including named components, cycle transitions, timing,
   authentication/recovery and setup tests. The current generic mapping is not evidence
