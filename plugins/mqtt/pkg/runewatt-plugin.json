@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.mqtt",
   "name": "MQTT (with device discovery)",
-  "version": "0.26.0",
+  "version": "0.27.0",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0",
@@ -27,6 +27,7 @@
     "valve",
     "fan",
     "humidifier",
+    "water_heater",
     "light",
     "lock",
     "number",

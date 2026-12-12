@@ -104,7 +104,7 @@ pub fn standard_services(domain: &str) -> &'static [&'static str] {
         "text" | "input_text" => &["set_value"],
         "scene" => &["turn_on"],
         "vacuum" => &["start", "stop", "pause", "return_to_base"],
-        "water_heater" => &["set_temperature", "set_operation_mode"],
+        "water_heater" => &["set_temperature", "set_operation_mode", "turn_on", "turn_off"],
         "alarm_control_panel" => &[
             "alarm_disarm",
             "alarm_arm_home",
@@ -175,7 +175,7 @@ fn describe(domain: &str, service: &str) -> ServiceDescription {
         ("fan", "set_preset_mode") => json!({"preset_mode":{"required":true,"selector":{"text":{}}}}),
         ("lock", "lock" | "unlock" | "open") => json!({"code":field(json!({"text":{"type":"password"}}))}),
         ("alarm_control_panel", _) => json!({"code":field(json!({"text":{"type":"password"}}))}),
-        ("climate" | "water_heater", "set_temperature") => json!({
+        ("climate", "set_temperature") => json!({
             "temperature": field(json!({"number": {"min": 0, "max": 250, "step": 0.1}})),
             "target_temp_high": field(json!({"number": {"min": 0, "max": 250, "step": 0.1}})),
             "target_temp_low": field(json!({"number": {"min": 0, "max": 250, "step": 0.1}})),
@@ -188,6 +188,11 @@ fn describe(domain: &str, service: &str) -> ServiceDescription {
             let key = service.strip_prefix("set_").unwrap();
             json!({key:{"required":true,"selector":{"text":{}}}})
         }
+        ("water_heater", "set_temperature") => json!({
+            "temperature":{"required":true,"selector":{"number":{"step":0.1}}},
+            "operation_mode":{"selector":{"text":{}}}
+        }),
+        ("water_heater", "set_operation_mode") => json!({"operation_mode":{"required":true,"selector":{"text":{}}}}),
         ("humidifier", "set_mode") => json!({"mode":{"required":true,"selector":{"text":{}}}}),
         ("climate" | "humidifier", "set_humidity") => {
             json!({"humidity":{"required":true,"selector":{"number":{"min":0,"max":100,"unit_of_measurement":"%"}}}})

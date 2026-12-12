@@ -8,6 +8,12 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 
 ## Notes
 
+- **Added in v0.7.50 (package 0.27.0):** water heaters with current/target temperature,
+  operating modes, separate power commands, native Celsius/Fahrenheit units, templates
+  and per-field command estimates. Read-only heaters expose readings without writable
+  capabilities. Protocol, device-panel and production-host checks cover validation,
+  report ordering and delivery failure; physical heaters remain unverified.
+
 - **Added in v0.7.49 (package 0.26.0):** binary and position-reporting valves with
   scaled open/close/position commands, optional stop, reversed ranges, templates and
   read-only capabilities. Device-panel controls and service fields expose these actions.

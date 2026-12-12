@@ -2692,6 +2692,118 @@ async fn mqtt_valve_controls_and_reports_work_through_production_routing() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_water_heater_controls_and_reports_work_through_production_routing() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    device.subscribe_qos("tank/+/set", 2).await;
+    let mut client = Client::connect(&server).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    device.publish("homeassistant/device/tank/config",&json!({"dev":{"ids":"tank"},"o":{"name":"fixture"},"cmps":{
+        "tank":{"p":"water_heater","uniq_id":"tank","temp_cmd_t":"tank/temperature/set","mode_cmd_t":"tank/mode/set","pow_cmd_t":"tank/power/set",
+        "temp_stat_t":"tank/target","mode_stat_t":"tank/mode","curr_temp_t":"tank/current","temp_unit":"F","min_temp":110,"max_temp":140,"modes":["eco","gas","off"],"qos":2,"ret":true},
+        "readonly":{"p":"water_heater","uniq_id":"readonly","temp_stat_t":"tank/target","temp_unit":"F"}
+    }}).to_string(),true).await;
+    device.publish("tank/target", "122", true).await;
+    device.publish("tank/current", "104", true).await;
+    device.publish("tank/mode", "eco", true).await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let id = loop {
+        if let Some(e) = server
+            .runewatt
+            .registries
+            .entities
+            .list()
+            .into_iter()
+            .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == "tank")
+            && server.runewatt.states.get(&e.entity_id).is_some_and(|s| {
+                s.state == "eco" && s.attributes.get("temperature").and_then(Value::as_f64) == Some(50.0)
+            })
+        {
+            break e.entity_id;
+        }
+        assert!(Instant::now() < deadline, "water heater discovery did not reach host");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    };
+    let services = client.ok(json!({"type":"get_services"})).await;
+    assert_eq!(services["water_heater"]["set_temperature"]["fields"]["temperature"]["required"], true);
+    assert_eq!(services["water_heater"]["set_operation_mode"]["fields"]["operation_mode"]["required"], true);
+    assert!(services["water_heater"]["turn_on"].is_object());
+    for (service, data, topic, payload) in [
+        ("turn_off", json!({}), "tank/power/set", "OFF"),
+        ("turn_on", json!({}), "tank/power/set", "ON"),
+        ("set_temperature", json!({"temperature":55.5}), "tank/temperature/set", "131.9"),
+        ("set_operation_mode", json!({"operation_mode":"gas"}), "tank/mode/set", "gas"),
+    ] {
+        client.ok(json!({"type":"call_service","domain":"water_heater","service":service,"target":{"entity_id":id},"service_data":data})).await;
+        let (actual_topic, actual_payload, qos) = device.message_qos().await;
+        assert_eq!((actual_topic.as_str(), actual_payload.as_str(), qos), (topic, payload, 2));
+    }
+    assert_eq!(server.runewatt.states.get(&id).unwrap().state, "eco");
+    assert_eq!(server.runewatt.states.get(&id).unwrap().attributes["temperature"].as_f64(), Some(50.0));
+    assert_eq!(server.runewatt.states.get(&id).unwrap().attributes["temperature_unit"], "°C");
+    for bad in [json!(41), json!(61), json!("55"), Value::Null] {
+        let response=client.cmd(json!({"type":"call_service","domain":"water_heater","service":"set_temperature","target":{"entity_id":id},"service_data":{"temperature":bad,"operation_mode":"off"}})).await;
+        assert_eq!(response["success"], false);
+    }
+    let ro = server
+        .runewatt
+        .registries
+        .entities
+        .list()
+        .into_iter()
+        .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == "readonly")
+        .unwrap();
+    assert_eq!(
+        server
+            .runewatt
+            .states
+            .get(&ro.entity_id)
+            .unwrap()
+            .attributes
+            .get("supported_features")
+            .and_then(Value::as_u64)
+            .unwrap_or(0),
+        0
+    );
+    let response=client.cmd(json!({"type":"call_service","domain":"water_heater","service":"set_temperature","target":{"entity_id":[id.to_string(),ro.entity_id.to_string()]},"service_data":{"temperature":55}})).await;
+    assert_eq!(response["success"], false);
+    // This exact next message also proves none of the rejected requests published first.
+    client.ok(json!({"type":"call_service","domain":"water_heater","service":"set_temperature","target":{"entity_id":id},"service_data":{"temperature":54,"operation_mode":"gas"}})).await;
+    for (expected_topic, expected_payload) in [("tank/mode/set", "gas"), ("tank/temperature/set", "129.2")] {
+        let (topic, payload, qos) = device.message_qos().await;
+        assert_eq!((topic.as_str(), payload.as_str(), qos), (expected_topic, expected_payload, 2));
+    }
+    device.publish("tank/target", "None", false).await;
+    device.publish("tank/mode", "off", false).await;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let state = server.runewatt.states.get(&id).unwrap();
+        if state.state == "off" && state.attributes["temperature"].is_null() {
+            break;
+        }
+        assert!(Instant::now() < deadline, "reported water heater state did not update");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn mqtt_humidifier_controls_and_reports_work_through_production_routing() {
     let dir = tempfile::tempdir().unwrap();
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();

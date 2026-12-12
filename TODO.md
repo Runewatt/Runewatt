@@ -114,6 +114,11 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   supported movement controls, templates and report ordering. Protocol, device-panel
   and production-host checks cover read-only valves, invalid batches, QoS/retention,
   motion reports and failure recovery. Physical-valve verification remains open.
+  v0.7.50 adds water-heater discovery, native temperature ranges, operating modes,
+  separate power commands, templates and per-field estimates. Protocol, device-panel
+  and production-host checks cover read-only devices, invalid combined requests,
+  report ordering, edits and delivery failure. Physical heaters, persisted readings
+  and the remaining MQTT domains stay open.
 
 - [x] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
   keep unsupported templates visible instead of silently accepting them (v0.7.26).

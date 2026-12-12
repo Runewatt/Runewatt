@@ -34,6 +34,8 @@ mod tracker;
 mod values;
 #[path = "mqtt_valve.rs"]
 mod valve;
+#[path = "mqtt_water_heater.rs"]
+mod water_heater;
 
 #[test]
 fn action_template_diagnostics_update_without_changing_trigger_identity() {

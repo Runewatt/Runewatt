@@ -55,7 +55,8 @@ in either direction; triggers are inactive during the handoff.
 | humidifier | Power, current/target humidity, modes, action reports, templates, per-field optimism and retained commands |
 | image, infrared, lawn_mower, notify, scene | Not implemented |
 | valve | Binary/position reports, scaled open/close/set-position, optional stop, templates, QoS/retention and read-only capabilities |
-| siren, tag, time, update, vacuum, water_heater | Not implemented |
+| water_heater | Current/target temperature, modes, power, native units, templates, per-field optimism and retained commands |
+| siren, tag, time, update, vacuum | Not implemented |
 
 The domain inventory was compared with [Home Assistant's MQTT platform list and discovery
 contract](https://www.home-assistant.io/integrations/mqtt/) on 2026-12-11. A supported domain
@@ -64,6 +65,48 @@ groups (including sensor groups), complete device-class/unit compatibility valid
 persisted reading age, entity naming overrides and arbitrary Jinja remain open. Standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
 event entity per device, so button-only remotes receive a registry ID too.
+
+### Water heaters (v0.7.50)
+
+Single-entity and device-envelope discovery accept temperature and operation-mode
+reports, separate power commands, availability, JSON attributes, abbreviated keys and
+per-field templates (falling back to `value_template`). Modes default to eco, electric,
+gas, heat_pump, high_demand, performance and off. Custom mode lists and a single mode
+string are supported; lists are bounded to 64 unique entries and 4 KiB total.
+
+The plugin exchanges temperatures in the device's advertised Celsius/Fahrenheit unit.
+Runewatt converts displayed readings, limits and service requests to/from the home's
+chosen unit. That preference also supplies the default when discovery omits a unit. Default
+command limits are 110–140°F (43⅓–60°C). Explicit finite bounds and an optional initial
+target are validated. Reports may lie outside the command range, such as a cold tank,
+but nonfinite, malformed or physically impossible values are ignored. `None` clears a
+reading or mode, and empty/guarded reports preserve it. Precision metadata accepts
+0.1, 0.5 or 1; it does not quantize commands or overwrite native readings.
+
+Services provide set-temperature, set-operation-mode, turn-on and turn-off. Setting a
+temperature can optionally include a mode; all fields, templates and target entities
+are validated before any message is published. Combined requests send mode first and
+temperature second. Delivery is not a transaction: if the second publish fails, the first
+may already have reached the device. Commands share retention, QoS 0/1/2 acknowledgment
+handling and configuration/lifetime guards. Failed delivery is not automatically retried.
+
+Temperature and mode estimates update only after successful delivery when their own
+report topic is absent or `optimistic` is enabled. Fresh reports and resets win during
+acknowledgment. An optimistic temperature initially uses `initial` or the default minimum
+(clamped to configured limits); an optimistic mode initially uses off only if advertised.
+Power commands do not invent an operation mode. Read-only heaters advertise no writable
+capabilities, keep missing readings unknown and still expose their reported temperatures.
+
+The device panel presents the home's units, validated temperature controls, all advertised
+modes and explicit power actions; it resets drafts on navigation and disables actions
+while pending, unavailable or disconnected. Protocol, UI and production server/broker
+tests cover report ordering, invalid requests, partial updates, edits, removal and failure
+recovery, including a Fahrenheit device controlled from a Celsius home. Physical devices
+and persisted readings remain unverified or unsupported. Contract reviewed on 2026-12-12 against
+[MQTT water heater](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/water_heater.py)
+(blob `5e855c61b7132f692c24c5e8cc59ff5a074b5878`) and
+[water-heater constants](https://github.com/home-assistant/core/blob/dev/homeassistant/components/water_heater/const.py)
+(blob `066473c76c5c68dab35648b2ac9195b0d2185fab`).
 
 ### Valves (v0.7.49)
 
