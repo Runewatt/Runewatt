@@ -9,6 +9,7 @@
 mod attributes;
 mod discovery;
 mod event_devices;
+mod fan;
 mod light;
 mod proto;
 mod tpl;
@@ -74,8 +75,30 @@ fn client() -> String {
     "runewatt".into()
 }
 
+struct CommandPlan {
+    messages: Vec<(String, String)>,
+    updates: BTreeMap<String, String>,
+}
+
 /// HA's discovery abbreviations (the ones this plugin reads).
 const ABBREV: &[(&str, &str)] = &[
+    ("dir_cmd_t", "direction_command_topic"),
+    ("dir_cmd_tpl", "direction_command_template"),
+    ("dir_stat_t", "direction_state_topic"),
+    ("dir_val_tpl", "direction_value_template"),
+    ("osc_cmd_t", "oscillation_command_topic"),
+    ("osc_cmd_tpl", "oscillation_command_template"),
+    ("osc_stat_t", "oscillation_state_topic"),
+    ("osc_val_tpl", "oscillation_value_template"),
+    ("pl_osc_on", "payload_oscillation_on"),
+    ("pl_osc_off", "payload_oscillation_off"),
+    ("pr_mode_cmd_t", "preset_mode_command_topic"),
+    ("pr_mode_cmd_tpl", "preset_mode_command_template"),
+    ("pr_mode_stat_t", "preset_mode_state_topic"),
+    ("pr_mode_val_tpl", "preset_mode_value_template"),
+    ("pr_modes", "preset_modes"),
+    ("pl_rst_pct", "payload_reset_percentage"),
+    ("pl_rst_pr_mode", "payload_reset_preset_mode"),
     ("clr_mode_stat_t", "color_mode_state_topic"),
     ("clr_mode_val_tpl", "color_mode_value_template"),
     ("clr_temp_k", "color_temp_kelvin"),
@@ -394,24 +417,20 @@ impl Ent {
                     json!({}),
                 )
             }
-            "switch" | "fan" => {
+            "switch" => {
                 let on = p(c, "state_on", &p(c, "payload_on", "ON"));
                 let off = p(c, "state_off", &p(c, "payload_off", "OFF"));
-                let state = match st {
-                    Some(v) if v == on => "on",
-                    Some(v) if v == off => "off",
-                    _ => "unknown",
-                };
-                let mut a = json!({});
-                if self.component == "fan" && c.get("percentage_command_topic").is_some() {
-                    let (lo, hi) =
-                        (c["speed_range_min"].as_f64().unwrap_or(1.0), c["speed_range_max"].as_f64().unwrap_or(100.0));
-                    let pct = num("pct")
-                        .map(|v| if v <= 0.0 { 0.0 } else { ((v - lo + 1.0) / (hi - lo + 1.0) * 100.0).round() });
-                    a["percentage"] = json!(if state == "on" { pct.unwrap_or(100.0) } else { 0.0 });
-                }
-                (state.into(), a)
+                (
+                    match st {
+                        Some(v) if v == on => "on",
+                        Some(v) if v == off => "off",
+                        _ => "unknown",
+                    }
+                    .into(),
+                    json!({}),
+                )
             }
+            "fan" => fan::render(c, &self.values),
             "light" => light::render(c, &self.values),
             "cover" => {
                 let mut a = json!({});
@@ -925,8 +944,9 @@ impl Mqtt {
                 };
                 e.attributes = attrs;
             } else {
-                if e.component == "light" {
-                    if light::receive(&e.cfg, &mut e.values, &role, &v) {
+                if matches!(e.component.as_str(), "light" | "fan") {
+                    let receive = if e.component == "light" { light::receive } else { fan::receive };
+                    if receive(&e.cfg, &mut e.values, &role, &v) {
                         touched.insert(uid);
                     }
                     continue;
@@ -1264,6 +1284,9 @@ impl Mqtt {
             "fan" => {
                 add("state_topic", "state", Some("state_value_template"));
                 add("percentage_state_topic", "pct", Some("percentage_value_template"));
+                add("direction_state_topic", "direction", Some("direction_value_template"));
+                add("oscillation_state_topic", "oscillation", Some("oscillation_value_template"));
+                add("preset_mode_state_topic", "preset", Some("preset_mode_value_template"));
             }
             "light" if s(&cfg, "schema") == Some("json") => add("state_topic", "state", None),
             "light" => {
@@ -1376,7 +1399,7 @@ fn features(component: &str, c: &Value) -> u32 {
             }
             f
         }
-        "fan" => (if c.get("percentage_command_topic").is_some() { 1 } else { 0 }) | 16 | 32,
+        "fan" => fan::features(c),
         "climate" => {
             if c.get("temperature_command_topic").is_some() {
                 1 | 128 | 256
@@ -1628,19 +1651,23 @@ impl Mqtt {
             bail!("MQTT discovery migration is in progress; wait for the replacement configuration");
         }
         let deadline = Instant::now() + IO;
-        if call.domain == "light" {
+        if matches!(call.domain.as_str(), "light" | "fan") {
             let plans = targets
                 .iter()
                 .map(|uid| {
                     let e = &self.ents[uid];
-                    light::command(&e.cfg, &e.values, &call.service, &call.data)
+                    if e.component != call.domain {
+                        return Err(call.unsupported());
+                    }
+                    let command = if e.component == "light" { light::command } else { fan::command };
+                    command(&e.cfg, &e.values, &call.service, &call.data)
                         .map(|plan| (uid.clone(), e.cfg.clone(), e.values.clone(), plan))
                 })
                 .collect::<Result<Vec<_>>>()?;
             for (uid, cfg, before, plan) in plans {
                 for (topic, payload) in plan.messages {
                     if self.ents.get(&uid).is_none_or(|e| e.cfg != cfg) {
-                        bail!("MQTT light configuration changed; no further commands sent");
+                        bail!("MQTT device configuration changed; no further commands sent");
                     }
                     self.publish_retained(&topic, &payload, qos(&cfg)?, cfg["retain"] == true, deadline)?;
                 }
@@ -1706,30 +1733,10 @@ impl Mqtt {
                     }
                     out.push((need(cmd_t, "command topic")?, control_command(cmd_tpl, value)?));
                 }
-                ("switch" | "fan", "turn_on" | "turn_off") => {
-                    let on = call.service == "turn_on";
-                    let payload = if on { p(&c, "payload_on", "ON") } else { p(&c, "payload_off", "OFF") };
+                ("switch", "turn_on" | "turn_off") => {
+                    let payload =
+                        if call.service == "turn_on" { p(&c, "payload_on", "ON") } else { p(&c, "payload_off", "OFF") };
                     out.push((need(cmd_t, "command topic")?, control_command(cmd_tpl, &payload)?));
-                    if comp == "fan"
-                        && on
-                        && let (Some(pct), Some(pt)) = (call.f64("percentage"), s(&c, "percentage_command_topic"))
-                    {
-                        out.push((pt.into(), fan_speed(&c, pct)?));
-                    }
-                }
-                ("fan", "set_percentage") => {
-                    let pct = call.f64("percentage").ok_or("set_percentage needs percentage")?;
-                    if pct <= 0.0 {
-                        out.push((
-                            need(cmd_t, "command topic")?,
-                            control_command(cmd_tpl, &p(&c, "payload_off", "OFF"))?,
-                        ));
-                    } else {
-                        out.push((
-                            need(s(&c, "percentage_command_topic").map(String::from), "percentage topic")?,
-                            fan_speed(&c, pct)?,
-                        ));
-                    }
                 }
                 ("cover", "open_cover") => {
                     out.push((need(cmd_t, "command topic")?, control_command(cmd_tpl, &p(&c, "payload_open", "OPEN"))?))
@@ -1829,6 +1836,9 @@ fn valid_control(component: &str, cfg: &Value) -> bool {
     {
         return false;
     }
+    if component == "fan" {
+        return fan::valid(cfg);
+    }
     if component == "light" {
         return light::valid(cfg);
     }
@@ -1862,12 +1872,6 @@ fn valid_control(component: &str, cfg: &Value) -> bool {
                     .is_none_or(|p| p.as_str().is_some_and(|s| s.len() <= 1024 && regex_lite::Regex::new(s).is_ok()))
         }
     }
-}
-
-fn fan_speed(c: &Value, pct: f64) -> Result<String> {
-    let (lo, hi) = (c["speed_range_min"].as_f64().unwrap_or(1.0), c["speed_range_max"].as_f64().unwrap_or(100.0));
-    let v = (lo - 1.0 + pct / 100.0 * (hi - lo + 1.0)).round().clamp(lo, hi);
-    control_command(s(c, "percentage_command_template"), &format!("{}", v as i64))
 }
 
 export_plugin!(Mqtt);

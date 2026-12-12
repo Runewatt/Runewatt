@@ -39,7 +39,7 @@ in either direction; triggers are inactive during the handoff.
 | light | Basic/JSON on/off, brightness, temperature, RGB/RGBW/RGBWW/HS/XY, white and effects; JSON transition/flash |
 | cover | Open/close/stop and position |
 | lock | Lock/unlock and state payloads |
-| fan | On/off and percentage |
+| fan | On/off, ranged speeds, direction, oscillation and presets, with per-field state reporting |
 | climate | HVAC mode, target/current temperature and action |
 | number | State, min/max/step, validated set-value, command template |
 | select | Options, state and validated select-option |
@@ -52,7 +52,7 @@ in either direction; triggers are inactive during the handoff.
 The domain inventory was compared with [Home Assistant's MQTT platform list and discovery
 contract](https://www.home-assistant.io/integrations/mqtt/) on 2026-12-11. A supported domain
 means the behavior named above, not every option on that platform. Template-schema lights, climate
-presets/fan/swing/humidity modes, fan direction/oscillation, cover tilt, sensor reset rules,
+presets/fan/swing/humidity modes, fan relative-speed actions, cover tilt, sensor reset rules,
 `force_update`, persisted reading age, entity naming overrides and arbitrary Jinja remain open. Device metadata
 currently uses the first identifier; connection-only identifiers and standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
@@ -65,6 +65,48 @@ bad command value or unsupported command template fails before publishing. Text 
 use the Rust regex-lite syntax; patterns it cannot compile are rejected at discovery.
 Availability waits for announcements and handles `all`, `any` and `latest` (the default).
 Old availability is discarded on a broker reconnect.
+
+## Fan controls
+
+Runewatt v0.7.33 (MQTT package 0.13.0) adds direction, oscillation and presets,
+including their command/state topics, templates and discovery abbreviations.
+The fan details panel shows the reported capabilities and all advertised presets.
+Standard fan actions include fields in the service editor. Selecting a preset
+does not imply turning the fan on; `turn_on` accepts a preset or a percentage.
+
+Speed ranges use integers from 1 to 1,000,000, with maximum greater than minimum.
+The value just below the minimum represents zero; other readings map down to
+whole percentages and commands round up into a numbered speed. For a three-speed
+fan, speed 2 reports 66%, and choosing speed 2 sends 66% rather than accidentally
+requesting speed 3 with 67%. A positive `set_percentage` sends ON before speed
+when the fan is off or its power state is unknown; zero sends OFF. Both the
+numbered picker and slider follow these bands. Closing or switching the fan card,
+or losing availability, cancels a pending slider send.
+
+Direction is `forward` or `reverse`. Oscillation accepts a boolean and maps to
+`payload_oscillation_on` / `payload_oscillation_off`. Presets must match the
+advertised list (at most 64 distinct names, each up to 128 bytes); the reset
+payload cannot also name a preset. `payload_reset_percentage` and
+`payload_reset_preset_mode` clear their respective readings. Malformed, empty
+and out-of-range reports leave previous readings intact. Missing readings remain
+unknown, including before the first report and after configuration changes.
+
+Command-only fields update after publication, independently of the power-state
+topic; `optimistic` can explicitly enable this for all fields. Otherwise, device
+reports determine state. QoS 0/1/2 and explicit `retain` apply to all commands
+(retention defaults to false). A fresh report during acknowledgment wins over an
+optimistic estimate. All targets and templates are checked before the first
+publication; network failure may leave an earlier command applied, without an
+automatic retry. Edits, removal, reconnects and device envelopes share the same
+discovery lifecycle as other domains.
+
+Protocol fixtures cover these controls, invalid discovery and command data,
+reset payloads, retention and failed acknowledgments. The production-host test
+checks a fan device envelope, API field descriptions, QoS 2 commands and waiting
+for actual reports. Physical fans remain unverified. Fan groups, relative-speed
+service actions and arbitrary Jinja are still unsupported. Contract reviewed:
+[MQTT fan](https://www.home-assistant.io/integrations/fan.mqtt/) and the core fan
+implementation, file revision `7cf298cee82454dfb619f827acea703299a053d8`.
 
 ## Color lights
 

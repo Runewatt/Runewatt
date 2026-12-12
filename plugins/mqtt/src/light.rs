@@ -1,6 +1,6 @@
 //! MQTT basic/JSON lights. Validate commands before any publication and keep partial
 //! reports independent, so a brightness-only update cannot erase a known color.
-use super::{control_command, p, s, tpl, triggers};
+use super::{CommandPlan as Plan, control_command, p, s, tpl, triggers};
 use runewatt_plugin_sdk::prelude::*;
 use std::collections::BTreeMap;
 
@@ -374,10 +374,6 @@ pub fn render(c: &Value, values: &BTreeMap<String, String>) -> (String, Value) {
     (state.into(), attrs)
 }
 
-pub struct Plan {
-    pub messages: Vec<(String, String)>,
-    pub updates: BTreeMap<String, String>,
-}
 pub fn command(c: &Value, values: &BTreeMap<String, String>, service: &str, data: &Value) -> Result<Plan> {
     if !matches!(service, "turn_on" | "turn_off") {
         return Err(Error::invalid("Unsupported light action"));

@@ -128,6 +128,18 @@ fn describe(domain: &str, service: &str) -> ServiceDescription {
             "color_temp_kelvin": field(json!({"color_temp": {"unit": "kelvin"}})),
             "transition": field(json!({"number": {"min": 0, "max": 300, "unit_of_measurement": "seconds"}})),
         }),
+        ("fan", "turn_on" | "toggle") => json!({
+            "percentage": field(json!({"number":{"min":0,"max":100,"unit_of_measurement":"%"}})),
+            "preset_mode": field(json!({"text":{}})),
+        }),
+        ("fan", "set_percentage") => {
+            json!({"percentage":{"required":true,"selector":{"number":{"min":0,"max":100,"unit_of_measurement":"%"}}}})
+        }
+        ("fan", "set_direction") => {
+            json!({"direction":{"required":true,"selector":{"select":{"options":["forward","reverse"]}}}})
+        }
+        ("fan", "oscillate") => json!({"oscillating":{"required":true,"selector":{"boolean":{}}}}),
+        ("fan", "set_preset_mode") => json!({"preset_mode":{"required":true,"selector":{"text":{}}}}),
         ("climate" | "water_heater", "set_temperature") => json!({
             "temperature": field(json!({"number": {"min": 0, "max": 250, "step": 0.1}})),
             "target_temp_high": field(json!({"number": {"min": 0, "max": 250, "step": 0.1}})),

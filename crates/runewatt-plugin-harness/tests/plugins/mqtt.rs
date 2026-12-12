@@ -4,6 +4,8 @@ use std::time::Duration;
 
 const BROKER: &str = "192.168.1.5";
 
+#[path = "mqtt_fan.rs"]
+mod fan;
 #[path = "mqtt_light.rs"]
 mod light;
 
@@ -1576,7 +1578,7 @@ fn discovery_builds_entities_from_retained_configs() {
     assert_eq!(h.attr(&heater, "current_temperature"), json!(19.5));
     assert_eq!(h.state(&h.find("lock", "esp-door-lock")).state, "locked");
     let fan = h.find("fan", "esp-attic-fan");
-    assert_eq!((h.state(&fan).state.as_str(), h.attr(&fan, "percentage")), ("on", json!(67.0)));
+    assert_eq!((h.state(&fan).state.as_str(), h.attr(&fan, "percentage")), ("on", json!(66)));
     assert!(discovered_ids(&h).iter().all(|e| !e.starts_with("vacuum.")));
 }
 

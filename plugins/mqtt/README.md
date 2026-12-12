@@ -8,6 +8,11 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 
 ## Notes
 
+- **Added in v0.7.33 (package 0.13.0):** fan direction, oscillation and presets,
+  per-field reports/reset payloads, validated speed ranges, command templates and
+  retention. The fan panel exposes these capabilities; numbered speed selection
+  no longer rounds up into the next speed. Failed commands are not retried, and
+  closing or switching a fan card cancels pending slider sends.
 - **Added in v0.7.32 (package 0.12.0):** basic/JSON RGB, RGBW, RGBWW, HS and XY
   lights, white channels, effects, Kelvin/mired temperature settings and JSON
   transitions/flash. The details panel offers color, temperature, white-channel and
@@ -51,7 +56,7 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 - **Added in v0.7.2:** number/select/text controls, discovered button/remote events and
   optional topic filters for message events. Both event types work with the automation
   editor's Event trigger; native MQTT triggers are also available from v0.7.6.
-- **status**: functional prototype
+- **status**: see the coverage guide for implemented behavior and remaining gaps
 - **protocol**: MQTT 3.1.1 (CONNECT/SUBSCRIBE/PUBLISH/PINGREQ; QoS 0/1/2 commands and discovery subscriptions). Discovery: <prefix>/<component>/[<node>/]<object>/config, retained JSON with HA's abbreviations (~, stat_t, cmd_t, val_tpl, avty, dev ...). Components: sensor, binary_sensor, switch, light (default and json schema), cover, lock, fan, climate, button, number, select, text, device_automation.
 - **templates**: a bounded Jinja subset: value/JSON paths, simple if/else and presence checks, and float/int/round(n)/lower/upper/default(x)/string/tojson filters. Unsupported syntax is reported in `mqtt_template_errors` attributes and logs. Missing data preserves readings; failed numeric conversion needs an explicit fallback to produce a value. See the coverage guide for syntax and size limits.
 - **covers**: Zigbee (Zigbee2MQTT, homeassistant: true), Z-Wave (Z-Wave JS UI gateway with HA discovery), ESPHome (mqtt: component), Shelly (with HA discovery firmware/scripts), Tasmota (SetOption19 1), OpenMQTTGateway (BLE sensors, 433 MHz), rtl_433 (with its HA discovery script), Frigate, Valetudo, Teslamate ...

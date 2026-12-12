@@ -858,6 +858,7 @@ async fn camera_plugin_video_goes_only_where_its_grants_allow() {
 /// A device on the built-in broker: MQTT 3.1.1 over TCP, a packet at a time.
 struct MqttDevice {
     s: tokio::net::TcpStream,
+    incoming_qos2: std::collections::BTreeMap<u16, (String, String, u8)>,
 }
 
 fn mqtt_str(s: &str) -> Vec<u8> {
@@ -892,7 +893,7 @@ impl MqttDevice {
         body.extend(mqtt_str(user));
         body.extend(mqtt_str(pass));
         s.write_all(&mqtt_packet(0x10, body)).await.unwrap();
-        let mut d = MqttDevice { s };
+        let mut d = MqttDevice { s, incoming_qos2: Default::default() };
         let (h, ack) = d.packet().await;
         assert_eq!(h >> 4, 2, "CONNACK");
         (d, ack[1])
@@ -958,22 +959,35 @@ impl MqttDevice {
     /// The next message published to the device, including its full acknowledgment.
     async fn message_qos(&mut self) -> (String, String, u8) {
         use tokio::io::AsyncWriteExt;
-        let (h, body) = self.packet().await;
-        assert_eq!(h >> 4, 3, "PUBLISH");
-        let n = u16::from_be_bytes([body[0], body[1]]) as usize;
-        let topic = String::from_utf8(body[2..2 + n].to_vec()).unwrap();
-        let qos = (h >> 1) & 3;
-        let mut offset = 2 + n;
-        if qos != 0 {
-            let id = body[offset..offset + 2].to_vec();
-            offset += 2;
-            self.s.write_all(&mqtt_packet(if qos == 1 { 0x40 } else { 0x50 }, id.clone())).await.unwrap();
-            if qos == 2 {
-                assert_eq!(self.packet().await, (0x62, id.clone()));
-                self.s.write_all(&mqtt_packet(0x70, id)).await.unwrap();
+        loop {
+            let (h, body) = self.packet().await;
+            if h == 0x62 {
+                assert_eq!(body.len(), 2, "PUBREL length");
+                let id = u16::from_be_bytes([body[0], body[1]]);
+                let message = self.incoming_qos2.remove(&id).expect("PUBREL for a pending publication");
+                self.s.write_all(&mqtt_packet(0x70, body)).await.unwrap();
+                return message;
             }
+            assert_eq!(h >> 4, 3, "PUBLISH");
+            let n = u16::from_be_bytes([body[0], body[1]]) as usize;
+            let topic = String::from_utf8(body[2..2 + n].to_vec()).unwrap();
+            let qos = (h >> 1) & 3;
+            let offset = 2 + n + if qos == 0 { 0 } else { 2 };
+            let message = (topic, String::from_utf8(body[offset..].to_vec()).unwrap(), qos);
+            if qos == 0 {
+                return message;
+            }
+            let id = body[2 + n..4 + n].to_vec();
+            self.s.write_all(&mqtt_packet(if qos == 1 { 0x40 } else { 0x50 }, id.clone())).await.unwrap();
+            if qos == 1 {
+                return message;
+            }
+            assert_eq!(qos, 2);
+            // Several PUBLISH packets may precede the first PUBREL. Acknowledge each
+            // independently and deliver only once its handshake reaches PUBREL.
+            assert!(self.incoming_qos2.len() < 64);
+            self.incoming_qos2.insert(u16::from_be_bytes([id[0], id[1]]), message);
         }
-        (topic, String::from_utf8(body[offset..].to_vec()).unwrap(), qos)
     }
 
     async fn message(&mut self) -> (String, String) {
@@ -1566,7 +1580,7 @@ async fn mqtt_qos_commands_work_with_the_built_in_broker() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn mqtt_color_lights_work_through_the_production_host() {
+async fn mqtt_color_lights_and_fans_work_through_the_production_host() {
     let dir = tempfile::tempdir().unwrap();
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
@@ -1641,6 +1655,65 @@ async fn mqtt_color_lights_work_through_the_production_host() {
         assert!(Instant::now() < deadline, "partial brightness report was not applied");
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
+    device.subscribe_qos("fan/+/set", 2).await;
+    device
+        .publish(
+            "homeassistant/device/fan/config",
+            &json!({"dev":{"ids":["fan"]},"o":{"name":"fixture"},"qos":2,"cmps":{
+                "fan":{"p":"fan","uniq_id":"fan","cmd_t":"fan/power/set","stat_t":"fan/power/state",
+                "pct_cmd_t":"fan/speed/set","pct_stat_t":"fan/speed/state","spd_rng_min":3,"spd_rng_max":5,
+                "dir_cmd_t":"fan/direction/set","dir_stat_t":"fan/direction/state",
+                "osc_cmd_t":"fan/oscillation/set","osc_stat_t":"fan/oscillation/state",
+                "pr_mode_cmd_t":"fan/preset/set","pr_mode_stat_t":"fan/preset/state","pr_modes":["quiet","breeze"]}
+            }})
+            .to_string(),
+            true,
+        )
+        .await;
+    device.publish("fan/power/state", "OFF", true).await;
+    device.publish("fan/direction/state", "reverse", true).await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let fan = loop {
+        if let Some(e) = server
+            .runewatt
+            .registries
+            .entities
+            .list()
+            .into_iter()
+            .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == "fan")
+            && server
+                .runewatt
+                .states
+                .get(&e.entity_id)
+                .is_some_and(|s| s.state == "off" && s.attributes.get("direction") == Some(&json!("reverse")))
+        {
+            break e.entity_id;
+        }
+        assert!(Instant::now() < deadline, "fan envelope/report did not reach the host");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    assert_eq!(server.runewatt.states.get(&fan).unwrap().attributes["supported_features"], 63);
+    let services = client.ok(json!({"type":"get_services"})).await;
+    assert_eq!(
+        services["fan"]["set_direction"]["fields"]["direction"]["selector"]["select"]["options"],
+        json!(["forward", "reverse"])
+    );
+    assert_eq!(services["fan"]["set_percentage"]["fields"]["percentage"]["required"], true);
+    for (service, data, topic, payload) in [
+        ("set_direction", json!({"direction":"forward"}), "fan/direction/set", "forward"),
+        ("oscillate", json!({"oscillating":true}), "fan/oscillation/set", "oscillate_on"),
+        ("set_preset_mode", json!({"preset_mode":"quiet"}), "fan/preset/set", "quiet"),
+    ] {
+        client.ok(json!({"type":"call_service","domain":"fan","service":service,"target":{"entity_id":fan.to_string()},"service_data":data})).await;
+        assert_eq!(device.message_qos().await, (topic.into(), payload.into(), 2));
+    }
+    assert_eq!(server.runewatt.states.get(&fan).unwrap().state, "off");
+    assert_eq!(server.runewatt.states.get(&fan).unwrap().attributes["direction"], "reverse");
+    let bad=client.cmd(json!({"type":"call_service","domain":"fan","service":"turn_on","target":{"entity_id":fan.to_string()},"service_data":{"preset_mode":"unknown"}})).await;
+    assert_eq!(bad["success"], false);
+    client.ok(json!({"type":"call_service","domain":"fan","service":"set_percentage","target":{"entity_id":fan.to_string()},"service_data":{"percentage":66}})).await;
+    assert_eq!(device.message_qos().await, ("fan/power/set".into(), "ON".into(), 2));
+    assert_eq!(device.message_qos().await, ("fan/speed/set".into(), "4".into(), 2));
     server.shutdown().await.unwrap();
 }
 

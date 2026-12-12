@@ -42,6 +42,10 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   Protocol and production-host coverage checks partial reports, invalid requests,
   discovery edits, reconnects and acknowledgment failures. Template-schema lights,
   other advanced domain fields and live physical-light checks remain open.
+  v0.7.33 adds fan direction/oscillation/presets, per-field reports and resets,
+  validated speed ranges and service-editor fields. Protocol, production-host and
+  UI tests cover error paths, retained commands and discrete speed selection;
+  physical-fan checks and relative-speed actions remain open.
 - [x] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
   keep unsupported templates visible instead of silently accepting them (v0.7.26).
   Synthetic fixtures record reviewed upstream revisions and exercise readings, commands,
