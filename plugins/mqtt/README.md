@@ -1,5 +1,9 @@
 # MQTT (with device discovery)
 
+Z-Wave JS UI RGB+CCT templates are supported from v0.7.68 (package 0.43.0), including
+shared RGB/white reports, warm/cold white commands and bounded local expressions.
+See [template support and limits](../../docs/mqtt-coverage.md#device-templates-and-compatibility-fixtures).
+
 MQTT cameras are supported from v0.7.61 (package 0.38.0). Raw or base64 still frames use
 Runewatt's camera cards and signed snapshot endpoint. See [camera behavior and limits](../../docs/mqtt-coverage.md#camera-snapshots-v0761).
 

@@ -1,6 +1,7 @@
 //! Bounded MQTT templates, including Zigbee2MQTT presence guards.
 //! Every branch is parsed before evaluation; templates cannot perform I/O.
 use runewatt_plugin_sdk::{Value, serde_json};
+use std::{cmp::Ordering, collections::BTreeSet};
 
 const MAX_TEMPLATE: usize = 8192;
 const MAX_OUTPUT: usize = 16384;
@@ -10,6 +11,7 @@ enum Node {
     Text(String),
     Expr(Expr),
     If(Condition, Vec<Node>, Vec<Node>),
+    Set(String, Expr),
 }
 enum Head {
     Input(String),
@@ -18,6 +20,11 @@ enum Head {
     Select(Box<Condition>, Box<Expr>, Box<Expr>),
     Object(Vec<(String, Expr)>),
     Clock(String, bool),
+    Local(String, Vec<Key>),
+    Group(Box<Expr>),
+    Array(Vec<Expr>),
+    Arithmetic(char, Box<Expr>, Box<Expr>),
+    Signed(bool, Box<Expr>),
 }
 enum Key {
     Name(String),
@@ -25,17 +32,29 @@ enum Key {
 }
 struct Expr {
     head: Head,
-    filters: Vec<(String, Option<Value>)>,
+    filters: Vec<(String, Vec<Value>)>,
 }
 enum Condition {
     HasKey(String, Vec<Key>),
     Defined(Expr, bool),
     Truthy(Expr),
-    Compare(Expr, Expr, bool),
+    Compare(Expr, Expr, String),
+    And(Box<Condition>, Box<Condition>),
+    Or(Box<Condition>, Box<Condition>),
+    Not(Box<Condition>),
 }
 struct Parser<'a> {
     rest: &'a str,
     nodes: usize,
+    locals: BTreeSet<String>,
+}
+
+struct Context<'a> {
+    payload: &'a str,
+    input: &'a str,
+    json: Option<Value>,
+    variables: &'a Value,
+    locals: serde_json::Map<String, Value>,
 }
 
 impl<'a> Parser<'a> {
@@ -72,11 +91,11 @@ impl<'a> Parser<'a> {
             let body_text = body[..end].trim();
             self.rest = &body[end + 2..];
             if expr {
-                out.push(Node::Expr(expression(body_text)?));
+                out.push(Node::Expr(expression_at(body_text, 0, &mut 0, &self.locals)?));
             } else if matches!(body_text, "else" | "endif") {
                 return Ok((out, Some(body_text)));
             } else if let Some(cond) = body_text.strip_prefix("if ") {
-                let cond = condition(cond.trim())?;
+                let cond = condition_at(cond.trim(), 0, &mut 0, &self.locals)?;
                 let (yes, end) = self.section(depth + 1)?;
                 let no = match end {
                     Some("else") => {
@@ -90,8 +109,39 @@ impl<'a> Parser<'a> {
                     _ => return Err("Missing endif"),
                 };
                 out.push(Node::If(cond, yes, no));
+            } else if let Some(assignment) = body_text.strip_prefix("set ") {
+                let (name, value) = assignment.split_once('=').ok_or("Assignments require a name and value")?;
+                let name = name.trim();
+                if !identifier(name)
+                    || builtin(name)
+                    || matches!(
+                        name,
+                        "now"
+                            | "utcnow"
+                            | "value_json"
+                            | "true"
+                            | "false"
+                            | "none"
+                            | "True"
+                            | "False"
+                            | "None"
+                            | "and"
+                            | "or"
+                            | "not"
+                            | "if"
+                            | "else"
+                    )
+                {
+                    return Err("Assignments require a local variable name");
+                }
+                let value = expression_at(value.trim(), 0, &mut 0, &self.locals)?;
+                self.locals.insert(name.into());
+                if self.locals.len() > 32 {
+                    return Err("Template exceeds 32 local variables");
+                }
+                out.push(Node::Set(name.into(), value));
             } else {
-                return Err("Only if, else and endif blocks are supported");
+                return Err("Only set, if, else and endif blocks are supported");
             }
         }
         Ok((out, None))
@@ -102,7 +152,7 @@ fn compile(template: &str) -> Checked<Vec<Node>> {
     if template.len() > MAX_TEMPLATE {
         return Err("Template exceeds 8 KiB");
     }
-    let (nodes, end) = Parser { rest: template, nodes: 0 }.section(0)?;
+    let (nodes, end) = Parser { rest: template, nodes: 0, locals: BTreeSet::new() }.section(0)?;
     if end.is_some() {
         return Err("Unexpected else or endif");
     }
@@ -140,20 +190,13 @@ fn render_with(
         return None;
     }
     let nodes = compile(template).ok()?;
-    let json = serde_json::from_str(payload).ok();
+    let mut context =
+        Context { payload, input, json: serde_json::from_str(payload).ok(), variables, locals: serde_json::Map::new() };
     let mut out = String::new();
-    let emitted = render_nodes(&nodes, payload, input, &json, variables, &mut out, null_text)?;
+    let emitted = render_nodes(&nodes, &mut context, &mut out, null_text)?;
     Some((out.trim().into(), emitted))
 }
-fn render_nodes(
-    nodes: &[Node],
-    payload: &str,
-    input: &str,
-    json: &Option<Value>,
-    variables: &Value,
-    out: &mut String,
-    null_text: &str,
-) -> Option<bool> {
+fn render_nodes(nodes: &[Node], context: &mut Context<'_>, out: &mut String, null_text: &str) -> Option<bool> {
     let mut emitted = false;
     for node in nodes {
         let value = match node {
@@ -166,13 +209,28 @@ fn render_nodes(
             }
             Node::Text(t) => t.clone(),
             Node::Expr(e) => {
-                let value = e.eval(payload, input, json, variables)?;
+                let value = e.eval(context)?;
                 if value.is_null() { null_text.into() } else { text(&value) }
             }
             Node::If(c, yes, no) => {
-                let yes_branch = c.eval(payload, input, json, variables)?;
-                emitted |=
-                    render_nodes(if yes_branch { yes } else { no }, payload, input, json, variables, out, null_text)?;
+                let yes_branch = c.eval(context)?;
+                emitted |= render_nodes(if yes_branch { yes } else { no }, context, out, null_text)?;
+                continue;
+            }
+            Node::Set(name, expression) => {
+                let value = expression.eval(context)?;
+                let size = name.len()
+                    + value.to_string().len()
+                    + context
+                        .locals
+                        .iter()
+                        .filter(|(key, _)| *key != name)
+                        .map(|(key, value)| key.len() + value.to_string().len())
+                        .sum::<usize>();
+                if size > 65536 {
+                    return None;
+                }
+                context.locals.insert(name.clone(), value);
                 continue;
             }
         };
@@ -185,47 +243,70 @@ fn render_nodes(
     Some(emitted)
 }
 impl Condition {
-    fn eval(&self, payload: &str, input: &str, json: &Option<Value>, variables: &Value) -> Option<bool> {
+    fn eval(&self, context: &Context<'_>) -> Option<bool> {
         Some(match self {
-            Self::HasKey(key, path) => lookup(json.as_ref(), path)?.as_object()?.contains_key(key),
-            Self::Defined(e, positive) => e.eval(payload, input, json, variables).is_some() == *positive,
-            Self::Truthy(e) => e.eval(payload, input, json, variables).as_ref().is_some_and(truthy),
-            Self::Compare(a, b, equal) => {
-                let a = a.eval(payload, input, json, variables)?;
-                let b = b.eval(payload, input, json, variables)?;
+            Self::HasKey(key, path) => lookup(context.json.as_ref(), path)?.as_object()?.contains_key(key),
+            Self::Defined(e, positive) => e.eval(context).is_some() == *positive,
+            Self::Truthy(e) => e.eval(context).as_ref().is_some_and(truthy),
+            Self::And(a, b) => a.eval(context)? && b.eval(context)?,
+            Self::Or(a, b) => a.eval(context)? || b.eval(context)?,
+            Self::Not(c) => !c.eval(context)?,
+            Self::Compare(a, b, op) => {
+                let a = a.eval(context)?;
+                let b = b.eval(context)?;
                 let same = if a.is_number() && b.is_number() { numbers_equal(&a, &b) } else { a == b };
-                same == *equal
+                match op.as_str() {
+                    "==" => same,
+                    "!=" => !same,
+                    ">" => numeric_order(&a, &b)? == Ordering::Greater,
+                    "<" => numeric_order(&a, &b)? == Ordering::Less,
+                    ">=" => numeric_order(&a, &b)? != Ordering::Less,
+                    "<=" => numeric_order(&a, &b)? != Ordering::Greater,
+                    _ => return None,
+                }
             }
         })
     }
 }
 fn numbers_equal(a: &Value, b: &Value) -> bool {
-    if let (Some(a), Some(b)) = (a.as_i64(), b.as_i64()) {
-        return a == b;
-    }
-    if let (Some(a), Some(b)) = (a.as_u64(), b.as_u64()) {
-        return a == b;
-    }
-    let (integer, float) = if a.is_f64() {
-        (b, a.as_f64().unwrap())
-    } else if b.is_f64() {
-        (a, b.as_f64().unwrap())
-    } else {
-        return false;
-    };
-    if integer.is_f64() {
-        return integer.as_f64() == Some(float);
-    }
-    if float.fract() != 0.0 {
-        return false;
-    }
-    if let Some(n) = integer.as_i64() {
-        float >= i64::MIN as f64 && float < -(i64::MIN as f64) && float as i64 == n
-    } else if let Some(n) = integer.as_u64() {
-        float >= 0.0 && float < u64::MAX as f64 && float as u64 == n
-    } else {
-        false
-    }
+    numeric_order(a, b) == Some(Ordering::Equal)
+}
+fn builtin(name: &str) -> bool {
+    matches!(
+        name,
+        "value"
+            | "position"
+            | "red"
+            | "green"
+            | "blue"
+            | "white"
+            | "cold_white"
+            | "warm_white"
+            | "hue"
+            | "sat"
+            | "x"
+            | "y"
+            | "tilt_position"
+            | "position_open"
+            | "position_closed"
+            | "tilt_min"
+            | "tilt_max"
+            | "entity_id"
+            | "code"
+            | "action"
+            | "state"
+            | "tone"
+            | "duration"
+            | "volume_level"
+            | "timings"
+            | "modulation"
+            | "repeat_count"
+            | "brightness"
+            | "color_temp"
+            | "effect"
+            | "flash"
+            | "transition"
+    )
 }
 fn budget(depth: usize, nodes: &mut usize) -> Checked<()> {
     *nodes += 1;
@@ -234,11 +315,21 @@ fn budget(depth: usize, nodes: &mut usize) -> Checked<()> {
     }
     Ok(())
 }
-fn condition(src: &str) -> Checked<Condition> {
-    condition_at(src, 0, &mut 0)
-}
-fn condition_at(src: &str, depth: usize, nodes: &mut usize) -> Checked<Condition> {
+fn condition_at(src: &str, depth: usize, nodes: &mut usize, locals: &BTreeSet<String>) -> Checked<Condition> {
     budget(depth, nodes)?;
+    if let Some(inner) = grouped(src) {
+        return condition_at(inner.trim(), depth + 1, nodes, locals);
+    }
+    for (op, and) in [(" or ", false), (" and ", true)] {
+        if let Some(i) = outside(src, op) {
+            let a = Box::new(condition_at(src[..i].trim(), depth + 1, nodes, locals)?);
+            let b = Box::new(condition_at(src[i + op.len()..].trim(), depth + 1, nodes, locals)?);
+            return Ok(if and { Condition::And(a, b) } else { Condition::Or(a, b) });
+        }
+    }
+    if let Some(rest) = src.strip_prefix("not ").or_else(|| src.strip_prefix("not").filter(|r| r.starts_with('('))) {
+        return Ok(Condition::Not(Box::new(condition_at(rest.trim(), depth + 1, nodes, locals)?)));
+    }
     if src.starts_with(['\'', '"']) {
         let (key, rest) = quoted(src)?;
         if let Some(object) = rest.trim_start().strip_prefix("in ") {
@@ -248,39 +339,50 @@ fn condition_at(src: &str, depth: usize, nodes: &mut usize) -> Checked<Condition
             return Ok(Condition::HasKey(key, parse_path(path)?));
         }
     }
-    for (op, equal) in [("==", true), ("!=", false)] {
+    for op in ["==", "!=", ">=", "<=", ">", "<"] {
         if let Some(i) = outside(src, op) {
             return Ok(Condition::Compare(
-                expression_at(src[..i].trim(), depth + 1, nodes)?,
-                expression_at(src[i + op.len()..].trim(), depth + 1, nodes)?,
-                equal,
+                expression_at(src[..i].trim(), depth + 1, nodes, locals)?,
+                expression_at(src[i + op.len()..].trim(), depth + 1, nodes, locals)?,
+                op.into(),
             ));
         }
     }
     if let Some(e) = src.strip_suffix(" is defined") {
-        return Ok(Condition::Defined(expression_at(e.trim(), depth + 1, nodes)?, true));
+        return Ok(Condition::Defined(expression_at(e.trim(), depth + 1, nodes, locals)?, true));
     }
     if let Some(e) = src.strip_suffix(" is not defined") {
-        return Ok(Condition::Defined(expression_at(e.trim(), depth + 1, nodes)?, false));
+        return Ok(Condition::Defined(expression_at(e.trim(), depth + 1, nodes, locals)?, false));
     }
-    Ok(Condition::Truthy(expression_at(src, depth + 1, nodes)?))
+    Ok(Condition::Truthy(expression_at(src, depth + 1, nodes, locals)?))
 }
-fn expression(src: &str) -> Checked<Expr> {
-    expression_at(src, 0, &mut 0)
-}
-fn expression_at(src: &str, depth: usize, nodes: &mut usize) -> Checked<Expr> {
+fn expression_at(src: &str, depth: usize, nodes: &mut usize, locals: &BTreeSet<String>) -> Checked<Expr> {
     budget(depth, nodes)?;
     if let Some(i) = outside(src, " if ") {
         let rest = &src[i + 4..];
         let end = outside(rest, " else ").ok_or("Conditional expressions require else")?;
         return Ok(Expr {
             head: Head::Select(
-                Box::new(condition_at(rest[..end].trim(), depth + 1, nodes)?),
-                Box::new(expression_at(src[..i].trim(), depth + 1, nodes)?),
-                Box::new(expression_at(rest[end + 6..].trim(), depth + 1, nodes)?),
+                Box::new(condition_at(rest[..end].trim(), depth + 1, nodes, locals)?),
+                Box::new(expression_at(src[..i].trim(), depth + 1, nodes, locals)?),
+                Box::new(expression_at(rest[end + 6..].trim(), depth + 1, nodes, locals)?),
             ),
             filters: vec![],
         });
+    }
+    for ops in ["+-", "*/%"] {
+        if let Some((i, op)) = arithmetic_operator(src, ops) {
+            let a = expression_at(src[..i].trim(), depth + 1, nodes, locals)?;
+            let b = expression_at(src[i + 1..].trim(), depth + 1, nodes, locals)?;
+            for operand in [&a, &b] {
+                if let Head::Literal(value) = &operand.head
+                    && arithmetic('+', value, &Value::from(0)).is_none()
+                {
+                    return Err("Arithmetic operands must be numeric");
+                }
+            }
+            return Ok(Expr { head: Head::Arithmetic(op, Box::new(a), Box::new(b)), filters: vec![] });
+        }
     }
     let mut parts = Vec::new();
     let mut rest = src;
@@ -293,12 +395,16 @@ fn expression_at(src: &str, depth: usize, nodes: &mut usize) -> Checked<Expr> {
         return Err("Template expression exceeds 16 filters");
     }
     let head = match parts[0] {
-        "value" | "position" | "red" | "green" | "blue" | "white" | "cold_white" | "warm_white" | "hue" | "sat"
-        | "x" | "y" | "tilt_position" | "position_open" | "position_closed" | "tilt_min" | "tilt_max" | "entity_id"
-        | "code" | "action" | "state" | "tone" | "duration" | "volume_level" | "timings" | "modulation"
-        | "repeat_count" | "brightness" | "color_temp" | "effect" | "flash" | "transition" => {
-            Head::Input(parts[0].into())
+        s if grouped(s).is_some() => {
+            Head::Group(Box::new(expression_at(grouped(s).unwrap().trim(), depth + 1, nodes, locals)?))
         }
+        s if s.starts_with('-') => {
+            Head::Signed(true, Box::new(expression_at(s[1..].trim(), depth + 1, nodes, locals)?))
+        }
+        s if s.starts_with('+') => {
+            Head::Signed(false, Box::new(expression_at(s[1..].trim(), depth + 1, nodes, locals)?))
+        }
+        s if builtin(s) => Head::Input(s.into()),
         s if s.starts_with("value_json") => Head::Json(parse_path(&s[10..])?),
         s if s.starts_with('{') => {
             let mut rest = s.strip_prefix('{').and_then(|s| s.strip_suffix('}')).ok_or("Unclosed object")?.trim();
@@ -314,10 +420,23 @@ fn expression_at(src: &str, depth: usize, nodes: &mut usize) -> Checked<Expr> {
                 if entries.iter().any(|(k, _)| k == &key) {
                     return Err("Duplicate object key");
                 }
-                entries.push((key, expression_at(entry[split + 1..].trim(), depth + 1, nodes)?));
+                entries.push((key, expression_at(entry[split + 1..].trim(), depth + 1, nodes, locals)?));
                 rest = if end < rest.len() { rest[end + 1..].trim() } else { "" };
             }
             Head::Object(entries)
+        }
+        s if s.starts_with('[') => {
+            let mut rest = s.strip_prefix('[').and_then(|s| s.strip_suffix(']')).ok_or("Unclosed array")?.trim();
+            let mut entries = Vec::new();
+            while !rest.is_empty() {
+                if entries.len() >= 32 {
+                    return Err("Array exceeds 32 entries");
+                }
+                let end = outside(rest, ",").unwrap_or(rest.len());
+                entries.push(expression_at(rest[..end].trim(), depth + 1, nodes, locals)?);
+                rest = if end < rest.len() { rest[end + 1..].trim() } else { "" };
+            }
+            Head::Array(entries)
         }
         s if s.starts_with("now().strftime(") || s.starts_with("utcnow().strftime(") => {
             let utc = s.starts_with("utcnow()");
@@ -343,23 +462,35 @@ fn expression_at(src: &str, depth: usize, nodes: &mut usize) -> Checked<Expr> {
             }
             Head::Clock(format, utc)
         }
-        s => Head::Literal(literal(s)?),
+        s => {
+            let end = s.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(s.len());
+            if locals.contains(&s[..end]) {
+                Head::Local(s[..end].into(), parse_path(&s[end..])?)
+            } else {
+                Head::Literal(literal(s)?)
+            }
+        }
     };
     let mut filters = Vec::new();
     for filter in &parts[1..] {
         let (name, arg) = match filter.split_once('(') {
             Some((name, arg)) => {
                 let arg = arg.strip_suffix(')').ok_or("Unclosed filter arguments")?.trim();
-                (name.trim(), Some(literal(arg)?))
+                let args = match outside(arg, ",") {
+                    Some(i) => vec![literal(arg[..i].trim())?, literal(arg[i + 1..].trim())?],
+                    None => vec![literal(arg)?],
+                };
+                (name.trim(), args)
             }
-            None => (*filter, None),
+            None => (*filter, vec![]),
         };
         match name {
-            "lower" | "upper" | "string" | "tojson" | "to_json" if arg.is_none() => {}
-            "join" if arg.as_ref().is_none_or(Value::is_string) => {}
-            "default" | "d" if arg.is_some() => {}
-            "float" | "int" if arg.as_ref().is_none_or(|a| num(a).is_some()) => {}
-            "round" if arg.as_ref().is_none_or(|a| a.as_i64().is_some_and(|p| (-8..=8).contains(&p))) => {}
+            "lower" | "upper" | "string" | "tojson" | "to_json" | "min" | "max" if arg.is_empty() => {}
+            "join" if arg.len() <= 1 && arg.first().is_none_or(Value::is_string) => {}
+            "default" | "d" if arg.len() == 1 || (arg.len() == 2 && arg[1].is_boolean()) => {}
+            "float" | "int" if arg.len() <= 1 && arg.first().is_none_or(|a| num(a).is_some()) => {}
+            "round"
+                if arg.len() <= 1 && arg.first().is_none_or(|a| a.as_i64().is_some_and(|p| (-8..=8).contains(&p))) => {}
             _ => return Err("Unsupported filter or filter arguments"),
         }
         filters.push((name.into(), arg));
@@ -367,54 +498,73 @@ fn expression_at(src: &str, depth: usize, nodes: &mut usize) -> Checked<Expr> {
     Ok(Expr { head, filters })
 }
 impl Expr {
-    fn eval(&self, payload: &str, input: &str, json: &Option<Value>, variables: &Value) -> Option<Value> {
-        let mut v = match &self.head {
-            Head::Input(name) => variables
-                .get(name)
-                .cloned()
-                .or_else(|| (name == input || name == "value").then(|| Value::String(payload.into()))),
-            Head::Json(path) => lookup(json.as_ref(), path).cloned(),
-            Head::Literal(v) => Some(v.clone()),
-            Head::Select(c, yes, no) => {
-                if c.eval(payload, input, json, variables)? { yes } else { no }.eval(payload, input, json, variables)
-            }
-            Head::Object(entries) => {
-                let mut map = serde_json::Map::new();
-                let mut size = 2;
-                for (key, expr) in entries {
-                    let value = expr.eval(payload, input, json, variables)?;
-                    size += key.len() * 6 + value.to_string().len() + 4;
-                    if size > MAX_OUTPUT {
-                        return None;
-                    }
-                    map.insert(key.clone(), value);
+    fn eval(&self, context: &Context<'_>) -> Option<Value> {
+        let mut v =
+            match &self.head {
+                Head::Input(name) => context.variables.get(name).cloned().or_else(|| {
+                    (name == context.input || name == "value").then(|| Value::String(context.payload.into()))
+                }),
+                Head::Json(path) => lookup(context.json.as_ref(), path).cloned(),
+                Head::Literal(v) => Some(v.clone()),
+                Head::Local(name, path) => lookup(context.locals.get(name), path).cloned(),
+                Head::Group(e) => e.eval(context),
+                Head::Signed(negative, e) => {
+                    arithmetic(if *negative { '-' } else { '+' }, &Value::from(0), &e.eval(context)?)
                 }
-                Some(Value::Object(map))
-            }
-            Head::Clock(format, utc) => {
-                let now = chrono::DateTime::from_timestamp_millis(
-                    i64::try_from(runewatt_plugin_sdk::timers::now_ms()).ok()?,
-                )?;
-                let zone = if *utc {
-                    chrono_tz::UTC
-                } else {
-                    runewatt_plugin_sdk::locale::current().time_zone.parse::<chrono_tz::Tz>().ok()?
-                };
-                let mut rendered = String::new();
-                std::fmt::write(&mut rendered, format_args!("{}", now.with_timezone(&zone).format(format))).ok()?;
-                Some(Value::String(rendered))
-            }
-        };
+                Head::Arithmetic(op, a, b) => arithmetic(*op, &a.eval(context)?, &b.eval(context)?),
+                Head::Array(entries) => {
+                    let mut out = Vec::new();
+                    let mut size = 2;
+                    for e in entries {
+                        let v = e.eval(context)?;
+                        size += v.to_string().len() + 1;
+                        if size > MAX_OUTPUT {
+                            return None;
+                        }
+                        out.push(v);
+                    }
+                    Some(Value::Array(out))
+                }
+                Head::Select(c, yes, no) => if c.eval(context)? { yes } else { no }.eval(context),
+                Head::Object(entries) => {
+                    let mut map = serde_json::Map::new();
+                    let mut size = 2;
+                    for (key, expr) in entries {
+                        let value = expr.eval(context)?;
+                        size += key.len() * 6 + value.to_string().len() + 4;
+                        if size > MAX_OUTPUT {
+                            return None;
+                        }
+                        map.insert(key.clone(), value);
+                    }
+                    Some(Value::Object(map))
+                }
+                Head::Clock(format, utc) => {
+                    let now = chrono::DateTime::from_timestamp_millis(
+                        i64::try_from(runewatt_plugin_sdk::timers::now_ms()).ok()?,
+                    )?;
+                    let zone = if *utc {
+                        chrono_tz::UTC
+                    } else {
+                        runewatt_plugin_sdk::locale::current().time_zone.parse::<chrono_tz::Tz>().ok()?
+                    };
+                    let mut rendered = String::new();
+                    std::fmt::write(&mut rendered, format_args!("{}", now.with_timezone(&zone).format(format))).ok()?;
+                    Some(Value::String(rendered))
+                }
+            };
         for (name, arg) in &self.filters {
             v = match name.as_str() {
-                "default" | "d" => v.filter(|v| !v.is_null()).or_else(|| arg.clone()),
-                "int" => Some(Value::from(v.as_ref().and_then(integer).or_else(|| arg.as_ref().and_then(integer))?)),
+                "default" | "d" => v
+                    .filter(|v| !v.is_null() && (arg.get(1) != Some(&Value::Bool(true)) || truthy(v)))
+                    .or_else(|| arg.first().cloned()),
+                "int" => Some(Value::from(v.as_ref().and_then(integer).or_else(|| arg.first().and_then(integer))?)),
                 "float" => {
-                    let n = v.as_ref().and_then(num).or_else(|| arg.as_ref().and_then(num))?;
+                    let n = v.as_ref().and_then(num).or_else(|| arg.first().and_then(num))?;
                     Some(Value::from(n))
                 }
                 "round" => {
-                    let scale = 10_f64.powi(arg.as_ref().and_then(Value::as_i64).unwrap_or(0) as i32);
+                    let scale = 10_f64.powi(arg.first().and_then(Value::as_i64).unwrap_or(0) as i32);
                     let n = (num(v.as_ref()?)? * scale).round() / scale;
                     if !n.is_finite() {
                         return None;
@@ -427,7 +577,7 @@ impl Expr {
                 "tojson" | "to_json" => Some(Value::String(v.as_ref()?.to_string())),
                 "join" => {
                     let items = v.as_ref()?.as_array()?;
-                    let separator = arg.as_ref().and_then(Value::as_str).unwrap_or("");
+                    let separator = arg.first().and_then(Value::as_str).unwrap_or("");
                     let mut joined = String::new();
                     for (i, item) in items.iter().enumerate() {
                         if item.is_array() || item.is_object() {
@@ -443,11 +593,128 @@ impl Expr {
                     }
                     Some(Value::String(joined))
                 }
+                "min" | "max" => {
+                    let items = v.as_ref()?.as_array()?;
+                    if items.is_empty() || items.len() > 32 {
+                        return None;
+                    }
+                    let mut selected = &items[0];
+                    numeric_order(selected, selected)?;
+                    for item in &items[1..] {
+                        let order = numeric_order(item, selected)?;
+                        if order == (if name == "min" { Ordering::Less } else { Ordering::Greater }) {
+                            selected = item;
+                        }
+                    }
+                    Some(selected.clone())
+                }
                 _ => return None,
             };
         }
         v
     }
+}
+fn identifier(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with("__")
+        && !name.starts_with(|c: char| c.is_ascii_digit())
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+fn grouped(src: &str) -> Option<&str> {
+    let rest = src.strip_prefix('(')?;
+    (outside(rest, ")")? == rest.len() - 1).then(|| &rest[..rest.len() - 1])
+}
+/// Last top-level operator gives left associativity. Signs on operands and scientific
+/// notation are not binary operators; quoted strings and nested groups are skipped.
+fn arithmetic_operator(src: &str, operators: &str) -> Option<(usize, char)> {
+    let mut found = None;
+    for op in operators.chars() {
+        let mut start = 0;
+        while let Some(at) = outside(&src[start..], &op.to_string()) {
+            let i = start + at;
+            let prefix = src[..i].trim_end();
+            let previous = prefix.chars().next_back();
+            let unary = previous.is_none_or(|c| "+-*/%|<>=!,:(".contains(c));
+            let exponent = if prefix.ends_with(['e', 'E']) {
+                let number =
+                    prefix[..prefix.len() - 1].rsplit(|c: char| !c.is_ascii_digit() && c != '.').next().unwrap_or("");
+                let before = &prefix[..prefix.len() - 1 - number.len()];
+                !before.chars().next_back().is_some_and(|c| c.is_ascii_alphanumeric() || c == '_')
+                    && number.parse::<f64>().is_ok()
+            } else {
+                false
+            };
+            if !(matches!(op, '+' | '-') && (unary || exponent)) && found.is_none_or(|(last, _)| i > last) {
+                found = Some((i, op));
+            }
+            start = i + 1;
+        }
+    }
+    found
+}
+fn wide_integer(v: &Value) -> Option<i128> {
+    v.as_i64().map(i128::from).or_else(|| v.as_u64().map(i128::from))
+}
+fn numeric_order(a: &Value, b: &Value) -> Option<Ordering> {
+    if !a.is_number() || !b.is_number() {
+        return None;
+    }
+    match (wide_integer(a), wide_integer(b)) {
+        (Some(a), Some(b)) => Some(a.cmp(&b)),
+        (Some(a), None) => {
+            let b = b.as_f64()?;
+            if b < i64::MIN as f64 {
+                return Some(Ordering::Greater);
+            }
+            if b >= u64::MAX as f64 {
+                return Some(Ordering::Less);
+            }
+            match a.cmp(&(b.trunc() as i128)) {
+                Ordering::Equal => 0.0_f64.partial_cmp(&b.fract()),
+                other => Some(other),
+            }
+        }
+        (None, Some(_)) => numeric_order(b, a).map(Ordering::reverse),
+        (None, None) => a.as_f64()?.partial_cmp(&b.as_f64()?),
+    }
+}
+fn arithmetic(op: char, a: &Value, b: &Value) -> Option<Value> {
+    fn number(v: &Value) -> Option<Value> {
+        match v {
+            Value::Number(_) => Some(v.clone()),
+            Value::String(s) => literal(s.trim()).ok().filter(Value::is_number),
+            _ => None,
+        }
+    }
+    let (a, b) = (number(a)?, number(b)?);
+    if op != '/'
+        && let (Some(a), Some(b)) = (wide_integer(&a), wide_integer(&b))
+    {
+        let n = match op {
+            '+' => a.checked_add(b)?,
+            '-' => a.checked_sub(b)?,
+            '*' => a.checked_mul(b)?,
+            '%' => {
+                let rem = a.checked_rem(b)?;
+                if rem != 0 && (rem < 0) != (b < 0) { rem.checked_add(b)? } else { rem }
+            }
+            _ => return None,
+        };
+        return i64::try_from(n).map(Value::from).or_else(|_| u64::try_from(n).map(Value::from)).ok();
+    }
+    let (a, b) = (a.as_f64()?, b.as_f64()?);
+    let n = match op {
+        '+' => a + b,
+        '-' => a - b,
+        '*' => a * b,
+        '/' => a / b,
+        '%' => {
+            let rem = a % b;
+            if rem != 0.0 && (rem < 0.0) != (b < 0.0) { rem + b } else { rem }
+        }
+        _ => return None,
+    };
+    n.is_finite().then(|| Value::from(n))
 }
 fn num(v: &Value) -> Option<f64> {
     let n = match v {
@@ -504,7 +771,11 @@ fn literal(src: &str) -> Checked<Value> {
             if !n.is_finite() {
                 return Err("Numbers must be finite");
             }
-            Ok(src.parse::<i64>().map(Value::from).unwrap_or_else(|_| Value::from(n)))
+            Ok(src
+                .parse::<i64>()
+                .map(Value::from)
+                .or_else(|_| src.parse::<u64>().map(Value::from))
+                .unwrap_or_else(|_| Value::from(n)))
         }
     }
 }

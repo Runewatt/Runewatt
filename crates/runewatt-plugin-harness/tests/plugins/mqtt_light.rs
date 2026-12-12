@@ -187,7 +187,7 @@ fn invalid_colors_templates_and_any_invalid_target_fail_before_publishing() {
     discover(
         &b,
         "bad_template",
-        json!({"command_topic":"bad/power","rgb_command_topic":"bad/color","rgb_command_template":"{{ red + 1 }}"}),
+        json!({"command_topic":"bad/power","rgb_command_topic":"bad/color","rgb_command_template":"{{ red | unsupported_filter }}"}),
     );
     let mut h = start(&b, json!({"broker":BROKER}));
     let id = h.find("light", "rgb");

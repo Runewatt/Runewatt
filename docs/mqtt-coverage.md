@@ -1478,21 +1478,36 @@ From v0.7.66, conditions also accept supported filters and `==` / `!=` compariso
 and expressions accept `a if condition else b` (including chained alternatives).
 Only the selected branch evaluates, but all branches are checked before any message or
 command is handled. Missing values do not silently become numeric zero; integer equality
-keeps adjacent large integers distinct. No loops, assignments, macros, imports,
-HA state functions, arithmetic, regex helpers or arbitrary Python/Jinja operations are available.
+keeps adjacent large integers distinct. From v0.7.68, conditions also support numeric
+`<`, `<=`, `>`, `>=`, grouped conditions, and short-circuit `and`, `or` and `not`.
+Numeric expressions support parentheses, unary signs and `+`, `-`, `*`, `/`, `%` with
+normal arithmetic precedence. Integer operations preserve precision and reject overflow;
+division by zero, non-finite results and missing operands produce no update or command.
+Numeric text inputs (such as a color-temperature command's `value`) are accepted.
+String concatenation, powers, floor division, loops, macros, imports, HA state functions,
+regex helpers and arbitrary Python/Jinja operations remain unsupported.
+
+`{% set c = value_json.value %}` introduces a local variable, whose JSON fields can be
+read with the same bounded paths as `value_json`. Locals may be reassigned and used after
+conditional blocks; they reset for every report or command. Names must be simple ASCII
+identifiers and cannot replace supplied command inputs, template keywords or clock functions.
+Assignments do not emit text. All branches and assignments are checked before execution.
 
 Expressions accept `value`, `value_json` paths, quoted strings, finite numbers and boolean/
 null literals. Cover-position command templates additionally receive `position`. Supported
 filters are `float`, `int`, `round`, `lower`, `upper`, `string`, `default`/`d`,
-`tojson`/`to_json`, and flat-array `join`. Bounded object expressions with quoted keys
+`tojson`/`to_json`, flat-array `join`, and numeric-array `min`/`max`.
+Array expressions allow bounded clamps such as `[[value - 245, 0] | max, 255] | min`.
+Bounded object expressions with quoted keys
 can build JSON commands, for example `{{ {'red': red, 'green': green, 'blue': blue}|to_json }}`.
 Duplicate keys and missing values reject the expression. Delimiters inside strings,
 filter arguments or nested objects do not split the outer expression.
 Numeric conversions require a valid value or an explicit numeric fallback, such as
 `float(0)`; invalid input without a fallback leaves the previous reading alone. Integer
 conversion preserves signed 64-bit integers and rejects overflow. `round` takes one
-integer precision from -8 to 8. `default(x)` substitutes missing/null values. Other filter
-arguments are rejected. Quoted keys/defaults may contain delimiters and simple escaped
+integer precision from -8 to 8. `default(x)` substitutes missing/null values;
+`default(x, true)` also substitutes false, zero and empty values. Its optional second
+argument must be a boolean. Other filter arguments are rejected. Quoted keys/defaults may contain delimiters and simple escaped
 quotes, backslashes, tabs or newlines; Unicode escapes in template strings are not supported.
 
 `now().strftime('format')` and `utcnow().strftime('format')` format the report-time clock.
@@ -1502,8 +1517,9 @@ schedule periodic updates. Format strings are limited to 128 bytes and use Chron
 supported strftime directives; parsing-only and malformed directives are rejected.
 
 Limits are 8 KiB of template source, 64 KiB of input, 16 KiB of rendered output, 8 nested
-blocks, 256 template parts, 8 expression levels / 256 expression parts, 32 object entries,
-16 filters per expression and 32 JSON path levels. Unsupported syntax
+blocks, 256 template parts, 8 expression levels / 256 expression parts, 32 object/array entries,
+32 locals with at most 64 KiB of names and serialized values, 16 filters per expression
+and 32 JSON path levels. Unsupported syntax
 appears under **mqtt_template_errors** in entity attributes before a state message arrives,
 and in the plugin log. Remote event entities list affected action templates. Diagnostics
 are bounded, omit payload/template contents, survive disconnects and clear after discovery
@@ -1536,9 +1552,15 @@ brightness scaling and dictionary-based RGB commands work together in protocol a
 production-broker tests, including offline state and reconnects.
 
 These fixtures are derived from upstream source, not captured from the reported device.
-The exact live payload and physical control remain unverified. Newer Z-Wave white-channel
-templates also use local assignments, arithmetic, boolean combinations and min/max filters;
-those remain unsupported and must not be mistaken for working white-channel control.
+The exact live payload and physical control remain unverified.
+
+Package 0.43.0 (v0.7.68) also supports the upstream RGB+CCT white-channel templates.
+The shared color report only updates its active RGB or white mode. Commands clear the
+other mode's channels and clamp warm/cold white values to 0–255. Native mired endpoints
+are validated before conversion, avoiding a one-kelvin rounding rejection at 245 mireds.
+The [shared fixture](../plugins/mqtt/fixtures/zwave-rgb-cct.json) is used by the Wasm
+protocol and production-broker tests; coverage includes endpoints, mixed/empty reports,
+QoS 2 commands, invalid arithmetic, no partial publication, availability and reconnects.
 
 An administrator can inspect one retained announcement on the built-in broker through
 `GET /api/runewatt/mqtt/discovery?topic=homeassistant/light/nodeID_8/rgb_dimmer/config`,

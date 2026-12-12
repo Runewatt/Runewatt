@@ -194,8 +194,11 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   JSON object commands and report-time clock formatting. Basic RGB mode hints no longer
   reject discovery. Protocol and production-broker tests cover availability gating,
   scaled brightness, RGB commands, reconnects and bounded error paths.
-  Still obtain the exact live discovery payload and verify the physical device;
-  newer white-channel templates need assignments/arithmetic/boolean/min-max support.
+  v0.7.68 adds upstream RGB+CCT white-channel templates, bounded local assignments,
+  arithmetic, boolean conditions, numeric min/max clamps and native-unit endpoint handling.
+  Protocol and production-broker fixtures exercise white/RGB exclusivity, channel commands,
+  errors, resource bounds and reconnects. Still obtain the exact live discovery payload
+  and verify the physical device.
   Log messages alone do not contain the failing templates.
   An admin-only, read-only HTTPS endpoint now retrieves one bounded retained discovery
   payload from the built-in broker, without sharing broker credentials. Authentication,

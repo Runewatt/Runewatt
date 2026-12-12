@@ -299,8 +299,27 @@ fn basic_value(c: &Value, changes: &mut BTreeMap<String, String>, role: &str, te
                 return false;
             }
             let Some(v) = parse_number(text).and_then(|v| number(&v, 1.0, 1_000_000.0)) else { return false };
-            let kelvin = if c["color_temp_kelvin"] == true { v } else { (1_000_000.0 / v).round() };
             let (min, max) = bounds(c);
+            let kelvin = if c["color_temp_kelvin"] == true {
+                v
+            } else {
+                let min_mired = if c.get("max_kelvin").is_some() {
+                    1_000_000.0 / max
+                } else {
+                    c["min_mireds"].as_f64().unwrap_or(153.0)
+                };
+                let max_mired = if c.get("min_kelvin").is_some() {
+                    1_000_000.0 / min
+                } else {
+                    c["max_mireds"].as_f64().unwrap_or(500.0)
+                };
+                if v < min_mired || v > max_mired {
+                    return false;
+                }
+                // The mired endpoint can round one kelvin beyond the advertised
+                // integer range (245 mireds, for example). Validate native units first.
+                (1_000_000.0 / v).clamp(min, max)
+            };
             if kelvin < min.floor() || kelvin > max.ceil() {
                 return false;
             }
