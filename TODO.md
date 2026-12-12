@@ -199,6 +199,12 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   reported fields still wait for device evidence. Protocol and production-broker tests
   cover mixed fields, resets, normalized values, hidden off-state settings, no replay,
   failures and discovery lifecycle. Other optimistic control domains remain open.
+  v0.7.72 adds per-field fan recovery: power, speed, direction, oscillation and presets
+  survive restart without device commands. Reported/read-only fields wait for evidence;
+  normalized values, resets and hidden off-state settings survive. Protocol and
+  production-broker tests cover full disk restart, relative commands after recovery,
+  acknowledgment ordering, migration/removal, invalid storage and zero-step no-ops.
+  Other optimistic domains and physical-fan verification remain open.
 
 - [ ] Reproduce the 2026-12-12 live MQTT compatibility warnings with the actual discovery
   payloads: Z-Wave `homeassistant/light/nodeID_8/rgb_dimmer/config` is rejected;

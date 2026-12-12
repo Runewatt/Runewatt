@@ -547,6 +547,8 @@ impl Ent {
         }
         if self.component == "light" {
             light::cache::retain(&self.cfg, &mut self.values);
+        } else if self.component == "fan" {
+            fan::cache::retain(&self.cfg, &mut self.values);
         }
         self.attributes = json!({});
         if !cached {
@@ -1316,7 +1318,7 @@ impl Mqtt {
                         _ => climate::receive,
                     };
                     if receive(&e.cfg, &mut e.values, &role, &v) {
-                        if matches!(e.component.as_str(), "switch" | "light") {
+                        if matches!(e.component.as_str(), "switch" | "light" | "fan") {
                             e.persist_control(&self.cfg, &uid);
                         }
                         if e.component == "update" {
@@ -1828,7 +1830,7 @@ impl Mqtt {
                 restored.clear();
                 if component == "switch" {
                     restored.insert("state".into(), "unknown".into());
-                } else if component == "light" {
+                } else if matches!(component.as_str(), "light" | "fan") {
                     restored.insert("state".into(), "None".into());
                 }
                 warn!("cannot restore MQTT control {uid}: {error}");
@@ -2533,6 +2535,7 @@ impl Mqtt {
                     // A skip is acknowledged only once its preference is durable.
                     update::save(&self.cfg, &uid, &e.cfg, &next)?;
                 }
+                let has_estimates = !plan.updates.is_empty();
                 for (role, value) in plan.updates {
                     if e.values.unchanged(&role, &before) {
                         e.values.insert(role, value);
@@ -2545,7 +2548,9 @@ impl Mqtt {
                 if e.component == "lawn_mower" {
                     e.persist_mower(&self.cfg, &uid);
                 }
-                e.persist_control(&self.cfg, &uid);
+                if has_estimates {
+                    e.persist_control(&self.cfg, &uid);
+                }
                 if actions::owns(&e.component) {
                     e.values.insert("state".into(), actions::recorded(&e.values)?);
                     match actions::save(&self.cfg, &uid, &e.cfg, &e.values) {

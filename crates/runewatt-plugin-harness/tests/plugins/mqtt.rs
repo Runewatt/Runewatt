@@ -24,6 +24,8 @@ mod devices;
 mod event;
 #[path = "mqtt_fan.rs"]
 mod fan;
+#[path = "mqtt_fan_cache.rs"]
+mod fan_cache;
 #[path = "mqtt_groups.rs"]
 mod groups;
 #[path = "mqtt_humidifier.rs"]

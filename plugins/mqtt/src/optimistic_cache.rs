@@ -1,13 +1,17 @@
 //! Recover command estimates without replaying device commands.
-use super::{Cfg, Readings, light, switch, value_control};
+use super::{Cfg, Readings, fan, light, switch, value_control};
 use runewatt_plugin_sdk::{prelude::*, serde_json};
 use sha2::{Digest, Sha256};
 
 pub fn owns(component: &str) -> bool {
-    matches!(component, "switch" | "number" | "select" | "text" | "light")
+    matches!(component, "switch" | "number" | "select" | "text" | "light" | "fan")
 }
 pub fn enabled(component: &str, c: &Value) -> bool {
-    if component == "light" { light::cache::enabled(c) } else { owns(component) && value_control::optimistic(c) }
+    match component {
+        "light" => light::cache::enabled(c),
+        "fan" => fan::cache::enabled(c),
+        _ => owns(component) && value_control::optimistic(c),
+    }
 }
 fn digest(value: Value) -> String {
     format!("{:x}", Sha256::digest(value.to_string().as_bytes()))
@@ -18,6 +22,9 @@ fn key(b: &Cfg, uid: &str) -> String {
 pub fn signature(component: &str, c: &Value) -> String {
     if component == "light" {
         return digest(light::cache::signature(c));
+    }
+    if component == "fan" {
+        return digest(fan::cache::signature(c));
     }
     digest(json!([
         c["command_topic"],
@@ -42,6 +49,7 @@ pub fn signature(component: &str, c: &Value) -> String {
 pub fn render(component: &str, c: &Value, values: &Readings) -> (String, Value) {
     match component {
         "light" => light::render(c, values),
+        "fan" => fan::render(c, values),
         "switch" => switch::render(c, values),
         _ => value_control::render(component, c, values),
     }
@@ -50,6 +58,8 @@ pub fn save(b: &Cfg, uid: &str, component: &str, c: &Value, values: &Readings) -
     let mut saved = json!({"version":1,"config":signature(component,c)});
     if component == "light" {
         saved["values"] = json!(light::cache::fields(c, values));
+    } else if component == "fan" {
+        saved["values"] = json!(fan::cache::fields(c, values));
     } else {
         saved["state"] = json!(values.get("state"));
     }
@@ -74,6 +84,9 @@ pub fn restore(b: &Cfg, uid: &str, component: &str, c: &Value, values: &mut Read
     }
     if component == "light" {
         return light::cache::restore(c, &saved["values"], values);
+    }
+    if component == "fan" {
+        return fan::cache::restore(c, &saved["values"], values);
     }
     match saved.get("state") {
         Some(Value::Null) if component != "switch" => {

@@ -1315,7 +1315,7 @@ advertised list (at most 64 distinct names, each up to 128 bytes); the reset
 payload cannot also name a preset. `payload_reset_percentage` and
 `payload_reset_preset_mode` clear their respective readings. Malformed, empty
 and out-of-range reports leave previous readings intact. Missing readings remain
-unknown, including before the first report and after configuration changes.
+unknown, including before the first report. Estimated-field recovery follows below.
 
 Command-only fields update after publication, independently of the power-state
 topic; `optimistic` can explicitly enable this for all fields. Otherwise, device
@@ -1350,6 +1350,40 @@ implementation, file revision `7cf298cee82454dfb619f827acea703299a053d8`.
 Relative actions were reviewed against the [fan action contract](https://www.home-assistant.io/actions/fan.increase_speed/)
 and core fan entity revision `cb5ee01919a9c7b6cf51afd8cfd3dabb56bbeaaa` on 2026-12-12.
 Runewatt deliberately rejects an unknown starting speed instead of treating it as zero.
+
+### Fan field recovery (v0.7.72)
+
+MQTT package 0.47.0 preserves estimated fan power, speed, direction, oscillation and
+presets across reconnects and plugin/server restarts. Each field must have a command
+topic and either lack its report topic or have `optimistic: true`. Reported fields
+still wait for fresh or retained evidence; read-only fields are never restored as
+estimates. Availability remains a separate gate.
+
+Snapshots contain normalized values, including percentage rather than the device's
+raw speed range. False oscillation, zero speed and explicit reset markers survive.
+Turning off preserves the hidden speed/preset/direction settings for a later explicit
+turn-on. Relative actions on a running fan use the recovered speed; increasing an
+off fan still starts from zero. Recovery itself never publishes device commands. Reports received during command acknowledgment win over
+pending estimates, and malformed reports cannot replace a usable snapshot.
+
+The bounded, versioned cache shares the broker/account/discovery-prefix/identity
+isolation of other optimistic controls. Metadata edits and discovery-envelope
+migration preserve settings. Changes to topics, templates, payloads, speed ranges,
+presets or optimism invalidate them; removal or identity replacement clears them.
+Invalid stored fields reject the entire snapshot and expose `mqtt_restore_error`.
+A storage failure keeps the current live value, reports the error and attempts to
+remove the older snapshot. A zero-step speed action neither writes storage nor
+clears this diagnostic; a later successful state write can repair it.
+
+Eight protocol tests cover mixed reported/estimated fields, normalized reports,
+resets, failed acknowledgments, storage failures, migration and no replay. The
+production-broker test shuts down and restarts the server using the same data
+directory, checks every fan setting, observes no automatic device commands and
+then verifies an explicit relative speed command uses the restored percentage.
+Physical fans remain unverified. The per-field optimism contract was rechecked
+against the MQTT fan implementation at file revision
+`7cf298cee82454dfb619f827acea703299a053d8` on 2026-12-12; durable recovery described
+here is Runewatt behavior, not a claim that upstream restores every fan field.
 
 ## Color lights
 

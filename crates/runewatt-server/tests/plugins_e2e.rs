@@ -4909,6 +4909,15 @@ async fn mqtt_optimistic_controls_recover_from_disk_without_sending_device_comma
             json!({"brightness":73,"rgb_color":[255,40,10],"effect":"pulse"}),
             "on",
         ),
+        (
+            "fan",
+            "turn_on",
+            json!({"pct_cmd_t":"recovery/fan-speed/set","spd_rng_min":1,"spd_rng_max":3,
+            "dir_cmd_t":"recovery/fan-direction/set","osc_cmd_t":"recovery/fan-oscillation/set",
+            "pr_mode_cmd_t":"recovery/fan-preset/set","pr_modes":["quiet","breeze"]}),
+            json!({"percentage":66}),
+            "on",
+        ),
     ] {
         cfg["uniq_id"] = json!(domain);
         cfg["cmd_t"] = json!(format!("recovery/{domain}/set"));
@@ -4932,9 +4941,21 @@ async fn mqtt_optimistic_controls_recover_from_disk_without_sending_device_comma
         };
         wait_mqtt_state(&server, &id, "unavailable").await;
         device.publish("recovery/online", "online", false).await;
-        wait_mqtt_state(&server, &id, if matches!(domain, "switch" | "light") { "off" } else { "unknown" }).await;
+        wait_mqtt_state(&server, &id, if matches!(domain, "switch" | "light" | "fan") { "off" } else { "unknown" })
+            .await;
         client.ok(json!({"type":"call_service","domain":domain,"service":service,"target":{"entity_id":[id]},"service_data":data})).await;
         assert_eq!(device.message().await.0, format!("recovery/{domain}/set"));
+        if domain == "fan" {
+            assert_eq!(device.message().await, ("recovery/fan-speed/set".into(), "2".into()));
+            for (service, data, field, payload) in [
+                ("set_direction", json!({"direction":"reverse"}), "direction", "reverse"),
+                ("oscillate", json!({"oscillating":false}), "oscillation", "oscillate_off"),
+                ("set_preset_mode", json!({"preset_mode":"quiet"}), "preset", "quiet"),
+            ] {
+                client.ok(json!({"type":"call_service","domain":"fan","service":service,"target":{"entity_id":[id]},"service_data":data})).await;
+                assert_eq!(device.message().await, (format!("recovery/fan-{field}/set"), payload.into()));
+            }
+        }
         wait_mqtt_state(&server, &id, value).await;
         let attrs = server.runewatt.states.get_str(&id).unwrap().attributes.clone();
         controls.push((id, value, attrs));
@@ -4968,5 +4989,9 @@ async fn mqtt_optimistic_controls_recover_from_disk_without_sending_device_comma
     client.ok(json!({"type":"call_service","domain":"switch","service":"toggle","target":{"entity_id":[id]},"service_data":{}})).await;
     assert_eq!(observer.message().await, ("recovery/switch/set".into(), "OFF".into()));
     wait_mqtt_state(&server, id, "off").await;
+    let id = &controls.last().unwrap().0;
+    client.ok(json!({"type":"call_service","domain":"fan","service":"increase_speed","target":{"entity_id":[id]},"service_data":{}})).await;
+    assert_eq!(observer.message().await, ("recovery/fan-speed/set".into(), "3".into()));
+    assert_eq!(server.runewatt.states.get_str(id).unwrap().attributes["percentage"], 100);
     server.shutdown().await.unwrap();
 }

@@ -3,6 +3,8 @@ use super::{CommandPlan, control_command, p, s, triggers};
 use runewatt_plugin_sdk::prelude::*;
 use std::collections::BTreeMap;
 
+pub(super) mod cache;
+
 const ROLES: &[(&str, &str)] = &[
     ("state", ""),
     ("pct", "percentage_"),
@@ -253,7 +255,7 @@ pub fn command(c: &Value, values: &BTreeMap<String, String>, service: &str, data
             .ok_or_else(|| Error::invalid("This fan does not support that control"))?;
         let payload = control_command(s(c, &format!("{prefix}command_template")), &raw)?;
         plan.messages.push((topic.into(), payload));
-        if c["optimistic"] == true || s(c, &format!("{prefix}state_topic")).is_none() {
+        if optimistic(c, role) {
             plan.updates.insert(role.into(), reported);
         }
         Ok(())
@@ -310,4 +312,11 @@ pub fn command(c: &Value, values: &BTreeMap<String, String>, service: &str, data
         _ => return Err(Error::invalid("Unsupported fan action")),
     }
     Ok(plan)
+}
+
+pub fn optimistic(c: &Value, role: &str) -> bool {
+    ROLES
+        .iter()
+        .find(|(name, _)| *name == role)
+        .is_some_and(|(_, prefix)| c["optimistic"] == true || s(c, &format!("{prefix}state_topic")).is_none())
 }
