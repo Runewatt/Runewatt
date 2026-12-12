@@ -328,3 +328,44 @@ fn vacuum_room_templates_and_missing_identity_never_send_an_unintended_command()
     let h = start(&b, json!({"broker":BROKER}));
     assert!(h.entity_ids().iter().all(|id| !id.starts_with("vacuum.")));
 }
+
+#[test]
+fn vacuum_restart_never_invents_command_estimates_or_restores_unreported_measurements() {
+    let b = Broker::new();
+    let mut c = config();
+    c["opt"] = json!(true);
+    discover(&b, &c);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let id = h.find("vacuum", "bot");
+    b.publish(
+        "bot/state",
+        r#"{"state":"cleaning","fan_speed":"quiet","battery_level":80,"segments":{"1":"Kitchen"}}"#,
+        false,
+    );
+    tick(&mut h);
+    h.call("vacuum.return_to_base", &[&id], json!({})).unwrap();
+    h.call("vacuum.set_fan_speed", &[&id], json!({"fan_speed":"turbo"})).unwrap();
+    assert_eq!(h.state(&id).state, "cleaning");
+    assert_eq!(h.attr(&id, "fan_speed"), "quiet");
+    assert_eq!(h.attr(&id, "assumed_state"), false);
+    assert!(!h.host().storage.keys().any(|k| k.starts_with("mqtt-control-v1:")));
+    let commands = || {
+        b.published()
+            .iter()
+            .filter(|(topic, _)| matches!(topic.as_str(), "bot/set" | "bot/fan/set" | "bot/custom"))
+            .count()
+    };
+    let sent = commands();
+    h.restart().unwrap();
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, "unknown");
+    assert_eq!(h.attr(&id, "fan_speed"), Value::Null);
+    assert_eq!(h.attr(&id, "battery_level"), Value::Null);
+    assert_eq!(h.attr(&id, "segments"), json!({}));
+    assert_eq!(commands(), sent);
+    b.publish("bot/state", r#"{"battery_level":79}"#, false);
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, "unknown");
+    assert_eq!(h.attr(&id, "fan_speed"), Value::Null);
+    assert_eq!(h.attr(&id, "battery_level"), 79);
+}

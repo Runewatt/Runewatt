@@ -5,8 +5,12 @@ use chrono_tz::Tz;
 use runewatt_plugin_sdk::prelude::*;
 use std::collections::BTreeMap;
 
-fn optimistic(c: &Value) -> bool {
+pub fn optimistic(c: &Value) -> bool {
     c["optimistic"] == true || s(c, "state_topic").is_none()
+}
+/// Saved values are already normalized (datetimes are UTC), independent of report timezone.
+pub fn valid_cached(component: &str, text: &str) -> bool {
+    text == "unknown" || value(component, text, None).as_deref() == Some(text)
 }
 pub fn valid(component: &str, c: &Value) -> bool {
     s(c, "command_topic").is_some_and(|t| !t.is_empty() && t.len() <= 65535 && !t.contains(['+', '#', '\0']))
@@ -47,8 +51,9 @@ fn instant(text: &str) -> Option<DateTime<chrono::FixedOffset>> {
         .ok()
         .filter(|d| (1..=9999).contains(&d.year()) && d.nanosecond() < 1_000_000_000 && d.nanosecond() % 1000 == 0)
 }
-fn utc(value: DateTime<impl TimeZone>) -> String {
-    value.with_timezone(&Utc).to_rfc3339_opts(SecondsFormat::AutoSi, true)
+fn utc(value: DateTime<impl TimeZone>) -> Option<String> {
+    let value = value.with_timezone(&Utc);
+    (1..=9999).contains(&value.year()).then(|| value.to_rfc3339_opts(SecondsFormat::AutoSi, true))
 }
 fn value(component: &str, text: &str, zone: Option<Tz>) -> Option<String> {
     if text.len() > 64 {
@@ -58,8 +63,8 @@ fn value(component: &str, text: &str, zone: Option<Tz>) -> Option<String> {
         "date" => Some(date(text)?.to_string()),
         "time" => Some(time(text)?.format("%H:%M:%S%.f").to_string()),
         "datetime" => match zone {
-            Some(zone) => Some(utc(zone.from_local_datetime(&wall(text)?).single()?)),
-            None => Some(utc(instant(text)?)),
+            Some(zone) => utc(zone.from_local_datetime(&wall(text)?).single()?),
+            None => utc(instant(text)?),
         },
         _ => None,
     }

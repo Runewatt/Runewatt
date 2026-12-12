@@ -1,6 +1,7 @@
 //! Recover command estimates without replaying device commands.
 use super::{
-    Cfg, Readings, climate, cover, fan, humidifier, light, lock, siren, switch, value_control, valve, water_heater,
+    Cfg, Readings, climate, cover, fan, humidifier, light, lock, siren, switch, temporal, value_control, valve,
+    water_heater,
 };
 use runewatt_plugin_sdk::{prelude::*, serde_json};
 use sha2::{Digest, Sha256};
@@ -21,6 +22,9 @@ pub fn owns(component: &str) -> bool {
             | "humidifier"
             | "valve"
             | "siren"
+            | "date"
+            | "time"
+            | "datetime"
     )
 }
 pub fn enabled(component: &str, c: &Value) -> bool {
@@ -33,6 +37,7 @@ pub fn enabled(component: &str, c: &Value) -> bool {
         "humidifier" => humidifier::cache::enabled(c),
         "valve" => valve::cache::enabled(c),
         "siren" => siren::cache::enabled(c),
+        "date" | "time" | "datetime" => temporal::optimistic(c),
         _ => owns(component) && value_control::optimistic(c),
     }
 }
@@ -43,6 +48,17 @@ fn key(b: &Cfg, uid: &str) -> String {
     format!("mqtt-control-v1:{}", digest(json!([b.broker, b.tls, b.username, b.discovery_prefix, uid])))
 }
 pub fn signature(component: &str, c: &Value) -> String {
+    if matches!(component, "date" | "time" | "datetime") {
+        return digest(json!([
+            component,
+            c["command_topic"],
+            c["command_template"],
+            c["state_topic"],
+            c["value_template"],
+            temporal::optimistic(c),
+            c["timezone"]
+        ]));
+    }
     if component == "light" {
         return digest(light::cache::signature(c));
     }
@@ -102,6 +118,7 @@ pub fn render(component: &str, c: &Value, values: &Readings) -> (String, Value) 
         "siren" => siren::render(c, values),
         "switch" => switch::render(c, values),
         "lock" => lock::render(c, values),
+        "date" | "time" | "datetime" => temporal::render(c, values),
         _ => value_control::render(component, c, values),
     }
 }
@@ -168,6 +185,18 @@ pub fn restore(b: &Cfg, uid: &str, component: &str, c: &Value, values: &mut Read
     }
     if component == "siren" {
         return siren::cache::restore(c, &saved["values"], values);
+    }
+    if matches!(component, "date" | "time" | "datetime") {
+        match saved.get("state") {
+            Some(Value::Null) => {
+                values.remove("state");
+            }
+            Some(Value::String(state)) if temporal::valid_cached(component, state) => {
+                values.insert("state".into(), state.clone());
+            }
+            _ => bail!("Stored date/time state is invalid"),
+        }
+        return Ok(());
     }
     match saved.get("state") {
         Some(Value::Null) if !matches!(component, "switch" | "lock") => {

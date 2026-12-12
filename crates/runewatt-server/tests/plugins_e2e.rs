@@ -5296,3 +5296,76 @@ async fn smartthings_setup_handoff_validates_callback_and_preserves_secrets() {
     assert_eq!(client.plugin(id).await["grants"], json!(["network:http"]));
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_temporal_settings_recover_from_disk_without_replaying_commands() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = start_saved_mqtt(dir.path()).await;
+    let token = server.initial_token.clone().unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    device.subscribe("clock/+/set").await;
+    let mut client = Client::connect_token(&server, &token).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    let mut ids = vec![];
+    for (domain, input, expected) in [
+        ("date", "2028-02-29", "2028-02-29"),
+        ("time", "07:30:12.123456", "07:30:12.123456"),
+        ("datetime", "2026-11-01T01:30:12.123456-05:00", "2026-11-01T06:30:12.123456Z"),
+    ] {
+        let mut cfg = json!({"uniq_id":domain,"cmd_t":format!("clock/{domain}/set"),"qos":2,"avty_t":"clock/online"});
+        if domain == "datetime" {
+            cfg["tz"] = json!("America/New_York");
+        }
+        device.publish(&format!("homeassistant/{domain}/clock/config"), &cfg.to_string(), true).await;
+        let end = Instant::now() + Duration::from_secs(20);
+        let id = loop {
+            if let Some(e) = server
+                .runewatt
+                .registries
+                .entities
+                .list()
+                .into_iter()
+                .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == domain)
+            {
+                break e.entity_id.to_string();
+            }
+            assert!(Instant::now() < end);
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        };
+        wait_mqtt_state(&server, &id, "unavailable").await;
+        device.publish("clock/online", "online", false).await;
+        wait_mqtt_state(&server, &id, "unknown").await;
+        client.ok(json!({"type":"call_service","domain":domain,"service":"set_value","target":{"entity_id":[id]},"service_data":{domain:input}})).await;
+        assert_eq!(device.message().await.0, format!("clock/{domain}/set"));
+        wait_mqtt_state(&server, &id, expected).await;
+        ids.push((id, expected));
+    }
+    client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":false})).await;
+    server.shutdown().await.unwrap();
+    let server = start_saved_mqtt(dir.path()).await;
+    let (mut observer, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    observer.subscribe("clock/+/set").await;
+    let mut client = Client::connect_token(&server, &token).await;
+    client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":true})).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    for (id, _) in &ids {
+        wait_mqtt_state(&server, id, "unavailable").await;
+    }
+    observer.publish("clock/online", "online", false).await;
+    for (id, value) in &ids {
+        wait_mqtt_state(&server, id, value).await;
+        assert_eq!(server.runewatt.states.get_str(id).unwrap().attributes["assumed_state"], true);
+    }
+    assert!(
+        tokio::time::timeout(Duration::from_millis(700), observer.message()).await.is_err(),
+        "recovery must not replay commands"
+    );
+    server.shutdown().await.unwrap();
+}

@@ -70,6 +70,8 @@ mod switch;
 mod tag;
 #[path = "mqtt_temporal.rs"]
 mod temporal;
+#[path = "mqtt_temporal_cache.rs"]
+mod temporal_cache;
 #[path = "mqtt_tracker.rs"]
 mod tracker;
 #[path = "mqtt_update.rs"]

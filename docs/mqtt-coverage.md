@@ -532,6 +532,37 @@ Contracts reviewed on 2026-12-12 against Home Assistant's MQTT
 [datetime services](https://github.com/home-assistant/core/blob/dev/homeassistant/components/datetime/services.py)
 (blob `479a44fdacb80e460b03ac5194659d1240652e65`).
 
+#### Date/time setting recovery
+
+Optimistic `date`, `time` and `datetime` controls persist the latest accepted
+normalized setting after successful command delivery or a valid report. This is
+additional Runewatt behavior, not a claim of upstream restore support. Recovery
+never publishes a command. Non-optimistic controls still require a fresh or retained
+device report; JSON attributes and measurements are not saved.
+
+Dates and times retain their normalized calendar/time value and microsecond precision.
+Datetimes are saved as UTC instants and validated as already-normalized values on
+restore: the configured report timezone is not applied a second time. Explicit null
+resets remain unknown. Invalid reports and partial JSON reports whose template
+produces no setting preserve the previous saved value. Reports received during
+command acknowledgment win over command estimates, including reset reports.
+
+The shared control cache scopes records to broker, TLS mode, account username,
+discovery prefix and entity identity. Date/time contracts also include the component,
+command/state topics and templates, effective optimism and report timezone. Changes
+to those contracts, replacement and removal invalidate prior settings; name edits and
+supported discovery migration retain them. Password rotation for the same account
+does not change the scope. Availability still gates restored state.
+
+Corrupt, oversized, unsupported-version or noncanonical records restore unknown with
+`mqtt_restore_error`. A failed write keeps the accepted live value, reports the error
+and attempts to remove the older snapshot. Only a later accepted setting clears that
+error; unrelated attribute reports do not. Failed delivery does not replace the saved
+setting or cause automatic retries. Harness coverage includes these lifecycle and
+failure paths; an isolated production-broker disk-restart test checks all three
+domains, UTC/microsecond preservation, availability and absence of command replay.
+Physical-device validation and persistence of non-optimistic readings remain open.
+
 ### Vacuums (v0.7.52)
 
 State-schema vacuum discovery supports both individual and device envelopes, optional
@@ -558,6 +589,14 @@ parameters produce JSON containing `command` plus those fields. Parameters canno
 discards arrays, which would otherwise silently send a different request. Commands do not
 estimate activity or fan speed; only reports update them. Failed delivery is not retried,
 and reconnects wait for fresh or retained state.
+
+This report-only contract is intentional: there is no optimistic vacuum setting to
+persist, even if discovery supplies an `optimistic` field. Restart does not restore
+activity, fan speed, battery readings or the device's segment map. A regression checks
+that successful return-home/fan commands do not invent state and restart neither
+replays commands nor turns a battery-only report into recovered activity. Persisting
+old reported measurements would require a separate freshness contract; the existing
+room assignments below already persist independently of those measurements.
 
 The panel shows supported cleaning actions and all fan choices, plus custom commands in
 an expandable section. It keeps reported fan speed authoritative, validates JSON parameters,

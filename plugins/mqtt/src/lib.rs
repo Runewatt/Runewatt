@@ -1236,6 +1236,7 @@ impl Mqtt {
                 }
                 if matches!(e.component.as_str(), "date" | "time" | "datetime") {
                     if temporal::receive(&e.component, &e.cfg, &mut e.values, &v) {
+                        e.persist_control(&self.cfg, &uid);
                         touched.insert(uid);
                     }
                     continue;
