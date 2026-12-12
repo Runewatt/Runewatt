@@ -19,6 +19,8 @@ describe('scene model', () => {
     expect(calls('cover.a', parseTarget({ state: 'open', current_position: 20 }))).toEqual([['set_cover_position', { position: 20 }]])
     expect(calls('cover.a', parseTarget('closed'))).toEqual([['close_cover', {}]])
     expect(calls('climate.a', parseTarget({ state: 'heat', temperature: 21 }))).toEqual([['set_hvac_mode', { hvac_mode: 'heat' }], ['set_temperature', { temperature: 21 }]])
+    expect(calls('climate.a', parseTarget({ state: 'heat', swing_horizontal_mode: 'wide' }))).toEqual([['set_hvac_mode', { hvac_mode: 'heat' }], ['set_swing_horizontal_mode', { swing_horizontal_mode: 'wide' }]])
+    expect(calls('climate.a', parseTarget({ state: 'heat_cool', target_temp_low: 18 }))).toEqual([['set_hvac_mode', { hvac_mode: 'heat_cool' }], ['set_temperature', { target_temp_low: 18 }]])
     expect(calls('media_player.a', parseTarget({ state: 'paused', volume_level: 0.2 })).map(([s]) => s)).toEqual(['turn_on', 'volume_set', 'media_pause'])
     expect(calls('alarm_control_panel.a', parseTarget('armed_away'))).toEqual([['alarm_arm_away', {}]])
     expect(calls('input_number.a', parseTarget('3.5'))).toEqual([['set_value', { value: 3.5 }]])

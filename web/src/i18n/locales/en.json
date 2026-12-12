@@ -3913,5 +3913,15 @@
   "cover.set_tilt": "Set tilt",
   "cover.open_tilt": "Open slats",
   "cover.close_tilt": "Close slats",
-  "cover.stop_tilt": "Stop tilt"
+  "cover.stop_tilt": "Stop tilt",
+  "climate.controls": "Climate controls",
+  "climate.fan_mode": "Fan mode",
+  "climate.preset": "Preset",
+  "climate.swing": "Swing",
+  "climate.horizontal_swing": "Horizontal swing",
+  "climate.low_target": "Low target",
+  "climate.high_target": "High target",
+  "climate.set_range": "Set range",
+  "climate.humidity": "Target humidity",
+  "climate.set_humidity": "Set humidity"
 }

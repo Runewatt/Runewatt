@@ -1760,6 +1760,86 @@ async fn mqtt_lights_fans_and_covers_work_through_the_production_host() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_climate_controls_and_temperature_units_work_through_the_production_host() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    device.subscribe_qos("hvac/+/set", 2).await;
+    let mut client = Client::connect(&server).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    device.publish("homeassistant/device/hvac/config",&json!({"dev":{"ids":["hvac"]},"o":{"name":"fixture"},"qos":2,"cmps":{
+        "hvac":{"p":"climate","uniq_id":"hvac","mode_cmd_t":"hvac/mode/set","mode_stat_t":"hvac/mode/state","modes":["off","heat","cool","heat_cool"],
+        "temp_unit":"F","temp_step":0.5,"min_temp":50,"max_temp":90,"temp_cmd_t":"hvac/temp/set","temp_stat_t":"hvac/temp/state","curr_temp_t":"hvac/current",
+        "temp_lo_cmd_t":"hvac/low/set","temp_hi_cmd_t":"hvac/high/set",
+        "fan_mode_cmd_t":"hvac/fan/set","fan_mode_stat_t":"hvac/fan/state","fan_modes":["auto","quiet"],
+        "pr_mode_cmd_t":"hvac/preset/set","pr_modes":["eco","comfort"],
+        "swing_h_mode_cmd_t":"hvac/horizontal/set","swing_h_modes":["off","wide"],"hum_cmd_t":"hvac/humidity/set","min_hum":35,"max_hum":65}
+    }}).to_string(),true).await;
+    device.publish("hvac/mode/state", "heat", true).await;
+    device.publish("hvac/temp/state", "72", true).await;
+    device.publish("hvac/current", "68", true).await;
+    device.publish("hvac/fan/state", "auto", true).await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let id = loop {
+        if let Some(e) = server
+            .runewatt
+            .registries
+            .entities
+            .list()
+            .into_iter()
+            .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == "hvac")
+            && server.runewatt.states.get(&e.entity_id).is_some_and(|s| {
+                s.state == "heat"
+                    && s.attributes.get("current_temperature").and_then(Value::as_f64) == Some(20.0)
+                    && s.attributes.get("fan_mode") == Some(&json!("auto"))
+            })
+        {
+            break e.entity_id;
+        }
+        assert!(Instant::now() < deadline, "climate discovery/report did not reach the host");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    let state = server.runewatt.states.get(&id).unwrap();
+    assert_eq!(state.attributes["temperature_unit"], "°C");
+    assert_eq!(state.attributes["min_temp"].as_f64(), Some(10.0));
+    let services = client.ok(json!({"type":"get_services"})).await;
+    assert_eq!(services["climate"]["set_swing_horizontal_mode"]["fields"]["swing_horizontal_mode"]["required"], true);
+    assert_eq!(services["climate"]["set_humidity"]["fields"]["humidity"]["required"], true);
+    for (service, data, topic, payload) in [
+        ("set_temperature", json!({"temperature":21}), "temp", "70"),
+        ("set_fan_mode", json!({"fan_mode":"quiet"}), "fan", "quiet"),
+        ("set_preset_mode", json!({"preset_mode":"eco"}), "preset", "eco"),
+        ("set_swing_horizontal_mode", json!({"swing_horizontal_mode":"wide"}), "horizontal", "wide"),
+        ("set_humidity", json!({"humidity":55}), "humidity", "55"),
+    ] {
+        client.ok(json!({"type":"call_service","domain":"climate","service":service,"target":{"entity_id":id.to_string()},"service_data":data})).await;
+        assert_eq!(device.message_qos().await, (format!("hvac/{topic}/set"), payload.into(), 2));
+    }
+    assert_eq!(server.runewatt.states.get(&id).unwrap().attributes["fan_mode"], "auto");
+    client.ok(json!({"type":"call_service","domain":"climate","service":"set_temperature","target":{"entity_id":id.to_string()},"service_data":{"target_temp_low":18,"target_temp_high":25}})).await;
+    assert_eq!(device.message_qos().await, ("hvac/low/set".into(), "64.5".into(), 2));
+    assert_eq!(device.message_qos().await, ("hvac/high/set".into(), "77".into(), 2));
+    let bad=client.cmd(json!({"type":"call_service","domain":"climate","service":"set_temperature","target":{"entity_id":id.to_string()},"service_data":{"temperature":1000,"hvac_mode":"cool"}})).await;
+    assert_eq!(bad["success"], false);
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn mqtt_attributes_and_expiry_work_through_the_production_host() {
     let dir = tempfile::tempdir().unwrap();
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();

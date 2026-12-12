@@ -7,6 +7,7 @@
 //! those descriptions and turns them into Runewatt entities.
 
 mod attributes;
+mod climate;
 mod cover;
 mod discovery;
 mod event_devices;
@@ -83,6 +84,36 @@ struct CommandPlan {
 
 /// HA's discovery abbreviations (the ones this plugin reads).
 const ABBREV: &[(&str, &str)] = &[
+    ("curr_hum_t", "current_humidity_topic"),
+    ("curr_hum_tpl", "current_humidity_template"),
+    ("fan_mode_cmd_tpl", "fan_mode_command_template"),
+    ("fan_mode_cmd_t", "fan_mode_command_topic"),
+    ("fan_mode_stat_tpl", "fan_mode_state_template"),
+    ("fan_mode_stat_t", "fan_mode_state_topic"),
+    ("hum_cmd_t", "target_humidity_command_topic"),
+    ("hum_cmd_tpl", "target_humidity_command_template"),
+    ("hum_stat_t", "target_humidity_state_topic"),
+    ("hum_state_tpl", "target_humidity_state_template"),
+    ("max_hum", "max_humidity"),
+    ("min_hum", "min_humidity"),
+    ("pow_cmd_t", "power_command_topic"),
+    ("pow_cmd_tpl", "power_command_template"),
+    ("swing_h_mode_cmd_tpl", "swing_horizontal_mode_command_template"),
+    ("swing_h_mode_cmd_t", "swing_horizontal_mode_command_topic"),
+    ("swing_h_mode_stat_tpl", "swing_horizontal_mode_state_template"),
+    ("swing_h_mode_stat_t", "swing_horizontal_mode_state_topic"),
+    ("swing_h_modes", "swing_horizontal_modes"),
+    ("swing_mode_cmd_tpl", "swing_mode_command_template"),
+    ("swing_mode_cmd_t", "swing_mode_command_topic"),
+    ("swing_mode_stat_tpl", "swing_mode_state_template"),
+    ("swing_mode_stat_t", "swing_mode_state_topic"),
+    ("temp_hi_cmd_tpl", "temperature_high_command_template"),
+    ("temp_hi_stat_tpl", "temperature_high_state_template"),
+    ("temp_hi_stat_t", "temperature_high_state_topic"),
+    ("temp_lo_cmd_tpl", "temperature_low_command_template"),
+    ("temp_lo_stat_tpl", "temperature_low_state_template"),
+    ("temp_lo_stat_t", "temperature_low_state_topic"),
+    ("temp_unit", "temperature_unit"),
     ("clsd_tilt_pos", "closed_tilt_positions"),
     ("open_tilt_pos", "open_tilt_position"),
     ("pl_stop_tilt", "payload_stop_tilt"),
@@ -459,28 +490,7 @@ impl Ent {
                 .into(),
                 json!({}),
             ),
-            "climate" => {
-                let modes: Vec<String> = c["modes"]
-                    .as_array()
-                    .map(|m| m.iter().map(tpl::text).collect())
-                    .unwrap_or_else(|| ["auto", "off", "cool", "heat", "dry", "fan_only"].map(String::from).to_vec());
-                let mut a = json!({
-                    "hvac_modes": modes,
-                    "min_temp": c["min_temp"].as_f64().unwrap_or(7.0),
-                    "max_temp": c["max_temp"].as_f64().unwrap_or(35.0),
-                    "target_temp_step": c["temp_step"].as_f64().unwrap_or(0.5),
-                });
-                if let Some(t) = num("curr") {
-                    a["current_temperature"] = json!(t);
-                }
-                if let Some(t) = num("temp") {
-                    a["temperature"] = json!(t);
-                }
-                if let Some(act) = self.role_value("action") {
-                    a["hvac_action"] = json!(act);
-                }
-                (self.role_value("mode").unwrap_or("unknown").to_string(), a)
-            }
+            "climate" => climate::render(c, &self.values),
             "button" => ("unknown".into(), json!({})),
             _ => return Ok(()),
         };
@@ -942,11 +952,12 @@ impl Mqtt {
                 };
                 e.attributes = attrs;
             } else {
-                if matches!(e.component.as_str(), "light" | "fan" | "cover") {
+                if matches!(e.component.as_str(), "light" | "fan" | "cover" | "climate") {
                     let receive = match e.component.as_str() {
                         "light" => light::receive,
                         "fan" => fan::receive,
-                        _ => cover::receive,
+                        "cover" => cover::receive,
+                        _ => climate::receive,
                     };
                     if receive(&e.cfg, &mut e.values, &role, &v) {
                         touched.insert(uid);
@@ -1104,7 +1115,10 @@ impl Mqtt {
         Ok(())
     }
 
-    fn apply_config(&mut self, topic: &str, component: &str, fallback_id: &str, cfg: Value) -> Result<()> {
+    fn apply_config(&mut self, topic: &str, component: &str, fallback_id: &str, mut cfg: Value) -> Result<()> {
+        if component == "climate" {
+            climate::default_unit(&mut cfg);
+        }
         if let Err(e) = qos(&cfg) {
             warn!("ignoring invalid MQTT discovery on {topic}: {e}");
             return Ok(());
@@ -1309,10 +1323,9 @@ impl Mqtt {
                 add("tilt_status_topic", "tilt", Some("tilt_status_template"));
             }
             "climate" => {
-                add("mode_state_topic", "mode", Some("mode_state_template"));
-                add("temperature_state_topic", "temp", Some("temperature_state_template"));
-                add("current_temperature_topic", "curr", Some("current_temperature_template"));
-                add("action_topic", "action", Some("action_template"));
+                for (role, topic, template, _, _) in climate::FIELDS {
+                    add(topic, role, Some(if s(&cfg, template).is_some() { template } else { "value_template" }));
+                }
             }
             "button" => {}
             _ => add("state_topic", "state", Some("value_template")),
@@ -1391,13 +1404,7 @@ fn features(component: &str, c: &Value) -> u32 {
         "light" => light::features(c),
         "cover" => cover::features(c),
         "fan" => fan::features(c),
-        "climate" => {
-            if c.get("temperature_command_topic").is_some() {
-                1 | 128 | 256
-            } else {
-                128 | 256
-            }
-        }
+        "climate" => climate::features(c),
         _ => 0,
     }
 }
@@ -1642,7 +1649,7 @@ impl Mqtt {
             bail!("MQTT discovery migration is in progress; wait for the replacement configuration");
         }
         let deadline = Instant::now() + IO;
-        if matches!(call.domain.as_str(), "light" | "fan" | "cover") {
+        if matches!(call.domain.as_str(), "light" | "fan" | "cover" | "climate") {
             let plans = targets
                 .iter()
                 .map(|uid| {
@@ -1653,7 +1660,8 @@ impl Mqtt {
                     let plan = match e.component.as_str() {
                         "light" => light::command(&e.cfg, &e.values, &call.service, &call.data),
                         "fan" => fan::command(&e.cfg, &e.values, &call.service, &call.data),
-                        _ => cover::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
+                        "cover" => cover::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
+                        _ => climate::command(&e.cfg, &e.values, &call.service, &call.data),
                     };
                     plan.map(|plan| (uid.clone(), e.cfg.clone(), e.values.clone(), plan))
                 })
@@ -1741,25 +1749,6 @@ impl Mqtt {
                 )),
                 ("button", "press") => out
                     .push((need(cmd_t, "command topic")?, control_command(cmd_tpl, &p(&c, "payload_press", "PRESS"))?)),
-                ("climate", "set_hvac_mode") => {
-                    let m = call.str("hvac_mode").ok_or("set_hvac_mode needs hvac_mode")?.to_string();
-                    out.push((
-                        need(s(&c, "mode_command_topic").map(String::from), "mode command topic")?,
-                        control_command(s(&c, "mode_command_template"), &m)?,
-                    ));
-                }
-                ("climate", "set_temperature") => {
-                    if let Some(m) = call.str("hvac_mode").map(String::from)
-                        && let Some(t) = s(&c, "mode_command_topic")
-                    {
-                        out.push((t.into(), control_command(s(&c, "mode_command_template"), &m)?));
-                    }
-                    let t = call.f64("temperature").ok_or("set_temperature needs temperature")?;
-                    out.push((
-                        need(s(&c, "temperature_command_topic").map(String::from), "temperature command topic")?,
-                        control_command(s(&c, "temperature_command_template"), &tpl::text(&json!(t)))?,
-                    ));
-                }
                 _ => return Err(call.unsupported()),
             }
             for (t, payload) in out {
@@ -1811,6 +1800,9 @@ fn valid_control(component: &str, cfg: &Value) -> bool {
             .any(|key| cfg.get(key).is_some_and(|v| v.as_u64().and_then(|s| s.checked_mul(1000)).is_none()))
     {
         return false;
+    }
+    if component == "climate" {
+        return climate::valid(cfg);
     }
     if component == "cover" {
         return cover::valid(cfg);

@@ -40,7 +40,7 @@ in either direction; triggers are inactive during the handoff.
 | cover | Open/close/stop, validated position and tilt; stopped reports and disabled commands |
 | lock | Lock/unlock and state payloads |
 | fan | On/off, ranged speeds, direction, oscillation and presets, with per-field state reporting |
-| climate | HVAC mode, target/current temperature and action |
+| climate | HVAC mode/power, scalar/ranged temperatures, humidity, presets, fan and both swing modes |
 | number | State, min/max/step, validated set-value, command template |
 | select | Options, state and validated select-option |
 | text | State, length/pattern validation and set-value; raw whitespace is preserved |
@@ -51,13 +51,64 @@ in either direction; triggers are inactive during the handoff.
 
 The domain inventory was compared with [Home Assistant's MQTT platform list and discovery
 contract](https://www.home-assistant.io/integrations/mqtt/) on 2026-12-11. A supported domain
-means the behavior named above, not every option on that platform. Template-schema lights, climate
-presets/fan/swing/humidity modes, fan relative-speed actions, cover groups, sensor reset rules,
+means the behavior named above, not every option on that platform. Template-schema lights, climate/cover
+groups, fan relative-speed actions, sensor reset rules,
 `force_update`, persisted reading age, entity naming overrides and arbitrary Jinja remain open. Device metadata
 currently uses the first identifier; connection-only identifiers and standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
 event entity per device, so button-only remotes receive a registry ID too. The separate
 MQTT `event` discovery platform remains unimplemented.
+
+### Climate controls (v0.7.35)
+
+Climate discovery supports operation mode, single/low/high target temperatures,
+current temperature, target/current humidity, action, fan modes, presets, swing and
+horizontal swing. Each field has its own report and command topics/templates, including
+HA abbreviations; `value_template` is the fallback for fields without a specific report
+template. Advertised lists are bounded to 64 distinct text values per list and 4 KiB
+of serialized JSON across all mode lists, leaving room for readings and attributes.
+Commands must use a
+listed choice, while `None` reports clear fields; presets reset to `none`. Preset controls
+include `none` alongside the configured choices. Unsupported templates remain visible
+and prevent commands from falling back to raw payloads.
+
+Celsius/Fahrenheit discovery units (`C`, `F`, `°C`, `°F`) are exposed to the host for
+home-unit display and command conversion. An omitted unit uses the home unit at discovery. It is fixed for that configuration,
+so a later display-unit change does not reinterpret native readings. Devices should
+declare a unit explicitly to keep it stable across rediscovery/reconfiguration. Setpoint commands must be finite and within the
+configured range. Scalar and ranged targets cannot be mixed in one request, and low
+cannot exceed high when both endpoints are supplied or the other endpoint is known.
+Either endpoint may be independently writable. Numeric reports must be finite and within
+physical bounds; malformed or empty reports preserve readings. Humidity reports use
+0–100%, while commands use the advertised target bounds (defaults 30–99%).
+
+Per-field optimism applies when the report topic is absent or `optimistic` is enabled.
+Unknown measured readings remain unknown. Optimistic target temperatures start at the
+configured `initial`, or 21°C/69.8°F bounded to the advertised range. Explicit resets
+stay cleared. Single/range setpoints are retained when inactive and switch on valid
+reports or optimistic mode/target changes. The selected active setpoints are shown;
+inactive ones do not masquerade as a second target. Power actions use the configured
+power topic/payload/template when present, without inventing a new mode report. Otherwise
+they use the mode topic: off, or the last active mode (falling back to a supported active
+mode). Toggle requires a known mode. Capability flags and selectable lists advertise
+writable controls; read-only fields remain readable without exposing unusable actions.
+
+All target devices and command templates are validated before publishing. QoS/retention
+and discovery-change guards match lights/fans/covers. Failed acknowledgments do not
+produce optimistic success or automatically replay an HVAC command. The device panel
+provides mode selectors, temperature ranges and humidity, including devices with just
+one writable range endpoint. The thermostat card does not turn unknown readings into
+zero and cancels delayed temperature sends on unmount, device changes or unavailability.
+Horizontal swing also round-trips through scene actions and the service editor.
+
+Protocol fixtures cover reports/resets, templates, choices/ranges, power, capabilities,
+partial setpoints, retained commands, reconnects, discovery edits and acknowledgment
+failures. A production-host test uses device discovery, real QoS 2 traffic and Fahrenheit
+device/Celsius home conversion. UI/scene tests cover controls, invalid input, missing
+readings, pending/failing sends and navigation. Live physical-HVAC verification, climate
+groups and arbitrary Jinja remain open. Contract reviewed against
+[Home Assistant MQTT climate](https://www.home-assistant.io/integrations/climate.mqtt/)
+and source revision `b68558c4c454d0984e077b27f42df297f5c642b8` on 2026-12-12.
 
 ### Cover movement and tilt (v0.7.34)
 

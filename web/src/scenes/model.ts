@@ -65,7 +65,7 @@ export function settable(domain: string): string[] {
     case 'fan': return ['percentage', 'preset_mode', 'oscillating', 'direction']
     case 'humidifier': return ['humidity', 'mode']
     case 'media_player': return ['volume_level', 'is_volume_muted', 'source']
-    case 'climate': return ['temperature', 'target_temp_high', 'target_temp_low', 'preset_mode', 'fan_mode', 'humidity', 'swing_mode']
+    case 'climate': return ['temperature', 'target_temp_high', 'target_temp_low', 'preset_mode', 'fan_mode', 'humidity', 'swing_mode', 'swing_horizontal_mode']
     case 'cover':
     case 'valve': return ['current_position']
     case 'water_heater': return ['temperature']
@@ -173,9 +173,9 @@ export function calls(entityId: string, t: Target): Call[] {
       if (state !== null) out.push(['set_hvac_mode', { hvac_mode: oneOf(state, ['off', 'heat', 'cool', 'heat_cool', 'auto', 'dry', 'fan_only']) }])
       if (state === 'off') return out
       const temps = copy(a, ['target_temp_high', 'target_temp_low'])
-      if (Object.keys(temps).length === 2) out.push(['set_temperature', temps])
+      if (Object.keys(temps).length) out.push(['set_temperature', temps])
       else if (typeof a.temperature === 'number') out.push(['set_temperature', { temperature: a.temperature }])
-      for (const [attr, svc] of [['preset_mode', 'set_preset_mode'], ['fan_mode', 'set_fan_mode'], ['humidity', 'set_humidity'], ['swing_mode', 'set_swing_mode']] as const) {
+      for (const [attr, svc] of [['preset_mode', 'set_preset_mode'], ['fan_mode', 'set_fan_mode'], ['humidity', 'set_humidity'], ['swing_mode', 'set_swing_mode'], ['swing_horizontal_mode', 'set_swing_horizontal_mode']] as const) {
         if (present(a[attr])) out.push([svc, { [attr]: a[attr] }])
       }
       if (!out.length) throw new Error('give the mode (heat, cool, off, ...) or a temperature')

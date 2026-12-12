@@ -50,6 +50,11 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   disabled capabilities and stopped/position reconciliation. Protocol, device-panel and
   production-host tests cover command failures, retained ordering and QoS 2 routing;
   live physical-cover checks and the other advanced domains remain open.
+  v0.7.35 adds climate presets, fan/vertical/horizontal swing modes, humidity,
+  temperature ranges, power commands and native temperature units. Protocol and
+  production-host tests verify preflight validation, per-field reports, QoS, failure
+  recovery and home/device unit conversion. The device panel adds the controls and
+  cancels pending thermostat adjustments on navigation; live HVAC checks remain open.
 - [x] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
   keep unsupported templates visible instead of silently accepting them (v0.7.26).
   Synthetic fixtures record reviewed upstream revisions and exercise readings, commands,

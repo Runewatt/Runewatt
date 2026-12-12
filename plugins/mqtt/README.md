@@ -8,6 +8,13 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 
 ## Notes
 
+- **Added in v0.7.35 (package 0.15.0):** climate presets, fan/swing/horizontal swing
+  modes, target/current humidity, temperature ranges and power commands. Discovery
+  controls which actions appear. Requests validate all targets and templates before
+  publishing; reports remain authoritative unless that field is optimistic. Native
+  Celsius/Fahrenheit units convert through the host. The thermostat panel handles
+  unknown readings and cancels delayed commands when closed or switched.
+
 - **Added in v0.7.34 (package 0.14.0):** cover tilt, legacy and angle-based tilt settings,
   validated positions and disabled movement commands. The device panel exposes position
   and tilt controls only when supported. Stopped reports reconcile with later positions;

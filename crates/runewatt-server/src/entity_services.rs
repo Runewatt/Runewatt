@@ -51,6 +51,7 @@ pub fn standard_services(domain: &str) -> &'static [&'static str] {
             "set_fan_mode",
             "set_humidity",
             "set_swing_mode",
+            "set_swing_horizontal_mode",
         ],
         "cover" => &[
             "open_cover",
@@ -158,6 +159,13 @@ fn describe(domain: &str, service: &str) -> ServiceDescription {
         }),
         ("climate", "set_hvac_mode") => {
             json!({"hvac_mode": field(json!({"select": {"options": ["off", "heat", "cool", "heat_cool", "auto", "dry", "fan_only"]}}))})
+        }
+        ("climate", "set_fan_mode" | "set_preset_mode" | "set_swing_mode" | "set_swing_horizontal_mode") => {
+            let key = service.strip_prefix("set_").unwrap();
+            json!({key:{"required":true,"selector":{"text":{}}}})
+        }
+        ("climate", "set_humidity") => {
+            json!({"humidity":{"required":true,"selector":{"number":{"min":0,"max":100,"unit_of_measurement":"%"}}}})
         }
         ("cover", "set_cover_position" | "set_cover_tilt_position") => {
             let key = if service == "set_cover_position" { "position" } else { "tilt_position" };

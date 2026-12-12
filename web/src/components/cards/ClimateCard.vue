@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { HassEntity } from '@/ha/types'
 import Icon from '../Icon.vue'
 import { useHass } from '@/stores/hass'
@@ -14,44 +14,70 @@ const ui = useUi()
 
 const name = computed(() => entityName(props.entity, props.areaName))
 const a = computed(() => props.entity.attributes)
-const min = computed(() => Number(a.value.min_temp ?? 7))
-const max = computed(() => Number(a.value.max_temp ?? 35))
-const step = computed(() => Number(a.value.target_temp_step ?? 0.5))
-const current = computed(() => Number(a.value.current_temperature))
-const modes = computed(() => (a.value.hvac_modes as string[] | undefined) ?? ['off', 'heat'])
+const finite = (v: unknown) => typeof v === 'number' && Number.isFinite(v) ? v : NaN
+const min = computed(() => Number.isFinite(finite(a.value.min_temp)) ? Number(a.value.min_temp) : 7)
+const max = computed(() => Number.isFinite(finite(a.value.max_temp)) && Number(a.value.max_temp) > min.value ? Number(a.value.max_temp) : min.value + 28)
+const step = computed(() => finite(a.value.target_temp_step) > 0 ? Number(a.value.target_temp_step) : 0.5)
+const current = computed(() => finite(a.value.current_temperature))
+const modes = computed(() => Array.isArray(a.value.hvac_modes) ? a.value.hvac_modes.filter((m): m is string => typeof m === 'string') : [])
 const mode = computed(() => props.entity.state)
 const action = computed(() => String(a.value.hvac_action ?? ''))
-const unit = computed(() => hass.config?.unit_system.temperature ?? '°')
-
+const unit = computed(() => String(a.value.temperature_unit ?? hass.config?.unit_system.temperature ?? '°'))
+const features = computed(() => Number(a.value.supported_features) || 0)
+const rangeMode = computed(() => !!(features.value & 2) && (!(features.value & 1) || mode.value === 'heat_cool' || (a.value.temperature == null && (a.value.target_temp_low != null || a.value.target_temp_high != null))))
+const canAdjust = computed(() => !!(features.value & 1) && !rangeMode.value)
+const unavailable = computed(() => props.entity.state === 'unavailable' || !!hass.stale)
+const busy = ref(false)
+const disabled = computed(() => unavailable.value || busy.value)
 const pendingTarget = ref<number | null>(null)
-const target = computed(() => pendingTarget.value ?? Number(a.value.temperature))
-watch(
-  () => a.value.temperature,
-  (v) => {
-    if (pendingTarget.value !== null && Number(v) === pendingTarget.value) pendingTarget.value = null
-  },
-)
-
+const target = computed(() => pendingTarget.value ?? finite(a.value.temperature))
+const startingTarget = computed(() => Number.isFinite(target.value) ? target.value : min.value)
+const rangeText = computed(() => `${Number.isFinite(finite(a.value.target_temp_low)) ? num(Number(a.value.target_temp_low), 1) : '–'} – ${Number.isFinite(finite(a.value.target_temp_high)) ? num(Number(a.value.target_temp_high), 1) : '–'}${unit.value}`)
 let sendT: ReturnType<typeof setTimeout> | null = null
-function setTarget(v: number) {
-  const s = step.value
-  const clamped = Math.min(max.value, Math.max(min.value, Math.round(v / s) * s))
-  pendingTarget.value = Number(clamped.toFixed(1))
+let resetT: ReturnType<typeof setTimeout> | null = null
+let generation = 0
+function cancelSend() {
   if (sendT) clearTimeout(sendT)
-  sendT = setTimeout(() => {
+  if (resetT) clearTimeout(resetT)
+  sendT = resetT = null
+  pendingTarget.value = null
+  busy.value = false
+  dragging.value = false
+  generation++
+}
+watch([() => props.entity.entity_id, unavailable, canAdjust], cancelSend)
+onBeforeUnmount(cancelSend)
+watch(() => a.value.temperature, v => { if (finite(v) === pendingTarget.value) pendingTarget.value = null })
+function setTarget(v: number) {
+  if (disabled.value || !canAdjust.value || !Number.isFinite(v)) return
+  const clamped = Math.min(max.value, Math.max(min.value, Math.round(v / step.value) * step.value))
+  pendingTarget.value = Number(clamped.toFixed(3))
+  if (sendT) clearTimeout(sendT)
+  if (resetT) clearTimeout(resetT)
+  const id = props.entity.entity_id, token = generation
+  sendT = setTimeout(async () => {
+    sendT = null
     const val = pendingTarget.value
-    hass
-      .callService('climate', 'set_temperature', { temperature: val }, { entity_id: props.entity.entity_id })
-      .catch(() => (pendingTarget.value = null))
-    // fall back to server value if it never echoes
-    setTimeout(() => {
-      if (pendingTarget.value === val) pendingTarget.value = null
-    }, 4000)
+    if (token !== generation || val === null || disabled.value) return
+    busy.value = true
+    try { await hass.callService('climate', 'set_temperature', { temperature: val }, { entity_id: id }) }
+    catch { if (token === generation) pendingTarget.value = null }
+    finally {
+      if (token === generation) {
+        busy.value = false
+        resetT = setTimeout(() => { if (pendingTarget.value === val) pendingTarget.value = null }, 4000)
+      }
+    }
   }, 650)
 }
-
-function setMode(m: string) {
-  hass.callService('climate', 'set_hvac_mode', { hvac_mode: m }, { entity_id: props.entity.entity_id }, { optimistic: { entity_id: props.entity.entity_id, state: m } }).catch(() => {})
+async function setMode(m: string) {
+  if (disabled.value || !modes.value.includes(m)) return
+  cancelSend()
+  const token = generation
+  busy.value = true
+  try { await hass.callService('climate', 'set_hvac_mode', { hvac_mode: m }, { entity_id: props.entity.entity_id }) }
+  catch { /* The store displays the error; never retry HVAC commands automatically. */ }
+  finally { if (token === generation) busy.value = false }
 }
 
 // ---- dial geometry ----
@@ -68,11 +94,11 @@ function arc(a1: number, a2: number, r = R) {
   return `M${x1.toFixed(2)} ${y1.toFixed(2)}A${r} ${r} 0 ${a2 - a1 > 180 ? 1 : 0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`
 }
 const track = arc(START, START + SWEEP)
-const active = computed(() => mode.value !== 'off')
+const active = computed(() => !['off', 'unknown', 'unavailable'].includes(mode.value))
 const targetAngle = computed(() => angleOf(target.value))
 const currentAngle = computed(() => angleOf(Math.min(max.value, Math.max(min.value, current.value))))
 const fillPath = computed(() => {
-  if (!active.value) return ''
+  if (!active.value || !Number.isFinite(target.value) || rangeMode.value) return ''
   if (mode.value === 'cool') return arc(targetAngle.value, START + SWEEP)
   return arc(START, Math.max(START + 0.01, targetAngle.value))
 })
@@ -86,8 +112,10 @@ const tone = computed(() => {
 })
 
 const status = computed(() => {
-  if (mode.value === 'off') return stateWord('off')
-  const temp = `${target.value}${unit.value}`
+  if (['off', 'unknown', 'unavailable'].includes(mode.value)) return stateWord(mode.value)
+  if (rangeMode.value) return rangeText.value
+  if (!Number.isFinite(target.value)) return stateWord(mode.value)
+  const temp = `${num(target.value, 1)}${unit.value}`
   if (action.value === 'heating') return t('dt.heating_to', { temp })
   if (action.value === 'cooling') return t('dt.cooling_to', { temp })
   return t('dt.holding_at', { temp })
@@ -108,7 +136,7 @@ function pointerToValue(e: PointerEvent) {
   setTarget(min.value + ((deg - START) / SWEEP) * (max.value - min.value))
 }
 function onDown(e: PointerEvent) {
-  if (!active.value) return
+  if (disabled.value || !canAdjust.value) return
   dragging.value = true
   ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
   pointerToValue(e)
@@ -123,7 +151,7 @@ function onKey(e: KeyboardEvent) {
   const map: Record<string, number> = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 4, PageDown: -4 }
   if (e.key in map) {
     e.preventDefault()
-    setTarget(target.value + map[e.key]! * step.value)
+    setTarget(startingTarget.value + map[e.key]! * step.value)
   } else if (e.key === 'Home') setTarget(min.value)
   else if (e.key === 'End') setTarget(max.value)
 }
@@ -147,12 +175,13 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
       >
         <path :d="track" class="track" />
         <path v-if="fillPath" :d="fillPath" class="fill" />
-        <line :x1="tick[0][0]" :y1="tick[0][1]" :x2="tick[1][0]" :y2="tick[1][1]" class="tick" />
+        <line v-if="Number.isFinite(current)" :x1="tick[0][0]" :y1="tick[0][1]" :x2="tick[1][0]" :y2="tick[1][1]" class="tick" />
         <g
-          v-if="active"
+          v-if="canAdjust && Number.isFinite(target)"
           class="knob"
           role="slider"
-          tabindex="0"
+          :tabindex="disabled ? -1 : 0"
+          :aria-disabled="disabled"
           :aria-label="t('dt.target_temp', { name })"
           :aria-valuemin="min"
           :aria-valuemax="max"
@@ -179,18 +208,19 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
         <Icon v-if="action === 'heating'" name="flame" :size="16" class="flame" />
         {{ status }}
       </p>
-      <div class="stepper" role="group" :aria-label="t('dt.target', { name })">
-        <button class="icon-btn big" type="button" :disabled="!active" :aria-label="t('dt.lower_target')" @click="setTarget(target - step)"><Icon name="minus" /></button>
-        <span class="target" :class="{ dim: !active }">{{ num(target, 1) }}°</span>
-        <button class="icon-btn big" type="button" :disabled="!active" :aria-label="t('dt.raise_target')" @click="setTarget(target + step)"><Icon name="plus" /></button>
+      <div v-if="canAdjust" class="stepper" role="group" :aria-label="t('dt.target', { name })">
+        <button class="icon-btn big" type="button" :disabled="disabled" :aria-label="t('dt.lower_target')" @click="setTarget(startingTarget - step)"><Icon name="minus" /></button>
+        <span class="target" :class="{ dim: !active }">{{ Number.isFinite(target) ? num(target, 1) : '–' }}°</span>
+        <button class="icon-btn big" type="button" :disabled="disabled" :aria-label="t('dt.raise_target')" @click="setTarget(startingTarget + step)"><Icon name="plus" /></button>
       </div>
-      <div class="modes" role="radiogroup" v-roving.manual :aria-label="t('dt.mode', { name })">
+      <div v-if="modes.length" class="modes" role="radiogroup" v-roving.manual :aria-label="t('dt.mode', { name })">
         <button
           v-for="m in modes"
           :key="m"
           type="button"
           role="radio"
           class="mode"
+          :disabled="disabled"
           :aria-checked="m === mode"
           :data-off="m === 'off' ? '' : undefined"
           @click="setMode(m)"

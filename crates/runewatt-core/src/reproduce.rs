@@ -94,9 +94,16 @@ fn settable(domain: &str) -> &'static [&'static str] {
         "fan" => &["percentage", "preset_mode", "oscillating", "direction"],
         "humidifier" => &["humidity", "mode"],
         "media_player" => &["volume_level", "is_volume_muted", "source"],
-        "climate" => {
-            &["temperature", "target_temp_high", "target_temp_low", "preset_mode", "fan_mode", "humidity", "swing_mode"]
-        }
+        "climate" => &[
+            "temperature",
+            "target_temp_high",
+            "target_temp_low",
+            "preset_mode",
+            "fan_mode",
+            "humidity",
+            "swing_mode",
+            "swing_horizontal_mode",
+        ],
         "cover" | "valve" => &["current_position"],
         "water_heater" => &["temperature"],
         _ => &[],
@@ -215,7 +222,7 @@ pub fn calls(entity_id: &str, target: &Target) -> Result<Calls, String> {
                 return Ok(out);
             }
             let temps = copy(a, &["target_temp_high", "target_temp_low"]);
-            if temps.len() == 2 {
+            if !temps.is_empty() {
                 out.push(("set_temperature", temps));
             } else if let Some(t) = a.get("temperature").filter(|v| v.is_number()) {
                 out.push(("set_temperature", obj(json!({"temperature": t}))));
@@ -225,6 +232,7 @@ pub fn calls(entity_id: &str, target: &Target) -> Result<Calls, String> {
                 ("fan_mode", "set_fan_mode"),
                 ("humidity", "set_humidity"),
                 ("swing_mode", "set_swing_mode"),
+                ("swing_horizontal_mode", "set_swing_horizontal_mode"),
             ] {
                 if let Some(v) = a.get(attr).filter(|v| !v.is_null()) {
                     out.push((svc, obj(json!({ attr: v }))));
@@ -325,9 +333,15 @@ pub fn services(domain: &str) -> &'static [&'static str] {
         "media_player" => {
             &["turn_on", "turn_off", "volume_set", "volume_mute", "select_source", "media_play", "media_pause"]
         }
-        "climate" => {
-            &["set_hvac_mode", "set_temperature", "set_preset_mode", "set_fan_mode", "set_humidity", "set_swing_mode"]
-        }
+        "climate" => &[
+            "set_hvac_mode",
+            "set_temperature",
+            "set_preset_mode",
+            "set_fan_mode",
+            "set_humidity",
+            "set_swing_mode",
+            "set_swing_horizontal_mode",
+        ],
         "cover" => &["open_cover", "close_cover", "set_cover_position"],
         "valve" => &["open_valve", "close_valve", "set_valve_position"],
         "lock" => &["lock", "unlock", "open"],
@@ -463,6 +477,25 @@ mod tests {
         assert!(calls("counter.n", &t(json!("1.5"))).is_err());
         assert!(calls("lock.door", &t(json!("wide"))).is_err());
         assert!(calls("switch.fan", &t(json!({"brightness": 2}))).is_err());
+    }
+
+    #[test]
+    fn climate_scenes_capture_and_restore_horizontal_swing_and_partial_ranges() {
+        let target = capture(
+            "climate.hall",
+            "heat_cool",
+            &obj(json!({"target_temp_low":18,"target_temp_high":null,"swing_horizontal_mode":"wide"})),
+        );
+        let commands = calls("climate.hall", &t(target)).unwrap();
+        assert_eq!(
+            commands,
+            vec![
+                ("set_hvac_mode", obj(json!({"hvac_mode":"heat_cool"}))),
+                ("set_temperature", obj(json!({"target_temp_low":18}))),
+                ("set_swing_horizontal_mode", obj(json!({"swing_horizontal_mode":"wide"}))),
+            ]
+        );
+        assert!(commands.iter().all(|(service, _)| services("climate").contains(service)));
     }
 
     #[test]

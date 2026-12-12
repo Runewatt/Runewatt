@@ -2,10 +2,11 @@
   "manifest_version": 1,
   "id": "runewatt.mqtt",
   "name": "MQTT (with device discovery)",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "api": "0.2.0",
   "extensions": [
-    "runewatt:lan@0.1.0"
+    "runewatt:lan@0.1.0",
+    "runewatt:locale@0.1.0"
   ],
   "description": "Devices that announce themselves over MQTT using the Home Assistant discovery convention: Zigbee (Zigbee2MQTT), Z-Wave (Z-Wave JS UI), ESPHome, Shelly, Tasmota (HA mode), OpenMQTTGateway (BLE/433 MHz), rtl_433, Frigate and more.",
   "authors": [
