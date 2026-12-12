@@ -4,6 +4,8 @@ use super::{CommandPlan as Plan, control_command, p, s, tpl, triggers};
 use runewatt_plugin_sdk::prelude::*;
 use std::collections::BTreeMap;
 
+mod template;
+
 pub const COLORS: &[(&str, &[&str], &[&str])] = &[
     ("rgb", &["r", "g", "b"], &["red", "green", "blue"]),
     ("rgbw", &["r", "g", "b", "w"], &["red", "green", "blue", "white"]),
@@ -27,6 +29,9 @@ fn bounds(c: &Value) -> (f64, f64) {
     (min, max)
 }
 pub fn modes(c: &Value) -> Vec<&'static str> {
+    if template::schema(c) {
+        return modes(&template::config(c));
+    }
     let mut modes = Vec::new();
     for name in ["color_temp", "rgb", "rgbw", "rgbww", "hs", "xy", "white"] {
         let supported = if json_schema(c) {
@@ -54,10 +59,16 @@ pub fn modes(c: &Value) -> Vec<&'static str> {
     modes
 }
 pub fn features(c: &Value) -> u32 {
+    if template::schema(c) {
+        return features(&template::config(c));
+    }
     let effects = if json_schema(c) { c["effect"] == true } else { s(c, "effect_command_topic").is_some() };
     (if effects { 4 } else { 0 }) | if json_schema(c) { 8 | if c["transition"] != false { 32 } else { 0 } } else { 0 }
 }
 pub fn valid(c: &Value) -> bool {
+    if template::schema(c) {
+        return template::valid(c);
+    }
     if !matches!(s(c, "schema"), None | Some("basic" | "default" | "json")) {
         return false;
     }
@@ -192,6 +203,9 @@ fn parse_number(text: &str) -> Option<Value> {
 }
 
 pub fn receive(c: &Value, values: &mut super::Readings, role: &str, payload: &str) -> bool {
+    if template::schema(c) {
+        return role == "state" && template::receive(c, values, payload);
+    }
     if payload.len() > 65536 || payload.is_empty() {
         return false;
     }
@@ -332,6 +346,9 @@ fn basic_value(c: &Value, changes: &mut BTreeMap<String, String>, role: &str, te
     true
 }
 pub fn render(c: &Value, values: &BTreeMap<String, String>) -> (String, Value) {
+    if template::schema(c) {
+        return render(&template::config(c), values);
+    }
     let modes = modes(c);
     let state = match values.get("state").map(String::as_str) {
         Some("ON") => "on",
@@ -375,6 +392,9 @@ pub fn render(c: &Value, values: &BTreeMap<String, String>) -> (String, Value) {
 }
 
 pub fn command(c: &Value, values: &BTreeMap<String, String>, service: &str, data: &Value) -> Result<Plan> {
+    if template::schema(c) {
+        return template::command(c, values, service, data);
+    }
     if !matches!(service, "turn_on" | "turn_off") {
         return Err(Error::invalid("Unsupported light action"));
     }

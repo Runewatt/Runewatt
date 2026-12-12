@@ -141,6 +141,13 @@ const ABBREV: &[(&str, &str)] = &[
     ("fanspd_lst", "fan_speed_list"),
     ("av_tones", "available_tones"),
     ("cmd_off_tpl", "command_off_template"),
+    ("cmd_on_tpl", "command_on_template"),
+    ("b_tpl", "blue_template"),
+    ("g_tpl", "green_template"),
+    ("r_tpl", "red_template"),
+    ("bri_tpl", "brightness_template"),
+    ("clr_temp_tpl", "color_temp_template"),
+    ("fx_tpl", "effect_template"),
     ("sup_dur", "support_duration"),
     ("sup_vol", "support_volume_set"),
     ("pos", "reports_position"),
@@ -1850,7 +1857,7 @@ impl Mqtt {
                 add("oscillation_state_topic", "oscillation", Some("oscillation_value_template"));
                 add("preset_mode_state_topic", "preset", Some("preset_mode_value_template"));
             }
-            "light" if s(&cfg, "schema") == Some("json") => add("state_topic", "state", None),
+            "light" if matches!(s(&cfg, "schema"), Some("json" | "template")) => add("state_topic", "state", None),
             "light" => {
                 add("state_topic", "state", Some("state_value_template"));
                 add("brightness_state_topic", "bri", Some("brightness_value_template"));

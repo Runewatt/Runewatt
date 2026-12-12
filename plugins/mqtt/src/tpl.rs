@@ -225,7 +225,9 @@ fn expression(src: &str) -> Checked<Expr> {
         "value" | "position" | "red" | "green" | "blue" | "white" | "cold_white" | "warm_white" | "hue" | "sat"
         | "x" | "y" | "tilt_position" | "position_open" | "position_closed" | "tilt_min" | "tilt_max" | "entity_id"
         | "code" | "action" | "state" | "tone" | "duration" | "volume_level" | "timings" | "modulation"
-        | "repeat_count" => Head::Input(parts[0].into()),
+        | "repeat_count" | "brightness" | "color_temp" | "effect" | "flash" | "transition" => {
+            Head::Input(parts[0].into())
+        }
         s if s.starts_with("value_json") => Head::Json(parse_path(&s[10..])?),
         s => Head::Literal(literal(s)?),
     };

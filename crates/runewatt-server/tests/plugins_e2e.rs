@@ -4439,3 +4439,102 @@ async fn mqtt_camera_snapshots_use_real_frames_scoped_tokens_and_retained_restar
     assert_eq!(http.get(&url).send().await.unwrap().status(), 401);
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_template_lights_use_custom_payloads_through_the_production_broker() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    device.subscribe_qos("custom/set", 2).await;
+    let mut client = Client::connect(&server).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    device.publish("homeassistant/light/custom/config", &json!({"schema":"template","uniq_id":"custom",
+        "cmd_t":"custom/set","stat_t":"custom/state","qos":2,"ret":true,
+        "stat_tpl":"{{ value_json.power }}","bri_tpl":"{{ value_json.level }}",
+        "r_tpl":"{{ value_json.r }}","g_tpl":"{{ value_json.g }}","b_tpl":"{{ value_json.b }}",
+        "cmd_on_tpl":"ON{% if brightness is defined %}:{{ brightness }}{% endif %}{% if red is defined %}:{{ red }},{{ green }},{{ blue }}{% endif %}","cmd_off_tpl":"OFF"
+    }).to_string(),true).await;
+    device.publish("custom/state", r#"{"power":"on","level":40}"#, true).await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let id = loop {
+        if let Some(e) = server
+            .runewatt
+            .registries
+            .entities
+            .list()
+            .into_iter()
+            .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == "custom")
+            && server
+                .runewatt
+                .states
+                .get(&e.entity_id)
+                .is_some_and(|s| s.attributes.get("brightness") == Some(&json!(40)))
+        {
+            break e.entity_id;
+        }
+        assert!(Instant::now() < deadline, "template discovery/report did not reach production host");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    };
+    client
+        .ok(json!({"type":"call_service","domain":"light","service":"turn_on",
+        "target":{"entity_id":id},"service_data":{"brightness_pct":50}}))
+        .await;
+    assert_eq!(device.message_qos().await, ("custom/set".into(), "ON:128".into(), 2));
+    assert_eq!(server.runewatt.states.get(&id).unwrap().attributes["brightness"], 40);
+    client
+        .ok(json!({"type":"call_service","domain":"light","service":"turn_on",
+        "target":{"entity_id":id},"service_data":{"hs_color":[120,100]}}))
+        .await;
+    assert_eq!(device.message_qos().await, ("custom/set".into(), "ON:0,255,0".into(), 2));
+    assert_eq!(
+        client
+            .cmd(json!({"type":"call_service","domain":"light","service":"turn_on",
+        "target":{"entity_id":id},"service_data":{"brightness":999}}))
+            .await["success"],
+        false
+    );
+    assert!(tokio::time::timeout(Duration::from_millis(200), device.message_qos()).await.is_err());
+    device.publish("custom/state", r#"{"level":128}"#, true).await;
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while server.runewatt.states.get(&id).unwrap().attributes["brightness"] != 128 {
+        assert!(Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert_eq!(server.runewatt.states.get(&id).unwrap().state, "on");
+    device.publish("custom/state", r#"{"power":"on","level":128}"#, true).await;
+    client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":false})).await;
+    client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":true})).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while server
+        .runewatt
+        .states
+        .get(&id)
+        .is_none_or(|s| s.state != "on" || s.attributes.get("brightness") != Some(&json!(128)))
+    {
+        assert!(Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    client.ok(json!({"type":"call_service","domain":"light","service":"turn_off","target":{"entity_id":id}})).await;
+    assert_eq!(device.message_qos().await, ("custom/set".into(), "OFF".into(), 2));
+    let (mut reader, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    reader.subscribe_qos("custom/set", 2).await;
+    assert_eq!(reader.message_qos().await, ("custom/set".into(), "OFF".into(), 2));
+    server.shutdown().await.unwrap();
+}

@@ -40,8 +40,8 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   v0.7.32 adds basic/JSON RGB/RGBW/RGBWW/HS/XY lights, white channels, effects,
   temperature units, transitions/flash, command retention and device-panel controls.
   Protocol and production-host coverage checks partial reports, invalid requests,
-  discovery edits, reconnects and acknowledgment failures. Template-schema lights,
-  other advanced domain fields and live physical-light checks remain open.
+  discovery edits, reconnects and acknowledgment failures. Template-schema lights
+  follow in v0.7.62 below; other advanced domain fields and physical-light checks remain open.
   v0.7.33 adds fan direction/oscillation/presets, per-field reports and resets,
   validated speed ranges and service-editor fields. Protocol, production-host and
   UI tests cover error paths, retained commands and discrete speed selection;
@@ -169,6 +169,11 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   delivery and snapshot-first cards/drawers. Real-frame protocol and server tests cover
   metadata protections, retained restart, migration, exact image delivery, scoped tokens,
   disabled plugins and revocation during a read. Physical MQTT cameras remain unverified.
+  v0.7.62 adds template-schema lights: custom report and command templates, brightness,
+  RGB/HS commands, temperature, effects, flash/transition, QoS and retained commands.
+  Protocol and production-broker tests cover partial reports, invalid fields, bounded
+  templates, batch preflight, discovery edits, reconnects and acknowledgment failures.
+  Optimistic light-state persistence and physical template-light checks remain open.
 
 - [x] Vacuum room cleaning (v0.7.53): persistent room-to-segment assignments,
   reviewed-map snapshots, `vacuum.clean_area`, typed segment command templates and

@@ -39,7 +39,7 @@ in either direction; triggers are inactive during the handoff.
 | binary_sensor | State topics, value templates, units/classes, availability, expiry and off delays |
 | switch | On/off/toggle, custom command/state payloads, reset reports, optimism, QoS and retained commands |
 | button | Press payloads/templates, QoS/retention and successful press timestamps |
-| light | Basic/JSON on/off, brightness, temperature, RGB/RGBW/RGBWW/HS/XY, white and effects; JSON transition/flash |
+| light | Basic/JSON color controls plus template-schema on/off, brightness, temperature, RGB/HS commands, effects, transition and flash |
 | cover | Open/close/stop, validated position and tilt; stopped reports and disabled commands |
 | lock | Lock/unlock/latch commands, code validation/templates, state/reset payloads and optimism |
 | fan | On/off, ranged speeds, direction, oscillation and presets, with per-field state reporting |
@@ -68,7 +68,7 @@ in either direction; triggers are inactive during the handoff.
 
 The domain inventory was compared with [Home Assistant's MQTT platform list and discovery
 contract](https://www.home-assistant.io/integrations/mqtt/) on 2026-12-11. A supported domain
-means the behavior named above, not every option on that platform. Template-schema lights, switch/climate/cover/lock
+means the behavior named above, not every option on that platform. Switch/climate/cover/lock
 groups (including sensor groups), complete device-class/unit compatibility validation,
 persisted reading age, entity naming overrides and arbitrary Jinja remain open. Standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
@@ -1305,7 +1305,7 @@ device report during acknowledgment takes precedence over that estimate.
 
 Configuration edits clear cached colors and detach old topics; invalid edits
 preserve the working configuration. Reconnects clear prior readings. The same
-rules apply to device-discovery envelopes. Template-schema lights are rejected;
+rules apply to device-discovery envelopes. Template-schema support follows below;
 arbitrary Jinja, device-gamut calibration and persistent MQTT sessions remain
 unsupported. Protocol fixtures cover all five color modes, lifecycle changes,
 templates, retention, ordering and failure paths. A production-host test exercises
@@ -1316,6 +1316,51 @@ Contracts reviewed: [MQTT light](https://www.home-assistant.io/integrations/ligh
 and Home Assistant core's basic/JSON light implementations (file revisions
 `e4dbe8beb851c07c93d1ccaec4725c7450792272` and
 `8e65b820d21bb3b7e0bfe2e274880de7b0724651`).
+
+### Template lights (v0.7.62)
+
+MQTT package 0.39.0 accepts `schema: template`, with required `command_topic`,
+`command_on_template` and `command_off_template`. Optional `state_topic` feeds
+`state_template`, `brightness_template`, `color_temp_template`, `effect_template`
+and the three `red_template` / `green_template` / `blue_template` fields.
+Their standard abbreviated keys work too, including within device discovery.
+All three RGB templates are needed to enable color controls. Capabilities come from these
+fields; unrelated basic/JSON schema options do not add controls or command topics.
+
+State templates return lowercase `on`, `off` or `None` (unknown). Brightness reports
+accept 1–255; zero leaves the previous brightness intact. Color channels accept
+0–255 and are normalized to full intensity as native `rgb_color`, preserving hue
+and saturation without inferring brightness; commands accept both RGB and HS.
+Temperature reports/commands use mireds unless `color_temp_kelvin` is true and
+honor the declared temperature bounds. `None` clears a temperature report;
+three `None` channels clear color. Effects must be listed in `effect_list`.
+Empty, missing or invalid fields leave that field unchanged while other valid
+fields in the same message apply. Payloads are bounded to 64 KiB.
+
+Command templates receive typed `state` (boolean), and the requested `brightness`,
+`color_temp`, `red` / `green` / `blue`, `hue` / `sat`, `effect`, `flash` (`short` or
+`long`) and `transition` variables. Absent options remain undefined: use
+`{% if brightness is defined %}` or a `default` filter. Without a brightness
+template, dimming scales the RGB channels and brightness-only commands resend
+the last color. Brightness zero uses the off template; off supports transition.
+Each action publishes one custom payload. Template errors, missing variables,
+empty output and invalid command fields fail before any target is published.
+The existing bounded template subset applies; this is not a general Jinja runtime.
+
+Without a state topic or state template, or with `optimistic: true`, successful
+publication updates the estimated state. Otherwise reports confirm changes.
+Fresh reports received while waiting for acknowledgment override estimates.
+QoS 0–2, retained commands, availability, edits, removal and reconnects use the
+shared MQTT lifecycle. Readings are cleared on reconnect/restart and recovered
+from retained device reports; optimistic state persistence remains open.
+
+Protocol tests cover partial/invalid reports, color conversion, command variables,
+missing-variable failures, batch preflight, QoS/retention, edits, device envelopes,
+reconnects and acknowledgment failures. A production-host test checks custom
+payloads, retained recovery, API validation and QoS 2 with the built-in broker.
+Physical template lights remain unverified. Contract reviewed against
+[Home Assistant's template implementation](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/light/schema_template.py),
+file revision `60644eb09e62b3c99206e0c81883774d37f3d3c4`.
 
 ## JSON details and reading lifetime
 
