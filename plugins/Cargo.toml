@@ -3,6 +3,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "open-meteo",
     "notification-common", "telegram", "discord", "slack", "matrix", "ntfy",
     # SDK examples and security fixtures
     "virtual-thermostat", "malicious-test", "attack-fixture", "gate-fixture", "backup-fixture", "hello", "sandbox-probe",

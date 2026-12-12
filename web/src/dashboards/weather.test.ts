@@ -80,4 +80,40 @@ describe('the weather card', () => {
     const el = await mount({ forecast: [day(7, 1), day(8, 2)] })
     expect(highs(el)).toEqual(['1°', '2°'])
   })
+
+  it('shows provider credit and refresh failures while refusing unsafe links', async () => {
+    const el = await mount({ attribution: 'Weather data by Open-Meteo.com', attribution_url: 'https://open-meteo.com/', data_license: 'CC BY 4.0', data_license_url: 'https://creativecommons.org/licenses/by/4.0/', refresh_error: 'Timeout' })
+    expect(el.querySelector('.source a')?.getAttribute('href')).toBe('https://open-meteo.com/')
+    expect(el.querySelector('.source')?.textContent).toContain('Refresh failed')
+    expect(el.querySelectorAll('.source a')).toHaveLength(2)
+    fakeHass.entities['weather.home']!.attributes.attribution_url = 'javascript:alert(1)'
+    fakeHass.entities['weather.home']!.attributes.data_license_url = 'https://user:secret@example.com/'
+    await nextTick()
+    expect(el.querySelectorAll('.source a')).toHaveLength(0)
+    expect(el.querySelector('.source')?.textContent).toContain('Open-Meteo')
+  })
+
+  it('does not turn stale, missing, null or invalid current temperatures into readings', async () => {
+    const el = await mount({ stale: true, temperature: null })
+    fakeHass.entities['weather.home']!.state = 'unavailable'
+    await nextTick()
+    expect(el.querySelector('.t')?.textContent).toContain('—')
+    expect(el.querySelector('.source')?.textContent).toContain('out of date')
+    fakeHass.entities['weather.home']!.state = 'sunny'
+    fakeHass.entities['weather.home']!.attributes.temperature = 'bad'
+    await nextTick()
+    expect(el.querySelector('.t')?.textContent).not.toContain('NaN')
+    fakeHass.entities['weather.home']!.attributes.temperature = 0
+    await nextTick()
+    expect(el.querySelector('.t')?.textContent).toContain('0°')
+  })
+
+  it('keeps a forecast calendar date independent of the browser time zone', async () => {
+    const format = vi.spyOn(Date.prototype, 'toLocaleDateString')
+    try {
+      const el = await mount({ forecast: [{ datetime: '2026-01-01', temperature: 5 }] })
+      expect(el.querySelector('.fc .d')?.textContent).toBe('Thu')
+      expect(format).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ timeZone: 'UTC' }))
+    } finally { format.mockRestore() }
+  })
 })

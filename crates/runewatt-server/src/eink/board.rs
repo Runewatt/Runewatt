@@ -109,6 +109,14 @@ fn weather(s: &State) -> Hero {
     if let Some(w) = num("wind_speed") {
         detail.push(format!("Wind {}", with_unit(&w, str_attr(a, "wind_speed_unit"))));
     }
+    if let Some(credit) = str_attr(a, "attribution") {
+        detail.push(credit.chars().take(100).collect());
+    }
+    if a.get("stale").and_then(Value::as_bool) == Some(true) {
+        detail.push("Forecast is out of date".into());
+    } else if a.contains_key("refresh_error") {
+        detail.push("Refresh failed".into());
+    }
     Hero { value, label: weather_condition(&s.state), detail: detail.join(" · ") }
 }
 
@@ -203,7 +211,7 @@ mod tests {
             st(
                 "weather.home",
                 "partlycloudy",
-                json!({"temperature": 12.0, "humidity": 60, "wind_speed": 14.4, "wind_speed_unit": "km/h"}),
+                json!({"temperature": 12.0, "humidity": 60, "wind_speed": 14.4, "wind_speed_unit": "km/h", "attribution":"Weather data by Open-Meteo.com"}),
             ),
             st("weather.other", "rainy", json!({"temperature": 3})),
             st("binary_sensor.back_door", "off", json!({"device_class": "door"})),
@@ -213,7 +221,7 @@ mod tests {
         assert_eq!(b.footer, "Updated 14:05");
         let hero = b.hero.unwrap();
         assert_eq!((hero.value.as_str(), hero.label.as_str()), ("12°", "Partly cloudy"));
-        assert_eq!(hero.detail, "Humidity 60% · Wind 14.4 km/h");
+        assert_eq!(hero.detail, "Humidity 60% · Wind 14.4 km/h · Weather data by Open-Meteo.com");
         let tiles: Vec<_> = b.tiles.iter().map(|t| (t.label.as_str(), t.value.as_str())).collect();
         assert_eq!(tiles, [("Kitchen", "21.5 °C"), ("Other", "Rainy"), ("Back door", "Closed")]);
 

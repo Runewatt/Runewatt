@@ -1054,6 +1054,79 @@ async fn mqtt_plugin_on_the_built_in_broker() {
     server.shutdown().await.unwrap();
 }
 
+/// Restore a validated cached forecast through the real host, then read it over the
+/// browser API. Protocol decoding is exercised by the Wasm harness; this uses no internet.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn weather_setup_restores_forecasts_in_home_units_and_preserves_permission_choices() {
+    use sha2::{Digest, Sha256};
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("open-meteo/pkg")).unwrap();
+    let file = dir.path().join("open-meteo.rwp");
+    package.write_file(&file).unwrap();
+    let id = "runewatt.open-meteo";
+    let cfg = json!({"latitude":40.7128,"longitude":-74.006,"name":"Home weather","wind_unit":"km/h","precipitation_unit":"mm","api_key":"private-weather-key"});
+    plugins::cli_install(dir.path(), &file, Grants::Some(vec![]), true, Some(cfg.clone())).unwrap();
+    let now = chrono::Utc::now();
+    let ms = now.timestamp_millis() as u64;
+    // Guest serde_json uses sorted maps; the server enables preserve_order.
+    let canonical: std::collections::BTreeMap<_, _> = cfg.as_object().unwrap().iter().collect();
+    let key = format!("{:x}", Sha256::digest(serde_json::to_vec(&canonical).unwrap()));
+    let cache = json!({"key":key,"next_attempt":ms+3_600_000,"failures":0,"error":null,"data":{
+        "condition":"sunny","current_at":ms,"received_at":ms,"attributes":{
+            "temperature":10,"temperature_unit":"°C","wind_speed_unit":"km/h","precipitation_unit":"mm","stale":false,
+            "forecast":[{"datetime":now.format("%Y-%m-%d").to_string(),"temperature":15,"templow":5}],
+            "forecast_hourly":[{"datetime":now.to_rfc3339(),"temperature":12}]
+        }
+    }});
+    plugins::storage::PluginStorage::new(dir.path().join("plugins/data"))
+        .set(id, "forecast-v1", serde_json::to_vec(&cache).unwrap())
+        .await
+        .unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let mut c = Client::connect(&server).await;
+    c.wait_status(id, "running").await;
+    server.runewatt.config.write().unit_system = "us_customary".into();
+    c.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":id,"enabled":false})).await;
+    c.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":id,"enabled":true})).await;
+    c.wait_status(id, "running").await;
+    let setup = c.ok(json!({"type":"runewatt/plugins/setup_status","plugin_id":id})).await;
+    assert_eq!(setup["state"], "connected", "{setup}");
+    assert!(!setup.to_string().contains("private-weather-key"));
+    assert_eq!(c.plugin(id).await["config_secrets"]["api_key"], true);
+    let states = c.ok(json!({"type":"get_states"})).await;
+    let weather =
+        states.as_array().unwrap().iter().find(|s| s["entity_id"].as_str().unwrap().starts_with("weather.")).unwrap();
+    assert_eq!(weather["attributes"]["temperature_unit"], "°F");
+    assert_eq!(weather["attributes"]["temperature"], 50.0);
+    let entity_id = weather["entity_id"].as_str().unwrap().to_owned();
+    for (kind, expected) in [("daily", 59.0), ("hourly", 54.0)] {
+        let sub = c.next;
+        c.ok(json!({"type":"weather/subscribe_forecast","entity_id":entity_id,"forecast_type":kind})).await;
+        let event = c.event(sub, |_| true).await;
+        assert!((event["forecast"][0]["temperature"].as_f64().unwrap() - expected).abs() < 0.001, "{event}");
+    }
+    // Changing the location invalidates the cache. Testing cannot grant the internet permission.
+    c.ok(json!({"type":"runewatt/plugins/set_config","plugin_id":id,"config":{"latitude":51.5,"longitude":-0.12}}))
+        .await;
+    c.wait_status(id, "running").await;
+    let failed = c
+        .ok(json!({"type":"runewatt/plugins/setup_action","plugin_id":id,"service":"open_meteo.test_connection"}))
+        .await;
+    assert_eq!(failed["state"], "unavailable", "{failed}");
+    assert!(failed["action_error"].as_str().unwrap().contains("Allow internet access"));
+    assert_eq!(c.plugin(id).await["grants"], json!([]));
+    assert_eq!(c.plugin(id).await["config_secrets"]["api_key"], true);
+    server.shutdown().await.unwrap();
+}
+
 /// A stand-in for GitHub: the release API and its download, on loopback.
 async fn fake_github(rwp: Vec<u8>) -> String {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};

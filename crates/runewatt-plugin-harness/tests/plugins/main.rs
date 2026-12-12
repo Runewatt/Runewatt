@@ -52,6 +52,7 @@ mod nut;
 mod octoprint;
 mod onedrive;
 mod onvif;
+mod open_meteo;
 mod pihole;
 mod plex;
 mod powerview;

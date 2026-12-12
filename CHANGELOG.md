@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.7.27 (2026-12-11)
+
+### Weather forecasts with working setup
+
+- Add the official Open-Meteo integration: location setup, current model weather, seven daily forecasts and up to 48 hourly forecasts. Personal home automation uses the free API without an account; optional paid keys use the customer endpoint.
+- Forecasts refresh about hourly, persist across restarts and respect provider retry deadlines. Invalid responses preserve usable readings with a warning; readings older than six hours become unavailable. Full-size responses fit the host's attribute limit.
+- Weather cards show provider/license links and stale/refresh warnings, preserve daily calendar labels across browser time zones, and avoid displaying missing temperatures as zero or NaN. E-ink weather summaries include provider credit. Temperatures follow home units; wind and precipitation units are configurable.
+- Verify the real Wasm plugin with protocol/error-path fixtures and a live free-endpoint check using Berlin example coordinates. Real-server tests cover cached forecast subscriptions in Fahrenheit, secret preservation and independent permission choices. Paid-account verification remains outstanding.
+
 ## v0.7.26 (2026-12-11)
 
 ### MQTT device template compatibility

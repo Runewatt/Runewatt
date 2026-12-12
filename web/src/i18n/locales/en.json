@@ -3252,6 +3252,8 @@
   "ok.permissions": "Updated permissions for {name}",
   "ok.plugin_settings": "Saved settings for {name}",
   "ok.stopped": "Stopped",
+  "wx.stale": "Forecast is out of date",
+  "wx.refresh_failed": "Refresh failed · showing the last forecast",
   "wx.sunny": "Sunny",
   "wx.clear_night": "Clear",
   "wx.partlycloudy": "Partly cloudy",

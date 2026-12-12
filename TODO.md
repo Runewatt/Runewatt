@@ -121,7 +121,12 @@ to settings; it does not claim connectivity. [Contract and remaining adoption](d
 ## 5. Daily-use providers and migration
 
 - [ ] Calendar provider: account setup, event ranges, time zones, recurrence and triggers.
-- [ ] Weather provider: forecast APIs, location/units, refresh and stale/error states.
+- [x] Weather provider: forecast APIs, location/units, refresh and stale/error states
+  (v0.7.27, [Open-Meteo](plugins/open-meteo/README.md)). Includes seven daily / up to
+  48 hourly forecasts, cached setup checks, home temperature units, selectable wind/rain
+  units, restart-safe caching/backoff and visible stale/error states. Ten Wasm fixture
+  tests, real-server API/permission checks and card tests pass. A live free-endpoint
+  Wasm check passed using Berlin example coordinates; paid accounts remain unverified.
 - [ ] To-do provider: list/read/create/update/complete/delete, synchronization and conflicts.
 - [ ] Rank remaining migration blockers using actual imported homes: unsupported actions,
   templates, devices and dashboards should be listed with concrete remediation.

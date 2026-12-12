@@ -21,6 +21,12 @@ const e = computed(() => (props.card.entity ? hass.entities[props.card.entity] :
 const a = computed(() => e.value?.attributes ?? {})
 const unit = computed(() => String(a.value.temperature_unit ?? '°'))
 const mode = computed(() => props.card.options?.forecast ?? 'daily')
+const unavailable = computed(() => ['unavailable', 'unknown'].includes(e.value?.state ?? 'unavailable'))
+const attribution = computed(() => typeof a.value.attribution === 'string' ? a.value.attribution : '')
+const link = (value: unknown) => {
+  if (typeof value !== 'string') return undefined
+  try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password ? url.href : undefined } catch { return undefined }
+}
 
 const ICON: Record<string, IconName> = {
   sunny: 'sun', 'clear-night': 'moon', partlycloudy: 'cloud', cloudy: 'cloud', fog: 'cloud', windy: 'cloud', 'windy-variant': 'cloud',
@@ -59,9 +65,14 @@ const forecast = computed<Forecast[]>(() => {
   const list = live.value ?? ((a.value[key] ?? (mode.value === 'hourly' ? [] : a.value.forecast)) as Forecast[] | undefined)
   return Array.isArray(list) ? list.slice(0, props.card.options?.days ?? 5) : []
 })
-const when = (iso: string) =>
-  mode.value === 'hourly' ? new Date(iso).toLocaleTimeString(locale.value, { hour: 'numeric' }) : new Date(iso).toLocaleDateString(locale.value, { weekday: 'short' })
-const temp = (n?: number) => (typeof n === 'number' ? `${Math.round(n)}°` : '—')
+const when = (iso: string) => {
+  const date = new Date(iso)
+  if (!Number.isFinite(date.getTime())) return '—'
+  if (mode.value === 'hourly') return date.toLocaleTimeString(locale.value, { hour: 'numeric' })
+  // A provider's calendar day is not midnight UTC converted into the browser's zone.
+  return date.toLocaleDateString(locale.value, { weekday: 'short', ...(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? { timeZone: 'UTC' } : {}) })
+}
+const temp = (n?: number) => (typeof n === 'number' && Number.isFinite(n) ? `${Math.round(n)}°` : '—')
 </script>
 
 <template>
@@ -70,7 +81,7 @@ const temp = (n?: number) => (typeof n === 'number' ? `${Math.round(n)}°` : '�
       <div class="now">
         <span class="big-ic"><Icon :name="icon(e.state)" :size="40" /></span>
         <div class="txt">
-          <span class="t">{{ temp(Number(a.temperature)) }}<small>{{ unit.replace('°', '') }}</small></span>
+          <span class="t">{{ temp(unavailable || a.temperature == null ? undefined : Number(a.temperature)) }}<small>{{ unit.replace('°', '') }}</small></span>
           <span class="dcard-state">{{ weatherWord(e.state) }}<template v-if="card.title"> · {{ card.title }}</template></span>
         </div>
         <dl class="meta">
@@ -86,6 +97,13 @@ const temp = (n?: number) => (typeof n === 'number' ? `${Math.round(n)}°` : '�
           <span v-if="f.templow !== undefined" class="lo">{{ temp(f.templow) }}</span>
         </li>
       </ol>
+      <div v-if="attribution || a.refresh_error || a.stale" class="source">
+        <span v-if="a.stale">{{ t('wx.stale') }}</span>
+        <span v-else-if="a.refresh_error">{{ t('wx.refresh_failed') }}</span>
+        <a v-if="attribution && link(a.attribution_url)" :href="link(a.attribution_url)" target="_blank" rel="noopener noreferrer">{{ attribution }}</a>
+        <span v-else-if="attribution">{{ attribution }}</span>
+        <a v-if="typeof a.data_license === 'string' && link(a.data_license_url)" :href="link(a.data_license_url)" target="_blank" rel="noopener noreferrer">{{ a.data_license }}</a>
+      </div>
     </template>
     <div v-else class="dcard-missing">{{ t('wx.unavailable') }}</div>
   </div>
@@ -157,6 +175,8 @@ const temp = (n?: number) => (typeof n === 'number' ? `${Math.round(n)}°` : '�
 .lo {
   color: var(--ink-muted);
 }
+.source { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: var(--t-xs); color: var(--ink-muted); overflow-wrap: anywhere; }
+.source a { color: inherit; }
 @container (max-width: 300px) {
   .meta {
     display: none;

@@ -75,3 +75,8 @@ Notification setup tests cover bot/webhook selection, sanitized failures, explic
 Matrix membership/encryption and ntfy health. Real-server tests verify secret preservation,
 method changes, disabled actions and denied optional network grants. Status reflects the
 last explicit setup check, resets when settings reload, and is not continuous monitoring.
+
+Open-Meteo uses the same panel from v0.7.27. Missing coordinates show needs setup;
+its forecast test respects the persisted cache and retry deadline. The status detail
+explains cached results. Automatic refreshes update connection/error status too, and a
+location or credential change invalidates the old cache. Tests cannot grant internet access.
