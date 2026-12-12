@@ -16,6 +16,10 @@ pub struct Picture {
     pub updated: String,
 }
 
+pub fn camera_valid(c: &Value) -> bool {
+    s(c, "topic").is_some_and(triggers::valid_filter) && c.get("image_encoding").is_none_or(|v| v == "b64")
+}
+
 pub fn valid(c: &Value) -> bool {
     let image = c.get("image_topic");
     let url = c.get("url_topic");
@@ -28,7 +32,9 @@ pub fn valid(c: &Value) -> bool {
 }
 
 pub fn same_source(a: &Value, b: &Value) -> bool {
-    ["image_topic", "url_topic", "url_template", "image_encoding", "content_type"].iter().all(|k| a[*k] == b[*k])
+    ["topic", "image_topic", "url_topic", "url_template", "image_encoding", "content_type"]
+        .iter()
+        .all(|k| a[*k] == b[*k])
 }
 
 fn mime(bytes: &[u8]) -> Option<&'static str> {
@@ -45,8 +51,8 @@ fn mime(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
-pub fn receive(c: &Value, payload: &[u8], old: Option<&Picture>, entity_id: &str) -> Option<Picture> {
-    let (bytes, url, content_type) = if c.get("url_topic").is_some() {
+pub fn receive(c: &Value, payload: &[u8], old: Option<&Picture>, entity_id: &str, camera: bool) -> Option<Picture> {
+    let (bytes, url, content_type) = if !camera && c.get("url_topic").is_some() {
         if payload.len() > 8192 {
             return None;
         }
@@ -80,7 +86,7 @@ pub fn receive(c: &Value, payload: &[u8], old: Option<&Picture>, entity_id: &str
             return None;
         }
         let kind = mime(&bytes)?;
-        if kind != s(c, "content_type").unwrap_or("image/jpeg") {
+        if !camera && kind != s(c, "content_type").unwrap_or("image/jpeg") {
             return None;
         }
         (bytes, None, kind.to_string())
@@ -100,6 +106,15 @@ pub fn render(p: Option<&Picture>) -> (String, Value) {
         json!({"has_image":p.is_some(),"image_revision":p.map(|p|&p.revision),
             "content_type":p.filter(|p|p.url.is_none()).map(|p|&p.content_type)}),
     )
+}
+
+pub fn camera_render(p: Option<&Picture>) -> (String, Value) {
+    let (_, mut attrs) = render(p);
+    attrs["snapshot_only"] = json!(true);
+    attrs["frontend_stream_type"] = json!("snapshot");
+    attrs["supported_features"] = json!(0);
+    attrs["image_last_updated"] = json!(p.map(|p| &p.updated));
+    (if p.is_some() { "idle" } else { "unknown" }.into(), attrs)
 }
 
 pub fn read(p: &Picture, service: &str, data: &Value) -> Result<Value> {

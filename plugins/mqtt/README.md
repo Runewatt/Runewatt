@@ -1,5 +1,8 @@
 # MQTT (with device discovery)
 
+MQTT cameras are supported from v0.7.61 (package 0.38.0). Raw or base64 still frames use
+Runewatt's camera cards and signed snapshot endpoint. See [camera behavior and limits](../../docs/mqtt-coverage.md#camera-snapshots-v0761).
+
 Images are supported from v0.7.60 (package 0.37.0): binary/base64 pictures and local URL
 sources appear in entity cards and drawers. Configure **Image hosts** for URL sources.
 See [the image contract and limits](../../docs/mqtt-coverage.md#images-v0760).

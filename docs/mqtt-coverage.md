@@ -51,7 +51,7 @@ in either direction; triggers are inactive during the handoff.
 | event | Validated JSON event types, distinct receipt timestamps, templates, availability and retained replay suppression |
 | alarm_control_panel | Reported alarm states, all arm/disarm/trigger commands, supported modes, code checks/templates and QoS/retention |
 | device_tracker | Home/away/custom reports, GPS and explicit zones, source types, templates, availability and fresh-report timestamps |
-| camera | Not implemented |
+| camera | Raw/base64 still frames, retained restart, native signed snapshots, scoped playback and discovery lifecycle |
 | date, time, datetime | ISO reports, set-value actions, report timezones, templates, per-field optimism and QoS/retention |
 | humidifier | Power, current/target humidity, modes, action reports, templates, per-field optimism and retained commands |
 | scene | Activate configured payloads, QoS/retention and persistent successful-request timestamps |
@@ -73,6 +73,51 @@ groups (including sensor groups), complete device-class/unit compatibility valid
 persisted reading age, entity naming overrides and arbitrary Jinja remain open. Standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
 event entity per device, so button-only remotes receive a registry ID too.
+
+### Camera snapshots (v0.7.61)
+
+MQTT camera discovery uses `topic` (`t`) for still-frame publications. Payloads are raw
+image bytes by default, or base64 with `image_encoding: b64` (`img_e`). The camera
+schema does not use `image_topic`, `url_topic`, a command topic or a video stream URL.
+The file signature determines the PNG/JPEG/WebP/GIF content type; no re-encoding is done.
+Single entities, device/child-device discovery, abbreviations, wildcard subscriptions,
+QoS 0–2, retained frames, availability, metadata updates, removal and migration work.
+
+Camera state is `unknown` before its first frame, `idle` with a frame, or `unavailable`
+while its availability/broker connection is down. Reports update `image_last_updated`,
+`has_image`, `content_type` and `image_revision`; image bytes remain outside entity state
+and history. The camera advertises `snapshot_only: true`, `frontend_stream_type: snapshot`
+and zero video/control features. JSON attributes cannot replace those fields or supply
+an access token, brand/model override or motion-detection capability.
+
+The existing camera card and drawer use `/api/camera_proxy/<entity_id>` with a short-lived
+signed token obtained through `runewatt/camera/stream`. Only readers of that exact camera
+can obtain or use its snapshot session; tokens cannot be reused for another camera.
+The viewer skips WebRTC and WebSocket video attempts for snapshot-only cameras and
+refreshes still frames every two seconds in the drawer (ten seconds on cards).
+Revoked access clears the shown frame and stops polling. Removed entities clear the viewer;
+returning entities resume playback. The server also rechecks access
+when a read finishes, so revocation during a slow provider read prevents frame delivery.
+Private `camera.stream_source`, `camera.content_source` and `camera.content_chunk`
+responses are not publicly callable services.
+
+Images and cameras share the plugin's 8 MiB picture budget and the same bounded,
+revision-checked chunk transport. The 1 MiB MQTT packet cap includes framing; base64
+has less usable space. Invalid frames preserve the previous picture and expose an error.
+A topic/encoding change clears it; metadata-only edits and migration preserve it.
+Restart depends on fresh or retained broker frames, with no local picture persistence.
+A missing first frame yields a recoverable snapshot error until a frame arrives.
+This is MQTT still-frame support; RTSP video/audio remain separate camera transports.
+
+Wasm tests use real PNG/JPEG fixtures and cover both encodings, protected metadata,
+availability, retained restart, invalid updates and migration. Real-server checks cover
+exact snapshot bytes/types, entity-scoped tokens, inaccessible private source services,
+disabled plugins, restart and revocation. Camera integration tests also revoke a token
+while a provider frame is blocked in flight; browser tests cover snapshot-first playback,
+revocation and responses arriving after switching cameras. Physical cameras remain unverified.
+
+Reviewed against [MQTT camera](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/camera.py)
+(blob `3e36188920e84f6f160cddfed25041cecaf2a64c`).
 
 ### Images (v0.7.60)
 

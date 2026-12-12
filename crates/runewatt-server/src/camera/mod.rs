@@ -101,6 +101,7 @@ impl From<CameraError> for WsError {
 pub struct Source {
     pub stream: Option<rtsp::StreamSource>,
     pub snapshot: Option<SnapshotSource>,
+    pub snapshot_content: bool,
 }
 
 pub struct Cameras {
@@ -112,6 +113,7 @@ pub struct Cameras {
     streams: Mutex<HashMap<EntityId, Arc<Stream>>>,
     webrtc_sessions: Mutex<Vec<JoinHandle<()>>>,
     opts: CameraOptions,
+    pictures: Arc<crate::images::Images>,
     me: Weak<Cameras>,
 }
 
@@ -154,7 +156,9 @@ impl Cameras {
         auth: Option<Arc<AuthStore>>,
         opts: CameraOptions,
     ) -> Arc<Self> {
+        let pictures = crate::images::Images::new(runewatt.clone(), router.clone(), plugins.clone());
         let me = Arc::new_cyclic(|me| Self {
+            pictures,
             runewatt,
             router,
             plugins,
@@ -288,10 +292,11 @@ impl Cameras {
                 Some(SnapshotSource { url, pin, creds, cert_sha256, headers })
             }
         };
-        if stream.is_none() && snapshot.is_none() {
+        let snapshot_content = a["snapshot_content"] == true;
+        if stream.is_none() && snapshot.is_none() && !snapshot_content {
             return Err(CameraError::Unavailable(format!("{owner} has no video or snapshot address for {id}")));
         }
-        Ok(Source { stream, snapshot })
+        Ok(Source { stream, snapshot, snapshot_content })
     }
 
     fn stream_for(&self, id: &EntityId) -> Arc<Stream> {
@@ -319,6 +324,9 @@ impl Cameras {
     /// Start watching a camera.
     pub fn watch(&self, entity_id: &str) -> Result<Viewer, CameraError> {
         let id = self.camera(entity_id)?;
+        if self.snapshot_only(&id) {
+            return Err(CameraError::Unavailable("This camera supplies snapshots only".into()));
+        }
         let s = self.stream_for(&id);
         if s.viewers() >= self.opts.max_viewers {
             return Err(CameraError::Busy(format!("{id} already has {} viewers", self.opts.max_viewers)));
@@ -329,6 +337,15 @@ impl Cameras {
     pub async fn snapshot(&self, entity_id: &str) -> Result<snapshot::Snapshot, CameraError> {
         let id = self.camera(entity_id)?;
         let src = self.resolve(&id).await?;
+        if src.snapshot_content {
+            return tokio::time::timeout(Duration::from_secs(20), self.pictures.content(&id))
+                .await
+                .map_err(|_| CameraError::Unavailable("Camera picture timed out".into()))?
+                .map(|(picture, _)| picture)
+                .map_err(|_| {
+                    CameraError::Unavailable("Camera picture is unavailable or changed while loading".into())
+                });
+        }
         let Some(snap) = src.snapshot else {
             return Err(CameraError::NotFound(format!("{id} has no snapshot address")));
         };
@@ -389,6 +406,10 @@ impl Cameras {
         }
     }
 
+    fn snapshot_only(&self, id: &EntityId) -> bool {
+        self.runewatt.states.get(id).is_some_and(|s| s.attributes.get("snapshot_only") == Some(&json!(true)))
+    }
+
     /// `runewatt/camera/stream`: what the player needs to start.
     fn session(&self, entity_id: &str, token_id: &str) -> Result<Value, CameraError> {
         let id = self.camera(entity_id)?;
@@ -408,7 +429,8 @@ impl Cameras {
             "expires_at": expires,
             "stream_path": format!("/api/runewatt/camera/{id}/stream?token={token}"),
             "snapshot_path": format!("/api/camera_proxy/{id}?token={token}"),
-            "webrtc": self.opts.webrtc,
+            "webrtc": self.opts.webrtc && !self.snapshot_only(&id),
+            "snapshot_only": self.snapshot_only(&id),
             "status": status.unwrap_or(json!({"state": "idle"})),
             "params": params,
         }))
@@ -493,7 +515,9 @@ async fn allowed(
         return cams.token_ok(t, entity_id);
     }
     match Authed::from_request_parts(parts, state).await {
-        Ok(Authed(p)) if p.scopes.can_read_entity(entity_id) => Some(p.token_id.clone()),
+        Ok(Authed(p)) if p.scopes.can_read_entity(entity_id) && state.auth.token_active(&p.token_id) => {
+            Some(p.token_id.clone())
+        }
         _ => None,
     }
 }
@@ -509,7 +533,12 @@ async fn camera_proxy(
     if allowed(&cams, &state, &entity_id, q.get("token").map(String::as_str), &mut parts).await.is_none() {
         return plain(StatusCode::UNAUTHORIZED, "a camera token or a token that may read this camera is required");
     }
-    match cams.snapshot(&entity_id).await {
+    let picture = cams.snapshot(&entity_id).await;
+    // A provider read can take time. Revocation also applies to a frame already loading.
+    if allowed(&cams, &state, &entity_id, q.get("token").map(String::as_str), &mut parts).await.is_none() {
+        return plain(StatusCode::UNAUTHORIZED, "camera access is no longer available");
+    }
+    match picture {
         Ok(s) => (
             [
                 (header::CONTENT_TYPE, s.content_type),

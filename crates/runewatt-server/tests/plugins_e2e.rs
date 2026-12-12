@@ -4333,3 +4333,109 @@ async fn mqtt_images_cross_the_real_wasm_boundary_with_scoped_reads_and_private_
     assert_eq!(reader.ok(json!({"type":"runewatt/image/read","entity_id":ids["raw"]})).await["url"], got["url"]);
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_camera_snapshots_use_real_frames_scoped_tokens_and_retained_restart() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    let mut client = Client::connect(&server).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    let png = include_bytes!("../../../web/public/icon-192.png");
+    let jpeg = include_bytes!("../../../web/public/demo/camera-front-door.jpg");
+    device.publish_bytes("cam/frame", png, true).await;
+    device
+        .publish("homeassistant/camera/porch/config", &json!({"uniq_id":"porch","t":"cam/frame"}).to_string(), true)
+        .await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let id = loop {
+        if let Some(e) = server.runewatt.registries.entities.list().into_iter().find(|e| {
+            e.platform == "runewatt.mqtt"
+                && e.unique_id == "porch"
+                && server.runewatt.states.get(&e.entity_id).is_some_and(|s| s.state == "idle")
+        }) {
+            break e.entity_id;
+        }
+        assert!(Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    };
+    let user = server.auth.verify(server.initial_token.as_deref().unwrap()).unwrap().user.id;
+    let (record, token) = server
+        .auth
+        .create_token_with(
+            &user,
+            "camera reader",
+            &runewatt_api::scope::ScopeSet::parse_all(&[&format!("states:read:{id}")]).unwrap(),
+            runewatt_api::auth::TokenKind::User,
+            None,
+        )
+        .unwrap();
+    let mut reader = Client::connect_token(&server, &token).await;
+    let session = reader.ok(json!({"type":"runewatt/camera/stream","entity_id":id})).await;
+    assert_eq!(session["snapshot_only"], true);
+    assert_eq!(session["webrtc"], false);
+    let path = session["snapshot_path"].as_str().unwrap();
+    let url = format!("http://{}{path}", server.local_addr);
+    let http = reqwest::Client::new();
+    let picture = http.get(&url).send().await.unwrap();
+    assert_eq!(picture.status(), 200);
+    assert_eq!(picture.headers()["content-type"], "image/png");
+    assert_eq!(picture.bytes().await.unwrap().as_ref(), png);
+    let wrong = url.replace(id.as_str(), "camera.other");
+    assert_eq!(http.get(wrong).send().await.unwrap().status(), 401);
+    assert_eq!(
+        http.get(format!("http://{}/api/camera_proxy/{id}", server.local_addr)).send().await.unwrap().status(),
+        401
+    );
+    assert_eq!(client.cmd(json!({"type":"call_service","domain":"camera","service":"content_source","target":{"entity_id":id},"return_response":true})).await["success"],false);
+    assert_eq!(reader.cmd(json!({"type":"runewatt/image/read","entity_id":id})).await["success"], false);
+    assert!(server.cameras.watch(id.as_str()).is_err());
+    // Changing encoding requires a new frame; base64 is decoded, not served as text.
+    device
+        .publish(
+            "homeassistant/camera/porch/config",
+            &json!({"uniq_id":"porch","t":"cam/encoded","img_e":"b64"}).to_string(),
+            true,
+        )
+        .await;
+    device.publish("cam/encoded", &STANDARD.encode(jpeg), true).await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while server.runewatt.states.get(&id).is_none_or(|s| s.attributes.get("content_type") != Some(&json!("image/jpeg")))
+    {
+        assert!(Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    let picture = http.get(&url).send().await.unwrap();
+    assert_eq!(picture.status(), 200);
+    assert_eq!(picture.headers()["content-type"], "image/jpeg");
+    assert_eq!(picture.bytes().await.unwrap().as_ref(), jpeg);
+    client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":false})).await;
+    assert!(!http.get(&url).send().await.unwrap().status().is_success());
+    client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":true})).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while server.runewatt.states.get(&id).is_none_or(|s| s.attributes.get("has_image") != Some(&json!(true))) {
+        assert!(Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert_eq!(http.get(&url).send().await.unwrap().bytes().await.unwrap().as_ref(), jpeg);
+    server.auth.revoke(&record.id).unwrap();
+    assert_eq!(http.get(&url).send().await.unwrap().status(), 401);
+    server.shutdown().await.unwrap();
+}

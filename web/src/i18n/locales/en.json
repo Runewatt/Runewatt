@@ -4014,5 +4014,6 @@
   "image.failed": "The image could not be loaded. Try refreshing it.",
   "image.host_permission": "Allow this image host in the MQTT plugin settings and network permissions.",
   "image.refresh": "Refresh image",
-  "image.updated": "Updated {when}"
+  "image.updated": "Updated {when}",
+  "cp.access_denied": "Camera access is no longer available."
 }

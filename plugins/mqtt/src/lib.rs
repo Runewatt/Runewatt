@@ -599,6 +599,7 @@ impl Ent {
             "update" => update::render(c, &self.values),
             "infrared" => infrared::render(c, &self.values),
             "image" => images::render(self.picture.as_ref()),
+            "camera" => images::camera_render(self.picture.as_ref()),
             "tag" => tag::render(&self.values),
             "scene" | "notify" => actions::render(&self.values),
             "date" | "time" | "datetime" => temporal::render(c, &self.values),
@@ -613,7 +614,14 @@ impl Ent {
             _ => return Ok(()),
         };
         let mut attrs = attributes::merge(&self.attributes, attrs);
-        if self.component == "image" {
+        // Camera metadata cannot claim access tokens or unsupported camera controls.
+        // Other platforms retain their existing JSON-attribute contract.
+        if self.component == "camera" {
+            for key in ["access_token", "brand", "model_name", "motion_detection"] {
+                attrs.as_object_mut().unwrap().remove(key);
+            }
+        }
+        if matches!(self.component.as_str(), "image" | "camera") {
             attrs["image_error"] = json!(self.image_error);
         }
         self.add_template_issues(&mut attrs);
@@ -949,15 +957,18 @@ impl Mqtt {
 
     fn on_image(&mut self, topic: &str, payload: &[u8]) -> Result<()> {
         let mut total: usize = self.ents.values().filter_map(|e| e.picture.as_ref()).map(|p| p.bytes.len()).sum();
-        for (uid, e) in self.ents.iter_mut().filter(|(_, e)| e.component == "image") {
+        for (uid, e) in self.ents.iter_mut().filter(|(_, e)| matches!(e.component.as_str(), "image" | "camera")) {
             if !self.config_topics.values().any(|active| active == uid) {
                 continue;
             }
-            let filter = s(&e.cfg, "image_topic").or_else(|| s(&e.cfg, "url_topic")).unwrap();
+            let camera = e.component == "camera";
+            let filter =
+                if camera { s(&e.cfg, "topic") } else { s(&e.cfg, "image_topic").or_else(|| s(&e.cfg, "url_topic")) }
+                    .unwrap();
             if !triggers::matches(filter, topic) {
                 continue;
             }
-            if let Some(p) = images::receive(&e.cfg, payload, e.picture.as_ref(), &e.entity.id) {
+            if let Some(p) = images::receive(&e.cfg, payload, e.picture.as_ref(), &e.entity.id, camera) {
                 let remaining = total - e.picture.as_ref().map_or(0, |p| p.bytes.len());
                 if remaining + p.bytes.len() > images::MAX_TOTAL {
                     e.image_error = Some("Image memory limit reached; the previous picture was kept.");
@@ -1535,6 +1546,7 @@ impl Mqtt {
             "update",
             "infrared",
             "image",
+            "camera",
             "tag",
             "vacuum",
             "climate",
@@ -1617,7 +1629,7 @@ impl Mqtt {
             self.unroute(&uid);
             let e = self.ents.get_mut(&uid).unwrap();
             if e.cfg != cfg {
-                if component == "image" && !images::same_source(&e.cfg, &cfg) {
+                if matches!(component.as_str(), "image" | "camera") && !images::same_source(&e.cfg, &cfg) {
                     e.picture = None;
                     e.image_error = None;
                 }
@@ -1803,6 +1815,7 @@ impl Mqtt {
             }
         };
         match component.as_str() {
+            "camera" => add("topic", "image", None),
             "image" => {
                 add("image_topic", "image", None);
                 add("url_topic", "image", None);
@@ -2204,12 +2217,20 @@ impl Mqtt {
         if targets.iter().any(|uid| !self.config_topics.values().any(|active| active == uid)) {
             bail!("MQTT discovery migration is in progress; wait for the replacement configuration");
         }
-        if call.domain == "image" && matches!(call.service.as_str(), "content_source" | "content_chunk") {
+        if call.is("camera", "stream_source") {
+            if targets.len() != 1 || self.ents[&targets[0]].component != "camera" {
+                bail!("Choose one camera");
+            }
+            return Ok(Some(json!({"snapshot_content":true})));
+        }
+        if matches!(call.domain.as_str(), "image" | "camera")
+            && matches!(call.service.as_str(), "content_source" | "content_chunk")
+        {
             if targets.len() != 1 {
                 bail!("Choose one image");
             }
             let e = &self.ents[&targets[0]];
-            if e.component != "image" || !e.available() || self.conn.is_none() {
+            if e.component != call.domain || !e.available() || self.conn.is_none() {
                 bail!("Image is unavailable");
             }
             return Ok(Some(images::read(
@@ -2389,6 +2410,9 @@ fn valid_control(component: &str, cfg: &Value) -> bool {
             .any(|key| cfg.get(key).is_some_and(|v| v.as_u64().and_then(|s| s.checked_mul(1000)).is_none()))
     {
         return false;
+    }
+    if component == "camera" {
+        return images::camera_valid(cfg);
     }
     if component == "image" {
         return images::valid(cfg);

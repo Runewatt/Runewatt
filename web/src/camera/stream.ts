@@ -29,6 +29,7 @@ export interface CameraSession {
   stream_path: string
   snapshot_path: string
   webrtc: boolean
+  snapshot_only?: boolean
   status: CameraStatus
   params: StreamParams | null
 }

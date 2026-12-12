@@ -273,6 +273,70 @@ async fn revoking_the_token_ends_its_streams() {
 }
 
 #[tokio::test]
+async fn revoking_a_token_during_a_provider_snapshot_blocks_the_completed_frame() {
+    for bearer in [false, true] {
+        check_snapshot_revocation(bearer).await;
+    }
+}
+
+async fn check_snapshot_revocation(bearer: bool) {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir, CameraOptions::default()).await;
+    let id: EntityId = "camera.still".parse().unwrap();
+    server
+        .runewatt
+        .states
+        .set(
+            id.clone(),
+            "idle",
+            json!({"snapshot_only":true,"image_revision":"one"}).as_object().unwrap().clone(),
+            Default::default(),
+        )
+        .unwrap();
+    let entered = Arc::new(tokio::sync::Notify::new());
+    let release = Arc::new(tokio::sync::Notify::new());
+    let (started, go) = (entered.clone(), release.clone());
+    let png = include_bytes!("../../../../web/public/icon-192.png");
+    server.entity_router().claim(
+        id,
+        "test",
+        Arc::new(move |call| {
+            let (started, go) = (started.clone(), go.clone());
+            Box::pin(async move {
+                Ok(Some(match call.service.as_str() {
+                    "stream_source" => json!({"snapshot_content":true}),
+                    "content_source" => json!({"revision":"one","size":png.len(),"content_type":"image/png"}),
+                    "content_chunk" => {
+                        started.notify_one();
+                        go.notified().await;
+                        json!({"revision":"one","offset":0,"data":STANDARD.encode(png)})
+                    }
+                    _ => panic!("unexpected service"),
+                }))
+            })
+        }),
+    );
+    let (token, token_id) = mint(&server, &["states:read:camera.still"]).await;
+    let mut client = connect(&server, &token).await;
+    let result = call(&mut client, 1, json!({"type":"runewatt/camera/stream","entity_id":"camera.still"})).await;
+    assert_eq!(result["result"]["snapshot_only"], true);
+    assert_eq!(result["result"]["webrtc"], false);
+    let path = result["result"]["snapshot_path"].as_str().unwrap().to_owned();
+    let request =
+        if bearer { get(&server, "/api/camera_proxy/camera.still").bearer_auth(&token) } else { get(&server, &path) };
+    let fetching = tokio::spawn(async move { request.send().await.unwrap() });
+    tokio::time::timeout(Duration::from_secs(5), entered.notified()).await.unwrap();
+    server.auth.revoke(&token_id).unwrap();
+    release.notify_one();
+    let response = fetching.await.unwrap();
+    assert_eq!(response.status(), 401);
+    assert!(!response.bytes().await.unwrap().starts_with(b"\x89PNG"));
+    assert!(server.cameras.watch("camera.still").is_err());
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn bad_sources_viewer_limits_and_webrtc_signaling() {
     let dir = tempfile::tempdir().unwrap();
     let server = start(&dir, CameraOptions { max_viewers: 1, ..Default::default() }).await;

@@ -48,7 +48,7 @@ impl Images {
         Arc::new(Self { runewatt, router, plugins, reads: Semaphore::new(4) })
     }
 
-    async fn read(&self, id: &EntityId) -> Result<Value, WsError> {
+    pub(crate) async fn content(&self, id: &EntityId) -> Result<(snapshot::Snapshot, String), WsError> {
         let _permit =
             self.reads.try_acquire().map_err(|_| WsError::new("busy", "Other images are loading; try again"))?;
         let state = self.runewatt.states.get(id).filter(|s| s.state != "unavailable").ok_or_else(invalid)?;
@@ -116,11 +116,20 @@ impl Images {
         if body.len() > MAX_BYTES
             || picture_type(&body) != Some(content_type.as_str())
             || self.router.owner_of(id).as_deref() != Some(&owner)
-            || self.runewatt.states.get(id).is_none_or(|s| s.state != state.state)
+            || self.runewatt.states.get(id).is_none_or(|s| {
+                s.state != state.state || s.attributes.get("image_revision") != state.attributes.get("image_revision")
+            })
         {
             return Err(invalid());
         }
-        Ok(json!({"url":format!("data:{content_type};base64,{}",STANDARD.encode(body)),"revision":revision}))
+        Ok((snapshot::Snapshot { content_type, body: body.into() }, revision.into()))
+    }
+
+    async fn read(&self, id: &EntityId) -> Result<Value, WsError> {
+        let (picture, revision) = self.content(id).await?;
+        Ok(
+            json!({"url":format!("data:{};base64,{}",picture.content_type,STANDARD.encode(picture.body)),"revision":revision}),
+        )
     }
 }
 

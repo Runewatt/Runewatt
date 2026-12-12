@@ -1,5 +1,17 @@
 # Cameras
 
+MQTT cameras are supported from v0.7.61. They publish still frames through MQTT; the
+plugin keeps the current picture in memory and the existing signed snapshot endpoint
+serves it to authorized viewers. The card/drawer skips video negotiation for these
+snapshot-only cameras. See [MQTT camera behavior](mqtt-coverage.md#camera-snapshots-v0761).
+
+Providers may return `snapshot_content: true` from private `camera.stream_source` and
+answer `camera.content_source` / `camera.content_chunk` using the bounded image-content
+contract. The host advertises `camera-content` for this behavior. Source replies and
+frame bytes stay outside entity attributes; `snapshot_only: true` tells viewers to
+start with snapshots. Snapshot responses recheck token access after loading a frame,
+including token revocation during that read.
+
 Runewatt plays live video from RTSP cameras in the browser. Plugins describe a camera; the core
 does the video. The core connects to each camera once, however many people are watching, and
 relays the video without re-encoding it.
@@ -22,7 +34,7 @@ plugin ◀── camera.stream_source ──┘   (where the camera is and its l
     "username": "admin", "password": "…"}
    ```
 
-   Either `stream_url` or `snapshot_url` is required; a camera with only a snapshot shows
+   Provide `stream_url`, `snapshot_url`, or `snapshot_content: true`; a camera with only a snapshot shows
    pictures without live video. `snapshot_headers` (an object) sends a session the plugin
    signed in for with each snapshot request, like a login cookie; only `Authorization` and
    `Cookie` are taken, and they stay out of logs. Frigate's plugin uses it. Credentials can also be in the URL (`rtsp://user:pass@…`); the

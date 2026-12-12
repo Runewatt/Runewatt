@@ -39,6 +39,7 @@ pub const FEATURES: &[&str] = &[
     "camera-stream",
     // Private revision-bound image content reads and scoped browser delivery.
     "image-content",
+    "camera-content",
     // Permission-bound HTTP also accepts CalDAV read methods.
     "http-webdav",
     // Standard to-do actions and scoped list reads/subscriptions.

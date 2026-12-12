@@ -64,7 +64,7 @@ async function start() {
   const my = generation
   problem.value = null
   status.value = { state: 'connecting' }
-  if (entity.value?.state === 'unavailable') {
+  if (!entity.value || entity.value.state === 'unavailable') {
     how.value = null
     problem.value = t('cp.unavailable')
     return
@@ -85,7 +85,7 @@ async function start() {
   }
   if (my !== generation) return
   status.value = session.status
-  if (!props.live) return startSnapshots(my, 10_000)
+  if (!props.live || session.snapshot_only) return startSnapshots(my, props.live ? 2000 : 10_000)
 
   if (session.webrtc && !webrtcFailed && typeof RTCPeerConnection !== 'undefined' && video.value) {
     try {
@@ -152,6 +152,14 @@ function startSnapshots(my: number, every: number) {
     try {
       const s = await currentSession()
       const res = await fetch(serverUrl(base(), s.snapshot_path), { cache: 'no-store' })
+      if (my !== generation) return
+      if (res.status === 401 || res.status === 403) {
+        if (my !== generation) return
+        if (snapshot.value?.startsWith('blob:')) URL.revokeObjectURL(snapshot.value)
+        snapshot.value = null
+        problem.value = t('cp.access_denied')
+        return
+      }
       if (res.status === 404) {
         noSnapshots.value = true
         if (props.live) problem.value = t('cp.no_browser')
@@ -208,8 +216,8 @@ watch(() => [props.entityId, props.live], () => {
   session = null
   void start()
 })
-watch(() => entity.value?.state, (s, old) => {
-  if ((s === 'unavailable') !== (old === 'unavailable')) void start()
+watch(() => [!!entity.value, entity.value?.state === 'unavailable'], (state, old) => {
+  if (state.some((value, i) => value !== old[i])) void start()
 })
 </script>
 
@@ -217,7 +225,7 @@ watch(() => entity.value?.state, (s, old) => {
   <div class="cam" :class="fit">
     <video v-show="how === 'webrtc'" ref="video" muted playsinline autoplay :aria-label="t('cp.live_label', { name })" @playing="hasVideo = true" />
     <canvas v-show="how === 'stream' && hasVideo" ref="canvas" role="img" :aria-label="t('cp.live_label', { name })" />
-    <img v-if="how === 'snapshot' && snapshot" :src="snapshot" :alt="t('cp.picture_label', { name })" />
+    <img v-if="how === 'snapshot' && snapshot" :src="snapshot" :alt="t('cp.picture_label', { name })" @error="problem = t('cp.no_picture_err')" />
     <img v-else-if="how === 'picture' && picture" :src="picture" :alt="t('cp.picture_label', { name })" />
     <div v-if="how === 'picture' && !picture" class="note"><Icon name="camera" :size="26" /><span>{{ t('cp.no_picture', { name }) }}</span></div>
     <div v-else-if="how === 'snapshot' && noSnapshots && !live" class="note"><Icon name="play" :size="26" /><span>{{ t('cp.tap_live') }}</span></div>

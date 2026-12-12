@@ -164,7 +164,11 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   bounded private image storage and scoped card/drawer viewing. Protocol, UI and real-server
   checks cover retained restart, discovery edits/migration, invalid captures, memory limits,
   chunk integrity and read permissions. Internet image URLs, authentication/self-signed
-  image servers, physical verification and MQTT camera discovery remain open.
+  image servers and physical verification remain open.
+  v0.7.61 adds MQTT camera snapshots: binary/base64 frames, native signed snapshot
+  delivery and snapshot-first cards/drawers. Real-frame protocol and server tests cover
+  metadata protections, retained restart, migration, exact image delivery, scoped tokens,
+  disabled plugins and revocation during a read. Physical MQTT cameras remain unverified.
 
 - [x] Vacuum room cleaning (v0.7.53): persistent room-to-segment assignments,
   reviewed-map snapshots, `vacuum.clean_area`, typed segment command templates and
