@@ -1,5 +1,9 @@
 # MQTT (with device discovery)
 
+Estimated cover positions and tilt recover from v0.7.74 (package 0.49.0), without
+sending movement commands. Combined tilt-report capability also survives restart.
+See [cover recovery](../../docs/mqtt-coverage.md#cover-field-recovery-v0774).
+
 Estimated lock states recover from v0.7.73 (package 0.48.0), without replaying lock,
 unlock or latch commands or saving entered codes. Reported locks still require fresh
 or retained evidence. See [lock recovery](../../docs/mqtt-coverage.md#lock-state-recovery-v0773).

@@ -4,6 +4,8 @@ use runewatt_plugin_sdk::prelude::*;
 use runewatt_plugin_sdk::serde_json;
 use std::collections::BTreeMap;
 
+pub(super) mod cache;
+
 fn number(c: &Value, key: &str, default: f64) -> f64 {
     c[key].as_f64().unwrap_or(default)
 }
@@ -373,7 +375,7 @@ pub fn command(
         && optimistic(c)
     {
         updates.insert("state".into(), if n == 0.0 { "closed" } else { "open" }.into());
-        if bit == 4 || s(c, "position_topic").is_some() {
+        if bit == 4 || s(c, "position_topic").is_some() || s(c, "set_position_topic").is_some() {
             updates.insert("pos".into(), n.to_string());
         }
     }

@@ -1319,6 +1319,40 @@ cover verification remains outstanding. Contract reviewed against
 [Home Assistant MQTT cover](https://www.home-assistant.io/integrations/cover.mqtt/)
 and its source revision `c12dc9d7c28ed6c3ad35ea2680b08cc12191e9b2` on 2026-12-12.
 
+### Cover field recovery (v0.7.74)
+
+MQTT package 0.49.0 preserves estimated cover state, lift position and tilt position
+across reconnects and plugin/server restarts. Only writable estimated fields are
+restored; reported fields require fresh or retained evidence. State/position use the
+existing `optimistic` rules, while tilt uses its independent `tilt_optimistic` rule.
+Restored positions remain normalized percentages, including reversed lift ranges,
+and nearest-end slat closing uses the restored tilt position. Optimistic open/close
+commands also set the position endpoint when only a position-command topic exists.
+Availability remains
+separate. Recovery publishes no movement or slat commands.
+
+When a valid combined position report also contains tilt, Runewatt remembers that
+reporting capability across restart. It removes the older tilt estimate and continues
+waiting for tilt confirmation, even without a dedicated tilt topic. Explicit
+`tilt_optimistic` still overrides this behavior. This capability marker is not a saved
+reported position. Forced optimism preserves accepted state/position reports, reset
+state and the stopped-state marker used to reconcile later position reports.
+
+The bounded, versioned cache is scoped to broker/account/discovery prefix and identity.
+Metadata edits and discovery migration preserve it. Topic/template, payload, capability,
+range, tilt geometry and optimism changes invalidate it; removal or identity replacement
+clears it. Invalid saved fields reject the snapshot, leave state unknown and expose a
+diagnostic. Failed writes keep live values and attempt to remove the older snapshot.
+Stop commands do not invent positions or clear an unresolved persistence error.
+
+Seven protocol tests cover these cases, acknowledgment ordering, storage and delivery
+failures, read-only fields and discovery lifecycle. The production-broker test restarts
+the full server from disk, observes no recovery commands and checks that an explicit
+slat-close action chooses the correct end from the restored position. Physical covers
+remain unverified. The MQTT cover implementation was rechecked at file revision
+`c12dc9d7c28ed6c3ad35ea2680b08cc12191e9b2` on 2026-12-12; the durable recovery described
+here is additional Runewatt behavior.
+
 ## Fan controls
 
 Runewatt v0.7.33 (MQTT package 0.13.0) adds direction, oscillation and presets,

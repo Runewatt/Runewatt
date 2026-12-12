@@ -4917,6 +4917,15 @@ async fn mqtt_optimistic_controls_recover_from_disk_without_sending_device_comma
             "unlocked",
         ),
         (
+            "cover",
+            "set_cover_position",
+            json!({"set_pos_t":"recovery/cover/set","pos_clsd":200,"pos_open":0,
+                "tilt_cmd_t":"recovery/cover-tilt/set","tilt_min":0,"tilt_max":180,
+                "tilt_strt_ang":-90,"tilt_end_ang":90}),
+            json!({"position":30}),
+            "open",
+        ),
+        (
             "fan",
             "turn_on",
             json!({"pct_cmd_t":"recovery/fan-speed/set","spd_rng_min":1,"spd_rng_max":3,
@@ -4952,6 +4961,10 @@ async fn mqtt_optimistic_controls_recover_from_disk_without_sending_device_comma
             .await;
         client.ok(json!({"type":"call_service","domain":domain,"service":service,"target":{"entity_id":[id]},"service_data":data})).await;
         assert_eq!(device.message().await.0, format!("recovery/{domain}/set"));
+        if domain == "cover" {
+            client.ok(json!({"type":"call_service","domain":"cover","service":"set_cover_tilt_position","target":{"entity_id":[id]},"service_data":{"tilt_position":75}})).await;
+            assert_eq!(device.message().await, ("recovery/cover-tilt/set".into(), "135".into()));
+        }
         if domain == "fan" {
             assert_eq!(device.message().await, ("recovery/fan-speed/set".into(), "2".into()));
             for (service, data, field, payload) in [
@@ -5000,5 +5013,8 @@ async fn mqtt_optimistic_controls_recover_from_disk_without_sending_device_comma
     client.ok(json!({"type":"call_service","domain":"fan","service":"increase_speed","target":{"entity_id":[id]},"service_data":{}})).await;
     assert_eq!(observer.message().await, ("recovery/fan-speed/set".into(), "3".into()));
     assert_eq!(server.runewatt.states.get_str(id).unwrap().attributes["percentage"], 100);
+    let id = &controls.iter().find(|(id, _, _)| id.starts_with("cover.")).unwrap().0;
+    client.ok(json!({"type":"call_service","domain":"cover","service":"close_cover_tilt","target":{"entity_id":[id]},"service_data":{}})).await;
+    assert_eq!(observer.message().await, ("recovery/cover-tilt/set".into(), "180".into()));
     server.shutdown().await.unwrap();
 }

@@ -18,6 +18,8 @@ mod camera;
 mod climate;
 #[path = "mqtt_cover.rs"]
 mod cover;
+#[path = "mqtt_cover_cache.rs"]
+mod cover_cache;
 #[path = "mqtt_devices.rs"]
 mod devices;
 #[path = "mqtt_event.rs"]

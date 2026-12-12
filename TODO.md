@@ -210,6 +210,11 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   state remains explicit. Protocol and production-broker tests cover full disk restart,
   reset/report ordering, failed delivery, corrupt/full storage and discovery lifecycle.
   Other optimistic domains and physical-lock verification remain open.
+  v0.7.74 adds cover state/position/tilt recovery, preserving normalized estimates and
+  learned combined tilt-report behavior without replaying commands. Reported/read-only
+  fields still require evidence. Protocol and production-broker tests cover full disk
+  restart, slat endpoint selection, stops, resets, failures and discovery lifecycle.
+  Other optimistic domains and physical-cover verification remain open.
 
 - [ ] Reproduce the 2026-12-12 live MQTT compatibility warnings with the actual discovery
   payloads: Z-Wave `homeassistant/light/nodeID_8/rgb_dimmer/config` is rejected;
