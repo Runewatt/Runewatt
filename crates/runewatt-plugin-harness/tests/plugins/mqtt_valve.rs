@@ -201,7 +201,9 @@ fn valve_optimistic_reports_win_during_acknowledgment_and_failures_do_not_retry(
     assert_eq!(h.state(&id).state, "unavailable");
     h.advance(Duration::from_secs(17)).unwrap();
     tick(&mut h);
-    assert_eq!(h.state(&id).state, "unknown");
+    // Reconnect preserves the last accepted estimate, never the failed open command.
+    assert_eq!(h.state(&id).state, "closed");
+    assert_eq!(h.attr(&id, "current_position"), 0);
     assert_eq!(b.published().iter().filter(|(t, p)| t == "valve/set" && p == "100").count(), 1);
 }
 

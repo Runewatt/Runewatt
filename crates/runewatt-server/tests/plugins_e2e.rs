@@ -4952,6 +4952,13 @@ async fn mqtt_optimistic_controls_recover_from_disk_without_sending_device_comma
             "on",
         ),
         (
+            "valve",
+            "set_valve_position",
+            json!({"pos":true,"pos_clsd":200,"pos_open":0,"pl_stop":"HALT"}),
+            json!({"position":30}),
+            "open",
+        ),
+        (
             "fan",
             "turn_on",
             json!({"pct_cmd_t":"recovery/fan-speed/set","spd_rng_min":1,"spd_rng_max":3,
@@ -5076,5 +5083,10 @@ async fn mqtt_optimistic_controls_recover_from_disk_without_sending_device_comma
     client.ok(json!({"type":"call_service","domain":"humidifier","service":"toggle","target":{"entity_id":[id]},"service_data":{}})).await;
     assert_eq!(observer.message().await, ("recovery/humidifier/set".into(), "OFF".into()));
     wait_mqtt_state(&server, id, "off").await;
+    let id = &controls.iter().find(|(id, _, _)| id.starts_with("valve.")).unwrap().0;
+    client.ok(json!({"type":"call_service","domain":"valve","service":"toggle","target":{"entity_id":[id]},"service_data":{}})).await;
+    assert_eq!(observer.message().await, ("recovery/valve/set".into(), "200".into()));
+    wait_mqtt_state(&server, id, "closed").await;
+    assert_eq!(server.runewatt.states.get_str(id).unwrap().attributes["current_position"], 0);
     server.shutdown().await.unwrap();
 }

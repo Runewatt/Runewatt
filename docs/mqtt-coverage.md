@@ -741,19 +741,39 @@ position commands also receive normalized `position`, with the native value in `
 Commands share preflight validation, retention and QoS 0/1/2 acknowledgment handling.
 Without a state topic (or with `optimistic` enabled), successful movement commands update
 estimates. Fresh position/movement reports override pending estimates. Stop never invents
-a stopped position; failed sends are not retried automatically. Discovery edits/reconnects
-clear readings until fresh or retained reports arrive, with availability required again.
+a stopped position; failed sends are not retried automatically. Reported fields wait for
+fresh or retained reports after reconnect; availability is required again.
 
 The device panel exposes advertised movement controls and a validated position input,
 keeps unknown positions unknown, and resets unfinished edits on navigation. Service-editor
 metadata exposes position actions to automations. Protocol fixtures, UI tests and a real
 server/broker test cover control routing, read-only valves, invalid batches, movement and
-failure recovery. Physical valves and persisted state restoration remain unverified or
-unsupported. Contract reviewed on 2026-12-12 against
+failure recovery. Physical valves remain unverified. Contract reviewed on 2026-12-12 against
 [MQTT valve](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/valve.py)
 (blob `d6315610573eb7c3f7f1fb544b4a123d75478cf1`) and the
 [valve entity](https://github.com/home-assistant/core/blob/dev/homeassistant/components/valve/entity.py)
 (blob `a434f98234127d3984ea81a20d513df7dffb0c03`).
+
+#### Valve state and position recovery (v0.7.78)
+
+Writable valves with no state topic or `optimistic` enabled recover accepted state,
+normalized whole-percent position and the last reported movement direction. Restart
+and reconnect send no commands. Reversed ranges are not applied a second time to
+saved percentages. Zero, reset and movement states survive, and explicit toggle uses
+the recovered state and direction. Stop waits for evidence rather than inventing a
+stopped position or repairing a failed snapshot.
+
+Reported, read-only and stop-only valves do not restore old reports as estimates.
+Metadata edits and discovery-envelope migration preserve estimates; changes to source,
+range, template, device class, payloads, identity or capabilities invalidate them.
+Corrupt snapshots leave unknown state. Failed delivery preserves the last accepted
+snapshot; failed storage attempts discard older snapshots. Fresh reports during
+acknowledgment override command estimates.
+
+Seven protocol tests cover these paths, custom payloads, range scaling, discovery
+removal and availability. A production-server/broker test verifies full disk restart,
+no replay and explicit toggle from a restored partial position. Persistence is
+additional Runewatt behavior; physical-valve verification remains open.
 
 ### Humidifiers and dehumidifiers (v0.7.48)
 

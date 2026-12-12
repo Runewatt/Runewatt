@@ -1,5 +1,5 @@
 //! Recover command estimates without replaying device commands.
-use super::{Cfg, Readings, climate, cover, fan, humidifier, light, lock, switch, value_control, water_heater};
+use super::{Cfg, Readings, climate, cover, fan, humidifier, light, lock, switch, value_control, valve, water_heater};
 use runewatt_plugin_sdk::{prelude::*, serde_json};
 use sha2::{Digest, Sha256};
 
@@ -17,6 +17,7 @@ pub fn owns(component: &str) -> bool {
             | "climate"
             | "water_heater"
             | "humidifier"
+            | "valve"
     )
 }
 pub fn enabled(component: &str, c: &Value) -> bool {
@@ -27,6 +28,7 @@ pub fn enabled(component: &str, c: &Value) -> bool {
         "climate" => climate::cache::enabled(c),
         "water_heater" => water_heater::cache::enabled(c),
         "humidifier" => humidifier::cache::enabled(c),
+        "valve" => valve::cache::enabled(c),
         _ => owns(component) && value_control::optimistic(c),
     }
 }
@@ -58,6 +60,9 @@ pub fn signature(component: &str, c: &Value) -> String {
     if component == "humidifier" {
         return digest(humidifier::cache::signature(c));
     }
+    if component == "valve" {
+        return digest(valve::cache::signature(c));
+    }
     digest(json!([
         c["command_topic"],
         c["command_template"],
@@ -86,6 +91,7 @@ pub fn render(component: &str, c: &Value, values: &Readings) -> (String, Value) 
         "climate" => climate::render(c, values),
         "water_heater" => water_heater::render(c, values),
         "humidifier" => humidifier::render(c, values),
+        "valve" => valve::render(c, values),
         "switch" => switch::render(c, values),
         "lock" => lock::render(c, values),
         _ => value_control::render(component, c, values),
@@ -105,6 +111,8 @@ pub fn save(b: &Cfg, uid: &str, component: &str, c: &Value, values: &Readings) -
         saved["values"] = json!(water_heater::cache::fields(c, values));
     } else if component == "humidifier" {
         saved["values"] = json!(humidifier::cache::fields(c, values));
+    } else if component == "valve" {
+        saved["values"] = json!(valve::cache::fields(c, values));
     } else {
         saved["state"] = json!(values.get("state"));
     }
@@ -144,6 +152,9 @@ pub fn restore(b: &Cfg, uid: &str, component: &str, c: &Value, values: &mut Read
     }
     if component == "humidifier" {
         return humidifier::cache::restore(c, &saved["values"], values);
+    }
+    if component == "valve" {
+        return valve::cache::restore(c, &saved["values"], values);
     }
     match saved.get("state") {
         Some(Value::Null) if !matches!(component, "switch" | "lock") => {

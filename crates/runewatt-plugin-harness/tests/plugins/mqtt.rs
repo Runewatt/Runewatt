@@ -78,6 +78,8 @@ mod vacuum;
 mod values;
 #[path = "mqtt_valve.rs"]
 mod valve;
+#[path = "mqtt_valve_cache.rs"]
+mod valve_cache;
 #[path = "mqtt_water_heater.rs"]
 mod water_heater;
 #[path = "mqtt_water_heater_cache.rs"]

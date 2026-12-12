@@ -3,6 +3,8 @@ use super::{CommandPlan, Readings, p, s, tpl, triggers};
 use runewatt_plugin_sdk::{prelude::*, serde_json};
 use std::collections::BTreeMap;
 
+pub(super) mod cache;
+
 fn positioned(c: &Value) -> bool {
     c["reports_position"] == true
 }

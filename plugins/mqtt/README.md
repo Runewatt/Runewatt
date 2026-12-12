@@ -1,5 +1,9 @@
 # MQTT (with device discovery)
 
+Estimated valve state and position recover from v0.7.78 (package 0.53.0), preserving
+normalized positions and toggle direction without sending movement commands.
+See [valve recovery](../../docs/mqtt-coverage.md#valve-state-and-position-recovery-v0778).
+
 Estimated humidifier power, target humidity and modes recover independently from
 v0.7.77 (package 0.52.0), without replaying commands or restoring old measurements.
 See [humidifier recovery](../../docs/mqtt-coverage.md#humidifier-field-recovery-v0777).
