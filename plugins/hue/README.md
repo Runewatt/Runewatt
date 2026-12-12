@@ -32,8 +32,17 @@ Live updates and button/rotary actions use the bridge's SSE event stream.
   lux (including grouped light level), battery percentage/status, contact openings and tamper
   reports. Modern report fields take precedence over legacy fields. Invalid or absent readings
   are unknown; disabled or disconnected sensors are unavailable. Sensor entities share their
-  device's identity, metadata and suggested room. These are read-only observations; sensor
-  enable/sensitivity controls and MotionAware security/convenience-area resources remain open.
+  device's identity, metadata and suggested room.
+- **Sensor controls:** configuration switches enable or disable motion, camera/grouped
+  motion, temperature, individual/grouped illuminance and contact resources when the bridge
+  reports an enabled field. Disabled sensing does not disable its configuration switch.
+  Motion and camera-motion sensitivity use number controls with whole-number steps and
+  the bridge's reported maximum; missing or invalid ranges do not create guessed controls.
+  Battery and tamper stay read-only. These settings change sensing on the Hue Bridge and
+  therefore also affect Hue automations that use those resources.
+  Controls share the sensor's device, appear as configuration entities, follow push/poll
+  updates and become unavailable when the device or bridge is unreachable. A command
+  acknowledgment does not invent a new observed value; a later read/update supplies it.
 - **Buttons and dials:** each button or rotary resource gets an event entity attached to its
   remote. Choose its action in the automation device/action picker. Button presses/releases
   and clockwise/counterclockwise start/repeat actions are supported; rotary events carry
@@ -64,11 +73,13 @@ Live updates and button/rotary actions use the bridge's SSE event stream.
 - **Transport:** local HTTPS with trust-on-first-use certificate pinning, no redirects and
   no automatic retries of commands. A successful write followed by a failed read still counts
   as accepted, while entities become unavailable. The host enforces LAN permissions.
-- **Remaining:** sensor controls, MotionAware resources and live-bridge verification are tracked
+- **Remaining:** MotionAware resources and live-bridge verification are tracked
   in [TODO](../../TODO.md). This version does not claim complete Hue API coverage.
 - **Protocol references:** [CLIP v2](https://developers.meethue.com/develop/hue-api-v2/),
   [aiohue group models](https://github.com/home-assistant-libs/aiohue/blob/main/aiohue/v2/models/grouped_light.py)
   [scene recall](https://github.com/home-assistant-libs/aiohue/blob/main/aiohue/v2/controllers/scenes.py),
+  [motion configuration](https://github.com/home-assistant-libs/aiohue/blob/main/aiohue/v2/models/motion.py),
+  [sensor sensitivity fields](https://github.com/home-assistant-libs/aiohue/blob/main/aiohue/v2/models/feature.py),
   [sensor/button/rotary models](https://github.com/home-assistant-libs/aiohue/tree/main/aiohue/v2/models),
   and [SSE protocol handling](https://github.com/home-assistant-libs/aiohue/blob/main/aiohue/v2/controllers/events.py).
 
@@ -82,6 +93,10 @@ HTTP/API errors, manual ports, missing permissions and ambiguous discovery. Plug
 declaration and production service ownership are tested separately in the server bridge.
 Sensor fixtures cover modern/legacy reports, units, invalid and absent values, disabled and
 disconnected devices, renaming, shared device identity, cached outages and deletion after restart.
+Control tests cover every writable sensor type, device-specific ranges, malformed or removed
+capabilities, multi-target validation, enable/disable/toggle, exact request bodies, refused or
+unacknowledged writes, push updates and cached recovery. Production routing tests preserve
+the configuration category and route commands only to the owning plugin.
 Stream fixtures cover fragmented chunks/UTF-8/CRLF, multiline SSE, final events, malformed and
 oversized frames, partial updates, additions/deletions, duplicate/stale reports, persisted
 watermarks, repeat/legacy actions, reconnects, polling fallback, permissions and discovered ports.

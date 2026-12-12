@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.7.19 (2026-12-11)
+
+### Added
+
+- Hue sensor configuration controls: enable/disable sensing for motion, camera/grouped motion, temperature, illuminance and contact resources; adjust motion and camera-motion sensitivity within each device's reported range. The controls share their sensor's device and stay separate from its observations.
+- Controls follow polling and live updates, remain usable when sensing is disabled, and become unavailable when the device or bridge disconnects. Removed capabilities and deleted devices are reconciled across restarts.
+- Protocol tests cover supported resources, malformed limits, multi-target validation, exact commands, refused/unconfirmed writes and recovery. Production routing tests verify configuration categories and ownership. MotionAware resources and live-bridge verification remain on the completion backlog.
+
 ## v0.7.18 (2026-12-11)
 
 ### Added

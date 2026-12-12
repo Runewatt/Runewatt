@@ -1517,6 +1517,50 @@ mod tests {
         assert!(rw.states.get_str(&scene).is_none());
     }
 
+    #[tokio::test]
+    async fn hue_sensor_configuration_controls_keep_their_category_and_route_only_to_the_owner() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let rw = Runewatt::new_in_memory();
+        let tmp = tempfile::tempdir().unwrap();
+        let bridge = CoreBridge::new(rw.clone(), EntityServiceRouter::new(rw.clone()), tmp.path().into()).unwrap();
+        let hue = Arc::new(Recorder(Mutex::new(vec![])));
+        let other = Arc::new(Recorder(Mutex::new(vec![])));
+        for (owner, handler) in [("runewatt.hue", hue.clone()), ("other", other.clone())] {
+            bridge.set_policy(
+                owner,
+                PluginPolicy { entity_domains: vec!["switch".into(), "number".into()], ..Default::default() },
+            );
+            bridge.plugin_started(owner, handler).await.unwrap();
+        }
+        for (domain, service, uid, fields) in [
+            ("switch", "turn_off", "motion:enabled", json!({})),
+            ("number", "set_value", "motion:sensitivity", json!({"value":2})),
+        ] {
+            let mut description = EntityDescription::new(domain, uid);
+            description.entity_category = Some("config".into());
+            let initial = StateUpdate { state: "unknown".into(), attributes: json!({}) };
+            let entity = bridge.register_entity("runewatt.hue", description.clone(), initial.clone()).await.unwrap();
+            let foreign = bridge.register_entity("other", description, initial.clone()).await.unwrap();
+            assert_eq!(
+                rw.registries.entities.get(&EntityId::new(&entity).unwrap()).unwrap().entity_category.as_deref(),
+                Some("config")
+            );
+            let mut data = fields.as_object().unwrap().clone();
+            data.insert("entity_id".into(), json!(entity));
+            rw.services.call(domain, service, data, None, Context::new(), false).await.unwrap();
+            {
+                let calls = hue.0.lock();
+                let call = calls.last().unwrap();
+                assert_eq!(call.target_entity_ids, vec![entity.clone()]);
+                assert_eq!(call.data, fields, "target selectors must not appear as control fields");
+            }
+            assert!(other.0.lock().is_empty());
+            assert!(bridge.set_state("runewatt.hue", &foreign, initial).await.is_err());
+            bridge.remove_entity("runewatt.hue", &entity).await.unwrap();
+            assert!(rw.states.get_str(&entity).is_none());
+        }
+    }
+
     /// A thermostat that speaks °F, in a home set to °C and then to °F: it reads in the home's
     /// units, changing the setting redoes it, and setting a temperature reaches it in °F.
     #[tokio::test]

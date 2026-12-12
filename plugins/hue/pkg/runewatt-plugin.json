@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.hue",
   "name": "Philips Hue",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "api": "0.2.0",
   "setup": {
     "instructions": "Enter your bridge address or leave it empty to discover one. To pair, press the bridge's link button, then choose Pair bridge within 30 seconds. You can also enter an existing application key.",
@@ -13,7 +13,7 @@
   "extensions": [
     "runewatt:lan@0.1.0"
   ],
-  "description": "Control Hue lights, rooms and scenes, read sensors, and use buttons and dials in automations with live updates from the local bridge.",
+  "description": "Control Hue lights, rooms, scenes and sensor settings, read sensors, and use buttons and dials in automations with live updates from the local bridge.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -27,7 +27,9 @@
     "scene",
     "sensor",
     "binary_sensor",
-    "event"
+    "event",
+    "switch",
+    "number"
   ],
   "capabilities": [
     {

@@ -417,6 +417,242 @@ fn refresh(h: &mut Harness) {
     h.call("hue_bridge.test_connection", &[], json!({})).unwrap();
 }
 
+fn sensor_controls(b: &Bridge) {
+    sensors(b);
+    b.set_resource("motion", |r| r["sensitivity"] = json!({"sensitivity":1,"sensitivity_max":2,"status":"set"}));
+    b.set_resource("camera-motion", |r| {
+        r["sensitivity"] = json!({"sensitivity":5,"sensitivity_max":10,"status":"set"});
+    });
+}
+
+#[test]
+fn sensor_enable_controls_use_the_correct_resource_and_can_reenable_disabled_sensors() {
+    let b = Bridge::new();
+    sensor_controls(&b);
+    let mut h = configured(&b);
+    assert!(b.state().puts.is_empty(), "discovering configuration controls never writes them");
+    for (id, kind) in [
+        ("motion", "motion"),
+        ("camera-motion", "camera_motion"),
+        ("group-motion", "grouped_motion"),
+        ("temperature", "temperature"),
+        ("light-level", "light_level"),
+        ("group-light-level", "grouped_light_level"),
+        ("contact", "contact"),
+    ] {
+        let control = h.find("switch", &format!("{id}:enabled"));
+        assert_eq!(h.state(&control).state, "on");
+        h.call("switch.turn_off", &[&control], json!({})).unwrap();
+        assert_eq!(h.state(&control).state, "off", "a disabled sensor's enable switch stays available");
+        assert_eq!(b.state().puts.last().unwrap(), &(id.into(), json!({"enabled":false})));
+        assert!(b.state().requests.contains(&("PUT".into(), format!("/clip/v2/resource/{kind}/{id}"))));
+        let count = b.state().puts.len();
+        h.call("switch.toggle", &[&control, &control], json!({})).unwrap();
+        assert_eq!(b.state().puts.len(), count + 1, "duplicate targets are written once");
+        assert_eq!(h.state(&control).state, "on");
+    }
+    let motion = h.find("binary_sensor", "motion");
+    let enable = h.find("switch", "motion:enabled");
+    assert_eq!(h.state(&enable).device, h.state(&motion).device);
+    h.call("switch.turn_off", &[&enable], json!({})).unwrap();
+    assert_eq!(h.state(&motion).state, "unavailable");
+    h.call("switch.turn_on", &[&enable], json!({})).unwrap();
+    assert_eq!(h.state(&motion).state, "on");
+    assert!(
+        !h.host()
+            .entities
+            .values()
+            .any(|e| e.domain == "switch" && matches!(e.unique_id.as_str(), "battery:enabled" | "tamper:enabled"))
+    );
+}
+
+#[test]
+fn sensor_sensitivity_uses_reported_limits_and_validates_all_targets_before_writing() {
+    let b = Bridge::new();
+    sensor_controls(&b);
+    let mut h = configured(&b);
+    let motion = h.find("number", "motion:sensitivity");
+    let camera = h.find("number", "camera-motion:sensitivity");
+    assert_eq!(h.attr(&motion, "min"), 0);
+    assert_eq!(h.attr(&motion, "max"), 2);
+    assert_eq!(h.attr(&camera, "max"), 10);
+    assert_eq!(h.attr(&motion, "step"), 1);
+    for data in [
+        json!({}),
+        json!({"value":-1}),
+        json!({"value":3}),
+        json!({"value":1.5}),
+        json!({"value":"1"}),
+        json!({"value":true}),
+        json!({"value":null}),
+        json!({"value":1,"max":10}),
+    ] {
+        assert!(h.call("number.set_value", &[&motion], data).is_err());
+    }
+    assert!(h.call("number.set_value", &[&camera, &motion], json!({"value":5})).is_err());
+    let enable = h.find("switch", "motion:enabled");
+    assert!(h.call("switch.turn_on", &[&enable], json!({"enabled":false})).is_err());
+    let light = h.find("light", KITCHEN);
+    assert!(h.call("switch.turn_off", &[&enable, &light], json!({})).is_err());
+    assert!(h.call("number.set_value", &[&enable], json!({"value":1})).is_err());
+    assert!(b.state().puts.is_empty());
+    for value in [0.0, 2.0] {
+        h.call("number.set_value", &[&motion], json!({"value":value})).unwrap();
+        assert_eq!(b.state().puts.last().unwrap().1, json!({"sensitivity":{"sensitivity":value as u32}}));
+        assert_eq!(h.state(&motion).state, (value as u32).to_string());
+    }
+    h.call("number.set_value", &[&camera], json!({"value":10})).unwrap();
+    assert!(b.state().requests.contains(&("PUT".into(), "/clip/v2/resource/camera_motion/camera-motion".into())));
+    b.set_resource("motion", |r| r["sensitivity"]["sensitivity_max"] = json!(1));
+    refresh(&mut h);
+    assert_eq!(h.attr(&motion, "max"), 1);
+    assert_eq!(h.state(&motion).state, "unknown", "out-of-range reported values are not clamped into observations");
+    assert!(h.call("number.set_value", &[&motion], json!({"value":2})).is_err());
+}
+
+#[test]
+fn sensor_controls_follow_push_updates_capability_removal_and_device_availability() {
+    let b = Bridge::new();
+    sensor_controls(&b);
+    let mut h = streaming(&b);
+    let enable = h.find("switch", "motion:enabled");
+    let sensitivity = h.find("number", "motion:sensitivity");
+    b.push_event(envelope(
+        "sensor-settings",
+        "update",
+        1,
+        json!([
+            {"id":"motion","type":"motion","enabled":false,"sensitivity":{"sensitivity":2,"status":"changing"}}
+        ]),
+    ));
+    h.host_mut().clock_ms = NOW + 1000;
+    h.fire_timer("events").unwrap();
+    assert_eq!(h.state(&enable).state, "off");
+    assert_eq!(h.state(&sensitivity).state, "2");
+    assert_eq!(h.attr(&sensitivity, "sensitivity_status"), "changing");
+    b.push_event(envelope(
+        "sensor-disconnected",
+        "update",
+        2,
+        json!([
+            {"id":"sensor-connectivity","type":"zigbee_connectivity","status":"disconnected"}
+        ]),
+    ));
+    h.host_mut().clock_ms = NOW + 2000;
+    h.fire_timer("events").unwrap();
+    assert_eq!(h.state(&enable).state, "unavailable");
+    assert_eq!(h.state(&sensitivity).state, "unavailable");
+    assert!(h.call("switch.turn_on", &[&enable], json!({})).is_err());
+    assert!(h.call("number.set_value", &[&sensitivity], json!({"value":1})).is_err());
+    assert!(b.state().puts.is_empty());
+    b.push_event(envelope(
+        "remove-capability",
+        "update",
+        3,
+        json!([
+            {"id":"motion","type":"motion","sensitivity":null}
+        ]),
+    ));
+    h.host_mut().clock_ms = NOW + 3000;
+    h.fire_timer("events").unwrap();
+    assert!(!h.entity_ids().contains(&sensitivity));
+    b.push_event(envelope("remove-motion", "delete", 4, json!([{"id":"motion","type":"motion"}])));
+    h.host_mut().clock_ms = NOW + 4000;
+    h.fire_timer("events").unwrap();
+    assert!(!h.entity_ids().contains(&enable));
+}
+
+#[test]
+fn sensor_control_inventory_recovers_from_outages_and_reconciles_after_restart() {
+    let b = Bridge::new();
+    sensor_controls(&b);
+    let mut h = configured(&b);
+    let enable = h.find("switch", "motion:enabled");
+    let sensitivity = h.find("number", "motion:sensitivity");
+    b.set_resource("dev-sensor", |r| r["metadata"]["name"] = json!("Entry sensor"));
+    refresh(&mut h);
+    assert_eq!(h.find("switch", "motion:enabled"), enable);
+    assert_eq!(h.state(&enable).device.as_deref(), Some("Entry sensor"));
+    b.0.lock().unwrap().responses.insert("GET /clip/v2/resource".into(), (503, json!({})));
+    h.restart().unwrap();
+    assert_eq!(h.state(&enable).state, "unavailable");
+    assert_eq!(h.state(&sensitivity).state, "unavailable");
+    assert!(h.call("switch.turn_on", &[&enable], json!({})).is_err());
+    b.0.lock().unwrap().responses.clear();
+    b.set_resource("motion", |r| r["sensitivity"] = Value::Null);
+    refresh(&mut h);
+    assert_eq!(h.state(&enable).state, "on");
+    assert!(!h.entity_ids().contains(&sensitivity));
+    b.0.lock().unwrap().resources.retain(|r| r["id"] != "motion");
+    h.restart().unwrap();
+    assert!(!h.entity_ids().contains(&enable));
+    assert!(b.state().puts.is_empty());
+}
+
+#[test]
+fn sensor_controls_reject_unconfirmed_writes_without_retry_or_optimistic_state() {
+    let b = Bridge::new();
+    sensor_controls(&b);
+    let mut h = configured(&b);
+    let sensitivity = h.find("number", "motion:sensitivity");
+    for (status, body) in [
+        (503, json!({})),
+        (302, json!({})),
+        (200, json!({"data":[]})),
+        (200, json!({"data":[{"rid":"wrong"}]})),
+        (200, json!({"errors":[{"description":"busy"}],"data":[{"rid":"motion"}]})),
+    ] {
+        b.0.lock().unwrap().responses.insert("PUT /clip/v2/resource/motion/motion".into(), (status, body));
+        let before = b.state().requests.iter().filter(|(m, _)| m == "PUT").count();
+        assert!(h.call("number.set_value", &[&sensitivity], json!({"value":2})).is_err());
+        assert_eq!(b.state().requests.iter().filter(|(m, _)| m == "PUT").count(), before + 1);
+        assert_eq!(h.state(&sensitivity).state, "1");
+    }
+    // Acknowledgment without an updated snapshot is accepted but is not a new observation.
+    b.0.lock()
+        .unwrap()
+        .responses
+        .insert("PUT /clip/v2/resource/motion/motion".into(), (200, json!({"data":[{"rid":"motion"}]})));
+    h.call("number.set_value", &[&sensitivity], json!({"value":2})).unwrap();
+    assert_eq!(h.state(&sensitivity).state, "1");
+    b.0.lock().unwrap().responses.insert("GET /clip/v2/resource".into(), (503, json!({})));
+    h.call("number.set_value", &[&sensitivity], json!({"value":2})).unwrap();
+    assert_eq!(
+        h.state(&sensitivity).state,
+        "unavailable",
+        "an accepted command with a failed refresh cannot invent state"
+    );
+}
+
+#[test]
+fn sensor_controls_require_supported_fields_and_do_not_guess_missing_limits() {
+    let b = Bridge::new();
+    sensor_controls(&b);
+    for id in ["group-motion", "temperature", "battery", "tamper"] {
+        b.set_resource(id, |r| {
+            r["enabled"] = json!(true);
+            r["sensitivity"] = json!({"sensitivity":1,"sensitivity_max":2});
+        });
+    }
+    let mut h = configured(&b);
+    assert_eq!(h.host().entities.values().filter(|e| e.domain == "number").count(), 2);
+    for max in [Value::Null, json!(-1), json!(2.5), json!("10"), json!(4294967296_u64)] {
+        b.set_resource("motion", |r| r["sensitivity"]["sensitivity_max"] = max);
+        refresh(&mut h);
+        assert!(!h.host().entities.values().any(|e| e.domain == "number" && e.unique_id == "motion:sensitivity"));
+    }
+    b.set_resource("motion", |r| {
+        r["enabled"] = json!("true");
+        r["sensitivity"] = json!({"sensitivity":-1,"sensitivity_max":2,"status":"unexpected"});
+    });
+    refresh(&mut h);
+    assert!(!h.host().entities.values().any(|e| e.domain == "switch" && e.unique_id == "motion:enabled"));
+    let sensitivity = h.find("number", "motion:sensitivity");
+    assert_eq!(h.state(&sensitivity).state, "unknown");
+    assert_eq!(h.attr(&sensitivity, "sensitivity_status"), "unknown");
+    assert!(b.state().puts.is_empty());
+}
+
 #[test]
 fn sensor_reports_use_native_units_and_prefer_modern_values() {
     let b = Bridge::new();

@@ -254,6 +254,7 @@ impl Hue {
             self.descriptions.remove(&id);
         }
         self.apply_sensors(snapshot, offline)?;
+        self.apply_sensor_controls(snapshot, offline)?;
         self.apply_actions(snapshot, offline)
     }
 }

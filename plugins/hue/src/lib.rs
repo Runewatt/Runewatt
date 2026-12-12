@@ -9,6 +9,7 @@
 //! first use.
 
 mod actions;
+mod controls;
 mod inventory;
 mod sensors;
 mod stream;
@@ -106,6 +107,7 @@ struct Hue {
     lights: BTreeMap<String, (Entity, Light)>,
     scenes: BTreeMap<String, (Entity, Value)>,
     sensors: BTreeMap<String, Entity>,
+    sensor_controls: BTreeMap<String, controls::Control>,
     actions: BTreeMap<String, actions::Action>,
     resources: BTreeMap<String, Value>,
     stream: Option<stream::Stream>,
@@ -323,6 +325,9 @@ impl Hue {
                 for entity in self.sensors.values_mut() {
                     entity.unavailable()?;
                 }
+                for control in self.sensor_controls.values_mut() {
+                    control.entity.unavailable()?;
+                }
                 for action in self.actions.values_mut() {
                     action.entity.unavailable()?;
                 }
@@ -519,6 +524,7 @@ impl Plugin for Hue {
             lights: BTreeMap::new(),
             scenes: BTreeMap::new(),
             sensors: BTreeMap::new(),
+            sensor_controls: BTreeMap::new(),
             actions: BTreeMap::new(),
             resources: BTreeMap::new(),
             stream: None,
@@ -576,14 +582,22 @@ impl Plugin for Hue {
             return self.refresh().map(Some);
         }
         if call.entity_ids.is_empty() {
-            bail!("Choose Hue lights or scenes");
+            bail!("Choose Hue lights, scenes or sensor controls");
         }
         if self.status.state() != Some("connected") {
             bail!("The Hue Bridge is not connected. Test its connection or pair it first.");
         }
         // Validate every target and command before changing any device.
         let mut commands = Vec::new();
+        let mut seen = BTreeSet::new();
         for eid in &call.entity_ids {
+            if !seen.insert(eid) {
+                continue;
+            }
+            if matches!(call.domain.as_str(), "switch" | "number") {
+                commands.push(self.sensor_command(eid, &call)?);
+                continue;
+            }
             if call.domain == "scene" && call.service == "turn_on" {
                 let (id, (entity, _)) = self
                     .scenes

@@ -40,7 +40,9 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
 - [x] Hue sensor readings: motion/camera/grouped motion, temperature, individual/grouped
   illuminance, battery, contact and tamper; modern/legacy report formats, invalid/disabled
   readings, disconnected devices and cached inventory recovery (v0.7.13; protocol fixtures).
-- [ ] Hue sensor enable/sensitivity controls and MotionAware security/convenience-area resources.
+- [x] Hue sensor enable/sensitivity controls with reported capabilities/ranges, configuration
+  entities, multi-target validation, push updates and failure/recovery tests (v0.7.19).
+- [ ] Hue MotionAware security/convenience-area resources.
 - [x] Hue button/rotary events and push updates, with bounded event-stream parsing, reconnects,
   polling fallback and persisted replay suppression (v0.7.14; protocol and production routing tests).
 - [ ] Verify Hue lights, sensors, button/rotary actions and reconnects with a real bridge.
