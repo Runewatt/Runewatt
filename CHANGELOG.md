@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.7.25 (2026-12-11)
+
+### MQTT discovery details and stale readings
+
+- MQTT package 0.10.0 adds JSON attribute topics and templates, including `tojson`, shared state/detail topics, wildcard filters and bounded snapshots. Invalid details preserve the last valid snapshot; payloads cannot replace entity identity or configured capabilities.
+- Sensors and binary sensors honor `expire_after`; binary sensors also honor `off_delay`. Repeated valid readings refresh their deadlines. Attribute and availability messages cannot revive an expired reading, and an automatic OFF cannot extend its lifetime.
+- Protocol tests cover malformed data, limits, repeated readings, configuration edits, removal and reconnects. A real-server test checks attributes against production memory limits and verifies expiry/recovery through the built-in broker. Retained readings start a new expiry period when received; reading age is not persisted across restarts.
+- Update the server import regression test for the QoS 1/2 support added in v0.7.23: valid levels remain preserved and disabled on import; invalid levels remain disabled drafts.
+
 ## v0.7.24 (2026-12-11)
 
 ### Built-in MQTT delivery quality

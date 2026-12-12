@@ -2,7 +2,7 @@
 //!
 //! Supported: `{{ value }}`, `{{ value_json.a.b }}`, `{{ value_json['a b'] }}`,
 //! `{{ value_json.list[0] }}`, and filters `float`, `int`, `round(n)`,
-//! `lower`, `upper`, `string`, `default(x)` / `d(x)`. Plain text around the
+//! `lower`, `upper`, `string`, `tojson`, `default(x)` / `d(x)`. Plain text around the
 //! expressions is kept. Anything else returns `None`.
 
 use runewatt_plugin_sdk::Value;
@@ -59,6 +59,7 @@ fn expr(e: &str, payload: &str, json: Option<&Value>) -> Option<String> {
             "lower" => Some(Value::String(text(v.as_ref()?).to_lowercase())),
             "upper" => Some(Value::String(text(v.as_ref()?).to_uppercase())),
             "string" => Some(Value::String(text(v.as_ref()?))),
+            "tojson" if arg.is_none() => Some(Value::String(v.as_ref()?.to_string())),
             _ => return None,
         };
     }

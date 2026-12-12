@@ -1838,18 +1838,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn mqtt_import_is_disabled_and_keeps_unsupported_qos_as_a_draft() {
+    fn mqtt_import_preserves_supported_qos_and_keeps_invalid_levels_as_disabled_drafts() {
         use crate::ha_import::Fate;
         let house = Runewatt::new_in_memory();
         let mut stored = BTreeMap::new();
-        let items = [0, 1].into_iter().map(|qos| (format!("mqtt_{qos}"), json!({"alias":"MQTT", "trigger":[{"platform":"mqtt", "topic":"home/+", "qos":qos}], "action":[{"event":"pressed"}]}))).collect();
+        let items = [0, 1, 2, 3].into_iter().map(|qos| (format!("mqtt_{qos}"), json!({"alias":"MQTT", "trigger":[{"platform":"mqtt", "topic":"home/+", "qos":qos}], "action":[{"event":"pressed"}]}))).collect();
         let result = plan_import(&house, &mut stored, items);
-        assert!(matches!(result[0].1, Fate::Added));
-        assert!(matches!(result[1].1, Fate::Draft(_)));
-        assert!(!stored["mqtt_0"].enabled);
-        assert!(stored["mqtt_0"].scopes.contains(&"events:subscribe:mqtt_client_message".into()));
-        assert!(stored["mqtt_1"].config.is_none());
-        assert!(stored["mqtt_1"].pending.is_some());
+        for (qos, (_, fate)) in result.iter().take(3).enumerate() {
+            assert!(matches!(fate, Fate::Added));
+            let record = &stored[&format!("mqtt_{qos}")];
+            assert!(!record.enabled);
+            assert!(record.scopes.contains(&"events:subscribe:mqtt_client_message".into()));
+            assert_eq!(record.config.as_ref().unwrap()["triggers"][0]["qos"], qos);
+            assert!(record.pending.is_none());
+        }
+        assert!(matches!(result[3].1, Fate::Draft(_)));
+        assert!(!stored["mqtt_3"].enabled);
+        assert!(stored["mqtt_3"].config.is_none());
+        assert_eq!(stored["mqtt_3"].pending.as_ref().unwrap().config["triggers"][0]["qos"], 3);
     }
 
     #[test]

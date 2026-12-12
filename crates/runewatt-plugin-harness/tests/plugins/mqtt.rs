@@ -5,6 +5,292 @@ use std::time::Duration;
 const BROKER: &str = "192.168.1.5";
 
 #[test]
+fn json_attributes_share_state_topics_extract_objects_and_protect_metadata() {
+    let b = Broker::new();
+    b.publish("homeassistant/sensor/details/config", &json!({"uniq_id":"details","~":"device", "stat_t":"~/state",
+        "val_tpl":"{{ value_json.temperature }}", "json_attr_t":"~/state", "json_attr_tpl":"{{ value_json.details | tojson }}",
+        "unit_of_meas":"°C", "stat_cla":"measurement", "name":"Temperature"}).to_string(), true);
+    b.publish(
+        "device/state",
+        &json!({"temperature":21,"details":{"battery":93,"nested":{"list":[true,null,"a\"b"]},
+        "state":"unlocked", "friendly_name":"Fake", "supported_features":999,"unit_of_measurement":"wrong",
+        "state_class":"total", "device_class":"lock"}})
+        .to_string(),
+        true,
+    );
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let id = h.find("sensor", "details");
+    assert_eq!(h.state(&id).state, "21");
+    assert_eq!(h.attr(&id, "battery"), 93);
+    assert_eq!(h.attr(&id, "nested"), json!({"list":[true,null,"a\"b"]}));
+    assert_eq!(h.attr(&id, "unit_of_measurement"), "°C");
+    assert_eq!(h.attr(&id, "state_class"), "measurement");
+    for key in ["state", "friendly_name", "supported_features", "device_class"] {
+        assert_eq!(h.attr(&id, key), Value::Null);
+    }
+    b.publish("device/state", r#"{"temperature":22,"details":{"rssi":-63}}"#, false);
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, "22");
+    assert_eq!(h.attr(&id, "battery"), Value::Null, "snapshots replace previous attributes");
+    assert_eq!(h.attr(&id, "rssi"), -63);
+    b.publish("device/state", r#"{"temperature":23,"details":{}}"#, false);
+    tick(&mut h);
+    assert_eq!(h.attr(&id, "rssi"), Value::Null);
+    assert_eq!(h.attr(&id, "unit_of_measurement"), "°C");
+}
+
+#[test]
+fn json_attributes_reject_invalid_or_large_snapshots_without_losing_state_or_broker() {
+    let b = Broker::new();
+    b.publish(
+        "homeassistant/number/details/config",
+        &json!({"uniq_id":"details","cmd_t":"device/set", "stat_t":"device/state",
+        "min":0,"max":100,"json_attributes_topic":"device/attrs"})
+        .to_string(),
+        true,
+    );
+    b.publish("device/state", "30", true);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let id = h.find("number", "details");
+    b.publish("device/attrs", r#"{"battery":90,"min":-999,"max":999,"step":0}"#, false);
+    tick(&mut h);
+    assert_eq!(h.attr(&id, "min"), 0.0);
+    assert_eq!(h.attr(&id, "max"), 100.0);
+    assert_eq!(h.attr(&id, "step"), 1.0);
+    let mut deep = json!(0);
+    for _ in 0..18 {
+        deep = json!({"nested":deep});
+    }
+    let bad = [
+        "invalid".into(),
+        "[]".into(),
+        "null".into(),
+        "\"text\"".into(),
+        json!({"large":"x".repeat(8192)}).to_string(),
+        json!({"list":vec![0;256]}).to_string(),
+        deep.to_string(),
+    ];
+    for payload in bad {
+        b.publish("device/attrs", &payload, false);
+        tick(&mut h);
+        assert_eq!(h.attr(&id, "battery"), 90);
+        assert_eq!(h.state(&id).state, "30");
+        assert_eq!(h.state(&h.find("sensor", "__runewatt_mqtt_connection")).state, "connected");
+    }
+    assert_eq!(h.host().logs.iter().filter(|(_, m)| m.contains("MQTT attributes need")).count(), 1);
+    b.publish("device/attrs", r#"{"battery":89}"#, false);
+    tick(&mut h);
+    assert_eq!(h.attr(&id, "battery"), 89);
+}
+
+#[test]
+fn attribute_routes_handle_wildcards_updates_removal_and_reconnect() {
+    let b = Broker::new();
+    b.0.lock().unwrap().grant_requested_qos = true;
+    let topic = "homeassistant/sensor/details/config";
+    let mut cfg = json!({"uniq_id":"details", "stat_t":"device/state", "json_attr_t":"device/+/attrs", "qos":2});
+    b.publish(topic, &cfg.to_string(), true);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let id = h.find("sensor", "details");
+    assert!(b.0.lock().unwrap().subscription_requests.contains(&("device/+/attrs".into(), 2)));
+    b.publish("device/one/attrs", r#"{"rssi":-70}"#, false);
+    tick(&mut h);
+    assert_eq!(h.attr(&id, "rssi"), -70);
+    b.kick();
+    tick(&mut h);
+    h.advance(Duration::from_secs(17)).unwrap();
+    tick(&mut h);
+    assert_eq!(h.attr(&id, "rssi"), Value::Null, "non-retained old details must not survive reconnect");
+    b.publish("device/two/attrs", r#"{"rssi":-60}"#, false);
+    tick(&mut h);
+    assert_eq!(h.attr(&id, "rssi"), -60);
+    cfg["json_attr_t"] = json!("new/attrs");
+    b.publish(topic, &cfg.to_string(), true);
+    tick(&mut h);
+    assert!(!b.subscriptions().contains(&"device/+/attrs".into()));
+    b.publish("device/two/attrs", r#"{"rssi":-99}"#, false);
+    b.publish("new/attrs", r#"{"rssi":-50}"#, false);
+    tick(&mut h);
+    assert_eq!(h.attr(&id, "rssi"), -50);
+    b.publish(topic, "", true);
+    tick(&mut h);
+    assert!(discovered_ids(&h).is_empty());
+    assert!(!b.subscriptions().contains(&"new/attrs".into()));
+}
+
+#[test]
+fn sensor_expiry_requires_a_reading_and_only_state_messages_refresh_it() {
+    let b = Broker::new();
+    b.publish(
+        "homeassistant/sensor/temp/config",
+        &json!({"uniq_id":"temp","stat_t":"temp/state","exp_aft":5,
+        "val_tpl":"{{ value_json.temperature }}", "json_attr_t":"temp/details", "avty_t":"temp/online"})
+        .to_string(),
+        true,
+    );
+    b.publish("temp/online", "online", true);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let id = h.find("sensor", "temp");
+    assert_eq!(h.state(&id).state, "unavailable");
+    b.publish("temp/state", r#"{"temperature":21}"#, false);
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, "21");
+    h.advance(Duration::from_secs(3)).unwrap();
+    b.publish("temp/state", r#"{"temperature":21}"#, false);
+    tick(&mut h);
+    h.advance(Duration::from_secs(4)).unwrap();
+    assert_eq!(h.state(&id).state, "21", "identical valid readings refresh expiry");
+    b.publish("temp/state", "{}", false);
+    b.publish("temp/details", r#"{"battery":80}"#, false);
+    b.publish("temp/online", "online", false);
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, "unavailable");
+    b.publish("temp/online", "offline", false);
+    b.publish("temp/state", r#"{"temperature":22}"#, false);
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, "unavailable", "a fresh reading cannot bypass offline availability");
+    b.publish("temp/online", "online", false);
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, "22");
+    assert_eq!(h.attr(&id, "battery"), 80);
+}
+
+#[test]
+fn binary_off_delay_restarts_on_repeated_on_and_ignores_invalid_payloads() {
+    let b = Broker::new();
+    b.publish(
+        "homeassistant/binary_sensor/motion/config",
+        &json!({"uniq_id":"motion", "stat_t":"motion/state",
+        "pl_on":"yes", "pl_off":"no", "off_dly":4, "exp_aft":8})
+        .to_string(),
+        true,
+    );
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let id = h.find("binary_sensor", "motion");
+    b.publish("motion/state", "yes", false);
+    tick(&mut h);
+    h.advance(Duration::from_secs(2)).unwrap();
+    b.publish("motion/state", "yes", false);
+    tick(&mut h);
+    h.advance(Duration::from_secs(3)).unwrap();
+    assert_eq!(h.state(&id).state, "on");
+    b.publish("motion/state", "unrecognized", false);
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, "off", "off delay uses the last valid ON");
+    h.advance(Duration::from_secs(4)).unwrap();
+    assert_eq!(h.state(&id).state, "unavailable", "automatic OFF does not refresh expiry");
+    b.publish("motion/state", "None", false);
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, "unknown");
+    b.publish("motion/state", "yes", false);
+    tick(&mut h);
+    b.publish("motion/state", "no", false);
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, "off");
+    b.publish("motion/state", "None", false);
+    tick(&mut h);
+    h.advance(Duration::from_secs(4)).unwrap();
+    assert_eq!(h.state(&id).state, "unknown", "OFF/unknown cancel a pending automatic OFF");
+}
+
+#[test]
+fn expiry_and_off_delay_follow_config_changes_removal_and_reconnect() {
+    let b = Broker::new();
+    let topic = "homeassistant/binary_sensor/motion/config";
+    let mut cfg = json!({"uniq_id":"motion", "stat_t":"motion/state", "expire_after":5, "off_delay":3});
+    b.publish(topic, &cfg.to_string(), true);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let id = h.find("binary_sensor", "motion");
+    b.publish("motion/state", "ON", false);
+    tick(&mut h);
+    b.publish(topic, &cfg.to_string(), true);
+    tick(&mut h);
+    h.advance(Duration::from_secs(2)).unwrap();
+    assert_eq!(h.state(&id).state, "off", "identical discovery keeps its original deadlines");
+    cfg["expire_after"] = json!(0);
+    cfg.as_object_mut().unwrap().remove("off_delay");
+    b.publish(topic, &cfg.to_string(), true);
+    b.publish("motion/state", "ON", false);
+    tick(&mut h);
+    h.advance(Duration::from_secs(8)).unwrap();
+    assert_eq!(h.state(&id).state, "on", "removed/disabled timers no longer fire");
+    cfg["expire_after"] = json!(5);
+    cfg["off_delay"] = json!(0);
+    b.publish(topic, &cfg.to_string(), true);
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, "unavailable", "changed config needs a new reading");
+    b.publish("motion/state", "ON", true);
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, "off", "zero off_delay resets on the same timer turn");
+    b.kick();
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, "unavailable");
+    h.advance(Duration::from_secs(17)).unwrap();
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, "off", "retained state starts a new expiry period on receipt");
+    h.advance(Duration::from_secs(5)).unwrap();
+    assert_eq!(h.state(&id).state, "unavailable");
+    b.publish(topic, "", true);
+    tick(&mut h);
+    h.advance(Duration::from_secs(5)).unwrap();
+    assert!(discovered_ids(&h).is_empty());
+}
+
+#[test]
+fn advanced_discovery_validation_preserves_previous_single_and_device_configs() {
+    let b = Broker::new();
+    let topic = "homeassistant/sensor/temp/config";
+    let cfg = json!({"uniq_id":"temp", "stat_t":"temp/state", "expire_after":10});
+    b.publish(topic, &cfg.to_string(), true);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let id = h.find("sensor", "temp");
+    for (key, value) in [
+        ("expire_after", json!(-1)),
+        ("expire_after", json!(1.5)),
+        ("expire_after", json!("5")),
+        ("expire_after", json!(u64::MAX)),
+        ("off_delay", Value::Null),
+        ("off_delay", json!(-1)),
+        ("json_attributes_topic", json!("bad/#/filter")),
+        ("json_attributes_topic", json!(3)),
+        ("json_attributes_template", json!({})),
+    ] {
+        let mut invalid = cfg.clone();
+        invalid[key] = value;
+        invalid["stat_t"] = json!("wrong/state");
+        b.publish(topic, &invalid.to_string(), true);
+        tick(&mut h);
+        assert!(!b.subscriptions().contains(&"wrong/state".into()));
+    }
+    b.publish("temp/state", "20", false);
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, "20");
+    let mut envelope = json!({"device":{"identifiers":["multi"]},"origin":{"name":"fixture"},"components":{
+        "a":{"p":"sensor","unique_id":"a","state_topic":"multi/state","expire_after":5,"json_attr_t":"multi/details"},
+        "b":{"p":"binary_sensor","unique_id":"b","state_topic":"multi/motion","off_delay":2}
+    }});
+    b.publish(DEVICE_CONFIG, &envelope.to_string(), true);
+    tick(&mut h);
+    let a = h.find("sensor", "a");
+    let motion = h.find("binary_sensor", "b");
+    b.publish("multi/state", "31", false);
+    b.publish("multi/details", r#"{"battery":100}"#, false);
+    b.publish("multi/motion", "ON", false);
+    tick(&mut h);
+    assert_eq!(h.state(&a).state, "31");
+    assert_eq!(h.attr(&a, "battery"), 100);
+    envelope["components"]["a"]["state_topic"] = json!("wrong/state");
+    envelope["components"]["b"]["off_delay"] = json!(-1);
+    b.publish(DEVICE_CONFIG, &envelope.to_string(), true);
+    tick(&mut h);
+    assert!(!b.subscriptions().contains(&"wrong/state".into()));
+    tick(&mut h);
+    assert_eq!(h.state(&motion).state, "off");
+    h.advance(Duration::from_secs(3)).unwrap();
+    assert_eq!(h.state(&a).state, "unavailable");
+}
+
+#[test]
 fn device_action_envelope_updates_swap_definitions_atomically() {
     let b = Broker::new();
     let mut cfg = json!({"device":{"identifiers":["remote"],"name":"Remote"},"origin":{"name":"fixture"},"components":{

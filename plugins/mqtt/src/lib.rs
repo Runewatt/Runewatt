@@ -6,6 +6,7 @@
 //! read values (templates). This plugin keeps one broker connection, follows
 //! those descriptions and turns them into Runewatt entities.
 
+mod attributes;
 mod discovery;
 mod event_devices;
 mod proto;
@@ -99,13 +100,17 @@ const ABBREV: &[(&str, &str)] = &[
     ("dev", "device"),
     ("dev_cla", "device_class"),
     ("ent_cat", "entity_category"),
+    ("exp_aft", "expire_after"),
     ("ic", "icon"),
+    ("json_attr_t", "json_attributes_topic"),
+    ("json_attr_tpl", "json_attributes_template"),
     ("max_temp", "max_temp"),
     ("min_temp", "min_temp"),
     ("mode_cmd_t", "mode_command_topic"),
     ("mode_stat_t", "mode_state_topic"),
     ("mode_stat_tpl", "mode_state_template"),
     ("obj_id", "object_id"),
+    ("off_dly", "off_delay"),
     ("opt", "optimistic"),
     ("o", "origin"),
     ("p", "platform"),
@@ -240,11 +245,58 @@ struct Ent {
     avail: BTreeMap<String, bool>,
     last_avail: Option<bool>,
     warned: bool,
+    attributes: Value,
+    warned_attributes: bool,
+    expires_at: Option<u64>,
+    off_at: Option<u64>,
 }
 
 impl Ent {
     fn role_value(&self, role: &str) -> Option<&str> {
         self.values.get(role).map(String::as_str)
+    }
+
+    fn expire_after(&self) -> Option<u64> {
+        matches!(self.component.as_str(), "sensor" | "binary_sensor")
+            .then(|| self.cfg["expire_after"].as_u64())
+            .flatten()
+            .filter(|s| *s > 0)
+    }
+
+    fn clear_readings(&mut self) {
+        self.values.clear();
+        self.attributes = json!({});
+        self.expires_at = None;
+        self.off_at = None;
+    }
+
+    fn state_received(&mut self, value: &str, now: u64) -> bool {
+        if self.component == "binary_sensor" {
+            let on = p(&self.cfg, "payload_on", "ON");
+            if value != on && value != p(&self.cfg, "payload_off", "OFF") && value != "None" {
+                return false;
+            }
+            self.off_at =
+                (value == on).then(|| self.cfg["off_delay"].as_u64()).flatten().map(|s| now.saturating_add(s * 1000));
+        }
+        self.expires_at = self.expire_after().map(|s| now.saturating_add(s * 1000));
+        true
+    }
+
+    fn advance(&mut self, now: u64) -> Result<()> {
+        let off = self.off_at.is_some_and(|t| now >= t);
+        let expired = self.expires_at.is_some_and(|t| now >= t);
+        if off {
+            self.off_at = None;
+            self.values.insert("state".into(), p(&self.cfg, "payload_off", "OFF"));
+        }
+        if expired {
+            self.expires_at = None;
+        }
+        if off || expired {
+            self.render()?;
+        }
+        Ok(())
     }
 
     fn render(&mut self) -> Result<()> {
@@ -254,7 +306,7 @@ impl Ent {
                 "any" => self.avail.values().any(|v| *v),
                 _ => self.last_avail.unwrap_or(false),
             };
-        if !available {
+        if !available || (self.expire_after().is_some() && self.expires_at.is_none_or(|t| timers::now_ms() >= t)) {
             self.entity.unavailable()?;
             return Ok(());
         }
@@ -422,7 +474,7 @@ impl Ent {
             "button" => ("unknown".into(), json!({})),
             _ => return Ok(()),
         };
-        self.entity.set(&state, attrs)?;
+        self.entity.set(&state, attributes::merge(&self.attributes, attrs))?;
         Ok(())
     }
 }
@@ -808,9 +860,12 @@ impl Mqtt {
                 runewatt_plugin_sdk::events::fire("mqtt_client_trigger", &event)?;
             }
         }
-        let Some(targets) = self.routes.get(topic).cloned() else {
-            return Ok(());
-        };
+        let mut targets = self.routes.get(topic).cloned().unwrap_or_default();
+        for (filter, routes) in &self.routes {
+            if filter.contains(['+', '#']) && triggers::matches(filter, topic) {
+                targets.extend(routes.iter().cloned());
+            }
+        }
         let mut touched = BTreeSet::new();
         for (uid, role, tpl_key) in targets {
             let Some(e) = self.ents.get_mut(&uid) else { continue };
@@ -845,7 +900,24 @@ impl Mqtt {
                 None if e.component == "text" => payload.to_string(),
                 None => payload.trim().to_string(),
             };
-            e.values.insert(role, v);
+            if role == "attributes" {
+                let Some(attrs) = attributes::parse(&v) else {
+                    if !e.warned_attributes {
+                        warn!(
+                            "{}: MQTT attributes need a JSON object within 8 KiB, 256 values and 16 levels",
+                            e.entity.id
+                        );
+                        e.warned_attributes = true;
+                    }
+                    continue;
+                };
+                e.attributes = attrs;
+            } else {
+                if role == "state" && !e.state_received(&v, timers::now_ms()) {
+                    continue;
+                }
+                e.values.insert(role, v);
+            }
             touched.insert(uid);
         }
         for uid in touched {
@@ -1066,10 +1138,11 @@ impl Mqtt {
             self.unroute(&uid);
             let e = self.ents.get_mut(&uid).unwrap();
             if e.cfg != cfg {
-                e.values.clear();
+                e.clear_readings();
                 e.avail.clear();
                 e.last_avail = None;
                 e.warned = false;
+                e.warned_attributes = false;
             }
             e.cfg = cfg.clone();
         }
@@ -1143,6 +1216,10 @@ impl Mqtt {
                         avail: BTreeMap::new(),
                         last_avail: None,
                         warned: false,
+                        attributes: json!({}),
+                        warned_attributes: false,
+                        expires_at: None,
+                        off_at: None,
                     },
                 );
             }
@@ -1180,6 +1257,7 @@ impl Mqtt {
             "button" => {}
             _ => add("state_topic", "state", Some("value_template")),
         }
+        add("json_attributes_topic", "attributes", Some("json_attributes_template"));
         let mut avail: Vec<String> = cfg["availability"]
             .as_array()
             .into_iter()
@@ -1219,7 +1297,7 @@ impl Mqtt {
             let _ = e.entity.unavailable();
             e.avail.values_mut().for_each(|v| *v = false);
             e.last_avail = None;
-            e.values.clear();
+            e.clear_readings();
         }
         self.retry_at = timers::now_ms() + 15_000;
         for device in self.trigger_devices.values_mut() {
@@ -1344,6 +1422,9 @@ impl Plugin for Mqtt {
         if let Err(e) = self.drain() {
             self.on_disconnect(&e);
             return Ok(());
+        }
+        for e in self.ents.values_mut() {
+            e.advance(timers::now_ms())?;
         }
         if now.saturating_sub(self.last_ping) >= (KEEPALIVE as u64 / 2) * 1000 {
             self.last_ping = now;
@@ -1691,6 +1772,14 @@ fn control_command(template: Option<&str>, value: &str) -> Result<String> {
 }
 
 fn valid_control(component: &str, cfg: &Value) -> bool {
+    if cfg.get("json_attributes_topic").is_some_and(|v| v.as_str().is_none_or(|s| !triggers::valid_filter(s)))
+        || cfg.get("json_attributes_template").is_some_and(|v| !v.is_string())
+        || ["expire_after", "off_delay"]
+            .iter()
+            .any(|key| cfg.get(key).is_some_and(|v| v.as_u64().and_then(|s| s.checked_mul(1000)).is_none()))
+    {
+        return false;
+    }
     if !matches!(component, "number" | "select" | "text") {
         return true;
     }

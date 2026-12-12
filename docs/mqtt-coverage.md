@@ -34,7 +34,7 @@ in either direction; triggers are inactive during the handoff.
 
 | Component | Implemented behavior |
 |---|---|
-| sensor, binary_sensor | State topics, value templates, units/classes and availability |
+| sensor, binary_sensor | State topics, value templates, units/classes, availability and expiry; binary-sensor off delays |
 | switch, button | State and command payloads; press actions |
 | light | Basic and JSON schema, on/off, brightness and color temperature |
 | cover | Open/close/stop and position |
@@ -52,8 +52,8 @@ in either direction; triggers are inactive during the handoff.
 The domain inventory was compared with [Home Assistant's MQTT platform list and discovery
 contract](https://www.home-assistant.io/integrations/mqtt/) on 2026-12-11. A supported domain
 means the behavior named above, not every option on that platform. RGB/XY/HS lights, climate
-presets/fan/swing/humidity modes, fan direction/oscillation, cover tilt, JSON attributes,
-expiry/reset rules, entity naming overrides and arbitrary Jinja remain open. Device metadata
+presets/fan/swing/humidity modes, fan direction/oscillation, cover tilt, sensor reset rules,
+`force_update`, persisted reading age, entity naming overrides and arbitrary Jinja remain open. Device metadata
 currently uses the first identifier; connection-only identifiers and standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
 event entity per device, so button-only remotes receive a registry ID too. The separate
@@ -66,10 +66,46 @@ use the Rust regex-lite syntax; patterns it cannot compile are rejected at disco
 Availability waits for announcements and handles `all`, `any` and `latest` (the default).
 Old availability is discarded on a broker reconnect.
 
+## JSON details and reading lifetime
+
+From v0.7.25 (MQTT package 0.10.0), supported entity domains accept
+`json_attributes_topic` / `json_attr_t` and optional `json_attributes_template` /
+`json_attr_tpl`. A valid JSON object replaces the previous extra attributes; `{}` clears
+them. For nested data, use a template such as `{{ value_json.details | tojson }}`.
+State and detail topics may be the same; each message renders the entity once after both
+updates. Topic filters accept MQTT wildcards and the `~` shorthand. Attributes use the
+entity's discovery QoS and can also be configured inside device-envelope components.
+
+Objects are limited to 8 KiB of rendered JSON, 256 values including the root, and 16
+levels below it. Invalid JSON, non-object values, unsupported templates and oversized
+snapshots preserve previous details and log a bounded warning. Identity, metadata and
+supported-feature fields are protected; computed platform attributes take precedence.
+Config changes and disconnects clear cached details; retained details can restore them.
+
+`expire_after` / `exp_aft` accepts a nonnegative integer number of seconds on sensors and
+binary sensors (0 disables expiry). An expiring sensor starts unavailable and becomes
+available after a valid reading, provided its normal availability conditions also pass.
+Repeated readings refresh the deadline even when the value is unchanged. Missing template
+values and invalid binary-sensor payloads do not refresh it. Detail and availability
+messages never reset the reading's age. This deliberately requires a valid reading,
+rather than treating every packet on a state topic as evidence of fresh state.
+
+`off_delay` / `off_dly` resets a binary sensor to OFF after the specified seconds from
+its latest ON. Repeated ON restarts the delay; OFF or the literal `None` (unknown) cancels
+it. Zero resets on the same processing turn; omitting the field disables it. Automatic
+OFF does not refresh expiry. Timers run on the plugin's one-second polling interval.
+Identical discovery reannouncements preserve deadlines; config edits clear them.
+
+Reconnects discard old readings and deadlines. A retained reading has no trustworthy
+age in MQTT 3.1.1, so receiving it starts a new expiry period; avoid retained state when
+that would make an old measurement appear fresh. Reading age is not restored across
+server restarts. References: [MQTT sensor](https://www.home-assistant.io/integrations/sensor.mqtt/)
+and [MQTT binary sensor](https://www.home-assistant.io/integrations/binary_sensor.mqtt/).
+
 ## Delivery quality
 
 Discovery `qos` accepts the integers 0, 1 or 2 (default 0). This applies to state,
-availability and discovered-action subscriptions and commands. Device-envelope settings
+availability, JSON attributes and discovered-action subscriptions and commands. Device-envelope settings
 are inherited unless a component overrides them. Invalid settings preserve the previous
 configuration. Shared topics use the highest requested QoS and are resubscribed when it
 changes. Broker grants may be lower than requested; grants above the request or refused,

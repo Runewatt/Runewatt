@@ -1365,3 +1365,97 @@ async fn mqtt_qos_commands_work_with_the_built_in_broker() {
     }
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_attributes_and_expiry_work_through_the_production_host() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    let mut client = Client::connect(&server).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    device
+        .publish(
+            "homeassistant/sensor/advanced/config",
+            &json!({"unique_id":"advanced", "name":"Advanced",
+        "state_topic":"advanced/state", "json_attributes_topic":"advanced/attrs", "expire_after":3,
+        "unit_of_measurement":"°C", "device_class":"temperature"})
+            .to_string(),
+            true,
+        )
+        .await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let id = loop {
+        if let Some(e) = server
+            .runewatt
+            .registries
+            .entities
+            .list()
+            .into_iter()
+            .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == "advanced")
+        {
+            break e.entity_id.to_string();
+        }
+        assert!(Instant::now() < deadline, "advanced discovery did not create an entity");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    async fn wait_state(server: &Server, id: &str, expected: &str) {
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            if server.runewatt.states.get_str(id).is_some_and(|s| s.state == expected) {
+                return;
+            }
+            assert!(Instant::now() < deadline, "{id} did not reach {expected}");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+    wait_state(&server, &id, "unavailable").await;
+    // Exercise a full 256-node attribute object under production memory accounting.
+    let mut attrs = serde_json::Map::new();
+    for n in 0..250 {
+        attrs.insert(format!("detail{n}"), json!(n));
+    }
+    attrs.insert("description".into(), json!("x".repeat(3000)));
+    attrs.insert("friendly_name".into(), json!("Fake"));
+    attrs.insert("device_class".into(), json!("lock"));
+    attrs.insert("supported_features".into(), json!(999));
+    attrs.insert("unit_of_measurement".into(), json!("wrong"));
+    device.publish("advanced/attrs", &Value::Object(attrs).to_string(), true).await;
+    device.publish("advanced/state", "21", true).await;
+    wait_state(&server, &id, "21").await;
+    let state = server.runewatt.states.get_str(&id).unwrap();
+    assert_eq!(state.attributes["detail249"], 249);
+    assert_eq!(state.attributes["friendly_name"], "Advanced");
+    assert_eq!(state.attributes["device_class"], "temperature");
+    assert_eq!(state.attributes["unit_of_measurement"], "°C");
+    assert_ne!(state.attributes.get("supported_features"), Some(&json!(999)));
+    device.publish("advanced/attrs", &json!({"too_many":vec![0;300]}).to_string(), false).await;
+    device.publish("advanced/state", "22", false).await;
+    wait_state(&server, &id, "22").await;
+    assert_eq!(server.runewatt.states.get_str(&id).unwrap().attributes["detail249"], 249);
+    wait_state(&server, &id, "unavailable").await;
+    device.publish("advanced/attrs", r#"{"battery":80}"#, false).await;
+    device.publish("advanced/state", "23", false).await;
+    wait_state(&server, &id, "23").await;
+    let state = server.runewatt.states.get_str(&id).unwrap();
+    assert_eq!(state.attributes["battery"], 80);
+    assert!(!state.attributes.contains_key("detail249"));
+    client
+        .ok(json!({"type":"call_service", "domain":"mqtt_client", "service":"test_connection", "service_data":{}}))
+        .await;
+    server.shutdown().await.unwrap();
+}

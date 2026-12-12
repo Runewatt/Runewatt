@@ -34,7 +34,9 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   QoS follows in v0.7.23, including imports, editor controls, nested waits and shared-filter
   updates. The built-in broker adds QoS 1/2 delivery in v0.7.24, with retained bursts,
   queue limits, acknowledgment timeouts, legacy protocol flags and real-server coverage.
-  Advanced discovery fields remain open; persistent MQTT sessions are not implemented.
+  JSON attributes, sensor expiry and binary-sensor off delays follow in v0.7.25, with
+  bounded payloads, lifecycle tests and production-host verification. Other advanced
+  fields remain open; persistent MQTT sessions are not implemented.
 - [ ] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
   keep unsupported templates visible instead of silently accepting them.
 
