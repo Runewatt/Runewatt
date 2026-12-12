@@ -79,10 +79,11 @@ declared event types or device-action capabilities.
 
 Messages received with the MQTT retained flag are ignored on the event state route.
 This prevents an old press from firing when subscribing or reconnecting. Live reports
-still follow the broker's delivery semantics; QoS 1 can redeliver a message. Config
-changes, reconnects and restarts clear the last event to unknown. Restoring the last
-event timestamp/details without replaying it remains open. Availability can hide and
-later reveal an event, so state automations should exclude recovery from unavailable:
+still follow the broker's delivery semantics; QoS 1 can redeliver a message. From
+v0.7.45, reconnects retain the last event, and restarts restore its exact timestamp and
+details from plugin storage. Restoration does not create a new event timestamp.
+Availability and restoration can reveal a previous event, so state automations should
+exclude recovery from unavailable:
 
 ```yaml
 triggers:
@@ -99,15 +100,42 @@ actions:
       entity_id: light.porch
 ```
 
-Event payloads are limited to 2 KiB and the shared JSON node/depth bounds. Up to 64
-distinct nonempty event types fit within 1 KiB of JSON, each at most 128 bytes. Invalid
+Event payloads are limited to 2 KiB in both received and normalized JSON form, plus
+the shared JSON node/depth bounds. Up to 64 distinct nonempty event types fit within
+1 KiB of JSON, each at most 128 bytes. Invalid
 discovery edits preserve the existing routes and event. Reserved internal remote-action
 IDs cannot be claimed by ordinary event discovery.
 
+### Restoring the last event (v0.7.45)
+
+Each accepted live event saves a bounded snapshot. Restarting restores it only when
+the broker address, TLS mode, account name, discovery prefix, unique ID, state topic,
+value template and declared event types still match. Password rotation preserves the
+snapshot; passwords are never stored in cache keys. Renaming a device, updating its
+metadata or migrating discovery with the same event configuration preserves history.
+Changing event topics/templates/types clears the in-memory event and its saved data.
+Removing an event deletes its snapshot. Changes made while stopped reject mismatched
+snapshots on the next discovery announcement.
+
+Restoration publishes the original timestamp after unavailable, without an intermediate
+unknown state. The state-trigger example above therefore ignores recovery and still
+accepts the first live event. Broad state triggers without recovery filters also observe
+availability changes; restoration does not silently hide those changes from the state bus.
+Separate attribute-topic snapshots and availability are refreshed from the broker.
+
+Snapshots share the plugin's existing 1 MiB storage allowance. Each is limited to 4 KiB
+when read, with event JSON and timestamps revalidated. Malformed snapshots are ignored.
+Snapshot read/save failures appear in `mqtt_restore_error` and logs without blocking live events;
+a successful event save clears the diagnostic. Previously saved history can be older if
+a save failed. Old broker/account scopes remain isolated in storage and can be restored
+when selected again; they still count toward the shared quota.
+
 Wasm tests cover repeats, templates, malformed data, bounds, metadata protection,
-edits/removal, envelopes and reconnects. A production broker/host test checks real
+edits/removal, envelopes, reconnects, restart/migration, scope changes and corrupt/full
+storage recovery. A production broker/host test checks real
 automation execution and history, large attribute snapshots, QoS 2 and restart replay
-suppression. Physical devices remain unverified. Contract reviewed against
+suppression, including reading snapshots back from disk after plugin restart.
+Physical devices remain unverified. Contract reviewed against
 [MQTT event](https://www.home-assistant.io/integrations/event.mqtt/) and the MQTT/event
 entity source revisions `866e3a8a58ae92dffb8d6dbf5ee651260a45a3f5` /
 `f118894bc209f0b3e533037019c4784bba85ee2c` on 2026-12-12.

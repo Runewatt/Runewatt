@@ -59,12 +59,18 @@ pub fn receive(c: &Value, values: &mut Readings, payload: &str, now: u64) -> boo
     data["event_type"] = json!(kind);
     data.as_object_mut().unwrap().remove("event_types");
     data.as_object_mut().unwrap().remove("device_triggers");
+    let encoded = data.to_string();
+    // Numeric exponent notation can expand substantially when normalized. Bound
+    // the stored form too, so accepted reports always fit the restoration budget.
+    if encoded.len() > 2048 {
+        return false;
+    }
     let previous =
         values.get("state").and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok()).map(|t| t.timestamp_millis());
     let now = (now.min(i64::MAX as u64) as i64).max(previous.map_or(0, |t| t.saturating_add(1)));
     let Some(at) = chrono::DateTime::from_timestamp_millis(now) else { return false };
     values.insert("state".into(), at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
-    values.insert("event".into(), data.to_string());
+    values.insert("event".into(), encoded);
     true
 }
 

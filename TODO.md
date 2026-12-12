@@ -94,7 +94,10 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   v0.7.44 adds event discovery for buttons, doorbells and motion, with validated types,
   templates and distinct timestamps for repeated events. Wasm and production-host tests
   cover automation/history delivery, retained replay suppression, bounds, edits/removal,
-  availability and restart. Last-event restoration and physical-device checks remain open.
+  availability and restart. v0.7.45 restores event timestamps/details across reconnects
+  and restarts, scoped to broker/account and event configuration. Tests cover migration,
+  topic changes, corrupt/full storage and production automations ignoring recovery.
+  Physical-device checks remain open.
 - [x] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
   keep unsupported templates visible instead of silently accepting them (v0.7.26).
   Synthetic fixtures record reviewed upstream revisions and exercise readings, commands,

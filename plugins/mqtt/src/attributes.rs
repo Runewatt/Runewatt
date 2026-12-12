@@ -30,6 +30,7 @@ fn protected(key: &str) -> bool {
         key,
         "available"
             | "mqtt_template_errors"
+            | "mqtt_restore_error"
             | "device_info"
             | "device_triggers"
             | "event_types"

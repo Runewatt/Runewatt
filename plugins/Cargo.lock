@@ -1387,18 +1387,18 @@ dependencies = [
 
 [[package]]
 name = "runewatt-consoles"
-version = "0.7.44"
+version = "0.7.45"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "runewatt-ir"
-version = "0.7.44"
+version = "0.7.45"
 
 [[package]]
 name = "runewatt-kasa"
-version = "0.7.44"
+version = "0.7.45"
 dependencies = [
  "aes",
  "md-5",

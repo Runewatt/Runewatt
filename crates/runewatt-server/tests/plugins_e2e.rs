@@ -2455,6 +2455,7 @@ async fn mqtt_event_discovery_fires_each_real_event_once_through_automations_and
     device.publish_qos("events/press", r#"{"event_type":"ring","press_count":4}"#, 2).await;
     let event = tokio::time::timeout(Duration::from_secs(15), observed.recv()).await.unwrap().unwrap();
     assert_eq!(event.data["count"], 4);
+    let last_event = event.data["timestamp"].as_str().unwrap().to_string();
     assert!(timestamps.insert(event.data["timestamp"].as_str().unwrap().to_string()));
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
@@ -2486,7 +2487,7 @@ async fn mqtt_event_discovery_fires_each_real_event_once_through_automations_and
             .runewatt
             .states
             .get_str(&id)
-            .is_some_and(|s| s.state == "unknown" && s.attributes.get("battery") == Some(&json!(90)))
+            .is_some_and(|s| s.state == last_event && s.attributes.get("battery") == Some(&json!(90)))
         {
             break;
         }

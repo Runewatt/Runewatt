@@ -12,6 +12,7 @@ mod cover;
 mod devices;
 mod discovery;
 mod event;
+mod event_cache;
 mod event_devices;
 mod fan;
 mod light;
@@ -374,6 +375,7 @@ struct Ent {
     expires_at: Option<u64>,
     off_at: Option<u64>,
     template_issues: Value,
+    event_storage_error: Option<&'static str>,
 }
 
 impl Ent {
@@ -389,7 +391,9 @@ impl Ent {
     }
 
     fn clear_readings(&mut self) {
-        self.values.clear();
+        if self.component != "event" {
+            self.values.clear();
+        }
         self.attributes = json!({});
         self.expires_at = None;
         self.off_at = None;
@@ -428,14 +432,18 @@ impl Ent {
         self.render_report(false)
     }
 
-    fn render_report(&mut self, report: bool) -> Result<()> {
-        let available = self.avail.is_empty()
+    fn available(&self) -> bool {
+        self.avail.is_empty()
             || match s(&self.cfg, "availability_mode").unwrap_or("latest") {
                 "all" => self.avail.values().all(|v| *v),
                 "any" => self.avail.values().any(|v| *v),
                 _ => self.last_avail.unwrap_or(false),
-            };
-        if !available || (self.expire_after().is_some() && self.expires_at.is_none_or(|t| timers::now_ms() >= t)) {
+            }
+    }
+
+    fn render_report(&mut self, report: bool) -> Result<()> {
+        if !self.available() || (self.expire_after().is_some() && self.expires_at.is_none_or(|t| timers::now_ms() >= t))
+        {
             let mut attrs = if self.component == "event" {
                 attributes::merge(&self.attributes, event::render(&self.cfg, &self.values).1)
             } else {
@@ -502,6 +510,9 @@ impl Ent {
     }
 
     fn add_template_issues(&self, attrs: &mut Value) {
+        if let Some(error) = self.event_storage_error {
+            attrs["mqtt_restore_error"] = json!(error);
+        }
         if self.template_issues.as_object().is_some_and(|m| !m.is_empty()) {
             attrs["mqtt_template_errors"] = self.template_issues.clone();
         }
@@ -960,6 +971,16 @@ impl Mqtt {
             } else {
                 if e.component == "event" {
                     if event::receive(&e.cfg, &mut e.values, &v, timers::now_ms()) {
+                        match event_cache::save(&self.cfg, &uid, &e.cfg, &e.values) {
+                            Ok(()) => e.event_storage_error = None,
+                            Err(error) => {
+                                if e.event_storage_error.is_none() {
+                                    warn!("{}: cannot persist last MQTT event: {error}", e.entity.id);
+                                }
+                                e.event_storage_error =
+                                    Some("Last-event persistence failed; restart history may be lost.");
+                            }
+                        }
                         touched.insert(uid);
                     }
                     continue;
@@ -1058,6 +1079,12 @@ impl Mqtt {
     }
 
     fn remove_config(&mut self, key: &str, migrating: bool) -> Result<()> {
+        if !migrating
+            && let Some(uid) = self.config_topics.get(key)
+            && self.ents.get(uid).is_some_and(|e| e.component == "event")
+        {
+            event_cache::forget(&self.cfg, uid)?;
+        }
         self.device_triggers.remove(key);
         self.warned_triggers.remove(key);
         if let Some(uid) = self.config_topics.remove(key) {
@@ -1223,6 +1250,9 @@ impl Mqtt {
             return Ok(());
         }
         if let Some(old) = self.config_topics.get(topic).filter(|old| **old != uid).cloned() {
+            if self.ents.get(&old).is_some_and(|e| e.component == "event") {
+                event_cache::forget(&self.cfg, &old)?;
+            }
             if let Some(e) = self.ents.remove(&old) {
                 runewatt_plugin_sdk::entity::remove(&e.entity.id)?;
             }
@@ -1233,10 +1263,19 @@ impl Mqtt {
             if self.ents[&uid].component != component {
                 return Ok(());
             }
+            let event_changed =
+                component == "event" && event_cache::signature(&self.ents[&uid].cfg) != event_cache::signature(&cfg);
+            if event_changed {
+                event_cache::forget(&self.cfg, &uid)?;
+            }
             // Re-announced (bridges do this on restart): refresh the config, keep the entity.
             self.unroute(&uid);
             let e = self.ents.get_mut(&uid).unwrap();
             if e.cfg != cfg {
+                if event_changed {
+                    e.values.clear();
+                    e.event_storage_error = None;
+                }
                 e.clear_readings();
                 e.avail.clear();
                 e.last_avail = None;
@@ -1277,7 +1316,28 @@ impl Mqtt {
             if let Some(d) = devices::info(dev) {
                 desc = desc.device(&d);
             }
-            let entity = Entity::register(desc, "unknown", json!({}))?;
+            let mut restored = Readings::new(self.next_entity_instance.wrapping_add(1));
+            let mut restore_error = None;
+            if component == "event"
+                && !self.ents.contains_key(&uid)
+                && let Err(error) = event_cache::restore(&self.cfg, &uid, &cfg, &mut restored)
+            {
+                warn!("cannot restore MQTT event {uid}: {error}");
+                restore_error = Some("Stored last event could not be read; waiting for a live event.");
+            }
+            // Never insert an intermediate unknown state before a restored event:
+            // recovery-aware state automations must see unavailable -> old timestamp.
+            let (initial, attrs) = if component == "event" {
+                if let Some(e) = self.ents.get(&uid) {
+                    let (state, attrs) = event::render(&cfg, &e.values);
+                    (if e.available() { state } else { "unavailable".into() }, attrs)
+                } else {
+                    ("unavailable".into(), event::render(&cfg, &restored).1)
+                }
+            } else {
+                ("unknown".into(), json!({}))
+            };
+            let entity = Entity::register(desc, &initial, attrs)?;
             if let Some(e) = self.ents.get_mut(&uid) {
                 e.entity = entity;
             } else {
@@ -1288,7 +1348,7 @@ impl Mqtt {
                         component: component.clone(),
                         cfg: cfg.clone(),
                         entity,
-                        values: Readings::new(self.next_entity_instance),
+                        values: restored,
                         avail: BTreeMap::new(),
                         last_avail: None,
                         warned: false,
@@ -1297,6 +1357,7 @@ impl Mqtt {
                         expires_at: None,
                         off_at: None,
                         template_issues: json!({}),
+                        event_storage_error: restore_error,
                     },
                 );
             }

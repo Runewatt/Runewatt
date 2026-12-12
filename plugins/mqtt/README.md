@@ -8,11 +8,17 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 
 ## Notes
 
+- **Added in v0.7.45 (package 0.22.1):** restore the last event timestamp/details across
+  reconnects and restarts, scoped to broker/account and event configuration. Metadata
+  edits and discovery migration preserve history; topic/template/type changes clear it.
+  Corrupt/full storage cannot stop live events and produces a recoverable diagnostic.
+  Use the coverage guide's recovery filters in state automations to ignore restoration.
+
 - **Added in v0.7.44 (package 0.22.0):** event discovery with declared event types,
   JSON details, templates and distinct receipt timestamps for repeated presses.
   Retained events do not replay on subscription/reconnect. Protocol and real-server
   tests cover automations, history, lifecycle changes and invalid messages. Last-event
-  restoration across reconnects/restarts and physical-device verification remain open.
+  restoration follows in v0.7.45; physical-device verification remains open.
 
 - **Added in v0.7.43 (package 0.21.0):** all device identifiers, normalized network
   connections, connection-only devices and model IDs. Readings and remote actions share

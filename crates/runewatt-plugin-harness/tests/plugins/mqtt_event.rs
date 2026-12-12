@@ -44,6 +44,9 @@ fn retained_events_and_malformed_payloads_do_not_replay_or_replace_last_event() 
     b.publish("doorbell", r#"{"event_type":"ring"}"#, false);
     tick(&mut h);
     let before = h.state(&id).state.clone();
+    let expanded = format!(r#"{{"event_type":"ring","data":[{}]}}"#, vec!["1e15"; 200].join(","));
+    assert!(expanded.len() < 2048);
+    assert!(serde_json::from_str::<Value>(&expanded).unwrap().to_string().len() > 2048);
     for payload in [
         String::new(),
         "None".into(),
@@ -55,6 +58,7 @@ fn retained_events_and_malformed_payloads_do_not_replay_or_replace_last_event() 
         r#"{"event_type":[]}"#.into(),
         json!({"event_type":"ring","data":"x".repeat(4096)}).to_string(),
         json!({"event_type":"ring","data":vec![0;256]}).to_string(),
+        expanded,
     ] {
         b.publish("doorbell", &payload, false);
         tick(&mut h);
@@ -65,10 +69,178 @@ fn retained_events_and_malformed_payloads_do_not_replay_or_replace_last_event() 
     assert_eq!(h.state(&id).state, "unavailable");
     h.advance(Duration::from_secs(17)).unwrap();
     tick(&mut h);
-    assert_eq!(h.state(&id).state, "unknown", "a retained event is not a fresh event after reconnect");
+    assert_eq!(h.state(&id).state, before, "reconnect restores the event without replaying the retained press");
     b.publish("doorbell", r#"{"event_type":"ring"}"#, false);
     tick(&mut h);
     assert!(h.state(&id).state.ends_with('Z'));
+}
+
+#[test]
+fn last_event_survives_restart_metadata_edits_and_discovery_migration() {
+    let b = Broker::new();
+    let mut cfg = json!({"stat_t":"doorbell","evt_typ":["ring"],"name":"Front"});
+    discovery(&b, cfg.clone());
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let id = h.find("event", "doorbell");
+    b.publish("doorbell", r#"{"event_type":"ring","count":42}"#, false);
+    tick(&mut h);
+    let before = h.state(&id).state.clone();
+    h.restart().unwrap();
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, before);
+    assert_eq!(h.attr(&id, "count"), 42);
+    cfg["name"] = json!("Renamed");
+    discovery(&b, cfg);
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, before);
+    b.publish("homeassistant/event/doorbell/config", r#"{"migrate_discovery":true}"#, true);
+    tick(&mut h);
+    b.publish(
+        "homeassistant/device/bell/config",
+        &json!({"dev":{"ids":"bell"},"o":{"name":"test"},
+        "cmps":{"press":{"p":"event","uniq_id":"doorbell","stat_t":"doorbell","evt_typ":["ring"]}}})
+        .to_string(),
+        true,
+    );
+    tick(&mut h);
+    b.publish("homeassistant/event/doorbell/config", "", true);
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, before);
+    h.restart().unwrap();
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, before);
+    assert_eq!(h.attr(&id, "count"), 42);
+    b.publish("doorbell", r#"{"event_type":"ring","count":43}"#, false);
+    tick(&mut h);
+    assert!(h.state(&id).state > before);
+    b.publish("homeassistant/device/bell/config", "", true);
+    tick(&mut h);
+    assert!(!h.host().storage.keys().any(|k| k.starts_with("mqtt-event-v1:")));
+    discovery(&b, json!({"stat_t":"doorbell","evt_typ":["ring"]}));
+    tick(&mut h);
+    assert_eq!(h.state(&h.find("event", "doorbell")).state, "unknown");
+}
+
+#[test]
+fn changed_event_routes_and_templates_cannot_restore_old_snapshots() {
+    let b = Broker::new();
+    discovery(&b, json!({"stat_t":"doorbell","evt_typ":["ring"]}));
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let id = h.find("event", "doorbell");
+    b.publish("doorbell", r#"{"event_type":"ring"}"#, false);
+    tick(&mut h);
+    // Simulate a discovery change while the plugin is stopped; stale disk data
+    // must also be rejected when there is no previous in-memory configuration.
+    discovery(&b, json!({"stat_t":"new","evt_typ":["ring"]}));
+    h.restart().unwrap();
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, "unknown");
+    b.publish("new", r#"{"event_type":"ring"}"#, false);
+    tick(&mut h);
+    discovery(&b, json!({"stat_t":"new","evt_typ":["ring"],"val_tpl":"{{ value_json | tojson }}"}));
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, "unknown");
+    h.restart().unwrap();
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, "unknown");
+    assert!(!h.host().storage.keys().any(|k| k.starts_with("mqtt-event-v1:")));
+}
+
+#[test]
+fn last_event_storage_is_account_scoped_and_password_rotation_preserves_it() {
+    let b = Broker::new();
+    discovery(&b, json!({"stat_t":"doorbell","evt_typ":["ring"]}));
+    let mut h = start(&b, json!({"broker":BROKER,"username":"alice","password":"old-secret"}));
+    let id = h.find("event", "doorbell");
+    b.publish("doorbell", r#"{"event_type":"ring","account":"alice"}"#, false);
+    tick(&mut h);
+    let before = h.state(&id).state.clone();
+    h.reconfigure(json!({"broker":BROKER,"username":"alice","password":"new-secret"})).unwrap();
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, before);
+    h.reconfigure(json!({"broker":BROKER,"username":"bob","password":"new-secret"})).unwrap();
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, "unknown");
+    assert_eq!(h.attr(&id, "account"), Value::Null);
+    for key in h.host().storage.keys() {
+        assert!(!key.contains("alice") && !key.contains("secret"));
+    }
+}
+
+#[test]
+fn event_snapshots_do_not_cross_brokers_or_discovery_prefixes() {
+    let a = Broker::new();
+    let b = Broker::new();
+    let cfg = json!({"stat_t":"doorbell","evt_typ":["ring"]});
+    discovery(&a, cfg.clone());
+    discovery(&b, cfg);
+    let other = "192.168.1.6";
+    let mut h = Harness::new("mqtt")
+        .config(json!({"broker":BROKER}))
+        .net(FakeNet::new().tcp(BROKER, 1883, a.session()).tcp(other, 1883, b.session()))
+        .build()
+        .unwrap();
+    h.init().unwrap();
+    tick(&mut h);
+    let id = h.find("event", "doorbell");
+    a.publish("doorbell", r#"{"event_type":"ring","source":"first"}"#, false);
+    tick(&mut h);
+    let before = h.state(&id).state.clone();
+    h.reconfigure(json!({"broker":other})).unwrap();
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, "unknown");
+    b.publish("doorbell", r#"{"event_type":"ring","source":"second"}"#, false);
+    tick(&mut h);
+    b.publish("custom/event/doorbell/config", r#"{"uniq_id":"doorbell","stat_t":"doorbell","evt_typ":["ring"]}"#, true);
+    h.reconfigure(json!({"broker":other,"discovery_prefix":"custom"})).unwrap();
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, "unknown");
+    assert_eq!(h.attr(&id, "source"), Value::Null);
+    h.reconfigure(json!({"broker":BROKER})).unwrap();
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, before);
+    assert_eq!(h.attr(&id, "source"), "first");
+}
+
+#[test]
+fn corrupt_or_full_event_storage_does_not_stop_live_events_and_recovers() {
+    let b = Broker::new();
+    discovery(&b, json!({"stat_t":"doorbell","evt_typ":["ring"]}));
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let id = h.find("event", "doorbell");
+    b.publish("doorbell", r#"{"event_type":"ring"}"#, false);
+    tick(&mut h);
+    let key = h.host().storage.keys().find(|k| k.starts_with("mqtt-event-v1:")).unwrap().clone();
+    for corrupt in [b"invalid".to_vec(), vec![b'x'; 4097], br#"{"version":999}"#.to_vec()] {
+        h.host_mut().storage.insert(key.clone(), corrupt);
+        h.restart().unwrap();
+        tick(&mut h);
+        assert_eq!(h.state(&id).state, "unknown");
+        assert!(h.attr(&id, "mqtt_restore_error").is_string());
+        b.publish("doorbell", r#"{"event_type":"ring"}"#, false);
+        tick(&mut h);
+        assert!(h.state(&id).state.ends_with('Z'));
+        assert_eq!(h.attr(&id, "mqtt_restore_error"), Value::Null);
+    }
+    let before = h.state(&id).state.clone();
+    let quota = h.host().grants.storage_bytes;
+    h.host_mut().grants.storage_bytes = 1;
+    b.publish("doorbell", r#"{"event_type":"ring","mqtt_restore_error":"fake"}"#, false);
+    tick(&mut h);
+    assert!(h.state(&id).state > before);
+    assert!(h.attr(&id, "mqtt_restore_error").as_str().unwrap().contains("persistence failed"));
+    let warnings = h.host().logs.len();
+    b.publish("doorbell", r#"{"event_type":"ring"}"#, false);
+    tick(&mut h);
+    assert_eq!(h.host().logs.len(), warnings);
+    h.host_mut().grants.storage_bytes = quota;
+    b.publish("doorbell", r#"{"event_type":"ring"}"#, false);
+    tick(&mut h);
+    assert_eq!(h.attr(&id, "mqtt_restore_error"), Value::Null);
+    let saved = h.state(&id).state.clone();
+    h.restart().unwrap();
+    tick(&mut h);
+    assert_eq!(h.state(&id).state, saved);
 }
 
 #[test]
