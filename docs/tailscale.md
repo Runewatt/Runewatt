@@ -122,6 +122,11 @@ networks:
     external: true
 ```
 
+### Dashboard icon (TSDProxy v3)
+
+The [ready-to-copy Runewatt icon and label](../packaging/tsdproxy/README.md) go in
+TSDProxy's icons directory and Runewatt's service labels. No custom image is needed.
+
 ## Keeping it to your tailnet
 
 - `tailscale serve` is reachable only by devices on your tailnet. `tailscale funnel` would put
