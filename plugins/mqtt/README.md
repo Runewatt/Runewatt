@@ -1,5 +1,9 @@
 # MQTT (with device discovery)
 
+Firmware/software update entities are supported from v0.7.58 (package 0.35.0), including
+version/progress reports, release notes, explicit installation and persistent skip
+preferences. See [the update contract and limits](../../docs/mqtt-coverage.md#firmware-and-software-updates-v0758).
+
 Devices that announce themselves over MQTT using the Home Assistant discovery convention: Zigbee (Zigbee2MQTT), Z-Wave (Z-Wave JS UI), ESPHome, Shelly, Tasmota (HA mode), OpenMQTTGateway (BLE/433 MHz), rtl_433, Frigate and more.
 
 - Package id: `runewatt.mqtt`

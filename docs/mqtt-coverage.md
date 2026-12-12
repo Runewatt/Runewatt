@@ -63,7 +63,7 @@ in either direction; triggers are inactive during the handoff.
 | siren | On/off/toggle, tones, volume/duration, JSON and plain reports, templates, QoS/retention and validated commands |
 | vacuum | State-schema activity/attributes, cleaning controls, fan speeds, custom commands, persistent room mapping, segment templates and QoS/retention |
 | tag | Reader discovery, scan templates, native tag triggers, registry device binding and retained replay suppression |
-| update | Not implemented |
+| update | Installed/latest versions, partial JSON reports, progress, release notes, explicit install, persistent skip and QoS/retention |
 
 The domain inventory was compared with [Home Assistant's MQTT platform list and discovery
 contract](https://www.home-assistant.io/integrations/mqtt/) on 2026-12-11. A supported domain
@@ -72,6 +72,66 @@ groups (including sensor groups), complete device-class/unit compatibility valid
 persisted reading age, entity naming overrides and arbitrary Jinja remain open. Standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
 event entity per device, so button-only remotes receive a registry ID too.
+
+### Firmware and software updates (v0.7.58)
+
+`update` discovery supports single entities and device/child-device envelopes.
+`state_topic` / `stat_t` reports an installed version as plain text, or a JSON object
+containing any of `installed_version`, `latest_version`, `title`, `release_summary`,
+`release_url`, `entity_picture`, `in_progress` and `update_percentage`. JSON messages
+are partial: omitted fields preserve the last report. `latest_version_topic` /
+`l_ver_t` can report the offered version independently. Both topics support templates
+(`value_template` / `val_tpl`, `latest_version_template` / `l_ver_tpl`) and wildcards.
+Missing template fields and empty messages are ignored. Invalid JSON object fields,
+types or progress ranges reject the entire report without changing prior readings.
+
+Progress accepts 0–100, including fractions; `null` resets it and clears `in_progress`.
+An explicit boolean `in_progress` overrides that inference. Discovery can supply
+`title` / `tit`, `release_summary` / `rel_s`, `release_url` / `rel_u` and
+`display_precision` / `dsp_prc` (0–10). Release summaries display at most 255 characters.
+The panel displays text safely and only offers HTTP(S) release links. Version strings
+are nonblank, at most 255 UTF-8 bytes and contain no control characters. Reports are
+bounded to 16 KiB; title/summary fields to 8 KiB and URLs to 2 KiB. Only the optional
+`firmware` device class is supported. JSON attributes cannot replace canonical update
+fields, progress, capabilities or diagnostics.
+
+The state is `unknown` until both versions are known, then `on` for an offered update
+and `off` when current or skipped. Semver (including prereleases and build metadata)
+and dotted numeric/calendar versions compare in order, avoiding known downgrades.
+Opaque vendor labels fall back to inequality. This does not implement every version
+strategy in Home Assistant's AwesomeVersion library.
+
+`update.install` publishes the exact `payload_install` / `pl_inst` to `command_topic`
+/ `cmd_t`, using discovery QoS 0/1/2 and `retain`. Install is enabled only when both
+settings exist: a missing payload leaves the entity read-only with a visible diagnostic.
+It requires an available, reported update with no installation already in progress.
+A successful publish does not claim installation has started or finished; reports
+remain authoritative. The panel blocks duplicate clicks while waiting for progress.
+Specific-version installation and automatic backups are unsupported and rejected.
+Provider capabilities and targets are checked before dispatch; delivery failures remain
+visible even when another provider succeeded. No installation is automatically retried
+by Runewatt. A retained install command can replay at the broker: set `retain` only
+when that is the device protocol's intended behavior.
+
+`update.skip` hides the current offered version; `update.clear_skipped` shows it again.
+Skip works for read-only entities too. The preference is bounded, persisted and scoped
+to broker/TLS/account, discovery prefix, entity ID and report configuration. Renaming,
+command edits, migration and restart preserve it. A different latest version, installation
+of the skipped version, report-topic/template changes or discovery deletion clear it.
+A failed preference write fails a skip action; storage failure after a delivered install
+instead shows a diagnostic and does not invite an automatic retry. Version/progress
+reports themselves are not persisted, and reconnect requires reports again.
+
+Protocol, panel, routing and real-broker tests cover partial reports, templates,
+capabilities, progress resets, storage failures, skip expiry/restoration, account
+isolation, migration, permissions, QoS, acknowledgment failures and recovery without
+command replay. Physical firmware installations remain unverified.
+
+Checked against Home Assistant's [MQTT update implementation](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/update.py)
+(blob `b555a679405268df833ccc4f3b218576eb6571a2`),
+[update entity](https://github.com/home-assistant/core/blob/dev/homeassistant/components/update/entity.py)
+(blob `688446d2533fb8059fbfcf6a1dcb9ff6138e2758`) and
+[MQTT update documentation](https://www.home-assistant.io/integrations/update.mqtt/).
 
 ### Tag readers (v0.7.57)
 

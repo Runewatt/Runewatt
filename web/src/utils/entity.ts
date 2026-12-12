@@ -30,6 +30,7 @@ export function isActive(e: HassEntity): boolean {
     case 'fan':
     case 'input_boolean':
     case 'binary_sensor':
+    case 'update':
       return e.state === 'on'
     case 'cover':
       return e.state === 'open' || e.state === 'opening' || e.state === 'closing'
@@ -91,6 +92,7 @@ export function stateLabel(e: HassEntity): string {
     const labels = BINARY_LABELS[String(e.attributes.device_class)] ?? ['state.off', 'state.on']
     return common(e.state === 'on' ? labels[1] : labels[0])!
   }
+  if (d === 'update') return t(e.attributes.in_progress === true ? 'device_update.installing' : e.state === 'on' ? 'device_update.available' : e.attributes.skipped_version ? 'device_update.skipped_state' : 'device_update.current')
   if (d === 'light' && e.state === 'on' && typeof e.attributes.brightness === 'number') {
     return `${Math.round((e.attributes.brightness / 255) * 100)}%`
   }

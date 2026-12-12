@@ -40,6 +40,8 @@ mod tag;
 mod temporal;
 #[path = "mqtt_tracker.rs"]
 mod tracker;
+#[path = "mqtt_update.rs"]
+mod update;
 #[path = "mqtt_vacuum.rs"]
 mod vacuum;
 #[path = "mqtt_values.rs"]

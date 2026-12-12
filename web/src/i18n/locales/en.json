@@ -3981,5 +3981,20 @@
   "climate.high_target": "High target",
   "climate.set_range": "Set range",
   "climate.humidity": "Target humidity",
-  "climate.set_humidity": "Set humidity"
+  "climate.set_humidity": "Set humidity",
+  "device_update.controls": "Device update",
+  "device_update.installed": "Installed version",
+  "device_update.latest": "Latest version",
+  "device_update.unknown": "Unknown",
+  "device_update.installing": "Installing",
+  "device_update.progress": "Installation progress",
+  "device_update.requested": "Install requested. Waiting for the device to report progress.",
+  "device_update.skipped": "Version {version} is skipped.",
+  "device_update.release_notes": "Release notes",
+  "device_update.install": "Install update",
+  "device_update.skip": "Skip this version",
+  "device_update.show": "Show this update",
+  "device_update.available": "Update available",
+  "device_update.current": "Up to date",
+  "device_update.skipped_state": "Update skipped"
 }

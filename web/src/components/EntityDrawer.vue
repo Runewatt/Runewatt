@@ -16,6 +16,7 @@ import WaterHeaterExtras from './cards/WaterHeaterExtras.vue'
 import SirenExtras from './cards/SirenExtras.vue'
 import VacuumExtras from './cards/VacuumExtras.vue'
 import MowerExtras from './cards/MowerExtras.vue'
+import UpdateExtras from './cards/UpdateExtras.vue'
 import TemporalExtras from './cards/TemporalExtras.vue'
 import SceneExtras from './cards/SceneExtras.vue'
 import NotifyExtras from './cards/NotifyExtras.vue'
@@ -151,6 +152,7 @@ async function copyId() {
         <CoverExtras v-else-if="domainOf(entity.entity_id) === 'cover'" :key="entity.entity_id" :entity="entity" />
         <NotifyExtras v-else-if="domainOf(entity.entity_id) === 'notify'" :key="entity.entity_id" :entity="entity" />
         <TemporalExtras v-else-if="['date', 'time', 'datetime'].includes(domainOf(entity.entity_id))" :key="entity.entity_id" :entity="entity" />
+        <UpdateExtras v-else-if="domainOf(entity.entity_id) === 'update'" :key="entity.entity_id" :entity="entity" />
         <MowerExtras v-else-if="domainOf(entity.entity_id) === 'lawn_mower'" :key="entity.entity_id" :entity="entity" />
         <VacuumExtras v-else-if="domainOf(entity.entity_id) === 'vacuum'" :key="entity.entity_id" :entity="entity" />
         <SirenExtras v-else-if="domainOf(entity.entity_id) === 'siren'" :key="entity.entity_id" :entity="entity" />

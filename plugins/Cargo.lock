@@ -1086,6 +1086,7 @@ dependencies = [
  "chrono-tz",
  "regex-lite",
  "runewatt-plugin-sdk",
+ "semver",
  "serde",
  "sha2",
 ]
@@ -1388,18 +1389,18 @@ dependencies = [
 
 [[package]]
 name = "runewatt-consoles"
-version = "0.7.57"
+version = "0.7.58"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "runewatt-ir"
-version = "0.7.57"
+version = "0.7.58"
 
 [[package]]
 name = "runewatt-kasa"
-version = "0.7.57"
+version = "0.7.58"
 dependencies = [
  "aes",
  "md-5",

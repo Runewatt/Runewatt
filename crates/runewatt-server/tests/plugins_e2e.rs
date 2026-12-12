@@ -3999,3 +3999,119 @@ async fn mqtt_tag_readers_trigger_native_automations_without_retained_replay() {
     assert!(tokio::time::timeout(Duration::from_millis(200), scans.recv()).await.is_err());
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_updates_route_install_and_restore_skip_without_replay() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    device.subscribe_qos("firmware/install", 2).await;
+    let mut client = Client::connect(&server).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    device.publish("homeassistant/device/firmware/config",&json!({"dev":{"ids":"firmware"},"o":{"name":"fixture"},"cmps":{
+        "update":{"p":"update","uniq_id":"firmware","stat_t":"firmware/state","qos":2,"cmd_t":"firmware/install","pl_inst":"UPDATE"},
+        "readonly":{"p":"update","uniq_id":"readonly","stat_t":"firmware/state"}
+    }}).to_string(),true).await;
+    device.publish("firmware/state", r#"{"installed_version":"1.0.0","latest_version":"1.1.0"}"#, true).await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut ids = std::collections::BTreeMap::new();
+    loop {
+        for e in server.runewatt.registries.entities.list() {
+            if e.platform == "runewatt.mqtt"
+                && matches!(e.unique_id.as_str(), "firmware" | "readonly")
+                && server.runewatt.states.get(&e.entity_id).is_some_and(|s| s.state == "on")
+            {
+                ids.insert(e.unique_id.clone(), e.entity_id);
+            }
+        }
+        if ids.len() == 2 {
+            break;
+        }
+        assert!(Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    let services = client.ok(json!({"type":"get_services"})).await;
+    for action in ["install", "skip", "clear_skipped"] {
+        assert!(services["update"].get(action).is_some());
+    }
+    for (targets, data) in [
+        (json!([ids["firmware"], ids["readonly"]]), json!({})),
+        (json!(ids["firmware"]), json!({"backup":true})),
+        (json!(ids["firmware"]), json!({"version":"1.1.0"})),
+    ] {
+        assert_eq!(client.cmd(json!({"type":"call_service","domain":"update","service":"install","target":{"entity_id":targets},"service_data":data})).await["success"],false);
+    }
+    let user = server.auth.verify(server.initial_token.as_deref().unwrap()).unwrap().user.id;
+    let (_, token) = server
+        .auth
+        .create_token_with(
+            &user,
+            "reader",
+            &runewatt_api::scope::ScopeSet::parse_all(&["states:read:*"]).unwrap(),
+            runewatt_api::auth::TokenKind::User,
+            None,
+        )
+        .unwrap();
+    let mut reader = Client::connect_token(&server, &token).await;
+    assert_eq!(reader.cmd(json!({"type":"call_service","domain":"update","service":"install","target":{"entity_id":ids["firmware"]}})).await["success"],false);
+    assert!(tokio::time::timeout(Duration::from_millis(200), device.message_qos()).await.is_err());
+    client
+        .ok(json!({"type":"call_service","domain":"update","service":"skip","target":{"entity_id":ids["firmware"]}}))
+        .await;
+    assert_eq!(server.runewatt.states.get(&ids["firmware"]).unwrap().state, "off");
+    client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":false})).await;
+    client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":true})).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while server
+        .runewatt
+        .states
+        .get(&ids["firmware"])
+        .is_none_or(|s| s.state != "off" || s.attributes.get("skipped_version") != Some(&json!("1.1.0")))
+    {
+        assert!(Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(tokio::time::timeout(Duration::from_millis(200), device.message_qos()).await.is_err());
+    client.ok(json!({"type":"call_service","domain":"update","service":"clear_skipped","target":{"entity_id":ids["firmware"]}})).await;
+    assert_eq!(server.runewatt.states.get(&ids["firmware"]).unwrap().state, "on");
+    client
+        .ok(json!({"type":"call_service","domain":"update","service":"install","target":{"entity_id":ids["firmware"]}}))
+        .await;
+    let (topic, payload, qos) = device.message_qos().await;
+    assert_eq!(topic, "firmware/install");
+    assert_eq!(payload, "UPDATE");
+    assert_eq!(qos, 2);
+    assert_eq!(server.runewatt.states.get(&ids["firmware"]).unwrap().attributes["in_progress"], false);
+    device.publish("firmware/state", r#"{"update_percentage":25}"#, false).await;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while server.runewatt.states.get(&ids["firmware"]).unwrap().attributes.get("update_percentage") != Some(&json!(25))
+    {
+        assert!(Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert_eq!(client.cmd(json!({"type":"call_service","domain":"update","service":"install","target":{"entity_id":ids["firmware"]}})).await["success"],false);
+    device.publish("firmware/state", r#"{"installed_version":"1.1.0","update_percentage":null}"#, false).await;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while server.runewatt.states.get(&ids["firmware"]).unwrap().state != "off" {
+        assert!(Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(tokio::time::timeout(Duration::from_millis(200), device.message_qos()).await.is_err());
+    server.shutdown().await.unwrap();
+}

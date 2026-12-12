@@ -31,6 +31,7 @@ mod temporal;
 mod tpl;
 mod tracker;
 mod triggers;
+mod update;
 mod vacuum;
 mod value_control;
 mod valve;
@@ -104,6 +105,13 @@ struct CommandPlan {
 
 /// HA's discovery abbreviations (the ones this plugin reads).
 const ABBREV: &[(&str, &str)] = &[
+    ("dsp_prc", "display_precision"),
+    ("rel_s", "release_summary"),
+    ("rel_u", "release_url"),
+    ("tit", "title"),
+    ("l_ver_t", "latest_version_topic"),
+    ("l_ver_tpl", "latest_version_template"),
+    ("pl_inst", "payload_install"),
     ("act_stat_t", "activity_state_topic"),
     ("act_val_tpl", "activity_value_template"),
     ("dock_cmd_t", "dock_command_topic"),
@@ -443,6 +451,18 @@ impl Ent {
             .filter(|s| *s > 0)
     }
 
+    fn persist_update(&mut self, broker: &Cfg, uid: &str) {
+        match update::save(broker, uid, &self.cfg, &self.values) {
+            Ok(()) => self.event_storage_error = None,
+            Err(error) => {
+                if self.event_storage_error.is_none() {
+                    warn!("cannot persist update preference {uid}: {error}");
+                }
+                self.event_storage_error =
+                    Some("Update preference persistence failed; skip may be lost after restart.");
+            }
+        }
+    }
     fn persist_mower(&mut self, broker: &Cfg, uid: &str) {
         match mower::save(broker, uid, &self.cfg, &self.values) {
             Ok(()) => self.event_storage_error = None,
@@ -456,6 +476,7 @@ impl Ent {
     }
     fn clear_readings(&mut self) {
         if self.component != "event"
+            && self.component != "update"
             && !actions::owns(&self.component)
             && !(self.component == "lawn_mower" && mower::optimistic(&self.cfg))
         {
@@ -566,6 +587,7 @@ impl Ent {
             "water_heater" => water_heater::render(c, &self.values),
             "siren" => siren::render(c, &self.values),
             "lawn_mower" => mower::render(c, &self.values),
+            "update" => update::render(c, &self.values),
             "tag" => tag::render(&self.values),
             "scene" | "notify" => actions::render(&self.values),
             "date" | "time" | "datetime" => temporal::render(c, &self.values),
@@ -1020,6 +1042,7 @@ impl Mqtt {
                             | "water_heater"
                             | "siren"
                             | "lawn_mower"
+                            | "update"
                             | "vacuum"
                             | "date"
                             | "time"
@@ -1057,6 +1080,7 @@ impl Mqtt {
                         | "water_heater"
                         | "siren"
                         | "lawn_mower"
+                        | "update"
                         | "vacuum"
                         | "valve"
                 ) =>
@@ -1142,6 +1166,7 @@ impl Mqtt {
                         | "water_heater"
                         | "siren"
                         | "lawn_mower"
+                        | "update"
                         | "vacuum"
                         | "valve"
                 ) {
@@ -1152,6 +1177,7 @@ impl Mqtt {
                         "water_heater" => water_heater::receive,
                         "siren" => siren::receive,
                         "lawn_mower" => mower::receive,
+                        "update" => update::receive,
                         "vacuum" => vacuum::receive,
                         "cover" => cover::receive,
                         "valve" => valve::receive,
@@ -1161,6 +1187,9 @@ impl Mqtt {
                         _ => climate::receive,
                     };
                     if receive(&e.cfg, &mut e.values, &role, &v) {
+                        if e.component == "update" {
+                            e.persist_update(&self.cfg, &uid);
+                        }
                         if e.component == "lawn_mower" {
                             e.persist_mower(&self.cfg, &uid);
                         }
@@ -1265,6 +1294,12 @@ impl Mqtt {
             && self.ents.get(uid).is_some_and(|e| e.component == "lawn_mower")
         {
             mower::forget(&self.cfg, uid)?;
+        }
+        if !migrating
+            && let Some(uid) = self.config_topics.get(key)
+            && self.ents.get(uid).is_some_and(|e| e.component == "update")
+        {
+            update::forget(&self.cfg, uid)?;
         }
         self.device_triggers.remove(key);
         self.warned_triggers.remove(key);
@@ -1428,6 +1463,7 @@ impl Mqtt {
             "water_heater",
             "siren",
             "lawn_mower",
+            "update",
             "tag",
             "vacuum",
             "climate",
@@ -1470,6 +1506,9 @@ impl Mqtt {
             if self.ents.get(&old).is_some_and(|e| actions::owns(&e.component)) {
                 actions::forget(&self.cfg, &old)?;
             }
+            if self.ents.get(&old).is_some_and(|e| e.component == "update") {
+                update::forget(&self.cfg, &old)?;
+            }
             if self.ents.get(&old).is_some_and(|e| e.component == "lawn_mower") {
                 mower::forget(&self.cfg, &old)?;
             }
@@ -1489,6 +1528,11 @@ impl Mqtt {
                 actions::owns(&component) && actions::signature(&self.ents[&uid].cfg) != actions::signature(&cfg);
             let mower_changed =
                 component == "lawn_mower" && mower::signature(&self.ents[&uid].cfg) != mower::signature(&cfg);
+            let update_changed =
+                component == "update" && update::signature(&self.ents[&uid].cfg) != update::signature(&cfg);
+            if update_changed {
+                update::forget(&self.cfg, &uid)?;
+            }
             if mower_changed {
                 mower::forget(&self.cfg, &uid)?;
             }
@@ -1502,7 +1546,7 @@ impl Mqtt {
             self.unroute(&uid);
             let e = self.ents.get_mut(&uid).unwrap();
             if e.cfg != cfg {
-                if event_changed || action_changed || mower_changed {
+                if event_changed || action_changed || mower_changed || update_changed {
                     e.values.clear();
                     e.event_storage_error = None;
                 }
@@ -1590,6 +1634,13 @@ impl Mqtt {
                 warn!("cannot restore MQTT mower {uid}: {error}");
                 restore_error = Some("Stored mower activity could not be read.");
             }
+            if component == "update"
+                && !self.ents.contains_key(&uid)
+                && let Err(error) = update::restore(&self.cfg, &uid, &cfg, &mut restored)
+            {
+                warn!("cannot restore MQTT update {uid}: {error}");
+                restore_error = Some("Stored update preference could not be read.");
+            }
             // Never insert an intermediate unknown state before a restored event:
             // recovery-aware state automations must see unavailable -> old timestamp.
             let (initial, attrs) = if component == "event" {
@@ -1605,6 +1656,13 @@ impl Mqtt {
                     (if e.available() { state } else { "unavailable".into() }, attrs)
                 } else {
                     ("unavailable".into(), tag::render(&restored).1)
+                }
+            } else if component == "update" {
+                if let Some(e) = self.ents.get(&uid) {
+                    let (state, attrs) = update::render(&cfg, &e.values);
+                    (if e.available() { state } else { "unavailable".into() }, attrs)
+                } else {
+                    ("unavailable".into(), update::render(&cfg, &restored).1)
                 }
             } else if component == "lawn_mower" {
                 if let Some(e) = self.ents.get(&uid) {
@@ -1658,6 +1716,10 @@ impl Mqtt {
             }
         };
         match component.as_str() {
+            "update" => {
+                add("state_topic", "state", Some("value_template"));
+                add("latest_version_topic", "latest", Some("latest_version_template"));
+            }
             "tag" => add("topic", "state", Some("value_template")),
             "vacuum" => add("state_topic", "state", None),
             "siren" => add("state_topic", "state", Some("state_value_template")),
@@ -1761,6 +1823,13 @@ impl Mqtt {
             e.avail.values_mut().for_each(|v| *v = false);
             e.last_avail = None;
             e.clear_readings();
+            if e.component == "update" {
+                let skipped = e.values.get("skipped_version").cloned();
+                e.values.clear();
+                if let Some(skipped) = skipped {
+                    e.values.insert("skipped_version".into(), skipped);
+                }
+            }
         }
         self.retry_at = timers::now_ms() + 15_000;
         for device in self.trigger_devices.values_mut() {
@@ -1790,6 +1859,7 @@ fn features(component: &str, c: &Value) -> u32 {
         "water_heater" => water_heater::features(c),
         "siren" => siren::features(c),
         "lawn_mower" => mower::features(c),
+        "update" => update::features(c),
         "vacuum" => vacuum::features(c),
         "climate" => climate::features(c),
         "lock" => lock::features(c),
@@ -2052,12 +2122,16 @@ impl Mqtt {
                 {
                     bail!("Wait for an available vacuum report before cleaning rooms");
                 }
+                if e.component == "update" && !e.available() {
+                    bail!("Update device is unavailable");
+                }
                 let plan = match e.component.as_str() {
                     "light" => light::command(&e.cfg, &e.values, &call.service, &call.data),
                     "fan" => fan::command(&e.cfg, &e.values, &call.service, &call.data),
                     "humidifier" => humidifier::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
                     "water_heater" => water_heater::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
                     "siren" => siren::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
+                    "update" => update::command(&e.cfg, &e.values, &call.service, &call.data),
                     "lawn_mower" => mower::command(&e.cfg, &call.service, &call.data, &e.entity.id),
                     "scene" | "notify" => {
                         actions::command(&e.component, &e.cfg, &call.service, &call.data, &e.entity.id)
@@ -2097,13 +2171,35 @@ impl Mqtt {
                 {
                     bail!("Vacuum map changed; no further room-cleaning commands sent");
                 }
+                if call.domain == "update"
+                    && self.ents.get(&uid).is_none_or(|e| {
+                        !e.available()
+                            || ["installed_version", "latest_version", "in_progress"]
+                                .iter()
+                                .any(|k| !e.values.unchanged(k, &before))
+                    })
+                {
+                    bail!("Update report changed; no further install commands sent");
+                }
                 self.publish_retained(&topic, &payload, qos(&cfg)?, cfg["retain"] == true, deadline)?;
             }
             if let Some(e) = self.ents.get_mut(&uid).filter(|e| e.cfg == cfg && e.values.same_lifetime(&before)) {
+                if e.component == "update" && call.service != "install" {
+                    let mut next = e.values.clone();
+                    for (role, value) in &plan.updates {
+                        next.insert(role.clone(), value.clone());
+                    }
+                    // A skip is acknowledged only once its preference is durable.
+                    update::save(&self.cfg, &uid, &e.cfg, &next)?;
+                }
                 for (role, value) in plan.updates {
                     if e.values.unchanged(&role, &before) {
                         e.values.insert(role, value);
                     }
+                }
+                if e.component == "update" {
+                    update::reconcile(&mut e.values);
+                    e.persist_update(&self.cfg, &uid);
                 }
                 if e.component == "lawn_mower" {
                     e.persist_mower(&self.cfg, &uid);
@@ -2159,6 +2255,9 @@ fn valid_control(component: &str, cfg: &Value) -> bool {
             .any(|key| cfg.get(key).is_some_and(|v| v.as_u64().and_then(|s| s.checked_mul(1000)).is_none()))
     {
         return false;
+    }
+    if component == "update" {
+        return update::valid(cfg);
     }
     if component == "tag" {
         return tag::valid(cfg);

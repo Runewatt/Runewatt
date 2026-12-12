@@ -10,7 +10,7 @@
 //! * owners are called concurrently, each with its own deadline; a slow or hung owner can't
 //!   hold the caller for longer than [`OWNER_DEADLINE`] and the others still run.
 //!   Control calls usually succeed if at least one owner did (failures are logged).
-//!   Notifications report any delivery failure so callers cannot mistake partial delivery for success.
+//!   Notifications and updates report any failure so callers cannot mistake partial delivery for success.
 //!   Calendar reads instead require a valid answer from every requested calendar;
 //! * secret fields (`code`) are only forwarded to owners whose entities the caller named
 //!   explicitly by entity id. An owner reached only through `all`, an area or a device never
@@ -105,6 +105,7 @@ pub fn standard_services(domain: &str) -> &'static [&'static str] {
         "text" | "input_text" | "date" | "time" | "datetime" => &["set_value"],
         "scene" => &["turn_on"],
         "notify" => &["send_message"],
+        "update" => &["install", "skip", "clear_skipped"],
         "lawn_mower" => &["start_mowing", "pause", "dock", "stop"],
         "vacuum" => &[
             "start",
@@ -181,6 +182,10 @@ fn describe(domain: &str, service: &str) -> ServiceDescription {
             "rgb_color": field(json!({"color_rgb": {}})),
             "color_temp_kelvin": field(json!({"color_temp": {"unit": "kelvin"}})),
             "transition": field(json!({"number": {"min": 0, "max": 300, "unit_of_measurement": "seconds"}})),
+        }),
+        ("update", "install") => json!({
+            "version":field(json!({"text":{}})),
+            "backup":field(json!({"boolean":{}}))
         }),
         ("fan", "turn_on" | "toggle") => json!({
             "percentage": field(json!({"number":{"min":0,"max":100,"unit_of_measurement":"%"}})),
@@ -411,6 +416,13 @@ impl EntityServiceRouter {
         {
             return Err(ServiceError::Validation("A notification needs a message and an optional text title".into()));
         }
+        let strict_targets = matches!(call.domain.as_str(), "notify" | "update");
+        if call.domain == "update"
+            && (call.data.get("version").is_some_and(|v| !v.is_null() && !v.is_string())
+                || call.data.get("backup").is_some_and(|v| !v.is_null() && !v.is_boolean()))
+        {
+            return Err(ServiceError::Validation("An update version must be text and backup must be a boolean".into()));
+        }
         // Entities the caller named explicitly by id (as opposed to all/area/device expansion).
         let explicit: HashSet<String> = match call.data.get("entity_id") {
             Some(Value::String(s)) => s.split(',').map(|p| p.trim().to_lowercase()).collect(),
@@ -423,13 +435,35 @@ impl EntityServiceRouter {
             let owners = self.owners.read();
             for e in call.targets() {
                 if e.domain() != call.domain {
-                    if call.domain == "notify" && explicit.contains(e.as_str()) {
-                        return Err(ServiceError::Validation("Choose notification entities".into()));
+                    if strict_targets && explicit.contains(e.as_str()) {
+                        return Err(ServiceError::Validation(format!("Choose {} entities", call.domain)));
                     }
                     continue;
                 }
-                if call.domain == "notify" && !owners.contains_key(e) {
-                    return Err(ServiceError::Validation("A selected notification target has no provider".into()));
+                if strict_targets && !owners.contains_key(e) {
+                    return Err(ServiceError::Validation("A selected target has no provider".into()));
+                }
+                if call.domain == "update" && call.service == "install" {
+                    let state = self
+                        .runewatt
+                        .states
+                        .get(e)
+                        .ok_or_else(|| ServiceError::Validation("Wait for an update report".into()))?;
+                    let bits = state.attributes.get("supported_features").and_then(Value::as_u64).unwrap_or(0);
+                    let version = call.data.get("version").is_some_and(|v| !v.is_null());
+                    if matches!(state.state.as_str(), "unknown" | "unavailable")
+                        || state.attributes.get("in_progress") == Some(&json!(true))
+                        || bits & 1 == 0
+                        || (version && bits & 2 == 0)
+                        || (call.data.get("backup") == Some(&json!(true)) && bits & 8 == 0)
+                        || (!version
+                            && state.state != "on"
+                            && state.attributes.get("skipped_version").and_then(Value::as_str).is_none())
+                    {
+                        return Err(ServiceError::Validation(
+                            "Every selected updater must be available and support the requested installation".into(),
+                        ));
+                    }
                 }
                 if let Some(o) = owners.get(e) {
                     groups.entry(o.key.clone()).or_insert_with(|| (o.clone(), vec![])).1.push(e.clone());
@@ -437,15 +471,15 @@ impl EntityServiceRouter {
             }
         }
         if groups.is_empty() {
-            if call.domain == "notify" {
-                return Err(ServiceError::Validation("Choose a notification target".into()));
+            if strict_targets {
+                return Err(ServiceError::Validation(format!("Choose a {} target", call.domain)));
             }
             return Ok(None);
         }
         let deadline = self.deadline;
         let calls = groups.into_iter().map(|(key, (owner, entities))| {
             let mut sub = ServiceCall { entity_ids: Some(entities.clone()), ..call.clone() };
-            if call.domain == "notify" {
+            if strict_targets {
                 for key in runewatt_core::service::TARGET_KEYS {
                     sub.data.remove(key);
                 }
@@ -483,6 +517,9 @@ impl EntityServiceRouter {
         }
         if call.domain == "notify" && first_err.is_some() {
             return Err(ServiceError::Failed("Notification delivery could not be confirmed for every target; some messages may have arrived. Check before trying again".into()));
+        }
+        if call.domain == "update" && first_err.is_some() {
+            return Err(ServiceError::Failed("Update action could not be confirmed for every target; some devices may have acted. Check their status before trying again".into()));
         }
         match (ok, first_err) {
             (0, Some(e)) => Err(e),

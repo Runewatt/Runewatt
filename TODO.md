@@ -148,6 +148,12 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   retained replay suppression, templates, discovery edits/migration/removal and invalid
   reader references. Real-broker tests exercise native tag automations and restart.
   Physical readers and the remaining domains/advanced fields stay open.
+  v0.7.58 adds MQTT update entities, version/progress reports, release notes, explicit
+  installation and persistent skip preferences. Protocol, panel, routing and real-broker
+  tests cover partial reports, invalid payloads, availability/capability preflight,
+  permissions, partial delivery, persistence failures and restart without command replay.
+  Physical firmware installations, broader version strategies and the remaining domains/
+  advanced fields stay open; see the MQTT coverage contract.
 
 - [x] Vacuum room cleaning (v0.7.53): persistent room-to-segment assignments,
   reviewed-map snapshots, `vacuum.clean_area`, typed segment command templates and
