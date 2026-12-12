@@ -43,6 +43,9 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
 - [x] Hue sensor enable/sensitivity controls with reported capabilities/ranges, configuration
   entities, multi-target validation, push updates and failure/recovery tests (v0.7.19).
 - [ ] Hue MotionAware security/convenience-area resources.
+  Existing-area readings, health, enable/sensitivity controls, ownership recovery and
+  live updates are implemented in v0.7.20 with protocol fixtures. Area creation/deletion
+  and participant editing remain unimplemented; configure areas in the Hue app for now.
 - [x] Hue button/rotary events and push updates, with bounded event-stream parsing, reconnects,
   polling fallback and persisted replay suppression (v0.7.14; protocol and production routing tests).
 - [ ] Verify Hue lights, sensors, button/rotary actions and reconnects with a real bridge.

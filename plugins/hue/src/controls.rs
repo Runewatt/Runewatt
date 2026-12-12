@@ -16,6 +16,9 @@ fn label(kind: &str) -> Option<&'static str> {
     match kind {
         "motion" => Some("Motion"),
         "camera_motion" => Some("Camera motion"),
+        "convenience_area_motion" => Some("Convenience motion"),
+        "security_area_motion" => Some("Security motion"),
+        "motion_area_configuration" => Some("Motion area"),
         "grouped_motion" => Some("Grouped motion"),
         "temperature" => Some("Temperature"),
         "light_level" => Some("Illuminance"),
@@ -33,7 +36,9 @@ impl Hue {
             let kind = raw["type"].as_str().unwrap_or("");
             let Some(label) = label(kind) else { continue };
             let description = snapshot.description(raw, label);
-            let unavailable = offline || !snapshot.owner_reachable(raw.pointer("/owner/rid").and_then(Value::as_str));
+            let unavailable = offline
+                || !snapshot.owner_reachable(raw.pointer("/owner/rid").and_then(Value::as_str))
+                || (motion_areas::is_motion(kind) && motion_areas::area(snapshot, raw).is_err());
             let path = format!("/clip/v2/resource/{kind}/{id}");
             let mut fields = Vec::new();
             if let Some(enabled) = raw["enabled"].as_bool() {
@@ -46,7 +51,7 @@ impl Hue {
                     Field::Enabled(enabled),
                 ));
             }
-            if matches!(kind, "motion" | "camera_motion")
+            if (matches!(kind, "motion" | "camera_motion") || motion_areas::is_motion(kind))
                 && let Some(max) = raw["sensitivity"]["sensitivity_max"].as_u64().and_then(|n| u32::try_from(n).ok())
             {
                 let value = raw["sensitivity"]["sensitivity"].as_u64().filter(|n| *n <= u64::from(max));

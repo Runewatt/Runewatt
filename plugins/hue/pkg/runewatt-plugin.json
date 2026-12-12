@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.hue",
   "name": "Philips Hue",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "api": "0.2.0",
   "setup": {
     "instructions": "Enter your bridge address or leave it empty to discover one. To pair, press the bridge's link button, then choose Pair bridge within 30 seconds. You can also enter an existing application key.",

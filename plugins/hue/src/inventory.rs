@@ -88,6 +88,11 @@ impl Snapshot {
                     id(&v["group"]["rid"])?;
                     scenes.push(v.clone());
                 }
+                kind if motion_areas::supported(kind) => {
+                    // Some firmware returns a motion service before its area, or omits
+                    // the service from the area's list. Reconcile it without losing lights.
+                    sensors.push(id(&v["id"])?.to_owned());
+                }
                 kind if sensors::supported(kind) => {
                     let owner = id(&v["owner"]["rid"])?;
                     if !resources.contains_key(owner) {
@@ -110,6 +115,9 @@ impl Snapshot {
     }
 
     pub fn description(&self, resource: &Value, fallback: &str) -> Value {
+        if motion_areas::supported(resource["type"].as_str().unwrap_or("")) {
+            return motion_areas::description(self, resource);
+        }
         let owner = resource
             .pointer("/owner/rid")
             .or_else(|| resource.pointer("/group/rid"))

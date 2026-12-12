@@ -58,12 +58,27 @@ pub fn reading(v: &Value) -> Reading {
         attrs: json!({"hue_resource_type":kind}),
     };
     match kind {
-        "motion" | "camera_motion" | "grouped_motion" => {
+        "motion" | "camera_motion" | "grouped_motion" | "convenience_area_motion" | "security_area_motion" => {
             r.domain = "binary_sensor";
-            r.name = "Motion";
+            r.name = match kind {
+                "convenience_area_motion" => "Convenience motion",
+                "security_area_motion" => "Security motion",
+                _ => "Motion",
+            };
             r.class = "motion";
             r.state =
                 binary(measured(&v["motion"], "motion_report", "motion", "motion_valid").and_then(Value::as_bool));
+        }
+        "motion_area_configuration" => {
+            r.name = "Motion area health";
+            r.diagnostic = true;
+            r.state = motion_areas::health(v).into();
+            r.attrs["enabled"] = json!(v["enabled"].as_bool());
+            if let Some(participants) = v["participants"].as_array() {
+                r.attrs["participants"] = json!(participants.len());
+                r.attrs["unhealthy_participants"] =
+                    json!(participants.iter().filter(|p| p["status"]["health"] == "unhealthy").count());
+            }
         }
         "temperature" => {
             r.name = "Temperature";
@@ -126,7 +141,7 @@ pub fn reading(v: &Value) -> Reading {
         }
         _ => {}
     }
-    if v.get("enabled").is_some_and(|e| e != true) {
+    if kind != "motion_area_configuration" && v.get("enabled").is_some_and(|e| e != true) {
         r.state = "unavailable".into();
         r.attrs["enabled"] = json!(false);
     }
@@ -139,7 +154,8 @@ impl Hue {
         for id in &snapshot.sensors {
             live.insert(id.clone());
             let raw = &snapshot.resources[id];
-            let r = reading(raw);
+            let mut r = reading(raw);
+            motion_areas::apply_readiness(snapshot, raw, &mut r);
             let description = snapshot.description(raw, r.name);
             let fingerprint = json!([description, r.domain, r.name, raw["type"]]);
             let state = if offline || !snapshot.owner_reachable(raw.pointer("/owner/rid").and_then(Value::as_str)) {
@@ -155,10 +171,11 @@ impl Hue {
                 {
                     runewatt_plugin_sdk::entity::remove(&old.id)?;
                 }
-                let mut desc = EntityDescription::new(r.domain, id)
-                    .name(r.name)
-                    .device_class(r.class)
-                    .device(&inventory::device(&description));
+                let mut desc =
+                    EntityDescription::new(r.domain, id).name(r.name).device(&inventory::device(&description));
+                if !r.class.is_empty() {
+                    desc = desc.device_class(r.class);
+                }
                 if let Some(unit) = r.unit {
                     desc = desc.unit(unit).state_class("measurement");
                 }

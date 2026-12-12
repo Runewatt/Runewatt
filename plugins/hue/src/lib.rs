@@ -11,6 +11,7 @@
 mod actions;
 mod controls;
 mod inventory;
+mod motion_areas;
 mod sensors;
 mod stream;
 

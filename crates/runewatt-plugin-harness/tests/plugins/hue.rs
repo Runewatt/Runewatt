@@ -425,6 +425,224 @@ fn sensor_controls(b: &Bridge) {
     });
 }
 
+fn motion_area(b: &Bridge) {
+    groups(b);
+    b.0.lock().unwrap().resources.extend([
+        json!({"id":"area-kitchen","type":"motion_area_configuration","name":"Kitchen motion area","group":{"rid":"room-kitchen","rtype":"room"},"enabled":true,"health":"healthy",
+            "participants":[{"resource":{"rid":"candidate-one","rtype":"motion_area_candidate"},"status":{"health":"healthy"}},{"resource":{"rid":"candidate-two","rtype":"motion_area_candidate"},"status":{"health":"unhealthy"}}],
+            "services":[{"rid":"area-convenience","rtype":"convenience_area_motion"},{"rid":"area-security","rtype":"security_area_motion"}]}),
+        json!({"id":"area-convenience","type":"convenience_area_motion","owner":{"rid":"area-kitchen","rtype":"motion_area_configuration"},"enabled":true,
+            "motion":{"motion":false,"motion_valid":true,"motion_report":{"motion":true,"changed":"2026-12-11T18:00:00Z"}},"sensitivity":{"sensitivity":2,"sensitivity_max":4}}),
+        json!({"id":"area-security","type":"security_area_motion","owner":{"rid":"area-kitchen","rtype":"motion_area_configuration"},"enabled":true,
+            "motion":{"motion":false,"motion_valid":false},"sensitivity":{"sensitivity":1,"sensitivity_max":4}}),
+    ]);
+}
+
+#[test]
+fn motionaware_keeps_services_distinct_and_binds_health_and_controls_to_the_area() {
+    let b = Bridge::new();
+    motion_area(&b);
+    let mut h = configured(&b);
+    let convenience = h.find("binary_sensor", "area-convenience");
+    let security = h.find("binary_sensor", "area-security");
+    let health = h.find("sensor", "area-kitchen");
+    assert_eq!(h.state(&convenience).state, "on");
+    assert_eq!(h.state(&security).state, "unknown", "invalid inactive-service data must not report no motion");
+    assert_eq!(h.state(&convenience).name.as_deref(), Some("Kitchen motion area Convenience motion"));
+    assert_eq!(h.state(&security).name.as_deref(), Some("Kitchen motion area Security motion"));
+    assert_eq!(h.state(&health).state, "healthy");
+    assert_eq!(h.attr(&health, "participants"), 2);
+    assert_eq!(h.attr(&health, "unhealthy_participants"), 1);
+    for (domain, uid) in [
+        ("binary_sensor", "area-convenience"),
+        ("binary_sensor", "area-security"),
+        ("sensor", "area-kitchen"),
+        ("switch", "area-kitchen:enabled"),
+        ("switch", "area-convenience:enabled"),
+        ("number", "area-security:sensitivity"),
+    ] {
+        assert_eq!(h.state(&h.find(domain, uid)).device.as_deref(), Some("Kitchen motion area"));
+    }
+    assert!(b.state().puts.is_empty());
+    b.set_resource("area-convenience", |r| r["motion"] = json!({"motion":true,"motion_valid":false}));
+    b.set_resource("area-security", |r| r["motion"] = json!({"motion_report":{"motion":false},"motion_valid":true}));
+    refresh(&mut h);
+    assert_eq!(h.state(&convenience).state, "unknown");
+    assert_eq!(h.state(&security).state, "off");
+    b.set_resource("area-security", |r| {
+        r.as_object_mut().unwrap().remove("motion");
+    });
+    refresh(&mut h);
+    assert_eq!(h.state(&security).state, "unknown");
+}
+
+#[test]
+fn motionaware_area_and_service_controls_use_exact_endpoints_and_report_observed_states() {
+    let b = Bridge::new();
+    motion_area(&b);
+    let mut h = configured(&b);
+    let area = h.find("switch", "area-kitchen:enabled");
+    h.call("switch.turn_off", &[&area], json!({})).unwrap();
+    assert!(
+        b.state().requests.contains(&("PUT".into(), "/clip/v2/resource/motion_area_configuration/area-kitchen".into()))
+    );
+    assert_eq!(b.state().puts.last().unwrap().1, json!({"enabled":false}));
+    assert_eq!(h.state(&area).state, "off");
+    assert_eq!(h.state(&h.find("binary_sensor", "area-convenience")).state, "unavailable");
+    assert_eq!(
+        h.state(&h.find("switch", "area-convenience:enabled")).state,
+        "on",
+        "area off does not prevent editing service settings"
+    );
+    h.call("switch.turn_on", &[&area], json!({})).unwrap();
+    for (id, kind) in [("area-convenience", "convenience_area_motion"), ("area-security", "security_area_motion")] {
+        let enable = h.find("switch", &format!("{id}:enabled"));
+        let sensitivity = h.find("number", &format!("{id}:sensitivity"));
+        h.call("switch.turn_off", &[&enable], json!({})).unwrap();
+        assert_eq!(h.state(&h.find("binary_sensor", id)).state, "unavailable");
+        h.call("switch.turn_on", &[&enable], json!({})).unwrap();
+        assert!(h.call("number.set_value", &[&sensitivity], json!({"value":5})).is_err());
+        h.call("number.set_value", &[&sensitivity], json!({"value":4})).unwrap();
+        assert_eq!(h.state(&sensitivity).state, "4");
+        assert_eq!(b.state().puts.last().unwrap().1, json!({"sensitivity":{"sensitivity":4}}));
+        assert!(b.state().requests.contains(&("PUT".into(), format!("/clip/v2/resource/{kind}/{id}"))));
+    }
+}
+
+#[test]
+fn motionaware_unready_areas_never_present_stale_motion_as_current() {
+    let b = Bridge::new();
+    motion_area(&b);
+    let mut h = configured(&b);
+    let motion = h.find("binary_sensor", "area-convenience");
+    let health = h.find("sensor", "area-kitchen");
+    for value in
+        [json!("not_running"), json!("recovering"), json!("unrecoverable"), json!("future-status"), Value::Null]
+    {
+        b.set_resource("area-kitchen", |r| r["health"] = value.clone());
+        refresh(&mut h);
+        assert_eq!(h.state(&motion).state, "unavailable");
+        let expected = if value == "future-status" || value.is_null() { "unknown" } else { value.as_str().unwrap() };
+        assert_eq!(h.state(&health).state, expected);
+        assert_eq!(
+            h.state(&h.find("switch", "area-kitchen:enabled")).state,
+            "on",
+            "configuration stays usable during recovery"
+        );
+    }
+    b.set_resource("area-kitchen", |r| r["health"] = json!("degraded"));
+    refresh(&mut h);
+    assert_eq!(h.state(&motion).state, "on");
+    assert_eq!(h.attr(&motion, "motion_area_health"), "degraded");
+    b.set_resource("area-kitchen", |r| r["enabled"] = json!(false));
+    refresh(&mut h);
+    assert_eq!(h.state(&motion).state, "unavailable");
+    b.set_resource("area-kitchen", |r| r["enabled"] = json!(true));
+    b.set_resource("area-convenience", |r| {
+        r.as_object_mut().unwrap().remove("enabled");
+    });
+    refresh(&mut h);
+    assert_eq!(h.state(&motion).state, "unavailable");
+}
+
+#[test]
+fn motionaware_resolves_owner_or_service_list_and_isolates_missing_or_conflicting_areas() {
+    let b = Bridge::new();
+    motion_area(&b);
+    let mut h = configured(&b);
+    let motion = h.find("binary_sensor", "area-convenience");
+    let control = h.find("switch", "area-convenience:enabled");
+    b.set_resource("area-kitchen", |r| r["services"] = json!([]));
+    refresh(&mut h);
+    assert_eq!(h.state(&motion).state, "on", "owner identifies the area even when services are omitted");
+    b.set_resource("area-kitchen", |r| {
+        r["services"] = json!([{"rid":"area-convenience","rtype":"convenience_area_motion"}]);
+    });
+    b.set_resource("area-convenience", |r| r["owner"] = json!({"rid":"bridge-res","rtype":"bridge"}));
+    refresh(&mut h);
+    assert_eq!(h.state(&motion).state, "on", "a unique service binding resolves a bridge-owned resource");
+    let saved = b.state().resources.into_iter().find(|r| r["id"] == "area-kitchen").unwrap();
+    b.0.lock().unwrap().resources.retain(|r| r["id"] != "area-kitchen");
+    refresh(&mut h);
+    assert_eq!(h.state(&motion).state, "unavailable");
+    assert_eq!(h.state(&control).state, "unavailable");
+    assert_eq!(h.state(&h.find("light", KITCHEN)).state, "on");
+    assert_eq!(h.state(&h.find("sensor", "connection")).state, "connected");
+    assert!(h.call("switch.turn_off", &[&control], json!({})).is_err());
+    b.0.lock().unwrap().resources.push(saved.clone());
+    refresh(&mut h);
+    assert_eq!(h.find("binary_sensor", "area-convenience"), motion);
+    assert_eq!(h.state(&motion).state, "on");
+    let mut conflict = saved;
+    conflict["id"] = json!("area-conflict");
+    b.0.lock().unwrap().resources.push(conflict);
+    refresh(&mut h);
+    assert_eq!(h.state(&motion).state, "unavailable");
+    assert!(h.attr(&motion, "error").as_str().unwrap().contains("conflicting"));
+    assert!(b.state().puts.is_empty());
+}
+
+#[test]
+fn motionaware_push_changes_area_names_health_and_services_without_polling() {
+    let b = Bridge::new();
+    motion_area(&b);
+    let mut h = streaming(&b);
+    let motion = h.find("binary_sensor", "area-convenience");
+    let security = h.find("binary_sensor", "area-security");
+    let count = b.state().requests.len();
+    b.push_event(envelope("area-state","update",1,json!([
+        {"id":"area-kitchen","type":"motion_area_configuration","name":"Cooking motion","health":"not_running"},
+        {"id":"area-security","type":"security_area_motion","motion":{"motion_valid":true,"motion_report":{"motion":true}}}
+    ])));
+    h.host_mut().clock_ms = NOW + 1000;
+    h.fire_timer("events").unwrap();
+    assert_eq!(h.state(&motion).state, "unavailable");
+    assert_eq!(h.state(&security).state, "unavailable");
+    assert_eq!(h.state(&motion).device.as_deref(), Some("Cooking motion"));
+    b.push_event(envelope(
+        "area-ready",
+        "update",
+        2,
+        json!([{"id":"area-kitchen","type":"motion_area_configuration","health":"healthy"}]),
+    ));
+    h.host_mut().clock_ms = NOW + 2000;
+    h.fire_timer("events").unwrap();
+    assert_eq!(h.state(&security).state, "on");
+    b.push_event(envelope(
+        "area-removed",
+        "delete",
+        3,
+        json!([{"id":"area-kitchen","type":"motion_area_configuration"}]),
+    ));
+    h.host_mut().clock_ms = NOW + 3000;
+    h.fire_timer("events").unwrap();
+    assert_eq!(h.state(&motion).state, "unavailable");
+    assert_eq!(b.state().requests.len(), count, "area events use the same bounded snapshot reconciliation");
+}
+
+#[test]
+fn motionaware_cache_recovers_and_removes_deleted_area_entities_after_restart() {
+    let b = Bridge::new();
+    motion_area(&b);
+    let mut h = configured(&b);
+    let ids: Vec<_> =
+        h.host().entities.values().filter(|e| e.unique_id.starts_with("area-")).map(|e| e.entity_id.clone()).collect();
+    b.0.lock().unwrap().responses.insert("GET /clip/v2/resource".into(), (503, json!({})));
+    h.restart().unwrap();
+    for id in &ids {
+        assert_eq!(h.state(id).state, "unavailable");
+    }
+    b.0.lock().unwrap().responses.clear();
+    refresh(&mut h);
+    assert_eq!(h.state(&h.find("binary_sensor", "area-convenience")).state, "on");
+    b.0.lock().unwrap().resources.retain(|r| !r["id"].as_str().unwrap().starts_with("area-"));
+    h.restart().unwrap();
+    for id in ids {
+        assert!(!h.entity_ids().contains(&id));
+    }
+    assert!(b.state().puts.is_empty());
+}
+
 #[test]
 fn sensor_enable_controls_use_the_correct_resource_and_can_reenable_disabled_sensors() {
     let b = Bridge::new();

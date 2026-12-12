@@ -43,6 +43,17 @@ Live updates and button/rotary actions use the bridge's SSE event stream.
   Controls share the sensor's device, appear as configuration entities, follow push/poll
   updates and become unavailable when the device or bridge is unreachable. A command
   acknowledgment does not invent a new observed value; a later read/update supplies it.
+- **MotionAware:** existing areas on supported Hue bridges expose separate convenience
+  and security motion readings, area health and an area enable switch. Each motion
+  service also gets enable/sensitivity controls when reported. Create the area in the
+  Hue app first. The area name, associated room and configuration are refreshed through
+  polling and live updates. No new permissions are required.
+  Inactive services with missing/invalid readings remain unknown. Disabled, stopped,
+  recovering or unhealthy areas make their motion readings unavailable; degraded areas
+  retain valid readings with their health attached. Area controls stay usable for recovery.
+  Area ownership and service references are reconciled together. Missing or conflicting
+  area links leave only the affected services unavailable, without hiding other Hue devices.
+  Creation/deletion of areas and editing their participating lights are not implemented.
 - **Buttons and dials:** each button or rotary resource gets an event entity attached to its
   remote. Choose its action in the automation device/action picker. Button presses/releases
   and clockwise/counterclockwise start/repeat actions are supported; rotary events carry
@@ -73,13 +84,16 @@ Live updates and button/rotary actions use the bridge's SSE event stream.
 - **Transport:** local HTTPS with trust-on-first-use certificate pinning, no redirects and
   no automatic retries of commands. A successful write followed by a failed read still counts
   as accepted, while entities become unavailable. The host enforces LAN permissions.
-- **Remaining:** MotionAware resources and live-bridge verification are tracked
+- **Remaining:** MotionAware area management and live-bridge verification are tracked
   in [TODO](../../TODO.md). This version does not claim complete Hue API coverage.
 - **Protocol references:** [CLIP v2](https://developers.meethue.com/develop/hue-api-v2/),
   [aiohue group models](https://github.com/home-assistant-libs/aiohue/blob/main/aiohue/v2/models/grouped_light.py)
   [scene recall](https://github.com/home-assistant-libs/aiohue/blob/main/aiohue/v2/controllers/scenes.py),
   [motion configuration](https://github.com/home-assistant-libs/aiohue/blob/main/aiohue/v2/models/motion.py),
   [sensor sensitivity fields](https://github.com/home-assistant-libs/aiohue/blob/main/aiohue/v2/models/feature.py),
+  [MotionAware area configuration](https://github.com/home-assistant-libs/aiohue/blob/main/aiohue/v2/models/motion_area_configuration.py),
+  [convenience motion](https://github.com/home-assistant-libs/aiohue/blob/main/aiohue/v2/models/convenience_area_motion.py),
+  [security motion](https://github.com/home-assistant-libs/aiohue/blob/main/aiohue/v2/models/security_area_motion.py),
   [sensor/button/rotary models](https://github.com/home-assistant-libs/aiohue/tree/main/aiohue/v2/models),
   and [SSE protocol handling](https://github.com/home-assistant-libs/aiohue/blob/main/aiohue/v2/controllers/events.py).
 
@@ -97,6 +111,10 @@ Control tests cover every writable sensor type, device-specific ranges, malforme
 capabilities, multi-target validation, enable/disable/toggle, exact request bodies, refused or
 unacknowledged writes, push updates and cached recovery. Production routing tests preserve
 the configuration category and route commands only to the owning plugin.
+MotionAware fixtures additionally cover distinct active/inactive services, area health,
+reported sensitivity limits, owner/service-list binding, orphaned/conflicting references,
+renames, stream updates, cached outages and deletion. They model public upstream resource
+shapes; they do not represent verification against a live Bridge Pro.
 Stream fixtures cover fragmented chunks/UTF-8/CRLF, multiline SSE, final events, malformed and
 oversized frames, partial updates, additions/deletions, duplicate/stale reports, persisted
 watermarks, repeat/legacy actions, reconnects, polling fallback, permissions and discovered ports.

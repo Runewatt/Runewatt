@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.7.20 (2026-12-11)
+
+### Added
+
+- Hue MotionAware areas now expose convenience and security motion separately, with area health, enable switches and reported sensitivity controls. Entities share the area's name and identity, and follow polling and live updates.
+- Missing or conflicting area references affect only their motion services. Invalid/inactive readings stay unknown; disabled or stopped areas cannot display old motion as current. Controls remain usable to recover an area.
+- Protocol fixtures cover area/service controls, health, ownership changes, missing readings, live updates and cached deletion. Areas must still be configured in the Hue app; area creation/deletion, participant editing and real-bridge verification remain open.
+
 ## v0.7.19 (2026-12-11)
 
 ### Added
