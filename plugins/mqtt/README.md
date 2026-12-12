@@ -1,5 +1,9 @@
 # MQTT (with device discovery)
 
+Estimated lock states recover from v0.7.73 (package 0.48.0), without replaying lock,
+unlock or latch commands or saving entered codes. Reported locks still require fresh
+or retained evidence. See [lock recovery](../../docs/mqtt-coverage.md#lock-state-recovery-v0773).
+
 Estimated fan power, speed, direction, oscillation and presets recover independently
 from v0.7.72 (package 0.47.0). Restarting sends no device commands; reported fields
 still require evidence, and availability remains separate. See [fan recovery](../../docs/mqtt-coverage.md#fan-field-recovery-v0772).

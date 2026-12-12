@@ -1167,8 +1167,9 @@ Custom command and state payloads, discovery abbreviations, `value_template`,
 `command_template`, `payload_reset`, QoS 0/1/2 and command retention are supported.
 Reports recognize locked, unlocked, locking, unlocking, jammed, open and opening.
 Invalid or empty reports preserve the previous state; reset reports clear it to
-unknown. Missing readings start unknown, including command-only locks. Configuration
-edits and reconnects clear old readings and detach obsolete routes.
+unknown. Missing readings start unknown, including command-only locks. Reconnects
+clear reported readings; optimistic recovery follows below. Configuration changes
+detach obsolete routes.
 
 `code_format` accepts the bounded regex-lite subset (up to 1 KiB); unsupported regex
 features reject the discovery update and preserve the previous configuration.
@@ -1199,6 +1200,32 @@ these behaviors, including device envelopes and QoS 2. Physical locks, MQTT 5 ex
 Contract reviewed against [MQTT lock](https://www.home-assistant.io/integrations/lock.mqtt/)
 and its source revision `5814b4f52664736ec7345fcb6891af86f16332f2` on 2026-12-12.
 Runewatt keeps a missing initial state unknown instead of assuming unlocked.
+
+### Lock state recovery (v0.7.73)
+
+MQTT package 0.48.0 restores the last normalized state for command-only locks or locks
+with `optimistic: true`, after an acknowledged command or valid report. This remains
+an assumed state, not confirmation of the physical bolt. Reported locks require fresh
+or retained evidence after restart. Broker/device availability still gates both kinds.
+Recovery never publishes lock, unlock or latch commands, and stores no entered code
+or rendered command payload. Missing saved state remains unknown.
+
+Accepted reports can preserve locked/unlocked, moving, jammed, open/opening and explicit
+unknown resets. Newer reports received during acknowledgment win over estimates.
+Invalid reports and failed commands cannot replace the last accepted snapshot.
+The bounded, versioned cache is scoped to broker/account/discovery prefix and identity.
+Metadata edits and discovery migration preserve it; changes to topics, templates,
+state/command payloads, code format or optimism invalidate it. Removal or identity
+replacement clears it. Invalid stored lock states leave state unknown with a diagnostic;
+failed writes keep the live value and attempt to delete the older snapshot.
+
+Six protocol tests verify recovery, no command replay, code exclusion, all reported
+states/resets, availability, migration, configuration changes, storage errors and
+failed acknowledgments. The production-broker test recovers an unlocked estimate
+through a full server restart with an observer subscribed before plugin startup.
+Physical locks remain unverified. The source contract was rechecked at file revision
+`5814b4f52664736ec7345fcb6891af86f16332f2` on 2026-12-12; this persistence is added
+Runewatt behavior, not a claim of upstream lock-state restoration.
 
 ### Climate controls (v0.7.35)
 

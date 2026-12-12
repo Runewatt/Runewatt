@@ -1,10 +1,10 @@
 //! Recover command estimates without replaying device commands.
-use super::{Cfg, Readings, fan, light, switch, value_control};
+use super::{Cfg, Readings, fan, light, lock, switch, value_control};
 use runewatt_plugin_sdk::{prelude::*, serde_json};
 use sha2::{Digest, Sha256};
 
 pub fn owns(component: &str) -> bool {
-    matches!(component, "switch" | "number" | "select" | "text" | "light" | "fan")
+    matches!(component, "switch" | "number" | "select" | "text" | "light" | "fan" | "lock")
 }
 pub fn enabled(component: &str, c: &Value) -> bool {
     match component {
@@ -25,6 +25,9 @@ pub fn signature(component: &str, c: &Value) -> String {
     }
     if component == "fan" {
         return digest(fan::cache::signature(c));
+    }
+    if component == "lock" {
+        return digest(lock::signature(c));
     }
     digest(json!([
         c["command_topic"],
@@ -51,6 +54,7 @@ pub fn render(component: &str, c: &Value, values: &Readings) -> (String, Value) 
         "light" => light::render(c, values),
         "fan" => fan::render(c, values),
         "switch" => switch::render(c, values),
+        "lock" => lock::render(c, values),
         _ => value_control::render(component, c, values),
     }
 }
@@ -89,12 +93,13 @@ pub fn restore(b: &Cfg, uid: &str, component: &str, c: &Value, values: &mut Read
         return fan::cache::restore(c, &saved["values"], values);
     }
     match saved.get("state") {
-        Some(Value::Null) if component != "switch" => {
+        Some(Value::Null) if !matches!(component, "switch" | "lock") => {
             values.remove("state");
         }
         Some(Value::String(state))
             if (component == "switch" && matches!(state.as_str(), "on" | "off" | "unknown"))
-                || (component != "switch" && value_control::valid_reading(component, c, state)) =>
+                || (component == "lock" && lock::valid_reading(state))
+                || (!matches!(component, "switch" | "lock") && value_control::valid_reading(component, c, state)) =>
         {
             values.insert("state".into(), state.clone());
         }

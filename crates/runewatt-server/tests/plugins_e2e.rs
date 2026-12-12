@@ -4910,6 +4910,13 @@ async fn mqtt_optimistic_controls_recover_from_disk_without_sending_device_comma
             "on",
         ),
         (
+            "lock",
+            "unlock",
+            json!({"cod_form":"^[0-9]{4}$","cmd_tpl":"{\"action\":{{ value | tojson }},\"code\":{{ code | tojson }}}"}),
+            json!({"code":"9073"}),
+            "unlocked",
+        ),
+        (
             "fan",
             "turn_on",
             json!({"pct_cmd_t":"recovery/fan-speed/set","spd_rng_min":1,"spd_rng_max":3,

@@ -119,3 +119,29 @@ pub fn command(c: &Value, _values: &BTreeMap<String, String>, service: &str, dat
     }
     Ok(plan)
 }
+
+/// Only normalized state is persisted; command payloads and entered codes are never stored.
+pub fn valid_reading(value: &str) -> bool {
+    value == "unknown" || STATES.iter().any(|(_, _, state)| *state == value)
+}
+pub fn signature(c: &Value) -> Value {
+    let mut contract = runewatt_plugin_sdk::serde_json::Map::new();
+    for key in [
+        "command_topic",
+        "command_template",
+        "state_topic",
+        "value_template",
+        "optimistic",
+        "payload_lock",
+        "payload_unlock",
+        "payload_open",
+        "payload_reset",
+        "code_format",
+    ]
+    .into_iter()
+    .chain(STATES.iter().map(|(key, _, _)| *key))
+    {
+        contract.insert(key.into(), c[key].clone());
+    }
+    Value::Object(contract)
+}

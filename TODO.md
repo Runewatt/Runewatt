@@ -205,6 +205,11 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   production-broker tests cover full disk restart, relative commands after recovery,
   acknowledgment ordering, migration/removal, invalid storage and zero-step no-ops.
   Other optimistic domains and physical-fan verification remain open.
+  v0.7.73 adds optimistic lock-state recovery without replaying lock/unlock/latch
+  commands or storing entered codes. Reported locks still require evidence; assumed
+  state remains explicit. Protocol and production-broker tests cover full disk restart,
+  reset/report ordering, failed delivery, corrupt/full storage and discovery lifecycle.
+  Other optimistic domains and physical-lock verification remain open.
 
 - [ ] Reproduce the 2026-12-12 live MQTT compatibility warnings with the actual discovery
   payloads: Z-Wave `homeassistant/light/nodeID_8/rgb_dimmer/config` is rejected;
