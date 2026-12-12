@@ -19,6 +19,7 @@ mod readings;
 mod switch;
 mod tpl;
 mod triggers;
+mod value_control;
 
 use proto::Packet;
 use readings::Readings;
@@ -638,9 +639,6 @@ impl Mqtt {
         Ok(())
     }
 
-    fn publish(&mut self, topic: &str, payload: &str, qos: u8, deadline: Instant) -> Result<()> {
-        self.publish_retained(topic, payload, qos, false, deadline)
-    }
     fn publish_retained(&mut self, topic: &str, payload: &str, qos: u8, retain: bool, deadline: Instant) -> Result<()> {
         if topic.is_empty()
             || topic.len() > u16::MAX as usize
@@ -1642,115 +1640,43 @@ impl Mqtt {
             bail!("MQTT discovery migration is in progress; wait for the replacement configuration");
         }
         let deadline = Instant::now() + IO;
-        if matches!(call.domain.as_str(), "light" | "fan" | "cover" | "climate" | "lock" | "switch" | "button") {
-            let plans = targets
-                .iter()
-                .map(|uid| {
-                    let e = &self.ents[uid];
-                    if e.component != call.domain {
-                        return Err(call.unsupported());
-                    }
-                    let plan = match e.component.as_str() {
-                        "light" => light::command(&e.cfg, &e.values, &call.service, &call.data),
-                        "fan" => fan::command(&e.cfg, &e.values, &call.service, &call.data),
-                        "cover" => cover::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
-                        "lock" => lock::command(&e.cfg, &e.values, &call.service, &call.data),
-                        "switch" | "button" => {
-                            switch::command(&e.cfg, &e.values, &call.service, &call.data, e.component == "button")
-                        }
-                        _ => climate::command(&e.cfg, &e.values, &call.service, &call.data),
-                    };
-                    plan.map(|plan| (uid.clone(), e.cfg.clone(), e.values.clone(), plan))
-                })
-                .collect::<Result<Vec<_>>>()?;
-            for (uid, cfg, before, plan) in plans {
-                for (topic, payload) in plan.messages {
-                    if self.ents.get(&uid).is_none_or(|e| e.cfg != cfg || !e.values.same_lifetime(&before)) {
-                        bail!("MQTT device configuration changed; no further commands sent");
-                    }
-                    self.publish_retained(&topic, &payload, qos(&cfg)?, cfg["retain"] == true, deadline)?;
+        let plans = targets
+            .iter()
+            .map(|uid| {
+                let e = &self.ents[uid];
+                if e.component != call.domain {
+                    return Err(call.unsupported());
                 }
-                if let Some(e) = self.ents.get_mut(&uid).filter(|e| e.cfg == cfg && e.values.same_lifetime(&before)) {
-                    for (role, value) in plan.updates {
-                        if e.values.unchanged(&role, &before) {
-                            e.values.insert(role, value);
-                        }
+                let plan = match e.component.as_str() {
+                    "light" => light::command(&e.cfg, &e.values, &call.service, &call.data),
+                    "fan" => fan::command(&e.cfg, &e.values, &call.service, &call.data),
+                    "cover" => cover::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
+                    "lock" => lock::command(&e.cfg, &e.values, &call.service, &call.data),
+                    "switch" | "button" => {
+                        switch::command(&e.cfg, &e.values, &call.service, &call.data, e.component == "button")
                     }
-                    e.render()?;
-                }
-            }
-            return Ok(None);
-        }
-        for uid in targets {
-            let e = self.ents.get(&uid).ok_or("MQTT entity changed during the command")?;
-            let c = e.cfg.clone();
-            let before = e.values.clone();
-            let comp = e.component.clone();
-            let cmd_t = s(&c, "command_topic").map(String::from);
-            let cmd_tpl = s(&c, "command_template");
-            let mut out: Vec<(String, String)> = vec![];
-            let need =
-                |t: Option<String>, what: &str| t.ok_or_else(|| Error::msg(format!("{} has no {what}", e.entity.id)));
-            match (comp.as_str(), call.service.as_str()) {
-                ("number", "set_value") => {
-                    let value = call.f64("value").filter(|v| v.is_finite()).ok_or("set_value needs a finite value")?;
-                    let min = c["min"].as_f64().unwrap_or(1.0);
-                    let max = c["max"].as_f64().unwrap_or(100.0);
-                    let step = c["step"].as_f64().unwrap_or(1.0);
-                    let steps = (value - min) / step;
-                    if value < min
-                        || value > max
-                        || step <= 0.0
-                        || !steps.is_finite()
-                        || (steps - steps.round()).abs() > 1e-6
-                    {
-                        bail!("value must fit the advertised range and step");
+                    "climate" => climate::command(&e.cfg, &e.values, &call.service, &call.data),
+                    "number" | "select" | "text" => {
+                        value_control::command(&e.component, &e.cfg, &call.service, &call.data)
                     }
-                    out.push((need(cmd_t, "command topic")?, control_command(cmd_tpl, &value.to_string())?));
-                }
-                ("select", "select_option") => {
-                    let option = call.str("option").ok_or("select_option needs option")?;
-                    if !c["options"]
-                        .as_array()
-                        .is_some_and(|options| options.iter().any(|o| o.as_str() == Some(option)))
-                    {
-                        bail!("option must be one of the advertised choices");
-                    }
-                    out.push((need(cmd_t, "command topic")?, control_command(cmd_tpl, option)?));
-                }
-                ("text", "set_value") => {
-                    let value = call.str("value").ok_or("set_value needs text")?;
-                    let len = value.chars().count() as u64;
-                    if len < c["min"].as_u64().unwrap_or(0) || len > c["max"].as_u64().unwrap_or(255) {
-                        bail!("text must fit the advertised length limits");
-                    }
-                    if let Some(pattern) = s(&c, "pattern") {
-                        let re =
-                            regex_lite::Regex::new(pattern).map_err(|_| Error::invalid("unsupported text pattern"))?;
-                        if !re.is_match(value) {
-                            bail!("text does not match the advertised pattern");
-                        }
-                    }
-                    out.push((need(cmd_t, "command topic")?, control_command(cmd_tpl, value)?));
-                }
-                _ => return Err(call.unsupported()),
-            }
-            for (t, payload) in out {
-                self.publish(&t, &payload, qos(&c)?, deadline)?;
-            }
-            if matches!(comp.as_str(), "number" | "select" | "text")
-                && (s(&c, "state_topic").is_none() || c["optimistic"] == true)
-            {
-                let value = if comp == "number" {
-                    call.f64("value").unwrap().to_string()
-                } else {
-                    call.str(if comp == "select" { "option" } else { "value" }).unwrap().to_string()
+                    _ => return Err(call.unsupported()),
                 };
-                let Some(e) = self.ents.get_mut(&uid).filter(|e| e.cfg == c && e.values.unchanged("state", &before))
-                else {
-                    continue;
-                };
-                e.values.insert("state".into(), value);
+                plan.map(|plan| (uid.clone(), e.cfg.clone(), e.values.clone(), plan))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        for (uid, cfg, before, plan) in plans {
+            for (topic, payload) in plan.messages {
+                if self.ents.get(&uid).is_none_or(|e| e.cfg != cfg || !e.values.same_lifetime(&before)) {
+                    bail!("MQTT device configuration changed; no further commands sent");
+                }
+                self.publish_retained(&topic, &payload, qos(&cfg)?, cfg["retain"] == true, deadline)?;
+            }
+            if let Some(e) = self.ents.get_mut(&uid).filter(|e| e.cfg == cfg && e.values.same_lifetime(&before)) {
+                for (role, value) in plan.updates {
+                    if e.values.unchanged(&role, &before) {
+                        e.values.insert(role, value);
+                    }
+                }
                 e.render()?;
             }
         }
@@ -1809,7 +1735,10 @@ fn valid_control(component: &str, cfg: &Value) -> bool {
     if !matches!(component, "number" | "select" | "text") {
         return true;
     }
-    if s(cfg, "command_topic").is_none_or(|t| t.is_empty() || t.contains(['+', '#', '\0'])) {
+    if s(cfg, "command_topic").is_none_or(|t| t.is_empty() || t.len() > 65535 || t.contains(['+', '#', '\0']))
+        || cfg.get("state_topic").is_some_and(|v| v.as_str().is_none_or(|s| !triggers::valid_filter(s)))
+        || ["optimistic", "retain"].iter().any(|k| cfg.get(*k).is_some_and(|v| !v.is_boolean()))
+    {
         return false;
     }
     match component {

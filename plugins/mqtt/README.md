@@ -8,6 +8,11 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 
 ## Notes
 
+- **Fixed in v0.7.40 (package 0.18.1):** number/select/text commands honor retention
+  and validate every target before sending. Invalid ranges, choices, text constraints,
+  templates or extra fields cannot partially change a batch. Discovery replacement
+  stops old plans, and failed delivery never triggers an automatic command retry.
+
 - **Added in v0.7.39 (package 0.18.0):** command-only/optimistic switches, toggles,
   separate command/report payloads and reset handling. Switch/button commands honor
   retention (including `ret`), validate all targets before sending and never retry

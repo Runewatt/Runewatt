@@ -42,9 +42,9 @@ in either direction; triggers are inactive during the handoff.
 | lock | Lock/unlock/latch commands, code validation/templates, state/reset payloads and optimism |
 | fan | On/off, ranged speeds, direction, oscillation and presets, with per-field state reporting |
 | climate | HVAC mode/power, scalar/ranged temperatures, humidity, presets, fan and both swing modes |
-| number | State, min/max/step, validated set-value, command template |
-| select | Options, state and validated select-option |
-| text | State, length/pattern validation and set-value; raw whitespace is preserved |
+| number | State, min/max/step, validated set-value, command template and retained commands |
+| select | Options, state, validated select-option, command template and retained commands |
+| text | State, length/pattern validation, command template and retained set-value; raw whitespace is preserved |
 | device_automation | Discovered topic/payload/template matches emit button/remote events and registry-bound device actions |
 | alarm_control_panel, camera, date, datetime, device_tracker, event | Not implemented |
 | humidifier, image, infrared, lawn_mower, notify, scene | Not implemented |
@@ -59,6 +59,35 @@ currently uses the first identifier; connection-only identifiers and standalone 
 with no entities or actions do not create registry entries. Discovered actions create one
 event entity per device, so button-only remotes receive a registry ID too. The separate
 MQTT `event` discovery platform remains unimplemented.
+
+### Number, select and text commands (v0.7.40)
+
+These controls validate every target before the first command is published, including
+number range/step, select membership, text length/pattern and command templates. Unknown
+fields, wrong value types and mixed entity domains reject the batch without sending.
+`retain`/`ret` applies to commands and defaults to false; QoS 0/1/2 is supported. An empty
+retained text command clears the broker's retained message and remains a valid empty
+text state. Unicode length counts characters, and raw text whitespace is preserved.
+Text patterns use Rust regex-lite syntax; unsupported patterns are rejected at discovery.
+Availability waits for announcements and supports `all`, `any` and `latest` (the default);
+old availability is discarded on reconnect.
+
+Without a state topic, or with `optimistic: true`, successful commands update the
+requested value after publication/acknowledgment. Templating changes the outgoing
+payload without replacing that value with the rendered command. Otherwise controls
+wait for reports. New reports during acknowledgment override estimates; failures stop
+remaining targets without automatic retries. Already delivered commands cannot be
+rolled back. Discovery changes or removal/recreation invalidate pending plans, even
+if the configuration returns to identical JSON. Invalid topic or boolean settings
+preserve the previous discovery configuration.
+
+Protocol fixtures cover these paths, including failed acknowledgments and reconnects.
+A production-server/broker test checks multi-target validation, state reports, QoS 2
+and retained delivery to new subscribers for all three domains. Physical-device checks,
+persisted optimistic values, MQTT 5 message expiry and arbitrary Jinja remain open.
+Contract reviewed against [MQTT number](https://www.home-assistant.io/integrations/number.mqtt/),
+[select](https://www.home-assistant.io/integrations/select.mqtt/) and
+[text](https://www.home-assistant.io/integrations/text.mqtt/) on 2026-12-12.
 
 ### Switches and buttons (v0.7.39)
 
@@ -246,13 +275,6 @@ UI tests cover capability visibility, unknown readings and failed sends. Live ph
 cover verification remains outstanding. Contract reviewed against
 [Home Assistant MQTT cover](https://www.home-assistant.io/integrations/cover.mqtt/)
 and its source revision `c12dc9d7c28ed6c3ad35ea2680b08cc12191e9b2` on 2026-12-12.
-
-Number/select/text update optimistically after a successful publish when no state topic
-is configured, or when `optimistic` is true. Otherwise they wait for device state. A
-bad command value or unsupported command template fails before publishing. Text patterns
-use the Rust regex-lite syntax; patterns it cannot compile are rejected at discovery.
-Availability waits for announcements and handles `all`, `any` and `latest` (the default).
-Old availability is discarded on a broker reconnect.
 
 ## Fan controls
 

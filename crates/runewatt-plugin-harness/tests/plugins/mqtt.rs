@@ -18,6 +18,8 @@ mod lock;
 mod reports;
 #[path = "mqtt_switch.rs"]
 mod switch;
+#[path = "mqtt_values.rs"]
+mod values;
 
 #[test]
 fn action_template_diagnostics_update_without_changing_trigger_identity() {

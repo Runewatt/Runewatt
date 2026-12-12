@@ -2167,3 +2167,143 @@ async fn mqtt_switches_and_buttons_reconcile_commands_reports_and_retained_deliv
     assert_ne!(server.runewatt.states.get(&ids["restart"]).unwrap().state, pressed);
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_value_controls_validate_batches_and_retain_commands_through_the_production_host() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    device.subscribe_qos("values/+/+/set", 2).await;
+    let mut client = Client::connect(&server).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    let mut expected_retained = vec![];
+    let mut number_id = String::new();
+    for (domain, service, a_cfg, z_cfg, bad, good, value) in [
+        (
+            "number",
+            "set_value",
+            json!({"min":0,"max":10,"step":0.5}),
+            json!({"min":0,"max":1,"step":0.5}),
+            json!({"value":2.5}),
+            json!({"value":0.5}),
+            "0.5",
+        ),
+        (
+            "select",
+            "select_option",
+            json!({"ops":["Quiet","Fast"]}),
+            json!({"ops":["Quiet"]}),
+            json!({"option":"Fast"}),
+            json!({"option":"Quiet"}),
+            "Quiet",
+        ),
+        (
+            "text",
+            "set_value",
+            json!({"max":12}),
+            json!({"max":3}),
+            json!({"value":"too long"}),
+            json!({"value":" x "}),
+            " x ",
+        ),
+    ] {
+        for (name, mut cfg) in [("a", a_cfg), ("z", z_cfg)] {
+            cfg["uniq_id"] = json!(format!("{domain}_{name}"));
+            cfg["cmd_t"] = json!(format!("values/{domain}/{name}/set"));
+            cfg["cmd_tpl"] = json!("{\"value\":{{ value | tojson }}}");
+            cfg["qos"] = json!(2);
+            cfg["ret"] = json!(name == "a");
+            if name == "z" {
+                cfg["stat_t"] = json!(format!("values/{domain}/z/state"));
+            }
+            device.publish(&format!("homeassistant/{domain}/{name}/config"), &cfg.to_string(), true).await;
+        }
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let ids = loop {
+            let ids: std::collections::BTreeMap<_, _> = server
+                .runewatt
+                .registries
+                .entities
+                .list()
+                .into_iter()
+                .filter(|e| {
+                    e.platform == "runewatt.mqtt"
+                        && [format!("{domain}_a"), format!("{domain}_z")].contains(&e.unique_id)
+                })
+                .map(|e| (e.unique_id, e.entity_id))
+                .collect();
+            if ids.len() == 2 && ids.values().all(|id| server.runewatt.states.get(id).is_some()) {
+                break ids;
+            }
+            assert!(Instant::now() < deadline, "{domain} controls were not discovered");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        };
+        let a = ids[&format!("{domain}_a")].to_string();
+        let z = ids[&format!("{domain}_z")].to_string();
+        if domain == "number" {
+            number_id = a.clone();
+        }
+        let reply = client
+            .cmd(json!({"type":"call_service","domain":domain,"service":service,
+            "target":{"entity_id":[a,z]},"service_data":bad}))
+            .await;
+        assert_eq!(reply["success"], false);
+        for id in ids.values() {
+            assert_eq!(server.runewatt.states.get(id).unwrap().state, "unknown");
+        }
+        client
+            .ok(json!({"type":"call_service","domain":domain,"service":service,
+            "target":{"entity_id":[a,z]},"service_data":good}))
+            .await;
+        let payload = json!({"value":value}).to_string();
+        for name in ["a", "z"] {
+            assert_eq!(
+                device.message_qos().await,
+                (format!("values/{domain}/{name}/set"), payload.clone(), 2),
+                "invalid batch must not leave a partially sent command in the queue"
+            );
+        }
+        assert_eq!(server.runewatt.states.get(&ids[&format!("{domain}_a")]).unwrap().state, value);
+        assert_eq!(server.runewatt.states.get(&ids[&format!("{domain}_z")]).unwrap().state, "unknown");
+        device.publish(&format!("values/{domain}/z/state"), value, false).await;
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while server.runewatt.states.get(&ids[&format!("{domain}_z")]).unwrap().state != value {
+            assert!(Instant::now() < deadline, "{domain} state report was not applied");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        expected_retained.push((format!("values/{domain}/a/set"), payload, 2));
+    }
+    drop(device);
+    let (mut late, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    late.subscribe_qos("values/+/+/set", 2).await;
+    let mut retained = vec![late.message_qos().await, late.message_qos().await, late.message_qos().await];
+    retained.sort();
+    expected_retained.sort();
+    assert_eq!(retained, expected_retained);
+    client
+        .ok(json!({"type":"call_service","domain":"number","service":"set_value",
+        "target":{"entity_id":number_id},"service_data":{"value":1}}))
+        .await;
+    assert_eq!(
+        late.message_qos().await,
+        ("values/number/a/set".into(), r#"{"value":"1"}"#.into(), 2),
+        "no commands from the non-retained targets should have replayed"
+    );
+    server.shutdown().await.unwrap();
+}

@@ -71,8 +71,10 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   reports received during acknowledgment; buttons record successful press-request times.
   Protocol and production-host tests cover failure/recovery, discovery changes, scalar
   payloads and retained replay. Persisted state, switch groups and live-device checks remain open.
-  Number/select/text commands still need retained-command support and validation of all
-  targets before the first publish, matching the other writable MQTT domains.
+  v0.7.40 adds number/select/text command retention and validation of all targets before
+  the first publish. All writable MQTT domains now share command execution, acknowledgment
+  handling and discovery-lifetime guards. Protocol and production-broker tests cover
+  invalid batches, retained replay, empty text, templates and delivery failure/recovery.
 - [x] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
   keep unsupported templates visible instead of silently accepting them (v0.7.26).
   Synthetic fixtures record reviewed upstream revisions and exercise readings, commands,
