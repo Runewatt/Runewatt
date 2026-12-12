@@ -1,5 +1,9 @@
 # MQTT (with device discovery)
 
+Estimated water-heater modes and temperature targets recover from v0.7.76 (package
+0.51.0), without replaying commands or restoring old tank measurements.
+See [water-heater recovery](../../docs/mqtt-coverage.md#water-heater-field-recovery-v0776).
+
 Estimated thermostat targets, modes and fan/swing settings recover from v0.7.75
 (package 0.50.0), without sending HVAC commands. Measured readings still require device
 evidence. See [climate recovery](../../docs/mqtt-coverage.md#climate-field-recovery-v0775).

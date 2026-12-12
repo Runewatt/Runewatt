@@ -78,6 +78,8 @@ mod values;
 mod valve;
 #[path = "mqtt_water_heater.rs"]
 mod water_heater;
+#[path = "mqtt_water_heater_cache.rs"]
+mod water_heater_cache;
 
 #[test]
 fn action_template_diagnostics_update_without_changing_trigger_identity() {

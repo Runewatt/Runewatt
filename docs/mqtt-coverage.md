@@ -678,11 +678,40 @@ modes and explicit power actions; it resets drafts on navigation and disables ac
 while pending, unavailable or disconnected. Protocol, UI and production server/broker
 tests cover report ordering, invalid requests, partial updates, edits, removal and failure
 recovery, including a Fahrenheit device controlled from a Celsius home. Physical devices
-and persisted readings remain unverified or unsupported. Contract reviewed on 2026-12-12 against
+remain unverified. Estimated-setting recovery follows below. Contract reviewed on 2026-12-12 against
 [MQTT water heater](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/water_heater.py)
 (blob `5e855c61b7132f692c24c5e8cc59ff5a074b5878`) and
 [water-heater constants](https://github.com/home-assistant/core/blob/dev/homeassistant/components/water_heater/const.py)
 (blob `066473c76c5c68dab35648b2ac9195b0d2185fab`).
+
+### Water-heater field recovery (v0.7.76)
+
+MQTT package 0.51.0 restores estimated operating mode and target temperature independently
+across reconnects and plugin/server restarts. Each field must have a command topic and
+either lack its report topic or have `optimistic: true`. Reported/read-only fields and measured
+tank temperature still require fresh or retained evidence. Availability remains separate.
+Recovery sends no mode, temperature or power commands.
+
+Snapshots store normalized native temperatures, not rendered command payloads. Valid
+reports outside the command range remain unchanged on recovery; explicit resets stay
+unknown instead of falling back to the initial target. Newer reports during acknowledgment
+win over pending estimates. Invalid saved fields reject the whole snapshot and suppress
+initial-value fallbacks with a diagnostic. With no snapshot, configured initial values
+still apply. Power commands neither invent an operating mode nor clear persistence errors.
+
+The bounded, versioned cache is scoped to broker/account/discovery prefix and identity.
+Metadata edits and discovery migration preserve it. Topic/template, unit, bounds, initial
+value, precision, mode choices, payload and optimism changes invalidate it; removal or
+identity replacement clears it. Failed writes keep live values, expose a diagnostic and
+attempt to delete the older snapshot.
+
+Seven protocol tests cover mixed fields, Fahrenheit values, resets, ordering, storage and
+delivery failures, read-only/power-only devices and discovery lifecycle. The production-
+broker test restores mode and target through a full server restart without recovery
+commands, then confirms a separate power command does not invent a resulting mode.
+Physical heaters remain unverified. Source contract rechecked at file revision
+`5e855c61b7132f692c24c5e8cc59ff5a074b5878` on 2026-12-12; durable recovery described here
+is additional Runewatt behavior.
 
 ### Valves (v0.7.49)
 

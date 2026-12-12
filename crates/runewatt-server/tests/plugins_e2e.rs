@@ -4935,6 +4935,15 @@ async fn mqtt_optimistic_controls_recover_from_disk_without_sending_device_comma
             "heat",
         ),
         (
+            "water_heater",
+            "set_temperature",
+            json!({"mode_cmd_t":"recovery/water_heater/set","modes":["off","eco","boost"],
+                "temp_cmd_t":"recovery/water-heater-temperature/set","temp_unit":"C",
+                "pow_cmd_t":"recovery/water-heater-power/set"}),
+            json!({"temperature":55,"operation_mode":"eco"}),
+            "eco",
+        ),
+        (
             "fan",
             "turn_on",
             json!({"pct_cmd_t":"recovery/fan-speed/set","spd_rng_min":1,"spd_rng_max":3,
@@ -4969,11 +4978,14 @@ async fn mqtt_optimistic_controls_recover_from_disk_without_sending_device_comma
         wait_mqtt_state(
             &server,
             &id,
-            if matches!(domain, "switch" | "light" | "fan" | "climate") { "off" } else { "unknown" },
+            if matches!(domain, "switch" | "light" | "fan" | "climate" | "water_heater") { "off" } else { "unknown" },
         )
         .await;
         client.ok(json!({"type":"call_service","domain":domain,"service":service,"target":{"entity_id":[id]},"service_data":data})).await;
         assert_eq!(device.message().await.0, format!("recovery/{domain}/set"));
+        if domain == "water_heater" {
+            assert_eq!(device.message().await, ("recovery/water-heater-temperature/set".into(), "55".into()));
+        }
         if domain == "climate" {
             assert_eq!(device.message().await, ("recovery/climate-temperature/set".into(), "22".into()));
             client.ok(json!({"type":"call_service","domain":"climate","service":"set_preset_mode","target":{"entity_id":[id]},"service_data":{"preset_mode":"eco"}})).await;
@@ -5039,5 +5051,9 @@ async fn mqtt_optimistic_controls_recover_from_disk_without_sending_device_comma
         client.ok(json!({"type":"call_service","domain":"climate","service":service,"target":{"entity_id":[id]},"service_data":{}})).await;
         assert_eq!(observer.message().await, ("recovery/climate/set".into(), expected.into()));
     }
+    let id = &controls.iter().find(|(id, _, _)| id.starts_with("water_heater.")).unwrap().0;
+    client.ok(json!({"type":"call_service","domain":"water_heater","service":"turn_off","target":{"entity_id":[id]},"service_data":{}})).await;
+    assert_eq!(observer.message().await, ("recovery/water-heater-power/set".into(), "OFF".into()));
+    wait_mqtt_state(&server, id, "eco").await;
     server.shutdown().await.unwrap();
 }

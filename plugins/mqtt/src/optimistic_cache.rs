@@ -1,10 +1,13 @@
 //! Recover command estimates without replaying device commands.
-use super::{Cfg, Readings, climate, cover, fan, light, lock, switch, value_control};
+use super::{Cfg, Readings, climate, cover, fan, light, lock, switch, value_control, water_heater};
 use runewatt_plugin_sdk::{prelude::*, serde_json};
 use sha2::{Digest, Sha256};
 
 pub fn owns(component: &str) -> bool {
-    matches!(component, "switch" | "number" | "select" | "text" | "light" | "fan" | "lock" | "cover" | "climate")
+    matches!(
+        component,
+        "switch" | "number" | "select" | "text" | "light" | "fan" | "lock" | "cover" | "climate" | "water_heater"
+    )
 }
 pub fn enabled(component: &str, c: &Value) -> bool {
     match component {
@@ -12,6 +15,7 @@ pub fn enabled(component: &str, c: &Value) -> bool {
         "fan" => fan::cache::enabled(c),
         "cover" => cover::cache::enabled(c),
         "climate" => climate::cache::enabled(c),
+        "water_heater" => water_heater::cache::enabled(c),
         _ => owns(component) && value_control::optimistic(c),
     }
 }
@@ -36,6 +40,9 @@ pub fn signature(component: &str, c: &Value) -> String {
     }
     if component == "climate" {
         return digest(climate::cache::signature(c));
+    }
+    if component == "water_heater" {
+        return digest(water_heater::cache::signature(c));
     }
     digest(json!([
         c["command_topic"],
@@ -63,6 +70,7 @@ pub fn render(component: &str, c: &Value, values: &Readings) -> (String, Value) 
         "fan" => fan::render(c, values),
         "cover" => cover::render(c, values),
         "climate" => climate::render(c, values),
+        "water_heater" => water_heater::render(c, values),
         "switch" => switch::render(c, values),
         "lock" => lock::render(c, values),
         _ => value_control::render(component, c, values),
@@ -78,6 +86,8 @@ pub fn save(b: &Cfg, uid: &str, component: &str, c: &Value, values: &Readings) -
         saved["values"] = json!(cover::cache::fields(c, values));
     } else if component == "climate" {
         saved["values"] = json!(climate::cache::fields(c, values));
+    } else if component == "water_heater" {
+        saved["values"] = json!(water_heater::cache::fields(c, values));
     } else {
         saved["state"] = json!(values.get("state"));
     }
@@ -111,6 +121,9 @@ pub fn restore(b: &Cfg, uid: &str, component: &str, c: &Value, values: &mut Read
     }
     if component == "climate" {
         return climate::cache::restore(c, &saved["values"], values);
+    }
+    if component == "water_heater" {
+        return water_heater::cache::restore(c, &saved["values"], values);
     }
     match saved.get("state") {
         Some(Value::Null) if !matches!(component, "switch" | "lock") => {
