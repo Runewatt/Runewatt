@@ -745,6 +745,9 @@ impl HostSide {
         let Value::Object(mut map) = serde_json::from_str(&text).map_err(|e| invalid(format!("extra: {e}")))? else {
             return Err(invalid("extra must be a JSON object"));
         };
+        if map.get("force_update").is_some_and(|v| !v.is_boolean()) {
+            return Err(invalid("extra.force_update must be a boolean"));
+        }
         let unknown: Vec<String> = map.keys().filter(|k| !ENTITY_EXTRA_KEYS.contains(&k.as_str())).cloned().collect();
         if !unknown.is_empty() {
             self.note_once(format!("entity extra: this host ignores {}", unknown.join(", ")));

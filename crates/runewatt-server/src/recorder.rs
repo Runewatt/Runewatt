@@ -56,7 +56,7 @@ pub const MAX_TOTAL_BYTES: usize = 64 << 20;
 const MAX_ENTITIES: usize = 20_000;
 /// Fixed per-point overhead charged on top of the payload (struct, Arc, deque slot).
 const POINT_OVERHEAD: usize = 128;
-/// Same-state updates closer than this to the last point update it instead of adding one.
+/// Attribute-only updates closer than this update the last point instead of adding one.
 const COLLAPSE_US: i64 = 5_000_000;
 /// Rows one entity may add to the disk per minute.
 pub const DISK_POINTS_PER_MINUTE: u32 = 120;
@@ -77,6 +77,8 @@ struct Point {
     /// Compact JSON of the attributes object.
     attributes: Arc<str>,
     last_updated: DateTime<Utc>,
+    /// Only these may coalesce with a recent point; forced reports advance last_changed.
+    attribute_only: bool,
     /// Bytes charged for this point.
     bytes: usize,
 }
@@ -267,7 +269,13 @@ impl Recorder {
                 }
             };
             let bytes = POINT_OVERHEAD + s.state.len() + attr_bytes;
-            let p = Point { state: s.state.as_str().into(), attributes, last_updated: s.last_updated, bytes };
+            let p = Point {
+                state: s.state.as_str().into(),
+                attributes,
+                last_updated: s.last_updated,
+                attribute_only: s.last_changed < s.last_updated,
+                bytes,
+            };
             // Collapse attribute-only bursts: same state within 5 s updates the previous point's
             // attributes, keeping its time (when the state began).
             let len = q.points.len();
@@ -275,6 +283,7 @@ impl Recorder {
                 Some(last)
                     if len > 1
                         && last.state == p.state
+                        && p.attribute_only
                         && (p.last_updated - last.last_updated).num_microseconds().unwrap_or(i64::MAX)
                             < COLLAPSE_US =>
                 {
@@ -796,7 +805,7 @@ impl Writer {
         let minute = t.div_euclid(60_000_000);
         let (same_state_soon, over_rate) = match last {
             Some(l) => (
-                *l.state == *p.state && t - l.ts < COLLAPSE_US,
+                p.attribute_only && *l.state == *p.state && t - l.ts < COLLAPSE_US,
                 l.window == minute && l.count >= DISK_POINTS_PER_MINUTE,
             ),
             None => (false, false),
@@ -1165,18 +1174,52 @@ mod tests {
 
     #[test]
     fn attribute_chatter_keeps_when_the_state_began() {
-        let r = Recorder::default();
+        let dir = tempfile::tempdir().unwrap();
+        let r = disk_recorder(dir.path(), 10, 1 << 30);
         let t0 = Utc::now() - chrono::Duration::minutes(10);
         let at = |s: i64| t0 + chrono::Duration::seconds(s);
         r.record(&state_at("sensor.t", "off", 1, 0, at(0)));
         r.record(&state_at("sensor.t", "on", 1, 1, at(10)));
         for i in 0..4 {
-            r.record(&state_at("sensor.t", "on", 1, 2 + i, at(11 + i as i64)));
+            let mut report = state_at("sensor.t", "on", 1, 2 + i, at(11 + i as i64));
+            report.last_changed = at(10);
+            r.record(&report);
         }
-        let s = r.series(&["sensor.t".into()], t0 - chrono::Duration::seconds(1), None).remove("sensor.t").unwrap();
-        let pts: Vec<(&str, DateTime<Utc>)> = s.points.iter().map(|p| (p.state.as_str(), p.last_updated)).collect();
-        assert_eq!(pts, [("off", at(0)), ("on", at(10))]);
-        assert_eq!(s.points[1].attributes()["i"], 5, "the newest attributes");
+        let check = |r: &Recorder| {
+            let s = r.series(&["sensor.t".into()], t0 - chrono::Duration::seconds(1), None).remove("sensor.t").unwrap();
+            let pts: Vec<(&str, i64)> =
+                s.points.iter().map(|p| (p.state.as_str(), p.last_updated.timestamp_micros())).collect();
+            assert_eq!(pts, [("off", at(0).timestamp_micros()), ("on", at(10).timestamp_micros())]);
+            assert_eq!(s.points[1].attributes()["i"], 5, "the newest attributes");
+        };
+        check(&r);
+        assert!(r.close(Duration::from_secs(5)));
+        drop(r);
+        let reopened = disk_recorder(dir.path(), 10, 1 << 30);
+        check(&reopened);
+    }
+
+    #[test]
+    fn forced_identical_samples_are_preserved_in_memory_and_on_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = disk_recorder(dir.path(), 10, 1 << 30);
+        let start = Utc::now() - chrono::Duration::minutes(1);
+        r.record(&state_at("sensor.forced", "unknown", 0, 0, start));
+        for i in 1..=3 {
+            // A forced write advances last_changed even when its state and attributes repeat.
+            r.record(&state_at("sensor.forced", "12", 0, 0, start + chrono::Duration::milliseconds(i * 50)));
+        }
+        let check = |r: &Recorder| {
+            let history = r.history(&["sensor.forced".into()], start, None, true, false);
+            let points = history["sensor.forced"].as_array().unwrap();
+            assert_eq!(points.iter().filter(|p| p["s"] == "12").count(), 3, "{history}");
+            assert!(points.windows(2).all(|p| p[0]["lu"].as_f64() < p[1]["lu"].as_f64()));
+        };
+        check(&r);
+        assert!(r.close(Duration::from_secs(5)));
+        drop(r);
+        let reopened = disk_recorder(dir.path(), 10, 1 << 30);
+        check(&reopened);
     }
 
     fn disk_recorder(dir: &Path, keep_days: u32, max_bytes: u64) -> Recorder {

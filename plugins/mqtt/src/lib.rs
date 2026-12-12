@@ -250,6 +250,7 @@ const ABBREV: &[(&str, &str)] = &[
     ("pos_t", "position_topic"),
     ("pos_tpl", "position_template"),
     ("ret", "retain"),
+    ("frc_upd", "force_update"),
     ("set_pos_t", "set_position_topic"),
     ("set_pos_tpl", "set_position_template"),
     ("spd_rng_max", "speed_range_max"),
@@ -419,6 +420,10 @@ impl Ent {
     }
 
     fn render(&mut self) -> Result<()> {
+        self.render_report(false)
+    }
+
+    fn render_report(&mut self, report: bool) -> Result<()> {
         let available = self.avail.is_empty()
             || match s(&self.cfg, "availability_mode").unwrap_or("latest") {
                 "all" => self.avail.values().all(|v| *v),
@@ -478,7 +483,11 @@ impl Ent {
         };
         let mut attrs = attributes::merge(&self.attributes, attrs);
         self.add_template_issues(&mut attrs);
-        self.entity.set(&state, attrs)?;
+        if report && self.component == "sensor" && sensor::force_update(c) {
+            self.entity.report(&state, attrs)?;
+        } else {
+            self.entity.set(&state, attrs)?;
+        }
         Ok(())
     }
 
@@ -870,6 +879,7 @@ impl Mqtt {
             }
         }
         let mut touched = BTreeSet::new();
+        let mut reported = BTreeSet::new();
         for (uid, role, tpl_key) in targets {
             let Some(e) = self.ents.get_mut(&uid) else { continue };
             if let Some(avail_topic) = role.strip_prefix("avty:") {
@@ -951,6 +961,7 @@ impl Mqtt {
                 if e.component == "sensor" {
                     if role == "last_reset" {
                         if sensor::reset(&mut e.values, &v) {
+                            reported.insert(uid.clone());
                             touched.insert(uid);
                         }
                         continue;
@@ -963,11 +974,12 @@ impl Mqtt {
                 }
                 e.values.insert(role, v);
             }
+            reported.insert(uid.clone());
             touched.insert(uid);
         }
         for uid in touched {
             if let Some(e) = self.ents.get_mut(&uid) {
-                e.render()?;
+                e.render_report(reported.contains(&uid))?;
             }
         }
         Ok(())
@@ -1217,6 +1229,9 @@ impl Mqtt {
             });
             if let Some(dc) = s(&cfg, "device_class") {
                 desc = desc.device_class(dc);
+            }
+            if component == "sensor" {
+                desc = desc.force_update(sensor::force_update(&cfg));
             }
             if let Some(u) = s(&cfg, "unit_of_measurement") {
                 desc = desc.unit(u);

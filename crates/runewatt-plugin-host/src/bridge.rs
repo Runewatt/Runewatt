@@ -108,7 +108,7 @@ fn yes() -> bool {
 }
 
 /// `entity-description.extra` keys the host applies. Others are dropped (and logged once).
-pub const ENTITY_EXTRA_KEYS: &[&str] = &["translation_key"];
+pub const ENTITY_EXTRA_KEYS: &[&str] = &["translation_key", "force_update"];
 
 impl EntityDescription {
     /// A description with only the required fields set.

@@ -8,6 +8,119 @@ fn discover(b: &Broker, name: &str, mut cfg: Value) {
 }
 
 #[test]
+fn force_update_reports_repeat_only_when_requested_and_valid() {
+    let b = Broker::new();
+    for (name, option) in
+        [("forced", json!({"frc_upd":true})), ("ordinary", json!({})), ("disabled", json!({"force_update":false}))]
+    {
+        let mut cfg = json!({"stat_t":"shared", "unit_of_meas":"W", "avty_t":"online",
+            "val_tpl":"{% if 'power' in value_json %}{{ value_json.power }}{% endif %}"});
+        cfg.as_object_mut().unwrap().extend(option.as_object().unwrap().clone());
+        discover(&b, name, cfg);
+    }
+    b.publish("online", "online", true);
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let ids = ["forced", "ordinary", "disabled"].map(|n| h.find("sensor", n));
+    b.publish("shared", r#"{"power":12}"#, false);
+    tick(&mut h);
+    let before = ids.each_ref().map(|id| h.host().entities[id].last_updated_ms);
+    b.publish("shared", r#"{"power":12}"#, false);
+    tick(&mut h);
+    assert!(h.host().entities[&ids[0]].last_updated_ms > before[0]);
+    for i in 1..3 {
+        assert_eq!(h.host().entities[&ids[i]].last_updated_ms, before[i]);
+    }
+    let reported = h.host().entities[&ids[0]].last_updated_ms;
+    for bad in [r#"{"power":"NaN"}"#, r#"{"power":""}"#, r#"{"battery":90}"#, "bad json"] {
+        b.publish("shared", bad, false);
+        tick(&mut h);
+        assert_eq!(h.host().entities[&ids[0]].last_updated_ms, reported);
+    }
+    b.publish("online", "online", false);
+    tick(&mut h);
+    tick(&mut h);
+    assert_eq!(h.host().entities[&ids[0]].last_updated_ms, reported, "availability and idle ticks are not readings");
+    b.publish("shared", r#"{"power":null}"#, false);
+    tick(&mut h);
+    let reset = h.host().entities[&ids[0]].last_updated_ms;
+    b.publish("shared", r#"{"power":null}"#, false);
+    tick(&mut h);
+    assert_eq!(h.state(&ids[0]).state, "unknown");
+    assert!(h.host().entities[&ids[0]].last_updated_ms > reset);
+}
+
+#[test]
+fn attribute_reports_repeat_without_extending_sensor_expiry() {
+    let b = Broker::new();
+    discover(&b, "attributes", json!({"stat_t":"reading", "json_attr_t":"attributes", "frc_upd":false, "exp_aft":5}));
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let id = h.find("sensor", "attributes");
+    b.publish("reading", "12", false);
+    b.publish("attributes", r#"{"battery":90}"#, false);
+    tick(&mut h);
+    let before = h.host().entities[&id].last_updated_ms;
+    b.publish("attributes", r#"{"battery":90}"#, false);
+    tick(&mut h);
+    assert!(h.host().entities[&id].last_updated_ms > before);
+    let before = h.host().entities[&id].last_updated_ms;
+    b.publish("attributes", "[]", false);
+    tick(&mut h);
+    assert_eq!(h.host().entities[&id].last_updated_ms, before);
+    for _ in 0..8 {
+        b.publish("attributes", r#"{"battery":90}"#, false);
+        tick(&mut h);
+    }
+    assert_eq!(h.state(&id).state, "unavailable");
+    let expired = h.host().entities[&id].last_updated_ms;
+    b.publish("attributes", r#"{"battery":90}"#, false);
+    tick(&mut h);
+    assert_eq!(h.host().entities[&id].last_updated_ms, expired, "expired sensors do not manufacture samples");
+}
+
+#[test]
+fn force_update_discovery_edits_and_reconnect_preserve_the_option() {
+    let b = Broker::new();
+    let mut cfg = json!({"stat_t":"reading", "frc_upd":true});
+    discover(&b, "reading", cfg.clone());
+    let mut h = start(&b, json!({"broker":BROKER}));
+    let id = h.find("sensor", "reading");
+    b.publish("reading", "12", false);
+    tick(&mut h);
+    let before = h.host().entities[&id].last_updated_ms;
+    discover(&b, "reading", cfg.clone());
+    tick(&mut h);
+    assert_eq!(h.host().entities[&id].last_updated_ms, before, "identical discovery is not a reading");
+    for bad in [json!("true"), json!(1), Value::Null] {
+        let mut invalid = cfg.clone();
+        invalid["frc_upd"] = bad;
+        discover(&b, "reading", invalid);
+        tick(&mut h);
+        assert_eq!(h.host().entities[&id].last_updated_ms, before);
+    }
+    b.kick();
+    tick(&mut h);
+    // Replace the invalid retained announcement before reconnect.
+    discover(&b, "reading", cfg.clone());
+    h.advance(Duration::from_secs(17)).unwrap();
+    tick(&mut h);
+    b.publish("reading", "12", false);
+    tick(&mut h);
+    let before = h.host().entities[&id].last_updated_ms;
+    b.publish("reading", "12", false);
+    tick(&mut h);
+    assert!(h.host().entities[&id].last_updated_ms > before);
+    cfg["frc_upd"] = json!(false);
+    discover(&b, "reading", cfg);
+    tick(&mut h);
+    b.publish("reading", "12", false);
+    tick(&mut h);
+    let before = h.host().entities[&id].last_updated_ms;
+    b.publish("reading", "12", false);
+    tick(&mut h);
+    assert_eq!(h.host().entities[&id].last_updated_ms, before);
+}
+
+#[test]
 fn numeric_sensor_readings_validate_before_refreshing_expiry_and_none_resets() {
     for extra in [
         json!({"dev_cla":"temperature"}),

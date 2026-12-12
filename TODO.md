@@ -78,8 +78,12 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   v0.7.41 adds sensor numeric/enum/temporal validation, null/reset handling and total-meter
   reset metadata. Invalid readings cannot refresh expiry; metadata and Unicode states
   are bounded consistently with the production host. Protocol and production-host tests
-  cover reports, reset metadata, attributes, discovery edits and reconnects. Force updates,
-  persisted reading age, sensor groups and complete unit compatibility remain open.
+  cover reports, reset metadata, attributes, discovery edits and reconnects.
+  v0.7.42 connects sensor force updates through the SDK, host, state events and recorder.
+  Accepted repeated readings/attributes retain history samples; invalid reports, idle
+  timers and unchanged discovery do not. Protocol, production-host and recorder tests
+  cover defaults, discovery edits/reconnects, history APIs and disk persistence.
+  Persisted reading age, sensor groups and complete unit compatibility remain open.
 - [x] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
   keep unsupported templates visible instead of silently accepting them (v0.7.26).
   Synthetic fixtures record reviewed upstream revisions and exercise readings, commands,

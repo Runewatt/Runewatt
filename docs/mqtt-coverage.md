@@ -34,7 +34,7 @@ in either direction; triggers are inactive during the handoff.
 
 | Component | Implemented behavior |
 |---|---|
-| sensor | Numeric/text/enum/date/timestamp reports, resets, meter reset metadata, templates, units/classes, availability and expiry |
+| sensor | Numeric/text/enum/date/timestamp reports, resets, meter reset metadata, force updates, templates, units/classes, availability and expiry |
 | binary_sensor | State topics, value templates, units/classes, availability, expiry and off delays |
 | switch | On/off/toggle, custom command/state payloads, reset reports, optimism, QoS and retained commands |
 | button | Press payloads/templates, QoS/retention and successful press timestamps |
@@ -55,13 +55,13 @@ The domain inventory was compared with [Home Assistant's MQTT platform list and 
 contract](https://www.home-assistant.io/integrations/mqtt/) on 2026-12-11. A supported domain
 means the behavior named above, not every option on that platform. Template-schema lights, switch/climate/cover/lock
 groups (including sensor groups), complete device-class/unit compatibility validation,
-`force_update`, persisted reading age, entity naming overrides and arbitrary Jinja remain open. Device metadata
+persisted reading age, entity naming overrides and arbitrary Jinja remain open. Device metadata
 currently uses the first identifier; connection-only identifiers and standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
 event entity per device, so button-only remotes receive a registry ID too. The separate
 MQTT `event` discovery platform remains unimplemented.
 
-### Sensor readings and resets (v0.7.41)
+### Sensor readings, resets and repeated reports (v0.7.41–42)
 
 The literal `None` resets a sensor to unknown. A directly rendered JSON `null` in a
 sensor value template does the same; missing values and unselected presence-guard
@@ -95,13 +95,35 @@ Reset metadata can update independently of the measurement and never refreshes i
 expiry. JSON attributes cannot override reset, options or precision metadata.
 Configuration changes and reconnects clear readings, reset metadata and old routes.
 
+From v0.7.42, boolean `force_update` / `frc_upd` records each accepted sensor report,
+even when its value and attributes repeat. The default is false; configuring a JSON
+attributes topic also enables forcing, including repeated attribute messages. Reports
+still pass through state/template/attribute validation. Invalid input, empty presence
+guards, identical discovery, repeated availability and idle ticks do not manufacture
+samples. Expired or offline sensors remain unavailable; attributes and reset-only
+reports do not extend measurement expiry. Discovery edits replace the option.
+
+This requires host feature `entity-force-update` (v0.7.42). The existing plugin
+contract carries the option as description metadata, retaining ownership and write
+limits. The SDK sends fresh reports, the host fires `state_changed`, and history keeps
+their timestamps instead of collapsing identical values within five seconds. Ordinary
+attribute-only bursts can still be collapsed. Forced events also reach state-event
+subscribers; this option is not a private chart setting.
+Existing history bounds still apply, including disk retention and the limit of 120
+rows per entity per minute. Forcing does not bypass those limits.
+
 Wasm fixtures cover null/reset handling, finite numbers, expiry, options, temporal
 values, bounds and lifecycle changes. Production-host tests cover these readings,
 255-character Unicode states, reset metadata, attribute protection and invalid
-messages failing to extend expiry. Physical sensors remain unverified. `force_update`,
-persisted reading age, sensor groups and full unit compatibility validation remain open.
+messages failing to extend expiry. Repeated-report tests cover opt-in/default behavior,
+attribute messages, invalid input, discovery edits/reconnects, production state events,
+history API results and history persistence. Physical sensors remain unverified.
+Persisted reading age, sensor groups and full unit compatibility validation remain open.
 Contract reviewed against [MQTT sensor](https://www.home-assistant.io/integrations/sensor.mqtt/)
 and source revision `306f8a036dedd723e218226537ee8aa95ae54875` on 2026-12-12.
+Forced timestamp/event behavior was also checked against
+[Home Assistant's state machine](https://github.com/home-assistant/core/blob/dev/homeassistant/core.py)
+(file revision `e7d1f850f369256f2926926d2a2524d6cf4fc2c3`, 2026-12-12).
 
 ### Number, select and text commands (v0.7.40)
 

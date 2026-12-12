@@ -106,6 +106,12 @@ impl EntityDescription {
     pub fn translation_key(self, v: &str) -> Self {
         self.extra("translation_key", Value::from(v))
     }
+    /// Record identical reports as state changes (and history samples). Requires the
+    /// `entity-force-update` host feature. Use [`Entity::report`] to send repeated values;
+    /// [`Entity::set`] still suppresses identical writes locally.
+    pub fn force_update(self, enabled: bool) -> Self {
+        self.extra("force_update", Value::Bool(enabled))
+    }
     /// A newer entity option this contract has no field for yet (`entity-description.extra`).
     /// Hosts apply the keys they know and log the rest once, so setting one is safe on any
     /// host; check `host_info::has_feature("entity-extra")` if it matters.
@@ -230,9 +236,19 @@ impl Entity {
         if self.last.as_ref().is_some_and(|(s, a)| s == state && *a == attrs) {
             return Ok(false);
         }
+        self.write_report(state, attrs)?;
+        Ok(true)
+    }
+    /// Send a fresh report even if the value and attributes are unchanged. The host
+    /// records a state change only when the description enables `force_update`;
+    /// otherwise this is an ordinary report. Write limits still apply.
+    pub fn report(&mut self, state: &str, attributes: Value) -> Result<()> {
+        self.write_report(state, attrs_json(&attributes))
+    }
+    fn write_report(&mut self, state: &str, attrs: String) -> Result<()> {
         entities::update(&self.id, &su(state, attrs.clone()))?;
         self.last = Some((state.to_string(), attrs));
-        Ok(true)
+        Ok(())
     }
     /// Mark unavailable (HA's convention), keeping attributes empty.
     pub fn unavailable(&mut self) -> Result<bool> {

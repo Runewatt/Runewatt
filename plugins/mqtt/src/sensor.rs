@@ -72,12 +72,17 @@ fn numeric(c: &Value) -> bool {
         || s(c, "device_class").is_some_and(|s| NUMERIC_CLASSES.contains(&s))
 }
 
+pub fn force_update(c: &Value) -> bool {
+    c["force_update"] == true || s(c, "json_attributes_topic").is_some()
+}
+
 pub fn valid(c: &Value) -> bool {
     if s(c, "state_topic").is_none_or(|s| !triggers::valid_filter(s))
         || ["device_class", "state_class", "unit_of_measurement"]
             .iter()
             .any(|k| c.get(*k).is_some_and(|v| !v.is_null() && v.as_str().is_none_or(|s| s.len() > 128)))
         || c.get("suggested_display_precision").is_some_and(|v| !v.is_u64())
+        || c.get("force_update").is_some_and(|v| !v.is_boolean())
         || s(c, "state_class")
             .is_some_and(|s| !matches!(s, "measurement" | "measurement_angle" | "total" | "total_increasing"))
         || (c.get("last_reset_value_template").is_some() && s(c, "state_class") != Some("total"))

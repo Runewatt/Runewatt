@@ -61,6 +61,8 @@ workarounds later. 0.1 plugins keep running unchanged (N-1).
    - `todo-services`: standard task actions and scoped item reads/subscriptions (docs/tasks.md).
    - `config-reload`: `on-config-changed` is called before falling back to a restart.
    - `entity-extra`: `entity-description.extra` keys are applied.
+   - `entity-force-update`: boolean `extra.force_update` records identical reports as
+     state changes and history samples. Ownership and write-rate limits still apply.
    - `camera-stream`: the host plays video for `camera` entities whose owner answers
      `camera.stream_source` (docs/cameras.md).
 
@@ -91,9 +93,16 @@ workarounds later. 0.1 plugins keep running unchanged (N-1).
 
 10. **An escape hatch for entity fields: `extra`.** `entity-description` has
     `enabled-by-default` plus `extra: option<json>`. The host applies only keys in
-    `bridge::ENTITY_EXTRA_KEYS` (today `translation_key`) and ignores the rest. When HA
+    `bridge::ENTITY_EXTRA_KEYS` (today `translation_key` and `force_update`) and ignores the rest. When HA
     adds an entity field, Runewatt allow-lists the key and announces it through the
     `entity-extra` feature. No new contract version is needed.
+
+    The SDK's `EntityDescription::force_update(bool)` selects forced reporting. Use
+    `Entity::report` for a new measurement even when its value repeats; `Entity::set`
+    continues to skip identical writes locally. The option belongs to the description,
+    not the state attributes. Re-registering replaces it; omitting it disables forcing.
+    Older hosts ignore it, so plugins needing repeated history samples should check
+    `host_info::has_feature("entity-force-update")` (available from v0.7.42).
 
 11. **Incoming and outgoing calls are separate types.** `service-call` (to the plugin)
     always carries a `context`. `outgoing-call` (from the plugin) has none: the host

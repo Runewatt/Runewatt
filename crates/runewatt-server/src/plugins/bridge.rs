@@ -38,6 +38,7 @@ struct EntityMeta {
     state_class: Option<String>,
     icon: Option<String>,
     supported_features: u32,
+    force_update: bool,
 }
 
 impl EntityMeta {
@@ -564,7 +565,7 @@ impl CoreBridge {
         };
         self.runewatt
             .states
-            .set(id, state, attrs, SetStateOptions { force_update: false, context })
+            .set(id, state, attrs, SetStateOptions { force_update: meta.force_update, context })
             .map(|_| ())
             .map_err(bad)
     }
@@ -732,6 +733,7 @@ impl CoreBridge {
             state_class: desc.state_class.clone(),
             icon: entry.icon.clone().or(desc.icon.clone()),
             supported_features: desc.supported_features,
+            force_update: desc.extra.get("force_update").and_then(Value::as_bool).unwrap_or(false),
         };
         self.entities.write().insert(id.clone(), meta.clone());
         self.router.claim(id.clone(), plugin_id, self.forwarder(plugin_id));
@@ -1580,6 +1582,29 @@ mod tests {
         assert_eq!(next(&mut all).await, "keypad_code", "it reads every entity");
     }
     struct Recorder(Mutex<Vec<ServiceCall>>);
+
+    #[tokio::test]
+    async fn entity_force_update_is_description_metadata_and_resets_on_reregistration() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let rw = Runewatt::new_in_memory();
+        let tmp = tempfile::tempdir().unwrap();
+        let bridge = CoreBridge::new(rw.clone(), EntityServiceRouter::new(rw.clone()), tmp.path().into()).unwrap();
+        bridge.set_policy("meter", PluginPolicy { entity_domains: vec!["sensor".into()], ..Default::default() });
+        let update = StateUpdate { state: "12".into(), attributes: json!({"force_update":true}) };
+        for force in [None, Some(true), Some(false), None] {
+            let mut desc = EntityDescription::new("sensor", "reading");
+            if let Some(force) = force {
+                desc.extra.insert("force_update".into(), json!(force));
+            }
+            let id = bridge.register_entity("meter", desc, update.clone()).await.unwrap();
+            let mut changes = rw.bus.subscribe(Some("state_changed"));
+            let mut reports = rw.bus.subscribe(Some("state_reported"));
+            bridge.set_state("meter", &id, update.clone()).await.unwrap();
+            assert_eq!(changes.try_recv().is_some(), force == Some(true));
+            assert_eq!(reports.try_recv().is_some(), force != Some(true));
+        }
+    }
+
     #[async_trait]
     impl PluginHandler for Recorder {
         async fn handle_service_call(&self, call: ServiceCall) -> BridgeResult<Option<Value>> {

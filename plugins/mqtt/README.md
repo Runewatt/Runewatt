@@ -8,11 +8,17 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 
 ## Notes
 
+- **Added in v0.7.42 (package 0.20.0):** sensor `force_update` / `frc_upd` and implicit
+  forcing for JSON attribute topics. Accepted repeated reports reach state events and
+  history; invalid input, idle timers and unchanged discovery do not add samples.
+  Requires the v0.7.42 host's `entity-force-update` feature. Older hosts still accept
+  ordinary readings but do not preserve identical reports as history samples.
+
 - **Added in v0.7.41 (package 0.19.0):** validated numeric, text, enum and temporal
   sensor reports, explicit null/reset handling, and total-meter reset timestamps.
   Invalid readings preserve the last value without extending expiry. Options and
   metadata are bounded, and discovery edits/reconnects clear old readings and reset
-  metadata. Force updates, persisted reading age and full unit validation remain open.
+  metadata. Persisted reading age and full unit validation remain open.
 
 - **Fixed in v0.7.40 (package 0.18.1):** number/select/text commands honor retention
   and validate every target before sending. Invalid ranges, choices, text constraints,

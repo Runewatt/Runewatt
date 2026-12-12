@@ -29,6 +29,8 @@ pub const FEATURES: &[&str] = &[
     "config-reload",
     // `entity-description.extra` keys in `bridge::ENTITY_EXTRA_KEYS` are applied.
     "entity-extra",
+    // Entity descriptions can request history samples for identical reports.
+    "entity-force-update",
     // `camera.*` entities are asked `camera.stream_source` (stream and snapshot addresses and
     // the login, checked against the plugin's `lan:*` grants) and the host streams the video.
     "camera-stream",

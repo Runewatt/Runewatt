@@ -2047,6 +2047,124 @@ async fn mqtt_sensor_reports_attributes_and_expiry_work_through_the_production_h
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_force_update_reaches_events_and_history_through_the_production_host() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    let mut client = Client::connect(&server).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    let mut ids = Vec::new();
+    for (name, extra) in [
+        ("forced", json!({"frc_upd":true})),
+        ("implicit", json!({"json_attr_t":"samples/attrs", "frc_upd":false})),
+        ("ordinary", json!({})),
+    ] {
+        let mut cfg = json!({"uniq_id":name, "stat_t":format!("samples/{name}"), "unit_of_meas":"W"});
+        cfg.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        device.publish(&format!("homeassistant/sensor/{name}/config"), &cfg.to_string(), true).await;
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            if let Some(e) = server
+                .runewatt
+                .registries
+                .entities
+                .list()
+                .into_iter()
+                .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == name)
+            {
+                ids.push(e.entity_id.to_string());
+                break;
+            }
+            assert!(Instant::now() < deadline, "missing {name}");
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    }
+    async fn changed(events: &mut runewatt_core::event::Subscription, id: &str, expected: &str) -> Value {
+        tokio::time::timeout(Duration::from_secs(15), async {
+            loop {
+                let event = events.recv().await.unwrap();
+                if event.data["entity_id"] == id && event.data["new_state"]["state"] == expected {
+                    return event.data["new_state"].clone();
+                }
+            }
+        })
+        .await
+        .expect("sensor did not publish a state change")
+    }
+    let mut events = server.runewatt.bus.subscribe(Some("state_changed"));
+    let start = chrono::Utc::now() - chrono::Duration::seconds(1);
+    for round in 0..3 {
+        for (i, name) in ["forced", "implicit", "ordinary"].iter().enumerate() {
+            let before = server.runewatt.states.get_str(&ids[i]).unwrap();
+            device.publish(&format!("samples/{name}"), "12", false).await;
+            if round == 0 || i < 2 {
+                let state = changed(&mut events, &ids[i], "12").await;
+                assert!(server.runewatt.states.get_str(&ids[i]).unwrap().last_updated > before.last_updated);
+                assert_eq!(state["last_changed"], state["last_updated"]);
+                assert!(state["attributes"].get("force_update").is_none());
+            }
+        }
+    }
+    // Invalid input is ignored; an ordinary sensor is an ordering barrier for the broker.
+    for name in ["forced", "implicit"] {
+        device.publish(&format!("samples/{name}"), "NaN", false).await;
+    }
+    device.publish("samples/ordinary", "13", false).await;
+    changed(&mut events, &ids[2], "13").await;
+    // Even an unchanged attributes object is a fresh report for the implicit sensor.
+    device.publish("samples/attrs", "{}", false).await;
+    changed(&mut events, &ids[1], "12").await;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let history = client
+            .ok(json!({"type":"history/history_during_period",
+            "start_time":start.to_rfc3339(), "entity_ids":ids, "no_attributes":true}))
+            .await;
+        let counts: Vec<_> = ids
+            .iter()
+            .map(|id| history[id].as_array().map_or(0, |points| points.iter().filter(|p| p["s"] == "12").count()))
+            .collect();
+        if counts == [3, 4, 1] {
+            break;
+        }
+        assert!(Instant::now() < deadline, "repeated readings missing or extra samples recorded: {history}");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    // Re-registering the same entity turns forcing off in the host as well as the guest.
+    device
+        .publish(
+            "homeassistant/sensor/forced/config",
+            r#"{"uniq_id":"forced","stat_t":"samples/forced","unit_of_meas":"W","frc_upd":false}"#,
+            true,
+        )
+        .await;
+    changed(&mut events, &ids[0], "unknown").await;
+    device.publish("samples/forced", "12", false).await;
+    changed(&mut events, &ids[0], "12").await;
+    let before = server.runewatt.states.get_str(&ids[0]).unwrap();
+    device.publish("samples/forced", "12", false).await;
+    device.publish("samples/ordinary", "14", false).await;
+    changed(&mut events, &ids[2], "14").await;
+    assert_eq!(server.runewatt.states.get_str(&ids[0]).unwrap().last_updated, before.last_updated);
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn mqtt_lock_codes_latch_and_reports_work_through_the_production_host() {
     let dir = tempfile::tempdir().unwrap();
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
