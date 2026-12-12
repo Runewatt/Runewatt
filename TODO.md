@@ -338,6 +338,17 @@ sensors with job state and completion time; actual household models remain unver
   job event deduplication and exhaust-fan automations. An unreachable machine must not
   become “job finished.” Monitoring must not start jobs or alter machine settings.
   Keep real P2/P2S verification separate from fixtures; no catalog scaffold.
+  - [x] Internal protocol foundation: legacy P2 push framing and REST snapshots,
+    P2S V2 binary framing/checksums, response IDs, pairing replies and read-only
+    request builders. Fifteen native tests cover independent reference vectors,
+    all fragment boundaries, corruption/size limits, authentication replies and
+    unknown/error states; native clippy and the Wasm release build pass. CI runs
+    these tests explicitly. See `plugins/xtool-protocol/README.md` for the pinned
+    reference and fixture limits. This library is not an installable monitor.
+  - [ ] Wire the protocol into LAN HTTP/TLS-WebSocket connections, setup/pairing,
+    identity verification, device/entities, reconnect/heartbeat handling and
+    deduplicated job events. Add fixture-server integration tests and verify
+    against the household cutter before claiming physical P2/P2S compatibility.
 - [ ] LG laundry: add ThinQ account setup and appliance discovery, cycle/job state,
   remaining/completion time and notifications where supported. Cover credential expiry,
   region errors, rate limits, device grouping and unavailable/recovery behavior. Confirm

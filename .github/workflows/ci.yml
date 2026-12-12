@@ -55,6 +55,8 @@ jobs:
           for ws in plugins sdk sdk/experimental fuzz; do (cd "$ws" && cargo fmt --all --check); done
       - name: Clippy ([workspace.lints] in Cargo.toml)
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: xTool protocol clippy
+        run: cargo clippy --manifest-path plugins/Cargo.toml -p xtool-protocol --all-targets --target x86_64-unknown-linux-gnu --locked -- -D warnings
       # The fuzz targets aren't in the workspace; keep them compiling (scripts/fuzz.sh runs them).
       - name: Fuzz targets compile
         run: cd fuzz && cargo check --bins --features api --locked
@@ -74,6 +76,8 @@ jobs:
             .
             plugins
       # The end-to-end tests load the example plugins, built and signed with a throwaway key.
+      - name: xTool protocol tests (native)
+        run: cargo test --manifest-path plugins/Cargo.toml -p xtool-protocol --target x86_64-unknown-linux-gnu --locked
       - name: Build the example plugins
         run: ./plugins/build.sh
       - name: The plugin template builds against this SDK (templates/plugin)

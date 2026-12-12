@@ -2008,6 +2008,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "xtool-protocol"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "yeelight"
 version = "0.1.0"
 dependencies = [
