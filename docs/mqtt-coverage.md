@@ -50,7 +50,8 @@ in either direction; triggers are inactive during the handoff.
 | device_automation | Discovered topic/payload/template matches emit button/remote events and registry-bound device actions |
 | event | Validated JSON event types, distinct receipt timestamps, templates, availability and retained replay suppression |
 | alarm_control_panel | Reported alarm states, all arm/disarm/trigger commands, supported modes, code checks/templates and QoS/retention |
-| camera, date, datetime, device_tracker | Not implemented |
+| device_tracker | Home/away/custom reports, GPS and explicit zones, source types, templates, availability and fresh-report timestamps |
+| camera, date, datetime | Not implemented |
 | humidifier, image, infrared, lawn_mower, notify, scene | Not implemented |
 | siren, tag, time, update, vacuum, valve, water_heater | Not implemented |
 
@@ -61,6 +62,35 @@ groups (including sensor groups), complete device-class/unit compatibility valid
 persisted reading age, entity naming overrides and arbitrary Jinja remain open. Standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
 event entity per device, so button-only remotes receive a registry ID too.
+
+### Device trackers (v0.7.47)
+
+Both discovery forms accept `device_tracker` with a state topic, JSON attributes topic,
+or both. Home/away/reset payloads default to `home`, `not_home`, and `None`; custom
+location names and value templates are supported. Sources are `gps` (default), `router`,
+`bluetooth`, or `bluetooth_le`. Accepted reports refresh presence timestamps even when
+unchanged. Reconnects wait for retained or fresh reports instead of restoring stale presence.
+
+JSON attributes can supply latitude/longitude and GPS accuracy, or an `in_zones` list
+(up to 64 zone IDs within 2 KiB). Explicit lists replace previous coordinates;
+invalid/incomplete location fields clear the location, while unrelated snapshots preserve
+it. Malformed JSON preserves the previous snapshot. Discovery owns source and location
+metadata; extra attributes cannot spoof them. A state-topic location overrides the
+computed state until reset.
+
+The host resolves locations against zones covered by the plugin's optional zone-read
+permission. Without readable zones, coordinate-only reports show unknown with a diagnostic.
+Basic home/away reports still work. Zone edits and permission changes re-evaluate cached
+locations; stopped or removed trackers cannot be revived by a later zone event. Passive
+zones appear in membership but do not choose the displayed location. GPS chooses the
+nearest matching active zone, with the smallest radius breaking ties; explicit lists use
+smallest radius. People inherit zone membership and zone automations honor it.
+
+Older hosts retain basic state reports and show an update diagnostic for unresolved GPS
+or zone reports. Physical trackers, experimental presence hysteresis, and persisted
+tracker restoration remain unverified or unsupported. Contract reviewed against
+[MQTT device trackers](https://www.home-assistant.io/integrations/device_tracker.mqtt/)
+and HA's tracker implementation on 2026-12-12.
 
 ### Alarm panels (v0.7.46)
 

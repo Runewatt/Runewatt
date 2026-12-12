@@ -28,6 +28,7 @@ pub mod probes;
 pub mod registry;
 mod setup;
 pub mod storage;
+mod tracker_location;
 pub mod translations;
 pub mod ui;
 
@@ -563,6 +564,7 @@ impl PluginSystem {
         let bridge = CoreBridge::new(runewatt.clone(), router, dir.join("data"))?;
         // Ends by itself once the bridge is gone.
         drop(bridge.watch_units());
+        drop(bridge.watch_locations());
         let mut manager = PluginManager::new(bridge.clone(), opts.policy.clone())?;
         if opts.isolation {
             if !cfg!(target_os = "linux") {

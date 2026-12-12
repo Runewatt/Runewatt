@@ -102,6 +102,11 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   supported modes and independent code requirements/templates. Protocol, production-host
   and card tests cover exact-target codes, batch validation, QoS, failure/recovery and
   text/long numeric code entry. Physical alarm-panel checks remain open.
+  v0.7.47 adds device trackers with home/away/custom reports, GPS and explicit zone
+  membership, optional zone access, fresh presence timestamps, and person/automation
+  propagation. Protocol and production-host checks cover invalid locations, partial
+  reports, zone edits, permissions and lifecycle. Physical tracker checks remain open.
+
 - [x] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
   keep unsupported templates visible instead of silently accepting them (v0.7.26).
   Synthetic fixtures record reviewed upstream revisions and exercise readings, commands,

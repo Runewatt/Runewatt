@@ -78,6 +78,12 @@ pub fn distance_m(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
 /// for the reading's `gps_accuracy`). Without: its state names the zone (`home` for zone.home,
 /// otherwise the zone's name).
 pub fn in_zone(s: &State, zone_id: &str, zone: Option<&State>) -> bool {
+    if matches!(s.state.as_str(), "unknown" | "unavailable") {
+        return false;
+    }
+    if let Some(ids) = s.attributes.get("in_zones").and_then(Value::as_array) {
+        return ids.iter().any(|id| id.as_str() == Some(zone_id));
+    }
     if let (Some(lat), Some(lon)) = (coord(s, "latitude"), coord(s, "longitude")) {
         let Some(z) = zone else { return false };
         let (Some(zlat), Some(zlon)) = (coord(z, "latitude"), coord(z, "longitude")) else { return false };

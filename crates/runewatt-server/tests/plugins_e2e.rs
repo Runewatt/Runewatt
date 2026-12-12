@@ -2502,6 +2502,98 @@ async fn mqtt_event_discovery_fires_each_real_event_once_through_automations_and
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_tracker_locations_flow_through_people_and_zone_membership() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    let mut client = Client::connect(&server).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    let home = server.runewatt.states.get(&runewatt_core::EntityId::new("zone.home").unwrap()).unwrap();
+    let lat = home.attributes["latitude"].as_f64().unwrap();
+    let lon = home.attributes["longitude"].as_f64().unwrap();
+    device
+        .publish(
+            "homeassistant/device/phone/config",
+            &json!({"dev":{"ids":"phone"},"o":{"name":"fixture"},"cmps":{
+        "tracker":{"p":"device_tracker","uniq_id":"phone","json_attr_t":"phone/attrs"}}})
+            .to_string(),
+            true,
+        )
+        .await;
+    device.publish("phone/attrs", &json!({"latitude":lat,"longitude":lon,"gps_accuracy":5}).to_string(), true).await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let id = loop {
+        if let Some(e) = server
+            .runewatt
+            .registries
+            .entities
+            .list()
+            .into_iter()
+            .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == "phone")
+            && server.runewatt.states.get(&e.entity_id).is_some_and(|s| s.state == "home")
+        {
+            break e.entity_id;
+        }
+        assert!(Instant::now() < deadline, "tracker did not resolve home");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    };
+    let tracker = server.runewatt.states.get(&id).unwrap();
+    assert_eq!(tracker.attributes["in_zones"], json!(["zone.home"]));
+    assert!(!tracker.attributes.contains_key("location_name"));
+    client.ok(json!({"type":"person/create","name":"Tracker fixture","device_trackers":[id.to_string()]})).await;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let person = loop {
+        if let Some(p) = server
+            .runewatt
+            .states
+            .all_in_domain("person")
+            .into_iter()
+            .find(|p| p.attributes.get("source") == Some(&json!(id.to_string())))
+        {
+            break p.entity_id.clone();
+        }
+        assert!(Instant::now() < deadline, "person did not follow tracker");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    };
+    let p = server.runewatt.states.get(&person).unwrap();
+    assert_eq!(p.attributes["in_zones"], json!(["zone.home"]));
+    assert!(runewatt_automation::eval::in_zone(&p, "zone.home", Some(&home)));
+    let before = tracker.last_updated;
+    device.publish("phone/attrs", &json!({"latitude":lat,"longitude":lon,"gps_accuracy":5}).to_string(), false).await;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while server.runewatt.states.get(&id).unwrap().last_updated <= before {
+        assert!(Instant::now() < deadline, "identical fresh location did not update presence timestamp");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    device.publish("phone/attrs", r#"{"in_zones":[],"battery":50}"#, false).await;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while server.runewatt.states.get(&person).unwrap().state != "not_home" {
+        assert!(Instant::now() < deadline, "person did not leave zone");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    let p = server.runewatt.states.get(&person).unwrap();
+    assert_eq!(p.attributes["in_zones"], json!([]));
+    assert!(!p.attributes.contains_key("latitude"));
+    assert!(!runewatt_automation::eval::in_zone(&p, "zone.home", Some(&home)));
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn mqtt_alarm_codes_modes_and_reports_work_through_production_routing() {
     let dir = tempfile::tempdir().unwrap();
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();

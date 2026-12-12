@@ -8,6 +8,12 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 
 ## Notes
 
+- **Added in v0.7.47 (package 0.24.0):** device trackers with home/away/custom reports,
+  GPS and explicit zone membership, fresh presence timestamps, and person/automation
+  propagation. Enable optional zone access for location resolution; basic state reports
+  work without it. Physical trackers remain unverified. See
+  [tracker coverage](../../docs/mqtt-coverage.md#device-trackers-v0747).
+
 - **Added in v0.7.46 (package 0.23.0):** alarm-panel discovery with reported states,
   supported modes, code-aware arm/disarm/trigger actions, templates and QoS/retention.
   Commands wait for panel reports; failed delivery is not retried. Alarm cards support

@@ -61,6 +61,8 @@ workarounds later. 0.1 plugins keep running unchanged (N-1).
    - `todo-services`: standard task actions and scoped item reads/subscriptions (docs/tasks.md).
    - `config-reload`: `on-config-changed` is called before falling back to a restart.
    - `entity-extra`: `entity-description.extra` keys are applied.
+   - `tracker-location`: opt-in `extra.resolve_tracker_location` resolves device tracker
+     coordinates or `in_zones` against zones covered by its entity-read grants.
    - `entity-force-update`: boolean `extra.force_update` records identical reports as
      state changes and history samples. Ownership and write-rate limits still apply.
    - `camera-stream`: the host plays video for `camera` entities whose owner answers
@@ -93,7 +95,8 @@ workarounds later. 0.1 plugins keep running unchanged (N-1).
 
 10. **An escape hatch for entity fields: `extra`.** `entity-description` has
     `enabled-by-default` plus `extra: option<json>`. The host applies only keys in
-    `bridge::ENTITY_EXTRA_KEYS` (today `translation_key` and `force_update`) and ignores the rest. When HA
+    `bridge::ENTITY_EXTRA_KEYS` (`translation_key`, `force_update` and
+    `resolve_tracker_location`) and ignores the rest. When HA
     adds an entity field, Runewatt allow-lists the key and announces it through the
     `entity-extra` feature. No new contract version is needed.
 

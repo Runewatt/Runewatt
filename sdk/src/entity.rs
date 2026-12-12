@@ -112,6 +112,12 @@ impl EntityDescription {
     pub fn force_update(self, enabled: bool) -> Self {
         self.extra("force_update", Value::Bool(enabled))
     }
+    /// Resolve device_tracker coordinates or in_zones against zones this plugin can
+    /// read. Requires host feature `tracker-location` and appropriate entities:read
+    /// grants. Optional location_name overrides the derived state; null clears it.
+    pub fn resolve_tracker_location(self, enabled: bool) -> Self {
+        self.extra("resolve_tracker_location", Value::Bool(enabled))
+    }
     /// A newer entity option this contract has no field for yet (`entity-description.extra`).
     /// Hosts apply the keys they know and log the rest once, so setting one is safe on any
     /// host; check `host_info::has_feature("entity-extra")` if it matters.

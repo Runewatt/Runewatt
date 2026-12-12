@@ -196,7 +196,7 @@ impl People {
                 saved.and_then(|s| s.get(&id)).filter(|s| !matches!(s.state.as_str(), "unknown" | "unavailable"))
         {
             state = last.state.clone();
-            for k in ["latitude", "longitude", "gps_accuracy", "source"] {
+            for k in ["latitude", "longitude", "gps_accuracy", "in_zones", "source"] {
                 if let Some(v) = last.attributes.get(k) {
                     a.insert(k.into(), v.clone());
                 }
@@ -377,7 +377,7 @@ fn whereabouts(p: &Person, get: impl Fn(&str) -> Option<Arc<State>>) -> (String,
     }
     let mut a = Map::new();
     let Some(latest) = home.or(gps).or(away) else { return ("unknown".into(), a) };
-    for k in ["latitude", "longitude", "gps_accuracy"] {
+    for k in ["latitude", "longitude", "gps_accuracy", "in_zones"] {
         if let Some(v) = latest.attributes.get(k) {
             a.insert(k.into(), v.clone());
         }

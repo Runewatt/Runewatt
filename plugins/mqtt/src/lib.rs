@@ -23,6 +23,7 @@ mod readings;
 mod sensor;
 mod switch;
 mod tpl;
+mod tracker;
 mod triggers;
 mod value_control;
 
@@ -94,6 +95,9 @@ struct CommandPlan {
 
 /// HA's discovery abbreviations (the ones this plugin reads).
 const ABBREV: &[(&str, &str)] = &[
+    ("pl_home", "payload_home"),
+    ("pl_not_home", "payload_not_home"),
+    ("src_type", "source_type"),
     ("cod_arm_req", "code_arm_required"),
     ("cod_dis_req", "code_disarm_required"),
     ("cod_trig_req", "code_trigger_required"),
@@ -471,6 +475,7 @@ impl Ent {
         let (state, attrs): (String, Value) = match self.component.as_str() {
             "sensor" => sensor::render(c, &self.values),
             "event" => event::render(c, &self.values),
+            "device_tracker" => tracker::render(c, &self.values),
             "number" => (
                 num("state").filter(|n| n.is_finite()).map(|n| n.to_string()).unwrap_or_else(|| "unknown".into()),
                 json!({"min":c["min"].as_f64().unwrap_or(1.0), "max":c["max"].as_f64().unwrap_or(100.0),
@@ -514,7 +519,7 @@ impl Ent {
         };
         let mut attrs = attributes::merge(&self.attributes, attrs);
         self.add_template_issues(&mut attrs);
-        if report && self.component == "sensor" && sensor::force_update(c) {
+        if report && (self.component == "device_tracker" || (self.component == "sensor" && sensor::force_update(c))) {
             self.entity.report(&state, attrs)?;
         } else {
             self.entity.set(&state, attrs)?;
@@ -963,7 +968,7 @@ impl Mqtt {
                 },
                 None if matches!(
                     e.component.as_str(),
-                    "text" | "lock" | "switch" | "sensor" | "alarm_control_panel"
+                    "text" | "lock" | "switch" | "sensor" | "alarm_control_panel" | "device_tracker"
                 ) =>
                 {
                     payload.to_string()
@@ -976,7 +981,7 @@ impl Mqtt {
                 continue;
             }
             if role == "attributes" {
-                let Some(attrs) = attributes::parse(&v) else {
+                let Some(mut attrs) = attributes::parse(&v) else {
                     if !e.warned_attributes {
                         warn!(
                             "{}: MQTT attributes need a JSON object within 8 KiB, 256 values and 16 levels",
@@ -986,8 +991,18 @@ impl Mqtt {
                     }
                     continue;
                 };
+                if e.component == "device_tracker" {
+                    tracker::attributes(&mut e.values, &mut attrs);
+                }
                 e.attributes = attrs;
             } else {
+                if e.component == "device_tracker" {
+                    if tracker::receive(&e.cfg, &mut e.values, &v) {
+                        reported.insert(uid.clone());
+                        touched.insert(uid);
+                    }
+                    continue;
+                }
                 if e.component == "event" {
                     if event::receive(&e.cfg, &mut e.values, &v, timers::now_ms()) {
                         match event_cache::save(&self.cfg, &uid, &e.cfg, &e.values) {
@@ -1238,6 +1253,7 @@ impl Mqtt {
         if ![
             "sensor",
             "alarm_control_panel",
+            "device_tracker",
             "event",
             "binary_sensor",
             "switch",
@@ -1323,6 +1339,12 @@ impl Mqtt {
             });
             if let Some(dc) = s(&cfg, "device_class") {
                 desc = desc.device_class(dc);
+            }
+            if component == "device_tracker" {
+                desc = desc.force_update(true);
+                if runewatt_plugin_sdk::host_info::has_feature("tracker-location") {
+                    desc = desc.resolve_tracker_location(true);
+                }
             }
             if component == "sensor" {
                 desc = desc.force_update(sensor::force_update(&cfg));
@@ -1843,6 +1865,9 @@ fn valid_control(component: &str, cfg: &Value) -> bool {
     }
     if component == "lock" {
         return lock::valid(cfg);
+    }
+    if component == "device_tracker" {
+        return tracker::valid(cfg);
     }
     if component == "alarm_control_panel" {
         return alarm::valid(cfg);

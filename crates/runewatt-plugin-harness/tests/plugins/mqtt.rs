@@ -26,6 +26,8 @@ mod reports;
 mod sensor;
 #[path = "mqtt_switch.rs"]
 mod switch;
+#[path = "mqtt_tracker.rs"]
+mod tracker;
 #[path = "mqtt_values.rs"]
 mod values;
 

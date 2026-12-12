@@ -8,6 +8,7 @@
 
 use super::http::HttpClient;
 use super::storage::PluginStorage;
+use super::tracker_location::Location;
 use crate::entity_services::EntityServiceRouter;
 use async_trait::async_trait;
 use futures::future::BoxFuture;
@@ -39,6 +40,7 @@ struct EntityMeta {
     icon: Option<String>,
     supported_features: u32,
     force_update: bool,
+    resolve_tracker_location: bool,
 }
 
 impl EntityMeta {
@@ -174,6 +176,7 @@ pub struct CoreBridge {
     catalogs: RwLock<HashMap<String, Arc<PluginText>>>,
     /// Entities whose states have a temperature unit, as their plugins wrote them.
     natives: Mutex<HashMap<EntityId, NativeState>>,
+    locations: Mutex<HashMap<EntityId, Location>>,
     storage: PluginStorage,
     /// Only populated by verified official package upgrades, never by guest input.
     state_ids: RwLock<HashMap<String, String>>,
@@ -319,6 +322,7 @@ impl CoreBridge {
             logs: Mutex::new(HashMap::new()),
             catalogs: RwLock::new(HashMap::new()),
             natives: Mutex::new(HashMap::new()),
+            locations: Mutex::new(HashMap::new()),
             storage: PluginStorage::new(data_dir),
             state_ids: RwLock::new(HashMap::new()),
             http,
@@ -329,6 +333,7 @@ impl CoreBridge {
     /// Set (before loading) what the bridge enforces for a plugin.
     pub fn set_policy(&self, plugin_id: &str, policy: PluginPolicy) {
         self.policies.write().insert(plugin_id.to_owned(), policy);
+        self.reproject_locations(Some(plugin_id));
     }
 
     /// Restore a renamed official package's existing device/entity ownership. Replaying this
@@ -439,6 +444,7 @@ impl CoreBridge {
 
     /// Remove a registry entry after checking plugin ownership.
     fn remove_inventory_entry(&self, plugin_id: &str, id: &EntityId) {
+        self.locations.lock().remove(id);
         let ctx = self.parent_of(plugin_id);
         self.runewatt.states.remove(id, ctx);
         let device = self.runewatt.registries.entities.get(id).and_then(|e| e.device_id);
@@ -453,6 +459,7 @@ impl CoreBridge {
 
     /// Forget a plugin entirely (uninstall): states, registry entries, devices, storage.
     pub fn purge(&self, plugin_id: &str) {
+        self.locations.lock().retain(|_, location| location.plugin != plugin_id);
         self.warnings.lock().remove(plugin_id);
         self.logs.lock().remove(plugin_id);
         self.router.release_owner(plugin_id);
@@ -563,11 +570,75 @@ impl CoreBridge {
                 (update.state, attrs)
             }
         };
+        // Serialize projection with zone updates and removal, so a delayed zone
+        // event cannot overwrite a fresh report or resurrect a removed tracker.
+        let mut locations = self.locations.lock();
+        let mut attrs = attrs;
+        let location = if meta.resolve_tracker_location && id.domain() == "device_tracker" && state != "unavailable" {
+            Some(Location::parse(plugin_id, &state, &mut attrs).map_err(bad)?)
+        } else {
+            None
+        };
+        let state = if let Some(location) = &location {
+            let zones = self.readable_zones(plugin_id);
+            location.resolve(&zones, &mut attrs)
+        } else {
+            state
+        };
+        let result = self
+            .runewatt
+            .states
+            .set(id.clone(), state, attrs, SetStateOptions { force_update: meta.force_update, context })
+            .map(|_| ())
+            .map_err(bad);
+        if result.is_ok() {
+            if let Some(location) = location {
+                locations.insert(id, location);
+            } else {
+                locations.remove(&id);
+            }
+        }
+        result
+    }
+
+    fn readable_zones(&self, plugin: &str) -> Vec<Arc<runewatt_core::State>> {
+        let policy = self.policy(plugin);
         self.runewatt
             .states
-            .set(id, state, attrs, SetStateOptions { force_update: meta.force_update, context })
-            .map(|_| ())
-            .map_err(bad)
+            .all_in_domain("zone")
+            .into_iter()
+            .filter(|zone| policy.can_read(zone.entity_id.as_str()))
+            .collect()
+    }
+
+    /// Zone edits re-evaluate reported coordinates without making a new device report.
+    pub fn watch_locations(self: &Arc<Self>) -> JoinHandle<()> {
+        let mut sub = self.runewatt.bus.subscribe(Some(runewatt_core::event::event_types::STATE_CHANGED));
+        let me = Arc::downgrade(self);
+        tokio::spawn(async move {
+            while let Some(event) = sub.recv().await {
+                if !event.data.get("entity_id").and_then(Value::as_str).is_some_and(|id| id.starts_with("zone.")) {
+                    continue;
+                }
+                let Some(bridge) = me.upgrade() else { break };
+                bridge.reproject_locations(None);
+            }
+        })
+    }
+
+    fn reproject_locations(&self, plugin: Option<&str>) {
+        let locations = self.locations.lock();
+        for (id, location) in locations.iter() {
+            if plugin.is_some_and(|plugin| plugin != location.plugin) {
+                continue;
+            }
+            let Some(current) = self.runewatt.states.get(id) else { continue };
+            let mut attrs = current.attributes.clone();
+            let state = location.resolve(&self.readable_zones(&location.plugin), &mut attrs);
+            if state != current.state || attrs != current.attributes {
+                let _ = self.runewatt.states.set(id.clone(), state, attrs, SetStateOptions::default());
+            }
+        }
     }
 
     /// The temperature unit the owner chose (Settings › Home › Units).
@@ -734,6 +805,11 @@ impl CoreBridge {
             icon: entry.icon.clone().or(desc.icon.clone()),
             supported_features: desc.supported_features,
             force_update: desc.extra.get("force_update").and_then(Value::as_bool).unwrap_or(false),
+            resolve_tracker_location: desc
+                .extra
+                .get("resolve_tracker_location")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
         };
         self.entities.write().insert(id.clone(), meta.clone());
         self.router.claim(id.clone(), plugin_id, self.forwarder(plugin_id));
@@ -804,6 +880,7 @@ impl HostBridge for CoreBridge {
     }
 
     async fn plugin_stopped(&self, plugin_id: &str, reason: StopReason) {
+        self.locations.lock().retain(|_, location| location.plugin != plugin_id);
         if let StopReason::Failed(e) = &reason {
             tracing::warn!(plugin = plugin_id, "plugin stopped: {e}");
         }
@@ -1237,6 +1314,80 @@ impl HostBridge for CoreBridge {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[tokio::test]
+    async fn tracker_locations_follow_zones_permissions_and_stop_without_revival() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let rw = Runewatt::new_in_memory();
+        let tmp = tempfile::tempdir().unwrap();
+        let bridge = CoreBridge::new(rw.clone(), EntityServiceRouter::new(rw.clone()), tmp.path().into()).unwrap();
+        let policy = |read| PluginPolicy {
+            entity_domains: vec!["device_tracker".into()],
+            read: if read { vec!["zone.*".into()] } else { vec![] },
+            ..Default::default()
+        };
+        bridge.set_policy("tracker", policy(false));
+        let zone = |id: &str, attrs: Value| {
+            rw.states
+                .set(EntityId::new(id).unwrap(), "0", attrs.as_object().unwrap().clone(), SetStateOptions::default())
+                .unwrap()
+        };
+        zone("zone.home", json!({"latitude":52,"longitude":4,"radius":100,"friendly_name":"Home"}));
+        zone("zone.work", json!({"latitude":53,"longitude":4,"radius":100,"friendly_name":"Office"}));
+        let mut desc = EntityDescription::new("device_tracker", "phone");
+        desc.extra.insert("resolve_tracker_location".into(), json!(true));
+        let report = |attrs| StateUpdate { state: "unknown".into(), attributes: attrs };
+        let id = bridge
+            .register_entity("tracker", desc, report(json!({"latitude":52,"longitude":4,"location_name":null})))
+            .await
+            .unwrap();
+        let eid = EntityId::new(&id).unwrap();
+        let state = || rw.states.get(&eid).unwrap();
+        assert_eq!(state().state, "unknown");
+        assert!(state().attributes.contains_key("location_error"));
+        bridge.set_policy("tracker", policy(true));
+        assert_eq!(state().state, "home");
+        assert_eq!(state().attributes["in_zones"], json!(["zone.home"]));
+        assert!(!state().attributes.contains_key("location_name"));
+        let watcher = bridge.watch_locations();
+        zone("zone.home", json!({"latitude":51,"longitude":4,"radius":100}));
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while state().state != "not_home" {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        bridge.set_state("tracker", &id, report(json!({"in_zones":["zone.work"],"location_name":null}))).await.unwrap();
+        assert_eq!(state().state, "Office");
+        assert!(runewatt_automation::eval::in_zone(&state(), "zone.work", None));
+        bridge.set_policy("tracker", policy(false));
+        assert_eq!(state().state, "unknown");
+        assert_eq!(state().attributes["in_zones"], json!([]));
+        bridge
+            .set_state(
+                "tracker",
+                &id,
+                StateUpdate {
+                    state: "home".into(),
+                    attributes: json!({"location_name":"home","in_zones":["zone.home"]}),
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(state().state, "home");
+        assert!(runewatt_automation::eval::in_zone(&state(), "zone.home", None));
+        bridge.set_policy("tracker", policy(true));
+        bridge.plugin_stopped("tracker", StopReason::Requested).await;
+        assert_eq!(state().state, "unavailable");
+        zone("zone.home", json!({"latitude":52,"longitude":4,"radius":100}));
+        bridge.reproject_locations(None);
+        assert_eq!(state().state, "unavailable");
+        bridge.remove_entity("tracker", &id).await.unwrap();
+        bridge.reproject_locations(None);
+        assert!(rw.states.get(&eid).is_none());
+        watcher.abort();
+    }
 
     #[tokio::test]
     async fn inventory_reconciliation_prunes_persisted_entries_and_preserves_customizations() {

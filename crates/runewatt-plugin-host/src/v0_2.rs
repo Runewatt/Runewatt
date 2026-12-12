@@ -31,6 +31,7 @@ pub const FEATURES: &[&str] = &[
     "entity-extra",
     // Entity descriptions can request history samples for identical reports.
     "entity-force-update",
+    "tracker-location",
     // `camera.*` entities are asked `camera.stream_source` (stream and snapshot addresses and
     // the login, checked against the plugin's `lan:*` grants) and the host streams the video.
     "camera-stream",

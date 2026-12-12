@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.mqtt",
   "name": "MQTT (with device discovery)",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0",
@@ -19,6 +19,7 @@
   ],
   "entity_domains": [
     "alarm_control_panel",
+    "device_tracker",
     "binary_sensor",
     "button",
     "climate",
@@ -34,6 +35,11 @@
     "event"
   ],
   "capabilities": [
+    {
+      "capability": "entities:read:zone.*",
+      "reason": "Matches reported tracker locations to your zones.",
+      "optional": true
+    },
     {
       "capability": "events:subscribe:runewatt_mqtt_topics",
       "reason": "Follows the MQTT topics used by your automations and scripts."

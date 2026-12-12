@@ -99,6 +99,7 @@ fn add_components(root: &Value, device: &Value, cmps: &Value, out: &mut Vec<Comp
         if ![
             "sensor",
             "alarm_control_panel",
+            "device_tracker",
             "event",
             "binary_sensor",
             "switch",
