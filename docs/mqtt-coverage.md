@@ -68,11 +68,52 @@ in either direction; triggers are inactive during the handoff.
 
 The domain inventory was compared with [Home Assistant's MQTT platform list and discovery
 contract](https://www.home-assistant.io/integrations/mqtt/) on 2026-12-11. A supported domain
-means the behavior named above, not every option on that platform. Switch/climate/cover/lock
-groups (including sensor groups), complete device-class/unit compatibility validation,
+means the behavior named above, not every option on that platform. Complete device-class/unit compatibility validation,
 persisted reading age, entity naming overrides and arbitrary Jinja remain open. Standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
 event entity per device, so button-only remotes receive a registry ID too.
+
+### Device-controlled group membership (v0.7.63)
+
+Discovery accepts `group` / `grp`: member unique IDs, as a list or a single string.
+This describes an MQTT device-controlled group, not a locally aggregated helper.
+The group keeps its own state/command topics, availability, capabilities and QoS.
+An action sends the group's command once; it does not issue member commands or
+combine member states. Runewatt's local helper groups remain a separate option.
+
+Members resolve within this MQTT plugin and the same discovery component. The
+published `entity_id` attribute contains actual registered IDs, including saved
+custom names/collision suffixes. Duplicate and self references are omitted; nested
+or cyclic declarations remain direct references and are never expanded recursively.
+References are refreshed after complete discovery updates, including device envelopes,
+late members, removal and migration. A membership-only edit preserves readings and
+availability. The list survives a broker disconnect and is rebuilt from discovery
+after restart. Live renaming of plugin-provided entity IDs is not supported by the
+existing registry API; saved IDs are honored when entities register again.
+
+The entity drawer lists visible members with their current states and opens the
+exact member when selected. Undiscovered or unreadable members show an incomplete
+list notice; the UI does not expose unknown IDs or offer controls for them. Membership
+never grants read/control access to another entity. JSON attribute messages cannot
+replace membership, its unresolved count, or its diagnostics.
+
+A declaration is bounded to 256 entries, 255 bytes per unique ID and 4 KiB of JSON.
+Invalid declarations reject the whole discovery update and preserve the last working
+configuration. Resolved membership is also bounded to 4 KiB, leaving room for other
+state attributes. An oversized resolved list shows `mqtt_group_error` with an empty
+list, never a silently truncated list, and recovers after discovery is corrected.
+`mqtt_group: true` distinguishes an explicitly empty group from an ordinary entity;
+`mqtt_group_unresolved` counts declared, distinct members not discovered yet.
+
+Wasm tests cover switches, lights, fans, covers, climate, locks, sensors and binary
+sensors, as well as out-of-order discovery, invalid envelopes, cycles, metadata
+protection, migration, reconnects and bounded-list recovery. Production-broker tests
+cover registered IDs, group-only service permissions, QoS 2, restart and member
+removal. UI tests cover exact navigation, live state/removal and complete local lists.
+Physical device groups remain unverified. Contract checked against the
+[MQTT switch documentation](https://www.home-assistant.io/integrations/switch.mqtt/)
+and [integration-specific groups](https://github.com/home-assistant/core/blob/dev/homeassistant/helpers/group.py),
+file revision `afcc89f6982e71426978de172157d85543e141fd`.
 
 ### Camera snapshots (v0.7.61)
 
@@ -979,7 +1020,7 @@ values, bounds and lifecycle changes. Production-host tests cover these readings
 messages failing to extend expiry. Repeated-report tests cover opt-in/default behavior,
 attribute messages, invalid input, discovery edits/reconnects, production state events,
 history API results and history persistence. Physical sensors remain unverified.
-Persisted reading age, sensor groups and full unit compatibility validation remain open.
+Persisted reading age and full unit compatibility validation remain open.
 Contract reviewed against [MQTT sensor](https://www.home-assistant.io/integrations/sensor.mqtt/)
 and source revision `306f8a036dedd723e218226537ee8aa95ae54875` on 2026-12-12.
 Forced timestamp/event behavior was also checked against
@@ -1038,7 +1079,7 @@ delivery failures never retry commands automatically. Invalid discovery edits re
 the working configuration. Removal/recreation during an acknowledgment stops commands
 to the replaced target. Reported switch readings reset on configuration changes and
 reconnects; old topics detach. Ambiguous, empty or reset-colliding state payloads are
-rejected. Switch groups, persisted optimistic state, MQTT 5 message expiry and
+rejected. Persisted optimistic state, MQTT 5 message expiry and
 arbitrary Jinja remain unsupported.
 
 Wasm protocol fixtures cover commands, state/reset reports, templates, scalar payloads,
@@ -1101,8 +1142,7 @@ panel for locks advertising a code format. Moving, unavailable and pending contr
 are disabled; an armed dashboard unlock does not carry over to a different lock.
 The host only forwards codes to explicitly targeted owners; broad-only targets do
 not receive the code. Protocol fixtures, UI tests and a real-server/broker test cover
-these behaviors, including device envelopes and QoS 2. Physical locks, lock groups,
-MQTT 5 expiry and arbitrary Jinja remain unverified or unsupported.
+these behaviors, including device envelopes and QoS 2. Physical locks, MQTT 5 expiry and arbitrary Jinja remain unverified or unsupported.
 
 Contract reviewed against [MQTT lock](https://www.home-assistant.io/integrations/lock.mqtt/)
 and its source revision `5814b4f52664736ec7345fcb6891af86f16332f2` on 2026-12-12.
@@ -1154,8 +1194,7 @@ Protocol fixtures cover reports/resets, templates, choices/ranges, power, capabi
 partial setpoints, retained commands, reconnects, discovery edits and acknowledgment
 failures. A production-host test uses device discovery, real QoS 2 traffic and Fahrenheit
 device/Celsius home conversion. UI/scene tests cover controls, invalid input, missing
-readings, pending/failing sends and navigation. Live physical-HVAC verification, climate
-groups and arbitrary Jinja remain open. Contract reviewed against
+readings, pending/failing sends and navigation. Live physical-HVAC verification and arbitrary Jinja remain open. Contract reviewed against
 [Home Assistant MQTT climate](https://www.home-assistant.io/integrations/climate.mqtt/)
 and source revision `b68558c4c454d0984e077b27f42df297f5c642b8` on 2026-12-12.
 
@@ -1188,8 +1227,7 @@ Command templates receive the raw device value as `value`, the requested percent
 as `position` or `tilt_position`, and `position_open`, `position_closed`, `tilt_min`,
 `tilt_max` and `entity_id`. Legacy tilt open/close templates receive the raw legacy
 value as `tilt_position`. Report templates also receive the configured range variables
-and entity ID. The bounded template subset still applies; arbitrary Jinja and cover
-groups are unsupported. Existing templates that relied on the old raw `position`
+and entity ID. The bounded template subset still applies; arbitrary Jinja is unsupported. Existing templates that relied on the old raw `position`
 variable should use `value` instead.
 
 The device panel provides position and tilt forms plus open/close/stop slat controls;
@@ -1254,7 +1292,7 @@ Protocol fixtures cover these controls, invalid discovery and command data,
 reset payloads, retention and failed acknowledgments. The production-host test
 checks a fan device envelope, API field descriptions, QoS 2 commands and waiting
 for actual reports, plus relative actions from off and reported speeds. Physical fans
-remain unverified. Fan groups and arbitrary Jinja are still unsupported. Contract reviewed:
+remain unverified. Arbitrary Jinja remains unsupported. Contract reviewed:
 [MQTT fan](https://www.home-assistant.io/integrations/fan.mqtt/) and the core fan
 implementation, file revision `7cf298cee82454dfb619f827acea703299a053d8`.
 Relative actions were reviewed against the [fan action contract](https://www.home-assistant.io/actions/fan.increase_speed/)

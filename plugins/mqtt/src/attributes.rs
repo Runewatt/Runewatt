@@ -35,6 +35,9 @@ pub(super) fn protected(key: &str) -> bool {
     matches!(
         key,
         "available"
+            | "mqtt_group"
+            | "mqtt_group_unresolved"
+            | "mqtt_group_error"
             | "mqtt_template_errors"
             | "mqtt_restore_error"
             | "device_info"

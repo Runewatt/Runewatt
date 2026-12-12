@@ -17,6 +17,7 @@ mod event;
 mod event_cache;
 mod event_devices;
 mod fan;
+mod groups;
 mod humidifier;
 mod images;
 mod infrared;
@@ -141,6 +142,7 @@ const ABBREV: &[(&str, &str)] = &[
     ("fanspd_lst", "fan_speed_list"),
     ("av_tones", "available_tones"),
     ("cmd_off_tpl", "command_off_template"),
+    ("grp", "group"),
     ("cmd_on_tpl", "command_on_template"),
     ("b_tpl", "blue_template"),
     ("g_tpl", "green_template"),
@@ -436,6 +438,7 @@ fn p(c: &Value, k: &str, default: &str) -> String {
 }
 
 struct Ent {
+    group: Option<Value>,
     picture: Option<images::Picture>,
     image_error: Option<&'static str>,
     component: String,
@@ -641,6 +644,9 @@ impl Ent {
     }
 
     fn add_template_issues(&self, attrs: &mut Value) {
+        if let Some(group) = self.group.as_ref().and_then(Value::as_object) {
+            attrs.as_object_mut().unwrap().extend(group.clone());
+        }
         if let Some(error) = self.event_storage_error {
             attrs["mqtt_restore_error"] = json!(error);
         }
@@ -1316,6 +1322,7 @@ impl Mqtt {
             .ok()
             .is_some_and(|v| v["migrate_discovery"] == true);
         self.on_config_inner(topic, rest, payload)?;
+        self.sync_groups()?;
         self.sync_trigger_devices(migrating)?;
         self.reconcile_subscriptions()
     }
@@ -1394,11 +1401,9 @@ impl Mqtt {
             self.unroute(&uid);
             if migrating {
                 if let Some(e) = self.ents.get_mut(&uid) {
-                    if e.component == "tag" {
-                        e.entity.set("unavailable", tag::render(&e.values).1)?;
-                    } else {
-                        e.entity.unavailable()?;
-                    }
+                    let mut attrs = if e.component == "tag" { tag::render(&e.values).1 } else { json!({}) };
+                    e.add_template_issues(&mut attrs);
+                    e.entity.set("unavailable", attrs)?;
                 }
             } else if let Some(e) = self.ents.remove(&uid) {
                 runewatt_plugin_sdk::entity::remove(&e.entity.id)?;
@@ -1607,7 +1612,9 @@ impl Mqtt {
             }
             self.unroute(&old);
         }
-        let refresh_metadata = self.ents.get(&uid).is_none_or(|e| e.cfg != cfg);
+        let members_only =
+            self.ents.get(&uid).is_some_and(|e| e.cfg != cfg && groups::same_without_members(&e.cfg, &cfg));
+        let refresh_metadata = self.ents.get(&uid).is_none_or(|e| e.cfg != cfg) && !members_only;
         if self.ents.contains_key(&uid) {
             if self.ents[&uid].component != component {
                 return Ok(());
@@ -1644,7 +1651,9 @@ impl Mqtt {
                     e.values.clear();
                     e.event_storage_error = None;
                 }
-                e.clear_readings();
+                if !members_only {
+                    e.clear_readings();
+                }
                 // Unchanged subscriptions won't replay retained availability. Keep their last
                 // accepted report across unrelated metadata/command edits.
                 if [
@@ -1793,6 +1802,7 @@ impl Mqtt {
                 self.ents.insert(
                     uid.clone(),
                     Ent {
+                        group: None,
                         picture: None,
                         image_error: None,
                         component: component.clone(),
@@ -2398,6 +2408,9 @@ fn control_command_input(template: Option<&str>, value: &str, input: &str) -> Re
 }
 
 fn valid_control(component: &str, cfg: &Value) -> bool {
+    if !groups::valid(cfg) {
+        return false;
+    }
     if cfg.get("device").is_some_and(|d| devices::parse(d).is_none()) {
         return false;
     }

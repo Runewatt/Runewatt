@@ -4538,3 +4538,116 @@ async fn mqtt_template_lights_use_custom_payloads_through_the_production_broker(
     assert_eq!(reader.message_qos().await, ("custom/set".into(), "OFF".into(), 2));
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_group_members_use_real_entity_ids_and_keep_group_commands_scoped() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+
+    device.subscribe_qos("group/set", 2).await;
+    device.subscribe_qos("member/set", 2).await;
+    let mut client = Client::connect(&server).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    let mut cfg = json!({"uniq_id":"all","name":"All lamps","cmd_t":"group/set","stat_t":"group/state",
+        "group":["desk","future"],"qos":2,"ret":true});
+    device.publish("homeassistant/switch/all/config", &cfg.to_string(), true).await;
+    device.publish("group/state", "ON", true).await;
+    device
+        .publish(
+            "homeassistant/switch/desk/config",
+            &json!({"uniq_id":"desk","name":"Desk lamp","cmd_t":"member/set","stat_t":"member/state"}).to_string(),
+            true,
+        )
+        .await;
+    device.publish("member/state", "OFF", true).await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let (group, member) =
+        loop {
+            let entities = server.runewatt.registries.entities.list();
+            let group = entities.iter().find(|e| e.platform == "runewatt.mqtt" && e.unique_id == "all");
+            let member = entities.iter().find(|e| e.platform == "runewatt.mqtt" && e.unique_id == "desk");
+            if let (Some(group), Some(member)) = (group, member)
+                && server.runewatt.states.get(&group.entity_id).is_some_and(|s| {
+                    s.state == "on" && s.attributes.get("entity_id") == Some(&json!([member.entity_id]))
+                })
+            {
+                break (group.entity_id.clone(), member.entity_id.clone());
+            }
+            assert!(Instant::now() < deadline, "group membership did not resolve");
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        };
+    assert_eq!(server.runewatt.states.get(&group).unwrap().attributes["mqtt_group_unresolved"], 1);
+    let user = server.auth.verify(server.initial_token.as_deref().unwrap()).unwrap().user.id;
+    let (_, token) = server
+        .auth
+        .create_token_with(
+            &user,
+            "group control",
+            &runewatt_api::scope::ScopeSet::parse_all(&[&format!("states:read:{group}"), "services:call:switch"])
+                .unwrap(),
+            runewatt_api::auth::TokenKind::User,
+            None,
+        )
+        .unwrap();
+    let mut scoped = Client::connect_token(&server, &token).await;
+    scoped.ok(json!({"type":"call_service","domain":"switch","service":"turn_off","target":{"entity_id":group}})).await;
+    assert_eq!(device.message_qos().await, ("group/set".into(), "OFF".into(), 2));
+    assert!(tokio::time::timeout(Duration::from_millis(150), device.message_qos()).await.is_err());
+    assert_eq!(
+        scoped
+            .cmd(json!({"type":"call_service","domain":"switch","service":"turn_on","target":{"entity_id":member}}))
+            .await["success"],
+        false
+    );
+    cfg["group"] = json!([]);
+    device.publish("homeassistant/switch/all/config", &cfg.to_string(), true).await;
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while server.runewatt.states.get(&group).unwrap().attributes.get("entity_id") != Some(&json!([])) {
+        assert!(Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert_eq!(
+        server.runewatt.states.get(&group).unwrap().state,
+        "on",
+        "membership edit does not reset the reported group state"
+    );
+    cfg["group"] = json!(["desk"]);
+    device.publish("homeassistant/switch/all/config", &cfg.to_string(), true).await;
+    client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":false})).await;
+    client.ok(json!({"type":"runewatt/plugins/set_enabled","plugin_id":"runewatt.mqtt","enabled":true})).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while server
+        .runewatt
+        .states
+        .get(&group)
+        .is_none_or(|s| s.state != "on" || s.attributes.get("entity_id") != Some(&json!([member])))
+    {
+        assert!(Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    device.publish("homeassistant/switch/desk/config", "", true).await;
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while server.runewatt.states.get(&group).unwrap().attributes.get("entity_id") != Some(&json!([])) {
+        assert!(Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert_eq!(server.runewatt.states.get(&group).unwrap().attributes["mqtt_group_unresolved"], 1);
+    server.shutdown().await.unwrap();
+}

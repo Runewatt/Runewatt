@@ -24,6 +24,7 @@ import NotifyExtras from './cards/NotifyExtras.vue'
 import LockExtras from './cards/LockExtras.vue'
 import CameraPlayer from './CameraPlayer.vue'
 import EntitySettings from './EntitySettings.vue'
+import GroupMembers from './GroupMembers.vue'
 import TodoItems from './TodoItems.vue'
 import EntityPages from '@/plugin-ui/EntityPages.vue'
 import { useHass } from '@/stores/hass'
@@ -163,6 +164,7 @@ async function copyId() {
         <ClimateExtras v-else-if="domainOf(entity.entity_id) === 'climate'" :key="entity.entity_id" :entity="entity" />
       </div>
       <SceneExtras v-if="domainOf(entity.entity_id) === 'scene'" :key="entity.entity_id" :entity="entity" />
+      <GroupMembers :entity="entity" />
       <EntityPages :entity-id="entity.entity_id" @open="ui.closeEntity()" />
       <TodoItems v-if="domainOf(entity.entity_id) === 'todo'" :key="entity.entity_id" :entity="entity" />
 

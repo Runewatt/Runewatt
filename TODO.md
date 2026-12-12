@@ -70,7 +70,7 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   including the abbreviated retention setting. Commands validate every target and preserve
   reports received during acknowledgment; buttons record successful press-request times.
   Protocol and production-host tests cover failure/recovery, discovery changes, scalar
-  payloads and retained replay. Persisted state, switch groups and live-device checks remain open.
+  payloads and retained replay. Persisted state and live-device checks remain open; group membership follows in v0.7.63.
   v0.7.40 adds number/select/text command retention and validation of all targets before
   the first publish. All writable MQTT domains now share command execution, acknowledgment
   handling and discovery-lifetime guards. Protocol and production-broker tests cover
@@ -83,7 +83,7 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   Accepted repeated readings/attributes retain history samples; invalid reports, idle
   timers and unchanged discovery do not. Protocol, production-host and recorder tests
   cover defaults, discovery edits/reconnects, history APIs and disk persistence.
-  Persisted reading age, sensor groups and complete unit compatibility remain open.
+  Persisted reading age and complete unit compatibility remain open; group membership follows in v0.7.63.
   v0.7.43 preserves all device identifiers, normalized connections and model IDs for
   readings and remote actions, including connection-only devices. Aliases share device
   and action identities; malformed metadata and conflicting child/action definitions
@@ -174,6 +174,11 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   Protocol and production-broker tests cover partial reports, invalid fields, bounded
   templates, batch preflight, discovery edits, reconnects and acknowledgment failures.
   Optimistic light-state persistence and physical template-light checks remain open.
+  v0.7.63 adds device-controlled group membership across MQTT discovery components.
+  Member IDs resolve within the same plugin/domain and update after discovery changes;
+  the drawer opens exact members. Group controls keep their own topics and permissions.
+  Protocol, UI and production-broker tests cover late/removed members, invalid edits,
+  cycles, migration, reconnects, scoped control and list bounds. Physical groups remain unverified.
 
 - [x] Vacuum room cleaning (v0.7.53): persistent room-to-segment assignments,
   reviewed-map snapshots, `vacuum.clean_area`, typed segment command templates and

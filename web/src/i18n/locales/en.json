@@ -4015,5 +4015,8 @@
   "image.host_permission": "Allow this image host in the MQTT plugin settings and network permissions.",
   "image.refresh": "Refresh image",
   "image.updated": "Updated {when}",
-  "cp.access_denied": "Camera access is no longer available."
+  "cp.access_denied": "Camera access is no longer available.",
+  "gr.members": "Group members",
+  "gr.incomplete": "Some members have not been discovered or are not available to view here.",
+  "gr.empty": "No members are assigned to this group."
 }
