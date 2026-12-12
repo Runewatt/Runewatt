@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.7.80 (2026-12-12)
+
+- Clean up laptop layouts: separate People/presence headings from their actions, shorten presence help, adapt token details to the available width, and keep navigation, area fields and energy totals within their containers. Check 24 demo screens at standard and narrow laptop sizes, including larger text, plus phone and side-panel checks.
+- MQTT 0.55.0 preserves optimistic siren state, typed tones, volume and duration across reconnects and restarts without replaying sound commands. Recovery tests include the real server and built-in broker.
+- Add Miele cloud monitoring to the catalog with modern/legacy sign-in, protected callback handoff, device selection, grouped readings, refresh and outage recovery. Only reported appliance status, program, phase, remaining time, door and alerts are exposed.
+- Add LG ThinQ laundry monitoring to the catalog with personal-token/country setup, profile-backed washer/dryer and multi-section readings, reported durations/errors, device grouping and bounded recovery. Preserve entity identity when the model profile changes shape. Updates use polling; cloud push and household verification remain open.
+- SmartThings 0.3.0 monitors named appliance components, corrects oven states, and handles startup/outage recovery. Normal setup now provides sign-in and connection testing using the correct OAuth endpoints, expiring callback state and credential-bound rotating tokens. Existing advanced code-completion calls remain available.
+- Extend the source-only xTool monitor with reported peripherals, temperatures and alarms; fix V2 temperature units and queued live updates. Add a source-only Sub-Zero/Wolf/Cove monitor with ordinary email/password/SMS sign-in and fixed read-only requests. Both remain withheld from normal browsing for their documented discovery, login-challenge and household-verification gaps.
+- Protocol, setup, packaged-server and automation tests distinguish explicit completion from outages, missing reports and countdown estimates. Real household accounts and appliances have not been verified by these fixtures.
+
 ## v0.7.28 (2026-12-11)
 
 ### Calendar retrieval foundation

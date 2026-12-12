@@ -9,8 +9,9 @@ A release comes from the version number. Change it, push to `main`, and
    inherits it, as do `runewatt-server --version` and the version the API reports.
 2. Run `cargo check` so `Cargo.lock` picks up the new version. Also run
    `cargo metadata --manifest-path fuzz/Cargo.toml --format-version 1` to refresh the fuzz
-   workspace's path dependency versions. Commit both lockfiles with `Cargo.toml`: the release
-   checks both workspaces with `--locked` and stops if either lockfile is stale.
+   workspace's path dependency versions. Run the same metadata command with
+   `--manifest-path plugins/Cargo.toml` for the plugins' shared path dependencies. Commit all
+   three lockfiles with `Cargo.toml`: release builds use `--locked` and stop on stale lockfiles.
    Refresh the bundled About inventory with `python scripts/licenses.py` (after `npm ci`
    in `web`) and commit `web/src/generated/licenses.json`; CI checks its manifest and
    lockfile fingerprints, including version-only changes.
