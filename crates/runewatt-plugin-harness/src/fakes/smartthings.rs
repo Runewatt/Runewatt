@@ -19,6 +19,12 @@ pub struct State {
     /// deviceId -> status JSON ("components" object)
     pub status: std::collections::BTreeMap<String, Value>,
     pub commands: Vec<(String, Value)>,
+    pub health: std::collections::BTreeMap<String, String>,
+    pub status_errors: std::collections::BTreeMap<String, u16>,
+    pub requests: Vec<String>,
+    pub revoke_refresh: bool,
+    pub next_page: Option<String>,
+    pub failed_inventory_page: Option<u8>,
 }
 
 #[derive(Clone)]
@@ -79,6 +85,12 @@ impl Cloud {
             devices,
             status,
             commands: vec![],
+            health: Default::default(),
+            status_errors: Default::default(),
+            requests: vec![],
+            revoke_refresh: false,
+            next_page: None,
+            failed_inventory_page: None,
         })))
     }
     pub fn expire(&self) {
@@ -97,6 +109,7 @@ fn set(st: &mut State, id: &str, cap: &str, a: &str, v: Value) {
 impl FakeHttp for Cloud {
     fn handle(&mut self, r: &Req) -> Resp {
         let mut s = self.0.lock().unwrap();
+        s.requests.push(r.path.clone());
         if r.path == "/v1/oauth/token" && r.method == "POST" {
             let want = format!("Basic {}", b64(&format!("{CLIENT_ID}:{CLIENT_SECRET}")));
             if r.header("authorization") != Some(want.as_str()) || r.form("client_id").as_deref() != Some(CLIENT_ID) {
@@ -107,7 +120,9 @@ impl FakeHttp for Cloud {
                     r.form("code").as_deref() == Some(CODE) && r.form("redirect_uri").as_deref() == Some(REDIRECT)
                 }
                 Some("refresh_token") => {
-                    let ok = !s.refresh.is_empty() && r.form("refresh_token").as_deref() == Some(s.refresh.as_str());
+                    let ok = !s.revoke_refresh
+                        && !s.refresh.is_empty()
+                        && r.form("refresh_token").as_deref() == Some(s.refresh.as_str());
                     if ok {
                         s.refreshes += 1;
                     }
@@ -133,15 +148,32 @@ impl FakeHttp for Cloud {
             ("GET", "/v1/devices") => {
                 // Two pages, to exercise _links.next.
                 let page2 = r.q("page") == Some("2");
-                let items: Vec<Value> = if page2 { s.devices[4..].to_vec() } else { s.devices[..4].to_vec() };
+                if s.failed_inventory_page == Some(if page2 { 2 } else { 1 }) {
+                    return Resp::json(503, &json!({"error":"inventory unavailable"}));
+                }
+                let items: Vec<Value> = if page2 {
+                    s.devices[s.devices.len().min(4)..].to_vec()
+                } else {
+                    s.devices[..s.devices.len().min(4)].to_vec()
+                };
                 let mut body = json!({ "items": items, "_links": {} });
                 if !page2 {
-                    body["_links"]["next"] = json!({ "href": "https://api.smartthings.com/v1/devices?page=2" });
+                    body["_links"]["next"] = json!({ "href": s.next_page.as_deref().unwrap_or("https://api.smartthings.com/v1/devices?page=2") });
                 }
                 Resp::json(200, &body)
             }
+            ("GET", p) if p.starts_with("/v1/devices/") && p.ends_with("/health") => {
+                let id = p.trim_start_matches("/v1/devices/").trim_end_matches("/health");
+                Resp::json(
+                    200,
+                    &json!({"deviceId":id,"state":s.health.get(id).map(String::as_str).unwrap_or("ONLINE")}),
+                )
+            }
             ("GET", p) if p.starts_with("/v1/devices/") && p.ends_with("/status") => {
                 let id = p.trim_start_matches("/v1/devices/").trim_end_matches("/status");
+                if let Some(code) = s.status_errors.get(id) {
+                    return Resp::json(*code, &json!({"error":"fixture failure"}));
+                }
                 match s.status.get(id) {
                     Some(st) => Resp::json(200, &json!({ "components": st })),
                     None => Resp::json(404, &json!({})),

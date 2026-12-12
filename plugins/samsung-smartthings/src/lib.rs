@@ -8,14 +8,16 @@
 //! Devices:  GET /v1/devices (paged), GET /v1/devices/{id}/status
 //! Commands: POST /v1/devices/{id}/commands {"commands":[{component,capability,command,arguments}]}
 //! ```
-//! Each device's `main` component is mapped by capability to one HA entity
+//! Main components and named appliance components are mapped by capability to one HA entity
 //! (plus battery/power/energy/humidity sensors where present).
 
 use runewatt_plugin_sdk::prelude::*;
 use runewatt_plugin_sdk::services::{ResponseSupport, ServiceDef};
 use runewatt_plugin_sdk::util::{base64_encode, percent_encode};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+
+mod appliance;
 
 const API: &str = "https://api.smartthings.com/v1";
 const SCOPES: &str = "r:devices:* x:devices:* r:locations:*";
@@ -59,6 +61,7 @@ enum Kind {
 
 struct Device {
     id: String,
+    component: String,
     caps: Vec<String>,
     kind: Kind,
     entity: Entity,
@@ -70,6 +73,8 @@ struct St {
     cfg: Cfg,
     tokens: Option<Tokens>,
     devices: BTreeMap<String, Device>,
+    retry_at_ms: u64,
+    started: bool,
 }
 
 fn has(caps: &[String], c: &str) -> bool {
@@ -90,7 +95,7 @@ fn classify(caps: &[String], ocf_type: Option<&str>) -> Option<(Kind, &'static s
     if has(caps, "lock") {
         return Some((Kind::Lock, "lock", 0, None));
     }
-    for cap in ["washerOperatingState", "dryerOperatingState", "dishwasherOperatingState", "ovenOperatingState"] {
+    for &cap in appliance::CAPS {
         if has(caps, cap) {
             return Some((Kind::Appliance(cap), "sensor", 0, Some("enum")));
         }
@@ -119,10 +124,10 @@ fn classify(caps: &[String], ocf_type: Option<&str>) -> Option<(Kind, &'static s
 }
 
 fn val<'a>(status: &'a Value, cap: &str, attr: &str) -> &'a Value {
-    status.pointer(&format!("/components/main/{cap}/{attr}/value")).unwrap_or(&Value::Null)
+    &status[cap][attr]["value"]
 }
 fn unit(status: &Value, cap: &str, attr: &str) -> Option<String> {
-    status.pointer(&format!("/components/main/{cap}/{attr}/unit")).and_then(Value::as_str).map(String::from)
+    status[cap][attr]["unit"].as_str().map(String::from)
 }
 
 impl St {
@@ -177,12 +182,21 @@ impl St {
 
     /// API call with proactive + reactive (401) refresh.
     fn api(&mut self, method: &str, path: &str, body: Option<&Value>) -> Result<Value> {
+        if timers::now_ms() < self.retry_at_ms {
+            bail!("SmartThings is waiting before retrying the API");
+        }
         if self.tokens.as_ref().is_some_and(|t| timers::now_ms() + 300_000 >= t.expires_at_ms) {
             self.refresh()?;
         }
         for attempt in 0..2 {
             let tok = self.tokens.as_ref().ok_or("not authorized: call smartthings.authorize")?.access.clone();
-            let url = if path.starts_with("https://") { path.to_string() } else { format!("{API}{path}") };
+            let url = if path.starts_with("https://api.smartthings.com/v1/") {
+                path.to_string()
+            } else if path.starts_with('/') && !path.starts_with("//") {
+                format!("{API}{path}")
+            } else {
+                bail!("SmartThings returned an invalid API page URL");
+            };
             let mut req = Request::new(method, url).bearer(&tok).header("Accept", "application/json");
             if let Some(b) = body {
                 req = req.json(b)?;
@@ -193,7 +207,9 @@ impl St {
                 continue;
             }
             if r.status == 429 {
-                bail!("SmartThings rate limit hit; slow down polling");
+                let seconds = r.header("Retry-After").and_then(|v| v.parse::<u64>().ok()).unwrap_or(60).clamp(15, 3600);
+                self.retry_at_ms = timers::now_ms().saturating_add(seconds * 1000);
+                bail!("SmartThings rate limit hit; waiting before retrying");
             }
             return r.error_for_status()?.json();
         }
@@ -203,35 +219,83 @@ impl St {
     // ---- devices --------------------------------------------------------
 
     fn discover(&mut self) -> Result<()> {
+        // Collect a complete bounded inventory before registering anything. Failed or
+        // cyclic pages must not partially replace an otherwise working inventory.
         let mut next = Some("/devices".to_string());
+        let mut visited = BTreeSet::new();
+        let mut inventory = vec![];
         while let Some(path) = next.take() {
+            if !visited.insert(path.clone()) || visited.len() > 32 {
+                bail!("SmartThings device pages are repeated or exceed the limit");
+            }
             let page = self.api("GET", &path, None)?;
-            for d in page["items"].as_array().cloned().unwrap_or_default() {
-                let id = d["deviceId"].as_str().unwrap_or_default().to_string();
-                if self.devices.contains_key(&id) {
+            let items = page["items"].as_array().ok_or("SmartThings device inventory is invalid")?;
+            inventory.extend(items.iter().cloned());
+            if inventory.len() > 1024 {
+                bail!("SmartThings device inventory exceeds the limit");
+            }
+            next = page.pointer("/_links/next/href").and_then(Value::as_str).map(String::from);
+        }
+        for d in inventory {
+            let Some(id) = d["deviceId"].as_str().filter(|v| {
+                !v.is_empty()
+                    && v.len() <= 128
+                    && v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+            }) else {
+                continue;
+            };
+            let label = d["label"].as_str().or(d["name"].as_str()).unwrap_or("SmartThings device");
+            let mut dev = DeviceInfo::new(format!("smartthings:{id}"), label)
+                .manufacturer(d["manufacturerName"].as_str().unwrap_or("SmartThings"));
+            if let Some(model) =
+                d["deviceModel"].as_str().or_else(|| d.pointer("/ocf/modelNumber").and_then(Value::as_str))
+            {
+                dev = dev.model(model);
+            }
+            for component in d["components"].as_array().into_iter().flatten().take(64) {
+                let Some(component_id) = component["id"]
+                    .as_str()
+                    .filter(|v| !v.is_empty() && v.len() <= 128 && !v.chars().any(char::is_control))
+                else {
+                    continue;
+                };
+                // Main IDs stay byte-for-byte compatible with existing automations.
+                // Named IDs use a reserved prefix and escaped fields, so component
+                // separators cannot collide with a main device or another component.
+                let key = if component_id == "main" {
+                    id.to_string()
+                } else {
+                    format!("component:{}:{}", percent_encode(id), percent_encode(component_id))
+                };
+                if self.devices.contains_key(&key) {
                     continue;
                 }
-                let caps: Vec<String> = d
-                    .pointer("/components/0/capabilities")
-                    .and_then(Value::as_array)
+                let caps: Vec<String> = component["capabilities"]
+                    .as_array()
                     .into_iter()
                     .flatten()
                     .filter_map(|c| c["id"].as_str().map(String::from))
                     .collect();
-                let Some((kind, domain, features, class)) =
-                    classify(&caps, d.pointer("/ocf/deviceType").and_then(Value::as_str))
-                else {
+                let Some((kind, domain, features, class)) = classify(
+                    &caps,
+                    if component_id == "main" { d.pointer("/ocf/deviceType").and_then(Value::as_str) } else { None },
+                ) else {
                     continue;
                 };
-                let label = d["label"].as_str().or(d["name"].as_str()).unwrap_or("SmartThings device").to_string();
-                let dev = DeviceInfo::new(format!("smartthings:{id}"), &label)
-                    .manufacturer(d["manufacturerName"].as_str().unwrap_or("SmartThings"));
-                let mut desc = EntityDescription::new(domain, &id).name(&label).features(features).device(&dev);
+                if component_id != "main" && !matches!(kind, Kind::Appliance(_)) {
+                    continue;
+                }
+                let name = if component_id == "main" {
+                    label.to_string()
+                } else {
+                    format!("{label} {}", component["label"].as_str().filter(|v| !v.is_empty()).unwrap_or(component_id))
+                };
+                let mut desc = EntityDescription::new(domain, &key).name(&name).features(features).device(&dev);
                 if let Some(c) = class {
                     desc = desc.device_class(c);
                 }
                 let entity = Entity::register(desc, "unknown", json!({}))?;
-                let mut extras = vec![];
+                let mut extras: Vec<(&'static str, &'static str, Entity)> = vec![];
                 for (cap, attr, suffix, class, unit) in [
                     ("battery", "battery", "Battery", "battery", "%"),
                     ("powerMeter", "power", "Power", "power", "W"),
@@ -239,21 +303,50 @@ impl St {
                     ("relativeHumidityMeasurement", "humidity", "Humidity", "humidity", "%"),
                 ] {
                     if has(&caps, cap) {
-                        let e = Entity::register(
-                            EntityDescription::new("sensor", format!("{id}-{attr}"))
-                                .name(format!("{label} {suffix}"))
-                                .device_class(class)
-                                .unit(unit)
-                                .device(&dev),
+                        let registered = Entity::register(
+                            EntityDescription::new(
+                                "sensor",
+                                if component_id == "main" {
+                                    format!("{key}-{attr}")
+                                } else {
+                                    format!("{key}:attribute:{attr}")
+                                },
+                            )
+                            .name(format!("{name} {suffix}"))
+                            .device_class(class)
+                            .unit(unit)
+                            .device(&dev),
                             "unknown",
                             json!({}),
-                        )?;
+                        );
+                        let e = match registered {
+                            Ok(entity) => entity,
+                            Err(error) => {
+                                // A component is either fully tracked or removed. Otherwise
+                                // failed extras would leave orphaned live/unknown entities.
+                                let _ = runewatt_plugin_sdk::entity::remove(&entity.id);
+                                for (_, _, extra) in &extras {
+                                    let _ = runewatt_plugin_sdk::entity::remove(&extra.id);
+                                }
+                                return Err(error);
+                            }
+                        };
                         extras.push((cap, attr, e));
                     }
                 }
-                self.devices.insert(id.clone(), Device { id, caps, kind, entity, extras, status: Value::Null });
+                self.devices.insert(
+                    key,
+                    Device {
+                        id: id.into(),
+                        component: component_id.into(),
+                        caps,
+                        kind,
+                        entity,
+                        extras,
+                        status: Value::Null,
+                    },
+                );
             }
-            next = page.pointer("/_links/next/href").and_then(Value::as_str).map(String::from);
         }
         Ok(())
     }
@@ -330,46 +423,84 @@ impl St {
                 val(s, cap, attr).to_string().trim_matches('"').into(),
                 json!({ "unit_of_measurement": unit(s, cap, attr).map(|u| format!("°{u}")) }),
             ),
-            Kind::Appliance(cap) => {
-                let a = json!({
-                    "options": ["run", "pause", "stop"],
-                    "job_state": val(s, cap, "washerJobState").as_str().or(val(s, cap, "dryerJobState").as_str()).or(val(s, cap, "dishwasherJobState").as_str()),
-                    "completion_time": val(s, cap, "completionTime"),
-                });
-                (val(s, cap, "machineState").as_str().unwrap_or("unknown").into(), a)
-            }
+            Kind::Appliance(cap) => appliance::render(cap, s, &d.caps, &d.component),
         };
         d.entity.set(&state, attrs)?;
         for (cap, attr, e) in d.extras.iter_mut() {
             let v = val(s, cap, attr);
-            if !v.is_null() {
-                e.set(v.to_string().trim_matches('"'), json!({}))?;
+            if v.as_f64().is_some_and(f64::is_finite) {
+                e.set(&v.to_string(), json!({}))?;
+            } else {
+                e.set("unknown", json!({}))?;
             }
         }
         Ok(())
     }
 
+    fn unavailable(&mut self, id: &str) -> Result<()> {
+        for d in self.devices.values_mut().filter(|d| d.id == id) {
+            d.status = Value::Null;
+            d.entity.unavailable()?;
+            for (_, _, entity) in &mut d.extras {
+                entity.unavailable()?;
+            }
+        }
+        Ok(())
+    }
     fn poll(&mut self) -> Result<()> {
-        let ids: Vec<String> = self.devices.keys().cloned().collect();
+        let ids: BTreeSet<String> = self.devices.values().map(|d| d.id.clone()).collect();
         for id in ids {
+            if timers::now_ms() < self.retry_at_ms {
+                self.unavailable(&id)?;
+                continue;
+            }
+            // Health is cloud connectivity evidence, not proof of a fresh appliance
+            // reading. Do not turn an offline cached job into a live cycle report.
+            if self.devices.values().any(|d| d.id == id && matches!(d.kind, Kind::Appliance(_))) {
+                match self.api("GET", &format!("/devices/{id}/health"), None) {
+                    Ok(health) if health["state"] == "ONLINE" => {}
+                    Ok(_) => {
+                        self.unavailable(&id)?;
+                        continue;
+                    }
+                    Err(e) => {
+                        warn!("health for {id} failed: {e}");
+                        self.unavailable(&id)?;
+                        continue;
+                    }
+                }
+            }
             let status = match self.api("GET", &format!("/devices/{id}/status"), None) {
                 Ok(s) => s,
                 Err(e) => {
                     warn!("status for {id} failed: {e}");
+                    self.unavailable(&id)?;
                     continue;
                 }
             };
-            let d = self.devices.get_mut(&id).unwrap();
-            d.status = status;
-            Self::publish(d)?;
+            for d in self.devices.values_mut().filter(|d| d.id == id) {
+                if !status["components"][&d.component].is_object() {
+                    d.status = Value::Null;
+                    d.entity.unavailable()?;
+                    for (_, _, entity) in &mut d.extras {
+                        entity.unavailable()?;
+                    }
+                    continue;
+                }
+                d.status = status["components"][&d.component].clone();
+                Self::publish(d)?;
+            }
         }
         Ok(())
     }
 
     fn command(&mut self, id: &str, cap: &str, cmd: &str, args: Value) -> Result<()> {
+        let d = self.devices.get(id).ok_or("SmartThings entity no longer exists")?;
+        let device_id = d.id.clone();
+        let component = d.component.clone();
         let body =
-            json!({ "commands": [{ "component": "main", "capability": cap, "command": cmd, "arguments": args }] });
-        let r = self.api("POST", &format!("/devices/{id}/commands"), Some(&body))?;
+            json!({ "commands": [{ "component": component, "capability": cap, "command": cmd, "arguments": args }] });
+        let r = self.api("POST", &format!("/devices/{device_id}/commands"), Some(&body))?;
         if let Some(bad) = r["results"]
             .as_array()
             .into_iter()
@@ -382,9 +513,16 @@ impl St {
     }
 
     fn start(&mut self) -> Result<()> {
-        self.discover()?;
-        self.poll()?;
-        info!("SmartThings: {} devices", self.devices.len());
+        self.started = false;
+        if let Err(error) = self.discover().and_then(|_| self.poll()) {
+            let ids: BTreeSet<_> = self.devices.values().map(|d| d.id.clone()).collect();
+            for id in ids {
+                self.unavailable(&id)?;
+            }
+            return Err(error);
+        }
+        self.started = true;
+        info!("SmartThings: {} components", self.devices.len());
         Ok(())
     }
 }
@@ -407,9 +545,11 @@ impl Plugin for St {
         {
             tokens = Some(Tokens { access: String::new(), refresh: rt, expires_at_ms: 0 });
         }
-        let mut me = St { cfg, tokens, devices: BTreeMap::new() };
+        let mut me = St { cfg, tokens, devices: BTreeMap::new(), retry_at_ms: 0, started: false };
         if me.tokens.is_some() {
-            me.start()?;
+            if let Err(error) = me.start() {
+                warn!("SmartThings connection failed; authorization can be retried: {error}");
+            }
         } else {
             warn!("not authorized: call smartthings.authorize, open the URL, then smartthings.finish with the code");
         }
@@ -420,8 +560,8 @@ impl Plugin for St {
         if self.tokens.is_none() {
             return Ok(());
         }
-        if self.devices.is_empty() {
-            self.discover()?;
+        if !self.started || self.devices.is_empty() {
+            return self.start();
         }
         self.poll()
     }
@@ -449,9 +589,9 @@ impl Plugin for St {
         }
         let targets: Vec<(String, Kind, Value)> = self
             .devices
-            .values()
-            .filter(|d| call.entity_ids.contains(&d.entity.id))
-            .map(|d| (d.id.clone(), d.kind.clone(), d.status.clone()))
+            .iter()
+            .filter(|(_, d)| call.entity_ids.contains(&d.entity.id))
+            .map(|(key, d)| (key.clone(), d.kind.clone(), d.status.clone()))
             .collect();
         if targets.is_empty() {
             return Err(call.unsupported());
@@ -525,9 +665,10 @@ impl Plugin for St {
                 }
                 _ => return Err(call.unsupported()),
             }
-            let status = self.api("GET", &format!("/devices/{id}/status"), None)?;
+            let device_id = self.devices[&id].id.clone();
+            let status = self.api("GET", &format!("/devices/{device_id}/status"), None)?;
             let d = self.devices.get_mut(&id).unwrap();
-            d.status = status;
+            d.status = status["components"][&d.component].clone();
             Self::publish(d)?;
         }
         Ok(None)

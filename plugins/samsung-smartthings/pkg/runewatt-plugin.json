@@ -2,9 +2,9 @@
   "manifest_version": 1,
   "id": "runewatt.samsung_smartthings",
   "name": "SmartThings",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api": "0.2.0",
-  "description": "Samsung SmartThings: every device on your SmartThings account (Samsung appliances, TVs, and partner devices like ecobee, locks and sensors), mapped by capability, through the official SmartThings API with OAuth.",
+  "description": "SmartThings OAuth integration for supported lights, TVs, thermostats, locks and sensors, plus read-only washer, dryer, dishwasher and oven monitoring by reported component capabilities.",
   "authors": [
     "Runewatt contributors"
   ],

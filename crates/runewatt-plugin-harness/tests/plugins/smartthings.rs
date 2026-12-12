@@ -99,3 +99,302 @@ fn unauthorized_start_and_bad_code() {
     let e = h.call("smartthings.finish", &[], json!({ "code": "nope" })).unwrap_err();
     assert!(e.contains("invalid_grant"), "{e}");
 }
+
+fn component(id: &str, label: &str, caps: &[&str]) -> Value {
+    json!({"id":id,"label":label,"capabilities":caps.iter().map(|cap| json!({"id":cap,"version":1})).collect::<Vec<_>>()})
+}
+fn appliances(c: &Cloud) {
+    let mut cloud = c.0.lock().unwrap();
+    cloud.devices.push(json!({"deviceId":"laundry-center","label":"Laundry Center","deviceModel":"fixture-model-only",
+        "manufacturerName":"Samsung Electronics","components":[
+        component("dryer", "Dryer", &["dryerOperatingState","dryerMode","powerMeter"]),
+        component("main", "Washer", &["washerOperatingState","washerMode","contactSensor"]),
+        component("auxiliary", "Auxiliary", &["switch"])]}));
+    cloud.status.insert(
+        "laundry-center".into(),
+        json!({
+        "main":{"washerOperatingState":{"machineState":{"value":"run"},"washerJobState":{"value":"aIWash"},
+            "completionTime":{"value":"2026-01-01T02:00:00+01:00"},"supportedMachineStates":{"value":["run","stop"]}},
+            "washerMode":{"washerMode":{"value":"heavy"}},"contactSensor":{"contact":{"value":"closed"}}},
+        "dryer":{"dryerOperatingState":{"machineState":{"value":"pause"},"dryerJobState":{"value":"wrinklePrevent"},
+            "completionTime":{"value":"2026-01-01T00:30:00Z"}},"dryerMode":{"dryerMode":{"value":"lowHeat"}},
+            "powerMeter":{"power":{"value":0,"unit":"W"}}}}),
+    );
+    cloud.devices.push(json!({"deviceId":"oven-1","label":"Oven","components":[
+        component("upper", "Upper", &["ovenOperatingState","ovenMode","temperatureMeasurement"]),
+        component("lower", "Lower", &["ovenOperatingState"])]}));
+    cloud.status.insert("oven-1".into(), json!({
+        "upper":{"ovenOperatingState":{"machineState":{"value":"running","timestamp":"2026-01-01T00:00:00Z"},
+            "ovenJobState":{"value":"preheat","timestamp":"2026-01-01T00:00:01Z"},"operationTime":{"value":1200},
+            "progress":{"value":0},"supportedMachineStates":{"value":["running","paused","ready"]}},
+            "ovenMode":{"ovenMode":{"value":"ConvectionBake"}},"temperatureMeasurement":{"temperature":{"value":180.5,"unit":"C"}}},
+        "lower":{"ovenOperatingState":{"machineState":{"value":"ready"},"ovenJobState":{"value":"finished"},"progress":{"value":100}}}}));
+    cloud.devices.push(json!({"deviceId":"dishes-1","label":"Dishwasher","components":[component("main","Main", &["dishwasherOperatingState","dishwasherMode"])]}));
+    cloud.status.insert("dishes-1".into(), json!({"main":{"dishwasherOperatingState":{"machineState":{"value":"run"},
+        "dishwasherJobState":{"value":"preDrain"},"progress":{"value":25}},"dishwasherMode":{"dishwasherMode":{"value":"eco"}}}}));
+}
+fn poll(h: &mut Harness) {
+    h.advance(Duration::from_secs(30)).unwrap();
+    assert!(h.timer_errors.is_empty(), "{:?}", h.timer_errors);
+}
+#[test]
+fn appliance_named_components_preserve_main_ids_group_by_physical_device_and_poll_once() {
+    let c = Cloud::new();
+    appliances(&c);
+    let mut h = authorized(&c);
+    let washer = h.find("sensor", "laundry-center");
+    let dryer = h.find("sensor", "component:laundry-center:dryer");
+    assert!(!h.host().entities.values().any(|e| e.unique_id == "component:laundry-center:auxiliary"));
+    assert_eq!(h.state(&washer).state, "run");
+    assert_eq!(h.attr(&washer, "component_id"), "main");
+    assert_eq!(h.attr(&washer, "job_state"), "aIWash");
+    assert_eq!(h.attr(&washer, "mode"), "heavy");
+    assert_eq!(h.attr(&washer, "door"), "closed");
+    assert_eq!(h.attr(&washer, "completion_time"), "2026-01-01T01:00:00Z");
+    assert_eq!(h.attr(&washer, "supported_machine_states"), json!(["run", "stop"]));
+    assert_eq!(h.state(&dryer).state, "pause");
+    assert_eq!(h.attr(&dryer, "job_state"), "wrinklePrevent");
+    assert_eq!(h.attr(&dryer, "mode"), "lowHeat");
+    let power = h.find("sensor", "component:laundry-center:dryer:attribute:power");
+    assert_eq!(h.state(&power).state, "0");
+    for id in [&washer, &dryer, &power] {
+        assert_eq!(h.state(id).device_identifiers, vec!["smartthings:laundry-center"]);
+        assert_eq!(h.state(id).supported_features, 0);
+    }
+    let requests = c.0.lock().unwrap().requests.clone();
+    assert_eq!(requests.iter().filter(|p| *p == "/v1/devices/laundry-center/status").count(), 1);
+    assert_eq!(requests.iter().filter(|p| *p == "/v1/devices/laundry-center/health").count(), 1);
+    assert!(h.call("sensor.turn_on", &[&washer, &dryer], json!({})).is_err());
+    assert!(c.0.lock().unwrap().commands.is_empty());
+    let ids = h.entity_ids();
+    h.restart().unwrap();
+    assert_eq!(h.entity_ids(), ids);
+    assert_eq!(h.find("sensor", "laundry-center"), washer);
+    assert_eq!(h.find("sensor", "component:laundry-center:dryer"), dryer);
+}
+#[test]
+fn oven_and_dishwasher_use_reported_job_progress_and_their_own_state_vocabulary() {
+    let c = Cloud::new();
+    appliances(&c);
+    let mut h = authorized(&c);
+    let upper = h.find("sensor", "component:oven-1:upper");
+    let lower = h.find("sensor", "component:oven-1:lower");
+    let dishes = h.find("sensor", "dishes-1");
+    assert_eq!(h.state(&upper).state, "running");
+    assert_eq!(h.attr(&upper, "job_state"), "preheat");
+    assert_eq!(h.attr(&upper, "mode"), "ConvectionBake");
+    assert_eq!(h.attr(&upper, "progress"), 0);
+    assert_eq!(h.attr(&upper, "operation_time"), 1200);
+    assert_eq!(h.attr(&upper, "current_temperature"), 180.5);
+    assert_eq!(h.attr(&upper, "temperature_unit"), "C");
+    assert_eq!(h.attr(&upper, "options"), json!(["ready", "running", "paused"]));
+    assert_eq!(h.attr(&upper, "job_state_reported_at"), "2026-01-01T00:00:01Z");
+    assert_eq!(h.state(&lower).state, "ready");
+    assert_eq!(h.attr(&lower, "job_state"), "finished");
+    assert_eq!(h.attr(&lower, "progress"), 100);
+    assert_eq!(h.attr(&dishes, "job_state"), "preDrain");
+    assert_eq!(h.attr(&dishes, "progress"), 25);
+    assert_eq!(h.attr(&dishes, "mode"), "eco");
+    // An elapsed estimate, pause or stopped state cannot manufacture completion.
+    c.0.lock().unwrap().status.get_mut("oven-1").unwrap()["upper"]["ovenOperatingState"] =
+        json!({"machineState":{"value":"paused"},"completionTime":{"value":"2020-01-01T00:00:00Z"}});
+    poll(&mut h);
+    assert_eq!(h.state(&upper).state, "paused");
+    assert_eq!(h.attr(&upper, "job_state"), Value::Null);
+    assert!(h.host().fired.is_empty());
+    assert!(c.0.lock().unwrap().commands.is_empty());
+}
+#[test]
+fn appliance_malformed_or_missing_fields_clear_old_values_and_never_fabricate_dates() {
+    let c = Cloud::new();
+    appliances(&c);
+    let mut h = authorized(&c);
+    let upper = h.find("sensor", "component:oven-1:upper");
+    for completion in
+        [json!("11:49"), json!("2026-02-30T11:49:00Z"), json!("2026-01-01T11:49:00"), json!(42), Value::Null]
+    {
+        c.0.lock().unwrap().status.get_mut("oven-1").unwrap()["upper"]["ovenOperatingState"] = json!({
+            "machineState":{"value":"run"},"ovenJobState":{"value":"fakeFinished"},"completionTime":{"value":completion},
+            "progress":{"value":101},"operationTime":{"value":-1},"supportedMachineStates":{"value":["ready","ready"]}});
+        poll(&mut h);
+        assert_eq!(h.state(&upper).state, "unknown");
+        for field in [
+            "job_state",
+            "completion_time",
+            "progress",
+            "operation_time",
+            "supported_machine_states",
+            "job_state_reported_at",
+        ] {
+            assert_eq!(h.attr(&upper, field), Value::Null, "{field}");
+        }
+    }
+    c.0.lock().unwrap().status.get_mut("oven-1").unwrap()["upper"] = json!({});
+    poll(&mut h);
+    assert_eq!(h.state(&upper).state, "unknown");
+    assert_eq!(h.attr(&upper, "mode"), Value::Null);
+    assert_eq!(h.attr(&upper, "current_temperature"), Value::Null);
+    assert!(h.host().fired.is_empty());
+}
+#[test]
+fn appliance_offline_missing_component_and_http_errors_clear_live_state_and_recover() {
+    let c = Cloud::new();
+    appliances(&c);
+    let mut h = authorized(&c);
+    let dryer = h.find("sensor", "component:laundry-center:dryer");
+    let washer = h.find("sensor", "laundry-center");
+    let power = h.find("sensor", "component:laundry-center:dryer:attribute:power");
+    for health in ["OFFLINE", "UNHEALTHY", "invalid"] {
+        c.0.lock().unwrap().health.insert("laundry-center".into(), health.into());
+        poll(&mut h);
+        for id in [&washer, &dryer, &power] {
+            assert_eq!(h.state(id).state, "unavailable");
+            assert_eq!(h.state(id).attributes, json!({}));
+        }
+        c.0.lock().unwrap().health.insert("laundry-center".into(), "ONLINE".into());
+        poll(&mut h);
+        assert_eq!(h.state(&washer).state, "run");
+        assert_eq!(h.state(&dryer).state, "pause");
+    }
+    c.0.lock().unwrap().status_errors.insert("laundry-center".into(), 503);
+    poll(&mut h);
+    assert_eq!(h.state(&washer).state, "unavailable");
+    c.0.lock().unwrap().status_errors.clear();
+    let removed =
+        c.0.lock().unwrap().status.get_mut("laundry-center").unwrap().as_object_mut().unwrap().remove("dryer").unwrap();
+    poll(&mut h);
+    assert_eq!(h.state(&washer).state, "run");
+    assert_eq!(h.state(&dryer).state, "unavailable");
+    assert_eq!(h.state(&power).state, "unavailable");
+    c.0.lock().unwrap().status.get_mut("laundry-center").unwrap()["dryer"] = removed;
+    poll(&mut h);
+    assert_eq!(h.state(&dryer).state, "pause");
+    assert!(h.host().fired.is_empty());
+}
+#[test]
+fn revoked_authentication_is_unavailable_and_can_be_authorized_again_after_restart() {
+    let c = Cloud::new();
+    let mut h = authorized(&c);
+    c.expire();
+    c.0.lock().unwrap().revoke_refresh = true;
+    poll(&mut h);
+    assert!(h.host().entities.values().all(|e| e.state == "unavailable"));
+    h.restart().unwrap();
+    assert!(h.call("smartthings.authorize", &[], json!({})).unwrap().is_some());
+    h.call("smartthings.finish", &[], json!({"code":CODE})).unwrap();
+    assert_eq!(h.state("sensor.washer").state, "run");
+    assert!(c.0.lock().unwrap().commands.is_empty());
+}
+#[test]
+fn rate_limits_pause_requests_and_pagination_cannot_send_tokens_to_a_different_host() {
+    let c = Cloud::new();
+    let mut h = authorized(&c);
+    c.0.lock().unwrap().status_errors.insert("washer-1".into(), 429);
+    poll(&mut h);
+    assert_eq!(h.state("sensor.washer").state, "unavailable");
+    let count = c.0.lock().unwrap().requests.len();
+    poll(&mut h);
+    assert_eq!(c.0.lock().unwrap().requests.len(), count);
+    c.0.lock().unwrap().status_errors.clear();
+    poll(&mut h);
+    assert_eq!(h.state("sensor.washer").state, "run");
+    let c = Cloud::new();
+    c.0.lock().unwrap().next_page = Some("https://untrusted.example/devices".into());
+    let mut h = harness(&c);
+    assert!(h.call("smartthings.finish", &[], json!({"code":CODE})).unwrap_err().contains("invalid API page URL"));
+    assert!(h.entity_ids().is_empty());
+    assert!(!h.host().http_log.iter().any(|r| r.url.contains("untrusted")));
+}
+#[test]
+fn escaped_component_identifiers_do_not_collide_with_each_other_or_extra_sensors() {
+    let c = Cloud::new();
+    {
+        let mut cloud = c.0.lock().unwrap();
+        let ids = ["a", "a:attribute:power", "a%3Aattribute%3Apower", "a-power"];
+        cloud.devices.push(json!({"deviceId":"collision","label":"Collision","components":ids.iter().map(|id| component(id,id,&["washerOperatingState","powerMeter"])).collect::<Vec<_>>()}));
+        let mut status = json!({});
+        for id in ids {
+            status[id] =
+                json!({"washerOperatingState":{"machineState":{"value":"stop"}},"powerMeter":{"power":{"value":0}}});
+        }
+        cloud.status.insert("collision".into(), status);
+    }
+    let h = authorized(&c);
+    let items: Vec<_> =
+        h.host().entities.values().filter(|e| e.device_identifiers == vec!["smartthings:collision"]).collect();
+    assert_eq!(items.len(), 8);
+    let unique: std::collections::BTreeSet<_> = items.iter().map(|e| &e.unique_id).collect();
+    assert_eq!(unique.len(), 8);
+}
+
+#[test]
+fn startup_inventory_outage_retries_complete_discovery_and_recovers_without_reauthorization() {
+    for failed_page in [1, 2] {
+        let c = Cloud::new();
+        appliances(&c);
+        let mut h = authorized(&c);
+        let ids = h.entity_ids();
+        let token_generation = c.0.lock().unwrap().token_gen;
+        c.0.lock().unwrap().failed_inventory_page = Some(failed_page);
+        // Fresh plugin instance has no in-memory devices. The host retains IDs,
+        // but no earlier reading may remain available after failed discovery.
+        h.restart().unwrap();
+        assert!(h.host().entities.values().all(|e| e.state == "unavailable" && e.attributes == json!({})));
+        assert!(h.host().logs.iter().any(|(_, message)| message.contains("connection failed")));
+        assert!(h.call("smartthings.authorize", &[], json!({})).unwrap().is_some());
+        let attempts = c.0.lock().unwrap().requests.iter().filter(|p| *p == "/v1/devices").count();
+        c.0.lock().unwrap().failed_inventory_page = None;
+        poll(&mut h);
+        assert_eq!(h.entity_ids(), ids);
+        assert_eq!(h.state("sensor.washer").state, "run");
+        let dryer = h.find("sensor", "component:laundry-center:dryer");
+        assert_eq!(h.state(&dryer).state, "pause");
+        let cloud = c.0.lock().unwrap();
+        assert!(cloud.requests.iter().filter(|p| *p == "/v1/devices").count() > attempts);
+        assert_eq!(cloud.token_gen, token_generation, "usable saved credentials need no new authorization");
+        assert!(cloud.commands.is_empty());
+    }
+}
+#[test]
+fn startup_status_failure_marks_only_failed_devices_unavailable_and_recovers_on_next_poll() {
+    let c = Cloud::new();
+    appliances(&c);
+    c.0.lock().unwrap().status_errors.insert("laundry-center".into(), 503);
+    let mut h = authorized(&c);
+    for e in h.host().entities.values().filter(|e| e.device_identifiers == vec!["smartthings:laundry-center"]) {
+        assert_eq!(e.state, "unavailable");
+        assert_eq!(e.attributes, json!({}));
+    }
+    assert_eq!(h.state("sensor.washer").state, "run", "other device reports remain usable");
+    assert_eq!(h.state("media_player.bedroom_tv").state, "on");
+    assert!(h.host().logs.iter().any(|(_, message)| message.contains("status for laundry-center failed")));
+    c.0.lock().unwrap().status_errors.clear();
+    poll(&mut h);
+    let washer = h.find("sensor", "laundry-center");
+    let dryer = h.find("sensor", "component:laundry-center:dryer");
+    assert_eq!(h.state(&washer).state, "run");
+    assert_eq!(h.state(&dryer).state, "pause");
+    assert!(h.host().fired.is_empty());
+    assert!(c.0.lock().unwrap().commands.is_empty());
+}
+
+#[test]
+fn partial_start_registration_failure_retries_inventory_and_does_not_leave_orphan_entities() {
+    // Cap 1 fails while creating the first component's meters; cap 3 fails after
+    // that complete component, leaving a nonempty internal inventory to recover.
+    for cap in [1, 3] {
+        let c = Cloud::new();
+        let mut h = harness(&c);
+        let limit = h.host().policy.max_entities;
+        h.host_mut().policy.max_entities = cap;
+        assert!(h.call("smartthings.finish", &[], json!({"code":CODE})).is_err());
+        assert!(h.host().entities.values().all(|e| e.state == "unavailable"));
+        h.host_mut().policy.max_entities = limit;
+        poll(&mut h);
+        assert_eq!(h.state("sensor.washer").state, "run");
+        assert_eq!(h.state("sensor.washer_power").state, "410");
+        assert_eq!(h.state("media_player.bedroom_tv").state, "on");
+        assert_eq!(h.state("lock.front_door_lock").state, "locked");
+        assert!(c.0.lock().unwrap().commands.is_empty());
+    }
+}

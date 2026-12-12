@@ -389,6 +389,12 @@ sensors with job state and completion time; actual household models remain unver
   against the household models, including named components, cycle transitions, timing,
   authentication/recovery and setup tests. The current generic mapping is not evidence
   that every Samsung appliance capability works.
+  SmartThings 0.2.0 adds named appliance components with stable main IDs and shared
+  physical devices, correct oven states/phases, validated reported timing/progress,
+  health gating, rate-limit backoff and startup/outage recovery. Fourteen Wasm tests
+  cover these paths and existing controls; build/clippy pass. Samsung-specific
+  capabilities, live inventory reconciliation, normal setup-panel adoption and physical
+  household verification remain open; no completion event is inferred from a timer.
 - [ ] Miele dishwasher: add account/device selection and monitoring using the official
   Miele API; evaluate the local protocol as an alternative. Include program, phase,
   remaining time, door and alerts only where reported; test authentication, stale data,
