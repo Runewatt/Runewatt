@@ -2594,6 +2594,93 @@ async fn mqtt_tracker_locations_flow_through_people_and_zone_membership() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mqtt_humidifier_controls_and_reports_work_through_production_routing() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
+    let file = dir.path().join("mqtt.rwp");
+    package.write_file(&file).unwrap();
+    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    let (mut device, code) = MqttDevice::connect(server.mqtt_addr.unwrap(), "runewatt", &password).await;
+    assert_eq!(code, 0);
+    device.subscribe_qos("dry/#", 2).await;
+    let mut client = Client::connect(&server).await;
+    client.wait_status("runewatt.mqtt", "running").await;
+    device.publish("homeassistant/humidifier/dry/config",&json!({"uniq_id":"dry","cmd_t":"dry/power/set","hum_cmd_t":"dry/humidity/set",
+        "mode_cmd_t":"dry/mode/set","modes":["auto","sleep"],"stat_t":"reported/power","hum_stat_t":"reported/humidity","mode_stat_t":"reported/mode",
+        "min_hum":35,"max_hum":65,"qos":2,"ret":true,"dev_cla":"dehumidifier"}).to_string(),true).await;
+    device.publish("reported/power", "ON", true).await;
+    device.publish("reported/humidity", "45", true).await;
+    device.publish("reported/mode", "auto", true).await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let id = loop {
+        if let Some(e) = server
+            .runewatt
+            .registries
+            .entities
+            .list()
+            .into_iter()
+            .find(|e| e.platform == "runewatt.mqtt" && e.unique_id == "dry")
+            && server
+                .runewatt
+                .states
+                .get(&e.entity_id)
+                .is_some_and(|s| s.attributes.get("mode") == Some(&json!("auto")))
+        {
+            break e.entity_id;
+        }
+        assert!(Instant::now() < deadline, "humidifier discovery did not reach host");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    };
+    let services = client.ok(json!({"type":"get_services"})).await;
+    assert_eq!(services["humidifier"]["set_humidity"]["fields"]["humidity"]["required"], true);
+    assert_eq!(services["humidifier"]["set_mode"]["fields"]["mode"]["required"], true);
+    let bad=client.cmd(json!({"type":"call_service","domain":"humidifier","service":"set_humidity","target":{"entity_id":id},"service_data":{"humidity":90}})).await;
+    assert_eq!(bad["success"], false);
+    for (service, data, topic, payload) in [
+        ("turn_off", json!({}), "dry/power/set", "OFF"),
+        ("turn_on", json!({}), "dry/power/set", "ON"),
+        ("toggle", json!({}), "dry/power/set", "OFF"),
+        ("set_humidity", json!({"humidity":50.5}), "dry/humidity/set", "50.5"),
+        ("set_mode", json!({"mode":"sleep"}), "dry/mode/set", "sleep"),
+    ] {
+        client.ok(json!({"type":"call_service","domain":"humidifier","service":service,"target":{"entity_id":id},"service_data":data})).await;
+        let (actual_topic, actual_payload, qos) = device.message_qos().await;
+        assert_eq!((actual_topic.as_str(), actual_payload.as_str(), qos), (topic, payload, 2));
+    }
+    let state = server.runewatt.states.get(&id).unwrap();
+    assert_eq!(state.state, "on");
+    assert_eq!(state.attributes["humidity"], 45.0);
+    assert_eq!(state.attributes["mode"], "auto");
+    assert_eq!(state.attributes["device_class"], "dehumidifier");
+    device.publish("reported/humidity", "50.5", false).await;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while server.runewatt.states.get(&id).unwrap().attributes["humidity"] != json!(50.0) {
+        assert!(Instant::now() < deadline, "reported humidity did not update");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    device.publish("reported/power", "None", false).await;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while server.runewatt.states.get(&id).unwrap().state != "unknown" {
+        assert!(Instant::now() < deadline, "power reset did not update");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    let bad=client.cmd(json!({"type":"call_service","domain":"humidifier","service":"toggle","target":{"entity_id":id},"service_data":{}})).await;
+    assert_eq!(bad["success"], false);
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn mqtt_alarm_codes_modes_and_reports_work_through_production_routing() {
     let dir = tempfile::tempdir().unwrap();
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();

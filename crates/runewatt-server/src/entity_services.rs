@@ -188,7 +188,8 @@ fn describe(domain: &str, service: &str) -> ServiceDescription {
             let key = service.strip_prefix("set_").unwrap();
             json!({key:{"required":true,"selector":{"text":{}}}})
         }
-        ("climate", "set_humidity") => {
+        ("humidifier", "set_mode") => json!({"mode":{"required":true,"selector":{"text":{}}}}),
+        ("climate" | "humidifier", "set_humidity") => {
             json!({"humidity":{"required":true,"selector":{"number":{"min":0,"max":100,"unit_of_measurement":"%"}}}})
         }
         ("cover", "set_cover_position" | "set_cover_tilt_position") => {

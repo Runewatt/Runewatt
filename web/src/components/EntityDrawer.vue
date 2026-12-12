@@ -10,6 +10,7 @@ import FanExtras from './cards/FanExtras.vue'
 import LightExtras from './cards/LightExtras.vue'
 import CoverExtras from './cards/CoverExtras.vue'
 import ClimateExtras from './cards/ClimateExtras.vue'
+import HumidifierExtras from './cards/HumidifierExtras.vue'
 import LockExtras from './cards/LockExtras.vue'
 import CameraPlayer from './CameraPlayer.vue'
 import EntitySettings from './EntitySettings.vue'
@@ -139,6 +140,7 @@ async function copyId() {
         <FanExtras v-else-if="isFan" :entity="entity" />
         <LightExtras v-else-if="domainOf(entity.entity_id) === 'light'" :key="entity.entity_id" :entity="entity" />
         <CoverExtras v-else-if="domainOf(entity.entity_id) === 'cover'" :key="entity.entity_id" :entity="entity" />
+        <HumidifierExtras v-else-if="domainOf(entity.entity_id) === 'humidifier'" :key="entity.entity_id" :entity="entity" />
         <ClimateExtras v-else-if="domainOf(entity.entity_id) === 'climate'" :key="entity.entity_id" :entity="entity" />
       </div>
       <EntityPages :entity-id="entity.entity_id" @open="ui.closeEntity()" />

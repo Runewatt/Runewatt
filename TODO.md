@@ -106,6 +106,10 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   membership, optional zone access, fresh presence timestamps, and person/automation
   propagation. Protocol and production-host checks cover invalid locations, partial
   reports, zone edits, permissions and lifecycle. Physical tracker checks remain open.
+  v0.7.48 adds humidifier/dehumidifier discovery, current/target humidity, modes,
+  actions, templates and per-field optimism. Protocol, device-panel and production-host
+  tests cover validation, report ordering, QoS/retention and failed delivery/recovery.
+  Physical-device verification and the remaining MQTT domains stay open.
 
 - [x] Verify representative Zigbee2MQTT, ESPHome, Tasmota and other discovery fixtures;
   keep unsupported templates visible instead of silently accepting them (v0.7.26).

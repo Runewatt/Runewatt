@@ -107,6 +107,7 @@ fn add_components(root: &Value, device: &Value, cmps: &Value, out: &mut Vec<Comp
             "cover",
             "lock",
             "fan",
+            "humidifier",
             "climate",
             "button",
             "number",
@@ -132,7 +133,10 @@ fn add_components(root: &Value, device: &Value, cmps: &Value, out: &mut Vec<Comp
             }
         }
         merged.as_object_mut().unwrap().extend(fields.clone());
-        let merged = normalize(&merged);
+        let mut merged = normalize(&merged);
+        if platform == "humidifier" {
+            super::humidifier::normalize(&mut merged);
+        }
         super::qos(&merged)?;
         if s(&merged, "encoding").is_some_and(|e| !e.eq_ignore_ascii_case("utf-8")) {
             bail!("device discovery currently supports UTF-8 only");

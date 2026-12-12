@@ -52,7 +52,8 @@ in either direction; triggers are inactive during the handoff.
 | alarm_control_panel | Reported alarm states, all arm/disarm/trigger commands, supported modes, code checks/templates and QoS/retention |
 | device_tracker | Home/away/custom reports, GPS and explicit zones, source types, templates, availability and fresh-report timestamps |
 | camera, date, datetime | Not implemented |
-| humidifier, image, infrared, lawn_mower, notify, scene | Not implemented |
+| humidifier | Power, current/target humidity, modes, action reports, templates, per-field optimism and retained commands |
+| image, infrared, lawn_mower, notify, scene | Not implemented |
 | siren, tag, time, update, vacuum, valve, water_heater | Not implemented |
 
 The domain inventory was compared with [Home Assistant's MQTT platform list and discovery
@@ -62,6 +63,41 @@ groups (including sensor groups), complete device-class/unit compatibility valid
 persisted reading age, entity naming overrides and arbitrary Jinja remain open. Standalone devices
 with no entities or actions do not create registry entries. Discovered actions create one
 event entity per device, so button-only remotes receive a registry ID too.
+
+### Humidifiers and dehumidifiers (v0.7.48)
+
+Single-component and device-envelope discovery require power and target-humidity command
+topics. Optional state, current/target humidity, mode and action topics support independent
+value templates and `entity_id`; commands support templates, QoS 0/1/2 and retention.
+`state_value_template` handles power; `target_humidity_state_template`,
+`current_humidity_template`, `mode_state_template` and `action_template` handle the other
+readings. Existing abbreviations and base-topic expansion apply.
+
+Humidity reports round to the nearest integer, with ties going to the even integer,
+then validate against 0–100 for current humidity or the configured target range
+(default 0–100). Nonfinite/out-of-range readings preserve the last valid value. Target
+commands accept finite numbers within that range, including fractions. Empty reports
+are ignored; `None` clears power, and configurable `payload_reset_humidity` and
+`payload_reset_mode` clear their readings. Actions accept humidifying, drying, idle and
+off; an empty/reset/invalid action preserves the previous action.
+
+Modes need a command topic and a list (or one string), bounded to 64 distinct nonempty
+names of at most 128 bytes within 4 KiB of JSON; the reset payload cannot also be a mode.
+State attributes cannot override capabilities, device class, ranges or live readings. Power, target
+humidity and modes estimate successful commands only when their own state topic is
+absent or `optimistic` is true. Fresh reports received during acknowledgment win over
+those estimates. Failed sends do not fabricate a result or retry the command. Unknown
+power cannot be toggled; explicit on/off remain available.
+
+The device panel shows current humidity and action, accepts a target, lists every
+advertised mode, and provides explicit power controls. It waits for reported values,
+blocks overlapping/unavailable requests, and discards unfinished edits on navigation.
+Service-editor fields expose humidity and mode actions to automations. Protocol fixtures,
+UI checks and a production-server/broker test cover commands and error paths; physical
+humidifiers/dehumidifiers remain unverified. Persisted state and arbitrary Jinja remain
+unsupported. Contract reviewed on 2026-12-12 against
+[HA's MQTT humidifier implementation](https://github.com/home-assistant/core/blob/dev/homeassistant/components/mqtt/humidifier.py)
+(blob `5004124b0ba86c1cb1f39b6109217bab607ea54c`).
 
 ### Device trackers (v0.7.47)
 

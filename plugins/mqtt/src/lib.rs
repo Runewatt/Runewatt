@@ -16,6 +16,7 @@ mod event;
 mod event_cache;
 mod event_devices;
 mod fan;
+mod humidifier;
 mod light;
 mod lock;
 mod proto;
@@ -95,6 +96,8 @@ struct CommandPlan {
 
 /// HA's discovery abbreviations (the ones this plugin reads).
 const ABBREV: &[(&str, &str)] = &[
+    ("pl_rst_hum", "payload_reset_humidity"),
+    ("pl_rst_mode", "payload_reset_mode"),
     ("pl_home", "payload_home"),
     ("pl_not_home", "payload_not_home"),
     ("src_type", "source_type"),
@@ -509,6 +512,7 @@ impl Ent {
             }
             "switch" => switch::render(c, &self.values),
             "fan" => fan::render(c, &self.values),
+            "humidifier" => humidifier::render(c, &self.values),
             "light" => light::render(c, &self.values),
             "cover" => cover::render(c, &self.values),
             "lock" => lock::render(c, &self.values),
@@ -947,7 +951,7 @@ impl Mqtt {
             let mut v = match template {
                 Some(t) => match if e.component == "sensor" && role != "attributes" {
                     tpl::render_sensor_message(&t, payload, &json!({"entity_id":e.entity.id}))
-                } else if matches!(e.component.as_str(), "event" | "alarm_control_panel") {
+                } else if matches!(e.component.as_str(), "event" | "alarm_control_panel" | "humidifier") {
                     tpl::render_message_variables(&t, payload, &json!({"entity_id":e.entity.id}))
                 } else if e.component == "cover" {
                     let mut vars = cover::variables(&e.cfg);
@@ -968,7 +972,7 @@ impl Mqtt {
                 },
                 None if matches!(
                     e.component.as_str(),
-                    "text" | "lock" | "switch" | "sensor" | "alarm_control_panel" | "device_tracker"
+                    "text" | "lock" | "switch" | "sensor" | "alarm_control_panel" | "device_tracker" | "humidifier"
                 ) =>
                 {
                     payload.to_string()
@@ -1021,11 +1025,12 @@ impl Mqtt {
                 }
                 if matches!(
                     e.component.as_str(),
-                    "light" | "fan" | "cover" | "climate" | "lock" | "switch" | "alarm_control_panel"
+                    "light" | "fan" | "cover" | "climate" | "lock" | "switch" | "alarm_control_panel" | "humidifier"
                 ) {
                     let receive = match e.component.as_str() {
                         "light" => light::receive,
                         "fan" => fan::receive,
+                        "humidifier" => humidifier::receive,
                         "cover" => cover::receive,
                         "lock" => lock::receive,
                         "alarm_control_panel" => alarm::receive,
@@ -1215,6 +1220,9 @@ impl Mqtt {
         if component == "climate" {
             climate::default_unit(&mut cfg);
         }
+        if component == "humidifier" {
+            humidifier::normalize(&mut cfg);
+        }
         if component == "event" {
             event::normalize(&mut cfg);
         }
@@ -1261,6 +1269,7 @@ impl Mqtt {
             "cover",
             "lock",
             "fan",
+            "humidifier",
             "climate",
             "button",
             "number",
@@ -1418,6 +1427,11 @@ impl Mqtt {
             }
         };
         match component.as_str() {
+            "humidifier" => {
+                for (role, topic, template) in humidifier::FIELDS {
+                    add(topic, role, Some(template));
+                }
+            }
             "fan" => {
                 add("state_topic", "state", Some("state_value_template"));
                 add("percentage_state_topic", "pct", Some("percentage_value_template"));
@@ -1531,6 +1545,7 @@ fn features(component: &str, c: &Value) -> u32 {
         "light" => light::features(c),
         "cover" => cover::features(c),
         "fan" => fan::features(c),
+        "humidifier" => humidifier::features(c),
         "climate" => climate::features(c),
         "lock" => lock::features(c),
         "alarm_control_panel" => alarm::features(c),
@@ -1789,6 +1804,7 @@ impl Mqtt {
                 let plan = match e.component.as_str() {
                     "light" => light::command(&e.cfg, &e.values, &call.service, &call.data),
                     "fan" => fan::command(&e.cfg, &e.values, &call.service, &call.data),
+                    "humidifier" => humidifier::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
                     "cover" => cover::command(&e.cfg, &e.values, &call.service, &call.data, &e.entity.id),
                     "lock" => lock::command(&e.cfg, &e.values, &call.service, &call.data),
                     "alarm_control_panel" => alarm::command(&e.cfg, &call.service, &call.data, &e.entity.id),
@@ -1880,6 +1896,9 @@ fn valid_control(component: &str, cfg: &Value) -> bool {
     }
     if component == "cover" {
         return cover::valid(cfg);
+    }
+    if component == "humidifier" {
+        return humidifier::valid(cfg);
     }
     if component == "fan" {
         return fan::valid(cfg);

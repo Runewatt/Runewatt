@@ -8,6 +8,11 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 
 ## Notes
 
+- **Added in v0.7.48 (package 0.25.0):** humidifiers and dehumidifiers with current/target
+  humidity, modes, action reports, templates and per-field command estimates. The device
+  panel adds humidity and mode controls; protocol, UI and production-host tests cover
+  invalid requests, report ordering and failed delivery. Physical devices remain unverified.
+
 - **Added in v0.7.47 (package 0.24.0):** device trackers with home/away/custom reports,
   GPS and explicit zone membership, fresh presence timestamps, and person/automation
   propagation. Enable optional zone access for location resolution; basic state reports
