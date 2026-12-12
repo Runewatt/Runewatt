@@ -62,5 +62,6 @@ pub mod webos;
 pub mod wiz;
 pub mod wled;
 pub mod wsserver;
+pub mod xtool;
 pub mod yeelight;
 pub mod zwave;

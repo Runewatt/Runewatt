@@ -3,7 +3,7 @@
 [workspace]
 resolver = "3"
 members = [
-    "xtool-protocol",
+    "xtool-protocol", "xtool",
     "caldav", "caldav-common", "caldav-todo",
     "open-meteo",
     "notification-common", "telegram", "discord", "slack", "matrix", "ntfy",

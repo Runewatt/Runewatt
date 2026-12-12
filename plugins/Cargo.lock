@@ -2008,6 +2008,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "xtool"
+version = "0.1.0"
+dependencies = [
+ "runewatt-plugin-sdk",
+ "serde",
+ "xtool-protocol",
+]
+
+[[package]]
 name = "xtool-protocol"
 version = "0.1.0"
 dependencies = [

@@ -162,6 +162,15 @@ fn parity_and_button_poll_are_distinct_from_monitoring() {
 
 #[test]
 fn pairing_outcomes_preserve_credentials_only_on_success() {
+    assert!(matches!(
+        rpc::authorization(0, &json!({"authState":"WAITING_BUTTON_CONFIRM"})),
+        Ok(rpc::Authorization::NeedsButton)
+    ));
+    assert!(matches!(
+        rpc::authorization(0, &json!({"authState":"DENIED", "token":"must-not-save"})),
+        Ok(rpc::Authorization::Denied)
+    ));
+    assert!(matches!(rpc::authorization(0, &json!({"authState":"FUTURE_STATE"})), Err(Error::InvalidResponse)));
     assert!(matches!(rpc::authorization(406, &Value::Null), Ok(rpc::Authorization::NeedsButton)));
     assert!(matches!(rpc::authorization(410, &json!({})), Ok(rpc::Authorization::Expired)));
     for code in [409, 503] {
@@ -271,4 +280,14 @@ fn progress_denominator_is_not_remaining_time() {
     }
     assert_eq!(status::p2_progress(&json!({"time":-1})).unwrap().elapsed_seconds, None);
     assert!(status::p2_progress(&Value::Null).is_err());
+}
+
+#[test]
+fn v2_elapsed_aliases_preserve_zero_and_do_not_invent_percentage() {
+    assert_eq!(
+        status::v2_progress(&json!({"workingTime":0,"totalTime":90,"time":80})).unwrap(),
+        status::Progress { percent: None, elapsed_seconds: Some(0.0) }
+    );
+    assert_eq!(status::v2_progress(&json!({"totalTime":90})).unwrap().elapsed_seconds, Some(90.0));
+    assert_eq!(status::v2_progress(&json!({"workingTime":-1,"time":80})).unwrap().elapsed_seconds, Some(80.0));
 }

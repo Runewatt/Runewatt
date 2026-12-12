@@ -22,6 +22,7 @@ pub struct WebSocket {
     buf: Vec<u8>,
     partial: Option<(u8, Vec<u8>)>,
     closed: bool,
+    max_message: usize,
 }
 
 fn random<const N: usize>() -> Result<[u8; N]> {
@@ -33,6 +34,23 @@ fn random<const N: usize>() -> Result<[u8; N]> {
 impl WebSocket {
     /// Perform the HTTP upgrade on an already-connected socket.
     pub fn handshake(conn: TcpConn, host: &str, path: &str, timeout: Duration) -> Result<Self> {
+        Self::handshake_with_limit(conn, host, path, timeout, 4 * 1024 * 1024)
+    }
+
+    /// Limit individual frames and complete reassembled messages before allocating their payload.
+    pub fn handshake_with_limit(
+        conn: TcpConn,
+        host: &str,
+        path: &str,
+        timeout: Duration,
+        max_message: usize,
+    ) -> Result<Self> {
+        if max_message == 0 || max_message > 16 * 1024 * 1024 {
+            bail!("websocket message limit must be between 1 byte and 16 MiB");
+        }
+        if host.contains(['\r', '\n']) || path.contains(['\r', '\n']) {
+            bail!("invalid websocket address");
+        }
         let key = base64_encode(&random::<16>()?);
         let req = format!(
             "GET {path} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
@@ -53,10 +71,13 @@ impl WebSocket {
         if got.as_deref() != Some(want.as_str()) {
             bail!("websocket upgrade had a bad Sec-WebSocket-Accept");
         }
-        Ok(Self { conn, buf: vec![], partial: None, closed: false })
+        Ok(Self { conn, buf: vec![], partial: None, closed: false, max_message })
     }
 
     fn send_frame(&self, opcode: u8, payload: &[u8]) -> Result<()> {
+        if self.closed || payload.len() > self.max_message {
+            bail!("websocket closed or outgoing message exceeds limit");
+        }
         let mut f = vec![0x80 | opcode];
         match payload.len() {
             n if n < 126 => f.push(0x80 | n as u8),
@@ -79,30 +100,41 @@ impl WebSocket {
         self.send_frame(0x1, s.as_bytes())
     }
 
+    pub fn send_binary(&self, bytes: &[u8]) -> Result<()> {
+        self.send_frame(0x2, bytes)
+    }
+
     pub fn close(&mut self) -> Result<()> {
         if !self.closed {
-            self.closed = true;
             self.send_frame(0x8, &1000u16.to_be_bytes())?;
+            self.closed = true;
         }
         Ok(())
     }
 
     /// Parse one frame from the buffer: (fin, opcode, payload).
-    fn take_frame(&mut self) -> Option<(bool, u8, Vec<u8>)> {
+    fn take_frame(&mut self) -> Result<Option<(bool, u8, Vec<u8>)>> {
         let b = &self.buf;
         if b.len() < 2 {
-            return None;
+            return Ok(None);
         }
         let (fin, op, masked) = (b[0] & 0x80 != 0, b[0] & 0x0f, b[1] & 0x80 != 0);
         let (len, mut i) = match b[1] & 0x7f {
             126 if b.len() >= 4 => (u16::from_be_bytes([b[2], b[3]]) as usize, 4),
-            127 if b.len() >= 10 => (u64::from_be_bytes(b[2..10].try_into().unwrap()) as usize, 10),
-            126 | 127 => return None,
+            127 if b.len() >= 10 => (
+                usize::try_from(u64::from_be_bytes(b[2..10].try_into().unwrap()))
+                    .map_err(|_| Error::msg("websocket frame exceeds limit"))?,
+                10,
+            ),
+            126 | 127 => return Ok(None),
             n => (n as usize, 2),
         };
+        if len > self.max_message || (op >= 8 && (!fin || len > 125)) || b[0] & 0x70 != 0 {
+            bail!("invalid or oversized websocket frame");
+        }
         let mask = if masked {
             if b.len() < i + 4 {
-                return None;
+                return Ok(None);
             }
             let m = [b[i], b[i + 1], b[i + 2], b[i + 3]];
             i += 4;
@@ -111,21 +143,26 @@ impl WebSocket {
             None
         };
         if b.len() < i + len {
-            return None;
+            return Ok(None);
         }
         let mut payload = b[i..i + len].to_vec();
         if let Some(m) = mask {
             payload.iter_mut().enumerate().for_each(|(j, x)| *x ^= m[j % 4]);
         }
         self.buf.drain(..i + len);
-        Some((fin, op, payload))
+        Ok(Some((fin, op, payload)))
     }
 
     /// Next message, or None if nothing complete arrived within `timeout`.
     pub fn recv(&mut self, timeout: Duration) -> Result<Option<Message>> {
+        if self.closed {
+            return Ok(Some(Message::Close));
+        }
         let deadline = Instant::now() + timeout;
+        let mut frames = 0;
         loop {
-            while let Some((fin, op, payload)) = self.take_frame() {
+            while let Some((fin, op, payload)) = self.take_frame()? {
+                frames += 1;
                 match op {
                     0x9 => self.send_frame(0xA, &payload)?,
                     0xA => {}
@@ -137,17 +174,21 @@ impl WebSocket {
                         let Some((first, mut data)) = self.partial.take() else {
                             bail!("unexpected continuation frame")
                         };
+                        if payload.len() > self.max_message.saturating_sub(data.len()) {
+                            bail!("websocket fragmented message exceeds limit");
+                        }
                         data.extend(payload);
                         if fin {
                             return Ok(Some(Self::message(first, data)?));
                         }
                         self.partial = Some((first, data));
                     }
+                    0x1 | 0x2 if self.partial.is_some() => bail!("new websocket message before continuation ended"),
                     0x1 | 0x2 if fin => return Ok(Some(Self::message(op, payload)?)),
                     0x1 | 0x2 => self.partial = Some((op, payload)),
                     other => bail!("unknown websocket opcode {other}"),
                 }
-                if !timeout.is_zero() && Instant::now() >= deadline {
+                if frames >= 128 || (!timeout.is_zero() && Instant::now() >= deadline) {
                     return Ok(None);
                 }
             }
@@ -156,7 +197,11 @@ impl WebSocket {
             if !timeout.is_zero() && remaining.is_zero() {
                 return Ok(None);
             }
-            let chunk = self.conn.read(64 * 1024, remaining)?;
+            let room = (self.max_message + 14).saturating_sub(self.buf.len());
+            if room == 0 {
+                bail!("websocket receive buffer exceeds limit");
+            }
+            let chunk = self.conn.read(room.min(64 * 1024) as u32, remaining)?;
             if chunk.is_empty() {
                 return Ok(None);
             }

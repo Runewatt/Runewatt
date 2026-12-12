@@ -1,8 +1,9 @@
 # xTool P2/P2S protocol
 
-Internal Rust library for the upcoming local xTool monitor. This is **not an
-installable plugin** and has no catalog entry. Network connections, setup,
-device registration and physical-machine verification are still outstanding.
+Internal Rust library used by the [local xTool monitor](../xtool/README.md).
+This library has no plugin manifest or catalog entry. The monitor's setup,
+connections and device registration are tested against synthetic cutters;
+physical-machine verification is still outstanding.
 
 Implemented:
 
@@ -16,9 +17,9 @@ Implemented:
   progress `total` is a denominator, not remaining time.
 
 The request API only exposes monitoring, heartbeat and authentication operations.
-It does not start jobs, upload files or change machine settings. The eventual
-connection layer must correlate responses, enforce timeouts, retain credentials
-securely, handle reconnects and separate job completion from availability.
+It does not start jobs, upload files or change machine settings. The monitor's
+connection layer correlates responses, enforces timeouts, retains credentials
+privately, handles reconnects and separates job completion from availability.
 
 ## Evidence and tests
 

@@ -109,12 +109,20 @@ pub enum Authorization {
     NeedsButton,
     Expired,
     Busy,
+    Denied,
     Rejected(i64),
 }
 
 pub fn authorization(code: i64, data: &Value) -> Result<Authorization> {
     match code {
         0 => {
+            match data.get("authState") {
+                Some(Value::String(s)) if s == "WAITING_BUTTON_CONFIRM" => return Ok(Authorization::NeedsButton),
+                Some(Value::String(s)) if s == "DENIED" => return Ok(Authorization::Denied),
+                None | Some(Value::Null) => {}
+                Some(Value::String(s)) if matches!(s.as_str(), "TOKEN_AUTHORIZED" | "BUTTON_AUTHORIZED") => {}
+                _ => return Err(Error::InvalidResponse),
+            }
             let token = |key: &str| -> Result<Option<String>> {
                 match data.get(key) {
                     None | Some(Value::Null) => Ok(None),

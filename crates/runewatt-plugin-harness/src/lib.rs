@@ -163,6 +163,9 @@ fn is_fresh(name: &str) -> bool {
     if matches!(name, "caldav" | "caldav-todo") {
         sources.extend([root.join("plugins/caldav-common/src"), root.join("plugins/caldav-common/Cargo.toml")]);
     }
+    if name == "xtool" {
+        sources.extend([root.join("plugins/xtool-protocol/src"), root.join("plugins/xtool-protocol/Cargo.toml")]);
+    }
     sources.iter().filter_map(|p| newest(p)).all(|t| t <= built)
 }
 

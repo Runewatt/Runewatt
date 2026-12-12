@@ -111,3 +111,13 @@ pub fn p2_progress(body: &Value) -> Result<Progress> {
         .map(|(total, value)| value / total * 100.0);
     Ok(Progress { percent, elapsed_seconds: number("time") })
 }
+
+/// V2 firmware also reports elapsed seconds as workingTime or totalTime.
+/// Preserve zero; an old fallback value must not replace a valid current zero.
+pub fn v2_progress(body: &Value) -> Result<Progress> {
+    let mut progress = p2_progress(body)?;
+    progress.elapsed_seconds = ["workingTime", "totalTime", "time"]
+        .into_iter()
+        .find_map(|key| body[key].as_f64().filter(|v| v.is_finite() && *v >= 0.0));
+    Ok(progress)
+}
