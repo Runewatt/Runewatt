@@ -324,8 +324,9 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
 
 ## Home equipment: xTool and connected appliances
 
-Inventory checked 2026-12-12: no native xTool, LG ThinQ, Miele or Sub-Zero/Wolf/Cove
-plugin exists. SmartThings ships basic washer/dryer/dishwasher/oven operating-state
+Inventory checked 2026-12-12: the xTool monitor is implemented but withheld pending
+the integration work below. No native LG ThinQ, Miele or Sub-Zero/Wolf/Cove plugin
+exists. SmartThings ships basic washer/dryer/dishwasher/oven operating-state
 sensors with job state and completion time; actual household models remain unverified.
 
 - [ ] Add a local xTool monitor, prioritizing P2/P2S. The owner's model is provisionally
@@ -352,8 +353,16 @@ sensors with job state and completion time; actual household models remain unver
     contention, response correlation, bounded WebSocket frames, permissions,
     credential scoping, missing reports, outages and restart recovery. The SDK
     now sends masked binary frames and bounds frame/message reassembly.
-  - [ ] Finish verified UDP discovery, legacy pushes on port 8081, V2 accessory
-    polling and richer reported alarms/temperatures; test exhaust-fan automations.
+  - [x] Legacy live updates on port 8081: bounded binary/text messages, fragmented
+    frames, heartbeat timeout, optional permission and HTTP fallback; job, lid
+    and baseplate reports. Cancellation suppresses completion even when reported
+    during a poll. Polling alone cannot emit success after a missed live update.
+    Twenty-three Wasm tests now include real automation-engine checks using the
+    monitor's outputs and a fake exhaust-fan service for both firmware protocols:
+    running starts the fan, confirmed completion runs the finish action, and
+    outages, cancellation/failure and reconnect do not produce false completion.
+  - [ ] Finish verified UDP discovery, V2 accessory polling and richer reported
+    alarms/temperatures.
     Verify against the household cutter before claiming physical P2/P2S
     compatibility. The implemented monitor is explicitly withheld from normal
     catalog browsing until this remaining integration work is complete.

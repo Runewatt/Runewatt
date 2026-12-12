@@ -19,6 +19,7 @@
   },
   "capabilities": [
     {"capability": "lan:http:{config.host}", "reason": "Reads monitoring data from the cutter at the address you enter."},
+    {"capability": "lan:tcp:{config.host}:8081", "optional":true, "reason": "Receives live job, lid and baseplate updates from original firmware."},
     {"capability": "lan:tcp:{config.host}:28900", "reason": "Pairs with and monitors cutters using newer firmware."}
   ],
   "config_schema": {

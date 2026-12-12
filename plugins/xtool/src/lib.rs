@@ -6,7 +6,7 @@ use runewatt_plugin_sdk::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use transport::{V2, protocol};
+use transport::{Legacy, V2, protocol};
 use xtool_protocol::{
     rpc::{self, Authorization, ReadPath},
     status::{self, State},
@@ -92,6 +92,11 @@ struct Monitor {
     next_poll: u64,
     active_job: Option<String>,
     pending_finished: Option<String>,
+    legacy: Option<Legacy>,
+    legacy_retry: u64,
+    live_error: Option<String>,
+    stopping: bool,
+    stopped_task: Option<String>,
 }
 
 impl Monitor {
@@ -106,6 +111,7 @@ impl Monitor {
         text.chars().take(240).collect()
     }
     fn down(&mut self, detail: &str, retry: bool) -> Result<()> {
+        self.legacy = None;
         self.pending_finished = None;
         self.connection = None;
         self.pairing_until = None;
@@ -211,6 +217,11 @@ impl Monitor {
         }
     }
     fn connect(&mut self, pairing: bool) -> Result<()> {
+        self.legacy = None;
+        self.legacy_retry = 0;
+        self.live_error = None;
+        self.stopping = false;
+        self.stopped_task = None;
         self.pending_finished = None;
         for entity in self.entities.values_mut() {
             entity.unavailable()?;
@@ -230,6 +241,7 @@ impl Monitor {
                 Ok(value) => {
                     self.identity(&value)?;
                     self.connection = Some(Connection::Rest);
+                    self.legacy_tick()?;
                     return self.refresh();
                 }
                 Err(error) if self.cfg.protocol == "legacy" || error.is_denied() => return Err(error),
@@ -257,21 +269,32 @@ impl Monitor {
         self.identity(&info)?;
         self.refresh()
     }
-    fn show_status(&mut self, snapshot: status::Snapshot, full: bool) -> Result<()> {
-        let name = match snapshot.state {
-            State::Initializing => "initializing",
-            State::Idle => "idle",
-            State::Ready => "ready",
-            State::Running => "running",
-            State::Paused => "paused",
-            State::Finished => "finished",
-            State::Sleeping => "sleeping",
-            State::Measuring => "measuring",
-            State::Framing => "framing",
-            State::FrameReady => "frame_ready",
-            State::Updating => "updating",
-            State::Error => "error",
-            State::Unknown => "unknown",
+    fn show_status(&mut self, mut snapshot: status::Snapshot, full: bool) -> Result<()> {
+        if !full && snapshot.task_id.is_none() && matches!(snapshot.state, State::Paused | State::Finished) {
+            snapshot.task_id = self.active_job.clone().or_else(|| self.stopped_task.clone());
+        }
+        if self.stopped_task.as_ref().zip(snapshot.task_id.as_ref()).is_some_and(|(old, new)| old != new) {
+            self.stopping = false;
+            self.stopped_task = None;
+        }
+        let name = if self.stopping && snapshot.state == State::Finished {
+            "cancelled"
+        } else {
+            match snapshot.state {
+                State::Initializing => "initializing",
+                State::Idle => "idle",
+                State::Ready => "ready",
+                State::Running => "running",
+                State::Paused => "paused",
+                State::Finished => "finished",
+                State::Sleeping => "sleeping",
+                State::Measuring => "measuring",
+                State::Framing => "framing",
+                State::FrameReady => "frame_ready",
+                State::Updating => "updating",
+                State::Error => "error",
+                State::Unknown => "unknown",
+            }
         };
         self.entity("status", "sensor", "Status", None, None)?
             .set(name, json!({"raw_mode":snapshot.raw_mode,"submode":snapshot.submode,"task_id":snapshot.task_id}))?;
@@ -289,11 +312,11 @@ impl Monitor {
         } else if full && let Some(entity) = self.entities.get_mut("cpu_temperature") {
             entity.set("unknown", json!({}))?;
         }
-        if matches!(snapshot.state, State::Running | State::Paused) {
+        if matches!(snapshot.state, State::Running | State::Paused) && !self.stopping {
             self.active_job = snapshot.task_id.clone();
         } else if snapshot.state == State::Finished {
             // V2 reports success/failure separately; a finished mode alone is not proof of success.
-            if matches!(self.connection, Some(Connection::Rest)) {
+            if matches!(self.connection, Some(Connection::Rest)) && self.legacy.is_some() && !self.stopping {
                 self.finished(snapshot.task_id.as_deref())?;
             }
         } else {
@@ -362,29 +385,58 @@ impl Monitor {
                 entity.set("unknown", json!({}))?;
             }
         }
+        self.legacy_tick()?;
         self.pushes()?;
         self.next_poll = timers::now_ms().saturating_add(self.cfg.poll_seconds * 1000);
         self.retry_at = 0;
         self.setup.set(
             "connected",
-            json!({"protocol":if matches!(self.connection,Some(Connection::Rest)) {"legacy"} else {"v2"}}),
+            json!({"protocol":if matches!(self.connection,Some(Connection::Rest)) {"legacy"} else {"v2"},
+                "updates":if matches!(self.connection,Some(Connection::V2(_))) || self.legacy.is_some() {"live"} else {"polling"},"live_error":self.live_error}),
         )?;
         Ok(())
     }
     fn pushes(&mut self) -> Result<()> {
         let pushes = match self.connection.as_mut() {
             Some(Connection::V2(v2)) => std::mem::take(&mut v2.pushes),
+            Some(Connection::Rest) => {
+                self.legacy.as_mut().map(|live| std::mem::take(&mut live.pushes)).unwrap_or_default()
+            }
             _ => vec![],
         };
         for push in pushes {
-            if push["url"] == "/gap/status" && push["data"]["module"] == "GAP" {
+            if push["url"] == "/work/mode" && push["data"]["module"] == "STATUS_CONTROLLER" {
+                if push["data"]["type"] == "WORK_STOPED" {
+                    self.stopping = true;
+                    self.stopped_task =
+                        self.active_job.take().or_else(|| self.pending_finished.clone()).or_else(|| {
+                            self.entities
+                                .get("job")
+                                .and_then(|e| e.state())
+                                .filter(|id| *id != "unknown" && *id != "unavailable")
+                                .map(str::to_string)
+                        });
+                    self.pending_finished = None;
+                    self.entity("status", "sensor", "Status", None, None)?.set("cancelling", json!({}))?;
+                    self.entity("running", "binary_sensor", "Running", None, Some("running"))?
+                        .set("unknown", json!({}))?;
+                } else if push["data"]["type"] == "WORK_PREPARED" {
+                    self.stopping = false;
+                    self.stopped_task = None;
+                }
+            }
+            if (push["url"] == "/gap/status" && push["data"]["module"] == "GAP")
+                || (push["url"] == "/drawer/status" && push["data"]["module"] == "DRAWER")
+            {
                 let state = match push["data"]["type"].as_str() {
                     Some("OPEN") => Some("on"),
                     Some("CLOSE") => Some("off"),
                     _ => None,
                 };
                 if let Some(state) = state {
-                    self.entity("lid", "binary_sensor", "Lid", None, Some("opening"))?.set(state, json!({}))?;
+                    let (key, name) =
+                        if push["data"]["module"] == "GAP" { ("lid", "Lid") } else { ("drawer", "Baseplate") };
+                    self.entity(key, "binary_sensor", name, None, Some("opening"))?.set(state, json!({}))?;
                 }
             }
             if push["url"] == "/work/mode"
@@ -451,10 +503,42 @@ impl Monitor {
         if let Some(Connection::V2(v2)) = self.connection.as_mut() {
             v2.heartbeat()?;
         }
+        self.legacy_tick()?;
         if timers::now_ms() >= self.next_poll {
             self.refresh()?;
         } else {
             self.pushes()?;
+        }
+        Ok(())
+    }
+    fn legacy_tick(&mut self) -> Result<()> {
+        if !matches!(self.connection, Some(Connection::Rest)) {
+            return Ok(());
+        }
+        if self.legacy.is_none() && timers::now_ms() >= self.legacy_retry {
+            match Legacy::connect(&self.cfg.host) {
+                Ok(live) => {
+                    self.legacy = Some(live);
+                    self.live_error = None;
+                    self.active_job = None;
+                    self.next_poll = 0;
+                }
+                Err(error) => {
+                    self.legacy_retry =
+                        if error.is_denied() { u64::MAX } else { timers::now_ms().saturating_add(30_000) };
+                    self.live_error = Some(self.safe_error(&error));
+                }
+            }
+        }
+        if let Some(live) = self.legacy.as_mut()
+            && let Err(error) = live.tick()
+        {
+            self.live_error = Some(self.safe_error(&error));
+            self.legacy = None;
+            self.legacy_retry = timers::now_ms().saturating_add(30_000);
+            self.active_job = None;
+            self.pending_finished = None;
+            self.next_poll = 0;
         }
         Ok(())
     }
@@ -509,6 +593,11 @@ impl Plugin for Monitor {
             next_poll: 0,
             active_job: None,
             pending_finished: None,
+            legacy: None,
+            legacy_retry: 0,
+            live_error: None,
+            stopping: false,
+            stopped_task: None,
         };
         monitor.save()?;
         if let Err(error) = monitor.connect(false) {

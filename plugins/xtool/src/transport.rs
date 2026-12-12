@@ -1,6 +1,7 @@
 use runewatt_plugin_sdk::{
     lan::{self, TcpConn, TlsExt, Trust},
     prelude::*,
+    serde_json,
     ws::{Message, WebSocket},
 };
 use std::time::Instant;
@@ -48,6 +49,69 @@ pub fn rest(host: &str, path: &str) -> Result<Value> {
     }
     let value: Value = response.json().map_err(|_| Error::msg("xTool returned invalid JSON"))?;
     Ok(protocol(status::rest_body(&value))?.clone())
+}
+
+/// Original P2 push channel. A successful HTTP identity read is required before opening it.
+pub struct Legacy {
+    socket: WebSocket,
+    pub pushes: Vec<Value>,
+    last_rx: u64,
+    last_ping: u64,
+}
+impl Legacy {
+    pub fn connect(host: &str) -> Result<Self> {
+        let conn = TcpConn::connect(host, 8081, IO)?;
+        let socket = WebSocket::handshake_with_limit(
+            conn,
+            &format!("{}:8081", authority(host)),
+            "/",
+            IO,
+            wire::MAX_PAYLOAD + 10,
+        )?;
+        socket.send_text("ping")?;
+        Ok(Self { socket, pushes: vec![], last_rx: timers::now_ms(), last_ping: timers::now_ms() })
+    }
+    pub fn tick(&mut self) -> Result<()> {
+        for _ in 0..64 {
+            let Some(message) = self.socket.recv(Duration::ZERO)? else {
+                break;
+            };
+            let value = match message {
+                Message::Binary(bytes) => protocol(wire::legacy_push(&bytes))?,
+                Message::Text(text) => {
+                    let value: Value =
+                        serde_json::from_str(&text).map_err(|_| Error::msg("xTool returned invalid push JSON"))?;
+                    if !value.is_object() {
+                        bail!("xTool returned an invalid push message");
+                    }
+                    Some(value)
+                }
+                Message::Close => bail!("xTool live updates disconnected"),
+            };
+            self.last_rx = timers::now_ms();
+            if let Some(value) = value {
+                let url = match value["module"].as_str() {
+                    Some("STATUS_CONTROLLER") => "/work/mode",
+                    Some("GAP") => "/gap/status",
+                    Some("DRAWER") => "/drawer/status",
+                    _ => continue,
+                };
+                if self.pushes.len() >= 128 {
+                    bail!("xTool sent too many pending live updates");
+                }
+                self.pushes.push(json!({"url":url,"data":value}));
+            }
+        }
+        let now = timers::now_ms();
+        if now.saturating_sub(self.last_rx) >= 11_000 {
+            bail!("xTool live updates stopped answering");
+        }
+        if now.saturating_sub(self.last_ping) >= 3000 {
+            self.socket.send_text("ping")?;
+            self.last_ping = now;
+        }
+        Ok(())
+    }
 }
 
 pub struct V2 {

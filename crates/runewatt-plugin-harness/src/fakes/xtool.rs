@@ -24,6 +24,14 @@ pub struct State {
     pub requests: Vec<Value>,
     pub pushes: Vec<Value>,
     pub connections: usize,
+    pub legacy_pushes: Vec<Value>,
+    pub during_status: Vec<Value>,
+    pub legacy_connections: usize,
+    pub legacy_disabled: bool,
+    pub legacy_silent: bool,
+    pub legacy_text: bool,
+    pub legacy_corrupt: bool,
+    pub legacy_pings: usize,
 }
 
 #[derive(Clone)]
@@ -50,6 +58,14 @@ impl Cutter {
             requests: vec![],
             pushes: vec![],
             connections: 0,
+            legacy_pushes: vec![],
+            during_status: vec![],
+            legacy_connections: 0,
+            legacy_disabled: false,
+            legacy_silent: false,
+            legacy_text: false,
+            legacy_corrupt: false,
+            legacy_pings: 0,
         })))
     }
     pub fn state(&self) -> MutexGuard<'_, State> {
@@ -67,6 +83,17 @@ impl Cutter {
             }
             state.connections += 1;
             Some(Box::new(Session { cutter: cutter.clone(), upgraded: false, buffer: vec![], authenticated: false }))
+        }
+    }
+    pub fn legacy_factory(&self) -> impl FnMut(&ConnInfo) -> Option<Box<dyn FakeTcpSession>> + Send + 'static {
+        let cutter = self.clone();
+        move |info| {
+            let mut state = cutter.state();
+            if info.tls || !state.legacy || state.offline || state.legacy_disabled {
+                return None;
+            }
+            state.legacy_connections += 1;
+            Some(Box::new(LegacySession { cutter: cutter.clone(), buffer: vec![], upgraded: false }))
         }
     }
 }
@@ -92,11 +119,84 @@ impl FakeHttp for Cutter {
         }
         for path in ["/device/machineInfo", "/device/runningStatus", "/processing/progress", "/peripheral/gap"] {
             if request.is("GET", path) {
+                if path == "/device/runningStatus" {
+                    let pending = std::mem::take(&mut state.during_status);
+                    state.legacy_pushes.extend(pending);
+                }
                 state.requests.push(json!({"method":"GET","url":path}));
                 return Resp::json(200, &json!({"code":0,"data":read(&state,path).unwrap()}));
             }
         }
         Resp::not_found()
+    }
+}
+
+struct LegacySession {
+    cutter: Cutter,
+    buffer: Vec<u8>,
+    upgraded: bool,
+}
+impl FakeTcpSession for LegacySession {
+    fn is_closed(&self) -> bool {
+        let state = self.cutter.state();
+        state.offline || state.legacy_disabled
+    }
+    fn poll(&mut self) -> Vec<u8> {
+        let mut state = self.cutter.state();
+        if state.legacy_silent || !self.upgraded {
+            return vec![];
+        }
+        if state.legacy_corrupt {
+            state.legacy_corrupt = false;
+            return frame(2, true, &[0; 9]);
+        }
+        let mut out = vec![];
+        for value in std::mem::take(&mut state.legacy_pushes) {
+            let json = serde_json::to_vec(&value).unwrap();
+            let (op, payload) = if state.legacy_text {
+                (1, json)
+            } else {
+                let mut bytes = vec![0; 10];
+                bytes[2..6].copy_from_slice(&(json.len() as u32).to_le_bytes());
+                bytes.extend(json);
+                (2, bytes)
+            };
+            if state.fragment {
+                let split = payload.len() / 2;
+                out.extend(frame(op, false, &payload[..split]));
+                out.extend(frame(0, true, &payload[split..]));
+            } else {
+                out.extend(frame(op, true, &payload));
+            }
+        }
+        out
+    }
+    fn on_data(&mut self, data: &[u8]) -> Option<Vec<u8>> {
+        self.buffer.extend(data);
+        if !self.upgraded {
+            return match wsserver::upgrade(&mut self.buffer)? {
+                Ok((path, response)) if path == "/" => {
+                    self.upgraded = true;
+                    Some(response)
+                }
+                _ => None,
+            };
+        }
+        let mut out = vec![];
+        for (op, data) in wsserver::client_frames(&mut self.buffer)? {
+            if op == 10 {
+                continue;
+            }
+            if op != 1 || data != b"ping" {
+                return None;
+            }
+            let mut state = self.cutter.state();
+            state.legacy_pings += 1;
+            if !state.legacy_silent {
+                out.extend(frame(2, true, &[0; 10]));
+            }
+        }
+        Some(out)
     }
 }
 

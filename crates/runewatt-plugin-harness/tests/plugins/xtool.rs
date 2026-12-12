@@ -6,14 +6,18 @@ const KEY: &str = "xtool_666978747572652d31";
 fn start(cutter: &Cutter) -> Harness {
     let mut host = Harness::new("xtool")
         .config(json!({"host":HOST}))
-        .net(FakeNet::new().http(HOST, cutter.clone()).tcp_with(HOST, 28900, cutter.factory()))
+        .net(FakeNet::new().http(HOST, cutter.clone()).tcp_with(HOST, 28900, cutter.factory()).tcp_with(
+            HOST,
+            8081,
+            cutter.legacy_factory(),
+        ))
         .build()
         .unwrap();
     host.init().unwrap();
     host
 }
 fn state(host: &Harness, name: &str) -> String {
-    let domain = if matches!(name, "running" | "lid") { "binary_sensor" } else { "sensor" };
+    let domain = if matches!(name, "running" | "lid" | "drawer") { "binary_sensor" } else { "sensor" };
     let unique = if name == "connection" { name.into() } else { format!("{KEY}_{name}") };
     host.state(&host.find(domain, &unique)).state.clone()
 }
@@ -304,4 +308,224 @@ fn xtool_host_change_does_not_send_old_pairing_token_to_new_host() {
     host.reconfigure(json!({"host":other})).unwrap();
     assert_eq!(state(&host, "connection"), "connected");
     assert_eq!(second.state().requests[0]["data"]["token"], "");
+}
+
+fn legacy_mode(cutter: &Cutter, mode: &str, submode: &str, task: Option<&str>) {
+    let mut info = json!({"mode":mode,"subMode":submode});
+    if let Some(task) = task {
+        info["taskId"] = json!(task);
+    }
+    cutter.state().status = json!({"curMode":info,"cpuTemp":42});
+    cutter.state().legacy_pushes.push(json!({"module":"STATUS_CONTROLLER","type":"MODE_CHANGE","info":info}));
+}
+
+#[test]
+fn xtool_legacy_binary_and_text_pushes_update_before_poll_and_keep_temperature() {
+    for text in [false, true] {
+        let cutter = Cutter::new(true);
+        cutter.state().legacy_text = text;
+        cutter.state().fragment = true;
+        let mut host = start(&cutter);
+        let reads = cutter.state().requests.len();
+        legacy_mode(&cutter, "Work", "working", Some("live-job"));
+        cutter.state().legacy_pushes.push(json!({"module":"GAP","type":"OPEN","info":""}));
+        cutter.state().legacy_pushes.push(json!({"module":"DRAWER","type":"OPEN","info":""}));
+        advance(&mut host, 1);
+        assert_eq!(state(&host, "status"), "running");
+        assert_eq!(state(&host, "running"), "on");
+        assert_eq!(state(&host, "lid"), "on");
+        assert_eq!(state(&host, "drawer"), "on");
+        assert_eq!(state(&host, "cpu_temperature"), "42");
+        assert_eq!(cutter.state().requests.len(), reads, "pushes must not force an HTTP poll");
+        legacy_mode(&cutter, "Work", "workPause", None);
+        advance(&mut host, 1);
+        assert_eq!(state(&host, "status"), "paused");
+        assert_eq!(state(&host, "job"), "live-job");
+        legacy_mode(&cutter, "P_WORK_DONE", "", None);
+        advance(&mut host, 1);
+        assert_eq!(state(&host, "status"), "finished");
+        assert_eq!(finished(&host), 1);
+        assert!(cutter.state().legacy_pings >= 2);
+    }
+}
+
+#[test]
+fn xtool_legacy_stop_during_poll_suppresses_finish_and_next_job_recovers() {
+    let cutter = Cutter::new(true);
+    cutter.mode("P_WORKING", "job-1");
+    let mut host = start(&cutter);
+    cutter.mode("P_WORK_DONE", "job-1");
+    cutter.state().during_status = vec![
+        json!({"module":"STATUS_CONTROLLER","type":"WORK_STOPED","info":""}),
+        json!({"module":"STATUS_CONTROLLER","type":"MODE_CHANGE","info":{"mode":"P_FINISH","taskId":"job-1"}}),
+    ];
+    advance(&mut host, 5);
+    assert_eq!(state(&host, "status"), "cancelled");
+    assert_eq!(finished(&host), 0);
+    advance(&mut host, 5);
+    assert_eq!(state(&host, "status"), "cancelled");
+    assert_eq!(finished(&host), 0);
+    cutter.state().legacy_pushes.push(json!({"module":"STATUS_CONTROLLER","type":"WORK_PREPARED","info":""}));
+    legacy_mode(&cutter, "Work", "working", Some("job-2"));
+    advance(&mut host, 1);
+    legacy_mode(&cutter, "P_FINISH", "", Some("job-2"));
+    advance(&mut host, 1);
+    assert_eq!(finished(&host), 1);
+}
+
+#[test]
+fn xtool_legacy_silence_falls_back_to_polling_then_reconnects_without_replaying_completion() {
+    let cutter = Cutter::new(true);
+    cutter.mode("P_WORKING", "job-1");
+    let mut host = start(&cutter);
+    cutter.state().legacy_silent = true;
+    advance(&mut host, 11);
+    assert_eq!(state(&host, "connection"), "connected");
+    assert_eq!(host.attr(&host.find("sensor", "connection"), "updates"), json!("polling"));
+    cutter.mode("P_FINISH", "job-1");
+    advance(&mut host, 5);
+    assert_eq!(finished(&host), 0, "the gap could have hidden a cancellation");
+    cutter.state().legacy_silent = false;
+    advance(&mut host, 25);
+    assert_eq!(cutter.state().legacy_connections, 2);
+    assert_eq!(host.attr(&host.find("sensor", "connection"), "updates"), json!("live"));
+    assert_eq!(finished(&host), 0);
+}
+
+#[test]
+fn xtool_legacy_push_permission_is_optional_and_not_retried_automatically() {
+    let cutter = Cutter::new(true);
+    let mut host = Harness::new("xtool")
+        .config(json!({"host":HOST}))
+        .revoke("lan:tcp:{config.host}:8081")
+        .net(FakeNet::new().http(HOST, cutter.clone()).tcp_with(HOST, 8081, cutter.legacy_factory()))
+        .build()
+        .unwrap();
+    host.init().unwrap();
+    assert_eq!(state(&host, "connection"), "connected");
+    assert_eq!(host.attr(&host.find("sensor", "connection"), "updates"), json!("polling"));
+    advance(&mut host, 35);
+    assert_eq!(cutter.state().legacy_connections, 0);
+    assert_eq!(state(&host, "connection"), "connected");
+}
+
+#[test]
+fn xtool_legacy_corrupt_push_does_not_trap_or_finish_job() {
+    let cutter = Cutter::new(true);
+    cutter.mode("P_WORKING", "job-1");
+    let mut host = start(&cutter);
+    cutter.state().legacy_corrupt = true;
+    advance(&mut host, 1);
+    assert_eq!(state(&host, "connection"), "connected");
+    assert_eq!(state(&host, "running"), "on");
+    assert_eq!(finished(&host), 0);
+    assert_eq!(host.attr(&host.find("sensor", "connection"), "updates"), json!("polling"));
+}
+
+/// Replay the real Wasm monitor's outputs through the real automation engine. Only the
+/// cutter transport and exhaust-fan service are fixtures; no completion events are invented.
+#[test]
+fn xtool_exhaust_automation_uses_running_state_and_confirmed_completion() {
+    use runewatt_core::{Context, EntityId, Runewatt, ServiceDescription, SetStateOptions};
+    use std::sync::Arc;
+    for legacy in [true, false] {
+        let cutter = Cutter::new(legacy);
+        let mut host = start(&cutter);
+        let status_id = host.find("sensor", &format!("{KEY}_status"));
+        let mut steps = Vec::new();
+        let mut capture = |host: &mut Harness, expected: Option<&'static str>| {
+            let state = host.state(&status_id).clone();
+            let events: Vec<_> = std::mem::take(&mut host.host_mut().fired)
+                .into_iter()
+                .filter(|(name, _)| name == "xtool_job_finished")
+                .collect();
+            steps.push((state, events, expected));
+        };
+        capture(&mut host, None);
+        cutter.mode("P_WORKING", "lost-job");
+        advance(&mut host, 5);
+        capture(&mut host, Some("turn_on"));
+        cutter.state().offline = true;
+        advance(&mut host, 5);
+        assert_eq!(state(&host, "status"), "unavailable");
+        capture(&mut host, None);
+        cutter.mode("P_FINISH", "lost-job");
+        cutter.state().offline = false;
+        advance(&mut host, 30);
+        capture(&mut host, None);
+        cutter.mode("P_WORKING", "cancelled-job");
+        advance(&mut host, 5);
+        capture(&mut host, Some("turn_on"));
+        if legacy {
+            cutter.state().legacy_pushes.push(json!({"module":"STATUS_CONTROLLER","type":"WORK_STOPED"}));
+            legacy_mode(&cutter, "P_FINISH", "", Some("cancelled-job"));
+        } else {
+            cutter.mode("P_FINISH", "cancelled-job");
+            cutter.state().pushes.push(json!({"url":"/work/result","data":{"module":"WORK_RESULT","type":"WORK_FINISHED","info":{"result":"failed","taskId":"cancelled-job"}}}));
+        }
+        advance(&mut host, 1);
+        capture(&mut host, None);
+        cutter.mode("P_WORKING", "completed-job");
+        advance(&mut host, 5);
+        capture(&mut host, Some("turn_on"));
+        if legacy {
+            legacy_mode(&cutter, "P_FINISH", "", Some("completed-job"));
+        } else {
+            cutter.mode("P_FINISH", "completed-job");
+            cutter.state().pushes.push(json!({"url":"/work/result","data":{"module":"WORK_RESULT","type":"WORK_FINISHED","info":{"result":"success","taskId":"completed-job"}}}));
+        }
+        advance(&mut host, 1);
+        capture(&mut host, Some("turn_off"));
+        advance(&mut host, 10);
+        capture(&mut host, None);
+
+        let home = Runewatt::new_in_memory();
+        let fan = EntityId::new("fan.exhaust").unwrap();
+        home.states.set(fan.clone(), "off", Default::default(), SetStateOptions::default()).unwrap();
+        for (service, state) in [("turn_on", "on"), ("turn_off", "off")] {
+            let (states, bus) = (home.states.clone(), home.bus.clone());
+            home.services
+                .register_fn("fan", service, ServiceDescription::default(), move |call| {
+                    let (states, bus) = (states.clone(), bus.clone());
+                    async move {
+                        assert_eq!(call.targets(), &[EntityId::new("fan.exhaust").unwrap()]);
+                        states
+                            .set(call.targets()[0].clone(), state, Default::default(), SetStateOptions::default())
+                            .unwrap();
+                        bus.fire("exhaust_called", json!({"service":call.service}), call.context);
+                        Ok(None)
+                    }
+                })
+                .unwrap();
+        }
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(async {
+            let engine = runewatt_automation::Engine::new(home.clone(), Arc::new(runewatt_automation::AllowAll));
+            engine.start_manual_clock(chrono::Utc::now());
+            for (id, trigger, action) in [
+                ("exhaust_start", json!({"trigger":"state","entity_id":status_id,"to":"running"}), "fan.turn_on"),
+                ("exhaust_finish", json!({"trigger":"event","event_type":"xtool_job_finished","event_data":{"serial_number":"fixture-1"}}), "fan.turn_off"),
+            ] {
+                let (automation, problems) = runewatt_automation::parse(&json!({"id":id,"triggers":[trigger],"actions":[{"action":action,"target":{"entity_id":"fan.exhaust"}}]}));
+                assert!(problems.iter().all(|p| p.severity != runewatt_automation::Severity::Error), "{problems:?}");
+                engine.set(automation.unwrap(), true);
+            }
+            let mut calls = home.bus.subscribe(Some("exhaust_called"));
+            let mut expected_fan = "off";
+            for (index, (state, events, expected)) in steps.into_iter().enumerate() {
+                home.states.set(EntityId::new(&status_id).unwrap(), &state.state, state.attributes.as_object().unwrap().clone(), SetStateOptions::default()).unwrap();
+                for (name, data) in events {
+                    home.bus.fire(name, data, Context::new());
+                }
+                if let Some(expected) = expected {
+                    let call = tokio::time::timeout(Duration::from_secs(5), calls.recv()).await
+                        .unwrap_or_else(|_| panic!("legacy={legacy}, step={index}: expected {expected}")).unwrap();
+                    assert_eq!(call.data["service"], expected);
+                    expected_fan = if expected == "turn_on" { "on" } else { "off" };
+                }
+                assert!(tokio::time::timeout(Duration::from_millis(30), calls.recv()).await.is_err(), "legacy={legacy}, step={index}: unexpected fan action");
+                assert_eq!(home.states.get(&fan).unwrap().state, expected_fan);
+            }
+        });
+    }
 }
