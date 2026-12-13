@@ -87,7 +87,7 @@
   },
   "withheld": {
     "subzero": "Owner-cloud monitoring is fixture-tested, but CAPTCHA and other login challenges remain unsupported; real account and household models are unverified.",
-    "xtool": "Local monitor is under integration testing; discovery and physical P2/P2S verification remain outstanding.",
+    "xtool": "Local monitoring and discovery are fixture-tested; household P2/P2S discovery, pairing and monitoring still need physical verification.",
     "alexa": "Status-only development preview; authentication and device control are not implemented.",
     "lutron": "The release build lacks the real LAP pairing credential; its placeholder cannot pair with hardware."
   }

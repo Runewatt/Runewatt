@@ -16,6 +16,7 @@ pub struct State {
     pub peripheral_codes: BTreeMap<String, i64>,
     pub during_peripheral: Vec<Value>,
     pub require_pair: bool,
+    pub public_identity: bool,
     pub confirmed: bool,
     pub denied: bool,
     pub busy: bool,
@@ -53,6 +54,7 @@ impl Cutter {
             peripheral_codes: BTreeMap::new(),
             during_peripheral: vec![],
             require_pair: false,
+            public_identity: false,
             confirmed: false,
             denied: false,
             busy: false,
@@ -336,6 +338,8 @@ impl FakeTcpSession for Session {
                         json!({"authState":"TOKEN_AUTHORIZED","token":"fixture-permanent","sessionToken":"fixture-session"}),
                     )
                 }
+            } else if state.public_identity && path == "/v1/device/machineInfo" {
+                (0, state.info.clone())
             } else if !self.authenticated || value["sessionToken"] != "fixture-session" {
                 (401, json!({}))
             } else if path == "/v1/user/ping" {

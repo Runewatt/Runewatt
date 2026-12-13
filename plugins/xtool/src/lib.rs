@@ -1,4 +1,5 @@
 //! Local, read-only P2/P2S monitoring. See README.md for supported paths and verification limits.
+mod discovery;
 mod peripherals;
 mod transport;
 use runewatt_plugin_sdk::{
@@ -83,10 +84,12 @@ enum Connection {
     V2(Box<V2>),
 }
 struct Monitor {
+    discovery: discovery::Discovery,
     cfg: ConfigData,
     saved: Saved,
     connection: Option<Connection>,
     setup: Entity,
+    setup_attributes: Value,
     entities: BTreeMap<&'static str, Entity>,
     pairing_until: Option<u64>,
     retry_at: u64,
@@ -102,6 +105,10 @@ struct Monitor {
 }
 
 impl Monitor {
+    fn setup_status(&mut self, state: &str, attributes: Value) -> Result<bool> {
+        self.setup_attributes = attributes.clone();
+        self.setup.set(state, self.discovery.enrich(attributes))
+    }
     fn save(&self) -> Result<()> {
         storage::set_json("connection", &self.saved)
     }
@@ -122,7 +129,7 @@ impl Monitor {
             entity.unavailable()?;
         }
         self.retry_at = if retry { timers::now_ms().saturating_add(30_000) } else { u64::MAX };
-        self.setup.set(if retry { "unavailable" } else { "needs_pairing" }, json!({"error":detail}))?;
+        self.setup_status(if retry { "unavailable" } else { "needs_pairing" }, json!({"error":detail}))?;
         Ok(())
     }
     fn entity(
@@ -187,7 +194,7 @@ impl Monitor {
             }
             Authorization::NeedsButton if allow_button => {
                 self.pairing_until = Some(timers::now_ms().saturating_add(60_000));
-                self.setup.set("needs_pairing", json!({"error":"Press the cutter's physical button to confirm pairing. Waiting for up to 60 seconds."}))?;
+                self.setup_status("needs_pairing", json!({"error":"Press the cutter's physical button to confirm pairing. Waiting for up to 60 seconds."}))?;
                 Ok(false)
             }
             Authorization::NeedsButton => {
@@ -233,8 +240,7 @@ impl Monitor {
         self.active_job = None;
         self.pairing_until = None;
         if self.cfg.host.is_empty() {
-            self.setup
-                .set("needs_setup", json!({"error":"Enter the cutter's local IP address or hostname in Settings."}))?;
+            self.setup_status("needs_setup", json!({"error":"Find cutters or enter the cutter address in Settings."}))?;
             self.retry_at = u64::MAX;
             return Ok(());
         }
@@ -392,7 +398,7 @@ impl Monitor {
         self.pushes()?;
         self.next_poll = timers::now_ms().saturating_add(self.cfg.poll_seconds * 1000);
         self.retry_at = 0;
-        self.setup.set(
+        self.setup_status(
             "connected",
             json!({"protocol":if matches!(self.connection,Some(Connection::Rest)) {"legacy"} else {"v2"},
                 "updates":if matches!(self.connection,Some(Connection::V2(_))) || self.legacy.is_some() {"live"} else {"polling"},"live_error":self.live_error}),
@@ -492,6 +498,14 @@ impl Monitor {
         Ok(())
     }
     fn tick(&mut self) -> Result<()> {
+        if let Err(error) = self.discovery.tick() {
+            self.discovery.detail = error.to_string();
+        }
+        let state = self.setup.state().unwrap_or("needs_setup").to_string();
+        self.setup_status(&state, self.setup_attributes.clone())?;
+        if self.cfg.host.is_empty() {
+            self.setup_status("needs_setup", json!({"error":"Find cutters or enter the cutter address in Settings."}))?;
+        }
         if let Some(deadline) = self.pairing_until {
             if timers::now_ms() >= deadline {
                 return self.down("Pairing timed out. Choose Pair cutter to try again.", false);
@@ -566,7 +580,7 @@ impl Monitor {
         warn!("{detail}");
         self.down(&detail, retry)?;
         if error.is_denied() {
-            self.setup.set("unavailable", json!({"error":detail}))?;
+            self.setup_status("unavailable", json!({"error":detail}))?;
         }
         Ok(())
     }
@@ -586,6 +600,7 @@ impl Plugin for Monitor {
             saved = Saved { host: cfg.host.clone(), ..Default::default() };
         }
         for (service, name, description) in [
+            ("discover", "Find cutters", "Find local cutters and check their model and serial without pairing."),
             ("test_connection", "Test connection", "Check the cutter and refresh monitoring."),
             ("pair", "Pair cutter", "Start pairing, then press the cutter's physical button when prompted."),
         ] {
@@ -601,10 +616,12 @@ impl Plugin for Monitor {
             json!({}),
         )?;
         let mut monitor = Self {
+            discovery: discovery::Discovery::default(),
             cfg,
             saved,
             connection: None,
             setup,
+            setup_attributes: json!({}),
             entities: BTreeMap::new(),
             pairing_until: None,
             retry_at: 0,
@@ -632,6 +649,17 @@ impl Plugin for Monitor {
         Ok(())
     }
     fn on_service_call(&mut self, call: ServiceCall) -> Result<Option<Value>> {
+        if call.is("xtool", "discover") {
+            if let Err(error) = self.discovery.start() {
+                self.discovery.detail = error.to_string();
+                let state = self.setup.state().unwrap_or("needs_setup").to_string();
+                self.setup_status(&state, self.setup_attributes.clone())?;
+                return Err(error);
+            }
+            let state = self.setup.state().unwrap_or("needs_setup").to_string();
+            self.setup_status(&state, self.setup_attributes.clone())?;
+            return Ok(Some(json!({"status":"scanning"})));
+        }
         if !call.is("xtool", "pair") && !call.is("xtool", "test_connection") {
             return Err(call.unsupported());
         }

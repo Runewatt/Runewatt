@@ -2049,6 +2049,7 @@ dependencies = [
 name = "xtool"
 version = "0.1.0"
 dependencies = [
+ "getrandom 0.3.4",
  "runewatt-plugin-sdk",
  "serde",
  "xtool-protocol",
@@ -2058,6 +2059,7 @@ dependencies = [
 name = "xtool-protocol"
 version = "0.1.0"
 dependencies = [
+ "aes",
  "serde_json",
 ]
 

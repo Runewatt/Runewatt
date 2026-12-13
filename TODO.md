@@ -389,10 +389,15 @@ and named washer/dryer/dishwasher/oven components; actual household models remai
     Thirty-one Wasm harness tests and 23 native protocol tests pass; protocol/plugin
     clippy passes. External paired-accessory protocols and unrecognized alarm channels
     remain unsupported; reported alarms are never inferred from a missing field.
-  - [ ] Finish verified UDP discovery.
-    Verify against the household cutter before claiming physical P2/P2S
-    compatibility. The implemented monitor is explicitly withheld from normal
-    catalog browsing until this remaining integration work is complete.
+  - [x] Implement bounded V1/V2 UDP discovery with nonce/source validation and live
+    model/serial checks. Setup offers named addresses, labels unconfirmed announcements,
+    expires results after ten minutes and never selects or pairs automatically.
+    Additive UDP v0.2 receivers preserve independent grants, reserved ports and socket
+    budgets. All 39 xTool Wasm, 26 protocol, 47 LAN and two host IPC tests pass.
+    Reserved mDNS port 5353 remains unavailable to raw plugin sockets; manual hosts
+    remain supported when a discovery path is unavailable.
+  - [ ] Verify discovery and monitoring against the household cutter before claiming
+    physical P2/P2S compatibility or admitting the package to normal catalog browsing.
 - [ ] LG laundry: add ThinQ account setup and appliance discovery, cycle/job state,
   remaining/completion time and notifications where supported. Cover credential expiry,
   region errors, rate limits, device grouping and unavailable/recovery behavior. Confirm

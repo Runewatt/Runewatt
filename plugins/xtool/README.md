@@ -1,8 +1,8 @@
 # xTool monitor
 
-Local P2/P2S monitoring with manual-host setup. This package is withheld from the
-normal catalog while discovery and physical-machine
-verification remain outstanding. It has no machine-control services.
+Local P2/P2S monitoring with discovery and manual-host setup. This package is
+withheld from the normal catalog pending physical-machine verification.
+It has no machine-control services.
 
 The original firmware uses HTTP port 8080 and live WebSocket updates on port 8081.
 Newer firmware uses binary instruction
@@ -12,11 +12,34 @@ registering the cutter. Other xTool models are not claimed to be supported.
 
 ## Setup and monitoring
 
-Enter a local IP address or hostname, then choose **Test connection**. If the
+Choose **Find cutters**, select an address suggestion in Settings and save, or
+enter a local IP address or hostname. Then choose **Test connection**. If the
 cutter requests pairing, choose **Pair cutter**, then press its physical button
 when prompted. The operation waits for up to 60 seconds without holding the
 plugin's service handler open. If another client owns the connection, close
 xTool Studio's connection and test again.
+
+Discovery sends one V1 broadcast/multicast and three V2 multicast probes, listens
+for five seconds, and checks at most eight distinct addresses. Only a live P2/P2S
+model and serial read earns a confirmed suggestion; a V2 serial must also match
+its announcement. A correlated announcement whose identity cannot be read is
+labelled **Possible xTool**, with an explicit announcement-only explanation.
+Unsupported or conflicting live identity is rejected. Suggestions never save
+settings, grant permissions, pair, or control a cutter. Discovery uses no saved
+pairing token and sends no authentication handshake. Scans are limited to once
+per minute; a new scan clears previous suggestions. Results expire after ten
+minutes and setup asks for a rescan. Restarting or changing configuration also
+clears them.
+
+Discovery permissions are optional. Manual addresses keep working when they are
+declined or when multicast cannot cross a container/VLAN boundary. V2 discovery
+joins ports 5354, 25353 and 25354 through the additive UDP receiver extension;
+reserved mDNS port 5353 is deliberately excluded. Receivers share the host's
+four-socket and six-probes-per-minute limits, admit private-LAN replies only after
+a matching probe, and close after the scan. The local LAN agent must support this
+extension too. Fixed-port conflicts or a missing local IPv4 address require
+manual-host setup. Shared AES discovery keys encode the protocol; they do not
+authenticate a device or establish its physical identity.
 
 The plugin uses the protocol's `mk-guest` identity and remembers its permanent
 pairing token in private plugin storage, scoped to the configured address. Session
@@ -71,13 +94,17 @@ replay alarm events. Alarm observations never imply successful job completion.
 
 The plugin harness exercises the actual Wasm component and production LAN
 permissions against independent synthetic HTTP/WebSocket/TLS-WebSocket device fixtures.
-Thirty-one tests cover setup, pairing, fragmented binary/text pushes, heartbeat
+Tests cover setup, pairing, fragmented binary/text pushes, heartbeat
 loss, polling fallback, cancellation during a poll, reconnection, peripherals,
 alarm reports and event deduplication. Peripheral tests cover literal zero readings,
 missing/invalid values, unsupported types, authorization loss, paced polling and
 pushes arriving together or during a poll. V2 controller temperatures are converted
-from millidegrees to Celsius. Twenty-three native protocol tests cover
-framing, request construction and bounded decoding separately.
+from millidegrees to Celsius. Discovery regressions cover both wire formats,
+source/nonce correlation, identity mismatch, unpaired/offline reports, permission
+denial, stale suggestions and the absence of silent selection or pairing.
+Native protocol tests cover framing, request construction, bounded decoding and
+AES-CBC against a NIST vector. LAN tests exercise multicast permission boundaries,
+the response window, reserved ports, agent policy and shared resource budgets.
 The actual monitor's states and events are also replayed through the production
 automation engine into a fake exhaust-fan service, checking that outages and
 cancelled/failed jobs cannot trigger the completion action on either protocol.
@@ -88,7 +115,7 @@ Protocol reference and wire-vector provenance are documented in
 cargo test -p runewatt-plugin-harness --test plugins xtool:: --locked
 ```
 
-Still outstanding: verified UDP discovery and verification with the owner's real
-P2/P2S. External paired-accessory M-code protocols and unrecognized alarm push
+Still outstanding: verification with the owner's real P2/P2S, including discovery
+on its firmware and network. External paired-accessory M-code protocols and unrecognized alarm push
 channels are not implemented. Fixture success does not establish compatibility
 with every firmware revision.

@@ -792,3 +792,216 @@ fn xtool_exhaust_automation_uses_running_state_and_confirmed_completion() {
         });
     }
 }
+
+fn discovery_choices(h: &Harness) -> Value {
+    h.state(&h.find("sensor", "connection")).attributes["config_choices"]["host"].clone()
+}
+fn legacy_announcement(data: &[u8]) -> Vec<Vec<u8>> {
+    let request: Value = serde_json::from_slice(data).unwrap();
+    assert_eq!(request["ip"], "192.168.1.2");
+    assert!(request["port"].as_u64().unwrap() > 0);
+    vec![json!({"requestId":request["requestId"],"ip":HOST,"name":"P2"}).to_string().into_bytes()]
+}
+#[test]
+fn xtool_discovery_confirms_legacy_identity_deduplicates_and_never_selects_or_pairs() {
+    let cutter = Cutter::new(true);
+    let net = FakeNet::new().http(HOST, cutter.clone()).udp(HOST, 20000, legacy_announcement);
+    let udp = net.udp_handle();
+    let mut h = Harness::new("xtool").net(net).build().unwrap();
+    h.init().unwrap();
+    h.call("xtool.discover", &[], json!({})).unwrap();
+    advance(&mut h, 6);
+    let choices = discovery_choices(&h);
+    assert_eq!(choices.as_array().unwrap().len(), 1);
+    assert_eq!(choices[0]["value"], HOST);
+    assert!(choices[0]["label"].as_str().unwrap().contains("fixture-1"));
+    assert!(choices[0]["description"].as_str().unwrap().contains("confirmed"));
+    assert_eq!(state(&h, "connection"), "needs_setup");
+    assert_eq!(h.host().entities.len(), 1, "discovery does not create a machine or monitoring entities");
+    assert_eq!(cutter.state().connections, 0);
+    assert_eq!(udp.sent().len(), 5, "one bounded probe batch, reserved mDNS port excluded");
+    assert!(udp.sent().iter().all(|(_, port, _)| *port != 5353));
+    assert!(h.call("xtool.discover", &[], json!({})).is_err());
+}
+#[test]
+fn xtool_discovery_rejects_redirect_wrong_nonce_malformed_and_unsupported_model() {
+    let cutter = Cutter::new(true);
+    cutter.state().info["deviceName"] = json!("unrelated printer");
+    let net = FakeNet::new().http(HOST, cutter).udp(HOST, 20000, |data| {
+        let r: Value = serde_json::from_slice(data).unwrap();
+        vec![
+            b"garbage".to_vec(),
+            json!({"requestId":r["requestId"],"ip":"192.168.1.99"}).to_string().into_bytes(),
+            json!({"requestId":0,"ip":HOST}).to_string().into_bytes(),
+            json!({"requestId":r["requestId"],"ip":HOST}).to_string().into_bytes(),
+        ]
+    });
+    let mut h = Harness::new("xtool").net(net).build().unwrap();
+    h.init().unwrap();
+    h.call("xtool.discover", &[], json!({})).unwrap();
+    advance(&mut h, 6);
+    assert!(discovery_choices(&h).as_array().unwrap().is_empty());
+    assert_eq!(h.host().entities.len(), 1);
+}
+// Independent fixture CBC decoder/encoder; the parser's native suite also checks a NIST vector.
+fn encrypted_announcement(data: &[u8], serial: &str) -> Vec<Vec<u8>> {
+    use aes::{
+        Aes256,
+        cipher::{BlockDecrypt, BlockEncrypt, KeyInit, generic_array::GenericArray},
+    };
+    assert!(data.len() >= 32 && data.len().is_multiple_of(16));
+    let decrypt = Aes256::new_from_slice(b"makeblockmakeblockmakeblock-2025").unwrap();
+    let mut clear = Vec::new();
+    for (i, bytes) in data[16..].as_chunks::<16>().0.iter().enumerate() {
+        let mut block = GenericArray::clone_from_slice(bytes);
+        decrypt.decrypt_block(&mut block);
+        clear.extend(block.iter().zip(&data[i * 16..i * 16 + 16]).map(|(a, b)| a ^ b));
+    }
+    let pad = *clear.last().unwrap() as usize;
+    assert!((1..=16).contains(&pad));
+    clear.truncate(clear.len() - pad);
+    let request: Value = serde_json::from_slice(&clear).unwrap();
+    assert_eq!(request["method"], "request");
+    assert_eq!(request["type"], "deviceFind");
+    assert_eq!(request["data"]["key"], "makeblocsdbfjssjkkejqbcsdjfbqlla");
+    let mut plain = json!({"method":"response","type":"deviceFind","data":{
+        "requestId":request["data"]["requestId"],"deviceIp":HOST,"deviceSn":serial,"deviceName":"P2S"}})
+    .to_string()
+    .into_bytes();
+    let pad = 16 - plain.len() % 16;
+    plain.resize(plain.len() + pad, pad as u8);
+    let encrypt = Aes256::new_from_slice(b"makeblocsdbfjssjkkejqbcsdjfbqlla").unwrap();
+    let mut output = vec![19; 16];
+    for bytes in plain.as_chunks::<16>().0 {
+        let previous = &output[output.len() - 16..];
+        let mut block = GenericArray::clone_from_slice(bytes);
+        for (a, b) in block.iter_mut().zip(previous) {
+            *a ^= *b;
+        }
+        encrypt.encrypt_block(&mut block);
+        output.extend_from_slice(&block);
+    }
+    vec![output]
+}
+fn discovered_v2(cutter: &Cutter, serial: &'static str) -> Harness {
+    let net = FakeNet::new().tcp_with(HOST, 28900, cutter.factory()).udp_multicast_replying_to(
+        HOST,
+        25353,
+        "239.0.1.251",
+        25353,
+        move |d| encrypted_announcement(d, serial),
+    );
+    let mut h = Harness::new("xtool").net(net).build().unwrap();
+    h.init().unwrap();
+    h.call("xtool.discover", &[], json!({})).unwrap();
+    advance(&mut h, 6);
+    h
+}
+#[test]
+fn xtool_v2_discovery_labels_unpaired_announcements_and_never_sends_authentication() {
+    let cutter = Cutter::new(false);
+    cutter.state().require_pair = true;
+    let h = discovered_v2(&cutter, "fixture-1");
+    let choices = discovery_choices(&h);
+    assert_eq!(choices.as_array().unwrap().len(), 1);
+    assert!(choices[0]["label"].as_str().unwrap().starts_with("Possible xTool"));
+    assert!(choices[0]["description"].as_str().unwrap().contains("announcement only"));
+    let s = cutter.state();
+    assert_eq!(s.requests.len(), 1);
+    assert_eq!(s.requests[0]["url"], "/v1/device/machineInfo");
+    assert!(s.requests[0].get("sessionToken").is_none());
+    assert!(!s.confirmed);
+}
+#[test]
+fn xtool_v2_discovery_requires_the_live_serial_to_match_the_announcement() {
+    for serial in ["fixture-1", "spoofed"] {
+        let cutter = Cutter::new(false);
+        cutter.state().public_identity = true;
+        let h = discovered_v2(&cutter, serial);
+        let choices = discovery_choices(&h);
+        assert_eq!(choices.as_array().unwrap().len(), usize::from(serial == "fixture-1"));
+        if serial == "fixture-1" {
+            assert!(choices[0]["description"].as_str().unwrap().contains("confirmed"));
+        }
+        assert_eq!(h.host().entities.len(), 1);
+    }
+}
+#[test]
+fn xtool_discovery_denied_permissions_leave_manual_monitoring_working() {
+    let cutter = Cutter::new(true);
+    let mut h = Harness::new("xtool")
+        .config(json!({"host":HOST}))
+        .net(FakeNet::new().http(HOST, cutter.clone()).tcp_with(HOST, 8081, cutter.legacy_factory()))
+        .revoke("lan:udp-broadcast:20000")
+        .revoke("lan:udp-multicast:224.0.1.77:20000")
+        .revoke("lan:udp-multicast:224.0.0.252:5354")
+        .revoke("lan:udp-multicast:239.0.1.251:25353")
+        .revoke("lan:udp-multicast:239.0.1.252:25354")
+        .build()
+        .unwrap();
+    h.init().unwrap();
+    assert_eq!(state(&h, "connection"), "connected");
+    assert!(h.call("xtool.discover", &[], json!({})).is_err());
+    advance(&mut h, 6);
+    assert_eq!(state(&h, "connection"), "connected");
+    assert_eq!(state(&h, "status"), "idle");
+}
+#[test]
+fn xtool_discovery_offline_announcement_stays_unconfirmed_and_rescan_clears_stale_choices() {
+    let online = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let flag = online.clone();
+    let net = FakeNet::new().udp(HOST, 20000, move |d| {
+        if flag.load(std::sync::atomic::Ordering::Relaxed) { legacy_announcement(d) } else { vec![] }
+    });
+    let mut h = Harness::new("xtool").net(net).build().unwrap();
+    h.init().unwrap();
+    h.call("xtool.discover", &[], json!({})).unwrap();
+    advance(&mut h, 6);
+    assert!(discovery_choices(&h)[0]["label"].as_str().unwrap().starts_with("Possible"));
+    online.store(false, std::sync::atomic::Ordering::Relaxed);
+    advance(&mut h, 60);
+    h.call("xtool.discover", &[], json!({})).unwrap();
+    advance(&mut h, 6);
+    assert!(discovery_choices(&h).as_array().unwrap().is_empty());
+    assert_eq!(h.host().entities.len(), 1);
+}
+
+#[test]
+fn xtool_discovery_bounds_candidate_probes_and_does_not_create_devices_from_announcements() {
+    let mut net = FakeNet::new();
+    for last in 80..92 {
+        let address = format!("192.168.1.{last}");
+        let advertised = address.clone();
+        net = net.udp(&address, 20000, move |data| {
+            let request: Value = serde_json::from_slice(data).unwrap();
+            vec![json!({"requestId":request["requestId"],"ip":advertised}).to_string().into_bytes()]
+        });
+    }
+    let mut h = Harness::new("xtool").net(net).build().unwrap();
+    h.init().unwrap();
+    h.call("xtool.discover", &[], json!({})).unwrap();
+    advance(&mut h, 12);
+    assert_eq!(discovery_choices(&h).as_array().unwrap().len(), 8);
+    assert_eq!(h.host().entities.len(), 1);
+    assert!(h.host().fired.is_empty());
+}
+
+#[test]
+fn xtool_discovery_results_expire_and_setup_detail_explains_rescanning() {
+    let cutter = Cutter::new(true);
+    let net = FakeNet::new().http(HOST, cutter).udp(HOST, 20000, legacy_announcement);
+    let mut h = Harness::new("xtool").net(net).build().unwrap();
+    h.init().unwrap();
+    h.call("xtool.discover", &[], json!({})).unwrap();
+    advance(&mut h, 6);
+    assert_eq!(discovery_choices(&h).as_array().unwrap().len(), 1);
+    let id = h.find("sensor", "connection");
+    assert!(h.state(&id).attributes["error"].as_str().unwrap().contains("Choose a cutter"));
+    advance(&mut h, 600);
+    assert!(discovery_choices(&h).as_array().unwrap().is_empty());
+    assert!(h.state(&id).attributes["discovery_candidates"].as_array().unwrap().is_empty());
+    assert!(h.state(&id).attributes["error"].as_str().unwrap().contains("results expired"));
+    h.call("xtool.discover", &[], json!({})).unwrap();
+    advance(&mut h, 6);
+    assert_eq!(discovery_choices(&h).as_array().unwrap().len(), 1);
+}

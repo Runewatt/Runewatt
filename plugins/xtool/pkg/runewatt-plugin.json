@@ -4,32 +4,147 @@
   "name": "xTool",
   "version": "0.1.0",
   "api": "0.2.0",
-  "extensions": ["runewatt:lan@0.1.0", "runewatt:locale@0.1.0"],
+  "extensions": [
+    "runewatt:lan@0.1.0",
+    "runewatt:locale@0.1.0",
+    "runewatt:udp@0.1.0",
+    "runewatt:udp@0.2.0"
+  ],
   "description": "Monitor an xTool P2 or P2S on your local network: status, job progress and elapsed time, controller temperature, and lid state where reported.",
-  "authors": ["Runewatt contributors"],
+  "authors": [
+    "Runewatt contributors"
+  ],
   "license": "MIT-0",
   "entry": "plugin.wasm",
-  "domains": ["xtool"],
-  "entity_domains": ["sensor", "binary_sensor"],
+  "domains": [
+    "xtool"
+  ],
+  "entity_domains": [
+    "sensor",
+    "binary_sensor"
+  ],
   "setup": {
-    "instructions": "Enter the cutter's local IP address or hostname in Settings, then test the connection. If pairing is requested, choose Pair cutter and press the cutter's physical button when prompted. Close xTool Studio's connection if the cutter reports that it is busy.",
-    "status_entity": {"domain": "sensor", "unique_id": "connection"},
+    "instructions": "Find cutters to suggest an address, or enter the cutter's local IP address or hostname in Settings. Save and test the connection. If pairing is requested, choose Pair cutter and press its physical button. Close xTool Studio if the cutter is busy.",
+    "status_entity": {
+      "domain": "sensor",
+      "unique_id": "connection"
+    },
     "test_service": "xtool.test_connection",
-    "actions": [{"service": "xtool.pair", "title": "Pair cutter", "description": "Start pairing, then press the cutter's physical button when prompted."}]
+    "actions": [
+      {
+        "description": "Scan the local network without pairing or controlling a cutter.",
+        "service": "xtool.discover",
+        "title": "Find cutters"
+      },
+      {
+        "service": "xtool.pair",
+        "title": "Pair cutter",
+        "description": "Start pairing, then press the cutter's physical button when prompted."
+      }
+    ]
   },
   "capabilities": [
-    {"capability": "lan:http:{config.host}", "reason": "Reads monitoring data from the cutter at the address you enter."},
-    {"capability": "lan:tcp:{config.host}:8081", "optional":true, "reason": "Receives live job, lid and baseplate updates from original firmware."},
-    {"capability": "lan:tcp:{config.host}:28900", "reason": "Pairs with and monitors cutters using newer firmware."}
+    {
+      "capability": "lan:http:{config.host}",
+      "reason": "Reads monitoring data from the cutter at the address you enter."
+    },
+    {
+      "capability": "lan:tcp:{config.host}:8081",
+      "optional": true,
+      "reason": "Receives live job, lid and baseplate updates from original firmware."
+    },
+    {
+      "capability": "lan:tcp:{config.host}:28900",
+      "reason": "Pairs with and monitors cutters using newer firmware."
+    },
+    {
+      "reason": "Find local cutters and read their identity before offering an address in setup.",
+      "capability": "lan:udp-broadcast:20000",
+      "optional": true
+    },
+    {
+      "reason": "Find local cutters and read their identity before offering an address in setup.",
+      "capability": "lan:udp-multicast:224.0.1.77:20000",
+      "optional": true
+    },
+    {
+      "reason": "Find local cutters and read their identity before offering an address in setup.",
+      "capability": "lan:udp-multicast:224.0.0.252:5354",
+      "optional": true
+    },
+    {
+      "reason": "Find local cutters and read their identity before offering an address in setup.",
+      "capability": "lan:udp-multicast:239.0.1.251:25353",
+      "optional": true
+    },
+    {
+      "reason": "Find local cutters and read their identity before offering an address in setup.",
+      "capability": "lan:udp-multicast:239.0.1.252:25354",
+      "optional": true
+    },
+    {
+      "reason": "Find local cutters and read their identity before offering an address in setup.",
+      "capability": "lan:udp-bind:5354",
+      "optional": true
+    },
+    {
+      "reason": "Find local cutters and read their identity before offering an address in setup.",
+      "capability": "lan:udp-bind:25353",
+      "optional": true
+    },
+    {
+      "reason": "Find local cutters and read their identity before offering an address in setup.",
+      "capability": "lan:udp-bind:25354",
+      "optional": true
+    },
+    {
+      "reason": "Find local cutters and read their identity before offering an address in setup.",
+      "capability": "lan:http:{discovered}",
+      "optional": true
+    },
+    {
+      "reason": "Find local cutters and read their identity before offering an address in setup.",
+      "capability": "lan:tcp:{discovered}:28900",
+      "optional": true
+    }
   ],
   "config_schema": {
-    "type": "object", "additionalProperties": false,
+    "type": "object",
+    "additionalProperties": false,
     "properties": {
-      "host": {"type": "string", "title": "Cutter address", "description": "Local IP address or hostname, without a port or URL. The model and serial number are read from the cutter."},
-      "protocol": {"type": "string", "title": "Connection protocol", "enum": ["auto", "legacy", "v2"], "default": "auto", "description": "Automatic tries the original HTTP API, then newer TLS WebSocket firmware."},
-      "poll_seconds": {"type": "integer", "title": "Refresh interval (seconds)", "default": 5, "minimum": 2, "maximum": 300}
+      "host": {
+        "type": "string",
+        "title": "Cutter address",
+        "description": "Local IP address or hostname, without a port or URL. The model and serial number are read from the cutter."
+      },
+      "protocol": {
+        "type": "string",
+        "title": "Connection protocol",
+        "enum": [
+          "auto",
+          "legacy",
+          "v2"
+        ],
+        "default": "auto",
+        "description": "Automatic tries the original HTTP API, then newer TLS WebSocket firmware."
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "title": "Refresh interval (seconds)",
+        "default": 5,
+        "minimum": 2,
+        "maximum": 300
+      }
     }
   },
-  "keywords": ["laser cutter", "P2", "P2S", "local network"],
-  "limits": {"memory_mb": 32, "storage_kb": 128}
+  "keywords": [
+    "laser cutter",
+    "P2",
+    "P2S",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 128
+  }
 }

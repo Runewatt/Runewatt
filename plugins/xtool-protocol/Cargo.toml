@@ -8,3 +8,4 @@ publish.workspace = true
 # Protocol library; no plugin manifest and no catalog entry until the monitor is ready.
 [dependencies]
 serde_json = "1"
+aes.workspace = true

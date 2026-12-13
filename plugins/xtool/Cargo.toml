@@ -11,4 +11,5 @@ crate-type = ["cdylib"]
 [dependencies]
 runewatt-plugin-sdk.workspace = true
 serde.workspace = true
+getrandom.workspace = true
 xtool-protocol = { path = "../xtool-protocol" }
