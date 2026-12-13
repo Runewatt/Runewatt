@@ -3,11 +3,12 @@ import Icon from './Icon.vue'
 import ApplySettings from './ApplySettings.vue'
 import NewPip from './NewPip.vue'
 import type { IconName } from './icons'
-import { computed } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useUi } from '@/stores/ui'
 import { usePluginPages } from '@/plugin-ui/pageList'
 import { newsTray, newsAvailable, newUnder, unseen, notesCount, notesTitle } from '@/news'
-import { t, type Key } from '@/i18n'
+import { locale, t, type Key } from '@/i18n'
+import { useThemeStore } from '@/stores/theme'
 import { usePersistentNotes } from '@/stores/persistentNotes'
 
 const ui = useUi()
@@ -27,10 +28,37 @@ const places: { to: string; label: Key; icon: IconName }[] = [
 // Plugin pages only once a plugin has one.
 const links = computed(() => places.filter((l) => l.to !== '/plugin-pages' || pluginPages.pages.length > 0))
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+
+// Labels wrap between words only. A word too wide for the rail (a long one in a wide or
+// monospaced theme font) shrinks to fit instead of breaking mid-word.
+const rail = ref<HTMLElement>()
+function fitLabels() {
+  for (const el of rail.value?.querySelectorAll<HTMLElement>('.fit') ?? []) {
+    el.style.fontSize = ''
+    const over = el.scrollWidth / Math.max(1, el.clientWidth)
+    if (over > 1.01) el.style.fontSize = `${Math.max(70, Math.floor(100 / over))}%`
+  }
+}
+const refit = () => void nextTick(fitLabels)
+const theme = useThemeStore()
+watch(() => [theme.active, locale.value, links.value.length, notes.list.length], refit)
+let observer: ResizeObserver | undefined
+onMounted(() => {
+  refit()
+  document.fonts?.addEventListener('loadingdone', refit)
+  if (typeof ResizeObserver !== 'undefined' && rail.value) {
+    observer = new ResizeObserver(refit)
+    observer.observe(rail.value)
+  }
+})
+onBeforeUnmount(() => {
+  document.fonts?.removeEventListener('loadingdone', refit)
+  observer?.disconnect()
+})
 </script>
 
 <template>
-  <nav class="rail" :aria-label="t('nav.main')">
+  <nav ref="rail" class="rail" :aria-label="t('nav.main')">
     <RouterLink to="/" class="mark" :aria-label="t('nav.runewatt_home')">
       <svg viewBox="0 0 32 32" width="36" height="36" aria-hidden="true">
         <rect x="8.5" y="4.8125" width="2.875" height="22.375" fill="currentColor" />
@@ -41,7 +69,7 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
       <li v-for="l in links" :key="l.to">
         <RouterLink :to="l.to" class="link" :active-class="l.to === '/' ? '' : 'active'" exact-active-class="active">
           <span class="link-icon"><Icon :name="l.icon" :size="22" /><span v-if="l.to !== '/'" class="link-pip"><NewPip :ids="newUnder(l.to)" /></span></span>
-          <span class="link-label">{{ t(l.label) }}</span>
+          <span class="link-label fit">{{ t(l.label) }}</span>
         </RouterLink>
       </li>
     </ul>
@@ -49,11 +77,11 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
       <ApplySettings />
       <button v-if="notes.list.length" class="news-btn" type="button" data-testid="notes-open" :aria-label="t('pn.count', { count: notes.list.length })" :title="t('pn.count', { count: notes.list.length })" @click="notes.open = true">
         <span class="news-icon" aria-hidden="true"><Icon name="bell" :size="22" /><span class="news-count">{{ notes.list.length }}</span></span>
-        <span>{{ t('pn.title') }}<NewPip id="notes-in-app" /></span>
+        <span class="fit">{{ t('pn.title') }}<NewPip id="notes-in-app" /></span>
       </button>
       <button v-if="unseen.length || newsAvailable" class="news-btn" type="button" data-testid="news-open" :aria-label="unseen.length ? notesCount : notesTitle" :title="unseen.length ? notesCount : notesTitle" @click="newsTray = true">
         <span class="news-icon" aria-hidden="true"><Icon name="sparkle" :size="22" /><span v-if="unseen.length" class="news-count">{{ unseen.length }}</span></span>
-        <span>{{ notesTitle }}</span>
+        <span class="fit">{{ notesTitle }}</span>
       </button>
       <button class="palette-btn" type="button" @click="ui.paletteOpen = true" :aria-keyshortcuts="isMac ? 'Meta+K' : 'Control+K'">
         <Icon name="search" :size="18" />
@@ -113,8 +141,12 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
   max-width: 100%;
   text-align: center;
   line-height: 1.2;
-  hyphens: auto;
-  overflow-wrap: anywhere;
+}
+.fit {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: normal;
+  hyphens: manual;
 }
 .link-icon {
   display: grid;
@@ -149,8 +181,6 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
   padding: 6px 2px;
   border-radius: var(--radius-m);
   color: var(--ink-muted);
-  hyphens: auto;
-  overflow-wrap: anywhere;
   font-size: var(--t-xs);
   font-weight: 700;
   cursor: pointer;
