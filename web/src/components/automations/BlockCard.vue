@@ -411,6 +411,18 @@ textarea.mono {
   .tools {
     opacity: 1;
   }
+  /* Open, the sentence keeps the whole first row and the tools get a row of their own, so the
+     sentence never squeezes down to a letter per line beside them. */
+  .block.open .bar {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .block.open .summary {
+    flex: 1 1 100%;
+  }
+  .block.open .tools {
+    margin-left: auto;
+  }
   .icon-btn {
     width: 40px;
     height: 40px;
