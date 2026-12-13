@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.81 (2026-12-13)
+
+- Security: media cover art checks the player's plugin before handing out a stored picture.
+
 ## v0.8.80 (2026-12-13)
 
 - Security: with plugins on, every camera's video and snapshot addresses are checked against its owner's LAN grants.
