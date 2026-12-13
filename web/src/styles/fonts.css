@@ -290,6 +290,18 @@
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
+/* Figures for the script theme: Lobster draws the degree sign as a small raised "o" and its digits
+   are hard to read at a glance, so numbers, °, % and the temperature signs come from a bold italic
+   sans that leans with the script. One weight for every weight, like Lobster below. */
+@font-face {
+  font-family: 'Lobster Figures';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(../../node_modules/@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-700-italic.woff2) format('woff2'), url(../../node_modules/@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-700-italic.woff) format('woff');
+  unicode-range: U+0025,U+0030-0039,U+00B0,U+2103,U+2109,U+2212;
+}
+
 /* Sign-painter script (single weight, used for every weight so it is never faux-bolded): @fontsource/lobster */
 @font-face {
   font-family: 'Lobster';

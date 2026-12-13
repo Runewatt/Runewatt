@@ -17,7 +17,7 @@ export const FONT_STACKS: Record<FontChoice, string> = {
   oldstyle: "'Fraunces Variable', 'Fraunces', ui-serif, 'Iowan Old Style', Georgia, serif",
   wide: "'Orbitron Variable', 'Orbitron', 'Eurostile', ui-sans-serif, sans-serif",
   grotesk: "'Inter Tight Variable', 'Inter Tight', 'Helvetica Neue', Helvetica, Arial, ui-sans-serif, sans-serif",
-  script: "'Lobster', 'Brush Script MT', 'Segoe Script', cursive",
+  script: "'Lobster Figures', 'Lobster', 'Brush Script MT', 'Segoe Script', cursive",
   humanist: "'Arima Variable', 'Arima', 'Optima', 'Candara', ui-sans-serif, sans-serif",
 }
 
