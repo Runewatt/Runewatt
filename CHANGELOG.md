@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.110 (2026-12-13)
+
+- Plugins can say they reach many makers' devices through a shared protocol, so a plugin made for the device is suggested first.
+
 ## v0.8.109 (2026-12-13)
 
 - The Frame gallery shows each TV's pairing state with a Pair button and what to do on the TV, lists every Samsung TV, and switches to another TV's art in one click.
