@@ -226,7 +226,11 @@ impl Plugin for Sonos {
                 info!("leaving out {room} ({model}) at {ip}: it plays as part of another speaker");
                 continue;
             }
-            let dev = DeviceInfo::new(format!("sonos:{udn}"), &room).manufacturer("Sonos").model(&model).area(&room);
+            let dev = DeviceInfo::new(format!("sonos:{udn}"), &room)
+                .manufacturer("Sonos")
+                .model(&model)
+                .area(&room)
+                .address(&ip);
             let entity = Entity::register(
                 EntityDescription::new("media_player", &udn)
                     .name(&room)
