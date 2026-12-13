@@ -2,6 +2,10 @@ import { defineConfig } from 'vitest/config'
 import { searchForWorkspaceRoot, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { readFileSync } from 'node:fs'
+import { readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { brotliCompress, constants as zlib, gzip } from 'node:zlib'
 import { fileURLToPath, URL } from 'node:url'
 import { serviceWorkerSource } from './src/sw-build'
 
@@ -20,6 +24,39 @@ function serviceWorker(): Plugin {
     generateBundle(_, bundle) {
       const template = readFileSync(new URL('./sw.template.js', import.meta.url), 'utf8')
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: serviceWorkerSource(template, Object.keys(bundle)) })
+    },
+  }
+}
+
+const brotli = promisify(brotliCompress)
+const gzipped = promisify(gzip)
+
+/**
+ * Brotli and gzip copies of the app's scripts, styles and page next to each file (app.js.br,
+ * app.js.gz). The server sends whichever one a browser accepts, so a phone or the service worker
+ * fetching the app downloads a fraction of it, and the server never compresses per request.
+ * A copy is kept only where it's clearly smaller; the service worker's list doesn't name them.
+ */
+function precompress(): Plugin {
+  const compressible = /\.(js|mjs|css|html|svg|json|webmanifest)$/
+  return {
+    name: 'runewatt-precompress',
+    apply: 'build',
+    async writeBundle(options, bundle) {
+      const dir = options.dir!
+      const files = Object.keys(bundle).filter((f) => compressible.test(f))
+      await Promise.all(
+        files.map(async (f) => {
+          const raw = await readFile(join(dir, f))
+          if (raw.length < 1024) return
+          const [br, gz] = await Promise.all([
+            brotli(raw, { params: { [zlib.BROTLI_PARAM_QUALITY]: zlib.BROTLI_MAX_QUALITY, [zlib.BROTLI_PARAM_SIZE_HINT]: raw.length } }),
+            gzipped(raw, { level: 9 }),
+          ])
+          if (br.length < raw.length * 0.9) await writeFile(join(dir, `${f}.br`), br)
+          if (gz.length < raw.length * 0.9) await writeFile(join(dir, `${f}.gz`), gz)
+        }),
+      )
     },
   }
 }
@@ -46,7 +83,7 @@ function cornerShapes() {
 export default defineConfig({
   base,
   define: { 'import.meta.env.VITE_RUNEWATT_VERSION': JSON.stringify(appVersion) },
-  plugins: [vue(), serviceWorker()],
+  plugins: [vue(), serviceWorker(), precompress()],
   css: { postcss: { plugins: [cornerShapes()] } },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
