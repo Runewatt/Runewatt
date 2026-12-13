@@ -25,6 +25,10 @@
 //! so with `generic`: where a plugin made for the device matches the same address, that one is
 //! suggested instead.
 //!
+//! Plugins for different apps on one device (UniFi Network and UniFi Protect on one console)
+//! name each other in `alongside`: each is suggested for the device even where the other is
+//! installed or matched too.
+//!
 //! A server reads a block from a newer format by skipping the kinds and probes it doesn't
 //! know ([`known_only`]), so a plugin that adds one still installs on an older server.
 
@@ -98,10 +102,14 @@ pub struct Discovery {
     /// the one to suggest for it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub generic: bool,
+    /// Plugin ids for another part of the same devices (another app on one console): found at
+    /// the same address, neither hides the other. Either side naming the other is enough.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub alongside: Vec<String>,
 }
 
 /// The kinds of pattern this server reads, and the other fields of the block.
-const KINDS: [&str; 9] = ["mdns", "ssdp", "usb", "ble", "probe", "mqtt", "host", "http", "generic"];
+const KINDS: [&str; 10] = ["mdns", "ssdp", "usb", "ble", "probe", "mqtt", "host", "http", "generic", "alongside"];
 
 /// A host by its name on the network (`Miele-*`), the maker of its network card, from its MAC
 /// address (`JVC KENWOOD*`), or its model as it said it; each given pattern has to match.
@@ -398,6 +406,7 @@ impl Discovery {
             ("probe", self.probe.len()),
             ("mqtt", self.mqtt.len()),
             ("host", self.host.len()),
+            ("alongside", self.alongside.len()),
         ] {
             if n > MAX_PER_KIND {
                 return Err(format!("discovery.{kind}: at most {MAX_PER_KIND} patterns"));
@@ -458,6 +467,9 @@ impl Discovery {
         for m in &self.http {
             m.validate()?;
             glob("http value", &m.value)?;
+        }
+        if let Some(id) = self.alongside.iter().find(|id| !crate::manifest::valid_id(id)) {
+            return Err(format!("discovery.alongside: {id:?} is not a plugin id like runewatt.unifi"));
         }
         if let Some(p) = self.probe.iter().find(|p| !PROBES.contains(&p.as_str())) {
             return Err(format!("discovery.probe: {p:?} isn't one of {}", PROBES.join(", ")));
@@ -709,6 +721,21 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn alongside_names_plugin_ids_beside_the_patterns() {
+        let d = parse(serde_json::json!({"host": [{"hostname": "UNVR*"}], "alongside": ["runewatt.unifi"]}));
+        d.validate().unwrap();
+        assert_eq!(d.alongside, ["runewatt.unifi"]);
+        assert!(parse(serde_json::json!({"alongside": ["runewatt.unifi"]})).is_empty(), "describes nothing alone");
+        assert!(
+            parse(serde_json::json!({"host": [{"hostname": "x*"}], "alongside": ["Not An Id"]})).validate().is_err()
+        );
+        let many: Vec<String> = (0..=MAX_PER_KIND).map(|i| format!("runewatt.p{i}")).collect();
+        assert!(parse(serde_json::json!({"host": [{"hostname": "x*"}], "alongside": many})).validate().is_err());
+        let plain = parse(serde_json::json!({"mdns": ["_hue._tcp.local."]}));
+        assert!(serde_json::to_value(&plain).unwrap().get("alongside").is_none());
     }
 
     #[test]

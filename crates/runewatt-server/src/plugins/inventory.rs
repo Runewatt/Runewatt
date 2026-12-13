@@ -616,6 +616,7 @@ mod tests {
                 ..Default::default()
             }],
             generic: false,
+            alongside: vec![],
         }];
         let hosts = hosts(&heard, &found);
         let by = |ip: &str| hosts.iter().find(|h| h.address == ip).unwrap();

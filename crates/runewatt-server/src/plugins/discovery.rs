@@ -201,6 +201,9 @@ pub struct Found {
     /// The plugin's patterns say `generic` (HomeKit, ONVIF): see [`suggested`].
     #[serde(skip)]
     pub generic: bool,
+    /// Plugins for another part of the same devices: see [`suggested`].
+    #[serde(skip)]
+    pub alongside: Vec<String>,
 }
 
 /// Printable, trimmed, at most [`MAX_LABEL`] characters.
@@ -291,7 +294,13 @@ pub fn host_matches(patterns: &[Pattern], hosts: &[super::inventory::Host]) -> V
             .collect();
         devices.truncate(MAX_DEVICES);
         if !devices.is_empty() {
-            out.push(Found { plugin_id: p.id.clone(), name: p.name.clone(), devices, generic: p.discovery.generic });
+            out.push(Found {
+                plugin_id: p.id.clone(),
+                name: p.name.clone(),
+                devices,
+                generic: p.discovery.generic,
+                alongside: p.discovery.alongside.clone(),
+            });
         }
     }
     out
@@ -322,6 +331,9 @@ pub fn merge(found: &mut Vec<Found>, more: Vec<Found>) {
 ///   plugin made for the device is still worth knowing about), or
 /// - this plugin is generic and one that isn't found one, installed or not.
 ///
+/// Neither rule applies between two plugins where either names the other `alongside`: they
+/// are for different apps on one device (UniFi Network and UniFi Protect on one console).
+///
 /// A plugin left with no devices is left out. Devices without an address are kept: nothing
 /// says two of them are one.
 pub fn suggested(found: &[Found], installed: &BTreeSet<String>) -> Vec<Found> {
@@ -335,6 +347,8 @@ pub fn suggested(found: &[Found], installed: &BTreeSet<String>) -> Vec<Found> {
             let covered = |a: &str| {
                 found.iter().any(|g| {
                     g.plugin_id != f.plugin_id
+                        && !f.alongside.contains(&g.plugin_id)
+                        && !g.alongside.contains(&f.plugin_id)
                         && (if installed.contains(&g.plugin_id) {
                             !g.generic || f.generic
                         } else {
@@ -447,7 +461,13 @@ pub fn matches(patterns: &[Pattern], heard: &Heard) -> Vec<Found> {
         });
         devices.truncate(MAX_DEVICES);
         if !devices.is_empty() {
-            out.push(Found { plugin_id: p.id.clone(), name: p.name.clone(), devices, generic: p.discovery.generic });
+            out.push(Found {
+                plugin_id: p.id.clone(),
+                name: p.name.clone(),
+                devices,
+                generic: p.discovery.generic,
+                alongside: p.discovery.alongside.clone(),
+            });
         }
     }
     out
@@ -909,6 +929,7 @@ mod tests {
                 ..Device::default()
             }],
             generic: false,
+            alongside: vec![],
         }];
         merge(&mut found, got);
         assert_eq!(found.iter().map(|f| f.plugin_id.as_str()).collect::<Vec<_>>(), ["jvc", "miele"]);
@@ -1160,6 +1181,7 @@ mod tests {
                 })
                 .collect(),
             generic,
+            alongside: vec![],
         }
     }
 
@@ -1234,6 +1256,30 @@ mod tests {
         // An installed generic plugin does cover its devices for another generic one.
         let two = [found("homekit", true, &[("Hub", Some(".9"))]), found("other", true, &[("Hub", Some(".9"))])];
         assert_eq!(shown(&suggested(&two, &["homekit".to_string()].into())), [row("homekit", &[".9"])]);
+    }
+
+    #[test]
+    fn plugins_for_other_apps_on_one_console_are_suggested_beside_each_other() {
+        let protect =
+            Found { alongside: vec!["network".into()], ..found("protect", false, &[("UDM Pro", Some(".1"))]) };
+        let all = [
+            found("network", false, &[("UDM Pro", Some(".1"))]),
+            protect,
+            found("other", false, &[("UDM Pro", Some(".1"))]),
+            found("onvif", true, &[("UDM Pro", Some(".1"))]),
+        ];
+        let with = |installed: &[&str]| {
+            let installed: BTreeSet<String> = installed.iter().map(ToString::to_string).collect();
+            shown(&suggested(&all, &installed)).into_iter().map(|(id, _)| id).collect::<Vec<_>>()
+        };
+        assert_eq!(with(&[]), ["network", "protect", "other"], "made for it: all suggested, the generic one not");
+        // Either one installed leaves the other suggested, whichever names the other.
+        assert_eq!(with(&["network"]), ["network", "protect"]);
+        assert_eq!(with(&["protect"]), ["network", "protect"]);
+        // A plugin that names neither still gives way to an installed one.
+        assert_eq!(with(&["other"]), ["other"]);
+        // A generic plugin still gives way to both.
+        assert_eq!(with(&["onvif"]), ["network", "protect", "other", "onvif"]);
     }
 
     /// The bundled plugins' own patterns, from their manifests.

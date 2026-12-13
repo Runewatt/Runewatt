@@ -359,7 +359,7 @@ fn valid_domain(d: &str) -> bool {
         && d.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
-fn valid_id(id: &str) -> bool {
+pub(crate) fn valid_id(id: &str) -> bool {
     let segs: Vec<&str> = id.split('.').collect();
     id.len() <= 128
         && segs.len() >= 2
