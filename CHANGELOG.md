@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.17 (2026-12-12)
+
+- Renaming a device now renames the entities named after it, so a Z-Wave stick you called "Z-Wave USB Stick" no longer shows its switch as "nodeID_1 switch". An entity you named yourself keeps its name.
+
 ## v0.8.16 (2026-12-12)
 
 - A plugin can reach a server on the machine Runewatt runs on, such as Plex on the same home server, when you type that machine's address into the plugin's settings. It still can't through a network range or an address it found by itself, and never through loopback, as with the router.
