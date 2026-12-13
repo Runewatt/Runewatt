@@ -135,7 +135,8 @@ agent's call, or a service the plugin calls in turn, is listed under the agent w
 |---|---|
 | `entity_id` | entries about this entity (state changes, and calls that targeted it) |
 | `token_id` | changes made with this token (Settings → Access tokens → Activity uses it) |
-| `via` | `rest`, `websocket`, `mcp` or `automation` |
+| `via` | `rest`, `websocket`, `mcp`, `automation`, `voice` or `system` |
+| `audit` | `true`: only the audit entries below |
 | `since` | RFC 3339 time |
 | `before` | RFC 3339 time: entries before it, to page back |
 | `limit` | 1–500, default 100 |
@@ -144,6 +145,24 @@ Visibility: admins see everything. Other tokens see entries about entities they 
 target, for a service call; a call with no entity targets if they may make that call), event types
 they may subscribe to, and everything their own token did. Other tokens' ids and names are shown
 only to admins (an automation's id and alias are always shown).
+
+**Audit entries.** Every command or REST call that changes settings (anything needing the registry,
+plugins, dashboards, automations, tokens or admin scope, minus the reads among them, plus password,
+passkey, push and share changes) is also listed as `kind: "change"`, whether or not it worked:
+
+```json
+{"kind": "change", "command": "config/entity_registry/update",
+ "target": {"entity_id": "light.porch", "name": "Porch"}, "fields": ["icon"],
+ "ok": true, "entity_ids": ["light.porch"], "actor": {…}}
+```
+
+`target` keeps only identifying values (ids, names, the plugin, the dashboard's id and title);
+`fields` names everything else the request set, never its values, so passwords, keys and settings
+stay out of the log. A failure has `ok: false` and `error`. Each start is a `kind: "system"` entry,
+`event` `started` or, when the version differs from the last start's, `updated` (`detail` has
+`version` and `previous`), with `via: "system"`. Only admins and the token that made a change see
+its entry. Settings › Audit log lists them. Audit entries are kept for 400 days (or as long as
+history, if that's longer) and the size limit never removes them.
 
 The log is kept in `history.db` with state history, for as long as history is (10 days by
 default; the size limit removes the oldest days of both), so it survives restarts. The latest

@@ -2469,7 +2469,6 @@
   "tk.refresh": "刷新",
   "tk.refresh_of": "刷新 {name} 的活动",
   "tk.no_log": "此服务器不保留活动日志。",
-  "tk.nothing_since": "服务器启动以来没有任何活动。",
   "tk.result_title": "由令牌的请求引起，例如处理其调用的插件",
   "tk.result": "由此引起",
   "tk.via": "通过 {how}",

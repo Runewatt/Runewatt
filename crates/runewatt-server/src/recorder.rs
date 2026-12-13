@@ -861,10 +861,16 @@ impl Writer {
     }
 
     /// Drop rows older than the retention, then the oldest days while over the size limit.
+    /// The audit trail (`change` and `system` activity) is kept for [`AUDIT_DAYS`] whatever
+    /// history's retention, and isn't dropped for size: it's small.
     fn purge(&mut self, now: DateTime<Utc>) -> rusqlite::Result<()> {
         let cutoff = (now - chrono::Duration::days(self.opts.keep_days.max(1) as i64)).timestamp_micros();
+        let audit_cutoff = (now - chrono::Duration::days(AUDIT_DAYS)).timestamp_micros().min(cutoff);
         let mut removed = self.conn.execute("DELETE FROM states WHERE ts < ?1", [cutoff])?;
-        removed += self.conn.execute("DELETE FROM activity WHERE ts < ?1", [cutoff])?;
+        removed += self
+            .conn
+            .execute(&format!("DELETE FROM activity WHERE ts < ?1 AND kind NOT IN {AUDIT_KINDS}"), [cutoff])?;
+        removed += self.conn.execute("DELETE FROM activity WHERE ts < ?1", [audit_cutoff])?;
         for _ in 0..3650 {
             if self.size()? <= self.opts.max_bytes {
                 break;
@@ -874,7 +880,10 @@ impl Writer {
                 break;
             };
             let n = self.conn.execute("DELETE FROM states WHERE ts < ?1", [oldest + 86_400_000_000])?;
-            self.conn.execute("DELETE FROM activity WHERE ts < ?1", [oldest + 86_400_000_000])?;
+            self.conn.execute(
+                &format!("DELETE FROM activity WHERE ts < ?1 AND kind NOT IN {AUDIT_KINDS}"),
+                [oldest + 86_400_000_000],
+            )?;
             removed += n;
             self.conn.execute("DELETE FROM attrs WHERE id NOT IN (SELECT DISTINCT attrs FROM states)", [])?;
             if n == 0 {
@@ -892,6 +901,11 @@ impl Writer {
 }
 
 // ----------------------------------------------------------------------------- activity log
+
+/// How long the audit trail is kept.
+const AUDIT_DAYS: i64 = 400;
+/// The activity kinds that make up the audit trail, as SQL.
+const AUDIT_KINDS: &str = "('change', 'system')";
 
 /// The activity log kept in `history.db`, for as long as history is (`activity.rs` in
 /// runewatt-api). Without a database the log stays in memory only.
@@ -940,7 +954,7 @@ fn read_activity(
         "SELECT id, ts, context_id, direct, actor, kind, entity_ids, detail FROM activity \
          WHERE (?1 IS NULL OR ts < ?1) AND (?2 IS NULL OR id < ?2) AND (?3 IS NULL OR ts >= ?3) \
            AND (?4 IS NULL OR ts < ?4) AND (?5 IS NULL OR token_id = ?5) AND (?6 IS NULL OR via = ?6) \
-           AND (?7 IS NULL OR instr(entity_ids, ?7) > 0) \
+           AND (?7 IS NULL OR instr(entity_ids, ?7) > 0) AND (?9 = 0 OR kind IN ('change', 'system')) \
          ORDER BY id DESC LIMIT ?8",
     )?;
     let quoted = f.entity_id.as_ref().map(|e| serde_json::to_string(e).unwrap_or_default());
@@ -954,6 +968,7 @@ fn read_activity(
             f.via.map(Via::as_str),
             quoted,
             limit as i64,
+            f.audit,
         ],
         |r| {
             Ok((

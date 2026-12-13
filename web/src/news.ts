@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'audit-log', date: '2026-12-12', where: '/settings/audit', crumb: ['Settings', 'Audit log'],
+    title: 'See every settings change',
+    body: 'Settings › Audit log lists each change to settings, plugins, dashboards, rooms, accounts and tokens: who made it, from where, whether it worked and which fields it touched. It also notes each time Runewatt starts or is updated. Values such as passwords are never kept.',
+  },
+  {
     id: 'notification-delivery-methods', date: '2026-12-11', where: '/plugins', crumb: ['Plugins'],
     title: 'Choose bots or webhooks for chat notifications',
     body: 'Discord and Slack now offer both bot and webhook delivery in plugin settings. Existing setups keep their current method. Bots can choose another destination; webhooks use their configured channel.',

@@ -36,6 +36,24 @@ export function mockCreate(req: CreateTokenRequest): CreateTokenResult {
 export const mockScopes = () => DEFAULT_SCOPES
 
 /** Demo activity: the MCP token turned on the porch light and started a scene. */
+/** Settings changes and server starts, as Settings › Audit log lists them. */
+export function mockAudit(before?: string): ActivityEntry[] {
+  const owner: ActivityEntry['actor'] = { user_name: 'Owner', token_kind: 'user', via: 'websocket' }
+  const system: ActivityEntry['actor'] = { user_name: 'Runewatt', token_kind: 'system', via: 'system', token_id: 'system', token_name: 'Runewatt' }
+  const change = (minAgo: number, command: string, target: NonNullable<ActivityEntry['target']>, fields: string[] = [], error?: string): ActivityEntry => ({
+    time: iso(minAgo * 60_000), kind: 'change', context_id: `a${minAgo}`, direct: true, actor: owner, command, target, fields, ok: !error, ...(error ? { error } : {}),
+  })
+  const all: ActivityEntry[] = [
+    change(4, 'config/entity_registry/update', { entity_id: 'light.porch', name: 'Porch' }, ['icon']),
+    change(12, 'runewatt/dashboards/save', { 'dashboard.id': 'home', 'dashboard.title': 'Home' }, ['dashboard.sections']),
+    change(40, 'runewatt/plugins/install', { ref: 'runewatt.hue' }),
+    change(41, 'config/area_registry/delete', { area_id: 'attic' }, [], 'Area not found'),
+    change(90, 'runewatt/tokens/create', { name: 'Claude', kind: 'mcp' }),
+    { time: iso(180 * 60_000), kind: 'system', context_id: 's1', direct: true, actor: system, event: 'updated', detail: { version: '0.8.9', previous: '0.8.1' } },
+  ]
+  return before ? all.filter((e) => e.time < before) : all
+}
+
 export function mockActivity(tokens: TokenRecord[], tokenId?: string): ActivityEntry[] {
   const out: ActivityEntry[] = []
   for (const t of tokens) {

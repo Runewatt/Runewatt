@@ -2536,7 +2536,6 @@
   "tk.refresh": "Päivitä",
   "tk.refresh_of": "Päivitä toiminta: {name}",
   "tk.no_log": "Tämä palvelin ei pidä toimintalokia.",
-  "tk.nothing_since": "Ei mitään palvelimen käynnistymisen jälkeen.",
   "tk.result_title": "Seurasi tunnuksen pyynnöstä, esim. laajennus, joka käsittelee kutsun",
   "tk.result": "seurauksena",
   "tk.via": "kautta: {how}",

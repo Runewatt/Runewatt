@@ -529,7 +529,8 @@ impl Connection {
             if spec.subscription && !self.room_for_one_more(id) {
                 return;
             }
-            self.extension(id, i, &ty, msg);
+            let audit = !spec.subscription && crate::audit::audited(&ty, spec.need);
+            self.extension(id, i, &ty, msg, audit);
             return;
         }
         let h = &self.state.runewatt;
@@ -672,14 +673,24 @@ impl Connection {
             kind: crate::auth::TokenKind::User,
             pin: None,
         };
-        match self.state.auth.mint(&self.principal, req) {
+        let minted = self.state.auth.mint(&self.principal, req);
+        let failed = minted.as_ref().err().map(ToString::to_string);
+        self.state.activity.change(
+            &self.principal,
+            "auth/long_lived_access_token",
+            msg,
+            failed.as_deref().map_or(Ok(()), Err),
+        );
+        match minted {
             Ok((_, token)) => self.out.send(result(id, json!(token))),
             Err(e) => self.out.send(error(Some(id), crate::tokens::ws_code(&e), e.to_string())),
         };
     }
 
     /// Commands provided by server extensions (`runewatt/*`, `history/*`, ...).
-    fn extension(&mut self, id: u64, index: usize, ty: &str, msg: Value) {
+    /// Run an extension's command; an `audit`ed one is recorded with its outcome.
+    fn extension(&mut self, id: u64, index: usize, ty: &str, msg: Value, audit: bool) {
+        let audit = audit.then(|| (msg.clone(), self.principal.clone(), self.state.activity.clone(), ty.to_owned()));
         let req = self.request(id, msg);
         let exts = self.state.extensions.clone();
         if let Some(ext) = exts.get(index) {
@@ -700,7 +711,12 @@ impl Connection {
             if let Some(fut) = ext.command(ty, req) {
                 let out = self.out.clone();
                 tokio::spawn(async move {
-                    out.send(match fut.await {
+                    let reply = fut.await;
+                    if let Some((msg, principal, activity, ty)) = audit {
+                        let outcome = reply.as_ref().map(|_| ()).map_err(|e| e.message.as_str());
+                        activity.change(&principal, &ty, &msg, outcome);
+                    }
+                    out.send(match reply {
                         Ok(v) => result(id, v),
                         Err(e) => ext_error(id, e),
                     });

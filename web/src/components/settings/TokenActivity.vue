@@ -34,7 +34,7 @@ function nameOf(id: string): string {
     </header>
     <p v-if="entries === null" class="hint">{{ t('gen.loading') }}</p>
     <p v-else-if="entries === false" class="hint">{{ t('tk.no_log') }}</p>
-    <p v-else-if="!entries.length" class="hint">{{ t('tk.nothing_since') }}</p>
+    <p v-else-if="!entries.length" class="hint">{{ t('tk.no_activity') }}</p>
     <ol v-else class="entries">
       <li v-for="(e, i) in entries" :key="`${e.context_id}-${i}`" :class="{ followed: !e.direct }">
         <span class="what">{{ describeActivity(e, nameOf) }}</span>

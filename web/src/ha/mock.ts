@@ -10,7 +10,7 @@ import { inHomeUnits, nativeUnit, toNative, type TempUnit } from '@/utils/units'
 import { MOCK_GITHUB_LATEST, MOCK_REGISTRY, initialInstalled, mockDiscovered, mockGithubPlugin } from '@/plugins/mockRegistry'
 import { mockInspect, mockNetwork } from '@/plugins/mockNetwork'
 import type { InstalledPlugin, RegistryPlugin } from '@/plugins/types'
-import { initialTokens, mockActivity, mockCreate, mockScopes } from '@/tokens/mockTokens'
+import { initialTokens, mockActivity, mockAudit, mockCreate, mockScopes } from '@/tokens/mockTokens'
 import { DashboardsMock } from '@/dashboards/mock'
 import { AutomationsMock } from '@/automations/mock'
 import { ScriptsError, ScriptsMock } from '@/scripts/mock'
@@ -939,7 +939,7 @@ class MockServer {
           return sock.push({ id: msg.id, type: 'event', event: { type: 'current', notifications: Object.fromEntries(this.notes.map((n) => [n.notification_id, n])) } })
         case 'runewatt/tokens/scopes': return ok(mockScopes())
         case 'runewatt/tokens/list': return ok(this.tokens)
-        case 'runewatt/activity/list': return ok(mockActivity(this.tokens, msg.token_id as string | undefined))
+        case 'runewatt/activity/list': return ok(msg.audit ? mockAudit(msg.before as string | undefined) : mockActivity(this.tokens, msg.token_id as string | undefined))
         case 'runewatt/tokens/create': {
           const req = msg as unknown as CreateTokenRequest
           if (!Array.isArray(req.scopes) || req.scopes.length === 0) return fail('invalid_format', 'Pick at least one permission.')

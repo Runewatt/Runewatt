@@ -457,6 +457,14 @@ async fn openapi_documents_every_route_and_command() {
             ws.iter().find(|c| c["name"] == name).unwrap_or_else(|| panic!("{name} missing from x-runewatt-websocket"));
         assert!(c["scope"].is_string() && c["params"].is_object());
     }
+    // The audit trail's explicit lists name real commands, so a rename can't drop one silently.
+    // (The plugin system's commands aren't registered here: plugins are off.)
+    for name in runewatt_api::audit::listed().filter(|n| !n.starts_with("runewatt/plugins/") && *n != "scan_network") {
+        assert!(
+            ws.iter().any(|c| c["name"] == name) || op_ids.contains(name),
+            "audit lists {name}, which isn't a command"
+        );
+    }
     // Every declared core command has a handler (none falls through to "unknown").
     let mut admin = connect(&server, &owner(&server)).await;
     for (i, c) in ws.iter().enumerate() {
@@ -831,6 +839,65 @@ async fn activity_log_attributes_changes_to_their_token_and_transport() {
     // The agent has no history:read, so it can't read the log (through MCP or otherwise).
     let (is_err, out) = mcp.tool("read_api", json!({"operation_id": "get_activity"})).await;
     assert!(is_err && out["status"] == 401, "{out}");
+    server.shutdown().await.unwrap();
+}
+
+/// Settings changes are in the audit trail with who made them, through which door, on what and
+/// whether they worked, never with the values they set; only admins (and the token itself) see them.
+#[tokio::test]
+async fn settings_changes_are_audited_without_their_values() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let owner_token = owner(&server);
+    let mut ws = connect(&server, &owner_token).await;
+    let (r, _) = call(&mut ws, 1, json!({"type": "config/area_registry/create", "name": "Pantry"})).await;
+    assert_eq!(r["success"], true, "{r}");
+    let (r, _) = call(
+        &mut ws,
+        2,
+        json!({"type": "config/entity_registry/update", "entity_id": LAMP, "name": "Reading lamp", "icon": "mdi:lamp"}),
+    )
+    .await;
+    assert_eq!(r["success"], true, "{r}");
+    let (r, _) = call(&mut ws, 3, json!({"type": "config/area_registry/delete", "area_id": "no_such_area"})).await;
+    assert_eq!(r["success"], false, "{r}");
+    let (r, _) =
+        call(&mut ws, 4, json!({"type": "runewatt/tokens/create", "name": "spare", "scopes": ["history:read"]})).await;
+    assert_eq!(r["success"], true, "{r}");
+    let spare = r["result"]["token"].as_str().unwrap().to_owned();
+    // Reads aren't changes.
+    let (r, _) = call(&mut ws, 5, json!({"type": "runewatt/tokens/list"})).await;
+    assert_eq!(r["success"], true, "{r}");
+
+    let (st, v) = rest(&server, &owner_token, "GET", "/api/runewatt/activity?audit=true", None).await;
+    assert_eq!(st, 200, "{v}");
+    let log = v.as_array().unwrap();
+    assert!(log.iter().all(|e| e["kind"] == "change" || e["kind"] == "system"), "{v}");
+    let commands: Vec<&str> = log.iter().filter_map(|e| e["command"].as_str()).collect();
+    assert_eq!(
+        commands,
+        [
+            "runewatt/tokens/create",
+            "config/area_registry/delete",
+            "config/entity_registry/update",
+            "config/area_registry/create"
+        ],
+        "newest first, reads left out: {v}"
+    );
+    let rename = &log[2];
+    assert_eq!(rename["target"], json!({"entity_id": LAMP, "name": "Reading lamp"}), "{rename}");
+    assert_eq!(rename["fields"], json!(["icon"]), "other fields by name only: {rename}");
+    assert_eq!(rename["entity_ids"], json!([LAMP]));
+    assert_eq!((rename["ok"].as_bool(), rename["actor"]["via"].as_str()), (Some(true), Some("websocket")));
+    assert_eq!(log[1]["ok"], false, "a failed change is kept, with why: {}", log[1]);
+    assert!(log[1]["error"].is_string());
+    assert!(log.iter().any(|e| e["kind"] == "system" && e["event"] == "started"), "the start is in it: {v}");
+    // The same entries for the entity, alongside its state changes.
+    let (_, v) = rest(&server, &owner_token, "GET", &format!("/api/runewatt/activity?entity_id={LAMP}"), None).await;
+    assert!(v.as_array().unwrap().iter().any(|e| e["command"] == "config/entity_registry/update"), "{v}");
+    // A token without admin sees none of the owner's changes, nor the server's.
+    let (_, v) = rest(&server, &spare, "GET", "/api/runewatt/activity?audit=true", None).await;
+    assert_eq!(v, json!([]), "{v}");
     server.shutdown().await.unwrap();
 }
 

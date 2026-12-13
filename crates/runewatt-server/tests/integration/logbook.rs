@@ -98,5 +98,9 @@ async fn the_activity_log_survives_a_restart() {
     let older = activity(&s, &owner, &format!("?before={}", newest.replace('+', "%2B"))).await;
     assert!(older.iter().all(|e| e["time"].as_str().unwrap() < newest), "{older:?}");
     assert!(older.iter().any(|e| e["entity_id"] == LAMP));
+    // The audit trail has both starts, the same version each time.
+    let starts: Vec<Value> = activity(&s, &owner, "?audit=true&via=system").await;
+    assert_eq!(starts.len(), 2, "{starts:?}");
+    assert!(starts.iter().all(|e| e["event"] == "started" && e["detail"]["version"] == env!("CARGO_PKG_VERSION")));
     s.shutdown().await.unwrap();
 }

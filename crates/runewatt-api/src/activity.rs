@@ -12,6 +12,11 @@
 //! That is what lets the UI and agents answer "who turned the heating on at 2 am?" and lets an
 //! owner see everything an agent token did (docs/api.md, "Activity log"; the Hoard `OVER_MCP` idea).
 //!
+//! Settings changes aren't on the bus, so the dispatchers record them directly as `change`
+//! entries ([`ActivityLog::change`], classified by [`crate::audit`]), and the server records
+//! its own starts and upgrades as `system` entries. Those two kinds are the audit trail: shown
+//! only to admins (and a token's own changes to that token), and kept longer than history.
+//!
 //! In memory and bounded, like the recorder: at most [`MAX_ENTRIES`] entries and
 //! [`MAX_CONTEXTS`] known contexts, oldest dropped first; strings are clipped. With an
 //! [`ActivityStore`] (the server keeps one in `history.db`), every entry is also kept on disk for
@@ -24,7 +29,7 @@ use chrono::{DateTime, Utc};
 use parking_lot::Mutex;
 use runewatt_core::event::event_types::{CALL_SERVICE, STATE_CHANGED};
 use runewatt_core::{Context, Event, Subscription};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Weak};
 
@@ -47,6 +52,8 @@ pub enum Via {
     Automation,
     /// Said to a voice satellite (the actor's token fields name the satellite).
     Voice,
+    /// The server itself: starts and upgrades.
+    System,
 }
 
 impl Via {
@@ -57,6 +64,7 @@ impl Via {
             "mcp" => Via::Mcp,
             "automation" => Via::Automation,
             "voice" => Via::Voice,
+            "system" => Via::System,
             _ => return None,
         })
     }
@@ -68,6 +76,7 @@ impl Via {
             Via::Mcp => "mcp",
             Via::Automation => "automation",
             Via::Voice => "voice",
+            Via::System => "system",
         }
     }
 }
@@ -136,6 +145,18 @@ impl Actor {
         }
     }
 
+    /// The server itself, for its starts and upgrades.
+    pub fn system() -> Self {
+        Self {
+            user_id: String::new(),
+            user_name: "Runewatt".into(),
+            token_id: "system".into(),
+            token_name: "Runewatt".into(),
+            token_kind: "system",
+            via: Via::System,
+        }
+    }
+
     /// As kept on disk.
     pub fn to_json(&self) -> Value {
         json!({
@@ -158,6 +179,8 @@ impl Actor {
             "automation" => "automation",
             "script" => "script",
             "satellite" => "satellite",
+            "system" => "system",
+            "session" => "session",
             _ => "user",
         };
         Some(Self {
@@ -174,7 +197,7 @@ impl Actor {
     /// automation's or satellite's id and name aren't secret).
     fn json_for(&self, viewer: &Principal) -> Value {
         let mut v = json!({"user_name": self.user_name, "token_kind": self.token_kind, "via": self.via.as_str()});
-        if matches!(self.via, Via::Automation | Via::Voice) {
+        if matches!(self.via, Via::Automation | Via::Voice | Via::System) {
             v["token_id"] = json!(self.token_id);
             v["token_name"] = json!(self.token_name);
         }
@@ -201,9 +224,34 @@ struct Entry {
 
 #[derive(Debug, Clone)]
 enum What {
-    ServiceCall { domain: String, service: String, entity_ids: Vec<String> },
-    StateChanged { entity_id: String, from: Option<String>, to: Option<String> },
-    Event { event_type: String },
+    ServiceCall {
+        domain: String,
+        service: String,
+        entity_ids: Vec<String>,
+    },
+    StateChanged {
+        entity_id: String,
+        from: Option<String>,
+        to: Option<String>,
+    },
+    Event {
+        event_type: String,
+    },
+    /// A settings change made through a command ([`crate::audit`]): the command (a WebSocket
+    /// type or REST operation id), its identifying values, the names of its other fields, and
+    /// whether it worked.
+    Change {
+        command: String,
+        target: Map<String, Value>,
+        fields: Vec<String>,
+        ok: bool,
+        error: Option<String>,
+    },
+    /// The server's own doing: `started` (with `version`), `upgraded` (`version`, `previous`).
+    System {
+        event: String,
+        detail: Map<String, Value>,
+    },
 }
 
 /// An entry as an [`ActivityStore`] keeps it.
@@ -215,7 +263,7 @@ pub struct Record {
     pub context_id: String,
     pub direct: bool,
     pub actor: Actor,
-    /// `service_call`, `state_changed` or `event`.
+    /// `service_call`, `state_changed`, `event`, `change` or `system`.
     pub kind: String,
     /// What it's about: the entity whose state changed, or the call's targets.
     pub entity_ids: Vec<String>,
@@ -248,6 +296,12 @@ impl Entry {
                 ("state_changed", vec![entity_id.clone()], json!({"from": from, "to": to}))
             }
             What::Event { event_type } => ("event", Vec::new(), json!({"event_type": event_type})),
+            What::Change { command, target, fields, ok, error } => (
+                "change",
+                change_entities(target),
+                json!({"command": command, "target": target, "fields": fields, "ok": ok, "error": error}),
+            ),
+            What::System { event, detail } => ("system", Vec::new(), json!({"event": event, "detail": detail})),
         };
         Record {
             seq: 0,
@@ -273,6 +327,22 @@ impl Entry {
                 What::StateChanged { entity_id: clip(r.entity_ids.first()?), from: s("from"), to: s("to") }
             }
             "event" => What::Event { event_type: s("event_type")? },
+            "change" => What::Change {
+                command: s("command")?,
+                target: r.detail.get("target").and_then(Value::as_object).cloned().unwrap_or_default(),
+                fields: r
+                    .detail
+                    .get("fields")
+                    .and_then(Value::as_array)
+                    .map(|a| a.iter().filter_map(Value::as_str).map(clip).collect())
+                    .unwrap_or_default(),
+                ok: r.detail.get("ok").and_then(Value::as_bool).unwrap_or(true),
+                error: s("error"),
+            },
+            "system" => What::System {
+                event: s("event")?,
+                detail: r.detail.get("detail").and_then(Value::as_object).cloned().unwrap_or_default(),
+            },
             _ => return None,
         };
         Some(Entry { time: r.time, context_id: clip(&r.context_id), actor: Arc::new(r.actor), direct: r.direct, what })
@@ -283,11 +353,13 @@ impl Entry {
             && filter.before.is_none_or(|t| self.time < t)
             && filter.token_id.as_deref().is_none_or(|t| self.actor.token_id == t)
             && filter.via.is_none_or(|v| self.actor.via == v)
+            && (!filter.audit || matches!(self.what, What::Change { .. } | What::System { .. }))
             && match (&filter.entity_id, &self.what) {
                 (None, _) => true,
                 (Some(id), What::StateChanged { entity_id, .. }) => entity_id == id,
                 (Some(id), What::ServiceCall { entity_ids, .. }) => entity_ids.contains(id),
-                (Some(_), What::Event { .. }) => false,
+                (Some(id), What::Change { target, .. }) => change_entities(target).contains(id),
+                (Some(_), What::Event { .. } | What::System { .. }) => false,
             }
     }
 
@@ -307,6 +379,8 @@ impl Entry {
                 }
                 What::ServiceCall { entity_ids, .. } => entity_ids.iter().all(|id| scopes.can_read_entity(id)),
                 What::Event { event_type } => scopes.can_subscribe(event_type),
+                // The audit trail is for admins (and a token's own changes, above).
+                What::Change { .. } | What::System { .. } => false,
             }
     }
 
@@ -333,6 +407,25 @@ impl Entry {
             What::Event { event_type } => {
                 v["kind"] = json!("event");
                 v["event_type"] = json!(event_type);
+            }
+            What::Change { command, target, fields, ok, error } => {
+                v["kind"] = json!("change");
+                v["command"] = json!(command);
+                v["target"] = json!(target);
+                v["fields"] = json!(fields);
+                v["ok"] = json!(ok);
+                if let Some(e) = error {
+                    v["error"] = json!(e);
+                }
+                let ids = change_entities(target);
+                if !ids.is_empty() {
+                    v["entity_ids"] = json!(ids);
+                }
+            }
+            What::System { event, detail } => {
+                v["kind"] = json!("system");
+                v["event"] = json!(event);
+                v["detail"] = json!(detail);
             }
         }
         v
@@ -385,6 +478,11 @@ impl std::fmt::Debug for ActivityLog {
         let g = self.inner.lock();
         f.debug_struct("ActivityLog").field("entries", &g.entries.len()).field("contexts", &g.origins.len()).finish()
     }
+}
+
+/// The entities a change is about, from its target.
+fn change_entities(target: &Map<String, Value>) -> Vec<String> {
+    ["entity_id", "new_entity_id"].iter().filter_map(|k| target.get(*k)?.as_str().map(str::to_owned)).collect()
 }
 
 fn clip(s: &str) -> String {
@@ -458,6 +556,10 @@ impl ActivityLog {
             other => What::Event { event_type: clip(other) },
         };
         let entry = Entry { time: ev.time_fired, context_id: ev.context.id.clone(), actor, direct, what };
+        self.push(&mut g, entry);
+    }
+
+    fn push(&self, g: &mut Inner, entry: Entry) {
         if let Some(store) = &*self.store.lock() {
             store.append(entry.to_record());
         }
@@ -465,6 +567,47 @@ impl ActivityLog {
         while g.entries.len() > MAX_ENTRIES {
             g.entries.pop_front();
         }
+    }
+
+    /// Record a settings change `p` made by running `command` with `params` (only what
+    /// [`crate::audit::summary`] keeps of them), and how it went.
+    pub fn change(&self, p: &Principal, command: &str, params: &Value, outcome: Result<(), &str>) {
+        let (target, fields) = crate::audit::summary(params);
+        self.change_on(p, command, target, fields, outcome);
+    }
+
+    /// [`ActivityLog::change`] with the target already worked out (a REST call's path).
+    pub fn change_on(
+        &self,
+        p: &Principal,
+        command: &str,
+        target: Map<String, Value>,
+        fields: Vec<String>,
+        outcome: Result<(), &str>,
+    ) {
+        let what = What::Change {
+            command: clip(command),
+            target,
+            fields,
+            ok: outcome.is_ok(),
+            error: outcome.err().map(clip),
+        };
+        let ctx = Context::with_user(&p.user.id);
+        let entry = Entry { time: Utc::now(), context_id: ctx.id, actor: Arc::new(Actor::of(p)), direct: true, what };
+        self.push(&mut self.inner.lock(), entry);
+    }
+
+    /// Record something the server did itself: `started`, `upgraded`.
+    pub fn system(&self, event: &str, detail: Value) {
+        let what = What::System { event: clip(event), detail: detail.as_object().cloned().unwrap_or_default() };
+        let entry = Entry {
+            time: Utc::now(),
+            context_id: Context::new().id,
+            actor: Arc::new(Actor::system()),
+            direct: true,
+            what,
+        };
+        self.push(&mut self.inner.lock(), entry);
     }
 
     /// Newest first, as `viewer` may see them (see [`Entry::visible_to`]): from memory, then
@@ -527,12 +670,14 @@ pub struct Filter {
     pub since: Option<DateTime<Utc>>,
     /// Only entries before this (to page back).
     pub before: Option<DateTime<Utc>>,
+    /// Only the audit trail: `change` and `system` entries.
+    pub audit: bool,
     pub limit: usize,
 }
 
 impl Default for Filter {
     fn default() -> Self {
-        Self { entity_id: None, token_id: None, via: None, since: None, before: None, limit: 100 }
+        Self { entity_id: None, token_id: None, via: None, since: None, before: None, audit: false, limit: 100 }
     }
 }
 
@@ -542,7 +687,7 @@ pub fn routes() -> Vec<crate::routes::RouteSpec> {
     use crate::scope::Need;
     let entry = json!({"type": "object", "required": ["time", "kind", "actor", "context_id", "direct"], "properties": {
         "time": {"type": "string", "format": "date-time"},
-        "kind": {"type": "string", "enum": ["service_call", "state_changed", "event"]},
+        "kind": {"type": "string", "enum": ["service_call", "state_changed", "event", "change", "system"]},
         "actor": {"type": "object", "description": "user_name, token_kind (user | mcp | card), via (rest | websocket | mcp); user_id, token_id and token_name for your own token, or to admins",
             "properties": {"user_name": {"type": "string"}, "token_kind": {"type": "string"}, "via": {"type": "string"},
                            "user_id": {"type": "string"}, "token_id": {"type": "string"}, "token_name": {"type": "string"}}},
@@ -552,14 +697,22 @@ pub fn routes() -> Vec<crate::routes::RouteSpec> {
         "entity_ids": {"type": "array", "items": {"type": "string"}},
         "entity_id": {"type": "string"},
         "from": {"type": ["string", "null"]}, "to": {"type": ["string", "null"]},
-        "event_type": {"type": "string"}
+        "event_type": {"type": "string"},
+        "command": {"type": "string", "description": "change: the WebSocket command or REST operation id"},
+        "target": {"type": "object", "description": "change: identifying values (ids, names, refs); never settings values or secrets"},
+        "fields": {"type": "array", "items": {"type": "string"}, "description": "change: the names of the other fields it was given"},
+        "ok": {"type": "boolean", "description": "change: whether it worked"},
+        "error": {"type": "string"},
+        "event": {"type": "string", "description": "system: started or upgraded"},
+        "detail": {"type": "object", "description": "system: version, previous"}
     }});
     vec![
         RouteSpec::get("/api/runewatt/activity", "get_activity", "history", Need::HistoryRead, "Who changed what: recent changes made through the API, with the person, token and transport (REST, WebSocket, MCP) behind each", || axum::routing::get(get_activity))
-            .describe("Newest first. Service calls, state changes and events made through the API, plus the state changes that followed from them (a plugin handling the call). Lists what this token may read; other tokens' names and ids are shown only to admins. Kept with history (on disk unless history is in memory only).")
+            .describe("Newest first. Service calls, state changes and events made through the API, plus the state changes that followed from them (a plugin handling the call). Lists what this token may read; other tokens' names and ids are shown only to admins. Kept with history (on disk unless history is in memory only). Settings changes made through commands (kind change) and the server's starts and upgrades (kind system) are the audit trail: admins see all of it, other tokens their own changes, and it is kept for a year.")
             .query("entity_id", false, "Only entries about this entity", json!({"type": "string"}))
             .query("token_id", false, "Only changes made with this token", json!({"type": "string"}))
-            .query("via", false, "Only changes made through this transport", json!({"type": "string", "enum": ["rest", "websocket", "mcp", "automation"]}))
+            .query("via", false, "Only changes made through this transport", json!({"type": "string", "enum": ["rest", "websocket", "mcp", "automation", "voice", "system"]}))
+            .query("audit", false, "Only the audit trail: settings changes (who ran which command, on what, and whether it worked) and the server's starts and upgrades. Admins see all of it; other tokens their own changes.", json!({"type": "boolean"}))
             .query("since", false, "Only entries at or after this time (RFC 3339)", json!({"type": "string", "format": "date-time"}))
             .query("before", false, "Only entries before this time (RFC 3339), to page back", json!({"type": "string", "format": "date-time"}))
             .query("limit", false, "At most this many entries (default 100, max 500)", json!({"type": "integer", "minimum": 1, "maximum": 500}))
@@ -588,7 +741,9 @@ impl Filter {
             Some("websocket") => Some(Via::WebSocket),
             Some("mcp") => Some(Via::Mcp),
             Some("automation") => Some(Via::Automation),
-            Some(_) => return Err("via must be rest, websocket, mcp or automation".into()),
+            Some("voice") => Some(Via::Voice),
+            Some("system") => Some(Via::System),
+            Some(_) => return Err("via must be rest, websocket, mcp, automation, voice or system".into()),
         };
         let time = |k: &str| match get(k).map(|t| DateTime::parse_from_rfc3339(&t)) {
             None => Ok(None),
@@ -602,7 +757,12 @@ impl Filter {
             Some(Ok(n)) if (1..=500).contains(&n) => n,
             Some(_) => return Err("limit must be between 1 and 500".into()),
         };
-        Ok(Filter { entity_id: get("entity_id"), token_id: get("token_id"), via, since, before, limit })
+        let audit = match get("audit").as_deref() {
+            None | Some("false") => false,
+            Some("true") => true,
+            Some(_) => return Err("audit must be true or false".into()),
+        };
+        Ok(Filter { entity_id: get("entity_id"), token_id: get("token_id"), via, since, before, audit, limit })
     }
 }
 
@@ -619,9 +779,10 @@ impl crate::ext::WsExtension for ActivityExt {
             )
             .params(json!({"type": "object", "properties": {
                 "entity_id": {"type": "string"}, "token_id": {"type": "string"},
-                "via": {"type": "string", "enum": ["rest", "websocket", "mcp", "automation"]},
+                "via": {"type": "string", "enum": ["rest", "websocket", "mcp", "automation", "voice", "system"]},
                 "since": {"type": "string", "format": "date-time"},
                 "before": {"type": "string", "format": "date-time"},
+                "audit": {"type": "boolean", "description": "Only the audit trail: settings changes and the server's starts and upgrades"},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 500}
             }}))
             .result(json!({"type": "array", "items": {"type": "object"}})),
@@ -636,6 +797,7 @@ impl crate::ext::WsExtension for ActivityExt {
             let filter = Filter::parse(|k| match req.msg.get(k)? {
                 Value::String(s) => Some(s.clone()),
                 Value::Number(n) => Some(n.to_string()),
+                Value::Bool(b) => Some(b.to_string()),
                 _ => None,
             })
             .map_err(crate::ext::WsError::invalid)?;

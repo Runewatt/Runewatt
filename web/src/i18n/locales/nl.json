@@ -2536,7 +2536,6 @@
   "tk.refresh": "Vernieuwen",
   "tk.refresh_of": "Activiteit van {name} vernieuwen",
   "tk.no_log": "Deze server houdt geen activiteitenlog bij.",
-  "tk.nothing_since": "Niets sinds de server startte.",
   "tk.result_title": "Volgde uit het verzoek van het token, bijv. een plugin die de aanroep afhandelt",
   "tk.result": "als gevolg",
   "tk.via": "via {how}",

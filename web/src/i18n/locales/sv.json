@@ -2536,7 +2536,6 @@
   "tk.refresh": "Uppdatera",
   "tk.refresh_of": "Uppdatera aktivitet för {name}",
   "tk.no_log": "Den här servern för ingen aktivitetslogg.",
-  "tk.nothing_since": "Inget sedan servern startade.",
   "tk.result_title": "Följde av tokenens begäran, t.ex. ett tillägg som hanterar anropet",
   "tk.result": "som följd",
   "tk.via": "via {how}",

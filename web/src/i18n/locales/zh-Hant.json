@@ -2469,7 +2469,6 @@
   "tk.refresh": "重新整理",
   "tk.refresh_of": "重新整理 {name} 的活動",
   "tk.no_log": "此伺服器不保留活動記錄。",
-  "tk.nothing_since": "伺服器啟動以來沒有任何活動。",
   "tk.result_title": "由權杖的要求引起，例如處理其呼叫的外掛程式",
   "tk.result": "因此引起",
   "tk.via": "透過 {how}",

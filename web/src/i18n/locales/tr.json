@@ -2535,7 +2535,6 @@
   "tk.refresh": "Yenile",
   "tk.refresh_of": "{name} etkinliğini yenile",
   "tk.no_log": "Bu sunucu etkinlik günlüğü tutmuyor.",
-  "tk.nothing_since": "Sunucu başladığından beri bir şey yok.",
   "tk.result_title": "Belirtecin isteğinden kaynaklandı, ör. çağrıyı işleyen bir eklenti",
   "tk.result": "sonucunda",
   "tk.via": "{how} üzerinden",

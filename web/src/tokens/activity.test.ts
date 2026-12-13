@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changedBy, describeActivity, type ActivityEntry } from './activity'
+import { changedBy, describeActivity, describeChange, type ActivityEntry } from './activity'
 import { initialTokens, mockActivity } from './mockTokens'
 
 const actor = { user_name: 'Owner', token_kind: 'mcp', via: 'mcp' } as const
@@ -57,5 +57,24 @@ describe('changedBy', () => {
     expect(changedBy(entry({ via: 'automation', token_kind: 'script', token_name: 'Movie night' }))).toBe('by the Movie night script')
     expect(changedBy(entry({ via: 'voice', token_kind: 'satellite', token_name: 'Kitchen' }))).toBe('by voice, on Kitchen')
     expect(changedBy(entry({ via: 'voice', token_kind: 'satellite' }))).toBe('by voice')
+  })
+})
+
+describe('describeChange', () => {
+  const change = (command: string, target: NonNullable<ActivityEntry['target']>, fields: string[] = []): ActivityEntry => ({ ...base, kind: 'change', command, target, fields, ok: true })
+  it('names the change, its target and the fields it touched, never values', () => {
+    const names = (id: string) => (id === 'light.porch' ? 'Porch' : id)
+    expect(describeChange(change('config/entity_registry/update', { entity_id: 'light.porch', name: 'Porch' }, ['icon']), names)).toBe('Changed Porch (icon)')
+    expect(describeChange(change('runewatt/plugins/set_enabled', { plugin_id: 'runewatt.hue', enabled: false }))).toBe('Turned off runewatt.hue')
+    expect(describeChange(change('runewatt/eink/next', {}))).toBe('Ran runewatt/eink/next')
+    const many = change('runewatt/settings/update', {}, ['settings.a', 'settings.b', 'settings.c', 'settings.d', 'settings.e', 'settings.f', 'settings.g'])
+    expect(describeChange(many)).toMatch(/^Changed server settings \(a, b, c, d, e, f, …\)$/)
+  })
+
+  it('says when Runewatt started or was updated', () => {
+    const sys = { ...base, kind: 'system' as const, actor: { user_name: 'Runewatt', token_kind: 'system' as const, via: 'system' as const } }
+    expect(describeActivity({ ...sys, event: 'started', detail: { version: '0.8.9' } })).toBe('Runewatt 0.8.9 started')
+    expect(describeActivity({ ...sys, event: 'updated', detail: { version: '0.8.9', previous: '0.8.8' } })).toBe('Runewatt was updated from 0.8.8 to 0.8.9')
+    expect(changedBy({ ...sys, event: 'started' })).toBe('by Runewatt itself')
   })
 })

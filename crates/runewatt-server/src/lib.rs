@@ -308,6 +308,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
         AppState::new(runewatt.clone(), auth.clone()).with_extension(Arc::new(HistoryExt(recorder.clone())));
     // Who changed what, kept with history (the durable logbook).
     state.activity.set_store(recorder.clone());
+    record_start(&state.activity, recorder.as_ref());
     let mut extra_routes = recorder::history_routes(recorder.clone());
     extra_routes.extend(mqtt_diagnostics::routes(mqtt.clone()));
     // Automations run as the actor the activity log knows them by, so they start after it.
@@ -607,5 +608,23 @@ impl Server {
         self.runewatt.registries.close();
         self.runewatt.set_run_state("NOT_RUNNING");
         Ok(())
+    }
+}
+
+/// Put this start in the audit trail, as `updated` (with the version before) when the last
+/// start the log remembers ran a different version.
+fn record_start(activity: &runewatt_api::activity::ActivityLog, store: &dyn runewatt_api::activity::ActivityStore) {
+    use runewatt_api::activity::{Filter, Via};
+    let version = env!("CARGO_PKG_VERSION");
+    let last = Filter { via: Some(Via::System), audit: true, limit: 1, ..Filter::default() };
+    let previous = store
+        .older(None, None, &last, 1)
+        .into_iter()
+        .find_map(|r| r.detail["detail"]["version"].as_str().map(str::to_owned));
+    match previous {
+        Some(previous) if previous != version => {
+            activity.system("updated", serde_json::json!({"version": version, "previous": previous}));
+        }
+        _ => activity.system("started", serde_json::json!({"version": version})),
     }
 }

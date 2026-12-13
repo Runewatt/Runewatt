@@ -2536,7 +2536,6 @@
   "tk.refresh": "Opdater",
   "tk.refresh_of": "Opdater aktivitet for {name}",
   "tk.no_log": "Denne server fører ikke en aktivitetslog.",
-  "tk.nothing_since": "Intet siden serveren startede.",
   "tk.result_title": "Fulgte af tokenets anmodning, f.eks. et plugin, der håndterer kaldet",
   "tk.result": "som følge",
   "tk.via": "via {how}",

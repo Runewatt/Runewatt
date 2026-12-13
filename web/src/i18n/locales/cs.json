@@ -2670,7 +2670,6 @@
   "tk.refresh": "Obnovit",
   "tk.refresh_of": "Obnovit aktivitu: {name}",
   "tk.no_log": "Tento server nevede protokol aktivity.",
-  "tk.nothing_since": "Nic od spuštění serveru.",
   "tk.result_title": "Vyplynulo z požadavku tokenu, např. plugin, který zpracovává jeho volání",
   "tk.result": "v důsledku",
   "tk.via": "přes {how}",

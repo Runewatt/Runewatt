@@ -2601,7 +2601,6 @@
   "tk.refresh": "Actualiser",
   "tk.refresh_of": "Actualiser l’activité de {name}",
   "tk.no_log": "Ce serveur ne tient pas de journal d’activité.",
-  "tk.nothing_since": "Rien depuis le démarrage du serveur.",
   "tk.result_title": "Découle de la requête du jeton, par exemple un plugin qui traite son appel",
   "tk.result": "en conséquence",
   "tk.via": "via {how}",

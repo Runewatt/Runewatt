@@ -2536,7 +2536,6 @@
   "tk.refresh": "Aktualisieren",
   "tk.refresh_of": "Aktivität von {name} aktualisieren",
   "tk.no_log": "Dieser Server führt kein Aktivitätsprotokoll.",
-  "tk.nothing_since": "Nichts seit dem Start des Servers.",
   "tk.result_title": "Folgte aus der Anfrage des Tokens, z. B. ein Plugin, das den Aufruf bearbeitet",
   "tk.result": "als Folge",
   "tk.via": "über {how}",

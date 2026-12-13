@@ -2670,7 +2670,6 @@
   "tk.refresh": "Odśwież",
   "tk.refresh_of": "Odśwież aktywność: {name}",
   "tk.no_log": "Ten serwer nie prowadzi dziennika aktywności.",
-  "tk.nothing_since": "Nic od startu serwera.",
   "tk.result_title": "Wynikło z żądania tokenu, np. wtyczka obsługująca jego wywołanie",
   "tk.result": "w wyniku",
   "tk.via": "przez {how}",

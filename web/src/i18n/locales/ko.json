@@ -2469,7 +2469,6 @@
   "tk.refresh": "새로 고침",
   "tk.refresh_of": "{name}의 활동 새로 고침",
   "tk.no_log": "이 서버는 활동 기록을 남기지 않습니다.",
-  "tk.nothing_since": "서버가 시작된 뒤로 아무것도 없습니다.",
   "tk.result_title": "토큰의 요청에서 이어진 것(예: 그 호출을 처리하는 플러그인)",
   "tk.result": "그 결과",
   "tk.via": "{how}을(를) 통해",

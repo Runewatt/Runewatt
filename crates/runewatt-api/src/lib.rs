@@ -11,6 +11,7 @@
 
 pub mod activity;
 pub mod agent_guard;
+pub mod audit;
 pub mod auth;
 pub mod card;
 pub mod event_filter;

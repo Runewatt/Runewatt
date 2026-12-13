@@ -211,7 +211,9 @@ async fn enforce(State(state): State<AppState>, mut req: Request, next: Next) ->
         return AuthRejection(StatusCode::FORBIDDEN).into_response();
     };
     let method = if req.method() == Method::HEAD { Method::GET } else { req.method().clone() };
-    let Some(need) = state.routes.iter().find(|s| s.path == path && s.method == method).map(|s| s.need) else {
+    let Some((need, operation)) =
+        state.routes.iter().find(|s| s.path == path && s.method == method).map(|s| (s.need, s.operation_id.clone()))
+    else {
         // Default deny: a route without a declaration never runs.
         tracing::warn!(%path, %method, "refusing undeclared route");
         return AuthRejection(StatusCode::FORBIDDEN).into_response();
@@ -241,7 +243,24 @@ async fn enforce(State(state): State<AppState>, mut req: Request, next: Next) ->
     if parts.extensions.get::<crate::mcp::OverMcp>().is_some() {
         principal.via = crate::activity::Via::Mcp;
     }
+    // Settings changes go in the audit trail once the outcome is known (crate::audit).
+    let audit = if method != Method::GET && crate::audit::audited(&operation, need) {
+        use axum::extract::FromRequestParts;
+        let target = match axum::extract::RawPathParams::from_request_parts(&mut parts, &state).await {
+            Ok(p) => crate::audit::path_target(p.iter().map(|(k, v)| (k.to_owned(), v.to_owned()))),
+            Err(_) => Default::default(),
+        };
+        Some((principal.clone(), target))
+    } else {
+        None
+    };
     parts.extensions.insert(principal);
     req = Request::from_parts(parts, body);
-    next.run(req).await
+    let response = next.run(req).await;
+    if let Some((principal, target)) = audit {
+        let status = response.status();
+        let failed = (!status.is_success()).then(|| format!("HTTP {}", status.as_u16()));
+        state.activity.change_on(&principal, &operation, target, Vec::new(), failed.as_deref().map_or(Ok(()), Err));
+    }
+    response
 }

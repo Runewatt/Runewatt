@@ -2601,7 +2601,6 @@
   "tk.refresh": "Atualizar",
   "tk.refresh_of": "Atualizar a atividade de {name}",
   "tk.no_log": "Este servidor não guarda um registo de atividade.",
-  "tk.nothing_since": "Nada desde que o servidor arrancou.",
   "tk.result_title": "Resultou do pedido do token, por exemplo um plugin a tratar a chamada",
   "tk.result": "como resultado",
   "tk.via": "via {how}",
