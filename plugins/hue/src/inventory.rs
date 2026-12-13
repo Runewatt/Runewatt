@@ -180,10 +180,11 @@ impl Hue {
     pub fn apply_snapshot(&mut self, snapshot: &Snapshot, offline: bool) -> Result<()> {
         if self.bridge_id.as_deref() != Some(&snapshot.bridge) {
             self.status = Entity::register(
-                EntityDescription::new("sensor", "connection")
-                    .name("Hue connection")
-                    .diagnostic()
-                    .device(&DeviceInfo::new(format!("hue:{}", snapshot.bridge), "Hue Bridge").manufacturer("Signify")),
+                EntityDescription::new("sensor", "connection").name("Hue connection").diagnostic().device(
+                    &DeviceInfo::new(format!("hue:{}", snapshot.bridge), "Hue Bridge")
+                        .manufacturer("Signify")
+                        .address(&self.host),
+                ),
                 "connecting",
                 json!({}),
             )?;
