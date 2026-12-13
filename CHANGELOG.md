@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.26 (2026-12-13)
+
+- Security: Zigbee2MQTT's log topic is reserved for the radio program, like its other bridge topics.
+
 ## v0.8.25 (2026-12-13)
 
 - Security: the built-in MQTT broker's reserved radio topics now also cover copies nested inside other topics, so a plugin can't reach Zigbee2MQTT's request topics by prefixing them.
