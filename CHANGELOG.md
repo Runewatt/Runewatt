@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.7 (2026-12-12)
+
+- Open-Meteo 0.1.1 accepts the API's "mp/h" label for mph wind. Forecasts in mph previously failed the unit check and the weather stayed unavailable.
+
 ## v0.8.6 (2026-12-12)
 
 - Add a bounded scoped-UDP inbox and a callback-driven task to the plugin SDK, the generic halves of the Matter transport adapter. Waiting and receiving are cancel-safe, and a per-callback budget keeps a flood from monopolizing a plugin. CI now runs the SDK unit tests.
