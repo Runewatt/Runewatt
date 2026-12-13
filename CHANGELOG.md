@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.8.0 (2026-12-12)
+
+- MQTT 0.56.0 restores optimistic date, time and datetime settings after reconnects and restarts without replaying commands. Recovery remains scoped to the discovery configuration and preserves canonical UTC values.
+- Setup can offer named discovered choices while keeping manual entry and unsaved edits. iAqualink 0.2.0 uses this for named pool systems, requires an explicit selection for multiple systems, and recovers from connection and authorization errors through normal setup.
+- UniFi 0.3.0 adds power-cycle buttons for reported PoE ports. Each action rechecks the device identity and current port capabilities before sending a single request.
+- Miele 0.2.0 adds bounded live event streaming with polling recovery and reported cycle-completion events. Initial snapshots, interrupted cycles and reconnections do not generate completion notifications.
+- Add instance-owned HTTP response streams and scoped multicast reply receivers to the plugin transport. xTool discovery uses bounded probes and live identity checks, with named choices that expire; the monitor remains withheld from the normal catalog pending physical P2/P2S verification.
+- Update the SmartThings regression test to check the current setup flow. Provider fixtures and packaged-server checks do not replace household account or hardware verification.
+
 ## v0.7.80 (2026-12-12)
 
 - Clean up laptop layouts: separate People/presence headings from their actions, shorten presence help, adapt token details to the available width, and keep navigation, area fields and energy totals within their containers. Check 24 demo screens at standard and narrow laptop sizes, including larger text, plus phone and side-panel checks.
