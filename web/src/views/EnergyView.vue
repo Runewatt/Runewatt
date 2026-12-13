@@ -625,7 +625,7 @@ const meterFields = computed(() => [
   font-size: var(--t-s);
 }
 .tvalue {
-  font-family: var(--font-display);
+  font-family: var(--font-num, var(--font-display));
   font-size: var(--t-2xl);
   font-variant-numeric: tabular-nums;
 }

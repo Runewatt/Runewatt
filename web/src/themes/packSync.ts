@@ -11,6 +11,7 @@ import { useThemeStore } from '@/stores/theme'
 import { useDashboards } from '@/dashboards/store'
 import { useToasts } from '@/stores/toasts'
 import { movedTheme } from './moved'
+import { loadPackFaces, pruneFontCache } from './packFonts'
 
 /** Where a moved style's pack stands while the saved choice shows its stand-in.
  *  installing: on its way. admin: only an admin can install it. off: installed but turned off.
@@ -55,7 +56,10 @@ export const useThemePacks = defineStore('theme-packs', () => {
     const current = epoch
     try {
       const list = await send<unknown>({ type: 'runewatt/dashboards/app_themes/list' })
-      if (current === epoch) theme.setPackThemes(list)
+      if (current === epoch) {
+        theme.setPackThemes(list)
+        void pruneFontCache(theme.packThemes.flatMap((p) => (p.fonts ?? []).map((f) => f.font_id)))
+      }
     } catch {
       // Older servers have no pack app themes, and errors keep what's stored.
     }
@@ -141,5 +145,27 @@ export const useThemePacks = defineStore('theme-packs', () => {
     () => void refresh(),
   )
 
-  return { status, refresh, install }
+  /** A pack font's bytes from the server (null when it's out of reach). */
+  async function fetchFont(fontId: string): Promise<ArrayBuffer | null> {
+    if (!live()) return null
+    const r = await send<{ data?: unknown }>({ type: 'runewatt/dashboards/font', font_id: fontId }).catch(() => null)
+    if (typeof r?.data !== 'string') return null
+    const bin = atob(r.data)
+    const out = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i)
+    return out.buffer
+  }
+
+  /** Load the pack fonts of these themes (the showing one and dashboards' pinned ones by default). */
+  function loadFonts(ids?: string[]) {
+    const want = new Set(ids ?? [theme.active.id, ...dashboards.list.flatMap((d) => (d.theme?.startsWith('app:') ? [d.theme.slice(4)] : []))])
+    for (const p of theme.packThemes) if (want.has(p.theme.id) && p.fonts?.length) void loadPackFaces(p.theme, p.fonts, fetchFont)
+  }
+  watch(
+    () => [theme.active.id, theme.packThemes, dashboards.list.map((d) => d.theme).join(), live()],
+    () => loadFonts(),
+    { immediate: true },
+  )
+
+  return { status, refresh, install, loadFonts }
 })

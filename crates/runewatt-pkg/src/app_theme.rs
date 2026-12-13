@@ -8,7 +8,7 @@
 //! * unknown keys are errors, not warnings;
 //! * colors are hex only (`#rgb` or `#rrggbb`, no alpha), never `rgb()`, `var()` or other CSS;
 //! * fonts, patterns, borders, corners, pills, dots, shadows and focus rings come from the
-//!   built-in lists; numbers are range-checked; the backdrop is a named pattern drawn by the
+//!   built-in lists (a face in `font.faces` must be one of the pack's own fonts); numbers are range-checked; the backdrop is a named pattern drawn by the
 //!   app, never CSS or an image;
 //! * text must stay readable: ink on the page, cards, raised surfaces, every backdrop field
 //!   and glass over each, muted text on cards and text on accent buttons all have floors.
@@ -37,7 +37,8 @@ pub const EXTRA_TOKEN_KEYS: &[&str] = &[
     "state-alarm",
     "state-motion",
 ];
-/// Self-hosted typefaces the UI ships (no font files from packs).
+/// Self-hosted typefaces the UI ships. A pack's own fonts go in `font.faces`, with one of these
+/// as the fallback.
 pub const FONT_CHOICES: &[&str] = &[
     "bricolage",
     "hyperlegible",
@@ -187,10 +188,28 @@ pub fn validate_app_theme(input: &Value) -> Checked {
     if let Some(f) = o.get("font")
         && let Some(f) = v.obj("font", f)
     {
-        v.only("font", f, &["display", "body"]);
+        v.only("font", f, &["display", "body", "faces"]);
         let mut m = Map::new();
         for k in ["display", "body"] {
             pick(&mut v, &mut m, f, "font", k, FONT_CHOICES);
+        }
+        // Faces the pack carries (`crate::pack_fonts`): which ones it declares is checked with
+        // the pack; here only that each is a plain family name.
+        if let Some(faces) = f.get("faces")
+            && let Some(faces) = v.obj("font.faces", faces)
+        {
+            v.only("font.faces", faces, crate::pack_fonts::FACE_SLOTS);
+            let mut out = Map::new();
+            for k in crate::pack_fonts::FACE_SLOTS {
+                match faces.get(*k) {
+                    None => {}
+                    Some(Value::String(name)) if crate::pack_fonts::valid_family(name) => {
+                        out.insert((*k).into(), name.as_str().into());
+                    }
+                    Some(_) => v.err(&format!("font.faces.{k}"), "must be a font family the pack declares"),
+                }
+            }
+            m.insert("faces".into(), out.into());
         }
         out.insert("font".into(), m.into());
     }
@@ -341,7 +360,12 @@ mod tests {
         t["tokens"]["bg"] = "#E9E2D0".into();
         t["effects"] = json!({"border": "bevel", "corners": "bevel", "pills": "corners", "dots": "square", "scanlines": false, "iconStroke": 2.25});
         t["backdrop"] = json!({"pattern": "bands", "colors": ["#f3d9b5", "#ead2ab"], "size": 14});
+        t["font"] = json!({"display": "wide", "faces": {"display": "Panel Sans", "numbers": "Panel Sans 2"}});
         let out = validate_app_theme(&t).unwrap();
+        assert_eq!(
+            out["font"],
+            json!({"display": "wide", "faces": {"display": "Panel Sans", "numbers": "Panel Sans 2"}})
+        );
         assert_eq!(out["tokens"]["bg"], "#e9e2d0");
         assert_eq!(out["backdrop"]["pattern"], "bands");
         assert_eq!(
@@ -361,6 +385,10 @@ mod tests {
             Box::new(|t| t["css"] = "body{}".into()),
             Box::new(|t| t["tokens"]["extra"] = "#000000".into()),
             Box::new(|t| t["font"] = json!({"display": "url(https://example.com/x.woff2)"})),
+            Box::new(|t| t["font"] = json!({"faces": {"display": "X'; src: url(https://example.com/x)"}})),
+            Box::new(|t| t["font"] = json!({"faces": {"heading": "Panel Sans"}})),
+            Box::new(|t| t["font"] = json!({"faces": {"body": 4}})),
+            Box::new(|t| t["font"] = json!({"faces": "Panel Sans"})),
             Box::new(|t| t["effects"] = json!({"glow": 9})),
             Box::new(|t| t["effects"] = json!({"pills": "square"})),
             Box::new(|t| t["effects"] = json!({"dots": "corners"})),
@@ -418,6 +446,7 @@ mod tests {
         assert_eq!(list("CORNER_SHAPES"), own(CORNER_SHAPES));
         assert_eq!(list("PILL_SHAPES"), own(PILL_SHAPES));
         assert_eq!(list("DOT_SHAPES"), own(DOT_SHAPES));
+        assert_eq!(list("FACE_SLOTS"), own(crate::pack_fonts::FACE_SLOTS));
         assert_eq!(list("SHADOW_STYLES"), own(SHADOW_STYLES));
         assert_eq!(list("FOCUS_RINGS"), own(FOCUS_RINGS));
         assert_eq!(list("HEADING_CASES"), own(HEADING_CASES));

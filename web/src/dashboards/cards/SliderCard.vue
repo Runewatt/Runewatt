@@ -107,7 +107,7 @@ function commit() {
   gap: 8px;
 }
 .value {
-  font-family: var(--font-display);
+  font-family: var(--font-num, var(--font-display));
   font-weight: var(--display-weight, 650);
   font-size: var(--t-2xl);
   font-variant-numeric: tabular-nums;

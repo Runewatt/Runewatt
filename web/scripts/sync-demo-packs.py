@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Copy the official theme packs (plugins/themes/*) into the demo-mode mock.
 
-The browser demo can't read .rwp files, so it ships the packs' themes, app themes, templates and
-images. `src/dashboards/editor.test.ts` fails if this copy drifts from the real packs.
+The browser demo can't read .rwp files, so it ships the packs' themes, app themes, templates,
+images and fonts. `src/dashboards/editor.test.ts` fails if this copy drifts from the real packs.
 """
-import json, os, shutil
+import hashlib, json, os, shutil
 
 here = os.path.dirname(os.path.abspath(__file__))
 src = os.path.join(here, "..", "..", "plugins", "themes")
@@ -22,8 +22,17 @@ for name in sorted(os.listdir(src), key=lambda n: (n not in ("neon-arcade", "lin
     images = sorted(f for f in os.listdir(os.path.join(pkg, "assets")) if f != "icon.png")
     for img in images:
         shutil.copy(os.path.join(pkg, "assets", img), os.path.join(out, f"{name}-{img}"))
+    fonts = []
+    for fam in m.get("fonts", []):
+        for f in fam["files"]:
+            data = open(os.path.join(pkg, f["path"]), "rb").read()
+            file = f"{name}-{os.path.basename(f['path'])}"
+            open(os.path.join(out, file), "wb").write(data)
+            w = f.get("weight", 400)
+            fonts.append({"family": fam["family"], "weight": " ".join(map(str, w)) if isinstance(w, list) else str(w),
+                          "style": f.get("style", "normal"), "font_id": hashlib.sha256(data).hexdigest(), "file": file})
     packs.append({"id": m["id"], "name": m["name"], "version": m["version"], "description": m["description"],
                   "keywords": m.get("keywords", []), "themes": themes, "app_themes": app_themes, "templates": templates,
-                  "images": [f"assets/{i}" for i in images], "dir": name})
+                  "images": [f"assets/{i}" for i in images], "fonts": fonts, "dir": name})
 json.dump(packs, open(os.path.join(out, "packs.json"), "w", encoding="utf-8", newline="\n"), indent=1)
 print("synced", [p["id"] for p in packs])

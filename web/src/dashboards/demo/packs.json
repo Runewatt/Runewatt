@@ -448,6 +448,7 @@
   "images": [
    "assets/skyline.jpg"
   ],
+  "fonts": [],
   "dir": "neon-arcade"
  },
  {
@@ -829,6 +830,7 @@
    }
   ],
   "images": [],
+  "fonts": [],
   "dir": "linen"
  },
  {
@@ -913,6 +915,7 @@
   ],
   "templates": [],
   "images": [],
+  "fonts": [],
   "dir": "atomic"
  },
  {
@@ -998,13 +1001,14 @@
   ],
   "templates": [],
   "images": [],
+  "fonts": [],
   "dir": "bauhaus"
  },
  {
   "id": "runewatt.theme_cassette_futurism",
   "name": "Cassette Futurism",
   "version": "0.1.0",
-  "description": "Chunky analog control-panel looks for the whole app: Putty (light) with charcoal keys and orange, brown and tan racing stripes, and CRT (dark) with amber readouts, phosphor green and scanlines. Squared capitals, beveled keys and counter-style numerals.",
+  "description": "Chunky analog control-panel looks for the whole app: Putty (light) with charcoal keys and orange, brown and tan racing stripes, and CRT (dark) with amber readouts, phosphor green and scanlines. Squared capitals and beveled keys throughout.",
   "keywords": [
    "theme",
    "app theme",
@@ -1156,6 +1160,7 @@
   ],
   "templates": [],
   "images": [],
+  "fonts": [],
   "dir": "cassette-futurism"
  },
  {
@@ -1239,6 +1244,7 @@
   ],
   "templates": [],
   "images": [],
+  "fonts": [],
   "dir": "cottage"
  },
  {
@@ -1325,6 +1331,7 @@
   ],
   "templates": [],
   "images": [],
+  "fonts": [],
   "dir": "deco"
  },
  {
@@ -1410,6 +1417,7 @@
   ],
   "templates": [],
   "images": [],
+  "fonts": [],
   "dir": "diner"
  },
  {
@@ -1494,6 +1502,7 @@
   ],
   "templates": [],
   "images": [],
+  "fonts": [],
   "dir": "letterpress"
  },
  {
@@ -1580,6 +1589,7 @@
   ],
   "templates": [],
   "images": [],
+  "fonts": [],
   "dir": "memphis"
  },
  {
@@ -1669,6 +1679,7 @@
   ],
   "templates": [],
   "images": [],
+  "fonts": [],
   "dir": "millennium"
  },
  {
@@ -1755,6 +1766,7 @@
   ],
   "templates": [],
   "images": [],
+  "fonts": [],
   "dir": "solarpunk"
  },
  {
@@ -1838,6 +1850,7 @@
   ],
   "templates": [],
   "images": [],
+  "fonts": [],
   "dir": "swiss"
  },
  {
@@ -1915,6 +1928,7 @@
   ],
   "templates": [],
   "images": [],
+  "fonts": [],
   "dir": "teletext"
  }
 ]

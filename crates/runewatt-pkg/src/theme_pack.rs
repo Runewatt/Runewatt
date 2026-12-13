@@ -3,7 +3,8 @@
 //! A theme pack changes appearance only. It has no wasm, may request no capabilities, creates
 //! no entities and owns no domains. It contains dashboard themes (`themes/*.json`), app themes
 //! for the whole UI (`app-themes/*.json`, see [`crate::app_theme`]), optional dashboard
-//! templates (`templates/*.json`) and raster images (`assets/*.png|webp|jpg`).
+//! templates (`templates/*.json`), raster images (`assets/*.png|webp|jpg`) and fonts for its app
+//! themes (`fonts/*.woff2` with their license texts, see [`crate::pack_fonts`]).
 //!
 //! Images are the riskiest part (image decoders have a long CVE history), so:
 //! * only PNG, WebP and JPEG are accepted, sniffed by magic bytes and required to match the
@@ -211,8 +212,16 @@ pub fn validate_manifest(m: &Manifest) -> std::result::Result<(), String> {
             return Err("a theme pack's icon must be a PNG, WebP or JPEG under assets/".into());
         }
     }
+    crate::pack_fonts::validate_manifest(&m.fonts)?;
+    let fonts: Vec<&String> = crate::pack_fonts::declared_paths(&m.fonts).collect();
     let mut images = 0;
     for path in m.files.keys() {
+        if path.starts_with("fonts/") {
+            if !fonts.contains(&path) {
+                return Err(format!("{path} is not declared in fonts"));
+            }
+            continue;
+        }
         let ok_json =
             (path.starts_with("themes/") || path.starts_with("templates/") || path.starts_with("app-themes/"))
                 && path.ends_with(".json");
@@ -226,7 +235,7 @@ pub fn validate_manifest(m: &Manifest) -> std::result::Result<(), String> {
             images += 1;
         } else if !ok_json {
             return Err(format!(
-                "{path}: theme packs may only contain themes/*.json, app-themes/*.json, templates/*.json and PNG/WebP/JPEG under assets/"
+                "{path}: theme packs may only contain themes/*.json, app-themes/*.json, templates/*.json, PNG/WebP/JPEG under assets/ and declared fonts"
             ));
         }
         if ok_json && !m.themes.contains(path) && !m.templates.contains(path) && !m.app_themes.contains(path) {
@@ -254,6 +263,7 @@ pub fn check_files(m: &Manifest, files: &BTreeMap<String, Vec<u8>>) -> Result<()
     let mut app_ids = std::collections::BTreeSet::new();
     for path in &m.app_themes {
         let t = app_theme_file(files, path)?;
+        crate::pack_fonts::check_theme_faces(path, &t, &m.fonts)?;
         let id = t["id"].as_str().unwrap_or_default().to_owned();
         if !app_ids.insert(id.clone()) {
             return Err(Error::Package(format!("{path}: duplicate app theme id {id}")));
@@ -268,7 +278,7 @@ pub fn check_files(m: &Manifest, files: &BTreeMap<String, Vec<u8>>) -> Result<()
             check_image_header(path, bytes)?;
         }
     }
-    Ok(())
+    crate::pack_fonts::check_files(&m.fonts, files)
 }
 
 /// What a theme pack contains, for listings and the consent sheet. Cheap: no image decoding.
@@ -325,6 +335,8 @@ pub struct ThemePackContent {
     pub images: BTreeMap<String, ProcessedImage>,
     /// The services the templates' card actions call: (service, sensitive).
     pub template_actions: Vec<(String, bool)>,
+    /// Font files for the app themes' `font.faces`.
+    pub fonts: Vec<crate::pack_fonts::PackFont>,
 }
 
 impl ThemePackContent {
@@ -352,8 +364,11 @@ impl ThemePackContent {
             out.themes.push(t);
         }
         for path in &m.app_themes {
-            out.app_themes.push(app_theme_file(files, path)?);
+            let t = app_theme_file(files, path)?;
+            crate::pack_fonts::check_theme_faces(path, &t, &m.fonts)?;
+            out.app_themes.push(t);
         }
+        out.fonts = crate::pack_fonts::extract(&m.fonts, files)?;
         for path in &m.templates {
             let raw = json_file(files, path)?;
             let d = validate_dashboard(&raw).map_err(|e| Error::Package(format!("{path}: {}", e.join("; "))))?;
@@ -421,5 +436,64 @@ mod tests {
     fn downscales_large_images() {
         let p = process_image("assets/big.png", &png(3000, 1000, false)).unwrap();
         assert_eq!(p.width, OUTPUT_LONG_EDGE);
+    }
+
+    fn attack_cases() -> std::path::PathBuf {
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins/themes/attack-fixture/cases")
+    }
+
+    /// A pack with fonts: built from the font-unknown-license fixture with a real license.
+    fn font_pack(change: impl FnOnce(&mut Value, &mut BTreeMap<String, Vec<u8>>)) -> Result<crate::Package> {
+        let dir = attack_cases().join("font-unknown-license");
+        let mut m: Value = serde_json::from_slice(&std::fs::read(dir.join("runewatt-plugin.json")).unwrap()).unwrap();
+        m["fonts"][0]["license"] = "OFL-1.1".into();
+        let mut files = BTreeMap::new();
+        for rel in ["themes/attack.json", "app-themes/attack.json", "fonts/ofl.txt", "fonts/panel.woff2"] {
+            files.insert(rel.to_owned(), std::fs::read(dir.join(rel)).unwrap());
+        }
+        change(&mut m, &mut files);
+        let manifest: Manifest = serde_json::from_value(m).map_err(|e| Error::Manifest(e.to_string()))?;
+        crate::Package::build(manifest, files)
+    }
+
+    #[test]
+    fn packs_carry_declared_fonts_for_their_app_themes() {
+        let pkg = font_pack(|_, _| {}).unwrap();
+        let c = ThemePackContent::extract(&pkg).unwrap();
+        assert_eq!(c.fonts.len(), 1);
+        assert_eq!(c.app_themes[0]["font"]["faces"]["display"], "Panel Sans");
+        let faces = crate::pack_fonts::faces_for(&c.app_themes[0], &c.fonts);
+        assert_eq!(faces[0]["font_id"].as_str(), Some(c.fonts[0].id.as_str()));
+        // Round trip through the archive keeps them.
+        let back = crate::Package::from_bytes(&pkg.to_bytes().unwrap(), &crate::PackageLimits::default()).unwrap();
+        assert_eq!(back.manifest().fonts, pkg.manifest().fonts);
+        // A plugin can't carry fonts.
+        let plugin = font_pack(|m, _| {
+            m["kind"] = "plugin".into();
+            m["domains"] = serde_json::json!(["x"]);
+            m["themes"] = serde_json::json!([]);
+            m["app_themes"] = serde_json::json!([]);
+        });
+        let err = plugin.expect_err("a plugin with fonts").to_string();
+        assert!(err.contains("fonts are only allowed in theme packs"), "{err}");
+    }
+
+    #[test]
+    fn font_attack_cases_are_refused_for_their_reason() {
+        for (case, reason) in [
+            ("font-truetype-not-woff2", "not a WOFF2 font"),
+            ("font-woff2-with-trailing-payload", "length doesn't match"),
+            ("font-undeclared-file", "not declared in fonts"),
+            ("font-family-css-injection", "font family"),
+            ("font-outside-fonts-dir", "fonts/<name>.woff2"),
+            ("font-unknown-license", "license must be one of"),
+            ("app-theme-undeclared-face", "don't declare"),
+        ] {
+            let err = crate::Package::pack_dir(attack_cases().join(case))
+                .and_then(|p| ThemePackContent::extract(&p).map(|_| ()))
+                .expect_err(case)
+                .to_string();
+            assert!(err.contains(reason), "{case}: {err}");
+        }
     }
 }

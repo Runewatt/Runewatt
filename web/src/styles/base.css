@@ -448,7 +448,7 @@ textarea.input {
 .mv,
 .when,
 .num {
-  font-family: var(--font-display);
+  font-family: var(--font-num, var(--font-display));
   font-stretch: 94%;
   font-variant-numeric: tabular-nums;
   /* Faces drawn small, such as the pixel face, are scaled up to read at this size (themes/apply.ts). */

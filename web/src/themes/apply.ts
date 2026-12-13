@@ -32,6 +32,30 @@ const SMALL_FACES: Partial<Record<FontChoice, string>> = {
 }
 
 /**
+ * The CSS family a pack face is loaded under for one theme (themes/packFonts.ts): named per
+ * theme, so two packs' fonts of the same name never stand in for each other, and a theme
+ * exported without its pack names a face nothing provides and falls back to its built-in choice.
+ */
+export function faceFamily(themeId: string, family: string): string {
+  return `Runewatt ${themeId} ${family}`
+}
+
+/** `--font-display`, `--font-body`, `--font-num` (numbers) and `--num-size-adjust`. */
+export function fontVars(theme: Theme): Record<string, string> {
+  const choice = theme.font?.display ?? 'bricolage'
+  const faces = theme.font?.faces ?? {}
+  const withFace = (face: string | undefined, stack: string) => (face ? `'${faceFamily(theme.id, face)}', ${stack}` : stack)
+  const display = withFace(faces.display, FONT_STACKS[choice])
+  return {
+    '--font-display': display,
+    '--font-body': withFace(faces.body, FONT_STACKS[theme.font?.body ?? 'hyperlegible']),
+    '--font-num': withFace(faces.numbers, display),
+    // A pack face is drawn at its own size: the size-up is for the built-in pixel face.
+    '--num-size-adjust': (faces.numbers ?? faces.display) ? 'none' : (SMALL_FACES[choice] ?? 'none'),
+  }
+}
+
+/**
  * Shadow stacks for elevation 0 (flat), 1 and 2 (lifted), tinted by the theme's shadow color, in
  * one of the SHADOW_STYLES. `--elev-1` is for cards, `--elev-2` for what floats over them.
  */
@@ -297,9 +321,7 @@ export function themeVars(theme: Theme, accentOverride?: string | null, opts: { 
   v['--radius-s'] = `${theme.radius?.s ?? 8}px`
   v['--radius-m'] = `${theme.radius?.m ?? 16}px`
   v['--radius-l'] = `${theme.radius?.l ?? 26}px`
-  v['--font-display'] = FONT_STACKS[theme.font?.display ?? 'bricolage']
-  v['--num-size-adjust'] = SMALL_FACES[theme.font?.display ?? 'bricolage'] ?? 'none'
-  v['--font-body'] = FONT_STACKS[theme.font?.body ?? 'hyperlegible']
+  Object.assign(v, fontVars(theme))
   v['--glow-k'] = String(theme.effects?.glow ?? 1)
   Object.assign(v, elevationVars(theme.effects?.elevation ?? 1, theme.scheme === 'dark', theme.effects?.shadow))
   Object.assign(v, borderVars(theme))

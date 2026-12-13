@@ -233,7 +233,9 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
   "radius":  { "s": 10, "m": 18, "l": 28 },                       // optional, px 0–48
   "font":    { "display": "bricolage", "body": "hyperlegible" },  // optional: bricolage | hyperlegible | system | serif | mono | rounded | comic
                                     //   | deco | slab | pixel | typewriter | condensed | geometric | oldstyle | wide
-                                    //   | grotesk (tight neo-grotesk) | script (sign-painter script, for headings) | humanist
+                                    //   | grotesk (tight neo-grotesk) | script (sign-painter script, for headings) | humanist;
+                                    //   themes from a theme pack may add "faces": { "display", "body", "numbers" },
+                                    //   naming fonts the pack carries (below), with display and body as the fallback
   "headings": { "case": "upper", "tracking": 0.1, "weight": 500 }, // optional: case normal | upper | small-caps,
                                     //   tracking -0.05–0.3 em, weight 300–900 (page headings and card titles)
   "effects": {
@@ -303,8 +305,19 @@ there (`@supports not (corner-shape: round)` sets `--no-corner-shape: 1`) the sa
 radius by `--corner-cut` (bevel keeps 40%, notch and scoop 25%) and a leaf keeps its square corners
 square (`--corner-odd-cut`).
 
+**Pack fonts.** A theme pack can carry WOFF2 fonts with their licenses (docs/dashboards.md, "Fonts
+in theme packs"), and its app themes name them in `font.faces`. The server lists the faces each
+theme uses with it (`app_themes/list`), and `src/themes/packFonts.ts` loads them only while a
+theme that uses them is showing (or pinned by a dashboard, or previewed in Appearance): the bytes
+come over the WebSocket (`runewatt/dashboards/font`, so no font URL and nothing for CSP's
+`font-src`), go into a `FontFace` under a family named per theme (`Runewatt <theme id> <family>`),
+and are kept in IndexedDB for startup and offline. The font stacks put that family before the
+built-in `display` or `body` choice, so a theme exported without its pack, a browser without
+`FontFace`, or a face that fails to load shows the built-in face. Numbers (`.num`, tile states,
+times, gauge and statistic values) use `--font-num`: the `numbers` face, else the display stack.
+
 Compiled variables: every token becomes `--<token>`; plus `--radius-s/m/l`, `--font-display`,
-`--font-body`, `--glow-k`, `--outline-w`, `--outline`, `--elev-1`, `--elev-2` (shadow stacks tinted
+`--font-body`, `--font-num`, `--glow-k`, `--outline-w`, `--outline`, `--elev-1`, `--elev-2` (shadow stacks tinted
 by `--shadow`, or hard ones for `brutal`; `rule` adds its top rule here) and `--elev-k`; `--page-art` and `--page-art-size` (the
 backdrop, drawn by `body::before`); `--surface-solid` (the surface color even under glass, for
 switch knobs), `--surface-filter` and `--card-blur` (glass); `--text-glow`; `--scanlines` (0 or 1);

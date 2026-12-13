@@ -7,6 +7,7 @@ import skylineUrl from './demo/neon-arcade-skyline.jpg?url'
 import { validateDashboard, dashboardActions, slugify } from './model'
 import { validateDashboardTheme } from './theme'
 import { validateTheme, type Theme } from '@/themes/schema'
+import { checkPackFaces, type PackFace } from '@/themes/packFonts'
 import type { Dashboard, DashboardTheme, TemplateEntry, ThemeEntry } from './types'
 import type { InstalledPlugin, RegistryPlugin } from '@/plugins/types'
 
@@ -21,12 +22,18 @@ interface DemoPack {
   app_themes: unknown[]
   templates: unknown[]
   images: string[]
+  /** The pack's font files, copied next to packs.json as `file`. */
+  fonts?: (PackFace & { file: string })[]
   dir: string
 }
 
 export const DEMO_PACKS = packsJson as DemoPack[]
 
 const IMAGE_URLS: Record<string, string> = { 'runewatt.theme_neon_arcade/assets/skyline.jpg': skylineUrl }
+/** Demo copies of pack fonts, by file name (fetched only when a theme that uses one shows). */
+const FONT_URLS: Record<string, string> = Object.fromEntries(
+  Object.entries(import.meta.glob<string>('./demo/*.woff2', { query: '?url', import: 'default', eager: true })).map(([k, v]) => [k.slice('./demo/'.length), v]),
+)
 
 /** A stable 64-hex id per pack image (the real server uses the sha256 of the re-encoded image). */
 export function demoAssetId(packId: string, path: string): string {
@@ -119,8 +126,13 @@ export class DashboardsMock {
     return out
   }
 
-  appThemeList(): { pack_id: string; pack_name: string; theme: Theme }[] {
-    return this.packs().flatMap((p) => packAppThemes(p).map((theme) => ({ pack_id: p.id, pack_name: p.name, theme })))
+  appThemeList(): { pack_id: string; pack_name: string; theme: Theme; fonts?: PackFace[] }[] {
+    return this.packs().flatMap((p) =>
+      packAppThemes(p).map((theme) => {
+        const fonts = checkPackFaces(p.fonts ?? [], theme)
+        return { pack_id: p.id, pack_name: p.name, theme, ...(fonts.length ? { fonts } : {}) }
+      }),
+    )
   }
 
   templateList(): TemplateEntry[] {
@@ -237,6 +249,17 @@ export class DashboardsMock {
             return { asset_id: aid, content_type: 'image/jpeg', width: 1600, height: 1000, data: btoa(bin) }
           }
         throw new MockError('not_found', 'no such asset')
+      }
+      case 'font': {
+        const fid = String(msg.font_id ?? '')
+        if (!/^[0-9a-f]{64}$/.test(fid)) throw new MockError('invalid_format', 'font_id must be a sha256 hex digest')
+        const file = this.packs().flatMap((p) => p.fonts ?? []).find((f) => f.font_id === fid)?.file
+        const url = file && FONT_URLS[file]
+        if (!url) throw new MockError('not_found', 'no such font')
+        const buf = new Uint8Array(await (await fetch(url)).arrayBuffer())
+        let bin = ''
+        for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000))
+        return { font_id: fid, content_type: 'font/woff2', data: btoa(bin) }
       }
       default:
         throw new MockError('unknown_command', `Unknown command: ${String(msg.type)}`)

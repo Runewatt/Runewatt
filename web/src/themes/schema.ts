@@ -61,6 +61,20 @@ export const FONT_CHOICES = [
 export type FontChoice = (typeof FONT_CHOICES)[number]
 
 /**
+ * Where a theme from a theme pack can use one of the pack's own fonts (`font.faces`): headings,
+ * body text and numbers (which follow `display` when unset). The built-in `font.display` and
+ * `font.body` are the fallback where the face isn't loaded: a theme exported without its pack, or
+ * before the face arrives.
+ */
+export const FACE_SLOTS = ['display', 'body', 'numbers'] as const
+export type FaceSlot = (typeof FACE_SLOTS)[number]
+
+/** A font family name that's safe in CSS (`valid_family` in runewatt-pkg). */
+export function isFamilyName(v: unknown): v is string {
+  return typeof v === 'string' && v.length <= 40 && /^[A-Za-z0-9][A-Za-z0-9 -]*$/.test(v) && !v.endsWith(' ') && !v.includes('  ')
+}
+
+/**
  * Page backdrops, drawn by Runewatt from the theme's colors (apply.ts `pageArt`): a theme names a
  * pattern and gives colors, never CSS or an image.
  * - mesh: soft blobs of color (what glass looks best over)
@@ -140,7 +154,7 @@ export interface Theme {
   /** One line about the theme's character, shown in the picker. */
   description?: string
   radius?: { s?: number; m?: number; l?: number }
-  font?: { display?: FontChoice; body?: FontChoice }
+  font?: { display?: FontChoice; body?: FontChoice; faces?: Partial<Record<FaceSlot, string>> }
   effects?: {
     /** Multiplier for the light glow effect, 0 disables. */
     glow?: number
@@ -320,6 +334,20 @@ export function validateTheme(input: unknown): ValidationResult {
         if (v === undefined) continue
         if (!(FONT_CHOICES as readonly unknown[]).includes(v)) errors.push(tr('ty.one_of', { key: `font.${k}`, list: FONT_CHOICES.join(', ') }))
         else outFont[k] = v as FontChoice
+      }
+      const faces = font.faces
+      if (faces !== undefined) {
+        if (!isObj(faces)) errors.push(tr('ty.object_key', { key: 'font.faces' }))
+        else {
+          const out: Partial<Record<FaceSlot, string>> = {}
+          for (const k of Object.keys(faces)) {
+            const v = faces[k]
+            if (!(FACE_SLOTS as readonly string[]).includes(k)) warnings.push(tr('ty.unknown_setting', { key: `font.faces.${k}` }))
+            else if (!isFamilyName(v)) errors.push(tr('ty.face', { key: `font.faces.${k}` }))
+            else out[k as FaceSlot] = v
+          }
+          outFont.faces = out
+        }
       }
     }
   }

@@ -5,6 +5,7 @@ import { BUILTIN_THEMES, DEFAULT_DARK, DEFAULT_LIGHT } from '@/themes/builtin'
 import { applyTheme } from '@/themes/apply'
 import { validateTheme, type Theme, type ValidationResult } from '@/themes/schema'
 import { movedTheme } from '@/themes/moved'
+import { checkPackFaces, type PackFace } from '@/themes/packFonts'
 import { loadJSON, saveJSON } from '@/utils/storage'
 
 /** Each built-in theme's description in the app's language. */
@@ -48,6 +49,8 @@ export interface PackTheme {
   pack_id: string
   pack_name: string
   theme: Theme
+  /** The pack fonts the theme's `font.faces` name (themes/packFonts.ts). */
+  fonts?: PackFace[]
 }
 
 /** Pack themes as received or stored: each re-validated, duplicates and bad entries dropped. */
@@ -56,12 +59,13 @@ export function checkPackThemes(list: unknown): PackTheme[] {
   const seen = new Set<string>()
   return list.flatMap((x) => {
     if (!x || typeof x !== 'object') return []
-    const { pack_id, pack_name, theme } = x as Record<string, unknown>
+    const { pack_id, pack_name, theme, fonts } = x as Record<string, unknown>
     if (typeof pack_id !== 'string' || typeof pack_name !== 'string') return []
     const r = validateTheme(theme)
     if (!r.ok || seen.has(r.theme.id)) return []
     seen.add(r.theme.id)
-    return [{ pack_id, pack_name, theme: r.theme }]
+    const faces = checkPackFaces(fonts, r.theme)
+    return [{ pack_id, pack_name, theme: r.theme, ...(faces.length ? { fonts: faces } : {}) }]
   })
 }
 

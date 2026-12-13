@@ -282,6 +282,10 @@ pub struct Manifest {
     /// Settings › Appearance.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub app_themes: Vec<String>,
+    /// Theme packs: typefaces (`fonts/*.woff2`) with their licenses, for the pack's app themes.
+    /// See [`crate::pack_fonts`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fonts: Vec<crate::pack_fonts::FontFamily>,
     /// What the plugin's devices look like when they announce themselves (mDNS, SSDP, USB,
     /// Bluetooth), so the server can point at it before it is installed. Data only. Kinds and
     /// probes from a newer format are skipped, not refused.
@@ -521,7 +525,8 @@ impl Manifest {
                     .iter()
                     .chain(self.templates.iter())
                     .chain(self.app_themes.iter())
-                    .chain(self.icon.iter());
+                    .chain(self.icon.iter())
+                    .chain(crate::pack_fonts::declared_paths(&self.fonts));
                 for r in referenced {
                     if !self.files.contains_key(r) {
                         return err(format!("{r} is referenced but not in files"));
@@ -530,8 +535,14 @@ impl Manifest {
             }
             return Ok(());
         }
-        if !self.themes.is_empty() || !self.templates.is_empty() || !self.app_themes.is_empty() {
-            return err("themes, app themes and templates are only allowed in theme packs (\"kind\": \"theme\")".into());
+        if !self.themes.is_empty()
+            || !self.templates.is_empty()
+            || !self.app_themes.is_empty()
+            || !self.fonts.is_empty()
+        {
+            return err(
+                "themes, app themes, templates and fonts are only allowed in theme packs (\"kind\": \"theme\")".into(),
+            );
         }
         validate_rel_path(&self.entry).map_err(Error::Manifest)?;
         if !self.entry.ends_with(".wasm") {

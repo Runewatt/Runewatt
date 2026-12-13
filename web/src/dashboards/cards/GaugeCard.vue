@@ -66,7 +66,7 @@ const ARC = (240 / 360) * C
   transition: stroke-dasharray calc(600ms * var(--motion-k, 1)) var(--ease-out);
 }
 .num {
-  font-family: var(--font-display);
+  font-family: var(--font-num, var(--font-display));
   font-weight: 700;
   font-size: 26px;
   fill: var(--ink);

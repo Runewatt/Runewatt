@@ -672,6 +672,7 @@ export function compileTheme(theme: DashboardTheme, assets: AssetResolver = () =
   const t = theme.type ?? {}
   v['--font-display'] = FONT_STACKS[t.display ?? 'bricolage']
   v['--font-body'] = FONT_STACKS[t.body ?? 'hyperlegible']
+  v['--font-num'] = v['--font-display']
   // None of these faces is drawn small, so numbers aren't scaled the way the app theme's may be.
   v['--num-size-adjust'] = 'none'
   const scale = Math.max(MIN_TYPE_SCALE, Math.min(MAX_TYPE_SCALE, dashOverride?.scale ?? t.scale ?? 1))

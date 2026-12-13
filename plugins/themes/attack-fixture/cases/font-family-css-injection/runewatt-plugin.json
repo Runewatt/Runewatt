@@ -1,0 +1,28 @@
+{
+ "manifest_version": 1,
+ "kind": "theme",
+ "id": "dev.runewatt.examples.theme_attack",
+ "name": "Attack fixture",
+ "version": "0.0.1",
+ "api": "0.1.0",
+ "description": "Each case must be rejected.",
+ "themes": [
+  "themes/attack.json"
+ ],
+ "app_themes": [
+  "app-themes/attack.json"
+ ],
+ "fonts": [
+  {
+   "family": "X'; } body { display:none } .x{",
+   "license": "OFL-1.1",
+   "license_file": "fonts/ofl.txt",
+   "files": [
+    {
+     "path": "fonts/panel.woff2",
+     "weight": 400
+    }
+   ]
+  }
+ ]
+}

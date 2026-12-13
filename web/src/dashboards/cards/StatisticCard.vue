@@ -78,7 +78,7 @@ const line = computed(() => {
   gap: 4px;
 }
 .v {
-  font-family: var(--font-display);
+  font-family: var(--font-num, var(--font-display));
   font-weight: var(--display-weight, 650);
   font-size: clamp(1.8rem, 14cqi, 2.8rem);
   line-height: 1.05;

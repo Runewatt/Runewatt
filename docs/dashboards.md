@@ -247,9 +247,10 @@ the scope it needs, and the dispatcher refuses it if the token doesn't have that
 | `themes/save` | `dashboards:write` | `theme` |
 | `themes/delete` | `dashboards:write` | `theme_id` |
 | `templates/list` | `dashboards:read` | – |
-| `app_themes/list` | `dashboards:read` | – (app themes from installed theme packs: `{pack_id, pack_name, theme}`) |
+| `app_themes/list` | `dashboards:read` | – (app themes from installed theme packs: `{pack_id, pack_name, theme, fonts?}`, where `fonts` lists the pack faces the theme uses: `{family, weight, style, font_id}`) |
 | `templates/adopt` | `dashboards:write` | `pack_id`, `template_id`, `title?` |
 | `asset` | `dashboards:read` | `asset_id` (a re-encoded pack image, base64 + content type) |
+| `font` | `dashboards:read` | `font_id` (a pack font, WOFF2 as base64) |
 | `subscribe` | `dashboards:read` | – (events when a dashboard is saved or deleted) |
 
 **Entity scopes apply:**
@@ -344,18 +345,21 @@ A theme pack is an `.rwp` with `"kind": "theme"` in `runewatt-plugin.json`:
 **What a pack can and can't contain:**
 
 - Allowed: dashboard theme JSON, app themes (`app_themes`, see below), dashboard templates
-  (ordinary dashboard documents) and raster images (PNG, JPEG, WebP).
-- Not allowed: wasm, `capabilities`, `domains`, `settings`, SVG, HTML, CSS or fonts.
+  (ordinary dashboard documents), raster images (PNG, JPEG, WebP) and, for the app themes, WOFF2
+  fonts with their license texts (`fonts`, see below).
+- Not allowed: wasm, `capabilities`, `domains`, `settings`, SVG, HTML, CSS, or fonts in any other
+  format.
 - Limits: 16 themes, 16 app themes, 16 templates, 16 images, 4 MiB per image and 16 KiB per app
-  theme.
+  theme; 8 font families and 16 font files, 256 KiB per font file and 1 MiB of fonts in all.
 
 **App themes.** `"app_themes": ["app-themes/deco.json"]` lists whole-UI looks for Settings ›
 Appearance, in the same JSON the Appearance page imports and exports (docs/ui.md, "Theme JSON").
 `runewatt-pkg::app_theme` checks them more strictly than an import:
 
 - unknown keys are errors, and colors are hex only (`#rgb` or `#rrggbb`, no alpha);
-- fonts, backdrop patterns, borders, corners, shadows, focus rings and heading cases come from
-  the UI's built-in lists (a unit test compares the lists with `web/src/themes/schema.ts`);
+- fonts, backdrop patterns, borders, corners, pills, dots, shadows, focus rings and heading cases
+  come from the UI's built-in lists (a unit test compares the lists with `web/src/themes/schema.ts`),
+  and a face in `font.faces` must be a family the pack's `fonts` declare;
 - ink must reach 4.5:1 on `bg`, `surface`, `surface-2`, every backdrop field and glass over
   each; muted ink 3:1 on `surface`; `accent-ink` 3:1 on `accent`.
 
@@ -378,6 +382,41 @@ A dashboard can pin one with `app:<id>` like a built-in theme.
 - It also lists every service a template's buttons call, and flags the sensitive ones.
 - Templates do nothing until you create a dashboard from one, and the result is validated like any
   dashboard (sensitive actions still need `confirm: true`).
+
+### Fonts in theme packs
+
+A pack's app themes can use typefaces the pack carries. The manifest declares each family:
+
+```json
+"fonts": [{ "family": "Michroma", "license": "OFL-1.1", "license_file": "fonts/michroma-ofl.txt",
+            "source": "https://github.com/googlefonts/Michroma-font",
+            "files": [{ "path": "fonts/michroma-latin-400.woff2", "weight": 400 }] }]
+```
+
+`weight` is a number or a `[low, high]` range for a variable font, and `style` is `normal` (the
+default) or `italic`. An app theme then sets `"font": {"display": "wide", "faces": {"display":
+"Michroma"}}`: `faces` has `display`, `body` and `numbers`, and the built-in `display` and `body`
+choices are what shows wherever the face isn't loaded (docs/ui.md, "Pack fonts").
+
+`runewatt-pkg::pack_fonts` checks them on every package parse:
+
+- **WOFF2 only**, header checked without decompressing: the `wOF2` signature, a single TrueType or
+  OpenType font (no collections), a declared length equal to the file's (so no trailing payload),
+  1–64 tables, a decompressed size of at most 8 MiB, the compressed data and any metadata inside
+  the file, and no private data block.
+- **Licensed.** Each family has an SPDX license from an allowlist that lets a font be bundled and
+  served (OFL-1.1, Apache-2.0, MIT, MIT-0, CC0-1.0, Ubuntu-font-1.0) and its text in the pack
+  (`fonts/*.txt`, UTF-8, at most 64 KiB; an OFL text must be the OFL).
+- **Declared and flat.** Paths are `fonts/<name>.woff2` and `fonts/<name>.txt` with plain lowercase
+  names, every file under `fonts/` is declared, and nothing is declared twice.
+- **Plain names.** Families are 1–40 letters, digits, single spaces and dashes, unique in the pack,
+  so a name can't end a CSS string; app themes may only name declared families.
+- **Small:** the limits above.
+
+The fonts are never parsed on the server. The browser's font sanitizer parses them when a theme that
+uses them shows: the bytes come over the WebSocket (`font`, by sha256 `font_id`) into a `FontFace`,
+so no font URL exists and CSP's `font-src` stays `'self' data:`. Fonts exist only for app themes;
+dashboard themes keep the built-in faces.
 
 ### Image pipeline
 
@@ -402,8 +441,9 @@ Every image is decoded and re-encoded by Runewatt before anything sees it
 | Threat | Mitigation |
 |---|---|
 | CSS injection (`};body{…`, `expression()`, `url(javascript:…)`) | No CSS in the format. Every value is typed and range-checked, re-normalized to hex, then `safeValue()`, and bound with `setProperty`. |
-| Exfiltration through remote resources (fonts, `url()`, `@import`) | No URLs at all. Fonts are built in. Background images must be pack files, re-encoded and served as `blob:`. |
+| Exfiltration through remote resources (fonts, `url()`, `@import`) | No URLs at all. Fonts are built in, or WOFF2 files in the pack, header-checked and handed to `FontFace` as bytes. Background images must be pack files, re-encoded and served as `blob:`. |
 | Malicious images (bombs, polyglots, SVG script) | Raster only, header limits before decoding, decoder limits, re-encoding. |
+| Malicious fonts (parser exploits, hidden payloads) | WOFF2 only, header-checked (declared length equals the file, bounded decompressed size, no private block), size-capped, licensed and declared; parsed only by the browser's font sanitizer, and only when a theme that uses them is shown or previewed. |
 | Unreadable or illegible themes used to hide or confuse | Contrast and font-size floors are validation errors. |
 | A theme restyling a security prompt (a fake "Cancel" that confirms, a hidden warning) | **Security-critical UI always renders in the app theme.** Sheets are teleported to `<body>`, outside the dashboard scope, and pin the app theme's variables with `useAppThemeVars()`. This covers the action confirmation, plugin and theme-pack consent, token creation and login. The lock tile switches to the app theme while armed. `web/src/dashboards/security.test.ts` mounts each of these inside a dashboard scope whose theme sets every variable and asserts the app values win. |
 | A template that quietly unlocks the door | Sensitive services need `confirm: true` (enforced in both validators). Services are listed and flagged at consent. Templates are inert until adopted. |

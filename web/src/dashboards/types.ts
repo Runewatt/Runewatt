@@ -14,6 +14,7 @@
 //   runewatt/dashboards/templates/list               -> TemplateEntry[]
 //   runewatt/dashboards/templates/adopt {pack_id, template_id, title?} -> Dashboard
 //   runewatt/dashboards/asset {asset_id}             -> {content_type, data (base64), width, height}
+//   runewatt/dashboards/font {font_id}               -> {content_type, data (base64)}
 
 export const CARD_TYPES = [
   'tile', 'toggle', 'slider', 'gauge', 'chart', 'list', 'button-row', 'value-text', 'image',

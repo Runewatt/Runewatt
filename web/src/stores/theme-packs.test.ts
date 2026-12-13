@@ -201,3 +201,36 @@ describe('the Appearance notice for a moved style', () => {
     expect(notice.querySelector('a')!.getAttribute('href')).toBe('/plugins?browse=theme')
   })
 })
+
+describe('fonts a theme pack carries', () => {
+  it('loads the showing theme’s pack faces over the WebSocket, and nothing for other themes', async () => {
+    const added: { family: string }[] = []
+    vi.stubGlobal(
+      'FontFace',
+      class {
+        constructor(public family: string) {}
+        load = () => Promise.resolve(this)
+      },
+    )
+    Object.defineProperty(document, 'fonts', { configurable: true, value: { add: (f: { family: string }) => added.push(f) } })
+    const withFace = { ...bauhaus, font: { ...bauhaus.font, faces: { display: 'Panel Sans' } } }
+    const fonts = [{ family: 'Panel Sans', weight: '400', style: 'normal', font_id: 'c'.repeat(64) }]
+    send.mockImplementation(async (m: { type: string; font_id?: string }) => {
+      if (m.type === 'runewatt/dashboards/app_themes/list') return [{ pack_id: PACK, pack_name: 'Bauhaus', theme: withFace, fonts }]
+      if (m.type === 'runewatt/dashboards/font') return { font_id: m.font_id, content_type: 'font/woff2', data: btoa('wOF2') }
+      return []
+    })
+    saveChoice('signal')
+    const theme = useThemeStore()
+    useThemePacks()
+    await settle()
+    const fontCalls = () => send.mock.calls.filter(([m]) => m.type === 'runewatt/dashboards/font')
+    expect(theme.packOf('bauhaus')?.fonts).toEqual(fonts)
+    expect(fontCalls()).toEqual([])
+    theme.choose('bauhaus')
+    await settle()
+    expect(fontCalls()).toEqual([[{ type: 'runewatt/dashboards/font', font_id: 'c'.repeat(64) }]])
+    expect(added.map((f) => f.family)).toEqual(['Runewatt bauhaus Panel Sans'])
+    vi.unstubAllGlobals()
+  })
+})

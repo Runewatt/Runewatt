@@ -7,7 +7,8 @@
 //!   owner edits it; saving it stores it like any other.
 //! * User-made dashboard themes live in `.storage/runewatt.dashboard_themes`. Themes from
 //!   installed theme packs are read from the (signature-checked) packages; their images are
-//!   decoded and re-encoded once (`runewatt_pkg::theme_pack`) and served by asset id only.
+//!   decoded and re-encoded once (`runewatt_pkg::theme_pack`) and served by asset id only, and
+//!   their fonts (header-checked WOFF2, `runewatt_pkg::pack_fonts`) by font id only.
 //! * Scopes: `dashboards:read` / `dashboards:write`, declared per command (default deny). A
 //!   token that can't read every entity gets dashboards with cards for unreadable entities
 //!   removed, so a dashboard never reveals entities its reader can't see.
@@ -42,6 +43,8 @@ struct PackCache {
     app_themes: Vec<Value>,
     templates: Vec<Value>,
     images: HashMap<String, ProcessedImage>,
+    /// font id (sha256 of the WOFF2) → bytes, for app themes' `font.faces`.
+    fonts: HashMap<String, Vec<u8>>,
 }
 
 pub struct DashboardSystem {
@@ -244,7 +247,12 @@ impl DashboardSystem {
                         }));
                     }
                     for t in c.app_themes {
-                        next.app_themes.push(json!({"pack_id": m.id, "pack_name": m.name, "theme": t}));
+                        let mut entry = json!({"pack_id": m.id, "pack_name": m.name, "theme": t});
+                        let faces = runewatt_pkg::pack_fonts::faces_for(&entry["theme"], &c.fonts);
+                        if !faces.is_empty() {
+                            entry["fonts"] = faces.into();
+                        }
+                        next.app_themes.push(entry);
                     }
                     for d in c.templates {
                         let actions: Vec<Value> = runewatt_pkg::dashboard::dashboard_actions(&d)
@@ -257,6 +265,7 @@ impl DashboardSystem {
                         }));
                     }
                     next.images.extend(c.images);
+                    next.fonts.extend(c.fonts.into_iter().map(|f| (f.id, f.bytes)));
                 }
                 Err(e) => tracing::warn!(pack = %entry.id, "theme pack content refused: {e}"),
             }
@@ -300,6 +309,20 @@ impl DashboardSystem {
             "content_type": img.content_type,
             "width": img.width, "height": img.height,
             "data": base64::engine::general_purpose::STANDARD.encode(&img.bytes),
+        }))
+    }
+
+    /// A font an installed theme pack carries, by font id (`fonts` in `app_theme_list`).
+    pub fn font(&self, id: &str) -> Result<Value, WsError> {
+        if id.len() != 64 || !id.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Err(WsError::invalid("font_id must be a sha256 hex digest"));
+        }
+        self.refresh_packs();
+        let cache = self.packs.lock();
+        let bytes = cache.fonts.get(id).ok_or_else(|| WsError::not_found("no such font"))?;
+        Ok(json!({
+            "font_id": id, "content_type": "font/woff2",
+            "data": base64::engine::general_purpose::STANDARD.encode(bytes),
         }))
     }
 
@@ -1032,7 +1055,7 @@ impl WsExtension for DashboardsExt {
                 .params(json!({"type": "object", "required": ["theme"], "properties": {"theme": OBJ()}})),
             WsCommandSpec::new("runewatt/dashboards/themes/delete", Need::DashboardsWrite, "Delete a user dashboard theme")
                 .params(json!({"type": "object", "required": ["theme_id"], "properties": {"theme_id": {"type": "string"}}})),
-            WsCommandSpec::new("runewatt/dashboards/app_themes/list", Need::DashboardsRead, "App themes from installed theme packs (looks for the whole UI)")
+            WsCommandSpec::new("runewatt/dashboards/app_themes/list", Need::DashboardsRead, "App themes from installed theme packs (looks for the whole UI), with the pack fonts each uses")
                 .result(json!({"type": "array", "items": OBJ()})),
             WsCommandSpec::new("runewatt/dashboards/templates/list", Need::DashboardsRead, "Dashboard templates from installed theme packs"),
             WsCommandSpec::new("runewatt/dashboards/templates/adopt", Need::DashboardsWrite, "Create a dashboard from a template")
@@ -1040,6 +1063,8 @@ impl WsExtension for DashboardsExt {
                     "properties": {"pack_id": {"type": "string"}, "template_id": {"type": "string"}, "title": {"type": "string"}}})),
             WsCommandSpec::new("runewatt/dashboards/asset", Need::DashboardsRead, "A re-encoded theme-pack image by asset id (base64)")
                 .params(json!({"type": "object", "required": ["asset_id"], "properties": {"asset_id": {"type": "string"}}})),
+            WsCommandSpec::new("runewatt/dashboards/font", Need::DashboardsRead, "A theme-pack font (WOFF2) by font id (base64)")
+                .params(json!({"type": "object", "required": ["font_id"], "properties": {"font_id": {"type": "string"}}})),
             WsCommandSpec::new("runewatt/dashboards/run_action", Need::ServicesCall, "Run a stored dashboard action as the caller (targets re-checked; sensitive or less-trusted actions need confirmed: true)")
                 .params(json!({"type": "object", "properties": {
                     "dashboard_id": {"type": "string"}, "card_id": {"type": "string"},
@@ -1103,6 +1128,7 @@ impl WsExtension for DashboardsExt {
                         "asset" => {
                             sys.asset(req.str("asset_id").ok_or_else(|| WsError::invalid("asset_id is required"))?)
                         }
+                        "font" => sys.font(req.str("font_id").ok_or_else(|| WsError::invalid("font_id is required"))?),
                         _ => Err(WsError::new("unknown_command", "Unknown command.")),
                     }
                 };

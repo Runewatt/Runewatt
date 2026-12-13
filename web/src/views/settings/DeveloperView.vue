@@ -502,7 +502,7 @@ code {
   color: var(--ink);
 }
 .count {
-  font-family: var(--font-display);
+  font-family: var(--font-num, var(--font-display));
   font-variant-numeric: tabular-nums;
   font-size: var(--t-xs);
   color: var(--ink-muted);

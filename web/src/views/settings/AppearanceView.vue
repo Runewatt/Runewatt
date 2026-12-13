@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import type { IconName } from '@/components/icons'
@@ -18,6 +18,8 @@ const theme = useThemeStore()
 const toasts = useToasts()
 const packs = useThemePacks()
 const accounts = useAccounts()
+// The previews show packs' themes in their own fonts.
+watch(() => theme.packThemes, (list) => packs.loadFonts(list.map((p) => p.theme.id)), { immediate: true })
 
 /** A saved style that became a theme pack: what's showing instead, and what happens next. */
 function movedNote(id: string): string {
