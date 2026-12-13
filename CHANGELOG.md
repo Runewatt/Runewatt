@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.133 (2026-12-13)
+
+- Official plugins installed from an earlier Runewatt release update by themselves again after Runewatt updates itself, instead of all waiting for review.
+
 ## v0.8.132 (2026-12-13)
 
 - Settings › Server › Updates is one compact panel: what's out, Check now, when Runewatt updates itself, whether official plugins do, and what the last check did with each plugin. About shows whether Runewatt is up to date, with Check now.
