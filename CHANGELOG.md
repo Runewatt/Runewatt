@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.99 (2026-12-13)
+
+- Security: a limited token no longer sees code cards about entities it can't read.
+
 ## v0.8.98 (2026-12-13)
 
 - Security: a limited token now sees only the energy meters it's allowed to read.
