@@ -220,7 +220,11 @@ impl Cameras {
         }
         let s = |k: &str| a.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
         let (user, pass) = (s("username"), a.get("password").and_then(Value::as_str));
-        let plugin = self.plugins.as_ref().filter(|p| p.manager.status(&owner).is_some());
+        // With plugins on, whoever answers is held to its LAN grants: one that isn't a loaded
+        // plugin (unloaded since it answered, for one) has none, so its addresses are refused.
+        // Only with plugins off, where no plugin can own a camera, do built-in owners go
+        // unchecked.
+        let plugin = self.plugins.as_ref();
 
         let stream = match s("stream_url") {
             None => None,
