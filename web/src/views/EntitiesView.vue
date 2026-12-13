@@ -402,6 +402,13 @@ kbd {
     display: none;
   }
 }
+/* Room above and below the filter row for the chips' finger-sized hit areas (base.css), inside its scroller. */
+@media (pointer: coarse) {
+  .chips {
+    padding-block: 5px;
+    margin-block: -5px;
+  }
+}
 @media (max-width: 760px) {
   /* One row of filters that scrolls sideways, edge to edge, instead of seven wrapped rows. */
   .chips {

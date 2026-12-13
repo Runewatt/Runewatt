@@ -280,6 +280,23 @@ a {
   transform: scale(0.92);
 }
 
+/* On touch screens, controls drawn smaller than a fingertip get an invisible hit area of at least 44 px around
+   them, so they keep their look and taps still land. Position is set only where nothing else sets it. */
+@media (pointer: coarse) {
+  :where(.icon-btn, .btn-small, button.chip, button.tab, button.mode, [role='switch']) {
+    position: relative;
+  }
+  :is(.icon-btn, .btn-small, button.chip, button.tab, button.mode, [role='switch'])::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}
+
 /* ---- Inputs ---- */
 .field {
   display: grid;

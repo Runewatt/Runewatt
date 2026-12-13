@@ -397,6 +397,16 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
   background: var(--surface-2);
   transition: background-color 200ms, color 200ms;
 }
+/* Touch screens: a mode is a finger-sized pill (base.css widens the hit area the rest of the way). */
+@media (pointer: coarse) {
+  .modes {
+    gap: 8px;
+  }
+  .mode {
+    min-height: 40px;
+    padding: 0 12px;
+  }
+}
 .mode[aria-checked='true'] {
   background: var(--tone);
   color: var(--bg);
