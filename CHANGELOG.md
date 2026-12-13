@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.39 (2026-12-13)
+
+- The Docker build no longer needs CMake, now that nothing builds a C crypto library.
+
 ## v0.8.38 (2026-12-13)
 
 - Plugin signature checks (Sigstore) now use pure-Rust crypto. Signatures it can't check are refused, never passed.
