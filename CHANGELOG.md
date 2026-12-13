@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.89 (2026-12-13)
+
+- Plugins start faster after a restart: their compiled code is kept on disk, checked against tampering, and never included in backups.
+
 ## v0.8.88 (2026-12-13)
 
 - Security: person/list shows a limited token only the people whose entities it may read.
