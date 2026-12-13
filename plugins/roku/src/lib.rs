@@ -264,7 +264,8 @@ impl Roku {
             .manufacturer(xml_tag(&info, "vendor-name").unwrap_or("Roku"))
             .model(model)
             .serial_number(serial.clone())
-            .sw_version(xml_tag(&info, "software-version").unwrap_or(""));
+            .sw_version(xml_tag(&info, "software-version").unwrap_or(""))
+            .address(host);
         let features = BASE | if is_tv { TV } else { 0 };
         let entity = Entity::register(
             EntityDescription::new("media_player", format!("roku-{serial}"))
