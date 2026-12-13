@@ -31,7 +31,11 @@ const api:PluginUi={
     inflight++
     try {return await command('call',{service,data,confirmed:true}) as T} finally {inflight--}
   },
-  async openPage(){if(bundle.value) await router.push(pageLocation(bundle.value.page))},
+  async openPage(entityId?:string){
+    if(!bundle.value) return
+    if(entityId!==undefined && !/^[a-z_]+\.[a-z0-9_]+$/.test(entityId)) throw new Error(t('pu.unavailable'))
+    await router.push(pageLocation({...bundle.value.page,entity_id:entityId??bundle.value.page.entity_id}))
+  },
 }
 async function check(epoch:number){
   if(!active || epoch!==generation.value) return

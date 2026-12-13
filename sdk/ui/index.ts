@@ -4,7 +4,8 @@ export interface PluginUi {
   readonly context: { pluginId: string; pageId: string; entityId: string | null; placement: 'page' | 'entity' | 'card'; demo: boolean }
   call<T = Record<string, unknown>>(service: string, data?: Record<string, unknown>): Promise<T>
   entities(): Promise<UiEntity[]>
-  openPage(): Promise<void>
+  /** Open this page full size: for this entity, or for another of the plugin's entities that has the page. */
+  openPage(entityId?: string): Promise<void>
 }
 
 function bounded<T>(work: () => Promise<T>, signal: AbortSignal, milliseconds: number): Promise<T> {

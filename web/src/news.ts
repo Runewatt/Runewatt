@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'frame-gallery-tvs', date: '2026-12-13', where: '/plugin-pages', crumb: ['Plugin pages'],
+    title: 'The Frame gallery says when a TV needs pairing',
+    body: 'Each Frame TV now shows whether it is paired, waiting for you to choose Allow on its screen, turned Runewatt away or not answering, with a Pair button right there. With more than one Samsung TV, the gallery lists them all and switches to another TV\'s art in one click.',
+  },
+  {
     id: 'installed-kinds', date: '2026-12-13', where: '/plugins', crumb: ['Plugins', 'Installed'],
     title: 'Installed works like Browse',
     body: 'Plugins has two tabs now, Installed and Browse, and each has Plugins and Themes underneath with how many of each, so installed theme packs are one tap from your plugins.',
