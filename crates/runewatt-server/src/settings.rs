@@ -660,7 +660,7 @@ fn build_specs() -> Vec<Spec> {
             .at("plugins", "Runtime").help("How plugin code runs. Pulley is slower but never turns plugin input into native code, an extra layer against compiler bugs."),
         Spec::server("plugin_isolation", "Separate plugin process", Kind::Bool,
             |o| json!(o.plugins.isolation), |o, v| o.plugins.isolation = v.as_bool().unwrap_or(false))
-            .at("plugins", "Runtime").help("Linux only, experimental. Plugins run in a process of their own that can't open files, reach the network or start programs, under a memory cap where Runewatt's cgroup is delegated to it. A plugin that breaks out of its sandbox is still stuck there. The Plugins page shows how it's doing."),
+            .at("plugins", "Runtime").help("Linux only, experimental. Plugins run in a process of their own that can't open files, reach the network or start programs. Where Runewatt's cgroup is delegated to it, that process also has a memory limit. A plugin that breaks out of its sandbox is still stuck there. The Plugins page shows how it's doing."),
         Spec::server("plugin_auto_update", "Update official plugins by themselves", Kind::Bool,
             |o| json!(o.plugins.auto_update), |o, v| o.plugins.auto_update = v.as_bool().unwrap_or(true))
             .at("plugins", "Catalog").applies(Now)

@@ -638,7 +638,10 @@ impl WorkerPool {
     fn explain_exit(&self, why: String, s: &PoolState) -> String {
         match self.cap() {
             Ok(cap) if s.capped && cap.oom_kills().unwrap_or(0) > s.oom_kills_at_start => {
-                format!("{why}; the kernel killed it for going over its {} MiB memory cap", cap.bytes >> 20)
+                format!(
+                    "{why}; it was stopped for using more than the {} MB of memory plugins are allowed",
+                    cap.bytes >> 20
+                )
             }
             _ => why,
         }

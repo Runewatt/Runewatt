@@ -2035,7 +2035,7 @@
   "sset.plugin_engine.cranelift": "Cranelift (native code, fastest)",
   "sset.plugin_engine.pulley": "Pulley (interpreter, no native code from plugins)",
   "sset.plugin_isolation": "Separate plugin process",
-  "sset.plugin_isolation.help": "Linux only, experimental. Plugins run in a process of their own that can't open files, reach the network or start programs, under a memory cap where Runewatt's cgroup is delegated to it. A plugin that breaks out of its sandbox is still stuck there. The Plugins page shows how it's doing.",
+  "sset.plugin_isolation.help": "Linux only, experimental. Plugins run in a process of their own that can't open files, reach the network or start programs. Where Runewatt's cgroup is delegated to it, that process also has a memory limit. A plugin that breaks out of its sandbox is still stuck there. The Plugins page shows how it's doing.",
   "sset.catalog_url": "Catalog address",
   "sset.catalog_url.help": "A signed index.json to browse and install plugins from (https). Empty: no network catalog.",
   "sset.catalog_name": "Catalog name",
