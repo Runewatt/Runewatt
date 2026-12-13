@@ -290,7 +290,7 @@ h2 {
 /* Slots */
 .slots .pill-accent {
   background: var(--selection-soft);
-  color: var(--selection);
+  color: color-mix(in oklab, var(--selection) 70%, var(--ink));
 }
 .slots {
   display: grid;

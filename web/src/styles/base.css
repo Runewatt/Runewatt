@@ -376,21 +376,22 @@ textarea.input {
   color: var(--ink-muted);
   white-space: nowrap;
 }
+/* The text leans toward the ink: the plain token on its own tint read below 4.5:1 in some themes. */
 .pill-on {
   background: var(--on-soft);
-  color: var(--on);
+  color: color-mix(in oklab, var(--on) 70%, var(--ink));
 }
 .pill-warn {
   background: var(--warn-soft);
-  color: var(--warn);
+  color: color-mix(in oklab, var(--warn) 70%, var(--ink));
 }
 .pill-danger {
   background: var(--danger-soft);
-  color: var(--danger);
+  color: color-mix(in oklab, var(--danger) 70%, var(--ink));
 }
 .pill-accent {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: color-mix(in oklab, var(--accent) 70%, var(--ink));
 }
 
 /* Theme switch cross-fade (View Transitions API) */

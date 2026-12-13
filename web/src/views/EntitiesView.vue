@@ -309,7 +309,7 @@ kbd {
   color: var(--ink-muted);
 }
 .chip span {
-  color: var(--ink-faint);
+  color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
 }
 .chip[aria-checked='true'] {
@@ -317,7 +317,7 @@ kbd {
   color: var(--bg);
 }
 .chip[aria-checked='true'] span {
-  color: color-mix(in oklab, var(--bg) 60%, transparent);
+  color: color-mix(in oklab, var(--bg) 75%, var(--ink));
 }
 .list {
   list-style: none;
@@ -376,7 +376,7 @@ kbd {
 }
 .eid {
   font-size: var(--t-xs);
-  color: var(--ink-faint);
+  color: var(--ink-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

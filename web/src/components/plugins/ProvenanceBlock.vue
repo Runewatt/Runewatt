@@ -108,17 +108,18 @@ const workflow = computed(() => props.provenance.workflow ?? t(tier.value === 'v
   padding: 3px 9px 3px 7px;
   border-radius: 99px;
 }
+/* Text leans toward the ink, as pills do (base.css), to stay readable on its own tint. */
 .badge.ok {
   background: var(--on-soft);
-  color: var(--on);
+  color: color-mix(in oklab, var(--on) 70%, var(--ink));
 }
 .badge.warn {
   background: var(--warn-soft, var(--danger-soft));
-  color: var(--warn, var(--danger));
+  color: color-mix(in oklab, var(--warn, var(--danger)) 70%, var(--ink));
 }
 .badge.bad {
   background: var(--danger-soft);
-  color: var(--danger);
+  color: color-mix(in oklab, var(--danger) 70%, var(--ink));
 }
 .prov {
   display: flex;

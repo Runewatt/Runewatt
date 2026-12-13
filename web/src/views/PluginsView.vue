@@ -575,7 +575,7 @@ async function saveConfig(config: Record<string, unknown>) {
 </template>
 
 <style scoped>
-.entity-count { background: var(--selection-soft); color: var(--selection); }
+.entity-count { background: var(--selection-soft); color: color-mix(in oklab, var(--selection) 70%, var(--ink)); }
 .entity-count strong { font-size: var(--t-l); }
 
 .upd {
