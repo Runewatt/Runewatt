@@ -75,10 +75,11 @@ export type FontChoice = (typeof FONT_CHOICES)[number]
  * - waves: rows of scalloped lines
  * - columns: a layout grid of columns and gutters, every other column tinted
  * - cells: round cells packed like a honeycomb
+ * - bands: racing stripes, a band of each color `size` px tall across the page below the middle
  */
 export const BACKDROP_PATTERNS = [
   'mesh', 'stars', 'grid', 'dots', 'stripes', 'checker', 'sunset',
-  'grain', 'halftone', 'shapes', 'terrazzo', 'sunburst', 'waves', 'columns', 'cells',
+  'grain', 'halftone', 'shapes', 'terrazzo', 'sunburst', 'waves', 'columns', 'cells', 'bands',
 ] as const
 export type BackdropPattern = (typeof BACKDROP_PATTERNS)[number]
 

@@ -1,0 +1,431 @@
+//! App themes carried by theme packs (`app-themes/*.json`).
+//!
+//! An app theme restyles the whole UI (Settings › Appearance), in the same JSON format the
+//! Appearance page imports and exports (`web/src/themes/schema.ts`). A pack's copy is checked
+//! here more strictly than an import, because it arrives from a catalog rather than from the
+//! person choosing it:
+//!
+//! * unknown keys are errors, not warnings;
+//! * colors are hex only (`#rgb` or `#rrggbb`, no alpha), never `rgb()`, `var()` or other CSS;
+//! * fonts, patterns, borders, corners, shadows and focus rings come from the built-in lists;
+//!   numbers are range-checked; the backdrop is a named pattern drawn by the app, never CSS or
+//!   an image;
+//! * text must stay readable: ink on the page, cards, raised surfaces, every backdrop field
+//!   and glass over each, muted text on cards and text on accent buttons all have floors.
+//!
+//! `tests::lists_match_the_web_schema` keeps the lists in step with the UI.
+
+use crate::dashboard_theme::{Checked, PALETTE_KEYS, V, contrast, valid_theme_id};
+use serde_json::{Map, Value};
+
+pub const MAX_APP_THEME_BYTES: usize = 16 * 1024;
+
+/// Optional tokens (`EXTRA_TOKEN_KEYS` in the UI).
+pub const EXTRA_TOKEN_KEYS: &[&str] = &[
+    "selection",
+    "selection-ink",
+    "link",
+    "notice",
+    "notice-ink",
+    "focus",
+    "shadow",
+    "state-light",
+    "state-heat",
+    "state-cool",
+    "state-open",
+    "state-locked",
+    "state-alarm",
+    "state-motion",
+];
+/// Self-hosted typefaces the UI ships (no font files from packs).
+pub const FONT_CHOICES: &[&str] = &[
+    "bricolage",
+    "hyperlegible",
+    "system",
+    "serif",
+    "mono",
+    "rounded",
+    "comic",
+    "deco",
+    "slab",
+    "pixel",
+    "typewriter",
+    "condensed",
+    "geometric",
+    "oldstyle",
+    "wide",
+    "grotesk",
+    "script",
+    "humanist",
+];
+pub const BACKDROP_PATTERNS: &[&str] = &[
+    "mesh", "stars", "grid", "dots", "stripes", "checker", "sunset", "grain", "halftone", "shapes", "terrazzo",
+    "sunburst", "waves", "columns", "cells", "bands",
+];
+pub const BORDER_STYLES: &[&str] = &["line", "bevel", "brutal", "double", "dashed", "engraved", "rule"];
+pub const CORNER_SHAPES: &[&str] = &["round", "bevel", "notch", "scoop", "squircle", "leaf"];
+pub const SHADOW_STYLES: &[&str] = &["soft", "hard", "long", "pressed", "gloss"];
+pub const FOCUS_RINGS: &[&str] = &["solid", "double", "dashed", "dotted"];
+pub const HEADING_CASES: &[&str] = &["normal", "upper", "small-caps"];
+
+/// The backdrop colors that fill areas text can sit on (`backdropFields` in the UI): the rest
+/// only draw thin marks.
+pub fn backdrop_fields(pattern: &str, colors: &[String]) -> Vec<String> {
+    match pattern {
+        "grain" | "terrazzo" => vec![],
+        "stars" | "grid" | "dots" | "halftone" | "sunburst" | "waves" | "columns" | "cells" => {
+            colors.iter().skip(1).cloned().collect()
+        }
+        "sunset" if colors.len() > 1 => colors[..colors.len() - 1].to_vec(),
+        _ => colors.to_vec(),
+    }
+}
+
+fn rgb(hex: &str) -> [f64; 3] {
+    let n = u32::from_str_radix(hex.get(1..7).unwrap_or("000000"), 16).unwrap_or(0);
+    [((n >> 16) & 255) as f64, ((n >> 8) & 255) as f64, (n & 255) as f64]
+}
+
+/// `a` laid over `b` at `opacity`, as hex (`mixOver` in the UI).
+pub fn mix_over(a: &str, b: &str, opacity: f64) -> String {
+    let (x, y) = (rgb(a), rgb(b));
+    let ch = |i: usize| (x[i] * opacity + y[i] * (1.0 - opacity)).round().clamp(0.0, 255.0) as u8;
+    format!("#{:02x}{:02x}{:02x}", ch(0), ch(1), ch(2))
+}
+
+fn number(v: &mut V, out: &mut Map<String, Value>, o: &Map<String, Value>, path: &str, key: &str, lo: f64, hi: f64) {
+    if let Some(x) = o.get(key)
+        && let Some(n) = v.num(&format!("{path}.{key}"), x, lo, hi)
+    {
+        out.insert(key.into(), n.into());
+    }
+}
+
+fn pick(v: &mut V, out: &mut Map<String, Value>, o: &Map<String, Value>, path: &str, key: &str, options: &[&str]) {
+    if let Some(x) = o.get(key)
+        && let Some(s) = v.choice(&format!("{path}.{key}"), x, options)
+    {
+        out.insert(key.into(), s.into());
+    }
+}
+
+/// Validate and normalize an app theme from a theme pack.
+pub fn validate_app_theme(input: &Value) -> Checked {
+    let mut v = V::new();
+    if serde_json::to_vec(input).map(|b| b.len()).unwrap_or(usize::MAX) > MAX_APP_THEME_BYTES {
+        return Err(vec![format!("theme: larger than {MAX_APP_THEME_BYTES} bytes")]);
+    }
+    let Some(o) = v.obj("theme", input) else { return Err(v.errors) };
+    v.only(
+        "theme",
+        o,
+        &[
+            "id",
+            "name",
+            "scheme",
+            "description",
+            "tokens",
+            "radius",
+            "font",
+            "effects",
+            "headings",
+            "backdrop",
+            "glass",
+        ],
+    );
+    let mut out = Map::new();
+    match o.get("id").and_then(Value::as_str) {
+        Some(id) if valid_theme_id(id) => {
+            out.insert("id".into(), id.into());
+        }
+        _ => v.err("id", "must be 2–41 lowercase letters, numbers or dashes"),
+    }
+    if let Some(n) = v.text("name", o.get("name").unwrap_or(&Value::Null), 1, 48) {
+        out.insert("name".into(), n.into());
+    }
+    if let Some(s) = v.choice("scheme", o.get("scheme").unwrap_or(&Value::Null), &["light", "dark"]) {
+        out.insert("scheme".into(), s.into());
+    }
+    if let Some(d) = o.get("description")
+        && let Some(d) = v.text("description", d, 0, 120)
+        && !d.is_empty()
+    {
+        out.insert("description".into(), d.into());
+    }
+
+    let mut tokens = Map::new();
+    if let Some(t) = v.obj("tokens", o.get("tokens").unwrap_or(&Value::Null)) {
+        let allowed: Vec<&str> = PALETTE_KEYS.iter().chain(EXTRA_TOKEN_KEYS).copied().collect();
+        v.only("tokens", t, &allowed);
+        for key in &allowed {
+            match t.get(*key) {
+                None if PALETTE_KEYS.contains(key) => v.err(&format!("tokens.{key}"), "is missing"),
+                None => {}
+                Some(c) => {
+                    if let Some(c) = v.color(&format!("tokens.{key}"), c, false) {
+                        tokens.insert((*key).into(), c.into());
+                    }
+                }
+            }
+        }
+    }
+
+    if let Some(r) = o.get("radius")
+        && let Some(r) = v.obj("radius", r)
+    {
+        v.only("radius", r, &["s", "m", "l"]);
+        let mut m = Map::new();
+        for k in ["s", "m", "l"] {
+            number(&mut v, &mut m, r, "radius", k, 0.0, 48.0);
+        }
+        out.insert("radius".into(), m.into());
+    }
+    if let Some(f) = o.get("font")
+        && let Some(f) = v.obj("font", f)
+    {
+        v.only("font", f, &["display", "body"]);
+        let mut m = Map::new();
+        for k in ["display", "body"] {
+            pick(&mut v, &mut m, f, "font", k, FONT_CHOICES);
+        }
+        out.insert("font".into(), m.into());
+    }
+    if let Some(e) = o.get("effects")
+        && let Some(e) = v.obj("effects", e)
+    {
+        let keys = [
+            "glow",
+            "outline",
+            "elevation",
+            "border",
+            "textGlow",
+            "scanlines",
+            "corners",
+            "shadow",
+            "focusRing",
+            "iconStroke",
+        ];
+        v.only("effects", e, &keys);
+        let mut m = Map::new();
+        number(&mut v, &mut m, e, "effects", "glow", 0.0, 2.0);
+        number(&mut v, &mut m, e, "effects", "elevation", 0.0, 2.0);
+        number(&mut v, &mut m, e, "effects", "textGlow", 0.0, 1.0);
+        number(&mut v, &mut m, e, "effects", "iconStroke", 1.0, 3.0);
+        for k in ["outline", "scanlines"] {
+            if let Some(x) = e.get(k)
+                && let Some(b) = v.boolean(&format!("effects.{k}"), x)
+            {
+                m.insert(k.into(), b.into());
+            }
+        }
+        pick(&mut v, &mut m, e, "effects", "border", BORDER_STYLES);
+        pick(&mut v, &mut m, e, "effects", "corners", CORNER_SHAPES);
+        pick(&mut v, &mut m, e, "effects", "shadow", SHADOW_STYLES);
+        pick(&mut v, &mut m, e, "effects", "focusRing", FOCUS_RINGS);
+        out.insert("effects".into(), m.into());
+    }
+    if let Some(h) = o.get("headings")
+        && let Some(h) = v.obj("headings", h)
+    {
+        v.only("headings", h, &["case", "tracking", "weight"]);
+        let mut m = Map::new();
+        pick(&mut v, &mut m, h, "headings", "case", HEADING_CASES);
+        number(&mut v, &mut m, h, "headings", "tracking", -0.05, 0.3);
+        number(&mut v, &mut m, h, "headings", "weight", 300.0, 900.0);
+        out.insert("headings".into(), m.into());
+    }
+    let mut fields: Vec<String> = Vec::new();
+    if let Some(b) = o.get("backdrop")
+        && let Some(b) = v.obj("backdrop", b)
+    {
+        v.only("backdrop", b, &["pattern", "colors", "size"]);
+        let mut m = Map::new();
+        let pattern = v.choice("backdrop.pattern", b.get("pattern").unwrap_or(&Value::Null), BACKDROP_PATTERNS);
+        let mut colors = Vec::new();
+        match b.get("colors").and_then(Value::as_array) {
+            Some(list) if (1..=4).contains(&list.len()) => {
+                for (i, c) in list.iter().enumerate() {
+                    if let Some(c) = v.color(&format!("backdrop.colors[{i}]"), c, false) {
+                        colors.push(c);
+                    }
+                }
+            }
+            _ => v.err("backdrop.colors", "must be a list of 1 to 4 colors"),
+        }
+        number(&mut v, &mut m, b, "backdrop", "size", 8.0, 160.0);
+        if let Some(p) = pattern {
+            fields = backdrop_fields(&p, &colors);
+            m.insert("pattern".into(), p.into());
+        }
+        m.insert("colors".into(), colors.into_iter().map(Value::from).collect::<Vec<_>>().into());
+        out.insert("backdrop".into(), m.into());
+    }
+    let mut glass = None;
+    if let Some(g) = o.get("glass")
+        && let Some(g) = v.obj("glass", g)
+    {
+        v.only("glass", g, &["opacity", "blur"]);
+        let opacity = v.num("glass.opacity", g.get("opacity").unwrap_or(&Value::Null), 0.4, 0.95);
+        let blur = v.num("glass.blur", g.get("blur").unwrap_or(&Value::Null), 0.0, 32.0);
+        if let (Some(opacity), Some(blur)) = (opacity, blur) {
+            glass = Some(opacity);
+            out.insert("glass".into(), serde_json::json!({"opacity": opacity, "blur": blur}));
+        }
+    }
+
+    if v.errors.is_empty() {
+        let tok = |k: &str| tokens.get(k).and_then(Value::as_str).unwrap_or("#000000").to_owned();
+        let floor = |v: &mut V, fg: &str, fg_c: &str, bg: &str, bg_c: &str, min: f64| {
+            let r = contrast(fg_c, bg_c);
+            if r < min {
+                v.err("tokens", format!("{fg} on {bg} has contrast {r:.1}:1 (at least {min}:1 needed)"));
+            }
+        };
+        for (fg, bg, min) in [
+            ("ink", "bg", 4.5),
+            ("ink", "surface", 4.5),
+            ("ink", "surface-2", 4.5),
+            ("ink-muted", "surface", 3.0),
+            ("accent-ink", "accent", 3.0),
+        ] {
+            floor(&mut v, fg, &tok(fg), bg, &tok(bg), min);
+        }
+        let ink = tok("ink");
+        for c in &fields {
+            floor(&mut v, "ink", &ink, &format!("backdrop color {c}"), c, 4.5);
+        }
+        if let Some(op) = glass {
+            let surface = tok("surface");
+            for (label, under) in
+                std::iter::once(("bg".to_owned(), tok("bg"))).chain(fields.iter().map(|c| (c.clone(), c.clone())))
+            {
+                floor(&mut v, "ink", &ink, &format!("glass over {label}"), &mix_over(&surface, &under, op), 4.5);
+            }
+        }
+    }
+    if !v.errors.is_empty() {
+        return Err(v.errors);
+    }
+    out.insert("tokens".into(), tokens.into());
+    Ok(Value::Object(out))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::path::PathBuf;
+
+    fn base() -> Value {
+        json!({
+            "id": "putty", "name": "Putty", "scheme": "light",
+            "tokens": {
+                "bg": "#e9e2d0", "surface": "#f6f1e4", "surface-2": "#ece5d3", "surface-3": "#ddd4bd",
+                "ink": "#26221b", "ink-muted": "#5a5244", "line": "#b9ad92", "accent": "#a2430c",
+                "accent-ink": "#ffffff", "on": "#2f6b2a", "warn": "#8a5a00", "danger": "#a3241c", "glow": "#f0a030"
+            }
+        })
+    }
+
+    #[test]
+    fn accepts_and_normalizes() {
+        let mut t = base();
+        t["tokens"]["bg"] = "#E9E2D0".into();
+        t["effects"] = json!({"border": "bevel", "corners": "bevel", "scanlines": false, "iconStroke": 2.25});
+        t["backdrop"] = json!({"pattern": "bands", "colors": ["#f3d9b5", "#ead2ab"], "size": 14});
+        let out = validate_app_theme(&t).unwrap();
+        assert_eq!(out["tokens"]["bg"], "#e9e2d0");
+        assert_eq!(out["backdrop"]["pattern"], "bands");
+    }
+
+    #[test]
+    fn refuses_css_unknown_keys_and_unreadable_text() {
+        type Change = Box<dyn Fn(&mut Value)>;
+        let cases: Vec<Change> = vec![
+            Box::new(|t| t["tokens"]["bg"] = "var(--x)".into()),
+            Box::new(|t| t["tokens"]["bg"] = "rgb(1,2,3)".into()),
+            Box::new(|t| t["tokens"]["accent"] = "#a2430c80".into()),
+            Box::new(|t| t["tokens"]["ink"] = "#e0d9c6".into()),
+            Box::new(|t| t["css"] = "body{}".into()),
+            Box::new(|t| t["tokens"]["extra"] = "#000000".into()),
+            Box::new(|t| t["font"] = json!({"display": "url(https://example.com/x.woff2)"})),
+            Box::new(|t| t["effects"] = json!({"glow": 9})),
+            Box::new(|t| t["backdrop"] = json!({"pattern": "image", "colors": ["#ffffff"]})),
+            Box::new(|t| t["backdrop"] = json!({"pattern": "bands", "colors": ["#26221b"]})),
+            Box::new(|t| t["backdrop"] = json!({"pattern": "mesh", "colors": []})),
+            Box::new(|t| t["glass"] = json!({"opacity": 0.1, "blur": 4})),
+            Box::new(|t| t["id"] = "Bad Id".into()),
+            Box::new(|t| t["description"] = "x".repeat(200).into()),
+            Box::new(|t| t["description"] = json!("tab\there")),
+        ];
+        for (i, f) in cases.iter().enumerate() {
+            let mut t = base();
+            f(&mut t);
+            assert!(validate_app_theme(&t).is_err(), "case {i} should be refused");
+        }
+        let mut big = base();
+        big["description"] = "x".repeat(MAX_APP_THEME_BYTES).into();
+        assert!(validate_app_theme(&big).is_err());
+    }
+
+    #[test]
+    fn glass_must_keep_text_readable() {
+        let mut t = base();
+        t["backdrop"] = json!({"pattern": "mesh", "colors": ["#e9e2d0"]});
+        t["glass"] = json!({"opacity": 0.6, "blur": 12});
+        assert!(validate_app_theme(&t).is_ok());
+        t["backdrop"] = json!({"pattern": "grid", "colors": ["#000000", "#e9e2d0"]});
+        assert!(validate_app_theme(&t).is_ok(), "grid lines are marks, not fields");
+    }
+
+    /// The UI's lists (`web/src/themes/schema.ts`) and these must agree, or a pack theme the UI
+    /// can draw would be refused here (or the reverse).
+    #[test]
+    fn lists_match_the_web_schema() {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../web/src/themes/schema.ts");
+        let src = std::fs::read_to_string(&path).unwrap();
+        let list = |name: &str| -> Vec<String> {
+            let start = src.find(&format!("export const {name} = [")).unwrap_or_else(|| panic!("{name} not found"));
+            let body = &src[start..];
+            let body = &body[body.find('[').unwrap() + 1..body.find("] as const").unwrap()];
+            body.lines()
+                .map(|l| l.split("//").next().unwrap_or(""))
+                .flat_map(|l| l.split(','))
+                .map(|s| s.trim().trim_matches('\'').to_owned())
+                .filter(|s| !s.is_empty())
+                .collect()
+        };
+        let own = |l: &[&str]| l.iter().map(ToString::to_string).collect::<Vec<_>>();
+        assert_eq!(list("TOKEN_KEYS"), own(PALETTE_KEYS));
+        assert_eq!(list("EXTRA_TOKEN_KEYS"), own(EXTRA_TOKEN_KEYS));
+        assert_eq!(list("FONT_CHOICES"), own(FONT_CHOICES));
+        assert_eq!(list("BACKDROP_PATTERNS"), own(BACKDROP_PATTERNS));
+        assert_eq!(list("BORDER_STYLES"), own(BORDER_STYLES));
+        assert_eq!(list("CORNER_SHAPES"), own(CORNER_SHAPES));
+        assert_eq!(list("SHADOW_STYLES"), own(SHADOW_STYLES));
+        assert_eq!(list("FOCUS_RINGS"), own(FOCUS_RINGS));
+        assert_eq!(list("HEADING_CASES"), own(HEADING_CASES));
+    }
+
+    /// Every app theme shipped in the official packs passes.
+    #[test]
+    fn official_pack_app_themes_are_valid() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins/themes");
+        let mut seen = 0;
+        for pack in std::fs::read_dir(&root).unwrap() {
+            let dir = pack.unwrap().path().join("pkg/app-themes");
+            let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+            for e in entries {
+                let p = e.unwrap().path();
+                let raw = std::fs::read(&p).unwrap();
+                assert!(raw.len() <= MAX_APP_THEME_BYTES, "{}", p.display());
+                let t: Value = serde_json::from_slice(&raw).unwrap();
+                if let Err(e) = validate_app_theme(&t) {
+                    panic!("{}: {e:?}", p.display());
+                }
+                seen += 1;
+            }
+        }
+        let _ = seen;
+    }
+}

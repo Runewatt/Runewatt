@@ -1,0 +1,20 @@
+{
+ "id": "attack-app",
+ "name": "Attack",
+ "scheme": "light",
+ "tokens": {
+  "bg": "#000;} body { display:none } .x{",
+  "surface": "#fffaf2",
+  "surface-2": "#f1eadf",
+  "surface-3": "#e4dccd",
+  "ink": "#24201a",
+  "ink-muted": "#5b5345",
+  "line": "#b8ab93",
+  "accent": "#9c3d12",
+  "accent-ink": "#ffffff",
+  "on": "#2f6b2a",
+  "warn": "#8a5a00",
+  "danger": "#a3241c",
+  "glow": "#f0a030"
+ }
+}

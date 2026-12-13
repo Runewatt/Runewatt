@@ -457,7 +457,12 @@ fn registry_json(
                         .find(|t| t["id"].as_str() == Some(id.as_str()))
                         .unwrap_or(Value::Null);
                     json!({"id": id, "name": name, "scheme": scheme, "palette": theme["palette"], "family": theme["family"], "variant": theme["variant"]})
-                }).collect::<Vec<_>>(),
+                }).chain(s.app_themes.iter().map(|t| {
+                    // App themes (whole-UI looks) preview from the same palette tokens; `app`
+                    // marks them, and the family is the pack so a light/dark pair sits together.
+                    let variant = (t["name"].as_str() != Some(m.name.as_str())).then(|| t["name"].clone());
+                    json!({"id": t["id"], "name": t["name"], "scheme": t["scheme"], "palette": t["tokens"], "family": m.name, "variant": variant, "app": true})
+                })).collect::<Vec<_>>(),
                 "templates": s.templates.iter().map(|(id, title)| json!({"id": id, "title": title})).collect::<Vec<_>>(),
                 "actions": s.actions.iter().map(|(svc, sensitive)| json!({"service": svc, "sensitive": sensitive})).collect::<Vec<_>>(),
                 "images": s.images,

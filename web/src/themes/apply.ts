@@ -68,6 +68,7 @@ function elevationVars(level: number, dark: boolean, style: ShadowStyle = 'soft'
 const PATTERN_SIZE = {
   grid: 32, dots: 22, stripes: 24, checker: 32, stars: 140, sunset: 48, mesh: 0,
   grain: 10, halftone: 14, shapes: 160, terrazzo: 120, sunburst: 0, waves: 32, columns: 96, cells: 48,
+  bands: 14,
 } as const
 
 /**
@@ -202,6 +203,13 @@ export function pageArt(b: NonNullable<Theme['backdrop']>): { image: string; siz
       const cell = (at: string) => `radial-gradient(circle at ${at}, ${fill} 0 ${r - 1.5}px, ${c[0]} ${r - 1}px ${r}px, transparent ${r + 0.5}px)`
       add(`${s}px ${Math.round(s * Math.sqrt(3))}px`, ...['50% 50%', '0 0', '100% 0', '0 100%', '100% 100%'].map(cell))
       c.slice(2).forEach((glow, i) => add(full, `radial-gradient(ellipse at ${i % 2 ? '15% 90%' : '85% 10%'}, ${glow} 0, transparent 65%)`))
+      break
+    }
+    case 'bands': {
+      // Racing stripes: a band of each color, `size` px tall, stacked across the page a little
+      // below the middle. Every band is a field text can sit on.
+      const stops = c.map((col, i) => `${col} calc(58% + ${i * s}px) calc(58% + ${(i + 1) * s}px)`).join(', ')
+      add(full, `linear-gradient(180deg, transparent 0 58%, ${stops}, transparent calc(58% + ${c.length * s}px))`)
       break
     }
   }

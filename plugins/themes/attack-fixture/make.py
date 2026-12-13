@@ -69,4 +69,19 @@ case("unconfirmed-unlock-template",
          {"id": "b", "type": "button-row", "actions": [{"label": "Lights", "service": "lock.unlock", "target": {"entity_id": ["lock.front_door"]}}]}]}]})})
 case("unreadable-text", lambda t: t["palette"].update({"ink": "#f2efe9"}))
 case("tiny-text", lambda t: t.setdefault("type", {}).__setitem__("scale", 0.4))
+# App themes (whole-UI looks): the same rules, in the app-theme format.
+app_theme = {"id": "attack-app", "name": "Attack", "scheme": "light", "tokens": {
+    "bg": "#f4efe6", "surface": "#fffaf2", "surface-2": "#f1eadf", "surface-3": "#e4dccd", "ink": "#24201a",
+    "ink-muted": "#5b5345", "line": "#b8ab93", "accent": "#9c3d12", "accent-ink": "#ffffff", "on": "#2f6b2a",
+    "warn": "#8a5a00", "danger": "#a3241c", "glow": "#f0a030"}}
+
+def app_case(name, mutate):
+    t = copy.deepcopy(app_theme); mutate(t)
+    case(name, mutate_manifest=lambda m: m.__setitem__("app_themes", ["app-themes/attack.json"]),
+         files={"app-themes/attack.json": json.dumps(t, indent=1)})
+
+app_case("app-theme-css-injection", lambda t: t["tokens"].__setitem__("bg", "#000;} body { display:none } .x{"))
+app_case("app-theme-css-key", lambda t: t.__setitem__("css", "@import url(https://evil.example/x.css);"))
+app_case("app-theme-font-url", lambda t: t.__setitem__("font", {"display": "url(https://evil.example/f.woff2)"}))
+app_case("app-theme-unreadable-text", lambda t: t["tokens"].update({"ink": "#e9e3d8"}))
 print("cases:", sorted(os.listdir(cases_dir)))

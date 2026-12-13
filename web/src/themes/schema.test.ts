@@ -302,6 +302,16 @@ describe('second-wave levers: rules, leaves, focus rings, icon weight, columns a
     expect(cells.image).toContain('circle at 50% 50%, #445566 0 16.5px, #112233 17px 18px')
   })
 
+  it('stacks racing stripes below the middle, each band a field text can sit on', () => {
+    const bands = pageArt({ pattern: 'bands', colors: ['#d9702c', '#9c5a2e', '#e0b98a'], size: 12 })
+    expect(bands.size).toBe('100% 100%')
+    expect(bands.image).toContain('#d9702c calc(58% + 0px) calc(58% + 12px), #9c5a2e calc(58% + 12px) calc(58% + 24px)')
+    expect(bands.image).toContain('transparent calc(58% + 36px)')
+    expect(backdropFields({ pattern: 'bands', colors: ['#111', '#222'] })).toEqual(['#111', '#222'])
+    const dark = validateTheme({ ...base(), backdrop: { pattern: 'bands', colors: ['#f0eeff', '#101010'] } })
+    expect(!dark.ok && dark.errors.join(' ')).toMatch(/backdrop color #101010|backdrop color #f0eeff/)
+  })
+
   it('treats column rules and cell outlines as marks, and tinted columns and cell fills as fields', () => {
     expect(backdropFields({ pattern: 'columns', colors: ['#111', '#222'] })).toEqual(['#222'])
     expect(backdropFields({ pattern: 'cells', colors: ['#111', '#222'] })).toEqual(['#222'])

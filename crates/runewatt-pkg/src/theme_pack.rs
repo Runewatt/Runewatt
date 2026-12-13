@@ -1,8 +1,9 @@
 //! Theme packs: `.rwp` packages with `"kind": "theme"`.
 //!
 //! A theme pack changes appearance only. It has no wasm, may request no capabilities, creates
-//! no entities and owns no domains. It contains dashboard themes (`themes/*.json`), optional
-//! dashboard templates (`templates/*.json`) and raster images (`assets/*.png|webp|jpg`).
+//! no entities and owns no domains. It contains dashboard themes (`themes/*.json`), app themes
+//! for the whole UI (`app-themes/*.json`, see [`crate::app_theme`]), optional dashboard
+//! templates (`templates/*.json`) and raster images (`assets/*.png|webp|jpg`).
 //!
 //! Images are the riskiest part (image decoders have a long CVE history), so:
 //! * only PNG, WebP and JPEG are accepted, sniffed by magic bytes and required to match the
@@ -12,6 +13,7 @@
 //!   limits and **re-encoded** (PNG if it has alpha, else JPEG), which drops metadata and any
 //!   trailing or polyglot payload; the original bytes are never served.
 
+use crate::app_theme::{MAX_APP_THEME_BYTES, validate_app_theme};
 use crate::dashboard::validate_dashboard;
 use crate::dashboard_theme::{rewrite_assets, validate_theme};
 use crate::error::{Error, Result};
@@ -22,6 +24,7 @@ use std::io::Cursor;
 
 pub const MAX_THEMES: usize = 16;
 pub const MAX_TEMPLATES: usize = 16;
+pub const MAX_APP_THEMES: usize = 16;
 pub const MAX_IMAGES: usize = 16;
 pub const MAX_IMAGE_FILE_BYTES: usize = 4 << 20;
 pub const MAX_IMAGE_DIM: u32 = 4096;
@@ -150,6 +153,15 @@ fn json_file(files: &BTreeMap<String, Vec<u8>>, path: &str) -> Result<Value> {
     serde_json::from_slice(bytes).map_err(|e| Error::Package(format!("{path}: not valid JSON: {e}")))
 }
 
+/// Read and validate one app theme file (size-capped before parsing).
+fn app_theme_file(files: &BTreeMap<String, Vec<u8>>, path: &str) -> Result<Value> {
+    let len = files.get(path).map_or(0, Vec::len);
+    if len > MAX_APP_THEME_BYTES {
+        return Err(Error::Limit(format!("{path}: app themes are limited to {} KiB", MAX_APP_THEME_BYTES >> 10)));
+    }
+    validate_app_theme(&json_file(files, path)?).map_err(|e| Error::Package(format!("{path}: {}", e.join("; "))))
+}
+
 /// Manifest-level rules for theme packs (called from `Manifest::validate`).
 pub fn validate_manifest(m: &Manifest) -> std::result::Result<(), String> {
     if !m.domains.is_empty() {
@@ -170,11 +182,11 @@ pub fn validate_manifest(m: &Manifest) -> std::result::Result<(), String> {
     if !m.translations.is_empty() {
         return Err("theme packs carry no translation files".into());
     }
-    if m.themes.is_empty() && m.templates.is_empty() {
-        return Err("a theme pack needs at least one theme or template".into());
+    if m.themes.is_empty() && m.templates.is_empty() && m.app_themes.is_empty() {
+        return Err("a theme pack needs at least one theme, app theme or template".into());
     }
-    if m.themes.len() > MAX_THEMES || m.templates.len() > MAX_TEMPLATES {
-        return Err(format!("at most {MAX_THEMES} themes and {MAX_TEMPLATES} templates"));
+    if m.themes.len() > MAX_THEMES || m.templates.len() > MAX_TEMPLATES || m.app_themes.len() > MAX_APP_THEMES {
+        return Err(format!("at most {MAX_THEMES} themes, {MAX_APP_THEMES} app themes and {MAX_TEMPLATES} templates"));
     }
     for t in &m.themes {
         if !(t.starts_with("themes/") && t.ends_with(".json")) {
@@ -184,6 +196,11 @@ pub fn validate_manifest(m: &Manifest) -> std::result::Result<(), String> {
     for t in &m.templates {
         if !(t.starts_with("templates/") && t.ends_with(".json")) {
             return Err(format!("template file {t:?} must be templates/<name>.json"));
+        }
+    }
+    for t in &m.app_themes {
+        if !(t.starts_with("app-themes/") && t.ends_with(".json")) {
+            return Err(format!("app theme file {t:?} must be app-themes/<name>.json"));
         }
     }
     if let Some(icon) = &m.icon {
@@ -196,7 +213,9 @@ pub fn validate_manifest(m: &Manifest) -> std::result::Result<(), String> {
     }
     let mut images = 0;
     for path in m.files.keys() {
-        let ok_json = (path.starts_with("themes/") || path.starts_with("templates/")) && path.ends_with(".json");
+        let ok_json =
+            (path.starts_with("themes/") || path.starts_with("templates/") || path.starts_with("app-themes/"))
+                && path.ends_with(".json");
         let l = path.to_ascii_lowercase();
         let ok_img = path.starts_with("assets/")
             && (l.ends_with(".png") || l.ends_with(".webp") || l.ends_with(".jpg") || l.ends_with(".jpeg"));
@@ -207,11 +226,11 @@ pub fn validate_manifest(m: &Manifest) -> std::result::Result<(), String> {
             images += 1;
         } else if !ok_json {
             return Err(format!(
-                "{path}: theme packs may only contain themes/*.json, templates/*.json and PNG/WebP/JPEG under assets/"
+                "{path}: theme packs may only contain themes/*.json, app-themes/*.json, templates/*.json and PNG/WebP/JPEG under assets/"
             ));
         }
-        if ok_json && !m.themes.contains(path) && !m.templates.contains(path) {
-            return Err(format!("{path} is not listed in themes or templates"));
+        if ok_json && !m.themes.contains(path) && !m.templates.contains(path) && !m.app_themes.contains(path) {
+            return Err(format!("{path} is not listed in themes, app_themes or templates"));
         }
     }
     if images > MAX_IMAGES {
@@ -232,6 +251,14 @@ pub fn check_files(m: &Manifest, files: &BTreeMap<String, Vec<u8>>) -> Result<()
             return Err(Error::Package(format!("{path}: duplicate theme id {id}")));
         }
     }
+    let mut app_ids = std::collections::BTreeSet::new();
+    for path in &m.app_themes {
+        let t = app_theme_file(files, path)?;
+        let id = t["id"].as_str().unwrap_or_default().to_owned();
+        if !app_ids.insert(id.clone()) {
+            return Err(Error::Package(format!("{path}: duplicate app theme id {id}")));
+        }
+    }
     for path in &m.templates {
         let d = json_file(files, path)?;
         validate_dashboard(&d).map_err(|e| Error::Package(format!("{path}: {}", e.join("; "))))?;
@@ -249,6 +276,8 @@ pub fn check_files(m: &Manifest, files: &BTreeMap<String, Vec<u8>>) -> Result<()
 pub struct ThemePackSummary {
     /// `(id, name, scheme)`
     pub themes: Vec<(String, String, String)>,
+    /// App themes, normalized (small: tokens and a few enums each).
+    pub app_themes: Vec<Value>,
     /// `(id, title)`
     pub templates: Vec<(String, String)>,
     /// Services the templates' card actions call: `(service, sensitive)`.
@@ -268,6 +297,9 @@ pub fn summary(pkg: &crate::Package) -> Result<ThemePackSummary> {
         let g = |k: &str| t[k].as_str().unwrap_or_default().to_owned();
         s.themes.push((g("id"), g("name"), g("scheme")));
     }
+    for path in &m.app_themes {
+        s.app_themes.push(app_theme_file(files, path)?);
+    }
     for path in &m.templates {
         let d = validate_dashboard(&json_file(files, path)?)
             .map_err(|e| Error::Package(format!("{path}: {}", e.join("; "))))?;
@@ -286,6 +318,8 @@ pub fn summary(pkg: &crate::Package) -> Result<ThemePackSummary> {
 #[derive(Debug, Clone, Default)]
 pub struct ThemePackContent {
     pub themes: Vec<Value>,
+    /// App themes (whole-UI looks), validated and normalized.
+    pub app_themes: Vec<Value>,
     pub templates: Vec<Value>,
     /// asset id → image
     pub images: BTreeMap<String, ProcessedImage>,
@@ -316,6 +350,9 @@ impl ThemePackContent {
                 validate_theme(&raw, Some(&names)).map_err(|e| Error::Package(format!("{path}: {}", e.join("; "))))?;
             rewrite_assets(&mut t, &map);
             out.themes.push(t);
+        }
+        for path in &m.app_themes {
+            out.app_themes.push(app_theme_file(files, path)?);
         }
         for path in &m.templates {
             let raw = json_file(files, path)?;

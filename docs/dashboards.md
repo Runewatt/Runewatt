@@ -247,6 +247,7 @@ the scope it needs, and the dispatcher refuses it if the token doesn't have that
 | `themes/save` | `dashboards:write` | `theme` |
 | `themes/delete` | `dashboards:write` | `theme_id` |
 | `templates/list` | `dashboards:read` | – |
+| `app_themes/list` | `dashboards:read` | – (app themes from installed theme packs: `{pack_id, pack_name, theme}`) |
 | `templates/adopt` | `dashboards:write` | `pack_id`, `template_id`, `title?` |
 | `asset` | `dashboards:read` | `asset_id` (a re-encoded pack image, base64 + content type) |
 | `subscribe` | `dashboards:read` | – (events when a dashboard is saved or deleted) |
@@ -342,10 +343,26 @@ A theme pack is an `.rwp` with `"kind": "theme"` in `runewatt-plugin.json`:
 
 **What a pack can and can't contain:**
 
-- Allowed: theme JSON, dashboard templates (ordinary dashboard documents) and raster images (PNG,
-  JPEG, WebP).
+- Allowed: dashboard theme JSON, app themes (`app_themes`, see below), dashboard templates
+  (ordinary dashboard documents) and raster images (PNG, JPEG, WebP).
 - Not allowed: wasm, `capabilities`, `domains`, `settings`, SVG, HTML, CSS or fonts.
-- Limits: 16 themes, 16 templates, 16 images, and 4 MiB per image.
+- Limits: 16 themes, 16 app themes, 16 templates, 16 images, 4 MiB per image and 16 KiB per app
+  theme.
+
+**App themes.** `"app_themes": ["app-themes/deco.json"]` lists whole-UI looks for Settings ›
+Appearance, in the same JSON the Appearance page imports and exports (docs/ui.md, "Theme JSON").
+`runewatt-pkg::app_theme` checks them more strictly than an import:
+
+- unknown keys are errors, and colors are hex only (`#rgb` or `#rrggbb`, no alpha);
+- fonts, backdrop patterns, borders, corners, shadows, focus rings and heading cases come from
+  the UI's built-in lists (a unit test compares the lists with `web/src/themes/schema.ts`);
+- ink must reach 4.5:1 on `bg`, `surface`, `surface-2`, every backdrop field and glass over
+  each; muted ink 3:1 on `surface`; `accent-ink` 3:1 on `accent`.
+
+The browser validates them again with `validateTheme` before applying one. Installed packs' app
+themes come from `runewatt/dashboards/app_themes/list` and appear in Appearance next to the
+built-in ones; each browser keeps a copy so the chosen look still applies offline and at startup.
+A dashboard can pin one with `app:<id>` like a built-in theme.
 
 **How a pack is installed:**
 
@@ -450,7 +467,8 @@ The polyglot case installs, but the re-encode strips its payload.
   - a sticky live preview built from your own devices
   - import and export as JSON, and apply to a dashboard
   - pack themes are read-only (**Duplicate to edit**)
-- **Plugins → Browse → Theme packs:** a Theme badge, theme swatches, and the consent sheet above.
+- **Plugins → Browse → Theme packs:** a Theme badge, theme swatches (app themes included, marked
+  `app: true` in the listing), and the consent sheet above.
 - **Demo mode** (`?demo`) implements all of it in the browser (`web/src/dashboards/mock.ts`). It
   uses the real example packs, copied by `web/scripts/sync-demo-packs.py`. A drift test fails if
   the copy and the packs disagree.

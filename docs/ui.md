@@ -278,6 +278,7 @@ the repeating ones.
 | `waves` | First: overlapping scalloped arcs. The rest: faint glows. |
 | `columns` | First: column rules, `size` px apart with a gutter. Second: tints every other column. The rest: faint glows. |
 | `cells` | Round cells packed like a honeycomb, `size` px apart. First: their outlines. Second: their fill. The rest: faint glows behind. |
+| `bands` | Racing stripes: a band of each color, `size` px tall (14 by default), across the page a little below the middle. |
 
 Colors that fill areas have to keep `ink` at 4.5:1. Thin marks (stars, grid lines, dots, halftone
 dots, rays, arcs, column rules, cell outlines, grain and chips, and the sunset's grid) don't, since

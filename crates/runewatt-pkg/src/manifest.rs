@@ -278,6 +278,10 @@ pub struct Manifest {
     /// Theme packs: dashboard template files (`templates/*.json`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub templates: Vec<String>,
+    /// Theme packs: app theme files (`app-themes/*.json`), whole-app looks offered in
+    /// Settings › Appearance.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub app_themes: Vec<String>,
     /// What the plugin's devices look like when they announce themselves (mDNS, SSDP, USB,
     /// Bluetooth), so the server can point at it before it is installed. Data only. Kinds and
     /// probes from a newer format are skipped, not refused.
@@ -512,7 +516,12 @@ impl Manifest {
                 }
             }
             if !self.files.is_empty() {
-                let referenced = self.themes.iter().chain(self.templates.iter()).chain(self.icon.iter());
+                let referenced = self
+                    .themes
+                    .iter()
+                    .chain(self.templates.iter())
+                    .chain(self.app_themes.iter())
+                    .chain(self.icon.iter());
                 for r in referenced {
                     if !self.files.contains_key(r) {
                         return err(format!("{r} is referenced but not in files"));
@@ -521,8 +530,8 @@ impl Manifest {
             }
             return Ok(());
         }
-        if !self.themes.is_empty() || !self.templates.is_empty() {
-            return err("themes and templates are only allowed in theme packs (\"kind\": \"theme\")".into());
+        if !self.themes.is_empty() || !self.templates.is_empty() || !self.app_themes.is_empty() {
+            return err("themes, app themes and templates are only allowed in theme packs (\"kind\": \"theme\")".into());
         }
         validate_rel_path(&self.entry).map_err(Error::Manifest)?;
         if !self.entry.ends_with(".wasm") {

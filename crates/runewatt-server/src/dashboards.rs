@@ -39,6 +39,7 @@ pub const HOME_ID: &str = "home";
 struct PackCache {
     key: Option<String>,
     themes: Vec<Value>,
+    app_themes: Vec<Value>,
     templates: Vec<Value>,
     images: HashMap<String, ProcessedImage>,
 }
@@ -242,6 +243,9 @@ impl DashboardSystem {
                             "source": "pack", "pack_id": m.id, "pack_name": m.name, "theme": t,
                         }));
                     }
+                    for t in c.app_themes {
+                        next.app_themes.push(json!({"pack_id": m.id, "pack_name": m.name, "theme": t}));
+                    }
                     for d in c.templates {
                         let actions: Vec<Value> = runewatt_pkg::dashboard::dashboard_actions(&d)
                             .into_iter()
@@ -270,6 +274,12 @@ impl DashboardSystem {
             .collect();
         out.extend(self.packs.lock().themes.iter().cloned());
         out
+    }
+
+    /// App themes (whole-UI looks for Settings › Appearance) from installed theme packs.
+    pub fn app_theme_list(&self) -> Vec<Value> {
+        self.refresh_packs();
+        self.packs.lock().app_themes.clone()
     }
 
     pub fn template_list(&self) -> Vec<Value> {
@@ -1022,6 +1032,8 @@ impl WsExtension for DashboardsExt {
                 .params(json!({"type": "object", "required": ["theme"], "properties": {"theme": OBJ()}})),
             WsCommandSpec::new("runewatt/dashboards/themes/delete", Need::DashboardsWrite, "Delete a user dashboard theme")
                 .params(json!({"type": "object", "required": ["theme_id"], "properties": {"theme_id": {"type": "string"}}})),
+            WsCommandSpec::new("runewatt/dashboards/app_themes/list", Need::DashboardsRead, "App themes from installed theme packs (looks for the whole UI)")
+                .result(json!({"type": "array", "items": OBJ()})),
             WsCommandSpec::new("runewatt/dashboards/templates/list", Need::DashboardsRead, "Dashboard templates from installed theme packs"),
             WsCommandSpec::new("runewatt/dashboards/templates/adopt", Need::DashboardsWrite, "Create a dashboard from a template")
                 .params(json!({"type": "object", "required": ["pack_id", "template_id"],
@@ -1081,6 +1093,7 @@ impl WsExtension for DashboardsExt {
                             )
                             .map(|()| Value::Null),
                         "templates/list" => Ok(Value::from(sys.template_list())),
+                        "app_themes/list" => Ok(Value::from(sys.app_theme_list())),
                         "templates/adopt" => sys.adopt(
                             req.str("pack_id").ok_or_else(|| WsError::invalid("pack_id is required"))?,
                             req.str("template_id").ok_or_else(|| WsError::invalid("template_id is required"))?,
