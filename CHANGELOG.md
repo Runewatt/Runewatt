@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.43 (2026-12-13)
+
+- Web builds include brotli and gzip copies of their scripts, styles and page, so the server never compresses them per request.
+
 ## v0.8.42 (2026-12-13)
 
 - The web app is served compressed (brotli or gzip) when the browser accepts it: the main script drops from 1.18 MB to about 316 KB.
