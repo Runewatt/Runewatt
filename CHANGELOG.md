@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.93 (2026-12-13)
+
+- A page left open across an update now reloads itself once if a file of its old version is gone, instead of failing to load a page, language or picture.
+
 ## v0.8.92 (2026-12-13)
 
 - Installing or updating the app downloads about 0.7 MB instead of 5.4 MB; languages, the demo, icon catalogs and theme fonts download when first used and still work offline afterward.
