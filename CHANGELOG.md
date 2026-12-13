@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.47 (2026-12-13)
+
+- Upgrading a plugin now frees the old version's compiled code instead of keeping it until a restart.
+
 ## v0.8.46 (2026-12-13)
 
 - Template sensors and groups no longer wake the server every second: they sleep until the minute turns or a held-back update is due. Time-based templates now update right on the minute.
