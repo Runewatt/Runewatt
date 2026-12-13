@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.52 (2026-12-13)
+
+- The Plugins page now says what plugins do in plain words, and a catalog that couldn't be refreshed says so.
+
 ## v0.8.51 (2026-12-13)
 
 - Editors: the name at the top now looks editable, and fields that share a row line up.
