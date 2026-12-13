@@ -16,7 +16,7 @@ default = ["net", "sigstore"]
 # https + OCI fetchers, OCI push (reqwest/rustls/tokio).
 net = ["dep:reqwest", "dep:tokio", "dep:rustls"]
 # Keyless provenance: Sigstore bundle verification (GitHub artifact attestations).
-sigstore = ["dep:sigstore-verify"]
+sigstore = ["dep:sigstore-verify", "dep:p256", "dep:p384"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -41,7 +41,10 @@ reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
 tokio = { version = "1.54", features = ["rt", "net", "time", "sync"], optional = true }
 
-sigstore-verify = { version = "0.17", default-features = false, features = ["aws-lc-rs"], optional = true }
+# No `aws-lc-rs` (a C library): src/sigstore_crypto.rs checks signatures with RustCrypto.
+sigstore-verify = { version = "0.17", default-features = false, optional = true }
+p256 = { version = "0.14", default-features = false, features = ["ecdsa", "std"], optional = true }
+p384 = { version = "0.14", default-features = false, features = ["ecdsa", "std"], optional = true }
 
 [dev-dependencies]
 wasm-encoder = "0.263"

@@ -201,6 +201,7 @@ fn verify_bundle_with(
     use sigstore_verify::types::{Artifact, ArtifactDigest, Bundle, Sha256Hash};
     use sigstore_verify::{VerificationPolicy, Verifier};
 
+    crate::sigstore_crypto::install();
     let json = std::str::from_utf8(bundle_json).map_err(|_| Error::Provenance("bundle is not UTF-8".into()))?;
     if json.len() > 1 << 20 {
         return Err(Error::Provenance("bundle larger than 1 MiB".into()));

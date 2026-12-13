@@ -37,6 +37,8 @@ pub mod provenance;
 pub mod serial;
 pub mod setup;
 pub mod sign;
+#[cfg(feature = "sigstore")]
+mod sigstore_crypto;
 pub mod theme_pack;
 mod util;
 pub mod wasm_shape;
