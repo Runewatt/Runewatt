@@ -896,14 +896,19 @@ async function saveConfig(config: Record<string, unknown>) {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  flex-wrap: wrap;
 }
+/* The heading wraps its own words so the button stays beside it, not between it and the text. */
 .found-head h2 {
   display: flex;
   align-items: center;
   gap: 8px;
   margin: 0;
+  min-width: 0;
   font-size: var(--t-m);
+}
+.found-head .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .found-hint {
   margin: 4px 0 10px;
@@ -1129,15 +1134,17 @@ async function saveConfig(config: Record<string, unknown>) {
   }
   .tabs {
     display: flex;
+    flex-wrap: wrap;
     width: 100%;
-    /* Longer tab names (some languages) scroll inside the bar instead of widening the page. */
-    overflow-x: auto;
-    scrollbar-width: none;
+    /* Tabs that don't fit (longer names in some languages) go to a second row instead of hiding off the edge. */
+    border-radius: 24px;
   }
   .tab {
     flex: 1 0 auto;
     justify-content: center;
-    padding: 0 8px;
+    gap: 5px;
+    padding: 0 6px;
+    font-size: var(--t-s);
     white-space: nowrap;
   }
   /* The words are enough here; the icons pushed the last tab off the edge. */
