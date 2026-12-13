@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.67 (2026-12-13)
+
+- Tiles and theme cards are named by what they show, then what tapping does, so screen readers and voice control match the screen.
+
 ## v0.8.66 (2026-12-13)
 
 - Demo: edits are credited to the demo's signed-in account instead of "You".
