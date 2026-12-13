@@ -8,6 +8,184 @@ const KITCHEN: &str = "a1b2c3d4-0000-4000-8000-000000000001";
 const HALL: &str = "a1b2c3d4-0000-4000-8000-000000000002";
 const NOW: u64 = 1797012000000;
 
+fn management_bridge() -> Bridge {
+    let b = Bridge::new();
+    let mut s = b.0.lock().unwrap();
+    s.resources.push(json!({"id":"room-motion","type":"room","metadata":{"name":"Motion room"},"children":[{"rid":"dev-0001","rtype":"device"},{"rid":"dev-0002","rtype":"device"},{"rid":"dev-0003","rtype":"device"},{"rid":"dev-0004","rtype":"device"}]}));
+    for n in 1..=4 {
+        let device = format!("dev-{n:04}");
+        if n >= 3 {
+            s.resources.push(json!({"id":device,"type":"device","metadata":{"name":format!("Motion light {n}")}}));
+            s.lights.push(json!({"id":format!("light-{n}"),"type":"light","owner":{"rid":device,"rtype":"device"},"metadata":{"name":format!("Motion light {n}")},"on":{"on":true}}));
+        }
+        s.resources.push(json!({"id":format!("candidate-{n}"),"type":"motion_area_candidate","owner":{"rid":device,"rtype":"device"}}));
+    }
+    drop(s);
+    b
+}
+fn motion_choice(h: &Harness, field: &str, contains: &str) -> String {
+    h.attr(&h.find("sensor", "connection"), "config_choices")[field]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["value"].as_str().unwrap().contains(contains))
+        .unwrap()["value"]
+        .as_str()
+        .unwrap()
+        .into()
+}
+fn motion_draft(h: &Harness) -> Value {
+    json!({"host":IP,"app_key":"valid-key","motion_name":"New motion area",
+        "motion_group":motion_choice(h,"motion_group",":room-motion:"),
+        "motion_participants":(1..=3).map(|n| motion_choice(h,"motion_participants",&format!(":candidate-{n}:"))).collect::<Vec<_>>()})
+}
+fn management_host(b: &Bridge) -> Harness {
+    b.0.lock().unwrap().keys.push("valid-key".into());
+    let mut h = Harness::new("hue").net(net(b)).config(json!({"host":IP,"app_key":"valid-key"})).build().unwrap();
+    h.init().unwrap();
+    h
+}
+fn management_writes(b: &Bridge) -> usize {
+    b.state()
+        .requests
+        .iter()
+        .filter(|(method, path)| method != "GET" && path.contains("motion_area_configuration"))
+        .count()
+}
+
+#[test]
+fn motion_management_setup_create_update_delete_only_on_explicit_actions() {
+    let b = management_bridge();
+    let mut h = management_host(&b);
+    let mut draft = motion_draft(&h);
+    h.reconfigure(draft.clone()).unwrap();
+    assert_eq!(management_writes(&b), 0, "saving a draft never writes the bridge");
+    let result = h.call("hue_bridge.create_motion_area", &[], json!({})).unwrap().unwrap();
+    assert_eq!(result["resource_id"], "area-created-1");
+    assert_eq!(b.state().motion_creates.len(), 1);
+    let area = h.find("sensor", "area-created-1");
+    assert_eq!(h.state(&area).state, "recovering", "calibration is reported, never invented");
+    assert!(
+        h.call("hue_bridge.create_motion_area", &[], json!({})).is_err(),
+        "repeat click cannot duplicate the same named area"
+    );
+    draft["motion_area"] = json!(motion_choice(&h, "motion_area", ":area-created-1:"));
+    draft["motion_name"] = json!("Updated motion");
+    draft["motion_participants"] = json!(
+        (2..=4).map(|n| motion_choice(&h, "motion_participants", &format!(":candidate-{n}:"))).collect::<Vec<_>>()
+    );
+    h.reconfigure(draft.clone()).unwrap();
+    assert_eq!(management_writes(&b), 1);
+    h.call("hue_bridge.update_motion_area", &[], json!({})).unwrap();
+    let s = b.state();
+    let updated = s.resources.iter().find(|v| v["id"] == "area-created-1").unwrap();
+    assert_eq!(updated["name"], "Updated motion");
+    assert_eq!(updated["participants"][0]["resource"]["rid"], "candidate-2");
+    assert_eq!(h.find("sensor", "area-created-1"), area, "editing preserves entity identity");
+    h.call("hue_bridge.delete_motion_area", &[], json!({})).unwrap();
+    assert_eq!(b.state().motion_deletes, vec!["area-created-1"]);
+    assert!(!h.host().entities.contains_key(&area));
+    assert_eq!(b.state().lights.len(), 4);
+    assert!(b.state().resources.iter().any(|v| v["id"] == "room-motion"));
+    assert!(h.call("hue_bridge.delete_motion_area", &[], json!({})).is_err());
+    assert_eq!(management_writes(&b), 3);
+}
+
+#[test]
+fn motion_management_revalidates_bridge_owner_type_membership_and_reachability() {
+    for fault in ["bridge", "owner", "type", "membership", "offline", "duplicate", "count"] {
+        let b = management_bridge();
+        let mut h = management_host(&b);
+        let mut draft = motion_draft(&h);
+        if fault == "duplicate" {
+            draft["motion_participants"][1] = json!(draft["motion_participants"][0]);
+        }
+        if fault == "count" {
+            draft["motion_participants"].as_array_mut().unwrap().pop();
+        }
+        if fault == "duplicate" {
+            assert!(h.reconfigure(draft).is_err(), "schema rejects duplicate choices");
+            continue;
+        }
+        h.reconfigure(draft).unwrap();
+        match fault {
+            "bridge" => b.set_resource("bridge-res",|v| v["bridge_id"] = json!("different-bridge")),
+            "owner" => b.set_resource("candidate-1",|v| v["owner"]["rid"] = json!("dev-0004")),
+            "type" => b.set_resource("candidate-1",|v| v["type"] = json!("motion")),
+            "membership" => b.set_resource("room-motion",|v| v["children"] = json!([])),
+            "offline" => b.0.lock().unwrap().resources.push(json!({"id":"offline-device","type":"zigbee_connectivity","owner":{"rid":"dev-0001","rtype":"device"},"status":"disconnected"})),
+            _ => {}
+        }
+        assert!(h.call("hue_bridge.create_motion_area", &[], json!({})).is_err(), "{fault}");
+        assert_eq!(management_writes(&b), 0, "{fault}: reject before any mutation");
+    }
+}
+
+#[test]
+fn motion_management_area_move_and_automation_dependencies_prevent_unintended_deletion() {
+    let b = management_bridge();
+    let mut h = management_host(&b);
+    let mut draft = motion_draft(&h);
+    h.reconfigure(draft.clone()).unwrap();
+    h.call("hue_bridge.create_motion_area", &[], json!({})).unwrap();
+    draft["motion_area"] = json!(motion_choice(&h, "motion_area", ":area-created-1:"));
+    h.reconfigure(draft).unwrap();
+    b.set_resource("area-created-1", |v| v["group"]["rid"] = json!("different-room"));
+    assert!(h.call("hue_bridge.delete_motion_area", &[], json!({})).is_err());
+    b.set_resource("area-created-1", |v| v["group"]["rid"] = json!("room-motion"));
+    b.0.lock().unwrap().resources.push(json!({"id":"user-automation","type":"behavior_instance","configuration":{"source":{"rid":"area-created-1","rtype":"motion_area_configuration"}}}));
+    assert!(h.call("hue_bridge.delete_motion_area", &[], json!({})).is_err());
+    assert_eq!(management_writes(&b), 1);
+    assert!(b.state().resources.iter().any(|r| r["id"] == "user-automation"));
+}
+
+#[test]
+fn motion_management_partial_ack_reconciles_and_never_retries_or_duplicates_create() {
+    for response in [
+        json!({"errors":[{"description":"valid-key private bridge error"}],"data":[]}),
+        json!({"errors":[],"data":[{"rid":"other","rtype":"light"}]}),
+        json!({"errors":[],"data":[{"rid":"existing-area","rtype":"motion_area_configuration"}]}),
+        json!("not an envelope"),
+    ] {
+        let b = management_bridge();
+        b.0.lock().unwrap().resources.push(json!({"id":"existing-area","type":"motion_area_configuration","name":"Existing area","enabled":true,"health":"recovering","group":{"rid":"room-motion","rtype":"room"},"services":[],"participants":[]}));
+        let mut h = management_host(&b);
+        h.reconfigure(motion_draft(&h)).unwrap();
+        b.0.lock().unwrap().motion_post_reply = Some((207, response));
+        assert!(h.call("hue_bridge.create_motion_area", &[], json!({})).is_err());
+        assert_eq!(management_writes(&b), 1);
+        assert!(
+            h.host().entities.values().any(|e| e.unique_id == "area-created-1"),
+            "read discovers partially acknowledged creation"
+        );
+        h.advance(Duration::from_secs(60)).unwrap();
+        h.restart().unwrap();
+        assert_eq!(management_writes(&b), 1, "timers/restart cannot replay create");
+        assert!(h.call("hue_bridge.create_motion_area", &[], json!({})).is_err());
+        assert_eq!(management_writes(&b), 1, "fresh inventory prevents a duplicate after uncertain acknowledgement");
+        assert!(!format!("{:?}", h.host().logs).contains("private bridge error"));
+    }
+}
+
+#[test]
+fn motion_management_provider_errors_do_not_write_or_parse_untrusted_bodies() {
+    for status in [401, 403, 429, 503] {
+        let b = management_bridge();
+        let mut h = management_host(&b);
+        h.reconfigure(motion_draft(&h)).unwrap();
+        b.0.lock().unwrap().responses.insert(
+            "POST /clip/v2/resource/motion_area_configuration".into(),
+            (status, json!("valid-key private bridge error")),
+        );
+        assert!(h.call("hue_bridge.create_motion_area", &[], json!({})).is_err());
+        assert_eq!(management_writes(&b), 1);
+        assert!(b.state().motion_creates.is_empty());
+        h.advance(Duration::from_secs(60)).unwrap();
+        assert_eq!(management_writes(&b), 1);
+        assert!(!format!("{:?}", h.host().logs).contains("private bridge error"));
+    }
+}
+
 fn actions(b: &Bridge) {
     b.0.lock().unwrap().resources.extend([
         json!({"id":"remote","type":"device","metadata":{"name":"Dimmer"}}),

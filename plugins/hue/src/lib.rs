@@ -8,10 +8,15 @@
 //! bridge id, so public-roots validation can't work; this integration pins on
 //! first use.
 
+macro_rules! ensure {
+    ($condition:expr, $($message:tt)*) => { if !$condition { bail!($($message)*); } };
+}
+
 mod actions;
 mod controls;
 mod inventory;
 mod motion_areas;
+mod motion_management;
 mod sensors;
 mod stream;
 
@@ -25,6 +30,8 @@ const TRANSITION: u32 = 32;
 
 #[derive(Deserialize)]
 struct Cfg {
+    #[serde(flatten)]
+    motion: motion_management::Draft,
     #[serde(default)]
     host: Option<String>,
     #[serde(default)]
@@ -102,6 +109,7 @@ struct Xy {
 }
 
 struct Hue {
+    motion_draft: motion_management::Draft,
     host: String,
     key: Option<String>,
     bridge_id: Option<String>,
@@ -299,7 +307,7 @@ impl Hue {
         self.resources = snapshot.resources.clone();
         self.save_snapshot()?;
         self.last_snapshot = timers::now_ms();
-        let result = json!({"bridge_id":snapshot.bridge,"lights":snapshot.lights.iter().filter(|l| l.kind == "light").count(),
+        let result = json!({"config_choices":motion_management::choices(&snapshot),"bridge_id":snapshot.bridge,"lights":snapshot.lights.iter().filter(|l| l.kind == "light").count(),
             "groups":snapshot.lights.iter().filter(|l| l.kind == "grouped_light").count(),"scenes":self.scenes.len(),"sensors":self.sensors.len(),
             "updates":if self.stream.is_some() {"push"} else {"polling"},"stream_error":self.stream_error});
         self.status.set("connected", result.clone())?;
@@ -512,12 +520,24 @@ impl Plugin for Hue {
             .description("Check the bridge and refresh its lights, rooms, zones, scenes and sensors.")
             .response(ResponseSupport::Optional)
             .register()?;
+        for (service, name) in [
+            ("create_motion_area", "Create motion area"),
+            ("update_motion_area", "Update motion area"),
+            ("delete_motion_area", "Delete motion area"),
+        ] {
+            ServiceDef::new("hue_bridge", service)
+                .name(name)
+                .description("Use the saved MotionAware settings. Saving settings alone never changes the bridge.")
+                .response(ResponseSupport::Optional)
+                .register()?;
+        }
         let status = Entity::register(
             EntityDescription::new("sensor", "connection").name("Hue connection").diagnostic(),
             "connecting",
             json!({}),
         )?;
         let mut me = Hue {
+            motion_draft: cfg.motion,
             host,
             key: None,
             configured_key,
@@ -576,6 +596,15 @@ impl Plugin for Hue {
     }
 
     fn on_service_call(&mut self, call: ServiceCall) -> Result<Option<Value>> {
+        if call.domain == "hue_bridge"
+            && matches!(call.service.as_str(), "create_motion_area" | "update_motion_area" | "delete_motion_area")
+        {
+            ensure!(
+                call.entity_ids.is_empty() && call.data.as_object().is_some_and(|d| d.is_empty()),
+                "Use the saved MotionAware settings; these actions accept no extra fields or targets."
+            );
+            return self.manage_motion(&call.service).map(Some);
+        }
         if call.is("hue_bridge", "pair") {
             return self.pair().map(Some);
         }

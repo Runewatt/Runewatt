@@ -45,15 +45,33 @@ Live updates and button/rotary actions use the bridge's SSE event stream.
   acknowledgment does not invent a new observed value; a later read/update supplies it.
 - **MotionAware:** existing areas on supported Hue bridges expose separate convenience
   and security motion readings, area health and an area enable switch. Each motion
-  service also gets enable/sensitivity controls when reported. Create the area in the
-  Hue app first. The area name, associated room and configuration are refreshed through
+  service also gets enable/sensitivity controls when reported. The area name, associated room and configuration are refreshed through
   polling and live updates. No new permissions are required.
   Inactive services with missing/invalid readings remain unknown. Disabled, stopped,
   recovering or unhealthy areas make their motion readings unavailable; degraded areas
   retain valid readings with their health attached. Area controls stay usable for recovery.
   Area ownership and service references are reconciled together. Missing or conflicting
   area links leave only the affected services unavailable, without hiding other Hue devices.
-  Creation/deletion of areas and editing their participating lights are not implemented.
+  The normal Setup panel provides explicit **Create area**, **Update area**, and
+  **Delete area** actions. Saving settings only saves a draft; it never mutates the bridge.
+  After connection, choose a reported room/zone, enter a 1–32 character name and select
+  three or four compatible participant lights, save, then choose Create area. To edit,
+  select an existing area and save a new name and/or a complete replacement participant
+  list, then choose Update area. A blank name or empty participant list keeps that setting.
+  Delete area uses only the selected existing area; it retains lights and rooms and refuses
+  deletion while a Hue behavior automation still references that area. Remove that automation
+  in Hue first. Runewatt automations referring to deleted entities should also be updated.
+  Choices include bridge, device-owner and area-group identities and are revalidated against
+  a fresh inventory before each command. Candidate lights must be reachable and belong to
+  the area's room or zone. A maximum of four areas is supported, as documented by Hue.
+  Commands are sent once; even failed or partial acknowledgements trigger a fresh inventory
+  read. A repeated Create with the same name and group is rejected to prevent duplicates
+  after an uncertain reply. Existing entity IDs remain stable when an area is renamed or
+  its participants change; deleted area's entities are removed after the bridge reports it.
+  Creation does not invent motion readiness, create Hue schedules or enable subscription
+  alerts. Enable the area's convenience/security service with its existing configuration
+  switch when appropriate and leave the area empty during calibration. Reported health
+  determines when readings become available. Physical Bridge Pro validation remains open.
 - **Buttons and dials:** each button or rotary resource gets an event entity attached to its
   remote. Choose its action in the automation device/action picker. Button presses/releases
   and clockwise/counterclockwise start/repeat actions are supported; rotary events carry
@@ -84,7 +102,7 @@ Live updates and button/rotary actions use the bridge's SSE event stream.
 - **Transport:** local HTTPS with trust-on-first-use certificate pinning, no redirects and
   no automatic retries of commands. A successful write followed by a failed read still counts
   as accepted, while entities become unavailable. The host enforces LAN permissions.
-- **Remaining:** MotionAware area management and live-bridge verification are tracked
+- **Remaining:** live-bridge verification is tracked
   in [TODO](../../TODO.md). This version does not claim complete Hue API coverage.
 - **Protocol references:** [CLIP v2](https://developers.meethue.com/develop/hue-api-v2/),
   [aiohue group models](https://github.com/home-assistant-libs/aiohue/blob/main/aiohue/v2/models/grouped_light.py)
@@ -96,6 +114,19 @@ Live updates and button/rotary actions use the bridge's SSE event stream.
   [security motion](https://github.com/home-assistant-libs/aiohue/blob/main/aiohue/v2/models/security_area_motion.py),
   [sensor/button/rotary models](https://github.com/home-assistant-libs/aiohue/tree/main/aiohue/v2/models),
   and [SSE protocol handling](https://github.com/home-assistant-libs/aiohue/blob/main/aiohue/v2/controllers/events.py).
+
+MotionAware management protocol provenance (checked December 2026): Hue's public
+[announcement](https://developers.meethue.com/) confirms creation/configuration APIs, and
+[official setup guidance](https://www.philips-hue.com/en-gb/support/article/motionawaretm--transform-your-hue-lights-into-motion-sensors/000011)
+specifies Bridge Pro, three or four compatible lights and four areas per bridge. The
+[current API reference](https://developers.meethue.com/api-reference/clipv2/) redirects
+unauthenticated readers to developer sign-in, so its write schemas were not directly
+validated here. The explicit POST/PUT/DELETE contract comes from the
+[pinned Huxel CLIP v2 documentation mirror](https://github.com/janigowski/huxel/blob/2fc8909eb5dfde74b0bf89d41bc5f7a5af366508/packages/client/docs/clip-v2/motion_area_configuration.md),
+corroborated by [Hue Plus request payloads](https://github.com/bora-yarkin/hue-plus/blob/82e34f7f229e755202bd5e5cfbbe2ba22b49c32b/custom_components/hue_plus/bridge/payloads.py)
+and [explicit area actions](https://github.com/bora-yarkin/hue-plus/blob/82e34f7f229e755202bd5e5cfbbe2ba22b49c32b/custom_components/hue_plus/bridge/actions.py).
+These are secondary protocol sources, not official authenticated validation or proof of
+household hardware compatibility. No upstream implementation code or dependency is bundled.
 
 ## Testing
 
@@ -113,7 +144,10 @@ unacknowledged writes, push updates and cached recovery. Production routing test
 the configuration category and route commands only to the owning plugin.
 MotionAware fixtures additionally cover distinct active/inactive services, area health,
 reported sensitivity limits, owner/service-list binding, orphaned/conflicting references,
-renames, stream updates, cached outages and deletion. They model public upstream resource
+renames, stream updates, cached outages and deletion. Management fixtures exercise normal
+setup/save/action flow, exact POST/PUT/DELETE payloads, fresh bridge/candidate/group identity,
+participant reachability and membership, dependency-safe deletion, and partial acknowledgements
+without retries or duplicate creations after restart. They model public upstream resource
 shapes; they do not represent verification against a live Bridge Pro.
 Stream fixtures cover fragmented chunks/UTF-8/CRLF, multiline SSE, final events, malformed and
 oversized frames, partial updates, additions/deletions, duplicate/stale reports, persisted

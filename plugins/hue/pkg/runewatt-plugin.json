@@ -2,13 +2,18 @@
   "manifest_version": 1,
   "id": "runewatt.hue",
   "name": "Philips Hue",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "api": "0.2.0",
   "setup": {
-    "instructions": "Enter your bridge address or leave it empty to discover one. To pair, press the bridge's link button, then choose Pair bridge within 30 seconds. You can also enter an existing application key.",
+    "instructions": "Enter your bridge address or leave it empty to discover one. To pair, press the bridge's link button, then choose Pair bridge within 30 seconds. You can also enter an existing application key. For MotionAware, choose reported room/area/participant values and save the draft, then use Create area, Update area or Delete area. Saving alone does not change the bridge.",
     "status_entity": { "domain": "sensor", "unique_id": "connection" },
     "test_service": "hue_bridge.test_connection",
-    "actions": [{ "service": "hue_bridge.pair", "title": "Pair bridge", "description": "Press the link button on the bridge first. This also replaces an expired or revoked pairing key." }]
+    "actions": [
+      { "service": "hue_bridge.pair", "title": "Pair bridge", "description": "Press the link button on the bridge first. This also replaces an expired or revoked pairing key." },
+      { "service": "hue_bridge.create_motion_area", "title": "Create area", "description": "Create a MotionAware area from the saved name, room or zone, and three or four participants. Saving settings alone makes no bridge changes." },
+      { "service": "hue_bridge.update_motion_area", "title": "Update area", "description": "Update the selected existing area using the saved name and replacement participants. Blank name or an empty participant list keeps that setting." },
+      { "service": "hue_bridge.delete_motion_area", "title": "Delete area", "description": "Delete the selected existing MotionAware area. Remove Hue automations using it first. Lights, rooms and other areas are retained." }
+    ]
   },
   "extensions": [
     "runewatt:lan@0.1.0"
@@ -73,6 +78,10 @@
         "format": "password",
         "description": "Leave empty to pair: press the bridge link button, then run Pair bridge. A saved pairing key is only reused for that bridge address."
       },
+      "motion_name": {"type":"string","title":"Motion area name","maxLength":32,"description":"Name for Create area, or a new name for Update area. Leave blank to keep an existing name."},
+      "motion_group": {"type":"string","title":"Room or zone for a new area","maxLength":512,"description":"Choose a reported room or zone after connecting. Used only by Create area."},
+      "motion_area": {"type":"string","title":"Existing motion area","maxLength":512,"description":"Choose the area to update or delete. Choices are bound to their bridge and room or zone."},
+      "motion_participants": {"type":"array","maxItems":4,"uniqueItems":true,"items":{"type":"string","maxLength":512},"title":"MotionAware participants","description":"Choose three or four different compatible lights from the reported list. They must belong to the selected area room or zone. Update replaces the whole list; an empty list keeps existing participants."},
       "poll_seconds": {
         "type": "integer",
         "default": 5,

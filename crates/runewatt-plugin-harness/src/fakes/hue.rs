@@ -18,6 +18,10 @@ pub struct State {
     pub responses: BTreeMap<String, (u16, Value)>,
     pub requests: Vec<(String, String)>,
     pub stream: EventStream,
+    pub motion_creates: Vec<Value>,
+    pub motion_deletes: Vec<String>,
+    /// A response after a successful create, to model a lost/partial acknowledgement.
+    pub motion_post_reply: Option<(u16, Value)>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -74,6 +78,9 @@ impl Bridge {
             responses: BTreeMap::new(),
             requests: vec![],
             stream: EventStream::default(),
+            motion_creates: vec![],
+            motion_deletes: vec![],
+            motion_post_reply: None,
         })))
     }
     pub fn state(&self) -> State {
@@ -192,6 +199,50 @@ impl FakeHttp for Bridge {
             return Resp::json(403, &json!({ "errors": [{ "description": "unauthorized user" }], "data": [] }));
         }
         match (r.method.as_str(), r.path.as_str()) {
+            ("POST", "/clip/v2/resource/motion_area_configuration") => {
+                let body = r.json();
+                assert_eq!(body.as_object().unwrap().len(), 4);
+                assert!(body["name"].is_string());
+                assert!(matches!(body["group"]["rtype"].as_str(), Some("room" | "zone")));
+                assert!(body["participants"].as_array().is_some_and(|p| (3..=4).contains(&p.len())
+                    && p.iter().all(
+                        |p| p.as_object().unwrap().len() == 1 && p["resource"]["rtype"] == "motion_area_candidate"
+                    )));
+                s.motion_creates.push(body.clone());
+                let id = format!("area-created-{}", s.motion_creates.len());
+                let convenience = format!("{id}-convenience");
+                let security = format!("{id}-security");
+                let mut area = body;
+                area["id"] = json!(id);
+                area["type"] = json!("motion_area_configuration");
+                area["health"] = json!("recovering");
+                area["services"] = json!([{"rid":convenience,"rtype":"convenience_area_motion"},{"rid":security,"rtype":"security_area_motion"}]);
+                s.resources.push(area);
+                for (id, kind) in [(convenience, "convenience_area_motion"), (security, "security_area_motion")] {
+                    let owner = format!("area-created-{}", s.motion_creates.len());
+                    s.resources.push(json!({"id":id,"type":kind,"owner":{"rid":owner,"rtype":"motion_area_configuration"},"enabled":false,"motion":{"motion_valid":false}}));
+                }
+                if let Some((status, body)) = &s.motion_post_reply {
+                    return Resp::json(*status, body);
+                }
+                Resp::json(201, &json!({"errors":[],"data":[{"rid":id,"rtype":"motion_area_configuration"}]}))
+            }
+            ("DELETE", p) if p.starts_with("/clip/v2/resource/motion_area_configuration/") => {
+                let id = p.rsplit('/').next().unwrap();
+                let Some(area) =
+                    s.resources.iter().find(|v| v["id"] == id && v["type"] == "motion_area_configuration").cloned()
+                else {
+                    return Resp::json(404, &json!({"errors":[],"data":[]}));
+                };
+                s.motion_deletes.push(id.into());
+                s.resources.retain(|r| {
+                    r["id"] != id
+                        && !area["services"].as_array().is_some_and(|services| {
+                            services.iter().any(|service| service["rid"] == r["id"] && service["rtype"] == r["type"])
+                        })
+                });
+                Resp::json(200, &json!({"errors":[],"data":[{"rid":id,"rtype":"motion_area_configuration"}]}))
+            }
             ("GET", "/clip/v2/resource") => {
                 let data: Vec<_> = s.resources.iter().chain(s.lights.iter()).cloned().collect();
                 Resp::json(200, &json!({"errors":[],"data":data}))
@@ -235,7 +286,7 @@ impl FakeHttp for Bridge {
                 } else {
                     merge(resource, &body);
                 }
-                Resp::json(200, &json!({"errors":[],"data":[{"rid":id}]}))
+                Resp::json(200, &json!({"errors":[],"data":[{"rid":id,"rtype":resource["type"]}]}))
             }
             _ => Resp::json(404, &json!({ "errors": [{ "description": "resource not found" }], "data": [] })),
         }
