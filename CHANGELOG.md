@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.91 (2026-12-13)
+
+- Listeners for one kind of event (plugins, WebSocket subscriptions, sun, registry) are no longer woken by every state change.
+
 ## v0.8.90 (2026-12-13)
 
 - Automations no longer wake every second: time and `for:` triggers fire right on their moment, and an idle server stays idle.
