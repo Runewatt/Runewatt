@@ -19,6 +19,21 @@ async fn start(dir: &Path, max_connections: usize) -> Server {
 }
 
 async fn start_with(dir: &Path, max_connections: usize, ws_heartbeat: Duration) -> Server {
+    start_opts(
+        dir,
+        ServeOptions {
+            max_connections: Some(max_connections),
+            header_timeout: Duration::from_secs(1),
+            ws_heartbeat,
+            // These tests connect from one address; the share per address has its own test.
+            per_local_address: Some(max_connections),
+            ..Default::default()
+        },
+    )
+    .await
+}
+
+async fn start_opts(dir: &Path, http: ServeOptions) -> Server {
     runewatt_server::start(ServerOptions {
         config_dir: dir.to_path_buf(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -26,11 +41,7 @@ async fn start_with(dir: &Path, max_connections: usize, ws_heartbeat: Duration) 
         plugins: PluginOptions { enabled: false, ..Default::default() },
         history_days: 0,
         trace_days: 0,
-        http: ServeOptions {
-            max_connections: Some(max_connections),
-            header_timeout: Duration::from_secs(1),
-            ws_heartbeat,
-        },
+        http,
         ..Default::default()
     })
     .await
@@ -198,5 +209,83 @@ async fn a_websocket_whose_client_goes_silent_is_closed() {
     .await;
     assert!(gone.is_ok(), "the silent client's socket is still open");
     ping(&mut alive, id + 1).await;
+    s.shutdown().await.unwrap();
+}
+
+/// A request body sent a byte at a time is cut off once it falls behind the minimum rate, and
+/// its socket closed, while a body that keeps up arrives. Before, a client could hold a
+/// connection slot for good by trickling a body.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_trickled_request_body_is_cut_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = start_opts(
+        dir.path(),
+        ServeOptions {
+            max_connections: Some(16),
+            body_floor: Duration::from_secs(1),
+            body_min_rate: 1000,
+            ..Default::default()
+        },
+    )
+    .await;
+    let token = s.initial_token.clone().unwrap();
+    let mut sock = TcpStream::connect(s.local_addr).await.unwrap();
+    let head = format!(
+        "POST /api/events/test_event HTTP/1.1\r\nHost: runewatt\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: 100000\r\n\r\n{{"
+    );
+    sock.write_all(head.as_bytes()).await.unwrap();
+    let trickle = async {
+        loop {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            if sock.write_all(b" ").await.is_err() {
+                break;
+            }
+        }
+    };
+    // 1 s floor plus a few bytes' worth: well before 10 s.
+    let _ = tokio::time::timeout(Duration::from_secs(10), trickle).await;
+    closed_within(&mut sock, Duration::from_secs(5)).await;
+
+    // A body that keeps up gets its answer.
+    let resp = reqwest::Client::new()
+        .post(format!("http://{}/api/events/test_event", s.local_addr))
+        .bearer_auth(&token)
+        .json(&serde_json::json!({}))
+        .send()
+        .await
+        .unwrap();
+    assert!(resp.status().is_success(), "{}", resp.status());
+    s.shutdown().await.unwrap();
+}
+
+/// One address may hold only its share of the connections: past it, new ones from there are
+/// closed at once, and another connection gets in once one closes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn one_address_holds_only_its_share_of_connections() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = start_opts(
+        dir.path(),
+        ServeOptions { max_connections: Some(16), per_local_address: Some(2), ..Default::default() },
+    )
+    .await;
+    let token = s.initial_token.clone().unwrap();
+    let addr = s.local_addr;
+    let mut a = open_ws(addr, &token).await;
+    let b = open_ws(addr, &token).await;
+    let mut third = TcpStream::connect(addr).await.unwrap();
+    let took = closed_within(&mut third, Duration::from_secs(5)).await;
+    assert!(took < Duration::from_secs(1), "closed after {took:?}");
+    ping(&mut a, 1).await;
+    drop(b);
+    // The server notices the close and frees the count.
+    let mut ok = false;
+    for _ in 0..50 {
+        if get(addr, &token, Duration::from_secs(2)).await.is_ok_and(|st| st == 200) {
+            ok = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(ok, "no connection got in after one closed");
     s.shutdown().await.unwrap();
 }

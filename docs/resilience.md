@@ -187,6 +187,14 @@ that connect and then misbehave must not be able to use them all up
   until one closes, and the other half stays free for the server's own files. At start the
   server raises its open-file limit as far as it's allowed, because containers often start
   with 1024.
+- **One address gets only its share.** A sixteenth of the connections (16 to 128) per
+  address, an IPv6 /64 counting as one address; this machine, the tailnet and trusted proxies,
+  which many clients come through, get half. A connection past its address's share is closed
+  at once, so one client can't take every slot.
+- **A request body must keep coming.** The time spent waiting for one may be at most a minute
+  plus the time its bytes so far would take at 4 KiB/s. A client trickling a body is cut off;
+  a large upload (a backup, a plugin package) over a slow link still arrives as long as it
+  keeps up that rate. Time the server spends between reads doesn't count.
 - **Accepting carries on through errors.** Out of file handles, it waits a second and tries
   again.
 
@@ -202,13 +210,15 @@ that hasn't authenticated is closed after 10 seconds (`ws.rs`). After that:
 - **A client that reads too slowly is disconnected** once 4096 messages or 16 MiB are queued
   for it.
 
-Tests: `tests/integration/connections.rs` checks four things:
+Tests: `tests/integration/connections.rs` checks six things:
 - 40 stalled sockets against 16 slots are all closed, and a real request gets through as soon
   as slots free up;
 - an idle keep-alive connection is closed;
 - WebSockets outlive the timeout, hold their slots, and free them when they close;
 - a WebSocket whose client stops reading is closed and its slot freed, while one that keeps
-  reading stays open.
+  reading stays open;
+- a request body sent a byte at a time is cut off, while one that keeps up arrives;
+- connections past one address's share are closed at once.
 
 `tests/file_limit.rs` (Linux and macOS) runs the real binary with 256 file handles, then
 connects 400 sockets at once. Saves made over an open WebSocket meanwhile must all land, and

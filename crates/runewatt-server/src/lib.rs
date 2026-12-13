@@ -533,7 +533,14 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     background.push(zigbee.spawn(mqtt_addr));
     background.push(zwave.spawn(mqtt_addr));
     let (tx, rx) = oneshot::channel::<()>();
-    let http = opts.http.clone();
+    let mut http = opts.http.clone();
+    if http.shared.0.is_none() {
+        // Everyone a trusted proxy lets in connects from its address.
+        let config = runewatt.config.clone();
+        http.shared = runewatt_api::serve::SharedAddresses(Some(Arc::new(move |ip| {
+            runewatt_api::proxy::trusted(&config.read()).iter().any(|n| n.contains(ip))
+        })));
+    }
     let join = tokio::spawn(async move {
         runewatt_api::serve::serve(listener, app, http, async {
             let _ = rx.await;
