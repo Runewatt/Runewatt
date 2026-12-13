@@ -92,7 +92,7 @@
   },
   "entity": {
     "alarm_control_panel": "Alarm",
-    "binary_sensor": "Binary sensor",
+    "binary_sensor": "On/off sensor",
     "button": "Button",
     "camera": "Camera",
     "climate": "Thermostat",
