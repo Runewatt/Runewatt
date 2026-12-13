@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.62 (2026-12-13)
+
+- Teletext theme: media card titles are set a size up.
+
 ## v0.8.61 (2026-12-13)
 
 - Plugins on a phone: all four tabs show (wrapping to a second row when needed), and Look again stays beside its heading.
