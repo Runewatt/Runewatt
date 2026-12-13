@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.109 (2026-12-13)
+
+- The Frame gallery shows each TV's pairing state with a Pair button and what to do on the TV, lists every Samsung TV, and switches to another TV's art in one click.
+
 ## v0.8.108 (2026-12-13)
 
 - Samsung TV 0.2.4: each TV says whether it is paired, waiting for Allow, turned Runewatt away, unreachable or not a Frame, and gallery requests on an unpaired TV say how to pair it.
