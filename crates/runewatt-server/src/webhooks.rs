@@ -7,7 +7,8 @@
 //! always `200` with an empty body, so callers can't probe which ids exist; what happened is in
 //! the server log and the automation's traces.
 //!
-//! Limits: bodies up to 64 KiB, and each id answers at most 30 calls per 10 seconds (`429` after).
+//! Limits: bodies up to 64 KiB, and each id in use answers at most 30 calls per 10 seconds (`429`
+//! after). Calls to an id no automation uses cost nothing to keep: they are answered and forgotten.
 
 use crate::automations::AutomationSystem;
 use crate::mobile_app::MobileApps;
@@ -93,13 +94,17 @@ async fn handle(
         };
         return phones.webhook(&id, &bytes).await;
     }
+    let Ok(bytes) = axum::body::to_bytes(body, MAX_BODY).await else {
+        return (StatusCode::PAYLOAD_TOO_LARGE, "webhook bodies are limited to 64 KiB").into_response();
+    };
+    // Only ids in use are counted, so made-up ones can't fill the limiter (nor crowd out real ones).
+    if !sys.engine().has_webhook(&id) {
+        return ok();
+    }
     if !limiter.allow(&id) {
         return (StatusCode::TOO_MANY_REQUESTS, "too many calls to this webhook; try again shortly").into_response();
     }
     let local = parts.extensions.get::<ConnectInfo<SocketAddr>>().is_some_and(|c| is_local(c.0.ip()));
-    let Ok(bytes) = axum::body::to_bytes(body, MAX_BODY).await else {
-        return (StatusCode::PAYLOAD_TOO_LARGE, "webhook bodies are limited to 64 KiB").into_response();
-    };
     let content_type =
         parts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
     let text = std::str::from_utf8(&bytes).unwrap_or("");

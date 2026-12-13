@@ -457,6 +457,16 @@ async fn templates_webhooks_and_the_home_mode() {
     until("away", || async { server.runewatt.states.get_str("select.home_mode").unwrap().state == "away" }).await;
     let big = "x".repeat(70 * 1024);
     assert_eq!(c.post(&url).body(big).send().await.unwrap().status().as_u16(), 413);
+    // An id in use takes 30 calls per 10 seconds; a made-up one is always just 200.
+    let mut last = 0;
+    for _ in 0..30 {
+        last = c.post(&url).json(&json!({})).send().await.unwrap().status().as_u16();
+    }
+    assert_eq!(last, 429);
+    let other = format!("http://{}/api/webhook/no-such-hook-0123456789", server.local_addr);
+    for _ in 0..40 {
+        assert_eq!(c.post(&other).json(&json!({})).send().await.unwrap().status().as_u16(), 200);
+    }
 
     // A template that names an entity reads just that one; a typo is a warning with a hint.
     let tpl = json!({"id": "tpl", "alias": "Tpl",

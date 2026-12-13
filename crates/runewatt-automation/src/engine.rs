@@ -1028,6 +1028,17 @@ impl Engine {
         self.fire(id, info, skip_conditions)
     }
 
+    /// Whether an automation that is turned on has a webhook trigger for this id.
+    pub fn has_webhook(&self, webhook_id: &str) -> bool {
+        self.inner.lock().slots.values().any(|s| {
+            s.enabled
+                && s.auto
+                    .triggers
+                    .iter()
+                    .any(|t| matches!(&t.kind, TriggerKind::Webhook { webhook_id: w, .. } if w == webhook_id))
+        })
+    }
+
     /// A webhook was called: start every automation (turned on) with a webhook trigger for this
     /// id that accepts the call. Returns each automation's id and what happened.
     pub fn webhook(&self, webhook_id: &str, call: &WebhookCall) -> Vec<(String, Result<String, EngineError>)> {
