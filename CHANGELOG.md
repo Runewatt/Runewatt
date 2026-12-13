@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.29 (2026-12-13)
+
+- Security: restoring a backup without its code now requires the exact file this server made; the server remembers each backup's fingerprint, not just its name.
+
 ## v0.8.28 (2026-12-13)
 
 - A radio program (Zigbee2MQTT or Z-Wave JS UI) can still connect to the built-in MQTT broker when it is full of other clients.
