@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.63 (2026-12-13)
+
+- The Entities page now explains what an entity is, and the Binary sensor filter reads On/off sensor.
+
 ## v0.8.62 (2026-12-13)
 
 - Teletext theme: media card titles are set a size up.
