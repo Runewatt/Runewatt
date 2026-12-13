@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.59 (2026-12-13)
+
+- The notifications and news buttons are now named by their visible text, so voice control can find them.
+
 ## v0.8.58 (2026-12-13)
 
 - Status pills, badges, entity ids and filter chips now have readable text contrast in every theme.
