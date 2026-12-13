@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.25 (2026-12-13)
+
+- Security: the built-in MQTT broker's reserved radio topics now also cover copies nested inside other topics, so a plugin can't reach Zigbee2MQTT's request topics by prefixing them.
+
 ## v0.8.24 (2026-12-13)
 
 - Three more themes with a look of their own: Swiss (heavy black type and red on a strict column grid), Diner (script signs, chrome trim and a checkered floor) and Solarpunk (leaf-shaped cards over sunlit honeycomb). Themes can now also change the keyboard focus ring and how heavy icons are drawn.
