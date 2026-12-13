@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.123 (2026-12-13)
+
+- New Cassette Futurism theme pack: a Putty light version and a CRT dark version of a chunky analog control-panel look.
+
 ## v0.8.122 (2026-12-13)
 
 - Deco, Bauhaus, Letterpress, Teletext, Memphis, Atomic, Millennium, Cottage, Swiss, Diner and Solarpunk are now theme packs. If you were using one, Runewatt installs it for you, even offline, and shows a similar built-in theme until it arrives.
