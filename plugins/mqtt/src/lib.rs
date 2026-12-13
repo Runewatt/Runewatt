@@ -1805,7 +1805,8 @@ impl Mqtt {
         }
         if refresh_metadata {
             let dev = &cfg["device"];
-            let dev_name = s(dev, "name").unwrap_or("");
+            let dev_name = devices::name(dev).unwrap_or_default();
+            let dev_name = dev_name.as_str();
             let name = match cfg.get("name") {
                 Some(Value::String(n)) if !dev_name.is_empty() && !n.starts_with(dev_name) => format!("{dev_name} {n}"),
                 Some(Value::String(n)) => n.clone(),

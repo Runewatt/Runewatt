@@ -96,6 +96,28 @@ impl Device {
     }
 }
 
+/// The name to show for a device: its own, unless that's a placeholder such as Z-Wave JS's
+/// `nodeID_8` for a node nobody named, when its model reads better ("Range Extender 6").
+pub fn name(value: &Value) -> Option<String> {
+    let own = s(value, "name");
+    let placeholder = own.is_some_and(|n| {
+        n.strip_prefix("nodeID_").is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+    });
+    let model = || {
+        let m = s(value, "model")?;
+        // "Range Extender 6 (ZW117)": the product code adds nothing to a name.
+        let m = match m.rfind(" (") {
+            Some(i) if m.ends_with(')') && i > 0 => &m[..i],
+            _ => m,
+        };
+        Some(m.trim().to_string()).filter(|m| !m.is_empty())
+    };
+    if placeholder && let Some(m) = model() {
+        return Some(m);
+    }
+    own.map(str::to_string)
+}
+
 pub fn info(value: &Value) -> Option<DeviceInfo> {
     let device = parse(value)?;
     let key = device.key();
@@ -104,7 +126,7 @@ pub fn info(value: &Value) -> Option<DeviceInfo> {
         None => format!("mqtt-{key}"),
     };
     let fallback = device.identifiers.first().or_else(|| device.connections.first().map(|c| &c.1))?;
-    let mut d = DeviceInfo::new(identity, s(value, "name").unwrap_or(fallback));
+    let mut d = DeviceInfo::new(identity, name(value).as_deref().unwrap_or(fallback));
     for id in device.identifiers.iter().skip(1) {
         d = d.identifier(format!("mqtt:{id}"));
     }
@@ -189,4 +211,22 @@ pub fn groups<'a>(devices: impl IntoIterator<Item = &'a Value>) -> Option<Vec<Va
         groups.push(merged);
     }
     Some(groups)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unnamed_z_wave_nodes_go_by_their_model() {
+        let n = |v: Value| name(&v);
+        assert_eq!(
+            n(json!({"name": "nodeID_8", "model": "Range Extender 6 (ZW117)"})).as_deref(),
+            Some("Range Extender 6")
+        );
+        assert_eq!(n(json!({"name": "nodeID_8"})).as_deref(), Some("nodeID_8"), "no model: keep it");
+        assert_eq!(n(json!({"name": "Hall sensor", "model": "ZSE40"})).as_deref(), Some("Hall sensor"));
+        assert_eq!(n(json!({"name": "nodeID_", "model": "X"})).as_deref(), Some("nodeID_"));
+        assert_eq!(n(json!({"model": "X"})), None);
+    }
 }
