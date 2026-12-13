@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.48 (2026-12-13)
+
+- Template cards wake only when a render is due instead of once a second each.
+
 ## v0.8.47 (2026-12-13)
 
 - Upgrading a plugin now frees the old version's compiled code instead of keeping it until a restart.
