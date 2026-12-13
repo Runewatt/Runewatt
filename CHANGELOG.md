@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.105 (2026-12-13)
+
+- ecobee 0.1.2: with no account entered, it says it's not set up yet instead of reporting an internal error.
+
 ## v0.8.104 (2026-12-13)
 
 - A plugin waiting for setup, or one whose regular update keeps failing the same way, is logged once instead of every few seconds; one installed without its settings is logged as waiting for setup, not as an error.
