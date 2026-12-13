@@ -1,0 +1,27 @@
+[package]
+name = "runewatt-webrtc-crypto"
+description = "WebRTC crypto for Runewatt's cameras: str0m-rust-crypto 0.7.0 (by the str0m authors), with the DTLS certificate signed by ring instead of aws-lc"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+# Adapted from str0m-rust-crypto, MIT OR Apache-2.0: see LICENSE-MIT.txt.
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+aes = "0.9"
+aes-gcm = "0.11"
+ctr = "0.10"
+# Not dimpl's `rcgen` feature: it turns on rcgen's aws-lc backend.
+dimpl = { version = "0.9.0", default-features = false, features = ["rust-crypto"] }
+hmac = "0.13"
+p256 = { version = "0.14", features = ["ecdh"] }
+rcgen = { version = "0.14", default-features = false, features = ["ring"] }
+ring = "0.17.14"
+sha1 = "0.11"
+sha2 = "0.11"
+str0m-proto = { version = "0.8.0", default-features = false, features = ["dtls"] }
+time = "0.3.47"
+
+[lints]
+workspace = true

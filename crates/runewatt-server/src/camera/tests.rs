@@ -109,7 +109,7 @@ async fn webrtc_viewer_receives_h264_from_the_camera() {
     let viewer = stream.join();
 
     // The "browser": a str0m peer with one receive-only video track.
-    str0m::crypto::from_feature_flags().install_process_default();
+    runewatt_webrtc_crypto::default_provider().install_process_default();
     let mut rtc = RtcConfig::new().clear_codecs().enable_h264(true).build(Instant::now());
     let sock = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let local = sock.local_addr().unwrap();

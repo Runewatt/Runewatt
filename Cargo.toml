@@ -14,6 +14,7 @@ members = [
     "crates/runewatt-eink",
     "crates/runewatt-consoles",
     "crates/runewatt-kasa",
+    "crates/runewatt-webrtc-crypto",
     "crates/runewatt-plugin-harness",
 ]
 # Guest-side code (SDK + example plugins) targets wasm32-wasip2 and lives in its own workspace under plugins/.

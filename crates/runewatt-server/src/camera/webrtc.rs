@@ -49,7 +49,7 @@ pub fn candidate_ips(ip: Option<IpAddr>) -> Vec<IpAddr> {
 /// Answer `offer` and start sending `viewer`'s frames. Returns the SDP answer; the session
 /// runs until the browser goes away (or never connects).
 pub async fn answer(offer: &str, viewer: Viewer, ips: Vec<IpAddr>) -> Result<(String, JoinHandle<()>), String> {
-    CRYPTO.call_once(|| str0m::crypto::from_feature_flags().install_process_default());
+    CRYPTO.call_once(|| runewatt_webrtc_crypto::default_provider().install_process_default());
     let offer = SdpOffer::from_sdp_string(offer).map_err(|e| format!("that isn't a WebRTC offer: {e}"))?;
     let mut rtc =
         RtcConfig::new().clear_codecs().enable_h264(true).enable_h265(true).set_ice_lite(true).build(Instant::now());

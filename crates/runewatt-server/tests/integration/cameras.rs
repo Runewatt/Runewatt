@@ -366,7 +366,7 @@ async fn bad_sources_viewer_limits_and_webrtc_signaling() {
     // WebRTC signaling: a real offer gets an ICE-lite answer (media is tested in the unit tests).
     drop(v1);
     tokio::time::sleep(Duration::from_millis(100)).await;
-    str0m::crypto::from_feature_flags().install_process_default();
+    runewatt_webrtc_crypto::default_provider().install_process_default();
     let mut rtc = str0m::RtcConfig::new().build(std::time::Instant::now());
     let mut api = rtc.sdp_api();
     api.add_media(str0m::media::MediaKind::Video, str0m::media::Direction::RecvOnly, None, None, None);
