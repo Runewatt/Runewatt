@@ -34,7 +34,7 @@ interface Stored {
   last: string | null
 }
 
-const you = (msAgo = 0): Editor => ({ user_id: 'demo-user', user_name: 'You', token_id: 'session', token_name: 'This browser', via: 'websocket', at: new Date(Date.now() - msAgo).toISOString() })
+const you = (msAgo = 0): Editor => ({ user_id: 'u1', user_name: 'Sam Rivera', token_id: 'session', token_name: 'This browser', via: 'websocket', at: new Date(Date.now() - msAgo).toISOString() })
 const clone = <T,>(v: T): T => structuredClone(v)
 const DAY = 86_400_000
 /** Runs kept per script. */

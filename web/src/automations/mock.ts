@@ -58,10 +58,11 @@ const iso = (msAgo: number) => new Date(Date.now() - msAgo).toISOString()
 const MIN = 60_000
 const HOUR = 60 * MIN
 const DAY = 24 * HOUR
-const you = (msAgo = 0): Editor => ({ user_id: 'demo-user', user_name: 'You', token_id: 'session', token_name: 'This browser', via: 'websocket', at: iso(msAgo) })
+// Edits come from the demo's signed-in account (mockAccounts.ts), named like a real user would be.
+const you = (msAgo = 0): Editor => ({ user_id: 'u1', user_name: 'Sam Rivera', token_id: 'session', token_name: 'This browser', via: 'websocket', at: iso(msAgo) })
 const agent = (msAgo: number): Editor => ({
-  user_id: 'demo-user',
-  user_name: 'You',
+  user_id: 'u1',
+  user_name: 'Sam Rivera',
   token_id: 'tok_01JDKXB2C5V8B1N4M7Q0W3E6R9',
   token_name: 'Assistant on my laptop',
   via: 'mcp',
