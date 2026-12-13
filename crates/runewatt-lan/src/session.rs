@@ -44,7 +44,8 @@ pub struct LanConfig {
     pub serial_host: serial::SerialHost,
     /// The plugin's config object (for `{config.<key>}` targets).
     pub config: Value,
-    /// This machine's addresses: never reachable.
+    /// This machine's addresses: reachable only through a `{config.*}` grant (a media server
+    /// on the same machine, typed in by the user), like the gateway. Loopback never is.
     pub self_ips: Vec<IpAddr>,
     /// Default gateway(s): reachable only through a `{config.*}` grant.
     pub gateways: Vec<IpAddr>,
@@ -354,10 +355,7 @@ impl LanSession {
             if let Some(why) = policy::hard_block(*a) {
                 return Err(LanError::Denied(format!("{host} -> {a}: {why} is never reachable")));
             }
-            if self.cfg.self_ips.contains(a) {
-                return Err(LanError::Denied(format!("{host} -> {a}: this machine is never reachable")));
-            }
-            if !policy::is_private(*a) && !self.extra(&a.to_string()) {
+            if !policy::is_private(*a) && !self.extra(&a.to_string()) && !self.cfg.self_ips.contains(a) {
                 return Err(LanError::Denied(format!("{host} -> {a} is not a LAN address; runewatt:lan is LAN-only")));
             }
         }
@@ -369,7 +367,13 @@ impl LanSession {
                 _ => format!("lan:{kind}:{host}:{port}"),
             }));
         }
-        if self.cfg.gateways.contains(&ip) && !matching.iter().any(|t| matches!(t, LanTarget::Config(_))) {
+        let typed = matching.iter().any(|t| matches!(t, LanTarget::Config(_)));
+        if !typed && let Some(a) = ips.iter().find(|a| self.cfg.self_ips.contains(a)) {
+            return Err(LanError::Denied(format!(
+                "{host} -> {a} is this machine; it is reachable only through an address you typed into the config"
+            )));
+        }
+        if self.cfg.gateways.contains(&ip) && !typed {
             return Err(LanError::Denied(format!(
                 "{ip} is the router; it is reachable only through an address you typed into the config"
             )));
@@ -883,11 +887,15 @@ impl LanSession {
     /// sent to.
     fn udp_admits(&self, h: u32, ip: IpAddr) -> Option<bool> {
         let u = self.udps.get(&h)?;
-        if policy::hard_block(ip).is_some() || self.cfg.self_ips.contains(&ip) {
+        if policy::hard_block(ip).is_some() {
             return None;
         }
+        // This machine only answers a socket that sent to it, which took a typed address.
         if u.peers.contains(&ip) {
             return Some(false);
+        }
+        if self.cfg.self_ips.contains(&ip) {
+            return None;
         }
         let lan = policy::is_private(ip) || self.extra(&ip.to_string());
         (lan && self.now() < u.broadcast_until).then_some(true)
@@ -1278,6 +1286,19 @@ mod tests {
         let e = s.http_fetch(&get("https://192.168.1.20/"), &tofu()).unwrap_err();
         assert!(e.to_string().contains("certificate changed"), "{e}");
         assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), before);
+    }
+
+    #[test]
+    fn this_machine_needs_config_grant() {
+        let plex = || FakeNet::new().http("192.168.1.2", |_r: &crate::fake::Req| Resp::text(200, "plex"));
+        let mut s = session(&["lan:http:192.168.1.0/24", "lan:http:{config.host}"], json!({}), plex());
+        s.cfg.self_ips = vec!["192.168.1.2".parse().unwrap()];
+        let e = s.http_fetch(&get("http://192.168.1.2/"), &tofu()).unwrap_err();
+        assert!(e.message().contains("this machine"), "{e}");
+        let mut s = session(&["lan:http:{config.host}"], json!({"host": "192.168.1.2"}), plex());
+        s.cfg.self_ips = vec!["192.168.1.2".parse().unwrap()];
+        assert_eq!(s.http_fetch(&get("http://192.168.1.2/"), &tofu()).unwrap().status, 200);
+        assert!(s.http_fetch(&get("http://127.0.0.1/"), &tofu()).is_err());
     }
 
     #[test]

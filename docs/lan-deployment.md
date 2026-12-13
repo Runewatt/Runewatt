@@ -24,7 +24,7 @@ restarts the running plugins. The flags give their starting values:
 | Setting | Flag | Use |
 |---|---|---|
 | Announce address | `--lan-advertise-ip` | the address plugin mDNS announcements (HomeKit bridge) carry when Runewatt can't see its own LAN address, e.g. on a Docker bridge |
-| Extra LAN hosts | `--lan-extra-host` | host names or IPs to treat as LAN although they aren't private addresses (a device behind a tunnel, a routed subnet). Loopback, metadata and Runewatt's own addresses stay blocked |
+| Extra LAN hosts | `--lan-extra-host` | host names or IPs to treat as LAN although they aren't private addresses (a device behind a tunnel, a routed subnet). Loopback and metadata addresses stay blocked, and Runewatt's own addresses stay reachable only at an address typed into a plugin's config |
 | LAN agent | `--lan-agent` | option C only: where the LAN agent listens (a socket path, or `tcp://ip:port`). Plugins then reach the LAN only through it |
 
 ## A. Host networking (like Home Assistant)

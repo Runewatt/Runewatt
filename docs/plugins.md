@@ -448,7 +448,7 @@ attacks each one with the `sandbox-probe` fixture.
 | The host resolves names; **every** answer must pass; the connection goes to that exact IP | DNS rebinding (`printer.local` → 8.8.8.8 or 127.0.0.1) |
 | Never: loopback, unspecified, multicast/broadcast | reaching Runewatt's own API and other services on the host |
 | Never: cloud metadata (`169.254.169.254`, `169.254.170.2`, `fd00:ec2::254`) | stealing cloud credentials on a cloud VM |
-| Never: this machine's own addresses | the same, via its LAN IP |
+| This machine's own addresses only through `{config.*}` (typed by the user, for a media server on the same machine; v0.8.16), never via CIDR or `{discovered}`; loopback never | reaching Runewatt's own API and other services on the host via its LAN IP |
 | Default gateway only through `{config.*}` (typed by the user), never via CIDR or `{discovered}` | attacking the router admin page |
 | Discovery returns only LAN addresses, only for the declared type | using mDNS/SSDP to map the network |
 | ≤ 8 open sockets, ≤ 30 connects/min, ≤ 32 *new* targets/hour, ≤ 6 discovery calls/min, ≤ 300 LAN HTTP/min, ≤ 4 WoL/min | scanning, socket floods |

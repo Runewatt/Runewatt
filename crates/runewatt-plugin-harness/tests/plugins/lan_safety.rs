@@ -79,9 +79,12 @@ fn router_only_through_a_typed_address() {
 }
 
 #[test]
-fn the_host_machine_is_never_reachable() {
-    let mut h = probe(json!({}), FakeNet::new().tcp("192.168.1.10", 80, sink));
-    assert!(err(&tcp(&mut h, "192.168.1.10", 80)).contains("this machine"));
+fn the_host_machine_only_through_a_typed_address() {
+    let net = FakeNet::new().tcp("192.168.1.10", 80, sink).tcp("192.168.1.10", 443, sink);
+    let mut h = probe(json!({ "router": "192.168.1.10" }), net);
+    let e = err(&tcp(&mut h, "192.168.1.10", 80));
+    assert!(e.contains("this machine"), "the CIDR grant covers .10, but CIDR can't reach this machine: {e}");
+    assert_eq!(tcp(&mut h, "192.168.1.10", 443)["ok"], json!(true), "{{config.router}} can");
 }
 
 #[test]
