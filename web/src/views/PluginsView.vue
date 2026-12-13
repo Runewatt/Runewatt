@@ -208,7 +208,8 @@ const processTimer = setInterval(() => {
   if (proc.value?.enabled && tab.value === 'installed') void plugins.refreshProcess()
 }, 10_000)
 onBeforeUnmount(() => clearInterval(processTimer))
-const mib = (bytes: number) => `${Math.round(bytes / (1 << 20)).toLocaleString(locale.value)} MiB`
+/** Memory in MB, the unit the plugin cards use too. */
+const mib = (bytes: number) => `${Math.round(bytes / (1 << 20)).toLocaleString(locale.value)} MB`
 function uptime(secs: number) {
   if (secs < 120) return t('pv.up_s', { n: secs })
   if (secs < 7200) return t('pv.up_min', { n: Math.round(secs / 60) })

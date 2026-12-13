@@ -263,11 +263,11 @@ describe('plugins page', () => {
 
     await until(() => !!el.querySelector('[data-testid="plugin-process"]'))
     const card = el.querySelector('[data-testid="plugin-process"]')!.textContent ?? ''
-    expect(card).toContain('Using 156 MiB of their 1,024 MiB memory cap together')
+    expect(card).toContain('Together they use 156 MB of the 1,024 MB of memory they’re allowed.')
     const tiers = [...el.querySelectorAll('[data-testid="plugin-workers"] li')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim())
     expect(tiers).toEqual([
-      'Verified and signed plugins: 7 plugins, running for 3 h, using 118 MiB.',
-      'Community plugins: 1 plugin, running for 3 h, using 38 MiB.',
+      'Verified and signed plugins: 7 plugins, running for 3 h, using 118 MB.',
+      'Community plugins: 1 plugin, running for 3 h, using 38 MB.',
     ])
     expect(card).toContain('Can’t open files')
     expect(card).toContain('Can’t open network connections or start programs')

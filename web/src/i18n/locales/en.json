@@ -1535,16 +1535,16 @@
   "pv.proc_failed": "Turned on, but Runewatt couldn’t start it. Plugins run inside Runewatt; the log says why.",
   "pv.proc_waiting": "Turned on. Plugins start in it as they load.",
   "pv.proc_body": "Plugins share a process only with plugins trusted as much, so one that breaks out of its sandbox can’t reach the others.",
-  "pv.proc_mem": "Using {used} of their {cap} memory cap together.",
+  "pv.proc_mem": "Together they use {used} of the {cap} of memory they’re allowed.",
   "pv.tier": "{tier}:",
   "pv.oom": {
-    "one": "Stopped {count} time for going over the memory cap.",
-    "other": "Stopped {count} times for going over the memory cap."
+    "one": "Stopped {count} time for using more memory than allowed.",
+    "other": "Stopped {count} times for using more memory than allowed."
   },
   "pv.last_exit": "Last time it ended: {exit}",
   "pv.check_off": "{label}: off ({why})",
   "pv.cap_ok": "Stopped if they use more than {cap} together",
-  "pv.no_cap": "No memory cap: {error}",
+  "pv.no_cap": "No memory limit: {error}",
   "pv.who": "{publisher}, version {version}.",
   "pv.theme_meta": "Theme pack: {themes}{templates}. Changes appearance only.",
   "pv.n_themes": {
