@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.80 (2026-12-13)
+
+- Security: with plugins on, every camera's video and snapshot addresses are checked against its owner's LAN grants.
+
 ## v0.8.79 (2026-12-13)
 
 - Security: e-ink frame requests are rate-limited per address, and a screen is drawn again only when it changes.
