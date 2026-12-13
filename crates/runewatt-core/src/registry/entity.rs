@@ -51,6 +51,10 @@ pub struct EntityEntry {
     pub unit_of_measurement: Option<String>,
 }
 
+/// `hidden_by` for an entity hidden because the owner chose another integration's entities for
+/// its device (`DeviceEntry::preferred_source`).
+pub const HIDDEN_BY_SOURCE: &str = "source";
+
 /// What an integration supplies when registering an entity.
 #[derive(Debug, Clone, Default)]
 pub struct EntityRegistration {
@@ -260,6 +264,52 @@ impl EntityRegistry {
 
     pub fn entities_for_device(&self, device_id: &str) -> Vec<EntityEntry> {
         self.entities.read().iter().filter(|e| e.device_id.as_deref() == Some(device_id)).cloned().collect()
+    }
+
+    /// Move entities from one device to another: all of them, or one integration's. Returns
+    /// the ids moved.
+    pub fn move_device(&self, from: &str, to: &str, platform: Option<&str>) -> Vec<EntityId> {
+        let mut entities = self.entities.write();
+        let now = time::now();
+        let mut moved = Vec::new();
+        for e in entities
+            .iter_mut()
+            .filter(|e| e.device_id.as_deref() == Some(from) && platform.is_none_or(|p| e.platform == p))
+        {
+            e.device_id = Some(to.to_owned());
+            e.modified_at = now;
+            moved.push(e.entity_id.clone());
+        }
+        if !moved.is_empty() {
+            self.saver.mark_dirty();
+        }
+        drop(entities);
+        for id in &moved {
+            if let Some(e) = self.get(id) {
+                self.notify(id, Some(&e));
+            }
+            self.fire("update", id, Some(("changes", json!({"device_id": from}))));
+        }
+        moved
+    }
+
+    /// Hide an entity because the owner chose another integration's entities for its device
+    /// ([`HIDDEN_BY_SOURCE`]), or show it again. Hiding by the owner or by an integration is
+    /// left alone. Returns whether it changed.
+    pub fn set_source_hidden(&self, entity_id: &EntityId, hidden: bool) -> bool {
+        let mut entities = self.entities.write();
+        let Some(e) = entities.iter_mut().find(|e| &e.entity_id == entity_id) else { return false };
+        let want = match (e.hidden_by.as_deref(), hidden) {
+            (None, true) => Some(HIDDEN_BY_SOURCE.to_owned()),
+            (Some(HIDDEN_BY_SOURCE), false) => None,
+            _ => return false,
+        };
+        e.hidden_by = want;
+        e.modified_at = time::now();
+        drop(entities);
+        self.saver.mark_dirty();
+        self.fire("update", entity_id, Some(("changes", json!({"hidden_by": null}))));
+        true
     }
 
     /// Add entries from another registry (an import), keeping their entity ids. An entry whose

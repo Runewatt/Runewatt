@@ -30,7 +30,8 @@ impl DeviceInfo {
     }
     /// A network connection, e.g. `("mac", "aa:bb:cc:dd:ee:ff")`. Lets other integrations
     /// that know the same MAC merge into this device. Ignored (with a log line) if another
-    /// integration's device already has it.
+    /// integration's device already has it, unless the host finds that MAC at the device's
+    /// [`address`](Self::address) itself.
     pub fn connection(mut self, kind: impl Into<String>, value: impl Into<String>) -> Self {
         self.0.connections.push((kind.into(), value.into()));
         self
@@ -38,6 +39,13 @@ impl DeviceInfo {
     /// Shorthand for `connection("mac", mac)`.
     pub fn mac(self, mac: impl Into<String>) -> Self {
         self.connection("mac", mac)
+    }
+    /// The device's IPv4 address on the LAN (`connection("ip", ..)`). The host looks up the
+    /// MAC behind it in its own neighbor table, so the same device found by another plugin
+    /// becomes one device. Only an address the plugin's `lan:` grants reach counts, and it is
+    /// never stored. Leave it off devices behind a hub: only the hub has its own address.
+    pub fn address(self, ip: impl Into<String>) -> Self {
+        self.connection("ip", ip)
     }
     /// Model code, next to the marketing name in [`model`](Self::model).
     pub fn model_id(mut self, v: impl Into<String>) -> Self {

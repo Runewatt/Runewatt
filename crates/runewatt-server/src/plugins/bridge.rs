@@ -6,6 +6,7 @@
 //! back into plugins, persists per-plugin storage and performs outbound HTTP with redirects
 //! disabled, a body cap and a second allowlist check.
 
+use super::device_merge;
 use super::http::HttpClient;
 use super::storage::PluginStorage;
 use super::tracker_location::Location;
@@ -13,8 +14,8 @@ use crate::entity_services::EntityServiceRouter;
 use async_trait::async_trait;
 use futures::future::BoxFuture;
 use parking_lot::{Mutex, RwLock};
-use runewatt_core::registry::MAX_DEVICE_IDENTIFIERS;
 use runewatt_core::registry::{DeviceInfo as CoreDevice, EntityRegistration};
+use runewatt_core::registry::{MAX_DEVICE_IDENTIFIERS, MacOutcome, normalize_mac};
 use runewatt_core::service::TARGET_KEYS;
 use runewatt_core::units;
 use runewatt_core::{
@@ -93,6 +94,9 @@ pub struct PluginPolicy {
     pub entity_domains: Vec<String>,
     /// `entities:read:<glob>` patterns granted.
     pub read: Vec<String>,
+    /// The LAN addresses its grants reach, for working out where its devices are
+    /// ([`super::device_merge`]).
+    pub lan: device_merge::LanReach,
     /// Everything the plugin was granted, for the service-call, event and storage checks the
     /// bridge repeats. `None` (tests that set only part of a policy) skips those checks; the
     /// plugin manager always sets it before a plugin loads.
@@ -183,6 +187,8 @@ pub struct CoreBridge {
     http: HttpClient,
     /// The transfers of backups that plugins keep (`runewatt:backup`).
     pub backup_transfers: Arc<super::backup_store::Transfers>,
+    /// This machine's neighbor table, for the MACs behind plugins' device addresses.
+    pub neighbors: device_merge::Neighbors,
 }
 
 fn bad(e: impl std::fmt::Display) -> BridgeError {
@@ -328,6 +334,7 @@ impl CoreBridge {
             state_ids: RwLock::new(HashMap::new()),
             http,
             backup_transfers: Arc::default(),
+            neighbors: Default::default(),
         }))
     }
 
@@ -476,6 +483,8 @@ impl CoreBridge {
                 let _ = self.runewatt.registries.devices.remove(&d.id);
             }
         }
+        // Devices it shared with other plugins stay, without it.
+        self.runewatt.registries.forget_source(plugin_id);
         self.policies.write().remove(plugin_id);
         self.storage.purge(&self.state_id(plugin_id));
         self.state_ids.write().remove(plugin_id);
@@ -935,20 +944,48 @@ impl HostBridge for CoreBridge {
             Some(d) => {
                 let identifiers: Vec<(String, String)> =
                     d.identifiers.iter().map(|i| (plugin_id.to_owned(), i.clone())).collect();
+                // Where the device is on the LAN, and the MAC this machine sees there
+                // (device_merge): the registry joins it with another plugin's device that has it.
+                let lan = self.policy(plugin_id).lan;
+                let mut reported = d.connections.clone();
+                let address = match device_merge::take_address(&mut reported, &lan) {
+                    Ok(Some(ip)) if d.via_device.is_none() => Some(ip),
+                    // A hub's child is at the hub's address, but isn't the hub.
+                    Ok(_) => None,
+                    Err(given) => {
+                        self.warn(
+                            plugin_id,
+                            format!("ignored device address {given}: the plugin's network permissions don't reach it"),
+                        );
+                        None
+                    }
+                };
+                let learned = match address {
+                    Some(ip) => self.neighbors.get().await.mac_of(ip),
+                    None => None,
+                };
                 // Connections (MAC addresses, ...) are matched across all integrations by the
                 // registry. A plugin may only add ones no other integration's device holds, so it
-                // can't attach its entities to a device it doesn't own.
+                // can't attach its entities to a device it doesn't own; a MAC this machine found
+                // at the device's address is the exception, joined by the registry's rules below.
                 let devices = h.registries.devices.list();
                 let mut connections = Vec::new();
-                for (kind, value) in d.connections.iter().take(MAX_DEVICE_IDENTIFIERS) {
+                for (kind, value) in reported.iter().take(MAX_DEVICE_IDENTIFIERS) {
                     if kind.is_empty() || kind.len() > 32 || value.is_empty() || value.len() > 128 {
                         return Err(BridgeError::Invalid(format!("bad device connection ({kind:?}, {value:?})")));
                     }
-                    let c = (kind.to_ascii_lowercase(), value.to_ascii_lowercase());
+                    let kind = kind.to_ascii_lowercase();
+                    let value = match kind.as_str() {
+                        "mac" => normalize_mac(value).unwrap_or_else(|| value.to_ascii_lowercase()),
+                        _ => value.to_ascii_lowercase(),
+                    };
+                    let c = (kind, value);
                     let foreign = devices.iter().any(|dev| {
                         dev.connections.contains(&c) && !dev.identifiers.iter().any(|(dom, _)| dom == plugin_id)
                     });
-                    if foreign {
+                    if foreign && c.0 == "mac" && learned.as_deref() == Some(c.1.as_str()) {
+                        continue;
+                    } else if foreign {
                         self.warn(
                             plugin_id,
                             format!("ignored device connection {}={}: another integration's device has it", c.0, c.1),
@@ -1002,7 +1039,29 @@ impl HostBridge for CoreBridge {
                     }
                     _ => None,
                 };
-                let dev = h.registries.devices.get_or_create(CoreDevice { suggested_area_id, ..info }).map_err(bad)?;
+                let mut dev =
+                    h.registries.devices.get_or_create(CoreDevice { suggested_area_id, ..info }).map_err(bad)?;
+                // A device with a lock, alarm, camera, ... never joins another (sources.rs), and
+                // one that gets such an entity leaves a device it was joined to.
+                if let Some(mac) = &learned
+                    && !sensitive
+                {
+                    let is_sensitive = runewatt_plugin_host::compat::is_sensitive_entity_domain;
+                    match h.registries.learn_mac(&dev.id, plugin_id, mac, &is_sensitive) {
+                        Ok(MacOutcome::Joined(id)) => {
+                            tracing::info!(plugin = plugin_id, device = %id, %mac, "joined another plugin's device with the same MAC");
+                            dev = h.registries.devices.get(&id).unwrap_or(dev);
+                        }
+                        Ok(_) => {}
+                        Err(e) => tracing::debug!(plugin = plugin_id, "learning {mac} for {}: {e}", dev.id),
+                    }
+                }
+                if sensitive && dev.platforms().len() > 1 {
+                    match h.registries.separate_source(&dev.id, plugin_id) {
+                        Ok(own) => dev = own,
+                        Err(e) => return Err(bad(e)),
+                    }
+                }
                 // A sensitive entity joining a device that was placed in a room: take the device
                 // out of the room so `area_id` targets can't reach the new entity (gate L-3).
                 if sensitive
@@ -1015,11 +1074,14 @@ impl HostBridge for CoreBridge {
             }
         };
         let r = self.register_entity_on_device(plugin_id, &desc, initial, device_id.clone(), sensitive);
-        if r.is_err()
-            && let Some(dev) = &device_id
-        {
+        match (&r, &device_id) {
             // Nothing may stay behind from a failed registration (gate H1-b).
-            self.prune_device_if_orphan(dev);
+            (Err(_), Some(dev)) => self.prune_device_if_orphan(dev),
+            // The owner shows another plugin's entities for this device: hide the newcomer.
+            (Ok(_), Some(dev)) if h.registries.devices.get(dev).is_some_and(|d| d.preferred_source.is_some()) => {
+                h.registries.apply_preferred_source(dev);
+            }
+            _ => {}
         }
         r
     }

@@ -3,10 +3,15 @@
 mod area;
 mod device;
 mod entity;
+mod sources;
 
 pub use area::{AreaEntry, AreaRegistry, AreaUpdate};
-pub use device::{DeviceEntry, DeviceInfo, DeviceRegistry, DeviceUpdate, MAX_DEVICE_IDENTIFIERS, RenameHook};
-pub use entity::{CustomizeHook, EntityEntry, EntityRegistration, EntityRegistry, EntityUpdate};
+pub use device::{
+    DeviceEntry, DeviceInfo, DeviceRegistry, DeviceUpdate, LearnedMac, MAX_DEVICE_IDENTIFIERS, RenameHook,
+    normalize_mac,
+};
+pub use entity::{CustomizeHook, EntityEntry, EntityRegistration, EntityRegistry, EntityUpdate, HIDDEN_BY_SOURCE};
+pub use sources::MacOutcome;
 
 use crate::EventBus;
 use std::path::Path;

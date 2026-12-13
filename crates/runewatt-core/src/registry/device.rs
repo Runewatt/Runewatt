@@ -47,6 +47,83 @@ pub struct DeviceEntry {
     pub parent_device_id: Option<String>,
     /// Deprecated alias of `parent_device_id`, kept in sync for older clients.
     pub via_device_id: Option<String>,
+    /// MAC addresses Runewatt read from its own neighbor table for the LAN address a plugin
+    /// gave this device (not part of HA's device shape).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub learned_macs: Vec<LearnedMac>,
+    /// Devices joined into this one: `(integration, its former device id)`, so separating them
+    /// again gives back the id automations knew.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joined: Vec<(String, String)>,
+    /// The integration whose entities are shown when several provide this device; the others'
+    /// are hidden (`hidden_by: "source"`), not removed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preferred_source: Option<String>,
+    /// Integrations the owner separated from this device: never joined to it by MAC again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kept_apart: Vec<String>,
+}
+
+/// A MAC address Runewatt read from its own neighbor table for the LAN address an integration
+/// gave one of its devices.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LearnedMac {
+    pub platform: String,
+    /// `aa:bb:cc:dd:ee:ff`.
+    pub mac: String,
+    /// In `connections` for this integration, so the device joins other integrations' devices
+    /// that have it. False: only noted, because another of the integration's devices is at the
+    /// same address, or it can't join the device that has it.
+    pub attached: bool,
+}
+
+impl DeviceEntry {
+    /// The integrations whose identifiers this device holds, first one first.
+    pub fn platforms(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for (domain, _) in &self.identifiers {
+            if !out.contains(domain) {
+                out.push(domain.clone());
+            }
+        }
+        out
+    }
+
+    pub(super) fn has_mac(&self, mac: &str) -> bool {
+        self.connections.iter().any(|(k, v)| k == "mac" && v == mac)
+    }
+}
+
+/// A MAC address as `aa:bb:cc:dd:ee:ff`, from any common spelling (`AA-BB-..`, `aabb.ccdd.eeff`,
+/// `AABBCCDDEEFF`). `None` for anything else, and for the all-zero, broadcast and multicast
+/// addresses, which never name one device.
+pub fn normalize_mac(s: &str) -> Option<String> {
+    let hex: String = s.chars().filter(|c| !matches!(c, ':' | '-' | '.' | ' ')).collect();
+    if hex.len() != 12 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let hex = hex.to_ascii_lowercase();
+    let first = u8::from_str_radix(&hex[..2], 16).ok()?;
+    if hex == "000000000000" || first & 1 == 1 {
+        return None;
+    }
+    Some((0..6).map(|i| &hex[i * 2..i * 2 + 2]).collect::<Vec<_>>().join(":"))
+}
+
+/// Connections with `mac` ones spelled the one way (as HA's registry does); a `mac` that isn't
+/// one is kept as given.
+fn normalized(connections: &[(String, String)]) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for (k, v) in connections {
+        let c = match k.as_str() {
+            "mac" => (k.clone(), normalize_mac(v).unwrap_or_else(|| v.clone())),
+            _ => (k.clone(), v.clone()),
+        };
+        if !out.contains(&c) {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// Owner edits to a device (`None` = leave unchanged; `Some(None)` = clear).
@@ -111,7 +188,11 @@ impl DeviceRegistry {
             Some(s) => s.load_or_default()?,
             None => Data::default(),
         };
-        let devices = Arc::new(RwLock::new(data.devices));
+        let mut devices = data.devices;
+        for d in &mut devices {
+            d.connections = normalized(&d.connections);
+        }
+        let devices = Arc::new(RwLock::new(devices));
         let weak = Arc::downgrade(&devices);
         let saver = DebouncedStore::new(
             store,
@@ -192,7 +273,10 @@ impl DeviceRegistry {
             }
         }
         let mut changed = false;
-        for d in entries.iter_mut().filter(|d| d.identifiers.iter().any(|(domain, _)| domain == old)) {
+        for d in entries
+            .iter_mut()
+            .filter(|d| d.identifiers.iter().any(|(domain, _)| domain == old) || d.kept_apart.iter().any(|p| p == old))
+        {
             for (domain, _) in &mut d.identifiers {
                 if domain == old {
                     *domain = new.into();
@@ -208,6 +292,24 @@ impl DeviceRegistry {
             for id in &mut d.config_entries {
                 if id == old {
                     *id = new.into();
+                }
+            }
+            for l in &mut d.learned_macs {
+                if l.platform == old {
+                    l.platform = new.into();
+                }
+            }
+            for (p, _) in &mut d.joined {
+                if p == old {
+                    *p = new.into();
+                }
+            }
+            if d.preferred_source.as_deref() == Some(old) {
+                d.preferred_source = Some(new.into());
+            }
+            for p in &mut d.kept_apart {
+                if p == old {
+                    *p = new.into();
                 }
             }
             d.modified_at = time::now();
@@ -261,7 +363,8 @@ impl DeviceRegistry {
 
     /// Find a device sharing any identifier or connection with `info`, else create it.
     /// Existing devices get their descriptive fields refreshed.
-    pub fn get_or_create(&self, info: DeviceInfo) -> Result<DeviceEntry, RegistryError> {
+    pub fn get_or_create(&self, mut info: DeviceInfo) -> Result<DeviceEntry, RegistryError> {
+        info.connections = normalized(&info.connections);
         if info.identifiers.is_empty() && info.connections.is_empty() {
             return Err(RegistryError::Invalid("device needs identifiers or connections".into()));
         }
@@ -289,8 +392,13 @@ impl DeviceRegistry {
                     )));
                 }
                 let before = d.clone();
+                // A device joined from several integrations describes itself as its first one
+                // does; the others only fill in what it leaves blank (so the name doesn't flip
+                // with each one's registration).
+                let primary = d.joined.is_empty()
+                    || d.identifiers.first().is_some_and(|(dom, _)| info.identifiers.iter().any(|(x, _)| x == dom));
                 macro_rules! refresh {
-                    ($($f:ident),*) => { $( if info.$f.is_some() { d.$f = info.$f.clone(); } )* };
+                    ($($f:ident),*) => { $( if info.$f.is_some() && (primary || d.$f.is_none()) { d.$f = info.$f.clone(); } )* };
                 }
                 refresh!(name, manufacturer, model, model_id, sw_version, hw_version, serial_number);
                 for i in &info.identifiers {
@@ -303,12 +411,12 @@ impl DeviceRegistry {
                         d.connections.push(c.clone());
                     }
                 }
-                if info.config_entry_id.is_some() {
+                if info.config_entry_id.is_some() && primary {
                     d.config_entry_id = info.config_entry_id.clone();
                     d.config_subentry_id = info.config_subentry_id.clone();
                     d.config_entries = d.config_entry_id.iter().cloned().collect();
                 }
-                if info.parent_device_id.is_some() {
+                if info.parent_device_id.is_some() && primary {
                     d.parent_device_id = info.parent_device_id.clone();
                     d.via_device_id = info.parent_device_id.clone();
                 }
@@ -343,6 +451,10 @@ impl DeviceRegistry {
                     sw_version: info.sw_version.clone(),
                     parent_device_id: info.parent_device_id.clone(),
                     via_device_id: info.parent_device_id.clone(),
+                    learned_macs: vec![],
+                    joined: vec![],
+                    preferred_source: None,
+                    kept_apart: vec![],
                 };
                 devices.push(d.clone());
                 (d, "create")
@@ -402,6 +514,129 @@ impl DeviceRegistry {
             json!({"action": "update", "device_id": d.id, "changes": {"area_id": null}}),
             Context::new(),
         );
+        Ok(d)
+    }
+
+    /// Change one device under the lock (`f` returns false: nothing changed), then save and
+    /// tell everyone. Returns the device as it is now.
+    pub(super) fn edit(
+        &self,
+        device_id: &str,
+        f: impl FnOnce(&mut DeviceEntry) -> bool,
+    ) -> Result<DeviceEntry, RegistryError> {
+        let mut devices = self.devices.write();
+        let d = devices
+            .iter_mut()
+            .find(|d| d.id == device_id)
+            .ok_or_else(|| RegistryError::NotFound(format!("device {device_id}")))?;
+        if !f(d) {
+            return Ok(d.clone());
+        }
+        d.modified_at = time::now();
+        let d = d.clone();
+        self.save(&devices)?;
+        drop(devices);
+        self.bus.fire(DEVICE_REGISTRY_UPDATED, json!({"action": "update", "device_id": d.id}), Context::new());
+        Ok(d)
+    }
+
+    /// Add a device made elsewhere in the registries (one separated from another). Its id must
+    /// be free and it must share no identifier with a device here.
+    pub(super) fn insert(&self, mut d: DeviceEntry) -> Result<DeviceEntry, RegistryError> {
+        let mut devices = self.devices.write();
+        if devices.iter().any(|x| x.id == d.id || x.identifiers.iter().any(|i| d.identifiers.contains(i))) {
+            return Err(RegistryError::AlreadyExists(format!("device {}", d.id)));
+        }
+        let now = time::now();
+        d.created_at = now;
+        d.modified_at = now;
+        devices.push(d.clone());
+        self.save(&devices)?;
+        drop(devices);
+        if let Some(n) = &d.name_by_user {
+            self.renamed(&d.id, Some(n.clone()));
+        }
+        self.bus.fire(DEVICE_REGISTRY_UPDATED, json!({"action": "create", "device_id": d.id}), Context::new());
+        Ok(d)
+    }
+
+    /// Whether a device has this id.
+    pub(super) fn id_taken(&self, id: &str) -> bool {
+        self.devices.read().iter().any(|d| d.id == id)
+    }
+
+    /// Join `gone` into `keep`: its identifiers, connections and learned MACs move over, and
+    /// what the owner set on it fills in what `keep` lacks. `gone` is removed. Refused if the
+    /// result would hold more than [`MAX_DEVICE_IDENTIFIERS`] identifiers or connections.
+    pub(super) fn absorb(&self, keep: &str, gone: &str) -> Result<DeviceEntry, RegistryError> {
+        let mut devices = self.devices.write();
+        let g = devices
+            .iter()
+            .position(|d| d.id == gone)
+            .ok_or_else(|| RegistryError::NotFound(format!("device {gone}")))?;
+        let k = devices
+            .iter()
+            .position(|d| d.id == keep)
+            .ok_or_else(|| RegistryError::NotFound(format!("device {keep}")))?;
+        if g == k {
+            return Err(RegistryError::Invalid("a device can't join itself".into()));
+        }
+        let (gd, kd) = (&devices[g], &devices[k]);
+        let ids = kd.identifiers.len() + gd.identifiers.iter().filter(|i| !kd.identifiers.contains(i)).count();
+        let conns = kd.connections.len() + gd.connections.iter().filter(|c| !kd.connections.contains(c)).count();
+        if ids > MAX_DEVICE_IDENTIFIERS || conns > MAX_DEVICE_IDENTIFIERS {
+            return Err(RegistryError::Invalid(format!(
+                "joining {gone} into {keep} would exceed {MAX_DEVICE_IDENTIFIERS} identifiers or connections"
+            )));
+        }
+        let gd = devices.remove(g);
+        let d = devices.iter_mut().find(|d| d.id == keep).expect("found above");
+        let renamed = d.name_by_user.is_none() && gd.name_by_user.is_some();
+        for p in gd.platforms() {
+            if !d.platforms().contains(&p) {
+                d.joined.push((p, gd.id.clone()));
+            }
+        }
+        for i in gd.identifiers {
+            if !d.identifiers.contains(&i) {
+                d.identifiers.push(i);
+            }
+        }
+        for c in gd.connections {
+            if !d.connections.contains(&c) {
+                d.connections.push(c);
+            }
+        }
+        for l in gd.learned_macs {
+            if !d.learned_macs.iter().any(|x| x.platform == l.platform) {
+                d.learned_macs.push(l);
+            }
+        }
+        d.joined.extend(gd.joined);
+        for p in gd.kept_apart {
+            if !d.kept_apart.contains(&p) {
+                d.kept_apart.push(p);
+            }
+        }
+        for l in gd.labels {
+            if !d.labels.contains(&l) {
+                d.labels.push(l);
+            }
+        }
+        macro_rules! fill {
+            ($($f:ident),*) => { $( if d.$f.is_none() { d.$f = gd.$f; } )* };
+        }
+        fill!(area_id, name_by_user, name, manufacturer, model, model_id, sw_version, hw_version, serial_number);
+        d.modified_at = time::now();
+        let d = d.clone();
+        self.save(&devices)?;
+        drop(devices);
+        self.renamed(gone, None);
+        if renamed {
+            self.renamed(&d.id, d.name_by_user.clone());
+        }
+        self.bus.fire(DEVICE_REGISTRY_UPDATED, json!({"action": "remove", "device_id": gone}), Context::new());
+        self.bus.fire(DEVICE_REGISTRY_UPDATED, json!({"action": "update", "device_id": d.id}), Context::new());
         Ok(d)
     }
 

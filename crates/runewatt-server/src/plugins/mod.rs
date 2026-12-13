@@ -19,6 +19,7 @@ mod auto_update;
 pub mod backup_store;
 pub mod bridge;
 mod bundled;
+pub mod device_merge;
 pub mod discovery;
 pub mod github;
 pub mod http;
@@ -2404,6 +2405,7 @@ pub fn bridge_policy_with_config(m: &Manifest, approved: &[String], host: &HostP
             allow_insecure_http: g.allow_insecure_http,
         },
         entity_domains: g.entity_domains.clone(),
+        lan: device_merge::LanReach::of(&g.capabilities, &settings),
         read: g
             .capabilities
             .iter()

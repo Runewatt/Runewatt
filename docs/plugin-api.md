@@ -169,7 +169,14 @@ workarounds later. 0.1 plugins keep running unchanged (N-1).
 9. **Fuller `device-info`.** It gains `connections` (MAC, Zigbee and similar),
    `model-id`, `serial-number` and `via-device`, matching HA's device registry, so bridges
    can model hub → child devices. For security, a connection that matches another
-   integration's device is dropped instead of merging the two devices.
+   integration's device is dropped instead of merging the two devices. The exception is a
+   MAC the host itself sees at the device's LAN address: a plugin may give that address as
+   an `("ip", ..)` connection (SDK `DeviceInfo::address`) on a device without `via-device`,
+   if its `lan:` grants reach it; the host never guesses one. It looks the MAC up in its
+   neighbor table, never for the router or itself, and joins the device
+   with another integration's device that has the same MAC. It never joins two devices of
+   the same plugin, a hub's children, or a device with a lock, alarm panel or camera; the
+   owner can separate a join from the device page.
 
 10. **An escape hatch for entity fields: `extra`.** `entity-description` has
     `enabled-by-default` plus `extra: option<json>`. The host applies only keys in
