@@ -45,6 +45,7 @@ pub mod onvif;
 pub mod pihole;
 pub mod plex;
 pub mod powerview;
+pub mod redfish;
 pub mod reolink;
 pub mod rest;
 pub mod roku;

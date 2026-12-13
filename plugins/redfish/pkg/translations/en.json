@@ -1,0 +1,29 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "power": { "name": "Power" }
+    },
+    "sensor": {
+      "connection": { "name": "Connection" },
+      "health": {
+        "name": "Health",
+        "state": { "ok": "OK", "warning": "Warning", "critical": "Critical", "unknown": "Unknown" }
+      },
+      "power_draw": { "name": "Power draw" },
+      "cpu_temperature": { "name": "CPU temperature" },
+      "inlet_temperature": { "name": "Inlet temperature" },
+      "hottest_temperature": { "name": "Hottest temperature" },
+      "fan_speed": { "name": "Fan speed" },
+      "bmc_firmware": { "name": "BMC firmware" },
+      "last_event": { "name": "Last event", "state": { "none": "None" } }
+    },
+    "button": {
+      "power_on": { "name": "Power on" },
+      "shutdown": { "name": "Graceful shutdown" },
+      "restart": { "name": "Graceful restart" },
+      "force_off": { "name": "Force off (no shutdown)" },
+      "force_restart": { "name": "Force restart (no shutdown)" },
+      "power_cycle": { "name": "Power cycle (no shutdown)" }
+    }
+  }
+}

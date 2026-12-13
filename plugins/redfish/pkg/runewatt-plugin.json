@@ -1,0 +1,115 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.redfish",
+  "name": "Server management (Redfish)",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "setup": {
+    "instructions": "Enter the address of each server's management controller (BMC) and a BMC user. An Operator user can use the power buttons; a ReadOnly user only sees readings. The first connection trusts the BMC's certificate and refuses a different one later; to pin it yourself, enter its SHA-256 fingerprint. Test connection logs in and lists the servers without changing anything.",
+    "status_entity": { "domain": "sensor", "unique_id": "connection" },
+    "test_service": "redfish.test_connection"
+  },
+  "description": "Servers through their management controller (BMC) over DMTF Redfish: power state, power on, graceful shutdown and restart, health, temperatures, fans, power draw, BMC firmware and the newest event log entry. Forced power off and restart are offered only when you allow them. Works with any Redfish BMC; tested against Supermicro's behavior.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "redfish"
+  ],
+  "entity_domains": [
+    "sensor",
+    "binary_sensor",
+    "button"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:http:{config.hosts}",
+      "reason": "Reads the servers' state and sensors from the BMCs you enter, over HTTPS, and sends the power actions you press."
+    }
+  ],
+  "keywords": [
+    "server",
+    "BMC",
+    "IPMI",
+    "Redfish",
+    "Supermicro",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 64
+  },
+  "extensions": [
+    "runewatt:lan@0.1.0",
+    "runewatt:inventory@0.1.0"
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "hosts",
+      "username",
+      "password"
+    ],
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "title": "BMC addresses",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 8,
+        "description": "The IP address or host name of each server's management controller, with :port if it isn't 443. Not the server's own address."
+      },
+      "username": {
+        "type": "string",
+        "title": "BMC user name",
+        "description": "A BMC user. Operator can use the power buttons; ReadOnly only reads."
+      },
+      "password": {
+        "type": "string",
+        "title": "@common.config.password",
+        "format": "password"
+      },
+      "cert_sha256": {
+        "type": "string",
+        "title": "Certificate fingerprint (optional)",
+        "default": "",
+        "maxLength": 1200,
+        "description": "The SHA-256 fingerprint of the BMC's certificate. Empty trusts the certificate seen first and refuses a different one later. With several BMCs, enter address=fingerprint for each, separated by commas."
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "title": "Refresh interval (seconds)",
+        "default": 60,
+        "minimum": 30,
+        "maximum": 3600,
+        "description": "BMCs are slow; a refresh is skipped while the last one is still running."
+      },
+      "allow_forced_power": {
+        "type": "boolean",
+        "title": "Offer forced power off and restart",
+        "default": false,
+        "description": "Adds Force off, Force restart and Power cycle buttons where the BMC has them. They cut power or reset without shutting the operating system down, so running work and unsaved data are lost."
+      },
+      "event_log": {
+        "type": "boolean",
+        "title": "Show the newest event log entry",
+        "default": true,
+        "description": "Reads the system event log every 15 minutes."
+      }
+    }
+  },
+  "translations": {
+    "en": "translations/en.json"
+  },
+  "discovery": {
+    "ssdp": [
+      {
+        "st": "urn:dmtf-org:service:redfish-rest:1"
+      }
+    ]
+  }
+}

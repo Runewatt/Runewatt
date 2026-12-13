@@ -339,6 +339,11 @@ fn demo(name: &str) -> Result<(Value, FakeNet)> {
             let h = fakes::powerview::Hub::new(3);
             (json!({ "host": "powerview-g3.local" }), FakeNet::new().http("powerview-g3.local", h))
         }
+        "redfish" => {
+            let b = fakes::redfish::Bmc::supermicro();
+            let config = json!({ "hosts": ["192.168.0.127"], "username": "ADMIN", "password": "secret" });
+            (config, FakeNet::new().http("192.168.0.127", b))
+        }
         "sonos" => {
             let a = fakes::sonos::Player::new("192.168.1.21", "Living Room", "RINCON_DEMO1").playing(
                 "Teardrop",
