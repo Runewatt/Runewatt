@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.samsung_smartthings",
   "name": "SmartThings",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "api": "0.2.0",
   "description": "SmartThings OAuth integration for supported lights, TVs, thermostats, locks and sensors, plus read-only washer, dryer, dishwasher and oven monitoring by reported component capabilities.",
   "authors": [
@@ -23,12 +23,23 @@
     "switch"
   ],
   "setup": {
-    "instructions": "Create a SmartThings API Access App with the requested device/location scopes and a redirect URL you control. Save its client ID, secret and exact redirect URL in Settings. Choose Start sign-in, open the SmartThings link and approve access. Paste the complete redirected browser address into Callback URL, save, then choose Finish sign-in within ten minutes. The redirect page need not load. The protected saved callback is ignored after completion; replace it for a new sign-in.",
-    "status_entity": {"domain":"sensor", "unique_id":"connection"},
-    "test_service":"smartthings.test_connection",
-    "actions":[
-      {"service":"smartthings.authorize", "title":"Start sign-in", "description":"Open a state-checked browser sign-in for your SmartThings account."},
-      {"service":"smartthings.complete_sign_in", "title":"Finish sign-in", "description":"Validate and exchange the complete Callback URL saved in Settings."}
+    "instructions": "Create a SmartThings API Access App with the requested device/location scopes and a redirect URL you control. Save its client ID, secret and exact redirect URL in Settings. Choose Start sign-in, open the SmartThings link and approve access. Paste the complete redirected browser address into Callback URL, save, then choose Finish sign-in within ten minutes. The redirect page need not load. The protected saved callback is ignored after completion; replace it for a new sign-in. Test connection refreshes available device names. Choose devices in Settings and Save to apply; leave Devices empty to monitor all supported devices.",
+    "status_entity": {
+      "domain": "sensor",
+      "unique_id": "connection"
+    },
+    "test_service": "smartthings.test_connection",
+    "actions": [
+      {
+        "service": "smartthings.authorize",
+        "title": "Start sign-in",
+        "description": "Open a state-checked browser sign-in for your SmartThings account."
+      },
+      {
+        "service": "smartthings.complete_sign_in",
+        "title": "Finish sign-in",
+        "description": "Validate and exchange the complete Callback URL saved in Settings."
+      }
     ]
   },
   "capabilities": [
@@ -62,8 +73,10 @@
         "description": "Exact HTTPS callback URL you control and registered with your app. Loopback HTTP is allowed. Do not use a third-party callback site."
       },
       "callback_url": {
-        "type":"string", "format":"password", "title":"Callback URL",
-        "description":"Full browser address after approval, including code and state. Save then choose Finish sign-in. Replace the protected saved value for the next sign-in."
+        "type": "string",
+        "format": "password",
+        "title": "Callback URL",
+        "description": "Full browser address after approval, including code and state. Save then choose Finish sign-in. Replace the protected saved value for the next sign-in."
       },
       "refresh_token": {
         "type": "string",
@@ -75,6 +88,19 @@
         "type": "integer",
         "default": 30,
         "minimum": 15
+      },
+      "device_ids": {
+        "type": "array",
+        "title": "Devices",
+        "description": "Choose device names or enter device IDs, then Save to apply. Empty monitors all supported devices authorized for this account.",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "maxItems": 64,
+        "uniqueItems": true
       }
     }
   },
@@ -90,5 +116,8 @@
   "limits": {
     "memory_mb": 32,
     "storage_kb": 1024
-  }
+  },
+  "extensions": [
+    "runewatt:inventory@0.1.0"
+  ]
 }

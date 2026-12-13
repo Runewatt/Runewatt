@@ -19,6 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod appliance;
 mod auth;
+mod inventory;
 
 const API: &str = "https://api.smartthings.com/v1";
 const SCOPES: &str = "r:devices:* x:devices:* r:locations:*";
@@ -30,6 +31,7 @@ struct Cfg {
     client_secret: String,
     redirect_uri: String,
     callback_url: String,
+    device_ids: Vec<String>,
     #[serde(default)]
     refresh_token: Option<String>,
     #[serde(default = "default_poll")]
@@ -70,6 +72,7 @@ struct Device {
     entity: Entity,
     extras: Vec<(&'static str, &'static str, Entity)>,
     status: Value,
+    inventory: Value,
 }
 
 struct St {
@@ -80,6 +83,9 @@ struct St {
     started: bool,
     setup: Entity,
     failures: u32,
+    choices: Vec<Value>,
+    missing_selection: bool,
+    inventory_at_ms: u64,
 }
 
 fn has(caps: &[String], c: &str) -> bool {
@@ -137,139 +143,6 @@ fn unit(status: &Value, cap: &str, attr: &str) -> Option<String> {
 
 impl St {
     // ---- devices --------------------------------------------------------
-
-    fn discover(&mut self) -> Result<()> {
-        // Collect a complete bounded inventory before registering anything. Failed or
-        // cyclic pages must not partially replace an otherwise working inventory.
-        let mut next = Some("/devices".to_string());
-        let mut visited = BTreeSet::new();
-        let mut inventory = vec![];
-        while let Some(path) = next.take() {
-            if !visited.insert(path.clone()) || visited.len() > 32 {
-                bail!("SmartThings device pages are repeated or exceed the limit");
-            }
-            let page = self.api("GET", &path, None)?;
-            let items = page["items"].as_array().ok_or("SmartThings device inventory is invalid")?;
-            inventory.extend(items.iter().cloned());
-            if inventory.len() > 1024 {
-                bail!("SmartThings device inventory exceeds the limit");
-            }
-            next = page.pointer("/_links/next/href").and_then(Value::as_str).map(String::from);
-        }
-        for d in inventory {
-            let Some(id) = d["deviceId"].as_str().filter(|v| {
-                !v.is_empty()
-                    && v.len() <= 128
-                    && v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-            }) else {
-                continue;
-            };
-            let label = d["label"].as_str().or(d["name"].as_str()).unwrap_or("SmartThings device");
-            let mut dev = DeviceInfo::new(format!("smartthings:{id}"), label)
-                .manufacturer(d["manufacturerName"].as_str().unwrap_or("SmartThings"));
-            if let Some(model) =
-                d["deviceModel"].as_str().or_else(|| d.pointer("/ocf/modelNumber").and_then(Value::as_str))
-            {
-                dev = dev.model(model);
-            }
-            for component in d["components"].as_array().into_iter().flatten().take(64) {
-                let Some(component_id) = component["id"]
-                    .as_str()
-                    .filter(|v| !v.is_empty() && v.len() <= 128 && !v.chars().any(char::is_control))
-                else {
-                    continue;
-                };
-                // Main IDs stay byte-for-byte compatible with existing automations.
-                // Named IDs use a reserved prefix and escaped fields, so component
-                // separators cannot collide with a main device or another component.
-                let key = if component_id == "main" {
-                    id.to_string()
-                } else {
-                    format!("component:{}:{}", percent_encode(id), percent_encode(component_id))
-                };
-                if self.devices.contains_key(&key) {
-                    continue;
-                }
-                let caps: Vec<String> = component["capabilities"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|c| c["id"].as_str().map(String::from))
-                    .collect();
-                let Some((kind, domain, features, class)) = classify(
-                    &caps,
-                    if component_id == "main" { d.pointer("/ocf/deviceType").and_then(Value::as_str) } else { None },
-                ) else {
-                    continue;
-                };
-                if component_id != "main" && !matches!(kind, Kind::Appliance(_)) {
-                    continue;
-                }
-                let name = if component_id == "main" {
-                    label.to_string()
-                } else {
-                    format!("{label} {}", component["label"].as_str().filter(|v| !v.is_empty()).unwrap_or(component_id))
-                };
-                let mut desc = EntityDescription::new(domain, &key).name(&name).features(features).device(&dev);
-                if let Some(c) = class {
-                    desc = desc.device_class(c);
-                }
-                let entity = Entity::register(desc, "unknown", json!({}))?;
-                let mut extras: Vec<(&'static str, &'static str, Entity)> = vec![];
-                for (cap, attr, suffix, class, unit) in [
-                    ("battery", "battery", "Battery", "battery", "%"),
-                    ("powerMeter", "power", "Power", "power", "W"),
-                    ("energyMeter", "energy", "Energy", "energy", "kWh"),
-                    ("relativeHumidityMeasurement", "humidity", "Humidity", "humidity", "%"),
-                ] {
-                    if has(&caps, cap) {
-                        let registered = Entity::register(
-                            EntityDescription::new(
-                                "sensor",
-                                if component_id == "main" {
-                                    format!("{key}-{attr}")
-                                } else {
-                                    format!("{key}:attribute:{attr}")
-                                },
-                            )
-                            .name(format!("{name} {suffix}"))
-                            .device_class(class)
-                            .unit(unit)
-                            .device(&dev),
-                            "unknown",
-                            json!({}),
-                        );
-                        let e = match registered {
-                            Ok(entity) => entity,
-                            Err(error) => {
-                                // A component is either fully tracked or removed. Otherwise
-                                // failed extras would leave orphaned live/unknown entities.
-                                let _ = runewatt_plugin_sdk::entity::remove(&entity.id);
-                                for (_, _, extra) in &extras {
-                                    let _ = runewatt_plugin_sdk::entity::remove(&extra.id);
-                                }
-                                return Err(error);
-                            }
-                        };
-                        extras.push((cap, attr, e));
-                    }
-                }
-                self.devices.insert(
-                    key,
-                    Device {
-                        id: id.into(),
-                        component: component_id.into(),
-                        caps,
-                        kind,
-                        entity,
-                        extras,
-                        status: Value::Null,
-                    },
-                );
-            }
-        }
-        Ok(())
-    }
 
     fn publish(d: &mut Device) -> Result<()> {
         let s = &d.status;
@@ -417,7 +290,14 @@ impl St {
                 Self::publish(d)?;
             }
         }
+        if timers::now_ms() < self.retry_at_ms {
+            self.all_unavailable()?;
+            failed = true;
+        }
         if self.tokens.is_some() {
+            if self.missing_selection {
+                return self.status("needs_setup", "A selected device was not returned or has no supported components. Choose available device names or correct the IDs, then save.");
+            }
             self.status(if failed { "unavailable" } else { "connected" }, if failed {
                 "Some SmartThings devices are unavailable or could not be read. Monitoring will retry automatically."
             } else { "SmartThings is connected. Devices reflect their reported capabilities." })?;
@@ -427,6 +307,15 @@ impl St {
 
     fn command(&mut self, id: &str, cap: &str, cmd: &str, args: Value) -> Result<()> {
         let d = self.devices.get(id).ok_or("SmartThings entity no longer exists")?;
+        if !self.started
+            || d.status.is_null()
+            || (!self.cfg.device_ids.is_empty() && !self.cfg.device_ids.contains(&d.id))
+        {
+            bail!("Wait for current SmartThings inventory and device status before controlling this device.");
+        }
+        if !has(&d.caps, cap) {
+            bail!("The SmartThings component no longer reports this capability.");
+        }
         let device_id = d.id.clone();
         let component = d.component.clone();
         let body =
@@ -480,8 +369,18 @@ impl Plugin for St {
             "needs_setup",
             json!({"error":"Enter your SmartThings client credentials and your own registered redirect URL, then start sign-in."}),
         )?;
-        let mut me =
-            St { cfg, tokens: None, devices: BTreeMap::new(), retry_at_ms: 0, started: false, setup, failures: 0 };
+        let mut me = St {
+            cfg,
+            tokens: None,
+            devices: BTreeMap::new(),
+            retry_at_ms: 0,
+            started: false,
+            setup,
+            failures: 0,
+            choices: vec![],
+            missing_selection: false,
+            inventory_at_ms: 0,
+        };
         me.load_tokens()?;
         if me.tokens.is_some() {
             if let Err(error) = me.start() {
@@ -496,7 +395,8 @@ impl Plugin for St {
 
     fn on_timer(&mut self, _timer: &str) -> Result<()> {
         if self.tokens.is_some() && timers::now_ms() >= self.retry_at_ms {
-            let result = if !self.started || self.devices.is_empty() { self.start() } else { self.poll() };
+            let result =
+                if !self.started || timers::now_ms() >= self.inventory_at_ms { self.start() } else { self.poll() };
             if let Err(error) = result {
                 warn!("SmartThings monitoring failed: {error}");
             }
@@ -508,11 +408,14 @@ impl Plugin for St {
         let cfg: Cfg = config.de()?;
         let changed = cfg.binding() != self.cfg.binding();
         let seed_changed = cfg.refresh_token != self.cfg.refresh_token;
+        let selection_changed = cfg.device_ids != self.cfg.device_ids;
         self.cfg = cfg;
         timers::every("poll", Duration::from_secs(self.cfg.poll_seconds.max(15)))?;
         if changed || seed_changed {
             self.all_unavailable()?;
             self.devices.clear();
+            self.choices.clear();
+            self.missing_selection = false;
             self.started = false;
             self.tokens = None;
             self.retry_at_ms = 0;
@@ -528,6 +431,16 @@ impl Plugin for St {
                 && let Err(error) = self.start()
             {
                 warn!("SmartThings connection failed: {error}");
+            }
+        }
+        if selection_changed && !(changed || seed_changed) {
+            self.all_unavailable()?;
+            self.started = false;
+            if self.tokens.is_some()
+                && timers::now_ms() >= self.retry_at_ms
+                && let Err(error) = self.start()
+            {
+                warn!("SmartThings selection refresh failed: {error}");
             }
         }
         self.present_pending()
@@ -554,11 +467,7 @@ impl Plugin for St {
                 if timers::now_ms() < self.retry_at_ms {
                     bail!("SmartThings is waiting before retrying. Test again later.");
                 }
-                if self.started {
-                    self.poll()?;
-                } else {
-                    self.start()?;
-                }
+                self.start()?;
                 self.present_pending()?;
                 return Ok(None);
             }

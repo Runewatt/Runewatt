@@ -49,8 +49,29 @@ impl Cfg {
 }
 
 impl St {
+    pub(super) fn public_text(&self, text: &str, max: usize) -> String {
+        let mut result = text.to_owned();
+        let mut secrets = vec![self.cfg.client_secret.as_str(), self.cfg.callback_url.as_str()];
+        if let Some(seed) = self.cfg.refresh_token.as_deref() {
+            secrets.push(seed);
+        }
+        if let Some(tokens) = &self.tokens {
+            secrets.extend([tokens.access.as_str(), tokens.refresh.as_str()]);
+        }
+        for secret in secrets.into_iter().filter(|s| !s.is_empty()) {
+            result = result.replace(secret, "[redacted]");
+        }
+        if let Ok(callback) = Url::parse(&self.cfg.callback_url) {
+            for (key, value) in callback.query_pairs() {
+                if matches!(key.as_ref(), "code" | "state") && !value.is_empty() {
+                    result = result.replace(value.as_ref(), "[redacted]");
+                }
+            }
+        }
+        result.chars().filter(|c| !c.is_control()).take(max).collect()
+    }
     pub(super) fn status(&mut self, state: &str, detail: &str) -> Result<()> {
-        self.setup.set(state, json!({"error":detail}))?;
+        self.setup.set(state, json!({"error":detail,"config_choices":{"device_ids":self.choices}}))?;
         Ok(())
     }
     pub(super) fn all_unavailable(&mut self) -> Result<()> {
@@ -64,6 +85,8 @@ impl St {
         storage::delete("tokens")?;
         storage::set_string("rejected_seed", &self.cfg.seed())?;
         self.tokens = None;
+        self.choices.clear();
+        self.missing_selection = false;
         self.started = false;
         self.all_unavailable()?;
         self.status("needs_setup", "SmartThings authorization expired or was revoked. Start sign-in again.")
@@ -196,7 +219,7 @@ impl St {
                     self.status("needs_setup", "Sign-in expired or settings changed. Start sign-in again.")?;
                 }
             } else {
-                self.setup.set("needs_pairing",json!({"authorization_url":self.url(&pending).as_str(),
+                self.setup.set("needs_pairing",json!({"authorization_url":self.url(&pending).as_str(),"config_choices":{"device_ids":self.choices},
                     "error":"Open the SmartThings sign-in link. After approval, save the full redirected address in Callback URL, then choose Finish sign-in within ten minutes."}))?;
             }
         }
@@ -273,6 +296,8 @@ impl St {
         }
         self.all_unavailable()?;
         self.devices.clear();
+        self.choices.clear();
+        self.missing_selection = false;
         self.started = false;
         self.start()
     }
@@ -319,6 +344,9 @@ impl St {
                     "SmartThings request failed (HTTP {}). Check access permissions or retry later.",
                     response.status
                 );
+            }
+            if response.body.len() > 2_097_152 {
+                bail!("SmartThings response exceeds the supported size");
             }
             return response.json().map_err(|_| Error::msg("SmartThings returned invalid JSON."));
         }

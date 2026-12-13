@@ -5440,3 +5440,83 @@ async fn iaqualink_setup_named_choices_preserve_secrets_require_save_and_preserv
     assert_eq!(client.plugin(id).await["grants"], json!(["network:http"]));
     server.shutdown().await.unwrap();
 }
+
+/// Packaged SmartThings setup without a token exchange. The named observations
+/// are explicitly injected fixtures on the actual owned status entity; Wasm tests
+/// separately exercise provider inventory, filtering and reconciliation.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn smartthings_setup_named_device_choices_require_saved_selection_and_preserve_secrets() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("samsung-smartthings/pkg")).unwrap();
+    let file = dir.path().join("smartthings.rwp");
+    package.write_file(&file).unwrap();
+    let id = "runewatt.samsung_smartthings";
+    let cfg = json!({"client_id":"public-client","client_secret":"private-smartthings-secret",
+        "redirect_uri":"https://runewatt.example/smartthings"});
+    plugins::cli_install(dir.path(), &file, Grants::Some(vec!["network:http".into()]), true, Some(cfg)).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let mut client = Client::connect(&server).await;
+    client.wait_status(id, "running").await;
+    let entity = server
+        .runewatt
+        .registries
+        .entities
+        .list()
+        .into_iter()
+        .find(|e| e.platform == id && e.unique_id == "connection")
+        .unwrap();
+    server
+        .runewatt
+        .states
+        .set(
+            entity.entity_id,
+            "needs_setup",
+            json!({"error":"Select devices","config_choices":{
+                "device_ids":[{"value":"washer-1","label":"Laundry washer","description":"WW-fixture"},
+                  {"value":"dryer-1","label":"Dryer private-smartthings-secret","description":"DV-fixture"},
+                  {"value":"private-smartthings-secret","label":"reject secret"}],
+                "client_secret":[{"value":"bad","label":"reject secret field"}]
+            }})
+            .as_object()
+            .unwrap()
+            .clone(),
+            Default::default(),
+        )
+        .unwrap();
+    let observed = client.ok(json!({"type":"runewatt/plugins/setup_status","plugin_id":id})).await;
+    assert_eq!(
+        observed["config_choices"]["device_ids"],
+        json!([
+            {"value":"washer-1","label":"Laundry washer","description":"WW-fixture"},
+            {"value":"dryer-1","label":"Dryer [redacted]","description":"DV-fixture"}
+        ])
+    );
+    assert!(observed["config_choices"].get("client_secret").is_none());
+    assert!(!observed.to_string().contains("private-smartthings-secret"));
+    assert!(client.plugin(id).await["config"].get("device_ids").is_none());
+    client
+        .ok(json!({"type":"runewatt/plugins/set_config","plugin_id":id,"config":{
+        "client_id":"public-client","redirect_uri":"https://runewatt.example/smartthings",
+        "device_ids":["washer-1","dryer-1"]}}))
+        .await;
+    client.wait_status(id, "running").await;
+    let saved = client.plugin(id).await;
+    assert_eq!(saved["config"]["device_ids"], json!(["washer-1", "dryer-1"]));
+    assert_eq!(saved["config_secrets"]["client_secret"], true);
+    assert!(!saved.to_string().contains("private-smartthings-secret"));
+    assert_eq!(saved["grants"], json!(["network:http"]));
+    let tested = client
+        .ok(json!({"type":"runewatt/plugins/setup_action","plugin_id":id,"service":"smartthings.test_connection"}))
+        .await;
+    assert!(tested["action_error"].as_str().unwrap().contains("Start sign-in"));
+    assert_eq!(client.plugin(id).await["config"]["device_ids"], json!(["washer-1", "dryer-1"]));
+    server.shutdown().await.unwrap();
+}

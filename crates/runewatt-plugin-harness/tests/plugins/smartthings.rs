@@ -39,7 +39,7 @@ fn authorized(c: &Cloud) -> Harness {
 fn oauth_then_devices_by_capability() {
     let c = Cloud::new();
     let h = authorized(&c);
-    assert!(h.core_only());
+    assert!(!h.imports().iter().any(|i| i.starts_with("runewatt:lan")));
     assert_eq!(h.state("sensor.washer").state, "run");
     assert_eq!(h.attr("sensor.washer", "job_state"), json!("rinse"));
     assert_eq!(h.state("sensor.washer_power").state, "410");
@@ -657,4 +657,240 @@ fn corrupt_stored_tokens_recover_to_setup_without_exposing_values() {
     save_callback(&mut h, &cb);
     h.call("smartthings.complete_sign_in", &[], json!({})).unwrap();
     assert_eq!(connection(&h), "connected");
+}
+
+fn device_choices(h: &Harness) -> Value {
+    h.attr(&h.find("sensor", "connection"), "config_choices")["device_ids"].clone()
+}
+fn selection(ids: &[&str]) -> Value {
+    let mut cfg = config();
+    cfg["device_ids"] = json!(ids);
+    cfg
+}
+#[test]
+fn named_multi_device_selection_requires_save_preserves_tokens_and_survives_restart() {
+    let c = Cloud::new();
+    let mut h = authorized(&c);
+    let initial = h.entity_ids();
+    assert_eq!(device_choices(&h).as_array().unwrap().len(), 6);
+    assert!(device_choices(&h).as_array().unwrap().iter().any(|d| d["value"] == "washer-1" && d["label"] == "Washer"));
+    assert!(!device_choices(&h).to_string().contains("weird-1"));
+    let token_count = token_requests(&c);
+    h.call("smartthings.test_connection", &[], json!({"device_ids":["washer-1"]})).unwrap();
+    assert_eq!(h.entity_ids(), initial, "setup observation/action payload must not change saved selection");
+    h.reconfigure(selection(&["washer-1", "tv-1"])).unwrap();
+    assert_eq!(connection(&h), "connected");
+    assert!(h.entity_ids().contains(&"sensor.washer".into()));
+    assert!(h.entity_ids().contains(&"media_player.bedroom_tv".into()));
+    assert!(!h.entity_ids().contains(&"light.hall_dimmer".into()));
+    assert!(h.call("light.turn_on", &["light.hall_dimmer"], json!({})).is_err());
+    assert_eq!(
+        device_choices(&h).as_array().unwrap().len(),
+        6,
+        "choices retain the complete supported account inventory"
+    );
+    let selected = h.entity_ids();
+    h.restart().unwrap();
+    assert_eq!(h.entity_ids(), selected);
+    assert_eq!(token_requests(&c), token_count);
+    h.reconfigure(selection(&[])).unwrap();
+    assert_eq!(h.entity_ids(), initial);
+    assert!(c.0.lock().unwrap().commands.is_empty());
+}
+#[test]
+fn live_inventory_updates_metadata_capabilities_components_and_removes_disappeared_entities() {
+    let c = Cloud::new();
+    appliances(&c);
+    let mut h = authorized(&c);
+    let washer = h.find("sensor", "washer-1");
+    let dryer = h.find("sensor", "component:laundry-center:dryer");
+    let before = c.0.lock().unwrap().requests.iter().filter(|p| *p == "/v1/devices").count();
+    poll(&mut h);
+    assert_eq!(c.0.lock().unwrap().requests.iter().filter(|p| *p == "/v1/devices").count(), before);
+    {
+        let mut cloud = c.0.lock().unwrap();
+        cloud.devices.retain(|d| d["deviceId"] != "tv-1");
+        let d = cloud.devices.iter_mut().find(|d| d["deviceId"] == "washer-1").unwrap();
+        d["label"] = json!("Laundry washer");
+        d["deviceModel"] = json!("WW-fixture");
+        d["components"][0]["capabilities"] = json!([{"id":"washerOperatingState"},{"id":"battery"}]);
+        cloud.status.get_mut("washer-1").unwrap()["main"]["battery"] = json!({"battery":{"value":72}});
+        let laundry = cloud.devices.iter_mut().find(|d| d["deviceId"] == "laundry-center").unwrap();
+        laundry["components"].as_array_mut().unwrap().retain(|c| c["id"] != "dryer");
+        cloud.devices.push(json!({"deviceId":"new-device","label":"New washer","components":[component("main","Main",&["washerOperatingState"])]}));
+        cloud
+            .status
+            .insert("new-device".into(), json!({"main":{"washerOperatingState":{"machineState":{"value":"stop"}}}}));
+    }
+    h.advance(Duration::from_secs(270)).unwrap();
+    assert_eq!(h.find("sensor", "washer-1"), washer, "rename and capability change preserve main identity");
+    assert_eq!(h.state(&washer).device_identifiers, vec!["smartthings:washer-1"]);
+    assert_eq!(h.state(&h.find("sensor", "washer-1-battery")).state, "72");
+    assert!(!h.entity_ids().contains(&"sensor.washer_power".into()));
+    assert!(!h.entity_ids().contains(&"sensor.washer_energy".into()));
+    assert!(!h.entity_ids().contains(&"media_player.bedroom_tv".into()));
+    assert!(!h.entity_ids().contains(&dryer));
+    assert_eq!(h.state(&h.find("sensor", "new-device")).state, "stop");
+    assert!(
+        device_choices(&h)
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["value"] == "washer-1" && d["label"] == "Laundry washer" && d["description"] == "WW-fixture")
+    );
+    assert!(c.0.lock().unwrap().commands.is_empty());
+}
+#[test]
+fn failed_or_ambiguous_inventory_never_prunes_existing_entities_and_recovers() {
+    for invalid in ["page", "duplicate_device", "duplicate_component", "missing_components", "oversized_inventory"] {
+        let c = Cloud::new();
+        let mut h = authorized(&c);
+        let old = h.entity_ids();
+        let saved = c.0.lock().unwrap().devices.clone();
+        {
+            let mut cloud = c.0.lock().unwrap();
+            match invalid {
+                "page" => {
+                    cloud.failed_inventory_page = Some(2);
+                    cloud.devices.remove(0);
+                }
+                "duplicate_device" => cloud.devices.push(saved[0].clone()),
+                "oversized_inventory" => {
+                    for device in &mut cloud.devices {
+                        device["label"] = json!("x".repeat(310_000));
+                    }
+                }
+                "duplicate_component" => {
+                    let component = cloud.devices[0]["components"][0].clone();
+                    cloud.devices[0]["components"].as_array_mut().unwrap().push(component);
+                }
+                _ => {
+                    cloud.devices[0].as_object_mut().unwrap().remove("components");
+                }
+            }
+        }
+        assert!(h.call("smartthings.test_connection", &[], json!({})).is_err());
+        assert_eq!(h.entity_ids(), old);
+        assert_eq!(connection(&h), "unavailable");
+        assert!(h.host().entities.values().filter(|e| e.unique_id != "connection").all(|e| e.state == "unavailable"));
+        assert!(h.call("light.turn_on", &["light.hall_dimmer"], json!({})).is_err());
+        let requests = c.0.lock().unwrap().requests.len();
+        h.fire_timer("poll").unwrap();
+        assert_eq!(c.0.lock().unwrap().requests.len(), requests);
+        {
+            let mut cloud = c.0.lock().unwrap();
+            cloud.devices = saved;
+            cloud.failed_inventory_page = None;
+        }
+        h.advance(Duration::from_secs(60)).unwrap();
+        assert_eq!(h.entity_ids(), old);
+        assert_eq!(h.state("sensor.washer").state, "run");
+        assert!(c.0.lock().unwrap().commands.is_empty());
+    }
+}
+#[test]
+fn selected_missing_or_unsupported_devices_do_not_fallback_to_other_devices() {
+    let c = Cloud::new();
+    let mut h = authorized(&c);
+    for id in ["missing-device", "weird-1"] {
+        c.0.lock().unwrap().requests.clear();
+        h.reconfigure(selection(&[id])).unwrap();
+        assert_eq!(connection(&h), "needs_setup");
+        assert_eq!(h.entity_ids().len(), 1);
+        assert!(!c.0.lock().unwrap().requests.iter().any(|p| p.ends_with("/status") || p.ends_with("/health")));
+        assert!(!device_choices(&h).as_array().unwrap().is_empty());
+    }
+    h.reconfigure(selection(&["washer-1", "missing-device"])).unwrap();
+    assert_eq!(connection(&h), "needs_setup");
+    assert_eq!(h.state("sensor.washer").state, "run", "valid explicit selections remain monitored");
+    assert!(h.reconfigure(selection(&["../devices"])).is_err());
+    assert!(c.0.lock().unwrap().commands.is_empty());
+}
+#[test]
+fn registration_failure_during_live_change_preserves_existing_identity_then_recovers() {
+    let c = Cloud::new();
+    let mut h = authorized(&c);
+    let old = h.entity_ids();
+    let cap = h.host().policy.max_entities;
+    h.host_mut().policy.max_entities = old.len();
+    {
+        let mut cloud = c.0.lock().unwrap();
+        cloud.devices[0]["components"][0]["capabilities"].as_array_mut().unwrap().push(json!({"id":"battery"}));
+        cloud.status.get_mut("washer-1").unwrap()["main"]["battery"] = json!({"battery":{"value":81}});
+    }
+    assert!(h.call("smartthings.test_connection", &[], json!({})).is_err());
+    assert_eq!(h.entity_ids(), old);
+    assert!(h.host().entities.values().filter(|e| e.unique_id != "connection").all(|e| e.state == "unavailable"));
+    h.host_mut().policy.max_entities = cap;
+    h.advance(Duration::from_secs(60)).unwrap();
+    assert_eq!(h.find("sensor", "washer-1"), "sensor.washer");
+    assert_eq!(h.state(&h.find("sensor", "washer-1-battery")).state, "81");
+    assert_eq!(connection(&h), "connected");
+    assert!(c.0.lock().unwrap().commands.is_empty());
+}
+#[test]
+fn choices_are_bounded_redacted_and_cleared_on_account_change() {
+    let c = Cloud::new();
+    let mut h = authorized(&c);
+    {
+        let mut cloud = c.0.lock().unwrap();
+        cloud.devices=(0..90).map(|i|json!({"deviceId":format!("device-{i}"),"label":format!("st-secret at-1 rt-1 {}","x".repeat(500)),"deviceModel":"st-secret","components":[component("main","Main",&["washerOperatingState"])]})).collect();
+    }
+    h.reconfigure(selection(&["missing-device"])).unwrap();
+    let choices = device_choices(&h);
+    assert!(choices.as_array().unwrap().len() <= 64);
+    assert!(choices.to_string().len() < 8192);
+    for secret in [CLIENT_SECRET, "at-1", "rt-1"] {
+        assert!(!choices.to_string().contains(secret));
+    }
+    let mut cfg = selection(&[]);
+    cfg["client_id"] = json!("different-client");
+    h.reconfigure(cfg).unwrap();
+    assert_eq!(device_choices(&h), json!([]));
+    assert_eq!(connection(&h), "needs_setup");
+    assert!(c.0.lock().unwrap().commands.is_empty());
+}
+#[test]
+fn global_rate_limit_invalidates_earlier_devices_and_offline_restart_keeps_selected_ids() {
+    let c = Cloud::new();
+    let mut h = authorized(&c);
+    // Alphabetical polling reads the dimmer before the washer triggers global backoff.
+    c.0.lock().unwrap().status_errors.insert("washer-1".into(), 429);
+    poll(&mut h);
+    assert!(h.host().entities.values().filter(|e| e.unique_id != "connection").all(|e| e.state == "unavailable"));
+    c.0.lock().unwrap().status_errors.clear();
+    h.advance(Duration::from_secs(60)).unwrap();
+    h.reconfigure(selection(&["washer-1"])).unwrap();
+    let old = h.entity_ids();
+    c.0.lock().unwrap().health.insert("washer-1".into(), "OFFLINE".into());
+    h.restart().unwrap();
+    assert_eq!(h.entity_ids(), old);
+    assert_eq!(h.state("sensor.washer").state, "unavailable");
+    c.0.lock().unwrap().health.clear();
+    poll(&mut h);
+    assert_eq!(h.state("sensor.washer").state, "run");
+    assert!(c.0.lock().unwrap().commands.is_empty());
+}
+
+#[test]
+fn complete_empty_inventory_prunes_once_and_colliding_ids_fail_without_changing_registry() {
+    let c = Cloud::new();
+    let mut h = authorized(&c);
+    let old = h.entity_ids();
+    let saved = c.0.lock().unwrap().devices.clone();
+    for id in ["connection", "washer-1-power"] {
+        c.0.lock().unwrap().devices.push(json!({"deviceId":id,"label":"Collision","components":[component("main","Main",&["washerOperatingState"])]}));
+        assert!(h.call("smartthings.test_connection", &[], json!({})).is_err());
+        assert_eq!(h.entity_ids(), old);
+        c.0.lock().unwrap().devices = saved.clone();
+        h.advance(Duration::from_secs(60)).unwrap();
+    }
+    c.0.lock().unwrap().devices.clear();
+    h.call("smartthings.test_connection", &[], json!({})).unwrap();
+    assert_eq!(h.entity_ids().len(), 1);
+    assert_eq!(device_choices(&h), json!([]));
+    let requests = c.0.lock().unwrap().requests.len();
+    poll(&mut h);
+    assert_eq!(c.0.lock().unwrap().requests.len(), requests, "a valid empty inventory is not a discovery failure");
+    assert!(c.0.lock().unwrap().commands.is_empty());
 }
