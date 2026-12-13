@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.78 (2026-12-13)
+
+- Security: installing a plugin package signed by a different signer over a signed install now needs your acceptance and shows as high risk. Auto-update never accepts it.
+
 ## v0.8.77 (2026-12-13)
 
 - Security: each MQTT client gets a 256 KiB budget for subscriptions and one 16 MiB budget for queued messages.
