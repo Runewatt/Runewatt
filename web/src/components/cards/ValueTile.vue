@@ -79,12 +79,13 @@ onBeforeUnmount(() => {
 
 <template>
   <article class="tile value" :class="{ unavailable: off }">
-    <button class="tile-main" type="button" :aria-label="t('dt.details', { name })" @click="ui.openEntity(entity.entity_id)">
+    <button class="tile-main" type="button" @click="ui.openEntity(entity.entity_id)">
       <span class="tile-icon"><Icon :name="iconFor(entity)" :size="22" /></span>
       <span class="tile-text">
         <span class="tile-reading">{{ shown }}<small v-if="unit && !off">{{ unit }}</small></span>
         <span class="tile-name">{{ name }}</span>
       </span>
+      <span class="visually-hidden">, {{ t('dt.hint_details') }}</span>
     </button>
     <div v-if="stepper" class="tile-controls">
       <button class="icon-btn" type="button" :disabled="off || local <= min" :aria-label="t('dt.lower', { name })" @click="nudge(-1)"><Icon name="mdi:minus" :size="18" /></button>

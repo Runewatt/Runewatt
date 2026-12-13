@@ -15,8 +15,9 @@ const name = computed(() => entityName(props.entity, props.areaName))
 <template>
   <article class="tile span-2 camera">
     <CameraPlayer class="view" :entity-id="entity.entity_id" fit="cover" />
-    <button class="open" type="button" :aria-label="t('dt.watch_live', { name })" @click="ui.openEntity(entity.entity_id)">
+    <button class="open" type="button" @click="ui.openEntity(entity.entity_id)">
       <span class="cap">{{ name }}<template v-if="entity.state === 'recording' || entity.state === 'streaming'"> · {{ stateLabel(entity) }}</template></span>
+      <span class="visually-hidden">, {{ t('dt.hint_watch') }}</span>
     </button>
   </article>
 </template>

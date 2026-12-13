@@ -132,8 +132,8 @@ const sample = JSON.stringify(
             :class="{ selected: family.palettes.some((p) => p.id === s.selected) }">
             <button type="button" class="tcard"
               :aria-pressed="family.palettes.some((p) => p.id === s.selected)"
-              :aria-label="familyName(family)"
               @click="choosePalette(selectedPalette(family, s.selected).id, family.id)">
+              <!-- No aria-label: the card is named by its visible theme name (the preview is aria-hidden). -->
               <ThemePreview :theme="selectedPalette(family, s.selected)" />
               <span class="tname">{{ familyName(family) }}</span>
               <span class="tick" aria-hidden="true"><Icon name="check" :size="14" /></span>

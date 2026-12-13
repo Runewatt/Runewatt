@@ -57,12 +57,13 @@ const label = computed(() => {
 
 <template>
   <article class="tile lock" :class="{ alert: !locked && !busy, arming, pending: busy }" :style="arming ? appVars : undefined" :data-app-theme="arming ? '' : undefined">
-    <button class="tile-main" type="button" :disabled="busy" :aria-label="tr(locked ? 'dt.lock_unlock' : 'dt.lock_lock', { name, state: label })" @click="press">
+    <button class="tile-main" type="button" :disabled="busy" @click="press">
       <span class="tile-icon"><Icon :name="locked || entity.state === 'locking' ? 'lock' : 'unlock'" :size="22" /></span>
       <span class="tile-text">
         <span class="tile-name">{{ name }}</span>
         <span class="tile-state" aria-live="polite">{{ label }}</span>
       </span>
+      <span class="visually-hidden">, {{ tr(locked ? 'dt.hint_unlock' : 'dt.hint_lock') }}</span>
     </button>
     <button class="icon-btn tile-more" type="button" :aria-label="tr('dt.details', { name })" @click="ui.openEntity(entity.entity_id)">
       <Icon name="chevron" :size="18" />

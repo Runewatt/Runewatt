@@ -67,7 +67,7 @@ function send(v: number, quiet: boolean) {
     :class="{ lit: on }"
     :style="{ '--lc': color ?? undefined, '--lb': on ? 0.35 + (pct / 100) * 0.65 : 0 }"
   >
-    <button class="tile-main" type="button" :aria-pressed="on" :aria-label="t(on ? 'dt.light_on' : 'dt.light_off', { name })" @click="toggle">
+    <button class="tile-main" type="button" :aria-pressed="on" @click="toggle">
       <span class="tile-icon"><Icon name="bulb" :size="22" :filled="on" /></span>
       <span class="tile-text">
         <span class="tile-name">{{ name }}</span>

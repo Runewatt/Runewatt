@@ -75,7 +75,7 @@ function send(v: number, quiet: boolean) {
 
 <template>
   <article class="tile fan" :class="{ active: on }" :style="{ '--turn': turn }">
-    <button class="tile-main" type="button" role="switch" :aria-checked="on" :aria-label="name" :disabled="disabled" @click="toggle">
+    <button class="tile-main" type="button" role="switch" :aria-checked="on" :disabled="disabled" @click="toggle">
       <span class="tile-icon"><span class="blades" :class="{ spin: on }"><Icon :name="iconFor(entity)" :size="22" /></span></span>
       <span class="tile-text">
         <span class="tile-name">{{ name }}</span>

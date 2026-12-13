@@ -30,7 +30,7 @@ async function call(service: string) {
 
 <template>
   <article class="tile cover" :class="{ active: (pos ?? 0) > 0 || entity.state === 'open', pending: moving || busy }">
-    <button class="tile-main" type="button" :aria-label="t('dt.state_details', { name, state: stateLabel(entity) })" @click="ui.openEntity(entity.entity_id)">
+    <button class="tile-main" type="button" @click="ui.openEntity(entity.entity_id)">
       <span class="shade" aria-hidden="true">
         <span class="slats" :style="{ height: `${100 - (pos ?? 50)}%`, opacity: pos === null ? 0.4 : 1 }"></span>
         <Icon :name="iconFor(entity)" :size="20" class="shade-ic" />
@@ -39,6 +39,7 @@ async function call(service: string) {
         <span class="tile-name">{{ name }}</span>
         <span class="tile-state">{{ stateLabel(entity) }}</span>
       </span>
+      <span class="visually-hidden">, {{ t('dt.hint_details') }}</span>
     </button>
     <div v-if="features & 11" class="tile-controls" role="group" :aria-label="t('dt.controls', { name })">
       <button v-if="features & 1" class="icon-btn" type="button" :aria-label="t('dt.open')" :disabled="disabled || (pos === 100 && !moving)" @click="call('open_cover')"><Icon name="up" :size="18" /></button>

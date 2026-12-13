@@ -28,13 +28,14 @@ const tone = computed(() => {
 
 <template>
   <article class="tile sensor">
-    <button class="tile-main" type="button" :aria-label="t('dt.state_history', { name, state: stateLabel(entity) })" @click="ui.openEntity(entity.entity_id)">
+    <button class="tile-main" type="button" @click="ui.openEntity(entity.entity_id)">
       <span class="row">
         <Icon :name="iconFor(entity)" :size="18" class="ic" />
         <span class="tile-name">{{ name }}</span>
       </span>
       <span v-if="numeric" class="tile-reading">{{ formatNumber(Number(entity.state), unit) }}<small>{{ unit }}</small></span>
       <span v-else class="tile-reading">{{ stateLabel(entity) }}</span>
+      <span class="visually-hidden">, {{ t('dt.hint_history') }}</span>
     </button>
     <Sparkline class="spark" :points="points" :height="36" :color="tone" />
   </article>

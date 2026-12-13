@@ -23,7 +23,7 @@ function toggle() {
 
 <template>
   <article class="tile switch" :class="{ active: on }">
-    <button class="tile-main" type="button" role="switch" :aria-checked="on" :aria-label="name" @click="toggle">
+    <button class="tile-main" type="button" role="switch" :aria-checked="on" @click="toggle">
       <span class="tile-icon"><Icon :name="iconFor(entity)" :size="22" /></span>
       <span class="tile-text">
         <span class="tile-name">{{ name }}</span>

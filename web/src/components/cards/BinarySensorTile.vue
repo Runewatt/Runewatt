@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { t } from '@/i18n'
 import type { HassEntity } from '@/ha/types'
 import Icon from '../Icon.vue'
 import { useUi } from '@/stores/ui'
@@ -16,12 +17,13 @@ const isMotion = computed(() => ['motion', 'occupancy', 'presence'].includes(Str
 
 <template>
   <article class="tile binary" :class="{ alert: on && !isMotion, active: on && isMotion }">
-    <button class="tile-main" type="button" :aria-label="`${name}: ${stateLabel(entity)}`" @click="ui.openEntity(entity.entity_id)">
+    <button class="tile-main" type="button" @click="ui.openEntity(entity.entity_id)">
       <span class="tile-icon" :class="{ pulse: on && isMotion }"><Icon :name="iconFor(entity)" :size="22" /></span>
       <span class="tile-text">
         <span class="tile-name">{{ name }}</span>
         <span class="tile-state">{{ stateLabel(entity) }}, {{ relativeTime(entity.last_changed, now) }}</span>
       </span>
+      <span class="visually-hidden">, {{ t('dt.hint_details') }}</span>
     </button>
   </article>
 </template>

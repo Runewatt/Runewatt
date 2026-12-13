@@ -50,12 +50,13 @@ onBeforeUnmount(() => {
 
 <template>
   <article class="tile press" :class="{ active: done, pending: busy }">
-    <button class="tile-main" type="button" :disabled="off" :aria-label="t('dt.press_name', { name })" @click="press">
+    <button class="tile-main" type="button" :disabled="off" @click="press">
       <span class="tile-icon"><Icon :name="done ? 'check' : iconFor(entity)" :size="22" /></span>
       <span class="tile-text">
         <span class="tile-name">{{ name }}</span>
         <span class="tile-state" aria-live="polite">{{ label }}</span>
       </span>
+      <span class="visually-hidden">, {{ t('dt.hint_press') }}</span>
     </button>
     <button class="icon-btn tile-more" type="button" :aria-label="t('dt.details', { name })" @click="ui.openEntity(entity.entity_id)">
       <Icon name="chevron" :size="18" />
