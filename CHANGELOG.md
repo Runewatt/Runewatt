@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.73 (2026-12-13)
+
+- Backups leave out downloaded releases, and restores skip them in older backups.
+
 ## v0.8.72 (2026-12-13)
 
 - A stable server never updates itself to a prerelease.
