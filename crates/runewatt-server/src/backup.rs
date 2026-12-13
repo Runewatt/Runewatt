@@ -297,6 +297,7 @@ fn excluded(rel: &Path, opts: &Options) -> bool {
             || name == dir_lock::LOCK_FILE
             || name == BACKUP_DIR
             || name == STAGED_DIR
+            || name == crate::self_update::UPDATES_DIR
             || name.starts_with(".restore-staging-")
             || name.starts_with(WORK_DIR_PREFIX)
             || name.contains(".before-restore-")
@@ -550,6 +551,10 @@ fn unpack(archive: &Path, key: &BackupKey, into: &Path) -> Result<Header> {
                 entry.name().unwrap_or_default()
             );
         };
+        // Downloaded releases are programs: an older backup that has them doesn't bring them back.
+        if rel.components().next().is_some_and(|c| c.as_os_str() == crate::self_update::UPDATES_DIR) {
+            continue;
+        }
         let to = into.join(&rel);
         if entry.is_dir() {
             std::fs::create_dir_all(&to)?;
@@ -697,6 +702,8 @@ mod tests {
         write(dir, "plugins/registry-auth.json", "private-registry-token");
         write(dir, crate::INITIAL_TOKEN_FILE, "secret-token");
         write(dir, "history.db", "not really");
+        write(dir, "updates/9.9.9/runewatt-server", "a downloaded program");
+        write(dir, "updates/state.json", "{}");
     }
 
     /// Zigbee2MQTT's `database.db` is JSON lines, not SQLite: it's copied as it is, and the
@@ -777,6 +784,7 @@ mod tests {
             BACKUP_DIR,
             "plugins/index-cache",
             ".storage/core.config.corrupt-20261128",
+            crate::self_update::UPDATES_DIR,
         ] {
             assert!(!elsewhere.join(gone).exists(), "{gone} was restored");
         }

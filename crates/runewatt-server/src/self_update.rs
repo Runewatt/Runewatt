@@ -109,8 +109,12 @@ impl State {
     }
 }
 
+/// The folder in the config directory that holds downloaded releases. Backups leave it out:
+/// a restore never brings back a program to run.
+pub const UPDATES_DIR: &str = "updates";
+
 fn updates_dir(config: &Path) -> PathBuf {
-    config.join("updates")
+    config.join(UPDATES_DIR)
 }
 
 fn load(config: &Path) -> State {
