@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.71 (2026-12-13)
+
+- Official plugins auto-update only from Runewatt's own catalogs, so another catalog's listing can't hold one back.
+
 ## v0.8.70 (2026-12-13)
 
 - Security: a plugin update that changes a setting's default behind a network or LAN grant now asks for review, and auto-update holds it.
