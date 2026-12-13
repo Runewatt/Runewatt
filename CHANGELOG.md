@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.96 (2026-12-13)
+
+- Security: a plugin can no longer take over another plugin's services: each service domain belongs to the plugin installed first, and Runewatt's own plugins keep theirs.
+
 ## v0.8.95 (2026-12-13)
 
 - Security: a client that sends a request body very slowly is now cut off, and one address can no longer take up every connection.
