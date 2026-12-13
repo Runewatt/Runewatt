@@ -8,6 +8,11 @@ use runewatt_pkg::{Approval, CommitOptions, ConsentDiff, LockEntry, Package, Pac
 use serde_json::json;
 use std::sync::atomic::Ordering;
 
+/// The key id in a signer, which reads "name (key id)" (runewatt_pkg::sign).
+fn signer_key_id(signer: &str) -> Option<&str> {
+    signer.rsplit_once('(').and_then(|(_, id)| id.strip_suffix(')'))
+}
+
 /// One plugin brought up to date.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Updated {
@@ -74,10 +79,16 @@ impl PluginSystem {
     }
 
     fn signed_first_party(&self, signers: &[String]) -> bool {
-        // Signers read "name (key id)" (runewatt_pkg::sign).
-        signers.iter().any(|s| {
-            s.rsplit_once('(').and_then(|(_, id)| id.strip_suffix(')')).is_some_and(|id| self.first_party.contains(id))
-        })
+        signers.iter().any(|s| signer_key_id(s).is_some_and(|id| self.first_party.contains(id)))
+    }
+
+    /// The newest Runewatt release, as the network catalog names it, if Runewatt's own index
+    /// key signed that catalog. A catalog signed by any other key never picks the server to run.
+    pub fn server_release(&self) -> Option<runewatt_pkg::ServerRelease> {
+        let official = super::official::index_key_id().ok()?;
+        let st = self.remote.lock();
+        let v = st.index.as_ref()?;
+        (v.signer.as_deref().and_then(signer_key_id) == Some(official.as_str())).then(|| v.index.server.clone())?
     }
 
     /// The newer release this plugin updates to, installed; None when it's current or the

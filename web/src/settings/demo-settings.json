@@ -23,7 +23,7 @@
     {
       "id": "server",
       "label": "Server",
-      "blurb": "Web access, history, automation runs, the demo house, and what Runewatt was started with."
+      "blurb": "Updates, web access, history, automation runs, the demo house, and what Runewatt was started with."
     },
     {
       "id": "homeassistant",
@@ -1181,6 +1181,52 @@
         "max": 256
       },
       "applies": "plugins",
+      "value": 4,
+      "default": 4,
+      "saved": false
+    },
+    {
+      "key": "server_updates",
+      "page": "server",
+      "section": "Updates",
+      "label": "Update Runewatt by itself",
+      "help": "Runewatt looks for a newer release in the catalog, downloads it into the config folder, checks it's Runewatt's own, and restarts into it, right away or at the hour below. A release that doesn't stay up goes back to this one by itself, and the audit log notes each step. Off goes back to the version you installed (the image, in Docker) at the next start. On Linux.",
+      "unit": null,
+      "kind": {
+        "type": "choice",
+        "choices": [
+          {
+            "value": "off",
+            "label": "Off"
+          },
+          {
+            "value": "nightly",
+            "label": "At the hour below"
+          },
+          {
+            "value": "now",
+            "label": "As soon as one is out"
+          }
+        ]
+      },
+      "applies": "now",
+      "value": "off",
+      "default": "off",
+      "saved": false
+    },
+    {
+      "key": "server_update_hour",
+      "page": "server",
+      "section": "Updates",
+      "label": "At",
+      "help": "The hour of the day, in the home's time zone, to restart into a downloaded release.",
+      "unit": ":00",
+      "kind": {
+        "type": "int",
+        "min": 0,
+        "max": 23
+      },
+      "applies": "now",
       "value": 4,
       "default": 4,
       "saved": false

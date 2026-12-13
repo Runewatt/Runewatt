@@ -515,7 +515,11 @@ const PAGES: &[(&str, &str, &str)] = &[
     ),
     ("plugins", "Plugins", "Running plugins, the engine they run on, and where new ones come from."),
     ("limits", "Plugin limits", "How much memory, time, storage and traffic each plugin may use."),
-    ("server", "Server", "Web access, history, automation runs, the demo house, and what Runewatt was started with."),
+    (
+        "server",
+        "Server",
+        "Updates, web access, history, automation runs, the demo house, and what Runewatt was started with.",
+    ),
     (
         "homeassistant",
         "Home Assistant",
@@ -782,6 +786,14 @@ fn build_specs() -> Vec<Spec> {
             .at("limits", "Internet requests").unit("MiB").applies(Plugins),
 
         // -------------------------------------------------------------- server
+        Spec::server("server_updates", "Update Runewatt by itself", Kind::Choice(&[("off", "Off"), ("nightly", "At the hour below"), ("now", "As soon as one is out")]),
+            |o| json!(o.updates.mode), |o, v| o.updates.mode = text(v))
+            .at("server", "Updates").applies(Now)
+            .help("Runewatt looks for a newer release in the catalog, downloads it into the config folder, checks it's Runewatt's own, and restarts into it, right away or at the hour below. A release that doesn't stay up goes back to this one by itself, and the audit log notes each step. Off goes back to the version you installed (the image, in Docker) at the next start. On Linux."),
+        Spec::server("server_update_hour", "At", int_k(0, 23),
+            |o| json!(o.updates.hour), |o, v| o.updates.hour = uint(v) as u32)
+            .at("server", "Updates").unit(":00").applies(Now)
+            .help("The hour of the day, in the home's time zone, to restart into a downloaded release."),
         Spec::server("cors_origins", "Allowed web origins", Kind::Lines { max_items: 32, max_len: 256 },
             |o| json!(o.cors_origins), |o, v| o.cors_origins = strings(v))
             .at("server", "Web access").help("Other web apps allowed to call Runewatt's API from a browser, one origin per line (https://dashboard.example.com)."),

@@ -259,6 +259,9 @@ jobs:
             cp README.md packaging/runewatt.service "$name/"
             chmod +x "$name/runewatt-server"
             tar -czf "dist/$name.tar.gz" "$name"
+            # What a server downloads to update itself (crates/runewatt-server/src/self_update.rs):
+            # the server, web app and bundled plugins, without the speech model it already has.
+            tar -czf "dist/$name-update.tar.gz" "$name/runewatt-server" "$name/web" "$name/plugins"
           done
           (cd dist && sha256sum ./*.tar.gz > SHA256SUMS)
           cat dist/SHA256SUMS

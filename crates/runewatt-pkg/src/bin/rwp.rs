@@ -340,6 +340,7 @@ fn build_index(a: IndexBuildArgs) -> Result<()> {
             Some(p) => serde_json::from_slice(&std::fs::read(p)?).context("parsing revocations")?,
             None => vec![],
         },
+        server: None,
     };
     let add = |idx: &mut Index, snippet: EntrySnippet| match idx.plugins.iter_mut().find(|p| p.id == snippet.id) {
         Some(p) => {

@@ -1437,6 +1437,7 @@ impl PluginSystem {
             name: format!("github.com/{}", r.repo),
             generated_at: None,
             expires_at: None,
+            server: None,
             plugins: vec![runewatt_pkg::IndexPlugin {
                 id: m.id.clone(),
                 name: m.name.clone(),

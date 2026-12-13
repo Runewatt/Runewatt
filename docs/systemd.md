@@ -44,6 +44,10 @@ sudo cp /opt/runewatt/runewatt.service /etc/systemd/system/
 sudo systemctl daemon-reload && sudo systemctl restart runewatt
 ```
 
+Or turn on **Settings › Server › Updates**: Runewatt downloads new releases into its state folder
+and restarts into them, as [the Docker guide](docker.md#updating) describes. The unit file isn't
+updated that way; reinstall it from a new tarball when a release's notes say it changed.
+
 ## Changing the unit
 
 Use a drop-in, so an upgrade can replace the unit without losing your changes:

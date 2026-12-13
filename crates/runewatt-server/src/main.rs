@@ -258,6 +258,24 @@ fn main() -> Result<()> {
     // never leaves files root owns.
     runewatt_server::run_as::private_files();
     runewatt_server::run_as::drop_root(&cli.config_dir)?;
+    let mut cli = cli;
+    if matches!(cli.command, None | Some(Command::Serve)) {
+        use runewatt_server::self_update;
+        // A newer release Runewatt downloaded runs in place of this program (self_update.rs).
+        // Not as root: it is no more trusted than the server that downloaded it.
+        self_update::launch(&cli.config_dir);
+        if let Some(dir) = self_update::running_staged() {
+            cli.web_dir = Some(dir.join("web"));
+            if dir.join("plugins").join("index.json").is_file() {
+                cli.bundled_plugins = Some(dir.join("plugins"));
+            }
+            let config_dir = cli.config_dir.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(self_update::STAYS_UP);
+                self_update::mark_good(&config_dir);
+            });
+        }
+    }
     tokio::runtime::Builder::new_multi_thread().enable_all().build()?.block_on(run(cli))
 }
 
@@ -596,9 +614,11 @@ async fn serve(cli: Cli) -> Result<()> {
                 }
                 println!("  Listening on http://{}", server.local_addr);
                 let backups = server.backups.clone();
+                let updates = server.updates.clone();
                 let action = tokio::select! {
                     () = shutdown_signal() => 0,
                     () = backups.restart_requested() => 1,
+                    () = updates.restart_requested() => 1,
                     () = server.settings.apply_requested.notified() => 2,
                 };
                 tracing::info!("shutting down");
@@ -619,14 +639,13 @@ async fn serve(cli: Cli) -> Result<()> {
     }
 }
 
-/// Start this program again with the same arguments, to put a restore in place. On Unix it
-/// replaces this process (the same process id: Docker and systemd see one server throughout);
-/// elsewhere it starts a new one and this one exits.
+/// Start this program again with the same arguments, to put a restore or a downloaded release
+/// in place. On Unix it replaces this process (the same process id: Docker and systemd see one
+/// server throughout); elsewhere it starts a new one and this one exits. A release from
+/// `updates/` starts the program that started it, which picks the release to run again.
 fn restart_process() -> Result<()> {
     tracing::info!("starting again");
-    let exe = std::env::current_exe()?;
-    let mut cmd = std::process::Command::new(exe);
-    cmd.args(std::env::args_os().skip(1));
+    let mut cmd = runewatt_server::self_update::restart_command()?;
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;

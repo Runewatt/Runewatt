@@ -60,6 +60,24 @@ def attest(rwp, package, repo, work):
     return None
 
 
+def server_release(release):
+    """The release's update archives, for servers that update themselves (self_update.rs).
+
+    The signed index vouches for them through GitHub's digest of each asset. None for a release
+    from before update archives, or one missing a platform's digest.
+    """
+    version = release['tag_name'].removeprefix('v')
+    archives = {}
+    for platform in ('linux-amd64', 'linux-arm64'):
+        name = f'runewatt-{version}-{platform}-update.tar.gz'
+        asset = next((a for a in release['assets'] if a['name'] == name), None)
+        if not asset or not (asset.get('digest') or '').startswith('sha256:'):
+            print(f'{name}: not in the release, so servers are not offered {version}')
+            return None
+        archives[platform] = {'url': asset['browser_download_url'], 'sha256': asset['digest'], 'size': asset['size']}
+    return {'version': version, 'archives': archives}
+
+
 def publish(rwp, out, repo):
     out.mkdir(parents=True, exist_ok=True)
     release = json.loads(run('gh', 'api', f'repos/{repo}/releases/latest'))
@@ -125,6 +143,9 @@ def publish(rwp, out, repo):
                 source.rename(dest)
                 version['source'] = upload(dest, asset)
         catalog['revoked'] = json.loads((root / 'packaging/catalog/revoked.json').read_text())
+        server = server_release(release)
+        if server:
+            catalog['server'] = server
         index.write_text(json.dumps(catalog, indent=2) + '\n')
         key.write_text(os.environ['INDEX_SIGNING_KEY'])
         run(rwp, 'index', 'sign', index, '--key', key)

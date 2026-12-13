@@ -45,7 +45,8 @@ pub use capability::{Capability, CapabilityRequest, Risk, is_core_event};
 pub use consent::{ConsentDiff, ConsentProfile};
 pub use error::{Error, Result};
 pub use index::{
-    Index, IndexCache, IndexPlugin, IndexPolicy, IndexSignature, IndexVersion, ProvenancePolicy, Revocation, Source,
+    Index, IndexCache, IndexPlugin, IndexPolicy, IndexSignature, IndexVersion, ProvenancePolicy, Revocation,
+    ServerArchive, ServerRelease, Source,
 };
 pub use install::{
     Approval, CommitOptions, Fetcher, InstallPlan, Installer, LocalFetcher, LockEntry, Lockfile, PlanKind,

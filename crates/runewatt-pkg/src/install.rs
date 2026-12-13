@@ -664,6 +664,7 @@ mod tests {
             generated_at: None,
             expires_at: None,
             revoked: vec![],
+            server: None,
             plugins: vec![IndexPlugin {
                 id: id.into(),
                 name: "Demo".into(),

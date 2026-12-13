@@ -42,6 +42,7 @@ pub mod run_as;
 pub mod run_log;
 pub mod scenes;
 pub mod scripts;
+pub mod self_update;
 pub mod settings;
 mod sqlite_db;
 pub mod statistics;
@@ -100,6 +101,8 @@ pub struct ServerOptions {
     pub backup_first_check: std::time::Duration,
     /// The built-in MQTT broker (`mqtt_broker.rs`).
     pub mqtt: mqtt_broker::MqttOptions,
+    /// Whether and when Runewatt updates itself (`self_update.rs`).
+    pub updates: self_update::UpdateOptions,
     /// Code cards run on dashboards (docs/code-cards.md). Off until their independent review.
     pub code_cards: bool,
 }
@@ -123,6 +126,7 @@ impl Default for ServerOptions {
             backups: backups::BackupOptions::default(),
             backup_first_check: backups::FIRST_CHECK,
             mqtt: mqtt_broker::MqttOptions::default(),
+            updates: self_update::UpdateOptions::default(),
             code_cards: false,
         }
     }
@@ -161,6 +165,8 @@ pub struct Server {
     pub mqtt_addr: Option<SocketAddr>,
     pub zigbee: Arc<zigbee::Zigbee>,
     pub zwave: Arc<zwave::Zwave>,
+    /// Downloads newer releases and asks for a restart into them (`self_update.rs`).
+    pub updates: Arc<self_update::Updater>,
     shutdown: Option<oneshot::Sender<()>>,
     join: JoinHandle<()>,
     background: Vec<JoinHandle<()>>,
@@ -430,6 +436,14 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     backups.adopt_made();
     background.push(backups.spawn(opts.backup_first_check));
     state = state.with_extension(Arc::new(backups::BackupsExt(backups.clone())));
+    let updates = self_update::Updater::new(
+        opts.config_dir.clone(),
+        settings.clone(),
+        plugins.clone(),
+        state.activity.clone(),
+        runewatt.clone(),
+    );
+    background.push(updates.spawn());
     state = state.with_extension(Arc::new(radios::RadiosExt { zigbee: zigbee.clone(), zwave: zwave.clone() }));
     state = state.with_extension(Arc::new(helpers::HelpersExt(helpers.clone())));
     state = state.with_extension(Arc::new(statistics::StatisticsExt(statistics.clone())));
@@ -553,6 +567,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
         mqtt_addr,
         zigbee,
         zwave,
+        updates,
         settings,
         shutdown: Some(tx),
         join,

@@ -72,8 +72,15 @@ export function describeActivity(e: ActivityEntry, nameOf: (entityId: string) =>
     case 'change':
       return describeChange(e, nameOf)
     case 'system': {
-      const d = { previous: e.detail?.previous ?? '?', version: e.detail?.version ?? '?', plugin: e.detail?.plugin ?? '?' }
+      const d = {
+        previous: e.detail?.previous ?? '?',
+        version: e.detail?.version ?? '?',
+        plugin: e.detail?.plugin ?? '?',
+        running: e.detail?.running ?? '?',
+      }
       if (e.event === 'plugin_updated') return t('audit.plugin_updated', d)
+      if (e.event === 'update_downloaded') return t('audit.update_downloaded', d)
+      if (e.event === 'update_set_aside') return t('audit.update_set_aside', d)
       return e.event === 'updated' ? t('audit.updated', d) : t('audit.started', d)
     }
   }

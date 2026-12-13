@@ -194,6 +194,14 @@ docker compose pull && docker compose up -d
 
 The config folder is kept.
 
+Or let Runewatt update itself: **Settings › Server › Updates**, right away or at an hour you
+pick. It downloads each new release's server, web app and bundled plugins into `updates/` in
+the config folder, checks them against the signed catalog, and restarts into them. The image's
+server starts first and runs the newer one in its place, as `PUID`, never as root. A release that
+doesn't stay up for two minutes in three starts is set aside and the image's version runs again;
+turning the setting off does the same at the next start. A newer image always wins over an older
+download. The audit log notes each download, start and setback.
+
 ## Command line
 
 `command` in `compose.yaml` passes arguments to `runewatt-server`. While it runs, use

@@ -48,6 +48,28 @@ pub struct Index {
     /// every refresh (installed matches are disabled).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub revoked: Vec<Revocation>,
+    /// The newest Runewatt release, for servers set to update themselves. Its archives are
+    /// trusted because this index is signed: a server follows it only from Runewatt's own
+    /// index key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<ServerRelease>,
+}
+
+/// A Runewatt release a server can update itself to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerRelease {
+    pub version: semver::Version,
+    /// The update archive for each platform, by name (`linux-amd64`, `linux-arm64`).
+    pub archives: std::collections::BTreeMap<String, ServerArchive>,
+}
+
+/// A `.tar.gz` with `runewatt-server`, `web/` and `plugins/` under one top folder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerArchive {
+    pub url: String,
+    /// `sha256:<hex>` of the archive.
+    pub sha256: String,
+    pub size: u64,
 }
 
 /// A revoked release. Matches by id plus `version` and/or `manifest_digest`;
@@ -558,6 +580,20 @@ mod tests {
         assert!(Index::from_slice(bad.to_string().as_bytes()).is_err());
     }
 
+    /// The server release rides in the signed index. Servers from before it read the same
+    /// index and pass over the field, as they do any field they don't know.
+    #[test]
+    fn a_server_release_rides_in_the_index() {
+        let raw = serde_json::json!({"index_version": 1, "name": "runewatt-online", "plugins": [], "server": {
+            "version": "0.9.0",
+            "archives": {"linux-amd64": {"url": "https://example.com/a.tar.gz", "sha256": "sha256:00", "size": 3}}
+        }, "something_newer": true});
+        let idx = Index::from_slice(raw.to_string().as_bytes()).unwrap();
+        let server = idx.server.unwrap();
+        assert_eq!(server.version, semver::Version::new(0, 9, 0));
+        assert_eq!(server.archives["linux-amd64"].size, 3);
+    }
+
     fn signed(name: &str, generated: u64, expires: u64, key: &SecretKeyFile) -> (Vec<u8>, Vec<u8>) {
         let idx = Index {
             index_version: 1,
@@ -566,6 +602,7 @@ mod tests {
             expires_at: Some(expires),
             plugins: vec![],
             revoked: vec![],
+            server: None,
         };
         let bytes = serde_json::to_vec(&idx).unwrap();
         let sig = serde_json::to_vec(&sign_index(&bytes, key).unwrap()).unwrap();

@@ -33,10 +33,15 @@ export interface NewThing {
 /** Plugins new to the catalog, by id: their catalog card carries the pip. */
 export const NEW_PLUGINS: Record<string, string[]> = { 'runewatt.mqtt': ['mqtt-controls-triggers'], 'runewatt.ir': ['uc-docks', 'ir-air-conditioners', 'ir-catalog', 'ir-blasters'], 'runewatt.consoles': ['steam-wake', 'game-consoles'], 'runewatt.kasa': ['kasa-tapo'], 'runewatt.nut': ['nut-ups'], 'runewatt.ipp': ['printers'], 'runewatt.pihole': ['pihole'], 'runewatt.adguard': ['adguard'], 'runewatt.jellyfin': ['jellyfin'], 'runewatt.fronius': ['fronius'], 'runewatt.elgato': ['elgato'], 'runewatt.denon-avr': ['denon-avr'], 'runewatt.tesla-wall-connector': ['tesla-wall-connector'], 'runewatt.octoprint': ['octoprint'], 'runewatt.unfolded-circle': ['unfolded-circle'], 'runewatt.moonraker': ['moonraker'], 'runewatt.rest': ['http-devices'], 'runewatt.kodi': ['kodi'], 'runewatt.plex': ['plex'], 'runewatt.bond': ['bond'], 'runewatt.ecowitt': ['ecowitt'], 'runewatt.reolink': ['reolink'], 'runewatt.daikin': ['daikin'], 'runewatt.frigate': ['frigate'] }
 
-export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', backup_offsite: 'sftp-backups', plugin_isolation: 'plugin-process', plugin_auto_update: 'plugin-auto-update', unit_system: 'temperature-units', coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies', mqtt_broker: 'mqtt-broker' }
+export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', backup_offsite: 'sftp-backups', plugin_isolation: 'plugin-process', plugin_auto_update: 'plugin-auto-update', server_updates: 'server-updates', unit_system: 'temperature-units', coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies', mqtt_broker: 'mqtt-broker' }
 
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
+  {
+    id: 'server-updates', date: '2026-12-12', where: '/settings/server', crumb: ['Settings', 'Server'],
+    title: 'Runewatt can update itself',
+    body: 'Turn on Settings › Server › Updates and new releases arrive without pulling a new image: Runewatt downloads each one, checks it is its own, and restarts into it right away or at an hour you pick. A release that doesn\'t stay up goes back to the version you had, and the audit log notes each step.',
+  },
   {
     id: 'plugin-auto-update', date: '2026-12-12', where: '/settings/plugins', crumb: ['Settings', 'Plugins'],
     title: 'Official plugins update by themselves',

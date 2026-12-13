@@ -87,6 +87,9 @@ Browse deduplicates plugin ids and prefers the newest compatible version; an equ
 uses its bundled copy. Updates still require the existing install/consent flow.
 `packaging/catalog/revoked.json` supplies revocations. Plugin manifest versions must increase
 when their contents change so older installations can discover the update.
+The official index also names the latest release's server update archives (`server`: version,
+then url, sha256 and size for each platform), from GitHub's digest of each asset. Servers set to
+update themselves follow it only from the `runewatt-index` key ([docker.md](docker.md#updating)).
 
 The separate-index templates below are for a curated third-party catalog; they are not needed
 to host the official first-party catalog. No database or always-running index service is used.
@@ -233,6 +236,7 @@ rejected.
 | Author account compromised, attacker publishes from a laptop | No Rekor-logged attestation from the pinned workflow, so it fails provenance and is never indexed |
 | Attacker edits the release workflow | The SAN includes the workflow path; only the pinned file counts. Tag-only refs block branch builds. |
 | Update quietly widens permissions | Full `ConsentDiff`; `commit(KeepExisting)` refuses any widening |
+| Server update archive swapped | Only an index signed by the built-in `runewatt-index` key names one; its sha256 is checked before unpacking, and the server's again before each start. The new server runs as the same unprivileged user that downloaded it |
 | Known-bad release already installed | Signed `revoked` list; `apply_revocations` disables it and blocks re-enabling |
 | Downloaded trust key escapes the trust dir or claims `*` | `TrustStore::write_key` derives the file name from the recomputed key id and refuses wildcard scopes; `load_dir` fails closed on id mismatch (review L6) |
 | SSRF via index-supplied URLs | https only; redirects only to the same host or GitHub release CDNs; non-public addresses refused by a resolver at **connect time** (no DNS-rebinding gap), using the same strict check as plugin HTTP. The server ignores `HTTP(S)_PROXY` for catalog fetches unless Settings › Plugins › Use the system proxy is on (`--plugin-catalog-use-proxy`); through a proxy only https and IP-literal checks apply |
