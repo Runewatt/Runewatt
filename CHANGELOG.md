@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.97 (2026-12-13)
+
+- Security: a plugin can keep at most 1024 remembered device certificates; past that it can't connect to new secure devices, and the ones it knows keep working.
+
 ## v0.8.96 (2026-12-13)
 
 - Security: a plugin can no longer take over another plugin's services: each service domain belongs to the plugin installed first, and Runewatt's own plugins keep theirs.
