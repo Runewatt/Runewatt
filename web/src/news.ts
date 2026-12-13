@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'installed-kinds', date: '2026-12-13', where: '/plugins', crumb: ['Plugins', 'Installed'],
+    title: 'Installed works like Browse',
+    body: 'Plugins has two tabs now, Installed and Browse, and each has Plugins and Themes underneath with how many of each, so installed theme packs are one tap from your plugins.',
+  },
+  {
     id: 'nav-attention', date: '2026-12-13', where: '/plugins', crumb: ['Plugins'],
     title: 'A count of what needs you',
     body: 'Plugins in the navigation now shows how many plugins wait for you, either to be set up or because they stopped working. A plugin still missing its settings says “Needs setup” and which settings to enter, instead of looking crashed.',
@@ -366,11 +371,6 @@ export const NEWS: NewThing[] = [
     id: 'theme-previews', date: '2026-12-08', where: '/plugins', crumb: ['Plugins'],
     title: 'Theme previews side by side',
     body: 'A theme pack’s previews now sit side by side across its card, rather than stacked in a narrow column. When there are more than fit, scroll or swipe along them, or use the arrows at either end.',
-  },
-  {
-    id: 'plugin-tabs', date: '2026-12-08', where: '/plugins', crumb: ['Plugins'],
-    title: 'Plugins and themes, each on their own tab, with search',
-    body: 'Installed plugins and installed theme packs now have a tab each, and Browse holds the catalog of both. A search box finds what you have installed by name, publisher or tag, and searches the catalog when you browse. Each plugin’s Settings button comes first. Plugin pages appear in the menu only once a plugin you have installed has one.',
   },
   {
     id: 'plugin-retrying', date: '2026-12-08', where: '/plugins', crumb: ['Plugins'],

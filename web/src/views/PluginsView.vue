@@ -30,10 +30,10 @@ import { useToasts } from '@/stores/toasts'
 const plugins = usePlugins()
 const hass = useHass()
 const route = useRoute()
-// Installed plugins, installed theme packs, and the catalog to browse for more of either.
+// What's installed and the catalog to browse for more, each split into plugins and theme packs.
 // ?browse opens the catalog, and ?browse=theme opens it on theme packs (the dashboard theme picker links there).
 // ?network opens the Network tab: everything on the network, plugin or not.
-const tab = ref<'installed' | 'themes' | 'browse' | 'network'>('installed')
+const tab = ref<'installed' | 'browse' | 'network'>('installed')
 const network = useNetwork()
 const kind = ref<'plugins' | 'themes'>(route.query.browse === 'theme' ? 'themes' : 'plugins')
 const onlyThemes = computed(() => kind.value === 'themes')
@@ -50,7 +50,7 @@ const matches = (p: RegistryPlugin) => {
 }
 const installedPlugins = computed(() => plugins.installed.filter((p) => !isTheme(p) && matches(p)))
 const installedThemes = computed(() => plugins.installed.filter((p) => isTheme(p) && matches(p)))
-const listed = computed(() => tab.value === 'themes' ? installedThemes.value : installedPlugins.value)
+const listed = computed(() => onlyThemes.value ? installedThemes.value : installedPlugins.value)
 const catalogMatches = computed(() => plugins.results.filter(matches))
 const catalogPlugins = computed(() => catalogMatches.value.filter((p) => !isTheme(p)))
 const catalogThemes = computed(() => catalogMatches.value.filter(isTheme))
@@ -283,7 +283,8 @@ async function confirm(grants: string[]) {
       const installed = plugins.installed.find(p => officialPluginId(p.id) === officialPluginId(plugin.id))
       sheet.value = installed && !isTheme(plugin) && (installed.setup || installed.config_schema?.properties)
         ? { plugin: installed, mode: 'edit' } : null
-      tab.value = isTheme(plugin) ? 'themes' : 'installed'
+      tab.value = 'installed'
+      kind.value = isTheme(plugin) ? 'themes' : 'plugins'
       if ((plugin as RegistryPlugin).github) repo.value = ''
     }
   } else {
@@ -325,10 +326,7 @@ async function saveConfig(config: Record<string, unknown>) {
       <div class="bar-row">
         <div class="tabs" role="tablist" v-roving :aria-label="t('nav.plugins')">
           <button role="tab" type="button" class="tab" :aria-selected="tab === 'installed'" aria-controls="panel-installed" id="tab-installed" @click="tab = 'installed'">
-            {{ t('pv.installed') }} <span class="count">{{ installedPlugins.length }}</span>
-          </button>
-          <button role="tab" type="button" class="tab" :aria-selected="tab === 'themes'" aria-controls="panel-installed" id="tab-themes" @click="tab = 'themes'">
-            {{ t('pv.themes') }} <span class="count">{{ installedThemes.length }}</span><NewPip id="plugin-tabs" />
+            {{ t('pv.installed') }} <span class="count">{{ installedPlugins.length + installedThemes.length }}</span>
           </button>
           <button role="tab" type="button" class="tab" :aria-selected="tab === 'browse'" aria-controls="panel-browse" id="tab-browse" @click="tab = 'browse'"><Icon name="search" :size="16" />{{ t('pv.browse') }} <span class="count">{{ catalogMatches.length }}</span></button>
           <button role="tab" type="button" class="tab" :aria-selected="tab === 'network'" aria-controls="panel-network" id="tab-network" data-testid="tab-network" @click="tab = 'network'">
@@ -346,8 +344,14 @@ async function saveConfig(config: Record<string, unknown>) {
         <NetworkPanel v-model:q="q" @review="reviewId" />
       </section>
 
-      <section v-show="tab !== 'browse' && tab !== 'network'" id="panel-installed" role="tabpanel" :aria-labelledby="tab === 'themes' ? 'tab-themes' : 'tab-installed'">
-        <details v-if="proc?.enabled && tab === 'installed'" class="process" data-testid="plugin-process" :open="procTrouble || undefined">
+      <section v-show="tab === 'installed'" id="panel-installed" role="tabpanel" aria-labelledby="tab-installed">
+        <div class="browse-row">
+          <div class="filters" role="group" :aria-label="t('pv.installed')">
+            <button type="button" class="fchip" data-testid="installed-plugins" :aria-pressed="kind === 'plugins'" @click="kind = 'plugins'"><Icon name="package" :size="15" />{{ t('nav.plugins') }} <span class="count">{{ installedPlugins.length }}</span></button>
+            <button type="button" class="fchip" data-testid="installed-themes" :aria-pressed="kind === 'themes'" @click="kind = 'themes'"><Icon name="brush" :size="15" />{{ t('pv.themes') }} <span class="count">{{ installedThemes.length }}</span><NewPip id="installed-kinds" /></button>
+          </div>
+        </div>
+        <details v-if="proc?.enabled && !onlyThemes" class="process" data-testid="plugin-process" :open="procTrouble || undefined">
           <summary>
             <Icon name="shield" :size="20" />
             <span class="process-sum">
@@ -457,7 +461,7 @@ async function saveConfig(config: Record<string, unknown>) {
           </li>
           <template v-if="!listed.length && !plugins.loading">
             <li v-if="q.trim()" class="none">{{ t('pv.no_match_installed', { q: q.trim() }) }}</li>
-            <li v-else-if="tab === 'themes'" class="none">
+            <li v-else-if="onlyThemes" class="none">
               {{ t('pv.no_themes') }} <button class="link" type="button" @click="kind = 'themes'; tab = 'browse'">{{ t('pv.browse_themes') }}</button>
             </li>
             <li v-else class="none">
