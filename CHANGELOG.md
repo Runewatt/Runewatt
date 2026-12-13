@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.58 (2026-12-13)
+
+- Status pills, badges, entity ids and filter chips now have readable text contrast in every theme.
+
 ## v0.8.57 (2026-12-13)
 
 - Teletext theme: small numbers are set a size up so they're easier to read.
