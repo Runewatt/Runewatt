@@ -17,6 +17,10 @@
 //! Devices that announce nothing at all are named by `host`: what the network scan learned
 //! about each host, its name on the network, the maker of its network card and its model.
 //!
+//! A plugin that reaches many makers' devices through one shared protocol (HomeKit, ONVIF) says
+//! so with `generic`: where a plugin made for the device matches the same address, that one is
+//! suggested instead.
+//!
 //! A server reads a block from a newer format by skipping the kinds and probes it doesn't
 //! know ([`known_only`]), so a plugin that adds one still installs on an older server.
 
@@ -76,10 +80,15 @@ pub struct Discovery {
     /// Hosts by what the network scan learned about them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub host: Vec<HostMatch>,
+    /// The patterns match many makers' devices, which this plugin reaches through a protocol
+    /// they share (HomeKit, ONVIF): a plugin made for the device, found at the same address, is
+    /// the one to suggest for it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub generic: bool,
 }
 
-/// The kinds of pattern this server reads.
-const KINDS: [&str; 7] = ["mdns", "ssdp", "usb", "ble", "probe", "mqtt", "host"];
+/// The kinds of pattern this server reads, and the other fields of the block.
+const KINDS: [&str; 8] = ["mdns", "ssdp", "usb", "ble", "probe", "mqtt", "host", "generic"];
 
 /// A host by its name on the network (`Miele-*`), the maker of its network card, from its MAC
 /// address (`JVC KENWOOD*`), or its model as it said it; each given pattern has to match.
@@ -371,7 +380,7 @@ impl Discovery {
     }
 }
 
-/// Drop the kinds of pattern and the probes this server doesn't know: they're from a newer
+/// Drop the kinds of pattern (and other fields) and the probes this server doesn't know: they're from a newer
 /// format, and the rest of the block still says something.
 pub fn known_only(v: &mut serde_json::Value) {
     if let Some(o) = v.as_object_mut() {
@@ -540,6 +549,22 @@ mod tests {
         assert!(topic_matches("homeassistant/#", "homeassistant/switch/plug/config"));
         assert!(topic_matches("homeassistant/#", "homeassistant"));
         assert!(!topic_matches("homeassistant/+", "homeassistant/switch/plug"));
+    }
+
+    #[test]
+    fn generic_is_a_flag_beside_the_patterns() {
+        let d = parse(serde_json::json!({"mdns": ["_hap._tcp.local."], "generic": true}));
+        d.validate().unwrap();
+        assert!(d.generic && !d.is_empty());
+        assert_eq!(serde_json::to_value(&d).unwrap()["generic"], true);
+        // Left out when false, so older blocks are written back as they came.
+        let plain = parse(serde_json::json!({"mdns": ["_hue._tcp.local."]}));
+        assert!(!plain.generic && serde_json::to_value(&plain).unwrap().get("generic").is_none());
+        // The flag alone describes nothing.
+        assert!(parse(serde_json::json!({"generic": true})).is_empty());
+        let mut v = serde_json::json!({"mdns": ["_hap._tcp.local."], "generic": true, "someday": 1});
+        known_only(&mut v);
+        assert_eq!(v, serde_json::json!({"mdns": ["_hap._tcp.local."], "generic": true}));
     }
 
     #[test]

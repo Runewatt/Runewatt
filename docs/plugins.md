@@ -706,6 +706,12 @@ is sent anywhere, so nothing needs consent.
   `.local`), the maker of its network card from its MAC address (`maker`), and its model as it
   said it (`model`). Each entry needs at least one; all it gives have to match. This machine
   and hosts on container or VPN interfaces never match.
+- **generic** (v0.8.110): `true` for a plugin whose patterns match many makers' devices, which it
+  reaches through a protocol they share, as HomeKit and ONVIF do. Where a plugin without the flag
+  matches a device at the same address, that plugin is the one suggested for it (see "One plugin
+  per device" below). It isn't a pattern: a block with only the flag describes nothing. Servers
+  from v0.8.14 skip it until they know it; servers from v0.6.0 to v0.8.13 refuse it, as they do
+  any field they don't know.
 
 Patterns are case-insensitive, with `*` as the only wildcard, and a bare `*` is refused. Each
 kind takes at most 16 entries. Theme packs can't have a `discovery` section. The catalog
