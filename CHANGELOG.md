@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.9.0 (2026-12-13)
+
+- Runewatt 0.9 gathers a big round of work: new Twinkly, Redfish server management, UniFi Protect and Night sky forecast plugins, better discovery of what is on your network, theme packs with their own fonts and shapes, and a compact Updates panel with a daily check and Check now.
+- New Night sky forecast plugin: scores tonight and the next nights for stargazing and astrophotography from cloud cover, the Moon and darkness, with the best window to set up. Uses Open-Meteo for free, or your own meteoblue key.
+
 ## v0.8.133 (2026-12-13)
 
 - Official plugins installed from an earlier Runewatt release update by themselves again after Runewatt updates itself, instead of all waiting for review.
