@@ -94,7 +94,7 @@ impl State {
     /// release `own` is as new as, and sets one aside that has used its starts.
     fn choose(&mut self, own: &Version) -> Option<Version> {
         let v = self.version.clone()?;
-        if v <= *own || self.bad.contains(&v) {
+        if v <= *own || self.bad.contains(&v) || !takes(own, &v) {
             self.forget();
             return None;
         }
@@ -126,6 +126,12 @@ fn save(config: &Path, st: &State) -> std::io::Result<()> {
     let tmp = dir.join("state.json.tmp");
     std::fs::write(&tmp, serde_json::to_vec_pretty(st).map_err(std::io::Error::other)?)?;
     std::fs::rename(tmp, dir.join("state.json"))
+}
+
+/// Whether a server running `own` moves to `release`: a prerelease only when it is a
+/// prerelease itself, so a stable install never moves onto a test build.
+fn takes(own: &Version, release: &Version) -> bool {
+    release.pre.is_empty() || !own.pre.is_empty()
 }
 
 /// This program's version.
@@ -383,7 +389,11 @@ impl Updater {
             let newest = st.version.clone().filter(|v| *v > own).unwrap_or_else(|| own.clone());
             let failed_lately =
                 self.failed.lock().as_ref().is_some_and(|(v, at)| *v == release.version && at.elapsed() < RETRY_AFTER);
-            if release.version > newest && !st.bad.contains(&release.version) && !failed_lately {
+            if release.version > newest
+                && takes(&own, &release.version)
+                && !st.bad.contains(&release.version)
+                && !failed_lately
+            {
                 match self.download(&release.version, archive).await {
                     Ok(sha256) => {
                         st = load(&self.config);
@@ -480,6 +490,16 @@ mod tests {
         assert_eq!(st.choose(&v("0.8.12")), None);
         assert_eq!(st.version, None);
         assert!(st.bad.is_empty(), "not a failure");
+    }
+
+    #[test]
+    fn prereleases_only_reach_prereleases() {
+        assert!(takes(&v("0.8.11"), &v("0.8.12")));
+        assert!(!takes(&v("0.8.11"), &v("0.9.0-rc.1")));
+        assert!(takes(&v("0.9.0-rc.1"), &v("0.9.0-rc.2")));
+        assert!(takes(&v("0.9.0-rc.1"), &v("0.9.0")));
+        let mut st = State { version: Some(v("0.9.0-rc.1")), good: true, ..State::default() };
+        assert_eq!(st.choose(&v("0.8.11")), None, "a stable server doesn't start a waiting test build");
     }
 
     /// The archive as the release workflow packs it: one top folder, more than the server.
