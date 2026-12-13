@@ -420,6 +420,8 @@ textarea.input {
   font-family: var(--font-display);
   font-stretch: 94%;
   font-variant-numeric: tabular-nums;
+  /* Faces drawn small, such as the pixel face, are scaled up to read at this size (themes/apply.ts). */
+  font-size-adjust: var(--num-size-adjust, none);
 }
 
 /* Reserve viewport scrollbar width when switching between short and long pages. */

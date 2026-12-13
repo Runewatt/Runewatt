@@ -22,6 +22,16 @@ export const FONT_STACKS: Record<FontChoice, string> = {
 }
 
 /**
+ * Display faces that read small at small sizes. Small numbers are set in the display face (a
+ * tile's "80%", a run's time), and the pixel face's one-pixel strokes made them hard to read next
+ * to the body text, so they are set a size up (`font-size-adjust`, base.css). Headings keep the
+ * face as drawn.
+ */
+const SMALL_FACES: Partial<Record<FontChoice, string>> = {
+  pixel: 'cap-height 0.8',
+}
+
+/**
  * Shadow stacks for elevation 0 (flat), 1 and 2 (lifted), tinted by the theme's shadow color, in
  * one of the SHADOW_STYLES. `--elev-1` is for cards, `--elev-2` for what floats over them.
  */
@@ -252,6 +262,7 @@ export function themeVars(theme: Theme, accentOverride?: string | null, opts: { 
   v['--radius-m'] = `${theme.radius?.m ?? 16}px`
   v['--radius-l'] = `${theme.radius?.l ?? 26}px`
   v['--font-display'] = FONT_STACKS[theme.font?.display ?? 'bricolage']
+  v['--num-size-adjust'] = SMALL_FACES[theme.font?.display ?? 'bricolage'] ?? 'none'
   v['--font-body'] = FONT_STACKS[theme.font?.body ?? 'hyperlegible']
   v['--glow-k'] = String(theme.effects?.glow ?? 1)
   Object.assign(v, elevationVars(theme.effects?.elevation ?? 1, theme.scheme === 'dark', theme.effects?.shadow))
