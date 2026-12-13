@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.132 (2026-12-13)
+
+- Settings › Server › Updates is one compact panel: what's out, Check now, when Runewatt updates itself, whether official plugins do, and what the last check did with each plugin. About shows whether Runewatt is up to date, with Check now.
+
 ## v0.8.131 (2026-12-13)
 
 - Theme packs can carry their own fonts, and a theme can make pills and dots follow its corners instead of turning round. Cassette Futurism 0.2.0 sets Putty in Michroma over Saira and CRT in IBM Plex Mono, with beveled pills and square lights; Bauhaus, Swiss, Teletext, Deco and Letterpress 0.2.0 take their own corners too. Where a browser lacks corner shapes, beveled and notched corners fall back to a smaller radius instead of a round one.
