@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.75 (2026-12-13)
+
+- The MQTT broker writes retained values without holding its main lock, so a slow disk no longer stalls every client.
+
 ## v0.8.74 (2026-12-13)
 
 - Security: only the radio program (Zigbee2MQTT, Z-Wave JS UI) may publish its own status topics on the built-in MQTT broker.
