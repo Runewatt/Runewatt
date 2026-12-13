@@ -57,7 +57,9 @@ one. Runewatt connects from the server, so it's the address the server can reach
 Scripts can do the same with `POST /api/runewatt/import_ha` and an admin token. The body is
 `{"files": {"<path in HA's folder>": "<its text>", ...}, "apply": false}`, and the answer is
 `{"applied", "report"}`. The report lists what came over (or would) and what was left out, and
-why. Files other than the ones above are ignored, and a request can be up to 128 MiB. Instead
+why. Files other than the ones above are ignored, and a request can be up to 128 MiB with at
+most 256 files. Whatever the source, a file can be up to 128 MiB (YAML files 16 MiB) and all the
+files an import reads up to 256 MiB together, far more than a large home's. Instead
 of `files`, `"from": {"url": "<HA's address>", "token": "<an admin's long-lived token>"}` reads a
 running Home Assistant, and `"from": "bridge"` uses the bridge's address and token. A wrong
 token or an address that doesn't answer gets a 400 with the reason in `message`.

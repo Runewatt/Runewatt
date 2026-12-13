@@ -36,8 +36,11 @@ use std::sync::Arc;
 
 /// More than this many entries of one kind in an HA file is not a real setup.
 const MAX_ENTRIES: usize = 50_000;
-/// An HA storage file larger than this isn't read.
-const MAX_FILE_BYTES: u64 = 256 << 20;
+/// An HA file larger than this isn't read. A large home's biggest, `core.restore_state`, is
+/// tens of megabytes.
+const MAX_FILE_BYTES: u64 = 128 << 20;
+/// All the files one import reads, together.
+const MAX_TOTAL_BYTES: u64 = 256 << 20;
 
 /// Something from HA that wasn't brought over, and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -165,6 +168,15 @@ pub fn read(ha_dir: &Path) -> Result<Source> {
         bail!(
             "{} has no .storage folder: give the folder that holds Home Assistant's configuration.yaml",
             ha_dir.display()
+        );
+    }
+    let total: u64 =
+        wanted_files().iter().filter_map(|f| std::fs::metadata(ha_dir.join(f)).ok()).map(|m| m.len()).sum();
+    if total > MAX_TOTAL_BYTES {
+        bail!(
+            "the Home Assistant files an import reads come to {} MiB, more than the {} MiB it takes",
+            total >> 20,
+            MAX_TOTAL_BYTES >> 20
         );
     }
     let mut src = Source::default();
@@ -842,20 +854,41 @@ pub fn wanted_files() -> Vec<String> {
 }
 
 /// Put the files sent from the web app (`{path: text}`) in a new folder laid out as HA's, to read
-/// from. Anything but `wanted_files` is ignored.
+/// from. Anything but `wanted_files` is ignored; each file and all of them together are held to
+/// the sizes a read from a folder is.
 pub fn unpack(files: &Map<String, Value>, under: &Path) -> Result<tempfile::TempDir> {
     let wanted = wanted_files();
-    let dir =
-        tempfile::Builder::new().prefix(".import-ha-").tempdir_in(under).context("making a folder to read from")?;
-    std::fs::create_dir(dir.path().join(".storage")).context("making a folder to read from")?;
+    let mut keep = Vec::new();
+    let mut total = 0u64;
     for (path, text) in files {
         let path = path.trim_start_matches("./");
         let Some(text) = text.as_str() else { bail!("{path}: expected the file's text") };
         if wanted.iter().any(|w| w == path) {
-            std::fs::write(dir.path().join(path), text).with_context(|| format!("keeping {path}"))?;
+            check_size(path, text.len(), &mut total)?;
+            keep.push((path, text));
         }
     }
+    let dir =
+        tempfile::Builder::new().prefix(".import-ha-").tempdir_in(under).context("making a folder to read from")?;
+    std::fs::create_dir(dir.path().join(".storage")).context("making a folder to read from")?;
+    for (path, text) in keep {
+        std::fs::write(dir.path().join(path), text).with_context(|| format!("keeping {path}"))?;
+    }
     Ok(dir)
+}
+
+/// Count a file of `len` bytes towards an import's `total`: refused past [`MAX_FILE_BYTES`] for
+/// one file or [`MAX_TOTAL_BYTES`] for all.
+fn check_size(path: &str, len: usize, total: &mut u64) -> Result<()> {
+    let len = len as u64;
+    if len > MAX_FILE_BYTES {
+        bail!("{path} is {} MiB, more than the {} MiB a file may be", len >> 20, MAX_FILE_BYTES >> 20);
+    }
+    *total += len;
+    if *total > MAX_TOTAL_BYTES {
+        bail!("the Home Assistant files come to more than the {} MiB an import takes", MAX_TOTAL_BYTES >> 20);
+    }
+    Ok(())
 }
 
 /// Remove folders `unpack` left behind (the server stopped mid-import), as they hold copies of
@@ -981,24 +1014,30 @@ pub async fn fetch_running(address: &str, token: &str) -> Result<Map<String, Val
     let storage =
         |key: &str, data: Value| json!({"version": 1, "minor_version": 1, "key": key, "data": data}).to_string();
     let mut files = Map::new();
-    let mut put = |path: String, text: String| {
+    let mut total = 0u64;
+    let mut put = |path: String, text: String| -> Result<()> {
+        check_size(&path, text.len(), &mut total)?;
         files.insert(path, Value::String(text));
+        Ok(())
     };
-    put(".storage/core.area_registry".into(), storage("core.area_registry", json!({"areas": areas})));
-    put(".storage/core.device_registry".into(), storage("core.device_registry", json!({"devices": devices})));
-    put(".storage/core.entity_registry".into(), storage("core.entity_registry", json!({"entities": entities})));
+    put(".storage/core.area_registry".into(), storage("core.area_registry", json!({"areas": areas})))?;
+    put(".storage/core.device_registry".into(), storage("core.device_registry", json!({"devices": devices})))?;
+    put(".storage/core.entity_registry".into(), storage("core.entity_registry", json!({"entities": entities})))?;
     let saved: Vec<Value> = states.iter().map(|s| json!({"state": s, "last_seen": s["last_updated"]})).collect();
-    put(".storage/core.restore_state".into(), storage("core.restore_state", Value::Array(saved)));
+    put(".storage/core.restore_state".into(), storage("core.restore_state", Value::Array(saved)))?;
     // Not set up there: not_found.
     if let Ok(prefs @ Value::Object(_)) = call(json!({"type": "energy/get_prefs"})).await {
-        put(".storage/energy".into(), storage("energy", prefs));
+        put(".storage/energy".into(), storage("energy", prefs))?;
     }
     for &domain in crate::helpers::DOMAINS {
         // A helper kind Home Assistant hasn't loaded answers unknown_command: there are none.
         if let Ok(Value::Array(items)) = call(json!({"type": format!("{domain}/list")})).await {
-            put(format!(".storage/{domain}"), storage(domain, json!({"items": items})));
+            put(format!(".storage/{domain}"), storage(domain, json!({"items": items})))?;
         }
     }
+    // Automations, scripts and scenes count towards the same total as they arrive.
+    let mut yaml_total = 0u64;
+    let mut count = |what: &str, c: &Value| check_size(what, c.to_string().len(), &mut yaml_total);
     let ids = |domain: &str| -> Vec<(String, Option<String>)> {
         states
             .iter()
@@ -1016,6 +1055,7 @@ pub async fn fetch_running(address: &str, token: &str) -> Result<Map<String, Val
     let mut automations = Vec::new();
     for (e, _) in ids("automation") {
         if let Some(c) = config("automation/config", e).await {
+            count("automations.yaml", &c)?;
             automations.push(c);
         }
     }
@@ -1023,6 +1063,7 @@ pub async fn fetch_running(address: &str, token: &str) -> Result<Map<String, Val
     for (e, _) in ids("script") {
         let key = e.trim_start_matches("script.").to_owned();
         if let Some(c) = config("script/config", e).await {
+            count("scripts.yaml", &c)?;
             scripts.insert(key, c);
         }
     }
@@ -1041,17 +1082,37 @@ pub async fn fetch_running(address: &str, token: &str) -> Result<Map<String, Val
         if !r.status().is_success() {
             continue;
         }
-        if let Ok(b) = r.bytes().await
+        if let Some(b) = body_up_to(r, MAX_SCENE_BYTES).await
             && let Ok(c @ Value::Object(_)) = serde_json::from_slice::<Value>(&b)
         {
+            count("scenes.yaml", &c)?;
             scenes.push(c);
         }
     }
     // JSON is YAML, so these read as the files Home Assistant's editors write.
-    put("automations.yaml".into(), Value::Array(automations).to_string());
-    put("scripts.yaml".into(), Value::Object(scripts).to_string());
-    put("scenes.yaml".into(), Value::Array(scenes).to_string());
+    put("automations.yaml".into(), Value::Array(automations).to_string())?;
+    put("scripts.yaml".into(), Value::Object(scripts).to_string())?;
+    put("scenes.yaml".into(), Value::Array(scenes).to_string())?;
     Ok(files)
+}
+
+/// The most one scene's config read over REST may be: a scene of hundreds of entities is tens of
+/// kilobytes.
+const MAX_SCENE_BYTES: usize = 4 << 20;
+
+/// A response's body, or `None` if it fails or runs past `max` bytes (read no further).
+async fn body_up_to(mut r: reqwest::Response, max: usize) -> Option<Vec<u8>> {
+    if r.content_length().is_some_and(|n| n > max as u64) {
+        return None;
+    }
+    let mut out = Vec::new();
+    while let Some(chunk) = r.chunk().await.ok()? {
+        if out.len() + chunk.len() > max {
+            return None;
+        }
+        out.extend_from_slice(&chunk);
+    }
+    Some(out)
 }
 
 /// `id` as one path segment.
@@ -1067,22 +1128,106 @@ fn urlencoding(id: &str) -> String {
         .collect()
 }
 
+/// Most entries the web app's `files` may hold: an import reads a few dozen.
+const MAX_UPLOAD_FILES: usize = 256;
+
+/// What `POST /api/runewatt/import_ha` takes. Read as it's parsed, so too many files is refused
+/// before they're all kept, and files the import doesn't read aren't kept at all.
+#[derive(Default, serde::Deserialize)]
+#[serde(default)]
+struct ImportRequest {
+    files: UploadedFiles,
+    from: Option<FromHa>,
+    apply: bool,
+}
+
+/// The `files` sent: path → text, only those in [`wanted_files`].
+#[derive(Default)]
+struct UploadedFiles(Map<String, Value>);
+
+impl<'de> serde::Deserialize<'de> for UploadedFiles {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        struct V;
+        impl<'de> serde::de::Visitor<'de> for V {
+            type Value = UploadedFiles;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("files by path, as text")
+            }
+            fn visit_unit<E>(self) -> std::result::Result<UploadedFiles, E> {
+                Ok(UploadedFiles::default())
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(self, mut a: A) -> std::result::Result<UploadedFiles, A::Error> {
+                use serde::de::Error as _;
+                let wanted = wanted_files();
+                let (mut out, mut n) = (Map::new(), 0);
+                while let Some(path) = a.next_key::<String>()? {
+                    n += 1;
+                    if n > MAX_UPLOAD_FILES {
+                        return Err(A::Error::custom(format!(
+                            "more than {MAX_UPLOAD_FILES} files: send only the ones an import reads"
+                        )));
+                    }
+                    if wanted.iter().any(|w| w == path.trim_start_matches("./")) {
+                        let text: String = a.next_value()?;
+                        out.insert(path, Value::String(text));
+                    } else {
+                        a.next_value::<serde::de::IgnoredAny>()?;
+                    }
+                }
+                Ok(UploadedFiles(out))
+            }
+        }
+        d.deserialize_any(V)
+    }
+}
+
+/// `from`: `"bridge"`, or a running Home Assistant's `{url, token}`.
+enum FromHa {
+    Bridge,
+    Running { url: String, token: String },
+}
+
+impl<'de> serde::Deserialize<'de> for FromHa {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        struct V;
+        impl<'de> serde::de::Visitor<'de> for V {
+            type Value = FromHa;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("from is \"bridge\" or {url, token}")
+            }
+            fn visit_str<E: serde::de::Error>(self, s: &str) -> std::result::Result<FromHa, E> {
+                if s == "bridge" { Ok(FromHa::Bridge) } else { Err(E::custom("from is \"bridge\" or {url, token}")) }
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(self, mut a: A) -> std::result::Result<FromHa, A::Error> {
+                let (mut url, mut token) = (String::new(), String::new());
+                while let Some(k) = a.next_key::<String>()? {
+                    match k.as_str() {
+                        "url" => url = a.next_value()?,
+                        "token" => token = a.next_value()?,
+                        _ => {
+                            a.next_value::<serde::de::IgnoredAny>()?;
+                        }
+                    }
+                }
+                Ok(FromHa::Running { url, token })
+            }
+        }
+        d.deserialize_any(V)
+    }
+}
+
 /// Where to import from: the files the web app sent, or a running Home Assistant.
-async fn files_for(live: &Live, req: &Map<String, Value>) -> Result<Map<String, Value>> {
-    match req.get("from") {
-        None | Some(Value::Null) => Ok(req.get("files").and_then(Value::as_object).cloned().unwrap_or_default()),
-        Some(Value::String(s)) if s == "bridge" => {
+async fn files_for(live: &Live, req: ImportRequest) -> Result<Map<String, Value>> {
+    match req.from {
+        None => Ok(req.files.0),
+        Some(FromHa::Bridge) => {
             let o = live.bridge.as_ref().map(|b| b.options()).unwrap_or_default();
             if o.url.trim().is_empty() || o.token.is_empty() {
                 bail!("The bridge has no Home Assistant address and token yet: give them here instead");
             }
             fetch_running(&o.url, &o.token).await
         }
-        Some(Value::Object(m)) => {
-            let text = |k: &str| m.get(k).and_then(Value::as_str).unwrap_or("").to_owned();
-            fetch_running(&text("url"), &text("token")).await
-        }
-        Some(_) => bail!("from is \"bridge\" or {{url, token}}"),
+        Some(FromHa::Running { url, token }) => fetch_running(&url, &token).await,
     }
 }
 
@@ -1105,13 +1250,16 @@ pub fn routes(live: Arc<Live>) -> Vec<runewatt_api::routes::RouteSpec> {
                 axum::routing::post(move |Authed(_): Authed, body: bytes::Bytes| {
                     let live = live.clone();
                     async move {
-                        let parsed: Result<Value, _> = serde_json::from_slice(&body);
-                        let Ok(Value::Object(req)) = parsed else {
-                            return (StatusCode::BAD_REQUEST, axum::Json(json!({"message": "expected {files, apply}"})))
-                                .into_response();
+                        let req: ImportRequest = match serde_json::from_slice(&body) {
+                            Ok(r) => r,
+                            Err(e) => {
+                                let message = format!("expected {{files, apply}}: {e}");
+                                return (StatusCode::BAD_REQUEST, axum::Json(json!({"message": message})))
+                                    .into_response();
+                            }
                         };
-                        let apply = req.get("apply").and_then(Value::as_bool).unwrap_or(false);
-                        let files = match files_for(&live, &req).await {
+                        let apply = req.apply;
+                        let files = match files_for(&live, req).await {
                             Ok(f) => f,
                             Err(e) => {
                                 return (StatusCode::BAD_REQUEST, axum::Json(json!({"message": format!("{e:#}")})))
@@ -1290,6 +1438,35 @@ mod tests {
         assert_eq!(r.devices, ["bridge"]);
         let light = rw.registries.entities.get(&"light.kitchen".parse().unwrap()).unwrap();
         assert_eq!(light.device_id.as_deref(), Some(dev.id.as_str()), "points at the device already here");
+    }
+
+    /// What the web app sends is held to a number of files and to sizes, with a clear refusal,
+    /// and files the import doesn't read aren't kept.
+    #[test]
+    fn uploads_are_held_to_a_count_and_sizes() {
+        let parse = |v: Value| serde_json::from_value::<ImportRequest>(v);
+        let many: Map<String, Value> = (0..=MAX_UPLOAD_FILES).map(|i| (format!("f{i}"), json!(""))).collect();
+        let e = parse(json!({"files": many})).err().unwrap();
+        assert!(e.to_string().contains("more than 256 files"), "{e}");
+        let r =
+            parse(json!({"files": {"automations.yaml": "[]", "secrets.yaml": "x: y", "junk": [[1]]}, "apply": true}))
+                .unwrap();
+        assert!(r.apply && r.from.is_none());
+        assert_eq!(r.files.0.keys().collect::<Vec<_>>(), ["automations.yaml"]);
+        assert!(parse(json!({"files": {"scenes.yaml": 1}})).is_err(), "a file is text");
+        assert!(matches!(parse(json!({"from": "bridge"})).unwrap().from, Some(FromHa::Bridge)));
+        let r = parse(json!({"from": {"url": "http://ha:8123", "token": "t", "other": {"deep": [1]}}})).unwrap();
+        assert!(matches!(r.from, Some(FromHa::Running { url, token }) if url == "http://ha:8123" && token == "t"));
+        assert!(parse(json!({"from": "elsewhere"})).is_err());
+        assert!(parse(json!({"files": null, "from": null})).unwrap().files.0.is_empty());
+
+        let mut total = 0;
+        let e = check_size("a", (MAX_FILE_BYTES + 1) as usize, &mut total).unwrap_err();
+        assert!(e.to_string().contains("more than the 128 MiB a file may be"), "{e}");
+        check_size("a", (MAX_FILE_BYTES - 1) as usize, &mut total).unwrap();
+        check_size("b", (MAX_FILE_BYTES - 1) as usize, &mut total).unwrap();
+        let e = check_size("c", 4, &mut total).unwrap_err();
+        assert!(e.to_string().contains("more than the 256 MiB an import takes"), "{e}");
     }
 
     /// Every value in every HA file, swapped one at a time for a value of the wrong type, and
