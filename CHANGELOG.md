@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.37 (2026-12-13)
+
+- Camera video calls (WebRTC) no longer use a C crypto library: their certificate is now made in Rust.
+
 ## v0.8.36 (2026-12-13)
 
 - The Docker image builds for arm64 again: 0.8.35's image failed to link the speech helper there, so 0.8.35 was never published. This release carries everything from 0.8.24 to 0.8.35.
