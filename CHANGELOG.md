@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.15 (2026-12-12)
+
+- More plugins are suggested for what is on your network: ecobee thermostats, Miele appliances, JVC projectors, UniFi gateways and SofaBaton hubs, and Samsung TVs and game consoles even while they sleep (ecobee 0.1.1, Miele 0.2.1, JVC Projector 0.1.1, UniFi 0.3.1, SofaBaton 0.1.2, Samsung TV 0.2.3, Consoles 0.2.1). These plugin versions need Runewatt 0.8.14 or newer.
+
 ## v0.8.14 (2026-12-12)
 
 - Found on your network now suggests plugins for devices that announce nothing, by their names on the network and the makers of their network cards: a Miele appliance, a JVC projector, a UniFi gateway. The server lists the network on its own every few hours for this. Plugin manifests can add new kinds of discovery pattern without older servers refusing them, from this version on.
