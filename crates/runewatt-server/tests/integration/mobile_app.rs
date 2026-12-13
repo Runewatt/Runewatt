@@ -532,13 +532,28 @@ async fn people_follow_their_phones_and_the_home_zone_counts_them() {
     let s = until_state(&server, &owner_token, &kid_id, "unknown").await;
     assert_eq!(s["attributes"]["friendly_name"], "Robin B");
 
+    // A token that may read only lights learns about nobody; one that may read the kid, just them.
+    let kid_entity = person_state(&server, &owner_token, &kid_id).await["entity_id"].as_str().unwrap().to_owned();
+    let kid_scope = format!("states:read:{kid_entity}");
+    for (id, scopes, want) in [
+        (21, vec!["states:read:light.*"], vec![]),
+        (22, vec!["states:read:light.*", kid_scope.as_str()], vec![kid_id.as_str()]),
+    ] {
+        let made =
+            ok(&mut owner, id, json!({"type": "runewatt/tokens/create", "name": "narrow", "scopes": scopes})).await;
+        let mut narrow = connect(&server, made["token"].as_str().unwrap()).await;
+        let seen = ok(&mut narrow, 1, json!({"type": "person/list"})).await;
+        let ids: Vec<&str> = seen["storage"].as_array().unwrap().iter().map(|p| p["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, want, "{seen}");
+    }
+
     // Only admins change people.
     let sam =
-        ok(&mut owner, 21, json!({"type": "config/auth/create", "name": "Sam", "group_ids": ["system-users"]})).await;
+        ok(&mut owner, 31, json!({"type": "config/auth/create", "name": "Sam", "group_ids": ["system-users"]})).await;
     let sam_id = sam["user"]["id"].as_str().unwrap().to_owned();
     ok(
         &mut owner,
-        22,
+        32,
         json!({"type": "config/auth_provider/homeassistant/create", "user_id": sam_id, "username": "sam", "password": "correct horse"}),
     )
     .await;
@@ -557,10 +572,10 @@ async fn people_follow_their_phones_and_the_home_zone_counts_them() {
         .as_str()
         .unwrap()
         .to_owned();
-    ok(&mut owner, 23, json!({"type": "person/delete", "person_id": sams})).await;
-    ok(&mut owner, 24, json!({"type": "person/delete", "person_id": kid_id})).await;
+    ok(&mut owner, 33, json!({"type": "person/delete", "person_id": sams})).await;
+    ok(&mut owner, 34, json!({"type": "person/delete", "person_id": kid_id})).await;
     assert_eq!(person_state(&server, &owner_token, &kid_id).await, Value::Null);
-    let list = ok(&mut owner, 25, json!({"type": "person/list"})).await;
+    let list = ok(&mut owner, 35, json!({"type": "person/list"})).await;
     assert_eq!(list["storage"].as_array().unwrap().len(), 1, "{list}");
 
     // A restart keeps where people were.

@@ -417,7 +417,13 @@ impl WsExtension for PeopleExt {
                     return Ok(json!({"storage": [], "config": []}));
                 }
                 people.follow_accounts();
-                Ok(json!({"storage": people.items(), "config": []}))
+                // Each person, with their account and trackers, only for a token that may
+                // read the person: a wall display's lights-only token learns nobody.
+                let mut items = people.items();
+                if !req.scopes.reads_all_entities() {
+                    items.retain(|p| people.entity_id(p).is_some_and(|e| req.scopes.can_read_entity(e.as_str())));
+                }
+                Ok(json!({"storage": items, "config": []}))
             })),
             "person/create" => Some(Box::pin(async move {
                 let m = fields(&req);
