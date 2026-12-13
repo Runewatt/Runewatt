@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.82 (2026-12-13)
+
+- Security: adding, renaming or removing a passkey needs a password or passkey sign-in (or a full admin token), not a narrow token.
+
 ## v0.8.81 (2026-12-13)
 
 - Security: media cover art checks the player's plugin before handing out a stored picture.
