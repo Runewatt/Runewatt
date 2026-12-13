@@ -109,11 +109,20 @@ async fn follow(t: Template, report_errors: bool, sink: EventSink) {
     {
         return;
     }
-    let mut tick = tokio::time::interval(Duration::from_secs(1));
-    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    // Renders happen on whole seconds from here, as many as once a second. The task sleeps
+    // until one is due, or until the minute turns if the template reads the time, rather than
+    // waking every second to check.
+    let start = tokio::time::Instant::now();
+    let next_second = || start + Duration::from_secs(start.elapsed().as_secs() + 1);
     let mut minute = Utc::now().timestamp() / 60;
     let mut dirty = false;
     loop {
+        let mut wake = dirty.then(next_second);
+        if seen.now || seen.all {
+            let to_minute = ((minute + 1) * 60_000 - Utc::now().timestamp_millis()).clamp(0, 60_000);
+            let at = tokio::time::Instant::now() + Duration::from_millis(to_minute as u64);
+            wake = Some(wake.map_or(at, |w| w.min(at)));
+        }
         tokio::select! {
             ev = sub.recv() => {
                 let Some(ev) = ev else { return };
@@ -121,7 +130,7 @@ async fn follow(t: Template, report_errors: bool, sink: EventSink) {
                     dirty = true;
                 }
             }
-            _ = tick.tick() => {
+            () = tokio::time::sleep_until(wake.unwrap_or(start)), if wake.is_some() => {
                 let now = Utc::now().timestamp() / 60;
                 if now != minute {
                     minute = now;
