@@ -1,6 +1,6 @@
 # Integrations roadmap
 
-**Current catalog:** 76 integrations and two themes are offered normally. Alexa remains
+**Current catalog:** 77 integrations and two themes are offered normally. Alexa remains
 a status-only preview; Lutron is withheld because its release pairing credential cannot
 work with hardware. UniFi has been restored with real controller requests and protocol tests.
 Miele supplies official API monitoring and browser sign-in through normal setup;
@@ -97,6 +97,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 61 | Reolink cameras and NVRs | `reolink` | **functional** (8 tests) | LAN HTTPS `/cgi-bin/api.cgi` (token login, batched JSON), RTSP video relayed by the core, probe UDP 2000→3000 | needs `runewatt:lan` |
 | 62 | Daikin air conditioners | `daikin` | **functional** (5 tests) | LAN HTTP local API (`/aircon/get_control_info`, `set_control_info`), discovery broadcast UDP 30050→30000 | needs `runewatt:lan`, `runewatt:udp` |
 | 63 | Frigate NVR | `frigate` | **functional** (5 tests) | LAN HTTP(S) `/api/config`, `/api/events?in_progress=1`, `/api/stats`, optional `/api/login` cookie; go2rtc RTSP restream relayed by the core | needs `runewatt:lan` |
+| 64 | Twinkly lights | `twinkly` | **functional** (5 tests) | LAN HTTP `/xled/v1/*` (challenge sign-in, `X-Auth-Token`), discovery broadcast UDP 5555 | needs `runewatt:lan`, `runewatt:udp` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1859,6 +1860,38 @@ needs none of them.
   camera Frigate lost); a server test of the header allowlist. Written from Frigate 0.14's API.
   **Not yet tried with a real Frigate.** Not yet: turning detection, recording or snapshots on
   and off (Frigate takes those over MQTT), event clips and the review timeline.
+
+## 64. Twinkly lights (`twinkly`): functional
+
+- **Transport:** the light's local HTTP API under `/xled/v1/` on port 80. `gestalt` (product
+  code, MAC, LED count, RGB or RGBW) and `fw/version` need no token. Signing in is `POST login`
+  with 32 random bytes (base64) as the challenge, then `POST verify` with the token in
+  `X-Auth-Token`, which every other call carries. A token lasts four hours: the plugin signs
+  in again five minutes before it runs out, and on a `401` (another app signed in, or the
+  light restarted) signs in and tries the call once more. Every answer has `"code": 1000`
+  when it worked. `led/mode` (off, color, movie, effect, playlist), `led/out/brightness`
+  (0-100), `led/color` (one color for every LED, firmware 2.7 and later), the saved `movies`
+  and `movies/current`, the built-in `led/effects` and `led/effects/current`, and
+  `network/status` for the Wi-Fi signal.
+- **Finding lights:** Twinkly's own discovery, `\x01discover` broadcast to UDP 5555, which each
+  light answers with its address (bytes reversed), `OK` and its name, at start and every 10
+  minutes; plus typed `hosts`. The server's `twinkly` probe and `host` patterns
+  (`Twinkly-*`, `Twinkly_*`) find the same lights for the Discovered list.
+- **Entities:** per light (keyed by MAC): a `light` with on and off, brightness, an RGB (or
+  RGBW) color where the firmware takes one, and effects: the saved movies by name, then the
+  built-in effects as Effect 1 to N; turning on with nothing given goes back to the mode it
+  was in. Diagnostic `sensor`s: the LED count, the firmware and the Wi-Fi signal (dBm, every
+  five minutes).
+- **Why:** popular app-controlled holiday and decoration lights with a local API that needs no
+  cloud account.
+- **Contract:** `lan:udp-broadcast:5555`, `lan:http:{discovered}`, `lan:http:{config.hosts}`.
+- **Verification:** unit tests of the discovery answer, the effect list, states and the
+  requests a `light.turn_on` sends; a probe test with a real light's answer; harness tests
+  against a fake light (found by broadcast, effects, color, brightness, off and back, signing
+  in again after a 401 and before the token runs out, a typed address on firmware without one
+  color, two lights, unavailable and back). The read-only and sign-in requests were checked
+  against a real 600-LED string (TWS600STP, firmware 2.9.1). **Not yet tried changing a real
+  light's state.** Not yet: playlists, per-LED real-time frames, music mode and layouts.
 
 ---
 

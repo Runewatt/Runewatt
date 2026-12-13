@@ -56,6 +56,7 @@ pub mod sofabaton;
 pub mod sonos;
 pub mod switchbot;
 pub mod tuya;
+pub mod twinkly;
 pub mod unfolded_circle;
 pub mod wall_connector;
 pub mod webos;

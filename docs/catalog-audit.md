@@ -22,6 +22,9 @@ readable properties; push notifications and household-model verification remain 
 Sub-Zero/Wolf/Cove remains withheld despite a tested read-only monitor and ordinary
 email/password/SMS setup: CAPTCHA/federated/additional challenge flows and real owner
 account/model validation remain incomplete. Ten protocol tests do not imply hardware parity.
+Twinkly joins with sign-in, light control, effects and discovery tested against a fake light,
+and its read-only and sign-in requests checked against a real 600-LED string: 77 integrations.
+Changing a real light's state remains unverified.
 
 | Initially withheld integration | Audit evidence | Requirement to return / current status |
 |---|---|---|
@@ -129,6 +132,7 @@ providers share a test module; the preview module tests only status/contract beh
 | [telegram](../plugins/telegram/src/lib.rs) | [notifications](../crates/runewatt-plugin-harness/tests/plugins/notifications.rs) | Included |
 | [tesla-wall-connector](../plugins/tesla-wall-connector/src/lib.rs) | [tesla_wall_connector](../crates/runewatt-plugin-harness/tests/plugins/tesla_wall_connector.rs) | Included |
 | [tuya](../plugins/tuya/src/lib.rs) | [tuya](../crates/runewatt-plugin-harness/tests/plugins/tuya.rs) | Included |
+| [twinkly](../plugins/twinkly/src/lib.rs) | [twinkly](../crates/runewatt-plugin-harness/tests/plugins/twinkly.rs) | Included |
 | [unfolded-circle](../plugins/unfolded-circle/src/lib.rs) | [unfolded_circle](../crates/runewatt-plugin-harness/tests/plugins/unfolded_circle.rs) | Included |
 | [unifi](../plugins/unifi/src/lib.rs) | [unifi](../crates/runewatt-plugin-harness/tests/plugins/unifi.rs) | Included (v0.7.10) |
 | [webos](../plugins/webos/src/lib.rs) | [webos](../crates/runewatt-plugin-harness/tests/plugins/webos.rs) | Included |

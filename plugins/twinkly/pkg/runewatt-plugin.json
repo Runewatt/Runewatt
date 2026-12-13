@@ -1,0 +1,83 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.twinkly",
+  "name": "Twinkly",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0",
+    "runewatt:udp@0.1.0"
+  ],
+  "description": "Twinkly smart lights over their local API: on and off, brightness, one color for every light on firmware that has it, and the light's saved movies and built-in effects. Shows the number of lights, the firmware and the Wi-Fi signal. Finds lights on the network by itself, or uses the addresses you enter. No cloud account.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "twinkly"
+  ],
+  "entity_domains": [
+    "light",
+    "sensor"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:udp-broadcast:5555",
+      "reason": "Asks Twinkly lights on your local network to say where they are (Twinkly's own discovery)."
+    },
+    {
+      "capability": "lan:http:{discovered}",
+      "reason": "Reads and controls the Twinkly lights it found."
+    },
+    {
+      "capability": "lan:http:{config.hosts}",
+      "reason": "Reads and controls the Twinkly lights at the addresses you entered."
+    }
+  ],
+  "discovery": {
+    "probe": [
+      "twinkly"
+    ],
+    "host": [
+      {
+        "hostname": "Twinkly-*"
+      },
+      {
+        "hostname": "Twinkly_*"
+      }
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Light addresses (optional; lights are found on the network)"
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true,
+        "title": "Find lights on the network"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 10,
+        "minimum": 2
+      }
+    }
+  },
+  "keywords": [
+    "light",
+    "holiday lights",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 256
+  }
+}

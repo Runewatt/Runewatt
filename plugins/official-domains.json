@@ -71,6 +71,7 @@
   "telegram": "runewatt.telegram",
   "tesla_wall_connector": "runewatt.tesla-wall-connector",
   "tuya_local": "runewatt.tuya",
+  "twinkly": "runewatt.twinkly",
   "unfolded_circle": "runewatt.unfolded-circle",
   "unifi_network": "runewatt.unifi",
   "webos": "runewatt.webos",
