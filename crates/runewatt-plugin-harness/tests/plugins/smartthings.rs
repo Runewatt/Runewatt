@@ -108,10 +108,14 @@ fn unauthorized_start_and_bad_code() {
     let c = Cloud::new();
     let mut h = harness(&c);
     assert_eq!(h.entity_ids().len(), 1);
-    assert!(h.host().logs.iter().any(|(_, m)| m.contains("smartthings.authorize")));
+    let setup = h.find("sensor", "connection");
+    assert_eq!(h.state(&setup).state, "needs_setup");
+    assert!(h.attr(&setup, "error").as_str().unwrap().contains("start sign-in"));
+    assert!(c.0.lock().unwrap().requests.is_empty(), "unsigned setup does not contact device APIs");
     let e = h.call("smartthings.finish", &[], json!({ "code": "nope" })).unwrap_err();
     assert!(e.contains("authorization failed"), "{e}");
     assert!(!e.contains("never-print-this-token"));
+    assert_eq!(h.state(&setup).state, "needs_setup");
 }
 
 fn component(id: &str, label: &str, caps: &[&str]) -> Value {
