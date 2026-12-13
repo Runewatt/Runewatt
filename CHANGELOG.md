@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.40 (2026-12-13)
+
+- The MQTT broker no longer writes to disk when a device republishes the same retained value. Devices do this all the time, so this saves many disk writes, which matters on SD cards.
+
 ## v0.8.39 (2026-12-13)
 
 - The Docker build no longer needs CMake, now that nothing builds a C crypto library.
