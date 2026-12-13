@@ -400,6 +400,9 @@ that guide (`src/utils/docs.ts`).
   and theme fonts and pictures (`firstUseFiles` in `src/sw-build.ts`). On a first visit the page
   hands the new worker what it had already loaded, so a demo or language opened once also opens
   offline, and a new release carries over the ones whose files haven't changed.
+- A page left open across a release can ask for one of those files after the server dropped it.
+  The page then reloads to pick up the new release (`src/staleFiles.ts`): online only, and at
+  most once a minute, kept in sessionStorage, so a file missing for another reason can't loop.
 - A new release waits: the page shows **A new version of Runewatt is ready** with **Reload**
   (also on the This device page), which tells the waiting worker to take over and reloads once
   it has. An app left open checks for one every hour.
