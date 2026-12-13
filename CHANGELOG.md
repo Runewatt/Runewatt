@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.50 (2026-12-13)
+
+- Automation editor on a phone: an open step keeps its sentence readable, with its buttons on a row below.
+
 ## v0.8.49 (2026-12-13)
 
 - Diner theme: numbers and the degree sign use a bold italic sans, so 20.6° no longer reads like 20.6º.
