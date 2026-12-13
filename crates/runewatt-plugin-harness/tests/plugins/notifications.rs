@@ -711,3 +711,6 @@ fn failed_test_delivery_is_not_retried_or_marked_connected() {
     assert_eq!(requests.lock().unwrap().len(), 1);
     assert_eq!(h.state(&h.find("sensor", "connection")).state, "unavailable");
 }
+
+#[path = "matrix_e2ee.rs"]
+mod matrix_e2ee;

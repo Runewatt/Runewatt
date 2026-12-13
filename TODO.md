@@ -486,9 +486,14 @@ References: [maintained xTool integration](https://github.com/thecodingdad/ha-xt
   ntfy, with honest connection checks and an explicit test message (v0.7.18). Protocol
   fixtures and real-server tests cover failures, saved secrets and independent grants;
   live-account verification remains outstanding.
-- [ ] Matrix encrypted rooms: persistent device/session keys, recipient device tracking,
+- [x] Matrix encrypted rooms: persistent device/session keys, recipient device tracking,
   key sharing/verification and rotation, with encrypted delivery and recovery tests.
-  Plaintext-only support remains explicit in setup until this is implemented.
+  Matrix 0.4.0 uses vodozemac inside Wasm, with dedicated-device password sign-in or
+  token setup, explicit fingerprint approval, durable Olm/Megolm state, membership/key
+  rotation and no plaintext fallback. All 46 notification harness tests pass, including
+  17 encrypted/password/recovery cases with an independent decrypting recipient; release
+  Wasm and strict guest/harness clippy pass. Live homeserver/client checks remain open;
+  SAS/QR cross-signing, SSO and chat/history/key-backup features are not implemented.
 
 ## 4. Installation should end in a working connection
 

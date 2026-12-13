@@ -10,5 +10,8 @@ crate-type = ["cdylib"]
 
 [dependencies]
 runewatt-plugin-sdk.workspace = true
-notification-common.workspace = true
 url = "2"
+serde.workspace = true
+getrandom.workspace = true
+sha2.workspace = true
+vodozemac = {version = "=0.12.0", default-features = false, features = ["precomputed-tables"]}

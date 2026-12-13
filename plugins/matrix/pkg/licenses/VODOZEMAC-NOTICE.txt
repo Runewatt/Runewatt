@@ -1,0 +1,11 @@
+This package includes vodozemac 0.12.0, the Matrix.org Rust Olm/Megolm library.
+Source: https://github.com/matrix-org/vodozemac
+Package: https://crates.io/crates/vodozemac/0.12.0
+Copyright notices retained from the dependency's source files:
+Copyright 2016 OpenMarket Ltd
+Copyright 2021, 2022 Damir Jelić
+Copyright 2021 Damir Jelić, Denis Kasak
+Copyright 2021, 2022, 2023, 2024, 2026 The Matrix.org Foundation C.I.C.
+Licensed under Apache License 2.0; see Apache-2.0.txt in this directory.
+The dependency is used without source modifications, with its precomputed-tables feature.
+Runewatt's Matrix integration code is separately licensed under MIT-0.

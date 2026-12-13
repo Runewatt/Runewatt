@@ -2,13 +2,13 @@
   "manifest_version": 1,
   "id": "runewatt.matrix",
   "name": "Matrix",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "api": "0.2.0",
-  "description": "Send notifications through matrix.org or your own homeserver to unencrypted Matrix rooms. Encrypted rooms are not supported yet.",
+  "description": "Send text notifications to Matrix rooms, including encrypted rooms with a dedicated device and verified recipient fingerprints.",
   "authors": [
     "Runewatt contributors"
   ],
-  "license": "MIT-0",
+  "license": "MIT-0 AND Apache-2.0",
   "entry": "plugin.wasm",
   "domains": [
     "matrix"
@@ -37,7 +37,6 @@
     "type": "object",
     "additionalProperties": false,
     "required": [
-      "access_token",
       "room_id"
     ],
     "properties": {
@@ -58,12 +57,46 @@
         "type": "string",
         "title": "Access token",
         "format": "password",
-        "description": "Use a token for a dedicated account on the configured homeserver that has joined your notification room."
+        "description": "For Access token sign-in. Encrypted delivery needs a new dedicated device token; another client's existing encryption keys are never replaced."
       },
       "room_id": {
         "type": "string",
         "title": "Default room ID",
-        "description": "Copy the internal room ID (!…:server) from the room settings, not its #alias. The room must be unencrypted; encrypted rooms are refused."
+        "description": "Copy the internal room ID (!…:server), not its #alias. The account must have joined it. Encrypted rooms never fall back to plaintext."
+      },
+      "sign_in_method": {
+        "enum": [
+          "token",
+          "password"
+        ],
+        "description": "Password sign-in creates a dedicated Runewatt device. Existing token installations keep using their token.",
+        "default": "token",
+        "title": "Sign-in method",
+        "type": "string"
+      },
+      "username": {
+        "maxLength": 255,
+        "description": "For password sign-in: your full Matrix ID or username on this homeserver.",
+        "title": "Matrix username",
+        "type": "string"
+      },
+      "password": {
+        "maxLength": 4096,
+        "description": "Save, then choose Sign in. You may clear this after sign-in; the device token is stored privately.",
+        "title": "Password",
+        "format": "password",
+        "type": "string"
+      },
+      "verified_devices": {
+        "maxItems": 64,
+        "uniqueItems": true,
+        "items": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "title": "Verified recipient devices",
+        "description": "Run Test connection, compare each device fingerprint in a trusted recipient client, then select the matching devices and save. New or changed devices block encrypted delivery until reviewed.",
+        "type": "array"
       }
     }
   },
@@ -81,7 +114,7 @@
       "components": [
         {
           "type": "text",
-          "text": "Send to the default room through the homeserver in settings. You can also use matrix.send in automations and scripts. Only unencrypted rooms are supported."
+          "text": "Send to the default room through the configured homeserver, or use matrix.send in automations. Encrypted delivery requires prepared device keys and verified recipient fingerprints."
         },
         {
           "type": "form",
@@ -110,20 +143,35 @@
     "local network"
   ],
   "limits": {
-    "memory_mb": 32,
-    "storage_kb": 64
+    "memory_mb": 64,
+    "storage_kb": 2048
   },
   "extensions": [
     "runewatt:lan@0.1.0"
   ],
   "setup": {
-    "instructions": "Save your credentials and destination, then test the connection. Connection checks send no messages. Use Send test notification to confirm delivery to the configured destination. The account must already have joined an unencrypted room.",
+    "instructions": "Choose your sign-in method and save Settings. Password users: choose Sign in to create a dedicated device. Test the connection. For an encrypted room, choose Prepare encryption, compare recipient fingerprints in trusted Matrix clients, select the matching devices in Settings and save. Use Send test notification to check delivery. Sign-in and preparation send no room messages.",
     "status_entity": {
       "domain": "sensor",
       "unique_id": "connection"
     },
     "test_service": "matrix.test_connection",
     "actions": [
+      {
+        "service": "matrix.sign_in",
+        "description": "Use password sign-in on the configured homeserver to create a dedicated Runewatt device.",
+        "title": "Sign in"
+      },
+      {
+        "service": "matrix.prepare_encryption",
+        "description": "Publish this dedicated device's public encryption keys; existing client keys are never replaced.",
+        "title": "Prepare encryption"
+      },
+      {
+        "service": "matrix.renew_sessions",
+        "description": "Keep this device identity and use fresh delivery sessions on the next notification.",
+        "title": "Renew encryption sessions"
+      },
       {
         "service": "matrix.test_delivery",
         "title": "Send test notification",
