@@ -428,6 +428,33 @@ fn ack(kind: u8, id: u16) -> Vec<u8> {
     vec![kind, 2, a, b]
 }
 
+/// Whether `payload`, published to a discovery `topic` (`…/config`), describes an entity whose
+/// state or command topic is among `filters`.
+fn dead_announcement(topic: &str, payload: &[u8], filters: &[String]) -> bool {
+    if !topic.ends_with("/config") || payload.is_empty() {
+        return false;
+    }
+    let Ok(serde_json::Value::Object(config)) = serde_json::from_slice::<serde_json::Value>(payload) else {
+        return false;
+    };
+    let base = config.get("~").and_then(|v| v.as_str()).unwrap_or("");
+    config.iter().any(|(k, v)| {
+        let Some(t) = v.as_str().filter(|_| {
+            (k.ends_with("_topic") || k.ends_with("_t")) && !k.starts_with("avty") && !k.starts_with("availability")
+        }) else {
+            return false;
+        };
+        let t = if let Some(rest) = t.strip_prefix('~') {
+            format!("{base}{rest}")
+        } else if let Some(rest) = t.strip_suffix('~') {
+            format!("{rest}{base}")
+        } else {
+            t.to_string()
+        };
+        filters.iter().any(|f| topic_matches(f, &t))
+    })
+}
+
 impl State {
     /// The [`Reserved`] entry `topic` belongs to, if any.
     fn reserved_by(&self, topic: &str) -> Option<usize> {
@@ -686,6 +713,11 @@ impl Session {
                     c.refused = true;
                     tracing::warn!(who = %self.who, client = %c.id, topic, "MQTT broker: refused a publish to a radio program's control topic");
                 }
+                // A radio program announcing an entity that reads or writes its own control
+                // topics: nobody else can hear those, so the entity could never work. It goes
+                // out empty, which takes away any copy announced before.
+                let dead = owns.is_some_and(|i| dead_announcement(&topic, b.0, &st.reserved[i].filters));
+                let b = if dead { Body(&[]) } else { b };
                 match qos {
                     0 => {
                         if ok && !st.route(&topic, b.0, retain, qos) {
@@ -1671,6 +1703,39 @@ mod tests {
         assert_eq!(drain(&xrx), vec![vec![0x20, 2, 0, 2]]);
         b.publish("zigbee2mqtt/bridge/request/permit_join", b"{}", false);
         assert_eq!(drain(&zrx).len(), 1, "the program is still connected");
+    }
+
+    #[test]
+    fn a_radio_programs_entities_on_its_own_control_topics_are_not_announced() {
+        let b = broker(true);
+        let pass = b.reserve("runewatt-zigbee", &["zigbee2mqtt/bridge/request/#", "zigbee2mqtt/bridge/info"]).unwrap();
+        let (mut z2m, _zrx) = device(&b);
+        z2m.feed(&connect("zigbee2mqtt", Some(("runewatt-zigbee", &pass)), None));
+        let (mut ha, harx) = connected(&b, "plugin");
+        ha.feed(&subscribe(1, &["homeassistant/#"]));
+        drain(&harx);
+        let version = "homeassistant/sensor/z2m/version/config";
+        let permit = "homeassistant/switch/z2m/permit_join/config";
+        let online = "homeassistant/binary_sensor/z2m/connection_state/config";
+        let avail = r#""availability":[{"topic":"zigbee2mqtt/bridge/state"}]"#;
+        z2m.feed(&publish(version, &format!(r#"{{"state_topic":"zigbee2mqtt/bridge/info",{avail}}}"#), true));
+        z2m.feed(&publish(
+            permit,
+            r#"{"~":"zigbee2mqtt/bridge","stat_t":"~/state","cmd_t":"~/request/permit_join"}"#,
+            true,
+        ));
+        z2m.feed(&publish(online, &format!(r#"{{"state_topic":"zigbee2mqtt/bridge/state",{avail}}}"#), true));
+        assert!(b.retained(version).is_none());
+        assert!(b.retained(permit).is_none());
+        assert!(b.retained(online).is_some(), "bridge/state is everyone's");
+        // Subscribers hear the dead ones go (an empty announcement) and the live one arrive.
+        let heard = drain(&harx);
+        assert_eq!(heard.len(), 3);
+        assert!(heard[2].ends_with(b"\"zigbee2mqtt/bridge/state\"}]}"));
+        // Anyone else may announce whatever they like.
+        let (mut other, _orx) = connected(&b, "tasmota");
+        other.feed(&publish(version, r#"{"state_topic":"zigbee2mqtt/bridge/info"}"#, true));
+        assert!(b.retained(version).is_some());
     }
 
     /// Connections waiting for CONNECT count by address, and an IPv6 address by its /64.
