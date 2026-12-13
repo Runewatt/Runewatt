@@ -826,6 +826,9 @@ impl HostSide {
                 ("sw_version", d.sw_version.as_ref()),
                 ("hw_version", d.hw_version.as_ref()),
                 ("suggested_area", d.suggested_area.as_ref()),
+                ("model_id", d.model_id.as_ref()),
+                ("serial_number", d.serial_number.as_ref()),
+                ("via_device", d.via_device.as_ref()),
             ] {
                 self.check_text(what, v)?;
             }
