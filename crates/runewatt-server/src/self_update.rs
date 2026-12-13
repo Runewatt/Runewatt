@@ -13,10 +13,13 @@
 //! new image). Turning updates off goes back to it at the next start.
 
 use crate::settings::Settings;
+use futures::FutureExt as _;
 use runewatt_api::activity::ActivityLog;
+use runewatt_api::ext::{WsCommandSpec, WsExtension, WsFuture, WsRequest};
+use runewatt_api::scope::Need;
 use semver::Version;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -29,7 +32,8 @@ const LAUNCHER_ENV: &str = "RUNEWATT_LAUNCHER";
 pub const MAX_TRIES: u32 = 3;
 /// How long a new release has to stay up to count as working.
 pub const STAYS_UP: Duration = Duration::from_secs(120);
-/// How often the catalog's release is compared with this one, and the restart hour checked.
+/// How often the catalog's release is compared with this one, and the restart hour checked. Both
+/// are local: the catalog itself is fetched once a day (`catalog_refresh_hours`) or on Check now.
 const CHECK_EVERY: Duration = Duration::from_secs(10 * 60);
 /// A download that failed is tried again after this.
 const RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
@@ -324,6 +328,8 @@ pub struct Updater {
     restart: tokio::sync::Notify,
     /// The last download that failed, and when: not tried again for [`RETRY_AFTER`].
     failed: parking_lot::Mutex<Option<(Version, Instant)>>,
+    /// Held through a check, so Check now and the timer never download the same release twice.
+    checking: tokio::sync::Mutex<()>,
 }
 
 impl Updater {
@@ -342,6 +348,7 @@ impl Updater {
             runewatt,
             restart: tokio::sync::Notify::new(),
             failed: parking_lot::Mutex::new(None),
+            checking: tokio::sync::Mutex::new(()),
         })
     }
 
@@ -371,7 +378,43 @@ impl Updater {
         self.restart.notified().await;
     }
 
+    /// Check now, for the Check now button: fetch the catalog, update official plugins as their
+    /// setting says, then download a newer Runewatt and restart into it as the Updates setting
+    /// says. A download that failed lately is tried again.
+    pub async fn check_now(&self) -> Value {
+        if let Some(p) = &self.plugins {
+            p.check_catalog().await;
+        }
+        *self.failed.lock() = None;
+        self.tick().await;
+        self.status()
+    }
+
+    /// What the Updates panel shows: this release, the newest one the catalog names, one
+    /// downloaded and waiting for its restart, and when the catalog was last fetched.
+    pub fn status(&self) -> Value {
+        let opts = self.settings.effective().updates;
+        let own = own_version();
+        let st = load(&self.config);
+        let newest = self.plugins.as_ref().and_then(|p| p.server_release()).map(|r| r.version);
+        let catalog = self.plugins.as_ref().map(|p| p.catalog_status()).unwrap_or(Value::Null);
+        let failed = self.failed.lock().as_ref().map(|(v, _)| v.to_string());
+        json!({
+            "running": own.to_string(),
+            "supported": platform().is_some(),
+            "mode": opts.mode,
+            "hour": opts.hour,
+            "newest": newest.as_ref().map(Version::to_string),
+            "newer": newest.as_ref().is_some_and(|v| *v > own),
+            "downloaded": st.version.filter(|v| *v > own).map(|v| v.to_string()),
+            "download_failed": failed,
+            "checked_at": catalog.get("last_attempt").cloned().unwrap_or(Value::Null),
+            "problem": catalog.get("problem").cloned().unwrap_or(Value::Null),
+        })
+    }
+
     async fn tick(&self) {
+        let _one = self.checking.lock().await;
         let opts = self.settings.effective().updates;
         let own = own_version();
         let mut st = load(&self.config);
@@ -453,6 +496,35 @@ impl Updater {
         let updates = updates_dir(&self.config);
         let version = version.clone();
         tokio::task::spawn_blocking(move || unpack(&bytes, &updates, &version)).await?
+    }
+}
+
+/// `runewatt/updates/*`: the Updates panel in Settings › Server.
+pub struct UpdatesExt(pub Arc<Updater>);
+
+impl WsExtension for UpdatesExt {
+    fn commands(&self) -> Vec<WsCommandSpec> {
+        vec![
+            WsCommandSpec::new(
+                "runewatt/updates/status",
+                Need::Admin,
+                "This release, the newest one in the catalog, one downloaded and waiting, and when the catalog was last checked",
+            ),
+            WsCommandSpec::new(
+                "runewatt/updates/check",
+                Need::Admin,
+                "Check for updates now: fetch the catalog, update official plugins, and download a newer Runewatt as the Updates setting says",
+            ),
+        ]
+    }
+
+    fn command(&self, ty: &str, _req: WsRequest) -> Option<WsFuture> {
+        let u = self.0.clone();
+        Some(match ty {
+            "runewatt/updates/status" => async move { Ok(u.status()) }.boxed(),
+            "runewatt/updates/check" => async move { Ok(u.check_now().await) }.boxed(),
+            _ => return None,
+        })
     }
 }
 

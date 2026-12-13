@@ -82,7 +82,7 @@ for the ordinary Signed case; only Verified, From GitHub, Community and Sideload
 
 `PLUGIN_SIGNING_KEY` and `INDEX_SIGNING_KEY` are separate Actions secrets. Only their public
 keys are committed under `packaging/catalog/`. Release installations register those trust
-anchors and refresh the catalog every six hours, retaining the bundled offline catalog.
+anchors and refresh the catalog once a day, retaining the bundled offline catalog.
 Browse deduplicates plugin ids and prefers the newest compatible version; an equal version
 uses its bundled copy. Updates still require the existing install/consent flow.
 `packaging/catalog/revoked.json` supplies revocations. Plugin manifest versions must increase
@@ -173,7 +173,8 @@ already declined is not asked again unless it changes.
 
 ### Automatic updates
 
-After each catalog check (every `catalog_refresh_hours`, and once at start), an
+After each catalog check (every `catalog_refresh_hours`, once a day by default, once at
+start, and from **Settings › Server › Updates › Check now**), an
 installed plugin updates by itself when all of these hold: a newer compatible
 release is in the bundle or the network catalog; the installed copy and the new
 one are both signed by one of Runewatt's own keys (this release's bundle key or

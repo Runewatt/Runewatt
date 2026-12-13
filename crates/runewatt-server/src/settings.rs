@@ -675,7 +675,7 @@ fn build_specs() -> Vec<Spec> {
             .at("plugins", "Catalog").help("Its signature must come from a key in plugins/index-trust/ scoped index:<name>."),
         Spec::server("catalog_refresh_hours", "Refresh every", int_k(1, 168),
             |o| json!(o.plugins.catalog_refresh.as_secs() / 3600), |o, v| o.plugins.catalog_refresh = Duration::from_secs(uint(v) * 3600))
-            .at("plugins", "Catalog").unit("h").help("How often the catalog is fetched again, which also applies revocations."),
+            .at("plugins", "Catalog").unit("h").help("How often the catalog is fetched again, which also checks for updates and applies revocations. Settings › Server › Updates › Check now fetches it right away."),
         Spec::server("catalog_use_proxy", "Use the system proxy", Kind::Bool,
             |o| json!(o.plugins.net.use_env_proxy), |o, v| o.plugins.net.use_env_proxy = v.as_bool().unwrap_or(false))
             .at("plugins", "Catalog").help("Fetch catalogs and packages through HTTPS_PROXY. Through a proxy Runewatt can't check that downloads only reach public addresses."),

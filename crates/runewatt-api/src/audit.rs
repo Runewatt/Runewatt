@@ -43,6 +43,7 @@ const NOT_CHANGES: &[&str] = &[
     "runewatt/radios/zwave/ui",
     "runewatt/settings/get",
     "runewatt/tokens/list",
+    "runewatt/updates/status",
     "runewatt/voice/services/check",
     "runewatt/voice/services/discover",
     "runewatt/voice/services/list",

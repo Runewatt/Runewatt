@@ -200,7 +200,8 @@ the config folder, checks them against the signed catalog, and restarts into the
 server starts first and runs the newer one in its place, as `PUID`, never as root. A release that
 doesn't stay up for two minutes in three starts is set aside and the image's version runs again;
 turning the setting off does the same at the next start. A newer image always wins over an older
-download. The audit log notes each download, start and setback.
+download. The audit log notes each download, start and setback. Runewatt checks the catalog once a day;
+**Check now** on the same page checks right away, and updates official plugins too.
 
 ## Command line
 

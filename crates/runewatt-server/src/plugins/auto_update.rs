@@ -32,6 +32,20 @@ impl PluginSystem {
         self.auto_update.load(Ordering::Relaxed)
     }
 
+    /// A catalog check: fetch the network catalog, let plugins vouch again, and update official
+    /// plugins when that's on. Once every `catalog_refresh_hours`, and from Check now.
+    pub async fn check_catalog(&self) {
+        if self.opts.remote_index.is_some()
+            && let Err(e) = self.refresh_catalog().await
+        {
+            tracing::warn!("catalog refresh: {}", e.message);
+        }
+        self.vouch().await;
+        if self.auto_update_on() {
+            self.update_official().await;
+        }
+    }
+
     /// Update every installed official plugin that has a newer release needing no new
     /// permission. Plugins installed from GitHub, revoked ones and anything signed by a key
     /// that isn't Runewatt's own are left alone. Returns what was updated.

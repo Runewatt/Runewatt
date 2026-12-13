@@ -133,7 +133,7 @@ impl Default for PluginOptions {
             policy: HostPolicy::default(),
             stats_interval: Duration::from_secs(2),
             remote_index: None,
-            catalog_refresh: Duration::from_secs(6 * 3600),
+            catalog_refresh: Duration::from_secs(24 * 3600),
             // The catalog fetcher ignores HTTP(S)_PROXY by default: through a proxy the
             // public-address policy can't be enforced (gate L-7). Opt in explicitly.
             net: runewatt_pkg::net::NetConfig { use_env_proxy: false, ..Default::default() },
@@ -729,13 +729,7 @@ impl PluginSystem {
                 loop {
                     tick.tick().await;
                     let Some(me) = weak.upgrade() else { break };
-                    if let Err(e) = me.refresh_catalog().await {
-                        tracing::warn!("catalog refresh: {}", e.message);
-                    }
-                    me.vouch().await;
-                    if me.auto_update_on() {
-                        me.update_official().await;
-                    }
+                    me.check_catalog().await;
                 }
             });
         }

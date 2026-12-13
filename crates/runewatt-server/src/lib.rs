@@ -445,6 +445,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
         runewatt.clone(),
     );
     background.push(updates.spawn());
+    state = state.with_extension(Arc::new(self_update::UpdatesExt(updates.clone())));
     state = state.with_extension(Arc::new(radios::RadiosExt { zigbee: zigbee.clone(), zwave: zwave.clone() }));
     state = state.with_extension(Arc::new(helpers::HelpersExt(helpers.clone())));
     state = state.with_extension(Arc::new(statistics::StatisticsExt(statistics.clone())));

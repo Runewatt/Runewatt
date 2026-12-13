@@ -8,6 +8,7 @@ import HaImportPanel from '@/components/settings/HaImportPanel.vue'
 import LocationPanel from '@/components/settings/LocationPanel.vue'
 import RadiosPanel from '@/components/settings/RadiosPanel.vue'
 import SettingField from '@/components/settings/SettingField.vue'
+import UpdatesStatus from '@/components/settings/UpdatesStatus.vue'
 import { t } from '@/i18n'
 import { sections } from '@/settings/model'
 import { useServerSettings } from '@/stores/settings'
@@ -42,6 +43,7 @@ const pendingHere = computed(() => groups.value.flatMap((g) => g.settings).filte
       <section v-for="(g, i) in groups" :key="g.title" class="card" :aria-label="g.title">
         <h2>{{ g.title }}<NewPip v-if="i === 0" id="settings-your-language" /></h2>
         <SettingField v-for="s in g.settings" :key="s.key" :setting="s" :pending="pending.has(s.key)" />
+        <UpdatesStatus v-if="g.settings.some((s) => s.key === 'server_updates')" />
       </section>
       <HaImportPanel v-if="page === 'homeassistant'" />
       <section v-if="page === 'server'" class="card" :aria-label="t('srv.startup_h')">

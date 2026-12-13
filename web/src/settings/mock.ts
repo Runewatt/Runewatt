@@ -77,6 +77,13 @@ export class SettingsMock {
     return this.view()
   }
 
+  /** `runewatt/updates/status`: the demo always runs the newest release. */
+  updates(running: string, checkedAt: number) {
+    const mode = String(this.saved.server_updates ?? base.settings.find((s) => s.key === 'server_updates')?.default ?? 'off')
+    const hour = Number(this.saved.server_update_hour ?? base.settings.find((s) => s.key === 'server_update_hour')?.default ?? 4)
+    return { running, supported: true, mode, hour, newest: running, newer: false, downloaded: null, download_failed: null, checked_at: checkedAt, problem: null }
+  }
+
   /** `runewatt/ha_bridge/status`: the demo house has no Home Assistant to reach. */
   bridgeStatus() {
     const on = this.saved.ha_bridge === true

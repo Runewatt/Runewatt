@@ -580,7 +580,7 @@
       "page": "plugins",
       "section": "Catalog",
       "label": "Refresh every",
-      "help": "How often the catalog is fetched again, which also applies revocations.",
+      "help": "How often the catalog is fetched again, which also checks for updates and applies revocations. Settings › Server › Updates › Check now fetches it right away.",
       "unit": "h",
       "kind": {
         "type": "int",
@@ -588,8 +588,8 @@
         "max": 168
       },
       "applies": "restart",
-      "value": 6,
-      "default": 6,
+      "value": 24,
+      "default": 24,
       "saved": false
     },
     {

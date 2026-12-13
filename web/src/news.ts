@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'check-updates', date: '2026-12-13', where: '/settings/server', crumb: ['Settings', 'Server', 'Updates'],
+    title: 'Check for updates when you want',
+    body: 'Runewatt now looks for new releases once a day instead of every few hours. Settings › Server › Updates shows what you\'re running, what\'s out and when it last looked, and Check now looks right away: it updates official plugins and downloads a new Runewatt as your Updates setting says.',
+  },
+  {
     id: 'cassette-futurism', date: '2026-12-13', where: '/plugins', crumb: ['Plugins', 'Browse', 'Themes'],
     title: 'Cassette Futurism, a new theme pack',
     body: 'A chunky control-panel look for the whole app, in two versions: Putty, with charcoal keys and orange, brown and tan racing stripes, and CRT, with amber readouts, green lights and scanlines. Both use squared capitals and beveled keys. Install it from Plugins › Browse › Themes, then pick it in Settings › Appearance.',

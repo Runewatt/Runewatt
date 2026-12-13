@@ -95,6 +95,8 @@ class MockServer {
   githubFound: RegistryPlugin[] = []
   /** Demo "Install from GitHub" sign-in (never a real token). */
   githubLogin: string | null = null
+  /** When the demo's catalog was last checked (seconds since 1970): at start, and on Check now. */
+  updatesChecked = Math.floor(Date.now() / 1000)
   /** Private registries signed in to (never the token). */
   registryLogins: { registry: string; username: string }[] = []
   zwave: Record<string, unknown> = {
@@ -991,6 +993,10 @@ class MockServer {
         case 'runewatt/settings/apply': return ok(this.settings.apply())
         case 'runewatt/plugins/logs': return ok([])
         case 'runewatt/settings/get': return ok(this.settings.view())
+        case 'runewatt/updates/check':
+          this.updatesChecked = Math.floor(Date.now() / 1000)
+          return ok(this.settings.updates(this.config.runewatt_version ?? '0.0.0', this.updatesChecked))
+        case 'runewatt/updates/status': return ok(this.settings.updates(this.config.runewatt_version ?? '0.0.0', this.updatesChecked))
         case 'runewatt/settings/update': {
           const changes = msg.changes
           if (!changes || typeof changes !== 'object' || Array.isArray(changes)) return fail('invalid_format', 'changes must be an object')
