@@ -17,6 +17,7 @@ use axum::response::Response;
 use futures::{SinkExt, StreamExt};
 use runewatt_core::event::event_types::{self, STATE_CHANGED};
 use runewatt_core::{Context, ServiceError, State as HState};
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
@@ -962,8 +963,9 @@ impl Connection {
                 if !wanted(entity_id) {
                     continue;
                 }
-                let old: Option<HState> = serde_json::from_value(ev.data["old_state"].clone()).ok();
-                let new: Option<HState> = serde_json::from_value(ev.data["new_state"].clone()).ok();
+                // Read in place: the event is shared by every subscriber, so no copy of it is made.
+                let old = HState::deserialize(&ev.data["old_state"]).ok();
+                let new = HState::deserialize(&ev.data["new_state"]).ok();
                 let payload = match (old, new) {
                     (_, None) => json!({"r": [entity_id]}),
                     (None, Some(n)) => json!({"a": {entity_id: n.as_compressed()}}),

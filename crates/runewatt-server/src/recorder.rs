@@ -39,6 +39,7 @@ use runewatt_api::scope::Need;
 use runewatt_core::event::event_types::STATE_CHANGED;
 use runewatt_core::{Runewatt, State};
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::hash::{Hash, Hasher};
@@ -202,7 +203,8 @@ impl Recorder {
         let task = tokio::spawn(async move {
             while let Some(ev) = sub.recv().await {
                 let entity_id = ev.data.get("entity_id").and_then(Value::as_str).unwrap_or_default().to_owned();
-                match serde_json::from_value::<State>(ev.data["new_state"].clone()) {
+                // Read in place rather than copying the event's state first.
+                match State::deserialize(&ev.data["new_state"]) {
                     Ok(s) => {
                         runewatt_core::guard::guard("recording history", || r.record(&s));
                     }
