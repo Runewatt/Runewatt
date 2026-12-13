@@ -685,12 +685,17 @@ watch(() => route.params.id, load, { immediate: true })
   font-weight: 700;
   background: none;
   border: 0;
-  border-bottom: 2px solid transparent;
+  /* A faint dashed rule says the heading is a field you can type in. */
+  border-bottom: 2px dashed color-mix(in oklab, var(--line) 70%, transparent);
   padding: 0;
   outline: none;
   color: var(--ink);
 }
+.alias:hover {
+  border-bottom-color: var(--ink-muted);
+}
 .alias:focus {
+  border-bottom-style: solid;
   border-bottom-color: var(--accent);
 }
 .status {
