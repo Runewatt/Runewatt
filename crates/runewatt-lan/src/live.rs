@@ -425,9 +425,10 @@ fn exchange(s: &mut (impl Read + Write), request: &[u8], method: &str) -> Result
     if no_body {
         body.clear();
     } else if get("transfer-encoding").is_some_and(|t| t.to_ascii_lowercase().contains("chunked")) {
+        let mut chunks = Dechunk::default();
         loop {
-            if let Some(decoded) = dechunk(&body)? {
-                body = decoded;
+            if chunks.feed(&body)? {
+                body = chunks.out;
                 break;
             }
             if body.len() > MAX_BODY + 64 * 1024 {
@@ -466,27 +467,46 @@ fn exchange(s: &mut (impl Read + Write), request: &[u8], method: &str) -> Result
     Ok(HttpResponse { status, headers, body })
 }
 
-/// Decode a complete chunked body; Ok(None) if more bytes are needed.
-fn dechunk(b: &[u8]) -> Result<Option<Vec<u8>>, LanError> {
-    let mut out = Vec::new();
-    let mut i = 0;
-    loop {
-        let Some(nl) = b[i..].windows(2).position(|w| w == b"\r\n") else { return Ok(None) };
-        let line = String::from_utf8_lossy(&b[i..i + nl]);
-        let size_hex = line.split(';').next().unwrap_or("").trim();
-        let size = usize::from_str_radix(size_hex, 16).map_err(|_| LanError::Unavailable("bad chunk size".into()))?;
-        i += nl + 2;
-        if size == 0 {
-            return Ok(Some(out));
+/// Longest chunk-size line (the size and any extensions) a chunked body may have.
+const MAX_CHUNK_LINE: usize = 4096;
+
+/// Decodes a chunked body as it arrives, taking each whole chunk once.
+#[derive(Default)]
+struct Dechunk {
+    out: Vec<u8>,
+    /// Where in the raw body the next chunk-size line starts.
+    at: usize,
+}
+
+impl Dechunk {
+    /// Take the whole chunks in `body` past those already taken; true once the last one is in.
+    fn feed(&mut self, body: &[u8]) -> Result<bool, LanError> {
+        loop {
+            let rest = &body[self.at..];
+            let Some(nl) = rest.windows(2).position(|w| w == b"\r\n") else {
+                if rest.len() > MAX_CHUNK_LINE {
+                    return Err(LanError::Unavailable("bad chunk size".into()));
+                }
+                return Ok(false);
+            };
+            let line = String::from_utf8_lossy(&rest[..nl]);
+            let size_hex = line.split(';').next().unwrap_or("").trim();
+            let size =
+                usize::from_str_radix(size_hex, 16).map_err(|_| LanError::Unavailable("bad chunk size".into()))?;
+            if size == 0 {
+                return Ok(true);
+            }
+            // `out` never holds more than MAX_BODY, so this can't wrap, nor can what follows.
+            if size > MAX_BODY - self.out.len() {
+                return Err(LanError::LimitExceeded(format!("response body exceeds {MAX_BODY} bytes")));
+            }
+            let start = self.at + nl + 2;
+            if body.len() < start + size + 2 {
+                return Ok(false);
+            }
+            self.out.extend_from_slice(&body[start..start + size]);
+            self.at = start + size + 2;
         }
-        if out.len() + size > MAX_BODY {
-            return Err(LanError::LimitExceeded(format!("response body exceeds {MAX_BODY} bytes")));
-        }
-        if b.len() < i + size + 2 {
-            return Ok(None);
-        }
-        out.extend_from_slice(&b[i..i + size]);
-        i += size + 2;
     }
 }
 
@@ -1008,8 +1028,30 @@ USN: uuid:RINCON_000E58A0123401400::urn:schemas-upnp-org:device:ZonePlayer:1
 
     #[test]
     fn chunked() {
-        assert_eq!(dechunk(b"4\r\nWiki\r\n5\r\npedia\r\n0\r\n\r\n").unwrap().unwrap(), b"Wikipedia");
-        assert!(dechunk(b"4\r\nWi").unwrap().is_none());
+        let whole = |b: &[u8]| {
+            let mut d = Dechunk::default();
+            d.feed(b).map(|done| done.then_some(d.out))
+        };
+        assert_eq!(whole(b"4\r\nWiki\r\n5\r\npedia\r\n0\r\n\r\n").unwrap().unwrap(), b"Wikipedia");
+        assert!(whole(b"4\r\nWi").unwrap().is_none());
+
+        // Fed as it arrives, a byte at a time.
+        let raw = b"4\r\nWiki\r\n5;ext=1\r\npedia\r\n0\r\n\r\n";
+        let mut d = Dechunk::default();
+        let done: Vec<bool> = (1..=raw.len()).map(|n| d.feed(&raw[..n]).unwrap()).collect();
+        assert_eq!(done.iter().position(|&x| x), Some(raw.len() - 3));
+        assert_eq!(d.out, b"Wikipedia");
+
+        // A size too large to add to, one past the limit, or a size line that never ends.
+        for bad in [format!("{:x}\r\n", usize::MAX), format!("{:x}\r\n", MAX_BODY + 1)] {
+            assert!(matches!(whole(bad.as_bytes()), Err(LanError::LimitExceeded(_))), "{bad}");
+        }
+        let mut d = Dechunk::default();
+        d.feed(format!("{MAX_BODY:x}\r\n").as_bytes()).unwrap();
+        d.out.resize(MAX_BODY, 0);
+        assert!(matches!(d.feed(b"1\r\n"), Err(LanError::LimitExceeded(_))));
+        assert!(whole(&[b'1'; MAX_CHUNK_LINE + 1]).is_err());
+        assert!(whole(b"zz\r\n").is_err());
     }
 
     #[test]
