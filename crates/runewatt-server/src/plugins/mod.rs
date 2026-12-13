@@ -611,8 +611,7 @@ impl PluginSystem {
         let mut first_party = BTreeSet::new();
         if let Some(bundle) = &opts.bundled_dir {
             bundled::register(bundle, &trust_dir(&dir))?;
-            first_party.extend(TrustStore::load_dir(bundle.join("trust"))?.keys.into_iter().map(|k| k.key_id));
-            first_party.insert(official::publisher_key_id()?);
+            first_party = official::first_party_keys(bundle, &trust_dir(&dir))?;
             let official = official::register(&dir)?;
             if opts.remote_index.is_none() {
                 opts.remote_index = Some(official);
