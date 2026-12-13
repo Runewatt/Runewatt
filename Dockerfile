@@ -80,19 +80,16 @@ COPY . .
 RUN cargo build --release --locked -p runewatt-pkg --bin rwp \
  && python3 plugins/release.py --rwp target/release/rwp --out /out/plugins
 
-# ---- Offline Pocket TTS (pinned upstream source, model and licensed voices) -----------------
+# ---- Offline Pocket TTS (pinned Azazel Labs fork, model and licensed voices) ----------------
+# The fork reads the tokenizer in Rust and builds without downloads: no C or C++ toolchain.
 FROM chef AS tts-build
 ARG TARGETPLATFORM
-RUN xx-apt-get install -y --no-install-recommends xx-c-essentials xx-cxx-essentials
-RUN git clone https://github.com/kyutai-labs/pocket-tts.git /pocket \
- && cd /pocket && git checkout a228e828a41fc919ebc7db15fbb367ea7fc3c35e
+RUN git clone https://github.com/Azazel-Labs/pocket-tts.git /pocket \
+ && cd /pocket && git checkout c7389c5f5c99fe740484b5f29934a8d05202641f
 WORKDIR /pocket/rust
 # Use runtime-dispatched f32 kernels; don't require AVX2 on older home servers.
 ENV RUSTFLAGS=""
-# sentencepiece's CMake build needs the target-aware C++ wrapper explicitly;
-# cc otherwise guesses a GNU cross-compiler that xx does not install.
-ENV CXX=xx-clang++
-RUN xx-cargo build --release --locked \
+RUN xx-cargo build --release --locked --no-default-features \
  && cp "target/$(xx-cargo --print-target-triple)/release/pocket-tts" /pocket-tts \
  && xx-verify /pocket-tts
 
@@ -114,7 +111,7 @@ FROM debian:${DEBIAN}-slim
 # ca-certificates: plugin catalogs and HTTPS integrations check certificates against the
 # system's roots.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates libstdc++6 \
+ && apt-get install -y --no-install-recommends ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --system --gid 1000 runewatt \
  && useradd --system --uid 1000 --gid runewatt --groups dialout --home-dir /config --no-create-home --shell /usr/sbin/nologin runewatt \

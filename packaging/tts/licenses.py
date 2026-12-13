@@ -1,4 +1,6 @@
-"""Snapshot the pinned helper's dependency notices: --source /path/to/pocket-tts."""
+"""Snapshot the pinned helper's dependency notices: --source /path/to/pocket-tts (the Azazel Labs fork).
+
+Matches the Dockerfile's build, which leaves out the default `download` feature."""
 import argparse
 import json
 from pathlib import Path
@@ -8,7 +10,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--source', type=Path, required=True)
 args = parser.parse_args()
 source = args.source.resolve()
-meta = json.loads(subprocess.check_output(['cargo', 'metadata', '--locked', '--format-version', '1'], cwd=source / 'rust'))
+meta = json.loads(subprocess.check_output(['cargo', 'metadata', '--locked', '--no-default-features', '--format-version', '1'], cwd=source / 'rust'))
 nodes = {n['id']: n for n in meta['resolve']['nodes']}
 todo, seen = list(meta['workspace_members']), set()
 while todo:

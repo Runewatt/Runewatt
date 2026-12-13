@@ -1,4 +1,5 @@
 Pocket TTS by Kyutai, https://github.com/kyutai-labs/pocket-tts
+Built from the Azazel Labs fork, https://github.com/Azazel-Labs/pocket-tts
 Engine: MIT, see LICENSE-engine.txt and DEPENDENCY-LICENSES.json.
 Model: english_18m_2026-10, CC BY 4.0, by Kyutai.
 https://huggingface.co/kyutai/pocket-tts-without-voice-cloning

@@ -9,8 +9,7 @@ Keep the archive's `plugins/` directory beside `runewatt-server`. It is discover
 including on upgrades. Open **Plugins → Browse** to review permissions and install an integration
 from the offline catalog. If the directory is moved, set `RUNEWATT_BUNDLED_PLUGINS` to its path.
 Keep `tts/` beside the executable too: Settings › Voice discovers it automatically. Its
-helper needs the C++ runtime (`libstdc++6` on Debian/Ubuntu), and uses systemd's private temporary
-directory for each answer. See [voice.md](voice.md#bundled-speech) for voices and licenses.
+helper uses systemd's private temporary directory for each answer. See [voice.md](voice.md#bundled-speech) for voices and licenses.
 
 ## Install
 

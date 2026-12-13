@@ -1,9 +1,9 @@
 {
-  "engine_revision": "a228e828a41fc919ebc7db15fbb367ea7fc3c35e",
+  "engine_revision": "c7389c5f5c99fe740484b5f29934a8d05202641f",
   "assets": [
     {
       "file": "upstream-model.yaml",
-      "url": "https://raw.githubusercontent.com/kyutai-labs/pocket-tts/a228e828a41fc919ebc7db15fbb367ea7fc3c35e/pocket_tts/config/english_18m_2026-10.yaml",
+      "url": "https://raw.githubusercontent.com/Azazel-Labs/pocket-tts/c7389c5f5c99fe740484b5f29934a8d05202641f/pocket_tts/config/english_18m_2026-10.yaml",
       "sha256": "3ec91f2f298d3fd283b98093d432f236c30523262f74e7e820a60d9625426700"
     },
     {
@@ -130,7 +130,7 @@
     },
     {
       "file": "LICENSE-engine.txt",
-      "url": "https://raw.githubusercontent.com/kyutai-labs/pocket-tts/a228e828a41fc919ebc7db15fbb367ea7fc3c35e/LICENSE",
+      "url": "https://raw.githubusercontent.com/Azazel-Labs/pocket-tts/c7389c5f5c99fe740484b5f29934a8d05202641f/LICENSE",
       "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
     },
     {
