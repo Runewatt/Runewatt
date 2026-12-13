@@ -690,10 +690,15 @@ impl PluginSystem {
         tokio::spawn(async move {
             tokio::time::sleep(discovery::FIRST_SCAN).await;
             let mut tick = tokio::time::interval(discovery::EVERY);
-            loop {
+            for n in 0u64.. {
                 tick.tick().await;
                 let Some(me) = weak.upgrade() else { break };
                 me.discover(false).await;
+                // The first time and every few hours, list the network as well: devices that
+                // announce nothing are known by their names and makers.
+                if me.discovery.enabled() && n % discovery::NETWORK_EVERY == 0 {
+                    me.discovery.scan_network(unix_now()).await;
+                }
             }
         });
         let weak = Arc::downgrade(&me);

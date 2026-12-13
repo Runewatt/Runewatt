@@ -668,7 +668,8 @@ is sent anywhere, so nothing needs consent.
            { "st": "upnp:rootdevice", "manufacturer": "Signify*", "model": "*bridge*" }],
   "usb":  [{ "vid": "10c4", "pid": "ea60", "description": "*zigbee*" }],
   "ble":  [{ "service_uuid": "fcd2" }, { "manufacturer_id": 2409, "name": "WoHand*" }],
-  "mqtt": ["tasmota/discovery/+/config"]
+  "mqtt": ["tasmota/discovery/+/config"],
+  "host": [{ "hostname": "Miele-*" }, { "maker": "JVC KENWOOD*" }]
 }
 ```
 
@@ -692,12 +693,20 @@ is sent anywhere, so nothing needs consent.
   are found. MQTT rules apply here, not the glob rules: `+` matches one level and `#` the
   rest, matching is case-sensitive, and the first level must be plain text (not a wildcard or
   `$SYS`). Servers before v0.6.12 refuse manifests that have this field.
+- **host** (v0.8.14): for devices that announce nothing, patterns for what the network scan
+  learned about a host: its name on the network (`hostname`, from mDNS or DNS, without
+  `.local`), the maker of its network card from its MAC address (`maker`), and its model as it
+  said it (`model`). Each entry needs at least one; all it gives have to match. This machine
+  and hosts on container or VPN interfaces never match.
 
 Patterns are case-insensitive, with `*` as the only wildcard, and a bare `*` is refused. Each
 kind takes at most 16 entries. Theme packs can't have a `discovery` section. The catalog
 carries the block in each version (`IndexVersion.discovery`, filled in when `rwp` builds the
 catalog). A server ignores a block it can't read or won't accept instead of rejecting the
-catalog. Servers older than v0.6.0 refuse manifests that have the field.
+catalog. Since v0.8.14 a server also skips the kinds of pattern it doesn't know in a
+manifest, as it does probe names, so a plugin can add a new kind and still install on it;
+servers from v0.6.0 to v0.8.13 refuse a manifest with a kind they don't know. Servers older
+than v0.6.0 refuse manifests that have the field.
 
 **What the server does with them (v0.6.1).** About 45 seconds after start, and then every half
 hour, the server takes the patterns from each catalog plugin's newest release and:
@@ -745,6 +754,16 @@ hour, the server takes the patterns from each catalog plugin's newest release an
   password answers only that it needs one, and is listed as Tasmota. Firmware that answers alike
   but isn't Tasmota (OpenBeken) is listed with its page but can't be set up. In Docker, this
   needs host networking, as the other probes do.
+
+Broadcast probes go to 255.255.255.255 and, since v0.8.13, to the broadcast address of every
+private network the machine is on (not container or VPN interfaces), since the OS sends the
+first out one interface of its choosing. The `consoles` and `kasa` probes also ask each host
+in the neighbor table directly.
+
+**Hosts (v0.8.14).** `host` patterns are matched against the hosts of the last network scan
+(`runewatt/plugins/scan_network`, the Network tab), which the server also runs on its own
+with the first discovery scan and every fourth hour after. A host matched this way is listed
+as found `via` `host`, by the name it calls itself, else its host name, model or address.
 
 A device heard more than one way (mDNS and SSDP, say) is listed once per plugin, by its
 address, with the SSDP description's name when there is one (since v0.6.10). A device that

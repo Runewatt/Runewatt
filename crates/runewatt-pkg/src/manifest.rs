@@ -279,8 +279,9 @@ pub struct Manifest {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub templates: Vec<String>,
     /// What the plugin's devices look like when they announce themselves (mDNS, SSDP, USB,
-    /// Bluetooth), so the server can point at it before it is installed. Data only.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Bluetooth), so the server can point at it before it is installed. Data only. Kinds and
+    /// probes from a newer format are skipped, not refused.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::discovery::tolerant")]
     pub discovery: Option<crate::discovery::Discovery>,
     /// path -> `sha256:<hex>` for every file in the package except the manifest
     /// and signatures. Filled in by `rwp pack`.

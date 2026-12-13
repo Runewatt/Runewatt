@@ -13,6 +13,12 @@
 //!
 //! Devices that announce themselves to an MQTT broker (Tasmota's `tasmota/discovery/...`) are
 //! named by `mqtt`: topic filters matched against the messages Runewatt's own broker keeps.
+//!
+//! Devices that announce nothing at all are named by `host`: what the network scan learned
+//! about each host, its name on the network, the maker of its network card and its model.
+//!
+//! A server reads a block from a newer format by skipping the kinds and probes it doesn't
+//! know ([`known_only`]), so a plugin that adds one still installs on an older server.
 
 use serde::{Deserialize, Serialize};
 
@@ -67,6 +73,35 @@ pub struct Discovery {
     /// built-in broker: devices that announce themselves there.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mqtt: Vec<String>,
+    /// Hosts by what the network scan learned about them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub host: Vec<HostMatch>,
+}
+
+/// The kinds of pattern this server reads.
+const KINDS: [&str; 7] = ["mdns", "ssdp", "usb", "ble", "probe", "mqtt", "host"];
+
+/// A host by its name on the network (`Miele-*`), the maker of its network card, from its MAC
+/// address (`JVC KENWOOD*`), or its model as it said it; each given pattern has to match.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HostMatch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hostname: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub maker: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+}
+
+impl HostMatch {
+    /// A host called `hostname` (without `.local`), whose card `maker` made, said to be `model`.
+    pub fn matches(&self, hostname: Option<&str>, maker: Option<&str>, model: Option<&str>) -> bool {
+        let hostname = hostname.map(|h| h.trim_end_matches('.').trim_end_matches(".local"));
+        like(self.hostname.as_deref(), hostname)
+            && like(self.maker.as_deref(), maker)
+            && like(self.model.as_deref(), model)
+    }
 }
 
 /// `"_hue._tcp.local."`, or `{ "type": "_hap._tcp.local.", "name": "Ecobee*" }`.
@@ -257,6 +292,7 @@ impl Discovery {
             && self.ble.is_empty()
             && self.probe.is_empty()
             && self.mqtt.is_empty()
+            && self.host.is_empty()
     }
 
     /// Bounded, well-formed patterns, each narrow enough to say something.
@@ -268,6 +304,7 @@ impl Discovery {
             ("ble", self.ble.len()),
             ("probe", self.probe.len()),
             ("mqtt", self.mqtt.len()),
+            ("host", self.host.len()),
         ] {
             if n > MAX_PER_KIND {
                 return Err(format!("discovery.{kind}: at most {MAX_PER_KIND} patterns"));
@@ -314,6 +351,14 @@ impl Discovery {
             }
             glob("ble name", &m.name)?;
         }
+        for m in &self.host {
+            if m.hostname.is_none() && m.maker.is_none() && m.model.is_none() {
+                return Err("discovery.host: each pattern needs a hostname, maker or model".into());
+            }
+            glob("host hostname", &m.hostname)?;
+            glob("host maker", &m.maker)?;
+            glob("host model", &m.model)?;
+        }
         if let Some(p) = self.probe.iter().find(|p| !PROBES.contains(&p.as_str())) {
             return Err(format!("discovery.probe: {p:?} isn't one of {}", PROBES.join(", ")));
         }
@@ -326,13 +371,31 @@ impl Discovery {
     }
 }
 
+/// Drop the kinds of pattern and the probes this server doesn't know: they're from a newer
+/// format, and the rest of the block still says something.
+pub fn known_only(v: &mut serde_json::Value) {
+    if let Some(o) = v.as_object_mut() {
+        o.retain(|k, _| KINDS.contains(&k.as_str()));
+    }
+    if let Some(probes) = v.get_mut("probe").and_then(|p| p.as_array_mut()) {
+        probes.retain(|p| p.as_str().is_some_and(|p| PROBES.contains(&p)));
+    }
+}
+
+/// For manifests: a `discovery` block with the kinds and probes this server knows
+/// ([`known_only`]); a known kind that is malformed is still an error.
+pub fn tolerant<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Discovery>, D::Error> {
+    let Some(mut v) = Option::<serde_json::Value>::deserialize(d)? else { return Ok(None) };
+    known_only(&mut v);
+    serde_json::from_value(v).map(Some).map_err(serde::de::Error::custom)
+}
+
 /// For catalogs: a `discovery` block from a newer format, or one that fails
 /// [`Discovery::validate`], reads as none instead of refusing the catalog.
 pub fn lenient<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Discovery>, D::Error> {
     let mut v = Option::<serde_json::Value>::deserialize(d)?;
-    // Probes this server doesn't know yet are skipped, not the whole block.
-    if let Some(probes) = v.as_mut().and_then(|v| v.get_mut("probe")).and_then(|p| p.as_array_mut()) {
-        probes.retain(|p| p.as_str().is_some_and(|p| PROBES.contains(&p)));
+    if let Some(v) = v.as_mut() {
+        known_only(v);
     }
     Ok(v.and_then(|v| serde_json::from_value::<Discovery>(v).ok()).filter(|d| d.validate().is_ok() && !d.is_empty()))
 }
@@ -343,6 +406,38 @@ mod tests {
 
     fn parse(v: serde_json::Value) -> Discovery {
         serde_json::from_value(v).unwrap()
+    }
+
+    #[test]
+    fn hosts_match_by_name_maker_and_model() {
+        let d = parse(serde_json::json!({
+            "host": [{"hostname": "Miele-*"}, {"maker": "Samsung*", "model": "LS0*"}],
+        }));
+        d.validate().unwrap();
+        assert!(d.host[0].matches(Some("Miele-001D63FFFEAF107B.local"), None, None));
+        assert!(!d.host[0].matches(Some("Twinkly-EB52B1"), Some("Miele & Cie"), None));
+        assert!(d.host[1].matches(Some("Samsung"), Some("Samsung"), Some("LS03T")));
+        assert!(!d.host[1].matches(Some("Galaxy-S23"), Some("Samsung"), None));
+        assert!(parse(serde_json::json!({"host": [{}]})).validate().is_err());
+        assert!(parse(serde_json::json!({"host": [{"maker": "*"}]})).validate().is_err());
+    }
+
+    #[test]
+    fn kinds_and_probes_from_a_newer_format_are_skipped() {
+        #[derive(Deserialize)]
+        struct M {
+            #[serde(deserialize_with = "tolerant")]
+            discovery: Option<Discovery>,
+        }
+        let m: M = serde_json::from_value(serde_json::json!({"discovery": {
+            "mdns": ["_ecobee._tcp.local."], "probe": ["kasa", "someday"], "zigbee": [{"model": "x"}],
+        }}))
+        .unwrap();
+        let d = m.discovery.unwrap();
+        assert_eq!((d.mdns.len(), d.probe.as_slice()), (1, &["kasa".to_string()][..]));
+        // A kind this server knows is still checked.
+        let bad = serde_json::from_value::<M>(serde_json::json!({"discovery": {"host": [{"name": "x"}]}}));
+        assert!(bad.is_err());
     }
 
     #[test]

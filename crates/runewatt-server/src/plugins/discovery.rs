@@ -27,6 +27,8 @@ use std::time::{Duration, Instant};
 pub const FIRST_SCAN: Duration = Duration::from_secs(45);
 /// Then this often.
 pub const EVERY: Duration = Duration::from_secs(30 * 60);
+/// Every this many scans (and at the first), a network scan too ([`Scanner::scan_network`]).
+pub const NETWORK_EVERY: u64 = 8;
 /// Asking again sooner than this returns the last scan.
 const MIN_GAP: Duration = Duration::from_secs(60);
 const MDNS_WAIT: Duration = Duration::from_secs(3);
@@ -150,7 +152,7 @@ pub struct Heard {
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Device {
-    /// `mdns`, `ssdp`, `usb`, `ble`, `probe` or `mqtt`.
+    /// `mdns`, `ssdp`, `usb`, `ble`, `probe`, `mqtt` or `host`.
     pub via: &'static str,
     /// What the device calls itself, as it said it (untrusted text, made printable).
     pub label: String,
@@ -241,6 +243,55 @@ pub(super) fn instance(s: &MdnsService) -> &str {
 }
 
 /// Which plugins what was heard is for.
+/// The plugins for hosts of a network scan, by what the scan learned about each
+/// (`discovery.host`): devices that announce nothing still have a name and a maker.
+pub fn host_matches(patterns: &[Pattern], hosts: &[super::inventory::Host]) -> Vec<Found> {
+    let mut out = Vec::new();
+    for p in patterns.iter().filter(|p| !p.discovery.host.is_empty()) {
+        let mut devices: Vec<Device> = hosts
+            .iter()
+            // This machine, and containers' and VPNs' own networks, aren't devices.
+            .filter(|h| h.kind != "this" && h.network.is_none())
+            .filter(|h| {
+                let (name, maker, model) = (h.hostname.as_deref(), h.maker.as_deref(), h.model.as_deref());
+                p.discovery.host.iter().any(|m| m.matches(name, maker, model))
+            })
+            .map(|h| {
+                let name = h.name.as_deref().or(h.hostname.as_deref()).or(h.model.as_deref()).unwrap_or(&h.address);
+                Device {
+                    via: "host",
+                    label: label(name),
+                    address: Some(h.address.clone()),
+                    page: h.page.clone(),
+                    ..Device::default()
+                }
+            })
+            .collect();
+        devices.truncate(MAX_DEVICES);
+        if !devices.is_empty() {
+            out.push(Found { plugin_id: p.id.clone(), name: p.name.clone(), devices });
+        }
+    }
+    out
+}
+
+/// Add `more` to `found`: a plugin's device already listed at an address stays as it was.
+pub fn merge(found: &mut Vec<Found>, more: Vec<Found>) {
+    for m in more {
+        match found.iter_mut().find(|f| f.plugin_id == m.plugin_id) {
+            Some(f) => {
+                for d in m.devices {
+                    if f.devices.len() < MAX_DEVICES && !f.devices.iter().any(|x| x.address == d.address) {
+                        f.devices.push(d);
+                    }
+                }
+            }
+            None => found.push(m),
+        }
+    }
+    found.sort_by(|a, b| a.plugin_id.cmp(&b.plugin_id));
+}
+
 pub fn matches(patterns: &[Pattern], heard: &Heard) -> Vec<Found> {
     let mut out = Vec::new();
     for p in patterns {
@@ -538,6 +589,8 @@ struct State {
     swept: bool,
     /// The last network scan's hosts, and when it finished (Unix seconds).
     network: Option<(u64, Vec<super::inventory::Host>)>,
+    /// The last scan's patterns, for matching the hosts of a network scan that comes after it.
+    patterns: Vec<Pattern>,
 }
 
 pub struct Scanner {
@@ -590,15 +643,18 @@ impl Scanner {
         self.scanning.store(true, Ordering::Relaxed);
         let patterns = patterns();
         let heard = listen(&patterns, &self.retained, sweep).await;
-        let found = matches(&patterns, &heard);
+        let mut found = matches(&patterns, &heard);
         self.scanning.store(false, Ordering::Relaxed);
         if !self.enabled() {
             return;
         }
-        tracing::debug!(plugins = found.len(), "discovery scan");
         let mut st = self.state.lock();
         let network = st.network.take();
-        *st = State { found, scanned_at: Some(now), last: Some(Instant::now()), swept: sweep, network };
+        if let Some((_, hosts)) = &network {
+            merge(&mut found, host_matches(&patterns, hosts));
+        }
+        tracing::debug!(plugins = found.len(), "discovery scan");
+        *st = State { found, scanned_at: Some(now), last: Some(Instant::now()), swept: sweep, network, patterns };
     }
 
     /// List everything on the network ([`super::inventory`]), with what the last scan found.
@@ -607,10 +663,22 @@ impl Scanner {
         let _run = self.run.lock().await;
         self.network_scanning.store(true, Ordering::Relaxed);
         let heard = super::inventory::listen().await;
-        let found = self.state.lock().found.clone();
+        let (mut found, patterns) = {
+            let st = self.state.lock();
+            (st.found.clone(), st.patterns.clone())
+        };
+        // The hosts' names and makers say what some of them are; then each host lists those
+        // plugins too.
+        let extra = host_matches(&patterns, &super::inventory::hosts(&heard, &found));
+        merge(&mut found, extra);
         let hosts = super::inventory::hosts(&heard, &found);
         tracing::debug!(hosts = hosts.len(), "network scan");
-        self.state.lock().network = Some((now, hosts));
+        let mut st = self.state.lock();
+        st.network = Some((now, hosts));
+        if self.enabled() {
+            st.found = found;
+        }
+        drop(st);
         self.network_scanning.store(false, Ordering::Relaxed);
     }
 
@@ -676,6 +744,62 @@ mod tests {
 
     fn pattern(id: &str, d: Value) -> Pattern {
         Pattern { id: id.into(), name: id.to_uppercase(), discovery: serde_json::from_value(d).unwrap() }
+    }
+
+    #[test]
+    fn hosts_that_announce_nothing_are_known_by_name_and_maker() {
+        use super::super::inventory::{Host, HostNetwork};
+        let host = |address: &str, hostname: Option<&str>, maker: Option<&str>| Host {
+            address: address.into(),
+            hostname: hostname.map(Into::into),
+            maker: maker.map(Into::into),
+            kind: "unknown",
+            ..Host::default()
+        };
+        let hosts = [
+            host("192.168.0.24", Some("Miele-001D63FFFEAF107B.local"), Some("Miele & Cie")),
+            host("192.168.0.240", None, Some("JVC KENWOOD")),
+            Host { kind: "this", ..host("192.168.0.150", Some("Miele-server"), None) },
+            Host {
+                network: Some(HostNetwork { kind: "container", evidence: "interface", interface: None }),
+                ..host("172.18.0.9", Some("Miele-in-a-box"), None)
+            },
+        ];
+        let patterns = [
+            pattern("miele", json!({"host": [{"hostname": "Miele-*"}]})),
+            pattern("jvc", json!({"host": [{"maker": "JVC KENWOOD*"}]})),
+            pattern("hue", json!({"mdns": ["_hue._tcp.local."]})),
+        ];
+        let got = host_matches(&patterns, &hosts);
+        let summary: Vec<(&str, &str, Option<&str>, &str)> = got
+            .iter()
+            .flat_map(|f| {
+                f.devices.iter().map(move |d| (f.plugin_id.as_str(), d.via, d.address.as_deref(), d.label.as_str()))
+            })
+            .collect();
+        assert_eq!(
+            summary,
+            [
+                ("miele", "host", Some("192.168.0.24"), "Miele-001D63FFFEAF107B.local"),
+                ("jvc", "host", Some("192.168.0.240"), "192.168.0.240"),
+            ]
+        );
+
+        // Merged into a scan's findings, a device already listed at an address stays as it was.
+        let mut found = vec![Found {
+            plugin_id: "miele".into(),
+            name: "MIELE".into(),
+            devices: vec![Device {
+                via: "mdns",
+                label: "Kitchen".into(),
+                address: Some("192.168.0.24".into()),
+                ..Device::default()
+            }],
+        }];
+        merge(&mut found, got);
+        assert_eq!(found.iter().map(|f| f.plugin_id.as_str()).collect::<Vec<_>>(), ["jvc", "miele"]);
+        assert_eq!(found[1].devices.len(), 1);
+        assert_eq!(found[1].devices[0].label, "Kitchen");
     }
 
     fn ssdp(st: &str, address: &str) -> SsdpResponse {
