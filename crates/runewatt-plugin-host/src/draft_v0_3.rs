@@ -57,6 +57,39 @@ pub const API_VERSION: &str = "0.3.0-draft";
 /// rate (`async_fuel_per_sec`), not a per-call allowance.
 pub(crate) const REFUEL_TICK: Duration = Duration::from_millis(100);
 
+/// When the CPU budget is next topped up: [`REFUEL_TICK`] after the last top-up.
+///
+/// It's checked each time the store's event loop turns instead of on a timer, so an idle
+/// plugin doesn't wake ten times a second to be handed fuel it won't use. That's safe because
+/// `run_concurrent` polls its future (the select loop holding [`Refuel::due`]) at the start of
+/// every turn, before it resumes any guest work: after a fuel yield, a finished host call or
+/// a new message. A guest can only spend fuel in such a turn, so it is topped up before it
+/// runs, as often as the timer did, and the turns between come at least as often as a
+/// timer's wake-up would have.
+#[derive(Default)]
+pub(crate) struct Refuel {
+    last: Option<tokio::time::Instant>,
+}
+
+impl Refuel {
+    /// Ready when a top-up is due: the first time, then once [`REFUEL_TICK`] has passed since
+    /// the last. Registers no waker; the event loop's next turn polls it again.
+    pub(crate) fn due(&mut self) -> impl Future<Output = ()> + '_ {
+        std::future::poll_fn(
+            move |_| if self.due_at(tokio::time::Instant::now()) { Poll::Ready(()) } else { Poll::Pending },
+        )
+    }
+
+    /// Whether a top-up is due at `now`; if it is, it counts as done.
+    fn due_at(&mut self, now: tokio::time::Instant) -> bool {
+        if self.last.is_some_and(|last| now.duration_since(last) < REFUEL_TICK) {
+            return false;
+        }
+        self.last = Some(now);
+        true
+    }
+}
+
 type D = HasSelf<PluginState>;
 
 pub(crate) fn add_to_linker(linker: &mut Linker<PluginState>) -> wasmtime::Result<()> {
@@ -273,8 +306,7 @@ pub(crate) async fn run_instance(
     let scope = store.run_concurrent(async |acc| -> Outcome {
         let lifecycle = plugin.runewatt_plugin0_3_0_draft_lifecycle();
         let handlers = plugin.runewatt_plugin0_3_0_draft_handlers();
-        let mut refuel = tokio::time::interval(REFUEL_TICK);
-        refuel.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut refuel = Refuel::default();
 
         // init: `run` and service calls only start once it has returned ok.
         let started = Instant::now();
@@ -284,7 +316,7 @@ pub(crate) async fn run_instance(
             loop {
                 tokio::select! {
                     r = &mut call => break r,
-                    _ = refuel.tick() => acc.with(|mut a| { let _ = a.as_context_mut().set_fuel(per_tick); }),
+                    _ = refuel.due() => acc.with(|mut a| { let _ = a.as_context_mut().set_fuel(per_tick); }),
                 }
             }
         }
@@ -319,7 +351,7 @@ pub(crate) async fn run_instance(
                         Err(CallError::Crash(m)) => return Outcome::Crashed(m, Some(reply)),
                     }
                 }
-                _ = refuel.tick() => acc.with(|mut a| { let _ = a.as_context_mut().set_fuel(per_tick); }),
+                _ = refuel.due() => acc.with(|mut a| { let _ = a.as_context_mut().set_fuel(per_tick); }),
                 () = sh.abort.notified() => {
                     return Outcome::Crashed("abandoned after repeatedly missing service-call deadlines".into(), None);
                 }
@@ -376,5 +408,52 @@ pub(crate) async fn run_instance(
             let msg = describe_error(&e, &store.data().output.text());
             fail(ready, msg)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::task::{Wake, Waker};
+
+    struct Count(AtomicUsize);
+    impl Wake for Count {
+        fn wake(self: Arc<Self>) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    #[test]
+    fn fuel_is_due_at_once_then_every_tick() {
+        let t0 = tokio::time::Instant::now();
+        let ms = Duration::from_millis;
+        let mut refuel = Refuel::default();
+        assert!(refuel.due_at(t0), "the first top-up is at once, as an interval's first tick");
+        assert!(!refuel.due_at(t0));
+        assert!(!refuel.due_at(t0 + REFUEL_TICK - ms(1)));
+        assert!(refuel.due_at(t0 + REFUEL_TICK));
+        assert!(!refuel.due_at(t0 + REFUEL_TICK + ms(50)));
+        // Idle for a minute: one top-up when it's next looked at, not 600.
+        let later = t0 + REFUEL_TICK + Duration::from_secs(60);
+        assert!(refuel.due_at(later));
+        assert!(!refuel.due_at(later));
+        assert!(refuel.due_at(later + REFUEL_TICK));
+    }
+
+    #[test]
+    fn waiting_for_fuel_wakes_nobody() {
+        let wakes = Arc::new(Count(AtomicUsize::new(0)));
+        let waker = Waker::from(wakes.clone());
+        let mut cx = Context::from_waker(&waker);
+        let mut refuel = Refuel::default();
+        assert!(std::pin::pin!(refuel.due()).poll(&mut cx).is_ready());
+        for _ in 0..3 {
+            assert!(std::pin::pin!(refuel.due()).poll(&mut cx).is_pending());
+        }
+        std::thread::sleep(REFUEL_TICK);
+        assert!(std::pin::pin!(refuel.due()).poll(&mut cx).is_ready());
+        assert_eq!(wakes.0.load(Ordering::SeqCst), 0, "no timer, so nothing to wake");
     }
 }

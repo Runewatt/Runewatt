@@ -388,8 +388,8 @@ async fn run_async_instance(
             wire.send(req_id, instance, FromWorker::Done { result, mem_bytes: mem(), output });
             dead
         };
-        let mut refuel = tokio::time::interval(draft_v0_3::REFUEL_TICK);
-        refuel.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        // Topped up as the event loop turns, not on a timer (draft_v0_3::Refuel).
+        let mut refuel = draft_v0_3::Refuel::default();
 
         // `init` first: the server sends nothing else until it has returned.
         let Some((init_req, kind)) = calls.recv().await else { return };
@@ -402,7 +402,7 @@ async fn run_async_instance(
         let r = loop {
             tokio::select! {
                 r = &mut init => break r,
-                _ = refuel.tick() => refill(),
+                _ = refuel.due() => refill(),
             }
         };
         let ok = matches!(r, Ok(Ok(())));
@@ -457,7 +457,7 @@ async fn run_async_instance(
                         return;
                     }
                 }
-                _ = refuel.tick() => refill(),
+                _ = refuel.due() => refill(),
                 m = calls.recv() => match m {
                     None => return,
                     Some((req_id, ExportKind::OnServiceCall(call))) => {
