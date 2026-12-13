@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.127 (2026-12-13)
+
+- Discovery finds more devices: mDNS patterns also match services seen by the network scan, plugins can name a JSON web API to look for, Twinkly lights are probed for, and Elgato lights are also found through their accessory-info API (Elgato 0.1.1).
+
 ## v0.8.126 (2026-12-13)
 
 - Check now and the Updates panel say what happened to each plugin update: updated, waiting for your review and why, or failed.
