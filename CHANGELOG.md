@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.27 (2026-12-13)
+
+- The built-in MQTT broker limits how many filters one SUBSCRIBE can carry, and a repeated filter replays retained messages only once.
+
 ## v0.8.26 (2026-12-13)
 
 - Security: Zigbee2MQTT's log topic is reserved for the radio program, like its other bridge topics.
