@@ -177,8 +177,7 @@ pub fn router_with(mut state: AppState, opts: &ApiOptions, extra: Vec<RouteSpec>
         .with_state(state);
 
     if let Some(dir) = &opts.web_dir {
-        let index = dir.join("index.html");
-        app = app.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(index)));
+        app = app.fallback_service(web_files(dir));
     }
 
     // A bug that panics in a handler answers 500 and is counted, instead of dropping the
@@ -356,6 +355,14 @@ impl FromRequestParts<AppState> for Admin {
     }
 }
 
+/// The web UI's files, with `index.html` for any other path so the app's own routes load.
+/// The web build writes brotli and gzip copies next to its scripts and styles; a browser that
+/// accepts one is sent that instead of the full file, with no compressing per request.
+fn web_files(dir: &std::path::Path) -> ServeDir<ServeFile> {
+    let index = ServeFile::new(dir.join("index.html")).precompressed_br().precompressed_gzip();
+    ServeDir::new(dir).precompressed_br().precompressed_gzip().fallback(index)
+}
+
 #[cfg(test)]
 mod panic_tests {
     use super::*;
@@ -436,5 +443,37 @@ mod panic_tests {
         for p in ["/api/radios/zwave/uix/t/", "/api/radios/ui/t", "/api/states", "/api/radios/zwave"] {
             assert!(!sandboxed(p), "{p}");
         }
+    }
+
+    #[tokio::test]
+    async fn web_files_send_the_compressed_copy_a_browser_accepts() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("index.html"), "<html>").unwrap();
+        std::fs::write(dir.path().join("index.html.br"), "br-index").unwrap();
+        std::fs::write(dir.path().join("app.js"), "plain").unwrap();
+        std::fs::write(dir.path().join("app.js.br"), "br").unwrap();
+        std::fs::write(dir.path().join("app.js.gz"), "gz").unwrap();
+        std::fs::write(dir.path().join("only.css"), "css").unwrap();
+        let app = Router::new().fallback_service(web_files(dir.path()));
+        let get = |path: &str, accept: Option<&str>| {
+            let mut r = axum::http::Request::get(path);
+            if let Some(a) = accept {
+                r = r.header(header::ACCEPT_ENCODING, a);
+            }
+            let req = r.body(axum::body::Body::empty()).unwrap();
+            let app = app.clone();
+            async move {
+                let res = app.oneshot(req).await.unwrap();
+                let encoding = res.headers().get(header::CONTENT_ENCODING).map(|v| v.to_str().unwrap().to_owned());
+                let body = axum::body::to_bytes(res.into_body(), usize::MAX).await.unwrap();
+                (encoding, String::from_utf8(body.to_vec()).unwrap())
+            }
+        };
+        assert_eq!(get("/app.js", Some("gzip, deflate, br")).await, (Some("br".into()), "br".into()));
+        assert_eq!(get("/app.js", Some("gzip")).await, (Some("gzip".into()), "gz".into()));
+        assert_eq!(get("/app.js", None).await, (None, "plain".into()));
+        assert_eq!(get("/only.css", Some("br")).await, (None, "css".into()), "no copy, the file itself");
+        assert_eq!(get("/some/route", Some("br")).await, (Some("br".into()), "br-index".into()));
+        assert_eq!(get("/some/route", None).await, (None, "<html>".into()));
     }
 }
