@@ -75,6 +75,8 @@ export interface ConsentDiff {
   domains_added: string[]
   entity_domains_added: string[]
   sensitive_entity_domains_added: string[]
+  /** Settings a grant reads whose default the update changes. Optional for older servers. */
+  grant_defaults_changed?: { key: string; old: unknown; new: unknown }[]
   summary: string[]
   max_risk: 'low' | 'review' | 'high'
 }

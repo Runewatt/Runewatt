@@ -384,10 +384,18 @@ impl<'a> Installer<'a> {
     }
 
     /// The consent profile for an installed entry (reconstructed from its
-    /// manifest for v0.1 lockfiles).
+    /// manifest for v0.1 lockfiles). Profiles saved before grant defaults were
+    /// recorded get them from the installed manifest.
     pub fn consent_of(&self, entry: &LockEntry) -> Result<ConsentProfile> {
         if let Some(c) = &entry.consent {
-            return Ok(c.clone());
+            let mut c = c.clone();
+            if c.grant_defaults.is_none()
+                && let Ok((_, pkg)) = self.load(&entry.id)
+            {
+                c.grant_defaults =
+                    ConsentProfile::from_manifest(pkg.manifest(), &entry.approved_capabilities).grant_defaults;
+            }
+            return Ok(c);
         }
         let (_, pkg) = self.load(&entry.id)?;
         Ok(ConsentProfile::from_manifest(pkg.manifest(), &entry.approved_capabilities))

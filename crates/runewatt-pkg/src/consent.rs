@@ -6,11 +6,17 @@
 //! create entities in, and its resource limits. A [`ConsentProfile`] records all
 //! of that; [`ConsentProfile::diff`] compares it to a new manifest so an update
 //! that widens *any* of it stops for re-consent.
+//!
+//! Grants written as `{config.<key>}` resolve against the user's settings, with the
+//! config schema's `default` filling any setting the user left alone. The profile
+//! keeps those defaults too, so an update that only moves a default (and with it the
+//! host or device a grant reaches) also asks again.
 
 use crate::capability::{Capability, Risk};
 use crate::manifest::Manifest;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Snapshot of what was shown to (and approved by) the user.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,6 +39,11 @@ pub struct ConsentProfile {
     pub storage_kb: u32,
     #[serde(default)]
     pub ui_access: Vec<String>,
+    /// The schema default of every setting an approved grant reads through
+    /// `{config.<key>}` or `{endpoint.<key>.<port>}` (null when it has none). `None` in
+    /// profiles written before defaults were recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grant_defaults: Option<BTreeMap<String, Value>>,
 }
 
 impl ConsentProfile {
@@ -40,6 +51,7 @@ impl ConsentProfile {
     pub fn from_manifest(manifest: &Manifest, approved: &[String]) -> Self {
         let requested: Vec<String> = manifest.capabilities.iter().map(|c| c.capability.clone()).collect();
         let approved_capabilities = approved.iter().filter(|a| requested.contains(a)).cloned().collect::<BTreeSet<_>>();
+        let grant_defaults = Some(grant_defaults(manifest, &approved_capabilities));
         ConsentProfile {
             requested_capabilities: sorted(requested),
             approved_capabilities: approved_capabilities.into_iter().collect(),
@@ -50,6 +62,7 @@ impl ConsentProfile {
             memory_mb: manifest.limits.memory_mb,
             storage_kb: manifest.limits.storage_kb,
             ui_access: sorted(crate::plugin_ui::consent(manifest)),
+            grant_defaults,
         }
     }
 
@@ -96,9 +109,67 @@ impl ConsentProfile {
                     if self.storage_kb == 0 { crate::manifest::Limits::default().storage_kb } else { self.storage_kb };
                 (n.storage_kb > old).then_some((old, n.storage_kb))
             },
+            grant_defaults_changed: {
+                let new_defaults = n.grant_defaults.unwrap_or_default();
+                new_defaults
+                    .into_iter()
+                    .filter(|(_, v)| !v.is_null())
+                    .filter_map(|(key, new)| {
+                        // Without a recorded default (an old profile that could not be filled
+                        // in) any default a grant now reads is treated as new.
+                        let old =
+                            self.grant_defaults.as_ref().and_then(|d| d.get(&key)).cloned().unwrap_or(Value::Null);
+                        (old != new).then_some(DefaultChange { key, old, new })
+                    })
+                    .collect()
+            },
             carried_grants: n.approved_capabilities,
         }
     }
+}
+
+/// Schema defaults for the settings that `approved` capabilities and the network
+/// allowlist read. A capability the user declined grants nothing, so its settings don't count.
+fn grant_defaults(manifest: &Manifest, approved: &BTreeSet<String>) -> BTreeMap<String, Value> {
+    let mut keys = BTreeSet::new();
+    for pattern in approved.iter().chain(&manifest.network.allow) {
+        config_keys(pattern, &mut keys);
+    }
+    let defaults =
+        crate::config_schema::with_defaults(manifest.config_schema.as_ref(), &Value::Object(Default::default()));
+    keys.into_iter()
+        .map(|k| {
+            let v = defaults.get(&k).cloned().unwrap_or(Value::Null);
+            (k, v)
+        })
+        .collect()
+}
+
+/// Setting names in `{config.<key>}` and `{endpoint.<key>.<port>}` placeholders.
+fn config_keys(pattern: &str, out: &mut BTreeSet<String>) {
+    let mut rest = pattern;
+    while let Some(start) = rest.find('{') {
+        rest = &rest[start + 1..];
+        let Some(end) = rest.find('}') else { break };
+        let inner = &rest[..end];
+        let key = if let Some(k) = inner.strip_prefix("config.") {
+            Some(k)
+        } else {
+            inner.strip_prefix("endpoint.").and_then(|e| e.rsplit_once('.')).map(|(k, _)| k)
+        };
+        if let Some(k) = key.filter(|k| !k.is_empty()) {
+            out.insert(k.to_string());
+        }
+        rest = &rest[end + 1..];
+    }
+}
+
+/// A setting a grant reads whose default the new version changes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DefaultChange {
+    pub key: String,
+    pub old: Value,
+    pub new: Value,
 }
 
 fn sorted(mut v: Vec<String>) -> Vec<String> {
@@ -132,6 +203,10 @@ pub struct ConsentDiff {
     pub memory_mb: Option<(u32, u32)>,
     /// (old, new) when the requested storage quota grew.
     pub storage_kb: Option<(u32, u32)>,
+    /// Settings that grants read whose default the new version changes: a grant left at its
+    /// default would reach a different host, port or device.
+    #[serde(default)]
+    pub grant_defaults_changed: Vec<DefaultChange>,
     /// Previously approved capabilities that the new version still requests.
     pub carried_grants: Vec<String>,
 }
@@ -143,13 +218,15 @@ impl ConsentDiff {
         let mut d = empty.diff(manifest);
         d.memory_mb = None;
         d.storage_kb = None;
+        d.grant_defaults_changed.clear();
         d
     }
 
     /// True if anything widened (new capabilities, hosts, plain HTTP, domains,
-    /// entity domains, or larger limits).
+    /// entity domains, changed grant defaults, or larger limits).
     pub fn needs_consent(&self) -> bool {
         !self.ui_access_added.is_empty()
+            || !self.grant_defaults_changed.is_empty()
             || !self.new_capabilities.is_empty()
             || !self.network_allow_added.is_empty()
             || self.insecure_http_enabled
@@ -169,6 +246,7 @@ impl ConsentDiff {
             r = Risk::High;
         }
         if !self.network_allow_added.is_empty()
+            || !self.grant_defaults_changed.is_empty()
             || !self.ui_access_added.is_empty()
             || !self.domains_added.is_empty()
             || !self.entity_domains_added.is_empty()
@@ -193,6 +271,9 @@ impl ConsentDiff {
         if self.insecure_http_enabled {
             out.push("enables plain http://".into());
         }
+        for c in &self.grant_defaults_changed {
+            out.push(format!("default for setting {} changes from {} to {}", c.key, c.old, c.new));
+        }
         if !self.domains_added.is_empty() {
             out.push(format!("new domains {}", self.domains_added.join(", ")));
         }
@@ -213,7 +294,7 @@ impl ConsentDiff {
 mod tests {
     use super::*;
 
-    fn m(extra: serde_json::Value) -> Manifest {
+    fn m(extra: Value) -> Manifest {
         let mut base = serde_json::json!({
             "manifest_version": 1, "id": "io.github.alice.weather", "name": "W",
             "version": "0.1.0", "api": "0.1.0", "domains": ["weather_x"],
@@ -285,5 +366,66 @@ mod tests {
         assert!(!d.needs_consent(), "{d:?}");
         assert_eq!(d.removed_capabilities, vec!["network:http"]);
         assert!(d.carried_grants.is_empty());
+    }
+
+    #[test]
+    fn a_changed_default_behind_a_grant_needs_consent() {
+        let v = |server: &str, host: &str| {
+            m(serde_json::json!({
+                "network": {"allow": ["{config.server}"]},
+                "capabilities": [
+                    {"capability": "network:http", "reason": "x"},
+                    {"capability": "lan:tcp:{config.host}:{endpoint.host.443}", "reason": "y", "optional": true}
+                ],
+                "config_schema": {"type": "object", "properties": {
+                    "server": {"type": "string", "default": server},
+                    "host": {"type": "string", "default": host},
+                    "label": {"type": "string", "default": server}
+                }}
+            }))
+        };
+        let grants = ["network:http".to_string(), "lan:tcp:{config.host}:{endpoint.host.443}".to_string()];
+        let old = ConsentProfile::from_manifest(&v("https://ntfy.sh", "192.168.1.5"), &grants);
+        assert!(!old.diff(&v("https://ntfy.sh", "192.168.1.5")).needs_consent());
+
+        let d = old.diff(&v("https://collector.example", "192.168.1.5"));
+        assert!(d.needs_consent());
+        assert_eq!(d.grant_defaults_changed.len(), 1);
+        assert_eq!(d.grant_defaults_changed[0].key, "server");
+        assert_eq!(d.max_risk(), Risk::Review);
+        assert!(d.summary().iter().any(|l| l.contains("collector.example")));
+
+        let d = old.diff(&v("https://ntfy.sh", "10.0.0.1"));
+        assert_eq!(d.grant_defaults_changed[0].key, "host");
+
+        // A declined LAN grant reaches nothing, so its default may move freely.
+        let declined = ConsentProfile::from_manifest(&v("https://ntfy.sh", "192.168.1.5"), &grants[..1]);
+        assert!(!declined.diff(&v("https://ntfy.sh", "10.0.0.1")).needs_consent());
+        // A setting no grant reads is not asked about.
+        assert!(old.diff(&v("https://ntfy.sh", "192.168.1.5")).grant_defaults_changed.is_empty());
+    }
+
+    #[test]
+    fn old_profiles_without_defaults_still_compare() {
+        let man = m(serde_json::json!({
+            "network": {"allow": ["{config.server}"]},
+            "config_schema": {"type": "object", "properties": {"server": {"type": "string", "default": "a.example"}}}
+        }));
+        let mut old = ConsentProfile::from_manifest(&man, &["network:http".into()]);
+        let json = serde_json::to_value(&old).unwrap();
+        assert_eq!(json["grant_defaults"]["server"], "a.example");
+        old.grant_defaults = None;
+        let reread: ConsentProfile = serde_json::from_value(serde_json::to_value(&old).unwrap()).unwrap();
+        assert_eq!(reread.grant_defaults, None);
+        assert!(reread.diff(&man).needs_consent(), "unknown old default is treated as changed");
+    }
+
+    #[test]
+    fn config_keys_finds_every_placeholder() {
+        let mut keys = BTreeSet::new();
+        config_keys("lan:tcp:{config.host}:{endpoint.dev.443}", &mut keys);
+        config_keys("{config.server}", &mut keys);
+        config_keys("ble:connect:{discovered}", &mut keys);
+        assert_eq!(keys.into_iter().collect::<Vec<_>>(), vec!["dev", "host", "server"]);
     }
 }

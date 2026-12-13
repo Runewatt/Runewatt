@@ -302,6 +302,7 @@ pub fn diff_json(d: &ConsentDiff) -> Value {
         "domains_added": d.domains_added,
         "entity_domains_added": d.entity_domains_added,
         "sensitive_entity_domains_added": d.sensitive_entity_domains_added,
+        "grant_defaults_changed": d.grant_defaults_changed,
         "summary": d.summary(),
         "max_risk": risk_str(d.max_risk()),
     })
