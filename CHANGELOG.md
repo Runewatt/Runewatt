@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.77 (2026-12-13)
+
+- Security: each MQTT client gets a 256 KiB budget for subscriptions and one 16 MiB budget for queued messages.
+
 ## v0.8.76 (2026-12-13)
 
 - The MQTT broker reads packets in place, so a burst of small packets no longer takes quadratic time.
