@@ -267,7 +267,7 @@ pub fn match_event(t: &Trigger, index: usize, ev: &Event, change: Option<&Change
         }
         TriggerKind::DeviceEvent { device_id, definition } => {
             if ev.event_type != runewatt_core::device_triggers::EVENT
-                || ev.data.get("device_id").and_then(Value::as_str) != Some(device_id.as_str())
+                || !runewatt_core::device_triggers::names_device(&ev.data, device_id)
                 || runewatt_core::device_triggers::Definition::from_value(&ev.data).as_ref() != Some(definition)
             {
                 return None;

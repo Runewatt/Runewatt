@@ -772,7 +772,7 @@ impl Agent {
         }
         // Said on a satellite: its device, and that device's `assist_satellite` entity.
         let satellite = req.device_id.as_deref().and_then(|d| {
-            let ents = self.runewatt.registries.entities.entities_for_device(d);
+            let ents = self.runewatt.registries.device_entities(d);
             ents.into_iter().find(|e| e.entity_id.domain() == "assist_satellite").map(|e| e.entity_id.to_string())
         });
         let runs =

@@ -1201,8 +1201,11 @@ impl HostBridge for CoreBridge {
             if !runewatt_core::device_triggers::entities_for(&self.runewatt, &device, &definition).contains(&id) {
                 return Err(BridgeError::Invalid("device trigger was not discovered on this event entity".into()));
             }
+            // Old ids of devices joined into this one, so triggers set up with them still fire.
+            let former = self.runewatt.registries.devices.get(&device).map(|d| d.former_ids).unwrap_or_default();
             data["device_id"] = json!(device);
             data["plugin_id"] = json!(plugin_id);
+            data[runewatt_core::device_triggers::FORMER_IDS] = json!(former);
             self.runewatt.bus.fire(runewatt_core::device_triggers::EVENT, data.clone(), ctx.clone());
         }
         self.runewatt.bus.fire(event_type, data, ctx);

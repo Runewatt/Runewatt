@@ -66,10 +66,12 @@ describe('a device several plugins found', () => {
     await nextTick()
     expect(entry('remote.living_room_tv').device_id).toBe('living_room_tv')
     button(rows(el)[1], 'Separate')!.click()
-    await vi.waitFor(() => expect(entry('remote.living_room_tv').device_id).toBe('living_room_tv_sofabaton'))
+    await vi.waitFor(() => expect(entry('remote.living_room_tv').device_id).toBe('living_room_remote'))
     expect(entry('remote.living_room_tv').hidden_by).toBeNull()
     await vi.waitFor(() => expect(el.querySelector('[data-testid="device-sources"]')).toBeNull())
     expect(hass!.devices.find((d) => d.id === 'living_room_tv')?.kept_apart).toEqual(['sofabaton'])
+    // The remote's old id names its own device again, not the TV.
+    expect(hass!.devices.find((d) => d.id === 'living_room_tv')?.former_ids).toEqual([])
   })
 
   it('says nothing about a device one plugin provides', async () => {

@@ -164,3 +164,68 @@ async fn locks_keep_their_own_device_and_preferred_sources_hide_newcomers() {
     assert_eq!(hidden(&sw2), None);
     assert_eq!(r.device_of(&tv).platforms(), ["tv"]);
 }
+
+#[tokio::test]
+async fn a_device_trigger_set_up_with_a_joined_devices_old_id_keeps_firing() {
+    use serde_json::json;
+    use std::time::Duration;
+    let r = rig();
+    r.plugin("tv", &["media_player"], &[TV_IP], false);
+    r.plugin("remote_hub", &["event"], &[], true);
+    let tv = r.add("tv", "media_player", "tv1", device("tv1", &[("ip", "192.168.1.20")])).await.unwrap();
+    let tv_device = r.device_of(&tv).id;
+    // The remote's button, before the remote plugin said where the TV is.
+    let definition = json!({"domain": "remote_hub", "type": "press", "subtype": "power"});
+    let register = |info: DeviceInfo| {
+        let mut desc = EntityDescription::new("event", "button");
+        desc.device = Some(info);
+        let initial = StateUpdate { state: "unknown".into(), attributes: json!({"device_triggers": [definition]}) };
+        r.bridge.register_entity("remote_hub", desc, initial)
+    };
+    let button = register(device("ir-tv", &[])).await.unwrap();
+    let old = r.device_of(&button).id;
+    assert_ne!(old, tv_device);
+
+    let (automation, problems) = runewatt_automation::parse(&json!({"id": "tv", "alias": "TV", "mode": "parallel",
+        "triggers": [{"trigger": "device", "device_id": old, "domain": "remote_hub", "type": "press", "subtype": "power"}],
+        "actions": [{"event": "pressed", "event_data": {"device": "{{ trigger.device_id }}"}}]}));
+    assert!(problems.is_empty(), "{problems:?}");
+    let automation = automation.unwrap();
+    let engine = runewatt_automation::Engine::new(r.rw.clone(), Arc::new(runewatt_automation::AllowAll));
+    engine.set(automation.clone(), true);
+    let mut events = r.rw.bus.subscribe(Some(runewatt_core::device_triggers::EVENT));
+    let mut pressed = r.rw.bus.subscribe(Some("pressed"));
+    let mut press = async |forged: Value| {
+        let payload = json!({"device_trigger": true, "entity_id": button, "domain": "remote_hub", "type": "press",
+            "subtype": "power", "former_device_ids": forged});
+        r.bridge.fire_event("remote_hub", "remote_hub_event", payload).await.unwrap();
+        let event = tokio::time::timeout(Duration::from_secs(1), events.recv()).await.unwrap().unwrap();
+        engine.observe(&event);
+        let done = tokio::time::timeout(Duration::from_secs(1), pressed.recv()).await.unwrap().unwrap();
+        (event, done)
+    };
+    let (_, done) = press(json!([])).await;
+    assert_eq!(done.data["device"], old.as_str());
+
+    // The remote plugin now gives the TV's address: its device joins the TV's.
+    register(device("ir-tv", &[("ip", "192.168.1.20")])).await.unwrap();
+    assert_eq!(r.device_of(&button).id, tv_device);
+    assert!(runewatt_automation::validate::check(&r.rw, &automation).is_empty());
+    assert!(
+        runewatt_automation::validate::missing(&r.rw, &runewatt_automation::validate::Known::of(&r.rw), &automation)
+            .devices
+            .is_empty()
+    );
+    let (event, done) = press(json!(["forged"])).await;
+    assert_eq!(event.data["device_id"], tv_device.as_str());
+    assert_eq!(event.data["former_device_ids"], json!([old]), "the host says which, never the plugin");
+    assert_eq!(done.data["device"], tv_device.as_str());
+
+    // Separated again, the remote's device has its old id back, and the trigger still fires.
+    r.rw.registries.separate_source(&old, "remote_hub").unwrap();
+    assert_eq!(r.device_of(&button).id, old);
+    let (event, done) = press(json!([tv_device])).await;
+    assert_eq!(event.data["device_id"], old.as_str());
+    assert_eq!(event.data["former_device_ids"], json!([]));
+    assert_eq!(done.data["device"], old.as_str());
+}

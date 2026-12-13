@@ -44,3 +44,20 @@ it('selects a real device action and preserves unavailable saved choices', async
   expect(el.textContent).toContain('not currently discovered')
   expect(block.value.subtype).toBe('left_click')
 })
+
+it('finds the device an automation names by the id it had before it was joined into another', async () => {
+  const pinia = createPinia(); setActivePinia(pinia)
+  const hass = useHass(); hass.registry = [entry('event.remote', 'tv')]
+  hass.devices = [{ id: 'tv', name: 'TV', former_ids: ['remote'] }]
+  vi.spyOn(hass, 'entities', 'get').mockImplementation(() => states())
+  const block = ref<Block>({ trigger: 'device', device_id: 'remote', ...definition })
+  const el = document.createElement('div'); document.body.appendChild(el)
+  mounted = createApp({ render: () => h(DeviceTriggerPicker, { block: block.value, name: () => 'Living room TV', onUpdate: (value: Block) => { block.value = value } }) }).use(pinia)
+  mounted.mount(el); await nextTick()
+  const selects = el.querySelectorAll('select')
+  expect(selects[0]!.value).toBe('tv'); expect(selects[1]!.value).toBe(actionKey(definition))
+  expect(el.textContent).not.toContain('not currently discovered')
+  expect(el.textContent).not.toContain('Unavailable device')
+  // The saved automation keeps the id it has; it still works.
+  expect(block.value.device_id).toBe('remote')
+})

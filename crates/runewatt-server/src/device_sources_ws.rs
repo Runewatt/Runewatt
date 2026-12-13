@@ -41,12 +41,10 @@ fn reg_err(e: RegistryError) -> WsError {
     }
 }
 
-fn device_id<'a>(reg: &Registries, msg: &'a Map<String, Value>) -> Result<&'a str, WsError> {
+/// The device the message names (by its id, or the id of a device joined into it).
+fn device_id(reg: &Registries, msg: &Map<String, Value>) -> Result<String, WsError> {
     let id = msg.get("device_id").and_then(Value::as_str).ok_or_else(|| WsError::invalid("device_id is required"))?;
-    match reg.devices.get(id) {
-        Some(_) => Ok(id),
-        None => Err(WsError::not_found(format!("there's no device {id:?}"))),
-    }
+    reg.devices.resolve(id).ok_or_else(|| WsError::not_found(format!("there's no device {id:?}")))
 }
 
 /// Handle one of [`commands`]; `None` for any other type.
@@ -59,14 +57,14 @@ pub fn command(reg: &Registries, ty: &str, msg: &Map<String, Value>) -> Option<R
                 Some(Value::String(p)) => Some(p.as_str()),
                 _ => return Err(WsError::invalid("platform must be a plugin providing the device, or null")),
             };
-            Ok(json!(reg.prefer_source(id, platform).map_err(reg_err)?))
+            Ok(json!(reg.prefer_source(&id, platform).map_err(reg_err)?))
         })(),
         SEPARATE => (|| {
             let id = device_id(reg, msg)?;
             let platform =
                 msg.get("platform").and_then(Value::as_str).ok_or_else(|| WsError::invalid("platform is required"))?;
-            let separated = reg.separate_source(id, platform).map_err(reg_err)?;
-            Ok(json!({"device": reg.devices.get(id), "separated": separated}))
+            let separated = reg.separate_source(&id, platform).map_err(reg_err)?;
+            Ok(json!({"device": reg.devices.get(&id), "separated": separated}))
         })(),
         _ => return None,
     };
@@ -135,5 +133,20 @@ mod tests {
         let e = command(reg, SEPARATE, &msg(json!({"device_id": "x"}))).unwrap().unwrap_err();
         assert!(e.message.contains("no device"), "{e:?}");
         assert!(command(reg, "config/device_registry/update", &Map::new()).is_none());
+    }
+
+    #[test]
+    fn a_joined_devices_old_id_still_names_it() {
+        let rw = Runewatt::new_in_memory();
+        let reg = &rw.registries;
+        let dev = joined(&rw);
+        let old = reg.devices.get(&dev).unwrap().former_ids[0].clone();
+        let d = command(reg, PREFER, &msg(json!({"device_id": old, "platform": "tv"}))).unwrap().unwrap();
+        assert_eq!(d["id"], dev.as_str());
+        assert_eq!(d["former_ids"], json!([old]));
+        let both = command(reg, SEPARATE, &msg(json!({"device_id": old, "platform": "remote"}))).unwrap().unwrap();
+        assert_eq!(both["device"]["id"], dev.as_str());
+        assert_eq!(both["separated"]["id"], old.as_str());
+        assert!(both["device"].get("former_ids").is_none());
     }
 }

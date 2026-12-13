@@ -40,7 +40,7 @@ export const NEWS: NewThing[] = [
   {
     id: 'device-sources', date: '2026-12-13', where: '/entities', crumb: ['Entities', 'A device'],
     title: 'One device, even when several plugins find it',
-    body: 'When two plugins find the same device on your network, like a TV that its own plugin and your remote both control, Runewatt now puts them together as one device. Its page says which plugins it comes from, can show only one plugin\'s entities to hide the duplicates, and can separate them again.',
+    body: 'When two plugins find the same device on your network, like a TV that its own plugin and your remote both control, Runewatt now puts them together as one device. Its page says which plugins it comes from, can show only one plugin\'s entities to hide the duplicates, and can separate them again. Automations, scripts and links made with either device keep working.',
   },
   {
     id: 'frame-gallery-tvs', date: '2026-12-13', where: '/plugin-pages', crumb: ['Plugin pages'],

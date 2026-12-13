@@ -176,7 +176,9 @@ workarounds later. 0.1 plugins keep running unchanged (N-1).
    neighbor table, never for the router or itself, and joins the device
    with another integration's device that has the same MAC. It never joins two devices of
    the same plugin, a hub's children, or a device with a lock, alarm panel or camera; the
-   owner can separate a join from the device page.
+   owner can separate a join from the device page. The older device stays, and the joined
+   one's id still names it (`former_ids`), so automations, scripts, device triggers and
+   links made with either id keep working; separating gives the id back to its own device.
 
 10. **An escape hatch for entity fields: `extra`.** `entity-description` has
     `enabled-by-default` plus `extra: option<json>`. The host applies only keys in

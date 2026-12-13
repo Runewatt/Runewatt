@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { deviceName } from '@/ha/registry'
+import { deviceName, findDevice } from '@/ha/registry'
 import { officialPluginId } from '@/plugins/identity'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -30,7 +30,11 @@ const now = useNow(30_000)
 const route = useRoute()
 const router = useRouter()
 const plugin = computed(() => typeof route.query.plugin === 'string' ? officialPluginId(route.query.plugin) : null)
-const device = computed(() => typeof route.query.device === 'string' ? route.query.device : null)
+// A link made before its device was joined into another still opens that device.
+const device = computed(() => {
+  const id = typeof route.query.device === 'string' ? route.query.device : null
+  return id && (findDevice(hass.devices, id)?.id ?? id)
+})
 const deviceLabel = computed(() => { const d = device.value && devicesById.value.get(device.value); return d ? deviceName(d) : device.value ?? '' })
 const area = computed(() => typeof route.query.area === 'string' ? route.query.area : null)
 const areaLabel = computed(() => hass.areas.find((a) => a.area_id === area.value)?.name ?? area.value ?? '')

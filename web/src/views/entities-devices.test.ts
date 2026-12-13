@@ -65,6 +65,14 @@ describe('device context', () => {
     expect(el.querySelector('.chip span')?.textContent).toBe('1')
     expect(el.querySelector('.device-head h2')?.textContent).toBe('Zigbee bridge')
   })
+  it('opens a link made with the id a device had before it was joined into another', async () => {
+    const { el, router, hass } = await mount()
+    hass.devices = hass.devices.map((d) => d.id === 'bridge' ? { ...d, former_ids: ['old_bridge'] } : d)
+    await router.push('/entities?device=old_bridge'); await nextTick()
+    expect(el.querySelectorAll('[role="option"]')).toHaveLength(1)
+    expect(el.querySelector('.device-head h2')?.textContent).toBe('Zigbee bridge')
+    expect(el.textContent).not.toContain('old_bridge')
+  })
   it('shows registered devices on an empty Home and links directly to their entities', async () => {
     const { el, router, hass } = await mount(true)
     expect(el.textContent).toContain('Your devices')

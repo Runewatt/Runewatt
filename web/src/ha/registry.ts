@@ -17,8 +17,13 @@ export interface DeviceRegistryEntry {
   preferred_source?: string | null
   /** Plugins the owner separated from this device, never joined to it again. */
   kept_apart?: string[]
+  /** Ids of devices joined into this one; links and automations made with them still name it. */
+  former_ids?: string[]
 }
 export const deviceName = (d: DeviceRegistryEntry) => d.name_by_user || d.name || d.model || d.id
+/** The device an id names now: its own, or the one a device with that id was joined into. */
+export const findDevice = (devices: DeviceRegistryEntry[], id: string) =>
+  devices.find((d) => d.id === id) ?? devices.find((d) => d.former_ids?.includes(id))
 
 /** A full entry from `config/entity_registry/list` or `/get`. */
 export interface EntityRegistryEntry {

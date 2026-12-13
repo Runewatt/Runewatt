@@ -138,7 +138,14 @@ impl Known {
                 .map(|e| e.to_string())
                 .chain(runewatt.registries.entities.list().into_iter().map(|e| e.entity_id.to_string()))
                 .collect(),
-            devices: runewatt.registries.devices.list().into_iter().map(|d| d.id).collect(),
+            // A joined device's old ids still name it.
+            devices: runewatt
+                .registries
+                .devices
+                .list()
+                .into_iter()
+                .flat_map(|d| d.former_ids.into_iter().chain([d.id]))
+                .collect(),
             areas: runewatt.registries.areas.list().into_iter().map(|a| a.area_id).collect(),
         }
     }
@@ -238,8 +245,7 @@ pub fn requirements_for(runewatt: &Runewatt, a: &Automation) -> Requirements {
         r.entities.extend(
             runewatt
                 .registries
-                .entities
-                .entities_for_device(&device)
+                .device_entities(&device)
                 .into_iter()
                 .filter(|e| e.entity_id.domain() == "event")
                 .map(|e| e.entity_id.to_string()),
@@ -405,7 +411,7 @@ pub fn check(runewatt: &Runewatt, a: &Automation) -> Vec<Problem> {
                     .ok()
                     .and_then(|e| runewatt.registries.entities.get(&e))
                     .and_then(|e| e.device_id);
-                if !ent.is_empty() && owner.as_deref() != Some(device.as_str()) {
+                if !ent.is_empty() && owner.as_deref() != Some(d.id.as_str()) {
                     let name = d.name_by_user.clone().or(d.name.clone()).unwrap_or_else(|| device.clone());
                     out.push(Problem::warning(
                         format!("{path}/entity_id"),

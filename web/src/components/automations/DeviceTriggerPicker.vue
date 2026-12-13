@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useHass } from '@/stores/hass'
 import { t } from '@/i18n'
+import { findDevice } from '@/ha/registry'
 import { actionKey, actionWords, chooseAction, discoveredActions } from '@/automations/deviceTriggers'
 import type { Block } from '@/automations/types'
 import type { NameOf } from '@/automations/model'
@@ -11,7 +12,12 @@ const emit = defineEmits<{ update: [Block] }>()
 const hass = useHass()
 const actions = computed(() => discoveredActions(hass.registry, hass.entities))
 const devices = computed(() => [...new Map(actions.value.map((a) => [a.deviceId, { id: a.deviceId, name: props.name(a.entityId) }])).values()].sort((a, b) => a.name.localeCompare(b.name)))
-const choices = computed(() => actions.value.filter((a) => a.deviceId === props.block.device_id))
+// An automation made before its device was joined into another names it by its old id.
+const current = computed(() => {
+  const id = props.block.device_id ? String(props.block.device_id) : ''
+  return id && (findDevice(hass.devices, id)?.id ?? id)
+})
+const choices = computed(() => actions.value.filter((a) => a.deviceId === current.value))
 const selected = computed(() => actionKey({ domain: String(props.block.domain ?? ''), type: String(props.block.type ?? ''), subtype: String(props.block.subtype ?? '') }))
 const missing = computed(() => !!props.block.type && !choices.value.some((a) => actionKey(a) === selected.value))
 function device(id: string) {
@@ -27,9 +33,9 @@ function action(key: string) {
   <div class="device-trigger-fields">
     <label class="field">
       <span>{{ t('ak.f.device') }}</span>
-      <select class="input" :value="block.device_id ?? ''" @change="device(($event.target as HTMLSelectElement).value)">
+      <select class="input" :value="current" @change="device(($event.target as HTMLSelectElement).value)">
         <option value="" disabled>{{ t('dt.choose_device') }}</option>
-        <option v-if="block.device_id && !devices.some((d) => d.id === block.device_id)" :value="String(block.device_id)">{{ t('dt.unavailable_device', { id: String(block.device_id) }) }}</option>
+        <option v-if="current && !devices.some((d) => d.id === current)" :value="current">{{ t('dt.unavailable_device', { id: current }) }}</option>
         <option v-for="d in devices" :key="d.id" :value="d.id">{{ d.name }}</option>
       </select>
     </label>

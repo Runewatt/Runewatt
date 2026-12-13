@@ -624,8 +624,12 @@ two or more sources, taken from the device's `identifiers` and the entities' `pl
 | `runewatt/device/prefer_source` | `device_id`, `platform: string \| null` | the device entry. **Show only this one** hides the other plugins' entities with `hidden_by: "source"` (dashboards and voice skip them; nothing is removed, and the owner's own hiding is left alone); **Show all** (`null`) shows them again. Entities a plugin adds later follow the choice |
 | `runewatt/device/separate` | `device_id`, `platform` | `{device, separated}`. **Separate** (after a confirm) makes that plugin's part a device of its own, under its id from before the join when that's free, unhidden; the two keep `kept_apart` and are never joined again |
 
-The device entry carries `identifiers`, `preferred_source` and `kept_apart` for this
-(`DeviceRegistryEntry` in `ha/registry.ts`). The demo's living room TV is such a device: its own
+The device entry carries `identifiers`, `preferred_source`, `kept_apart` and `former_ids` for
+this (`DeviceRegistryEntry` in `ha/registry.ts`). `former_ids` are the ids of devices joined into
+this one: the server still takes them for the device wherever a device id goes (device registry
+commands, device triggers, conditions and actions, service targets), and the UI resolves them
+with `findDevice`, so `/entities?device=<old id>` and the device trigger picker open the joined
+device. Separating gives the id back to the separated device. The demo's living room TV is such a device: its own
 plugin and the remote hub both found it, and only the TV plugin's entities show.
 
 ## Plugin-management API (implemented by runewatt-server)

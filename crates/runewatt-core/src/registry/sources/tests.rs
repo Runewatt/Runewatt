@@ -88,7 +88,7 @@ fn a_lone_device_gets_the_mac_and_a_second_integration_joins_it() {
     let render = ent(&r, "media_player", "dlna", "render", &dlna.id);
     assert_eq!(r.learn_mac(&dlna.id, "dlna", MAC, &no_sensitive).unwrap(), MacOutcome::Joined(tv.id.clone()));
     // The older device stays, with both integrations' identifiers and entities.
-    assert!(r.devices.get(&dlna.id).is_none());
+    assert!(r.devices.list().iter().all(|d| d.id != dlna.id));
     let joined = r.devices.get(&tv.id).unwrap();
     assert_eq!(joined.platforms(), ["tv", "dlna"]);
     assert_eq!(joined.joined, [("dlna".to_owned(), dlna.id.clone())]);
@@ -280,4 +280,69 @@ fn forgetting_an_integration_takes_it_off_shared_devices() {
     assert_eq!(d.preferred_source, None);
     assert!(d.has_mac(MAC));
     assert_eq!(r.entities.get(&power).unwrap().hidden_by, None);
+}
+
+#[test]
+fn a_joined_devices_old_id_still_names_it_until_it_is_separated() {
+    let r = reg();
+    let tv = dev(&r, "tv", "1");
+    r.learn_mac(&tv.id, "tv", MAC, &no_sensitive).unwrap();
+    let remote = dev(&r, "remote", "hub");
+    let button = ent(&r, "event", "remote", "button", &remote.id);
+    assert_eq!(r.learn_mac(&remote.id, "remote", MAC, &no_sensitive).unwrap(), MacOutcome::Joined(tv.id.clone()));
+
+    // Automations, scripts and dashboards that know the remote's id find the joined device.
+    assert_eq!(r.devices.get(&remote.id).unwrap().id, tv.id);
+    assert_eq!(r.devices.resolve(&remote.id).as_deref(), Some(tv.id.as_str()));
+    assert_eq!(r.devices.get(&tv.id).unwrap().former_ids, std::slice::from_ref(&remote.id));
+    assert_eq!(r.device_entities(&remote.id).len(), 1);
+    assert_eq!(r.sources(&remote.id), r.sources(&tv.id));
+    let renamed = r
+        .devices
+        .update(&remote.id, DeviceUpdate { name_by_user: Some(Some("Den TV".into())), ..Default::default() })
+        .unwrap();
+    assert_eq!(renamed.id, tv.id);
+    assert_eq!(r.devices.set_area(&remote.id, Some("den".into())).unwrap().id, tv.id);
+    r.prefer_source(&remote.id, Some("tv")).unwrap();
+    assert_eq!(r.entities.get(&button).unwrap().hidden_by.as_deref(), Some(HIDDEN_BY_SOURCE));
+    // Removing goes by a device's own id only.
+    assert!(r.devices.remove(&remote.id).is_err());
+    // A device with an id that names another can't be added.
+    let mut copy = r.devices.get(&tv.id).unwrap();
+    copy.identifiers = vec![("other".into(), "x".into())];
+    copy.id = remote.id.clone();
+    assert!(r.devices.insert(copy).is_err());
+
+    // Separating gives the id back to the remote's own device; it no longer names the TV.
+    let apart = r.separate_source(&remote.id, "remote").unwrap();
+    assert_eq!(apart.id, remote.id);
+    assert!(apart.former_ids.is_empty());
+    assert!(r.devices.get(&tv.id).unwrap().former_ids.is_empty());
+    assert_eq!(r.devices.resolve(&remote.id).as_deref(), Some(remote.id.as_str()));
+    assert_eq!(r.entities.get(&button).unwrap().device_id.as_deref(), Some(remote.id.as_str()));
+    assert_eq!(r.device_entities(&remote.id).len(), 1);
+    assert_eq!(r.devices.resolve("nope"), None);
+}
+
+#[test]
+fn old_ids_carry_over_when_a_joined_device_joins_another() {
+    let r = reg();
+    let a = dev(&r, "a", "1");
+    r.learn_mac(&a.id, "a", MAC, &no_sensitive).unwrap();
+    let b = dev(&r, "b", "1");
+    r.learn_mac(&b.id, "b", MAC, &no_sensitive).unwrap();
+    // A device made later still loses to the older one, and brings what it had absorbed.
+    let mut c = r.devices.get(&a.id).unwrap();
+    c.id = "newer".into();
+    c.identifiers = vec![("c".into(), "1".into())];
+    c.connections.clear();
+    c.learned_macs.clear();
+    c.former_ids = vec!["oldest".into()];
+    r.devices.insert(c).unwrap();
+    r.devices.absorb(&a.id, "newer").unwrap();
+    let all = r.devices.get(&a.id).unwrap();
+    assert_eq!(all.former_ids, [b.id.clone(), "newer".into(), "oldest".into()]);
+    for id in [&b.id, "newer", "oldest"] {
+        assert_eq!(r.devices.resolve(id).as_deref(), Some(a.id.as_str()), "{id}");
+    }
 }

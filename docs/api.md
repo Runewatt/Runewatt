@@ -92,7 +92,7 @@ that has `registry:write`. The web app uses the same commands: **Settings → Ar
 | `config/area_registry/update` | `area_id` and the fields to change |
 | `config/area_registry/delete` | `area_id`. Its devices and entities are left without an area |
 | `config/device_registry/update` | `device_id`, and `area_id`, `name_by_user`, `disabled_by` |
-| `runewatt/device/prefer_source` | `device_id`, `platform` (or `null`): on a device several plugins provide, show only that plugin's entities (the others get `hidden_by: "source"`), or all again |
+| `runewatt/device/prefer_source` | `device_id` (or the id of a device joined into it, see `former_ids`), `platform` (or `null`): on a device several plugins provide, show only that plugin's entities (the others get `hidden_by: "source"`), or all again |
 | `runewatt/device/separate` | `device_id`, `platform`: that plugin's part becomes a device of its own (its old id when free), never joined back. Returns `{device, separated}` |
 | `config/entity_registry/update` | `entity_id`, and `name`, `icon`, `area_id`, `hidden_by`, `disabled_by`, `new_entity_id`. Returns `{"entity_entry": ...}` |
 | `config/entity_registry/remove` | `entity_id`, for an entity that nothing provides any more |

@@ -55,6 +55,10 @@ pub struct DeviceEntry {
     /// again gives back the id automations knew.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub joined: Vec<(String, String)>,
+    /// Ids of devices joined into this one. They still name this device wherever a device id
+    /// is looked up (automations, scripts, dashboards), so joining breaks nothing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub former_ids: Vec<String>,
     /// The integration whose entities are shown when several provide this device; the others'
     /// are hidden (`hidden_by: "source"`), not removed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -251,8 +255,16 @@ impl DeviceRegistry {
         self.devices.read().clone()
     }
 
+    /// The device with this id, or the one a device with this id was joined into.
     pub fn get(&self, id: &str) -> Option<DeviceEntry> {
-        self.devices.read().iter().find(|d| d.id == id).cloned()
+        let devices = self.devices.read();
+        find(&devices, id).map(|i| devices[i].clone())
+    }
+
+    /// The id a device id names now: itself, or the device it was joined into. `None` if no
+    /// device has it.
+    pub fn resolve(&self, id: &str) -> Option<String> {
+        self.get(id).map(|d| d.id)
     }
 
     /// Rename a host-approved integration namespace, keeping device IDs and room assignments.
@@ -453,6 +465,7 @@ impl DeviceRegistry {
                     via_device_id: info.parent_device_id.clone(),
                     learned_macs: vec![],
                     joined: vec![],
+                    former_ids: vec![],
                     preferred_source: None,
                     kept_apart: vec![],
                 };
@@ -469,10 +482,8 @@ impl DeviceRegistry {
     /// Owner edits: a device's area, the name the owner gave it, whether it's disabled.
     pub fn update(&self, device_id: &str, upd: DeviceUpdate) -> Result<DeviceEntry, RegistryError> {
         let mut devices = self.devices.write();
-        let d = devices
-            .iter_mut()
-            .find(|d| d.id == device_id)
-            .ok_or_else(|| RegistryError::NotFound(format!("device {device_id}")))?;
+        let i = find(&devices, device_id).ok_or_else(|| RegistryError::NotFound(format!("device {device_id}")))?;
+        let d = &mut devices[i];
         if let Some(a) = upd.area_id {
             d.area_id = a;
         }
@@ -500,10 +511,8 @@ impl DeviceRegistry {
 
     pub fn set_area(&self, device_id: &str, area_id: Option<String>) -> Result<DeviceEntry, RegistryError> {
         let mut devices = self.devices.write();
-        let d = devices
-            .iter_mut()
-            .find(|d| d.id == device_id)
-            .ok_or_else(|| RegistryError::NotFound(format!("device {device_id}")))?;
+        let i = find(&devices, device_id).ok_or_else(|| RegistryError::NotFound(format!("device {device_id}")))?;
+        let d = &mut devices[i];
         d.area_id = area_id;
         d.modified_at = time::now();
         let d = d.clone();
@@ -525,10 +534,8 @@ impl DeviceRegistry {
         f: impl FnOnce(&mut DeviceEntry) -> bool,
     ) -> Result<DeviceEntry, RegistryError> {
         let mut devices = self.devices.write();
-        let d = devices
-            .iter_mut()
-            .find(|d| d.id == device_id)
-            .ok_or_else(|| RegistryError::NotFound(format!("device {device_id}")))?;
+        let i = find(&devices, device_id).ok_or_else(|| RegistryError::NotFound(format!("device {device_id}")))?;
+        let d = &mut devices[i];
         if !f(d) {
             return Ok(d.clone());
         }
@@ -544,7 +551,9 @@ impl DeviceRegistry {
     /// be free and it must share no identifier with a device here.
     pub(super) fn insert(&self, mut d: DeviceEntry) -> Result<DeviceEntry, RegistryError> {
         let mut devices = self.devices.write();
-        if devices.iter().any(|x| x.id == d.id || x.identifiers.iter().any(|i| d.identifiers.contains(i))) {
+        if devices.iter().any(|x| {
+            x.id == d.id || x.former_ids.contains(&d.id) || x.identifiers.iter().any(|i| d.identifiers.contains(i))
+        }) {
             return Err(RegistryError::AlreadyExists(format!("device {}", d.id)));
         }
         let now = time::now();
@@ -558,11 +567,6 @@ impl DeviceRegistry {
         }
         self.bus.fire(DEVICE_REGISTRY_UPDATED, json!({"action": "create", "device_id": d.id}), Context::new());
         Ok(d)
-    }
-
-    /// Whether a device has this id.
-    pub(super) fn id_taken(&self, id: &str) -> bool {
-        self.devices.read().iter().any(|d| d.id == id)
     }
 
     /// Join `gone` into `keep`: its identifiers, connections and learned MACs move over, and
@@ -613,6 +617,11 @@ impl DeviceRegistry {
             }
         }
         d.joined.extend(gd.joined);
+        for id in std::iter::once(gd.id.clone()).chain(gd.former_ids) {
+            if !d.former_ids.contains(&id) {
+                d.former_ids.push(id);
+            }
+        }
         for p in gd.kept_apart {
             if !d.kept_apart.contains(&p) {
                 d.kept_apart.push(p);
@@ -640,6 +649,7 @@ impl DeviceRegistry {
         Ok(d)
     }
 
+    /// Remove a device by its own id (never by one joined into it).
     pub fn remove(&self, device_id: &str) -> Result<(), RegistryError> {
         let mut devices = self.devices.write();
         let before = devices.len();
@@ -653,4 +663,13 @@ impl DeviceRegistry {
         self.bus.fire(DEVICE_REGISTRY_UPDATED, json!({"action": "remove", "device_id": device_id}), Context::new());
         Ok(())
     }
+}
+
+/// Where the device with this id is, or else the device it was joined into.
+fn find(devices: &[DeviceEntry], id: &str) -> Option<usize> {
+    devices.iter().position(|d| d.id == id).or_else(|| alias(devices, id))
+}
+
+fn alias(devices: &[DeviceEntry], id: &str) -> Option<usize> {
+    devices.iter().position(|d| d.former_ids.iter().any(|x| x == id))
 }

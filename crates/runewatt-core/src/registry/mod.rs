@@ -57,6 +57,14 @@ impl Registries {
         Ok(Self { entities, devices, areas: Arc::new(AreaRegistry::load(config_dir, bus)?) })
     }
 
+    /// The entities on a device, by its id or the id of a device joined into it.
+    pub fn device_entities(&self, device_id: &str) -> Vec<EntityEntry> {
+        match self.devices.resolve(device_id) {
+            Some(id) => self.entities.entities_for_device(&id),
+            None => self.entities.entities_for_device(device_id),
+        }
+    }
+
     /// Delete an area, taking it off the devices and entities in it (as HA does).
     pub fn remove_area(&self, area_id: &str) -> Result<(), RegistryError> {
         self.areas.remove(area_id)?;

@@ -3,7 +3,7 @@
 
 import { DEMO_AREAS, DEMO_SEEDS } from './mockData'
 import type { AreaRegistryEntry, HassAttributes, HassEntity } from './types'
-import { HELPER_DOMAINS, WEEK, helperEntityDomain, isHelperDomain, type DeviceRegistryEntry, type EntityRegistryEntry, type HelperDomain, type HelperItem, type ScheduleBlock } from './registry'
+import { HELPER_DOMAINS, WEEK, findDevice, helperEntityDomain, isHelperDomain, type DeviceRegistryEntry, type EntityRegistryEntry, type HelperDomain, type HelperItem, type ScheduleBlock } from './registry'
 
 export class RegistryError extends Error {
   constructor(
@@ -47,14 +47,18 @@ export function hms(total: number): string {
 
 /**
  * A TV that two plugins found: its own plugin and the remote hub that also controls it. Runewatt
- * joined them by the MAC at its address; the owner shows only the TV plugin's entities.
+ * joined them by the MAC at its address; the owner shows only the TV plugin's entities. The
+ * remote hub's device had its own id before; it still names the TV until they're separated.
  */
 const DEMO_DEVICES: DeviceRegistryEntry[] = [
   {
     id: 'living_room_tv', name: 'Living room TV', manufacturer: 'Samsung', model: 'QN90B', area_id: 'living_room',
     identifiers: [['samsung_tv', 'uuid-4f2a'], ['sofabaton', 'device-7']], preferred_source: 'samsung_tv',
+    former_ids: ['living_room_remote'],
   },
 ]
+/** The id each plugin's part of a joined demo device had before, given back when separated. */
+const DEMO_JOINED: Record<string, string> = { 'living_room_tv sofabaton': 'living_room_remote' }
 const DEMO_DEVICE_ENTITIES: Record<string, { platform: string; device_id: string; hidden_by?: string }> = {
   'media_player.living_room_tv': { platform: 'samsung_tv', device_id: 'living_room_tv' },
   'remote.living_room_tv': { platform: 'sofabaton', device_id: 'living_room_tv', hidden_by: 'source' },
@@ -274,7 +278,7 @@ export class RegistriesMock {
 
   // ---- devices several plugins found ----
   private device(id: string): DeviceRegistryEntry {
-    const d = this.devices.find((x) => x.id === id)
+    const d = findDevice(this.devices, id)
     if (!d) throw new RegistryError('not_found', `there's no device "${id}"`)
     return d
   }
@@ -288,8 +292,9 @@ export class RegistriesMock {
     this.host.fireEvent('entity_registry_updated', { action: 'update' })
   }
 
-  private preferSource(id: string, platform: string | null) {
-    const d = this.device(id)
+  private preferSource(deviceId: string, platform: string | null) {
+    const d = this.device(deviceId)
+    const id = d.id
     if (platform && ![...this.entries.values()].some((e) => e.device_id === id && e.platform === platform) && !d.identifiers?.some(([p]) => p === platform))
       fail(`${platform} doesn't provide device ${id}`)
     d.preferred_source = platform
@@ -298,8 +303,9 @@ export class RegistriesMock {
     return d
   }
 
-  private separateSource(id: string, platform: string) {
-    const d = this.device(id)
+  private separateSource(deviceId: string, platform: string) {
+    const d = this.device(deviceId)
+    const id = d.id
     const ids = (d.identifiers ?? []).filter(([p]) => p === platform)
     if (!ids.length) fail(`${platform} doesn't provide device ${id}`)
     if (ids.length === d.identifiers!.length) fail(`${platform} is the only integration providing ${id}`)
@@ -307,7 +313,9 @@ export class RegistriesMock {
     d.identifiers = d.identifiers!.filter(([p]) => p !== platform)
     d.kept_apart = [...(d.kept_apart ?? []), platform]
     if (d.preferred_source === platform) d.preferred_source = null
-    const separated: DeviceRegistryEntry = { ...d, id: `${id}_${platform}`, name_by_user: null, identifiers: ids, preferred_source: null, kept_apart: rest }
+    const old = DEMO_JOINED[`${id} ${platform}`]
+    d.former_ids = (d.former_ids ?? []).filter((x) => x !== old)
+    const separated: DeviceRegistryEntry = { ...d, id: old ?? `${id}_${platform}`, name_by_user: null, identifiers: ids, preferred_source: null, kept_apart: rest, former_ids: [] }
     this.devices.push(separated)
     for (const e of this.entries.values()) {
       if (e.device_id !== id || e.platform !== platform) continue

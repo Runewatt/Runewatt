@@ -32,11 +32,9 @@ impl Registries {
     /// The integrations providing a device, each with how many of its entities are on it:
     /// the ones whose identifiers it holds first, then any other whose entities point at it.
     pub fn sources(&self, device_id: &str) -> Vec<(String, usize)> {
-        let mut out: Vec<(String, usize)> = match self.devices.get(device_id) {
-            Some(d) => d.platforms().into_iter().map(|p| (p, 0)).collect(),
-            None => return vec![],
-        };
-        for e in self.entities.entities_for_device(device_id) {
+        let Some(d) = self.devices.get(device_id) else { return vec![] };
+        let mut out: Vec<(String, usize)> = d.platforms().into_iter().map(|p| (p, 0)).collect();
+        for e in self.entities.entities_for_device(&d.id) {
             match out.iter_mut().find(|(p, _)| *p == e.platform) {
                 Some((_, n)) => *n += 1,
                 None => out.push((e.platform.clone(), 1)),
@@ -62,6 +60,7 @@ impl Registries {
     ) -> Result<MacOutcome, RegistryError> {
         let mac = normalize_mac(mac).ok_or_else(|| RegistryError::Invalid(format!("{mac:?} isn't a MAC address")))?;
         let dev = self.devices.get(device_id).ok_or_else(|| RegistryError::NotFound(format!("device {device_id}")))?;
+        let device_id = dev.id.as_str();
         if !dev.platforms().iter().any(|p| p == platform) {
             return Err(RegistryError::Invalid(format!("device {device_id} isn't one of {platform}'s")));
         }
@@ -178,6 +177,7 @@ impl Registries {
 
     fn split(&self, device_id: &str, platform: &str, keep_apart: bool) -> Result<DeviceEntry, RegistryError> {
         let d = self.devices.get(device_id).ok_or_else(|| RegistryError::NotFound(format!("device {device_id}")))?;
+        let device_id = d.id.as_str();
         let ids: Vec<(String, String)> = d.identifiers.iter().filter(|(dom, _)| dom == platform).cloned().collect();
         if ids.is_empty() {
             return Err(RegistryError::Invalid(format!("{platform} doesn't provide device {device_id}")));
@@ -186,13 +186,10 @@ impl Registries {
         if rest.is_empty() {
             return Err(RegistryError::Invalid(format!("{platform} is the only integration providing {device_id}")));
         }
-        let id = d
-            .joined
-            .iter()
-            .find(|(p, _)| p == platform)
-            .map(|(_, old)| old.clone())
-            .filter(|old| !self.devices.id_taken(old))
-            .unwrap_or_else(random_id);
+        let old = d.joined.iter().find(|(p, _)| p == platform).map(|(_, old)| old.clone());
+        // Free, or only naming this device (as one joined into it).
+        let free = |old: &String| self.devices.resolve(old).is_none_or(|now| now == device_id);
+        let id = old.clone().filter(free).unwrap_or_else(random_id);
         let learned: Vec<LearnedMac> = d
             .learned_macs
             .iter()
@@ -204,6 +201,8 @@ impl Registries {
             d.learned_macs.retain(|l| l.platform != platform);
             d.identifiers.retain(|(dom, _)| dom != platform);
             d.joined.retain(|(p, _)| p != platform);
+            // The old id names the separated device again, not this one.
+            d.former_ids.retain(|x| Some(x) != old.as_ref());
             if keep_apart && !d.kept_apart.iter().any(|p| p == platform) {
                 d.kept_apart.push(platform.to_owned());
             }
@@ -218,6 +217,7 @@ impl Registries {
             connections: vec![],
             learned_macs: learned,
             joined: vec![],
+            former_ids: vec![],
             preferred_source: None,
             kept_apart: if keep_apart { rest } else { vec![] },
             name_by_user: None,
@@ -251,7 +251,7 @@ impl Registries {
             d.preferred_source = platform.map(str::to_owned);
             changed
         })?;
-        self.apply_preferred_source(device_id);
+        self.apply_preferred_source(&d.id);
         Ok(d)
     }
 
@@ -259,7 +259,7 @@ impl Registries {
     /// entity joins the device).
     pub fn apply_preferred_source(&self, device_id: &str) {
         let Some(d) = self.devices.get(device_id) else { return };
-        for e in self.entities.entities_for_device(device_id) {
+        for e in self.entities.entities_for_device(&d.id) {
             let hide = d.preferred_source.as_deref().is_some_and(|p| p != e.platform);
             if hide != (e.hidden_by.as_deref() == Some(HIDDEN_BY_SOURCE)) {
                 self.entities.set_source_hidden(&e.entity_id, hide);

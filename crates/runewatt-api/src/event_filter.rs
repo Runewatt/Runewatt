@@ -186,7 +186,7 @@ fn generic_entity_refs_ok(scopes: &dyn Viewer, data: &Value) -> bool {
 }
 
 fn device_has_readable_entity(scopes: &dyn Viewer, h: &Runewatt, device_id: &str) -> bool {
-    h.registries.entities.entities_for_device(device_id).iter().any(|e| scopes.can_read_entity(e.entity_id.as_str()))
+    h.registries.device_entities(device_id).iter().any(|e| scopes.can_read_entity(e.entity_id.as_str()))
 }
 
 /// Areas this token may know about: all with `registry:read` or when it reads every entity,

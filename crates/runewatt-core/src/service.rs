@@ -332,7 +332,9 @@ impl ServiceRegistry {
             }
         }
         for dev in str_list(data.get("device_id"), "device_id")? {
-            out.extend(ents.entities_for_device(&dev).iter().filter(|e| enabled(e)).map(|e| e.entity_id.clone()));
+            out.extend(
+                self.registries.device_entities(&dev).iter().filter(|e| enabled(e)).map(|e| e.entity_id.clone()),
+            );
         }
         let areas = str_list(data.get("area_id"), "area_id")?;
         if !areas.is_empty() {
