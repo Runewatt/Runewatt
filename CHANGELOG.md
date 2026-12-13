@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.61 (2026-12-13)
+
+- Plugins on a phone: all four tabs show (wrapping to a second row when needed), and Look again stays beside its heading.
+
 ## v0.8.60 (2026-12-13)
 
 - Editors: the When it's already running choice now shows its whole wording.
