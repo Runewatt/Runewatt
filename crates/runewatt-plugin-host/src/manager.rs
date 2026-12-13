@@ -92,7 +92,7 @@ pub enum HostError {
     #[error("invalid config: {0}")]
     Config(String),
     /// The config only lacks settings the plugin requires: installed, not set up yet.
-    #[error("not set up yet: {0}")]
+    #[error("{NOT_SET_UP}: {0}")]
     Unset(String),
     #[error("failed to compile component: {0}")]
     Compile(String),
@@ -111,6 +111,10 @@ impl From<crate::ipc::LoadError> for HostError {
         }
     }
 }
+
+/// How an error says a plugin isn't set up yet, whether the host found its required settings
+/// empty or the plugin said so from `init` (the server counts these as waiting for setup).
+pub const NOT_SET_UP: &str = "not set up yet";
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]

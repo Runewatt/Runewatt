@@ -2,6 +2,7 @@
 import Icon from './Icon.vue'
 import ApplySettings from './ApplySettings.vue'
 import NewPip from './NewPip.vue'
+import AttentionCount from './AttentionCount.vue'
 import type { IconName } from './icons'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useUi } from '@/stores/ui'
@@ -10,10 +11,12 @@ import { newsTray, newsAvailable, newUnder, unseen, notesCount, notesTitle } fro
 import { locale, t, type Key } from '@/i18n'
 import { useThemeStore } from '@/stores/theme'
 import { usePersistentNotes } from '@/stores/persistentNotes'
+import { useAttention } from '@/stores/attention'
 
 const ui = useUi()
 const pluginPages = usePluginPages()
 const notes = usePersistentNotes()
+const attention = useAttention()
 
 const places: { to: string; label: Key; icon: IconName }[] = [
   { to: '/', label: 'nav.home', icon: 'home' },
@@ -68,7 +71,7 @@ onBeforeUnmount(() => {
     <ul class="links">
       <li v-for="l in links" :key="l.to">
         <RouterLink :to="l.to" class="link" :active-class="l.to === '/' ? '' : 'active'" exact-active-class="active">
-          <span class="link-icon"><Icon :name="l.icon" :size="22" /><span v-if="l.to !== '/'" class="link-pip"><NewPip :ids="newUnder(l.to)" /></span></span>
+          <span class="link-icon"><Icon :name="l.icon" :size="22" /><span v-if="l.to !== '/'" class="link-pip" :class="{ left: attention.counts[l.to] }"><NewPip :ids="newUnder(l.to)" /></span><span v-if="attention.counts[l.to]" class="link-attn"><AttentionCount :count="attention.counts[l.to]!" :label="t('nav.attention', { count: attention.counts[l.to]! })" /></span></span>
           <span class="link-label fit">{{ t(l.label) }}</span>
         </RouterLink>
       </li>
@@ -174,6 +177,18 @@ onBeforeUnmount(() => {
   top: -2px;
   right: 2px;
   display: flex;
+}
+/* With a count on the right, what's new moves to the left. */
+.link-pip.left {
+  right: auto;
+  left: 2px;
+}
+.link-attn {
+  position: absolute;
+  top: -4px;
+  right: -2px;
+  display: flex;
+  align-items: center;
 }
 .news-btn {
   display: grid;

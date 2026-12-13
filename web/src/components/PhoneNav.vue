@@ -9,6 +9,7 @@ import { routeTitle } from '@/routeTitle'
 import Icon from './Icon.vue'
 import ApplySettings from './ApplySettings.vue'
 import NewPip from './NewPip.vue'
+import AttentionCount from './AttentionCount.vue'
 import { ICONS, type IconName } from './icons'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
@@ -19,6 +20,7 @@ import { useAppThemeVars } from '@/themes/appVars'
 import { sharePath } from '@/share/link'
 import { newOn, newsTray, newsAvailable, newUnder, unseen, notesTitle } from '@/news'
 import { usePersistentNotes } from '@/stores/persistentNotes'
+import { useAttention } from '@/stores/attention'
 import { t, type Key } from '@/i18n'
 
 const route = useRoute()
@@ -26,6 +28,9 @@ const router = useRouter()
 const hass = useHass()
 const ui = useUi()
 const notes = usePersistentNotes()
+const attention = useAttention()
+/** Everything that needs the owner, for the menu button. */
+const attentionTotal = computed(() => (guest.value ? 0 : Object.values(attention.counts).reduce((a, b) => a + b, 0)))
 const dashboards = useDashboards()
 const { groups: settingsGroups, pages: settingsPages, refresh: refreshSettings } = useSettingsPages()
 const pluginPages = usePluginPages()
@@ -155,8 +160,9 @@ function onTouchEnd(e: TouchEvent) {
 
 <template>
   <header class="appbar" :class="{ scrolled }">
-    <button ref="burger" class="bar-btn" type="button" :aria-label="t('nav.menu')" aria-controls="phone-menu" :aria-expanded="ui.menuOpen" @click="ui.menuOpen = true">
+    <button ref="burger" class="bar-btn burger" type="button" :aria-label="attentionTotal ? `${t('nav.menu')}, ${t('nav.attention', { count: attentionTotal })}` : t('nav.menu')" aria-controls="phone-menu" :aria-expanded="ui.menuOpen" @click="ui.menuOpen = true">
       <Icon name="menu" :size="22" />
+      <span v-if="attentionTotal" class="burger-count" aria-hidden="true"><AttentionCount :count="attentionTotal" :label="t('nav.attention', { count: attentionTotal })" /></span>
     </button>
     <div class="where">
       <RouterLink :to="homeTo" class="mark" :aria-label="t('nav.runewatt_home')" :tabindex="scrolled ? -1 : 0" :aria-hidden="scrolled">
@@ -222,6 +228,7 @@ function onTouchEnd(e: TouchEvent) {
                   <Icon :name="p.icon" :size="20" />
                   <span>{{ t(p.label) }}</span>
                   <NewPip :ids="newUnder(p.to)" />
+                  <span v-if="attention.counts[p.to]" class="item-attn"><AttentionCount :count="attention.counts[p.to]!" :label="t('nav.attention', { count: attention.counts[p.to]! })" /></span>
                 </RouterLink>
               </li>
               <li v-if="unseen.length || newsAvailable">
@@ -295,6 +302,19 @@ function onTouchEnd(e: TouchEvent) {
 }
 .bell {
   position: relative;
+}
+.burger {
+  position: relative;
+}
+.burger-count {
+  position: absolute;
+  top: 3px;
+  right: 1px;
+  display: flex;
+}
+.item-attn {
+  margin-left: auto;
+  display: flex;
 }
 .bell-count {
   position: absolute;

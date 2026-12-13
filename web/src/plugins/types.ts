@@ -24,6 +24,7 @@
 //   runewatt/plugins/catalog_status / refresh_catalog -> CatalogStatus
 //   runewatt/plugins/worker                    -> PluginProcess  (the separate plugin process)
 //   runewatt/plugins/subscribe                 -> events: PluginStatsEvent  (every ~2s)
+//   runewatt/plugins/attention                 -> events: {plugins: {setup, broken}} now and on change
 
 import { locale, t, type Key } from '@/i18n'
 
@@ -441,11 +442,14 @@ export interface InstalledPlugin extends RegistryPlugin {
   revoked?: string
   /** Problems the owner should look at, e.g. a sensitive entity id another plugin holds. */
   warnings?: string[]
+  /** Waiting for its owner: settings it requires are empty, or its setup says to set it up or pair it. */
+  needs_setup?: boolean
 }
 
 export interface PluginStatsEvent {
   plugin_id: string
   status: PluginStatus
+  needs_setup?: boolean
   resources: PluginResources
 }
 

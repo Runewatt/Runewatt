@@ -43,6 +43,10 @@
   "nav.whats_new": "What's new",
   "nav.new_count": "{count} new",
   "nav.count_paren": " ({count})",
+  "nav.attention": {
+    "one": "{count} needs your attention",
+    "other": "{count} need your attention"
+  },
   "nav.main": "Main",
   "nav.runewatt_home": "Runewatt home",
   "nav.menu": "Menu",
@@ -1497,6 +1501,10 @@
   "pv.s_disabled": "Disabled",
   "pv.s_invalid": "Invalid",
   "pv.s_active": "Active",
+  "pv.s_needs_setup": "Needs setup",
+  "pv.needs_fields": "Enter its {fields} in Settings, and it starts.",
+  "pv.needs_setup_hint": "Open its setup to finish setting it up.",
+  "pv.set_up": "Set up",
   "pv.w_running": {
     "one": "{count} plugin, running for {time}",
     "other": "{count} plugins, running for {time}"

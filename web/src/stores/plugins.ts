@@ -57,6 +57,7 @@ export const usePlugins = defineStore('plugins', () => {
           if (p) {
             p.status = ev.status
             p.resources = ev.resources
+            if (ev.needs_setup !== undefined) p.needs_setup = ev.needs_setup
           }
         }, { type: 'runewatt/plugins/subscribe' })
       }

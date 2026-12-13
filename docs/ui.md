@@ -630,7 +630,8 @@ an unsupported server via `unknown_command` and shows an explanation instead of 
 | `runewatt/plugins/catalog_status`, `refresh_catalog` | – | `CatalogStatus` |
 | `runewatt/plugins/worker` | – | `PluginProcess`: the separate plugin processes, one per trust tier, with their lockdown, memory and restarts (process-isolation.md) |
 | `runewatt/plugins/from_github`, `github_*` | see plugins.md | installing from a GitHub repository |
-| `runewatt/plugins/subscribe` | – | events `{plugin_id, status, resources:{cpu_pct, mem_bytes, mem_limit_bytes, restarts}}` every ~2 s |
+| `runewatt/plugins/subscribe` | – | events `{plugin_id, status, needs_setup, resources:{cpu_pct, mem_bytes, mem_limit_bytes, restarts}}` every ~2 s |
+| `runewatt/plugins/attention` | – | events `{plugins:{setup, broken}}`: enabled plugins waiting for setup and ones that stopped, now and on each change; the count on the navigation |
 
 Shapes are in `web/src/plugins/types.ts`. Key fields the backend needs to supply:
 - `capabilities[]: {id, capability?, scope?: string[], justification, optional?}`.

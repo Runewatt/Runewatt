@@ -536,6 +536,11 @@ pub struct PluginSystem {
     cpu: Mutex<HashMap<String, (Instant, u64, f64)>>,
     load_errors: Mutex<HashMap<String, String>>,
     stats_tx: broadcast::Sender<Value>,
+    /// What needs the owner's attention, for the counts on the app's navigation; recomputed
+    /// with the stats while anyone listens, and sent only when it changes.
+    attention_tx: tokio::sync::watch::Sender<Value>,
+    /// The entity each running plugin with a shared setup flow reports its setup state on.
+    setup_entities: Mutex<HashMap<String, (String, String)>>,
     net: runewatt_pkg::net::NetFetcher,
     remote: Mutex<RemoteState>,
     /// Enabled theme packs that passed verification (they have no wasm instance).
@@ -650,6 +655,8 @@ impl PluginSystem {
             cpu: Mutex::new(HashMap::new()),
             load_errors: Mutex::new(HashMap::new()),
             stats_tx,
+            attention_tx: tokio::sync::watch::Sender::new(Value::Null),
+            setup_entities: Mutex::new(HashMap::new()),
             net,
             remote: Mutex::new(RemoteState::default()),
             theme_packs: Mutex::new(Default::default()),
@@ -748,6 +755,14 @@ impl PluginSystem {
             loop {
                 tick.tick().await;
                 let Some(me) = weak.upgrade() else { break };
+                if me.attention_tx.receiver_count() > 0 {
+                    let now = me.attention();
+                    me.attention_tx.send_if_modified(|v| {
+                        let changed = *v != now;
+                        *v = now;
+                        changed
+                    });
+                }
                 if me.stats_tx.receiver_count() == 0 {
                     continue;
                 }
@@ -982,6 +997,15 @@ impl PluginSystem {
             }
             self.bridge.set_policy(&m.id, policy);
             self.bridge.set_catalog(m, &domains, runewatt_pkg::i18n::Catalog::from_package(&pkg));
+            match &m.setup {
+                Some(s) => {
+                    let e = (s.status_entity.domain.clone(), s.status_entity.unique_id.clone());
+                    self.setup_entities.lock().insert(m.id.clone(), e);
+                }
+                None => {
+                    self.setup_entities.lock().remove(&m.id);
+                }
+            }
             let tier = self.worker_tier(&entry, &ver);
             self.manager.load_in(&pkg, &entry.approved_capabilities, self.config_for(m), tier).await?;
             anyhow::Ok(())
@@ -1706,6 +1730,37 @@ impl PluginSystem {
         }
     }
 
+    /// Whether a plugin is waiting for its owner to set it up: settings it requires are empty
+    /// (or it says so itself), or its setup flow reports it needs setting up or pairing.
+    fn needs_setup(&self, id: &str, status: &str, last_error: Option<&str>) -> bool {
+        match status {
+            "crashed" | "retrying" => last_error.is_some_and(|e| e.contains(runewatt_plugin_host::NOT_SET_UP)),
+            "running" => {
+                let Some((domain, unique_id)) = self.setup_entities.lock().get(id).cloned() else { return false };
+                self.bridge
+                    .setup_observation(id, &domain, &unique_id)
+                    .is_some_and(|o| matches!(o["state"].as_str(), Some("needs_setup" | "needs_pairing")))
+            }
+            _ => false,
+        }
+    }
+
+    /// How many enabled plugins wait for setup, and how many have stopped working.
+    fn attention(&self) -> Value {
+        let mut ids: BTreeSet<String> = self.manager.list().into_iter().map(|(info, _)| info.id).collect();
+        ids.extend(self.load_errors.lock().keys().cloned());
+        let (mut setup, mut broken) = (0, 0);
+        for id in &ids {
+            let (status, last_error) = self.status_of(id, true);
+            if self.needs_setup(id, status, last_error.as_deref()) {
+                setup += 1;
+            } else if status == "crashed" {
+                broken += 1;
+            }
+        }
+        json!({"plugins": {"setup": setup, "broken": broken}})
+    }
+
     fn resources(&self, id: &str) -> Value {
         let Some(s) = self.manager.stats(id) else {
             return json!({"cpu_pct": 0.0, "mem_bytes": 0, "mem_limit_bytes": 0, "restarts": 0, "state_bytes": 0,
@@ -1737,7 +1792,8 @@ impl PluginSystem {
 
     fn stats_event(&self, id: &str, enabled: bool) -> Value {
         let (status, last_error) = self.status_of(id, enabled);
-        let mut v = json!({"plugin_id": id, "status": status, "resources": self.resources(id)});
+        let mut v = json!({"plugin_id": id, "status": status, "resources": self.resources(id),
+                           "needs_setup": self.needs_setup(id, status, last_error.as_deref())});
         if let Some(e) = last_error {
             v["last_error"] = json!(e);
         }
@@ -1776,6 +1832,7 @@ impl PluginSystem {
         };
         v["plugin_id"] = json!(entry.id);
         v["status"] = json!(status);
+        v["needs_setup"] = json!(self.needs_setup(&entry.id, status, last_error.as_deref()));
         v["grants"] = json!(entry.approved_capabilities);
         v["entities"] = json!(entities);
         v["resources"] = self.resources(&entry.id);
@@ -2155,6 +2212,9 @@ impl PluginSystem {
         self.entry(id)?;
         self.with_installer(|i| i.set_enabled(id, enabled)).map_err(pkg_err)?;
         self.unload(id).await;
+        if !enabled {
+            self.load_errors.lock().remove(id);
+        }
         if enabled && let Err(e) = self.load(id).await {
             tracing::warn!(plugin = %id, "failed to start: {e:#}");
         }
@@ -2579,6 +2639,7 @@ impl WsExtension for PluginsExt {
             WsCommandSpec::new("runewatt/plugins/set_config", Need::Admin, "Change a plugin's configuration (validated against its schema; admin only: config can point a plugin at other hosts)")
                 .params(obj(json!({"plugin_id": {"type": "string"}, "config": {"type": "object"}}), &["plugin_id", "config"])),
             WsCommandSpec::new("runewatt/plugins/subscribe", Need::PluginsRead, "Live plugin status and resource-use events").subscription(),
+            WsCommandSpec::new("runewatt/plugins/attention", Need::PluginsRead, "How many enabled plugins wait for setup and how many stopped working: {plugins: {setup, broken}}, now and whenever it changes").subscription(),
             WsCommandSpec::new("frontend/get_translations", Need::Authenticated, "HA frontend translations: plugin entity names, services and titles, and common states (docs/localization.md)")
                 .params(obj(json!({
                     "language": {"type": "string"}, "category": {"type": "string"},
@@ -2745,11 +2806,29 @@ impl WsExtension for PluginsExt {
     }
 
     fn subscribe(&self, ty: &str, req: &WsRequest) -> Option<Result<SubscriptionStarter, WsError>> {
+        let _ = req; // scope (plugins:read) checked by the dispatcher
+        let sys = self.0.clone();
+        if ty == "runewatt/plugins/attention" {
+            return Some(Ok(Box::new(move |sink: EventSink| {
+                let mut rx = sys.attention_tx.subscribe();
+                tokio::spawn(async move {
+                    // The count now, then each change (the stats tick recomputes it while anyone listens).
+                    if !sink(sys.attention()) {
+                        return;
+                    }
+                    drop(sys);
+                    while rx.changed().await.is_ok() {
+                        let v = rx.borrow_and_update().clone();
+                        if !sink(v) {
+                            break;
+                        }
+                    }
+                })
+            })));
+        }
         if ty != "runewatt/plugins/subscribe" {
             return None;
         }
-        let _ = req; // scope (plugins:read) checked by the dispatcher
-        let sys = self.0.clone();
         Some(Ok(Box::new(move |sink: EventSink| {
             let mut rx = sys.stats_tx.subscribe();
             tokio::spawn(async move {

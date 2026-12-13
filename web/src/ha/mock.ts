@@ -30,6 +30,7 @@ type Sub =
   | { kind: 'entities'; ids?: string[] }
   | { kind: 'events'; eventType?: string }
   | { kind: 'plugins' }
+  | { kind: 'attention'; last: string }
   | { kind: 'notes' }
 
 interface Note {
@@ -437,8 +438,28 @@ class MockServer {
       }
       for (const sock of this.sockets)
         for (const [id, sub] of sock.subs)
-          if (sub.kind === 'plugins') sock.push({ id, type: 'event', event: { plugin_id: p.plugin_id, status: p.status, resources: p.resources } })
+          if (sub.kind === 'plugins') sock.push({ id, type: 'event', event: { plugin_id: p.plugin_id, status: p.status, needs_setup: !!p.needs_setup, resources: p.resources } })
     }
+    this.pushAttention()
+  }
+
+  /** Enabled plugins waiting for setup, and ones that stopped (runewatt/plugins/attention). */
+  private attention() {
+    const on = this.plugins.filter((p) => p.status !== 'disabled')
+    const setup = on.filter((p) => p.needs_setup).length
+    const broken = on.filter((p) => !p.needs_setup && (p.status === 'crashed' || p.status === 'invalid')).length
+    return { plugins: { setup, broken } }
+  }
+
+  private pushAttention() {
+    const now = this.attention()
+    const text = JSON.stringify(now)
+    for (const sock of this.sockets)
+      for (const [id, sub] of sock.subs)
+        if (sub.kind === 'attention' && sub.last !== text) {
+          sub.last = text
+          sock.push({ id, type: 'event', event: now })
+        }
   }
 
   private changeTrack(delta: number) {
@@ -909,6 +930,14 @@ class MockServer {
           const p = this.plugins.find((x) => x.plugin_id === msg.plugin_id)
           if (!p) return fail('not_found', 'Plugin not installed.')
           p.config = (msg.config ?? {}) as Record<string, unknown>
+          // Every required setting filled: it starts.
+          const required = (p.config_schema?.required ?? []) as string[]
+          if (p.needs_setup && required.every((k) => p.config?.[k] !== undefined && p.config[k] !== '')) {
+            p.needs_setup = false
+            p.status = 'running'
+            p.last_error = undefined
+            this.pushAttention()
+          }
           return ok(p)
         }
         case 'runewatt/plugins/worker':
@@ -933,6 +962,10 @@ class MockServer {
         case 'runewatt/plugins/subscribe':
           sock.subs.set(msg.id, { kind: 'plugins' })
           return ok()
+        case 'runewatt/plugins/attention':
+          sock.subs.set(msg.id, { kind: 'attention', last: '' })
+          ok()
+          return this.pushAttention()
         case 'persistent_notification/subscribe':
           sock.subs.set(msg.id, { kind: 'notes' })
           ok()

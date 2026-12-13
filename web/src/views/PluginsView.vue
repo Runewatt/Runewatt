@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
-import { errorText } from '@/plugins/errorText'
+import { errorText, missingSettings, setupNote } from '@/plugins/errorText'
 import { NEW_PLUGINS } from '@/news'
 import CapabilitySheet from '@/components/plugins/CapabilitySheet.vue'
 import FoundDeviceList from '@/components/plugins/FoundDeviceList.vue'
@@ -196,6 +196,16 @@ const STATUS: Record<PluginStatus, Key> = {
   active: 'pv.s_active',
 }
 const statusText = (s: PluginStatus) => (STATUS[s] ? t(STATUS[s]) : cap(s))
+/** The row's state: a plugin waiting for its settings isn't shown as crashed. */
+const rowStatus = (p: InstalledPlugin) => (p.needs_setup && p.status !== 'disabled' ? 'needs_setup' : p.status)
+/** What to do so a plugin waiting for setup starts: the settings it lacks, by their titles, or what it said. */
+function setupHint(p: InstalledPlugin): string {
+  const raw = p.last_error ?? ''
+  const props = (p.config_schema?.properties ?? {}) as Record<string, { title?: unknown } | undefined>
+  const fields = missingSettings(raw).map((k) => (typeof props[k]?.title === 'string' && props[k]!.title ? String(props[k]!.title) : k))
+  if (fields.length) return t('pv.needs_fields', { fields: new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(fields) })
+  return setupNote(raw) ?? t('pv.needs_setup_hint')
+}
 /** One tier's line: how many plugins, how long up, restarts and memory, as one sentence. */
 function workerLine(w: WorkerStatus) {
   let s = w.running ? t('pv.w_running', { count: w.plugins, time: uptime(w.uptime_secs) }) : t('pv.w_starting')
@@ -377,13 +387,14 @@ async function saveConfig(config: Record<string, unknown>) {
           </div>
         </details>
         <ul class="installed">
-          <li v-for="p in listed" :key="p.plugin_id" class="inst" :class="{ theme: isTheme(p) }" :data-status="p.status">
+          <li v-for="p in listed" :key="p.plugin_id" class="inst" :class="{ theme: isTheme(p) }" :data-status="rowStatus(p)">
             <div class="inst-main">
               <div class="inst-head">
                 <h2 class="pname">{{ p.name }}</h2>
                 <PluginVersion :version="p.version" />
                 <div class="caps"><button v-for="tag in tagsFor(p)" :key="tag" type="button" class="pill" @click="searchTag(tag, p)">{{ cap(tag) }}</button></div>
-                <span class="pill" :class="statusClass(p.status)"><span class="dot" aria-hidden="true"></span>{{ statusText(p.status) }}</span>
+                <span v-if="rowStatus(p) === 'needs_setup'" class="pill pill-warn" data-testid="needs-setup"><span class="dot" aria-hidden="true"></span>{{ t('pv.s_needs_setup') }}<NewPip id="nav-attention" /></span>
+                <span v-else class="pill" :class="statusClass(p.status)"><span class="dot" aria-hidden="true"></span>{{ statusText(p.status) }}</span>
                 <ProvenanceBlock :provenance="p.provenance" compact />
               </div>
               <p v-if="isTheme(p)" class="meta">
@@ -404,8 +415,9 @@ async function saveConfig(config: Record<string, unknown>) {
                   t('pv.gh_update', { latest: plugins.githubUpdates[p.id]!.latest, repo: plugins.githubUpdates[p.id]!.repo, installed: plugins.githubUpdates[p.id]!.installed })
                 }}<NewPip id="github-updates" />
               </p>
-              <p v-if="(p.status === 'crashed' || p.status === 'invalid') && p.last_error" class="err" role="alert"><Icon name="alert" :size="16" />{{ errorText(p.last_error, true) }}</p>
-              <p v-if="p.status === 'retrying'" class="err warn" role="status"><Icon name="clock" :size="16" />{{ t('pv.retrying', { error: errorText(p.last_error ?? '') }) }}<NewPip id="plugin-retrying" /></p>
+              <p v-if="rowStatus(p) === 'needs_setup'" class="err warn" role="status"><Icon name="sliders" :size="16" />{{ setupHint(p) }}</p>
+              <p v-else-if="(p.status === 'crashed' || p.status === 'invalid') && p.last_error" class="err" role="alert"><Icon name="alert" :size="16" />{{ errorText(p.last_error, true) }}</p>
+              <p v-else-if="p.status === 'retrying'" class="err warn" role="status"><Icon name="clock" :size="16" />{{ t('pv.retrying', { error: errorText(p.last_error ?? '') }) }}<NewPip id="plugin-retrying" /></p>
               <p v-if="p.status === 'invalid'" class="meta">{{ t('pv.invalid_hint') }}</p>
               <p v-for="w in p.warnings ?? []" :key="w" class="err warn" role="alert"><Icon name="alert" :size="16" />{{ w }}</p>
             </div>
@@ -423,7 +435,7 @@ async function saveConfig(config: Record<string, unknown>) {
               </div>
             </div>
             <div class="actions">
-              <button v-if="p.status !== 'invalid' && !isTheme(p)" class="btn btn-small" type="button" @click="sheet = { plugin: p, mode: 'edit' }"><Icon :name="p.config_schema?.properties ? 'sliders' : 'shield'" :size="16" />{{ t(p.config_schema?.properties ? 'nav.settings' : 'pv.permissions') }}</button>
+              <button v-if="p.status !== 'invalid' && !isTheme(p)" class="btn btn-small" :class="{ 'btn-primary': rowStatus(p) === 'needs_setup' }" type="button" @click="sheet = { plugin: p, mode: 'edit' }"><Icon :name="p.config_schema?.properties || p.setup ? 'sliders' : 'shield'" :size="16" />{{ t(rowStatus(p) === 'needs_setup' ? 'pv.set_up' : p.config_schema?.properties ? 'nav.settings' : 'pv.permissions') }}</button>
               <RouterLink v-if="!isTheme(p)" class="btn btn-small entity-count" :to="{ path: '/entities', query: { plugin: p.id } }">{{ t('pv.n_entities', { count: p.entities, n: p.entities.toLocaleString(locale) }) }} <Icon name="chevron" :size="16" /></RouterLink>
               <button v-if="!isTheme(p)" class="btn btn-small" type="button" @click="openLogs(p)">{{ t('pv.logs') }}</button>
               <button
@@ -437,7 +449,7 @@ async function saveConfig(config: Record<string, unknown>) {
                 <Icon name="download" :size="16" />{{ updating === p.id ? t('atc.looking') : t('pv.update_to', { version: plugins.githubUpdates[p.id]!.latest }) }}
               </button>
               <button v-if="p.status === 'invalid'" class="btn btn-small btn-primary" type="button" @click="plugins.uninstall(p)"><Icon name="trash" :size="16" />{{ t('ap.remove') }}</button>
-              <button v-else-if="p.status === 'crashed' || p.status === 'retrying'" class="btn btn-small" :class="{ 'btn-primary': p.status === 'crashed' }" type="button" @click="plugins.setEnabled(p, true)"><Icon name="restart" :size="16" />{{ t(p.status === 'retrying' ? 'pv.try_now' : 'pv.restart') }}</button>
+              <button v-else-if="(p.status === 'crashed' || p.status === 'retrying') && rowStatus(p) !== 'needs_setup'" class="btn btn-small" :class="{ 'btn-primary': p.status === 'crashed' }" type="button" @click="plugins.setEnabled(p, true)"><Icon name="restart" :size="16" />{{ t(p.status === 'retrying' ? 'pv.try_now' : 'pv.restart') }}</button>
               <button v-else-if="p.status === 'disabled' || p.status === 'stopped'" class="btn btn-small" type="button" @click="plugins.setEnabled(p, true)"><Icon name="play" :size="14" filled />{{ t('pv.start') }}</button>
               <button v-else class="btn btn-small" type="button" :disabled="p.status === 'starting'" @click="plugins.setEnabled(p, false)"><Icon name="stop" :size="14" />{{ t(isTheme(p) ? 'hh.turn_off' : 'sp.stop') }}</button>
               <button v-if="p.status !== 'invalid'" class="btn btn-small remove" type="button" :aria-label="t('pv.remove_named', { name: p.name })" @click="plugins.uninstall(p)"><Icon name="trash" :size="16" /></button>
@@ -753,7 +765,8 @@ async function saveConfig(config: Record<string, unknown>) {
 .inst[data-status='invalid'] {
   box-shadow: inset 4px 0 0 var(--danger);
 }
-.inst[data-status='retrying'] {
+.inst[data-status='retrying'],
+.inst[data-status='needs_setup'] {
   box-shadow: inset 4px 0 0 var(--warn);
 }
 .inst-head {

@@ -430,13 +430,11 @@ impl CoreBridge {
 
     /// Resolve setup by the registry identity, never by a guessed/friendly entity ID.
     pub fn setup_observation(&self, plugin: &str, domain: &str, unique_id: &str) -> Option<Value> {
-        let entry = self.runewatt.registries.entities.list().into_iter().find(|e| {
-            e.platform == plugin && e.unique_id == unique_id && e.entity_id.as_str().split('.').next() == Some(domain)
-        })?;
-        if !self.entities.read().get(&entry.entity_id).is_some_and(|e| e.plugin == plugin) {
+        let entity_id = self.runewatt.registries.entities.get_entity_id(domain, plugin, unique_id)?;
+        if !self.entities.read().get(&entity_id).is_some_and(|e| e.plugin == plugin) {
             return None;
         }
-        let state = self.runewatt.states.get(&entry.entity_id)?;
+        let state = self.runewatt.states.get(&entity_id)?;
         Some(json!({"state":state.state,"error":state.attributes.get("error"),
             "authorization_url":state.attributes.get("authorization_url"),
             "config_choices":state.attributes.get("config_choices")}))

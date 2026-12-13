@@ -110,6 +110,10 @@ export function initialInstalled(): InstalledPlugin[] {
       const p = mockGithubPlugin('sam', 'pool-pump', '1.0.0')
       return { ...p, plugin_id: p.id, status: 'running' as const, grants: p.capabilities.map((c) => c.id), entities: 2, resources: { cpu_pct: 0.1, mem_bytes: 1.9 * MB, mem_limit_bytes: 16 * MB, restarts: 0 } }
     })(),
+    // Installed, but its account number isn't entered yet: waiting for setup, not crashed.
+    { ...find('energy_tariffs'), plugin_id: 'energy_tariffs', status: 'crashed', needs_setup: true, grants: find('energy_tariffs').capabilities.filter((c) => !c.optional).map((c) => c.id), entities: 0,
+      config_schema: { type: 'object', required: ['account'], properties: { account: { type: 'string', title: 'Account number', description: 'From your Voltwise bill.' } } }, config: {},
+      resources: { cpu_pct: 0, mem_bytes: 0, mem_limit_bytes: 16 * MB, restarts: 0 }, last_error: 'not set up yet: "account" is a required property' },
     { ...find('zigbee'), plugin_id: 'zigbee', status: 'crashed', grants: find('zigbee').capabilities.map((c) => c.id), entities: 14, resources: { cpu_pct: 0, mem_bytes: 0, mem_limit_bytes: 64 * MB, restarts: 3 }, last_error: 'serial: /dev/ttyUSB0 not found. Plug in the coordinator stick, then restart the plugin.' },
   ]
 }

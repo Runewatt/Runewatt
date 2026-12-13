@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'nav-attention', date: '2026-12-13', where: '/plugins', crumb: ['Plugins'],
+    title: 'A count of what needs you',
+    body: 'Plugins in the navigation now shows how many plugins wait for you, either to be set up or because they stopped working. A plugin still missing its settings says “Needs setup” and which settings to enter, instead of looking crashed.',
+  },
+  {
     id: 'theme-styles-2', date: '2026-12-13', where: '/settings', crumb: ['Settings', 'Appearance'],
     title: 'Three more themes with a look of their own',
     body: 'Swiss sets heavy black type and red on a strict column grid, Diner brings script signs, chrome trim and a checkered floor, and Solarpunk grows leaf-shaped cards over sunlit honeycomb. Themes can now also change the keyboard focus ring and how heavy icons are drawn. Pick one in Settings › Appearance.',
