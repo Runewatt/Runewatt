@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.57 (2026-12-13)
+
+- Teletext theme: small numbers are set a size up so they're easier to read.
+
 ## v0.8.56 (2026-12-13)
 
 - Settings on a phone: more room between the find box and the page heading.
