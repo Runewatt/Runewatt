@@ -293,6 +293,8 @@ const shownPosition = computed(() => seeking.value ?? position.value)
 }
 .title {
   font-family: var(--font-display);
+  /* Display faces drawn small, such as the pixel face, are scaled up like numbers are (themes/apply.ts). */
+  font-size-adjust: var(--num-size-adjust, none);
   font-size: var(--t-l);
   font-weight: 650;
   line-height: 1.15;
