@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.2 (2026-12-12)
+
+- Keep the bottom navigation clear of browser link previews on phones.
+
 ## v0.8.1 (2026-12-12)
 
 - SmartThings 0.4.0 offers named device selection and refreshes complete device inventories on connection, testing and periodic polling. Valid snapshots reconcile components and capabilities while preserving stable IDs; incomplete inventories keep existing entries unavailable instead of removing them.
