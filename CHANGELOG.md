@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.87 (2026-12-13)
+
+- Security: plugins that ask to call scenes, scripts, automations, shell commands or Python scripts are shown as high risk at install.
+
 ## v0.8.86 (2026-12-13)
 
 - Plugins: a device's model id, serial number and parent are held to the 255-character limit like its other fields.
