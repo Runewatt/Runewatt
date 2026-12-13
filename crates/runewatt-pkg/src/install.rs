@@ -328,7 +328,9 @@ impl<'a> Installer<'a> {
             source,
             approved_capabilities,
             signed_by: ver.trusted_signers,
-            enabled: renamed.is_none_or(|e| e.enabled),
+            // An upgrade leaves a plugin someone turned off turned off. One the catalog turned
+            // off (revoked) comes back on with the release that replaces it.
+            enabled: previous.as_ref().is_none_or(|e| e.enabled || e.revoked.is_some()),
             consent,
             revoked: None,
         };

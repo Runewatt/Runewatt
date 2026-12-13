@@ -184,6 +184,14 @@ mod tests {
     /// Installs 1.0.0 signed by this release's key, offers `next` in the bundle (and `local`
     /// in a local index), runs one update pass, and returns what's installed after it.
     async fn after_update(next: impl Fn(&SecretKeyFile) -> Package, local: Option<Package>) -> (LockEntry, Vec<Value>) {
+        after_update_of(next, local, true).await
+    }
+
+    async fn after_update_of(
+        next: impl Fn(&SecretKeyFile) -> Package,
+        local: Option<Package>,
+        enabled: bool,
+    ) -> (LockEntry, Vec<Value>) {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let root = tempfile::tempdir().unwrap();
         let config = root.path().join("config");
@@ -193,9 +201,9 @@ mod tests {
         let trusted = key.trusted_key("This release", vec![ID.into()]);
         TrustStore::write_key(trust_dir(&dir), &trusted, true).unwrap();
         let trust = TrustStore::load_dir(trust_dir(&dir)).unwrap();
-        Installer::new(&dir, &trust, VerifyPolicy::RequireTrusted, "*".parse().unwrap())
-            .install_bytes(&linen("1.0.0", None, &key).to_bytes().unwrap(), None, None, &[])
-            .unwrap();
+        let installer = Installer::new(&dir, &trust, VerifyPolicy::RequireTrusted, "*".parse().unwrap());
+        installer.install_bytes(&linen("1.0.0", None, &key).to_bytes().unwrap(), None, None, &[]).unwrap();
+        installer.set_enabled(ID, enabled).unwrap();
         catalog_in(&bundle, &next(&key));
         TrustStore::write_key(bundle.join("trust"), &trusted, true).unwrap();
         let mut indexes = vec![];
@@ -236,6 +244,14 @@ mod tests {
         let noted: Vec<_> = log.iter().filter(|e| e["event"] == "plugin_updated").collect();
         assert_eq!(noted.len(), 1, "{log:?}");
         assert_eq!(noted[0]["detail"], json!({"plugin": ID, "version": "1.1.0", "previous": "1.0.0"}));
+    }
+
+    /// Someone turned it off: the update doesn't turn it back on.
+    #[tokio::test]
+    async fn an_update_leaves_a_plugin_that_was_turned_off_off() {
+        let (entry, _) = after_update_of(|key| linen("1.1.0", None, key), None, false).await;
+        assert_eq!(entry.version.to_string(), "1.1.0");
+        assert!(!entry.enabled);
     }
 
     #[tokio::test]
