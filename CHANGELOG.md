@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.34 (2026-12-13)
+
+- Security: a map card's person pictures must be paths on the home's own server.
+
 ## v0.8.33 (2026-12-13)
 
 - Answers from e-ink displays, Tasmota devices and radio pages are read with a running size cap, so a misbehaving device can't make the server buffer an endless reply.
