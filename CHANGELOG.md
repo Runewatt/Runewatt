@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.114 (2026-12-13)
+
+- Found on your network suggests one plugin per device: nothing more for a device an installed plugin already covers, and a device's own plugin instead of a general one like HomeKit.
+
 ## v0.8.113 (2026-12-13)
 
 - ONVIF 0.1.1 is no longer suggested for cameras that have a plugin of their own.
