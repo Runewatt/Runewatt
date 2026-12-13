@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.83 (2026-12-13)
+
+- Security: a plugin's read-until on a LAN connection now gathers at most 1 MiB.
+
 ## v0.8.82 (2026-12-13)
 
 - Security: adding, renaming or removing a passkey needs a password or passkey sign-in (or a full admin token), not a narrow token.
