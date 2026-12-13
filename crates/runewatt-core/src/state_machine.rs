@@ -200,18 +200,20 @@ impl StateMachine {
         }
         let now = time::now();
         let mut map = self.states.write();
-        let old = map.get(&entity_id).cloned();
 
-        if let Some(old) = &old {
-            let same_state = old.state == new_state && !opts.force_update;
-            if same_state && old.attributes == attributes {
-                // Only last_reported changes; keep context/last_updated.
-                let mut s = (**old).clone();
-                let old_last_reported = s.last_reported;
-                s.last_reported = now;
-                let s = Arc::new(s);
-                map.insert(entity_id.clone(), s.clone());
-                drop(map);
+        if let Some(cur) = map.get_mut(&entity_id)
+            && cur.state == new_state
+            && !opts.force_update
+            && cur.attributes == attributes
+        {
+            // Only last_reported changes; keep context/last_updated. Pollers report the same
+            // values over and over, so this is the common case: the state is updated in place
+            // unless someone still holds the previous snapshot (they keep theirs).
+            let old_last_reported = std::mem::replace(&mut Arc::make_mut(cur).last_reported, now);
+            let s = cur.clone();
+            drop(map);
+            // Nobody but a subscription by name hears it; don't build it for no one.
+            if self.bus.has_listeners(STATE_REPORTED) {
                 self.bus.fire(
                     STATE_REPORTED,
                     json!({
@@ -221,9 +223,10 @@ impl StateMachine {
                     }),
                     s.context.clone(),
                 );
-                return Ok(s);
             }
+            return Ok(s);
         }
+        let old = map.get(&entity_id).cloned();
 
         let context = opts.context.unwrap_or_default();
         let last_changed = match &old {
@@ -348,6 +351,22 @@ mod tests {
             ["entity_id", "state", "attributes", "last_changed", "last_reported", "last_updated", "context"]
         );
         assert_eq!(v["context"].as_object().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn an_unchanged_report_leaves_held_snapshots_alone() {
+        let sm = StateMachine::new(EventBus::new());
+        let id = EntityId::new("sensor.t").unwrap();
+        let first = sm.set(id.clone(), "1", Attributes::new(), Default::default()).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        let second = sm.set(id.clone(), "1", Attributes::new(), Default::default()).unwrap();
+        assert!(second.last_reported > first.last_reported, "the held snapshot kept its time");
+        assert_eq!(sm.get(&id).unwrap().last_reported, second.last_reported);
+        drop((first, second));
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        let third = sm.set(id.clone(), "1", Attributes::new(), Default::default()).unwrap();
+        assert_eq!(sm.get(&id).unwrap().last_reported, third.last_reported);
+        assert_eq!(third.last_updated, third.last_changed);
     }
 
     #[test]

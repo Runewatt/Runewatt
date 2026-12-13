@@ -129,6 +129,15 @@ impl EventBus {
         Subscription { rx: self.inner.tx.subscribe(), filter, key, bus: self.inner.clone() }
     }
 
+    /// Whether a subscription would receive an event of `event_type`: one to that type, or one
+    /// to everything when match-all subscribers get it. Lets a producer skip building an event
+    /// nobody hears (`state_reported` on every unchanged report).
+    pub fn has_listeners(&self, event_type: &str) -> bool {
+        let t = event_types::canonical(event_type);
+        let l = self.inner.listeners.lock();
+        l.contains_key(t) || (!EXCLUDED_FROM_MATCH_ALL.contains(&t) && l.contains_key(event_types::MATCH_ALL))
+    }
+
     /// Listener counts per event type (`*` = all), as returned by `GET /api/events`.
     pub fn listeners(&self) -> HashMap<String, usize> {
         self.inner.listeners.lock().clone()
@@ -233,6 +242,21 @@ mod tests {
         bus.fire("after", json!({}), Context::new());
         assert_eq!(all.recv().await.unwrap().event_type, "after");
         assert_eq!(reported.recv().await.unwrap().event_type, "state_reported");
+    }
+
+    #[test]
+    fn has_listeners_follows_subscriptions() {
+        let bus = EventBus::new();
+        assert!(!bus.has_listeners("foo"));
+        let all = bus.subscribe(None);
+        assert!(bus.has_listeners("foo"));
+        assert!(!bus.has_listeners("state_reported"), "match-all doesn't get it");
+        let reported = bus.subscribe(Some("state_reported"));
+        assert!(bus.has_listeners("state_reported"));
+        drop((all, reported));
+        assert!(!bus.has_listeners("foo") && !bus.has_listeners("state_reported"));
+        let _ha = bus.subscribe(Some("timer.cancelled"));
+        assert!(bus.has_listeners("timer.canceled"));
     }
 
     /// Home Assistant spells it `timer.cancelled`; `timer.canceled` is the same event.
