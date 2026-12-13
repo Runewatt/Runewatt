@@ -460,5 +460,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
   .find kbd {
     display: none;
   }
+  /* Only the find box sits above the page here: give the page's heading room to start. */
+  .settings {
+    gap: 24px;
+  }
 }
 </style>
