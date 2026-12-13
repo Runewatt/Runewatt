@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.115 (2026-12-13)
+
+- When two plugins find the same device on your network, Runewatt makes it one device, matched by the hardware address it sees at the device's IP.
+
 ## v0.8.114 (2026-12-13)
 
 - Found on your network suggests one plugin per device: nothing more for a device an installed plugin already covers, and a device's own plugin instead of a general one like HomeKit.
