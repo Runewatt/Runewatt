@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.72 (2026-12-13)
+
+- A stable server never updates itself to a prerelease.
+
 ## v0.8.71 (2026-12-13)
 
 - Official plugins auto-update only from Runewatt's own catalogs, so another catalog's listing can't hold one back.
