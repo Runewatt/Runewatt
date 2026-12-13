@@ -489,9 +489,14 @@ The polyglot case installs, but the re-encode strips its payload.
     and edges, hard shadows, and orange, brown and tan racing stripes (`bands`) low on the page.
   - *Cassette CRT* (dark): amber ink on charcoal, phosphor green for what's on and for focus,
     scanlines and a soft text glow, over dark stripes.
-  - Both use Orbitron or VT323 capitals for headings and Atkinson Hyperlegible for text, fonts
-    the app already ships (SIL OFL 1.1, listed in Settings › About), so the pack carries no fonts.
-    Every pair the UI draws passes WCAG AA (`web/src/themes/packs.test.ts`).
+  - Its own fonts (about 81 KiB, latin subsets, all SIL OFL 1.1 with the license texts in
+    `pkg/fonts/`): Putty sets headings in Michroma (17.5 KiB) and text and numbers in Saira (a
+    variable weight axis, 32 KiB); CRT keeps the app's VT323 for headings and numbers and sets
+    text in IBM Plex Mono 400 and 600 (29.5 KiB). Where the fonts aren't loaded, Putty falls back
+    to the app's Orbitron and Atkinson Hyperlegible, and CRT to Atkinson Hyperlegible.
+  - Buttons, chips and tabs take the beveled corners (`pills: corners`), and status lights,
+    switch thumbs and icon buttons are square (`dots: square`).
+  - Every pair the UI draws passes WCAG AA (`web/src/themes/packs.test.ts`).
 
 One pack per style rather than a bundle: each look gets its own Browse card and preview, its own
 version, and a download of a few kilobytes, and a saved style maps to exactly one pack.

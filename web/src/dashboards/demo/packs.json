@@ -1007,8 +1007,8 @@
  {
   "id": "runewatt.theme_cassette_futurism",
   "name": "Cassette Futurism",
-  "version": "0.1.0",
-  "description": "Chunky analog control-panel looks for the whole app: Putty (light) with charcoal keys and orange, brown and tan racing stripes, and CRT (dark) with amber readouts, phosphor green and scanlines. Squared capitals and beveled keys throughout.",
+  "version": "0.2.0",
+  "description": "Chunky analog control-panel looks for the whole app: Putty (light) with charcoal keys and orange, brown and tan racing stripes, and CRT (dark) with amber readouts, phosphor green and scanlines. Wide Michroma capitals and Saira text on Putty, IBM Plex Mono under VT323 readouts on CRT, with beveled keys, chips and square lights throughout.",
   "keywords": [
    "theme",
    "app theme",
@@ -1062,18 +1062,25 @@
     },
     "font": {
      "display": "wide",
-     "body": "hyperlegible"
+     "body": "hyperlegible",
+     "faces": {
+      "display": "Michroma",
+      "body": "Saira",
+      "numbers": "Saira"
+     }
     },
     "headings": {
      "case": "upper",
-     "tracking": 0.08,
-     "weight": 700
+     "tracking": 0.04,
+     "weight": 400
     },
     "effects": {
      "glow": 0.8,
      "elevation": 1,
      "border": "bevel",
      "corners": "bevel",
+     "pills": "corners",
+     "dots": "square",
      "shadow": "hard",
      "focusRing": "double",
      "iconStroke": 2.25
@@ -1129,7 +1136,10 @@
     },
     "font": {
      "display": "pixel",
-     "body": "hyperlegible"
+     "body": "hyperlegible",
+     "faces": {
+      "body": "IBM Plex Mono"
+     }
     },
     "headings": {
      "case": "upper",
@@ -1141,6 +1151,8 @@
      "elevation": 1,
      "border": "bevel",
      "corners": "bevel",
+     "pills": "corners",
+     "dots": "square",
      "shadow": "hard",
      "textGlow": 0.35,
      "scanlines": true,
@@ -1160,7 +1172,36 @@
   ],
   "templates": [],
   "images": [],
-  "fonts": [],
+  "fonts": [
+   {
+    "family": "Michroma",
+    "weight": "400",
+    "style": "normal",
+    "font_id": "754fdb31c9906e82cf9c0ecb1d0b528073818fc2c418a39932c83a34cca027b6",
+    "file": "cassette-futurism-michroma-latin-400.woff2"
+   },
+   {
+    "family": "Saira",
+    "weight": "100 900",
+    "style": "normal",
+    "font_id": "7eb811eb14b2ee22e3fba942b25c6cd062ff050bde10d29af1a4e16f99712e17",
+    "file": "cassette-futurism-saira-latin-wght.woff2"
+   },
+   {
+    "family": "IBM Plex Mono",
+    "weight": "400",
+    "style": "normal",
+    "font_id": "7ced53420784c93cecccb7c27237594f0e41e5a7990581565f0aef8eda9e9d2f",
+    "file": "cassette-futurism-ibm-plex-mono-latin-400.woff2"
+   },
+   {
+    "family": "IBM Plex Mono",
+    "weight": "600",
+    "style": "normal",
+    "font_id": "cecb8f0bc58b996a828bc0a23e2814e4acec33f0f531adf565c0248e242061e1",
+    "file": "cassette-futurism-ibm-plex-mono-latin-600.woff2"
+   }
+  ],
   "dir": "cassette-futurism"
  },
  {

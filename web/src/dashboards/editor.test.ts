@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useDashboards } from './store'
@@ -97,6 +99,7 @@ describe('dashboard editor', () => {
 // The demo mock ships a copy of the official theme packs (scripts/sync-demo-packs.py).
 const realThemes = import.meta.glob('../../../plugins/themes/*/pkg/themes/*.json', { eager: true, import: 'default' })
 const realAppThemes = import.meta.glob('../../../plugins/themes/*/pkg/app-themes/*.json', { eager: true, import: 'default' })
+const realManifests = import.meta.glob('../../../plugins/themes/*/pkg/runewatt-plugin.json', { eager: true, import: 'default' })
 const realTemplates = import.meta.glob('../../../plugins/themes/*/pkg/templates/*.json', { eager: true, import: 'default' })
 describe('demo theme packs', () => {
   it('match the real packs in plugins/themes (run scripts/sync-demo-packs.py if this fails)', () => {
@@ -107,5 +110,22 @@ describe('demo theme packs', () => {
     expect([...demoThemes].sort(sortById)).toEqual(Object.values(realThemes).sort(sortById))
     expect([...demoTemplates].sort(sortById)).toEqual(Object.values(realTemplates).sort(sortById))
     expect([...demoAppThemes].sort(sortById)).toEqual(Object.values(realAppThemes).sort(sortById))
+  })
+
+  it('carry the real packs’ fonts', () => {
+    type Declared = { family: string; files: { path: string; weight?: number | number[]; style?: string }[] }
+    const want = Object.entries(realManifests).flatMap(([path, m]) =>
+      ((m as { fonts?: Declared[] }).fonts ?? []).flatMap((fam) =>
+        fam.files.map((f) => {
+          const bytes = readFileSync(new URL(path.replace('runewatt-plugin.json', f.path), import.meta.url))
+          const weight = Array.isArray(f.weight) ? f.weight.join(' ') : String(f.weight ?? 400)
+          return { family: fam.family, weight, style: f.style ?? 'normal', font_id: createHash('sha256').update(bytes).digest('hex') }
+        }),
+      ),
+    )
+    const demo = (packsJson as unknown as { fonts?: Record<string, unknown>[] }[]).flatMap((p) => (p.fonts ?? []).map(({ file: _file, ...f }) => f))
+    expect(want.length).toBeGreaterThan(0)
+    const byId = (a: Record<string, unknown>, b: Record<string, unknown>) => String(a.font_id).localeCompare(String(b.font_id))
+    expect(demo.sort(byId)).toEqual(want.sort(byId))
   })
 })

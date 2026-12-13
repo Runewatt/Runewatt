@@ -33,8 +33,8 @@
     "state-motion": "#674894"
   },
   "radius": { "s": 2, "m": 4, "l": 6 },
-  "font": { "display": "wide", "body": "hyperlegible" },
-  "headings": { "case": "upper", "tracking": 0.08, "weight": 700 },
-  "effects": { "glow": 0.8, "elevation": 1, "border": "bevel", "corners": "bevel", "shadow": "hard", "focusRing": "double", "iconStroke": 2.25 },
+  "font": { "display": "wide", "body": "hyperlegible", "faces": { "display": "Michroma", "body": "Saira", "numbers": "Saira" } },
+  "headings": { "case": "upper", "tracking": 0.04, "weight": 400 },
+  "effects": { "glow": 0.8, "elevation": 1, "border": "bevel", "corners": "bevel", "pills": "corners", "dots": "square", "shadow": "hard", "focusRing": "double", "iconStroke": 2.25 },
   "backdrop": { "pattern": "bands", "colors": ["#EBC29A", "#DDBF9F", "#E9D7B5"], "size": 14 }
 }

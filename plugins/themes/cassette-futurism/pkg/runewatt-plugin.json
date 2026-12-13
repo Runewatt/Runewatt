@@ -3,9 +3,9 @@
   "kind": "theme",
   "id": "runewatt.theme_cassette_futurism",
   "name": "Cassette Futurism",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api": "0.1.0",
-  "description": "Chunky analog control-panel looks for the whole app: Putty (light) with charcoal keys and orange, brown and tan racing stripes, and CRT (dark) with amber readouts, phosphor green and scanlines. Squared capitals and beveled keys throughout.",
+  "description": "Chunky analog control-panel looks for the whole app: Putty (light) with charcoal keys and orange, brown and tan racing stripes, and CRT (dark) with amber readouts, phosphor green and scanlines. Wide Michroma capitals and Saira text on Putty, IBM Plex Mono under VT323 readouts on CRT, with beveled keys, chips and square lights throughout.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -24,6 +24,51 @@
   "app_themes": [
     "app-themes/cassette-putty.json",
     "app-themes/cassette-crt.json"
+  ],
+  "fonts": [
+    {
+      "family": "Michroma",
+      "license": "OFL-1.1",
+      "license_file": "fonts/michroma-ofl.txt",
+      "source": "https://github.com/googlefonts/Michroma-font (latin subset, @fontsource/michroma 5.3.1)",
+      "files": [
+        {
+          "path": "fonts/michroma-latin-400.woff2",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "family": "Saira",
+      "license": "OFL-1.1",
+      "license_file": "fonts/saira-ofl.txt",
+      "source": "https://github.com/Omnibus-Type/Saira (latin subset, weight axis, @fontsource-variable/saira 5.3.1)",
+      "files": [
+        {
+          "path": "fonts/saira-latin-wght.woff2",
+          "weight": [
+            100,
+            900
+          ]
+        }
+      ]
+    },
+    {
+      "family": "IBM Plex Mono",
+      "license": "OFL-1.1",
+      "license_file": "fonts/ibm-plex-mono-ofl.txt",
+      "source": "https://github.com/IBM/plex (Google Fonts build, latin subset, @fontsource/ibm-plex-mono 5.3.2)",
+      "files": [
+        {
+          "path": "fonts/ibm-plex-mono-latin-400.woff2",
+          "weight": 400
+        },
+        {
+          "path": "fonts/ibm-plex-mono-latin-600.woff2",
+          "weight": 600
+        }
+      ]
+    }
   ],
   "icon": "assets/icon.png"
 }

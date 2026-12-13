@@ -478,6 +478,31 @@ mod tests {
         assert!(err.contains("fonts are only allowed in theme packs"), "{err}");
     }
 
+    /// The official packs that carry fonts build, and every face their app themes name is served.
+    #[test]
+    fn official_packs_fonts_are_served_to_their_themes() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins/themes");
+        let mut seen = 0;
+        for e in std::fs::read_dir(root).unwrap() {
+            let dir = e.unwrap().path().join("pkg");
+            let Ok(raw) = std::fs::read(dir.join("runewatt-plugin.json")) else { continue };
+            let m: Manifest = serde_json::from_slice(&raw).unwrap();
+            if m.fonts.is_empty() {
+                continue;
+            }
+            let pkg = crate::Package::pack_dir(&dir).unwrap_or_else(|e| panic!("{}: {e}", m.id));
+            let c = ThemePackContent::extract(&pkg).unwrap();
+            for t in &c.app_themes {
+                let faces = crate::pack_fonts::faces_for(t, &c.fonts);
+                for name in crate::pack_fonts::theme_faces(t) {
+                    assert!(faces.iter().any(|f| f["family"] == name), "{}: {name} not served", t["id"]);
+                }
+            }
+            seen += 1;
+        }
+        assert!(seen >= 1, "expected Cassette Futurism's fonts");
+    }
+
     #[test]
     fn font_attack_cases_are_refused_for_their_reason() {
         for (case, reason) in [
