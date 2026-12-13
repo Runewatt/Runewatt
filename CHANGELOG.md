@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.121 (2026-12-13)
+
+- Theme packs can now restyle the whole app, not just dashboards, and themes get a racing-stripe backdrop.
+
 ## v0.8.120 (2026-12-13)
 
 - Automations, scripts, dashboards and links that use a device's old id keep working after Runewatt joins it with the same device from another plugin, and after you separate them again.
