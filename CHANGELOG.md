@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.130 (2026-12-13)
+
+- New UniFi Protect plugin: cameras with snapshots and live video, motion and smart detections, doorbell rings as automation triggers, and floodlights, sensors and chimes. Suggestions for different apps on one console now show side by side.
+
 ## v0.8.129 (2026-12-13)
 
 - New Server management (Redfish) plugin: a server's power state, health, temperatures, fans and power draw from its BMC, with power on, shutdown and restart buttons. SSDP answers with a newer minor version of the target now match.
