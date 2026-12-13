@@ -24,6 +24,7 @@ struct State {
     failure: Option<(String, u16)>,
     bad_page: Option<Value>,
     bad_client_offset: Option<usize>,
+    details: Option<Value>,
 }
 impl Controller {
     fn new(base: &str) -> Self {
@@ -39,6 +40,7 @@ impl Controller {
             failure: None,
             bad_page: None,
             bad_client_offset: None,
+            details: None,
         })))
     }
     fn edit(&self, f: impl FnOnce(&mut State)) {
@@ -65,11 +67,21 @@ impl FakeHttp for Controller {
             return Resp::not_found();
         };
         if r.method == "POST" {
+            if path.contains("/interfaces/ports/") {
+                assert!(path.starts_with(&format!("/sites/{SITE}/devices/{DEVICE}/interfaces/ports/")));
+                assert_eq!(r.json(), json!({"action":"POWER_CYCLE"}));
+                return Resp::text(200, "");
+            }
             assert_eq!(path, format!("/sites/{SITE}/devices/{DEVICE}/actions"));
             assert_eq!(r.json(), json!({"action":"RESTART"}));
             return Resp::text(200, "");
         }
         assert_eq!(r.method, "GET");
+        if path == format!("/sites/{SITE}/devices/{DEVICE}") {
+            let mut details = s.devices.iter().find(|d| d["id"] == DEVICE).cloned().unwrap_or(json!({}));
+            details["interfaces"] = json!({"ports":[]});
+            return Resp::json(200, s.details.as_ref().unwrap_or(&details));
+        }
         let rows = if path == "/sites" {
             &s.sites
         } else if path == format!("/sites/{SITE}/devices") {
@@ -478,4 +490,189 @@ fn legacy_devices_removed_while_offline_are_pruned_on_the_same_controller() {
     assert!(!h.entity_ids().contains(&button));
     assert_eq!(h.state(&id(&h, "device_tracker", "client", MAC)).state, "not_home");
     assert_eq!(h.entity_ids().len(), 2);
+}
+
+fn poe_details(c: &Controller, ports: Value) {
+    c.edit(|s| {
+        let mut details = s.devices[0].clone();
+        details["interfaces"] = json!({"ports":ports});
+        s.details = Some(details);
+    });
+}
+
+fn poe_port(idx: u32, enabled: bool, state: &str) -> Value {
+    json!({"idx":idx,"state":"UP","connector":"RJ45","maxSpeedMbps":1000,
+        "poe":{"enabled":enabled,"state":state,"type":2,"standard":"802.3at"}})
+}
+
+fn poe_id(h: &Harness, port: u32) -> String {
+    id(h, "button", "poe", &format!("{DEVICE}:{port}"))
+}
+
+#[test]
+fn poe_controls_follow_capabilities_and_recheck_before_each_mutation() {
+    let c = Controller::new(OS);
+    poe_details(
+        &c,
+        json!([poe_port(1, true, "UP"),poe_port(2, false, "DOWN"),
+        poe_port(3, true, "UNKNOWN"),{"idx":4,"state":"UP","connector":"SFP","maxSpeedMbps":10000}]),
+    );
+    let mut h = start(&c, config());
+    h.advance(Duration::from_secs(1)).unwrap();
+    let button = poe_id(&h, 1);
+    assert_eq!(h.state(&button).state, "unknown");
+    assert_eq!(h.state(&poe_id(&h, 2)).state, "unavailable");
+    assert_eq!(h.state(&poe_id(&h, 3)).state, "unavailable");
+    assert_eq!(h.entity_ids().len(), 7, "only reported PoE ports get controls");
+    h.call("button.press", &[&button], json!({})).unwrap();
+    let calls = c.requests();
+    let last = calls.last().unwrap();
+    assert_eq!(last.path, format!("{OS}/sites/{SITE}/devices/{DEVICE}/interfaces/ports/1/actions"));
+    assert_eq!(last.json(), json!({"action":"POWER_CYCLE"}));
+    assert_eq!(calls[calls.len() - 2].method, "GET", "fresh details precede the mutation");
+    poe_details(&c, json!([poe_port(1, false, "DOWN")]));
+    assert!(h.call("button.press", &[&button], json!({})).is_err());
+    assert_eq!(c.requests().iter().filter(|r| r.method == "POST").count(), 1);
+    assert_eq!(h.state(&button).state, "unavailable");
+}
+
+#[test]
+fn poe_recovery_preserves_identity_without_replaying_commands() {
+    let c = Controller::new(OS);
+    poe_details(&c, json!([poe_port(7, true, "UP")]));
+    let mut h = start(&c, config());
+    h.advance(Duration::from_secs(1)).unwrap();
+    let button = poe_id(&h, 7);
+    h.call("button.press", &[&button], json!({})).unwrap();
+    h.restart().unwrap();
+    assert_eq!(h.state(&button).state, "unavailable", "cached capability is not fresh evidence");
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(h.state(&button).state, "unknown");
+    assert_eq!(c.requests().iter().filter(|r| r.method == "POST").count(), 1);
+    poe_details(&c, json!([]));
+    refresh(&mut h).unwrap();
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert!(!h.entity_ids().contains(&button));
+    h.restart().unwrap();
+    assert!(!h.entity_ids().contains(&button));
+}
+
+#[test]
+fn poe_bad_identity_or_inventory_cannot_trigger_power_or_hide_presence() {
+    let c = Controller::new(OS);
+    poe_details(&c, json!([poe_port(1, true, "UP")]));
+    let mut h = start(&c, config());
+    h.advance(Duration::from_secs(1)).unwrap();
+    let button = poe_id(&h, 1);
+    for (key, value) in [
+        ("id", json!("foreign")),
+        ("macAddress", json!("11:22:33:44:55:66")),
+        ("state", json!("OFFLINE")),
+        ("supported", json!(false)),
+        ("interfaces", json!({"ports":[poe_port(1,true,"UP"),poe_port(1,true,"UP")]})),
+        ("interfaces", json!({"ports":[poe_port(1,true,"NEW_UNSUPPORTED_STATE")]})),
+    ] {
+        poe_details(&c, json!([poe_port(1, true, "UP")]));
+        c.edit(|s| s.details.as_mut().unwrap()[key] = value);
+        assert!(h.call("button.press", &[&button], json!({})).is_err(), "{key}");
+        assert_eq!(h.state(&button).state, "unavailable");
+        assert_eq!(status(&h), "connected");
+        assert_eq!(h.state(&id(&h, "device_tracker", "client", MAC)).state, "home");
+    }
+    assert!(c.requests().iter().all(|r| r.method == "GET"));
+}
+
+#[test]
+fn poe_command_failures_are_not_retried_and_errors_hide_credentials() {
+    let c = Controller::new(OS);
+    poe_details(&c, json!([poe_port(1, true, "UP")]));
+    let mut h = start(&c, config());
+    h.advance(Duration::from_secs(1)).unwrap();
+    let button = poe_id(&h, 1);
+    for code in [401, 403, 429, 503, 302] {
+        c.edit(|s| s.failure = Some(("/interfaces/ports/1/actions".into(), code)));
+        let error = h.call("button.press", &[&button], json!({})).unwrap_err();
+        assert!(!error.contains("network-key") && !error.contains("secret"));
+        assert_eq!(h.state(&button).state, "unavailable");
+        assert!(!h.state(&button).attributes.to_string().contains("secret"));
+    }
+    let sent = c.requests().iter().filter(|r| r.method == "POST").count();
+    c.edit(|s| s.failure = None);
+    h.restart().unwrap();
+    h.advance(Duration::from_secs(30)).unwrap();
+    assert_eq!(c.requests().iter().filter(|r| r.method == "POST").count(), sent);
+}
+
+#[test]
+fn poe_offline_and_removed_devices_disable_old_controls() {
+    let c = Controller::new(OS);
+    poe_details(&c, json!([poe_port(1, true, "UP")]));
+    let mut h = start(&c, config());
+    h.advance(Duration::from_secs(1)).unwrap();
+    let button = poe_id(&h, 1);
+    c.edit(|s| s.devices[0]["state"] = json!("OFFLINE"));
+    refresh(&mut h).unwrap();
+    assert_eq!(h.state(&button).state, "unavailable");
+    let before = c.requests().len();
+    assert!(h.call("button.press", &[&button], json!({})).is_err());
+    assert_eq!(c.requests().len(), before, "offline controls cannot send commands");
+    c.edit(|s| s.devices.clear());
+    refresh(&mut h).unwrap();
+    assert!(!h.entity_ids().contains(&button));
+    h.restart().unwrap();
+    assert!(!h.entity_ids().contains(&button));
+}
+
+#[test]
+fn poe_controls_cannot_follow_old_controller() {
+    let c = Controller::new(OS);
+    poe_details(&c, json!([poe_port(1, true, "UP")]));
+    let mut h = Harness::new("unifi").config(config()).net(net(&c).http("192.168.1.4", c.clone())).build().unwrap();
+    h.init().unwrap();
+    h.advance(Duration::from_secs(1)).unwrap();
+    let old = poe_id(&h, 1);
+    let mut cfg = config();
+    cfg["host"] = json!("192.168.1.4");
+    h.reconfigure(cfg).unwrap();
+    assert!(!h.entity_ids().contains(&old));
+    assert!(h.call("button.press", &[&old], json!({})).is_err());
+    h.advance(Duration::from_secs(1)).unwrap();
+    let new = h.find("button", &format!("https://192.168.1.4:{SITE}:poe:{DEVICE}:1"));
+    assert_eq!(h.state(&new).state, "unknown");
+    assert!(c.requests().iter().all(|r| r.method == "GET"));
+    // The readable entity ID may be reused after removal. Its unique identity
+    // and every request must now belong to the newly configured controller.
+    h.call("button.press", &[&new], json!({})).unwrap();
+    let requests = c.requests();
+    assert_eq!(requests.last().unwrap().host, "192.168.1.4");
+    assert_eq!(requests.last().unwrap().json(), json!({"action":"POWER_CYCLE"}));
+}
+
+#[test]
+fn poe_missing_or_invalid_detail_api_does_not_break_presence() {
+    let c = Controller::new(OS);
+    poe_details(&c, json!([poe_port(1, true, "UP")]));
+    let mut h = start(&c, config());
+    h.advance(Duration::from_secs(1)).unwrap();
+    let button = poe_id(&h, 1);
+    c.edit(|s| s.failure = Some((format!("/devices/{DEVICE}"), 404)));
+    refresh(&mut h).unwrap();
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(h.state(&button).state, "unavailable");
+    assert_eq!(status(&h), "connected");
+    assert_eq!(h.state(&id(&h, "device_tracker", "client", MAC)).state, "home");
+    c.edit(|s| s.failure = None);
+    for ports in [
+        json!("invalid"),
+        json!([poe_port(0, true, "UP")]),
+        json!((1..=129).map(|i| poe_port(i, true, "UP")).collect::<Vec<_>>()),
+    ] {
+        poe_details(&c, ports);
+        assert!(h.call("button.press", &[&button], json!({})).is_err());
+    }
+    assert!(c.requests().iter().all(|r| r.method == "GET"));
+    poe_details(&c, json!([poe_port(1, true, "UP")]));
+    refresh(&mut h).unwrap();
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(h.state(&button).state, "unknown");
 }

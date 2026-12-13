@@ -4,7 +4,7 @@ Runewatt 0.7.15 and later continue installation into the shared setup panel. Ent
 replace credentials there, save, and use **Test connection** to see the current result.
 Saving keeps the panel open; existing API keys stay hidden and are preserved when omitted.
 
-Local device status, client presence and supported device restart buttons through the
+Local device status, client presence, supported device restart buttons and PoE power-cycle controls through the
 Network Integration API. Included in the catalog starting with Runewatt v0.7.10.
 
 ## Setup
@@ -38,6 +38,15 @@ running on the Runewatt server itself is subject to the host's self-access restr
   devices have Restart buttons; offline devices cannot be restarted. A successful
   request means the controller accepted it, not that the reboot finished. Commands
   are never retried automatically. Removed devices lose their entities and controls.
+- PoE power-cycle buttons appear for ports reported by supported, online devices.
+  Port details load incrementally, one device per second after an inventory refresh.
+  Disabled PoE or unknown power state makes the button unavailable. Every press reads
+  fresh device identity and port capability before sending `POWER_CYCLE`; it interrupts
+  power to that port's connected equipment. Acceptance does not prove equipment restarted.
+  Cached controls return unavailable after restart and commands are never replayed.
+  A missing/failed port API leaves port controls unavailable without changing client
+  presence. Port inventories are bounded to 128 ports per device and 256 PoE controls;
+  oversized or malformed responses fail visibly. Missing PoE data never creates a control.
 - Clients use `home`/`not_home` with router presence. A failed, malformed, duplicate
   or inconsistent paginated response produces `unavailable`, never inferred absence.
   Only complete inventories update presence. Polling defaults to 30 seconds.
@@ -61,10 +70,16 @@ running on the Runewatt server itself is subject to the host's self-access restr
 
 ## Limits and verification
 
-Automatic controller *address* discovery, push events, PoE port cycling, Wi-Fi controls,
+Automatic controller *address* discovery, push events, PoE enable/disable, Wi-Fi controls,
 legacy username/password sessions and UniFi Protect are not implemented. None are
 advertised as controls. API keys do not create an expiring login session; rejection,
 rotation and retry recovery are tested. Live hardware verification remains outstanding.
+
+PoE follows the official Network 10.6.102 `getAdoptedDeviceDetails` and
+`executePortAction` contract, retrieved 2026-12-12. The downloaded OpenAPI schema SHA-256
+is `619ba96a14767ab1de4c9eafd5a7cf81469e40f727846c359baf11ec7307f2da`.
+Fixtures cover identity mismatch, disabled/unknown ports, duplicate/oversized inventories,
+request rejection, controller changes, outage recovery and restart without replay.
 
 Protocol tests cover UniFi OS and Network Server routes, explicit ports, site selection,
 pagination, presence/restart persistence, authentication and server failures, malformed

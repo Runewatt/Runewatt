@@ -328,6 +328,10 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
 - [ ] UniFi: automatic controller-address discovery, push updates and additional documented
   controls (PoE/Wi-Fi), plus a real-controller check. Legacy expiring password sessions are
   not used by the API-key implementation; do not advertise unimplemented controls.
+  UniFi 0.3.0 adds reported PoE port power-cycle buttons with incremental bounded discovery,
+  fresh identity/capability checks before every command, unavailable recovery and no retry
+  or replay. All 25 UniFi protocol tests and Wasm build/clippy pass. Controller discovery,
+  push, Wi-Fi controls, PoE enable/disable and physical verification remain open.
 - [x] UniFi legacy registry cleanup for upgrades from packages before 0.1.1 (v0.7.21).
   A complete successful inventory prunes this plugin's stale registry entries, including
   uncached devices from an old controller. Failed refreshes preserve unavailable entries;

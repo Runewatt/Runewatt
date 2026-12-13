@@ -1,4 +1,5 @@
 //! Local UniFi Integration API. Failed/partial snapshots never imply absence.
+mod poe;
 use runewatt_plugin_sdk::serde_json;
 use runewatt_plugin_sdk::{
     lan::Trust,
@@ -99,6 +100,7 @@ struct Unifi {
     devices: BTreeMap<String, DeviceEntities>,
     clients: BTreeMap<String, (Entity, Client)>,
     saved: SavedClients,
+    poe: poe::Ports,
 }
 
 fn mac(s: &str) -> Result<String> {
@@ -327,6 +329,7 @@ impl Unifi {
         }
         let scope = self.scope();
         if self.saved.scope != scope {
+            self.clear_ports()?;
             for (entity, _) in self.clients.values() {
                 runewatt_plugin_sdk::entity::remove(&entity.id)?;
             }
@@ -367,6 +370,7 @@ impl Unifi {
         let present: BTreeSet<_> = devices.iter().map(|d| d.id.clone()).collect();
         let removed: Vec<_> = self.devices.keys().filter(|id| !present.contains(*id)).cloned().collect();
         for id in removed {
+            self.remove_ports(&id)?;
             if let Some(old) = self.devices.remove(&id) {
                 runewatt_plugin_sdk::entity::remove(&old.sensor.id)?;
                 if let Some(button) = old.restart {
@@ -412,6 +416,7 @@ impl Unifi {
             }
             entries.device = d;
         }
+        self.queue_ports()?;
         self.saved.clients = known;
         self.saved.devices = self.devices.values().map(|e| e.device.clone()).collect();
         storage::set_json("known-clients", &self.saved)?;
@@ -423,6 +428,7 @@ impl Unifi {
                 keep.push(button.id.clone());
             }
         }
+        keep.extend(self.poe.buttons.values().map(|e| e.id.clone()));
         runewatt_plugin_sdk::inventory::reconcile(&keep)?;
         let result = json!({"site":site,"controller_type":if self.base.as_deref() == Some(OS_PATH) {"unifi_os"} else {"network_server"},"devices":self.devices.len(),"connected_clients":connected.len()});
         self.status.set("connected", result.clone())?;
@@ -432,6 +438,7 @@ impl Unifi {
         match self.sync() {
             Ok(value) => Ok(value),
             Err(e) => {
+                self.invalidate_ports()?;
                 for (ent, _) in self.clients.values_mut() {
                     ent.unavailable()?;
                 }
@@ -498,16 +505,19 @@ impl Plugin for Unifi {
             devices: BTreeMap::new(),
             clients: BTreeMap::new(),
             saved,
+            poe: poe::Ports::default(),
         };
         me.restore_inventory()?;
+        me.restore_ports()?;
         if let Err(e) = me.refresh() {
             warn!("{e}");
         }
         timers::every("poll", Duration::from_secs(me.cfg.poll_seconds))?;
+        timers::every("ports", Duration::from_secs(1))?;
         Ok(me)
     }
-    fn on_timer(&mut self, _: &str) -> Result<()> {
-        self.refresh().map(|_| ())
+    fn on_timer(&mut self, timer: &str) -> Result<()> {
+        if timer == "ports" { self.poll_ports() } else { self.refresh().map(|_| ()) }
     }
     fn on_service_call(&mut self, call: ServiceCall) -> Result<Option<Value>> {
         if call.is("unifi_network", "list_sites") {
@@ -521,7 +531,12 @@ impl Plugin for Unifi {
             return Err(call.unsupported());
         }
         if call.entity_ids.len() != 1 {
-            bail!("Select one UniFi restart button");
+            bail!("Select one UniFi action button");
+        }
+        if let Some((device, port)) =
+            self.poe.buttons.iter().find_map(|(key, e)| (e.id == call.entity_ids[0]).then(|| key.clone()))
+        {
+            return self.cycle_port(&device, port).map(|_| None);
         }
         let entry = self
             .devices
