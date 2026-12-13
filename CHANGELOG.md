@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.53 (2026-12-13)
+
+- Demo: the first notification explains notifications without naming a service.
+
 ## v0.8.52 (2026-12-13)
 
 - The Plugins page now says what plugins do in plain words, and a catalog that couldn't be refreshed says so.
