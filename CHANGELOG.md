@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.111 (2026-12-13)
+
+- Lutron Caséta 0.1.1 is suggested for a Smart Bridge that announces itself only over HomeKit.
+
 ## v0.8.110 (2026-12-13)
 
 - Plugins can say they reach many makers' devices through a shared protocol, so a plugin made for the device is suggested first.
