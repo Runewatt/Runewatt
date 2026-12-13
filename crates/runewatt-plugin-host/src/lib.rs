@@ -17,6 +17,7 @@ mod backup_v0_1;
 mod ble_v0_1;
 pub mod bridge;
 pub mod compat;
+pub mod compiled_cache;
 mod draft_v0_3;
 mod host_call;
 mod http_stream;

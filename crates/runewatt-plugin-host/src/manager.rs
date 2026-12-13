@@ -186,6 +186,8 @@ pub struct PluginManager {
     /// Compiled components by cache key, with the plugin each is for: one per plugin, so an
     /// upgrade drops the old version's compiled code instead of keeping it for good.
     components: Mutex<HashMap<String, (String, Component)>>,
+    /// Compiled components kept on disk across restarts (see [`PluginManager::with_compiled_cache`]).
+    compiled_cache: Option<Arc<crate::compiled_cache::CompiledCache>>,
     /// Estimated host heap pinned by entity state across all plugins (gate H1-a).
     global_state_bytes: Arc<std::sync::atomic::AtomicUsize>,
     /// Makes the network backend for each `runewatt:lan` plugin (real sockets by default).
@@ -342,6 +344,7 @@ impl PluginManager {
             bridge,
             plugins: Mutex::new(HashMap::new()),
             components: Mutex::new(HashMap::new()),
+            compiled_cache: None,
             global_state_bytes: Default::default(),
             lan_network: Arc::new(move |plugin| match agent.read().unwrap().clone() {
                 Some(addr) => Box::new(runewatt_lan::AgentNet::new(addr, plugin)),
@@ -384,6 +387,27 @@ impl PluginManager {
     pub fn with_serial(mut self, factory: SerialFactory) -> Self {
         self.serial = factory;
         self
+    }
+
+    /// Keep compiled components in `dir` (a folder of the server's own data that holds nothing
+    /// else, left out of backups), so a restart loads them instead of compiling every plugin
+    /// again. See [`crate::compiled_cache`]. Without it, or if the folder can't be opened,
+    /// plugins are compiled at every start.
+    pub fn with_compiled_cache(mut self, dir: &std::path::Path) -> Self {
+        match crate::compiled_cache::CompiledCache::open(dir) {
+            Ok(cache) => self.compiled_cache = Some(Arc::new(cache)),
+            Err(e) => tracing::warn!("plugins are compiled at every start: can't use {}: {e}", dir.display()),
+        }
+        self
+    }
+
+    /// Drop the compiled copies of `id`, in memory and on disk (it was uninstalled).
+    pub async fn forget_compiled(&self, id: &str) {
+        self.components.lock().unwrap().retain(|_, (of, _)| of != id);
+        if let Some(cache) = self.compiled_cache.clone() {
+            let id = id.to_string();
+            let _ = tokio::task::spawn_blocking(move || cache.forget(&id)).await;
+        }
     }
 
     /// Encode every host call and reply with the plugin-worker wire codec (postcard) and decode
@@ -520,12 +544,17 @@ impl PluginManager {
             return Ok(c.clone());
         }
         let engine = engine.clone();
+        // Checked even when a compiled copy is kept: the host's limits may have tightened.
+        self.check_shape(pkg.wasm())?;
         let wasm = pkg.wasm().to_vec();
-        self.check_shape(&wasm)?;
-        let c = tokio::task::spawn_blocking(move || Component::new(&engine, &wasm))
-            .await
-            .map_err(|e| HostError::Compile(e.to_string()))?
-            .map_err(|e| HostError::Compile(format!("{e:#}")))?;
+        let cache = self.compiled_cache.clone();
+        let (plugin, key) = (pkg.manifest().id.clone(), cache_key.to_string());
+        let (c, _) = tokio::task::spawn_blocking(move || {
+            crate::compiled_cache::load_or_compile(cache.as_deref(), &engine, &plugin, &key, &wasm)
+        })
+        .await
+        .map_err(|e| HostError::Compile(e.to_string()))?
+        .map_err(|e| HostError::Compile(format!("{e:#}")))?;
         let id = &pkg.manifest().id;
         let mut components = self.components.lock().unwrap();
         components.retain(|key, (of, _)| of != id || key == cache_key);

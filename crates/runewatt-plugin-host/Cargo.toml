@@ -30,6 +30,10 @@ semver = "1"
 futures = "0.3"
 # The wire format for host calls a plugin worker sends (docs/process-isolation.md).
 postcard = { version = "1", default-features = false, features = ["use-std"] }
+# The compiled-component cache's file tags and key (src/compiled_cache.rs).
+hmac = "0.12"
+sha2 = "0.10"
+rand = "0.8"
 
 # The plugin worker: its socket, its process, and the calls that set up the child
 # (docs/process-isolation.md). Linux only.

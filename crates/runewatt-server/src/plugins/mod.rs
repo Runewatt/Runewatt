@@ -153,6 +153,11 @@ pub fn plugins_dir(config_dir: &Path) -> PathBuf {
     config_dir.join("plugins")
 }
 
+/// The folder in the plugins directory where compiled plugins are kept between restarts. They
+/// are machine code the server runs: backups leave the folder out and a restore never brings it
+/// back.
+pub const COMPILED_DIR: &str = "compiled";
+
 fn trust_dir(plugins: &Path) -> PathBuf {
     plugins.join("trust")
 }
@@ -609,7 +614,8 @@ impl PluginSystem {
         // Ends by itself once the bridge is gone.
         drop(bridge.watch_units());
         drop(bridge.watch_locations());
-        let mut manager = PluginManager::new(bridge.clone(), opts.policy.clone())?;
+        let mut manager =
+            PluginManager::new(bridge.clone(), opts.policy.clone())?.with_compiled_cache(&dir.join(COMPILED_DIR));
         if opts.isolation {
             if !cfg!(target_os = "linux") {
                 tracing::warn!("a separate plugin process works only on Linux; plugins run inside Runewatt");
@@ -2105,6 +2111,7 @@ impl PluginSystem {
         self.bridge.prepare_identity(&entry).map_err(|e| WsError::new("home_assistant_error", e.to_string()))?;
         self.unload(id).await;
         self.with_installer(|i| i.uninstall(id)).map_err(pkg_err)?;
+        self.manager.forget_compiled(id).await;
         self.bridge.purge(id);
         let _ =
             std::fs::remove_file(self.dir.join("config").join(format!("{}.json", entry.state_id().map_err(pkg_err)?)));

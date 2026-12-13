@@ -307,6 +307,7 @@ fn excluded(rel: &Path, opts: &Options) -> bool {
     }
     rel == Path::new("plugins").join("index-cache")
         || rel == Path::new("plugins").join(crate::plugins::github::DOWNLOADS_DIR)
+        || rel == Path::new("plugins").join(crate::plugins::COMPILED_DIR)
         || rel == Path::new("plugins").join(crate::plugins::github::AUTH_FILE)
         || rel == Path::new("plugins").join(crate::plugins::registry::AUTH_FILE)
         || rel == Path::new(crate::zigbee::DIR).join(crate::zigbee::PACKS_DIR)
@@ -551,8 +552,11 @@ fn unpack(archive: &Path, key: &BackupKey, into: &Path) -> Result<Header> {
                 entry.name().unwrap_or_default()
             );
         };
-        // Downloaded releases are programs: an older backup that has them doesn't bring them back.
-        if rel.components().next().is_some_and(|c| c.as_os_str() == crate::self_update::UPDATES_DIR) {
+        // Downloaded releases and compiled plugins are programs: an older backup (or one made
+        // elsewhere) that has them doesn't bring them back.
+        if rel.components().next().is_some_and(|c| c.as_os_str() == crate::self_update::UPDATES_DIR)
+            || rel.starts_with(Path::new("plugins").join(crate::plugins::COMPILED_DIR))
+        {
             continue;
         }
         let to = into.join(&rel);
@@ -704,6 +708,8 @@ mod tests {
         write(dir, "history.db", "not really");
         write(dir, "updates/9.9.9/runewatt-server", "a downloaded program");
         write(dir, "updates/state.json", "{}");
+        write(dir, "plugins/compiled/key", "the compiled cache's key");
+        write(dir, "plugins/compiled/0123-4567.cwasm", "compiled code");
     }
 
     /// Zigbee2MQTT's `database.db` is JSON lines, not SQLite: it's copied as it is, and the
@@ -785,6 +791,7 @@ mod tests {
             "plugins/index-cache",
             ".storage/core.config.corrupt-20261128",
             crate::self_update::UPDATES_DIR,
+            "plugins/compiled",
         ] {
             assert!(!elsewhere.join(gone).exists(), "{gone} was restored");
         }
@@ -895,19 +902,16 @@ mod tests {
         restore(&out, &config, &key).unwrap();
     }
 
-    /// A backup whose zip names a file outside the directory restores nothing.
-    #[test]
-    fn a_file_outside_the_directory_is_refused() {
-        let tmp = tempfile::tempdir().unwrap();
-        let key = BackupKey::generate();
+    /// A backup made by hand from `files` (name, contents).
+    fn crafted(out: &Path, key: &BackupKey, files: &[(&str, &[u8])]) {
         let mut plain = std::io::Cursor::new(Vec::new());
         {
             let mut zip = zip::ZipWriter::new(&mut plain);
             let o = zip::write::SimpleFileOptions::default();
-            zip.start_file(".storage/core.config", o).unwrap();
-            zip.write_all(b"{}").unwrap();
-            zip.start_file("../escaped.txt", o).unwrap();
-            zip.write_all(b"x").unwrap();
+            for (name, body) in files {
+                zip.start_file(*name, o).unwrap();
+                zip.write_all(body).unwrap();
+            }
             zip.finish().unwrap();
         }
         plain.rewind().unwrap();
@@ -917,14 +921,47 @@ mod tests {
             runewatt: "test".into(),
             key_id: key.id(),
             history: false,
-            files: 2,
-            bytes: 3,
+            files: files.len(),
+            bytes: files.iter().map(|(_, b)| b.len() as u64).sum(),
             nonce: hex::encode([7u8; NONCE_PREFIX]),
         };
+        let mut f = File::create(out).unwrap();
+        encrypt(&mut plain, &mut f, key, &header).unwrap();
+    }
+
+    /// A backup that has programs in it (a downloaded release, compiled plugins and the key
+    /// their cache checks them with) restores everything else and none of those.
+    #[test]
+    fn programs_in_a_backup_are_never_restored() {
+        let tmp = tempfile::tempdir().unwrap();
+        let key = BackupKey::generate();
+        let out = tmp.path().join("old.rwbackup");
+        crafted(
+            &out,
+            &key,
+            &[
+                (".storage/core.config", b"{}"),
+                ("updates/9.9.9/runewatt-server", b"a program"),
+                ("plugins/compiled/key", b"0123456789abcdef0123456789abcdef"),
+                ("plugins/compiled/0123-4567.cwasm", b"machine code"),
+                ("plugins/store/demo/1.0.0/plugin.wasm", b"\0asm"),
+            ],
+        );
+        let config = tmp.path().join("config");
+        restore(&out, &config, &key).unwrap();
+        assert!(config.join(".storage/core.config").exists());
+        assert!(config.join("plugins/store/demo/1.0.0/plugin.wasm").exists());
+        assert!(!config.join(crate::self_update::UPDATES_DIR).exists());
+        assert!(!config.join("plugins").join(crate::plugins::COMPILED_DIR).exists());
+    }
+
+    /// A backup whose zip names a file outside the directory restores nothing.
+    #[test]
+    fn a_file_outside_the_directory_is_refused() {
+        let tmp = tempfile::tempdir().unwrap();
+        let key = BackupKey::generate();
         let out = tmp.path().join("evil.rwbackup");
-        let mut f = File::create(&out).unwrap();
-        encrypt(&mut plain, &mut f, &key, &header).unwrap();
-        drop(f);
+        crafted(&out, &key, &[(".storage/core.config", b"{}"), ("../escaped.txt", b"x")]);
         let e = restore(&out, &tmp.path().join("deep").join("config"), &key).unwrap_err();
         assert!(e.to_string().contains("outside its directory"), "{e}");
         assert!(!tmp.path().join("deep").join("escaped.txt").exists());
