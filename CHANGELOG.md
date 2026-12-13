@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.19 (2026-12-12)
+
+- The Zigbee2MQTT Bridge device no longer shows version, permit join, restart and log level entities that were stuck at unknown. They used topics only Runewatt can read, because those topics can carry the Zigbee network key. The Radios page does all of those jobs.
+
 ## v0.8.18 (2026-12-12)
 
 - Plugins can now set up as many as 24 rooms instead of 8, so a whole-home audio system with a speaker in each room gets all of its rooms, not just the first eight.
