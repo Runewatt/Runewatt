@@ -79,20 +79,35 @@ impl Event {
     }
 }
 
+/// How many events a match-all subscriber, or one to the busiest types, may fall behind before
+/// it skips some.
 const BUS_CAPACITY: usize = 8192;
+/// The same for every other event type: a subscriber's queue holds only its own type.
+const TYPE_CAPACITY: usize = 1024;
+
+/// The types subscribers get the most of, given the larger queue.
+const BUSY_TYPES: &[&str] = &[event_types::STATE_CHANGED, event_types::STATE_REPORTED, event_types::CALL_SERVICE];
 
 /// A multi-producer, multi-consumer event bus.
 ///
-/// Subscribers receive `Arc<Event>`s; filtering by type happens on the receiving side, so a
-/// slow subscriber only hurts itself (it observes a lag and skips events).
+/// Subscribers receive `Arc<Event>`s. Each subscribed event type has its own channel, and
+/// match-all subscribers share one, so a subscriber wakes only for the events it asked for. A
+/// slow subscriber only hurts itself (it observes a lag and skips events). Every channel is
+/// sent to under one lock, so all subscribers see events in the same order.
 #[derive(Clone)]
 pub struct EventBus {
     inner: Arc<BusInner>,
 }
 
 struct BusInner {
+    /// The channel for each event type someone subscribed to (`*` for match-all), and how
+    /// many subscriptions it has. A channel goes when its last subscription does.
+    topics: Mutex<HashMap<String, Topic>>,
+}
+
+struct Topic {
     tx: broadcast::Sender<Arc<Event>>,
-    listeners: Mutex<HashMap<String, usize>>,
+    subscribers: usize,
 }
 
 impl Default for EventBus {
@@ -103,16 +118,24 @@ impl Default for EventBus {
 
 impl EventBus {
     pub fn new() -> Self {
-        let (tx, _) = broadcast::channel(BUS_CAPACITY);
-        Self { inner: Arc::new(BusInner { tx, listeners: Mutex::new(HashMap::new()) }) }
+        Self { inner: Arc::new(BusInner { topics: Mutex::new(HashMap::new()) }) }
     }
 
     /// Fire a fully formed event.
     pub fn fire_event(&self, event: Event) -> Arc<Event> {
         let event = Arc::new(event);
         tracing::trace!(event_type = %event.event_type, "fire");
+        let topics = self.inner.topics.lock();
         // An error just means there are no subscribers.
-        let _ = self.inner.tx.send(event.clone());
+        if let Some(t) = topics.get(event.event_type.as_str()) {
+            let _ = t.tx.send(event.clone());
+        }
+        if !EXCLUDED_FROM_MATCH_ALL.contains(&event.event_type.as_str())
+            && let Some(t) = topics.get(event_types::MATCH_ALL)
+        {
+            let _ = t.tx.send(event.clone());
+        }
+        drop(topics);
         event
     }
 
@@ -125,8 +148,15 @@ impl EventBus {
     pub fn subscribe(&self, event_type: Option<&str>) -> Subscription {
         let filter = event_type.filter(|t| *t != event_types::MATCH_ALL).map(|t| event_types::canonical(t).to_owned());
         let key = filter.clone().unwrap_or_else(|| event_types::MATCH_ALL.to_owned());
-        *self.inner.listeners.lock().entry(key.clone()).or_default() += 1;
-        Subscription { rx: self.inner.tx.subscribe(), filter, key, bus: self.inner.clone() }
+        let mut topics = self.inner.topics.lock();
+        let topic = topics.entry(key.clone()).or_insert_with(|| {
+            let busy = key == event_types::MATCH_ALL || BUSY_TYPES.contains(&key.as_str());
+            Topic { tx: broadcast::channel(if busy { BUS_CAPACITY } else { TYPE_CAPACITY }).0, subscribers: 0 }
+        });
+        topic.subscribers += 1;
+        let rx = topic.tx.subscribe();
+        drop(topics);
+        Subscription { rx, filter, key, bus: self.inner.clone() }
     }
 
     /// Whether a subscription would receive an event of `event_type`: one to that type, or one
@@ -134,13 +164,13 @@ impl EventBus {
     /// nobody hears (`state_reported` on every unchanged report).
     pub fn has_listeners(&self, event_type: &str) -> bool {
         let t = event_types::canonical(event_type);
-        let l = self.inner.listeners.lock();
+        let l = self.inner.topics.lock();
         l.contains_key(t) || (!EXCLUDED_FROM_MATCH_ALL.contains(&t) && l.contains_key(event_types::MATCH_ALL))
     }
 
     /// Listener counts per event type (`*` = all), as returned by `GET /api/events`.
     pub fn listeners(&self) -> HashMap<String, usize> {
-        self.inner.listeners.lock().clone()
+        self.inner.topics.lock().iter().map(|(k, t)| (k.clone(), t.subscribers)).collect()
     }
 }
 
@@ -157,22 +187,11 @@ pub struct Subscription {
 pub const EXCLUDED_FROM_MATCH_ALL: &[&str] = &["state_reported", "homeassistant_close"];
 
 impl Subscription {
-    fn matches(&self, ev: &Event) -> bool {
-        match self.filter.as_deref() {
-            Some(f) => f == ev.event_type,
-            None => !EXCLUDED_FROM_MATCH_ALL.contains(&ev.event_type.as_str()),
-        }
-    }
-
     /// Wait for the next matching event. Returns `None` only when the bus is gone.
     pub async fn recv(&mut self) -> Option<Arc<Event>> {
         loop {
             match self.rx.recv().await {
-                Ok(ev) => {
-                    if self.matches(&ev) {
-                        return Some(ev);
-                    }
-                }
+                Ok(ev) => return Some(ev),
                 Err(broadcast::error::RecvError::Lagged(n)) => {
                     tracing::warn!(skipped = n, filter = ?self.filter, "event subscriber lagged");
                 }
@@ -185,8 +204,7 @@ impl Subscription {
     pub fn try_recv(&mut self) -> Option<Arc<Event>> {
         loop {
             match self.rx.try_recv() {
-                Ok(ev) if self.matches(&ev) => return Some(ev),
-                Ok(_) => continue,
+                Ok(ev) => return Some(ev),
                 Err(broadcast::error::TryRecvError::Lagged(_)) => continue,
                 Err(_) => return None,
             }
@@ -200,10 +218,10 @@ impl Subscription {
 
 impl Drop for Subscription {
     fn drop(&mut self) {
-        let mut l = self.bus.listeners.lock();
-        if let Some(n) = l.get_mut(&self.key) {
-            *n -= 1;
-            if *n == 0 {
+        let mut l = self.bus.topics.lock();
+        if let Some(t) = l.get_mut(&self.key) {
+            t.subscribers -= 1;
+            if t.subscribers == 0 {
                 l.remove(&self.key);
             }
         }
@@ -242,6 +260,40 @@ mod tests {
         bus.fire("after", json!({}), Context::new());
         assert_eq!(all.recv().await.unwrap().event_type, "after");
         assert_eq!(reported.recv().await.unwrap().event_type, "state_reported");
+    }
+
+    /// A subscriber to one type is sent only that type: a stream of other events queues
+    /// nothing for it (so it never wakes for them), and a match-all subscriber gets them all.
+    #[tokio::test]
+    async fn a_subscriber_is_sent_only_its_type() {
+        let bus = EventBus::new();
+        let mut all = bus.subscribe(None);
+        let mut foo = bus.subscribe(Some("foo"));
+        let mut changed = bus.subscribe(Some(event_types::STATE_CHANGED));
+        for n in 0..100 {
+            bus.fire(event_types::STATE_CHANGED, json!({"n": n}), Context::new());
+        }
+        bus.fire("foo", json!({}), Context::new());
+        bus.fire("state_reported", json!({}), Context::new());
+        assert_eq!(foo.rx.len(), 1, "only its own event is queued for it");
+        assert_eq!(changed.rx.len(), 100);
+        assert_eq!(all.rx.len(), 101, "everything but state_reported");
+        assert_eq!(foo.recv().await.unwrap().event_type, "foo");
+        assert!(foo.try_recv().is_none());
+        // Every subscriber sees events in the order they were fired.
+        for n in 0..100 {
+            assert_eq!(changed.recv().await.unwrap().data, json!({"n": n}));
+            assert_eq!(all.recv().await.unwrap().data, json!({"n": n}));
+        }
+        assert_eq!(all.recv().await.unwrap().event_type, "foo");
+        assert!(all.try_recv().is_none());
+        // A type's channel goes with its last subscriber, and comes back with the next.
+        drop(foo);
+        assert!(!bus.inner.topics.lock().contains_key("foo"));
+        bus.fire("foo", json!({}), Context::new());
+        let mut foo = bus.subscribe(Some("foo"));
+        bus.fire("foo", json!({"after": true}), Context::new());
+        assert_eq!(foo.recv().await.unwrap().data, json!({"after": true}));
     }
 
     #[test]
