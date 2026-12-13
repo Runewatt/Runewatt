@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.84 (2026-12-13)
+
+- Security: chunked HTTP replies from LAN devices are decoded as they arrive, with checked chunk sizes, so a bad size can't crash the plugin host.
+
 ## v0.8.83 (2026-12-13)
 
 - Security: a plugin's read-until on a LAN connection now gathers at most 1 MiB.
