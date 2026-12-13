@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.21 (2026-12-13)
+
+- Eight themes in real period styles: Art Deco, Bauhaus, Letterpress, Teletext, Memphis, Atomic Age, Millennium and Cottage. Each brings its own type, corners, shadows and backdrop, not just new colors.
+
 ## v0.8.20 (2026-12-12)
 
 - Every theme has new palettes, 30 in all, from jewel-toned darks (Garnet, Velvet, Sapphire) to seasonal ones (Hearth, Bloom, Citrus), candy brights (Bubblegum, Acid, Flamingo) and new terminal glows (Amber, Ice, Plasma). Palette swatches in Appearance now wrap into rows.
