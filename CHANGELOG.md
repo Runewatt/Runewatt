@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.118 (2026-12-13)
+
+- Roku 0.1.1: Roku devices join the same TV or player found by other plugins.
+
 ## v0.8.117 (2026-12-13)
 
 - Sonos 0.1.2: speakers join the same speaker found by other plugins.
