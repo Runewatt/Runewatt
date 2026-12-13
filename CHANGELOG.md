@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.79 (2026-12-13)
+
+- Security: e-ink frame requests are rate-limited per address, and a screen is drawn again only when it changes.
+
 ## v0.8.78 (2026-12-13)
 
 - Security: installing a plugin package signed by a different signer over a signed install now needs your acceptance and shows as high risk. Auto-update never accepts it.
