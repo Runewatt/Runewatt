@@ -777,11 +777,16 @@ impl Helpers {
             self.inner.lock().items.get("group").into_iter().flatten().map(|g| item_id(g).to_owned()).collect();
         self.regroup(&ids);
         tokio::spawn(async move {
-            let mut tick = tokio::time::interval(std::time::Duration::from_secs(1));
-            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             let mut pending: HashSet<String> = HashSet::new();
+            // When the pending templates are due: a second after the first of them came in.
+            let mut flush_at: Option<tokio::time::Instant> = None;
             let mut minute = Utc::now().timestamp() / 60;
             loop {
+                // Sleep until there's something to do: pending templates, or the next minute for
+                // the ones that read the time (`now()`), not a wakeup every second.
+                let to_minute = ((minute + 1) * 60_000 - Utc::now().timestamp_millis()).clamp(0, 60_000);
+                let next_minute = tokio::time::Instant::now() + std::time::Duration::from_millis(to_minute as u64);
+                let wake = flush_at.map_or(next_minute, |f| f.min(next_minute));
                 tokio::select! {
                     ev = sub.recv() => {
                         let Some(ev) = ev else { return };
@@ -801,8 +806,14 @@ impl Helpers {
                             pending.remove(id);
                         }
                         runewatt_core::guard::guard("working out template sensors", || h.rerender(&due));
+                        if pending.is_empty() {
+                            flush_at = None;
+                        } else if flush_at.is_none() {
+                            flush_at = Some(tokio::time::Instant::now() + std::time::Duration::from_secs(1));
+                        }
                     }
-                    _ = tick.tick() => {
+                    () = tokio::time::sleep_until(wake) => {
+                        flush_at = None;
                         let Some(h) = weak.upgrade() else { return };
                         let now = Utc::now().timestamp() / 60;
                         if now != minute {

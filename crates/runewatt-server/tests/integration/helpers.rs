@@ -485,6 +485,12 @@ async fn template_sensors_follow_what_they_read() {
         200
     );
     until("sensor.feels_like", "21.0").await;
+    // A change within a second of the last one is held back, then worked out a second later.
+    assert_eq!(
+        call(&s, &owner, "input_number.set_value", json!({"entity_id": "input_number.outside", "value": 25})).await,
+        200
+    );
+    until("sensor.feels_like", "26.0").await;
     assert_eq!(call(&s, &owner, "input_boolean.turn_on", json!({"entity_id": "input_boolean.guests"})).await, 200);
     until("binary_sensor.guests_here", "on").await;
 
@@ -506,7 +512,7 @@ async fn template_sensors_follow_what_they_read() {
     // Kept across a restart.
     s.shutdown().await.unwrap();
     let s = start(tmp.path()).await;
-    assert_eq!(state(&s, "sensor.feels_like").as_deref(), Some("21.0"));
+    assert_eq!(state(&s, "sensor.feels_like").as_deref(), Some("26.0"));
     s.shutdown().await.unwrap();
 }
 
