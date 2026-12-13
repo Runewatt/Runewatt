@@ -49,11 +49,14 @@ export type AnyTokenKey = TokenKey | ExtraTokenKey
  * Typefaces a theme can name. The later ones are self-hosted faces for period styles: `deco` (a
  * 1920s geometric display face), `slab` (slab serif), `pixel` (a bitmap terminal face, for
  * headings), `typewriter`, `condensed` (a condensed grotesk), `geometric` (a 1920s geometric
- * sans), `oldstyle` (a soft old-style serif) and `wide` (a wide techno face, for headings).
+ * sans), `oldstyle` (a soft old-style serif), `wide` (a wide techno face, for headings),
+ * `grotesk` (a tight neo-grotesk sans), `script` (a sign-painter script, for headings) and
+ * `humanist` (a warm face with a pen's contrast).
  */
 export const FONT_CHOICES = [
   'bricolage', 'hyperlegible', 'system', 'serif', 'mono', 'rounded', 'comic',
   'deco', 'slab', 'pixel', 'typewriter', 'condensed', 'geometric', 'oldstyle', 'wide',
+  'grotesk', 'script', 'humanist',
 ] as const
 export type FontChoice = (typeof FONT_CHOICES)[number]
 
@@ -70,26 +73,30 @@ export type FontChoice = (typeof FONT_CHOICES)[number]
  * - terrazzo: confetti chips in every color
  * - sunburst: thin rays fanning up from below the page
  * - waves: rows of scalloped lines
+ * - columns: a layout grid of columns and gutters, every other column tinted
+ * - cells: round cells packed like a honeycomb
  */
 export const BACKDROP_PATTERNS = [
   'mesh', 'stars', 'grid', 'dots', 'stripes', 'checker', 'sunset',
-  'grain', 'halftone', 'shapes', 'terrazzo', 'sunburst', 'waves',
+  'grain', 'halftone', 'shapes', 'terrazzo', 'sunburst', 'waves', 'columns', 'cells',
 ] as const
 export type BackdropPattern = (typeof BACKDROP_PATTERNS)[number]
 
 /**
  * Card edges: a hairline, a raised 3D bevel, thick ink lines with a hard offset shadow, a double
- * rule, a dashed (stitched) line, or a groove cut into the page.
+ * rule, a dashed (stitched) line, a groove cut into the page, or a heavy rule across the top
+ * (`rule`, like a section head in a printed grid).
  */
-export const BORDER_STYLES = ['line', 'bevel', 'brutal', 'double', 'dashed', 'engraved'] as const
+export const BORDER_STYLES = ['line', 'bevel', 'brutal', 'double', 'dashed', 'engraved', 'rule'] as const
 export type BorderStyle = (typeof BORDER_STYLES)[number]
 
 /**
  * The shape of rounded corners, sized by `radius`: rounded, cut off at 45° (`bevel`), cut in
- * one square step (`notch`), curved inward (`scoop`) or a squircle. Browsers that can't draw a
- * shape round the corners instead. Pills and circles stay round.
+ * one square step (`notch`), curved inward (`scoop`), a squircle, or a leaf (`leaf`: the top-left
+ * and bottom-right corners round, the other two square). Browsers that can't draw a shape round
+ * the corners instead. Pills and circles stay round.
  */
-export const CORNER_SHAPES = ['round', 'bevel', 'notch', 'scoop', 'squircle'] as const
+export const CORNER_SHAPES = ['round', 'bevel', 'notch', 'scoop', 'squircle', 'leaf'] as const
 export type CornerShape = (typeof CORNER_SHAPES)[number]
 
 /**
@@ -98,6 +105,10 @@ export type CornerShape = (typeof CORNER_SHAPES)[number]
  */
 export const SHADOW_STYLES = ['soft', 'hard', 'long', 'pressed', 'gloss'] as const
 export type ShadowStyle = (typeof SHADOW_STYLES)[number]
+
+/** The keyboard focus ring's line: solid, a double line, dashed or dotted. */
+export const FOCUS_RINGS = ['solid', 'double', 'dashed', 'dotted'] as const
+export type FocusRing = (typeof FOCUS_RINGS)[number]
 
 /** Heading lettercase: as written, all capitals, or small capitals. */
 export const HEADING_CASES = ['normal', 'upper', 'small-caps'] as const
@@ -129,6 +140,10 @@ export interface Theme {
     corners?: CornerShape
     /** Shadow style for cards (see SHADOW_STYLES). */
     shadow?: ShadowStyle
+    /** How the keyboard focus ring is drawn (see FOCUS_RINGS). */
+    focusRing?: FocusRing
+    /** Line weight of outline icons, 1–3 (1.75 by default). */
+    iconStroke?: number
   }
   /**
    * How headings are set: `case`, `tracking` (letter spacing in em, -0.05 to 0.3) and `weight`
@@ -324,6 +339,14 @@ export function validateTheme(input: unknown): ValidationResult {
         if (!(SHADOW_STYLES as readonly unknown[]).includes(effects.shadow)) errors.push(tr('ty.one_of', { key: 'effects.shadow', list: SHADOW_STYLES.join(', ') }))
         else outEffects.shadow = effects.shadow as ShadowStyle
       }
+      if (effects.focusRing !== undefined) {
+        if (!(FOCUS_RINGS as readonly unknown[]).includes(effects.focusRing)) errors.push(tr('ty.one_of', { key: 'effects.focusRing', list: FOCUS_RINGS.join(', ') }))
+        else outEffects.focusRing = effects.focusRing as FocusRing
+      }
+      if (effects.iconStroke !== undefined) {
+        if (typeof effects.iconStroke !== 'number' || !(effects.iconStroke >= 1 && effects.iconStroke <= 3)) errors.push(tr('ty.number', { key: 'effects.iconStroke', min: 1, max: 3 }))
+        else outEffects.iconStroke = effects.iconStroke
+      }
     }
   }
 
@@ -429,13 +452,13 @@ export function mixOver(a: string, b: string, opacity: number): string | null {
 /**
  * The backdrop colors that fill areas text can sit on. The rest only draw thin marks (grid lines,
  * dots, stars, rays, specks), which needn't contrast with text: the first color of stars, grid,
- * dots, halftone, sunburst and waves, every color of grain and terrazzo, and the last of a sunset
- * with more than one.
+ * dots, halftone, sunburst, waves, columns and cells, every color of grain and terrazzo, and the last of
+ * a sunset with more than one.
  */
 export function backdropFields(b: Theme['backdrop']): string[] {
   if (!b) return []
   if (b.pattern === 'grain' || b.pattern === 'terrazzo') return []
-  if (['stars', 'grid', 'dots', 'halftone', 'sunburst', 'waves'].includes(b.pattern)) return b.colors.slice(1)
+  if (['stars', 'grid', 'dots', 'halftone', 'sunburst', 'waves', 'columns', 'cells'].includes(b.pattern)) return b.colors.slice(1)
   if (b.pattern === 'sunset' && b.colors.length > 1) return b.colors.slice(0, -1)
   return b.colors
 }

@@ -233,6 +233,7 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
   "radius":  { "s": 10, "m": 18, "l": 28 },                       // optional, px 0–48
   "font":    { "display": "bricolage", "body": "hyperlegible" },  // optional: bricolage | hyperlegible | system | serif | mono | rounded | comic
                                     //   | deco | slab | pixel | typewriter | condensed | geometric | oldstyle | wide
+                                    //   | grotesk (tight neo-grotesk) | script (sign-painter script, for headings) | humanist
   "headings": { "case": "upper", "tracking": 0.1, "weight": 500 }, // optional: case normal | upper | small-caps,
                                     //   tracking -0.05–0.3 em, weight 300–900 (page headings and card titles)
   "effects": {
@@ -241,9 +242,13 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
     "elevation": 1,                 // 0 flat, 1 soft, 2 lifted
     "border": "line",               // optional (v0.3.57): line | bevel (raised 3D edge) | brutal (thick lines in `line`, hard offset shadow)
                                     //   | double (double rule) | dashed (stitched) | engraved (grooved rule)
-    "corners": "round",             // optional: round | bevel (cut) | notch (stepped) | scoop (inward curve) | squircle;
+                                    //   | rule (a heavy rule in `line` across the top of cards, no other edge)
+    "corners": "round",             // optional: round | bevel (cut) | notch (stepped) | scoop (inward curve) | squircle
+                                    //   | leaf (top left and bottom right round, the others square);
                                     //   browsers without `corner-shape` draw them round
     "shadow": "soft",               // optional: soft | hard (offset, no blur) | long (stepped diagonal) | pressed (inset) | gloss (sheen)
+    "focusRing": "solid",           // optional: keyboard focus ring in `focus`: solid | double | dashed | dotted
+    "iconStroke": 1.75,             // optional: line weight of outline icons, 1–3
     "textGlow": 0,                  // optional (v0.3.57): text glows in the accent color, 0–1
     "scanlines": false              // optional (v0.3.57): faint CRT scanlines over everything
   },
@@ -271,9 +276,12 @@ the repeating ones.
 | `terrazzo` | Scattered chips and confetti in each color. |
 | `sunburst` | First: thin rays rising from below the page. The rest: faint glows. |
 | `waves` | First: overlapping scalloped arcs. The rest: faint glows. |
+| `columns` | First: column rules, `size` px apart with a gutter. Second: tints every other column. The rest: faint glows. |
+| `cells` | Round cells packed like a honeycomb, `size` px apart. First: their outlines. Second: their fill. The rest: faint glows behind. |
 
 Colors that fill areas have to keep `ink` at 4.5:1. Thin marks (stars, grid lines, dots, halftone
-dots, rays, arcs, grain and chips, and the sunset's grid) don't, since text never sits on them alone.
+dots, rays, arcs, column rules, cell outlines, grain and chips, and the sunset's grid) don't, since
+text never sits on them alone.
 
 **Glass** makes `surface` see-through: `opacity` (0.4–0.95) is how much of the surface color shows,
 and `blur` (0–32 px) blurs what's behind panels and tiles. Contrast is checked against the surface
@@ -282,12 +290,14 @@ devices set to reduce transparency (`prefers-reduced-transparency`), surfaces ar
 
 Compiled variables: every token becomes `--<token>`; plus `--radius-s/m/l`, `--font-display`,
 `--font-body`, `--glow-k`, `--outline-w`, `--outline`, `--elev-1`, `--elev-2` (shadow stacks tinted
-by `--shadow`, or hard ones for `brutal`) and `--elev-k`; `--page-art` and `--page-art-size` (the
+by `--shadow`, or hard ones for `brutal`; `rule` adds its top rule here) and `--elev-k`; `--page-art` and `--page-art-size` (the
 backdrop, drawn by `body::before`); `--surface-solid` (the surface color even under glass, for
 switch knobs), `--surface-filter` and `--card-blur` (glass); `--text-glow`; `--scanlines` (0 or 1);
-`--corner-shape`; `--display-weight`, `--tracking`, `--title-transform` and `--title-caps` (headings).
+`--corner-shape` (one to four values, like `border-radius`); `--display-weight`, `--tracking`,
+`--title-transform` and `--title-caps` (headings); `--focus-style` and `--focus-w` (the focus ring);
+`--icon-stroke`.
 Panels that draw on `--surface` also set `backdrop-filter: var(--surface-filter)`. Themed dashboards
-reset the glass and glow variables in their scope. Derived in CSS with `color-mix()`: `--ink-faint`, `--accent-soft`, `--on-soft`,
+reset the glass, glow, corner-shape and icon-stroke variables in their scope. Derived in CSS with `color-mix()`: `--ink-faint`, `--accent-soft`, `--on-soft`,
 `--danger-soft`, `--warn-soft`.
 
 Where the state tokens are used: climate dial and sensor graphs (`state-heat`, `state-cool`), lock

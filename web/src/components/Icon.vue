@@ -31,5 +31,7 @@ watchEffect(() => { if (glyph.value.missing) void loadIconSet(props.name.split('
 .icon {
   flex: none;
   display: block;
+  /* Outline icons take the theme's line weight (themes/apply.ts `--icon-stroke`). */
+  stroke-width: var(--icon-stroke, 1.75);
 }
 </style>

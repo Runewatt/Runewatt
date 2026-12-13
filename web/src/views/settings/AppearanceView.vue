@@ -123,7 +123,7 @@ const sample = JSON.stringify(
     <div class="slots">
       <section v-for="s in slots" :key="s.scheme" class="slot" :class="{ showing: theme.scheme === s.scheme }" :aria-labelledby="`slot-${s.scheme}`">
         <header class="slot-head">
-          <h2 :id="`slot-${s.scheme}`">{{ s.title }}<NewPip v-if="s.scheme === 'light'" :ids="['theme-styles', 'themes-art']" /><NewPip id="theme-palettes" /></h2>
+          <h2 :id="`slot-${s.scheme}`">{{ s.title }}<NewPip v-if="s.scheme === 'light'" :ids="['theme-styles-2', 'theme-styles', 'themes-art']" /><NewPip id="theme-palettes" /></h2>
           <span class="pill pill-accent" :class="{ active: theme.scheme === s.scheme }">{{ t('ap.showing') }}</span>
         </header>
         <p class="hint">{{ s.sub }} {{ t('ap.style_hint') }}</p>

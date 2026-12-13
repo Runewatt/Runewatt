@@ -178,8 +178,9 @@ a {
   text-decoration: none;
 }
 
+/* The ring's line and weight come from the theme (themes/apply.ts `--focus-style`, `--focus-w`). */
 :focus-visible {
-  outline: 2.5px solid var(--focus);
+  outline: var(--focus-w, 2.5px) var(--focus-style, solid) var(--focus);
   outline-offset: 2px;
   border-radius: var(--radius-s);
 }

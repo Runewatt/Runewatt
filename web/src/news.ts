@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'theme-styles-2', date: '2026-12-13', where: '/settings', crumb: ['Settings', 'Appearance'],
+    title: 'Three more themes with a look of their own',
+    body: 'Swiss sets heavy black type and red on a strict column grid, Diner brings script signs, chrome trim and a checkered floor, and Solarpunk grows leaf-shaped cards over sunlit honeycomb. Themes can now also change the keyboard focus ring and how heavy icons are drawn. Pick one in Settings › Appearance.',
+  },
+  {
     id: 'theme-styles', date: '2026-12-13', where: '/settings', crumb: ['Settings', 'Appearance'],
     title: 'Eight themes from other eras',
     body: 'New themes change more than color: gold Deco with a sunburst, Bauhaus shapes, inked Letterpress, blocky Teletext, Memphis confetti, an Atomic living room, glossy Millennium and a stitched Cottage. Each brings its own type, corners, borders and shadows. Pick one in Settings › Appearance.',

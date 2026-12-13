@@ -16,6 +16,9 @@ export const FONT_STACKS: Record<FontChoice, string> = {
   geometric: "'Jost Variable', 'Jost', 'Futura', 'Century Gothic', ui-sans-serif, sans-serif",
   oldstyle: "'Fraunces Variable', 'Fraunces', ui-serif, 'Iowan Old Style', Georgia, serif",
   wide: "'Orbitron Variable', 'Orbitron', 'Eurostile', ui-sans-serif, sans-serif",
+  grotesk: "'Inter Tight Variable', 'Inter Tight', 'Helvetica Neue', Helvetica, Arial, ui-sans-serif, sans-serif",
+  script: "'Lobster', 'Brush Script MT', 'Segoe Script', cursive",
+  humanist: "'Arima Variable', 'Arima', 'Optima', 'Candara', ui-sans-serif, sans-serif",
 }
 
 /**
@@ -54,7 +57,7 @@ function elevationVars(level: number, dark: boolean, style: ShadowStyle = 'soft'
 /** Default spacing, in px, of each repeating backdrop. */
 const PATTERN_SIZE = {
   grid: 32, dots: 22, stripes: 24, checker: 32, stars: 140, sunset: 48, mesh: 0,
-  grain: 10, halftone: 14, shapes: 160, terrazzo: 120, sunburst: 0, waves: 32,
+  grain: 10, halftone: 14, shapes: 160, terrazzo: 120, sunburst: 0, waves: 32, columns: 96, cells: 48,
 } as const
 
 /**
@@ -170,6 +173,27 @@ export function pageArt(b: NonNullable<Theme['backdrop']>): { image: string; siz
       c.slice(1).forEach((col, i) => add(full, `radial-gradient(ellipse at ${i % 2 ? '15% 90%' : '85% 10%'}, ${col} 0, transparent 65%)`))
       break
     }
+    case 'columns': {
+      // Columns `size` px apart with a gutter after each, ruled in the first color; the second
+      // tints every other column; the rest are faint glows.
+      const g = Math.max(4, Math.round(s / 6))
+      const col = s - g
+      if (c[1]) add(`${2 * s}px 100%`, `linear-gradient(90deg, ${c[1]} 0 ${col}px, transparent ${col}px)`)
+      add(`${s}px 100%`, `linear-gradient(90deg, ${c[0]} 0 1px, transparent 1px ${col - 1}px, ${c[0]} ${col - 1}px ${col}px, transparent ${col}px)`)
+      c.slice(2).forEach((glow, i) => add(full, `radial-gradient(ellipse at ${i % 2 ? '15% 90%' : '85% 10%'}, ${glow} 0, transparent 65%)`))
+      break
+    }
+    case 'cells': {
+      // Round cells packed like a honeycomb, `size` px apart: outlined in the first color and
+      // filled with the second. A tile holds one cell in the middle and a quarter at each corner,
+      // so every other row sits half a cell across with no offsets needed.
+      const r = s / 2 - 2
+      const fill = c[1] ?? 'transparent'
+      const cell = (at: string) => `radial-gradient(circle at ${at}, ${fill} 0 ${r - 1.5}px, ${c[0]} ${r - 1}px ${r}px, transparent ${r + 0.5}px)`
+      add(`${s}px ${Math.round(s * Math.sqrt(3))}px`, ...['50% 50%', '0 0', '100% 0', '0 100%', '100% 100%'].map(cell))
+      c.slice(2).forEach((glow, i) => add(full, `radial-gradient(ellipse at ${i % 2 ? '15% 90%' : '85% 10%'}, ${glow} 0, transparent 65%)`))
+      break
+    }
   }
   return { image: layers.map((l) => l[0]).join(', '), size: layers.map((l) => l[1]).join(', ') }
 }
@@ -185,6 +209,7 @@ function borderVars(theme: Theme): Record<string, string> {
     return { '--outline-w': '2.5px', '--outline': '2.5px solid var(--line)', '--elev-1': '4px 4px 0 var(--line)', '--elev-2': '7px 7px 0 var(--line)' }
   }
   if (style === 'line') return { '--outline-w': '1.5px', '--outline': '1.5px solid var(--line)' }
+  // `rule` is drawn as an inset shadow (themeVars), so the edge itself stays empty.
   return { '--outline-w': '0px', '--outline': '0px solid var(--line)' }
 }
 
@@ -231,7 +256,21 @@ export function themeVars(theme: Theme, accentOverride?: string | null, opts: { 
   v['--glow-k'] = String(theme.effects?.glow ?? 1)
   Object.assign(v, elevationVars(theme.effects?.elevation ?? 1, theme.scheme === 'dark', theme.effects?.shadow))
   Object.assign(v, borderVars(theme))
-  v['--corner-shape'] = theme.effects?.corners ?? 'round'
+  if (theme.effects?.border === 'rule') {
+    // A heavy rule across the top of cards; what floats over them also gets a hairline edge.
+    const rule = 'inset 0 5px 0 var(--line)'
+    const withRule = (shadow: string | undefined, extra = '') => [rule, extra, shadow && shadow !== 'none' ? shadow : ''].filter(Boolean).join(', ')
+    v['--elev-1'] = withRule(v['--elev-1'])
+    v['--elev-2'] = withRule(v['--elev-2'], '0 0 0 1px var(--line)')
+  }
+  // Corner shapes per corner: a leaf rounds top left and bottom right and squares the others.
+  const corners = theme.effects?.corners ?? 'round'
+  v['--corner-shape'] = corners === 'leaf' ? 'round square' : corners
+  const ring = theme.effects?.focusRing ?? 'solid'
+  v['--focus-style'] = ring
+  // A double line needs room for two strokes and a gap; dots read better a little heavier.
+  v['--focus-w'] = ring === 'double' ? '4.5px' : ring === 'dotted' ? '3px' : '2.5px'
+  v['--icon-stroke'] = String(theme.effects?.iconStroke ?? 1.75)
   // Heading treatment; dashboard card titles read the same variables (dashboards/theme.ts).
   const h = theme.headings ?? {}
   v['--display-weight'] = String(h.weight ?? 650)

@@ -197,7 +197,7 @@ describe('style levers: corners, shadows, headings and new faces', () => {
     for (const key of ['font.display', 'headings.case', 'headings.tracking', 'headings.weight', 'effects.corners', 'effects.shadow']) {
       expect(r.errors.some((e) => e.startsWith(key)), key).toBe(true)
     }
-    expect(r.errors.find((e) => e.startsWith('effects.corners'))).toBe('effects.corners must be one of round, bevel, notch, scoop, squircle.')
+    expect(r.errors.find((e) => e.startsWith('effects.corners'))).toBe('effects.corners must be one of round, bevel, notch, scoop, squircle, leaf.')
     expect(r.errors.find((e) => e.startsWith('headings.weight'))).toBe('headings.weight must be a number from 300 to 900.')
     const notObject = validateTheme({ ...base(), headings: 'loud' })
     expect(!notObject.ok && notObject.errors[0]).toMatch(/^"headings" must be an object like/)
@@ -248,5 +248,64 @@ describe('style levers: corners, shadows, headings and new faces', () => {
     for (const t of STYLE_THEMES) {
       for (const v of Object.values(themeVars(t))) expect(v, t.id).not.toMatch(/url\(|@import|expression\(|[{};]/)
     }
+  })
+})
+
+describe('second-wave levers: rules, leaves, focus rings, icon weight, columns and cells', () => {
+  const vars = (extra: Record<string, unknown>) => {
+    const r = validateTheme({ ...base(), ...extra })
+    if (!r.ok) throw new Error(r.errors.join('; '))
+    return themeVars(r.theme)
+  }
+
+  it('accepts the new settings and compiles them to plain values', () => {
+    const r = validateTheme({
+      ...base(),
+      font: { display: 'script', body: 'grotesk' },
+      effects: { border: 'rule', corners: 'leaf', focusRing: 'double', iconStroke: 2.5 },
+    })
+    expect(r.ok, !r.ok ? r.errors.join('; ') : '').toBe(true)
+    if (!r.ok) return
+    expect(r.warnings).toEqual([])
+    const v = themeVars(r.theme)
+    expect(v['--corner-shape']).toBe('round square')
+    expect(v['--focus-style']).toBe('double')
+    expect(v['--focus-w']).toBe('4.5px')
+    expect(v['--icon-stroke']).toBe('2.5')
+    expect(v['--outline-w']).toBe('0px')
+    expect(v['--elev-1']).toMatch(/^inset 0 5px 0 var\(--line\), /)
+    expect(v['--elev-2']).toContain('0 0 0 1px var(--line)')
+    expect(v['--font-display']).toContain('Lobster')
+    expect(v['--font-body']).toContain('Inter Tight')
+    // A flat ruled card is only the rule.
+    expect(vars({ effects: { border: 'rule', elevation: 0 } })['--elev-1']).toBe('inset 0 5px 0 var(--line)')
+  })
+
+  it('keeps older themes on a solid ring and the usual icon weight', () => {
+    const v = vars({})
+    expect(v['--focus-style']).toBe('solid')
+    expect(v['--focus-w']).toBe('2.5px')
+    expect(v['--icon-stroke']).toBe('1.75')
+  })
+
+  it('rejects unknown focus rings and out-of-range icon weights with errors naming the field', () => {
+    const r = validateTheme({ ...base(), effects: { focusRing: 'glow', iconStroke: 5 } })
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(r.errors).toEqual(['effects.focusRing must be one of solid, double, dashed, dotted.', 'effects.iconStroke must be a number from 1 to 3.'])
+    expect(validateTheme({ ...base(), effects: { iconStroke: '2' } }).ok).toBe(false)
+  })
+
+  it('packs cells in a honeycomb: a tile one cell wide and two rows of half cells high', () => {
+    const cells = pageArt({ pattern: 'cells', colors: ['#112233', '#445566'], size: 40 })
+    expect(cells.size.split(', ')).toEqual(Array(5).fill('40px 69px'))
+    expect(cells.image).toContain('circle at 50% 50%, #445566 0 16.5px, #112233 17px 18px')
+  })
+
+  it('treats column rules and cell outlines as marks, and tinted columns and cell fills as fields', () => {
+    expect(backdropFields({ pattern: 'columns', colors: ['#111', '#222'] })).toEqual(['#222'])
+    expect(backdropFields({ pattern: 'cells', colors: ['#111', '#222'] })).toEqual(['#222'])
+    const pale = validateTheme({ ...base(), backdrop: { pattern: 'cells', colors: ['#111111', '#f0eeff'] } })
+    expect(!pale.ok && pale.errors[0]).toMatch(/backdrop color #f0eeff/)
   })
 })

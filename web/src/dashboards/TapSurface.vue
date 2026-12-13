@@ -209,7 +209,8 @@ onBeforeUnmount(clear)
 }
 .tap:focus-visible,
 .tap:has(> .hit:focus-visible) {
-  outline: 2px solid var(--focus, var(--accent));
+  /* The app theme's ring style (themes/apply.ts), as on every other control. */
+  outline: max(2px, var(--focus-w, 2px)) var(--focus-style, solid) var(--focus, var(--accent));
   outline-offset: 2px;
 }
 .tap {
