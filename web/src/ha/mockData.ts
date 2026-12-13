@@ -241,7 +241,7 @@ export const DEMO_SERVICES: HassServices = {
 export const DEMO_NOTE = {
   notification_id: 'demo_dryer',
   title: 'The dryer is done',
-  message: 'Notifications like this one stay until someone dismisses them. Automations show them with **persistent_notification.create**.',
+  message: 'Notifications like this one stay until someone taps **Dismiss**. Automations can leave them for you, like this one from the laundry room.',
 }
 
 export const PLAYLIST = [

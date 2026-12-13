@@ -61,7 +61,7 @@ describe('notifications that stay until dismissed', () => {
     const tray = () => document.querySelector('[data-testid="notes-tray"]')!
     expect(tray().textContent).toContain('The dryer is done')
     // Markdown is shown as text, bold and all, never as HTML.
-    expect(tray().querySelector('.b')?.textContent).toBe('persistent_notification.create')
+    expect(tray().querySelector('.b')?.textContent).toBe('Dismiss')
 
     await wait(5)
     await hass.callService('persistent_notification', 'create', { message: 'The freezer is open. <img src=x>', title: 'Freezer', notification_id: 'freezer' })
