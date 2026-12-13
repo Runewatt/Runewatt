@@ -12,9 +12,11 @@
 
 use hmac::{Hmac, Mac};
 use runewatt_plugin_sdk::prelude::*;
+use runewatt_plugin_sdk::services::{ResponseSupport, ServiceDef};
 use serde::Deserialize;
 use sha1::Sha1;
 use std::collections::BTreeMap;
+mod setup;
 
 const API_KEY: &str = "EOOEMOW4YR6QNB07";
 const SIGNING_KEY: &str = "cj7iYKjiKxOqiLcN65PffA";
@@ -27,7 +29,8 @@ const UA: &str = "okhttp/3.14.7";
 // climate: TARGET_TEMPERATURE | TURN_OFF | TURN_ON
 const CLIMATE_FEATURES: u32 = 1 | 128 | 256;
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
+#[serde(default)]
 struct Cfg {
     email: String,
     password: String,
@@ -42,6 +45,8 @@ fn default_poll() -> u64 {
 
 #[derive(Deserialize, serde::Serialize, Clone, Default)]
 struct Auth {
+    #[serde(default)]
+    binding: String,
     session_id: String,
     user_id: String,
     id_token: String,
@@ -74,6 +79,9 @@ struct Aux {
 /// home_screen / devices_screen are lists of single-key objects.
 fn merge_screen(v: &Value, key: &str) -> Result<Vec<(String, Value)>> {
     let list = v.get(key).and_then(Value::as_array).ok_or_else(|| Error::msg(format!("response has no {key}")))?;
+    if list.len() > 256 {
+        bail!("iAqualink returned an oversized screen");
+    }
     Ok(list.iter().filter_map(Value::as_object).flat_map(|o| o.iter().map(|(k, v)| (k.clone(), v.clone()))).collect())
 }
 
@@ -88,99 +96,23 @@ struct Pool {
     unit: &'static str,
     entities: BTreeMap<String, Entity>,
     online: bool,
+    status: Entity,
+    choices: Vec<Value>,
+    retry_at: u64,
+    failures: u32,
+    blocked: bool,
+    ready: bool,
+    seen: std::collections::BTreeSet<String>,
 }
 
 impl Pool {
-    fn login(cfg: &Cfg) -> Result<Auth> {
-        let r = Request::post(LOGIN_URL)
-            .header("user-agent", UA)
-            .json(&json!({ "api_key": API_KEY, "email": cfg.email, "password": cfg.password }))?
-            .send()?;
-        if r.status == 401 || r.status == 403 {
-            bail!("iAqualink rejected the e-mail/password");
-        }
-        let l: LoginResp = r.error_for_status()?.json()?;
-        let user_id = match l.id {
-            Value::String(s) => s,
-            other => other.to_string(),
-        };
-        let auth = Auth {
-            session_id: l.session_id,
-            user_id,
-            id_token: l.oauth.id_token,
-            refresh_token: l.oauth.refresh_token.unwrap_or_default(),
-        };
-        storage::set_json("auth", &auth)?;
-        Ok(auth)
-    }
-
-    fn reauth(&mut self) -> Result<()> {
-        if !self.auth.refresh_token.is_empty() {
-            let r = Request::post(REFRESH_URL)
-                .header("user-agent", UA)
-                .json(&json!({ "email": self.cfg.email, "refresh_token": self.auth.refresh_token }))?
-                .send()?;
-            if r.ok() {
-                let l: LoginResp = r.json()?;
-                self.auth.session_id = l.session_id;
-                self.auth.id_token = l.oauth.id_token;
-                if let Some(rt) = l.oauth.refresh_token {
-                    self.auth.refresh_token = rt;
-                }
-                storage::set_json("auth", &self.auth)?;
-                debug!("iAqualink token refreshed");
-                return Ok(());
-            }
-            info!("refresh token rejected (HTTP {}); logging in again", r.status);
-        }
-        self.auth = Self::login(&self.cfg)?;
-        Ok(())
-    }
-
-    fn signature(user_id: &str, ts: &str) -> String {
-        let mut mac = Hmac::<Sha1>::new_from_slice(SIGNING_KEY.as_bytes()).expect("hmac key");
-        mac.update(format!("{user_id},{ts}").as_bytes());
-        mac.finalize().into_bytes().iter().map(|b| format!("{b:02x}")).collect()
-    }
-
-    fn systems(auth: &Auth) -> Result<Response> {
-        let ts = (timers::now_ms() / 1000).to_string();
-        Request::get(DEVICES_URL)
-            .query("user_id", &auth.user_id)
-            .query("signature", Self::signature(&auth.user_id, &ts))
-            .query("timestamp", &ts)
-            .header("user-agent", UA)
-            .header("api_key", API_KEY)
-            .bearer(&auth.id_token)
-            .send()
-    }
-
-    /// session.json with one transparent re-auth on 401.
-    fn session(&mut self, command: &str, extra: &[(&str, String)]) -> Result<Value> {
-        for attempt in 0..2 {
-            let mut req = Request::get(SESSION_URL)
-                .query("actionID", "command")
-                .query("command", command)
-                .query("serial", &self.serial)
-                .query("sessionID", &self.auth.session_id);
-            for (k, v) in extra {
-                req = req.query(k, v);
-            }
-            let r = req.header("user-agent", UA).header("api_key", API_KEY).bearer(&self.auth.id_token).send()?;
-            if r.status == 401 && attempt == 0 {
-                self.reauth()?;
-                continue;
-            }
-            return r.error_for_status()?.json();
-        }
-        unreachable!()
-    }
-
     fn parse_home(&mut self, v: &Value) -> Result<()> {
         let mut home = BTreeMap::new();
         for (k, v) in merge_screen(v, "home_screen")? {
-            if let Some(s) = v.as_str() {
-                home.insert(k, s.to_string());
+            if let Some(s) = v.as_str()
+                && s.len() <= 128
+            {
+                home.insert(k, self.public_text(s, 128));
             }
         }
         self.online = home.get("status").map(String::as_str) == Some("Online");
@@ -192,7 +124,13 @@ impl Pool {
     fn parse_devices(&mut self, v: &Value) -> Result<()> {
         let mut aux = vec![];
         for (k, v) in merge_screen(v, "devices_screen")? {
-            if !k.starts_with("aux_") {
+            if k == "status" && v.as_str() != Some("Online") {
+                self.online = false;
+            }
+            if !k
+                .strip_prefix("aux_")
+                .is_some_and(|n| !n.is_empty() && n.len() <= 4 && n.bytes().all(|b| b.is_ascii_digit()))
+            {
                 continue;
             }
             let mut attrs = BTreeMap::new();
@@ -201,7 +139,7 @@ impl Pool {
                     attrs.insert(ak.clone(), av.as_str().unwrap_or_default().to_string());
                 }
             }
-            let label = attrs.get("label").cloned().unwrap_or_else(|| k.clone());
+            let label = self.public_text(attrs.get("label").unwrap_or(&k), 160);
             let kind = attrs.get("type").cloned().unwrap_or_else(|| "0".into());
             aux.push(Aux { key: k.clone(), label, state: attrs.get("state").cloned().unwrap_or_default(), kind });
         }
@@ -222,6 +160,7 @@ impl Pool {
     }
 
     fn set(&mut self, key: &str, state: &str, attrs: Value) -> Result<()> {
+        self.seen.insert(key.into());
         if let Some(e) = self.entities.get_mut(key) {
             e.set(state, attrs)?;
         }
@@ -229,6 +168,7 @@ impl Pool {
     }
 
     fn publish(&mut self) -> Result<()> {
+        self.seen.clear();
         if !self.online {
             for e in self.entities.values_mut() {
                 e.unavailable()?;
@@ -335,6 +275,11 @@ impl Pool {
             };
             self.set(&a.key, on, attrs)?;
         }
+        for (key, e) in &mut self.entities {
+            if !self.seen.contains(key) {
+                e.unavailable()?;
+            }
+        }
         Ok(())
     }
 
@@ -398,73 +343,16 @@ impl Pool {
 
 impl Plugin for Pool {
     fn init(config: Config) -> Result<Self> {
-        let cfg: Cfg = config.de()?;
-        let mut auth = match storage::get_json::<Auth>("auth")? {
-            Some(a) => a,
-            None => Self::login(&cfg)?,
-        };
-        let mut r = Self::systems(&auth)?;
-        if r.status == 401 {
-            auth = Self::login(&cfg)?;
-            r = Self::systems(&auth)?;
-        }
-        let systems: Vec<Value> = r.error_for_status()?.json()?;
-        let pick = systems.iter().filter(|s| s.get("device_type").and_then(Value::as_str) == Some("iaqua")).find(|s| {
-            cfg.serial.as_deref().is_none_or(|want| s.get("serial_number").and_then(Value::as_str) == Some(want))
-        });
-        let Some(sys) = pick else {
-            let types: Vec<_> = systems.iter().filter_map(|s| s.get("device_type").and_then(Value::as_str)).collect();
-            bail!("no iAqua system found on this account (found device types {types:?}; eXO/i2d not supported yet)");
-        };
-        let serial = sys.get("serial_number").and_then(Value::as_str).unwrap_or_default().to_string();
-        let name = sys.get("name").and_then(Value::as_str).unwrap_or("Pool").to_string();
-        let dev = DeviceInfo::new(format!("iaqualink:{serial}"), &name).manufacturer("Jandy").model("iAqualink");
-        let mut me = Pool {
-            cfg,
-            auth,
-            serial,
-            name,
-            dev,
-            home: BTreeMap::new(),
-            aux: vec![],
-            unit: "°F",
-            entities: BTreeMap::new(),
-            online: false,
-        };
-        me.refresh()?;
-        timers::every("poll", Duration::from_secs(me.cfg.poll_seconds.max(15)))?;
-        info!("iAqualink system {} ({}) online={} with {} entities", me.name, me.serial, me.online, me.entities.len());
-        Ok(me)
+        Self::start(config)
     }
-
-    fn on_timer(&mut self, _timer: &str) -> Result<()> {
-        self.refresh()
+    fn on_timer(&mut self, _: &str) -> Result<()> {
+        self.poll(false)
     }
-
+    fn on_config_changed(&mut self, config: Config) -> Result<()> {
+        self.configure(config)
+    }
     fn on_service_call(&mut self, call: ServiceCall) -> Result<Option<Value>> {
-        let Some(key) = call.entity_ids.first().and_then(|e| self.key_for(e)) else {
-            return Err(call.unsupported());
-        };
-        match call.service.as_str() {
-            "turn_on" => self.switch_to(&key, true)?,
-            "turn_off" => self.switch_to(&key, false)?,
-            "set_hvac_mode" => match call.str("hvac_mode") {
-                Some("heat") => self.switch_to(&key, true)?,
-                Some("off") => self.switch_to(&key, false)?,
-                other => bail!("unsupported hvac_mode {other:?}"),
-            },
-            "set_temperature" => {
-                let t = call.f64("temperature").ok_or("set_temperature needs `temperature`")?;
-                self.set_temperature(&key, t)?;
-                if let Some(m) = call.str("hvac_mode") {
-                    self.switch_to(&key, m == "heat")?;
-                }
-            }
-            _ => return Err(call.unsupported()),
-        }
-        self.publish()?;
-        Ok(None)
+        self.service(call)
     }
 }
-
 export_plugin!(Pool);

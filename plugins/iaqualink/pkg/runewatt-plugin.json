@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.iaqualink",
   "name": "Jandy iAqualink",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "api": "0.2.0",
   "description": "Jandy/Zodiac iAqualink pool and spa controllers via the iAqualink cloud: temperatures, pumps, heaters with set points, and auxiliary circuits (lights, cleaners, features).",
   "authors": [
@@ -36,10 +36,6 @@
   },
   "config_schema": {
     "type": "object",
-    "required": [
-      "email",
-      "password"
-    ],
     "additionalProperties": false,
     "properties": {
       "email": {
@@ -52,12 +48,14 @@
       },
       "serial": {
         "type": "string",
-        "title": "System serial (optional; defaults to the first iAqua system)"
+        "title": "System",
+        "description": "Choose a discovered system name, or enter its serial manually. Save to apply the selection. Empty is allowed only when one supported system is available."
       },
       "poll_seconds": {
         "type": "integer",
         "default": 30,
-        "minimum": 15
+        "minimum": 15,
+        "maximum": 3600
       }
     }
   },
@@ -106,5 +104,16 @@
         ]
       }
     ]
+  },
+  "extensions": [
+    "runewatt:inventory@0.1.0"
+  ],
+  "setup": {
+    "instructions": "Enter the email and password for your iAqualink account and save. Test connection discovers your system names. Choose the system in Settings (or type its serial), then save to apply it. An account with exactly one supported iAqua controller can connect automatically; multiple systems require a saved selection. eXO, i2d and robot models are not supported.",
+    "status_entity": {
+      "domain": "sensor",
+      "unique_id": "connection"
+    },
+    "test_service": "iaqualink.test_connection"
   }
 }

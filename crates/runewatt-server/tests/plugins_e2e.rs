@@ -5369,3 +5369,74 @@ async fn mqtt_temporal_settings_recover_from_disk_without_replaying_commands() {
     );
     server.shutdown().await.unwrap();
 }
+
+/// Real packaged iAqualink setup with its required grant but no email, so no cloud
+/// calls occur. Named choices are explicitly injected fixture observations on the
+/// component's actual owned status entity; the Wasm harness separately verifies
+/// cloud discovery produces them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn iaqualink_setup_named_choices_preserve_secrets_require_save_and_preserve_grants() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("iaqualink/pkg")).unwrap();
+    let file = dir.path().join("iaqualink.rwp");
+    package.write_file(&file).unwrap();
+    let id = "runewatt.iaqualink";
+    plugins::cli_install(
+        dir.path(),
+        &file,
+        Grants::Some(vec!["network:http".into()]),
+        true,
+        Some(json!({"email":"","password":"private-iaqua-password"})),
+    )
+    .unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { allow_unsigned: true, policy: policy(), ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let mut client = Client::connect(&server).await;
+    client.wait_status(id, "running").await;
+    let initial = client.ok(json!({"type":"runewatt/plugins/setup_status","plugin_id":id})).await;
+    assert_eq!(initial["state"], "needs_setup");
+    assert!(initial["detail"].as_str().unwrap().contains("email"));
+    let entity = server
+        .runewatt
+        .registries
+        .entities
+        .list()
+        .into_iter()
+        .find(|e| e.platform == id && e.unique_id == "connection")
+        .unwrap();
+    server.runewatt.states.set(entity.entity_id,"needs_setup",json!({"error":"Choose a system","config_choices":{
+        "serial":[{"value":"ABC123XYZ","label":"Backyard","description":"AquaLink RS"},{"value":"POOL2","label":"Holiday private-iaqua-password","description":"AquaLink PDA"},{"value":"private-iaqua-password","label":"must be rejected"}],
+        "password":[{"value":"bad","label":"secret fields cannot have suggestions"}]
+    }}).as_object().unwrap().clone(),Default::default()).unwrap();
+    let choices = client.ok(json!({"type":"runewatt/plugins/setup_status","plugin_id":id})).await;
+    assert_eq!(
+        choices["config_choices"]["serial"],
+        json!([{"value":"ABC123XYZ","label":"Backyard","description":"AquaLink RS"},{"value":"POOL2","label":"Holiday [redacted]","description":"AquaLink PDA"}])
+    );
+    assert!(choices["config_choices"].get("password").is_none());
+    assert!(!choices.to_string().contains("private-iaqua-password"));
+    assert!(client.plugin(id).await["config"].get("serial").is_none(), "observing choices must not select a system");
+    client
+        .ok(json!({"type":"runewatt/plugins/set_config","plugin_id":id,"config":{"email":"","serial":"POOL2"}}))
+        .await;
+    client.wait_status(id, "running").await;
+    let saved = client.plugin(id).await;
+    assert_eq!(saved["config"]["serial"], "POOL2");
+    assert_eq!(saved["config_secrets"]["password"], true);
+    assert!(!saved.to_string().contains("private-iaqua-password"));
+    let denied = client
+        .ok(json!({"type":"runewatt/plugins/setup_action","plugin_id":id,"service":"iaqualink.test_connection"}))
+        .await;
+    assert_eq!(denied["state"], "needs_setup");
+    assert!(denied["action_error"].as_str().unwrap().contains("email"));
+    assert!(!denied.to_string().contains("private-iaqua-password"));
+    assert_eq!(client.plugin(id).await["grants"], json!(["network:http"]));
+    server.shutdown().await.unwrap();
+}

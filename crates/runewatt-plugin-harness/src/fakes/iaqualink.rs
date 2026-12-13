@@ -25,6 +25,15 @@ pub struct State {
     /// (key, label, state, type)
     pub aux: Vec<(String, String, String, String)>,
     pub commands: Vec<String>,
+    pub systems: Option<Value>,
+    pub inventory_status: u16,
+    pub login_status: u16,
+    pub refresh_status: u16,
+    pub session_status: u16,
+    pub reject_bearer: bool,
+    pub requests: u32,
+    pub login_attempts: u32,
+    pub session_serials: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -74,6 +83,15 @@ impl Cloud {
             home,
             aux,
             commands: vec![],
+            systems: None,
+            inventory_status: 0,
+            login_status: 0,
+            refresh_status: 0,
+            session_status: 0,
+            reject_bearer: false,
+            requests: 0,
+            login_attempts: 0,
+            session_serials: vec![],
         })))
     }
     pub fn state(&self) -> State {
@@ -129,6 +147,7 @@ fn devices_screen(s: &State) -> Value {
 impl FakeHttp for Cloud {
     fn handle(&mut self, r: &Req) -> Resp {
         let mut s = self.0.lock().unwrap();
+        s.requests += 1;
         let issue = |s: &mut State| {
             s.token_gen += 1;
             s.id_token = format!("id-{}", s.token_gen);
@@ -143,6 +162,10 @@ impl FakeHttp for Cloud {
         };
         match (r.host.as_str(), r.method.as_str(), r.path.as_str()) {
             ("prod.zodiac-io.com", "POST", "/users/v1/login") => {
+                s.login_attempts += 1;
+                if s.login_status != 0 {
+                    return Resp::json(s.login_status, &json!({"message":"hunter2 id-1 rt-1 sess-1"}));
+                }
                 let b = r.json();
                 if b["api_key"] != API_KEY || b["email"] != s.email.as_str() || b["password"] != s.password.as_str() {
                     return Resp::json(401, &json!({"message": "Unauthorized"}));
@@ -153,6 +176,9 @@ impl FakeHttp for Cloud {
                 Resp::json(200, &login_body(&s, true))
             }
             ("prod.zodiac-io.com", "POST", "/users/v1/refresh") => {
+                if s.refresh_status != 0 {
+                    return Resp::json(s.refresh_status, &json!({"message":"hunter2 id-1 rt-1 sess-1"}));
+                }
                 let b = r.json();
                 if b["email"] != s.email.as_str() || b["refresh_token"] != s.refresh_token.as_str() {
                     return Resp::json(401, &json!({"message": "invalid refresh token"}));
@@ -162,7 +188,9 @@ impl FakeHttp for Cloud {
                 Resp::json(200, &login_body(&s, false))
             }
             (_, _, _)
-                if r.header("authorization") != Some(&format!("Bearer {}", s.id_token)) || s.id_token == "expired" =>
+                if r.header("authorization") != Some(&format!("Bearer {}", s.id_token))
+                    || s.id_token == "expired"
+                    || s.reject_bearer =>
             {
                 Resp::json(401, &json!({"message": "token expired"}))
             }
@@ -170,6 +198,9 @@ impl FakeHttp for Cloud {
                 Resp::json(403, &json!({"message": "missing api_key"}))
             }
             ("r-api.iaqualink.net", "GET", "/v2/devices.json") => {
+                if s.inventory_status != 0 {
+                    return Resp::json(s.inventory_status, &json!({"message":"hunter2 id-1 rt-1 sess-1"}));
+                }
                 let (uid, ts, sig) =
                     (r.q("user_id").unwrap_or(""), r.q("timestamp").unwrap_or(""), r.q("signature").unwrap_or(""));
                 let mut mac = Hmac::<Sha1>::new_from_slice(SIGNING_KEY.as_bytes()).unwrap();
@@ -180,14 +211,30 @@ impl FakeHttp for Cloud {
                 }
                 Resp::json(
                     200,
-                    &json!([
-                        { "serial_number": "ROBOT1", "name": "Polaris", "device_type": "i2d_robot" },
-                        { "serial_number": s.serial, "name": "Backyard", "device_type": "iaqua", "id": 1 }
-                    ]),
+                    &s.systems.clone().unwrap_or_else(|| {
+                        json!([
+                            { "serial_number": "ROBOT1", "name": "Polaris", "device_type": "i2d_robot" },
+                            { "serial_number": s.serial, "name": "Backyard", "device_type": "iaqua", "id": 1 }
+                        ])
+                    }),
                 )
             }
             ("p-api.iaqualink.net", "GET", "/v2/mobile/session.json") => {
-                if r.q("serial") != Some(&s.serial)
+                s.session_serials.push(r.q("serial").unwrap_or("").into());
+                if s.session_status != 0 {
+                    return Resp::json(s.session_status, &json!({"message":"hunter2 id-1 rt-1 sess-1"}));
+                }
+                let serial_allowed = s
+                    .systems
+                    .as_ref()
+                    .and_then(Value::as_array)
+                    .map(|systems| {
+                        systems.iter().any(|system| {
+                            system["device_type"] == "iaqua" && system["serial_number"] == r.q("serial").unwrap_or("")
+                        })
+                    })
+                    .unwrap_or(r.q("serial") == Some(&s.serial));
+                if !serial_allowed
                     || r.q("actionID") != Some("command")
                     || r.q("sessionID") != Some(&format!("sess-{}", s.token_gen))
                 {
