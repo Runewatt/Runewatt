@@ -2,7 +2,6 @@ import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { HassCommandError, HassConnection, websocketUrl, type ConnectionStatus } from '@/ha/client'
 import { applyEntitiesMessage } from '@/ha/entities'
-import { mockSocketFactory } from '@/ha/mock'
 import {
   ERR_CANNOT_CONNECT,
   ERR_INVALID_AUTH,
@@ -317,6 +316,8 @@ export const useHass = defineStore('hass', () => {
     await disconnect()
     mode.value = 'demo'
     saveJSON(SESSION_KEY, { mode: 'demo' } satisfies Session)
+    // The demo's made-up home is a large module of its own, loaded only when someone opens the demo.
+    const { mockSocketFactory } = await import('@/ha/mock')
     await start(new HassConnection({ url: 'demo://runewatt', token: 'demo', socketFactory: mockSocketFactory }))
   }
 
