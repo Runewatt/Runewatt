@@ -39,7 +39,8 @@ self.addEventListener('push', (event) => {
     n = { body: event.data ? event.data.text() : '' }
   }
   const text = (v) => (typeof v === 'string' && v.trim() ? v : undefined)
-  const page = (v) => (text(v) && v.startsWith('/') && !v.startsWith('//') ? v : undefined)
+  // A web address drops tabs and line breaks and reads a backslash as /, so `/<tab>/host` is another site.
+  const page = (v) => (text(v) && v.startsWith('/') && !v.startsWith('//') && !/[\\\u0000-\u001f\u007f]/.test(v) ? v : undefined)
   const url = page(n.url) ?? '/'
   // Buttons (data.actions): each is {action, title, uri}; a URI one only opens its page.
   const actions = (Array.isArray(n.actions) ? n.actions : [])
@@ -80,7 +81,10 @@ async function badge(set) {
 
 /** Opens a page of the app: in the app if it's open, in a new window if not. */
 function openPage(url) {
-  const target = new URL(BASE + String(url ?? '/').replace(/^\/+/, ''), self.location.origin).href
+  const home = new URL(BASE, self.location.origin).href
+  let target = new URL(BASE + String(url ?? '/').replace(/^\/+/, ''), self.location.origin).href
+  // Only ever a page of the app itself.
+  if (!target.startsWith(home)) target = home
   return self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((open) => {
     const app = open.find((c) => new URL(c.url).pathname.startsWith(BASE))
     if (!app) return self.clients.openWindow(target)

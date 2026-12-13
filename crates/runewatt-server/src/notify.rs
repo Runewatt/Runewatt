@@ -110,9 +110,14 @@ pub struct Notification {
     pub badge: Option<u64>,
 }
 
-/// A page of the app: starts with one `/`, no backslashes, not too long.
+/// A page of the app: starts with one `/`, no backslashes or control characters (a web address
+/// drops tabs and line breaks, so `/<tab>/host` is `//host`, another site), not too long.
 fn is_page(u: &str) -> bool {
-    u.starts_with('/') && !u.starts_with("//") && !u.contains('\\') && u.len() <= 512
+    u.starts_with('/')
+        && !u.starts_with("//")
+        && !u.contains('\\')
+        && !u.chars().any(char::is_control)
+        && u.len() <= 512
 }
 
 fn action_from(v: &Value) -> Result<NoteAction, String> {
@@ -714,6 +719,9 @@ mod tests {
             json!({"message": "x", "data": {"url": "https://evil.example/"}}),
             json!({"message": "x", "data": {"url": "//evil.example/"}}),
             json!({"message": "x", "data": {"url": "/\\evil.example"}}),
+            json!({"message": "x", "data": {"url": "/\t/evil.example"}}),
+            json!({"message": "x", "data": {"url": "/\n/evil.example"}}),
+            json!({"message": "x", "data": {"actions": [{"action": "URI", "title": "Open", "uri": "/\r/evil.example"}]}}),
             json!({"message": "x", "data": {"tag": "t".repeat(65)}}),
             json!({"message": "x", "data": {"push": {"badge": -1}}}),
             json!({"message": "x", "data": {"push": {"badge": 1.5}}}),

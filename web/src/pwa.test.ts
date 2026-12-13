@@ -256,6 +256,22 @@ describe('the service worker', () => {
     expect(w.net.mock.calls.length).toBe(calls)
   })
 
+  it('never opens another site, even with characters a web address drops', async () => {
+    const w = worker(['assets/a.js'], 'https://home.example/')
+    for (const url of ['/\t/evil.example', '/\n/evil.example/x', '/\\evil.example']) {
+      await w.push({ body: 'x', url, actions: [{ action: 'URI', title: 'Go', uri: url }] })
+      const data = w.self.registration.showNotification.mock.lastCall![1].data as Record<string, unknown>
+      expect(data.url).toBe('/')
+      await w.tap(null, '', data)
+      expect(w.self.clients.openWindow).toHaveBeenLastCalledWith('https://home.example/')
+      await w.tap(null, 'URI', data)
+      expect(w.self.clients.openWindow).toHaveBeenLastCalledWith('https://home.example/')
+    }
+    // Tapped on a notification shown before this check: still the app's own page.
+    await w.tap('/\t/evil.example')
+    expect(w.self.clients.openWindow).toHaveBeenLastCalledWith('https://home.example/')
+  })
+
   it('counts notifications on the app’s icon until the app is seen, or sets the number it was given', async () => {
     const w = worker(['assets/a.js'], 'https://home.example/')
     const setAppBadge = vi.fn(async (_n?: number) => {})
