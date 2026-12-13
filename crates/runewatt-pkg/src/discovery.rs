@@ -322,10 +322,21 @@ pub struct SsdpSeen<'a> {
 
 impl SsdpMatch {
     pub fn matches(&self, seen: &SsdpSeen<'_>) -> bool {
-        self.st.eq_ignore_ascii_case(seen.st)
+        self.answers(seen.st)
             && like(self.manufacturer.as_deref(), seen.manufacturer)
             && like(self.model.as_deref(), seen.model)
             && like(self.server.as_deref(), seen.server)
+    }
+
+    /// Whether an answer's `ST` is this search target. Some services answer with a minor version
+    /// appended to the one searched for (Redfish answers `urn:dmtf-org:service:redfish-rest:1`
+    /// with `...:1:21`), so the target followed by `:` and a number counts too.
+    pub fn answers(&self, st: &str) -> bool {
+        let n = self.st.len();
+        st.get(..n).is_some_and(|head| head.eq_ignore_ascii_case(&self.st))
+            && st[n..]
+                .strip_prefix(':')
+                .map_or(st.len() == n, |v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
     }
 
     /// Whether the device description has to be fetched to decide.
@@ -561,6 +572,20 @@ mod tests {
         };
         assert!(d.ssdp[1].matches(&hue) && d.ssdp[1].needs_description());
         assert!(!d.ssdp[1].matches(&SsdpSeen { st: "upnp:rootdevice", ..Default::default() }));
+        // A minor version after the target counts; anything else after it does not.
+        let redfish: SsdpMatch =
+            serde_json::from_value(serde_json::json!({"st": "urn:dmtf-org:service:redfish-rest:1"})).unwrap();
+        assert!(redfish.answers("urn:dmtf-org:service:redfish-rest:1"));
+        assert!(redfish.answers("URN:dmtf-org:service:redfish-rest:1:21"));
+        assert!(redfish.matches(&SsdpSeen { st: "urn:dmtf-org:service:redfish-rest:1:21", ..Default::default() }));
+        for other in [
+            "urn:dmtf-org:service:redfish-rest:12",
+            "urn:dmtf-org:service:redfish-rest:1:",
+            "urn:dmtf-org:service:redfish-rest:1:x",
+            "urn:dmtf-org:service:redfish-rest",
+        ] {
+            assert!(!redfish.answers(other), "{other}");
+        }
         assert!(d.usb[0].matches(0x10c4, 0xea60, Some("Sonoff Zigbee 3.0 USB Dongle Plus"), None));
         assert!(!d.usb[0].matches(0x10c4, 0xea60, Some("CP2102 USB to UART"), Some("Silicon Labs")));
         assert!(d.usb[1].matches(0x0658, 0x0200, None, None));

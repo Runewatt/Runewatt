@@ -571,10 +571,7 @@ pub async fn listen(patterns: &[Pattern], retained: &Retained, sweep: bool) -> H
     .unwrap_or_default();
     // Descriptions only where a pattern about maker or model could match the answer.
     let wanted = |r: &SsdpResponse| {
-        patterns
-            .iter()
-            .flat_map(|p| &p.discovery.ssdp)
-            .any(|m| m.needs_description() && m.st.eq_ignore_ascii_case(&r.search_target))
+        patterns.iter().flat_map(|p| &p.discovery.ssdp).any(|m| m.needs_description() && m.answers(&r.search_target))
     };
     let mut fetched: BTreeMap<String, Option<Description>> = BTreeMap::new();
     if heard.ssdp.iter().any(|(r, _)| wanted(r))

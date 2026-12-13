@@ -685,7 +685,9 @@ is sent anywhere, so nothing needs consent.
 - **mdns:** a service type, optionally with a pattern for the instance name.
 - **ssdp:** a search target (`ST`). It can also have patterns for the device description's
   `manufacturer` and `modelName` (`model`), and for the answer's `SERVER` header (`server`).
-  `ssdp:all` is refused.
+  `ssdp:all` is refused. An answer whose `ST` is the target followed by `:` and a number also
+  matches, since some services append their minor version (Redfish answers a search for
+  `urn:dmtf-org:service:redfish-rest:1` with `urn:dmtf-org:service:redfish-rest:1:21`).
 - **usb:** the vendor id, plus optionally the product id (4 hex digits each), and a pattern for
   the product or manufacturer string. The string pattern is for ids shared by many sticks, such
   as USB serial chips.
