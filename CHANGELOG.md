@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.85 (2026-12-13)
+
+- Security: webhook ids no automation uses are answered and forgotten, so random ids can't grow the call limiter.
+
 ## v0.8.84 (2026-12-13)
 
 - Security: chunked HTTP replies from LAN devices are decoded as they arrive, with checked chunk sizes, so a bad size can't crash the plugin host.
