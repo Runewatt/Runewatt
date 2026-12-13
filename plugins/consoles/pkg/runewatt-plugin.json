@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.consoles",
   "name": "Game Consoles",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "api": "0.2.0",
   "extensions": [
     "runewatt:udp@0.1.0",
@@ -78,6 +78,21 @@
   "discovery": {
     "probe": [
       "consoles"
+    ],
+    "host": [
+      {
+        "maker": "Sony Interactive*"
+      },
+      {
+        "hostname": "PS4-*"
+      },
+      {
+        "hostname": "PS5-*"
+      },
+      {
+        "maker": "Microsoft*",
+        "hostname": "XBOX*"
+      }
     ]
   },
   "config_schema": {

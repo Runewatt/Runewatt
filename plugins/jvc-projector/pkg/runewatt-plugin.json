@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.jvc_projector",
   "name": "JVC Projector",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0"
@@ -64,5 +64,12 @@
   "limits": {
     "memory_mb": 32,
     "storage_kb": 1024
+  },
+  "discovery": {
+    "host": [
+      {
+        "maker": "JVC KENWOOD*"
+      }
+    ]
   }
 }

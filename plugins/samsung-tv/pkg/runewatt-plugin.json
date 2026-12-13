@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.samsung_tv",
   "name": "Samsung TV (local)",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0"
@@ -41,6 +41,24 @@
     "ssdp": [
       {
         "st": "urn:samsung.com:device:RemoteControlReceiver:1"
+      }
+    ],
+    "host": [
+      {
+        "maker": "Samsung*",
+        "hostname": "Samsung"
+      },
+      {
+        "maker": "Samsung*",
+        "model": "QN*"
+      },
+      {
+        "maker": "Samsung*",
+        "model": "UN*"
+      },
+      {
+        "maker": "Samsung*",
+        "model": "LS0*"
       }
     ]
   },

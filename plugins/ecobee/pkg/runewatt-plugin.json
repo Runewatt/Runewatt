@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.ecobee",
   "name": "ecobee",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": "0.2.0",
   "description": "ecobee thermostats and room sensors via ecobee's cloud API. Signs in with your ecobee.com account (with MFA), no developer key needed: HVAC mode, set points, fan, resume schedule, remote sensor temperature and occupancy.",
   "authors": [
@@ -63,5 +63,10 @@
   "limits": {
     "memory_mb": 32,
     "storage_kb": 1024
+  },
+  "discovery": {
+    "mdns": [
+      "_ecobee._tcp.local."
+    ]
   }
 }
