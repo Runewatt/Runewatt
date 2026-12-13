@@ -156,6 +156,19 @@ pub fn revoke(auth: &runewatt_api::auth::AuthStore, card_id: Option<&str>) {
     }
 }
 
+/// Whether a token sees a card: one that reads nothing, or one it may read some of what the
+/// card reads. A card about entities the token can't read would show it nothing, so its source
+/// and what it reads stay hidden too.
+fn visible(scopes: &runewatt_api::scope::ScopeSet, card: &Value) -> bool {
+    let reads: Vec<String> = card["reads"]
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+        .unwrap_or_default();
+    reads.is_empty()
+        || scopes.reads_all_entities()
+        || runewatt_api::card::card_scopes(scopes, &reads, &[]).iter().any(|s| s.starts_with("states:read:"))
+}
+
 /// Code cards don't run on share links (docs/code-cards.md), so a link doesn't read them.
 fn not_a_link(req: &WsRequest) -> Result<(), WsError> {
     if req.scopes.share().is_some() { Err(WsError::unauthorized()) } else { Ok(()) }
@@ -205,11 +218,14 @@ impl WsExtension for CodeCardsExt {
             }
             "runewatt/code_cards/list" => Some(Box::pin(async move {
                 not_a_link(&req)?;
-                Ok(Value::Array(cards.list()))
+                Ok(Value::Array(cards.list().into_iter().filter(|c| visible(&req.scopes, c)).collect()))
             })),
             "runewatt/code_cards/get" => Some(Box::pin(async move {
                 not_a_link(&req)?;
-                cards.get(&card_id(&req)?).ok_or_else(|| WsError::not_found("No such code card"))
+                cards
+                    .get(&card_id(&req)?)
+                    .filter(|c| visible(&req.scopes, c))
+                    .ok_or_else(|| WsError::not_found("No such code card"))
             })),
             "runewatt/code_cards/save" => {
                 let auth = self.auth.clone();

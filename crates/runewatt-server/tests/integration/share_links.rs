@@ -617,8 +617,23 @@ async fn only_an_admin_writes_code_cards_and_a_link_cant_read_them() {
     let r = call(&mut editor, 3, json!({"type": "runewatt/code_cards/delete", "card_id": "plan"})).await;
     assert_eq!(r["success"], false, "{r}");
 
-    save(&mut admin, 4, guest_dashboard(true)).await;
-    let (link, _) = share(&mut admin, 5, "dashboard:guest", None).await;
+    // A token that reads none of what a card reads doesn't see the card; one that reads some does.
+    for (id, read, want) in [(4, "states:read:switch.*", 0), (5, "states:read:light.kitchen*", 1)] {
+        let r = call(
+            &mut admin,
+            id,
+            json!({"type": "runewatt/tokens/create", "name": "narrow", "scopes": ["dashboards:read", read]}),
+        )
+        .await;
+        let mut narrow = connect(&server, r["result"]["token"].as_str().unwrap()).await;
+        let r = call(&mut narrow, 1, json!({"type": "runewatt/code_cards/list"})).await;
+        assert_eq!(r["result"].as_array().map(Vec::len), Some(want), "{read}: {r}");
+        let r = call(&mut narrow, 2, json!({"type": "runewatt/code_cards/get", "card_id": "plan"})).await;
+        assert_eq!(r["success"], want == 1, "{read}: {r}");
+    }
+
+    save(&mut admin, 8, guest_dashboard(true)).await;
+    let (link, _) = share(&mut admin, 9, "dashboard:guest", None).await;
     let mut g = connect(&server, &link).await;
     for (id, msg) in [
         (1, json!({"type": "runewatt/code_cards/list"})),

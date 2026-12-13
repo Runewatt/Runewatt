@@ -62,12 +62,13 @@ it's saved and again when the server starts: a card that today's rules refuse is
 
 | Command | Scope | Params |
 |---|---|---|
-| `runewatt/code_cards/list` | `dashboards:read` | – (every card, with its source) |
+| `runewatt/code_cards/list` | `dashboards:read` | – (every card the token may read some of what it reads, with its source) |
 | `runewatt/code_cards/get` | `dashboards:read` | `card_id` |
 | `runewatt/code_cards/save` | `admin` | `card` (answers the card as kept, with `height` filled in) |
 | `runewatt/code_cards/delete` | `admin` | `card_id` |
 
-Share links can't list or get them. The rules are in `runewatt-pkg::code_card` and
+Share links can't list or get them. A token that may read none of a card's `reads` doesn't see
+that card (a card that reads nothing is seen by all). The rules are in `runewatt-pkg::code_card` and
 `web/src/codecards/model.ts`, and both run `crates/runewatt-pkg/tests/fixtures/code-cards/parity.json`.
 Other limits: `name` is 1–60 characters, `reads` and `calls` hold at most 32 each, and `height` is
 1–6 rows (2 if left out).
