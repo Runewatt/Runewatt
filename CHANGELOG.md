@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.117 (2026-12-13)
+
+- Sonos 0.1.2: speakers join the same speaker found by other plugins.
+
 ## v0.8.116 (2026-12-13)
 
 - A device several plugins found says which plugins it comes from on its page, and can show only one plugin's entities or separate them again.
