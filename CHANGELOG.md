@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.92 (2026-12-13)
+
+- Installing or updating the app downloads about 0.7 MB instead of 5.4 MB; languages, the demo, icon catalogs and theme fonts download when first used and still work offline afterward.
+
 ## v0.8.91 (2026-12-13)
 
 - Listeners for one kind of event (plugins, WebSocket subscriptions, sun, registry) are no longer woken by every state change.
