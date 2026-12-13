@@ -347,7 +347,11 @@ struct State {
     retained_bytes: usize,
     retained_full_warned: bool,
     retained_error_warned: bool,
-    store: Option<store::Store>,
+    /// Retained values are saved to disk ([`Broker::store`]).
+    persistent: bool,
+    /// Retained changes made while the broker was busy (wills, Runewatt's own publishes), in
+    /// order, one per topic: in memory already, saved by the next write to the store.
+    unsaved: Vec<(String, Vec<u8>, u8)>,
     closed: bool,
     next: u64,
     /// Runewatt's own listeners, by topic filter.
@@ -361,6 +365,10 @@ pub type Tap = Arc<dyn Fn(&str, &[u8]) + Send + Sync>;
 
 pub struct Broker {
     opts: MqttOptions,
+    /// The retained-message database. Its writes wait for the disk, so they happen without
+    /// `state` held; whoever holds both takes this one first, which keeps writes in the order
+    /// memory changed.
+    store: Mutex<Option<store::Store>>,
     state: Mutex<State>,
     pending: Mutex<Pending>,
 }
@@ -496,7 +504,9 @@ impl State {
         })
     }
 
-    fn route(&mut self, topic: &str, payload: &[u8], retain: bool, qos: u8) -> bool {
+    /// Whether a publication may be routed: the broker is open, the topic valid, and, when
+    /// it is retained, there is room for it.
+    fn admits(&mut self, topic: &str, payload: &[u8], retain: bool, qos: u8) -> bool {
         if self.closed
             || !valid_topic(topic)
             || topic.len() > u16::MAX as usize
@@ -519,31 +529,75 @@ impl State {
                 }
                 return false;
             }
-            // Devices republish the same retained value all the time (availability, state on
-            // every report). What memory holds is what's on disk for every topic that isn't
-            // reserved, so an unchanged value needs no write: each one is a synchronous commit.
-            let unchanged = match self.retained.get(topic) {
-                Some(old) => old.qos == qos && old.payload == payload,
-                None => payload.is_empty(),
-            };
-            // Radio controls may contain keys or executable requests. They stay in memory
-            // only; durable reservations prevent access before the radio starts again.
-            if !unchanged
-                && self.reserved_by(topic).is_none()
-                && let Some(store) = &self.store
-            {
-                if let Err(error) = store.write(topic, payload, qos) {
-                    if !self.retained_error_warned {
-                        tracing::error!(%error, "MQTT broker: cannot save retained publication; not delivering or acknowledging it");
-                        self.retained_error_warned = true;
-                    }
-                    return false;
-                }
-                self.retained_error_warned = false;
+        }
+        true
+    }
+
+    /// Whether a retained value for `topic` is saved to disk. Radio controls may contain keys
+    /// or executable requests: they stay in memory only, and durable reservations prevent
+    /// access before the radio starts again.
+    fn saves(&self, topic: &str) -> bool {
+        self.persistent && self.reserved_by(topic).is_none()
+    }
+
+    /// Whether `topic` holds `payload` at `qos` already (an empty payload: holds nothing).
+    /// Devices republish the same retained value all the time (availability, state on every
+    /// report). Memory is what's on disk plus what waits in `unsaved`, so a value memory
+    /// holds already needs no write (each one is a synchronous commit) and no new copy.
+    fn holds(&self, topic: &str, payload: &[u8], qos: u8) -> bool {
+        match self.retained.get(topic) {
+            Some(old) => old.qos == qos && old.payload == payload,
+            None => payload.is_empty(),
+        }
+    }
+
+    /// Note a retained change made in memory, for the next write to the store.
+    fn defer(&mut self, topic: &str, payload: &[u8], qos: u8) {
+        if !self.holds(topic, payload, qos) {
+            self.queue(topic, payload, qos);
+        }
+    }
+
+    /// Queue a value for the next write to the store, replacing one waiting for the same topic.
+    fn queue(&mut self, topic: &str, payload: &[u8], qos: u8) {
+        if let Some(i) = self.unsaved.iter().position(|(t, ..)| t == topic) {
+            self.unsaved.remove(i);
+        }
+        self.unsaved.push((topic.to_string(), payload.to_vec(), qos));
+    }
+
+    /// Changes that couldn't be saved wait for the next try, ahead of newer ones (which win
+    /// for the same topic).
+    fn unsave(&mut self, changes: Vec<(String, Vec<u8>, u8)>, error: &anyhow::Error) {
+        if !self.retained_error_warned {
+            tracing::error!(%error, "MQTT broker: cannot save retained publications; not delivering or acknowledging new ones until it can");
+            self.retained_error_warned = true;
+        }
+        let newer = std::mem::take(&mut self.unsaved);
+        self.unsaved = changes.into_iter().filter(|(t, ..)| !newer.iter().any(|(n, ..)| n == t)).collect();
+        self.unsaved.extend(newer);
+    }
+
+    /// Route a publication that may change a saved retained value while the broker is busy
+    /// (a will, or Runewatt's own): memory changes now, the disk at the next store write.
+    fn route(&mut self, topic: &str, payload: &[u8], retain: bool, qos: u8) -> bool {
+        if retain && self.saves(topic) {
+            if !self.admits(topic, payload, retain, qos) {
+                return false;
             }
+            self.defer(topic, payload, qos);
+        }
+        self.route_saved(topic, payload, retain, qos)
+    }
+
+    /// Route a publication whose retained value, if it is saved at all, is on disk already.
+    fn route_saved(&mut self, topic: &str, payload: &[u8], retain: bool, qos: u8) -> bool {
+        if !self.admits(topic, payload, retain, qos) {
+            return false;
+        }
+        if retain {
             self.retained_full_warned = false;
-            // Nothing to replace in memory either when it's unchanged.
-            if !unchanged {
+            if !self.holds(topic, payload, qos) {
                 if let Some(old) = self.retained.remove(topic) {
                     self.retained_bytes -= old.payload.len() + topic.len();
                 }
@@ -679,6 +733,13 @@ impl Session {
 
     /// Handle whatever complete packets `data` finishes.
     fn feed(&mut self, data: &[u8]) -> Flow {
+        let flow = self.feed_packets(data);
+        // Wills of clients this one pushed off, for one.
+        self.broker.flush();
+        flow
+    }
+
+    fn feed_packets(&mut self, data: &[u8]) -> Flow {
         if self.acknowledgment_expired() {
             return Flow::Close;
         }
@@ -758,15 +819,27 @@ impl Session {
                 // topics: nobody else can hear those, so the entity could never work. It goes
                 // out empty, which takes away any copy announced before.
                 let dead = owns.is_some_and(|i| dead_announcement(&topic, b.0, &st.reserved[i].filters));
-                let b = if dead { Body(&[]) } else { b };
+                let payload = if dead { &[][..] } else { b.0 };
+                // A retained value is saved before anyone hears it, without the broker lock
+                // held while the disk works.
+                let send = |st: &mut parking_lot::MutexGuard<'_, State>| {
+                    if !ok {
+                        return true;
+                    }
+                    if retain && st.saves(&topic) {
+                        parking_lot::MutexGuard::unlocked(st, || broker.publish_saved(Some(owns), &topic, payload, qos))
+                    } else {
+                        st.route(&topic, payload, retain, qos)
+                    }
+                };
                 match qos {
                     0 => {
-                        if ok && !st.route(&topic, b.0, retain, qos) {
+                        if !send(&mut st) {
                             return Flow::Close;
                         }
                     }
                     1 => {
-                        if ok && !st.route(&topic, b.0, retain, qos) {
+                        if !send(&mut st) {
                             return Flow::Close;
                         }
                         if !self.reply(&st, ack(0x40, id)) {
@@ -779,7 +852,7 @@ impl Session {
                             if self.qos2.len() >= MAX_INFLIGHT {
                                 return Flow::Close;
                             }
-                            if ok && !st.route(&topic, b.0, retain, qos) {
+                            if !send(&mut st) {
                                 return Flow::Close;
                             }
                             self.qos2.insert(id, Instant::now());
@@ -1032,6 +1105,7 @@ impl Session {
         self.sink = None;
         if let Some(k) = self.key.take() {
             self.broker.state.lock().remove(k);
+            self.broker.flush();
         }
     }
 
@@ -1056,25 +1130,104 @@ fn eq(a: &[u8], b: &[u8]) -> bool {
 
 impl Broker {
     pub fn new(opts: MqttOptions) -> Arc<Self> {
-        Arc::new(Broker { opts, state: Mutex::new(State::default()), pending: Mutex::default() })
+        Arc::new(Broker {
+            opts,
+            store: Mutex::new(None),
+            state: Mutex::new(State::default()),
+            pending: Mutex::default(),
+        })
     }
 
     /// Production broker: restore retained values and topic restrictions before accepting clients.
     pub fn open(opts: MqttOptions, config_dir: &Path) -> anyhow::Result<Arc<Self>> {
-        let state = store::Store::open(config_dir)?;
-        Ok(Arc::new(Broker { opts, state: Mutex::new(state), pending: Mutex::default() }))
+        let (mut state, store) = store::Store::open(config_dir)?;
+        state.persistent = true;
+        Ok(Arc::new(Broker {
+            opts,
+            store: Mutex::new(Some(store)),
+            state: Mutex::new(state),
+            pending: Mutex::default(),
+        }))
     }
 
     /// End connections (publishing their wills), then release the database even if an old
     /// plugin or network task still holds a broker reference. No writes follow this call.
     pub(crate) fn close(&self) {
+        let mut store = self.store.lock();
         let mut st = self.state.lock();
         let keys: Vec<_> = st.clients.keys().copied().collect();
         for key in keys {
             st.remove(key);
         }
         st.closed = true;
-        st.store.take();
+        st.persistent = false;
+        let unsaved = std::mem::take(&mut st.unsaved);
+        drop(st);
+        if let Some(s) = store.as_mut()
+            && let Err(error) = s.save(&unsaved)
+        {
+            tracing::error!(%error, "MQTT broker: cannot save retained publications while closing");
+        }
+        store.take();
+    }
+
+    /// Save the retained changes made while the broker was busy.
+    fn flush(&self) {
+        if self.state.lock().unsaved.is_empty() {
+            return;
+        }
+        let mut store = self.store.lock();
+        let mut st = self.state.lock();
+        let unsaved = std::mem::take(&mut st.unsaved);
+        drop(st);
+        let Some(s) = store.as_mut() else { return };
+        if let Err(error) = s.save(&unsaved) {
+            self.state.lock().unsave(unsaved, &error);
+        }
+    }
+
+    /// Route a retained publication whose value is saved: to disk first, outside the broker
+    /// lock, then to memory and subscribers. `from` is the publishing client's reservation
+    /// (`None`: Runewatt itself, which may publish anywhere). False when it couldn't be saved
+    /// or no longer fits: then it isn't delivered or acknowledged.
+    fn publish_saved(&self, from: Option<Option<usize>>, topic: &str, payload: &[u8], qos: u8) -> bool {
+        let mut store = self.store.lock();
+        let mut st = self.state.lock();
+        // Things may have changed since the caller let go of the lock.
+        if from.is_some_and(|owns| !st.may_publish(owns, topic)) {
+            return true;
+        }
+        if !st.saves(topic) || store.is_none() {
+            return st.route(topic, payload, true, qos);
+        }
+        if !st.admits(topic, payload, true, qos) {
+            return false;
+        }
+        if st.holds(topic, payload, qos) {
+            return st.route_saved(topic, payload, true, qos);
+        }
+        let mut changes = std::mem::take(&mut st.unsaved);
+        changes.push((topic.to_string(), payload.to_vec(), qos));
+        drop(st);
+        let saved = store.as_mut().expect("checked").save(&changes);
+        let mut st = self.state.lock();
+        if let Err(error) = saved {
+            changes.pop();
+            st.unsave(changes, &error);
+            return false;
+        }
+        st.retained_error_warned = false;
+        // Changes to this topic made meanwhile came before this one; it replaces them.
+        st.unsaved.retain(|(t, ..)| t != topic);
+        if st.route_saved(topic, payload, true, qos) {
+            return true;
+        }
+        // It stopped fitting (or the broker closed) while it was being saved: put back what
+        // memory holds.
+        let current = st.retained.get(topic).map(|m| (m.payload.clone(), m.qos)).unwrap_or_default();
+        // (Memory holds it already, so `defer` would skip it; the disk doesn't.)
+        st.queue(topic, &current.0, current.1);
+        false
     }
 
     pub fn enabled(&self) -> bool {
@@ -1089,7 +1242,12 @@ impl Broker {
     /// Send `payload` to `topic`'s subscribers from Runewatt itself (asking Zigbee2MQTT to let
     /// devices join, for one).
     pub fn publish(&self, topic: &str, payload: &[u8], retain: bool) {
-        self.state.lock().route(topic, payload, retain, 0);
+        if retain {
+            self.publish_saved(None, topic, payload, 0);
+        } else {
+            self.state.lock().route(topic, payload, retain, 0);
+        }
+        self.flush();
     }
 
     /// Have `tap` called with every message to a topic `filter` matches (Z-Wave JS UI's
@@ -1107,27 +1265,34 @@ impl Broker {
     /// there before they were reserved, for the program to find when it subscribes, or for
     /// Runewatt to read as the program's status (v0.4 review).
     pub fn reserve(&self, username: &str, filters: &[&str], publish_only: &[&str]) -> anyhow::Result<String> {
-        let mut st = self.state.lock();
-        anyhow::ensure!(!st.closed, "MQTT broker is closed");
         let filters: Vec<String> = filters.iter().map(ToString::to_string).collect();
         let publish_only: Vec<String> = publish_only.iter().map(ToString::to_string).collect();
         store::Store::validate_reservation(username, &filters)?;
         store::Store::validate_reservation(username, &publish_only)?;
+        let mut store = self.store.lock();
+        let mut st = self.state.lock();
+        anyhow::ensure!(!st.closed, "MQTT broker is closed");
         let old = st.reserved.iter().find(|r| r.username == username);
-        let old_filters = old.map(|r| r.filters.as_slice()).unwrap_or_default();
-        let old_publish = old.map(|r| r.publish_only.as_slice()).unwrap_or_default();
-        let planted: Vec<String> = st
-            .retained
-            .keys()
-            .filter(|t| {
-                filters.iter().chain(old_filters).any(|f| reserved_matches(f, t))
-                    || publish_only.iter().chain(old_publish).any(|f| topic_matches(f, t))
-            })
-            .cloned()
-            .collect();
-        if let Some(store) = &mut st.store {
-            store.reserve(username, &filters, &publish_only, &planted)?;
+        let old_filters = old.map(|r| r.filters.clone()).unwrap_or_default();
+        let old_publish = old.map(|r| r.publish_only.clone()).unwrap_or_default();
+        let covered = |t: &str| {
+            filters.iter().chain(&old_filters).any(|f| reserved_matches(f, t))
+                || publish_only.iter().chain(&old_publish).any(|f| topic_matches(f, t))
+        };
+        let planted: Vec<String> = st.retained.keys().filter(|t| covered(t)).cloned().collect();
+        if let Some(s) = store.as_mut() {
+            let unsaved = std::mem::take(&mut st.unsaved);
+            drop(st);
+            let saved = s.save(&unsaved).and_then(|()| s.reserve(username, &filters, &publish_only, &planted));
+            st = self.state.lock();
+            if let Err(error) = saved {
+                st.unsave(unsaved, &error);
+                return Err(error);
+            }
         }
+        // Anything retained there meanwhile (a will) was never saved: the store was held.
+        st.unsaved.retain(|(t, ..)| !covered(t));
+        let planted: Vec<String> = st.retained.keys().filter(|t| covered(t)).cloned().collect();
         for t in planted {
             if let Some(old) = st.retained.remove(&t) {
                 st.retained_bytes -= old.payload.len() + t.len();
@@ -2345,7 +2510,7 @@ mod tests {
         let (mut subscriber, events) = connected(&b, "subscriber");
         subscriber.feed(&subscribe_levels(1, &[("state", 0)]));
         drain(&events);
-        b.state.lock().store.as_ref().unwrap().read_only(true);
+        b.store.lock().as_ref().unwrap().read_only(true);
         for qos in 0..=2 {
             let (mut publisher, replies) = connected(&b, &format!("writer{qos}"));
             assert_eq!(publisher.feed(&publish_packet("state", b"unsaved", true, qos, 1)), Flow::Close);
@@ -2358,7 +2523,7 @@ mod tests {
         assert_eq!(deletion.feed(&publish_packet("state", b"", true, 1, 1)), Flow::Close);
         assert!(drain(&replies).is_empty());
         assert_eq!(b.retained("state"), Some(b"previous".to_vec()));
-        b.state.lock().store.as_ref().unwrap().read_only(false);
+        b.store.lock().as_ref().unwrap().read_only(false);
         let (mut publisher, replies) = connected(&b, "retry");
         assert_eq!(publisher.feed(&publish_packet("state", b"saved", true, 2, 1)), Flow::Continue);
         assert_eq!(drain(&replies), vec![ack(0x50, 1)]);
@@ -2375,15 +2540,18 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let b = Broker::open(MqttOptions::default(), dir.path()).unwrap();
         b.publish("state", b"on", true);
-        b.state.lock().store.as_ref().unwrap().read_only(true);
+        b.store.lock().as_ref().unwrap().read_only(true);
         // The same value again needs no write, so a database that refuses writes doesn't matter.
-        assert!(b.state.lock().route("state", b"on", true, 0));
-        assert!(b.state.lock().route("never-retained", b"", true, 0));
+        assert!(b.publish_saved(None, "state", b"on", 0));
+        assert!(b.publish_saved(None, "never-retained", b"", 0));
         // A new value, or the same one at another level, is still written (and refused here).
-        assert!(!b.state.lock().route("state", b"off", true, 0));
-        assert!(!b.state.lock().route("state", b"on", true, 1));
+        assert!(!b.publish_saved(None, "state", b"off", 0));
+        assert!(!b.publish_saved(None, "state", b"on", 1));
         assert_eq!(b.retained("state"), Some(b"on".to_vec()));
         assert_eq!(b.state.lock().retained_bytes, "state".len() + 2);
+        // Nor does one routed while the broker is busy wait to be saved.
+        b.state.lock().route("state", b"on", true, 0);
+        assert!(b.state.lock().unsaved.is_empty());
     }
 
     #[test]
@@ -2396,11 +2564,11 @@ mod tests {
         assert!(b.retained("radio/old/key").is_none());
         b.publish("radio/old/key", b"private", true);
         b.publish("radio/new/key", b"another planted value", true);
-        b.state.lock().store.as_ref().unwrap().read_only(true);
+        b.store.lock().as_ref().unwrap().read_only(true);
         assert!(b.reserve("radio", &["radio/new/#"], &[]).is_err());
         assert!(b.state.lock().reserved_by("radio/old/key").is_some());
         assert_eq!(b.retained("radio/new/key"), Some(b"another planted value".to_vec()));
-        b.state.lock().store.as_ref().unwrap().read_only(false);
+        b.store.lock().as_ref().unwrap().read_only(false);
         assert_eq!(b.reserve("radio", &["radio/new/#"], &[]).unwrap(), pass);
         assert!(b.retained("radio/old/key").is_none());
         assert!(b.retained("radio/new/key").is_none());
@@ -2490,15 +2658,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let b = Broker::open(MqttOptions::default(), dir.path()).unwrap();
         b.publish("kept", b"old value", true);
-        b.state.lock().store.as_ref().unwrap().fill_limit(true);
+        b.store.lock().as_ref().unwrap().fill_limit(true);
         let large = vec![42; 128 << 10];
-        assert!(!b.state.lock().route("kept", &large, true, 1));
+        assert!(!b.publish_saved(None, "kept", &large, 1));
         assert_eq!(b.retained("kept"), Some(b"old value".to_vec()));
         let db = rusqlite::Connection::open(dir.path().join(store::FILE)).unwrap();
         let saved: Vec<u8> = db.query_row("SELECT payload FROM retained WHERE topic='kept'", [], |r| r.get(0)).unwrap();
         assert_eq!(saved, b"old value");
-        b.state.lock().store.as_ref().unwrap().fill_limit(false);
-        assert!(b.state.lock().route("kept", &large, true, 1));
+        b.store.lock().as_ref().unwrap().fill_limit(false);
+        assert!(b.publish_saved(None, "kept", &large, 1));
         assert_eq!(b.retained("kept"), Some(large));
     }
     #[test]

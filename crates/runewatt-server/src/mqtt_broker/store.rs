@@ -1,5 +1,7 @@
-//! Durable retained values and radio-topic reservations. Every mutation commits before
-//! the broker changes memory or acknowledges a retained publication.
+//! Durable retained values and radio-topic reservations. A client's retained publication
+//! commits before the broker changes memory, delivers or acknowledges it. Changes made while the
+//! broker is busy (wills, Runewatt's own publishes) are in memory first and commit, in order,
+//! with the next write. Writes happen without the broker lock held.
 
 use super::{
     MAX_PACKET, MAX_RETAINED_BYTES, MAX_RETAINED_MESSAGES, Reserved, Retained, State, valid_filter, valid_topic,
@@ -16,7 +18,7 @@ const MAX_FILTER_BYTES: usize = 64 << 10;
 pub(super) struct Store(Connection);
 
 impl Store {
-    pub(super) fn open(config_dir: &Path) -> Result<State> {
+    pub(super) fn open(config_dir: &Path) -> Result<(State, Self)> {
         let path = config_dir.join(FILE);
         if let Ok(meta) = std::fs::metadata(&path) {
             ensure!(meta.len() <= MAX_DB_BYTES, "MQTT retained database exceeds 128 MiB");
@@ -97,16 +99,27 @@ impl Store {
                 state.retained.insert(topic, Retained { payload, qos });
             }
         }
-        state.store = Some(Self(conn));
-        Ok(state)
+        Ok((state, Self(conn)))
     }
 
-    pub(super) fn write(&self, topic: &str, payload: &[u8], qos: u8) -> Result<()> {
-        if payload.is_empty() {
-            self.0.execute("DELETE FROM retained WHERE topic=?1", [topic])?;
-        } else {
-            self.0.execute("INSERT INTO retained(topic,payload,qos) VALUES(?1,?2,?3) ON CONFLICT(topic) DO UPDATE SET payload=excluded.payload,qos=excluded.qos", params![topic,payload,qos])?;
+    /// Apply retained changes (an empty payload clears its topic) in one transaction.
+    pub(super) fn save(&mut self, changes: &[(String, Vec<u8>, u8)]) -> Result<()> {
+        if changes.is_empty() {
+            return Ok(());
         }
+        let tx = self.0.transaction()?;
+        {
+            let mut delete = tx.prepare_cached("DELETE FROM retained WHERE topic=?1")?;
+            let mut upsert = tx.prepare_cached("INSERT INTO retained(topic,payload,qos) VALUES(?1,?2,?3) ON CONFLICT(topic) DO UPDATE SET payload=excluded.payload,qos=excluded.qos")?;
+            for (topic, payload, qos) in changes {
+                if payload.is_empty() {
+                    delete.execute([topic])?;
+                } else {
+                    upsert.execute(params![topic, payload, qos])?;
+                }
+            }
+        }
+        tx.commit()?;
         Ok(())
     }
 
