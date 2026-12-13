@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.44 (2026-12-13)
+
+- The demo's made-up home loads only when the demo opens: the main script every real session downloads is about 270 KB smaller.
+
 ## v0.8.43 (2026-12-13)
 
 - Web builds include brotli and gzip copies of their scripts, styles and page, so the server never compresses them per request.
