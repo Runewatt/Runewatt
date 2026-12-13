@@ -615,18 +615,43 @@ impl Server {
 
 /// Put this start in the audit trail, as `updated` (with the version before) when the last
 /// start the log remembers ran a different version.
+/// The version the newest `started` or `updated` entry names, from system entries newest first.
+fn last_start_version<'a>(details: impl IntoIterator<Item = &'a serde_json::Value>) -> Option<String> {
+    details
+        .into_iter()
+        .filter(|d| matches!(d["event"].as_str(), Some("started" | "updated")))
+        .find_map(|d| d["detail"]["version"].as_str().map(str::to_owned))
+}
+
 fn record_start(activity: &runewatt_api::activity::ActivityLog, store: &dyn runewatt_api::activity::ActivityStore) {
     use runewatt_api::activity::{Filter, Via};
     let version = env!("CARGO_PKG_VERSION");
-    let last = Filter { via: Some(Via::System), audit: true, limit: 1, ..Filter::default() };
-    let previous = store
-        .older(None, None, &last, 1)
-        .into_iter()
-        .find_map(|r| r.detail["detail"]["version"].as_str().map(str::to_owned));
+    // The last start, not the last system entry: a plugin that updated itself since names its
+    // own version.
+    let last = Filter { via: Some(Via::System), audit: true, limit: 50, ..Filter::default() };
+    let previous = last_start_version(store.older(None, None, &last, 50).iter().map(|r| &r.detail));
     match previous {
         Some(previous) if previous != version => {
             activity.system("updated", serde_json::json!({"version": version, "previous": previous}));
         }
         _ => activity.system("started", serde_json::json!({"version": version})),
+    }
+}
+
+#[cfg(test)]
+mod start_tests {
+    use serde_json::json;
+
+    /// A plugin that updated itself after the last start names its own version: the server's
+    /// previous version is still the one its last start recorded.
+    #[test]
+    fn the_last_start_sets_the_previous_version_not_a_plugin_update() {
+        let newest_first = [
+            json!({"event": "plugin_updated", "detail": {"plugin": "runewatt.awair", "version": "0.1.2", "previous": "0.1.1"}}),
+            json!({"event": "updated", "detail": {"version": "0.8.10", "previous": "0.8.9"}}),
+            json!({"event": "started", "detail": {"version": "0.8.9"}}),
+        ];
+        assert_eq!(super::last_start_version(&newest_first).as_deref(), Some("0.8.10"));
+        assert_eq!(super::last_start_version(&newest_first[..1]), None);
     }
 }
