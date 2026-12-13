@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.8.20 (2026-12-12)
+
+- Every theme has new palettes, 30 in all, from jewel-toned darks (Garnet, Velvet, Sapphire) to seasonal ones (Hearth, Bloom, Citrus), candy brights (Bubblegum, Acid, Flamingo) and new terminal glows (Amber, Ice, Plasma). Palette swatches in Appearance now wrap into rows.
+- The MQTT plugin names Z-Wave devices nobody named after their model, such as "Range Extender 6" instead of "nodeID_8".
+
 ## v0.8.19 (2026-12-12)
 
 - The Zigbee2MQTT Bridge device no longer shows version, permit join, restart and log level entities that were stuck at unknown. They used topics only Runewatt can read, because those topics can carry the Zigbee network key. The Radios page does all of those jobs.
