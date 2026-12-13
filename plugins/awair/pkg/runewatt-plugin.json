@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.awair",
   "name": "Awair",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0"
@@ -13,6 +13,14 @@
   ],
   "license": "MIT-0",
   "entry": "plugin.wasm",
+  "setup": {
+    "instructions": "Each Awair monitor needs its Local API turned on, once, before Runewatt can read it; Awair ships it off. In the Awair Home app, open the monitor's settings, choose Awair+ › Awair APIs › Local API, then Enable Local API. Then choose Test connection. Monitors are found on the network by themselves; if one isn't, enter its address in Settings. The Element, Omni, Mint and 2nd Edition have the Local API; the first Awair and the Glow don't.",
+    "status_entity": {
+      "domain": "sensor",
+      "unique_id": "connection"
+    },
+    "test_service": "awair.discover"
+  },
   "domains": [
     "awair"
   ],

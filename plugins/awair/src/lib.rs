@@ -3,8 +3,10 @@
 //! `GET /air-data/latest` has the current readings (score, temperature, humidity, CO₂,
 //! VOCs, PM2.5 ...); `GET /settings/config/data` says which device it is (`device_uuid` like
 //! `awair-element_5366`, MAC, firmware). The Local API is off until it's turned on in the
-//! Awair Home app (Awair+ › Awair APIs › Local API). Devices announce themselves over mDNS as
-//! `_http._tcp` services named `AWAIR-...`, or are typed in.
+//! Awair Home app (Awair+ › Awair APIs › Local API); until then a monitor refuses connections on
+//! port 80. Devices announce themselves over mDNS as `_http._tcp` services named `AWAIR-...`, or
+//! are typed in. The `connection` sensor is the setup status: it names each monitor still
+//! waiting for its Local API and says how to turn it on.
 
 use runewatt_plugin_sdk::lan::{Trust, browse_mdns};
 use runewatt_plugin_sdk::prelude::*;
@@ -16,6 +18,9 @@ const MDNS: &str = "_http._tcp.local.";
 const TIMEOUT: Duration = Duration::from_secs(5);
 /// Polls in a row a device can miss before it shows as unavailable.
 const MISSES: u32 = 3;
+/// Where the switch is, for every message that needs it.
+const ENABLE: &str = "In the Awair Home app, open the monitor's settings, choose Awair+ › Awair APIs › Local API, \
+     then Enable Local API";
 
 #[derive(Deserialize)]
 struct Cfg {
@@ -79,7 +84,7 @@ fn base(host: &str) -> String {
 fn get(host: &str, path: &str) -> Result<Value> {
     let r = Request::get(format!("{}{path}", base(host))).timeout(TIMEOUT).send_lan(Trust::PublicRoots)?;
     if r.status == 404 {
-        bail!("{host} has no Local API: turn it on in the Awair Home app (Awair+ › Awair APIs › Local API)");
+        bail!("{host} has no Local API. {ENABLE}.");
     }
     r.error_for_status()?.json()
 }
@@ -138,9 +143,66 @@ struct Awair {
     cfg: Cfg,
     /// By device uuid.
     devices: BTreeMap<String, Device>,
+    /// Addresses that look like monitors but didn't answer at the last scan, with the name
+    /// they announced (empty when typed in).
+    waiting: BTreeMap<String, String>,
+    /// The setup status: `connected`, `needs_setup` or `unavailable`, with an `error` to act on.
+    connection: Entity,
+}
+
+/// The setup status from what's answering (`live` of `known` monitors) and what's waiting
+/// (address, announced name), as (state, message).
+pub fn connection(live: usize, known: usize, waiting: &[(String, String)]) -> (&'static str, String) {
+    let names: Vec<String> =
+        waiting.iter().map(|(h, n)| if n.is_empty() { h.clone() } else { format!("{n} ({h})") }).collect();
+    let pending = match names.len() {
+        0 => String::new(),
+        1 => format!(
+            "{} isn't answering; its Local API is probably off. {ENABLE}, then choose Test connection.",
+            names[0]
+        ),
+        _ => format!(
+            "{} aren't answering; their Local API is probably off. {ENABLE} on each, then choose Test connection.",
+            names.join(", ")
+        ),
+    };
+    if live > 0 {
+        let s = if live == 1 { "" } else { "s" };
+        let mut message = format!("Reading {live} monitor{s}.");
+        if known > live {
+            message += &format!(" {} stopped answering.", known - live);
+        }
+        if !pending.is_empty() {
+            message = format!("{message} {pending}");
+        }
+        ("connected", message)
+    } else if known > 0 {
+        (
+            "unavailable",
+            format!("No monitor is answering. Check that they're on and on the network. {pending}").trim().into(),
+        )
+    } else if !pending.is_empty() {
+        ("needs_setup", pending)
+    } else {
+        (
+            "needs_setup",
+            format!(
+                "No Awair monitor found. Each one needs its Local API turned on first: {ENABLE}. \
+                 Then choose Test connection, or enter the monitor's address in Settings."
+            ),
+        )
+    }
 }
 
 impl Awair {
+    fn report(&mut self) -> Result<()> {
+        let live = self.devices.values().filter(|d| d.misses < MISSES).count();
+        let waiting: Vec<(String, String)> = self.waiting.iter().map(|(h, n)| (h.clone(), n.clone())).collect();
+        let (state, message) = connection(live, self.devices.len(), &waiting);
+        self.connection.set(state, json!({ "error": message }))?;
+        Ok(())
+    }
+
     fn add(&mut self, host: &str) -> Result<()> {
         let config = get(host, "/settings/config/data")?;
         let uuid = config["device_uuid"].as_str().unwrap_or("").to_string();
@@ -177,8 +239,15 @@ impl Awair {
     }
 
     fn scan(&mut self) -> Result<()> {
-        let mut hosts: Vec<(String, bool)> =
-            self.cfg.hosts.iter().map(|h| h.trim().to_string()).filter(|h| !h.is_empty()).map(|h| (h, true)).collect();
+        // (address, announced name; empty when typed in)
+        let mut hosts: Vec<(String, String)> = self
+            .cfg
+            .hosts
+            .iter()
+            .map(|h| h.trim().to_string())
+            .filter(|h| !h.is_empty())
+            .map(|h| (h, String::new()))
+            .collect();
         if self.cfg.discover {
             match browse_mdns(MDNS, Duration::from_secs(3)) {
                 Ok(found) => {
@@ -189,7 +258,7 @@ impl Awair {
                         }
                         if let Some(ip) = s.addresses.first() {
                             let h = if s.port == 80 || s.port == 0 { ip.clone() } else { format!("{ip}:{}", s.port) };
-                            hosts.push((h, false));
+                            hosts.push((h, s.instance_name.clone()));
                         }
                     }
                 }
@@ -197,15 +266,17 @@ impl Awair {
             }
         }
         let mut seen = std::collections::BTreeSet::new();
-        for (h, _typed) in hosts {
+        self.waiting.clear();
+        for (h, name) in hosts {
             if !seen.insert(h.clone()) || self.devices.values().any(|d| d.host == h) {
                 continue;
             }
             if let Err(e) = self.add(&h) {
                 warn!("{h}: {e}");
+                self.waiting.insert(h, name);
             }
         }
-        Ok(())
+        self.report()
     }
 
     fn refresh(&mut self, uuid: &str) -> Result<()> {
@@ -233,7 +304,12 @@ impl Plugin for Awair {
             bail!("discovery is off and no device addresses are set: turn discovery on or add an address");
         }
         ServiceDef::new("awair", "discover").description("Look for new Awair devices on the network.").register()?;
-        let mut me = Awair { cfg, devices: BTreeMap::new() };
+        let connection = Entity::register(
+            EntityDescription::new("sensor", "connection").name("Awair connection").diagnostic(),
+            "connecting",
+            json!({}),
+        )?;
+        let mut me = Awair { cfg, devices: BTreeMap::new(), waiting: BTreeMap::new(), connection };
         me.scan()?;
         info!("{} Awair devices", me.devices.len());
         timers::every("poll", Duration::from_secs(me.cfg.poll_seconds.max(10)))?;
@@ -249,7 +325,7 @@ impl Plugin for Awair {
         for id in ids {
             self.refresh(&id)?;
         }
-        Ok(())
+        self.report()
     }
 
     fn on_service_call(&mut self, call: ServiceCall) -> Result<Option<Value>> {
@@ -283,5 +359,22 @@ mod tests {
         assert_eq!(model("awair-element_5366"), "Awair Element");
         assert_eq!(model("awair-omni_77"), "Awair Omni");
         assert_eq!(model("awair-new_1"), "Awair");
+    }
+
+    #[test]
+    fn says_how_to_turn_the_local_api_on() {
+        let (state, message) = connection(0, 0, &[]);
+        assert_eq!(state, "needs_setup");
+        assert!(message.contains("Awair+ › Awair APIs › Local API"), "{message}");
+        let waiting = [("192.168.0.173".to_string(), "AWAIR-ELEM-1A2B3C".to_string())];
+        let (state, message) = connection(0, 0, &waiting);
+        assert_eq!(state, "needs_setup");
+        assert!(message.starts_with("AWAIR-ELEM-1A2B3C (192.168.0.173) isn't answering"), "{message}");
+        assert!(message.contains("Enable Local API"), "{message}");
+        let (state, message) = connection(1, 1, &[("10.0.0.9".into(), String::new())]);
+        assert_eq!(state, "connected");
+        assert!(message.starts_with("Reading 1 monitor. 10.0.0.9 isn't answering"), "{message}");
+        assert_eq!(connection(2, 2, &[]), ("connected", "Reading 2 monitors.".into()));
+        assert_eq!(connection(0, 2, &[]).0, "unavailable");
     }
 }

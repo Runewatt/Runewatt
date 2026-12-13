@@ -41,7 +41,8 @@ fn finds_monitors_and_reads_them() {
     // The Omni also has light and sound; the Element doesn't.
     assert_eq!(h.state(&h.find("sensor", "awair-omni_812-lux")).state, "220.5");
     assert_eq!(h.state(&h.find("sensor", "awair-omni_812-spl_a")).state, "41.2");
-    assert_eq!(sensors(&h), 9 + 11);
+    assert_eq!(sensors(&h), 9 + 11 + 1);
+    assert_eq!(h.state(&h.find("sensor", "connection")).state, "connected");
 }
 
 #[test]
@@ -68,12 +69,19 @@ fn local_api_turned_on_later() {
     a.state().no_local_api = true;
     let net = FakeNet::new().http(A, a.clone());
     let mut h = started(net, json!({ "hosts": [A], "discover": false }));
-    assert_eq!(sensors(&h), 0);
+    let status = h.find("sensor", "connection");
+    assert_eq!(sensors(&h), 1);
+    assert_eq!(h.state(&status).state, "needs_setup");
+    let why = h.attr(&status, "error");
+    assert!(why.as_str().unwrap().contains("192.168.1.80 isn't answering"), "{why}");
+    assert!(why.as_str().unwrap().contains("Awair+ › Awair APIs › Local API"), "{why}");
 
     a.state().no_local_api = false;
     let found = h.call("awair.discover", &[], json!({})).unwrap().unwrap();
     assert_eq!(found, json!({ "found": 1, "devices": 1 }));
     assert_eq!(h.state(&h.find("sensor", "awair-element_7001-temp")).state, "21.6");
+    assert_eq!(h.state(&status).state, "connected");
+    assert_eq!(h.attr(&status, "error"), json!("Reading 1 monitor."));
 
     let mut bad = Harness::new("awair").config(json!({ "discover": false })).net(FakeNet::new()).build().unwrap();
     assert!(bad.init().unwrap_err().contains("discovery is off"));
