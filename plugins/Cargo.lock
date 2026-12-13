@@ -1822,18 +1822,18 @@ dependencies = [
 
 [[package]]
 name = "runewatt-consoles"
-version = "0.8.128"
+version = "0.8.129"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "runewatt-ir"
-version = "0.8.128"
+version = "0.8.129"
 
 [[package]]
 name = "runewatt-kasa"
-version = "0.8.128"
+version = "0.8.129"
 dependencies = [
  "aes 0.8.4",
  "md-5",

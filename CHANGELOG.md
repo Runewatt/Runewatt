@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.129 (2026-12-13)
+
+- New Server management (Redfish) plugin: a server's power state, health, temperatures, fans and power draw from its BMC, with power on, shutdown and restart buttons. SSDP answers with a newer minor version of the target now match.
+
 ## v0.8.128 (2026-12-13)
 
 - New Twinkly plugin: turn Twinkly lights on and off, set brightness and color, and play their movies and effects.
