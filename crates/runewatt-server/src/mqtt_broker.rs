@@ -970,7 +970,8 @@ impl Session {
             tracing::debug!(client = %id, "MQTT broker: client connected again; closing its old connection");
             st.remove(old);
         }
-        if st.clients.len() >= MAX_CLIENTS {
+        // A radio program always gets in: others filling the broker mustn't cut its radio off.
+        if st.clients.len() >= MAX_CLIENTS && owns.is_none() {
             drop(st);
             tracing::warn!(who = %self.who, "MQTT broker: {MAX_CLIENTS} clients connected already");
             return refuse(self, 3);
@@ -1882,6 +1883,25 @@ mod tests {
         assert_eq!(drain(&rx), vec![vec![0x90, 4, 0, 1, 0, 0], publish_packet("x", b"v", true, 0, 0)]);
         let many = vec!["x"; MAX_SUBSCRIPTIONS + 1];
         assert!(s.feed(&subscribe(2, &many)) == Flow::Close);
+    }
+
+    /// Others filling the broker don't keep a radio program out.
+    #[test]
+    fn a_radio_program_gets_in_when_the_broker_is_full() {
+        let b = broker(false);
+        let pass = b.reserve("runewatt-zigbee", &["zigbee2mqtt/bridge/request/#"]).unwrap();
+        let mut held = Vec::new();
+        for i in 0..MAX_CLIENTS {
+            let mut p = plugin(&b);
+            p.write(&connect(&format!("p{i}"), None, None)).unwrap();
+            held.push(p);
+        }
+        let (mut d, drx) = device(&b);
+        d.feed(&connect("tasmota", Some(("runewatt", "secret")), None));
+        assert_eq!(drain(&drx), vec![vec![0x20, 2, 0, 3]], "full");
+        let (mut z2m, zrx) = device(&b);
+        z2m.feed(&connect("zigbee2mqtt", Some(("runewatt-zigbee", &pass)), None));
+        assert_eq!(drain(&zrx), vec![vec![0x20, 2, 0, 0]]);
     }
 
     #[test]
