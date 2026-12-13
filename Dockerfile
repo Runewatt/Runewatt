@@ -81,9 +81,11 @@ RUN cargo build --release --locked -p runewatt-pkg --bin rwp \
  && python3 plugins/release.py --rwp target/release/rwp --out /out/plugins
 
 # ---- Offline Pocket TTS (pinned Azazel Labs fork, model and licensed voices) ----------------
-# The fork reads the tokenizer in Rust and builds without downloads: no C or C++ toolchain.
+# The fork reads the tokenizer in Rust and builds without downloads: nothing in it is C or C++.
+# xx-c-essentials is only the target's C library and start files, which linking any binary needs.
 FROM chef AS tts-build
 ARG TARGETPLATFORM
+RUN xx-apt-get install -y --no-install-recommends xx-c-essentials
 RUN git clone https://github.com/Azazel-Labs/pocket-tts.git /pocket \
  && cd /pocket && git checkout c7389c5f5c99fe740484b5f29934a8d05202641f
 WORKDIR /pocket/rust
