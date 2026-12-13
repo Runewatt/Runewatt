@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.103 (2026-12-13)
+
+- Sonos 0.1.1: a home theater's sub and surround speakers are no longer added as players that fail every few seconds, and a player that stops answering is logged once.
+
 ## v0.8.102 (2026-12-13)
 
 - A plugin stopped for using too much memory in the separate plugin process now says so in plain words in the server log too.
