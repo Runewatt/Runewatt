@@ -50,6 +50,7 @@ mod moonraker;
 mod mqtt;
 mod musiccast;
 mod nanoleaf;
+mod night_sky;
 mod notifications;
 mod ntfy;
 mod nut;

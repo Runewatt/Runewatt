@@ -45,6 +45,7 @@
   "mqtt_client": "runewatt.mqtt",
   "musiccast": "runewatt.musiccast",
   "nanoleaf": "runewatt.nanoleaf",
+  "night_sky": "runewatt.night-sky",
   "ntfy": "runewatt.ntfy",
   "nut": "runewatt.nut",
   "octoprint": "runewatt.octoprint",

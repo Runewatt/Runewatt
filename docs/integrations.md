@@ -1,6 +1,6 @@
 # Integrations roadmap
 
-**Current catalog:** 79 integrations and two themes are offered normally. Alexa remains
+**Current catalog:** 80 integrations and two themes are offered normally. Alexa remains
 a status-only preview; Lutron is withheld because its release pairing credential cannot
 work with hardware. UniFi has been restored with real controller requests and protocol tests;
 UniFi Protect adds cameras, detections and doorbell triggers as a separate plugin.
@@ -101,6 +101,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 63 | Frigate NVR | `frigate` | **functional** (5 tests) | LAN HTTP(S) `/api/config`, `/api/events?in_progress=1`, `/api/stats`, optional `/api/login` cookie; go2rtc RTSP restream relayed by the core | needs `runewatt:lan` |
 | 64 | Twinkly lights | `twinkly` | **functional** (5 tests) | LAN HTTP `/xled/v1/*` (challenge sign-in, `X-Auth-Token`), discovery broadcast UDP 5555 | needs `runewatt:lan`, `runewatt:udp` |
 | 65 | Server management controllers (Redfish) | `redfish` | **functional** (14 tests) | LAN HTTPS Redfish (`/redfish/v1`), SessionService or Basic login, SSDP `urn:dmtf-org:service:redfish-rest:1` | needs `runewatt:lan` |
+| 66 | Night sky forecast | `night-sky` | **functional** (7 tests) | internet HTTPS: Open-Meteo `/v1/forecast` (hourly cloud layers), meteoblue packages `basic-1h,clouds-1h,seeing-1h` (own key), 7Timer! ASTRO; darkness and Moon computed locally | **core contract only** |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1951,6 +1952,45 @@ needs none of them.
   without signing in: service root, `$metadata`, SSDP and 401s. **Readings and buttons are not
   yet tried on real hardware.** Not yet: virtual media, BIOS settings, user accounts, PSU and
   per-drive health, server-sent events.
+
+## 66. Night sky forecast (`night-sky`): functional
+
+- **Transport:** internet HTTPS to one forecast provider. Open-Meteo (default, free, no key):
+  `/v1/forecast` with hourly `cloud_cover`, `cloud_cover_low/mid/high`, `visibility`,
+  `relative_humidity_2m`, `dew_point_2m`, `temperature_2m`, `wind_speed_10m`,
+  `wind_gusts_10m`, `precipitation_probability` and `wind_speed_250hPa`, `timeformat=unixtime`,
+  eight days. meteoblue (the owner's API key): `/packages/basic-1h,clouds-1h,seeing-1h` with
+  `timeformat=timestamp_utc`, reading `data_1h` cloud layers, visibility, humidity,
+  temperature, wind, precipitation probability, `seeing_arcsec` and `jetstream`; a 403 for
+  the seeing package retries once without it. Optional 7Timer! ASTRO (`/bin/astro.php`,
+  `output=json`) adds seeing and transparency classes where the provider has none.
+  Refreshes hourly by default, at least every three hours for meteoblue (credits); backoff
+  15 minutes to three hours, `Retry-After` and `Expires` honored.
+- **Astronomy:** computed in the plugin from Meeus (sun chapter 25, the full chapter 47
+  lunar series with topocentric altitude, chapter 48 illumination): sunset, sunrise,
+  astronomical (or nautical) darkness, moonrise, moonset, phase and illumination, the hours
+  the Moon is up in the dark. The location is `zone.home` (read permission) or typed
+  coordinates; no network is needed for this part.
+- **Score:** each dark hour is the product of clear sky (low, mid and high layers weighted
+  1, 0.8 and 0.45), precipitation, Moon (illumination × altitude), transparency (humidity,
+  visibility, 7Timer! class), dew, wind and seeing (or jet stream); a night is half its
+  average and half its best window's, which is the longest run of hours at or above the
+  threshold. Ratings great, good, fair, poor, `no_darkness`, `unknown`.
+- **Entities:** tonight's score (the next six nights in attributes), rating, best window
+  start and end, darkness start and end, Moon illumination and phase, cloud cover now,
+  seeing, a connection sensor, and a `binary_sensor` that is on when tonight's best window
+  lasts the configured hours. `night_sky.get_forecast` returns hourly detail.
+- **Why:** cloud cover, darkness and the Moon decide whether a night is worth setting up a
+  telescope or camera; a home already knows where it is.
+- **Contract:** `network:http` to `api.open-meteo.com`, `my.meteoblue.com`,
+  `www.7timer.info`; `entities:read:zone.home`. Both optional.
+- **Verification:** unit tests of the astronomy against Meeus' worked examples (12.a, 25.a,
+  47.a, 48.a), US Naval Observatory phase times and published sun, twilight and Moon times
+  for New York, Greenwich and Oslo; decoder and score tests; harness tests against fake
+  providers (darkness without a request, no location, clear and overcast nights, meteoblue
+  with and without seeing, a refused key kept out of errors and storage, no permission,
+  backoff). **Not yet tried with a real meteoblue key.** Not yet: per-target visibility
+  (galaxies, planets), light pollution maps.
 
 ---
 

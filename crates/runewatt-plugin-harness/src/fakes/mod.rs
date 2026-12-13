@@ -38,6 +38,7 @@ pub mod moonraker;
 pub mod mqtt;
 pub mod musiccast;
 pub mod nanoleaf;
+pub mod night_sky;
 pub mod nut;
 pub mod octoprint;
 pub mod onedrive;

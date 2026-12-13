@@ -1467,6 +1467,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "night-sky"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "runewatt-plugin-sdk",
+ "serde",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "notification-common"
 version = "0.1.0"
 dependencies = [

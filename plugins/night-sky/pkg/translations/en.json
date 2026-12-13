@@ -1,0 +1,47 @@
+{
+  "config": {
+    "provider": {
+      "options": { "open-meteo": "Open-Meteo (free, no key)", "meteoblue": "meteoblue (your API key)" }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "good_tonight": { "name": "Good night for astrophotography tonight" }
+    },
+    "sensor": {
+      "connection": { "name": "Connection" },
+      "tonight_score": { "name": "Tonight's sky score" },
+      "tonight_rating": {
+        "name": "Tonight's sky rating",
+        "state": {
+          "great": "Great",
+          "good": "Good",
+          "fair": "Fair",
+          "poor": "Poor",
+          "no_darkness": "No darkness",
+          "unknown": "No forecast yet"
+        }
+      },
+      "best_window_start": { "name": "Best window start" },
+      "best_window_end": { "name": "Best window end" },
+      "darkness_start": { "name": "Darkness start" },
+      "darkness_end": { "name": "Darkness end" },
+      "moon_illumination": { "name": "Moon illumination" },
+      "moon_phase": {
+        "name": "Moon phase",
+        "state": {
+          "new_moon": "New moon",
+          "waxing_crescent": "Waxing crescent",
+          "first_quarter": "First quarter",
+          "waxing_gibbous": "Waxing gibbous",
+          "full_moon": "Full moon",
+          "waning_gibbous": "Waning gibbous",
+          "last_quarter": "Last quarter",
+          "waning_crescent": "Waning crescent"
+        }
+      },
+      "cloud_cover": { "name": "Cloud cover" },
+      "seeing": { "name": "Seeing" }
+    }
+  }
+}

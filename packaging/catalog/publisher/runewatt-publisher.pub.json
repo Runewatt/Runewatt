@@ -119,6 +119,7 @@
     "runewatt.mqtt",
     "runewatt.musiccast",
     "runewatt.nanoleaf",
+    "runewatt.night-sky",
     "runewatt.ntfy",
     "runewatt.open-meteo",
     "runewatt.caldav",

@@ -33,6 +33,10 @@ UniFi Protect follows as its own plugin: local Integration API cameras, detectio
 device triggers, floodlights, sensors and chimes, with ten protocol tests against a fake
 console built from the official schema: 79 integrations and two themes. Live-console
 verification remains open.
+Night sky forecast follows: darkness and Moon computed locally, clouds from Open-Meteo or
+the owner's meteoblue key, optional 7Timer! seeing, and a per-night observing score, with
+astronomy checked against published values and seven tests against fake providers:
+80 integrations and two themes. A real meteoblue key remains untested.
 
 | Initially withheld integration | Audit evidence | Requirement to return / current status |
 |---|---|---|
@@ -112,6 +116,7 @@ providers share a test module; the preview module tests only status/contract beh
 | [mqtt](../plugins/mqtt/src/lib.rs) | [mqtt](../crates/runewatt-plugin-harness/tests/plugins/mqtt.rs) | Included |
 | [musiccast](../plugins/musiccast/src/lib.rs) | [musiccast](../crates/runewatt-plugin-harness/tests/plugins/musiccast.rs) | Included |
 | [nanoleaf](../plugins/nanoleaf/src/lib.rs) | [nanoleaf](../crates/runewatt-plugin-harness/tests/plugins/nanoleaf.rs) | Included |
+| [night-sky](../plugins/night-sky/src/lib.rs) | [night_sky](../crates/runewatt-plugin-harness/tests/plugins/night_sky.rs) | Included |
 | [ntfy](../plugins/ntfy/src/lib.rs) | [ntfy](../crates/runewatt-plugin-harness/tests/plugins/ntfy.rs) | Included |
 | [nut](../plugins/nut/src/lib.rs) | [nut](../crates/runewatt-plugin-harness/tests/plugins/nut.rs) | Included |
 | [octoprint](../plugins/octoprint/src/lib.rs) | [octoprint](../crates/runewatt-plugin-harness/tests/plugins/octoprint.rs) | Included |
