@@ -87,10 +87,15 @@ struct Data {
 /// shared identifier used to append the rest without limit (v0.2 gate finding H1-b).
 pub const MAX_DEVICE_IDENTIFIERS: usize = 16;
 
+/// Told when the name the owner gave a device changes (`None`: no name of their own, or the
+/// device is gone).
+pub type RenameHook = Arc<dyn Fn(&str, Option<String>) + Send + Sync>;
+
 pub struct DeviceRegistry {
     devices: Arc<RwLock<Vec<DeviceEntry>>>,
     saver: DebouncedStore,
     bus: EventBus,
+    rename: RwLock<Option<RenameHook>>,
 }
 
 impl Drop for DeviceRegistry {
@@ -113,7 +118,19 @@ impl DeviceRegistry {
             SAVE_DELAY,
             Box::new(move || weak.upgrade().map(|d| json!({ "devices": *d.read(), "deleted_devices": [] }))),
         );
-        Ok(Self { devices, saver, bus })
+        Ok(Self { devices, saver, bus, rename: RwLock::new(None) })
+    }
+
+    /// Call `hook` whenever a device's owner-given name changes.
+    pub fn on_rename(&self, hook: RenameHook) {
+        *self.rename.write() = Some(hook);
+    }
+
+    fn renamed(&self, device_id: &str, name: Option<String>) {
+        let hook = self.rename.read().clone();
+        if let Some(h) = hook {
+            h(device_id, name);
+        }
     }
 
     /// Schedule a (debounced) write. Never fails: errors are logged by the saver.
@@ -227,7 +244,15 @@ impl DeviceRegistry {
         if !added.is_empty() {
             self.saver.mark_dirty();
         }
+        let named: Vec<(String, String)> = devices
+            .iter()
+            .filter(|d| added.contains(&d.id))
+            .filter_map(|d| Some((d.id.clone(), d.name_by_user.clone()?)))
+            .collect();
         drop(devices);
+        for (id, name) in named {
+            self.renamed(&id, Some(name));
+        }
         for id in &added {
             self.bus.fire(DEVICE_REGISTRY_UPDATED, json!({"action": "create", "device_id": id}), Context::new());
         }
@@ -339,6 +364,7 @@ impl DeviceRegistry {
         if let Some(a) = upd.area_id {
             d.area_id = a;
         }
+        let renamed = upd.name_by_user.as_ref().is_some_and(|n| *n != d.name_by_user);
         if let Some(n) = upd.name_by_user {
             d.name_by_user = n;
         }
@@ -349,6 +375,9 @@ impl DeviceRegistry {
         let d = d.clone();
         self.save(&devices)?;
         drop(devices);
+        if renamed {
+            self.renamed(&d.id, d.name_by_user.clone());
+        }
         self.bus.fire(
             DEVICE_REGISTRY_UPDATED,
             json!({"action": "update", "device_id": d.id, "changes": {}}),
@@ -385,6 +414,7 @@ impl DeviceRegistry {
         }
         self.save(&devices)?;
         drop(devices);
+        self.renamed(device_id, None);
         self.bus.fire(DEVICE_REGISTRY_UPDATED, json!({"action": "remove", "device_id": device_id}), Context::new());
         Ok(())
     }

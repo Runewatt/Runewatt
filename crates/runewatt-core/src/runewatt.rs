@@ -99,3 +99,69 @@ impl Runewatt {
         self.config.read().as_api_json(&self.components(), &dir, self.run_state())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::EntityId;
+    use crate::registry::{DeviceInfo, DeviceUpdate, EntityRegistration};
+    use serde_json::json;
+
+    #[test]
+    fn entities_named_after_their_device_follow_its_new_name() {
+        let r = Runewatt::new_in_memory();
+        let d = r
+            .registries
+            .devices
+            .get_or_create(DeviceInfo {
+                identifiers: vec![("mqtt".into(), "node1".into())],
+                name: Some("nodeID_1".into()),
+                ..Default::default()
+            })
+            .unwrap();
+        let reg = |uid: &str, name: Option<&str>, has: bool| EntityRegistration {
+            domain: "switch".into(),
+            platform: "mqtt".into(),
+            unique_id: uid.into(),
+            original_name: name.map(Into::into),
+            device_id: Some(d.id.clone()),
+            has_entity_name: has,
+            ..Default::default()
+        };
+        let named = r.register_entity(reg("a", Some("switch"), true)).unwrap().entity_id;
+        let whole = r.register_entity(reg("b", None, true)).unwrap().entity_id;
+        let own = r.register_entity(reg("c", Some("Pump"), false)).unwrap().entity_id;
+        let name = |id: &EntityId| r.states.get(id).unwrap().attributes["friendly_name"].clone();
+        for (id, n) in [(&named, "nodeID_1 switch"), (&whole, "nodeID_1"), (&own, "Pump")] {
+            r.states
+                .set(id.clone(), "on", serde_json::from_value(json!({"friendly_name": n})).unwrap(), Default::default())
+                .unwrap();
+        }
+
+        let rename = |n: Option<&str>| {
+            let upd = DeviceUpdate { name_by_user: Some(n.map(Into::into)), ..Default::default() };
+            r.registries.devices.update(&d.id, upd).unwrap();
+        };
+        rename(Some("Z-Wave Stick"));
+        assert_eq!(name(&named), "Z-Wave Stick switch");
+        assert_eq!(name(&whole), "Z-Wave Stick");
+        assert_eq!(name(&own), "Pump");
+        // Later writes keep the device's new name.
+        r.states
+            .set(
+                named.clone(),
+                "off",
+                serde_json::from_value(json!({"friendly_name": "nodeID_1 switch"})).unwrap(),
+                Default::default(),
+            )
+            .unwrap();
+        assert_eq!(name(&named), "Z-Wave Stick switch");
+        // A name given to the entity itself wins.
+        let upd = crate::registry::EntityUpdate { name: Some(Some("Siren".into())), ..Default::default() };
+        r.registries.entities.update(&named, upd).unwrap();
+        assert_eq!(name(&named), "Siren");
+        // Taking the device's name away brings the owner's back.
+        rename(None);
+        assert_eq!(name(&whole), "nodeID_1");
+    }
+}

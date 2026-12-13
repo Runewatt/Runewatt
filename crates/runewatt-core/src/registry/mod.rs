@@ -5,7 +5,7 @@ mod device;
 mod entity;
 
 pub use area::{AreaEntry, AreaRegistry, AreaUpdate};
-pub use device::{DeviceEntry, DeviceInfo, DeviceRegistry, DeviceUpdate, MAX_DEVICE_IDENTIFIERS};
+pub use device::{DeviceEntry, DeviceInfo, DeviceRegistry, DeviceUpdate, MAX_DEVICE_IDENTIFIERS, RenameHook};
 pub use entity::{CustomizeHook, EntityEntry, EntityRegistration, EntityRegistry, EntityUpdate};
 
 use crate::EventBus;
@@ -35,11 +35,21 @@ pub struct Registries {
 impl Registries {
     /// Load (or create) registries; `config_dir = None` keeps everything in memory.
     pub fn load(config_dir: Option<&Path>, bus: EventBus) -> Result<Self, RegistryError> {
-        Ok(Self {
-            entities: Arc::new(EntityRegistry::load(config_dir, bus.clone())?),
-            devices: Arc::new(DeviceRegistry::load(config_dir, bus.clone())?),
-            areas: Arc::new(AreaRegistry::load(config_dir, bus)?),
-        })
+        let entities = Arc::new(EntityRegistry::load(config_dir, bus.clone())?);
+        let devices = Arc::new(DeviceRegistry::load(config_dir, bus.clone())?);
+        // Entities named after their device show the name its owner gave it.
+        for d in devices.list() {
+            if let Some(n) = d.name_by_user {
+                entities.device_renamed(&d.id, Some(n));
+            }
+        }
+        let weak = Arc::downgrade(&entities);
+        devices.on_rename(Arc::new(move |id, name| {
+            if let Some(e) = weak.upgrade() {
+                e.device_renamed(id, name);
+            }
+        }));
+        Ok(Self { entities, devices, areas: Arc::new(AreaRegistry::load(config_dir, bus)?) })
     }
 
     /// Delete an area, taking it off the devices and entities in it (as HA does).

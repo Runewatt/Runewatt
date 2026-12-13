@@ -8,6 +8,7 @@ use chrono::{DateTime, Utc};
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -104,10 +105,21 @@ pub struct EntityRegistry {
     saver: DebouncedStore,
     bus: EventBus,
     hook: RwLock<Option<CustomizeHook>>,
+    /// The names owners gave devices, by device id: an entity named after its device (and not
+    /// renamed itself) shows the device's new name.
+    device_names: RwLock<HashMap<String, String>>,
 }
 
-fn customize_of(e: &EntityEntry) -> Option<Customize> {
-    Customize::of(e.name.as_ref(), e.icon.as_ref(), e.disabled_by.is_some())
+fn customize_of(e: &EntityEntry, devices: &HashMap<String, String>) -> Option<Customize> {
+    let from_device = || {
+        let d = devices.get(e.device_id.as_deref()?)?;
+        Some(match &e.original_name {
+            Some(n) => format!("{d} {n}"),
+            None => d.clone(),
+        })
+    };
+    let name = e.name.clone().or_else(|| e.has_entity_name.then(from_device).flatten());
+    Customize::of(name.as_ref(), e.icon.as_ref(), e.disabled_by.is_some())
 }
 
 impl Drop for EntityRegistry {
@@ -130,12 +142,31 @@ impl EntityRegistry {
             SAVE_DELAY,
             Box::new(move || weak.upgrade().map(|e| json!({ "entities": *e.read(), "deleted_entities": [] }))),
         );
-        Ok(Self { entities, saver, bus, hook: RwLock::new(None) })
+        Ok(Self { entities, saver, bus, hook: RwLock::new(None), device_names: RwLock::new(HashMap::new()) })
     }
 
     /// Every entity's name, icon and disabled flag the owner set, for the state machine.
-    pub fn customizations(&self) -> std::collections::HashMap<EntityId, Customize> {
-        self.entities.read().iter().filter_map(|e| Some((e.entity_id.clone(), customize_of(e)?))).collect()
+    pub fn customizations(&self) -> HashMap<EntityId, Customize> {
+        let names = self.device_names.read();
+        self.entities.read().iter().filter_map(|e| Some((e.entity_id.clone(), customize_of(e, &names)?))).collect()
+    }
+
+    /// The name the owner gave a device changed (`None`: it has none, or is gone). Its entities
+    /// that are named after it follow.
+    pub fn device_renamed(&self, device_id: &str, name: Option<String>) {
+        {
+            let mut names = self.device_names.write();
+            let unchanged = match name {
+                Some(n) => names.insert(device_id.to_owned(), n.clone()).as_ref() == Some(&n),
+                None => names.remove(device_id).is_none(),
+            };
+            if unchanged {
+                return;
+            }
+        }
+        for e in self.entities_for_device(device_id) {
+            self.notify(&e.entity_id, Some(&e));
+        }
     }
 
     /// Call `hook` whenever an entity's customization may have changed.
@@ -146,7 +177,8 @@ impl EntityRegistry {
     fn notify(&self, id: &EntityId, entry: Option<&EntityEntry>) {
         let hook = self.hook.read().clone();
         if let Some(h) = hook {
-            h(id, entry.and_then(customize_of));
+            let c = entry.and_then(|e| customize_of(e, &self.device_names.read()));
+            h(id, c);
         }
     }
 
