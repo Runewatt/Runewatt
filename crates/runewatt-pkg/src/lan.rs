@@ -45,6 +45,88 @@ pub const UDP_WIT_PACKAGE: &str = "runewatt:udp";
 /// Additive fixed-group multicast receivers; requires the base UDP grants as well.
 pub const UDP_DISCOVERY_EXTENSION: &str = "runewatt:udp@0.2.0";
 pub const UDP_DISCOVERY_WIT_INTERFACE: &str = "runewatt:udp/discovery@0.2.0";
+pub const UDP_IPV6_EXTENSION: &str = "runewatt:udp@0.3.0";
+pub const UDP_IPV6_WIT_INTERFACE: &str = "runewatt:udp/ipv6@0.3.0";
+
+/// Parse an IPv6 authority without resolving names or discarding its numeric zone.
+/// Bare IPv6 (including `%scope`) uses `default`; an explicit port needs brackets.
+pub fn udp6_endpoint(raw: &str, default: u16) -> Option<std::net::SocketAddrV6> {
+    let raw = raw.trim();
+    if raw.is_empty() || raw.chars().any(|c| c.is_whitespace() || c.is_control() || "/\\?#@".contains(c)) {
+        return None;
+    }
+    let (host, port) = if let Some(rest) = raw.strip_prefix('[') {
+        let (host, suffix) = rest.split_once(']')?;
+        let port = if suffix.is_empty() { default } else { suffix.strip_prefix(':')?.parse().ok()? };
+        (host, port)
+    } else {
+        (raw, default)
+    };
+    if port == 0 {
+        return None;
+    }
+    let (address, scope) = match host.split_once('%') {
+        Some((ip, zone)) => {
+            if zone.is_empty() || !zone.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            let zone: u32 = zone.parse().ok()?;
+            if zone == 0 {
+                return None;
+            }
+            (ip, zone)
+        }
+        None => (host, 0),
+    };
+    let address: std::net::Ipv6Addr = address.parse().ok()?;
+    if address.to_ipv4_mapped().is_some() || address.is_unicast_link_local() != (scope != 0) {
+        return None;
+    }
+    Some(std::net::SocketAddrV6::new(address, port, 0, scope))
+}
+
+impl LanCapability {
+    /// Exact scoped UDP authorization. Link-local CIDRs cannot authorize arbitrary zones.
+    pub fn matches_udp6(
+        &self,
+        address: std::net::SocketAddrV6,
+        config: &Value,
+        discovered: &[String],
+        discovered_ports: &[(String, u16)],
+    ) -> bool {
+        if udp6_endpoint(&address.to_string(), address.port()) != Some(address) {
+            return false;
+        }
+        let Self::Udp(target, port) = self else { return false };
+        let same = |raw: &str| {
+            udp6_endpoint(raw, address.port())
+                .is_some_and(|a| a.ip() == address.ip() && a.scope_id() == address.scope_id())
+        };
+        let configured: Vec<&str> = match target {
+            LanTarget::Config(k) => match config.get(k) {
+                Some(Value::String(v)) => vec![v.as_str()],
+                Some(Value::Array(v)) => v.iter().filter_map(Value::as_str).collect(),
+                _ => vec![],
+            },
+            _ => vec![],
+        };
+        let target_ok = match target {
+            LanTarget::Config(_) => configured.iter().any(|v| same(v)),
+            LanTarget::Discovered => discovered.iter().any(|v| same(v)),
+            LanTarget::Cidr(net, bits) => {
+                !address.ip().is_unicast_link_local() && in_cidr(IpAddr::V6(*address.ip()), *net, *bits)
+            }
+        };
+        target_ok
+            && match port {
+                LanPort::Fixed(p) => address.port() == *p,
+                LanPort::Range(a, b) => (*a..=*b).contains(&address.port()),
+                LanPort::Config(k) => config.get(k).and_then(Value::as_u64) == Some(address.port() as u64),
+                LanPort::Endpoint(_, default) => configured.iter().any(|v| udp6_endpoint(v, *default) == Some(address)),
+                LanPort::Discovered => discovered_ports.iter().any(|(v, p)| *p == address.port() && same(v)),
+            }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum LanCapability {
@@ -472,6 +554,59 @@ pub fn in_cidr(ip: IpAddr, net: IpAddr, bits: u8) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn scoped_ipv6_udp_grants_preserve_zone_and_endpoint_port() {
+        let destination = udp6_endpoint("[fe80::abcd%12]:5540", 1).unwrap();
+        let c = LanCapability::parse("udp:{config.devices}:{endpoint.devices.5540}").unwrap();
+        let cfg = json!({"devices":["[FE80:0:0:0:0:0:0:ABCD%012]:5540","[fd00::5]:5555"]});
+        assert!(c.matches_udp6(destination, &cfg, &[], &[]));
+        for raw in ["[fe80::abcd%13]:5540", "[fe80::abcd%12]:5541", "[fd00::5]:5540"] {
+            assert!(!c.matches_udp6(udp6_endpoint(raw, 1).unwrap(), &cfg, &[], &[]), "{raw}");
+        }
+        assert!(c.matches_udp6(udp6_endpoint("[fd00::5]:5555", 1).unwrap(), &cfg, &[], &[]));
+        for raw in [
+            "fe80::1",
+            "fe80::1%0",
+            "fe80::1%eth0",
+            "fe80::1%4294967296",
+            "fd00::1%2",
+            "::ffff:192.168.1.1",
+            "[fe80::1%1]:0",
+            "[fe80::1%1]:5540/path",
+            "udp://[fe80::1%1]:5540",
+        ] {
+            assert!(udp6_endpoint(raw, 5540).is_none(), "{raw}");
+        }
+        let fixed = LanCapability::parse("udp:{config.target}:5540").unwrap();
+        assert!(!fixed.matches_udp6(destination, &json!({"target":"fe80::abcd"}), &[], &[]));
+        assert!(!LanCapability::parse("udp:fe80::/64:5540").unwrap().matches_udp6(destination, &json!({}), &[], &[]));
+        assert!(LanCapability::parse("udp:fd00::/64:5540").unwrap().matches_udp6(
+            udp6_endpoint("fd00::1", 5540).unwrap(),
+            &json!({}),
+            &[],
+            &[]
+        ));
+        let discovered = LanCapability::parse("udp:{discovered}:{discovered}").unwrap();
+        assert!(!discovered.matches_udp6(
+            destination,
+            &json!({}),
+            &["fe80::abcd".into()],
+            &[("fe80::abcd".into(), 5540)]
+        ));
+        assert!(discovered.matches_udp6(
+            destination,
+            &json!({}),
+            &["fe80::abcd%12".into()],
+            &[("fe80::abcd%12".into(), 5540)]
+        ));
+        assert!(!discovered.matches_udp6(
+            destination,
+            &json!({}),
+            &["fe80::abcd%12".into()],
+            &[("fe80::abcd%13".into(), 5540)]
+        ));
+    }
 
     fn p(s: &str) -> Result<LanCapability, String> {
         LanCapability::parse(s.strip_prefix("lan:").unwrap())

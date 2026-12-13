@@ -75,6 +75,7 @@ mod switchbot;
 mod tasmota;
 mod tesla_wall_connector;
 mod tuya;
+mod udp_ipv6;
 mod unfolded_circle;
 mod unifi;
 mod virtual_thermostat;

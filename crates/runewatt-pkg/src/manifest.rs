@@ -136,6 +136,7 @@ pub const KNOWN_EXTENSIONS: &[&str] = &[
     crate::i18n::EXTENSION,
     crate::lan::UDP_EXTENSION,
     crate::lan::UDP_DISCOVERY_EXTENSION,
+    crate::lan::UDP_IPV6_EXTENSION,
     crate::ble::EXTENSION,
     crate::serial::EXTENSION,
     crate::capability::BACKUP_EXTENSION,
@@ -798,6 +799,25 @@ mod tests {
         assert!(with(crate::lan::UDP_EXTENSION).unwrap().has_extension(crate::lan::UDP_EXTENSION));
         let e = with(crate::lan::EXTENSION).unwrap_err().to_string();
         assert!(e.contains(crate::lan::UDP_EXTENSION), "{e}");
+    }
+
+    #[test]
+    fn ipv6_udp_uses_existing_grants_and_declares_its_own_contract() {
+        let mut m = base();
+        m["extensions"] = serde_json::json!([crate::lan::UDP_IPV6_EXTENSION]);
+        m["capabilities"] = serde_json::json!([
+            {"capability":"lan:udp:{config.peer}:5540","reason":"Talks to the selected device"},
+            {"capability":"lan:udp-bind:5540","reason":"Receives replies on the configured port"}
+        ]);
+        assert!(
+            Manifest::from_slice(m.to_string().as_bytes()).unwrap_err().to_string().contains(crate::lan::UDP_EXTENSION)
+        );
+        m["extensions"] = serde_json::json!([crate::lan::UDP_EXTENSION, crate::lan::UDP_IPV6_EXTENSION]);
+        let manifest = Manifest::from_slice(m.to_string().as_bytes()).unwrap();
+        assert!(manifest.has_extension(crate::lan::UDP_IPV6_EXTENSION));
+        assert!(manifest.parsed_capabilities().unwrap().iter().all(|c| c.as_lan().is_some()));
+        m["extensions"] = serde_json::json!([crate::lan::UDP_EXTENSION, "runewatt:udp@0.3.1"]);
+        assert!(Manifest::from_slice(m.to_string().as_bytes()).is_err());
     }
 
     /// Serial grants need the serial extension declared.

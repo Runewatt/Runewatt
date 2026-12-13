@@ -14,6 +14,7 @@ changing it, are in [docs/plugin-api.md](../docs/plugin-api.md).
 | `locale/v0.1.0/` | `runewatt:locale@0.1.0` | current optional extension: language, regional settings, run-time translation ([docs/localization.md](../docs/localization.md)) |
 | `udp/v0.1.0/` | `runewatt:udp@0.1.0` | current optional extension: UDP datagrams to and from LAN devices, under `lan:udp*` grants ([docs/plugins.md](../docs/plugins.md#udp-runewattudp)) |
 | `udp/v0.2.0/` | `runewatt:udp@0.2.0` | additive optional discovery extension: fixed-group multicast receivers and local IPv4 address, alongside UDP 0.1; same grants, budgets and reserved-port rules ([docs/plugin-api.md](../docs/plugin-api.md)) |
+| `udp/v0.3.0/` | `runewatt:udp@0.3.0` | additive scoped IPv6 unicast extension; declare alongside UDP 0.1 for existing destination/bind grants; no multicast or discovery ([docs/plugin-api.md](../docs/plugin-api.md)) |
 | `ble/v0.1.0/` | `runewatt:ble@0.1.0` | current optional extension: Bluetooth LE advertisements and GATT connections, under `ble:*` grants ([docs/plugins.md](../docs/plugins.md#bluetooth-runewattble)) |
 | `serial/v0.1.0/` | `runewatt:serial@0.1.0` | current optional extension: serial ports on the host (USB serial adapters included), under `dev:serial:*` grants ([docs/plugins.md](../docs/plugins.md#serial-ports-runewattserial)) |
 | `backup/v0.1.0/` | `runewatt:backup@0.1.0` | current optional extension: keeping Runewatt's off-site backup copies, under the `backups:store` grant ([docs/plugins.md](../docs/plugins.md#backup-storage-runewattbackup)) |

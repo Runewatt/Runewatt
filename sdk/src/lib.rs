@@ -54,6 +54,7 @@ pub mod bindings {
             "../wit/locale/v0.1.0",
             "../wit/udp/v0.1.0",
             "../wit/udp/v0.2.0",
+            "../wit/udp/v0.3.0",
             "../wit/ble/v0.1.0",
             "../wit/serial/v0.1.0",
             "../wit/backup/v0.1.0",
@@ -82,6 +83,7 @@ pub mod locale;
 pub mod serial;
 pub mod udp;
 pub mod udp_discovery;
+pub mod udp_ipv6;
 pub mod util;
 pub mod ws;
 

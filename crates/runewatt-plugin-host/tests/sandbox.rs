@@ -981,3 +981,91 @@ async fn inventory_extension_enforces_registration_ownership_and_manifest_declar
     assert_eq!(r["ok"], false);
     mgr.unload(plugin).await.unwrap();
 }
+
+/// Uses the production generated WIT bindings, IPC codec and LAN session. Under
+/// RUNEWATT_TEST_PLUGIN_WORKER=1 this same test executes in the Linux worker.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn udp_ipv6_probe_links_and_enforces_scoped_authority_in_production_host() {
+    production_udp_ipv6_probe(false).await;
+}
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn udp_ipv6_probe_links_and_enforces_scoped_authority_in_memory_worker() {
+    production_udp_ipv6_probe(true).await;
+}
+async fn production_udp_ipv6_probe(memory_worker: bool) {
+    const ID: &str = "dev.runewatt.tests.udp_ipv6_probe";
+    // plugins/build.sh builds the fixture with the workspace but leaves it out of pkg/.
+    let manifest = runewatt_pkg::Manifest::from_slice(
+        &std::fs::read(plugins_dir().join("udp-ipv6-probe/pkg/runewatt-plugin.json")).unwrap(),
+    )
+    .unwrap();
+    let wasm = std::fs::read(plugins_dir().join("target/wasm32-wasip2/release/udp_ipv6_probe.wasm"))
+        .or_else(|_| std::fs::read(plugins_dir().join("udp-ipv6-probe/pkg/plugin.wasm")))
+        .expect("build the udp-ipv6-probe fixture first (plugins/build.sh)");
+    let pkg = Package::build(manifest, std::collections::BTreeMap::from([("plugin.wasm".into(), wasm)])).unwrap();
+    let bridge = MemoryBridge::new();
+    let policy = HostPolicy { lan_self_ips: Some(vec![]), lan_gateways: Some(vec![]), ..test_policy() };
+    let mgr = if memory_worker {
+        PluginManager::new(bridge.clone(), policy).unwrap().with_in_memory_worker()
+    } else {
+        manager(bridge.clone(), policy)
+    };
+    let nets = Arc::new(std::sync::Mutex::new(vec![]));
+    let seen = nets.clone();
+    let mgr = mgr.with_lan_network(Arc::new(move |_| {
+        let net = runewatt_lan::FakeNet::new().udp6("fe80::1234", 5540, 12, |data| vec![data.to_vec()]).udp6(
+            "fe80::1234",
+            5540,
+            13,
+            |data| vec![data.to_vec()],
+        );
+        seen.lock().unwrap().push(net.udp6_handle());
+        Box::new(net)
+    }));
+    let caps = vec!["lan:udp:{config.hosts}:5540".into()];
+    let config = json!({"hosts":["fe80::1234%12"]});
+    mgr.load(&pkg, &caps, config).await.unwrap();
+    async fn invoke(bridge: &MemoryBridge, service: &str, data: Value) -> Value {
+        bridge.call(call("udp_ipv6_probe", service, data, &[], true)).await.unwrap().unwrap()
+    }
+    let opened = invoke(&bridge, "open", json!({})).await;
+    assert_eq!(opened["ok"], true, "{opened}");
+    assert!(opened["value"]["port"].as_u64().unwrap() > 0);
+    assert_eq!(invoke(&bridge, "send", json!({"scope":13})).await["ok"], false);
+    assert_eq!(invoke(&bridge, "send", json!({"scope":12,"size":1232})).await["ok"], true);
+    let received = invoke(&bridge, "receive", json!({})).await;
+    assert_eq!(received["ok"], true, "{received}");
+    assert_eq!(received["value"]["datagram"]["address"], "fe80::1234");
+    assert_eq!(received["value"]["datagram"]["scope"], 12);
+    assert_eq!(received["value"]["datagram"]["port"], 5540);
+    assert_eq!(received["value"]["datagram"]["data"].as_array().unwrap().len(), 1232);
+    assert_eq!(invoke(&bridge, "receive", json!({"max":2049})).await["ok"], false);
+    assert_eq!(invoke(&bridge, "receive", json!({"timeout":101})).await["ok"], false);
+    assert_eq!(invoke(&bridge, "send", json!({"size":1233})).await["ok"], false);
+    let net = nets.lock().unwrap()[0].clone();
+    mgr.set_config(ID, pkg.manifest().config_schema.as_ref(), json!({"hosts":["fe80::1234%13"]})).await.unwrap();
+    wait_running(&mgr, ID).await;
+    assert!(net.bound_ports().is_empty(), "config replacement must close old scoped sockets");
+    assert_eq!(invoke(&bridge, "port", json!({"id":0})).await["ok"], false);
+    assert_eq!(invoke(&bridge, "open", json!({})).await["ok"], true);
+    assert_eq!(invoke(&bridge, "send", json!({"scope":12})).await["ok"], false);
+    assert_eq!(invoke(&bridge, "send", json!({"scope":13})).await["ok"], true);
+    mgr.unload(ID).await.unwrap();
+    assert!(net.bound_ports().is_empty());
+    // Reloading with revoked approvals cannot recover old authority or sockets.
+    mgr.load(&pkg, &[], json!({"hosts":["fe80::1234%13"]})).await.unwrap();
+    let denied = invoke(&bridge, "open", json!({})).await;
+    assert_eq!(denied["ok"], false, "{denied}");
+    mgr.unload(ID).await.unwrap();
+
+    // An import must name the exact additive extension in its manifest even when
+    // the base UDP extension and all destination grants are approved.
+    let dir = tempfile::tempdir().unwrap();
+    let mut manifest = serde_json::to_value(pkg.manifest()).unwrap();
+    manifest["extensions"].as_array_mut().unwrap().retain(|e| e != "runewatt:udp@0.3.0");
+    std::fs::write(dir.path().join("runewatt-plugin.json"), serde_json::to_vec(&manifest).unwrap()).unwrap();
+    std::fs::write(dir.path().join("plugin.wasm"), pkg.wasm()).unwrap();
+    let undeclared = Package::pack_dir(dir.path()).unwrap();
+    let error = mgr.load(&undeclared, &caps, json!({"hosts":["fe80::1234%12"]})).await.unwrap_err();
+    assert!(error.to_string().contains("runewatt:udp@0.3.0"), "{error}");
+}

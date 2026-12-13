@@ -23,6 +23,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 pub const MAX_IO_TIMEOUT_MS: u32 = 15_000;
 mod ble;
 pub mod serial;
+mod udp_ipv6;
 
 /// Discovery answers remembered per plugin (for `{discovered}` grants).
 const MAX_DISCOVERED: usize = 1024;
@@ -181,6 +182,9 @@ pub struct LanSession {
     conns: HashMap<u32, Conn>,
     listeners: HashMap<u32, Listener>,
     udps: HashMap<u32, UdpSock>,
+    udp6s: HashMap<u32, udp_ipv6::Socket>,
+    udp6_next: u32,
+    udp6_generation: u64,
     /// The host's Bluetooth adapter as this plugin sees it.
     pub radio: Box<dyn runewatt_ble::Radio>,
     ble_listening: bool,
@@ -221,6 +225,9 @@ impl LanSession {
             conns: HashMap::new(),
             listeners: HashMap::new(),
             udps: HashMap::new(),
+            udp6s: HashMap::new(),
+            udp6_next: 1,
+            udp6_generation: 0,
             radio: runewatt_ble::NoRadio::boxed("this host has no Bluetooth backend"),
             ble_listening: false,
             ble_discovered: vec![],
@@ -725,7 +732,7 @@ impl LanSession {
     }
 
     fn udp_bind(&mut self, port: u16) -> LanResult<u32> {
-        if self.udps.len() >= policy::MAX_UDP_SOCKETS {
+        if self.udps.len() + self.udp6s.len() >= policy::MAX_UDP_SOCKETS {
             return Err(LanError::LimitExceeded(format!("at most {} UDP sockets per plugin", policy::MAX_UDP_SOCKETS)));
         }
         let sock = self.net.udp_bind(port)?;
@@ -763,7 +770,7 @@ impl LanSession {
         if !self.has(|c| matches!(c,LanCapability::UdpBind(p) if *p==port)) {
             return Err(LanError::Denied(format!("lan:udp-bind:{port}")));
         }
-        if self.udps.len() >= policy::MAX_UDP_SOCKETS {
+        if self.udps.len() + self.udp6s.len() >= policy::MAX_UDP_SOCKETS {
             return Err(LanError::LimitExceeded(format!("at most {} UDP sockets per plugin", policy::MAX_UDP_SOCKETS)));
         }
         let sock = self.net.udp_bind_multicast(g, port)?;
@@ -1124,6 +1131,7 @@ impl LanSession {
             self.tcp_close(h);
         }
         self.udps.clear();
+        self.invalidate_udp6();
         self.peripherals.clear();
         self.serial_ports.clear();
     }

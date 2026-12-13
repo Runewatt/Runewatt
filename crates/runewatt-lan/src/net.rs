@@ -111,6 +111,9 @@ pub trait Network: Send {
     fn udp_bind(&mut self, _port: u16) -> Result<Box<dyn Datagrams>, LanError> {
         Err(LanError::Unsupported("UDP isn't supported by this network backend".into()))
     }
+    fn udp_bind_ipv6(&mut self, _port: u16) -> Result<Box<dyn ScopedDatagrams>, LanError> {
+        Err(LanError::Unsupported("scoped IPv6 UDP is not supported by this network backend".into()))
+    }
     /// Bind a fixed port and join exactly one multicast group. Unsupported backends
     /// must fail explicitly rather than silently offering an unjoined receiver.
     fn udp_bind_multicast(&mut self, _group: std::net::Ipv4Addr, _port: u16) -> Result<Box<dyn Datagrams>, LanError> {
@@ -120,6 +123,15 @@ pub trait Network: Send {
 
 /// One datagram as the backend saw it: sender address, sender port, bytes.
 pub type Received = (IpAddr, u16, Vec<u8>);
+
+pub type ScopedReceived = (std::net::SocketAddrV6, Vec<u8>);
+
+/// IPv6-only backend; peer scopes and packet boundaries must remain intact.
+pub trait ScopedDatagrams: Send {
+    fn local_port(&self) -> u16;
+    fn send_to(&mut self, destination: std::net::SocketAddrV6, data: &[u8]) -> Result<(), LanError>;
+    fn recv(&mut self, timeout: Duration) -> Result<Option<ScopedReceived>, LanError>;
+}
 
 /// A bound UDP socket. The session checks every address before calling it and
 /// filters what it receives.

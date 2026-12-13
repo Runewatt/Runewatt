@@ -1,0 +1,34 @@
+// Additive IPv6 unicast extension. Declare v0.1 as well for the existing UDP
+// capabilities. This interface grants no ambient networking or discovery.
+package runewatt:udp@0.3.0;
+
+interface types {
+    variant error {
+        denied(string), not-found(string), invalid(string), conflict(string),
+        limit-exceeded(string), unavailable(string), timeout(string),
+        unsupported(string), internal(string),
+    }
+}
+
+interface ipv6 {
+    use types.{error};
+    /// IPv6 literal without brackets or a zone suffix. Link-local addresses
+    /// require a nonzero scope-id from the executing backend's interface table.
+    record endpoint { address: string, port: u16, scope-id: u32 }
+    record datagram { source: endpoint, data: list<u8> }
+    resource socket {
+        local-port: func() -> result<u16, error>;
+        /// At most 1232 bytes. Needs an exact applicable lan:udp grant; link-local
+        /// configuration identities include the interface scope. No multicast.
+        send-to: func(destination: endpoint, data: list<u8>) -> result<_, error>;
+        /// max is 1..2048, timeout-ms is 0..100; invalid arguments are rejected.
+        /// Only replies from successfully contacted, still-authorized scoped peers
+        /// and ports are returned. Oversized packets fail instead of truncating.
+        receive: func(max: u32, timeout-ms: u32) -> result<option<datagram>, error>;
+    }
+    /// Zero chooses an ephemeral port. Fixed ports need lan:udp-bind:<port>.
+    /// Shares the existing per-instance UDP socket and send budgets.
+    open: func(port: u16) -> result<socket, error>;
+}
+
+world imports { import ipv6; }

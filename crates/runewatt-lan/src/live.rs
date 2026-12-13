@@ -17,6 +17,7 @@ use std::io::{Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+pub(crate) mod udp_ipv6;
 
 /// Largest response body http-local / http.fetch will return.
 pub const MAX_BODY: usize = 8 << 20;
@@ -216,6 +217,9 @@ impl Network for LiveNet {
         })?;
         let port = s.local_addr().map_err(unavailable)?.port();
         Ok(Box::new(LiveDatagrams { s, port, broadcast: false }))
+    }
+    fn udp_bind_ipv6(&mut self, port: u16) -> Result<Box<dyn crate::net::ScopedDatagrams>, LanError> {
+        Ok(Box::new(udp_ipv6::LiveScopedDatagrams::bind(port)?))
     }
     fn udp_bind_multicast(&mut self, group: std::net::Ipv4Addr, port: u16) -> Result<Box<dyn Datagrams>, LanError> {
         if loopback_only() {

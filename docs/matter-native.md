@@ -73,9 +73,10 @@ separately from fixtures. Track remaining work in [TODO](../TODO.md).
 
 ## Scoped UDP transport plan
 
-This is a proposed follow-up, not transport support shipped in 0.8.1. No host,
-WIT or SDK changes were made for this assessment. IPv6 unicast alone will not
-complete Matter discovery, commissioning or a usable controller.
+Phase 1 below is implemented as `runewatt:udp@0.3.0` (see
+[plugin API](plugin-api.md)) and exercised by the `udp-ipv6-probe` test fixture.
+Phase 2 is not started. IPv6 unicast alone will not complete Matter discovery,
+commissioning or a usable controller.
 
 The published `rs-matter-transport` 0.5.1 source records commit
 [`55c1a9059a438b1f520ac62ba17c573bce337328`](https://github.com/project-chip/rs-matter/tree/55c1a9059a438b1f520ac62ba17c573bce337328).

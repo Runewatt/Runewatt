@@ -18,7 +18,7 @@ use crate::policy::{Grants, HostPolicy};
 use crate::runtime::{HostSide, Msg, PluginState, PluginStats, Shared};
 use crate::{
     backup_v0_1, ble_v0_1, draft_v0_3, inventory_v0_1, lan_draft, lan_v0_1, locale_v0_1, serial_v0_1, udp_v0_1,
-    udp_v0_2, v0_1, v0_2,
+    udp_v0_2, udp_v0_3, v0_1, v0_2,
 };
 use async_trait::async_trait;
 use runewatt_pkg::Package;
@@ -282,6 +282,7 @@ pub(crate) fn async_linker(engine: &Engine) -> anyhow::Result<Linker<PluginState
     locale_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     udp_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     udp_v0_2::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+    udp_v0_3::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     ble_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     serial_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     inventory_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
@@ -305,6 +306,7 @@ pub(crate) fn sync_linker(engine: &Engine) -> anyhow::Result<Linker<PluginState>
     locale_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     udp_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     udp_v0_2::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+    udp_v0_3::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     ble_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     serial_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     inventory_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
@@ -598,6 +600,7 @@ impl PluginManager {
         let lan = self.lan_session(m, &grants, &config).await;
         let (tx, rx) = mpsc::channel(policy.mailbox);
         let shared = Arc::new(Shared {
+            udp6_owner: Default::default(),
             catalog: runewatt_pkg::i18n::Catalog::from_package(pkg),
             id: m.id.clone(),
             grants: grants.clone(),
@@ -666,6 +669,9 @@ impl PluginManager {
 
     /// Restart the plugin instance (re-runs `init`; config is unchanged).
     pub async fn reload(&self, id: &str) -> Result<(), HostError> {
+        if let Some(record) = self.plugins.lock().unwrap().get(id) {
+            record.shared.invalidate_udp6_owner(true);
+        }
         let (ack, rx) = oneshot::channel();
         self.mailbox(id)?.send(Msg::Reload(ack)).await.map_err(|_| HostError::NotLoaded(id.into()))?;
         let _ = rx.await;
@@ -684,6 +690,7 @@ impl PluginManager {
             .map(|r| r.shared.clone())
             .ok_or_else(|| HostError::NotLoaded(id.into()))?;
         let text = config.to_string();
+        shared.invalidate_udp6_owner(false);
         *shared.config_json.lock().unwrap() = text.clone();
         let (ack, rx) = oneshot::channel();
         self.mailbox(id)?.send(Msg::Reconfigure(text, ack)).await.map_err(|_| HostError::NotLoaded(id.into()))?;
@@ -700,6 +707,9 @@ impl PluginManager {
 
     /// Stop and forget a plugin.
     pub async fn unload(&self, id: &str) -> Result<(), HostError> {
+        if let Some(record) = self.plugins.lock().unwrap().get(id) {
+            record.shared.invalidate_udp6_owner(true);
+        }
         let (ack, rx) = oneshot::channel();
         let _ = self.mailbox(id)?.send(Msg::Stop(ack)).await;
         let _ = tokio::time::timeout(Duration::from_secs(10), rx).await;
@@ -1023,6 +1033,7 @@ pub(crate) fn undeclared_extensions(m: &runewatt_pkg::Manifest) -> Vec<crate::ip
         (runewatt_pkg::i18n::EXTENSION, runewatt_pkg::i18n::WIT_PACKAGE),
         (runewatt_pkg::lan::UDP_EXTENSION, runewatt_pkg::lan::UDP_WIT_PACKAGE),
         (runewatt_pkg::lan::UDP_DISCOVERY_EXTENSION, runewatt_pkg::lan::UDP_DISCOVERY_WIT_INTERFACE),
+        (runewatt_pkg::lan::UDP_IPV6_EXTENSION, runewatt_pkg::lan::UDP_IPV6_WIT_INTERFACE),
         (runewatt_pkg::ble::EXTENSION, runewatt_pkg::ble::WIT_PACKAGE),
         (runewatt_pkg::serial::EXTENSION, runewatt_pkg::serial::WIT_PACKAGE),
         (runewatt_pkg::capability::BACKUP_EXTENSION, "runewatt:backup"),
@@ -1045,7 +1056,13 @@ pub(crate) fn check_extension_imports(
     undeclared: &[crate::ipc::UndeclaredExtension],
 ) -> Result<(), String> {
     for (name, _) in component.component_type().imports(engine) {
-        if let Some(u) = undeclared.iter().find(|u| name.starts_with(u.package.as_str())) {
+        if let Some(u) = undeclared.iter().find(|u| {
+            if u.package == runewatt_pkg::lan::UDP_IPV6_WIT_INTERFACE {
+                name == u.package
+            } else {
+                name.starts_with(u.package.as_str())
+            }
+        }) {
             return Err(format!(
                 "component imports {name} but the manifest does not declare \"extensions\": [\"{}\"]",
                 u.extension
@@ -1511,7 +1528,12 @@ impl Actor {
     pub(crate) async fn sync_lan_config(&self, config: &str) {
         if let Some(lan) = self.shared.lan.clone() {
             let cfg: Value = serde_json::from_str(config).unwrap_or(Value::Null);
-            let _ = tokio::task::spawn_blocking(move || crate::runtime::lock_lan(&lan).cfg.config = cfg).await;
+            let _ = tokio::task::spawn_blocking(move || {
+                let mut session = crate::runtime::lock_lan(&lan);
+                session.invalidate_udp6();
+                session.cfg.config = cfg;
+            })
+            .await;
         }
     }
 
@@ -1554,6 +1576,7 @@ impl Actor {
                     }
                 }
             };
+            self.shared.invalidate_udp6_owner(true);
             // Sockets, listeners and adverts belong to the instance that opened them; close
             // them before the next instance starts so it can rebind the same ports.
             if let Some(lan) = self.shared.lan.clone() {

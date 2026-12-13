@@ -15,6 +15,7 @@ hold before it is frozen are in [wasi-0.3-plan.md](wasi-0.3-plan.md).
 | `runewatt:lan@0.1.0` | current extension | LAN plugins (`world imports`, combined with any core version) |
 | `runewatt:udp@0.1.0` | current extension | UDP plugins (`govee`, `lifx`, `wiz`, `knx`, `bacnet`, `consoles`, ...) |
 | `runewatt:udp@0.2.0` | additive discovery extension | fixed-group multicast receivers and backend local IPv4 address (`xtool`); declare alongside UDP 0.1 |
+| `runewatt:udp@0.3.0` | additive IPv6 unicast extension | scoped address/port datagrams through SDK `udp_ipv6`; declare alongside UDP 0.1 |
 | `runewatt:ble@0.1.0` | current extension | Bluetooth LE plugins (`ble-sensors`, `bthome`, `switchbot`) |
 | `runewatt:serial@0.1.0` | current extension | plugins for devices on the host's serial ports (SDK `serial` module) |
 | `runewatt:locale@0.1.0` | current extension | plugins that follow the home's language and regional settings (`virtual-thermostat`) |
@@ -39,6 +40,28 @@ and older agents fail explicitly; they never claim an unjoined receiver worked.
 Discovery observation is not identity verification: plugins must validate their
 protocol nonce and source, then perform a bounded live identity read before
 labelling a result confirmed. A received packet does not grant additional access.
+
+UDP 0.3 adds the `ipv6` interface without changing UDP 0.1 or 0.2. An endpoint
+contains an IPv6 literal, destination port and backend interface scope ID. A
+link-local address requires an explicit nonzero scope; a configured identity such
+as `[fe80::1234%12]:5540` authorizes only that interface. Missing scopes are never
+guessed, and link-local CIDRs do not authorize arbitrary interfaces. The existing
+`lan:udp:<target>:<port>` and optional `lan:udp-bind:<port>` grants still apply;
+declaring the extension alone grants no networking. Sockets are IPv6-only.
+
+The interface sends at most 1232 bytes and receives complete datagrams of at most
+2048 bytes. Receive arguments must specify 1..2048 bytes and 0..100 milliseconds;
+zero polls, and oversized packets fail instead of being truncated. Production host
+operations also have a 250-millisecond ceiling covering session-lock contention,
+state persistence and final permission checks. A canceled read restores any consumed
+packet only to its still-valid owning socket. Replies must
+match the address, scope and port of a successfully contacted, currently authorized
+peer. Old and new UDP versions share socket and send budgets. Dropping, revoking
+or replacing an instance invalidates its sockets. The LAN agent carries scope
+unchanged, using its own interface indexes; an older agent rejects the new request.
+Public, loopback, mapped, multicast and reserved discovery destinations remain
+unavailable. Scoped mDNS discovery and Matter protocol scheduling are separate work;
+this transport alone does not implement a Matter controller.
 
 The HTTP stream extension provides GET-only response resources through SDK `http_stream::Response`.
 It uses the existing `network:http` approval and exact configured HTTP allowlist, with the same

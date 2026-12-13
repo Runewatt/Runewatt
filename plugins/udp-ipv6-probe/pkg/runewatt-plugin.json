@@ -1,0 +1,21 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.tests.udp_ipv6_probe",
+  "name": "IPv6 UDP probe (test fixture)",
+  "version": "0.0.1",
+  "api": "0.2.0",
+  "extensions": ["runewatt:udp@0.1.0", "runewatt:udp@0.2.0", "runewatt:udp@0.3.0"],
+  "description": "Harness-only scoped IPv6 UDP contract probe. Not a device integration or Matter controller.",
+  "authors": ["Runewatt contributors"],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": ["udp_ipv6_probe"],
+  "entity_domains": [],
+  "capabilities": [
+    {"capability": "lan:udp:{config.hosts}:5540", "reason": "Exercise exact scoped targets."},
+    {"capability": "lan:udp-bind:5541", "reason": "Exercise fixed-port binding."},
+    {"capability": "lan:udp-multicast:239.255.255.250:20000", "reason": "Exercise shared socket limits with v0.2 receivers."},
+    {"capability": "lan:udp-bind:20000", "reason": "Exercise the existing multicast receiver."}
+  ],
+  "config_schema": {"type":"object", "properties":{"hosts":{"type":"array","items":{"type":"string"}}}, "additionalProperties":false}
+}

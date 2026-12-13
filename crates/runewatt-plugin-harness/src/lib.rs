@@ -24,6 +24,7 @@ pub mod bindings {
             "../../wit/locale/v0.1.0",
             "../../wit/udp/v0.1.0",
             "../../wit/udp/v0.2.0",
+            "../../wit/udp/v0.3.0",
             "../../wit/ble/v0.1.0",
             "../../wit/serial/v0.1.0",
             "../../wit/backup/v0.1.0",
@@ -37,6 +38,7 @@ pub mod bindings {
             "runewatt:lan/listener.server": crate::host::Listener,
             "runewatt:udp/udp.socket": crate::host::UdpSock,
             "runewatt:udp/discovery.receiver": crate::host::UdpReceiver,
+            "runewatt:udp/ipv6.socket": crate::udp_ipv6::UdpSocket,
             "runewatt:ble/ble.peripheral": crate::host::BlePeripheral,
             "runewatt:serial/serial.port": crate::host::SerialPort,
             "runewatt:http-stream/http-stream.response": crate::http_stream::Response,
@@ -48,6 +50,7 @@ pub mod fakes;
 pub mod host;
 pub mod hosted;
 pub mod http_stream;
+pub mod udp_ipv6;
 pub use hosted::{Hosted, HostedBuilder};
 pub use runewatt_plugin_host::PluginStatus;
 pub use runewatt_plugin_host::bridge::LocaleInfo;
@@ -407,6 +410,14 @@ impl Builder {
                 bail!(
                     "component imports {i} but the manifest does not declare extension {}",
                     runewatt_pkg::lan::UDP_DISCOVERY_EXTENSION
+                );
+            }
+            if i == runewatt_pkg::lan::UDP_IPV6_WIT_INTERFACE
+                && !manifest.has_extension(runewatt_pkg::lan::UDP_IPV6_EXTENSION)
+            {
+                bail!(
+                    "component imports {i} but the manifest does not declare extension {}",
+                    runewatt_pkg::lan::UDP_IPV6_EXTENSION
                 );
             }
             if i.starts_with(runewatt_pkg::ble::WIT_PACKAGE) && !manifest.has_extension(runewatt_lan::BLE_EXTENSION) {

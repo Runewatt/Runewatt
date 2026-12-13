@@ -141,3 +141,34 @@ pub struct Datagram {
     pub port: u16,
     pub data: Vec<u8>,
 }
+
+/// Scoped IPv6 unicast endpoint. Scope IDs belong to the network backend's machine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Udp6Endpoint {
+    pub address: String,
+    pub port: u16,
+    pub scope_id: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Udp6Datagram {
+    pub source: Udp6Endpoint,
+    pub data: Vec<u8>,
+}
+
+impl From<std::net::SocketAddrV6> for Udp6Endpoint {
+    fn from(a: std::net::SocketAddrV6) -> Self {
+        Self { address: a.ip().to_string(), port: a.port(), scope_id: a.scope_id() }
+    }
+}
+
+impl Udp6Endpoint {
+    pub fn socket_addr(&self) -> Result<std::net::SocketAddrV6, LanError> {
+        let ip: std::net::Ipv6Addr =
+            self.address.parse().map_err(|_| LanError::Invalid("IPv6 literal required".into()))?;
+        if self.port == 0 || ip.to_ipv4_mapped().is_some() || ip.is_unicast_link_local() != (self.scope_id != 0) {
+            return Err(LanError::Invalid("invalid IPv6 port or interface scope".into()));
+        }
+        Ok(std::net::SocketAddrV6::new(ip, self.port, 0, self.scope_id))
+    }
+}

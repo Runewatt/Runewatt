@@ -12,6 +12,8 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+mod udp_ipv6;
+pub use udp_ipv6::FakeUdp6;
 
 /// A simplified request as seen by fake devices.
 #[derive(Debug, Clone)]
@@ -135,6 +137,7 @@ pub struct FakeNet {
     pub required_trust: HashMap<String, fn(&Trust) -> bool>,
     inbound: Inbound,
     udp: FakeUdp,
+    udp6: FakeUdp6,
 }
 
 // ----------------------------------------------------------------- udp ----
@@ -713,6 +716,9 @@ impl Network for FakeNet {
         }
         drop(st);
         Ok(Box::new(FakeDatagrams { udp: self.udp.clone(), port }))
+    }
+    fn udp_bind_ipv6(&mut self, port: u16) -> Result<Box<dyn crate::net::ScopedDatagrams>, LanError> {
+        self.udp6.bind(port)
     }
     fn udp_bind_multicast(&mut self, group: std::net::Ipv4Addr, port: u16) -> Result<Box<dyn Datagrams>, LanError> {
         let sock = self.udp_bind(port)?;

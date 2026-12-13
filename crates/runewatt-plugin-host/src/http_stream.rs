@@ -187,6 +187,7 @@ mod tests {
             latency_ewma_ms: Default::default(),
             abort: Default::default(),
             lan: None,
+            udp6_owner: Default::default(),
             catalog: Default::default(),
         };
         Arc::new(HostSide::new(Arc::new(shared)))

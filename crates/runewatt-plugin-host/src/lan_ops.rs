@@ -14,7 +14,7 @@ use runewatt_lan::runewatt_ble::{Advertisement, GattService, Notification};
 use runewatt_lan::runewatt_serial::{PortInfo, Settings};
 use runewatt_lan::{
     Datagram, HttpRequest, HttpResponse, InboundConn, KeyAlgorithm, LanResult, LanSession, MdnsService, SsdpResponse,
-    TlsOptions,
+    TlsOptions, Udp6Datagram, Udp6Endpoint,
 };
 use serde::{Deserialize, Serialize};
 
@@ -238,6 +238,47 @@ pub enum LanOp {
         port: u16,
     },
     UdpLocalAddress,
+    // Additive UDP v0.3: never reorder old postcard discriminants.
+    Udp6Open {
+        port: u16,
+    },
+    Udp6LocalPort {
+        socket: u32,
+    },
+    Udp6SendTo {
+        socket: u32,
+        destination: Udp6Endpoint,
+        data: Vec<u8>,
+    },
+    Udp6Receive {
+        socket: u32,
+        max: u32,
+        timeout_ms: u32,
+    },
+    Udp6Close {
+        socket: u32,
+    },
+}
+impl LanOp {
+    pub(crate) fn is_udp6(&self) -> bool {
+        matches!(
+            self,
+            Self::Udp6Open { .. }
+                | Self::Udp6LocalPort { .. }
+                | Self::Udp6SendTo { .. }
+                | Self::Udp6Receive { .. }
+                | Self::Udp6Close { .. }
+        )
+    }
+    pub(crate) fn udp6_socket(&self) -> Option<u32> {
+        match self {
+            Self::Udp6LocalPort { socket }
+            | Self::Udp6SendTo { socket, .. }
+            | Self::Udp6Receive { socket, .. }
+            | Self::Udp6Close { socket } => Some(*socket),
+            _ => None,
+        }
+    }
 }
 
 /// What a [`LanOp`] returned, by shape.
@@ -261,6 +302,7 @@ pub enum LanReply {
     Services(Vec<GattService>),
     Notification(Option<Notification>),
     Ports(Vec<PortInfo>),
+    Udp6Datagram(Option<Udp6Datagram>),
 }
 
 /// Run one op on the session.
@@ -325,6 +367,17 @@ pub fn apply(s: &mut LanSession, op: LanOp) -> LanResult<LanReply> {
         }
         O::BrowseMdns { service_type, timeout_ms } => R::Mdns(s.browse_mdns(&service_type, timeout_ms)?),
         O::SearchSsdp { search_target, timeout_ms } => R::Ssdp(s.search_ssdp(&search_target, timeout_ms)?),
+        O::Udp6Open { port } => R::Handle(s.udp6_open(port)?),
+        O::Udp6LocalPort { socket } => R::Port(s.udp6_local_port(socket)?),
+        O::Udp6SendTo { socket, destination, data } => {
+            s.udp6_send_to(socket, destination, &data)?;
+            R::Unit
+        }
+        O::Udp6Receive { socket, max, timeout_ms } => R::Udp6Datagram(s.udp6_receive(socket, max, timeout_ms)?),
+        O::Udp6Close { socket } => {
+            s.udp6_close(socket);
+            R::Unit
+        }
         O::UdpOpen => R::Handle(s.udp_open()?),
         O::UdpOpenOn { port } => R::Handle(s.udp_open_on(port)?),
         O::UdpOpenMulticast { group, port } => R::Handle(s.udp_open_multicast(&group, port)?),
@@ -425,6 +478,7 @@ accessors! {
     into_services: Services => Vec<GattService>;
     into_notification: Notification => Option<Notification>;
     into_ports: Ports => Vec<PortInfo>;
+    into_udp6_datagram: Udp6Datagram => Option<Udp6Datagram>;
 }
 
 impl LanReply {
@@ -454,6 +508,7 @@ impl LanReply {
             LanReply::Services(_) => "Services",
             LanReply::Notification(_) => "Notification",
             LanReply::Ports(_) => "Ports",
+            LanReply::Udp6Datagram(_) => "Udp6Datagram",
         }
     }
 
@@ -572,6 +627,15 @@ mod tests {
             O::SerialSetSignals { port: 5, dtr: true, rts: false },
             O::SerialClearInput { port: 5 },
             O::SerialClose { port: 5 },
+            O::Udp6Open { port: 0 },
+            O::Udp6LocalPort { socket: 6 },
+            O::Udp6SendTo {
+                socket: 6,
+                destination: Udp6Endpoint { address: "fe80::1234".into(), port: 5540, scope_id: 12 },
+                data: bytes(),
+            },
+            O::Udp6Receive { socket: 6, max: 2048, timeout_ms: 100 },
+            O::Udp6Close { socket: 6 },
         ]
     }
 
@@ -630,9 +694,14 @@ mod tests {
             O::SerialClose { .. } => 49,
             O::UdpOpenMulticast { .. } => 50,
             O::UdpLocalAddress => 51,
+            O::Udp6Open { .. } => 52,
+            O::Udp6LocalPort { .. } => 53,
+            O::Udp6SendTo { .. } => 54,
+            O::Udp6Receive { .. } => 55,
+            O::Udp6Close { .. } => 56,
         }
     }
-    const OPS: usize = 52;
+    const OPS: usize = 57;
 
     fn every_reply() -> Vec<LanReply> {
         use LanReply as R;
@@ -694,6 +763,11 @@ mod tests {
                 characteristic: "fff2".into(),
                 data: vec![9],
             })),
+            R::Udp6Datagram(None),
+            R::Udp6Datagram(Some(Udp6Datagram {
+                source: Udp6Endpoint { address: "fe80::1234".into(), port: 5540, scope_id: u32::MAX },
+                data: vec![0, 255, 1],
+            })),
             R::Ports(vec![PortInfo {
                 path: "/dev/ttyUSB0".into(),
                 vid: Some(0x10c4),
@@ -722,6 +796,7 @@ mod tests {
         let mut seen = [false; OPS];
         for op in &ops {
             seen[index(op)] = true;
+            assert_eq!(postcard::to_allocvec(op).unwrap()[0] as usize, index(op), "IPC discriminants are append-only");
             round_trip(op);
         }
         assert!(seen.iter().all(|s| *s), "every LanOp variant needs a sample: {seen:?}");
@@ -750,6 +825,16 @@ mod tests {
         }
     }
 
+    #[test]
+    fn ipv6_ipc_preserves_scope_and_legacy_reply_tags() {
+        assert_eq!(postcard::to_allocvec(&LanReply::Ports(vec![])).unwrap()[0], 16);
+        assert_eq!(postcard::to_allocvec(&LanReply::Udp6Datagram(None)).unwrap()[0], 17);
+        let peer = Udp6Endpoint { address: "fe80::1234".into(), port: 5540, scope_id: 12 };
+        let a = LanOp::Udp6SendTo { socket: 1, destination: peer.clone(), data: vec![1] };
+        let b = LanOp::Udp6SendTo { socket: 1, destination: Udp6Endpoint { scope_id: 13, ..peer }, data: vec![1] };
+        assert_ne!(postcard::to_allocvec(&a).unwrap(), postcard::to_allocvec(&b).unwrap());
+        assert!(matches!(LanReply::Datagram(None).into_udp6_datagram(), Err(BridgeError::Internal(_))));
+    }
     #[test]
     fn a_reply_of_the_wrong_shape_is_an_internal_error() {
         assert_eq!(LanReply::Handle(3).into_handle().unwrap(), 3);

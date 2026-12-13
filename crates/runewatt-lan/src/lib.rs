@@ -24,11 +24,14 @@ pub mod types;
 
 pub use agent::{Agent, AgentAddr, AgentNet, Ceiling};
 pub use fake::{
-    Bridged, ClientEnd, ConnInfo, FakeHttp, FakeNet, FakeTcpSession, FakeUdp, Inbound, Req, Resp, parse_query,
+    Bridged, ClientEnd, ConnInfo, FakeHttp, FakeNet, FakeTcpSession, FakeUdp, FakeUdp6, Inbound, Req, Resp, parse_query,
 };
 pub use keystore::{KeyEntry, Keystore};
 pub use live::LiveNet;
-pub use net::{Acceptor, Datagrams, Identity, Network, PinCheck, Received, Stream, parse_mac, sha256_hex, url_host};
+pub use net::{
+    Acceptor, Datagrams, Identity, Network, PinCheck, Received, ScopedDatagrams, ScopedReceived, Stream, parse_mac,
+    sha256_hex, url_host,
+};
 pub use session::serial::{ReservedPorts, ReservedSerialPorts, SerialClaims, SerialHost};
 pub use session::{Clock, LanConfig, LanSession, LanState, LocalService, LocalServices};
 pub use types::*;

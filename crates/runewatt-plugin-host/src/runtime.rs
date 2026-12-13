@@ -76,6 +76,7 @@ pub(crate) struct Shared {
     /// `runewatt:lan` state (sockets, pins, keystore), present only when the manifest declares
     /// the extension. Its sockets are closed whenever a new instance starts.
     pub lan: Option<Arc<Mutex<runewatt_lan::LanSession>>>,
+    pub(crate) udp6_owner: Mutex<std::sync::Weak<Mutex<crate::udp_ipv6::Owner>>>,
     /// The plugin's translation files, for `runewatt:locale` `translate`.
     pub catalog: runewatt_pkg::i18n::Catalog,
 }
@@ -384,6 +385,7 @@ pub(crate) struct HostSide {
     pub shared: Arc<Shared>,
     tasks: Mutex<Tasks>,
     pub(crate) http_streams: Mutex<crate::http_stream::Streams>,
+    pub(crate) udp6: Arc<Mutex<crate::udp_ipv6::Owner>>,
 }
 
 /// An instance's background tasks and warnings. Locked briefly, never across an `await`.
@@ -425,6 +427,7 @@ impl Tasks {
 
 impl Drop for HostSide {
     fn drop(&mut self) {
+        self.close_udp6();
         let tasks = self.tasks.get_mut().unwrap_or_else(std::sync::PoisonError::into_inner);
         for (_, t) in tasks.timers.drain() {
             t.abort();
@@ -518,7 +521,10 @@ const MAX_EXTRA_BYTES: usize = 4096;
 
 impl HostSide {
     pub fn new(shared: Arc<Shared>) -> Self {
-        HostSide { shared, tasks: Mutex::default(), http_streams: Mutex::default() }
+        shared.invalidate_udp6_owner(true);
+        let udp6 = Arc::new(Mutex::new(crate::udp_ipv6::Owner::default()));
+        *shared.udp6_owner.lock().unwrap() = Arc::downgrade(&udp6);
+        HostSide { shared, tasks: Mutex::default(), http_streams: Mutex::default(), udp6 }
     }
 
     /// Run one host call from the store side.
@@ -611,6 +617,7 @@ impl HostSide {
             }
             C::Locale => Ok(R::Locale(self.bridge().locale())),
             C::Translate { language, key, args } => Ok(R::Text(self.translate(language, &key, &args))),
+            C::Lan(op) if op.is_udp6() => self.udp6_op(op).await.map(R::Lan),
             C::Lan(op) => self.shared.lan_op(op).await.map(R::Lan),
             C::BackupRead { transfer, offset, len } => {
                 self.backup_read(&transfer, offset, len).await.map(|b| R::MaybeBytes(Some(b)))

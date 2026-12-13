@@ -42,6 +42,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+mod udp_ipv6;
 
 /// Longest request or reply line.
 pub const MAX_LINE: usize = 256 * 1024;
@@ -281,6 +282,11 @@ pub enum Request {
     UdpMulticast {
         plugin: String,
         group: Ipv4Addr,
+        port: u16,
+    },
+    /// Separate protocol operation: old agents must reject scoped IPv6 explicitly.
+    UdpIpv6 {
+        plugin: String,
         port: u16,
     },
 }
@@ -598,6 +604,17 @@ impl Agent {
                     self.relay_udp(conn, sock);
                 }
             }
+            Ok(Answer::Udp6(sock)) => {
+                let port = sock.local_addr().map(|a| a.port()).unwrap_or(0);
+                if write_line(
+                    &mut conn,
+                    &Reply { ok: Some(serde_json::json!({"port":port,"udp6":true})), ..Reply::default() },
+                )
+                .is_ok()
+                {
+                    self.relay_udp6(conn, sock);
+                }
+            }
             Ok(Answer::Hold { service_type, instance, full, generation }) => {
                 if write_line(&mut conn, &Reply { ok: Some(Value::Null), ..Reply::default() }).is_ok() {
                     wait_for_close(&mut conn);
@@ -678,6 +695,13 @@ impl Agent {
                 let generation = self.next_id.fetch_add(1, Ordering::Relaxed);
                 ads.insert(full.clone(), generation);
                 Answer::Hold { service_type: r.service_type, instance: r.instance_name, full, generation }
+            }
+            Request::UdpIpv6 { port, .. } => {
+                self.ceiling.check_udp(*port)?;
+                if matches!(*port, 1900 | 5353) {
+                    return Err(LanError::Denied("reserved IPv6 UDP bind port".into()));
+                }
+                Answer::Udp6(crate::live::udp_ipv6::bind(*port)?)
             }
             Request::Udp { port, .. } | Request::UdpMulticast { port, .. } => {
                 self.ceiling.check_udp(*port)?;
@@ -939,6 +963,7 @@ enum Answer {
     Pipe(TcpStream),
     Listen(TcpListener),
     Udp(UdpSocket),
+    Udp6(UdpSocket),
     Hold { service_type: String, instance: String, full: String, generation: u64 },
 }
 
@@ -1116,6 +1141,9 @@ impl Network for AgentNet {
             serde_json::from_value(v).map_err(|e| LanError::Internal(format!("the LAN agent's answer: {e}")))?;
         conn.write_timeout(Some(CALL_SLACK));
         Ok(Box::new(AgentDatagrams { conn, port: bound.port, buf: Vec::new() }))
+    }
+    fn udp_bind_ipv6(&mut self, port: u16) -> Result<Box<dyn crate::net::ScopedDatagrams>, LanError> {
+        self.open_udp6(port)
     }
     fn udp_bind_multicast(&mut self, group: Ipv4Addr, port: u16) -> Result<Box<dyn Datagrams>, LanError> {
         #[derive(Deserialize)]
@@ -1510,6 +1538,46 @@ mod tests {
         let port = d.local_port();
         drop(d);
         eventually("the port is free again", || UdpSocket::bind(("127.0.0.1", port)).is_ok());
+    }
+
+    #[test]
+    fn scoped_ipv6_agent_roundtrip_oversize_and_cleanup() {
+        let (addr, _) = agent(ceiling(""));
+        let mut d = AgentNet::new(addr, "matter").udp_bind_ipv6(0).unwrap();
+        let bulb = UdpSocket::bind("[::1]:0").unwrap();
+        bulb.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        let SocketAddr::V6(destination) = bulb.local_addr().unwrap() else { panic!("IPv6 socket") };
+        d.send_to(destination, b"request").unwrap();
+        let mut buf = [0; 32];
+        let (n, from) = bulb.recv_from(&mut buf).unwrap();
+        assert_eq!(&buf[..n], b"request");
+        assert_eq!(from.port(), d.local_port());
+        bulb.send_to(&[0; 2049], from).unwrap();
+        assert!(d.recv(Duration::from_millis(100)).unwrap().is_none(), "oversized packets are dropped whole");
+        bulb.send_to(&[7; 1583], from).unwrap();
+        assert_eq!(d.recv(Duration::from_millis(100)).unwrap(), Some((destination, vec![7; 1583])));
+        let port = d.local_port();
+        drop(d);
+        eventually("IPv6 UDP port closes with agent control line", || {
+            UdpSocket::bind((Ipv6Addr::LOCALHOST, port)).is_ok()
+        });
+    }
+
+    #[test]
+    fn scoped_ipv6_agent_rejects_destinations_outside_ceiling() {
+        let (addr, _) = agent(ceiling("allowed_subnets = [\"fd00::/64\"]\nudp_ports = [5540]"));
+        let mut net = AgentNet::new(addr, "matter");
+        assert!(net.udp_bind_ipv6(5541).is_err());
+        assert!(net.udp_bind_ipv6(5353).is_err());
+        let mut d = net.udp_bind_ipv6(0).unwrap();
+        for (ip, port, scope) in
+            [("::1", 5540, 0), ("fd00::1", 5541, 0), ("fe80::1", 5540, 12), ("2001:4860::1", 5540, 0)]
+        {
+            let destination = std::net::SocketAddrV6::new(ip.parse().unwrap(), port, 0, scope);
+            assert!(matches!(d.send_to(destination, b"denied"), Err(LanError::Denied(_))), "{ip}");
+        }
+        let destination = std::net::SocketAddrV6::new("fd00::1".parse().unwrap(), 5540, 0, 0);
+        assert!(d.send_to(destination, &[0; 1233]).is_err());
     }
 
     #[test]

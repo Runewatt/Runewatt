@@ -31,6 +31,9 @@ pub const MAX_UDP_SENDS_PER_MIN: usize = 600;
 pub const MAX_BROADCASTS_PER_MIN: usize = 6;
 /// Largest datagram a plugin may send: one Ethernet frame's worth.
 pub const MAX_DATAGRAM: usize = 1472;
+pub const MAX_UDP6_SEND: usize = 1232;
+pub const MAX_UDP6_RECEIVE: usize = 2048;
+pub const MAX_UDP6_TIMEOUT_MS: u32 = 100;
 /// How long after a broadcast or multicast any LAN sender's answer is let through.
 pub const BROADCAST_ANSWER_MS: u64 = 10_000;
 /// First port the host hands out for plugin listeners (stable per plugin + name).
