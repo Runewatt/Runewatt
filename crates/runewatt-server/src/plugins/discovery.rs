@@ -187,6 +187,9 @@ pub struct Found {
     pub plugin_id: String,
     pub name: String,
     pub devices: Vec<Device>,
+    /// The plugin's patterns say `generic` (HomeKit, ONVIF): see [`suggested`].
+    #[serde(skip)]
+    pub generic: bool,
 }
 
 /// Printable, trimmed, at most [`MAX_LABEL`] characters.
@@ -269,7 +272,7 @@ pub fn host_matches(patterns: &[Pattern], hosts: &[super::inventory::Host]) -> V
             .collect();
         devices.truncate(MAX_DEVICES);
         if !devices.is_empty() {
-            out.push(Found { plugin_id: p.id.clone(), name: p.name.clone(), devices });
+            out.push(Found { plugin_id: p.id.clone(), name: p.name.clone(), devices, generic: p.discovery.generic });
         }
     }
     out
@@ -290,6 +293,42 @@ pub fn merge(found: &mut Vec<Found>, more: Vec<Found>) {
         }
     }
     found.sort_by(|a, b| a.plugin_id.cmp(&b.plugin_id));
+}
+
+/// One plugin per device: what of `found` to show, with `installed` the plugins installed.
+///
+/// An installed plugin's entry is kept whole: it says which of its devices are on the network.
+/// A plugin that isn't installed isn't suggested for a device at an address where
+/// - an installed plugin found one, unless that plugin is generic and this one isn't (a
+///   plugin made for the device is still worth knowing about), or
+/// - this plugin is generic and one that isn't found one, installed or not.
+///
+/// A plugin left with no devices is left out. Devices without an address are kept: nothing
+/// says two of them are one.
+pub fn suggested(found: &[Found], installed: &BTreeSet<String>) -> Vec<Found> {
+    found
+        .iter()
+        .filter_map(|f| {
+            if installed.contains(&f.plugin_id) {
+                return Some(f.clone());
+            }
+            // Another plugin found a device at `a` that this one gives way to.
+            let covered = |a: &str| {
+                found.iter().any(|g| {
+                    g.plugin_id != f.plugin_id
+                        && (if installed.contains(&g.plugin_id) {
+                            !g.generic || f.generic
+                        } else {
+                            f.generic && !g.generic
+                        })
+                        && g.devices.iter().any(|d| d.address.as_deref() == Some(a))
+                })
+            };
+            let devices: Vec<Device> =
+                f.devices.iter().filter(|d| !d.address.as_deref().is_some_and(covered)).cloned().collect();
+            (!devices.is_empty()).then(|| Found { devices, ..f.clone() })
+        })
+        .collect()
 }
 
 pub fn matches(patterns: &[Pattern], heard: &Heard) -> Vec<Found> {
@@ -378,7 +417,7 @@ pub fn matches(patterns: &[Pattern], heard: &Heard) -> Vec<Found> {
         });
         devices.truncate(MAX_DEVICES);
         if !devices.is_empty() {
-            out.push(Found { plugin_id: p.id.clone(), name: p.name.clone(), devices });
+            out.push(Found { plugin_id: p.id.clone(), name: p.name.clone(), devices, generic: p.discovery.generic });
         }
     }
     out
@@ -682,19 +721,25 @@ impl Scanner {
         self.network_scanning.store(false, Ordering::Relaxed);
     }
 
-    /// The host at `address` in the last network scan, unless it's this machine.
-    pub fn network_host(&self, address: &str) -> Option<super::inventory::Host> {
+    /// The host at `address` in the last network scan, unless it's this machine, with the
+    /// plugins for it as [`Scanner::network_view`] lists them.
+    pub fn network_host(&self, address: &str, installed: &BTreeSet<String>) -> Option<super::inventory::Host> {
         let st = self.state.lock();
-        st.network.as_ref()?.1.iter().find(|h| h.address == address && h.kind != "this").cloned()
+        let h = st.network.as_ref()?.1.iter().find(|h| h.address == address && h.kind != "this")?;
+        Some(shown_host(h, &suggested(&st.found, installed)))
     }
 
-    /// `{scanning, scanned_at, hosts}`.
-    pub fn network_view(&self) -> Value {
+    /// `{scanning, scanned_at, hosts}`: each host with the plugins for it that
+    /// [`Scanner::view`] lists for its address ([`suggested`]), so both tabs say the same.
+    pub fn network_view(&self, installed: &BTreeSet<String>) -> Value {
         let st = self.state.lock();
+        let shown = suggested(&st.found, installed);
+        let hosts: Vec<super::inventory::Host> =
+            st.network.as_ref().map_or(&[][..], |n| &n.1[..]).iter().map(|h| shown_host(h, &shown)).collect();
         json!({
             "scanning": self.network_scanning.load(Ordering::Relaxed),
             "scanned_at": st.network.as_ref().map(|n| n.0),
-            "hosts": st.network.as_ref().map_or(&[][..], |n| &n.1[..]),
+            "hosts": hosts,
         })
     }
 
@@ -715,11 +760,11 @@ impl Scanner {
         }
     }
 
-    /// `{enabled, scanning, scanned_at, found: [{plugin_id, name, installed, devices}]}`.
+    /// `{enabled, scanning, scanned_at, found: [{plugin_id, name, installed, devices}]}`, one
+    /// plugin suggested per device ([`suggested`]).
     pub fn view(&self, installed: &BTreeSet<String>) -> Value {
         let st = self.state.lock();
-        let found: Vec<Value> = st
-            .found
+        let found: Vec<Value> = suggested(&st.found, installed)
             .iter()
             .map(|f| {
                 let mut v = json!(f);
@@ -734,6 +779,15 @@ impl Scanner {
             "found": found,
         })
     }
+}
+
+/// `h` with only the plugins `shown` lists at its address.
+fn shown_host(h: &super::inventory::Host, shown: &[Found]) -> super::inventory::Host {
+    let mut h = h.clone();
+    h.plugins.retain(|p| {
+        shown.iter().any(|f| &f.plugin_id == p && f.devices.iter().any(|d| d.address.as_deref() == Some(&h.address)))
+    });
+    h
 }
 
 #[cfg(test)]
@@ -795,6 +849,7 @@ mod tests {
                 address: Some("192.168.0.24".into()),
                 ..Device::default()
             }],
+            generic: false,
         }];
         merge(&mut found, got);
         assert_eq!(found.iter().map(|f| f.plugin_id.as_str()).collect::<Vec<_>>(), ["jvc", "miele"]);
@@ -972,6 +1027,171 @@ mod tests {
         s.mark_set_up("192.168.1.51");
         assert_eq!(s.setup_for("192.168.1.51"), None);
         assert_eq!(s.view(&BTreeSet::new())["found"][0]["devices"][2]["set_up"], true);
+    }
+
+    fn found(id: &str, generic: bool, devices: &[(&str, Option<&str>)]) -> Found {
+        Found {
+            plugin_id: id.into(),
+            name: id.into(),
+            devices: devices
+                .iter()
+                .map(|(label, address)| Device {
+                    via: "mdns",
+                    label: (*label).into(),
+                    address: address.map(Into::into),
+                    ..Device::default()
+                })
+                .collect(),
+            generic,
+        }
+    }
+
+    /// Plugin id to its devices' addresses (`-` for none).
+    fn shown(found: &[Found]) -> Vec<(String, Vec<String>)> {
+        found
+            .iter()
+            .map(|f| {
+                let at = f.devices.iter().map(|d| d.address.clone().unwrap_or_else(|| "-".into())).collect();
+                (f.plugin_id.clone(), at)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn one_plugin_is_suggested_per_device() {
+        let all = [
+            found(
+                "homekit",
+                true,
+                &[("Smart Bridge 2", Some(".107")), ("PowerView Hub", Some(".171")), ("Eve Energy", Some(".50"))],
+            ),
+            found("lutron", false, &[("Smart Bridge 2", Some(".107"))]),
+            found("powerview", false, &[("PowerView-Hub", Some(".171"))]),
+            found("onvif", true, &[("Front door", Some(".60")), ("Garage", Some(".61"))]),
+            found("reolink", false, &[("Front door", Some(".60"))]),
+            found("heos", false, &[("Receiver", Some(".30"))]),
+            found("denon", false, &[("Receiver", Some(".30"))]),
+            found("mqtt", true, &[("Garage plug", None)]),
+            found("tasmota", false, &[("Kettle", None)]),
+        ];
+        let with = |installed: &[&str]| {
+            let installed: BTreeSet<String> = installed.iter().map(ToString::to_string).collect();
+            shown(&suggested(&all, &installed))
+        };
+        let row = |id: &str, at: &[&str]| (id.to_string(), at.iter().map(ToString::to_string).collect::<Vec<_>>());
+
+        // Nothing installed: a plugin made for the device wins over a generic one; two made for
+        // it are both suggested; devices without an address are left alone.
+        assert_eq!(
+            with(&[]),
+            [
+                row("homekit", &[".50"]),
+                row("lutron", &[".107"]),
+                row("powerview", &[".171"]),
+                row("onvif", &[".61"]),
+                row("reolink", &[".60"]),
+                row("heos", &[".30"]),
+                row("denon", &[".30"]),
+                row("mqtt", &["-"]),
+                row("tasmota", &["-"]),
+            ]
+        );
+        // An installed plugin covers its devices: nothing else is suggested for them, and a
+        // generic plugin left with no devices is left out.
+        assert_eq!(
+            with(&["powerview", "lutron", "denon", "homekit"])
+                .into_iter()
+                .filter(|(id, _)| ["homekit", "heos", "lutron", "powerview"].contains(&id.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                // Installed: kept whole, as its card lists what it found.
+                row("homekit", &[".107", ".171", ".50"]),
+                row("lutron", &[".107"]),
+                row("powerview", &[".171"]),
+            ]
+        );
+        assert_eq!(with(&["reolink"])[3..5], [row("onvif", &[".61"]), row("reolink", &[".60"])]);
+        assert!(with(&["reolink", "onvif"]).contains(&row("onvif", &[".60", ".61"])), "installed: kept whole");
+        // An installed generic plugin doesn't hide the plugin made for the device.
+        assert_eq!(with(&["homekit"])[1..3], [row("lutron", &[".107"]), row("powerview", &[".171"])]);
+        // An installed generic plugin does cover its devices for another generic one.
+        let two = [found("homekit", true, &[("Hub", Some(".9"))]), found("other", true, &[("Hub", Some(".9"))])];
+        assert_eq!(shown(&suggested(&two, &["homekit".to_string()].into())), [row("homekit", &[".9"])]);
+    }
+
+    /// The bundled plugins' own patterns, from their manifests.
+    fn bundled(name: &str) -> Pattern {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../plugins")
+            .join(name)
+            .join("pkg/runewatt-plugin.json");
+        let m = runewatt_pkg::Manifest::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        Pattern { id: m.id, name: m.name, discovery: m.discovery.unwrap() }
+    }
+
+    #[test]
+    fn a_lutron_bridge_and_an_installed_powerview_hub_are_suggested_once() {
+        let mdns = |instance: &str, ty: &str, address: &str| MdnsService {
+            instance_name: format!("{instance}.{ty}"),
+            service_type: ty.into(),
+            hostname: format!("{}.local.", instance.replace(' ', "-")),
+            addresses: vec![address.into()],
+            port: 80,
+            txt: vec![],
+        };
+        // A Smart Bridge that announces itself only over HomeKit, and a PowerView hub over both.
+        let heard = Heard {
+            mdns: vec![
+                mdns("Smart Bridge 2", "_hap._tcp.local.", "192.168.0.107"),
+                mdns("PowerView Hub", "_hap._tcp.local.", "192.168.0.171"),
+                mdns("PowerView-Hub", "_powerview._tcp.local.", "192.168.0.171"),
+            ],
+            ..Heard::default()
+        };
+        let patterns = ["homekit", "lutron", "powerview"].map(bundled);
+        let found = matches(&patterns, &heard);
+        assert_eq!(
+            shown(&found),
+            [
+                ("runewatt.homekit".to_string(), vec!["192.168.0.107".to_string(), "192.168.0.171".to_string()]),
+                ("runewatt.lutron".to_string(), vec!["192.168.0.107".to_string()]),
+                ("runewatt.powerview".to_string(), vec!["192.168.0.171".to_string()]),
+            ]
+        );
+
+        let s = Scanner::new(true, Retained::default());
+        let net = super::super::inventory::Heard { mdns: heard.mdns.clone(), ..Default::default() };
+        let hosts = super::super::inventory::hosts(&net, &found);
+        let raw = |a: &str| hosts.iter().find(|h| h.address == a).unwrap().plugins.len();
+        assert_eq!((raw("192.168.0.107"), raw("192.168.0.171")), (2, 2));
+        {
+            let mut st = s.state.lock();
+            st.found = found;
+            st.network = Some((1, hosts));
+        }
+        let installed: BTreeSet<String> = ["runewatt.powerview".to_string()].into();
+        let v = s.view(&installed);
+        let listed: Vec<(&str, bool, &str)> = v["found"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|f| {
+                f["devices"].as_array().unwrap().iter().map(move |d| {
+                    (f["plugin_id"].as_str().unwrap(), f["installed"].as_bool().unwrap(), d["label"].as_str().unwrap())
+                })
+            })
+            .collect();
+        assert_eq!(
+            listed,
+            [("runewatt.lutron", false, "Smart Bridge 2"), ("runewatt.powerview", true, "PowerView-Hub")]
+        );
+        // The Network tab says the same of each host.
+        let n = s.network_view(&installed);
+        let plugins =
+            |a: &str| n["hosts"].as_array().unwrap().iter().find(|h| h["address"] == a).unwrap()["plugins"].clone();
+        assert_eq!(plugins("192.168.0.107"), json!(["runewatt.lutron"]));
+        assert_eq!(plugins("192.168.0.171"), json!(["runewatt.powerview"]));
+        assert_eq!(s.network_host("192.168.0.107", &installed).unwrap().plugins, ["runewatt.lutron"]);
     }
 
     #[test]

@@ -1148,13 +1148,19 @@ impl PluginSystem {
     pub async fn scan_network(&self) -> Value {
         self.discover(false).await;
         self.discovery.scan_network(unix_now()).await;
-        self.discovery.network_view()
+        self.network_view()
+    }
+
+    /// The last network scan's hosts, each with the plugins for it that [`Self::discovered`]
+    /// lists at its address.
+    pub fn network_view(&self) -> Value {
+        self.discovery.network_view(&self.installed_ids())
     }
 
     /// The host at `address`, which the last network scan must have listed (never this machine).
     fn scanned_host(&self, address: &str) -> Result<(std::net::Ipv4Addr, inventory::Host), WsError> {
         let ip = address.parse().map_err(|_| WsError::invalid("address is an IPv4 address"))?;
-        let host = self.discovery.network_host(address).ok_or_else(|| {
+        let host = self.discovery.network_host(address, &self.installed_ids()).ok_or_else(|| {
             WsError::not_found("Scan the network first: only a device the last scan listed can be looked at")
         })?;
         Ok((ip, host))
@@ -2507,7 +2513,7 @@ fn network_routes(sys: &Arc<PluginSystem>) -> Vec<RouteSpec> {
             let s = s1.clone();
             axum::routing::get(move |runewatt_api::Authed(_): runewatt_api::Authed| {
                 let s = s.clone();
-                async move { axum::Json(s.discovery.network_view()).into_response() }
+                async move { axum::Json(s.network_view()).into_response() }
             })
         })
         .response(any()),
@@ -2757,7 +2763,7 @@ impl WsExtension for PluginsExt {
                             let address = req.str("address").ok_or_else(|| WsError::invalid("address is required"))?;
                             sys.setup_device(address, req.str("web_password")).await
                         }
-                        "network" => Ok(sys.discovery.network_view()),
+                        "network" => Ok(sys.network_view()),
                         "scan_network" => Ok(sys.scan_network().await),
                         "inspect_device" => {
                             let address = req.str("address").ok_or_else(|| WsError::invalid("address is required"))?;

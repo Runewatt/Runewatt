@@ -784,6 +784,15 @@ address, with the SSDP description's name when there is one (since v0.6.10). A d
 announces itself on the broker and answers the `tasmota` probe is listed as heard over MQTT: it
 already uses the broker (v0.6.15).
 
+**One plugin per device (v0.8.114).** `runewatt/plugins/discovered` suggests one plugin for a
+device, by its address. A plugin that isn't installed isn't suggested for a device that an
+installed plugin found, unless the installed one is `generic` and it isn't: a plugin made for
+the device is still worth knowing about when only the HomeKit controller has it. A `generic`
+plugin isn't suggested for a device that a plugin without the flag found, installed or not. A
+plugin left with no devices is left out, an installed plugin's entry is kept whole (its card
+lists what it found), and devices without an address are left alone. The Network tab lists the
+same plugins for each host.
+
 **Device pages and setup (v0.6.15).** A found device can carry `page`, its own web page: the
 `tasmota` probe's devices, devices announced over MQTT with an `ip`, and mDNS devices
 advertising `_http._tcp` (at its port) or `_shelly._tcp`. A Tasmota device found by the probe

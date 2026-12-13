@@ -615,6 +615,7 @@ mod tests {
                 page: Some("http://192.168.1.20/".into()),
                 ..Default::default()
             }],
+            generic: false,
         }];
         let hosts = hosts(&heard, &found);
         let by = |ip: &str| hosts.iter().find(|h| h.address == ip).unwrap();
