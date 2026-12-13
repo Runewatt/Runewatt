@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.18 (2026-12-12)
+
+- Plugins can now set up as many as 24 rooms instead of 8, so a whole-home audio system with a speaker in each room gets all of its rooms, not just the first eight.
+
 ## v0.8.17 (2026-12-12)
 
 - Renaming a device now renames the entities named after it, so a Z-Wave stick you called "Z-Wave USB Stick" no longer shows its switch as "nodeID_1 switch". An entity you named yourself keeps its name.
