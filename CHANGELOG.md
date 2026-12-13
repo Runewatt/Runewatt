@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.41 (2026-12-13)
+
+- A device re-reporting unchanged values no longer copies its whole state, and the event about it is built only when someone is listening.
+
 ## v0.8.40 (2026-12-13)
 
 - The MQTT broker no longer writes to disk when a device republishes the same retained value. Devices do this all the time, so this saves many disk writes, which matters on SD cards.
