@@ -708,7 +708,7 @@ watch(() => route.params.id, load, { immediate: true })
 }
 .more-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 12px 14px;
   padding: 6px 0 16px;
 }
