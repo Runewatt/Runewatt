@@ -795,11 +795,18 @@ impl Session {
                     if q > 2 {
                         return Flow::Close;
                     }
+                    // No more filters in one packet than a client may hold: each is matched
+                    // against everything retained below, under the broker's lock.
+                    if granted.len() >= MAX_SUBSCRIPTIONS {
+                        return Flow::Close;
+                    }
                     let c = st.clients.get_mut(&self.key.expect("connected")).expect("checked");
                     if valid_filter(&f) && (c.subs.contains_key(&f) || c.subs.len() < MAX_SUBSCRIPTIONS) {
                         c.subs.insert(f.clone(), q);
                         granted.push(q);
-                        added.push(f);
+                        if !added.contains(&f) {
+                            added.push(f);
+                        }
                     } else {
                         granted.push(0x80);
                     }
@@ -1860,6 +1867,21 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Each SUBSCRIBE is matched against everything retained while the broker is locked, so a
+    /// filter repeated in one packet is matched once, and one packet holds at most
+    /// [`MAX_SUBSCRIPTIONS`] filters.
+    #[test]
+    fn one_subscribe_is_bounded_and_a_repeated_filter_is_replayed_once() {
+        let b = broker(true);
+        let (mut publisher, _) = connected(&b, "publisher");
+        publisher.feed(&publish("x", "v", true));
+        let (mut s, rx) = connected(&b, "subscriber");
+        s.feed(&subscribe(1, &["x", "x"]));
+        assert_eq!(drain(&rx), vec![vec![0x90, 4, 0, 1, 0, 0], publish_packet("x", b"v", true, 0, 0)]);
+        let many = vec!["x"; MAX_SUBSCRIPTIONS + 1];
+        assert!(s.feed(&subscribe(2, &many)) == Flow::Close);
     }
 
     #[test]
