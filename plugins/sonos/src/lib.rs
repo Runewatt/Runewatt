@@ -5,16 +5,19 @@
 //! Control:   SOAP POST /MediaRenderer/AVTransport/Control (Play, Pause, Stop, Next,
 //!            Previous, GetTransportInfo, GetPositionInfo) and
 //!            /MediaRenderer/RenderingControl/Control (Get/SetVolume, Get/SetMute).
+//! Topology:  /ZoneGroupTopology/Control GetZoneGroupState, to leave out speakers that play
+//!            only as part of another (a bonded sub or surrounds): they refuse every command.
 
 use runewatt_plugin_sdk::lan::{Trust, search_ssdp};
 use runewatt_plugin_sdk::prelude::*;
 use runewatt_plugin_sdk::util::{xml_escape, xml_tag, xml_unescape};
 use serde::Deserialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const ST: &str = "urn:schemas-upnp-org:device:ZonePlayer:1";
 const AVT: (&str, &str) = ("/MediaRenderer/AVTransport/Control", "urn:schemas-upnp-org:service:AVTransport:1");
 const RC: (&str, &str) = ("/MediaRenderer/RenderingControl/Control", "urn:schemas-upnp-org:service:RenderingControl:1");
+const ZGT: (&str, &str) = ("/ZoneGroupTopology/Control", "urn:schemas-upnp-org:service:ZoneGroupTopology:1");
 // PAUSE|VOLUME_SET|VOLUME_MUTE|PREVIOUS_TRACK|NEXT_TRACK|VOLUME_STEP|STOP|PLAY
 const FEATURES: u32 = 1 | 4 | 8 | 16 | 32 | 1024 | 4096 | 16384;
 
@@ -34,13 +37,19 @@ struct Player {
     entity: Entity,
     volume: u8,
     state: String,
+    /// The last poll's error, so a player that stays unreachable is logged once, not every poll.
+    failing: Option<String>,
 }
 
-fn soap(ip: &str, (path, service): (&str, &str), action: &str, args: &[(&str, String)]) -> Result<String> {
+fn soap(ip: &str, service: (&str, &str), action: &str, args: &[(&str, String)]) -> Result<String> {
     let mut inner = String::from("<InstanceID>0</InstanceID>");
     for (k, v) in args {
         inner.push_str(&format!("<{k}>{}</{k}>", xml_escape(v)));
     }
+    soap_call(ip, service, action, &inner)
+}
+
+fn soap_call(ip: &str, (path, service): (&str, &str), action: &str, inner: &str) -> Result<String> {
     let body = format!(
         r#"<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:{action} xmlns:u="{service}">{inner}</u:{action}></s:Body></s:Envelope>"#
     );
@@ -52,9 +61,11 @@ fn soap(ip: &str, (path, service): (&str, &str), action: &str, args: &[(&str, St
         .send_lan(Trust::PublicRoots)?;
     let text = r.text()?;
     if !r.ok() {
-        let code = xml_tag(&text, "errorCode").unwrap_or("?");
         // 701: transition not available; 800-ish: player is a group member, not the coordinator.
-        bail!("{action} failed on {ip}: UPnP error {code}");
+        match xml_tag(&text, "errorCode") {
+            Some(code) => bail!("{action} failed on {ip}: UPnP error {code}"),
+            None => bail!("{action} failed on {ip}: HTTP {}", r.status),
+        }
     }
     Ok(text)
 }
@@ -101,6 +112,39 @@ fn now_playing(ip: &str) -> Result<Value> {
     Ok(a)
 }
 
+/// The UUIDs of speakers that play only as part of another one: home theater satellites (a
+/// sub, surrounds) and other invisible members. Asked of the first player that answers; empty
+/// if none does, and then every speaker is kept as before.
+fn bonded(ips: &[String]) -> BTreeSet<String> {
+    for ip in ips {
+        let Ok(r) = soap_call(ip, ZGT, "GetZoneGroupState", "") else { continue };
+        if let Some(state) = xml_tag(&r, "ZoneGroupState") {
+            return bonded_in(&xml_unescape(state));
+        }
+    }
+    BTreeSet::new()
+}
+
+fn bonded_in(state: &str) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for open in ["<Satellite ", "<ZoneGroupMember "] {
+        for (i, _) in state.match_indices(open) {
+            let tag = &state[i..];
+            let tag = &tag[..tag.find('>').unwrap_or(tag.len())];
+            let attr = |name: &str| {
+                let start = tag.find(&format!(" {name}=\""))? + name.len() + 3;
+                tag[start..].split('"').next()
+            };
+            if (open == "<Satellite " || attr("Invisible") == Some("1"))
+                && let Some(uuid) = attr("UUID")
+            {
+                out.insert(uuid.to_string());
+            }
+        }
+    }
+    out
+}
+
 struct Sonos {
     players: BTreeMap<String, Player>,
 }
@@ -127,15 +171,27 @@ impl Sonos {
         Ok(())
     }
 
+    /// Poll every player. One that can't be read shows as unavailable; its error is logged when
+    /// it starts or changes, and once more when the player answers again.
     fn refresh(&mut self) -> Result<()> {
-        let mut errs = vec![];
         for p in self.players.values_mut() {
-            if let Err(e) = Self::read(p) {
-                p.entity.unavailable()?;
-                errs.push(e.to_string());
+            match Self::read(p) {
+                Ok(()) => {
+                    if p.failing.take().is_some() {
+                        info!("{} answers again", p.ip);
+                    }
+                }
+                Err(e) => {
+                    p.entity.unavailable()?;
+                    let e = e.to_string();
+                    if p.failing.as_ref() != Some(&e) {
+                        warn!("{e}");
+                        p.failing = Some(e);
+                    }
+                }
             }
         }
-        if errs.is_empty() { Ok(()) } else { Err(Error::msg(errs.join("; "))) }
+        Ok(())
     }
 }
 
@@ -154,6 +210,7 @@ impl Plugin for Sonos {
         if ips.is_empty() {
             bail!("no Sonos players found; enter their IP addresses");
         }
+        let bonded = bonded(&ips);
         let mut players = BTreeMap::new();
         let mut skipped = vec![];
         for ip in ips {
@@ -165,6 +222,10 @@ impl Plugin for Sonos {
                     continue;
                 }
             };
+            if bonded.contains(&udn) {
+                info!("leaving out {room} ({model}) at {ip}: it plays as part of another speaker");
+                continue;
+            }
             let dev = DeviceInfo::new(format!("sonos:{udn}"), &room).manufacturer("Sonos").model(&model).area(&room);
             let entity = Entity::register(
                 EntityDescription::new("media_player", &udn)
@@ -175,15 +236,13 @@ impl Plugin for Sonos {
                 "idle",
                 json!({}),
             )?;
-            players.insert(udn, Player { ip, entity, volume: 0, state: "idle".into() });
+            players.insert(udn, Player { ip, entity, volume: 0, state: "idle".into(), failing: None });
         }
         if players.is_empty() {
             bail!("no Sonos player could be reached ({})", skipped.join("; "));
         }
         let mut me = Sonos { players };
-        if let Err(e) = me.refresh() {
-            warn!("initial refresh: {e}");
-        }
+        me.refresh()?;
         timers::every("poll", Duration::from_secs(cfg.poll_seconds.max(5)))?;
         info!("Sonos ready with {} player(s)", me.players.len());
         Ok(me)
@@ -248,3 +307,15 @@ impl Plugin for Sonos {
 }
 
 export_plugin!(Sonos);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn satellites_and_invisible_members_are_bonded() {
+        let state = r#"<ZoneGroupState><ZoneGroups><ZoneGroup Coordinator="RINCON_TV" ID="RINCON_TV:1"><ZoneGroupMember UUID="RINCON_TV" Location="http://192.168.0.123:1400/xml/device_description.xml" ZoneName="Game Room TV" Invisible="0"><Satellite UUID="RINCON_SUB" Location="http://192.168.0.117:1400/xml/device_description.xml" ZoneName="Sub" Invisible="1"/></ZoneGroupMember></ZoneGroup><ZoneGroup Coordinator="RINCON_K" ID="RINCON_K:2"><ZoneGroupMember UUID="RINCON_K" ZoneName="Kitchen"/><ZoneGroupMember UUID="RINCON_R" ZoneName="Right" Invisible="1"/></ZoneGroup></ZoneGroups></ZoneGroupState>"#;
+        let got: Vec<_> = bonded_in(state).into_iter().collect();
+        assert_eq!(got, ["RINCON_R", "RINCON_SUB"]);
+    }
+}

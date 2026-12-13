@@ -15,6 +15,11 @@ pub struct State {
     pub track: Option<(String, String, String)>,
     /// Group members reject transport commands (UPnP 800).
     pub is_member: bool,
+    /// A home theater satellite (a sub, a surround): every transport and volume request gets a
+    /// bare HTTP 500, as a real one answers.
+    pub satellite: bool,
+    /// The household's ZoneGroupState (unescaped XML) this player reports, if any.
+    pub zones: Option<String>,
     pub actions: Vec<String>,
 }
 
@@ -32,6 +37,8 @@ impl Player {
             mute: false,
             track: None,
             is_member: false,
+            satellite: false,
+            zones: None,
             actions: vec![],
         })))
     }
@@ -41,6 +48,14 @@ impl Player {
             s.transport = "PLAYING".into();
             s.track = Some((title.into(), artist.into(), album.into()));
         }
+        self
+    }
+    pub fn satellite(self) -> Self {
+        self.0.lock().unwrap().satellite = true;
+        self
+    }
+    pub fn zones(self, state: &str) -> Self {
+        self.0.lock().unwrap().zones = Some(state.into());
         self
     }
     pub fn state(&self) -> State {
@@ -103,6 +118,19 @@ impl FakeHttp for Player {
         };
         let (service, action) = sa.split_once('#').unwrap_or(("", ""));
         let body = r.text();
+        if r.path == "/ZoneGroupTopology/Control" {
+            return match (&s.zones, action) {
+                (Some(z), "GetZoneGroupState") if service == "urn:schemas-upnp-org:service:ZoneGroupTopology:1" => {
+                    Resp::xml(&envelope(action, service, &format!("<ZoneGroupState>{}</ZoneGroupState>", esc(z))))
+                }
+                _ => fault(401),
+            };
+        }
+        if s.satellite {
+            let mut r = Resp::xml("");
+            r.status = 500;
+            return r;
+        }
         if arg(&body, "InstanceID") != Some("0") || !body.contains(&format!("<u:{action} xmlns:u=\"{service}\">")) {
             return fault(402);
         }

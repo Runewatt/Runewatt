@@ -85,6 +85,29 @@ fn polling_and_configured_hosts() {
 }
 
 #[test]
+fn bonded_satellites_are_left_out() {
+    const TV: &str = "RINCON_48A6B8000003001400";
+    const SUB: &str = "RINCON_542A1B0000010001400";
+    let zones = format!(
+        r#"<ZoneGroupState><ZoneGroups><ZoneGroup Coordinator="{TV}" ID="{TV}:1"><ZoneGroupMember UUID="{TV}" ZoneName="Game Room TV" Invisible="0"><Satellite UUID="{SUB}" ZoneName="Sub" Invisible="1"/></ZoneGroupMember></ZoneGroup><ZoneGroup Coordinator="{LR}" ID="{LR}:2"><ZoneGroupMember UUID="{LR}" ZoneName="Living Room"/></ZoneGroup></ZoneGroups></ZoneGroupState>"#
+    );
+    // The sub answers SSDP and its description like any player, then refuses every command.
+    let sub = Player::new("192.168.1.30", "Sub", SUB).satellite().zones(&zones);
+    let tv = Player::new("192.168.1.31", "Game Room TV", TV).zones(&zones);
+    let living = Player::new("192.168.1.21", "Living Room", LR).zones(&zones);
+    let net = FakeNet::new()
+        .http("192.168.1.30", sub.clone())
+        .http("192.168.1.31", tv.clone())
+        .http("192.168.1.21", living.clone())
+        .ssdp(sub.ssdp())
+        .ssdp(tv.ssdp())
+        .ssdp(living.ssdp());
+    let mut h = Harness::new("sonos").net(net).build().unwrap();
+    h.init().unwrap();
+    assert_eq!(h.entity_ids(), vec!["media_player.game_room_tv".to_string(), "media_player.living_room".to_string()]);
+}
+
+#[test]
 fn revoked_discovered_grant_denies_players() {
     let living = Player::new("192.168.1.21", "Living Room", LR);
     let net = FakeNet::new().http("192.168.1.21", living.clone()).ssdp(living.ssdp());
