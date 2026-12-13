@@ -515,6 +515,9 @@ pub fn check_service_call_pin(
     if domain == "scene" && service == "create" {
         replaced_scene_allowed(runewatt, scopes, &merged)?;
     }
+    if domain == "media_player" && service == "join" {
+        group_members_allowed(scopes, &merged)?;
+    }
     // A code card names its targets, in the call's own domain, and none that guards the home.
     if scopes.is_card() {
         let ids: Vec<String> = match runewatt.services.resolve_targets(&domain, &merged) {
@@ -558,6 +561,23 @@ fn speak_players_allowed(scopes: &ScopeSet, data: &Map<String, Value>) -> Result
     };
     if let Some(bad) = players.iter().find(|p| !allowed(p)) {
         tracing::info!(player = %bad, "tts.speak refused: this token can't play on it");
+        return Err(ServiceError::Unauthorized);
+    }
+    Ok(())
+}
+
+/// `media_player.join` acts on the players it groups in, which aren't its target: each must be
+/// one the token may read, so a token can't pull a speaker it can't see into its group.
+fn group_members_allowed(scopes: &ScopeSet, data: &Map<String, Value>) -> Result<(), ServiceError> {
+    let members: Vec<&str> = match data.get("group_members") {
+        Some(Value::String(s)) => s.split(',').map(str::trim).collect(),
+        Some(Value::Array(a)) => a.iter().map(|v| v.as_str().unwrap_or("").trim()).collect(),
+        _ => Vec::new(),
+    };
+    let allowed =
+        |m: &&str| !matches!(m.to_ascii_lowercase().as_str(), "all" | "none" | "") && scopes.can_read_entity(m);
+    if let Some(bad) = members.iter().find(|m| !allowed(m)) {
+        tracing::info!(player = %bad, "media_player.join refused: this token can't read a player it groups");
         return Err(ServiceError::Unauthorized);
     }
     Ok(())
@@ -734,6 +754,25 @@ mod speak_tests {
         assert!(speak_players_allowed(&more, &data(json!("media_player.kitchen"))).is_ok());
         assert!(speak_players_allowed(&more, &data(json!(["media_player.kitchen", "media_player.den"]))).is_err());
         assert!(speak_players_allowed(&more, &data(json!("media_player.kitchen, all"))).is_err());
+    }
+
+    #[test]
+    fn joining_needs_every_member_readable() {
+        let rw = runewatt_core::Runewatt::new_in_memory();
+        let scopes =
+            ScopeSet::parse_all(&["services:call:media_player.join", "states:read:media_player.kitchen*"]).unwrap();
+        let call = |members: Value| {
+            let data = json!({"entity_id": "media_player.kitchen", "group_members": members});
+            check_service_call(&rw, &scopes, "media_player", "join", data.as_object().unwrap(), None)
+        };
+        assert!(call(json!(["media_player.kitchen_2"])).is_ok());
+        assert!(call(json!("media_player.kitchen_2")).is_ok());
+        assert!(call(json!(["media_player.kitchen_2", "media_player.den"])).is_err());
+        assert!(call(json!("media_player.kitchen_2, media_player.den")).is_err());
+        assert!(call(json!(["all"])).is_err());
+        let all = ScopeSet::parse_all(&["services:call:media_player.join", "states:read:*"]).unwrap();
+        let data = json!({"entity_id": "media_player.kitchen", "group_members": ["media_player.den"]});
+        assert!(check_service_call(&rw, &all, "media_player", "join", data.as_object().unwrap(), None).is_ok());
     }
 
     /// `conversation.process` acts on whatever its sentence names, so a token limited to some
