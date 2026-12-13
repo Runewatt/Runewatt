@@ -49,6 +49,8 @@
     "glow": 0.8,
     "elevation": 0,
     "border": "rule",
+    "pills": "corners",
+    "dots": "square",
     "iconStroke": 2.25
   },
   "backdrop": {

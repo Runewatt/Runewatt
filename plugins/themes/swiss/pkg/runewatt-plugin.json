@@ -3,7 +3,7 @@
   "kind": "theme",
   "id": "runewatt.theme_swiss",
   "name": "Swiss",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api": "0.1.0",
   "description": "Black, white and signal red on a strict column grid, heavy grotesk and ruled cards. A light look for the whole app, in Settings › Appearance.",
   "authors": [

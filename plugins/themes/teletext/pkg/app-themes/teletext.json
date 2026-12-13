@@ -50,6 +50,8 @@
     "glow": 0.6,
     "elevation": 0,
     "corners": "notch",
+    "pills": "corners",
+    "dots": "square",
     "focusRing": "dotted",
     "iconStroke": 2.5
   }

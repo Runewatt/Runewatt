@@ -3,7 +3,7 @@
   "kind": "theme",
   "id": "runewatt.theme_teletext",
   "name": "Teletext",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api": "0.1.0",
   "description": "Broadcast text pages: blocky letters, primary colors on black, stepped corners. A dark look for the whole app, in Settings › Appearance.",
   "authors": [

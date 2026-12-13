@@ -921,7 +921,7 @@
  {
   "id": "runewatt.theme_bauhaus",
   "name": "Bauhaus",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Primary red, blue and yellow shapes, square corners and bold condensed capitals. A light look for the whole app, in Settings \u203a Appearance.",
   "keywords": [
    "theme",
@@ -986,6 +986,7 @@
      "glow": 0.8,
      "elevation": 0,
      "border": "line",
+     "pills": "corners",
      "iconStroke": 2.25
     },
     "backdrop": {
@@ -1291,7 +1292,7 @@
  {
   "id": "runewatt.theme_deco",
   "name": "Deco",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Gold on deep green, spaced capitals, double rules and a rising sunburst. A dark look for the whole app, in Settings \u203a Appearance.",
   "keywords": [
    "theme",
@@ -1357,6 +1358,7 @@
      "elevation": 1,
      "border": "double",
      "corners": "scoop",
+     "pills": "corners",
      "focusRing": "double",
      "iconStroke": 1.5
     },
@@ -1464,7 +1466,7 @@
  {
   "id": "runewatt.theme_letterpress",
   "name": "Letterpress",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Cream stock, typed text, slab small caps pressed into grainy paper. A light look for the whole app, in Settings \u203a Appearance.",
   "keywords": [
    "theme",
@@ -1529,6 +1531,7 @@
      "glow": 0.7,
      "elevation": 1,
      "border": "engraved",
+     "pills": "corners",
      "shadow": "pressed"
     },
     "backdrop": {
@@ -1813,7 +1816,7 @@
  {
   "id": "runewatt.theme_swiss",
   "name": "Swiss",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Black, white and signal red on a strict column grid, heavy grotesk and ruled cards. A light look for the whole app, in Settings \u203a Appearance.",
   "keywords": [
    "theme",
@@ -1877,6 +1880,8 @@
      "glow": 0.8,
      "elevation": 0,
      "border": "rule",
+     "pills": "corners",
+     "dots": "square",
      "iconStroke": 2.25
     },
     "backdrop": {
@@ -1897,7 +1902,7 @@
  {
   "id": "runewatt.theme_teletext",
   "name": "Teletext",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Broadcast text pages: blocky letters, primary colors on black, stepped corners. A dark look for the whole app, in Settings \u203a Appearance.",
   "keywords": [
    "theme",
@@ -1962,6 +1967,8 @@
      "glow": 0.6,
      "elevation": 0,
      "corners": "notch",
+     "pills": "corners",
+     "dots": "square",
      "focusRing": "dotted",
      "iconStroke": 2.5
     }

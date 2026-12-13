@@ -3,7 +3,7 @@
   "kind": "theme",
   "id": "runewatt.theme_letterpress",
   "name": "Letterpress",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api": "0.1.0",
   "description": "Cream stock, typed text, slab small caps pressed into grainy paper. A light look for the whole app, in Settings › Appearance.",
   "authors": [

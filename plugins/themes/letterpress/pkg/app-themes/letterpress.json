@@ -50,6 +50,7 @@
     "glow": 0.7,
     "elevation": 1,
     "border": "engraved",
+    "pills": "corners",
     "shadow": "pressed"
   },
   "backdrop": {

@@ -51,6 +51,7 @@
     "elevation": 1,
     "border": "double",
     "corners": "scoop",
+    "pills": "corners",
     "focusRing": "double",
     "iconStroke": 1.5
   },

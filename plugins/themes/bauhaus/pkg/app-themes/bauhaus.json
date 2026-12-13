@@ -50,6 +50,7 @@
     "glow": 0.8,
     "elevation": 0,
     "border": "line",
+    "pills": "corners",
     "iconStroke": 2.25
   },
   "backdrop": {

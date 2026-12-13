@@ -482,7 +482,9 @@ The polyglot case installs, but the re-encode strips its payload.
 - **The era styles**, one app-theme pack each (`plugins/themes/<style>`, id
   `runewatt.theme_<style>`): Deco, Bauhaus, Letterpress, Teletext, Memphis, Atomic, Millennium,
   Cottage, Swiss, Diner and Solarpunk. They used to be built into the web app and keep
-  their theme ids (docs/ui.md, "Styles from theme packs").
+  their theme ids (docs/ui.md, "Styles from theme packs"). Bauhaus, Swiss, Teletext, Deco and
+  Letterpress draw their pills with their own corners (`effects.pills: "corners"`), and Swiss and
+  Teletext also square off their dots (`effects.dots: "square"`); the others keep round pills.
 - **Cassette Futurism** (`plugins/themes/cassette-futurism`), an original analog control-panel
   look in two app themes:
   - *Cassette Putty* (light): putty panels, charcoal keys, a burnt-orange accent, beveled corners
