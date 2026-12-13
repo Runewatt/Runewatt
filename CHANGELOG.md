@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.33 (2026-12-13)
+
+- Answers from e-ink displays, Tasmota devices and radio pages are read with a running size cap, so a misbehaving device can't make the server buffer an endless reply.
+
 ## v0.8.32 (2026-12-13)
 
 - Upgrading a plugin you turned off keeps it turned off.
