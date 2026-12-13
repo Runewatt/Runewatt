@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.95 (2026-12-13)
+
+- Security: a client that sends a request body very slowly is now cut off, and one address can no longer take up every connection.
+
 ## v0.8.94 (2026-12-13)
 
 - Idle 0.3 plugins no longer wake ten times a second to top up their CPU budget.
