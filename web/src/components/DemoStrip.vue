@@ -23,6 +23,7 @@ const hass = useHass()
 .demo-notice {
   position: fixed;
   right: 16px;
+  /* Inside the padding under the page's last row on phones, so at the end of a page it covers nothing. */
   bottom: max(12px, env(safe-area-inset-bottom));
   z-index: 30;
   color: var(--ink);
@@ -51,9 +52,6 @@ summary {
   box-shadow: var(--elev-2);
 }
 .strip p { margin: 0; }
-@media (max-width: 760px) {
-  .demo-notice { bottom: calc(68px + env(safe-area-inset-bottom)); }
-}
 .go {
   flex: none;
   font: inherit;
