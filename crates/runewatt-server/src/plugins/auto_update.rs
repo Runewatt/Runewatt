@@ -4,8 +4,9 @@
 //! release that asks for more waits on the Plugins page for someone to review it, as before.
 use super::{PluginSystem, github, pkg_err};
 use runewatt_api::ext::WsError;
-use runewatt_pkg::{Approval, CommitOptions, ConsentDiff, LockEntry, Package, PackageLimits, sha256_digest};
-use serde_json::json;
+use runewatt_pkg::{Approval, CommitOptions, LockEntry, Package, PackageLimits, sha256_digest};
+use serde::Serialize;
+use serde_json::{Value, json};
 use std::sync::atomic::Ordering;
 
 /// The key id in a signer, which reads "name (key id)" (runewatt_pkg::sign).
@@ -21,7 +22,40 @@ pub struct Updated {
     pub to: semver::Version,
 }
 
+/// What a catalog check did with one installed plugin that has a newer release.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PluginOutcome {
+    pub id: String,
+    pub from: String,
+    pub to: String,
+    /// `updated`, `review` (waits for someone to look at what it asks for) or `failed`.
+    pub outcome: &'static str,
+    /// Why it waits or failed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// The last catalog check's plugin outcomes, for the Updates panel.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct PluginCheck {
+    /// Seconds since 1970.
+    pub at: u64,
+    pub plugins: Vec<PluginOutcome>,
+}
+
+/// How [`PluginSystem::update_one`] left a plugin.
+enum Step {
+    Current,
+    Updated(semver::Version),
+    Review(semver::Version, String),
+}
+
 impl PluginSystem {
+    /// The last check's plugin outcomes (`null` before the first).
+    pub fn plugin_check(&self) -> Value {
+        self.last_plugin_check.lock().as_ref().map_or(Value::Null, |c| json!(c))
+    }
+
     /// Whether official plugins update by themselves after each catalog check (the
     /// `plugin_auto_update` setting).
     pub fn set_auto_update(&self, on: bool) {
@@ -67,15 +101,29 @@ impl PluginSystem {
         };
         let from_github = github::load(&self.dir);
         let mut out = vec![];
+        let mut seen = vec![];
         for entry in installed {
-            if entry.revoked.is_some()
-                || from_github.contains_key(&entry.id)
-                || !self.signed_first_party(&entry.signed_by)
-            {
+            if entry.revoked.is_some() || from_github.contains_key(&entry.id) {
+                continue;
+            }
+            if !self.signed_first_party(&entry.signed_by) {
+                // Not Runewatt's own copy: it waits for a review, and the Updates panel says why.
+                if let Some(to) = self.newer_official(&entry) {
+                    let signer = entry.signed_by.first().cloned().unwrap_or_else(|| "no key".into());
+                    seen.push(outcome(
+                        &entry,
+                        &to,
+                        "review",
+                        Some(format!("the installed copy is signed by {signer}, not one of Runewatt's own keys")),
+                    ));
+                }
                 continue;
             }
             match self.update_one(&entry).await {
-                Ok(Some(to)) => {
+                Ok(Step::Current) => {}
+                Ok(Step::Review(to, why)) => seen.push(outcome(&entry, &to, "review", Some(why))),
+                Ok(Step::Updated(to)) => {
+                    seen.push(outcome(&entry, &to, "updated", None));
                     tracing::info!(plugin = %entry.id, from = %entry.version, %to, "updated official plugin");
                     if let Some(log) = &self.opts.activity.0 {
                         log.system(
@@ -85,11 +133,22 @@ impl PluginSystem {
                     }
                     out.push(Updated { id: entry.id.clone(), from: entry.version.clone(), to });
                 }
-                Ok(None) => {}
-                Err(e) => tracing::warn!(plugin = %entry.id, "plugin update skipped: {}", e.message),
+                Err(e) => {
+                    tracing::warn!(plugin = %entry.id, "plugin update skipped: {}", e.message);
+                    let to = self.newer_official(&entry).unwrap_or_else(|| entry.version.clone());
+                    seen.push(outcome(&entry, &to, "failed", Some(e.message)));
+                }
             }
         }
+        *self.last_plugin_check.lock() = Some(PluginCheck { at: super::unix_now(), plugins: seen });
         out
+    }
+
+    /// The newest release Runewatt's own catalogs have for this plugin, when it is newer.
+    fn newer_official(&self, entry: &LockEntry) -> Option<semver::Version> {
+        let api = super::supported_api(self.manager.policy().experimental_async);
+        let (_, v, id) = super::resolve_catalogs(self.official_catalogs(), &entry.id, &semver::VersionReq::STAR, &api)?;
+        (id == entry.id && v.version > entry.version).then_some(v.version)
     }
 
     /// The catalogs official plugins update from: the bundle this release shipped with, and
@@ -128,9 +187,8 @@ impl PluginSystem {
         (v.signer.as_deref().and_then(signer_key_id) == Some(official.as_str())).then(|| v.index.server.clone())?
     }
 
-    /// The newer release this plugin updates to, installed; None when it's current or the
-    /// release needs a review.
-    async fn update_one(&self, entry: &LockEntry) -> Result<Option<semver::Version>, WsError> {
+    /// Install the newer release when it widens nothing; otherwise say why it waits for a review.
+    async fn update_one(&self, entry: &LockEntry) -> Result<Step, WsError> {
         let _g = self.ops.lock().await;
         // Only Runewatt's own catalogs: a newer version listed anywhere else (a local catalog
         // an admin added) would win the lookup, fail the signer check and hold the plugin back
@@ -139,25 +197,37 @@ impl PluginSystem {
         let Some((c, v, id)) =
             super::resolve_catalogs(self.official_catalogs(), &entry.id, &semver::VersionReq::STAR, &api)
         else {
-            return Ok(None);
+            return Ok(Step::Current);
         };
         if id != entry.id || v.version <= entry.version || c.github.is_some() {
-            return Ok(None);
+            return Ok(Step::Current);
         }
         let bytes = self.fetch(&c, &v.source).await?;
         let pkg = Package::from_bytes(&bytes, &PackageLimits::default()).map_err(pkg_err)?;
         let (prov, listed) = self.provenance_listed(&c, &id, &v, &pkg, &sha256_digest(&bytes)).await?;
         let updated = self
-            .with_installer_for(&c, |i| -> runewatt_pkg::Result<Option<LockEntry>> {
+            .with_installer_for(&c, |i| -> runewatt_pkg::Result<Result<LockEntry, String>> {
                 let plan = i.plan(bytes, Some(v.source.clone()), Some((&c.index, &id, &v)))?;
-                let official = self.signed_first_party(&plan.verification.trusted_signers);
-                if !official || plan.consent_diff.as_ref().is_none_or(ConsentDiff::needs_consent) {
-                    return Ok(None);
+                if !self.signed_first_party(&plan.verification.trusted_signers) {
+                    let by = plan.verification.trusted_signers.join(", ");
+                    return Ok(Err(format!("the new release is signed by {by}, not one of Runewatt's own keys")));
                 }
-                i.commit(plan, CommitOptions { approval: Approval::KeepExisting, allow_downgrade: false }).map(Some)
+                match plan.consent_diff.as_ref() {
+                    None => return Ok(Err("it can't be compared with the installed copy".into())),
+                    Some(d) if d.needs_consent() => {
+                        let summary = d.summary();
+                        let asks = if summary.is_empty() { "more than before".into() } else { summary.join("; ") };
+                        return Ok(Err(format!("it asks for {asks}")));
+                    }
+                    Some(_) => {}
+                }
+                i.commit(plan, CommitOptions { approval: Approval::KeepExisting, allow_downgrade: false }).map(Ok)
             })
             .map_err(pkg_err)?;
-        let Some(updated) = updated else { return Ok(None) };
+        let updated = match updated {
+            Ok(u) => u,
+            Err(why) => return Ok(Step::Review(v.version.clone(), why)),
+        };
         self.save_provenance(&updated, prov.as_ref(), listed);
         self.unload(&updated.id).await;
         if updated.enabled
@@ -165,8 +235,12 @@ impl PluginSystem {
         {
             tracing::warn!(plugin = %updated.id, "updated but failed to start: {e:#}");
         }
-        Ok(Some(updated.version))
+        Ok(Step::Updated(updated.version))
     }
+}
+
+fn outcome(entry: &LockEntry, to: &semver::Version, outcome: &'static str, reason: Option<String>) -> PluginOutcome {
+    PluginOutcome { id: entry.id.clone(), from: entry.version.to_string(), to: to.to_string(), outcome, reason }
 }
 
 #[cfg(test)]
@@ -321,6 +395,31 @@ mod tests {
         let other = SecretKeyFile::generate();
         let (entry, _) = after_update(|key| linen("1.0.0", None, key), Some(linen("2.0.0", None, &other))).await;
         assert_eq!(entry.version.to_string(), "1.0.0");
+    }
+
+    /// The Updates panel hears what each check did: updated, or waiting and why.
+    #[tokio::test]
+    async fn each_check_says_what_it_did_with_each_plugin() {
+        let (_root, system, task, _) = started(|key| linen("1.1.0", Some(512), key), None, true).await;
+        assert_eq!(system.plugin_check(), Value::Null, "nothing checked yet");
+        system.update_official().await;
+        let check = system.plugin_check();
+        assert!(check["at"].as_u64().unwrap() > 0);
+        let p = &check["plugins"][0];
+        assert_eq!((p["id"].as_str(), p["from"].as_str(), p["to"].as_str()), (Some(ID), Some("1.0.0"), Some("1.1.0")));
+        assert_eq!(p["outcome"], "review");
+        assert!(p["reason"].as_str().unwrap().starts_with("it asks for "), "{p}");
+        system.shutdown().await;
+        task.abort();
+
+        let (_root, system, task, _) = started(|key| linen("1.1.0", None, key), None, true).await;
+        system.update_official().await;
+        assert_eq!(
+            system.plugin_check()["plugins"],
+            json!([{"id": ID, "from": "1.0.0", "to": "1.1.0", "outcome": "updated"}])
+        );
+        system.shutdown().await;
+        task.abort();
     }
 
     /// A higher version in another catalog doesn't hold back the official release.

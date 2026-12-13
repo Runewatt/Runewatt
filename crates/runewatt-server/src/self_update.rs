@@ -410,6 +410,7 @@ impl Updater {
             "download_failed": failed,
             "checked_at": catalog.get("last_attempt").cloned().unwrap_or(Value::Null),
             "problem": catalog.get("problem").cloned().unwrap_or(Value::Null),
+            "plugins": self.plugins.as_ref().map_or(Value::Null, |p| p.plugin_check()),
         })
     }
 

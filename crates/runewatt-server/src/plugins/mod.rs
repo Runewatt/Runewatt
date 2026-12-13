@@ -570,6 +570,8 @@ pub struct PluginSystem {
     /// Key ids of Runewatt's own signing keys: this release's bundle and the catalog
     /// publisher. Empty without a bundle (development), where nothing updates by itself.
     first_party: BTreeSet<String>,
+    /// What the last catalog check did with each installed plugin that has a newer release.
+    last_plugin_check: Mutex<Option<auto_update::PluginCheck>>,
 }
 
 /// Verified theme packs, reused until the lockfile, trust store, package store or the set of
@@ -674,6 +676,7 @@ impl PluginSystem {
             vouched: Mutex::new(HashMap::new()),
             auto_update: std::sync::atomic::AtomicBool::new(opts_auto_update),
             first_party,
+            last_plugin_check: Mutex::new(None),
         });
         me.migrate_official_ids().await;
         // Lockfiles from before domains were held: settle once who holds each.

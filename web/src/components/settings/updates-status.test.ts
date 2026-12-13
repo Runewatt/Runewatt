@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, type App } from 'vue'
 import { createPinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import UpdatesStatus, { type UpdatesView } from './UpdatesStatus.vue'
 import { useHass } from '@/stores/hass'
 
@@ -30,7 +31,8 @@ const base: UpdatesView = {
 async function mount(status: UpdatesView | null, checked?: UpdatesView) {
   const el = document.createElement('div')
   document.body.appendChild(el)
-  app = createApp(UpdatesStatus).use(createPinia())
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:any(.*)*', component: { template: '<div />' } }] })
+  app = createApp(UpdatesStatus).use(createPinia()).use(router)
   const hass = useHass()
   await hass.connectDemo()
   const conn = hass.conn!
@@ -71,6 +73,21 @@ describe('the Updates status', () => {
     const { el } = await mount({ ...base, mode: 'off', newest: '0.8.124', newer: true })
     await until(() => !!el.querySelector('[data-testid="updates-status"]'))
     expect(text()).toBe('Runewatt 0.8.124 is out. Turn on updates above, or update the image or package.')
+  })
+
+  it('says what the last check did with each plugin, and links a review', async () => {
+    const plugins = { at: base.checked_at!, plugins: [
+      { id: 'runewatt.hue', from: '0.7.0', to: '0.7.1', outcome: 'updated' as const },
+      { id: 'runewatt.samsung_tv', from: '0.2.4', to: '0.2.5', outcome: 'review' as const, reason: 'it asks for new capability lan:wol (Medium)' },
+      { id: 'runewatt.sonos', from: '0.1.0', to: '0.1.2', outcome: 'failed' as const, reason: 'the download failed' },
+    ] }
+    const { el } = await mount({ ...base, plugins })
+    await until(() => !!el.querySelector('[data-testid="plugin-outcomes"]'))
+    const items = [...el.querySelectorAll('[data-testid="plugin-outcomes"] li')].map((li) => li.textContent?.trim())
+    expect(items[0]).toMatch(/ updated from 0\.7\.0 to 0\.7\.1\.$/)
+    expect(items[1]).toMatch(/ 0\.2\.5 waits for your review: it asks for new capability lan:wol \(Medium\)\.\s*Review it$/)
+    expect(items[2]).toMatch(/ 0\.1\.2 didn't update: the download failed\.$/)
+    expect(el.querySelector<HTMLAnchorElement>('[data-testid="plugin-outcomes"] a')!.getAttribute('href')).toBe('/plugins')
   })
 
   it("shows nothing on a server that can't check", async () => {
