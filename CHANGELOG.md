@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.23 (2026-12-13)
+
+- The server no longer builds two C libraries it never used (zstd and Intel's profiling hooks), which came along with the plugin engine's defaults.
+
 ## v0.8.22 (2026-12-13)
 
 - Long labels in the side rail, such as Notifications, now shrink to fit instead of breaking mid-word.
