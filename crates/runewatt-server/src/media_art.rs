@@ -5,7 +5,8 @@
 //! server, so it asks here: the picture is fetched from the address only if the plugin that
 //! owns the player may reach it under its LAN grants (pinned to the address that passed, as
 //! camera snapshots are), only if it's a PNG, JPEG or WebP picture of at most [`MAX_BYTES`],
-//! and it comes back as a `data:` URL. The last few are kept, keyed by address.
+//! and it comes back as a `data:` URL. The last few are kept, keyed by the owner, the address
+//! and where it led, and found again only after the same checks pass.
 
 use crate::camera::snapshot::{self, SnapshotSource};
 use crate::entity_services::EntityServiceRouter;
@@ -26,12 +27,15 @@ pub const MAX_BYTES: usize = 2 << 20;
 /// How many pictures are kept.
 const KEEP: usize = 24;
 
+/// What a kept picture was fetched for: a player owned by `.0`, from address `.1`, reached at `.2`.
+type Kept = (String, String, SocketAddr);
+
 pub struct MediaArt {
     runewatt: Runewatt,
     router: Arc<EntityServiceRouter>,
     plugins: Option<Arc<PluginSystem>>,
-    /// (address, data URL), newest last.
-    kept: Mutex<VecDeque<(String, Arc<str>)>>,
+    /// (owner, address, where it led; data URL), newest last.
+    kept: Mutex<VecDeque<(Kept, Arc<str>)>>,
 }
 
 /// Where a player's picture is: the attribute's value, if it's one this can fetch.
@@ -65,10 +69,6 @@ impl MediaArt {
         }
         let state = self.runewatt.states.get(&id).ok_or_else(none)?;
         let url = picture_url(&state.attributes).ok_or_else(none)?;
-        let key = url.to_string();
-        if let Some((_, d)) = self.kept.lock().iter().find(|(u, _)| *u == key) {
-            return Ok(json!({ "url": d.as_ref() }));
-        }
         let owner = self.router.owner_of(&id).ok_or_else(none)?;
         let plugins = self.plugins.as_ref().filter(|p| p.manager.status(&owner).is_some()).ok_or_else(none)?;
         let host = url.host_str().ok_or_else(none)?.trim_matches(['[', ']']).to_owned();
@@ -78,13 +78,13 @@ impl MediaArt {
             .check_lan_target(&owner, "http", &host, port)
             .await
             .map_err(|e| WsError::new("unauthorized", format!("{owner} may not reach {host}:{port}: {e}")))?;
-        let src = SnapshotSource {
-            url,
-            pin: Some(SocketAddr::new(ip, port)),
-            creds: None,
-            cert_sha256: None,
-            headers: vec![],
-        };
+        // Kept for this owner and address only: another player naming the same address gets
+        // it only once its own plugin passes the same check.
+        let key: Kept = (owner, url.to_string(), SocketAddr::new(ip, port));
+        if let Some((_, d)) = self.kept.lock().iter().find(|(k, _)| *k == key) {
+            return Ok(json!({ "url": d.as_ref() }));
+        }
+        let src = SnapshotSource { url, pin: Some(key.2), creds: None, cert_sha256: None, headers: vec![] };
         let pic = snapshot::fetch(&src).await.map_err(|e| WsError::new("unavailable", format!("{entity_id}: {e}")))?;
         let d: Arc<str> = data_url(&pic.content_type, &pic.body)
             .map_err(|e| WsError::new("unavailable", format!("{entity_id}: {e}")))?
@@ -152,5 +152,23 @@ mod tests {
         assert!(data_url("image/svg+xml", b"<svg/>").is_err());
         assert!(data_url("text/html", b"<p>").is_err());
         assert!(data_url("image/jpeg", &vec![0; MAX_BYTES + 1]).is_err());
+    }
+
+    /// A picture kept for one player isn't handed out for another naming the same address
+    /// before that player's own plugin passes the checks.
+    #[tokio::test]
+    async fn kept_pictures_need_the_checks_too() {
+        let rw = Runewatt::new_in_memory();
+        let router = EntityServiceRouter::new(rw.clone());
+        let art = MediaArt::new(rw.clone(), router.clone(), None);
+        let url = "http://192.168.1.20:1400/art.jpg";
+        let id: EntityId = "media_player.den".parse().unwrap();
+        let mut a = serde_json::Map::new();
+        a.insert("entity_picture".into(), json!(url));
+        rw.states.set(id.clone(), "playing", a, Default::default()).unwrap();
+        router.claim(id, "other", Arc::new(|_| Box::pin(async { Ok(None) })));
+        let kept = ("speakers".to_owned(), url.to_owned(), "192.168.1.20:1400".parse().unwrap());
+        art.kept.lock().push_back((kept, "data:image/jpeg;base64,AA==".into()));
+        assert!(art.art("media_player.den").await.is_err());
     }
 }
