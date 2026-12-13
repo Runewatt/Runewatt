@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.5 (2026-12-12)
+
+- Add scoped IPv6 mDNS discovery to `runewatt:udp@0.3.0`. Answers return IPv6 endpoints with interface scope, SRV port and TXT data under the existing `lan:discover:mdns` grant and budget. Discovered endpoints authorize IPv6 sends to exactly that scope and port, and never widen other transports.
+
 ## v0.8.4 (2026-12-12)
 
 - Add scoped IPv6 UDP unicast for Wasm plugins (`runewatt:udp@0.3.0`), the first step of the Wasm Matter transport. Endpoints carry their interface scope; existing `lan:udp` grants authorize exact scoped identities, and link-local needs a nonzero scope. Mapped, public, loopback, self and multicast destinations are refused. Sends are capped at 1232 bytes and receives at 2048 bytes, and only contacted, still-authorized peers are delivered. Older LAN agents reject the request.
