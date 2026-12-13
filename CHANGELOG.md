@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.4 (2026-12-12)
+
+- Add scoped IPv6 UDP unicast for Wasm plugins (`runewatt:udp@0.3.0`), the first step of the Wasm Matter transport. Endpoints carry their interface scope; existing `lan:udp` grants authorize exact scoped identities, and link-local needs a nonzero scope. Mapped, public, loopback, self and multicast destinations are refused. Sends are capped at 1232 bytes and receives at 2048 bytes, and only contacted, still-authorized peers are delivered. Older LAN agents reject the request.
+
 ## v0.8.3 (2026-12-12)
 
 - One search on the Plugins page now filters installed plugins, the catalog and the network together, with matching counts on every tab. The network tab can clear its filters and keeps a selected kind reachable when nothing matches; replies to superseded searches are ignored.
