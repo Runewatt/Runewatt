@@ -53,8 +53,8 @@ fn pairing_waits_for_the_viewer() {
     assert_eq!(h.attr(TV, "connection"), json!("paired"));
     assert_eq!(h.attr(TV, "paired"), json!(true));
     assert!(h.host().logs.iter().any(|(_, m)| m.contains("paired with the Samsung TV Living Room")));
-    // The 1 s pairing timer is gone again: only the poll timer remains.
-    assert_eq!(h.host().timers.keys().collect::<Vec<_>>(), ["poll"]);
+    // The 1 s pairing timer is gone again: only polling and the network search remain.
+    assert_eq!(h.host().timers.keys().collect::<Vec<_>>(), ["discover", "poll"]);
     // Pairing with no target now asks nobody.
     let r = h.call("samsung_tv.pair", &[], json!({})).unwrap().unwrap();
     assert!(r["status"].as_str().unwrap().contains("paired already"), "{r}");
@@ -77,7 +77,7 @@ fn denied_or_ignored_prompt() {
     h.call("samsung_tv.pair", &[], json!({})).unwrap();
     h.advance(Duration::from_secs(61)).unwrap();
     assert!(h.host().logs.iter().any(|(_, m)| m.contains("pairing timed out")));
-    assert_eq!(h.host().timers.keys().collect::<Vec<_>>(), ["poll"]);
+    assert_eq!(h.host().timers.keys().collect::<Vec<_>>(), ["discover", "poll"]);
     assert_eq!(h.attr(TV, "connection"), json!("not_paired"));
     assert!(h.attr(TV, "connection_error").as_str().unwrap().contains("Nobody pressed Allow on Living Room"));
 }
@@ -201,7 +201,7 @@ fn turn_on_without_mac_explains_how() {
     let mut h = harness(&tv, json!({ "host": HOST }));
     assert_eq!(h.state(TV).supported_features & 128, 0);
     let e = h.call("media_player.turn_on", &[TV], json!({})).unwrap_err();
-    assert!(e.contains("add the TV's MAC") && e.contains("64:1c:ae:12:34:56"), "{e}");
+    assert!(e.contains("add the TV's MAC") && e.contains("64:1c:ae:12:34:56") && e.contains("TV MAC addresses"), "{e}");
     assert!(h.host().lan.wol_log.is_empty());
 }
 
@@ -220,4 +220,102 @@ fn certificate_is_pinned_on_first_use() {
     let e = h.call("media_player.volume_up", &[TV], json!({})).unwrap_err();
     assert!(e.contains("certificate changed"), "{e}");
     assert!(impostor.state().keys.is_empty());
+}
+
+const FIREPLACE: &str = "192.168.1.71";
+const FIREPLACE_MAC: &str = "5C:C1:D7:9B:22:66";
+const FIRE: &str = "media_player.fireplace";
+
+#[test]
+fn finds_every_tv_and_pairs_each_on_its_own() {
+    let living = Tv::new("on", Prompt::Accept).named("Living Room", MAC, Some(true));
+    let fireplace = Tv::new("on", Prompt::Pending).named("Fireplace", FIREPLACE_MAC, Some(true));
+    let net = net(&living)
+        .http(FIREPLACE, fireplace.clone())
+        .tcp_with(FIREPLACE, 8002, fireplace.remote())
+        .on_wol(FIREPLACE_MAC, fireplace.waker())
+        .ssdp(living.ssdp(HOST))
+        .ssdp(fireplace.ssdp(FIREPLACE));
+    let cfg = json!({ "host": HOST, "mac": MAC, "frame_art": true, "macs": [FIREPLACE_MAC] });
+    let mut h = Harness::new("samsung-tv").config(cfg).net(net).build().unwrap();
+    h.init().unwrap();
+    // The TV entered in the settings answers the search too, and isn't added twice.
+    assert_eq!(h.host().entities.values().filter(|e| e.domain == "media_player").count(), 2);
+    assert_eq!(h.find("media_player", &FIREPLACE_MAC.to_ascii_lowercase()), FIRE);
+    assert!(h.host().logs.iter().any(|(_, m)| m.contains("found the Samsung TV Fireplace at 192.168.1.71")));
+    let names: Vec<Value> = h.attr(FIRE, "tvs").as_array().unwrap().iter().map(|t| t["name"].clone()).collect();
+    assert_eq!(names, [json!("Living Room"), json!("Fireplace")]);
+    assert_eq!(h.attr(FIRE, "mac_address"), json!("5c:c1:d7:9b:22:66"));
+
+    // Pairing with no target asks every TV; each answers on its own.
+    let r = h.call("samsung_tv.pair", &[], json!({})).unwrap().unwrap();
+    assert_eq!(r["tvs"].as_array().unwrap().len(), 2);
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(h.attr(TV, "connection"), json!("paired"));
+    assert_eq!(h.attr(FIRE, "connection"), json!("waiting"));
+    assert_eq!(h.attr(TV, "tvs")[1]["connection"], json!("waiting"));
+    fireplace.accept_prompt();
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(h.attr(FIRE, "connection"), json!("paired"));
+    assert!(token(&h, HOST).is_some() && token(&h, FIREPLACE).is_some());
+    assert_eq!(h.host().timers.keys().collect::<Vec<_>>(), ["discover", "poll"]);
+
+    // Commands go to the TV named, and each TV wakes with its own MAC address.
+    h.call("media_player.volume_up", &[FIRE], json!({})).unwrap();
+    assert_eq!(fireplace.state().keys, vec!["KEY_VOLUP"]);
+    assert!(living.state().keys.is_empty());
+    let e = h.call("samsung_tv.send_key", &[], json!({ "key": "KEY_HOME" })).unwrap_err();
+    assert!(e.contains("choose which TV"), "{e}");
+    let e = h.call("samsung_tv.art_request", &[TV, FIRE], json!({ "action": "list" })).unwrap_err();
+    assert!(e.contains("exactly one"), "{e}");
+    assert_eq!(h.state(FIRE).supported_features & 128, 128);
+    fireplace.0.lock().unwrap().power = "standby".into();
+    h.call("media_player.turn_on", &[FIRE], json!({})).unwrap();
+    assert_eq!(h.host().lan.wol_log, vec![FIREPLACE_MAC.to_string()]);
+
+    // After a restart the found TV is found again, still paired.
+    h.restart().unwrap();
+    assert_eq!(h.attr(FIRE, "connection"), json!("paired"));
+    assert_eq!(h.attr(TV, "connection"), json!("paired"));
+    assert_eq!(fireplace.state().prompts_shown, 1);
+}
+
+#[test]
+fn a_found_tv_that_moves_keeps_its_pairing() {
+    let tv = Tv::new("on", Prompt::Accept).named("Fireplace", FIREPLACE_MAC, Some(true));
+    let at = |ip: &str| FakeNet::new().http(ip, tv.clone()).tcp_with(ip, 8002, tv.remote()).ssdp(tv.ssdp(ip));
+    let mut h = Harness::new("samsung-tv").config(json!({ "frame_art": true })).net(at(FIREPLACE)).build().unwrap();
+    h.init().unwrap();
+    h.call("samsung_tv.pair", &[FIRE], json!({})).unwrap();
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(h.attr(FIRE, "connection"), json!("paired"));
+
+    // A new DHCP lease: the TV answers somewhere else.
+    h.host_mut().lan.net = Box::new(at("192.168.1.99"));
+    h.advance(Duration::from_secs(10)).unwrap();
+    assert_eq!(h.attr(FIRE, "connection"), json!("unreachable"));
+    h.advance(Duration::from_secs(120)).unwrap();
+    assert!(h.host().logs.iter().any(|(_, m)| m.contains("Fireplace moved from 192.168.1.71 to 192.168.1.99")));
+    h.advance(Duration::from_secs(10)).unwrap();
+    assert_eq!(h.attr(FIRE, "address"), json!("192.168.1.99"));
+    assert_eq!(h.attr(FIRE, "connection"), json!("paired"));
+    assert_eq!(token(&h, "192.168.1.99"), Some("11110001".into()));
+    assert_eq!(token(&h, FIREPLACE), None);
+    h.call("media_player.volume_up", &[FIRE], json!({})).unwrap();
+    assert_eq!(tv.state().prompts_shown, 1, "no new prompt at the new address");
+}
+
+#[test]
+fn settings_that_cant_work_say_why() {
+    let start = |cfg: Value| {
+        let mut h = Harness::new("samsung-tv").config(cfg).net(FakeNet::new()).build().unwrap();
+        h.init().map(|_| h)
+    };
+    let e = start(json!({ "discover": false })).err().unwrap();
+    assert!(e.contains("enter a TV address"), "{e}");
+    let e = start(json!({ "host": HOST, "macs": ["5C:C1:D7:9B:22"] })).err().unwrap();
+    assert!(e.contains("isn't a MAC address"), "{e}");
+    // Nothing entered and nothing found yet: running, waiting for TVs to turn up.
+    let h = start(json!({})).unwrap();
+    assert_eq!(h.host().entities.values().filter(|e| e.domain == "media_player").count(), 0);
 }

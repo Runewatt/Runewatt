@@ -6,6 +6,14 @@ Samsung Tizen TVs (2016+) controlled locally: power (Wake-on-LAN on), volume, mu
 - Domain: `samsung_tv`
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 
+## More than one TV
+
+The plugin looks for Samsung TVs on the network (SSDP, at start and every ten minutes, or every two while a TV it found before is missing) and adds each TV that answers its local API. TVs it can't find, such as ones on another subnet, go in `hosts`; `host` is optional now and keeps working as before. A TV found at a new address (a new DHCP lease) keeps its entity and pairing; a TV entered by address that also answers the search isn't added twice. Turn `discover` off to use only the addresses entered.
+
+To turn a TV on, enter its MAC address in `macs`, written as the TV reports it (its entity's `mac_address` attribute); each address wakes the TV that reports it. `mac` stays the MAC for the `host` TV.
+
+Commands without a target go to the only TV when there is one; with more, name the TV. Gallery calls always name exactly one TV.
+
 ## Pairing
 
 Each TV has to allow Runewatt once. Press **Pair** on the TV's Frame gallery page (or call `samsung_tv.pair`), then choose **Allow** on the TV's screen with its remote within about a minute. Nothing asks the TV on its own: until it is paired, the entity and the gallery say so, and commands answer with what to do.
@@ -14,7 +22,7 @@ Every TV entity reports how its link stands:
 
 - `connection`: `paired`, `not_paired`, `waiting` (the prompt is on the TV), `refused` or `unreachable`
 - `connection_error`: why the last attempt failed, in a sentence, when it did
-- `tv_name`, `address`, `paired`, `art_supported` (from the TV's FrameTVSupport, when it says)
+- `tv_name`, `address`, `mac_address` (as the TV reports it), `paired`, `art_supported` (from the TV's FrameTVSupport, when it says)
 - `tvs`: every TV the plugin knows, with each one's `entity_id`, `name`, `connection`, `art_supported` and `frame_art`, so a gallery page can list the others
 
 A TV that turned Runewatt away keeps doing so until you allow it under Settings > General > External Device Manager > Device Connection Manager > Device List; then pair again. The entity takes the name the TV gives itself (an existing entity keeps its id). Tokens are kept per TV address; the token saved by 0.2.3 and earlier carries over.

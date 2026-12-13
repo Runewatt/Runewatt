@@ -8,13 +8,14 @@
 //!          keys: {"method":"ms.remote.control","params":{"Cmd":"Click","DataOfCmd":"KEY_VOLUP",...}}
 //!          apps: ms.channel.emit ed.installedApp.get / ed.apps.launch
 //! Power on: Wake-on-LAN (host-sent magic packet to the configured MAC).
+//! Finding: SSDP urn:samsung.com:device:RemoteControlReceiver:1, then the REST answer above.
 //!
 //! Every TV asks for its own "Allow" the first time Runewatt connects, so pairing, the token
 //! and the reason a TV can't be used are kept per TV and published on its entity
 //! (`connection`, `paired`, `connection_error`), with every TV's summary in `tvs` so a page
 //! about one TV can say what the others are waiting for.
 
-use runewatt_plugin_sdk::lan::{TcpConn, TlsExt, Trust, tls, wake_on_lan};
+use runewatt_plugin_sdk::lan::{TcpConn, TlsExt, Trust, search_ssdp, tls, wake_on_lan};
 use runewatt_plugin_sdk::prelude::*;
 use runewatt_plugin_sdk::services::{ResponseSupport, ServiceDef};
 use runewatt_plugin_sdk::util::base64_encode;
@@ -31,28 +32,53 @@ const BASE_FEATURES: u32 = 1 | 8 | 16 | 32 | 256 | 1024 | 2048 | 4096 | 16384;
 const TURN_ON: u32 = 128;
 const INPUTS: &[(&str, &str)] =
     &[("TV", "KEY_TV"), ("HDMI1", "KEY_HDMI1"), ("HDMI2", "KEY_HDMI2"), ("HDMI3", "KEY_HDMI3"), ("HDMI4", "KEY_HDMI4")];
+const ST: &str = "urn:samsung.com:device:RemoteControlReceiver:1";
+/// Looks for TVs this often, or every tick of the timer while a TV found before is missing.
+const RESCAN_MS: u64 = 600_000;
+const DISCOVER_TIMER: &str = "discover";
 const REFUSED: &str = "allow it on the TV under Settings > General > External Device Manager > Device Connection Manager > Device List, then pair again";
 
 #[derive(Deserialize)]
 struct Cfg {
     #[serde(default)]
     host: Option<String>,
+    /// More TVs, by address.
+    #[serde(default)]
+    hosts: Vec<String>,
     #[serde(default)]
     frame_art: bool,
     #[serde(default)]
     mac: Option<String>,
+    /// MAC addresses to wake TVs with; each goes to the TV that reports it.
+    #[serde(default)]
+    macs: Vec<String>,
+    #[serde(default = "yes")]
+    discover: bool,
     #[serde(default = "default_poll")]
     poll_seconds: u64,
 }
 fn default_poll() -> u64 {
     10
 }
+fn yes() -> bool {
+    true
+}
+
+/// A MAC address as `aa:bb:cc:dd:ee:ff`, whichever way it was written.
+fn norm_mac(s: &str) -> Option<String> {
+    let hex: String = s.chars().filter(|c| !matches!(c, ':' | '-' | '.' | ' ')).collect();
+    if hex.len() != 12 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let hex = hex.to_ascii_lowercase();
+    Some((0..6).map(|i| &hex[i * 2..i * 2 + 2]).collect::<Vec<_>>().join(":"))
+}
 
 impl Cfg {
     /// The TV addresses entered in the settings, without blanks or repeats.
     fn hosts(&self) -> Vec<String> {
         let mut out: Vec<String> = vec![];
-        for h in self.host.iter().map(|h| h.trim()).filter(|h| !h.is_empty()) {
+        for h in self.host.iter().chain(&self.hosts).map(|h| h.trim()).filter(|h| !h.is_empty()) {
             if !out.iter().any(|o| o.eq_ignore_ascii_case(h)) {
                 out.push(h.to_string());
             }
@@ -81,6 +107,9 @@ struct Saved {
     /// The token the TV handed out when someone pressed Allow on it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     token: Option<String>,
+    /// Found on the network rather than entered in the settings.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    found: bool,
 }
 
 impl Saved {
@@ -197,12 +226,15 @@ fn first_uid(legacy: bool, cfg_mac: Option<&str>, wifi_mac: Option<&str>, host: 
     wifi_mac.map(str::to_ascii_lowercase).unwrap_or_else(|| host.to_string())
 }
 
-fn register(saved: &Saved, wake: Option<&str>) -> Result<Entity> {
+/// `host`: the TV's address now, so Runewatt can make it one device with the same TV other
+/// plugins found.
+fn register(saved: &Saved, host: &str, wake: Option<&str>) -> Result<Entity> {
     let name = saved.name();
     let features = BASE_FEATURES | if wake.is_some() { TURN_ON } else { 0 };
     let dev = DeviceInfo::new(format!("samsung-tv:{}", saved.uid), &name)
         .manufacturer("Samsung")
-        .model(saved.model.as_deref().unwrap_or("Samsung TV"));
+        .model(saved.model.as_deref().unwrap_or("Samsung TV"))
+        .address(host);
     Entity::register(
         EntityDescription::new("media_player", &saved.uid)
             .name(&name)
@@ -348,6 +380,25 @@ impl Tv {
         connection(self.link, self.reachable)
     }
 
+    /// Not in the middle of a gallery job or a pairing.
+    fn idle(&self) -> bool {
+        !self.art.busy() && matches!(self.pairing, Pairing::Idle)
+    }
+
+    fn same_tv(&self, i: &Info) -> bool {
+        let mac = |m: Option<&str>| m.and_then(norm_mac);
+        mac(i.wifi_mac.as_deref()).is_some_and(|m| mac(self.saved.wifi_mac.as_deref()) == Some(m))
+    }
+
+    /// The TV turned up at another address (a new DHCP lease): follow it.
+    fn move_to(&mut self, host: &str) {
+        info!("{} moved from {} to {host}", self.name(), self.host);
+        self.host = host.to_string();
+        self.art = art::Art::new(format!("{}:{host}", art::TIMER));
+        self.apps.clear();
+        self.dirty = true;
+    }
+
     /// The gallery page shows for TVs that may have art: Frame Art Mode is on and the TV
     /// hasn't said it isn't a Frame.
     fn frame_art(&self, cfg: &Cfg) -> bool {
@@ -374,6 +425,9 @@ impl Tv {
         if let Some(e) = &self.error {
             attrs["connection_error"] = json!(e);
         }
+        if let Some(m) = &self.saved.wifi_mac {
+            attrs["mac_address"] = json!(m);
+        }
         self.entity.set(state, attrs)?;
         Ok(())
     }
@@ -389,7 +443,7 @@ impl Tv {
                 let (changed, renamed) = self.saved.learn(&i);
                 self.dirty |= changed;
                 if renamed {
-                    self.entity = register(&self.saved, wake)?;
+                    self.entity = register(&self.saved, &self.host, wake)?;
                 }
             }
             Err(e) => {
@@ -485,8 +539,8 @@ impl Tv {
             ("media_player", "turn_on") => match wake {
                 Some(mac) => wake_on_lan(mac)?,
                 None => bail!(
-                    "add the TV's MAC address to the config to turn it on{}",
-                    self.saved.wifi_mac.as_ref().map(|m| format!(" (it reports {m})")).unwrap_or_default()
+                    "add the TV's MAC address{} under \"TV MAC addresses\" in the settings to turn it on",
+                    self.saved.wifi_mac.as_ref().map(|m| format!(" ({m})")).unwrap_or_default()
                 ),
             },
             ("media_player", "turn_off") if self.power == "on" => self.keys(&["KEY_POWER"])?,
@@ -518,18 +572,57 @@ impl Tv {
 struct Samsung {
     cfg: Cfg,
     tvs: Vec<Tv>,
+    /// Saved TVs not in use now (taken off the settings, or found while discovery was on).
+    rest: BTreeMap<String, Saved>,
+    last_scan: Option<u64>,
 }
 
 impl Samsung {
-    /// The MAC address that wakes a TV, if one was entered for it.
-    fn wake(&self, legacy: bool) -> Option<String> {
-        self.cfg.mac.clone().filter(|m| legacy && !m.trim().is_empty())
+    /// The MAC address that wakes a TV: `mac` for the `host` TV, else the one in `mac` or
+    /// `macs` that the TV reports as its own.
+    fn wake(&self, legacy: bool, reported: Option<&str>) -> Option<String> {
+        let entered = |m: &&String| !m.trim().is_empty();
+        if legacy && let Some(m) = self.cfg.mac.iter().find(entered) {
+            return Some(m.trim().to_string());
+        }
+        let want = norm_mac(reported?)?;
+        self.cfg
+            .mac
+            .iter()
+            .chain(&self.cfg.macs)
+            .find(|m| norm_mac(m).as_ref() == Some(&want))
+            .map(|m| m.trim().to_string())
     }
 
-    fn add(&mut self, host: &str, saved: Option<Saved>, legacy: bool, legacy_token: Option<String>) -> Result<()> {
-        let probe = info(host).ok();
+    fn wake_for(&self, i: usize) -> Option<String> {
+        self.wake(self.tvs[i].legacy, self.tvs[i].saved.wifi_mac.as_deref())
+    }
+
+    /// Start keeping a TV: what was saved about it (by address, or by MAC address when it
+    /// moved), else a new one. `probe`: its REST answer, when the caller has it.
+    fn add(
+        &mut self,
+        host: &str,
+        legacy: bool,
+        legacy_token: Option<String>,
+        found: bool,
+        probe: Option<Info>,
+    ) -> Result<usize> {
+        let probe = probe.or_else(|| info(host).ok());
+        let saved = self.rest.remove(host).or_else(|| {
+            let i = probe.as_ref()?;
+            let mac = norm_mac(i.wifi_mac.as_deref()?)?;
+            let old = self.rest.iter().find(|(_, s)| s.wifi_mac.as_deref().and_then(norm_mac) == Some(mac.clone()))?;
+            let old = old.0.clone();
+            info!("{host} is the TV saved at {old}");
+            self.rest.remove(&old)
+        });
         let mut dirty = saved.is_none();
         let mut s = saved.unwrap_or_default();
+        if s.found != found {
+            s.found = found;
+            dirty = true;
+        }
         if let Some(i) = &probe {
             dirty |= s.learn(i).0;
         }
@@ -540,7 +633,7 @@ impl Samsung {
         if migrated {
             s.token = legacy_token;
         }
-        let entity = register(&s, self.wake(legacy).as_deref())?;
+        let entity = register(&s, host, self.wake(legacy, s.wifi_mac.as_deref()).as_deref())?;
         self.tvs.push(Tv {
             host: host.to_string(),
             link: if s.token.is_some() { Link::Paired } else { Link::NotPaired },
@@ -555,7 +648,58 @@ impl Samsung {
             power: probe.map_or_else(|| "off".into(), |i| i.power),
             error: None,
         });
-        Ok(())
+        Ok(self.tvs.len() - 1)
+    }
+
+    /// Look for TVs on the network. Returns the ones it added.
+    fn scan(&mut self) -> Vec<usize> {
+        if !self.cfg.discover {
+            return vec![];
+        }
+        self.last_scan = Some(timers::now_ms());
+        let answers = match search_ssdp(ST, Duration::from_secs(3)) {
+            Ok(a) => a,
+            Err(e) => {
+                debug!("looking for Samsung TVs: {e}");
+                return vec![];
+            }
+        };
+        let mut added = vec![];
+        for host in answers.into_iter().map(|a| a.address) {
+            if self.tvs.iter().any(|t| t.host.eq_ignore_ascii_case(&host)) {
+                continue;
+            }
+            let i = match info(&host) {
+                Ok(i) => i,
+                Err(e) => {
+                    debug!("{host} answered the search but not as a Samsung TV: {e}");
+                    continue;
+                }
+            };
+            // A TV entered by name, or one that moved to a new address.
+            if let Some(t) = self.tvs.iter_mut().find(|t| t.same_tv(&i)) {
+                if t.saved.found && !t.reachable && t.idle() {
+                    t.move_to(&host);
+                } else if !t.saved.found {
+                    debug!("{host} is {}, already entered as {}", t.name(), t.host);
+                }
+                continue;
+            }
+            match self.add(&host, false, None, true, Some(i)) {
+                Ok(n) => {
+                    info!("found the Samsung TV {} at {host}", self.tvs[n].name());
+                    added.push(n);
+                }
+                Err(e) => warn!("couldn't add the TV at {host}: {e}"),
+            }
+        }
+        added
+    }
+
+    /// Time to look again: every so often, and sooner while a TV found before is missing.
+    fn scan_due(&self) -> bool {
+        let missing = self.tvs.iter().any(|t| t.saved.found && !t.reachable);
+        missing || self.last_scan.is_none_or(|at| timers::now_ms().saturating_sub(at) >= RESCAN_MS)
     }
 
     fn publish(&mut self) -> Result<()> {
@@ -564,7 +708,8 @@ impl Samsung {
             tv.publish(&self.cfg, &tvs)?;
         }
         if self.tvs.iter().any(|t| t.dirty) {
-            let all: BTreeMap<&str, &Saved> = self.tvs.iter().map(|t| (t.host.as_str(), &t.saved)).collect();
+            let mut all: BTreeMap<&str, &Saved> = self.rest.iter().map(|(h, s)| (h.as_str(), s)).collect();
+            all.extend(self.tvs.iter().map(|t| (t.host.as_str(), &t.saved)));
             storage::set_json("tvs", &all)?;
             for tv in &mut self.tvs {
                 tv.dirty = false;
@@ -574,7 +719,7 @@ impl Samsung {
     }
 
     fn refresh(&mut self, index: usize) -> Result<()> {
-        let wake = self.wake(self.tvs[index].legacy);
+        let wake = self.wake_for(index);
         self.tvs[index].refresh(wake.as_deref())
     }
 
@@ -650,8 +795,13 @@ impl Plugin for Samsung {
     fn init(config: Config) -> Result<Self> {
         let cfg: Cfg = config.de()?;
         let hosts = cfg.hosts();
-        if hosts.is_empty() {
-            bail!("enter the TV's address in the settings");
+        if hosts.is_empty() && !cfg.discover {
+            bail!("enter a TV address in the settings, or turn on finding TVs on the network");
+        }
+        for m in cfg.mac.iter().chain(&cfg.macs).filter(|m| !m.trim().is_empty()) {
+            if norm_mac(m).is_none() {
+                bail!("\"{}\" isn't a MAC address (like 64:1c:ae:12:34:56)", m.trim());
+            }
         }
         for (svc, desc) in [
             (
@@ -673,15 +823,24 @@ impl Plugin for Samsung {
             }
         }
         timers::every("poll", Duration::from_secs(cfg.poll_seconds.max(5)))?;
-        let mut saved: BTreeMap<String, Saved> = storage::get_json("tvs")?.unwrap_or_default();
+        timers::every(DISCOVER_TIMER, Duration::from_secs(120))?;
+        let rest: BTreeMap<String, Saved> = storage::get_json("tvs")?.unwrap_or_default();
         // Before 0.2.4 the one TV's token was kept on its own.
         let legacy_token = storage::get_string("token")?;
         let legacy_host = cfg.host.as_deref().map(str::trim).map(String::from);
-        let mut me = Samsung { cfg, tvs: vec![] };
+        let mut me = Samsung { cfg, tvs: vec![], rest, last_scan: None };
         for host in hosts {
             let legacy = legacy_host.as_deref().is_some_and(|h| h.eq_ignore_ascii_case(&host));
             let token = if legacy { legacy_token.clone() } else { None };
-            me.add(&host, saved.remove(&host), legacy, token)?;
+            me.add(&host, legacy, token, false, None)?;
+        }
+        me.scan();
+        // TVs found before that didn't answer this time: shown, and looked for again soon.
+        if me.cfg.discover {
+            let missing: Vec<String> = me.rest.iter().filter(|(_, s)| s.found).map(|(h, _)| h.clone()).collect();
+            for host in missing {
+                me.add(&host, false, None, true, None)?;
+            }
         }
         for i in 0..me.tvs.len() {
             me.refresh(i)?;
@@ -707,9 +866,20 @@ impl Plugin for Samsung {
         if timer == PAIRING_TIMER {
             return self.step_pairing();
         }
+        if timer == DISCOVER_TIMER {
+            if !self.scan_due() {
+                return Ok(());
+            }
+            for i in self.scan() {
+                self.refresh(i)?;
+                if self.tvs[i].saved.token.is_none() {
+                    warn!("{} isn't paired yet: {}", self.tvs[i].host, self.tvs[i].not_paired());
+                }
+            }
+            return self.publish();
+        }
         for i in 0..self.tvs.len() {
-            let tv = &self.tvs[i];
-            if !tv.art.busy() && matches!(tv.pairing, Pairing::Idle) {
+            if self.tvs[i].idle() {
                 self.refresh(i)?;
             }
         }
@@ -749,7 +919,7 @@ impl Plugin for Samsung {
             bail!("choose which TV");
         }
         for i in targets {
-            let wake = self.wake(self.tvs[i].legacy);
+            let wake = self.wake_for(i);
             let result = self.tvs[i].handle(&call, wake.as_deref());
             self.refresh(i)?;
             if let Err(e) = result {
@@ -841,11 +1011,48 @@ mod tests {
 
     #[test]
     fn addresses_without_blanks_or_repeats() {
-        let cfg =
-            |host: Option<&str>| Cfg { host: host.map(String::from), frame_art: false, mac: None, poll_seconds: 10 };
-        assert_eq!(cfg(Some(" 10.0.0.2 ")).hosts(), ["10.0.0.2"]);
-        assert!(cfg(Some("  ")).hosts().is_empty());
-        assert!(cfg(None).hosts().is_empty());
+        let cfg = |host: Option<&str>, hosts: &[&str]| Cfg {
+            host: host.map(String::from),
+            hosts: hosts.iter().map(|h| h.to_string()).collect(),
+            frame_art: false,
+            mac: None,
+            macs: vec![],
+            discover: true,
+            poll_seconds: 10,
+        };
+        assert_eq!(cfg(Some(" 10.0.0.2 "), &[]).hosts(), ["10.0.0.2"]);
+        assert!(cfg(Some("  "), &[" "]).hosts().is_empty());
+        assert!(cfg(None, &[]).hosts().is_empty());
+        assert_eq!(cfg(Some("TV.local"), &["10.0.0.3", "tv.local", "10.0.0.3"]).hosts(), ["TV.local", "10.0.0.3"]);
+    }
+
+    #[test]
+    fn each_tv_wakes_with_its_own_mac() {
+        assert_eq!(norm_mac("64-1C-AE-12-34-56").as_deref(), Some("64:1c:ae:12:34:56"));
+        assert_eq!(norm_mac("641cae123456").as_deref(), Some("64:1c:ae:12:34:56"));
+        assert_eq!(norm_mac("64:1c:ae:12:34"), None);
+        assert_eq!(norm_mac("not a mac addr"), None);
+        let me = Samsung {
+            cfg: Cfg {
+                host: Some("10.0.0.2".into()),
+                hosts: vec![],
+                frame_art: false,
+                mac: Some(" 44:5C:E9:40:55:BE ".into()),
+                macs: vec!["5C-C1-D7-9B-22-66".into(), " ".into()],
+                discover: true,
+                poll_seconds: 10,
+            },
+            tvs: vec![],
+            rest: BTreeMap::new(),
+            last_scan: None,
+        };
+        // The `host` TV keeps the MAC entered for it, whatever it reports.
+        assert_eq!(me.wake(true, None).as_deref(), Some("44:5C:E9:40:55:BE"));
+        // Others get the one they report, written as it was entered (the permission matches it).
+        assert_eq!(me.wake(false, Some("5c:c1:d7:9b:22:66")).as_deref(), Some("5C-C1-D7-9B-22-66"));
+        assert_eq!(me.wake(false, Some("44:5c:e9:40:55:be")).as_deref(), Some("44:5C:E9:40:55:BE"));
+        assert_eq!(me.wake(false, Some("00:11:22:33:44:55")), None);
+        assert_eq!(me.wake(false, None), None);
     }
 
     #[test]

@@ -8,10 +8,14 @@ JPEG uploads and the TV's slideshow with interval and shuffle controls.
 
 Install/update the Samsung TV (local) plugin to 0.2.0 on a host containing this
 change, enter its address, and enable **Frame Art Mode**. Approve its added
-device-transfer permission. Pair with `samsung_tv.pair` and accept Runewatt on the
-TV. Open the TV entity, then **Frame gallery**. The gallery also offers pairing
-when a request fails. Uploading does not automatically replace the displayed art;
-choose **Show** after upload.
+device-transfer permission. Open the TV entity, then **Frame gallery**. Until the
+TV is paired the page says so, with a **Pair** button: press it, then choose Allow
+on the TV's screen with its remote. The page follows the TV's answer and explains a
+refusal (where to allow Runewatt on the TV again) or a TV that isn't answering.
+Each TV is paired on its own. Since 0.2.5 the plugin also finds TVs on the network
+(or takes more addresses in `hosts`); the gallery then lists every TV with its state
+and opens another Frame's gallery in one click. Uploading does not automatically
+replace the displayed art; choose **Show** after upload.
 
 The gallery is a [declarative interface](plugin-ui.md) in Samsung TV’s signed
 manifest, rendered by Runewatt’s reusable gallery component. It also provides a
@@ -34,9 +38,10 @@ exist only in the current browser session.
 - Requests must target the plugin's own TV entity. Jobs/uploads are tied to the
   calling user, with one operation at a time per TV.
 - Art control uses the existing paired token over port 8002 with host-mediated
-  TOFU TLS. Photo transfers use `lan:tcp:{config.host}:1024-65535`, explicitly
+  TOFU TLS. Photo transfers use `lan:tcp:{config.host}:1024-65535` (and, since
+  0.2.5, the same range for `{config.hosts}` and `{discovered}` TVs), explicitly
   reviewed on installation/update. The plugin ignores transfer IP addresses sent
-  by the TV and always connects to the configured host. Privileged ports are denied.
+  by the TV and always connects to the TV's own address. Privileged ports are denied.
 - Samsung's transfer protocol is not uniformly encrypted: uploads honor the
   offered TLS flag; single-thumbnail downloads use plain TCP as in Easel's tested
   implementation. Neither operation goes through a cloud service.

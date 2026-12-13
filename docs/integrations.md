@@ -215,9 +215,13 @@ needs none of them.
   standby); remote control over `wss://<tv>:8002/api/v2/channels/samsung.remote.control` with a
   token the TV issues after you accept a prompt (`samsung_tv.pair`); key clicks
   (`ms.remote.control`), installed apps and app launch (`ed.installedApp.get`, `ed.apps.launch`).
+- **TVs:** any number, found by SSDP (`urn:samsung.com:device:RemoteControlReceiver:1`) or entered
+  in `host`/`hosts`; each keeps its own pairing token and follows a new DHCP address. Each entity
+  reports `connection` (paired, not_paired, waiting, refused, unreachable) and a `tvs` summary, which
+  the Frame gallery shows.
 - **Power on:** Wake-on-LAN through the new `wake` interface: the host sends the magic packet,
-  only to the MAC you typed (`lan:wol:{config.mac}`). Without a MAC configured, turn_on explains
-  what to add (and shows the MAC the TV reports).
+  only to a MAC you typed (`lan:wol:{config.mac}`, `lan:wol:{config.macs}`), each to the TV that
+  reports it. Without one, turn_on explains what to add (and shows the MAC the TV reports).
 - **Entities:** `media_player` (on/off, volume step, mute, play/pause/stop, ff/rewind, source =
   TV/HDMI1-4 + installed apps). Services `samsung_tv.send_key`, `samsung_tv.launch_app`.
 - **Security:** the TV's self-signed certificate is pinned on first use; an impostor fails.

@@ -1,6 +1,6 @@
 //! Simulated Samsung Tizen TV: REST on :8001, WebSocket remote on :8002.
 
-use runewatt_lan::{ConnInfo, FakeHttp, FakeTcpSession, Req, Resp};
+use runewatt_lan::{ConnInfo, FakeHttp, FakeTcpSession, Req, Resp, SsdpResponse};
 use serde_json::{Value, json};
 use sha1::{Digest, Sha1};
 use std::sync::{Arc, Mutex};
@@ -62,6 +62,18 @@ impl Tv {
             s.frame = frame;
         }
         self
+    }
+    /// The TV's answer to an SSDP search for Samsung remote-control receivers.
+    pub fn ssdp(&self, ip: &str) -> SsdpResponse {
+        let st = "urn:samsung.com:device:RemoteControlReceiver:1";
+        SsdpResponse {
+            address: ip.into(),
+            location: format!("http://{ip}:7676/smp_15_"),
+            search_target: st.into(),
+            usn: format!("uuid:{}::{st}", self.state().mac.to_ascii_lowercase()),
+            server: Some("SHP, UPnP/1.0, Samsung UPnP SDK/1.0".into()),
+            headers: vec![],
+        }
     }
     pub fn state(&self) -> State {
         self.0.lock().unwrap().clone()

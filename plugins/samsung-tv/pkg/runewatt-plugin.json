@@ -2,12 +2,12 @@
   "manifest_version": 1,
   "id": "runewatt.samsung_tv",
   "name": "Samsung TV (local)",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0"
   ],
-  "description": "Samsung Tizen TVs controlled locally, with pairing, power, volume, inputs and apps. Frame TVs also offer a photo gallery, JPEG uploads, Art Mode and slideshows. Enable Frame Art Mode in configuration.",
+  "description": "Samsung Tizen TVs controlled locally, found on the network or by address, with pairing per TV, power, volume, inputs and apps. Frame TVs also offer a photo gallery, JPEG uploads, Art Mode and slideshows. Enable Frame Art Mode in configuration.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -22,7 +22,7 @@
   "capabilities": [
     {
       "capability": "lan:http:{config.host}",
-      "reason": "Reads the TV's power state and model from its local API (port 8001)."
+      "reason": "Reads the power state, name and model of the TV at the address you enter from its local API (port 8001)."
     },
     {
       "capability": "lan:tcp:{config.host}:8002",
@@ -30,11 +30,43 @@
     },
     {
       "capability": "lan:wol:{config.mac}",
-      "reason": "Turns the TV on by sending a Wake-on-LAN packet to the MAC address you entered."
+      "reason": "Turns the TV at the address you enter on by sending a Wake-on-LAN packet to the MAC address you entered."
     },
     {
       "capability": "lan:tcp:{config.host}:1024-65535",
       "reason": "Frame photo uploads and thumbnails use a transfer port selected by the TV. Connections are restricted to the TV address you enter; needed only for the Frame gallery."
+    },
+    {
+      "capability": "lan:discover:ssdp:urn:samsung.com:device:RemoteControlReceiver:1",
+      "reason": "Finds the Samsung TVs on your local network, so each one can be paired."
+    },
+    {
+      "capability": "lan:http:{discovered}",
+      "reason": "Reads the power state, name and model of the TVs it found from their local API (port 8001)."
+    },
+    {
+      "capability": "lan:tcp:{discovered}:8002",
+      "reason": "The encrypted remote-control channel (port 8002) of the TVs it found."
+    },
+    {
+      "capability": "lan:tcp:{discovered}:1024-65535",
+      "reason": "Frame photo uploads and thumbnails use a transfer port selected by the TV. Connections are restricted to the TVs it found; needed only for the Frame gallery."
+    },
+    {
+      "capability": "lan:http:{config.hosts}",
+      "reason": "Reads the power state, name and model of the other TVs at the addresses you enter (port 8001)."
+    },
+    {
+      "capability": "lan:tcp:{config.hosts}:8002",
+      "reason": "The encrypted remote-control channel (port 8002) of the other TVs at the addresses you enter."
+    },
+    {
+      "capability": "lan:tcp:{config.hosts}:1024-65535",
+      "reason": "Frame photo uploads and thumbnails for the other TVs at the addresses you enter use a transfer port selected by the TV; needed only for the Frame gallery."
+    },
+    {
+      "capability": "lan:wol:{config.macs}",
+      "reason": "Turns a TV on by sending a Wake-on-LAN packet to the MAC address you entered for it."
     }
   ],
   "discovery": {
@@ -64,18 +96,31 @@
   },
   "config_schema": {
     "type": "object",
-    "required": [
-      "host"
-    ],
     "additionalProperties": false,
     "properties": {
       "host": {
         "type": "string",
-        "title": "TV IP address"
+        "title": "TV IP address (optional; TVs are found on the network)"
+      },
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "More TV IP addresses (optional)",
+        "description": "For TVs the network search can't find, such as ones on another subnet."
       },
       "mac": {
         "type": "string",
         "title": "TV MAC address (needed to turn it on)"
+      },
+      "macs": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "TV MAC addresses (to turn them on)",
+        "description": "One per TV, written as the TV reports it (its entity's mac_address attribute). Each wakes the TV that reports it."
       },
       "poll_seconds": {
         "type": "integer",
@@ -86,6 +131,11 @@
         "type": "boolean",
         "title": "Frame Art Mode (Frame TV only)",
         "default": false
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true,
+        "title": "Find Samsung TVs on the network"
       }
     }
   },
