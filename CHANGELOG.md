@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.113 (2026-12-13)
+
+- ONVIF 0.1.1 is no longer suggested for cameras that have a plugin of their own.
+
 ## v0.8.112 (2026-12-13)
 
 - HomeKit controller 0.1.1 is no longer suggested for devices that have a plugin of their own.
