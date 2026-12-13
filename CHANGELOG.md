@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.14 (2026-12-12)
+
+- Found on your network now suggests plugins for devices that announce nothing, by their names on the network and the makers of their network cards: a Miele appliance, a JVC projector, a UniFi gateway. The server lists the network on its own every few hours for this. Plugin manifests can add new kinds of discovery pattern without older servers refusing them, from this version on.
+
 ## v0.8.13 (2026-12-12)
 
 - Discovery finds game consoles, gaming PCs and TP-Link Kasa devices on hosts with Docker networks or a VPN. Broadcasts now also go to each home network's own broadcast address, and the console and Kasa probes ask every known neighbor directly, as the network inventory already did.
