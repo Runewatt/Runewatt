@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.8 (2026-12-12)
+
+- Awair 0.1.1 explains how to turn on the Local API. Monitors ship with it off and refuse connections, so the plugin's setup status now names each monitor that isn't answering and gives the Awair Home app steps. Test connection looks for monitors again.
+
 ## v0.8.7 (2026-12-12)
 
 - Open-Meteo 0.1.1 accepts the API's "mp/h" label for mph wind. Forecasts in mph previously failed the unit check and the weather stayed unavailable.
