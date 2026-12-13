@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.125 (2026-12-13)
+
+- Runewatt checks the catalog for updates once a day instead of every six hours, and Settings › Server › Updates shows what's running, what's out and when it last looked, with Check now to look right away.
+
 ## v0.8.124 (2026-12-13)
 
 - Samsung TV 0.2.5 finds every TV on the network (or takes more addresses), pairs each one separately, follows TVs to new addresses, wakes each TV with its own MAC, and joins each TV with the same TV other plugins found.
