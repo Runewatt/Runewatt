@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.124 (2026-12-13)
+
+- Samsung TV 0.2.5 finds every TV on the network (or takes more addresses), pairs each one separately, follows TVs to new addresses, wakes each TV with its own MAC, and joins each TV with the same TV other plugins found.
+
 ## v0.8.123 (2026-12-13)
 
 - New Cassette Futurism theme pack: a Putty light version and a CRT dark version of a chunky analog control-panel look.
