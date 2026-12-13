@@ -885,8 +885,9 @@ impl HostBridge for CoreBridge {
 
     async fn plugin_stopped(&self, plugin_id: &str, reason: StopReason) {
         self.locations.lock().retain(|_, location| location.plugin != plugin_id);
+        // The plugin host has logged why already, once per reason.
         if let StopReason::Failed(e) = &reason {
-            tracing::warn!(plugin = plugin_id, "plugin stopped: {e}");
+            tracing::debug!(plugin = plugin_id, "plugin stopped: {e}");
         }
         self.handlers.write().remove(plugin_id);
         self.call_ctx.lock().remove(plugin_id);

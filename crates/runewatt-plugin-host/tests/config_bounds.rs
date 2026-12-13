@@ -65,3 +65,21 @@ fn backtracking_pattern_is_refused_before_matching() {
     assert!(t.elapsed() < Duration::from_millis(100));
     assert!(e.to_string().contains("not allowed"), "{e}");
 }
+
+/// A config that only lacks required settings is a plugin not set up yet, which the server
+/// logs calmly; anything else wrong with it is still invalid.
+#[test]
+fn missing_required_settings_mean_not_set_up_yet() {
+    use runewatt_plugin_host::HostError;
+    let schema = json!({
+        "type": "object",
+        "required": ["host", "key"],
+        "properties": {"host": {"type": "string"}, "key": {"type": "string"}}
+    });
+    let unset = validate_config(Some(&schema), &json!({}));
+    assert!(matches!(&unset, Err(HostError::Unset(m)) if m.contains("\"host\" is a required property")), "{unset:?}");
+    assert!(unset.unwrap_err().to_string().starts_with("not set up yet: "));
+    let wrong = validate_config(Some(&schema), &json!({"host": 5}));
+    assert!(matches!(wrong, Err(HostError::Config(_))), "{wrong:?}");
+    assert!(validate_config(Some(&schema), &json!({"host": "10.0.0.2", "key": "k"})).is_ok());
+}

@@ -91,6 +91,9 @@ pub enum HostError {
     ExperimentalOff(String),
     #[error("invalid config: {0}")]
     Config(String),
+    /// The config only lacks settings the plugin requires: installed, not set up yet.
+    #[error("not set up yet: {0}")]
+    Unset(String),
     #[error("failed to compile component: {0}")]
     Compile(String),
     #[error("component does not match the runewatt:plugin world: {0}")]
@@ -930,15 +933,21 @@ pub fn validate_config(schema: Option<&Value>, config: &Value) -> Result<(), Hos
         .with_pattern_options(jsonschema::PatternOptions::regex().size_limit(limit).dfa_size_limit(limit))
         .build(schema)
         .map_err(|e| HostError::Config(format!("plugin's config_schema is invalid: {e}")))?;
+    let mut unset = true;
     let errors: Vec<String> = v
         .iter_errors(config)
         .take(5)
         .map(|e| {
             let path = e.instance_path.to_string();
+            unset &= path.is_empty() && matches!(e.kind, jsonschema::error::ValidationErrorKind::Required { .. });
             if path.is_empty() { e.to_string() } else { format!("{path}: {e}") }
         })
         .collect();
-    if errors.is_empty() { Ok(()) } else { Err(HostError::Config(errors.join("; "))) }
+    match (errors.is_empty(), unset) {
+        (true, _) => Ok(()),
+        (false, true) => Err(HostError::Unset(errors.join("; "))),
+        (false, false) => Err(HostError::Config(errors.join("; "))),
+    }
 }
 
 /// [`validate_config`] on a blocking thread with [`CONFIG_VALIDATION_TIMEOUT`].
@@ -1594,6 +1603,9 @@ impl Actor {
         let mut failures: u32 = 0;
         // `init` errors in a row (the plugin's answer, not crashes): they set the backoff.
         let mut refusals: u32 = 0;
+        // The last of them. A plugin waiting for setup (a token, a button press) gives the same
+        // answer at every try: it's logged when it first comes or changes, not at every retry.
+        let mut refused: Option<String> = None;
         loop {
             self.set(PluginStatus::Starting);
             let started = Instant::now();
@@ -1618,10 +1630,16 @@ impl Actor {
             }
             if !matches!(outcome, Outcome::InitFailed(_)) {
                 refusals = 0;
+                refused = None;
             }
             match outcome {
                 Outcome::InitFailed(err) => {
-                    tracing::warn!(plugin = %id, "plugin didn't start: {err}; trying again (not a crash)");
+                    if refused.as_ref() == Some(&err) {
+                        tracing::debug!(plugin = %id, "plugin didn't start again: {err}");
+                    } else {
+                        tracing::warn!(plugin = %id, "plugin didn't start: {err}; trying again (not a crash), quietly while the answer stays the same");
+                        refused = Some(err.clone());
+                    }
                     self.shared.stats.mem_bytes.store(0, std::sync::atomic::Ordering::Relaxed);
                     bridge.plugin_stopped(&id, StopReason::Failed(err.clone())).await;
                     refusals += 1;
@@ -1714,6 +1732,9 @@ impl Actor {
         let id = &self.shared.id;
         let mut lan_tick = tokio::time::interval(Duration::from_millis(LAN_READY_POLL_MS));
         lan_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        // The last on-timer error: a poll that keeps failing the same way is logged once, and
+        // again when its error changes or after it succeeds.
+        let mut timer_error: Option<String> = None;
         loop {
             let msg = tokio::select! {
                 m = rx.recv() => match m {
@@ -1743,8 +1764,18 @@ impl Actor {
                         continue;
                     }
                     match inst.on_timer(timer, t).await {
-                        Ok(()) => {}
-                        Err(CallError::Plugin(m)) => tracing::warn!(plugin = %id, "on-timer error: {m}"),
+                        Ok(()) => {
+                            if timer_error.take().is_some() {
+                                tracing::info!(plugin = %id, "on-timer calls work again");
+                            }
+                        }
+                        Err(CallError::Plugin(m)) if timer_error.as_deref() == Some(m.to_string().as_str()) => {
+                            tracing::debug!(plugin = %id, "on-timer error again: {m}");
+                        }
+                        Err(CallError::Plugin(m)) => {
+                            tracing::warn!(plugin = %id, "on-timer error: {m} (logged again only when it changes)");
+                            timer_error = Some(m.to_string());
+                        }
                         Err(CallError::Crash(m)) => return Outcome::Crashed(m, None),
                     }
                 }

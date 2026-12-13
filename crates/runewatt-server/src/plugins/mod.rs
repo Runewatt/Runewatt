@@ -696,7 +696,14 @@ impl PluginSystem {
             if e.enabled
                 && let Err(err) = me.load(id).await
             {
-                tracing::error!(plugin = %id, "failed to start plugin: {err:#}");
+                // A plugin installed but not set up yet (no address or key) is waiting, not broken.
+                let unset =
+                    err.chain().any(|e| matches!(e.downcast_ref(), Some(runewatt_plugin_host::HostError::Unset(_))));
+                if unset {
+                    tracing::info!(plugin = %id, "waiting for setup: {err:#}");
+                } else {
+                    tracing::error!(plugin = %id, "failed to start plugin: {err:#}");
+                }
             }
         }
         if me.opts.remote_index.is_some() {
