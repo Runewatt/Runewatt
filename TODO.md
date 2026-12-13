@@ -315,10 +315,14 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   readings, disconnected devices and cached inventory recovery (v0.7.13; protocol fixtures).
 - [x] Hue sensor enable/sensitivity controls with reported capabilities/ranges, configuration
   entities, multi-target validation, push updates and failure/recovery tests (v0.7.19).
-- [ ] Hue MotionAware security/convenience-area resources.
+- [x] Hue MotionAware security/convenience-area resources.
   Existing-area readings, health, enable/sensitivity controls, ownership recovery and
-  live updates are implemented in v0.7.20 with protocol fixtures. Area creation/deletion
-  and participant editing remain unimplemented; configure areas in the Hue app for now.
+  live updates are implemented in v0.7.20 with protocol fixtures. Hue plugin 0.7.0 adds
+  explicit area creation, updates and deletion with fresh bridge/participant validation,
+  automation dependency checks and reconciliation without write retries. All 45 Hue
+  harness tests pass, including five management cases; release Wasm and strict guest/host
+  clippy pass. Management schemas are pinned to public secondary implementations;
+  authenticated official schema and physical Bridge Pro verification remain open below.
 - [x] Hue button/rotary events and push updates, with bounded event-stream parsing, reconnects,
   polling fallback and persisted replay suppression (v0.7.14; protocol and production routing tests).
 - [ ] Verify Hue lights, sensors, button/rotary actions and reconnects with a real bridge.
@@ -417,14 +421,19 @@ and named washer/dryer/dishwasher/oven components; actual household models remai
   physical devices, correct oven states/phases, validated reported timing/progress,
   health gating, rate-limit backoff and startup/outage recovery. Fourteen Wasm tests
   cover these paths and existing controls; build/clippy pass. Samsung-specific
-  capabilities, live inventory reconciliation and physical
-  household verification remain open; no completion event is inferred from a timer.
+  capabilities and physical household verification remain open; no completion event
+  is inferred from a timer.
   SmartThings 0.3.0 adds normal sign-in/callback/connection-test setup, fixes the OAuth
   endpoint paths, removes the third-party redirect default, validates expiring random
   state and binds rotating tokens to configured credentials. Rejected credentials stop
   retrying across restarts; errors never echo token-response bodies. Twenty-three Wasm
   tests and a packaged-server setup smoke pass. Manual callback handoff and the explicit
   advanced code-completion service remain; live account verification is still separate.
+  SmartThings 0.4.0 adds named multi-device selection and complete inventory refresh on
+  connection, explicit testing and the first poll after five minutes. Valid snapshots
+  reconcile device/component/capability changes while keeping stable IDs; partial or
+  malformed pages preserve unavailable registry entries. Thirty-one Wasm tests, two
+  packaged-server setup checks and strict guest/harness clippy pass.
 - [ ] Miele dishwasher: add account/device selection and monitoring using the official
   Miele API; evaluate the local protocol as an alternative. Include program, phase,
   remaining time, door and alerts only where reported; test authentication, stale data,
@@ -551,18 +560,33 @@ to settings; it does not claim connectivity. [Contract and remaining adoption](d
 - [ ] Audio, RTSPS, broader browser fallback and stream failure/reconnect coverage. Keep
   camera credentials server-side and retain per-camera access/revocation tests.
 
-## Matter Server: investigate a managed service
+## Native Matter controller in a Wasm plugin
 
-- [ ] Runewatt-managed Matter Server, modeled on the existing Zigbee2MQTT service packs:
-  pinned/verifiable runtime and package, start/stop/update, health check, logs, persistent
-  fabric storage and backups. Bind its unauthenticated control API to a private interface.
+Architecture clarified by the owner: integration code must run as Wasm. Do not bundle
+Node.js, another runtime or a native controller process. The proposed Node service pack
+was removed, including its prerelease. The existing external-server client can remain
+compatible, but a separate server must not be required by the native implementation.
+
+- [ ] Evaluate and integrate a maintained Rust Matter controller into a Wasm plugin.
+  Verify the actual `wasm32-wasip2` build and runtime, not just native Rust support.
+  Project CHIP's Apache-2.0 `rs-matter` provides platform-independent protocol and
+  commissioner components; compare its integration requirements with `matter-controller`.
+  Preserve device attestation, fabric/session security and protocol interoperability.
+  `rs-matter` 0.5.1 compiles for the actual target with its OS backend disabled and
+  RustCrypto enabled. A research plugin ran pairing-code/SHA-256 vectors in the production
+  host with zero capabilities. This establishes neither pairing nor device support;
+  [research evidence and remaining integration gates](docs/matter-native.md).
+- [ ] Add permission-controlled host primitives for scoped IPv6, UDP and operational/
+  commissioning discovery, with bounded resources and revocation. Matter protocol logic
+  remains inside Wasm; do not bypass grants with unrestricted WASI sockets.
+- [ ] Complete named discovery, pairing, multi-admin, device control/subscriptions,
+  reconnects, health/logs and plugin updates. Persist fabric keys and counters through
+  protected plugin storage and verify encrypted backup/restart recovery without replay.
 - [ ] Detect IPv6 link-local/multicast, host/container networking and commissioning
   requirements before enabling it; cover supported operating systems explicitly.
-- [ ] Keep the Matter integration as the sandboxed client. Hosting the current Node.js
-  Matter Server inside a normal Wasm plugin is not supported: the plugin contract has no
-  subprocess/runtime facility, and its UDP extension lacks IPv6/group-join support.
-- [ ] Thread still needs a border router. Detect/explain that prerequisite; do not imply
-  installing Matter Server supplies Thread radio hardware or border routing.
+- [ ] Thread still needs a border router. Detect/explain that prerequisite; the plugin
+  does not supply Thread radio hardware or border routing. Verify IP commissioning and
+  BLE provisioning separately, including real household Matter/Thread devices.
 
 References checked 2026-12-11: [Matter Server OS requirements](https://github.com/matter-js/matterjs-server/blob/main/docs/os_requirements.md),
 [container deployment](https://github.com/matter-js/matterjs-server/blob/main/docs/docker.md),

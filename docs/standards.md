@@ -11,8 +11,9 @@ The strategy has three layers, cheapest first:
    these came first.
 2. **Protocol bridges where a mature open-source stack exists**: Zigbee
    (Zigbee2MQTT), Z-Wave (Z-Wave JS), Matter commissioning and Thread (the
-   OHF Matter Server). The plugin talks to the bridge; the bridge owns the
-   radio. Reimplementing these stacks in wasm is possible later but buys little.
+   OHF Matter Server). Existing plugins can talk to an external bridge. New Matter
+   integration work targets a Rust controller compiled into a Wasm plugin, with
+   permission-controlled host I/O; do not bundle Node.js or a native controller runtime.
 3. **Native vendor protocols**, only where no standard reaches the device or
    the standard path loses features (JVC, Caséta LEAP, Samsung TV, Sonos...).
 
