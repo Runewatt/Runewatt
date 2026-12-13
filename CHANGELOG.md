@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.108 (2026-12-13)
+
+- Samsung TV 0.2.4: each TV says whether it is paired, waiting for Allow, turned Runewatt away, unreachable or not a Frame, and gallery requests on an unpaired TV say how to pair it.
+
 ## v0.8.107 (2026-12-13)
 
 - Plugins page: Installed has Plugins and Themes underneath with their counts, like Browse.
