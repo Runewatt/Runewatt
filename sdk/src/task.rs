@@ -6,7 +6,8 @@
 //! after new input was queued (see [`udp_ipv6::Inbox`](crate::udp_ipv6::Inbox)).
 //! Nothing blocks: a future waiting for input returns `Pending` and is polled
 //! again on the next callback. Waiting for time means checking a clock when
-//! polled, so schedule a timer at least as often as the finest deadline.
+//! polled, so schedule a timer at least as often as the finest deadline (timers
+//! repeat at most every 100 ms).
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;

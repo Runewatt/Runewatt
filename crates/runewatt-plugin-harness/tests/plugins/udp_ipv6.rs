@@ -269,7 +269,7 @@ fn an_inbox_task_echoes_across_timer_callbacks_within_its_budget() {
     h.fire_timer("drive").unwrap();
     let s = served(&mut h);
     assert_eq!((s["echoed"].as_u64(), s["queued"].as_u64()), (Some(3), Some(2)), "{s}");
-    h.advance(Duration::from_millis(100)).unwrap();
+    h.advance(Duration::from_millis(250)).unwrap();
     let s = served(&mut h);
     assert_eq!((s["echoed"].as_u64(), s["errors"].as_u64(), s["queued"].as_u64()), (Some(5), Some(0), Some(0)));
     let sent = fake.sent();

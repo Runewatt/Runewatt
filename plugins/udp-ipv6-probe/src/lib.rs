@@ -89,7 +89,7 @@ impl Plugin for Probe {
                         ..Default::default()
                     };
                     self.serving = Some(Serving::start(socket, limits));
-                    timers::every("drive", Duration::from_millis(20))?;
+                    timers::every("drive", Duration::from_millis(100))?;
                     Ok(json!({}))
                 }
                 "served" => {
