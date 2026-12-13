@@ -249,8 +249,25 @@ impl Capability {
     /// so a named one, or `*` (which only adds other events for a plugin that reads
     /// everything), is `Review`.
     pub fn risk(&self) -> Risk {
-        const SENSITIVE_SERVICE_DOMAINS: &[&str] =
-            &["*", "lock", "alarm_control_panel", "cover", "camera", "valve", "siren", "homeassistant", "runewatt"];
+        // Security devices, the whole house, and what runs whatever the user set up: a scene,
+        // script or automation may unlock a door the plugin was never granted.
+        const SENSITIVE_SERVICE_DOMAINS: &[&str] = &[
+            "*",
+            "lock",
+            "alarm_control_panel",
+            "cover",
+            "camera",
+            "valve",
+            "siren",
+            "homeassistant",
+            "runewatt",
+            "scene",
+            "script",
+            "automation",
+            "shell_command",
+            "python_script",
+            "pyscript",
+        ];
         const FILTERED_EVENTS: &[&str] = &["state_changed", "call_service", "state_reported"];
         match self {
             Capability::EntitiesRead(p) if p == "*" || p.starts_with('*') => Risk::High,
@@ -372,6 +389,9 @@ mod tests {
         assert_eq!(r("services:call:lock"), Risk::High);
         assert_eq!(r("services:call:cover.open_cover"), Risk::High);
         assert_eq!(r("services:call:light"), Risk::Review);
+        for indirect in ["services:call:scene", "services:call:script.turn_on", "services:call:automation.trigger"] {
+            assert_eq!(r(indirect), Risk::High, "{indirect}");
+        }
         assert_eq!(r("entities:read:*"), Risk::High);
         assert_eq!(r("entities:read:lock.*"), Risk::High);
         assert_eq!(r("entities:read:sensor.*"), Risk::Review);
