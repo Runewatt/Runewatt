@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.116 (2026-12-13)
+
+- A device several plugins found says which plugins it comes from on its page, and can show only one plugin's entities or separate them again.
+
 ## v0.8.115 (2026-12-13)
 
 - When two plugins find the same device on your network, Runewatt makes it one device, matched by the hardware address it sees at the device's IP.
