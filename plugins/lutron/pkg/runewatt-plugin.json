@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.lutron",
   "name": "Lutron Caséta",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0"
@@ -35,7 +35,15 @@
   ],
   "discovery": {
     "mdns": [
-      "_lutron._tcp.local."
+      "_lutron._tcp.local.",
+      {
+        "type": "_hap._tcp.local.",
+        "name": "Smart Bridge*"
+      },
+      {
+        "type": "_hap._tcp.local.",
+        "name": "Lutron*"
+      }
     ]
   },
   "config_schema": {

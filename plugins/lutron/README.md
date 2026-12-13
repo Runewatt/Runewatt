@@ -15,6 +15,7 @@ Lutron Caséta Smart Bridge (and Smart Bridge Pro) over its local LEAP API: dimm
 - **status**: functional prototype (Caséta; RA3/HomeWorks QSX share LEAP but use areas/control stations differently)
 - **protocol**: LEAP: newline JSON over TLS. Pairing on 8083 with Lutron's published LAP credential + button press, CSR signed by the bridge; control on 8081 with our own certificate. Zone status pushed unsolicited; Pico buttons via SubscribeRequest /button/<id>/status/event.
 - **contract**: needs runewatt:lan tcp+TLS with keystore client identities: our RSA key is generated and held by the host; the plugin only sees the CSR and certificate. Push updates use a long-lived connection drained every second (WASI 0.3 streams would remove the timer).
+- **found on the network**: by its `_lutron._tcp` announcement, or by its HomeKit one (`_hap._tcp` named "Smart Bridge…" or "Lutron…"), which some bridges send without the first
 - **setup**: run scripts/fetch-lutron-lap.sh once before building, then call lutron.pair and press the bridge's button
 - **reference**: github.com/gurumitts/pylutron-caseta
 
