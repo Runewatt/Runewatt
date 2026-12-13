@@ -24,10 +24,30 @@ function serviceWorker(): Plugin {
   }
 }
 
+/**
+ * A theme's corner shape (themes/apply.ts `--corner-shape`) applies to every corner drawn with the
+ * theme's radii (`var(--radius-s|m|l)`), and nowhere else: pills and circles stay round, and focus
+ * rings keep the shape of what they surround. Added at build time so no component has to opt in.
+ */
+function cornerShapes() {
+  return {
+    postcssPlugin: 'runewatt-corner-shapes',
+    Declaration: {
+      'border-radius': (decl: { value: string; parent?: { selector?: string; some: (fn: (n: { type: string; prop?: string }) => boolean) => boolean }; cloneAfter: (o: object) => unknown }) => {
+        const rule = decl.parent
+        if (!/var\(--radius-[sml]\b/.test(decl.value) || !rule || /:focus/.test(rule.selector ?? '')) return
+        if (rule.some((n) => n.type === 'decl' && n.prop === 'corner-shape')) return
+        decl.cloneAfter({ prop: 'corner-shape', value: 'var(--corner-shape, round)' })
+      },
+    },
+  }
+}
+
 export default defineConfig({
   base,
   define: { 'import.meta.env.VITE_RUNEWATT_VERSION': JSON.stringify(appVersion) },
   plugins: [vue(), serviceWorker()],
+  css: { postcss: { plugins: [cornerShapes()] } },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
     // The plugin common dictionary is outside web/; the app reads its state words from it.

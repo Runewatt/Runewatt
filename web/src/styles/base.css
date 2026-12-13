@@ -51,6 +51,8 @@
   --page-art-size: auto;
   --text-glow: none;
   --scanlines: 0;
+  /* Corners drawn with the theme's radii take this shape (vite.config.ts `cornerShapes`). */
+  --corner-shape: round;
 
   /* type scale: major third from 16px */
   --t-xs: 0.8rem;
@@ -128,11 +130,21 @@ h2,
 h3,
 h4 {
   font-family: var(--font-display);
-  font-weight: 650;
+  /* A theme's heading treatment (themes/apply.ts): weight, case and letter spacing. */
+  font-weight: var(--display-weight, 650);
+  font-variant-caps: var(--title-caps, normal);
+  text-transform: var(--title-transform, none);
   line-height: 1.15;
   margin: 0;
-  letter-spacing: -0.01em;
+  letter-spacing: calc(var(--tracking, 0em) - 0.01em);
   text-wrap: balance;
+}
+
+/* Buttons and links inside a heading take its case and spacing (browsers reset them on buttons). */
+:is(h1, h2, h3, h4) :is(button, a) {
+  text-transform: inherit;
+  font-variant-caps: inherit;
+  letter-spacing: inherit;
 }
 
 p {

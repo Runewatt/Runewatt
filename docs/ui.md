@@ -232,11 +232,18 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
   },
   "radius":  { "s": 10, "m": 18, "l": 28 },                       // optional, px 0–48
   "font":    { "display": "bricolage", "body": "hyperlegible" },  // optional: bricolage | hyperlegible | system | serif | mono | rounded | comic
+                                    //   | deco | slab | pixel | typewriter | condensed | geometric | oldstyle | wide
+  "headings": { "case": "upper", "tracking": 0.1, "weight": 500 }, // optional: case normal | upper | small-caps,
+                                    //   tracking -0.05–0.3 em, weight 300–900 (page headings and card titles)
   "effects": {
     "glow": 1.1,                    // light glow, 0–2
     "outline": false,               // strong borders (same as "border": "line")
     "elevation": 1,                 // 0 flat, 1 soft, 2 lifted
     "border": "line",               // optional (v0.3.57): line | bevel (raised 3D edge) | brutal (thick lines in `line`, hard offset shadow)
+                                    //   | double (double rule) | dashed (stitched) | engraved (grooved rule)
+    "corners": "round",             // optional: round | bevel (cut) | notch (stepped) | scoop (inward curve) | squircle;
+                                    //   browsers without `corner-shape` draw them round
+    "shadow": "soft",               // optional: soft | hard (offset, no blur) | long (stepped diagonal) | pressed (inset) | gloss (sheen)
     "textGlow": 0,                  // optional (v0.3.57): text glows in the accent color, 0–1
     "scanlines": false              // optional (v0.3.57): faint CRT scanlines over everything
   },
@@ -258,9 +265,15 @@ the repeating ones.
 | `stripes` | Diagonal stripes of each color (with one color, alternating with `bg`). |
 | `checker` | Squares of the first and second colors (or `bg`). |
 | `sunset` | A sky through each color down to a horizon, and a grid on the ground in the last one. |
+| `grain` | Fine paper grain: specks in each color. |
+| `halftone` | First: a halftone dot screen fading down the page. The rest: faint glows. |
+| `shapes` | A circle, a quarter disc and a wedge in the first three colors; a fourth draws a bar. |
+| `terrazzo` | Scattered chips and confetti in each color. |
+| `sunburst` | First: thin rays rising from below the page. The rest: faint glows. |
+| `waves` | First: overlapping scalloped arcs. The rest: faint glows. |
 
-Colors that fill areas have to keep `ink` at 4.5:1. Thin marks (stars, grid lines, dots and the
-sunset's grid) don't, since text never sits on them alone.
+Colors that fill areas have to keep `ink` at 4.5:1. Thin marks (stars, grid lines, dots, halftone
+dots, rays, arcs, grain and chips, and the sunset's grid) don't, since text never sits on them alone.
 
 **Glass** makes `surface` see-through: `opacity` (0.4–0.95) is how much of the surface color shows,
 and `blur` (0–32 px) blurs what's behind panels and tiles. Contrast is checked against the surface
@@ -271,7 +284,8 @@ Compiled variables: every token becomes `--<token>`; plus `--radius-s/m/l`, `--f
 `--font-body`, `--glow-k`, `--outline-w`, `--outline`, `--elev-1`, `--elev-2` (shadow stacks tinted
 by `--shadow`, or hard ones for `brutal`) and `--elev-k`; `--page-art` and `--page-art-size` (the
 backdrop, drawn by `body::before`); `--surface-solid` (the surface color even under glass, for
-switch knobs), `--surface-filter` and `--card-blur` (glass); `--text-glow`; `--scanlines` (0 or 1).
+switch knobs), `--surface-filter` and `--card-blur` (glass); `--text-glow`; `--scanlines` (0 or 1);
+`--corner-shape`; `--display-weight`, `--tracking`, `--title-transform` and `--title-caps` (headings).
 Panels that draw on `--surface` also set `backdrop-filter: var(--surface-filter)`. Themed dashboards
 reset the glass and glow variables in their scope. Derived in CSS with `color-mix()`: `--ink-faint`, `--accent-soft`, `--on-soft`,
 `--danger-soft`, `--warn-soft`.

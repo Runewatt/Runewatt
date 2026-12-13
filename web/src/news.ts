@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'theme-styles', date: '2026-12-13', where: '/settings', crumb: ['Settings', 'Appearance'],
+    title: 'Eight themes from other eras',
+    body: 'New themes change more than color: gold Deco with a sunburst, Bauhaus shapes, inked Letterpress, blocky Teletext, Memphis confetti, an Atomic living room, glossy Millennium and a stitched Cottage. Each brings its own type, corners, borders and shadows. Pick one in Settings › Appearance.',
+  },
+  {
     id: 'theme-palettes', date: '2026-12-13', where: '/settings', crumb: ['Settings', 'Appearance'],
     title: 'Thirty bolder palettes for the built-in themes',
     body: 'Every theme style has new colors to try: jewel-toned darks, candy pastels, sun-faded prints, an amber terminal, a chalkboard blueprint and a palette for each season. Each one recolors the whole theme, down to the glass, the backdrop and the colors of heating, locks and alarms. Pick one from the swatches under a style in Settings › Appearance.',

@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue'
 import { BUILTIN_THEMES, DEFAULT_DARK, DEFAULT_LIGHT } from '@/themes/builtin'
 import { applyTheme } from '@/themes/apply'
 import { validateTheme, type Theme, type ValidationResult } from '@/themes/schema'
+import { STYLE_TEXT } from '@/themes/styles'
 import { loadJSON, saveJSON } from '@/utils/storage'
 
 /** Each built-in theme's description in the app's language. */
@@ -25,6 +26,7 @@ const BUILTIN_TEXT: Record<string, Key> = {
   'phosphor': 'th.phosphor',
   'synthwave': 'th.synthwave',
   'blueprint': 'th.blueprint',
+  ...STYLE_TEXT,
 }
 
 export type ThemeMode = 'light' | 'dark' | 'system'

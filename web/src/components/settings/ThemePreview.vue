@@ -70,8 +70,10 @@ const vars = computed(() => themeVars(props.theme))
 }
 .pv-title {
   font-size: 12px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-weight: var(--display-weight, 700);
+  font-variant-caps: var(--title-caps, normal);
+  text-transform: var(--title-transform, none);
+  letter-spacing: calc(var(--tracking, 0em) - 0.01em);
 }
 .pv-chip {
   width: 26px;
@@ -95,8 +97,9 @@ const vars = computed(() => themeVars(props.theme))
   gap: 4px;
   min-height: 58px;
   box-shadow: var(--elev-1);
-  outline: var(--outline-w) solid var(--line);
-  outline-offset: -1px;
+  /* The theme's edge (double, dashed, engraved…), drawn inside so tiles keep their size. */
+  outline: var(--outline);
+  outline-offset: calc(var(--outline-w) * -1);
 }
 .pv-tile.lit {
   background: linear-gradient(160deg, color-mix(in oklab, var(--state-light) 30%, var(--surface)), var(--surface) 70%);

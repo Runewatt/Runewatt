@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { auditTheme, backdropFields, contrastRatio, isColor, mixOver, validateTheme } from './schema'
+import { auditTheme, backdropFields, contrastRatio, isColor, mixOver, validateTheme, BACKDROP_PATTERNS, FONT_CHOICES } from './schema'
 import { BUILTIN_THEMES } from './builtin'
-import { pageArt, themeVars } from './apply'
+import { STYLE_THEMES } from './styles'
+import { FONT_STACKS, pageArt, themeVars } from './apply'
 
 const base = () => ({
   id: 'my-theme',
@@ -105,10 +106,10 @@ describe('backdrops, glass and border styles', () => {
   })
 
   it('every pattern compiles to gradients only', () => {
-    for (const pattern of ['mesh', 'stars', 'grid', 'dots', 'stripes', 'checker', 'sunset'] as const) {
+    for (const pattern of BACKDROP_PATTERNS) {
       for (const colors of [['#112233'], ['#112233', '#445566', '#778899', '#aabbcc']]) {
         const art = pageArt({ pattern, colors })
-        expect(art.image.split(/,\s*(?=(?:radial|linear|repeating-linear|conic)-gradient)/).length).toBe(art.size.split(',').length)
+        expect(art.image.split(/,\s*(?=(?:repeating-)?(?:radial|linear|conic)-gradient)/).length, pattern).toBe(art.size.split(',').length)
         expect(art.image).not.toMatch(/url\(|[{};]/)
       }
     }
@@ -119,7 +120,7 @@ describe('backdrops, glass and border styles', () => {
       ...base(),
       backdrop: { pattern: 'marquee', colors: ['url(x)'], size: 999 },
       glass: { opacity: 0.1, blur: 90 },
-      effects: { border: 'dashed', textGlow: 4, scanlines: 'on' },
+      effects: { border: 'wavy', textGlow: 4, scanlines: 'on' },
     })
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.errors).toHaveLength(8)
@@ -148,5 +149,104 @@ describe('backdrops, glass and border styles', () => {
     expect(brutal['--elev-1']).toBe('4px 4px 0 var(--line)')
     expect(themeVars({ ...(base() as Parameters<typeof themeVars>[0]), effects: { border: 'bevel' } })['--outline']).toBe('3px outset var(--line)')
     expect(themeVars({ ...(base() as Parameters<typeof themeVars>[0]), effects: { outline: true } })['--outline-w']).toBe('1.5px')
+  })
+})
+
+describe('style levers: corners, shadows, headings and new faces', () => {
+  const vars = (extra: Record<string, unknown>) => {
+    const r = validateTheme({ ...base(), ...extra })
+    if (!r.ok) throw new Error(r.errors.join('; '))
+    return themeVars(r.theme)
+  }
+
+  it('accepts corner shapes, shadow styles, heading treatments and the new borders and faces', () => {
+    const r = validateTheme({
+      ...base(),
+      font: { display: 'deco', body: 'typewriter' },
+      headings: { case: 'small-caps', tracking: 0.12, weight: 400 },
+      effects: { corners: 'scoop', shadow: 'hard', border: 'double' },
+      backdrop: { pattern: 'sunburst', colors: ['#3a3f60', '#1c1f33'] },
+    })
+    expect(r.ok, !r.ok ? r.errors.join('; ') : '').toBe(true)
+    if (!r.ok) return
+    expect(r.warnings).toEqual([])
+    expect(r.theme.headings).toEqual({ case: 'small-caps', tracking: 0.12, weight: 400 })
+    expect(r.theme.effects).toEqual({ corners: 'scoop', shadow: 'hard', border: 'double' })
+    const v = themeVars(r.theme)
+    expect(v['--corner-shape']).toBe('scoop')
+    expect(v['--title-caps']).toBe('small-caps')
+    expect(v['--title-transform']).toBe('none')
+    expect(v['--tracking']).toBe('0.12em')
+    expect(v['--display-weight']).toBe('400')
+    expect(v['--outline']).toBe('4px double var(--line)')
+    expect(v['--elev-1']).toBe('3px 3px 0 var(--shadow)')
+    expect(v['--font-display']).toContain('Poiret One')
+    expect(v['--font-body']).toContain('Courier Prime')
+  })
+
+  it('rejects unknown corner shapes, shadow styles and heading settings with errors naming the field', () => {
+    const r = validateTheme({
+      ...base(),
+      font: { display: 'blackletter' },
+      headings: { case: 'italic', tracking: 1, weight: 1000 },
+      effects: { corners: 'star', shadow: 'neon' },
+    })
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(r.errors).toHaveLength(6)
+    for (const key of ['font.display', 'headings.case', 'headings.tracking', 'headings.weight', 'effects.corners', 'effects.shadow']) {
+      expect(r.errors.some((e) => e.startsWith(key)), key).toBe(true)
+    }
+    expect(r.errors.find((e) => e.startsWith('effects.corners'))).toBe('effects.corners must be one of round, bevel, notch, scoop, squircle.')
+    expect(r.errors.find((e) => e.startsWith('headings.weight'))).toBe('headings.weight must be a number from 300 to 900.')
+    const notObject = validateTheme({ ...base(), headings: 'loud' })
+    expect(!notObject.ok && notObject.errors[0]).toMatch(/^"headings" must be an object like/)
+  })
+
+  it('ignores unknown heading settings with a warning', () => {
+    const r = validateTheme({ ...base(), headings: { case: 'upper', italic: true } })
+    expect(r.ok && r.warnings).toEqual(['headings.italic is not a known setting and was ignored.'])
+    expect(r.ok && r.theme.headings).toEqual({ case: 'upper' })
+  })
+
+  it('keeps older themes looking as they did', () => {
+    const v = vars({})
+    expect(v['--corner-shape']).toBe('round')
+    expect(v['--display-weight']).toBe('650')
+    expect(v['--tracking']).toBe('0em')
+    expect(v['--title-transform']).toBe('none')
+    expect(v['--title-caps']).toBe('normal')
+    expect(v['--elev-1']).toBe(vars({ effects: { shadow: 'soft' } })['--elev-1'])
+  })
+
+  it('compiles each shadow style and border, and flat stays flat', () => {
+    expect(vars({ effects: { shadow: 'long' } })['--elev-1']!.split('px 0 ')).toHaveLength(9)
+    expect(vars({ effects: { shadow: 'pressed' } })['--elev-1']).toMatch(/^inset /)
+    expect(vars({ effects: { shadow: 'gloss' } })['--elev-1']).toMatch(/^inset .*#ffffff/)
+    expect(vars({ effects: { shadow: 'hard', elevation: 0 } })['--elev-1']).toBe('none')
+    expect(vars({ effects: { border: 'dashed' } })['--outline']).toBe('2px dashed var(--line)')
+    expect(vars({ effects: { border: 'engraved' } })['--outline']).toBe('3px groove var(--line)')
+  })
+
+  it('has a font stack for every font choice', () => {
+    for (const f of FONT_CHOICES) expect(FONT_STACKS[f], f).toBeTruthy()
+  })
+
+  it('treats specks, rays and scallops as marks and the rest as fields', () => {
+    expect(backdropFields({ pattern: 'grain', colors: ['#111', '#222'] })).toEqual([])
+    expect(backdropFields({ pattern: 'terrazzo', colors: ['#111', '#222'] })).toEqual([])
+    for (const pattern of ['halftone', 'sunburst', 'waves'] as const) expect(backdropFields({ pattern, colors: ['#111', '#222'] })).toEqual(['#222'])
+    expect(backdropFields({ pattern: 'shapes', colors: ['#111', '#222'] })).toEqual(['#111', '#222'])
+    // A bold shape behind text must still let it read.
+    const loud = validateTheme({ ...base(), backdrop: { pattern: 'shapes', colors: ['#f4f0ff'] } })
+    expect(!loud.ok && loud.errors[0]).toMatch(/backdrop color #f4f0ff/)
+  })
+
+  it('style themes differ in structure, not only color, and compile to plain values', () => {
+    const looks = new Set(STYLE_THEMES.map((t) => JSON.stringify([t.font, t.headings, t.effects?.border, t.effects?.corners, t.effects?.shadow, t.backdrop?.pattern])))
+    expect(looks.size).toBe(STYLE_THEMES.length)
+    for (const t of STYLE_THEMES) {
+      for (const v of Object.values(themeVars(t))) expect(v, t.id).not.toMatch(/url\(|@import|expression\(|[{};]/)
+    }
   })
 })

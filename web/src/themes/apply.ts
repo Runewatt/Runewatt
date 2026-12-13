@@ -1,4 +1,4 @@
-import { contrastRatio, mixOver, readableInk, resolveTokens, type FontChoice, type Theme } from './schema'
+import { contrastRatio, mixOver, readableInk, resolveTokens, type FontChoice, type ShadowStyle, type Theme } from './schema'
 
 export const FONT_STACKS: Record<FontChoice, string> = {
   bricolage: "'Bricolage Grotesque Variable', 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif",
@@ -8,23 +8,54 @@ export const FONT_STACKS: Record<FontChoice, string> = {
   mono: "ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace",
   rounded: "ui-rounded, 'SF Pro Rounded', Nunito, 'Varela Round', Quicksand, ui-sans-serif, system-ui, sans-serif",
   comic: "'Comic Sans MS', 'Comic Neue', 'Chalkboard SE', 'Comic Sans', cursive",
+  deco: "'Poiret One', 'Josefin Sans', 'Century Gothic', ui-sans-serif, sans-serif",
+  slab: "'Zilla Slab', 'Rockwell', 'Roboto Slab', 'Courier New', serif",
+  pixel: "'VT323', ui-monospace, 'Cascadia Code', Consolas, monospace",
+  typewriter: "'Courier Prime', 'Courier New', Courier, ui-monospace, monospace",
+  condensed: "'Oswald Variable', 'Oswald', 'Arial Narrow', 'Roboto Condensed', ui-sans-serif, sans-serif",
+  geometric: "'Jost Variable', 'Jost', 'Futura', 'Century Gothic', ui-sans-serif, sans-serif",
+  oldstyle: "'Fraunces Variable', 'Fraunces', ui-serif, 'Iowan Old Style', Georgia, serif",
+  wide: "'Orbitron Variable', 'Orbitron', 'Eurostile', ui-sans-serif, sans-serif",
 }
 
-/** Shadow stacks for elevation 0 (flat), 1 (soft) and 2 (lifted), tinted by the theme's shadow color. */
-function elevationVars(level: number, dark: boolean): Record<string, string> {
+/**
+ * Shadow stacks for elevation 0 (flat), 1 and 2 (lifted), tinted by the theme's shadow color, in
+ * one of the SHADOW_STYLES. `--elev-1` is for cards, `--elev-2` for what floats over them.
+ */
+function elevationVars(level: number, dark: boolean, style: ShadowStyle = 'soft'): Record<string, string> {
   const k = Math.max(0, Math.min(2, level))
   const a = (n: number) => `${Math.round(n * (dark ? 1.6 : 1) * 100) / 100}`
   const mix = (pct: number) => `color-mix(in oklab, var(--shadow) ${Math.min(90, Math.round(pct * (dark ? 1.6 : 1)))}%, transparent)`
   if (k === 0) return { '--elev-1': 'none', '--elev-2': 'none', '--elev-k': '0' }
-  return {
-    '--elev-1': `0 1px 2px ${mix(6 * k)}, 0 ${2 * k}px ${8 * k}px ${mix(5 * k)}`,
-    '--elev-2': `0 2px 4px ${mix(8 * k)}, 0 ${10 * k}px ${28 * k}px ${mix(10 * k)}`,
-    '--elev-k': a(k / 2),
+  const soft1 = `0 1px 2px ${mix(6 * k)}, 0 ${2 * k}px ${8 * k}px ${mix(5 * k)}`
+  const soft2 = `0 2px 4px ${mix(8 * k)}, 0 ${10 * k}px ${28 * k}px ${mix(10 * k)}`
+  const px = (n: number) => `${Math.round(n * 10) / 10}px`
+  switch (style) {
+    case 'hard':
+      return { '--elev-1': `${px(3 * k)} ${px(3 * k)} 0 var(--shadow)`, '--elev-2': `${px(5 * k)} ${px(5 * k)} 0 var(--shadow)`, '--elev-k': a(k / 2) }
+    case 'long': {
+      // Stacked one-pixel steps: where they overlap near the card the shadow is deepest.
+      const steps = (n: number) => Array.from({ length: n }, (_, i) => `${i + 1}px ${i + 1}px 0 ${mix(dark ? 10 : 6)}`).join(', ')
+      return { '--elev-1': steps(8 * k), '--elev-2': steps(12 * k), '--elev-k': a(k / 2) }
+    }
+    case 'pressed':
+      // Cards sit pressed into the page; menus and sheets still float over it.
+      return { '--elev-1': `inset 0 ${px(1.5 * k)} ${px(3 * k)} ${mix(14 * k)}, inset 0 0 0 1px ${mix(5 * k)}`, '--elev-2': soft2, '--elev-k': '0' }
+    case 'gloss': {
+      const sheen = `inset 0 ${px(14 * k)} ${px(14 * k)} ${px(-10 * k)} color-mix(in srgb, #ffffff ${dark ? 24 : 55}%, transparent)`
+      const rim = `inset 0 1px 0 color-mix(in srgb, #ffffff ${dark ? 30 : 80}%, transparent), inset 0 -1px 0 ${mix(10)}`
+      return { '--elev-1': `${sheen}, ${rim}, ${soft1}`, '--elev-2': `${rim}, ${soft2}`, '--elev-k': a(k / 2) }
+    }
+    default:
+      return { '--elev-1': soft1, '--elev-2': soft2, '--elev-k': a(k / 2) }
   }
 }
 
 /** Default spacing, in px, of each repeating backdrop. */
-const PATTERN_SIZE = { grid: 32, dots: 22, stripes: 24, checker: 32, stars: 140, sunset: 48, mesh: 0 } as const
+const PATTERN_SIZE = {
+  grid: 32, dots: 22, stripes: 24, checker: 32, stars: 140, sunset: 48, mesh: 0,
+  grain: 10, halftone: 14, shapes: 160, terrazzo: 120, sunburst: 0, waves: 32,
+} as const
 
 /**
  * A backdrop as `background-image` and `background-size` lists, built only from gradients and the
@@ -84,6 +115,61 @@ export function pageArt(b: NonNullable<Theme['backdrop']>): { image: string; siz
       if (line) add(`${s}px ${s}px`, `linear-gradient(${line} 1px, transparent 1px)`, `linear-gradient(90deg, ${line} 1px, transparent 1px)`)
       break
     }
+    case 'grain': {
+      // Specks on tiles whose sizes share no factor, so the repeat doesn't show.
+      const specks: [number, number, number, number][] = [[7, 20, 30, 0.7], [11, 70, 60, 0.6], [13, 40, 85, 0.8], [17, 85, 15, 0.6], [19, 10, 55, 0.7], [23, 55, 40, 0.9]]
+      specks.forEach(([tile, x, y, r], i) => {
+        const col = c[i % c.length]!
+        const t = Math.max(3, Math.round((tile * s) / 10))
+        add(`${t}px ${t}px`, `radial-gradient(${r}px ${r}px at ${x}% ${y}%, ${col} 60%, transparent 100%)`)
+      })
+      break
+    }
+    case 'halftone': {
+      // Two dot screens, offset by half a cell, fading out from the top right.
+      const fade = 'radial-gradient(ellipse 90% 80% at 100% 0%, transparent 0, transparent 30%, var(--bg) 85%)'
+      add(full, fade)
+      add(`${s}px ${s}px`, `radial-gradient(circle at 50% 50%, ${c[0]} 0, ${c[0]} 22%, transparent 26%)`, `radial-gradient(circle at 0 0, ${c[0]} 0, ${c[0]} 14%, transparent 18%)`, `radial-gradient(circle at 100% 100%, ${c[0]} 0, ${c[0]} 14%, transparent 18%)`)
+      c.slice(1).forEach((col, i) => add(full, `radial-gradient(ellipse at ${i % 2 ? '15% 90%' : '85% 10%'}, ${col} 0, transparent 65%)`))
+      break
+    }
+    case 'shapes': {
+      // A circle top right, a quarter disc bottom left and a wedge rising from the bottom.
+      const a = c[0]!
+      const z = c[1] ?? a
+      const w = c[2] ?? z
+      add(full, `radial-gradient(circle at 88% 14%, ${a} 0 ${s}px, transparent ${s + 1}px)`)
+      add(full, `radial-gradient(circle at 0% 100%, ${z} 0 ${Math.round(s * 1.6)}px, transparent ${Math.round(s * 1.6) + 1}px)`)
+      add(full, `conic-gradient(from -16deg at 72% 100%, ${w} 0 32deg, transparent 32deg)`)
+      if (c[3]) add(full, `linear-gradient(to right, transparent 0 46%, ${c[3]} 46% calc(46% + ${Math.round(s / 8)}px), transparent 0)`)
+      break
+    }
+    case 'terrazzo': {
+      // Chips of each color, scattered on tiles of different sizes.
+      const chips: [number, number, number, number][] = [[12, 18, 6, 2.5], [58, 44, 3.5, 3.5], [84, 82, 2.5, 6]]
+      c.forEach((col, i) => {
+        const t = Math.round(s * (1.3 + i * 0.41))
+        add(`${t}px ${t}px`, ...chips.map(([x, y, rx, ry], j) => {
+          const [px, py] = [(x + i * 23) % 100, (y + i * 41) % 100]
+          return j % 2 ? `radial-gradient(${ry}px ${rx}px at ${px}% ${py}%, ${col} 92%, transparent 100%)` : `radial-gradient(${rx}px ${ry}px at ${px}% ${py}%, ${col} 92%, transparent 100%)`
+        }))
+      })
+      break
+    }
+    case 'sunburst': {
+      // Rays from below the bottom edge, and fields of light at their source.
+      add(full, `repeating-conic-gradient(from -90deg at 50% 118%, ${c[0]} 0deg 0.5deg, transparent 0.5deg 6deg)`)
+      c.slice(1).forEach((col, i) => add(full, `radial-gradient(ellipse ${70 - i * 18}% ${46 - i * 12}% at 50% 118%, ${col} 0 98%, transparent 100%)`))
+      break
+    }
+    case 'waves': {
+      // Scallops: rows of arcs, each row half a scallop across from the one above.
+      const r = s / 2
+      const arc = (at: string) => `radial-gradient(circle at ${at}, transparent 0 ${r - 2.5}px, ${c[0]} ${r - 2}px ${r}px, transparent ${r + 0.5}px)`
+      add(`${s}px ${s}px`, arc('50% 100%'), arc('0 50%'), arc('100% 50%'))
+      c.slice(1).forEach((col, i) => add(full, `radial-gradient(ellipse at ${i % 2 ? '15% 90%' : '85% 10%'}, ${col} 0, transparent 65%)`))
+      break
+    }
   }
   return { image: layers.map((l) => l[0]).join(', '), size: layers.map((l) => l[1]).join(', ') }
 }
@@ -91,6 +177,9 @@ export function pageArt(b: NonNullable<Theme['backdrop']>): { image: string; siz
 /** Card edges and shadows for a border style. */
 function borderVars(theme: Theme): Record<string, string> {
   const style = theme.effects?.border ?? (theme.effects?.outline ? 'line' : null)
+  if (style === 'double') return { '--outline-w': '4px', '--outline': '4px double var(--line)' }
+  if (style === 'dashed') return { '--outline-w': '2px', '--outline': '2px dashed var(--line)' }
+  if (style === 'engraved') return { '--outline-w': '3px', '--outline': '3px groove var(--line)' }
   if (style === 'bevel') return { '--outline-w': '2px', '--outline': '3px outset var(--line)' }
   if (style === 'brutal') {
     return { '--outline-w': '2.5px', '--outline': '2.5px solid var(--line)', '--elev-1': '4px 4px 0 var(--line)', '--elev-2': '7px 7px 0 var(--line)' }
@@ -140,8 +229,15 @@ export function themeVars(theme: Theme, accentOverride?: string | null, opts: { 
   v['--font-display'] = FONT_STACKS[theme.font?.display ?? 'bricolage']
   v['--font-body'] = FONT_STACKS[theme.font?.body ?? 'hyperlegible']
   v['--glow-k'] = String(theme.effects?.glow ?? 1)
-  Object.assign(v, elevationVars(theme.effects?.elevation ?? 1, theme.scheme === 'dark'))
+  Object.assign(v, elevationVars(theme.effects?.elevation ?? 1, theme.scheme === 'dark', theme.effects?.shadow))
   Object.assign(v, borderVars(theme))
+  v['--corner-shape'] = theme.effects?.corners ?? 'round'
+  // Heading treatment; dashboard card titles read the same variables (dashboards/theme.ts).
+  const h = theme.headings ?? {}
+  v['--display-weight'] = String(h.weight ?? 650)
+  v['--tracking'] = `${h.tracking ?? 0}em`
+  v['--title-transform'] = h.case === 'upper' ? 'uppercase' : 'none'
+  v['--title-caps'] = h.case === 'small-caps' ? 'small-caps' : 'normal'
 
   const art = theme.backdrop ? pageArt(theme.backdrop) : null
   v['--page-art'] = art?.image ?? 'none'

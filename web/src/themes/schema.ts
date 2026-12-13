@@ -45,7 +45,16 @@ export const EXTRA_TOKEN_KEYS = [
 export type ExtraTokenKey = (typeof EXTRA_TOKEN_KEYS)[number]
 export type AnyTokenKey = TokenKey | ExtraTokenKey
 
-export const FONT_CHOICES = ['bricolage', 'hyperlegible', 'system', 'serif', 'mono', 'rounded', 'comic'] as const
+/**
+ * Typefaces a theme can name. The later ones are self-hosted faces for period styles: `deco` (a
+ * 1920s geometric display face), `slab` (slab serif), `pixel` (a bitmap terminal face, for
+ * headings), `typewriter`, `condensed` (a condensed grotesk), `geometric` (a 1920s geometric
+ * sans), `oldstyle` (a soft old-style serif) and `wide` (a wide techno face, for headings).
+ */
+export const FONT_CHOICES = [
+  'bricolage', 'hyperlegible', 'system', 'serif', 'mono', 'rounded', 'comic',
+  'deco', 'slab', 'pixel', 'typewriter', 'condensed', 'geometric', 'oldstyle', 'wide',
+] as const
 export type FontChoice = (typeof FONT_CHOICES)[number]
 
 /**
@@ -55,13 +64,44 @@ export type FontChoice = (typeof FONT_CHOICES)[number]
  * - stars: a night sky
  * - grid, dots, stripes, checker: repeating patterns, `size` px apart
  * - sunset: a sky fading into a glowing perspective-free horizon grid
+ * - grain: paper fiber specks in every color
+ * - halftone: a dot screen that fades out across the page
+ * - shapes: a big circle, quarter disc and wedge, one color each
+ * - terrazzo: confetti chips in every color
+ * - sunburst: thin rays fanning up from below the page
+ * - waves: rows of scalloped lines
  */
-export const BACKDROP_PATTERNS = ['mesh', 'stars', 'grid', 'dots', 'stripes', 'checker', 'sunset'] as const
+export const BACKDROP_PATTERNS = [
+  'mesh', 'stars', 'grid', 'dots', 'stripes', 'checker', 'sunset',
+  'grain', 'halftone', 'shapes', 'terrazzo', 'sunburst', 'waves',
+] as const
 export type BackdropPattern = (typeof BACKDROP_PATTERNS)[number]
 
-/** Card edges: a hairline, a raised 3D bevel, or thick ink lines with a hard offset shadow. */
-export const BORDER_STYLES = ['line', 'bevel', 'brutal'] as const
+/**
+ * Card edges: a hairline, a raised 3D bevel, thick ink lines with a hard offset shadow, a double
+ * rule, a dashed (stitched) line, or a groove cut into the page.
+ */
+export const BORDER_STYLES = ['line', 'bevel', 'brutal', 'double', 'dashed', 'engraved'] as const
 export type BorderStyle = (typeof BORDER_STYLES)[number]
+
+/**
+ * The shape of rounded corners, sized by `radius`: rounded, cut off at 45° (`bevel`), cut in
+ * one square step (`notch`), curved inward (`scoop`) or a squircle. Browsers that can't draw a
+ * shape round the corners instead. Pills and circles stay round.
+ */
+export const CORNER_SHAPES = ['round', 'bevel', 'notch', 'scoop', 'squircle'] as const
+export type CornerShape = (typeof CORNER_SHAPES)[number]
+
+/**
+ * How cards cast shadows, scaled by `elevation`: soft and blurred, a hard offset print (`hard`),
+ * a long diagonal shadow, pressed into the page, or a glossy top sheen with a soft drop.
+ */
+export const SHADOW_STYLES = ['soft', 'hard', 'long', 'pressed', 'gloss'] as const
+export type ShadowStyle = (typeof SHADOW_STYLES)[number]
+
+/** Heading lettercase: as written, all capitals, or small capitals. */
+export const HEADING_CASES = ['normal', 'upper', 'small-caps'] as const
+export type HeadingCase = (typeof HEADING_CASES)[number]
 
 export interface Theme {
   id: string
@@ -85,7 +125,16 @@ export interface Theme {
     textGlow?: number
     /** Faint CRT scanlines over everything. */
     scanlines?: boolean
+    /** Corner shape for cards, buttons and fields (see CORNER_SHAPES). */
+    corners?: CornerShape
+    /** Shadow style for cards (see SHADOW_STYLES). */
+    shadow?: ShadowStyle
   }
+  /**
+   * How headings are set: `case`, `tracking` (letter spacing in em, -0.05 to 0.3) and `weight`
+   * (300 to 900).
+   */
+  headings?: { case?: HeadingCase; tracking?: number; weight?: number }
   /** A pattern behind everything, in the theme's own colors. */
   backdrop?: { pattern: BackdropPattern; colors: string[]; size?: number }
   /**
@@ -183,7 +232,7 @@ export function validateTheme(input: unknown): ValidationResult {
   const warnings: string[] = []
   if (!isObj(input)) return { ok: false, errors: [tr('ty.object')] }
 
-  const { id, name, scheme, tokens, radius, font, effects, description, backdrop, glass } = input
+  const { id, name, scheme, tokens, radius, font, effects, description, backdrop, glass, headings } = input
   if (description !== undefined && (typeof description !== 'string' || description.length > 120))
     errors.push(tr('ty.text_max', { key: '"description"', max: 120 }))
   if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]{1,40}$/.test(id))
@@ -267,6 +316,36 @@ export function validateTheme(input: unknown): ValidationResult {
         if (typeof effects.scanlines !== 'boolean') errors.push(tr('ty.bool', { key: 'effects.scanlines' }))
         else outEffects.scanlines = effects.scanlines
       }
+      if (effects.corners !== undefined) {
+        if (!(CORNER_SHAPES as readonly unknown[]).includes(effects.corners)) errors.push(tr('ty.one_of', { key: 'effects.corners', list: CORNER_SHAPES.join(', ') }))
+        else outEffects.corners = effects.corners as CornerShape
+      }
+      if (effects.shadow !== undefined) {
+        if (!(SHADOW_STYLES as readonly unknown[]).includes(effects.shadow)) errors.push(tr('ty.one_of', { key: 'effects.shadow', list: SHADOW_STYLES.join(', ') }))
+        else outEffects.shadow = effects.shadow as ShadowStyle
+      }
+    }
+  }
+
+  let outHeadings: Theme['headings']
+  if (headings !== undefined) {
+    if (!isObj(headings)) errors.push(tr('ty.object_like', { key: '"headings"', example: '{"case": "upper", "tracking": 0.1, "weight": 500}' }))
+    else {
+      outHeadings = {}
+      const { case: kase, tracking, weight } = headings
+      if (kase !== undefined) {
+        if (!(HEADING_CASES as readonly unknown[]).includes(kase)) errors.push(tr('ty.one_of', { key: 'headings.case', list: HEADING_CASES.join(', ') }))
+        else outHeadings.case = kase as HeadingCase
+      }
+      if (tracking !== undefined) {
+        if (typeof tracking !== 'number' || !(tracking >= -0.05 && tracking <= 0.3)) errors.push(tr('ty.number', { key: 'headings.tracking', min: num(-0.05), max: num(0.3) }))
+        else outHeadings.tracking = tracking
+      }
+      if (weight !== undefined) {
+        if (typeof weight !== 'number' || !(weight >= 300 && weight <= 900)) errors.push(tr('ty.number', { key: 'headings.weight', min: 300, max: 900 }))
+        else outHeadings.weight = weight
+      }
+      for (const k of Object.keys(headings)) if (!['case', 'tracking', 'weight'].includes(k)) warnings.push(tr('ty.unknown_setting', { key: `headings.${k}` }))
     }
   }
 
@@ -334,6 +413,7 @@ export function validateTheme(input: unknown): ValidationResult {
   if (outEffects) theme.effects = outEffects
   if (outBackdrop) theme.backdrop = outBackdrop
   if (outGlass) theme.glass = outGlass
+  if (outHeadings) theme.headings = outHeadings
   return { ok: true, theme, warnings }
 }
 
@@ -348,12 +428,14 @@ export function mixOver(a: string, b: string, opacity: number): string | null {
 
 /**
  * The backdrop colors that fill areas text can sit on. The rest only draw thin marks (grid lines,
- * dots, stars), which needn't contrast with text: the first color of stars, grid and dots, and the
- * last of a sunset with more than one.
+ * dots, stars, rays, specks), which needn't contrast with text: the first color of stars, grid,
+ * dots, halftone, sunburst and waves, every color of grain and terrazzo, and the last of a sunset
+ * with more than one.
  */
 export function backdropFields(b: Theme['backdrop']): string[] {
   if (!b) return []
-  if (b.pattern === 'stars' || b.pattern === 'grid' || b.pattern === 'dots') return b.colors.slice(1)
+  if (b.pattern === 'grain' || b.pattern === 'terrazzo') return []
+  if (['stars', 'grid', 'dots', 'halftone', 'sunburst', 'waves'].includes(b.pattern)) return b.colors.slice(1)
   if (b.pattern === 'sunset' && b.colors.length > 1) return b.colors.slice(0, -1)
   return b.colors
 }
