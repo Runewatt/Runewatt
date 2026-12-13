@@ -3,7 +3,7 @@ import { encode, type Artwork } from '../../../web/src/plugin-ui/gallery-client'
 import manifest from '../pkg/runewatt-plugin.json'
 export const definition = {
   manifest,
-  seeds:[{ entity_id:'media_player.living_room_frame',state:'on',area:'living_room',attributes:{friendly_name:'Living room Frame',device_class:'tv',frame_art:true,supported_features:0}}],
+  seeds:[{ entity_id:'media_player.living_room_frame',state:'on',area:'living_room',attributes:{friendly_name:'Living room Frame',device_class:'tv',frame_art:true,supported_features:0,tv_name:'Living room Frame',connection:'paired',paired:true,art_supported:true,tvs:[{entity_id:'media_player.living_room_frame',name:'Living room Frame',connection:'paired',art_supported:true,frame_art:true}]}}],
   create: () => new FrameMock(),
 }
 

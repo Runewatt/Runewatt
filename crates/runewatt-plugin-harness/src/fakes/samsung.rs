@@ -27,6 +27,11 @@ pub struct State {
     pub launched: Vec<String>,
     pub prompts_shown: u32,
     pub unmasked_frames: u32,
+    /// What the TV calls itself (the API adds a "[TV] " prefix).
+    pub name: String,
+    pub mac: String,
+    /// FrameTVSupport, when the model reports it.
+    pub frame: Option<bool>,
 }
 
 #[derive(Clone)]
@@ -43,7 +48,20 @@ impl Tv {
             launched: vec![],
             prompts_shown: 0,
             unmasked_frames: 0,
+            name: "Living Room".into(),
+            mac: MAC.into(),
+            frame: None,
         })))
+    }
+    /// Another TV: its own name, MAC address and Frame support.
+    pub fn named(self, name: &str, mac: &str, frame: Option<bool>) -> Self {
+        {
+            let mut s = self.0.lock().unwrap();
+            s.name = name.into();
+            s.mac = mac.into();
+            s.frame = frame;
+        }
+        self
     }
     pub fn state(&self) -> State {
         self.0.lock().unwrap().clone()
@@ -83,12 +101,13 @@ impl FakeHttp for Tv {
         if !r.is("GET", "/api/v2/") {
             return Resp::not_found();
         }
+        let mut device = json!({ "PowerState": s.power, "modelName": "QN65QN90BAFXZA", "name": format!("[TV] {}", s.name), "wifiMac": s.mac.to_ascii_lowercase(), "TokenAuthSupport": "true", "OS": "Tizen" });
+        if let Some(f) = s.frame {
+            device["FrameTVSupport"] = json!(f.to_string());
+        }
         Resp::json(
             200,
-            &json!({
-                "device": { "PowerState": s.power, "modelName": "QN65QN90BAFXZA", "name": "Living Room TV", "wifiMac": MAC.to_ascii_lowercase(), "TokenAuthSupport": "true", "OS": "Tizen" },
-                "id": "uuid:0b0c0d0e", "name": "[TV] Living Room", "type": "Samsung SmartTV", "version": "2.0.25"
-            }),
+            &json!({ "device": device, "id": "uuid:0b0c0d0e", "name": format!("[TV] {}", s.name), "type": "Samsung SmartTV", "version": "2.0.25" }),
         )
     }
 }

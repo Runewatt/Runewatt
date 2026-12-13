@@ -6,6 +6,19 @@ Samsung Tizen TVs (2016+) controlled locally: power (Wake-on-LAN on), volume, mu
 - Domain: `samsung_tv`
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 
+## Pairing
+
+Each TV has to allow Runewatt once. Press **Pair** on the TV's Frame gallery page (or call `samsung_tv.pair`), then choose **Allow** on the TV's screen with its remote within about a minute. Nothing asks the TV on its own: until it is paired, the entity and the gallery say so, and commands answer with what to do.
+
+Every TV entity reports how its link stands:
+
+- `connection`: `paired`, `not_paired`, `waiting` (the prompt is on the TV), `refused` or `unreachable`
+- `connection_error`: why the last attempt failed, in a sentence, when it did
+- `tv_name`, `address`, `paired`, `art_supported` (from the TV's FrameTVSupport, when it says)
+- `tvs`: every TV the plugin knows, with each one's `entity_id`, `name`, `connection`, `art_supported` and `frame_art`, so a gallery page can list the others
+
+A TV that turned Runewatt away keeps doing so until you allow it under Settings > General > External Device Manager > Device Connection Manager > Device List; then pair again. The entity takes the name the TV gives itself (an existing entity keeps its id). Tokens are kept per TV address; the token saved by 0.2.3 and earlier carries over.
+
 ## Notes
 
 - **status**: functional prototype

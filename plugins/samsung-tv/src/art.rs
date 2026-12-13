@@ -4,14 +4,15 @@
 use super::*;
 use runewatt_plugin_sdk::util::{base64_decode, base64_encode};
 
+/// Each TV's jobs run on their own timer, `frame-art:<address>`.
 pub const TIMER: &str = "frame-art";
 const MAX_IMAGE: usize = 2 * 1024 * 1024;
 const CHUNK: usize = 24 * 1024;
 const PHOTOS: &str = "MY-C0002";
 const ART_IO: Duration = Duration::from_secs(3);
 
-#[derive(Default)]
 pub struct Art {
+    timer: String,
     serial: u64,
     upload: Option<Upload>,
     job: Option<Job>,
@@ -33,6 +34,8 @@ struct Job {
     deadline: u64,
     result: String,
     error: Option<String>,
+    /// What the TV said when the art channel opened, for the TV's pairing state.
+    hello: Option<Hello>,
 }
 enum Phase {
     Open,
@@ -148,6 +151,12 @@ fn thumbnail(bytes: &[u8]) -> Result<Option<Value>> {
 }
 
 impl Art {
+    pub fn new(timer: String) -> Self {
+        Art { timer, serial: 0, upload: None, job: None }
+    }
+    pub fn timer(&self) -> &str {
+        &self.timer
+    }
     pub fn busy(&self) -> bool {
         self.job.as_ref().is_some_and(|j| !matches!(j.phase, Phase::Done))
     }
@@ -184,7 +193,7 @@ impl Art {
                     size,
                     expires: now + 120_000,
                 });
-                timers::every(TIMER, Duration::from_millis(250))?;
+                timers::every(&self.timer, Duration::from_millis(250))?;
                 Ok(json!({"upload_id":id}))
             }
             "art_upload_chunk" => {
@@ -268,31 +277,36 @@ impl Art {
                     deadline: now + 15_000,
                     result: String::new(),
                     error: None,
+                    hello: None,
                 });
-                timers::every(TIMER, Duration::from_millis(250))?;
+                timers::every(&self.timer, Duration::from_millis(250))?;
                 Ok(json!({"job_id":id}))
             }
             _ => Err(call.unsupported()),
         }
     }
-    pub fn tick(&mut self, host: &str) -> Result<()> {
+    /// Advance the job. Returns what the TV said when the art channel opened (a fresh token,
+    /// or a refusal) so the TV's pairing state follows it.
+    pub fn tick(&mut self, host: &str, token: Option<&str>) -> Result<Option<Hello>> {
         if self.upload.as_ref().is_some_and(|u| u.expires < timers::now_ms()) {
             self.upload = None;
         }
+        let mut hello = None;
         if let Some(j) = &mut self.job {
             if !matches!(j.phase, Phase::Done) {
-                if let Err(e) = j.step(host) {
+                if let Err(e) = j.step(host, token) {
                     j.error = Some(e.to_string());
                     j.finish(json!({}));
                 }
+                hello = j.hello.take();
             } else if timers::now_ms() > j.deadline {
                 self.job = None;
             }
         }
         if self.job.is_none() && self.upload.is_none() {
-            timers::cancel(TIMER)?;
+            timers::cancel(&self.timer)?;
         }
-        Ok(())
+        Ok(hello)
     }
 }
 
@@ -321,7 +335,7 @@ impl Job {
         }
         Ok(false)
     }
-    fn step(&mut self, host: &str) -> Result<()> {
+    fn step(&mut self, host: &str, token: Option<&str>) -> Result<()> {
         let now = timers::now_ms();
         if now > self.deadline {
             if matches!(self.phase, Phase::Ready) {
@@ -342,7 +356,7 @@ impl Job {
             )
         }
         if matches!(self.phase, Phase::Open) {
-            let token = storage::get_string("token")?.ok_or("Pair this TV first and accept Runewatt on its screen")?;
+            let token = token.ok_or("Pair this TV first and accept Runewatt on its screen")?;
             if !token.bytes().all(|b| b.is_ascii_alphanumeric()) {
                 bail!("invalid pairing token; pair again")
             }
@@ -415,11 +429,15 @@ impl Job {
             };
             let outer: Value = runewatt_plugin_sdk::serde_json::from_str(&text)?;
             match outer["event"].as_str() {
-                Some("ms.channel.unauthorized" | "ms.channel.timeOut") => {
-                    bail!("TV refused Art Mode; pair again and accept Runewatt")
+                Some("ms.channel.unauthorized") => {
+                    self.hello = Some(Hello::Refused);
+                    bail!("The TV refused Runewatt; {REFUSED}")
+                }
+                Some("ms.channel.timeOut") => {
+                    bail!("The TV didn't let Runewatt in: if it's showing an Allow prompt, press Allow, then try again")
                 }
                 Some("ms.channel.connect") if matches!(self.phase, Phase::Hello) => {
-                    Tv::on_hello(&Message::Text(text))?;
+                    self.hello = on_hello(&Message::Text(text))?;
                     self.phase = Phase::Ready;
                     self.deadline = timers::now_ms() + 1_000;
                 }

@@ -4,47 +4,73 @@ use std::time::Duration;
 
 const HOST: &str = "192.168.1.70";
 
+fn net(tv: &Tv) -> FakeNet {
+    FakeNet::new().http(HOST, tv.clone()).tcp_with(HOST, 8002, tv.remote()).on_wol(MAC, tv.waker())
+}
+
 fn harness(tv: &Tv, cfg: Value) -> Harness {
-    let net = FakeNet::new().http(HOST, tv.clone()).tcp_with(HOST, 8002, tv.remote()).on_wol(MAC, tv.waker());
-    let mut h = Harness::new("samsung-tv").config(cfg).net(net).build().unwrap();
+    let mut h = Harness::new("samsung-tv").config(cfg).net(net(tv)).build().unwrap();
     h.init().unwrap();
     h
+}
+
+/// The token kept for the TV at `host`, from the plugin's saved TVs.
+fn token(h: &Harness, host: &str) -> Option<String> {
+    let tvs: Value = serde_json::from_slice(h.host().storage.get("tvs")?).unwrap();
+    tvs[host]["token"].as_str().map(String::from)
 }
 
 fn paired(tv: &Tv, cfg: Value) -> Harness {
     let mut h = harness(tv, cfg);
     h.call("samsung_tv.pair", &[], json!({})).unwrap();
     h.advance(Duration::from_secs(1)).unwrap();
-    assert!(h.host().storage.contains_key("token"), "{:?}", h.host().logs);
+    assert!(token(&h, HOST).is_some(), "{:?}", h.host().logs);
     h
 }
 
-const TV: &str = "media_player.samsung_tv";
+/// Named after the TV ("[TV] Living Room" on its API).
+const TV: &str = "media_player.living_room";
 
 #[test]
 fn pairing_waits_for_the_viewer() {
     let tv = Tv::new("on", Prompt::Pending);
     let mut h = harness(&tv, json!({ "host": HOST, "mac": MAC }));
-    assert!(h.call("media_player.volume_up", &[TV], json!({})).unwrap_err().contains("not paired"));
+    assert_eq!(h.attr(TV, "connection"), json!("not_paired"));
+    assert_eq!(h.attr(TV, "paired"), json!(false));
+    assert_eq!(h.attr(TV, "tv_name"), json!("Living Room"));
+    let e = h.call("media_player.volume_up", &[TV], json!({})).unwrap_err();
+    assert!(e.contains("Living Room isn't paired yet") && e.contains("Allow"), "{e}");
     let r = h.call("samsung_tv.pair", &[], json!({})).unwrap().unwrap();
-    assert!(r["status"].as_str().unwrap().contains("accept"));
+    assert!(r["status"].as_str().unwrap().contains("press Allow on Living Room's screen"), "{r}");
+    assert_eq!(r["tvs"][0]["entity_id"], json!(TV));
+    assert_eq!(h.attr(TV, "connection"), json!("waiting"));
     h.advance(Duration::from_secs(5)).unwrap();
-    assert!(!h.host().storage.contains_key("token"));
+    assert!(token(&h, HOST).is_none());
+    assert_eq!(h.attr(TV, "connection"), json!("waiting"));
     tv.accept_prompt();
     h.advance(Duration::from_secs(1)).unwrap();
-    assert_eq!(h.host().storage.get("token").map(|v| String::from_utf8_lossy(v).into_owned()), Some("11110001".into()));
-    assert!(h.host().logs.iter().any(|(_, m)| m.contains("paired with the Samsung TV")));
+    assert_eq!(token(&h, HOST), Some("11110001".into()));
+    assert_eq!(h.attr(TV, "connection"), json!("paired"));
+    assert_eq!(h.attr(TV, "paired"), json!(true));
+    assert!(h.host().logs.iter().any(|(_, m)| m.contains("paired with the Samsung TV Living Room")));
     // The 1 s pairing timer is gone again: only the poll timer remains.
     assert_eq!(h.host().timers.keys().collect::<Vec<_>>(), ["poll"]);
+    // Pairing with no target now asks nobody.
+    let r = h.call("samsung_tv.pair", &[], json!({})).unwrap().unwrap();
+    assert!(r["status"].as_str().unwrap().contains("paired already"), "{r}");
+    assert_eq!(tv.state().prompts_shown, 1);
 }
 
 #[test]
 fn denied_or_ignored_prompt() {
     let tv = Tv::new("on", Prompt::Deny);
     let mut h = harness(&tv, json!({ "host": HOST }));
-    h.call("samsung_tv.pair", &[], json!({})).unwrap();
+    h.call("samsung_tv.pair", &[TV], json!({})).unwrap();
     h.advance(Duration::from_secs(1)).unwrap();
     assert!(h.host().logs.iter().any(|(_, m)| m.contains("denied Runewatt")));
+    assert_eq!(h.attr(TV, "connection"), json!("refused"));
+    let why = h.attr(TV, "connection_error");
+    assert!(why.as_str().unwrap().contains("Device Connection Manager"), "{why}");
 
     let tv = Tv::new("on", Prompt::Pending);
     let mut h = harness(&tv, json!({ "host": HOST }));
@@ -52,6 +78,70 @@ fn denied_or_ignored_prompt() {
     h.advance(Duration::from_secs(61)).unwrap();
     assert!(h.host().logs.iter().any(|(_, m)| m.contains("pairing timed out")));
     assert_eq!(h.host().timers.keys().collect::<Vec<_>>(), ["poll"]);
+    assert_eq!(h.attr(TV, "connection"), json!("not_paired"));
+    assert!(h.attr(TV, "connection_error").as_str().unwrap().contains("Nobody pressed Allow on Living Room"));
+}
+
+#[test]
+fn an_unreachable_tv_says_so() {
+    let tv = Tv::new("off", Prompt::Accept);
+    let mut h = harness(&tv, json!({ "host": HOST, "frame_art": true }));
+    // Not answering yet: no name or MAC address to go by.
+    let id = h.find("media_player", HOST);
+    assert_eq!(h.attr(&id, "connection"), json!("unreachable"));
+    let e = h.call("samsung_tv.pair", &[&id], json!({})).unwrap_err();
+    assert!(e.contains("couldn't reach") && e.contains(HOST), "{e}");
+    assert!(h.attr(&id, "connection_error").as_str().unwrap().contains("is it on?"));
+    // Turned on, it says who it is: the entity takes its name and keeps its id.
+    tv.0.lock().unwrap().power = "on".into();
+    h.advance(Duration::from_secs(10)).unwrap();
+    assert_eq!(h.attr(&id, "connection"), json!("not_paired"));
+    assert_eq!(h.attr(&id, "tv_name"), json!("Living Room"));
+    assert_eq!(h.find("media_player", HOST), id);
+}
+
+#[test]
+fn the_gallery_explains_pairing_and_frame_support() {
+    let tv = Tv::new("on", Prompt::Accept).named("Living Room", MAC, Some(true));
+    let mut h = harness(&tv, json!({ "host": HOST, "frame_art": true }));
+    assert_eq!(h.attr(TV, "frame_art"), json!(true));
+    assert_eq!(h.attr(TV, "art_supported"), json!(true));
+    assert_eq!(
+        h.attr(TV, "tvs"),
+        json!([{ "entity_id": TV, "name": "Living Room", "connection": "not_paired", "art_supported": true, "frame_art": true }])
+    );
+    let e = h.call("samsung_tv.art_request", &[TV], json!({ "action": "list" })).unwrap_err();
+    assert!(e.contains("isn't paired yet"), "{e}");
+    assert_eq!(tv.state().prompts_shown, 0, "art requests never prompt by themselves");
+
+    // A TV that says it isn't a Frame has no gallery.
+    let plain = Tv::new("on", Prompt::Accept).named("Den", MAC, Some(false));
+    let mut h = harness(&plain, json!({ "host": HOST, "frame_art": true }));
+    let den = "media_player.den";
+    assert_eq!(h.attr(den, "frame_art"), json!(false));
+    let e = h.call("samsung_tv.art_request", &[den], json!({ "action": "list" })).unwrap_err();
+    assert!(e.contains("Den isn't a Frame TV"), "{e}");
+}
+
+#[test]
+fn a_token_from_before_multi_tv_support_still_works() {
+    let tv = Tv::new("on", Prompt::Accept);
+    // A TV that allowed Runewatt earlier: it knows token 11110001.
+    tv.0.lock().unwrap().tokens.push("11110001".into());
+    let mut h = Harness::new("samsung-tv").config(json!({ "host": HOST, "mac": MAC })).net(net(&tv)).build().unwrap();
+    h.host_mut().storage.insert("token".into(), b"11110001".to_vec());
+    h.init().unwrap();
+    // The entity keeps the id the MAC address gave it before.
+    assert_eq!(h.find("media_player", MAC), TV);
+    assert_eq!(h.attr(TV, "connection"), json!("paired"));
+    assert_eq!(token(&h, HOST), Some("11110001".into()));
+    assert!(!h.host().storage.contains_key("token"));
+    h.call("media_player.volume_up", &[TV], json!({})).unwrap();
+    assert_eq!(tv.state().prompts_shown, 0);
+    assert_eq!(tv.state().keys, vec!["KEY_VOLUP"]);
+    // And it survives a restart.
+    h.restart().unwrap();
+    assert_eq!(h.attr(TV, "connection"), json!("paired"));
 }
 
 #[test]
@@ -102,6 +192,7 @@ fn power_off_standby_and_wake_on_lan() {
     tv.0.lock().unwrap().power = "off".into();
     h.advance(Duration::from_secs(10)).unwrap();
     assert_eq!(h.state(TV).state, "off");
+    assert_eq!(h.attr(TV, "connection"), json!("unreachable"));
 }
 
 #[test]
