@@ -205,7 +205,8 @@ fn from_ctx(c: &runewatt_plugin_host::bridge::Context) -> Context {
 pub const MAX_DEVICES_PER_PLUGIN: usize = 64;
 /// Areas a plugin may create through `suggested_area` (per server run); afterwards it can
 /// only join existing areas. Plugins never create areas once [`MAX_AREAS_TOTAL`] exist.
-pub const MAX_AREAS_PER_PLUGIN: usize = 8;
+/// Whole-home audio names a room per speaker, and nine or more is common.
+pub const MAX_AREAS_PER_PLUGIN: usize = 24;
 pub const MAX_AREAS_TOTAL: usize = 128;
 
 /// Object-id prefix for a plugin's **sensitive** entities: the last label of its id plus 16
