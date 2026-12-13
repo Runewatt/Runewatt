@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.56 (2026-12-13)
+
+- Settings on a phone: more room between the find box and the page heading.
+
 ## v0.8.55 (2026-12-13)
 
 - Demo: on phones, the Demo house button sits below each page's last row instead of over it.
