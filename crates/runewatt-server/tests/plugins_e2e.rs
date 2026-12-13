@@ -41,6 +41,31 @@ fn policy() -> HostPolicy {
     }
 }
 
+/// `plugins::cli_install`. A package allowed unsigned is first signed by a key the test trusts
+/// for its id only: a domain one of Runewatt's own plugins declares may be used only by a
+/// package signed by a key trusted for that plugin. A signed package is installed as it is.
+fn install_trusted(
+    config_dir: &std::path::Path,
+    file: &std::path::Path,
+    grants: Grants,
+    allow_unsigned: bool,
+    config: Option<Value>,
+) -> anyhow::Result<runewatt_pkg::LockEntry> {
+    if !allow_unsigned {
+        return plugins::cli_install(config_dir, file, grants, allow_unsigned, config);
+    }
+    let mut package = runewatt_pkg::Package::read_file(file)?;
+    let id = package.manifest().id.clone();
+    let key = runewatt_pkg::SecretKeyFile::generate();
+    package.add_signature(key.sign(&package)?);
+    let signed = config_dir.join(format!("{id}.signed.rwp"));
+    package.write_file(&signed)?;
+    let key_file = config_dir.join(format!("{id}.pub.json"));
+    std::fs::write(&key_file, serde_json::to_vec(&key.trusted_key("This test", vec![id]))?)?;
+    plugins::cli_trust_add(config_dir, &key_file)?;
+    plugins::cli_install(config_dir, &signed, grants, allow_unsigned, config)
+}
+
 /// Trust the dev key, pre-install the thermostat (as `runewatt-server plugin install` would) and start.
 async fn start(dir: &tempfile::TempDir) -> Server {
     let _ = tracing_subscriber::fmt()
@@ -48,7 +73,7 @@ async fn start(dir: &tempfile::TempDir) -> Server {
         .with_test_writer()
         .try_init();
     plugins::cli_trust_add(dir.path(), &plugins_dir().join("dev-keys/dev.pub.json")).unwrap();
-    plugins::cli_install(
+    install_trusted(
         dir.path(),
         &dist("virtual-thermostat.rwp"),
         Grants::All,
@@ -494,7 +519,7 @@ async fn notification_setup_preserves_secrets_and_requires_explicit_delivery() {
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("slack/pkg")).unwrap();
     let file = dir.path().join("slack.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -541,7 +566,7 @@ async fn ntfy_notification_setup_never_grants_network_for_tests() {
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("ntfy/pkg")).unwrap();
     let file = dir.path().join("ntfy.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::Some(vec![]), true, Some(json!({"topic":"setup-test"}))).unwrap();
+    install_trusted(dir.path(), &file, Grants::Some(vec![]), true, Some(json!({"topic":"setup-test"}))).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -572,7 +597,7 @@ async fn matter_shared_setup_checks_server_and_recovers_with_independent_grants(
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("matter/pkg")).unwrap();
     let file = dir.path().join("matter.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::Some(vec![]), true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::Some(vec![]), true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -634,7 +659,7 @@ async fn mqtt_shared_setup_tests_internal_broker_and_recovers_without_new_grants
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -678,7 +703,7 @@ async fn shared_setup_reports_missing_config_and_recovery_without_changing_grant
         let package = runewatt_pkg::Package::pack_dir(plugins_dir().join(name).join("pkg")).unwrap();
         let file = dir.path().join(format!("{name}.rwp"));
         package.write_file(&file).unwrap();
-        plugins::cli_install(dir.path(), &file, Grants::Some(vec![]), true, None).unwrap();
+        install_trusted(dir.path(), &file, Grants::Some(vec![]), true, None).unwrap();
     }
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
@@ -750,7 +775,7 @@ async fn shared_setup_reports_missing_config_and_recovery_without_changing_grant
 /// A server with only the RTSP camera plugin, pointed at `host:port`.
 async fn start_camera(dir: &tempfile::TempDir, host: &str, port: u16, own_ips_are_lan: bool) -> Server {
     plugins::cli_trust_add(dir.path(), &plugins_dir().join("dev-keys/dev.pub.json")).unwrap();
-    plugins::cli_install(
+    install_trusted(
         dir.path(),
         &dist("rtsp-camera.rwp"),
         Grants::All,
@@ -1019,7 +1044,7 @@ async fn mqtt_plugin_on_the_built_in_broker() {
     const MQTT: &str = "runewatt.mqtt";
     let dir = tempfile::tempdir().unwrap();
     plugins::cli_trust_add(dir.path(), &plugins_dir().join("dev-keys/dev.pub.json")).unwrap();
-    plugins::cli_install(dir.path(), &dist("mqtt.rwp"), Grants::All, false, Some(json!({}))).unwrap();
+    install_trusted(dir.path(), &dist("mqtt.rwp"), Grants::All, false, Some(json!({}))).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().to_path_buf(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -1094,7 +1119,7 @@ async fn weather_setup_restores_forecasts_in_home_units_and_preserves_permission
     package.write_file(&file).unwrap();
     let id = "runewatt.open-meteo";
     let cfg = json!({"latitude":40.7128,"longitude":-74.006,"name":"Home weather","wind_unit":"km/h","precipitation_unit":"mm","api_key":"private-weather-key"});
-    plugins::cli_install(dir.path(), &file, Grants::Some(vec![]), true, Some(cfg.clone())).unwrap();
+    install_trusted(dir.path(), &file, Grants::Some(vec![]), true, Some(cfg.clone())).unwrap();
     let now = chrono::Utc::now();
     let ms = now.timestamp_millis() as u64;
     // Guest serde_json uses sorted maps; the server enables preserve_order.
@@ -1165,7 +1190,7 @@ async fn caldav_setup_preserves_secrets_permissions_and_unavailable_calendar_inv
     let file = dir.path().join("caldav.rwp");
     package.write_file(&file).unwrap();
     let id = "runewatt.caldav";
-    plugins::cli_install(dir.path(), &file, Grants::Some(vec![]), true, Some(json!({}))).unwrap();
+    install_trusted(dir.path(), &file, Grants::Some(vec![]), true, Some(json!({}))).unwrap();
     let scope = format!("{:x}", Sha256::digest(br#"["https://cal.example/account/","alice"]"#));
     let saved =
         json!({"scope":scope,"calendars":[{"url":"https://cal.example/home/work/","name":"Work"}],"entity_ids":[]});
@@ -1231,7 +1256,7 @@ async fn caldav_tasks_setup_preserves_secrets_permissions_and_inventory() {
     let file = dir.path().join("caldav-todo.rwp");
     package.write_file(&file).unwrap();
     let id = "runewatt.caldav-todo";
-    plugins::cli_install(dir.path(), &file, Grants::Some(vec![]), true, Some(json!({}))).unwrap();
+    install_trusted(dir.path(), &file, Grants::Some(vec![]), true, Some(json!({}))).unwrap();
     let scope = format!("{:x}", Sha256::digest(br#"["https://cal.example/account/","alice"]"#));
     let saved = json!({"scope":scope,"lists":[{"url":"https://cal.example/home/work/","name":"Work"}],"entity_ids":[]});
     plugins::storage::PluginStorage::new(dir.path().join("plugins/data"))
@@ -1512,7 +1537,7 @@ async fn mqtt_qos_commands_work_with_the_built_in_broker() {
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -1600,7 +1625,7 @@ async fn mqtt_lights_fans_and_covers_work_through_the_production_host() {
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -1811,7 +1836,7 @@ async fn mqtt_climate_controls_and_temperature_units_work_through_the_production
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -1891,7 +1916,7 @@ async fn mqtt_sensor_reports_attributes_and_expiry_work_through_the_production_h
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -2067,7 +2092,7 @@ async fn mqtt_force_update_reaches_events_and_history_through_the_production_hos
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -2186,7 +2211,7 @@ async fn mqtt_device_aliases_connections_and_remote_actions_share_owned_registry
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -2376,7 +2401,7 @@ async fn mqtt_event_discovery_fires_each_real_event_once_through_automations_and
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -2533,7 +2558,7 @@ async fn mqtt_tracker_locations_flow_through_people_and_zone_membership() {
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -2625,7 +2650,7 @@ async fn mqtt_valve_controls_and_reports_work_through_production_routing() {
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -2723,7 +2748,7 @@ async fn mqtt_water_heater_controls_and_reports_work_through_production_routing(
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -2835,7 +2860,7 @@ async fn mqtt_siren_controls_and_reports_work_through_production_routing() {
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -2946,7 +2971,7 @@ async fn mqtt_vacuum_controls_and_reports_work_through_production_routing() {
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -3071,7 +3096,7 @@ async fn mqtt_humidifier_controls_and_reports_work_through_production_routing() 
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -3158,7 +3183,7 @@ async fn mqtt_alarm_codes_modes_and_reports_work_through_production_routing() {
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -3277,7 +3302,7 @@ async fn mqtt_lock_codes_latch_and_reports_work_through_the_production_host() {
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -3362,7 +3387,7 @@ async fn mqtt_switches_and_buttons_reconcile_commands_reports_and_retained_deliv
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -3469,7 +3494,7 @@ async fn mqtt_value_controls_validate_batches_and_retain_commands_through_the_pr
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -3609,7 +3634,7 @@ async fn mqtt_temporal_controls_use_home_timezone_and_reported_state() {
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -3707,7 +3732,7 @@ async fn mqtt_scenes_and_notifications_route_and_restore_without_replaying() {
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -3810,7 +3835,7 @@ async fn mqtt_mowers_route_supported_actions_and_restore_only_estimates() {
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -3935,7 +3960,7 @@ async fn mqtt_tag_readers_trigger_native_automations_without_retained_replay() {
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -4032,7 +4057,7 @@ async fn mqtt_updates_route_install_and_restore_skip_without_replay() {
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -4148,7 +4173,7 @@ async fn mqtt_infrared_sends_signed_codes_and_receives_live_signals_without_repl
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -4266,7 +4291,7 @@ async fn mqtt_images_cross_the_real_wasm_boundary_with_scoped_reads_and_private_
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -4360,7 +4385,7 @@ async fn mqtt_camera_snapshots_use_real_frames_scoped_tokens_and_retained_restar
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -4465,7 +4490,7 @@ async fn mqtt_template_lights_use_custom_payloads_through_the_production_broker(
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -4564,7 +4589,7 @@ async fn mqtt_group_members_use_real_entity_ids_and_keep_group_commands_scoped()
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -4742,7 +4767,7 @@ async fn mqtt_timed_readings_recover_original_deadlines_from_disk_without_retain
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = start_saved_mqtt(dir.path()).await;
     let token = server.initial_token.clone().unwrap();
     let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
@@ -4882,7 +4907,7 @@ async fn mqtt_zwave_rgb_white_and_conditional_availability_work_through_the_prod
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -4986,7 +5011,7 @@ async fn mqtt_optimistic_controls_recover_from_disk_without_sending_device_comma
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = start_saved_mqtt(dir.path()).await;
     let token = server.initial_token.clone().unwrap();
     let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
@@ -5218,7 +5243,7 @@ async fn miele_setup_handoff_preserves_secrets_and_does_not_grant_network_access
     let id = "runewatt.miele";
     let cfg = json!({"client_id":"public-client", "client_secret":"private-miele-secret",
         "redirect_uri":"https://runewatt.example/miele", "provider":"modern"});
-    plugins::cli_install(dir.path(), &file, Grants::Some(vec![]), true, Some(cfg)).unwrap();
+    install_trusted(dir.path(), &file, Grants::Some(vec![]), true, Some(cfg)).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -5272,7 +5297,7 @@ async fn smartthings_setup_handoff_validates_callback_and_preserves_secrets() {
     let id = "runewatt.samsung_smartthings";
     let cfg = json!({"client_id":"public-client", "client_secret":"private-smartthings-secret",
         "redirect_uri":"https://runewatt.example/smartthings"});
-    plugins::cli_install(dir.path(), &file, Grants::Some(vec!["network:http".into()]), true, Some(cfg)).unwrap();
+    install_trusted(dir.path(), &file, Grants::Some(vec!["network:http".into()]), true, Some(cfg)).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -5322,7 +5347,7 @@ async fn mqtt_temporal_settings_recover_from_disk_without_replaying_commands() {
     let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("mqtt/pkg")).unwrap();
     let file = dir.path().join("mqtt.rwp");
     package.write_file(&file).unwrap();
-    plugins::cli_install(dir.path(), &file, Grants::All, true, None).unwrap();
+    install_trusted(dir.path(), &file, Grants::All, true, None).unwrap();
     let server = start_saved_mqtt(dir.path()).await;
     let token = server.initial_token.clone().unwrap();
     let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
@@ -5400,7 +5425,7 @@ async fn iaqualink_setup_named_choices_preserve_secrets_require_save_and_preserv
     let file = dir.path().join("iaqualink.rwp");
     package.write_file(&file).unwrap();
     let id = "runewatt.iaqualink";
-    plugins::cli_install(
+    install_trusted(
         dir.path(),
         &file,
         Grants::Some(vec!["network:http".into()]),
@@ -5472,7 +5497,7 @@ async fn smartthings_setup_named_device_choices_require_saved_selection_and_pres
     let id = "runewatt.samsung_smartthings";
     let cfg = json!({"client_id":"public-client","client_secret":"private-smartthings-secret",
         "redirect_uri":"https://runewatt.example/smartthings"});
-    plugins::cli_install(dir.path(), &file, Grants::Some(vec!["network:http".into()]), true, Some(cfg)).unwrap();
+    install_trusted(dir.path(), &file, Grants::Some(vec!["network:http".into()]), true, Some(cfg)).unwrap();
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().into(),
         bind: "127.0.0.1:0".parse().unwrap(),
