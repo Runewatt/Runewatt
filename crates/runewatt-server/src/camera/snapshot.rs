@@ -26,14 +26,15 @@ pub struct SnapshotSource {
     pub creds: Option<(String, String)>,
     /// HTTPS: trust exactly this leaf certificate (sha256 hex) instead of the public roots.
     pub cert_sha256: Option<String>,
-    /// Sent with the request: a session the owner signed in for (`Authorization` or `Cookie`
-    /// only, see [`snapshot_header`]). Kept out of logs like the URL's query.
+    /// Sent with the request: a session the owner signed in for, or its API key
+    /// (`Authorization`, `Cookie` or `X-API-Key` only, see [`snapshot_header`]). Kept out of
+    /// logs like the URL's query.
     pub headers: Vec<(String, String)>,
 }
 
-/// The headers an owner may ask the core to send with a snapshot request.
+/// The headers an owner may ask the core to send with a snapshot request: credentials only.
 pub fn snapshot_header(name: &str) -> bool {
-    name.eq_ignore_ascii_case("authorization") || name.eq_ignore_ascii_case("cookie")
+    ["authorization", "cookie", "x-api-key"].iter().any(|h| name.eq_ignore_ascii_case(h))
 }
 
 impl std::fmt::Debug for SnapshotSource {
@@ -220,7 +221,7 @@ mod tests {
 
     #[test]
     fn only_session_headers_are_sent() {
-        assert!(snapshot_header("Cookie") && snapshot_header("authorization"));
+        assert!(snapshot_header("Cookie") && snapshot_header("authorization") && snapshot_header("X-API-KEY"));
         assert!(!snapshot_header("Host") && !snapshot_header("X-Forwarded-For"));
     }
 

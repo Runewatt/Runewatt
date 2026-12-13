@@ -2,7 +2,7 @@
 //!
 //! A camera entity belongs to an integration (usually a plugin). When someone wants to watch,
 //! the core asks the owner, through the hidden `camera.stream_source` service, where the video
-//! is: an `rtsp://` URL, an optional snapshot URL, the user name and password, and any `snapshot_headers` (`Authorization` or `Cookie`, for a session the owner signed in for). That answer
+//! is: an `rtsp://` URL, an optional snapshot URL, the user name and password, and any `snapshot_headers` (`Authorization`, `Cookie` or `X-API-Key`: a session the owner signed in for, or its API key). That answer
 //! never leaves the server. If the owner is a plugin, each address must pass the plugin's own
 //! `lan:tcp` / `lan:http` grants (the same checks as the plugin's own connections), and the
 //! core connects to the exact address that passed.

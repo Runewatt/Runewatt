@@ -137,6 +137,8 @@ workarounds later. 0.1 plugins keep running unchanged (N-1).
      The signed camera snapshot endpoint then reads the provider using the image-content
      contract below in the `camera` domain. `snapshot_only: true` in entity attributes
      lets viewers skip video transports. See [cameras](cameras.md).
+   - `camera-snapshot-api-key`: `snapshot_headers` from `camera.stream_source` may carry
+     `X-API-Key` besides `Authorization` and `Cookie`, for devices that take an API key.
    - `image-content`: `runewatt/image/read` serves `image.*` content to scoped viewers.
      The core privately asks the owner for `content_source`: either `{revision, url}`
      (HTTP(S), checked against the owner's LAN grants), or `{revision, size, content_type}`.

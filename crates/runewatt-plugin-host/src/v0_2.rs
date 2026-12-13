@@ -40,6 +40,9 @@ pub const FEATURES: &[&str] = &[
     // Private revision-bound image content reads and scoped browser delivery.
     "image-content",
     "camera-content",
+    // `camera.stream_source`'s `snapshot_headers` may carry `X-API-Key` as well as
+    // `Authorization` and `Cookie`.
+    "camera-snapshot-api-key",
     // Permission-bound HTTP also accepts CalDAV read methods.
     "http-webdav",
     // Standard to-do actions and scoped list reads/subscriptions.

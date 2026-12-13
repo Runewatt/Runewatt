@@ -36,8 +36,9 @@ plugin ◀── camera.stream_source ──┘   (where the camera is and its l
 
    Provide `stream_url`, `snapshot_url`, or `snapshot_content: true`; a camera with only a snapshot shows
    pictures without live video. `snapshot_headers` (an object) sends a session the plugin
-   signed in for with each snapshot request, like a login cookie; only `Authorization` and
-   `Cookie` are taken, and they stay out of logs. Frigate's plugin uses it. Credentials can also be in the URL (`rtsp://user:pass@…`); the
+   signed in for with each snapshot request, like a login cookie, or an API key; only
+   `Authorization`, `Cookie` and `X-API-Key` (host feature `camera-snapshot-api-key`) are taken,
+   and they stay out of logs. Frigate's and UniFi Protect's plugins use it. Credentials can also be in the URL (`rtsp://user:pass@…`); the
    separate fields win. The core asks again on every connection, so a changed password or
    address applies the next time someone watches.
 
