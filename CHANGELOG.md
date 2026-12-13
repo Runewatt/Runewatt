@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.22 (2026-12-13)
+
+- Long labels in the side rail, such as Notifications, now shrink to fit instead of breaking mid-word.
+
 ## v0.8.21 (2026-12-13)
 
 - Eight themes in real period styles: Art Deco, Bauhaus, Letterpress, Teletext, Memphis, Atomic Age, Millennium and Cottage. Each brings its own type, corners, shadows and backdrop, not just new colors.
