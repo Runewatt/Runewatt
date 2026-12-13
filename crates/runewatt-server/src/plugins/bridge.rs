@@ -358,8 +358,9 @@ impl CoreBridge {
     }
 
     /// Set (before loading) a plugin's translations.
-    pub fn set_catalog(&self, m: &runewatt_pkg::Manifest, catalog: runewatt_pkg::i18n::Catalog) {
-        let text = PluginText { catalog, name: m.name.clone(), domains: m.domains.clone() };
+    /// `domains`: those of its declared domains it holds.
+    pub fn set_catalog(&self, m: &runewatt_pkg::Manifest, domains: &[String], catalog: runewatt_pkg::i18n::Catalog) {
+        let text = PluginText { catalog, name: m.name.clone(), domains: domains.to_vec() };
         self.catalogs.write().insert(m.id.clone(), Arc::new(text));
     }
 
@@ -1193,6 +1194,25 @@ impl HostBridge for CoreBridge {
         if EntityServiceRouter::is_entity_service(&desc.domain, &desc.service) {
             return Err(BridgeError::Conflict(format!("{}.{} is an entity service", desc.domain, desc.service)));
         }
+        // Only under a domain the plugin holds (runewatt_pkg::domains): the host's own check
+        // goes by the manifest, which may declare a domain another plugin holds.
+        if let Some(g) = self.policy(plugin_id).grants
+            && !g.owns_domain(&desc.domain)
+        {
+            return Err(BridgeError::Denied(format!("the domain {} isn't one this plugin holds", desc.domain)));
+        }
+        {
+            let services = self.services.read();
+            if let Some(((_, _), p)) = services.iter().find(|((d, _), p)| d == &desc.domain && *p != plugin_id) {
+                return Err(BridgeError::Conflict(format!("the domain {} belongs to {p}", desc.domain)));
+            }
+            // A domain with services no plugin registered is Runewatt's own.
+            if !services.keys().any(|(d, _)| d == &desc.domain)
+                && self.runewatt.services.domains().contains(&desc.domain)
+            {
+                return Err(BridgeError::Conflict(format!("the domain {} is one of Runewatt's own", desc.domain)));
+            }
+        }
         match self.services.read().get(&key) {
             Some(p) if p != plugin_id => {
                 return Err(BridgeError::Conflict(format!("{}.{} belongs to {p}", desc.domain, desc.service)));
@@ -1352,6 +1372,49 @@ impl HostBridge for CoreBridge {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    /// A plugin registers services only under the domains it holds; a domain another plugin
+    /// or Runewatt itself has services in is refused whatever the plugin was granted.
+    #[tokio::test]
+    async fn services_go_only_under_domains_the_plugin_holds() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let rw = Runewatt::new_in_memory();
+        let tmp = tempfile::tempdir().unwrap();
+        let bridge = CoreBridge::new(rw.clone(), EntityServiceRouter::new(rw.clone()), tmp.path().into()).unwrap();
+        let policy = |id: &str, declared: &[&str], held: &[&str]| {
+            let m: runewatt_pkg::Manifest = serde_json::from_value(json!({
+                "manifest_version": 1, "id": id, "name": "x", "version": "1.0.0", "api": "0.1.0", "domains": declared,
+            }))
+            .unwrap();
+            let mut p = super::super::bridge_policy(&m, &[], &runewatt_plugin_host::HostPolicy::default());
+            Arc::make_mut(p.grants.as_mut().unwrap()).domains = held.iter().map(ToString::to_string).collect();
+            p
+        };
+        let desc = |domain: &str, service: &str| ServiceDescription {
+            domain: domain.into(),
+            service: service.into(),
+            name: None,
+            description: None,
+            fields_schema: None,
+            response: ResponseMode::None,
+        };
+        bridge.set_policy("a.one", policy("a.one", &["alpha"], &["alpha"]));
+        bridge.register_service("a.one", desc("alpha", "x")).await.unwrap();
+        // Declared, but held by another plugin.
+        bridge.set_policy("b.two", policy("b.two", &["alpha", "beta"], &["beta"]));
+        let e = bridge.register_service("b.two", desc("alpha", "y")).await.unwrap_err();
+        assert!(e.to_string().contains("isn't one this plugin holds"), "{e}");
+        bridge.register_service("b.two", desc("beta", "y")).await.unwrap();
+        // Even granted, a domain another plugin has services in stays its.
+        bridge.set_policy("b.two", policy("b.two", &["alpha", "beta"], &["alpha", "beta"]));
+        let e = bridge.register_service("b.two", desc("alpha", "y")).await.unwrap_err();
+        assert!(e.to_string().contains("belongs to a.one"), "{e}");
+        // Runewatt's own domains.
+        rw.services.register_fn("corething", "run", Default::default(), |_| async { Ok(Default::default()) }).unwrap();
+        bridge.set_policy("c.three", policy("c.three", &["corething"], &["corething"]));
+        let e = bridge.register_service("c.three", desc("corething", "other")).await.unwrap_err();
+        assert!(e.to_string().contains("one of Runewatt's own"), "{e}");
+    }
 
     #[tokio::test]
     async fn tracker_locations_follow_zones_permissions_and_stop_without_revival() {

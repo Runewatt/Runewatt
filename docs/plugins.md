@@ -159,6 +159,14 @@ Every plugin gets a **baseline** without asking:
 `lock`, ...), so the own-domain rule can never be used to spoof core events or add
 `light.foo` services.
 
+Each domain belongs to one plugin, decided at install rather than by load order. A
+domain equal to the plugin's id (dots and dashes as underscores) is always its own.
+Domains Runewatt's official plugins declare (`plugins/official-domains.json`) are
+reserved for those plugins, signed by Runewatt's keys. Any other domain goes to the
+first installed plugin that claims it, recorded in `runewatt-plugins.lock` and freed
+on uninstall. A later plugin declaring a held domain is refused at install with the
+reason; one that loads anyway gets no services or events there, with a warning.
+
 **Entity domains.** A plugin can only create entities of the types listed in
 `entity_domains`. Sensitive types are `lock`, `alarm_control_panel`, `cover`, `camera`,
 `device_tracker`, `siren` and `valve`. They are listed with the other entity types on the
@@ -228,7 +236,7 @@ the index's claim).
 | Crash | instance discarded, entities → `unavailable`, restart with exponential backoff; `Disabled` after N consecutive failures |
 | A service that can't be reached at start-up | `init` returning an error (for example a cloud API that didn't answer) is not a crash: no crash is counted, the plugin shows as **Retrying** with the error, and it tries again with exponential backoff (up to 5 min) for as long as it keeps failing. It is never disabled for this. A trap or timeout inside `init` is still a crash |
 | Flooding | caps on entities (500), timers (and min interval), subscriptions, storage (per-key overhead charged), description strings, JSON size, state length, log length, HTTP bodies/headers; bounded mailboxes drop events for slow plugins |
-| Event spoofing | core event types can't be fired via own domains; core namespaces, entity platforms and well-known integration domains (`tag`, `zha`, `mqtt`, …) are refused as plugin domains at pack, install and load |
+| Event spoofing | core event types can't be fired via own domains; core namespaces, entity platforms and well-known integration domains (`tag`, `zha`, `mqtt`, …) are refused as plugin domains at pack, install and load; a domain belongs to one plugin, kept from install to uninstall, and official plugins' domains are reserved for them |
 | SSRF | no redirects; public addresses only (one strict check shared with the package fetcher, enforced in the resolver at connect time), including embedded-IPv4 forms (NAT64, 6to4, IPv4-compatible); environment proxies ignored |
 | Entity-id squatting | sensitive entities always get `<domain>.<last label>_<16 hex of sha256(plugin id)>_<name>`; if another integration holds that id, registration is refused with an owner-visible warning (never silently `_2`); codes reach only explicitly named entities |
 | Tampered package | sha256 of every file pinned in manifest; zip-slip/symlink/bomb checks |

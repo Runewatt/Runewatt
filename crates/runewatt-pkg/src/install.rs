@@ -83,6 +83,11 @@ pub struct LockEntry {
     /// re-enabled; only installing a different release clears it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revoked: Option<String>,
+    /// The service domains this plugin holds ([`crate::domains`]): what it declared when
+    /// installed, which no other plugin held. `None` in lockfiles from before this was
+    /// recorded, until [`Installer::record_domains`] settles them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub domains: Option<Vec<String>>,
 }
 
 fn yes() -> bool {
@@ -301,6 +306,10 @@ impl<'a> Installer<'a> {
         let (pkg, ver) = self.check(bytes, expected)?;
         let m = pkg.manifest();
         let previous = self.existing(&m.id)?;
+        let (domains, refused) = crate::domains::sort(&self.lockfile()?, m, ver.is_trusted());
+        if !refused.is_empty() {
+            return Err(Error::DomainsTaken { id: m.id.clone(), refused });
+        }
         let renamed = previous.as_ref().filter(|e| e.id != m.id);
         for c in &m.capabilities {
             if !c.optional && !approved.contains(&c.capability) {
@@ -333,6 +342,7 @@ impl<'a> Installer<'a> {
             enabled: previous.as_ref().is_none_or(|e| e.enabled || e.revoked.is_some()),
             consent,
             revoked: None,
+            domains: Some(domains),
         };
         let mut lock = self.lockfile()?;
         if let Some(old) = renamed {
@@ -428,6 +438,11 @@ impl<'a> Installer<'a> {
             return Err(Error::Revoked { id: m.id.clone(), version: m.version.to_string(), reason: r.reason.clone() });
         }
         let existing = self.existing(&m.id)?;
+        // A domain another plugin holds can't be shared: say why before anyone approves.
+        let (_, refused) = crate::domains::sort(&self.lockfile()?, &m, verification.is_trusted());
+        if !refused.is_empty() {
+            return Err(Error::DomainsTaken { id: m.id.clone(), refused });
+        }
         let (kind, consent_diff) = match &existing {
             None => (PlanKind::Fresh, None),
             Some(e) => {
@@ -504,6 +519,28 @@ impl<'a> Installer<'a> {
             self.save_lockfile(&lock)?;
         }
         Ok(hits)
+    }
+
+    /// Settle which domains the entries from before they were recorded hold
+    /// ([`crate::domains::record_legacy`]) and save that. `trusted(entry)`: whether its package
+    /// is signed by a key trusted for it.
+    pub fn record_domains(&self, trusted: impl Fn(&LockEntry) -> bool) -> Result<()> {
+        let mut lock = self.lockfile()?;
+        if crate::domains::record_legacy(&mut lock, trusted) {
+            self.save_lockfile(&lock)?;
+        }
+        Ok(())
+    }
+
+    /// The domains an installed plugin may use now, and why it may not use the others its
+    /// manifest declares. `trusted`: its package is signed by a key trusted for it.
+    pub fn usable_domains(
+        &self,
+        entry: &LockEntry,
+        m: &Manifest,
+        trusted: bool,
+    ) -> Result<(Vec<String>, Vec<crate::domains::DomainRefusal>)> {
+        Ok(crate::domains::sort_installed(&self.lockfile()?, entry, m, trusted))
     }
 
     pub fn set_enabled(&self, id: &str, enabled: bool) -> Result<()> {
@@ -731,6 +768,34 @@ mod tests {
         let mut bad = entry;
         bad.state_id = Some("../../another-plugin".into());
         assert!(bad.state_id().is_err());
+    }
+
+    /// A domain belongs to the first plugin installed with it: another declaring it is
+    /// refused, saying who holds it, until that one is uninstalled. Official domains are
+    /// refused to everyone else from the start.
+    #[test]
+    fn a_domain_another_plugin_holds_is_refused_at_install() {
+        let mut env = env();
+        env.ts.add(env.key.trusted_key("alice and bob", vec!["io.github.alice.*".into(), "io.github.bob.*".into()]));
+        let i = env.installer();
+        let alice = i.install_bytes(&pkg("1.0.0", &[], &env.key), None, None, &[]).unwrap();
+        assert_eq!(alice.domains.as_deref(), Some(&["demo".to_string()][..]));
+        let bob = pkg_with("io.github.bob.demo", "1.0.0", serde_json::json!({}), &env.key);
+        let err = i.plan(bob.clone(), None, None).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "io.github.bob.demo can't be installed: the domain demo belongs to io.github.alice.demo, which is installed"
+        );
+        assert!(matches!(i.install_bytes(&bob, None, None, &[]), Err(Error::DomainsTaken { .. })));
+        // Alice's upgrade keeps it.
+        let plan = i.plan(pkg("1.1.0", &[], &env.key), None, None).unwrap();
+        i.commit(plan, CommitOptions { approval: Approval::KeepExisting, allow_downgrade: false }).unwrap();
+        i.uninstall("io.github.alice.demo").unwrap();
+        i.install_bytes(&bob, None, None, &[]).unwrap();
+
+        let hue = pkg_with("io.github.bob.hue", "1.0.0", serde_json::json!({"domains": ["hue_bridge"]}), &env.key);
+        let err = i.plan(hue, None, None).unwrap_err();
+        assert!(err.to_string().contains("reserved for Runewatt's own plugin runewatt.hue"), "{err}");
     }
 
     #[test]

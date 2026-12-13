@@ -519,6 +519,7 @@ fn pkg_err(e: runewatt_pkg::Error) -> WsError {
             ),
         ),
         E::Signature(m) => WsError::new("not_allowed", format!("Bad signature: {m}")),
+        e @ E::DomainsTaken { .. } => WsError::new("not_allowed", e.to_string()),
         e @ (E::Manifest(_) | E::Package(_) | E::Limit(_) | E::Digest { .. } | E::IncompatibleApi { .. }) => {
             WsError::new("invalid_format", e.to_string())
         }
@@ -662,6 +663,14 @@ impl PluginSystem {
             first_party,
         });
         me.migrate_official_ids().await;
+        // Lockfiles from before domains were held: settle once who holds each.
+        if let Err(e) = me.with_installer(|i| {
+            i.record_domains(|e| {
+                i.load(&e.id).ok().and_then(|(_, pkg)| i.verifier.verify(&pkg).ok()).is_some_and(|v| v.is_trusted())
+            })
+        }) {
+            tracing::error!("can't record which plugin holds each domain: {e}");
+        }
         #[allow(
             clippy::redundant_closure_for_method_calls,
             reason = "`Installer::lockfile` names one lifetime of `Installer`; the closure is general over it"
@@ -952,11 +961,20 @@ impl PluginSystem {
                 self.theme_packs.lock().insert(m.id.clone());
                 return anyhow::Ok(());
             }
-            self.bridge.set_policy(
-                &m.id,
-                bridge_policy_with_config(m, &entry.approved_capabilities, &self.manager.policy(), &self.config_for(m)),
-            );
-            self.bridge.set_catalog(m, runewatt_pkg::i18n::Catalog::from_package(&pkg));
+            // Only the domains this plugin holds: one another plugin holds gets it no services
+            // or events (runewatt_pkg::domains).
+            let (domains, refused) =
+                self.with_installer(|i| i.usable_domains(&entry, m, ver.is_trusted())).unwrap_or_default();
+            for r in &refused {
+                tracing::warn!(plugin = %id, "{r}: the plugin gets no services or events there");
+            }
+            let mut policy =
+                bridge_policy_with_config(m, &entry.approved_capabilities, &self.manager.policy(), &self.config_for(m));
+            if let Some(g) = &mut policy.grants {
+                Arc::make_mut(g).domains.clone_from(&domains);
+            }
+            self.bridge.set_policy(&m.id, policy);
+            self.bridge.set_catalog(m, &domains, runewatt_pkg::i18n::Catalog::from_package(&pkg));
             let tier = self.worker_tier(&entry, &ver);
             self.manager.load_in(&pkg, &entry.approved_capabilities, self.config_for(m), tier).await?;
             anyhow::Ok(())

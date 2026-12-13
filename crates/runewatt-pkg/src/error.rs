@@ -31,6 +31,9 @@ pub enum Error {
     Downgrade { id: String, from: String, to: String },
     #[error("{id}@{version} has been revoked: {reason}")]
     Revoked { id: String, version: String, reason: String },
+    /// The package declares service domains other plugins hold ([`crate::domains`]).
+    #[error("{id} can't be installed: {}", refused.iter().map(ToString::to_string).collect::<Vec<_>>().join("; "))]
+    DomainsTaken { id: String, refused: Vec<crate::domains::DomainRefusal> },
     #[error("unsupported: {0}")]
     Unsupported(String),
     #[error("index error: {0}")]

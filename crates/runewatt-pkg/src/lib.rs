@@ -22,6 +22,7 @@ pub mod consent;
 pub mod dashboard;
 pub mod dashboard_theme;
 pub mod discovery;
+pub mod domains;
 pub mod error;
 pub mod i18n;
 pub mod index;
