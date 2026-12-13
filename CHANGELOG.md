@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.42 (2026-12-13)
+
+- The web app is served compressed (brotli or gzip) when the browser accepts it: the main script drops from 1.18 MB to about 316 KB.
+
 ## v0.8.41 (2026-12-13)
 
 - A device re-reporting unchanged values no longer copies its whole state, and the event about it is built only when someone is listening.
