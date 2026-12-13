@@ -179,6 +179,25 @@ impl Agent {
 }
 
 impl AgentNet {
+    /// An older agent rejects the request; never fall back to unscoped discovery.
+    pub(super) fn browse_mdns6(
+        &mut self,
+        service_type: &str,
+        timeout: Duration,
+    ) -> Result<Vec<crate::types::ScopedMdnsService>, LanError> {
+        let req = Request::MdnsIpv6 {
+            plugin: self.plugin.clone(),
+            service_type: service_type.to_string(),
+            timeout_ms: timeout.as_millis() as u64,
+        };
+        self.value(&req, timeout).map_err(|e| match e {
+            LanError::Invalid(m) if m.contains("unknown variant") => {
+                LanError::Unsupported("the LAN agent does not support scoped IPv6 discovery".into())
+            }
+            e => e,
+        })
+    }
+
     pub(super) fn open_udp6(&mut self, port: u16) -> Result<Box<dyn ScopedDatagrams>, LanError> {
         let (value, conn) = connect_scoped(&self.addr, &Request::UdpIpv6 { plugin: self.plugin.clone(), port })
             .map_err(|e| match e {
@@ -333,6 +352,53 @@ mod tests {
         });
         let mut net = AgentNet::new(addr, "matter");
         assert!(matches!(net.udp_bind_ipv6(0), Err(LanError::Unsupported(_))));
+        server.join().unwrap();
+    }
+    #[test]
+    fn scoped_discovery_crosses_the_agent_with_scope_and_ceiling() {
+        use crate::types::{ScopedMdnsService, Udp6Endpoint};
+        let endpoint = |address: &str, scope_id| Udp6Endpoint { address: address.into(), port: 5540, scope_id };
+        let answer = ScopedMdnsService {
+            instance_name: "A1._matterc._udp.local.".into(),
+            service_type: "_matterc._udp.local.".into(),
+            hostname: "device.local.".into(),
+            endpoints: vec![
+                endpoint("fe80::1", 12),
+                endpoint("fe80::1", 13),
+                endpoint("fd00::9", 0),
+                endpoint("fd01::9", 0),
+            ],
+            txt: vec![("CM".into(), "1".into())],
+        };
+        let mut ceiling = Ceiling::parse("allowed_subnets = [\"fd00::/64\", \"fe80::/10\"]").unwrap();
+        ceiling.allow_loopback = true;
+        let listener = Listener::bind(&AgentAddr::Tcp("127.0.0.1:0".parse().unwrap())).unwrap();
+        let addr = AgentAddr::Tcp(listener.local_addr().unwrap());
+        let found = answer.clone();
+        let net: NetFactory = Arc::new(move || Box::new(crate::FakeNet::new().mdns6(found.clone())));
+        std::thread::spawn(move || Arc::new(Agent::new(ceiling, net)).serve(listener));
+        let got =
+            AgentNet::new(addr, "matter").browse_mdns_ipv6("_matterc._udp.local.", Duration::from_millis(500)).unwrap();
+        let mut expected = answer;
+        expected.endpoints.pop();
+        assert_eq!(got, vec![expected], "scopes survive and the agent's subnet ceiling still applies");
+    }
+    #[test]
+    fn old_agent_rejection_never_falls_back_to_unscoped_discovery() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = AgentAddr::Tcp(listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+            let mut conn = Conn::Tcp(stream);
+            let req: Value = serde_json::from_slice(&read_line(&mut conn).unwrap()).unwrap();
+            assert_eq!(req["op"], "mdns_ipv6");
+            let err = LanError::Invalid("not a request: unknown variant `mdns_ipv6`".into());
+            write_line(&mut conn, &Reply { err: Some(err), ..Reply::default() }).unwrap();
+        });
+        let mut net = AgentNet::new(addr, "matter");
+        let got = net.browse_mdns_ipv6("_matterc._udp.local.", Duration::from_millis(500));
+        assert!(matches!(got, Err(LanError::Unsupported(_))), "{got:?}");
         server.join().unwrap();
     }
     #[test]

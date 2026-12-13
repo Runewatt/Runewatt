@@ -6,7 +6,9 @@ use crate::net::{
     Accepted, Acceptor, Datagrams, Identity, Network, PeerFingerprint, PinCheck, Received, Stream, parse_mac,
     sha256_hex, url_host,
 };
-use crate::types::{HttpRequest, HttpResponse, LanError, MdnsService, SsdpResponse, TlsOptions, Trust};
+use crate::types::{
+    HttpRequest, HttpResponse, LanError, MdnsService, ScopedMdnsService, SsdpResponse, TlsOptions, Trust,
+};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::net::IpAddr;
@@ -126,6 +128,8 @@ pub struct FakeNet {
     http: HashMap<String, Box<dyn FakeHttp>>,
     tcp: HashMap<(String, u16), TcpFactory>,
     mdns: Vec<MdnsService>,
+    /// Scoped IPv6 answers; `None` makes the backend report scoped discovery unsupported.
+    mdns6: Option<Vec<ScopedMdnsService>>,
     ssdp: Vec<SsdpResponse>,
     dns: HashMap<String, Vec<IpAddr>>,
     auto_ip: u8,
@@ -498,6 +502,10 @@ impl FakeNet {
         self.mdns.push(s);
         self
     }
+    pub fn mdns6(mut self, s: ScopedMdnsService) -> Self {
+        self.mdns6.get_or_insert_with(Vec::new).push(s);
+        self
+    }
     pub fn ssdp(mut self, s: SsdpResponse) -> Self {
         self.ssdp.push(s);
         self
@@ -719,6 +727,12 @@ impl Network for FakeNet {
     }
     fn udp_bind_ipv6(&mut self, port: u16) -> Result<Box<dyn crate::net::ScopedDatagrams>, LanError> {
         self.udp6.bind(port)
+    }
+    fn browse_mdns_ipv6(&mut self, service_type: &str, _t: Duration) -> Result<Vec<ScopedMdnsService>, LanError> {
+        let Some(found) = &self.mdns6 else {
+            return Err(LanError::Unsupported("scoped IPv6 discovery is not configured in this fake".into()));
+        };
+        Ok(found.iter().filter(|s| s.service_type == service_type).cloned().collect())
     }
     fn udp_bind_multicast(&mut self, group: std::net::Ipv4Addr, port: u16) -> Result<Box<dyn Datagrams>, LanError> {
         let sock = self.udp_bind(port)?;

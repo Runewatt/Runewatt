@@ -85,11 +85,19 @@ impl LanSession {
         {
             return Err(LanError::Denied("IPv6 UDP destination is outside the permitted LAN".into()));
         }
+        // Scoped answers join `{discovered}` here only: bare link-local entries never parse
+        // as scoped identities, and other transports never see the scoped list.
+        let mut discovered = self.discovered.clone();
+        let mut discovered_ports = self.discovered_ports.clone();
+        for a in &self.udp6_discovered {
+            discovered.push(a.to_string());
+            discovered_ports.push((a.to_string(), a.port()));
+        }
         let matching: Vec<_> = self
             .cfg
             .caps
             .iter()
-            .filter(|c| c.matches_udp6(address, &self.cfg.config, &self.discovered, &self.discovered_ports))
+            .filter(|c| c.matches_udp6(address, &self.cfg.config, &discovered, &discovered_ports))
             .collect();
         if matching.is_empty() {
             return Err(LanError::Denied(format!("no exact UDP grant for {address}")));
@@ -187,6 +195,39 @@ impl LanSession {
 
     pub fn udp6_close(&mut self, h: u32) {
         self.udp6s.remove(&h);
+    }
+
+    /// mDNS through the host's resolver, keeping each IPv6 address's interface scope.
+    /// Needs the same `lan:discover:mdns:<type>` grant and budget as discovery v0.1.
+    pub fn browse_mdns_ipv6(&mut self, service_type: &str, timeout_ms: u32) -> LanResult<Vec<ScopedMdnsService>> {
+        if !self.has(|c| matches!(c, LanCapability::DiscoverMdns(t) if t == service_type)) {
+            return Err(LanError::Denied(format!("lan:discover:mdns:{service_type}")));
+        }
+        if !self.limits.discovery.allow(self.now(), 60_000, policy::MAX_DISCOVERY_PER_MIN) {
+            return Err(LanError::LimitExceeded("too many discovery calls per minute".into()));
+        }
+        let timeout = self.clamp(timeout_ms);
+        let mut found = self.net.browse_mdns_ipv6(service_type, timeout)?;
+        found.retain(|s| s.service_type == service_type);
+        for s in &mut found {
+            s.endpoints.retain(|e| {
+                e.socket_addr().is_ok_and(|a| {
+                    let ip = IpAddr::V6(*a.ip());
+                    a.port() != 5353
+                        && policy::hard_block(ip).is_none()
+                        && policy::is_private(ip)
+                        && !self.cfg.self_ips.contains(&ip)
+                })
+            });
+        }
+        found.retain(|s| !s.endpoints.is_empty());
+        for e in found.iter().flat_map(|s| &s.endpoints) {
+            let a = e.socket_addr()?;
+            if self.udp6_discovered.len() < MAX_DISCOVERED && !self.udp6_discovered.contains(&a) {
+                self.udp6_discovered.push(a);
+            }
+        }
+        Ok(found)
     }
 }
 
@@ -336,5 +377,65 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(1));
         s.udp6_close(h);
         assert!(s.udp6_open(5540).is_ok());
+    }
+
+    fn matter(endpoints: &[(&str, u16, u32)]) -> ScopedMdnsService {
+        ScopedMdnsService {
+            instance_name: "A1B2._matterc._udp.local.".into(),
+            service_type: "_matterc._udp.local.".into(),
+            hostname: "device.local.".into(),
+            endpoints: endpoints
+                .iter()
+                .map(|(a, port, scope_id)| Udp6Endpoint { address: (*a).into(), port: *port, scope_id: *scope_id })
+                .collect(),
+            txt: vec![("D".into(), "3840".into())],
+        }
+    }
+    #[test]
+    fn scoped_discovery_needs_its_grant_and_keeps_only_lan_endpoints() {
+        let answer = matter(&[
+            ("fe80::1", 5540, 7),
+            ("fd00::9", 5540, 0),
+            ("2001:4860::1", 5540, 0),
+            ("::1", 5540, 0),
+            ("fd00::5", 5353, 0),
+            ("fd00::7", 5540, 0),
+        ]);
+        let net = FakeNet::new()
+            .mdns6(answer)
+            .mdns6(ScopedMdnsService { service_type: "_other._udp.local.".into(), ..matter(&[("fd00::3", 1, 0)]) });
+        let mut s = session(&["lan:udp:{discovered}:5540"], json!({}), net);
+        assert!(matches!(s.browse_mdns_ipv6("_matterc._udp.local.", 100), Err(LanError::Denied(_))));
+        s.cfg.caps.push(LanCapability::parse("discover:mdns:_matterc._udp.local.").unwrap());
+        s.cfg.self_ips.push("fd00::7".parse().unwrap());
+        let found = s.browse_mdns_ipv6("_matterc._udp.local.", 100).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].endpoints, vec![endpoint("fe80::1", 7), endpoint("fd00::9", 0)]);
+        assert_eq!(found[0].txt, vec![("D".into(), "3840".into())]);
+        assert!(s.discovered.is_empty(), "scoped answers never widen other transports' {{discovered}}");
+        assert!(matches!(s.browse_mdns_ipv6("_other._udp.local.", 100), Err(LanError::Denied(_))));
+        let mut unsupported = session(&["lan:discover:mdns:_matterc._udp.local."], json!({}), FakeNet::new());
+        assert!(matches!(unsupported.browse_mdns_ipv6("_matterc._udp.local.", 100), Err(LanError::Unsupported(_))));
+    }
+    #[test]
+    fn scoped_discovery_authorizes_exactly_the_answered_scope_and_port() {
+        let net = FakeNet::new()
+            .mdns6(matter(&[("fe80::1", 5540, 7)]))
+            .udp6("fe80::1", 5540, 7, |p| vec![p.to_vec()])
+            .udp6("fe80::1", 5540, 8, |p| vec![p.to_vec()]);
+        let caps = ["lan:udp:{discovered}:{discovered}", "lan:discover:mdns:_matterc._udp.local."];
+        let mut s = session(&caps, json!({}), net);
+        let h = s.udp6_open(0).unwrap();
+        assert!(matches!(s.udp6_send_to(h, endpoint("fe80::1", 7), b"early"), Err(LanError::Denied(_))));
+        // A v0.1 answer naming the bare link-local address authorizes no interface.
+        s.remember("fe80::1".into(), Some(5540));
+        assert!(matches!(s.udp6_send_to(h, endpoint("fe80::1", 7), b"bare"), Err(LanError::Denied(_))));
+        s.browse_mdns_ipv6("_matterc._udp.local.", 100).unwrap();
+        s.udp6_send_to(h, endpoint("fe80::1", 7), b"hello").unwrap();
+        assert_eq!(s.udp6_receive(h, 2048, 0).unwrap().unwrap().data, b"hello");
+        assert!(matches!(s.udp6_send_to(h, endpoint("fe80::1", 8), b"other link"), Err(LanError::Denied(_))));
+        let mut other_port = endpoint("fe80::1", 7);
+        other_port.port = 5541;
+        assert!(matches!(s.udp6_send_to(h, other_port, b"other port"), Err(LanError::Denied(_))));
     }
 }

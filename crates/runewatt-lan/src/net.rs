@@ -114,6 +114,15 @@ pub trait Network: Send {
     fn udp_bind_ipv6(&mut self, _port: u16) -> Result<Box<dyn ScopedDatagrams>, LanError> {
         Err(LanError::Unsupported("scoped IPv6 UDP is not supported by this network backend".into()))
     }
+    /// mDNS answers with each IPv6 address's interface scope. Backends that cannot
+    /// report scope must fail rather than return unscoped link-local addresses.
+    fn browse_mdns_ipv6(
+        &mut self,
+        _service_type: &str,
+        _timeout: Duration,
+    ) -> Result<Vec<crate::types::ScopedMdnsService>, LanError> {
+        Err(LanError::Unsupported("scoped IPv6 discovery is not supported by this network backend".into()))
+    }
     /// Bind a fixed port and join exactly one multicast group. Unsupported backends
     /// must fail explicitly rather than silently offering an unjoined receiver.
     fn udp_bind_multicast(&mut self, _group: std::net::Ipv4Addr, _port: u16) -> Result<Box<dyn Datagrams>, LanError> {

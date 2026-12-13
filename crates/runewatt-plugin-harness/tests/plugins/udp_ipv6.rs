@@ -1,8 +1,9 @@
 //! A real Wasm component exercises the additive scoped UDP contract.
-use runewatt_harness::runewatt_lan::Udp6Endpoint;
+use runewatt_harness::runewatt_lan::{ScopedMdnsService, Udp6Endpoint};
 use runewatt_harness::*;
 
 const GRANT: &str = "lan:udp:{config.hosts}:5540";
+const DISCOVERED: &str = "lan:udp:{discovered}:{discovered}";
 fn builder(net: FakeNet) -> Builder {
     Harness::new("udp-ipv6-probe").config(json!({"hosts":["fe80::1234%12", "fd12::1234"]})).net(net)
 }
@@ -158,7 +159,7 @@ fn denied_grant_cannot_send_and_revoked_live_grant_cannot_receive() {
     let fake = net.udp6_handle();
     let denied_net = FakeNet::new().udp6("fe80::1234", 5540, 12, |_| vec![]);
     let denied_fake = denied_net.udp6_handle();
-    let mut denied = builder(denied_net).revoke(GRANT).build().unwrap();
+    let mut denied = builder(denied_net).revoke(GRANT).revoke(DISCOVERED).build().unwrap();
     denied.init().unwrap();
     // Multicast permission does not permit opening an IPv6 unicast socket.
     fail(&mut denied, "open", json!({}));
@@ -210,4 +211,41 @@ fn configuration_change_invalidates_old_socket_and_new_socket_requires_new_scope
     ok(&mut h, "send", json!({"id":1,"scope":13}));
     assert_eq!(fake.sent().len(), 2);
     assert_eq!(fake.sent()[1].source.scope_id, 13);
+}
+
+#[test]
+fn scoped_discovery_returns_scopes_and_authorizes_only_that_interface_and_port() {
+    let answer = ScopedMdnsService {
+        instance_name: "A1B2._matterc._udp.local.".into(),
+        service_type: "_matterc._udp.local.".into(),
+        hostname: "device.local.".into(),
+        endpoints: vec![endpoint("fe80::abcd", 5550, 7), endpoint("2001:4860::1", 5550, 0)],
+        txt: vec![("D".into(), "3840".into())],
+    };
+    let net = FakeNet::new().mdns6(answer).udp6("fe80::abcd", 5550, 7, |b| vec![b.to_vec()]).udp6(
+        "fe80::abcd",
+        5550,
+        8,
+        |b| vec![b.to_vec()],
+    );
+    let fake = net.udp6_handle();
+    let mut h = probe(net);
+    ok(&mut h, "open", json!({}));
+    fail(&mut h, "send", json!({"address":"fe80::abcd","port":5550,"scope":7}));
+    let found = ok(&mut h, "browse", json!({}));
+    assert_eq!(found[0]["endpoints"], json!([{"address":"fe80::abcd","port":5550,"scope":7}]), "{found}");
+    assert_eq!(found[0]["txt"], json!([["D", "3840"]]));
+    ok(&mut h, "send", json!({"address":"fe80::abcd","port":5550,"scope":7}));
+    assert_eq!(ok(&mut h, "receive", json!({}))["datagram"]["scope"], 7);
+    fail(&mut h, "send", json!({"address":"fe80::abcd","port":5550,"scope":8}));
+    fail(&mut h, "send", json!({"address":"fe80::abcd","port":5551,"scope":7}));
+    fail(&mut h, "browse", json!({"type":"_matter._tcp.local."}));
+    assert_eq!(fake.sent().len(), 1);
+
+    let mut denied = builder(FakeNet::new().mdns6(Default::default()))
+        .revoke("lan:discover:mdns:_matterc._udp.local.")
+        .build()
+        .unwrap();
+    denied.init().unwrap();
+    assert!(fail(&mut denied, "browse", json!({})).contains("lan:discover:mdns"));
 }

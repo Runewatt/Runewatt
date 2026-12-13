@@ -584,8 +584,8 @@ compatible, but a separate server must not be required by the native implementat
 - [ ] Add permission-controlled host primitives for scoped IPv6, UDP and operational/
   commissioning discovery, with bounded resources and revocation. Matter protocol logic
   remains inside Wasm; do not bypass grants with unrestricted WASI sockets. Scoped IPv6
-  unicast (`runewatt:udp@0.3.0`) is done; scoped discovery and the Wasm packet-queue
-  executor (phase 2 in [matter-native](docs/matter-native.md)) remain.
+  unicast and scoped mDNS discovery (`runewatt:udp@0.3.0`) are done; the Wasm
+  packet-queue executor (phase 2 in [matter-native](docs/matter-native.md)) remains.
 - [ ] Complete named discovery, pairing, multi-admin, device control/subscriptions,
   reconnects, health/logs and plugin updates. Persist fabric keys and counters through
   protected plugin storage and verify encrypted backup/restart recovery without replay.

@@ -172,3 +172,14 @@ impl Udp6Endpoint {
         Ok(std::net::SocketAddrV6::new(ip, self.port, 0, self.scope_id))
     }
 }
+
+/// `runewatt:udp/ipv6.mdns-service`: an mDNS answer whose IPv6 endpoints keep the
+/// receiving interface's scope and the SRV port. IPv4 answers stay with discovery v0.1.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScopedMdnsService {
+    pub instance_name: String,
+    pub service_type: String,
+    pub hostname: String,
+    pub endpoints: Vec<Udp6Endpoint>,
+    pub txt: Vec<(String, String)>,
+}

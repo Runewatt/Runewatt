@@ -289,6 +289,12 @@ pub enum Request {
         plugin: String,
         port: u16,
     },
+    /// mDNS answers with IPv6 interface scopes from the agent's own interface table.
+    MdnsIpv6 {
+        plugin: String,
+        service_type: String,
+        timeout_ms: u64,
+    },
 }
 
 /// A client a listener accepted, as the control line announces it.
@@ -511,6 +517,11 @@ impl Ceiling {
         (!s.addresses.is_empty()).then_some(s)
     }
 
+    fn keep_mdns6(&self, mut s: crate::types::ScopedMdnsService) -> Option<crate::types::ScopedMdnsService> {
+        s.endpoints.retain(|e| e.socket_addr().is_ok_and(|a| self.lan_ok(IpAddr::V6(*a.ip())).is_ok()));
+        (!s.endpoints.is_empty()).then_some(s)
+    }
+
     fn keep_ssdp(&self, r: &SsdpResponse) -> bool {
         r.address.parse().is_ok_and(|ip| self.lan_ok(ip).is_ok())
     }
@@ -654,6 +665,12 @@ impl Agent {
             Request::Mdns { service_type, timeout_ms, .. } => {
                 let found = net.browse_mdns(service_type, Duration::from_millis(*timeout_ms).min(MAX_DISCOVERY));
                 let kept: Vec<_> = found.into_iter().filter_map(|s| self.ceiling.keep_mdns(s)).collect();
+                Answer::Value(json(&kept))
+            }
+            Request::MdnsIpv6 { service_type, timeout_ms, .. } => {
+                let found =
+                    net.browse_mdns_ipv6(service_type, Duration::from_millis(*timeout_ms).min(MAX_DISCOVERY))?;
+                let kept: Vec<_> = found.into_iter().filter_map(|s| self.ceiling.keep_mdns6(s)).collect();
                 Answer::Value(json(&kept))
             }
             Request::Ssdp { search_target, timeout_ms, .. } => {
@@ -1144,6 +1161,13 @@ impl Network for AgentNet {
     }
     fn udp_bind_ipv6(&mut self, port: u16) -> Result<Box<dyn crate::net::ScopedDatagrams>, LanError> {
         self.open_udp6(port)
+    }
+    fn browse_mdns_ipv6(
+        &mut self,
+        service_type: &str,
+        timeout: Duration,
+    ) -> Result<Vec<crate::types::ScopedMdnsService>, LanError> {
+        self.browse_mdns6(service_type, timeout)
     }
     fn udp_bind_multicast(&mut self, group: Ipv4Addr, port: u16) -> Result<Box<dyn Datagrams>, LanError> {
         #[derive(Deserialize)]

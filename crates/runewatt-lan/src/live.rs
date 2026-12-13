@@ -165,6 +165,14 @@ impl Network for LiveNet {
         live_mdns::browse(service_type, timeout)
     }
 
+    fn browse_mdns_ipv6(
+        &mut self,
+        service_type: &str,
+        timeout: Duration,
+    ) -> Result<Vec<crate::types::ScopedMdnsService>, LanError> {
+        Ok(live_mdns::browse_ipv6(service_type, timeout))
+    }
+
     fn search_ssdp(&mut self, st: &str, timeout: Duration) -> Vec<SsdpResponse> {
         if loopback_only() {
             return vec![];
@@ -710,29 +718,75 @@ mod live_mdns {
         D.get_or_init(|| if loopback_only() { None } else { mdns_sd::ServiceDaemon::new().ok() }).as_ref()
     }
 
-    pub fn browse(service_type: &str, timeout: Duration) -> Vec<MdnsService> {
+    /// Resolved answers for one type until `timeout`, the latest per instance.
+    fn resolved(service_type: &str, timeout: Duration) -> Vec<mdns_sd::ResolvedService> {
         let Some(d) = daemon() else { return vec![] };
         let Ok(rx) = d.browse(service_type) else { return vec![] };
         let deadline = Instant::now() + timeout;
-        let mut out: Vec<MdnsService> = Vec::new();
+        let mut out: Vec<mdns_sd::ResolvedService> = Vec::new();
         while let Ok(ev) = rx.recv_deadline(deadline) {
             if let mdns_sd::ServiceEvent::ServiceResolved(r) = ev {
+                out.retain(|o| o.fullname != r.fullname);
+                out.push(*r);
+            }
+        }
+        let _ = d.stop_browse(service_type);
+        out
+    }
+
+    fn txt(r: &mdns_sd::ResolvedService) -> Vec<(String, String)> {
+        r.txt_properties.iter().map(|p| (p.key().to_string(), p.val_str().to_string())).collect()
+    }
+
+    pub fn browse(service_type: &str, timeout: Duration) -> Vec<MdnsService> {
+        resolved(service_type, timeout)
+            .into_iter()
+            .map(|r| {
                 let mut addresses: Vec<String> = r.addresses.iter().map(|a| a.to_ip_addr().to_string()).collect();
                 addresses.sort();
-                let rec = MdnsService {
+                MdnsService {
                     instance_name: r.fullname.clone(),
                     service_type: r.ty_domain.clone(),
                     hostname: r.host.clone(),
                     addresses,
                     port: r.port,
-                    txt: r.txt_properties.iter().map(|p| (p.key().to_string(), p.val_str().to_string())).collect(),
-                };
-                out.retain(|o| o.instance_name != rec.instance_name);
-                out.push(rec);
-            }
-        }
-        let _ = d.stop_browse(service_type);
-        out
+                    txt: txt(&r),
+                }
+            })
+            .collect()
+    }
+
+    /// IPv6 answers only, each with the receiving interface's index as its scope.
+    /// Link-local addresses without a known interface are dropped, never guessed.
+    pub fn browse_ipv6(service_type: &str, timeout: Duration) -> Vec<crate::types::ScopedMdnsService> {
+        resolved(service_type, timeout)
+            .into_iter()
+            .filter_map(|r| {
+                let mut endpoints: Vec<crate::types::Udp6Endpoint> = r
+                    .addresses
+                    .iter()
+                    .filter_map(|a| match a {
+                        mdns_sd::ScopedIp::V6(v6) => {
+                            let ip = *v6.addr();
+                            let scope_id = if ip.is_unicast_link_local() { v6.scope_id().index } else { 0 };
+                            let endpoint =
+                                crate::types::Udp6Endpoint { address: ip.to_string(), port: r.port, scope_id };
+                            endpoint.socket_addr().is_ok().then_some(endpoint)
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                endpoints.sort_by(|a, b| (&a.address, a.scope_id).cmp(&(&b.address, b.scope_id)));
+                endpoints.dedup();
+                (!endpoints.is_empty()).then(|| crate::types::ScopedMdnsService {
+                    instance_name: r.fullname.clone(),
+                    service_type: r.ty_domain.clone(),
+                    hostname: r.host.clone(),
+                    endpoints,
+                    txt: txt(&r),
+                })
+            })
+            .collect()
     }
 
     pub fn service_types(timeout: Duration) -> Vec<String> {

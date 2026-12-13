@@ -1,5 +1,5 @@
 // Additive IPv6 unicast extension. Declare v0.1 as well for the existing UDP
-// capabilities. This interface grants no ambient networking or discovery.
+// capabilities. This interface grants no ambient networking.
 package runewatt:udp@0.3.0;
 
 interface types {
@@ -29,6 +29,21 @@ interface ipv6 {
     /// Zero chooses an ephemeral port. Fixed ports need lan:udp-bind:<port>.
     /// Shares the existing per-instance UDP socket and send budgets.
     open: func(port: u16) -> result<socket, error>;
+
+    /// An mDNS answer's IPv6 endpoints: each keeps the receiving interface's
+    /// scope (nonzero exactly for link-local) and carries the SRV port.
+    record mdns-service {
+        instance-name: string,
+        service-type: string,
+        hostname: string,
+        endpoints: list<endpoint>,
+        txt: list<tuple<string, string>>,
+    }
+    /// Host-run mDNS; needs lan:discover:mdns:<service-type> (declare
+    /// runewatt:lan@0.1.0 for it). Answered endpoints become {discovered} for
+    /// send-to only, with exactly that scope and port. IPv4 answers stay with
+    /// runewatt:lan/discovery. Backends that cannot report scope fail as unsupported.
+    browse-mdns: func(service-type: string, timeout-ms: u32) -> result<list<mdns-service>, error>;
 }
 
 world imports { import ipv6; }

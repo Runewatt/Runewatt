@@ -39,6 +39,27 @@ impl u::ipv6::Host for PluginState {
             }
         }
     }
+    async fn browse_mdns(
+        &mut self,
+        service_type: String,
+        timeout_ms: u32,
+    ) -> Result<Vec<u::ipv6::MdnsService>, u::types::Error> {
+        let found = self.link.lan_op(LanOp::BrowseMdnsIpv6 { service_type, timeout_ms }).await?.into_mdns6()?;
+        Ok(found
+            .into_iter()
+            .map(|s| u::ipv6::MdnsService {
+                instance_name: s.instance_name,
+                service_type: s.service_type,
+                hostname: s.hostname,
+                endpoints: s
+                    .endpoints
+                    .into_iter()
+                    .map(|e| u::ipv6::Endpoint { address: e.address, port: e.port, scope_id: e.scope_id })
+                    .collect(),
+                txt: s.txt,
+            })
+            .collect())
+    }
 }
 impl u::ipv6::HostSocket for PluginState {
     async fn local_port(&mut self, sock: Resource<Udp6Socket>) -> Result<u16, u::types::Error> {

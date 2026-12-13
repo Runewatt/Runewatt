@@ -185,6 +185,8 @@ pub struct LanSession {
     udp6s: HashMap<u32, udp_ipv6::Socket>,
     udp6_next: u32,
     udp6_generation: u64,
+    /// Scoped IPv6 discovery answers (address, scope, SRV port), consulted only by IPv6 UDP.
+    udp6_discovered: Vec<std::net::SocketAddrV6>,
     /// The host's Bluetooth adapter as this plugin sees it.
     pub radio: Box<dyn runewatt_ble::Radio>,
     ble_listening: bool,
@@ -228,6 +230,7 @@ impl LanSession {
             udp6s: HashMap::new(),
             udp6_next: 1,
             udp6_generation: 0,
+            udp6_discovered: vec![],
             radio: runewatt_ble::NoRadio::boxed("this host has no Bluetooth backend"),
             ble_listening: false,
             ble_discovered: vec![],

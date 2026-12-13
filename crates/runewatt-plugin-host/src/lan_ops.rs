@@ -13,8 +13,8 @@ use crate::bridge::{BridgeError, BridgeResult};
 use runewatt_lan::runewatt_ble::{Advertisement, GattService, Notification};
 use runewatt_lan::runewatt_serial::{PortInfo, Settings};
 use runewatt_lan::{
-    Datagram, HttpRequest, HttpResponse, InboundConn, KeyAlgorithm, LanResult, LanSession, MdnsService, SsdpResponse,
-    TlsOptions, Udp6Datagram, Udp6Endpoint,
+    Datagram, HttpRequest, HttpResponse, InboundConn, KeyAlgorithm, LanResult, LanSession, MdnsService,
+    ScopedMdnsService, SsdpResponse, TlsOptions, Udp6Datagram, Udp6Endpoint,
 };
 use serde::{Deserialize, Serialize};
 
@@ -258,6 +258,11 @@ pub enum LanOp {
     Udp6Close {
         socket: u32,
     },
+    /// Not a socket operation: runs on the ordinary LAN path like `BrowseMdns`.
+    BrowseMdnsIpv6 {
+        service_type: String,
+        timeout_ms: u32,
+    },
 }
 impl LanOp {
     pub(crate) fn is_udp6(&self) -> bool {
@@ -303,6 +308,7 @@ pub enum LanReply {
     Notification(Option<Notification>),
     Ports(Vec<PortInfo>),
     Udp6Datagram(Option<Udp6Datagram>),
+    Mdns6(Vec<ScopedMdnsService>),
 }
 
 /// Run one op on the session.
@@ -378,6 +384,7 @@ pub fn apply(s: &mut LanSession, op: LanOp) -> LanResult<LanReply> {
             s.udp6_close(socket);
             R::Unit
         }
+        O::BrowseMdnsIpv6 { service_type, timeout_ms } => R::Mdns6(s.browse_mdns_ipv6(&service_type, timeout_ms)?),
         O::UdpOpen => R::Handle(s.udp_open()?),
         O::UdpOpenOn { port } => R::Handle(s.udp_open_on(port)?),
         O::UdpOpenMulticast { group, port } => R::Handle(s.udp_open_multicast(&group, port)?),
@@ -479,6 +486,7 @@ accessors! {
     into_notification: Notification => Option<Notification>;
     into_ports: Ports => Vec<PortInfo>;
     into_udp6_datagram: Udp6Datagram => Option<Udp6Datagram>;
+    into_mdns6: Mdns6 => Vec<ScopedMdnsService>;
 }
 
 impl LanReply {
@@ -509,6 +517,7 @@ impl LanReply {
             LanReply::Notification(_) => "Notification",
             LanReply::Ports(_) => "Ports",
             LanReply::Udp6Datagram(_) => "Udp6Datagram",
+            LanReply::Mdns6(_) => "Mdns6",
         }
     }
 
@@ -636,6 +645,7 @@ mod tests {
             },
             O::Udp6Receive { socket: 6, max: 2048, timeout_ms: 100 },
             O::Udp6Close { socket: 6 },
+            O::BrowseMdnsIpv6 { service_type: "_matterc._udp.local.".into(), timeout_ms: 2000 },
         ]
     }
 
@@ -699,9 +709,10 @@ mod tests {
             O::Udp6SendTo { .. } => 54,
             O::Udp6Receive { .. } => 55,
             O::Udp6Close { .. } => 56,
+            O::BrowseMdnsIpv6 { .. } => 57,
         }
     }
-    const OPS: usize = 57;
+    const OPS: usize = 58;
 
     fn every_reply() -> Vec<LanReply> {
         use LanReply as R;
@@ -768,6 +779,13 @@ mod tests {
                 source: Udp6Endpoint { address: "fe80::1234".into(), port: 5540, scope_id: u32::MAX },
                 data: vec![0, 255, 1],
             })),
+            R::Mdns6(vec![ScopedMdnsService {
+                instance_name: "A1._matterc._udp.local.".into(),
+                service_type: "_matterc._udp.local.".into(),
+                hostname: "device.local.".into(),
+                endpoints: vec![Udp6Endpoint { address: "fe80::1234".into(), port: 5540, scope_id: 12 }],
+                txt: vec![("D".into(), "3840".into())],
+            }]),
             R::Ports(vec![PortInfo {
                 path: "/dev/ttyUSB0".into(),
                 vid: Some(0x10c4),
@@ -829,6 +847,7 @@ mod tests {
     fn ipv6_ipc_preserves_scope_and_legacy_reply_tags() {
         assert_eq!(postcard::to_allocvec(&LanReply::Ports(vec![])).unwrap()[0], 16);
         assert_eq!(postcard::to_allocvec(&LanReply::Udp6Datagram(None)).unwrap()[0], 17);
+        assert_eq!(postcard::to_allocvec(&LanReply::Mdns6(vec![])).unwrap()[0], 18);
         let peer = Udp6Endpoint { address: "fe80::1234".into(), port: 5540, scope_id: 12 };
         let a = LanOp::Udp6SendTo { socket: 1, destination: peer.clone(), data: vec![1] };
         let b = LanOp::Udp6SendTo { socket: 1, destination: Udp6Endpoint { scope_id: 13, ..peer }, data: vec![1] };

@@ -1013,21 +1013,28 @@ async fn production_udp_ipv6_probe(memory_worker: bool) {
     let nets = Arc::new(std::sync::Mutex::new(vec![]));
     let seen = nets.clone();
     let mgr = mgr.with_lan_network(Arc::new(move |_| {
-        let net = runewatt_lan::FakeNet::new().udp6("fe80::1234", 5540, 12, |data| vec![data.to_vec()]).udp6(
-            "fe80::1234",
-            5540,
-            13,
-            |data| vec![data.to_vec()],
-        );
+        let answer = runewatt_lan::ScopedMdnsService {
+            instance_name: "A1._matterc._udp.local.".into(),
+            service_type: "_matterc._udp.local.".into(),
+            hostname: "device.local.".into(),
+            endpoints: vec![runewatt_lan::Udp6Endpoint { address: "fe80::1234".into(), port: 5540, scope_id: 12 }],
+            txt: vec![],
+        };
+        let net = runewatt_lan::FakeNet::new()
+            .mdns6(answer)
+            .udp6("fe80::1234", 5540, 12, |data| vec![data.to_vec()])
+            .udp6("fe80::1234", 5540, 13, |data| vec![data.to_vec()]);
         seen.lock().unwrap().push(net.udp6_handle());
         Box::new(net)
     }));
-    let caps = vec!["lan:udp:{config.hosts}:5540".into()];
+    let caps = vec!["lan:udp:{config.hosts}:5540".into(), "lan:discover:mdns:_matterc._udp.local.".into()];
     let config = json!({"hosts":["fe80::1234%12"]});
     mgr.load(&pkg, &caps, config).await.unwrap();
     async fn invoke(bridge: &MemoryBridge, service: &str, data: Value) -> Value {
         bridge.call(call("udp_ipv6_probe", service, data, &[], true)).await.unwrap().unwrap()
     }
+    let found = invoke(&bridge, "browse", json!({})).await;
+    assert_eq!(found["value"][0]["endpoints"], json!([{"address":"fe80::1234","port":5540,"scope":12}]), "{found}");
     let opened = invoke(&bridge, "open", json!({})).await;
     assert_eq!(opened["ok"], true, "{opened}");
     assert!(opened["value"]["port"].as_u64().unwrap() > 0);

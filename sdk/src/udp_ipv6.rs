@@ -3,13 +3,15 @@
 //! Declare both `runewatt:udp@0.1.0` and `runewatt:udp@0.3.0`. Link-local
 //! configuration identities include the backend's numeric scope, for example
 //! `[fe80::1234%12]:5540`. The endpoint separates that scope from the address.
-//! This interface provides no multicast or discovery and never uses raw WASI sockets.
+//! [`browse_mdns`] runs mDNS on the host and keeps each answer's scope; it needs
+//! `lan:discover:mdns:<type>`, so also declare `runewatt:lan@0.1.0`. There is
+//! no multicast or raw mDNS access, and no raw WASI sockets.
 use crate::Result;
 use crate::bindings::runewatt::udp0_3_0::{ipv6, types::Error as UdpError};
 use crate::error::{Error, HostError};
 use std::time::Duration;
 
-pub use ipv6::{Datagram, Endpoint};
+pub use ipv6::{Datagram, Endpoint, MdnsService};
 pub const EXTENSION: &str = "runewatt:udp@0.3.0";
 
 impl From<UdpError> for Error {
@@ -51,4 +53,11 @@ impl UdpSocket {
         }
         Ok(self.0.receive(max, timeout.as_millis() as u32)?)
     }
+}
+
+/// Browse one mDNS service type (e.g. `_matterc._udp.local.`) for up to `timeout`.
+/// Answered endpoints become `{discovered}` for [`UdpSocket::send_to`] with exactly
+/// their scope and port; nothing else gains access from them.
+pub fn browse_mdns(service_type: &str, timeout: Duration) -> Result<Vec<MdnsService>> {
+    Ok(ipv6::browse_mdns(service_type, timeout.as_millis().min(u32::MAX as u128) as u32)?)
 }

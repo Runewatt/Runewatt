@@ -10,7 +10,7 @@ struct Probe {
 
 impl Plugin for Probe {
     fn init(_: Config) -> Result<Self> {
-        for name in ["open", "send", "receive", "port", "drop", "ipv4", "receiver"] {
+        for name in ["open", "send", "receive", "port", "drop", "ipv4", "receiver", "browse"] {
             services::ServiceDef::new("udp_ipv6_probe", name)
                 .response(services::ResponseSupport::Optional)
                 .register()?;
@@ -34,6 +34,17 @@ impl Plugin for Probe {
                 "receiver" => {
                     self.receivers.push(udp_discovery::MulticastReceiver::open("239.255.255.250", 20000)?);
                     Ok(json!({}))
+                }
+                "browse" => {
+                    let found = udp_ipv6::browse_mdns(
+                        c.str("type").unwrap_or("_matterc._udp.local."),
+                        Duration::from_millis(c.f64("timeout").unwrap_or(100.0) as u64),
+                    )?;
+                    Ok(json!(found.iter().map(|s| json!({
+                        "instance": s.instance_name,
+                        "endpoints": s.endpoints.iter().map(|e| json!({"address":e.address,"port":e.port,"scope":e.scope_id})).collect::<Vec<_>>(),
+                        "txt": s.txt,
+                    })).collect::<Vec<_>>()))
                 }
                 "drop" => {
                     let id = c.f64("id").unwrap_or(0.0) as usize;

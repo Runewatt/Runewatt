@@ -6,7 +6,7 @@ packaging, and provides no Matter interoperability claim.
 
 Its `udp_ipv6_probe` services return `{ok,value}` or `{ok:false,error}`. `open`
 returns a retained socket ID and local port; `send`, `receive`, `port`, and `drop`
-operate on that ID. `ipv4` and `receiver` retain sockets from the frozen UDP
+operate on that ID. `browse` runs scoped mDNS for one service type. `ipv4` and `receiver` retain sockets from the frozen UDP
 v0.1 and v0.2 interfaces to test shared resource limits. Configured `hosts`
 specify exact addresses, including numeric scope for link-local IPv6 addresses.
 

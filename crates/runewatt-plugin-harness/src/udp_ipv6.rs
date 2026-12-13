@@ -34,6 +34,23 @@ impl ipv6::Host for HostState {
             }
         }
     }
+    fn browse_mdns(&mut self, service_type: String, timeout_ms: u32) -> Result<Vec<ipv6::MdnsService>, types::Error> {
+        let found = self.lan(|s| s.browse_mdns_ipv6(&service_type, timeout_ms)).map_err(error)?;
+        Ok(found
+            .into_iter()
+            .map(|s| ipv6::MdnsService {
+                instance_name: s.instance_name,
+                service_type: s.service_type,
+                hostname: s.hostname,
+                endpoints: s
+                    .endpoints
+                    .into_iter()
+                    .map(|e| ipv6::Endpoint { address: e.address, port: e.port, scope_id: e.scope_id })
+                    .collect(),
+                txt: s.txt,
+            })
+            .collect())
+    }
 }
 impl ipv6::HostSocket for HostState {
     fn local_port(&mut self, r: Resource<UdpSocket>) -> Result<u16, types::Error> {

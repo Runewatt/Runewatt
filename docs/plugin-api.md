@@ -60,8 +60,16 @@ peer. Old and new UDP versions share socket and send budgets. Dropping, revoking
 or replacing an instance invalidates its sockets. The LAN agent carries scope
 unchanged, using its own interface indexes; an older agent rejects the new request.
 Public, loopback, mapped, multicast and reserved discovery destinations remain
-unavailable. Scoped mDNS discovery and Matter protocol scheduling are separate work;
-this transport alone does not implement a Matter controller.
+unavailable.
+
+`ipv6.browse-mdns` runs mDNS on the host (or LAN agent) and returns each answer's
+IPv6 endpoints with their interface scope, SRV port and TXT data. It needs the
+`lan:discover:mdns:<type>` grant (declare `runewatt:lan@0.1.0` for it) and shares
+that discovery budget. Answered endpoints become `{discovered}` for IPv6 sends only,
+with exactly that scope and port; they never widen TCP, HTTP or UDP 0.1 targets, and
+a bare link-local answer from discovery v0.1 authorizes no interface. Backends that
+cannot report scope fail as unsupported. This transport alone does not implement a
+Matter controller.
 
 The HTTP stream extension provides GET-only response resources through SDK `http_stream::Response`.
 It uses the existing `network:http` approval and exact configured HTTP allowlist, with the same
