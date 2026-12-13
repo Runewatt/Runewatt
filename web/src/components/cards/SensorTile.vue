@@ -54,7 +54,9 @@ const tone = computed(() => {
 }
 .row .tile-name {
   font-size: var(--t-s);
-  -webkit-line-clamp: 1;
+  /* Two lines, like other tiles: on a phone, one line cut "Dishwasher energy" and "Dishwasher
+     power" down to the same "Dishwasher…". */
+  -webkit-line-clamp: 2;
 }
 .ic {
   color: var(--ink-faint);
