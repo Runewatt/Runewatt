@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.13 (2026-12-12)
+
+- Discovery finds game consoles, gaming PCs and TP-Link Kasa devices on hosts with Docker networks or a VPN. Broadcasts now also go to each home network's own broadcast address, and the console and Kasa probes ask every known neighbor directly, as the network inventory already did.
+
 ## v0.8.12 (2026-12-12)
 
 - Runewatt can update itself without a new Docker image. Turn on Settings › Server › Updates and the server downloads each new release's server, web app and bundled plugins into the config folder, checks them against the signed catalog, and restarts into them, right away or at an hour you pick. The image's server starts first and runs the newer one in its place, never as root. A release that doesn't stay up is set aside and the image's version runs again; turning updates off or pulling a newer image does the same. The audit log notes each download and setback. Releases now include a small update archive for each platform.
