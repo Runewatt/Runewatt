@@ -43,3 +43,20 @@ it('uses the native server release on Connection instead of the compatibility nu
   expect(host.textContent).toContain('0.5.1')
   expect(host.textContent).not.toContain('2025.11.0')
 })
+
+it('says how updates stand, with Check now and a link to the update settings', async () => {
+  const { createMemoryHistory, createRouter } = await import('vue-router')
+  const host = document.createElement('div')
+  document.body.append(host)
+  const pinia = createPinia()
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:any(.*)*', component: { template: '<div />' } }] })
+  app = createApp(AboutView).use(pinia).use(router)
+  const hass = useHass(pinia)
+  await hass.connectDemo()
+  app.mount(host)
+  const state = () => host.querySelector('[data-testid="about-updates-state"]')?.textContent
+  for (let i = 0; i < 100 && !state(); i++) await new Promise((r) => setTimeout(r, 20))
+  expect(state()).toBe("It's the newest release.")
+  expect(host.querySelector('[data-testid="about-updates"]')!.textContent).toMatch(/checked .*Check now\s*Update settings/)
+  expect(host.querySelector<HTMLAnchorElement>('[data-testid="about-updates"] a')!.getAttribute('href')).toBe('/settings/server')
+})

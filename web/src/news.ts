@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'updates-compact', date: '2026-12-13', where: '/settings/about', crumb: ['Settings', 'About'],
+    title: 'Updates at a glance',
+    body: 'About now says whether Runewatt is up to date and when it last checked, with Check now. Settings › Server › Updates puts everything in one compact panel: what\'s out, when Runewatt updates itself, whether official plugins do, and what the last check did with each plugin.',
+  },
+  {
     id: 'theme-fonts-shapes', date: '2026-12-13', where: '/settings', crumb: ['Settings', 'Appearance'],
     title: 'Cassette Futurism brings its own fonts',
     body: 'Theme packs can now carry typefaces. Cassette Futurism sets Putty in wide Michroma capitals over Saira text, and CRT in IBM Plex Mono under its amber readouts. Its buttons, chips and lights now take its beveled corners instead of turning round, and Bauhaus, Swiss, Teletext, Deco and Letterpress do the same with their own corners. Update the packs in Plugins, then pick it in Settings › Appearance.',

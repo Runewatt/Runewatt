@@ -23,6 +23,9 @@ onMounted(() => {
 const known = computed(() => store.view?.pages.some((p) => p.id === props.page) ?? false)
 const groups = computed(() => (store.view ? sections(store.view, props.page) : []))
 const pending = computed(() => new Set(store.view?.restart_pending ?? []))
+/** Shown by the Updates panel in place of their own fields. */
+const UPDATE_KEYS = new Set(['server_updates', 'server_update_hour'])
+const isUpdates = (g: { settings: { key: string }[] }) => g.settings.some((s) => s.key === 'server_updates')
 const pendingHere = computed(() => groups.value.flatMap((g) => g.settings).filter((s) => pending.value.has(s.key)))
 </script>
 
@@ -42,8 +45,8 @@ const pendingHere = computed(() => groups.value.flatMap((g) => g.settings).filte
       <RadiosPanel v-if="page === 'radios'" />
       <section v-for="(g, i) in groups" :key="g.title" class="card" :aria-label="g.title">
         <h2>{{ g.title }}<NewPip v-if="i === 0" id="settings-your-language" /></h2>
-        <SettingField v-for="s in g.settings" :key="s.key" :setting="s" :pending="pending.has(s.key)" />
-        <UpdatesStatus v-if="g.settings.some((s) => s.key === 'server_updates')" />
+        <UpdatesStatus v-if="isUpdates(g)" />
+        <SettingField v-for="s in g.settings.filter((s) => !UPDATE_KEYS.has(s.key))" :key="s.key" :setting="s" :pending="pending.has(s.key)" />
       </section>
       <HaImportPanel v-if="page === 'homeassistant'" />
       <section v-if="page === 'server'" class="card" :aria-label="t('srv.startup_h')">

@@ -789,7 +789,7 @@ fn build_specs() -> Vec<Spec> {
         Spec::server("server_updates", "Update Runewatt by itself", Kind::Choice(&[("off", "Off"), ("nightly", "At the hour below"), ("now", "As soon as one is out")]),
             |o| json!(o.updates.mode), |o, v| o.updates.mode = text(v))
             .at("server", "Updates").applies(Now)
-            .help("Runewatt looks for a newer release in the catalog, downloads it into the config folder, checks it's Runewatt's own, and restarts into it, right away or at the hour below. A release that doesn't stay up goes back to this one by itself, and the audit log notes each step. Off goes back to the version you installed (the image, in Docker) at the next start. On Linux."),
+            .help("Runewatt looks for a newer release in the catalog, downloads it into the config folder, checks it's Runewatt's own, and restarts into it, right away or nightly at the hour you pick. A release that doesn't stay up goes back to this one by itself, and the audit log notes each step. Off goes back to the version you installed (the image, in Docker) at the next start. On Linux."),
         Spec::server("server_update_hour", "At", int_k(0, 23),
             |o| json!(o.updates.hour), |o, v| o.updates.hour = uint(v) as u32)
             .at("server", "Updates").unit(":00").applies(Now)
