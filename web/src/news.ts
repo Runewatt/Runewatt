@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'area-photos', date: '2026-12-13', where: '/settings/areas', crumb: ['Settings', 'Areas'],
+    title: 'Photos for your rooms',
+    body: 'Give each area a photo in Settings › Areas, and its area cards show it behind the room\'s name, temperature and lights. Pictures are shrunk and kept as JPEGs on your Runewatt server, with nothing else from the file, and backups include them.',
+  },
+  {
     id: 'night-sky', date: '2026-12-13', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
     title: 'Is tonight good for stargazing?',
     body: 'The new Night sky forecast plugin scores tonight and the next six nights for stargazing and astrophotography. It works out darkness, moonrise, moonset and the Moon\'s phase for your home, adds cloud, haze, dew, wind and seeing forecasts, and shows the best window to set up. An on/off sensor turns on when tonight is good, so automations can use it. Open-Meteo needs no account; a meteoblue API key works too.',

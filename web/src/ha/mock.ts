@@ -1125,6 +1125,13 @@ class MockServer {
               return fail(err.code ?? 'unknown_error', err.message ?? String(e))
             }
           }
+          if (msg.type.startsWith('runewatt/areas/')) {
+            this.registries
+              .areaPhoto(msg as unknown as Record<string, unknown>)
+              .then((r) => ok(r))
+              .catch((e: { code?: string; message?: string }) => fail(e.code ?? 'unknown_error', e.message ?? String(e)))
+            return
+          }
           {
             const r = this.registries.handle(msg as unknown as Record<string, unknown>)
             if (r !== undefined) return ok(r)

@@ -89,7 +89,7 @@ Every option below is checked by both validators, and `parity.json` keeps them i
 |---|---|---|---|
 | `glance` | icon, name and state for many devices | `entities` (≤24) | `columns` 2–8, `show_name`, `show_state` |
 | `button` | one big button | optional `entity` | `icon`, `show_state` |
-| `area` | a room: temperature and humidity, climate, media and alert chips, a lights toggle | `options.area` | extra `entities` |
+| `area` | a room: its photo (when it has one), temperature and humidity, climate, media and alert chips, a lights toggle | `options.area` | extra `entities` |
 | `weather` | conditions now and a forecast | a `weather.*` entity | `forecast` daily/hourly/none, `days` 1–7 |
 | `markdown` | formatted text with live values | `options.text` (≤2000 chars) | |
 | `logbook` | what changed recently, newest first | `entities` | `hours`, `limit` 1–50 |

@@ -6,6 +6,7 @@ import { t } from '@/i18n'
 import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
 import type { AreaRegistryEntry } from '@/ha/types'
+import { areaPhotoUrl, hasPhoto, PHOTO_TYPES, shrinkPhoto } from '@/ha/areaPhotos'
 
 const hass = useHass()
 const toasts = useToasts()
@@ -58,6 +59,40 @@ async function setIcon(a: AreaRegistryEntry, value: string) {
   await hass.edit({ type: 'config/area_registry/update', area_id: a.area_id, icon: next || null }).catch(() => {})
 }
 
+const picking = ref<AreaRegistryEntry | null>(null)
+const busy = ref<string | null>(null)
+const filePick = ref<HTMLInputElement | null>(null)
+
+function pickPhoto(a: AreaRegistryEntry) {
+  picking.value = a
+  filePick.value?.click()
+}
+
+async function photoPicked(ev: Event) {
+  const input = ev.target as HTMLInputElement
+  const file = input.files?.[0]
+  const a = picking.value
+  input.value = ''
+  if (!file || !a) return
+  busy.value = a.area_id
+  try {
+    let data: string
+    try {
+      data = await shrinkPhoto(file)
+    } catch {
+      toasts.push(t('ar.photo_failed'), 'error')
+      return
+    }
+    await hass.edit({ type: 'runewatt/areas/set_photo', area_id: a.area_id, data }).catch(() => {})
+  } finally {
+    busy.value = null
+  }
+}
+
+async function clearPhoto(a: AreaRegistryEntry) {
+  await hass.edit({ type: 'runewatt/areas/clear_photo', area_id: a.area_id }).catch(() => {})
+}
+
 async function remove(a: AreaRegistryEntry) {
   const n = counts.value[a.area_id] ?? 0
   const ask = t('ar.delete_q', { name: a.name })
@@ -84,11 +119,36 @@ async function remove(a: AreaRegistryEntry) {
     </section>
 
     <section class="card">
-      <h2>{{ t('settings.page.areas') }}<NewPip id="area-entities" /></h2>
+      <h2>{{ t('settings.page.areas') }}<NewPip id="area-entities" /><NewPip id="area-photos" /></h2>
       <p v-if="!sorted.length" class="hint">{{ t('ar.none') }}</p>
       <ul v-else class="list">
         <li v-for="a in sorted" :key="a.area_id" :data-area="a.area_id">
           <IconPicker compact :model-value="a.icon" :label="t('ar.icon_of', { name: a.name })" @update:model-value="setIcon(a, $event)" />
+          <div class="photo">
+            <button
+              type="button"
+              class="thumb"
+              :class="{ empty: !hasPhoto(a) }"
+              :aria-label="t(hasPhoto(a) ? 'ar.photo_change' : 'ar.photo_add', { name: a.name })"
+              :aria-busy="busy === a.area_id"
+              :disabled="busy === a.area_id"
+              data-testid="area-photo"
+              @click="pickPhoto(a)"
+            >
+              <img v-if="areaPhotoUrl(a)" :src="areaPhotoUrl(a)!" alt="" />
+              <Icon v-else name="image" :size="18" />
+            </button>
+            <button
+              v-if="hasPhoto(a)"
+              type="button"
+              class="unphoto"
+              :aria-label="t('ar.photo_remove', { name: a.name })"
+              data-testid="area-photo-remove"
+              @click="clearPhoto(a)"
+            >
+              <Icon name="close" :size="12" />
+            </button>
+          </div>
           <div class="what">
             <label class="field">
               <span class="visually-hidden">{{ t('ar.name_of', { name: a.name }) }}</span>
@@ -99,7 +159,8 @@ async function remove(a: AreaRegistryEntry) {
           <button type="button" class="icon-btn" :aria-label="t('ar.delete_name', { name: a.name })" @click="remove(a)"><Icon name="trash" :size="18" /></button>
         </li>
       </ul>
-      <p class="hint">{{ t('ar.where') }}</p>
+      <p class="hint">{{ t('ar.where') }} {{ t('ar.photo_hint') }}</p>
+      <input ref="filePick" type="file" class="visually-hidden" :accept="PHOTO_TYPES" tabindex="-1" aria-hidden="true" @change="photoPicked" />
     </section>
   </div>
 </template>
@@ -146,7 +207,7 @@ async function remove(a: AreaRegistryEntry) {
 }
 .list li {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
   padding: 10px 0;
@@ -187,5 +248,48 @@ async function remove(a: AreaRegistryEntry) {
 .what .count:hover {
   color: var(--ink);
   text-decoration: underline;
+}
+.photo {
+  position: relative;
+}
+.thumb {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 40px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-s);
+  border: var(--outline);
+  background: var(--surface-2);
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.thumb.empty {
+  border-style: dashed;
+  border-color: var(--control-line);
+}
+.thumb:hover {
+  color: var(--ink);
+}
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.unphoto {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  border: var(--outline);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
 }
 </style>

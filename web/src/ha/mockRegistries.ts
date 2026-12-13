@@ -23,6 +23,27 @@ export interface RegistryHost {
   fireEvent(type: string, data: Record<string, unknown>): void
 }
 
+/** The demo's area photos (drawn by web/scripts/demo-area-photos.py), by area. */
+const DEMO_PHOTO_URLS: Record<string, string> = Object.fromEntries(
+  Object.entries(import.meta.glob<string>('./demo-photos/*.jpg', { query: '?url', import: 'default', eager: true })).map(([k, v]) => [
+    k.slice('./demo-photos/'.length, -'.jpg'.length),
+    v,
+  ]),
+)
+
+const photoIdOf = (picture: string | null | undefined) => /^photo:([0-9a-f]{64})$/.exec(picture ?? '')?.[1] ?? null
+
+/** A made-up photo id (the server's are SHA-256s of the kept JPEG). */
+export function demoPhotoId(seed: string): string {
+  let out = ''
+  for (let round = 0; out.length < 64; round++) {
+    let h = 0x811c9dc5 ^ round
+    for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 0x01000193)
+    out += (h >>> 0).toString(16).padStart(8, '0')
+  }
+  return out.slice(0, 64)
+}
+
 const slug = (s: string) =>
   s
     .toLowerCase()
@@ -70,7 +91,11 @@ const fail = (m: string): never => {
 }
 
 export class RegistriesMock {
-  areas: AreaRegistryEntry[] = structuredClone(DEMO_AREAS)
+  areas: AreaRegistryEntry[] = structuredClone(DEMO_AREAS).map((a) =>
+    DEMO_PHOTO_URLS[a.area_id] ? { ...a, picture: `photo:${demoPhotoId(a.area_id)}` } : a,
+  )
+  /** Photos uploaded in the demo, by photo id: base64 JPEGs. */
+  private photos = new Map<string, string>()
   entries = new Map<string, EntityRegistryEntry>()
   devices: DeviceRegistryEntry[] = structuredClone(DEMO_DEVICES)
   helpers: Record<HelperDomain, HelperItem[]> = Object.fromEntries(HELPER_DOMAINS.map((d) => [d, []])) as unknown as Record<HelperDomain, HelperItem[]>
@@ -175,8 +200,43 @@ export class RegistriesMock {
     }
     if (msg.icon !== undefined) a.icon = text(msg.icon) ?? null
     if (Array.isArray(msg.aliases)) a.aliases = msg.aliases as string[]
+    if (msg.picture !== undefined) a.picture = text(msg.picture) ?? null
     this.host.fireEvent('area_registry_updated', { action: 'update', area_id: id })
     return a
+  }
+
+  /** `runewatt/areas/photo`, `set_photo` and `clear_photo`, as the server answers them. */
+  async areaPhoto(msg: Record<string, unknown>): Promise<unknown> {
+    const id = String(msg.area_id ?? '')
+    const a = this.areas.find((x) => x.area_id === id)
+    if (!a) throw new RegistryError('not_found', 'area not found')
+    switch (msg.type) {
+      case 'runewatt/areas/photo': {
+        const photo = photoIdOf(a.picture)
+        if (!photo) throw new RegistryError('not_found', 'this area has no photo')
+        let data = this.photos.get(photo)
+        const url = DEMO_PHOTO_URLS[id]
+        if (!data && url && photo === demoPhotoId(id)) {
+          const buf = new Uint8Array(await (await fetch(url)).arrayBuffer())
+          let bin = ''
+          for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000))
+          data = btoa(bin)
+        }
+        if (!data) throw new RegistryError('not_found', 'this area has no photo')
+        return { area_id: id, photo_id: photo, content_type: 'image/jpeg', data }
+      }
+      case 'runewatt/areas/set_photo': {
+        const data = typeof msg.data === 'string' ? msg.data : ''
+        if (!data.startsWith('/9j/')) throw new RegistryError('invalid_format', 'an area photo must be a JPEG, PNG or WebP picture')
+        if (data.length > 4_200_000) throw new RegistryError('invalid_format', 'area photos are limited to 3 MiB')
+        const photo = demoPhotoId(data)
+        this.photos.set(photo, data)
+        return this.areaUpdate(id, { picture: `photo:${photo}` })
+      }
+      case 'runewatt/areas/clear_photo':
+        return this.areaUpdate(id, { picture: null })
+    }
+    throw new RegistryError('unknown_command', `Unknown command: ${String(msg.type)}`)
   }
 
   private areaDelete(id: string) {

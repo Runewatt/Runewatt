@@ -95,6 +95,8 @@ const CHANGE_KEY: Record<string, Key> = {
   'runewatt/device/separate': 'audit.device_separate',
   'config/area_registry/create': 'audit.area_create',
   'config/area_registry/update': 'audit.area_update',
+  'runewatt/areas/set_photo': 'audit.area_photo_set',
+  'runewatt/areas/clear_photo': 'audit.area_photo_clear',
   'config/area_registry/delete': 'audit.area_delete',
   'runewatt/plugins/install': 'audit.plugin_install',
   'runewatt/plugins/uninstall': 'audit.plugin_uninstall',

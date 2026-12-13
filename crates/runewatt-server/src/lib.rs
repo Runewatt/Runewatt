@@ -1,6 +1,7 @@
 //! Runewatt server wiring: load core, onboard, mount the API, run until shutdown.
 
 pub mod adhoc;
+pub mod area_photos;
 pub mod automations;
 pub mod backup;
 pub mod backups;
@@ -454,6 +455,11 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     state = state.with_extension(Arc::new(energy::EnergyExt(energy.clone())));
     // Each account's own app settings (What's new, ...), as Home Assistant keeps them.
     state = state.with_extension(Arc::new(user_data::UserDataExt(user_data::UserData::load(Some(&opts.config_dir)))));
+    // One photo per area, shown on its cards (`runewatt/areas/*photo`).
+    state = state.with_extension(Arc::new(area_photos::AreaPhotosExt(area_photos::AreaPhotos::new(
+        runewatt.clone(),
+        Some(&opts.config_dir),
+    ))));
     state = state.with_extension(Arc::new(registry_ws::RegistryExt {
         runewatt: runewatt.clone(),
         router: router.clone(),

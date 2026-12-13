@@ -104,6 +104,24 @@ A name or icon given to an entity shows in its state at once, and stays whenever
 provides the entity writes its state again. Clearing it brings back the provider's own. A
 disabled entity has no state until it's enabled again.
 
+### Area photos
+
+An area can have one photo, which its area cards show. Set it from **Settings → Areas** or
+with these commands:
+
+| Command | Scope | Does |
+| --- | --- | --- |
+| `runewatt/areas/set_photo` | `registry:write` | `area_id`, `data`: a JPEG, PNG or WebP picture of at most 3 MiB, base64-encoded. Returns the area |
+| `runewatt/areas/clear_photo` | `registry:write` | `area_id`. Returns the area |
+| `runewatt/areas/photo` | none beyond seeing the area | `area_id`: `{area_id, photo_id, content_type, data}`, the photo as a base64 JPEG. Only for areas the token can see |
+
+Runewatt checks an upload's first bytes (SVG, GIF and anything else is refused), decodes it with
+size limits, turns it the way the camera was held, shrinks it to 2048 pixels on its long edge
+and keeps it re-encoded as a JPEG, so nothing else in the file (such as where it was taken) is
+kept. Photos live in `area-photos/` in the config folder, so backups include them. The area's
+`picture` then reads `photo:<sha256 of the kept JPEG>`; photos no area points at are removed
+(when another is set or cleared, and when Runewatt starts).
+
 An entity's id (`new_entity_id`, same domain) can change only where what provides the entity
 follows the change: helpers ([helpers.md](helpers.md)), and entities nothing provides yet (such
 as ones brought over from Home Assistant). A plugin keeps using the id it registered, so for its
