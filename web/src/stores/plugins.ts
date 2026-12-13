@@ -25,6 +25,7 @@ export const usePlugins = defineStore('plugins', () => {
   const discovering = ref(false)
   let unsub: (() => Promise<void>) | null = null
   let lastQuery: string | null = null
+  let searchEpoch = 0
 
   /** A plugins command with the language picked here, so names, descriptions, settings forms
    *  and consent sheets come back in it rather than in the server's (docs/localization.md). */
@@ -75,13 +76,15 @@ export const usePlugins = defineStore('plugins', () => {
   }
 
   async function search(query = '') {
+    const epoch = ++searchEpoch
     const c = hass.conn
     if (!c || supported.value === false) return
     lastQuery = query
     try {
-      results.value = await send<RegistryPlugin[]>({ type: 'runewatt/plugins/search', query })
+      const found = await send<RegistryPlugin[]>({ type: 'runewatt/plugins/search', query })
+      if (epoch === searchEpoch && c === hass.conn) results.value = found
     } catch {
-      results.value = []
+      if (epoch === searchEpoch && c === hass.conn) results.value = []
     }
   }
 
@@ -252,6 +255,7 @@ export const usePlugins = defineStore('plugins', () => {
   watch(
     () => hass.conn,
     () => {
+      searchEpoch++
       unsub = null
       installed.value = []
       results.value = []

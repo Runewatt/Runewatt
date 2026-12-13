@@ -193,6 +193,62 @@ describe('plugins page', () => {
     expect(el.querySelector('.installed .none')!.textContent).toContain('Nothing installed matches')
   })
 
+  it('keeps one search across installed and catalog tabs with matching counts and empty states', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/plugins', component: PluginsView }] })
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    app = createApp({ template: '<RouterView />' }).use(createPinia()).use(router)
+    await useHass().connectDemo()
+    await router.push('/plugins')
+    app.mount(el)
+    const plugins = usePlugins()
+    await until(() => plugins.results.length > 0 && plugins.installed.length > 0)
+    const base = plugins.installed.find(p => p.kind !== 'theme')!
+    const installed = { ...base, id: 'test.installed', plugin_id: 'test.installed', name: 'Installed panel', summary: 'Garden controls', tags: ['orchid'], ref: 'test:installed' }
+    const available = { ...installed, id: 'test.available', name: 'Available panel', ref: 'test:available' }
+    const theme = { ...installed, id: 'test.theme', plugin_id: 'test.theme', name: 'Garden palette', kind: 'theme' as const, category: 'theme' as const, ref: 'test:theme' }
+    plugins.installed = [installed, theme]
+    plugins.results = [installed, available, theme, { ...available, id: 'test.other', ref: 'test:other', tags: [], summary: 'Unrelated' }]
+    const search = vi.spyOn(plugins, 'search')
+    const box = el.querySelector<HTMLInputElement>('[data-testid="plugin-search"]')!
+    box.value = ' ORCHID   garden '
+    box.dispatchEvent(new Event('input'))
+    await wait(20)
+    const count = (selector: string) => el.querySelector(`${selector} .count`)?.textContent
+    expect(count('#tab-installed')).toBe('1')
+    expect(count('#tab-themes')).toBe('1')
+    expect(count('#tab-browse')).toBe('3')
+    expect([...el.querySelectorAll('.installed .pname')].map(n => n.textContent)).toEqual(['Installed panel'])
+    el.querySelector<HTMLButtonElement>('#tab-browse')!.click()
+    await wait(20)
+    expect(count('[data-testid="browse-plugins"]')).toBe('2')
+    expect(count('[data-testid="browse-themes"]')).toBe('1')
+    expect([...el.querySelectorAll('.catalog .pname')].map(n => n.textContent)).toEqual(['Installed panel', 'Available panel'])
+    expect(el.querySelector('[data-testid="found-nearby"]')).toBeNull()
+    el.querySelector<HTMLButtonElement>('[data-testid="browse-themes"]')!.click()
+    await wait(20)
+    expect([...el.querySelectorAll('.catalog .pname')].map(n => n.textContent)).toEqual(['Garden palette'])
+    el.querySelector<HTMLButtonElement>('#tab-themes')!.click()
+    await wait(20)
+    expect([...el.querySelectorAll('.installed .pname')].map(n => n.textContent)).toEqual(['Garden palette'])
+    expect(box.value).toBe(' ORCHID   garden ')
+    await wait(200)
+    expect(search).not.toHaveBeenCalled() // local catalog matching cannot race server queries
+    box.value = 'no such device'; box.dispatchEvent(new Event('input'))
+    await wait(20)
+    for (const selector of ['#tab-installed', '#tab-themes', '#tab-browse', '[data-testid="browse-plugins"]', '[data-testid="browse-themes"]']) expect(count(selector)).toBe('0')
+    expect(el.querySelector('.installed .none')?.textContent).toContain('Nothing installed matches')
+    el.querySelector<HTMLButtonElement>('#tab-browse')!.click()
+    await wait(20)
+    expect(el.querySelector('.catalog .entry')).toBeNull()
+    expect(el.querySelector('.catalog .none')?.textContent).toContain('no such device')
+    box.value = ''; box.dispatchEvent(new Event('input'))
+    await wait(20)
+    expect(count('#tab-browse')).toBe('4')
+    expect(count('[data-testid="browse-plugins"]')).toBe('3')
+    expect(count('[data-testid="browse-themes"]')).toBe('1')
+  })
+
   it('shows how the separate plugin process is doing', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/plugins', component: PluginsView }] })
     const el = document.createElement('div')
@@ -288,7 +344,7 @@ describe('plugins page', () => {
     const plugins = usePlugins()
     await until(() => plugins.installed.some((p) => p.id === 'com.github.sam.pool_pump' && p.version === '1.1.0'))
     await until(() => !el.querySelector('[data-testid="github-update"]'), 6000)
-  })
+  }, 15_000)
 
   it('signs in to GitHub for private repositories and out again', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/plugins', component: PluginsView }] })

@@ -7,7 +7,8 @@ import NewPip from '@/components/NewPip.vue'
 import DeviceInspector from './DeviceInspector.vue'
 import NetworkDeviceIcon from './NetworkDeviceIcon.vue'
 import { deviceIdentity } from '@/plugins/deviceIdentity'
-import { groupedNetwork, networkRows, type NetworkRow } from '@/plugins/networkGroups'
+import { groupedNetwork, networkRows } from '@/plugins/networkGroups'
+import { filterNetworkHosts } from '@/plugins/networkSearch'
 import { t, type Key } from '@/i18n'
 import { markSeen } from '@/news'
 import { usePlugins } from '@/stores/plugins'
@@ -16,7 +17,7 @@ import { KIND_ICON, consoleStatus, hostTitle, kindLabel, serviceLabels } from '@
 import type { HostKind, NetworkHost } from '@/plugins/types'
 
 const props = defineProps<{ q: string }>()
-const emit = defineEmits<{ review: [pluginId: string] }>()
+const emit = defineEmits<{ review: [pluginId: string]; 'update:q': [query: string] }>()
 const network = useNetwork()
 const plugins = usePlugins()
 const only = ref<HostKind | null>(null)
@@ -32,26 +33,24 @@ onMounted(() => {
 })
 
 const hosts = computed(() => networkRows(network.view?.hosts ?? []))
-const haystack = (h: NetworkRow) =>
-  [h.name, h.hostname, ...h.addresses, h.network?.kind, h.network?.interface, h.mac, h.maker, h.model, deviceIdentity(h).product, kindLabel(deviceIdentity(h).kind), consoleStatus(h), h.console?.platform, ...serviceLabels(h), ...(h.plugins ?? []).map(pluginName)]
-    .filter(Boolean)
-    .join(' ')
-    .toLowerCase()
-const searched = computed(() => {
-  const words = props.q.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  return words.length ? hosts.value.filter((h) => words.every((w) => haystack(h).includes(w))) : hosts.value
-})
-/** The kinds the search leaves, most common first, for the filter chips. */
+const searched = computed(() => filterNetworkHosts(hosts.value, props.q, pluginName))
+/** Keep the selected kind reachable even when search leaves it with no matches. */
 const kinds = computed(() => {
   const n = new Map<HostKind, number>()
   for (const h of searched.value) {
     const kind = deviceIdentity(h).kind
     n.set(kind, (n.get(kind) ?? 0) + 1)
   }
-  return [...n.entries()].sort((a, b) => b[1] - a[1])
+  if (only.value && !n.has(only.value)) n.set(only.value, 0)
+  return [...n.entries()].sort((a, b) => b[1] - a[1] || kindLabel(a[0]).localeCompare(kindLabel(b[0])))
 })
 const shown = computed(() => (only.value ? searched.value.filter((h) => deviceIdentity(h).kind === only.value) : searched.value))
 const groups = computed(() => groupedNetwork(shown.value))
+const filtered = computed(() => !!props.q.trim() || only.value !== null)
+function clearFilters() {
+  only.value = null
+  emit('update:q', '')
+}
 
 const found = computed(() => new Map((plugins.discovered?.found ?? []).map((f) => [f.plugin_id, f])))
 const installedIds = computed(() => new Set(plugins.installed.map((p) => p.id)))
@@ -78,7 +77,11 @@ function about(h: NetworkHost) {
     </div>
     <p class="net-hint">{{ t('net.hint') }}</p>
 
-    <div v-if="kinds.length > 1" class="kinds" role="group" :aria-label="t('net.kinds')">
+    <div v-if="hosts.length" class="filter-summary">
+      <span class="meta" role="status" data-testid="network-result-count">{{ t('net.results', { count: shown.length, total: hosts.length }) }}</span>
+      <button v-if="filtered" type="button" class="link" data-testid="network-clear-filters" @click="clearFilters">{{ t('net.clear') }}</button>
+    </div>
+    <div v-if="kinds.length > 1 || only" class="kinds" role="group" :aria-label="t('net.kinds')">
       <button type="button" class="fchip" :aria-pressed="only === null" @click="only = null">{{ t('net.all') }} <span class="n">{{ searched.length }}</span></button>
       <button v-for="[k, n] in kinds" :key="k" type="button" class="fchip" :aria-pressed="only === k" :data-kind="k" @click="only = only === k ? null : k">
         <Icon :name="KIND_ICON[k]" :size="15" />{{ kindLabel(k) }} <span class="n">{{ n }}</span>
@@ -122,13 +125,14 @@ function about(h: NetworkHost) {
       </ul>
       </section>
     </div>
-    <p v-else-if="hosts.length" class="meta none">{{ t('net.none', { q }) }}</p>
+    <p v-else-if="hosts.length" class="meta none">{{ t('net.no_results') }}</p>
     <p v-else class="meta none">{{ network.scanning ? t('net.scanning') : t('net.not_yet') }}</p>
     <DeviceInspector :host="inspecting" @close="inspecting = null" />
   </section>
 </template>
 
 <style scoped>
+.filter-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 12px; }
 .network-groups { display: grid; gap: 20px; }
 .group-title { display: flex; gap: 8px; align-items: center; margin: 0 0 8px; font-size: var(--t-s); }
 .group-title span { color: var(--ink-muted); font-weight: 500; }

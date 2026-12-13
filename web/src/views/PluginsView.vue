@@ -11,6 +11,7 @@ import FoundDeviceList from '@/components/plugins/FoundDeviceList.vue'
 import NetworkPanel from '@/components/plugins/NetworkPanel.vue'
 import { useNetwork } from '@/stores/network'
 import { networkRows } from '@/plugins/networkGroups'
+import { filterNetworkHosts } from '@/plugins/networkSearch'
 import ProvenanceBlock from '@/components/plugins/ProvenanceBlock.vue'
 import PluginVersion from '@/components/plugins/PluginVersion.vue'
 import PluginLogs from '@/components/plugins/PluginLogs.vue'
@@ -37,18 +38,23 @@ const network = useNetwork()
 const kind = ref<'plugins' | 'themes'>(route.query.browse === 'theme' ? 'themes' : 'plugins')
 const onlyThemes = computed(() => kind.value === 'themes')
 const isTheme = (p: RegistryPlugin) => p.kind === 'theme' || p.category === 'theme'
-const shown = computed(() => (onlyThemes.value ? plugins.results.filter(isTheme) : plugins.results.filter((p) => !isTheme(p))))
 const q = ref('')
-/** Installed plugins and theme packs matching the search: name, publisher, tags and summary. */
-const matches = (p: InstalledPlugin) => {
-  const words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  if (!words.length) return true
+const matchingNetwork = computed(() => filterNetworkHosts(networkRows(network.view?.hosts ?? []), q.value, id =>
+  [...plugins.installed, ...plugins.results].find(p => officialPluginId(p.id) === officialPluginId(id))?.name ?? id))
+const words = computed(() => q.value.trim().toLowerCase().split(/\s+/).filter(Boolean))
+/** Use the same immediate search for installed items and the complete loaded catalog. */
+const matches = (p: RegistryPlugin) => {
+  if (!words.value.length) return true
   const hay = [p.name, p.id, p.publisher, p.summary, p.category, ...(p.tags ?? [])].join(' ').toLowerCase()
-  return words.every((w) => hay.includes(w))
+  return words.value.every((w) => hay.includes(w))
 }
-const installedPlugins = computed(() => plugins.installed.filter((p) => !isTheme(p)))
-const installedThemes = computed(() => plugins.installed.filter(isTheme))
-const listed = computed(() => (tab.value === 'themes' ? installedThemes.value : installedPlugins.value).filter(matches))
+const installedPlugins = computed(() => plugins.installed.filter((p) => !isTheme(p) && matches(p)))
+const installedThemes = computed(() => plugins.installed.filter((p) => isTheme(p) && matches(p)))
+const listed = computed(() => tab.value === 'themes' ? installedThemes.value : installedPlugins.value)
+const catalogMatches = computed(() => plugins.results.filter(matches))
+const catalogPlugins = computed(() => catalogMatches.value.filter((p) => !isTheme(p)))
+const catalogThemes = computed(() => catalogMatches.value.filter(isTheme))
+const shown = computed(() => onlyThemes.value ? catalogThemes.value : catalogPlugins.value)
 /** A tag on a card searches for it in the catalog, among plugins or theme packs like it. */
 function searchTag(tag: string, p: RegistryPlugin) {
   q.value = tag
@@ -157,7 +163,7 @@ async function revealRoute() {
   if (prepared) sheet.value = { plugin: prepared.plugin, mode: 'install', diff: prepared.diff }
 }
 watch(() => route.fullPath, () => { void revealRoute() }, { immediate: true })
-onBeforeUnmount(() => { alive = false; routeEpoch++; if (st) clearTimeout(st) })
+onBeforeUnmount(() => { alive = false; routeEpoch++ })
 let loadEpoch = 0
 async function refreshPage() {
   const epoch = ++loadEpoch
@@ -229,12 +235,6 @@ watch(
   () => hass.conn,
   refreshPage,
 )
-
-let st: ReturnType<typeof setTimeout> | null = null
-watch(q, (v) => {
-  if (st) clearTimeout(st)
-  st = setTimeout(() => plugins.search(v), 180)
-})
 
 const installedIds = computed(() => new Set(plugins.installed.map((p) => p.id)))
 /** Devices Runewatt heard on the network or found plugged in, for catalog plugins not installed yet. */
@@ -314,14 +314,14 @@ async function saveConfig(config: Record<string, unknown>) {
       <div class="bar-row">
         <div class="tabs" role="tablist" v-roving :aria-label="t('nav.plugins')">
           <button role="tab" type="button" class="tab" :aria-selected="tab === 'installed'" aria-controls="panel-installed" id="tab-installed" @click="tab = 'installed'">
-            {{ t('nav.plugins') }} <span class="count">{{ installedPlugins.length }}</span>
+            {{ t('pv.installed') }} <span class="count">{{ installedPlugins.length }}</span>
           </button>
           <button role="tab" type="button" class="tab" :aria-selected="tab === 'themes'" aria-controls="panel-installed" id="tab-themes" @click="tab = 'themes'">
             {{ t('pv.themes') }} <span class="count">{{ installedThemes.length }}</span><NewPip id="plugin-tabs" />
           </button>
-          <button role="tab" type="button" class="tab" :aria-selected="tab === 'browse'" aria-controls="panel-browse" id="tab-browse" @click="tab = 'browse'"><Icon name="search" :size="16" />{{ t('pv.browse') }}</button>
+          <button role="tab" type="button" class="tab" :aria-selected="tab === 'browse'" aria-controls="panel-browse" id="tab-browse" @click="tab = 'browse'"><Icon name="search" :size="16" />{{ t('pv.browse') }} <span class="count">{{ catalogMatches.length }}</span></button>
           <button role="tab" type="button" class="tab" :aria-selected="tab === 'network'" aria-controls="panel-network" id="tab-network" data-testid="tab-network" @click="tab = 'network'">
-            <Icon name="mdi:lan" :size="16" />{{ t('net.tab') }}<span v-if="network.view?.hosts.length" class="count">{{ networkRows(network.view.hosts).length }}</span><NewPip id="network-tab" />
+            <Icon name="mdi:lan" :size="16" />{{ t('net.tab') }}<span v-if="network.view" class="count">{{ matchingNetwork.length }}</span><NewPip id="network-tab" />
           </button>
         </div>
         <label class="searchbox">
@@ -332,7 +332,7 @@ async function saveConfig(config: Record<string, unknown>) {
       </div>
 
       <section v-if="tab === 'network'" id="panel-network" role="tabpanel" aria-labelledby="tab-network">
-        <NetworkPanel :q="q" @review="reviewId" />
+        <NetworkPanel v-model:q="q" @review="reviewId" />
       </section>
 
       <section v-show="tab !== 'browse' && tab !== 'network'" id="panel-installed" role="tabpanel" :aria-labelledby="tab === 'themes' ? 'tab-themes' : 'tab-installed'">
@@ -457,15 +457,15 @@ async function saveConfig(config: Record<string, unknown>) {
       <section v-show="tab === 'browse'" id="panel-browse" role="tabpanel" aria-labelledby="tab-browse">
         <div class="browse-row">
           <div class="filters" role="group" :aria-label="t('pv.browse')">
-            <button type="button" class="fchip" data-testid="browse-plugins" :aria-pressed="kind === 'plugins'" @click="kind = 'plugins'"><Icon name="package" :size="15" />{{ t('nav.plugins') }}</button>
-            <button type="button" class="fchip" data-testid="browse-themes" :aria-pressed="kind === 'themes'" @click="kind = 'themes'"><Icon name="brush" :size="15" />{{ t('pv.themes') }}</button>
+            <button type="button" class="fchip" data-testid="browse-plugins" :aria-pressed="kind === 'plugins'" @click="kind = 'plugins'"><Icon name="package" :size="15" />{{ t('nav.plugins') }} <span class="count">{{ catalogPlugins.length }}</span></button>
+            <button type="button" class="fchip" data-testid="browse-themes" :aria-pressed="kind === 'themes'" @click="kind = 'themes'"><Icon name="brush" :size="15" />{{ t('pv.themes') }} <span class="count">{{ catalogThemes.length }}</span></button>
           </div>
           <button type="button" class="btn btn-small sources-btn" data-testid="plugin-sources" aria-haspopup="dialog" @click="sourcesOpen = true">
             <Icon name="link" :size="16" />{{ t('pv.sources') }}<NewPip id="plugin-sources" />
           </button>
         </div>
 
-        <section v-if="!onlyThemes && plugins.discovered?.enabled" class="found" data-testid="found-nearby" aria-labelledby="found-h">
+        <section v-if="!onlyThemes && !q.trim() && plugins.discovered?.enabled" class="found" data-testid="found-nearby" aria-labelledby="found-h">
           <div class="found-head">
             <h2 id="found-h"><Icon name="search" :size="18" /> {{ t('pv.found_h') }}<NewPip :ids="['found-nearby', 'found-media']" /></h2>
             <button class="btn btn-small" type="button" :disabled="plugins.discovering" @click="plugins.discover()">
