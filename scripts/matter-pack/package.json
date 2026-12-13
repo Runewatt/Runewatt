@@ -1,9 +1,0 @@
-{
-  "name": "runewatt-matter-service-pack",
-  "private": true,
-  "version": "1.6.1",
-  "description": "Pinned upstream Matter Server runtime for Runewatt's managed service",
-  "dependencies": {
-    "matter-server": "1.6.1"
-  }
-}
