@@ -113,6 +113,13 @@ pub fn patterns<'a>(indexes: impl IntoIterator<Item = &'a Index>) -> Vec<Pattern
     out.into_values().flatten().collect()
 }
 
+/// The patterns an installed plugin's own manifest has, for a plugin no catalog lists: one
+/// installed from a file, or one taken out of the catalogs since. Its devices are still found.
+pub fn own_pattern(m: &runewatt_pkg::Manifest) -> Option<Pattern> {
+    let discovery = m.discovery.clone().filter(|d| !d.is_empty() && d.validate().is_ok())?;
+    Some(Pattern { id: m.id.clone(), name: m.name.clone(), discovery })
+}
+
 /// Probes that bind a fixed port: Govee lights answer to 4002, Tuya devices announce to 6666
 /// and 6667, BACnet devices broadcast their I-Am to 47808.
 const FIXED_PORT_PROBES: [&str; 3] = ["govee", "tuya", "bacnet"];
@@ -245,29 +252,37 @@ pub(super) fn instance(s: &MdnsService) -> &str {
     }
 }
 
-/// Which plugins what was heard is for.
-/// The plugins for hosts of a network scan, by what the scan learned about each
-/// (`discovery.host`): devices that announce nothing still have a name and a maker.
+/// The plugins for hosts of a network scan, by what the scan learned about each: its name,
+/// maker and model (`discovery.host`), so devices that announce nothing are still known, and
+/// the mDNS services it announced (`discovery.mdns`). The network scan browses every service
+/// type that answers, so a device the discovery scan's own browse missed is found here too.
 pub fn host_matches(patterns: &[Pattern], hosts: &[super::inventory::Host]) -> Vec<Found> {
     let mut out = Vec::new();
-    for p in patterns.iter().filter(|p| !p.discovery.host.is_empty()) {
+    for p in patterns.iter().filter(|p| !p.discovery.host.is_empty() || !p.discovery.mdns.is_empty()) {
         let mut devices: Vec<Device> = hosts
             .iter()
             // This machine, and containers' and VPNs' own networks, aren't devices.
             .filter(|h| h.kind != "this" && h.network.is_none())
-            .filter(|h| {
+            .filter_map(|h| {
                 let (name, maker, model) = (h.hostname.as_deref(), h.maker.as_deref(), h.model.as_deref());
-                p.discovery.host.iter().any(|m| m.matches(name, maker, model))
-            })
-            .map(|h| {
-                let name = h.name.as_deref().or(h.hostname.as_deref()).or(h.model.as_deref()).unwrap_or(&h.address);
-                Device {
-                    via: "host",
-                    label: label(name),
+                let shown = h.name.as_deref().or(h.hostname.as_deref()).or(h.model.as_deref()).unwrap_or(&h.address);
+                let (via, shown) = if p.discovery.host.iter().any(|m| m.matches(name, maker, model)) {
+                    ("host", shown)
+                } else {
+                    let s = h.services.iter().find(|s| {
+                        let ty = format!("{}.local.", s.kind);
+                        s.via == "mdns"
+                            && p.discovery.mdns.iter().any(|m| m.matches(&ty, s.name.as_deref().unwrap_or_default()))
+                    })?;
+                    ("mdns", s.name.as_deref().unwrap_or(shown))
+                };
+                Some(Device {
+                    via,
+                    label: label(shown),
                     address: Some(h.address.clone()),
                     page: h.page.clone(),
                     ..Device::default()
-                }
+                })
             })
             .collect();
         devices.truncate(MAX_DEVICES);
@@ -331,6 +346,7 @@ pub fn suggested(found: &[Found], installed: &BTreeSet<String>) -> Vec<Found> {
         .collect()
 }
 
+/// Which plugins what was heard is for.
 pub fn matches(patterns: &[Pattern], heard: &Heard) -> Vec<Found> {
     let mut out = Vec::new();
     for p in patterns {
@@ -1192,6 +1208,88 @@ mod tests {
         assert_eq!(plugins("192.168.0.107"), json!(["runewatt.lutron"]));
         assert_eq!(plugins("192.168.0.171"), json!(["runewatt.powerview"]));
         assert_eq!(s.network_host("192.168.0.107", &installed).unwrap().plugins, ["runewatt.lutron"]);
+    }
+
+    /// A Caséta Smart Bridge as a real network scan listed it: four mDNS services, one of them
+    /// `_lutron._tcp`.
+    fn smart_bridge() -> super::super::inventory::Host {
+        use super::super::inventory::{Host, Service};
+        let mdns = |kind: &str, name: &str, port: u16| Service {
+            via: "mdns",
+            kind: kind.into(),
+            name: Some(name.into()),
+            port: Some(port),
+            txt: BTreeMap::new(),
+        };
+        Host {
+            address: "192.168.0.107".into(),
+            mac: Some("90:70:65:62:b6:f8".into()),
+            maker: Some("Texas Instruments".into()),
+            name: Some("Smart Bridge 2".into()),
+            hostname: Some("Lutron-02bfd152".into()),
+            model: Some("Smart Bridge 2".into()),
+            kind: "hub",
+            services: vec![
+                mdns("_hap._tcp", "Smart Bridge 2", 4548),
+                mdns("_lap._tcp", "LAP Service", 8083),
+                mdns("_leap._tcp", "LEAP Service", 8081),
+                mdns("_lutron._tcp", "Lutron Status", 22),
+            ],
+            ..Host::default()
+        }
+    }
+
+    #[test]
+    fn a_network_scan_finds_the_lutron_bridge_by_its_services() {
+        let hosts = [smart_bridge()];
+        let only_lutron = |mut p: Pattern| {
+            p.discovery.mdns.retain(|m| m.service_type() == "_lutron._tcp.local.");
+            p
+        };
+        // By `_lutron._tcp` alone, from the services the network scan heard: the discovery
+        // scan's own browse may miss a device that answers slowly.
+        let found = host_matches(&[only_lutron(bundled("lutron"))], &hosts);
+        assert_eq!(
+            found[0].devices,
+            [Device {
+                via: "mdns",
+                label: "Lutron Status".into(),
+                address: Some("192.168.0.107".into()),
+                ..Device::default()
+            }]
+        );
+        // With every pattern, the first service that matches names it; HomeKit's generic
+        // pattern finds it too, and gives way to Lutron.
+        let found = host_matches(&["homekit", "lutron"].map(bundled), &hosts);
+        assert_eq!(shown(&found).len(), 2);
+        assert_eq!(found[1].devices[0].label, "Smart Bridge 2");
+        assert_eq!(shown(&suggested(&found, &BTreeSet::new())), [shown(&found)[1].clone()]);
+        // A host pattern still names a host by its own name.
+        let named = pattern("named", json!({"host": [{"hostname": "Lutron-*"}], "mdns": ["_nope._tcp.local."]}));
+        assert_eq!(host_matches(&[named], &hosts)[0].devices[0].via, "host");
+    }
+
+    #[test]
+    fn an_installed_plugin_no_catalog_lists_brings_its_own_patterns() {
+        // Lutron is withheld from the catalog, so no catalog pattern names the bridge's
+        // services; installed from a file, its own manifest's patterns do.
+        let m = runewatt_pkg::Manifest::from_slice(
+            &std::fs::read(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/lutron/pkg/runewatt-plugin.json"),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let p = own_pattern(&m).unwrap();
+        assert_eq!(p.id, "runewatt.lutron");
+        assert_eq!(host_matches(&[p], &[smart_bridge()])[0].devices[0].address.as_deref(), Some("192.168.0.107"));
+        // A manifest without patterns, or with ones this server won't take, brings none.
+        let mut bare = m.clone();
+        bare.discovery = None;
+        assert!(own_pattern(&bare).is_none());
+        bare.discovery =
+            Some(serde_json::from_value(json!({"mdns": [{"type": "_hap._tcp.local.", "name": "*"}]})).unwrap());
+        assert!(own_pattern(&bare).is_none());
     }
 
     #[test]

@@ -1131,8 +1131,22 @@ impl PluginSystem {
     /// `sweep` (someone asked) also asks every host around whether it runs Tasmota.
     pub async fn discover(&self, sweep: bool) {
         let patterns = || {
-            let mut p = discovery::patterns(self.catalogs().iter().map(|c| &c.index));
-            discovery::skip_held_ports(&mut p, &self.installed_ids());
+            let catalogs = self.catalogs();
+            let mut p = discovery::patterns(catalogs.iter().map(|c| &c.index));
+            let installed = self.installed_ids();
+            // An installed plugin no catalog lists (from a file, or withheld from the catalogs
+            // since) still finds its devices, by its own manifest's patterns.
+            let listed: BTreeSet<&str> =
+                catalogs.iter().flat_map(|c| c.index.plugins.iter().map(|p| p.id.as_str())).collect();
+            for id in installed.iter().filter(|id| {
+                !listed.contains(id.as_str()) && !listed.contains(runewatt_pkg::official_ids::canonical(id))
+            }) {
+                match self.with_installer(|i| i.load(id)) {
+                    Ok((_, pkg)) => p.extend(discovery::own_pattern(pkg.manifest())),
+                    Err(e) => tracing::debug!(plugin = %id, "discovery patterns: {e}"),
+                }
+            }
+            discovery::skip_held_ports(&mut p, &installed);
             p
         };
         self.discovery.scan(patterns, unix_now(), sweep).await;

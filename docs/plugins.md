@@ -778,6 +778,15 @@ in the neighbor table directly.
 (`runewatt/plugins/scan_network`, the Network tab), which the server also runs on its own
 with the first discovery scan and every fourth hour after. A host matched this way is listed
 as found `via` `host`, by the name it calls itself, else its host name, model or address.
+Since v0.8.124 the `mdns` patterns are matched against those hosts too, against the services
+the network scan heard from each: it browses every service type that answers, for longer, so
+a device the discovery scan's own browse missed is still found (listed `via` `mdns`, by the
+service's instance name).
+
+**Installed plugins no catalog lists (v0.8.124).** A plugin installed from a file, or taken out
+of the catalogs after it was installed, brings the patterns of its own installed manifest, so
+its devices are still found. Patterns come only from catalogs otherwise: a plugin a catalog
+withholds is never suggested for a device.
 
 A device heard more than one way (mDNS and SSDP, say) is listed once per plugin, by its
 address, with the SSDP description's name when there is one (since v0.6.10). A device that
