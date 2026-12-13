@@ -42,7 +42,7 @@ FROM --platform=$BUILDPLATFORM tonistiigi/xx:1.10.0 AS xx
 FROM --platform=$BUILDPLATFORM rust:${RUST_VERSION}-${BUILD_DEBIAN} AS chef
 COPY --from=xx / /
 RUN apt-get update \
- && apt-get install -y --no-install-recommends clang lld cmake \
+ && apt-get install -y --no-install-recommends clang lld \
  && rm -rf /var/lib/apt/lists/*
 RUN cargo install cargo-chef --locked --version 0.1.78
 WORKDIR /src
@@ -72,7 +72,7 @@ RUN xx-cargo build --release --locked -p runewatt-server --bin runewatt-server -
 # ---- Files for a release archive ------------------------------------------------------------
 # WASI components are architecture independent. Build once on the builder's native platform.
 FROM --platform=$BUILDPLATFORM rust:${RUST_VERSION}-${BUILD_DEBIAN} AS plugins
-RUN apt-get update && apt-get install -y --no-install-recommends python3 cmake clang \
+RUN apt-get update && apt-get install -y --no-install-recommends python3 clang \
  && rm -rf /var/lib/apt/lists/* \
  && rustup target add wasm32-wasip2
 WORKDIR /src
