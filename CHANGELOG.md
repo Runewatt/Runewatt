@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.49 (2026-12-13)
+
+- Diner theme: numbers and the degree sign use a bold italic sans, so 20.6° no longer reads like 20.6º.
+
 ## v0.8.48 (2026-12-13)
 
 - Template cards wake only when a render is due instead of once a second each.
