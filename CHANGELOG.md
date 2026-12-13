@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.9 (2026-12-12)
+
+- Add an audit log. Every settings change through the app, the REST API or MCP is recorded with who made it, how, whether it worked and which fields it touched, never the values, so passwords and keys stay out. Each start and version update is recorded too. Admins see it under Settings › Audit log; tokens see their own changes. Audit entries are kept for 400 days.
+
 ## v0.8.8 (2026-12-12)
 
 - Awair 0.1.1 explains how to turn on the Local API. Monitors ship with it off and refuse connections, so the plugin's setup status now names each monitor that isn't answering and gives the Awair Home app steps. Test connection looks for monitors again.
