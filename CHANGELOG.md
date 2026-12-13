@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.126 (2026-12-13)
+
+- Check now and the Updates panel say what happened to each plugin update: updated, waiting for your review and why, or failed.
+
 ## v0.8.125 (2026-12-13)
 
 - Runewatt checks the catalog for updates once a day instead of every six hours, and Settings › Server › Updates shows what's running, what's out and when it last looked, with Check now to look right away.
