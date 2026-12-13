@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.69 (2026-12-13)
+
+- On touch screens, small controls (tile chevrons, cover buttons, chips, tabs, switches, thermostat modes) get finger-sized hit areas.
+
 ## v0.8.68 (2026-12-13)
 
 - Each notification's Dismiss now looks like a button.
