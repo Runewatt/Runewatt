@@ -62,6 +62,9 @@ pub const MAX_PENDING: usize = 128;
 pub const MAX_PENDING_PER_IP: usize = 16;
 /// Subscriptions per client.
 pub const MAX_SUBSCRIPTIONS: usize = 1_000;
+/// Bytes of topic filters per client: every publication is matched against all of them, and a
+/// filter can be 64 KiB long.
+pub const MAX_SUBSCRIPTION_BYTES: usize = 256 << 10;
 /// QoS handshakes in progress in either direction on one connection.
 pub const MAX_INFLIGHT: usize = 128;
 /// Stop a connection that accepts messages but never acknowledges them.
@@ -132,6 +135,13 @@ impl Sink {
             queued.fetch_sub(n, Ordering::Relaxed);
         }
         sent
+    }
+
+    /// Bytes handed over and not yet written or read.
+    fn queued(&self) -> usize {
+        match self {
+            Sink::Tcp(_, q) | Sink::Pipe(_, q) => q.load(Ordering::Relaxed),
+        }
     }
 }
 
@@ -226,6 +236,8 @@ struct Client {
     protocol: u8,
     sink: Sink,
     subs: BTreeMap<String, u8>,
+    /// Bytes of the filters in `subs`, held to [`MAX_SUBSCRIPTION_BYTES`].
+    sub_bytes: usize,
     next_packet_id: u16,
     inflight: BTreeMap<u16, Outgoing>,
     outgoing: VecDeque<Delivery>,
@@ -261,8 +273,11 @@ impl Client {
             return true;
         }
         let bytes = topic.len() + payload.len() + 9;
+        // Waiting here and waiting to be written share one budget, so a client that reads
+        // nothing holds at most that much (plus one large message) however it's split.
+        let waiting = self.outgoing_bytes + self.sink.queued();
         if self.outgoing.len() + self.inflight.len() >= MAX_QUEUE
-            || (self.outgoing_bytes != 0 && self.outgoing_bytes + bytes > MAX_QUEUED_BYTES)
+            || (waiting != 0 && waiting + bytes > MAX_QUEUED_BYTES)
         {
             return false;
         }
@@ -913,8 +928,12 @@ impl Session {
                         return Flow::Close;
                     }
                     let c = st.clients.get_mut(&self.key.expect("connected")).expect("checked");
-                    if valid_filter(&f) && (c.subs.contains_key(&f) || c.subs.len() < MAX_SUBSCRIPTIONS) {
-                        c.subs.insert(f.clone(), q);
+                    let fits = c.subs.contains_key(&f)
+                        || (c.subs.len() < MAX_SUBSCRIPTIONS && c.sub_bytes + f.len() <= MAX_SUBSCRIPTION_BYTES);
+                    if valid_filter(&f) && fits {
+                        if c.subs.insert(f.clone(), q).is_none() {
+                            c.sub_bytes += f.len();
+                        }
                         granted.push(q);
                         if !added.contains(&f) {
                             added.push(f);
@@ -965,7 +984,9 @@ impl Session {
                 }
                 while !b.0.is_empty() {
                     let Some(f) = b.string().filter(|f| valid_filter(f)) else { return Flow::Close };
-                    c.subs.remove(&f);
+                    if c.subs.remove(&f).is_some() {
+                        c.sub_bytes -= f.len();
+                    }
                 }
                 if !self.reply(&st, ack(0xB0, id)) {
                     return Flow::Close;
@@ -1103,6 +1124,7 @@ impl Session {
                 protocol: level,
                 sink,
                 subs: BTreeMap::new(),
+                sub_bytes: 0,
                 next_packet_id: 0,
                 inflight: BTreeMap::new(),
                 outgoing: VecDeque::new(),
@@ -2171,6 +2193,33 @@ mod tests {
         assert!(s.feed(&subscribe(2, &many)) == Flow::Close);
     }
 
+    /// Long filters are refused once a client holds [`MAX_SUBSCRIPTION_BYTES`] of them, and
+    /// unsubscribing makes room again.
+    #[test]
+    fn subscriptions_are_held_to_a_byte_budget() {
+        let b = broker(true);
+        let (mut s, rx) = connected(&b, "subscriber");
+        let long = |i: usize| format!("{i:05}{}", "x".repeat(60_000));
+        let fits = MAX_SUBSCRIPTION_BYTES / long(0).len();
+        for i in 0..fits {
+            s.feed(&subscribe(1, &[&long(i)]));
+            assert_eq!(drain(&rx), vec![vec![0x90, 3, 0, 1, 0]]);
+        }
+        s.feed(&subscribe(2, &[&long(fits), "short"]));
+        assert_eq!(drain(&rx), vec![vec![0x90, 4, 0, 2, 0x80, 0]], "over budget; a short one still fits");
+        // Subscribing again to one it holds costs nothing.
+        s.feed(&subscribe(3, &[&long(0)]));
+        assert_eq!(drain(&rx), vec![vec![0x90, 3, 0, 3, 0]]);
+        let mut unsubscribe = 4u16.to_be_bytes().to_vec();
+        unsubscribe.extend(string(&long(0)));
+        s.feed(&packet(0xA2, unsubscribe));
+        assert_eq!(drain(&rx), vec![ack(0xB0, 4)]);
+        s.feed(&subscribe(5, &[&long(fits)]));
+        assert_eq!(drain(&rx), vec![vec![0x90, 3, 0, 5, 0]]);
+        let used: usize = b.state.lock().clients[&s.key.unwrap()].subs.keys().map(String::len).sum();
+        assert_eq!(b.state.lock().clients[&s.key.unwrap()].sub_bytes, used);
+    }
+
     /// Others filling the broker don't keep a radio program out.
     #[test]
     fn a_radio_program_gets_in_when_the_broker_is_full() {
@@ -2304,6 +2353,28 @@ mod tests {
             assert!(client.inflight.is_empty() && client.outgoing.is_empty());
             assert_eq!(client.outgoing_bytes, 0);
         }
+    }
+
+    /// Messages waiting for acknowledgment slots and messages waiting to be written share one
+    /// budget: a client that reads nothing can't hold [`MAX_QUEUED_BYTES`] in each.
+    #[test]
+    fn a_client_that_reads_nothing_holds_one_queue_budget() {
+        let b = broker(true);
+        let (mut subscriber, _rx) = device(&b);
+        subscriber.feed(&connect("slow", None, None));
+        subscriber.feed(&subscribe_levels(1, &[("acked", 1), ("loose", 0)]));
+        let key = subscriber.key.unwrap();
+        for _ in 0..MAX_INFLIGHT {
+            assert!(b.state.lock().route("acked", b"x", false, 1));
+        }
+        let big = vec![b'x'; 1 << 20];
+        for _ in 0..MAX_QUEUED_BYTES >> 20 {
+            b.state.lock().route("loose", &big, false, 0);
+        }
+        assert!(b.state.lock().clients[&key].outgoing.is_empty());
+        // No acknowledgment slot is free, and the transport holds a full budget already.
+        b.state.lock().route("acked", &big, false, 1);
+        assert!(!b.state.lock().clients.contains_key(&key));
     }
 
     #[test]
