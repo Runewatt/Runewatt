@@ -124,7 +124,7 @@
   "ap.moved_failed": "The install didn't finish. Try again, or install it from Plugins.",
   "ap.moved_plugins": "Open Plugins",
   "ap.pack_installed": "Installed the {name} theme pack",
-  "ap.more_themes": "Theme packs add more styles, like Deco, Teletext and Swiss.",
+  "ap.more_themes": "Theme packs add more styles, like Cassette Futurism, Deco and Teletext.",
   "ap.more_themes_link": "Browse themes in Plugins",
   "ap.too_big": "That file is larger than 64 KB, which is too big to be a theme.",
   "lg.pitch": "Run your home from one calm place. Every integration runs in its own sandbox, and nothing touches your devices until you say so.",

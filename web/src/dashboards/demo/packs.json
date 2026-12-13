@@ -1001,6 +1001,164 @@
   "dir": "bauhaus"
  },
  {
+  "id": "runewatt.theme_cassette_futurism",
+  "name": "Cassette Futurism",
+  "version": "0.1.0",
+  "description": "Chunky analog control-panel looks for the whole app: Putty (light) with charcoal keys and orange, brown and tan racing stripes, and CRT (dark) with amber readouts, phosphor green and scanlines. Squared capitals, beveled keys and counter-style numerals.",
+  "keywords": [
+   "theme",
+   "app theme",
+   "light",
+   "dark",
+   "retro",
+   "1980s",
+   "crt",
+   "amber"
+  ],
+  "themes": [],
+  "app_themes": [
+   {
+    "id": "cassette-putty",
+    "name": "Cassette Putty",
+    "scheme": "light",
+    "description": "Putty panels and charcoal keys, squared capitals, beveled buttons and orange, brown and tan racing stripes.",
+    "tokens": {
+     "bg": "#E4DCC8",
+     "surface": "#F2ECDF",
+     "surface-2": "#E9E2D0",
+     "surface-3": "#D6CCB4",
+     "ink": "#221F1A",
+     "ink-muted": "#544C3F",
+     "line": "#80745E",
+     "accent": "#A8410C",
+     "accent-ink": "#FFFFFF",
+     "on": "#2C6A37",
+     "warn": "#875700",
+     "danger": "#A3261C",
+     "glow": "#F0A030",
+     "selection": "#2A2722",
+     "selection-ink": "#F4B740",
+     "link": "#8A360A",
+     "notice": "#1E6A66",
+     "notice-ink": "#FFFFFF",
+     "focus": "#A8410C",
+     "shadow": "#3A332A",
+     "state-light": "#9A6400",
+     "state-heat": "#A84B22",
+     "state-cool": "#2A6788",
+     "state-open": "#875700",
+     "state-locked": "#2C6A37",
+     "state-alarm": "#A3261C",
+     "state-motion": "#674894"
+    },
+    "radius": {
+     "s": 2,
+     "m": 4,
+     "l": 6
+    },
+    "font": {
+     "display": "wide",
+     "body": "hyperlegible"
+    },
+    "headings": {
+     "case": "upper",
+     "tracking": 0.08,
+     "weight": 700
+    },
+    "effects": {
+     "glow": 0.8,
+     "elevation": 1,
+     "border": "bevel",
+     "corners": "bevel",
+     "shadow": "hard",
+     "focusRing": "double",
+     "iconStroke": 2.25
+    },
+    "backdrop": {
+     "pattern": "bands",
+     "colors": [
+      "#EBC29A",
+      "#DDBF9F",
+      "#E9D7B5"
+     ],
+     "size": 14
+    }
+   },
+   {
+    "id": "cassette-crt",
+    "name": "Cassette CRT",
+    "scheme": "dark",
+    "description": "Amber readouts on charcoal panels, phosphor green for what is on, scanlines, beveled keys and dark racing stripes.",
+    "tokens": {
+     "bg": "#14120E",
+     "surface": "#211E19",
+     "surface-2": "#2B2721",
+     "surface-3": "#38332B",
+     "ink": "#F3C66E",
+     "ink-muted": "#CDA862",
+     "line": "#85765C",
+     "accent": "#FFB04A",
+     "accent-ink": "#191510",
+     "on": "#7DE08A",
+     "warn": "#F2A65A",
+     "danger": "#FF8A7D",
+     "glow": "#FFC76B",
+     "selection": "#7DE08A",
+     "selection-ink": "#0F140F",
+     "link": "#FFD88F",
+     "notice": "#7DE08A",
+     "notice-ink": "#0F140F",
+     "focus": "#7DE08A",
+     "shadow": "#000000",
+     "state-light": "#FFC76B",
+     "state-heat": "#F2A65A",
+     "state-cool": "#8FD3E0",
+     "state-open": "#F2A65A",
+     "state-locked": "#7DE08A",
+     "state-alarm": "#FF8A7D",
+     "state-motion": "#C9A8F0"
+    },
+    "radius": {
+     "s": 2,
+     "m": 4,
+     "l": 6
+    },
+    "font": {
+     "display": "pixel",
+     "body": "hyperlegible"
+    },
+    "headings": {
+     "case": "upper",
+     "tracking": 0.06,
+     "weight": 400
+    },
+    "effects": {
+     "glow": 1.2,
+     "elevation": 1,
+     "border": "bevel",
+     "corners": "bevel",
+     "shadow": "hard",
+     "textGlow": 0.35,
+     "scanlines": true,
+     "focusRing": "double",
+     "iconStroke": 2
+    },
+    "backdrop": {
+     "pattern": "bands",
+     "colors": [
+      "#3A2313",
+      "#30231A",
+      "#3A3124"
+     ],
+     "size": 14
+    }
+   }
+  ],
+  "templates": [],
+  "images": [],
+  "dir": "cassette-futurism"
+ },
+ {
   "id": "runewatt.theme_cottage",
   "name": "Cottage",
   "version": "0.1.0",

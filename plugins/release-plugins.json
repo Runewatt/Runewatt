@@ -90,7 +90,8 @@
     "cottage",
     "swiss",
     "diner",
-    "solarpunk"
+    "solarpunk",
+    "cassette-futurism"
   ],
   "minimum_versions": {
     "runewatt.samsung_smartthings": "0.3.0",

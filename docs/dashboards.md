@@ -443,6 +443,15 @@ The polyglot case installs, but the re-encode strips its payload.
   `runewatt.theme_<style>`): Deco, Bauhaus, Letterpress, Teletext, Memphis, Atomic, Millennium,
   Cottage, Swiss, Diner and Solarpunk. They used to be built into the web app and keep
   their theme ids (docs/ui.md, "Styles from theme packs").
+- **Cassette Futurism** (`plugins/themes/cassette-futurism`), an original analog control-panel
+  look in two app themes:
+  - *Cassette Putty* (light): putty panels, charcoal keys, a burnt-orange accent, beveled corners
+    and edges, hard shadows, and orange, brown and tan racing stripes (`bands`) low on the page.
+  - *Cassette CRT* (dark): amber ink on charcoal, phosphor green for what's on and for focus,
+    scanlines and a soft text glow, over dark stripes.
+  - Both use Orbitron or VT323 capitals for headings and Atkinson Hyperlegible for text, fonts
+    the app already ships (SIL OFL 1.1, listed in Settings › About), so the pack carries no fonts.
+    Every pair the UI draws passes WCAG AA (`web/src/themes/packs.test.ts`).
 
 One pack per style rather than a bundle: each look gets its own Browse card and preview, its own
 version, and a download of a few kilobytes, and a saved style maps to exactly one pack.

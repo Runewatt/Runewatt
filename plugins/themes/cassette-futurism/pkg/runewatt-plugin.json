@@ -1,0 +1,29 @@
+{
+  "manifest_version": 1,
+  "kind": "theme",
+  "id": "runewatt.theme_cassette_futurism",
+  "name": "Cassette Futurism",
+  "version": "0.1.0",
+  "api": "0.1.0",
+  "description": "Chunky analog control-panel looks for the whole app: Putty (light) with charcoal keys and orange, brown and tan racing stripes, and CRT (dark) with amber readouts, phosphor green and scanlines. Squared capitals and beveled keys throughout.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "repository": "https://github.com/Runewatt/Runewatt",
+  "keywords": [
+    "theme",
+    "app theme",
+    "light",
+    "dark",
+    "retro",
+    "1980s",
+    "crt",
+    "amber"
+  ],
+  "app_themes": [
+    "app-themes/cassette-putty.json",
+    "app-themes/cassette-crt.json"
+  ],
+  "icon": "assets/icon.png"
+}

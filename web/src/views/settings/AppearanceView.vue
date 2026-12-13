@@ -190,7 +190,7 @@ const sample = JSON.stringify(
 
       </section>
     </div>
-    <p class="hint more-themes">{{ t('ap.more_themes') }} <RouterLink to="/plugins?browse=theme">{{ t('ap.more_themes_link') }}</RouterLink><NewPip id="theme-packs-styles" /></p>
+    <p class="hint more-themes">{{ t('ap.more_themes') }} <RouterLink to="/plugins?browse=theme">{{ t('ap.more_themes_link') }}</RouterLink><NewPip :ids="['cassette-futurism', 'theme-packs-styles']" /></p>
 
     <section class="accent" aria-labelledby="accent-h">
       <div>
