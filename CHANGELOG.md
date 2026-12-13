@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.36 (2026-12-13)
+
+- The Docker image builds for arm64 again: 0.8.35's image failed to link the speech helper there, so 0.8.35 was never published. This release carries everything from 0.8.24 to 0.8.35.
+
 ## v0.8.35 (2026-12-13)
 
 - Spoken answers now come from our own fork of Pocket TTS, which reads its tokenizer in Rust: the speech helper no longer needs a C++ library, and the image no longer installs one.
