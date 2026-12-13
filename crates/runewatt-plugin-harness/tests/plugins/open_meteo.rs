@@ -108,10 +108,11 @@ fn paid_endpoint_and_selected_wind_and_rain_units_match_the_response() {
         json!({"latitude":0,"longitude":0,"api_key":"paid-key","wind_unit":"mph","precipitation_unit":"inch"}),
         |_| {
             let mut f = forecast(NOW);
+            // The live API labels mph "mp/h" (checked 2026-12-12).
             for (group, key, value) in [
-                ("current_units", "wind_speed_10m", "mph"),
-                ("hourly_units", "wind_speed_10m", "mph"),
-                ("daily_units", "wind_speed_10m_max", "mph"),
+                ("current_units", "wind_speed_10m", "mp/h"),
+                ("hourly_units", "wind_speed_10m", "mp/h"),
+                ("daily_units", "wind_speed_10m_max", "mp/h"),
                 ("hourly_units", "precipitation", "inch"),
                 ("daily_units", "precipitation_sum", "inch"),
             ] {

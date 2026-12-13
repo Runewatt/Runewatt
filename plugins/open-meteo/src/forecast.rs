@@ -81,9 +81,16 @@ pub fn decode(body: &[u8], now: u64, wind: &str, rain: &str) -> Result<Snapshot>
         .as_str()
         .filter(|s| !s.is_empty() && s.len() <= 80 && !s.chars().any(char::is_control))
         .ok_or_else(invalid)?;
+    // Open-Meteo labels the mph it was asked for "mp/h".
+    let wind_label = if wind == "mph" { "mp/h" } else { wind };
     units(
         &v["current_units"],
-        &[("temperature_2m", "°C"), ("relative_humidity_2m", "%"), ("pressure_msl", "hPa"), ("wind_speed_10m", wind)],
+        &[
+            ("temperature_2m", "°C"),
+            ("relative_humidity_2m", "%"),
+            ("pressure_msl", "hPa"),
+            ("wind_speed_10m", wind_label),
+        ],
     )?;
     units(
         &v["hourly_units"],
@@ -91,7 +98,7 @@ pub fn decode(body: &[u8], now: u64, wind: &str, rain: &str) -> Result<Snapshot>
             ("temperature_2m", "°C"),
             ("precipitation", rain),
             ("precipitation_probability", "%"),
-            ("wind_speed_10m", wind),
+            ("wind_speed_10m", wind_label),
         ],
     )?;
     units(
@@ -101,7 +108,7 @@ pub fn decode(body: &[u8], now: u64, wind: &str, rain: &str) -> Result<Snapshot>
             ("temperature_2m_min", "°C"),
             ("precipitation_sum", rain),
             ("precipitation_probability_max", "%"),
-            ("wind_speed_10m_max", wind),
+            ("wind_speed_10m_max", wind_label),
         ],
     )?;
     let mut attrs = json!({
