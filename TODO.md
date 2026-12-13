@@ -432,8 +432,13 @@ and named washer/dryer/dishwasher/oven components; actual household models remai
   Miele 0.1.0 implements modern/legacy OAuth, normal setup with protected callback
   handoff, token rotation, selected/grouped appliances and reported-only monitoring.
   Seven Wasm tests, three server setup tests, ten UI tests and a real packaged-server
-  setup smoke pass. Catalog packaging/publisher checks pass. Automatic callback capture,
-  SSE, household account/device verification and any local protocol implementation
+  setup smoke pass. Catalog packaging/publisher checks pass. Miele 0.2.0 adds bounded
+  cloud SSE updates with partial inventory merge, heartbeat expiry, reconnect backoff
+  and polling fallback. `miele_cycle_completed` fires only for observed running cycles
+  ending in reported completion, preserving pauses and resetting after interruptions.
+  Twelve Wasm tests include real automation-engine coverage; five host-stream and three
+  production HTTP transport tests plus strict guest/host/server clippy pass. Automatic
+  callback capture, household account/device verification and local implementation
   remain open; local pairing risks and requirements are assessed in the plugin README.
 - [ ] Wolf appliances: identify connected models and add Sub-Zero Group Owner account
   setup, model-derived devices/entities, status, temperatures, preheat/timer events and

@@ -10,6 +10,9 @@ macro_rules! ensure {
     ($condition:expr, $($message:tt)*) => { if !$condition { bail!($($message)*); } };
 }
 
+mod stream;
+mod updates;
+
 const API: &str = "https://api.mcs3.miele.com/v1/devices";
 const MODERN: &str = "https://auth.domestic.miele-iot.com/partner/realms/mcs/protocol/openid-connect";
 
@@ -90,6 +93,13 @@ struct Monitor {
     inventory: BTreeMap<String, Value>,
     retry_at: u64,
     failures: u32,
+    stream: Option<stream::Stream>,
+    stream_retry: u64,
+    stream_failures: u32,
+    stream_refreshed: bool,
+    last_inventory: u64,
+    cycles: BTreeMap<String, i64>,
+    fresh_devices: BTreeSet<String>,
 }
 
 // Null is unsupported; -32768 means no current reading. Never infer values.
@@ -178,12 +188,15 @@ impl Monitor {
         Ok(())
     }
     fn unavailable(&mut self) -> Result<()> {
+        self.cycles.clear();
+        self.fresh_devices.clear();
         for entity in self.entities.values_mut() {
             entity.unavailable()?;
         }
         Ok(())
     }
     fn auth_lost(&mut self) -> Result<()> {
+        self.stream = None;
         self.tokens = None;
         storage::delete("tokens")?;
         self.unavailable()?;
@@ -246,6 +259,8 @@ impl Monitor {
         Ok(())
     }
     fn refresh(&mut self) -> Result<()> {
+        self.stream = None;
+        self.unavailable()?;
         let refresh = self.tokens.as_ref().ok_or("Start sign-in to connect your Miele account.")?.refresh.clone();
         self.token("refresh_token", &refresh)
     }
@@ -310,7 +325,7 @@ impl Monitor {
                     self.entities.insert(identity.clone(), Entity::register(desc, "unavailable", json!({}))?);
                 }
                 let entity = self.entities.get_mut(&identity).unwrap();
-                if fresh && !offline {
+                if fresh && self.fresh_devices.contains(id) && !offline {
                     entity.set(&value, json!({"raw_value":state[key]["value_raw"],"source":"Miele cloud"}))?;
                 } else {
                     entity.unavailable()?;
@@ -322,6 +337,7 @@ impl Monitor {
             if !observed.contains(key) {
                 // A known supported field absent from the latest response is unknown, never an old value.
                 if fresh
+                    && self.fresh_devices.contains(&key.0)
                     && self.inventory.contains_key(&key.0)
                     && (self.cfg.device_ids.is_empty() || self.cfg.device_ids.contains(&key.0))
                     && self.inventory[&key.0]["state"]["status"]["value_raw"].as_i64() != Some(255)
@@ -341,11 +357,21 @@ impl Monitor {
         if self.tokens.is_none() {
             return Ok(());
         }
+        // Reconciliation replaces the stream baseline. Never replay queued
+        // pre-poll updates as a second completion after a newer full snapshot.
+        if self.stream.take().is_some() {
+            self.cycles.clear();
+            self.unavailable()?;
+        }
         match self.fetch() {
             Ok(inventory) => {
                 self.inventory = inventory;
+                self.fresh_devices = self.inventory.keys().cloned().collect();
                 storage::set_json("inventory", &self.inventory)?;
                 self.publish(true)?;
+                let ids = self.inventory.keys().cloned().collect();
+                self.record_cycles(&ids)?;
+                self.last_inventory = timers::now_ms();
                 self.failures = 0;
                 self.retry_at = 0;
                 let list = self
@@ -372,6 +398,7 @@ impl Monitor {
                 )
             }
             Err(e) => {
+                self.stream = None;
                 self.unavailable()?;
                 if self.tokens.is_some() {
                     self.failures = self.failures.saturating_add(1);
@@ -433,8 +460,13 @@ impl Monitor {
             self.status("needs_setup", &error.to_string())?;
             return Err(error);
         }
+        self.stream = None;
+        self.unavailable()?;
+        self.stream_retry = 0;
+        self.stream_refreshed = false;
         self.retry_at = 0;
-        self.poll()
+        self.poll()?;
+        self.stream_tick()
     }
 }
 
@@ -457,23 +489,49 @@ impl Plugin for Monitor {
                 .register()?;
         }
         timers::every("poll", Duration::from_secs(cfg.interval()))?;
+        timers::every("stream", Duration::from_secs(1))?;
         let setup = Entity::register(
             EntityDescription::new("sensor", "connection").name("Miele connection").diagnostic(),
             "needs_setup",
             json!({"error":"Enter your Miele developer credentials and registered redirect URL, then start sign-in."}),
         )?;
         let inventory = storage::get_json("inventory")?.unwrap_or_default();
-        let mut me = Self { cfg, tokens, setup, entities: BTreeMap::new(), inventory, retry_at: 0, failures: 0 };
+        let mut me = Self {
+            cfg,
+            tokens,
+            setup,
+            entities: BTreeMap::new(),
+            inventory,
+            retry_at: 0,
+            failures: 0,
+            stream: None,
+            stream_retry: 0,
+            stream_failures: 0,
+            stream_refreshed: false,
+            last_inventory: 0,
+            cycles: BTreeMap::new(),
+            fresh_devices: BTreeSet::new(),
+        };
         me.publish(false)?;
         me.poll()?;
+        me.stream_tick()?;
         me.present_pending()?;
         Ok(me)
     }
-    fn on_timer(&mut self, _: &str) -> Result<()> {
-        self.poll()?;
+    fn on_timer(&mut self, timer: &str) -> Result<()> {
+        if timer == "poll" && (self.stream.is_none() || timers::now_ms().saturating_sub(self.last_inventory) >= 900_000)
+        {
+            self.poll()?;
+        }
+        self.stream_tick()?;
         self.present_pending()
     }
     fn on_config_changed(&mut self, config: Config) -> Result<()> {
+        self.stream = None;
+        self.stream_retry = 0;
+        self.stream_failures = 0;
+        self.stream_refreshed = false;
+        self.cycles.clear();
         let cfg: Cfg = config.de()?;
         let changed = cfg.binding() != self.cfg.binding();
         self.cfg = cfg;
@@ -485,6 +543,7 @@ impl Plugin for Monitor {
         }
         self.publish(false)?;
         self.poll()?;
+        self.stream_tick()?;
         self.present_pending()
     }
     fn on_service_call(&mut self, call: ServiceCall) -> Result<Option<Value>> {

@@ -2,8 +2,9 @@
   "manifest_version": 1,
   "id": "runewatt.miele",
   "name": "Miele",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api": "0.2.0",
+  "extensions": ["runewatt:http-stream@0.1.0"],
   "description": "Monitor connected Miele appliances through the official cloud API: reported status, program, phase, remaining time, door and alerts.",
   "authors": ["Runewatt contributors"],
   "license": "MIT-0",
@@ -32,7 +33,7 @@
       "provider":{"type":"string", "title":"Authorization provider", "enum":["modern","legacy"], "default":"modern", "description":"Modern supports device-specific consent in supported European countries and Mainland China. Choose legacy for countries not yet supported there, including the US. Check Miele's authorization documentation for current availability."},
       "callback_url":{"type":"string", "title":"Callback URL", "format":"password", "description":"Paste the complete browser address after approving sign-in, including code and state. Save, then choose Finish sign-in. The saved one-time callback is ignored after completion; replace it for a new sign-in."},
       "device_ids":{"type":"array", "items":{"type":"string"}, "title":"Device IDs", "description":"Optional IDs from the connected appliance list. Empty selects every appliance approved in Miele consent."},
-      "poll_seconds":{"type":"integer", "title":"Refresh interval (seconds)", "default":60, "minimum":60, "maximum":3600}
+      "poll_seconds":{"type":"integer", "title":"Fallback refresh interval (seconds)", "description":"Polling cadence when live updates are unavailable. With live updates connected, this timer reconciles the inventory after at least 15 minutes.", "default":60, "minimum":60, "maximum":3600}
     }
   },
   "keywords":["dishwasher", "appliance", "cloud", "Miele"],
