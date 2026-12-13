@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.90 (2026-12-13)
+
+- Automations no longer wake every second: time and `for:` triggers fire right on their moment, and an idle server stays idle.
+
 ## v0.8.89 (2026-12-13)
 
 - Plugins start faster after a restart: their compiled code is kept on disk, checked against tampering, and never included in backups.
