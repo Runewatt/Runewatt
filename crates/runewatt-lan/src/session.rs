@@ -201,6 +201,12 @@ pub struct LanSession {
     dirty: bool,
 }
 
+/// The end of the first `delim` in `buf` that starts at or after `from`.
+fn find_from(buf: &[u8], delim: &[u8], from: usize) -> Option<usize> {
+    let tail = buf.get(from..)?;
+    tail.windows(delim.len()).position(|w| w == delim).map(|at| from + at + delim.len())
+}
+
 fn printable(b: &[u8]) -> String {
     b.iter().map(|&c| if (0x20..0x7f).contains(&c) { (c as char).to_string() } else { format!("\\x{c:02x}") }).collect()
 }
@@ -557,13 +563,16 @@ impl LanSession {
         if delim.is_empty() {
             return Err(LanError::Invalid("empty delimiter".into()));
         }
+        let max = max.min(policy::MAX_READ_UNTIL);
         let deadline = Instant::now() + self.clamp(timeout_ms);
         // Simulators answer synchronously: an empty read means nothing more is coming.
         let synchronous = self.net.synchronous();
+        // Where the delimiter may still start: only what arrived since is searched again.
+        let mut from = 0;
         loop {
             let conn = self.conn(h)?;
-            if let Some(pos) = conn.buf.windows(delim.len()).position(|w| w == delim) {
-                let out: Vec<u8> = conn.buf.drain(..pos + delim.len()).collect();
+            if let Some(end) = find_from(&conn.buf, delim, from) {
+                let out: Vec<u8> = conn.buf.drain(..end).collect();
                 let line = format!("{} < {}", conn.peer, printable(&out));
                 self.io_log(line);
                 return Ok(out);
@@ -579,6 +588,7 @@ impl LanSession {
             if chunk.is_empty() && synchronous {
                 return Err(LanError::Unavailable("read timed out".into()));
             }
+            from = (conn.buf.len() + 1).saturating_sub(delim.len());
             conn.buf.extend(chunk);
         }
     }
@@ -591,22 +601,25 @@ impl LanSession {
         if delim.is_empty() {
             return Err(LanError::Invalid("empty delimiter".into()));
         }
+        let max = max.min(policy::MAX_READ_UNTIL);
         let slice = self.clamp(slice_ms);
         let conn = self.conn(h)?;
-        if conn.buf.windows(delim.len()).position(|w| w == delim).is_none() {
+        let mut from = 0;
+        if find_from(&conn.buf, delim, 0).is_none() {
             if conn.buf.len() >= max as usize {
                 return Err(LanError::LimitExceeded("delimiter not found within max bytes".into()));
             }
             let chunk = conn.stream.read(max as usize - conn.buf.len(), slice)?;
+            from = (conn.buf.len() + 1).saturating_sub(delim.len());
             conn.buf.extend(chunk);
         }
-        let Some(pos) = conn.buf.windows(delim.len()).position(|w| w == delim) else {
+        let Some(end) = find_from(&conn.buf, delim, from) else {
             if conn.buf.len() >= max as usize {
                 return Err(LanError::LimitExceeded("delimiter not found within max bytes".into()));
             }
             return Ok(None);
         };
-        let out: Vec<u8> = conn.buf.drain(..pos + delim.len()).collect();
+        let out: Vec<u8> = conn.buf.drain(..end).collect();
         let line = format!("{} < {}", conn.peer, printable(&out));
         self.io_log(line);
         Ok(Some(out))
@@ -1234,6 +1247,28 @@ mod tests {
         // Loopback itself stays blocked.
         let mut s = mk(&["lan:tcp:{config.broker}:1883"], "127.0.0.1");
         assert!(matches!(s.tcp_connect("127.0.0.1", 1883, None, 1000), Err(LanError::Denied(_))));
+    }
+
+    /// However much a plugin asks `read-until` to gather, the host holds at most
+    /// `MAX_READ_UNTIL` bytes looking for the delimiter, and a delimiter split across reads
+    /// is still found.
+    #[test]
+    fn read_until_gathers_a_bounded_amount() {
+        let mut s = session(&["lan:tcp:{config.broker}:1883"], json!({"broker": "runewatt"}), FakeNet::new());
+        s.cfg.local.0.push(Arc::new(Echo));
+        let h = s.tcp_connect("runewatt", 1883, None, 1000).unwrap();
+        s.tcp_write(h, &vec![b'x'; 2 << 20]).unwrap();
+        assert!(matches!(s.tcp_read_until(h, b"\n", u32::MAX, 100), Err(LanError::LimitExceeded(_))));
+        assert!(matches!(s.tcp_read_until_step(h, b"\n", u32::MAX, 100), Err(LanError::LimitExceeded(_))));
+        assert_eq!(s.conns[&h].buf.len(), policy::MAX_READ_UNTIL as usize);
+
+        let h = s.tcp_connect("runewatt", 1883, None, 1000).unwrap();
+        s.tcp_write(h, b"hello\r").unwrap();
+        assert_eq!(s.tcp_read_until_step(h, b"\r\n", 64, 10).unwrap(), None);
+        s.tcp_write(h, b"\nworld\r").unwrap();
+        assert_eq!(s.tcp_read_until_step(h, b"\r\n", 64, 10).unwrap().as_deref(), Some(&b"hello\r\n"[..]));
+        s.tcp_write(h, b"\n").unwrap();
+        assert_eq!(s.tcp_read_until(h, b"\r\n", 64, 100).unwrap(), b"world\r\n");
     }
 
     /// A device on the LAN answering an mDNS browse with the SRV target `runewatt.` doesn't
