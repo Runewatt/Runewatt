@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.104 (2026-12-13)
+
+- A plugin waiting for setup, or one whose regular update keeps failing the same way, is logged once instead of every few seconds; one installed without its settings is logged as waiting for setup, not as an error.
+
 ## v0.8.103 (2026-12-13)
 
 - Sonos 0.1.1: a home theater's sub and surround speakers are no longer added as players that fail every few seconds, and a player that stops answering is logged once.
