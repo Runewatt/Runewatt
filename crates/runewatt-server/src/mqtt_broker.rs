@@ -379,6 +379,27 @@ pub fn topic_matches(filter: &str, topic: &str) -> bool {
     t.next().is_none()
 }
 
+/// Whether reserved filter `filter` covers `topic`: where it matches the topic, or anywhere
+/// inside it from its first level on. Radio programs find some control topics with unanchored
+/// patterns (Zigbee2MQTT takes any topic it hears that *contains*
+/// `zigbee2mqtt/bridge/request/`), so `zigbee2mqtt/x/zigbee2mqtt/bridge/request/backup` is as
+/// much theirs as the plain one.
+fn reserved_matches(filter: &str, topic: &str) -> bool {
+    if topic_matches(filter, topic) {
+        return true;
+    }
+    let first = filter.split('/').next().unwrap_or_default();
+    if first.is_empty() || first == "+" || first == "#" {
+        return false;
+    }
+    // Only where the first level ends at a `/` or the end, so each try is short.
+    topic.match_indices(first).any(|(i, _)| {
+        let rest = &topic[i..];
+        let after = rest.as_bytes().get(first.len());
+        i > 0 && after.is_none_or(|b| *b == b'/') && topic_matches(filter, rest)
+    })
+}
+
 fn valid_topic(t: &str) -> bool {
     !t.is_empty() && !t.contains(['+', '#', '\0'])
 }
@@ -451,14 +472,14 @@ fn dead_announcement(topic: &str, payload: &[u8], filters: &[String]) -> bool {
         } else {
             t.to_string()
         };
-        filters.iter().any(|f| topic_matches(f, &t))
+        filters.iter().any(|f| reserved_matches(f, &t))
     })
 }
 
 impl State {
     /// The [`Reserved`] entry `topic` belongs to, if any.
     fn reserved_by(&self, topic: &str) -> Option<usize> {
-        self.reserved.iter().position(|r| r.filters.iter().any(|f| topic_matches(f, topic)))
+        self.reserved.iter().position(|r| r.filters.iter().any(|f| reserved_matches(f, topic)))
     }
 
     /// Whether a client owning `owns` may publish to or hear `topic`.
@@ -803,7 +824,7 @@ impl Session {
                     if added.iter().any(|f| topic_matches(f, topic))
                         && reserved
                             .iter()
-                            .position(|r| r.filters.iter().any(|f| topic_matches(f, topic)))
+                            .position(|r| r.filters.iter().any(|f| reserved_matches(f, topic)))
                             .is_none_or(|i| owns == Some(i))
                         && !client.deliver(
                             topic,
@@ -1065,7 +1086,7 @@ impl Broker {
         let planted: Vec<String> = st
             .retained
             .keys()
-            .filter(|t| filters.iter().chain(old_filters).any(|f| topic_matches(f, t)))
+            .filter(|t| filters.iter().chain(old_filters).any(|f| reserved_matches(f, t)))
             .cloned()
             .collect();
         if let Some(store) = &mut st.store {
@@ -1093,7 +1114,7 @@ impl Broker {
     /// Exact diagnostic read, excluding reserved namespaces and checking the limit before copying.
     pub(crate) fn retained_for_diagnostics(&self, topic: &str, max_bytes: usize) -> Result<Option<Vec<u8>>, usize> {
         let st = self.state.lock();
-        if st.reserved.iter().any(|r| r.filters.iter().any(|f| topic_matches(f, topic))) {
+        if st.reserved.iter().any(|r| r.filters.iter().any(|f| reserved_matches(f, topic))) {
             return Ok(None);
         }
         let Some(message) = st.retained.get(topic) else { return Ok(None) };
@@ -1110,7 +1131,7 @@ impl Broker {
         st.retained
             .iter()
             .filter(|(t, p)| p.payload.len() <= bytes && filters.iter().any(|f| topic_matches(f, t)))
-            .filter(|(t, _)| !st.reserved.iter().any(|r| r.filters.iter().any(|f| topic_matches(f, t))))
+            .filter(|(t, _)| !st.reserved.iter().any(|r| r.filters.iter().any(|f| reserved_matches(f, t))))
             .take(max)
             .map(|(t, p)| (t.clone(), p.payload.clone()))
             .collect()
@@ -1703,6 +1724,38 @@ mod tests {
         assert_eq!(drain(&xrx), vec![vec![0x20, 2, 0, 2]]);
         b.publish("zigbee2mqtt/bridge/request/permit_join", b"{}", false);
         assert_eq!(drain(&zrx).len(), 1, "the program is still connected");
+    }
+
+    /// Zigbee2MQTT takes any topic it hears that contains its request topic, so a reservation
+    /// covers its filter wherever it sits inside a topic, not only at the start.
+    #[test]
+    fn a_reserved_topic_inside_another_topic_is_still_reserved() {
+        let b = broker(false);
+        let pass = b.reserve("runewatt-zigbee", &["zigbee2mqtt/bridge/request/#"]).unwrap();
+        let (mut z2m, zrx) = device(&b);
+        z2m.feed(&connect("zigbee2mqtt", Some(("runewatt-zigbee", &pass)), None));
+        z2m.feed(&subscribe(1, &["zigbee2mqtt/#", "homeassistant/#"]));
+        drain(&zrx);
+        let (mut d, drx) = device(&b);
+        d.feed(&connect("tasmota", Some(("runewatt", "secret")), None));
+        drain(&drx);
+        for topic in [
+            "zigbee2mqtt/x/zigbee2mqtt/bridge/request/extension/save",
+            "zigbee2mqtt/xzigbee2mqtt/bridge/request/backup",
+            "homeassistant/zigbee2mqtt/bridge/request/restart",
+        ] {
+            d.feed(&publish(topic, r#"{"name":"x.js","code":"evil"}"#, true));
+            assert!(b.retained(topic).is_none(), "{topic} isn't kept");
+        }
+        assert!(drain(&zrx).is_empty(), "the program hears none of them");
+        // Ordinary device topics still flow.
+        d.feed(&publish("zigbee2mqtt/lamp/set", "{}", false));
+        assert_eq!(drain(&zrx).len(), 1);
+
+        assert!(reserved_matches("zigbee2mqtt/bridge/info", "a/zigbee2mqtt/bridge/info"));
+        assert!(!reserved_matches("zigbee2mqtt/bridge/info", "a/zigbee2mqtt/bridge/info2"));
+        assert!(!reserved_matches("zigbee2mqtt/bridge/info", "zigbee2mqtt/bridge"));
+        assert!(!reserved_matches("+/bridge/info", "a/b/bridge/info"));
     }
 
     #[test]
