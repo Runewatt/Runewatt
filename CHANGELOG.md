@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.8.1 (2026-12-12)
+
+- SmartThings 0.4.0 offers named device selection and refreshes complete device inventories on connection, testing and periodic polling. Valid snapshots reconcile components and capabilities while preserving stable IDs; incomplete inventories keep existing entries unavailable instead of removing them.
+- Hue 0.7.0 adds explicit MotionAware area creation, updates and deletion. Actions recheck bridge and participant identity, protect referenced automations and reconcile uncertain responses without automatically repeating writes. Physical Bridge Pro verification remains open.
+- Matrix 0.4.0 sends encrypted notifications entirely inside Wasm using vodozemac, with dedicated-device password sign-in or token setup, explicit recipient fingerprint approval, persistent sessions, rotation and recovery. Encrypted rooms never fall back to plaintext. Live homeserver/client verification remains open.
+- Synchronize the MQTT remote-action integration test with subscription acknowledgments before publishing one-shot events, fixing a release-CI race without extending timeouts.
+- Keep native Matter integration Wasm-only. Remove the proposed native runtime service pack and record verified rs-matter compilation and execution in the plugin host; device commissioning and transport integration remain unfinished.
+
 ## v0.8.0 (2026-12-12)
 
 - MQTT 0.56.0 restores optimistic date, time and datetime settings after reconnects and restarts without replaying commands. Recovery remains scoped to the discovery configuration and preserves canonical UTC values.
