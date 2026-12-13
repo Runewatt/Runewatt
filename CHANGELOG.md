@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.60 (2026-12-13)
+
+- Editors: the When it's already running choice now shows its whole wording.
+
 ## v0.8.59 (2026-12-13)
 
 - The notifications and news buttons are now named by their visible text, so voice control can find them.
