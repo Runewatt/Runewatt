@@ -5,11 +5,15 @@
 //! `[fe80::1234%12]:5540`. The endpoint separates that scope from the address.
 //! [`browse_mdns`] runs mDNS on the host and keeps each answer's scope; it needs
 //! `lan:discover:mdns:<type>`, so also declare `runewatt:lan@0.1.0`. There is
-//! no multicast or raw mDNS access, and no raw WASI sockets.
+//! no multicast or raw mDNS access, and no raw WASI sockets. [`Inbox`] queues
+//! received datagrams for async protocol stacks run by a [`Task`](crate::task::Task).
 use crate::Result;
 use crate::bindings::runewatt::udp0_3_0::{ipv6, types::Error as UdpError};
 use crate::error::{Error, HostError};
 use std::time::Duration;
+
+mod inbox;
+pub use inbox::{Inbox, Limits, MAX_DATAGRAM, Receive};
 
 pub use ipv6::{Datagram, Endpoint, MdnsService};
 pub const EXTENSION: &str = "runewatt:udp@0.3.0";

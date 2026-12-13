@@ -1,6 +1,7 @@
 //! A real Wasm component exercises the additive scoped UDP contract.
 use runewatt_harness::runewatt_lan::{ScopedMdnsService, Udp6Endpoint};
 use runewatt_harness::*;
+use std::time::Duration;
 
 const GRANT: &str = "lan:udp:{config.hosts}:5540";
 const DISCOVERED: &str = "lan:udp:{discovered}:{discovered}";
@@ -248,4 +249,30 @@ fn scoped_discovery_returns_scopes_and_authorizes_only_that_interface_and_port()
         .unwrap();
     denied.init().unwrap();
     assert!(fail(&mut denied, "browse", json!({})).contains("lan:discover:mdns"));
+}
+
+#[test]
+fn an_inbox_task_echoes_across_timer_callbacks_within_its_budget() {
+    let net = FakeNet::new().udp6("fe80::1234", 5540, 12, |_| vec![]);
+    let fake = net.udp6_handle();
+    let mut h = probe(net);
+    let port = ok(&mut h, "open", json!({}))["port"].as_u64().unwrap() as u16;
+    ok(&mut h, "send", json!({}));
+    ok(&mut h, "serve", json!({"id":0,"packets":16,"per_pump":3}));
+    let peer = endpoint("fe80::1234", 5540, 12);
+    let served = |h: &mut Harness| ok(h, "served", json!({}));
+    h.fire_timer("drive").unwrap();
+    assert_eq!(served(&mut h)["echoed"], 0, "an idle task yields");
+    for i in 0..5u8 {
+        fake.inject(port, peer.clone(), &[i]);
+    }
+    h.fire_timer("drive").unwrap();
+    let s = served(&mut h);
+    assert_eq!((s["echoed"].as_u64(), s["queued"].as_u64()), (Some(3), Some(2)), "{s}");
+    h.advance(Duration::from_millis(100)).unwrap();
+    let s = served(&mut h);
+    assert_eq!((s["echoed"].as_u64(), s["errors"].as_u64(), s["queued"].as_u64()), (Some(5), Some(0), Some(0)));
+    let sent = fake.sent();
+    let echoes: Vec<_> = sent[1..].iter().map(|d| (d.source.clone(), d.data.clone())).collect();
+    assert_eq!(echoes, (0..5u8).map(|i| (peer.clone(), [b"ack:".as_slice(), &[i]].concat())).collect::<Vec<_>>());
 }

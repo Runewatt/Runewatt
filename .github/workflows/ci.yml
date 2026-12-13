@@ -81,6 +81,8 @@ jobs:
       # The end-to-end tests load the example plugins, built and signed with a throwaway key.
       - name: xTool protocol tests (native)
         run: cargo test --manifest-path plugins/Cargo.toml -p xtool-protocol --target x86_64-unknown-linux-gnu --locked
+      - name: SDK unit tests (native)
+        run: cd sdk && cargo test --lib --locked
       - name: Build the example plugins
         run: ./plugins/build.sh
       - name: The plugin template builds against this SDK (templates/plugin)

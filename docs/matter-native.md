@@ -75,8 +75,11 @@ separately from fixtures. Track remaining work in [TODO](../TODO.md).
 
 Phase 1 below is implemented as `runewatt:udp@0.3.0` (see
 [plugin API](plugin-api.md)) and exercised by the `udp-ipv6-probe` test fixture.
-Phase 2's scoped discovery (`ipv6.browse-mdns`) is implemented too; its Wasm
-packet-queue executor is not. Transport alone will not complete Matter
+Phase 2's scoped discovery (`ipv6.browse-mdns`) is implemented too, as are its
+generic scheduling pieces: the SDK's bounded `udp_ipv6::Inbox` and the
+callback-driven `task::Task`, exercised by the probe's echo task. Adapting
+rs-matter's `NetworkSend`/`NetworkReceive` and timers onto them, inside a Matter
+plugin, is not done. Transport alone will not complete Matter
 commissioning or a usable controller.
 
 The published `rs-matter-transport` 0.5.1 source records commit
