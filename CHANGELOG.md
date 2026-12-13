@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.35 (2026-12-13)
+
+- Spoken answers now come from our own fork of Pocket TTS, which reads its tokenizer in Rust: the speech helper no longer needs a C++ library, and the image no longer installs one.
+
 ## v0.8.34 (2026-12-13)
 
 - Security: a map card's person pictures must be paths on the home's own server.
