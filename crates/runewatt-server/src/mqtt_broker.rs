@@ -510,9 +510,17 @@ impl State {
                 }
                 return false;
             }
+            // Devices republish the same retained value all the time (availability, state on
+            // every report). What memory holds is what's on disk for every topic that isn't
+            // reserved, so an unchanged value needs no write: each one is a synchronous commit.
+            let unchanged = match self.retained.get(topic) {
+                Some(old) => old.qos == qos && old.payload == payload,
+                None => payload.is_empty(),
+            };
             // Radio controls may contain keys or executable requests. They stay in memory
             // only; durable reservations prevent access before the radio starts again.
-            if self.reserved_by(topic).is_none()
+            if !unchanged
+                && self.reserved_by(topic).is_none()
                 && let Some(store) = &self.store
             {
                 if let Err(error) = store.write(topic, payload, qos) {
@@ -525,12 +533,15 @@ impl State {
                 self.retained_error_warned = false;
             }
             self.retained_full_warned = false;
-            if let Some(old) = self.retained.remove(topic) {
-                self.retained_bytes -= old.payload.len() + topic.len();
-            }
-            if !payload.is_empty() {
-                self.retained_bytes += payload.len() + topic.len();
-                self.retained.insert(topic.to_string(), Retained { payload: payload.to_vec(), qos });
+            // Nothing to replace in memory either when it's unchanged.
+            if !unchanged {
+                if let Some(old) = self.retained.remove(topic) {
+                    self.retained_bytes -= old.payload.len() + topic.len();
+                }
+                if !payload.is_empty() {
+                    self.retained_bytes += payload.len() + topic.len();
+                    self.retained.insert(topic.to_string(), Retained { payload: payload.to_vec(), qos });
+                }
             }
         }
         for (f, tap) in &self.taps {
@@ -2294,6 +2305,22 @@ mod tests {
         assert_eq!(publisher.feed(&publish_packet("state", b"", true, 1, 2)), Flow::Continue);
         assert_eq!(drain(&replies), vec![ack(0x40, 2)]);
         assert!(Broker::open(MqttOptions::default(), dir.path()).unwrap().retained("state").is_none());
+    }
+
+    #[test]
+    fn unchanged_retained_values_are_not_written_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let b = Broker::open(MqttOptions::default(), dir.path()).unwrap();
+        b.publish("state", b"on", true);
+        b.state.lock().store.as_ref().unwrap().read_only(true);
+        // The same value again needs no write, so a database that refuses writes doesn't matter.
+        assert!(b.state.lock().route("state", b"on", true, 0));
+        assert!(b.state.lock().route("never-retained", b"", true, 0));
+        // A new value, or the same one at another level, is still written (and refused here).
+        assert!(!b.state.lock().route("state", b"off", true, 0));
+        assert!(!b.state.lock().route("state", b"on", true, 1));
+        assert_eq!(b.retained("state"), Some(b"on".to_vec()));
+        assert_eq!(b.state.lock().retained_bytes, "state".len() + 2);
     }
 
     #[test]
