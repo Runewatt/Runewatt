@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.10 (2026-12-12)
+
+- Official plugins update by themselves. When Runewatt's catalog check finds a newer release of an installed plugin signed by Runewatt's own keys, and that release asks for no permission beyond what was already granted, it is installed and reloaded without waiting for anyone. Releases that ask for more, plugins installed from GitHub and anything signed by another key still wait for review. Each update is recorded in the audit log. Turn it off under Settings › Plugins › Catalog.
+
 ## v0.8.9 (2026-12-12)
 
 - Add an audit log. Every settings change through the app, the REST API or MCP is recorded with who made it, how, whether it worked and which fields it touched, never the values, so passwords and keys stay out. Each start and version update is recorded too. Admins see it under Settings › Audit log; tokens see their own changes. Audit entries are kept for 400 days.
