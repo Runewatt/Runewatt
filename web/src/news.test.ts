@@ -169,7 +169,9 @@ describe("what's new", () => {
     await useHass().connectDemo()
     await until(() => unseen.value.length === HIGHLIGHT_LIMIT)
     expect(newUnder('/scenes')).toEqual([])
-    expect(newOn('/settings')).toEqual([])
+    // Only the highlights are pointed out, never the older backlog behind them.
+    const highlights = NEWS.slice(0, HIGHLIGHT_LIMIT).map((n) => n.id)
+    expect(newOn('/settings').filter((id) => !highlights.includes(id))).toEqual([])
     expect(newUnder('/plugins')).toContain('network-groups')
     ;(el.querySelector('[data-testid="news-open"]') as HTMLButtonElement).click()
     await nextTick()

@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'theme-palettes', date: '2026-12-13', where: '/settings', crumb: ['Settings', 'Appearance'],
+    title: 'Thirty bolder palettes for the built-in themes',
+    body: 'Every theme style has new colors to try: jewel-toned darks, candy pastels, sun-faded prints, an amber terminal, a chalkboard blueprint and a palette for each season. Each one recolors the whole theme, down to the glass, the backdrop and the colors of heating, locks and alarms. Pick one from the swatches under a style in Settings › Appearance.',
+  },
+  {
     id: 'server-updates', date: '2026-12-12', where: '/settings/server', crumb: ['Settings', 'Server'],
     title: 'Runewatt can update itself',
     body: 'Turn on Settings › Server › Updates and new releases arrive without pulling a new image: Runewatt downloads each one, checks it is its own, and restarts into it right away or at an hour you pick. A release that doesn\'t stay up goes back to the version you had, and the audit log notes each step.',

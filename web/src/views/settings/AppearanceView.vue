@@ -123,7 +123,7 @@ const sample = JSON.stringify(
     <div class="slots">
       <section v-for="s in slots" :key="s.scheme" class="slot" :class="{ showing: theme.scheme === s.scheme }" :aria-labelledby="`slot-${s.scheme}`">
         <header class="slot-head">
-          <h2 :id="`slot-${s.scheme}`">{{ s.title }}<NewPip v-if="s.scheme === 'light'" id="themes-art" /></h2>
+          <h2 :id="`slot-${s.scheme}`">{{ s.title }}<NewPip v-if="s.scheme === 'light'" id="themes-art" /><NewPip id="theme-palettes" /></h2>
           <span class="pill pill-accent" :class="{ active: theme.scheme === s.scheme }">{{ t('ap.showing') }}</span>
         </header>
         <p class="hint">{{ s.sub }} {{ t('ap.style_hint') }}</p>
@@ -390,7 +390,8 @@ h2 {
 .tname { padding: 0 24px 0 4px; min-height: 3em; line-height: 1.5; }
 .slot { min-width: 0; }
 .slot-head { flex-wrap: wrap; }
-.palettes { display: flex; align-items: center; gap: 6px; padding: 0 8px 10px; overflow-x: auto; min-height: 46px; }
+/* Swatches wrap into rows, so a family with many palettes shows them all without scrolling. */
+.palettes { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: 6px; padding: 0 8px 10px; min-height: 46px; }
 .palette { flex: 0 0 36px; padding: 3px; border: 2px solid transparent; border-radius: 7px; }
 .palette[aria-checked='true'] { border-color: var(--selection); }
 .palette-colors { display: flex; height: 24px; overflow: hidden; border: 1px solid var(--line); border-radius: 3px; }

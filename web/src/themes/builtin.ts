@@ -1,6 +1,7 @@
 import type { Theme } from './schema'
 import { mixOver, readableInk } from './schema'
 import { withFamilyStyle } from './families'
+import { extraPalettes } from './palettes'
 
 // Built-in styles and palettes. Every pair the UI draws text or controls on is checked for
 // WCAG AA contrast in schema.test.ts (`auditTheme`).
@@ -915,6 +916,7 @@ for (const palette of glassPalettes) {
     backdrop: { ...base.backdrop!, colors: palette.colors },
   })
 }
+BUILTIN_THEMES.push(...extraPalettes(BUILTIN_THEMES))
 
 // Counter-colors: notices should stand apart from the palette's surfaces and primary controls.
 const NOTICE_COLORS: Record<string, string> = {
@@ -948,7 +950,7 @@ for (const theme of BUILTIN_THEMES) {
   theme.tokens.selection = theme.tokens.accent
   theme.tokens['selection-ink'] = theme.tokens['accent-ink']
   theme.tokens.link ??= mixOver(theme.tokens.accent, theme.tokens.ink, 0.35)!
-  theme.tokens.notice = NOTICE_COLORS[theme.id]!
+  theme.tokens.notice = NOTICE_COLORS[theme.id] ?? theme.tokens.notice!
   theme.tokens['notice-ink'] = readableInk(theme.tokens.notice)
 }
 

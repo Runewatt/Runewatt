@@ -5,10 +5,10 @@ import { themeVars } from './apply'
 import { migrate, resolveActive } from '@/stores/theme'
 
 describe('built-in themes', () => {
-  it('ships eleven light and fourteen dark palettes with unique ids', () => {
-    expect(BUILTIN_THEMES.filter((t) => t.scheme === 'light')).toHaveLength(11)
-    expect(BUILTIN_THEMES.filter((t) => t.scheme === 'dark')).toHaveLength(14)
-    expect(new Set(BUILTIN_THEMES.map((t) => t.id)).size).toBe(25)
+  it('ships twenty-seven light and twenty-eight dark palettes with unique ids', () => {
+    expect(BUILTIN_THEMES.filter((t) => t.scheme === 'light')).toHaveLength(27)
+    expect(BUILTIN_THEMES.filter((t) => t.scheme === 'dark')).toHaveLength(28)
+    expect(new Set(BUILTIN_THEMES.map((t) => t.id)).size).toBe(55)
   })
 
   it('defaults point at a light and a dark theme', () => {
@@ -35,7 +35,8 @@ describe('optional tokens', () => {
     for (const theme of BUILTIN_THEMES) {
       const vars = themeVars(theme, '#2747D6')
       // A picked accent is kept where it reads, and moved toward the ink where it doesn't.
-      if (theme.scheme === 'light' && (contrastRatio('#2747D6', theme.tokens.surface) ?? 0) >= 4.5) expect(vars['--accent']).toBe('#2747D6')
+      // (It must read on the page as well as on cards: Webring-style tiles are darker than their cards.)
+      if (theme.scheme === 'light' && Math.min(contrastRatio('#2747D6', theme.tokens.surface) ?? 0, contrastRatio('#2747D6', theme.tokens.bg) ?? 0) >= 4.5) expect(vars['--accent']).toBe('#2747D6')
       expect(Math.min(contrastRatio(vars['--accent']!, theme.tokens.surface) ?? 21, contrastRatio(vars['--accent']!, theme.tokens.bg) ?? 21), theme.id).toBeGreaterThanOrEqual(4.5)
       expect(vars['--selection']).toBe(theme.tokens.selection)
       expect(vars['--selection-ink']).toBe(theme.tokens['selection-ink'])

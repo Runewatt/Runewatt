@@ -1,7 +1,10 @@
 import type { Theme } from './schema'
 
 // Palette IDs remain stable for saved browser settings, dashboards and exports.
-export const CLASSIC_PALETTES = ['porcelain', 'lido', 'dusk', 'sodium', 'terrarium', 'arcade']
+export const CLASSIC_PALETTES = [
+  'porcelain', 'lido', 'dusk', 'sodium', 'terrarium', 'arcade',
+  'classic-sherbet', 'classic-citrus', 'classic-bloom', 'classic-garnet', 'classic-abyss', 'classic-hearth',
+]
 const PALETTE_FAMILIES: Record<string, string> = {
   'risograph': 'signal',
   'synthwave': 'frosted',
@@ -14,6 +17,31 @@ const PALETTE_FAMILIES: Record<string, string> = {
   'frosted-lagoon': 'frosted',
   'frosted-ember': 'frosted',
   'frosted-moonstone': 'frosted',
+  // Extra palettes (palettes.ts)
+  'signal-fluoro': 'signal',
+  'signal-spearmint': 'signal',
+  'signal-apricot': 'signal',
+  'meadow-harvest': 'meadow',
+  'meadow-blossom': 'meadow',
+  'meadow-lavender': 'meadow',
+  'nocturne-velvet': 'nocturne',
+  'nocturne-jade': 'nocturne',
+  'nocturne-sapphire': 'nocturne',
+  'morning-glass-tangerine': 'morning-glass',
+  'morning-glass-reef': 'morning-glass',
+  'morning-glass-peony': 'morning-glass',
+  'webring-bubblegum': 'webring',
+  'webring-limeade': 'webring',
+  'brutal-acid': 'webring',
+  'brutal-flamingo': 'webring',
+  'frosted-aurora': 'frosted',
+  'frosted-orchid': 'frosted',
+  'phosphor-amber': 'phosphor',
+  'phosphor-ice': 'phosphor',
+  'phosphor-plasma': 'phosphor',
+  'blueprint-chalkboard': 'blueprint',
+  'blueprint-oxide': 'blueprint',
+  'blueprint-ultraviolet': 'blueprint',
 }
 
 export interface ThemeFamily {
