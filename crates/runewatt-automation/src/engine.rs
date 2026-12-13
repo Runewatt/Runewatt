@@ -223,6 +223,9 @@ struct Inner {
     upcoming: HashMap<String, Upcoming>,
     /// Calendars being asked for their events right now.
     fetching: HashSet<String>,
+    /// When the clock task next looks, as it last planned (see [`Engine::arm`]); `None` when it
+    /// waits for something to change, or hasn't planned yet.
+    wake_at: Option<DateTime<Utc>>,
 }
 
 impl Inner {
@@ -255,7 +258,35 @@ pub struct Engine {
     listed: bool,
     /// Woken whenever runs end, for [`Engine::wait`].
     ended: tokio::sync::Notify,
+    /// Wakes the clock task early, when something falls due before it planned to look.
+    ticker: Arc<Ticker>,
+    /// The wall clock [`Engine::start`] follows; tests drive one from Tokio's paused clock.
+    clock: std::sync::OnceLock<Clock>,
 }
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        // The clock task may be waiting with no deadline: let it see the engine is gone.
+        self.ticker.notify.notify_one();
+    }
+}
+
+/// A wall clock.
+pub type Clock = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
+
+/// What the clock task waits on.
+#[derive(Default)]
+struct Ticker {
+    notify: tokio::sync::Notify,
+    /// How many times the clock task has looked at the clock.
+    looks: std::sync::atomic::AtomicU64,
+}
+
+/// While a time, time_pattern or sun trigger, or a template that reads the time, is on, the
+/// clock task looks at least this often even when nothing is due sooner, so a clock that is set
+/// (by NTP, on a machine with no clock of its own) is noticed within the drift it allows anyway
+/// ([`ClockWatch::SLACK`]).
+const CLOCK_LOOK: Cd = Cd::seconds(30);
 
 impl std::fmt::Debug for Engine {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -358,6 +389,8 @@ impl Engine {
             domain,
             listed,
             ended: tokio::sync::Notify::new(),
+            ticker: Arc::default(),
+            clock: std::sync::OnceLock::new(),
         })
     }
 
@@ -380,22 +413,100 @@ impl Engine {
 
     /// Follow the bus and the clock. Needs a Tokio runtime.
     pub fn start(self: &Arc<Self>) {
+        self.start_with_clock(Arc::new(runewatt_core::time::now));
+    }
+
+    /// [`Engine::start`], following `clock` instead of the system's (tests: one that moves
+    /// with Tokio's paused clock).
+    ///
+    /// The clock task sleeps until the next thing falls due (see [`Engine::arm`]), or until
+    /// something changes what that is: a `for` timer starting, an automation added or turned
+    /// on, a template starting to read the time, the home's location or time zone changing.
+    #[doc(hidden)]
+    pub fn start_with_clock(self: &Arc<Self>, clock: Clock) {
+        let _ = self.clock.set(clock.clone());
         self.follow_bus();
         let weak = Arc::downgrade(self);
+        let ticker = self.ticker.clone();
+        // Tokio's clock is the monotonic one (and moves with a paused clock in tests).
+        let mono = || tokio::time::Instant::now().into_std();
         tokio::spawn(async move {
-            let mut every = tokio::time::interval(std::time::Duration::from_secs(1));
-            every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-            let mut watch = ClockWatch::new(runewatt_core::time::now(), std::time::Instant::now());
+            let mut watch = ClockWatch::new(clock(), mono());
             loop {
-                every.tick().await;
-                let Some(e) = weak.upgrade() else { break };
-                let now = runewatt_core::time::now();
-                if let Some(jump) = watch.observe(now, std::time::Instant::now()) {
-                    e.clock_jumped(jump);
+                let wait = {
+                    let Some(e) = weak.upgrade() else { break };
+                    ticker.looks.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let now = clock();
+                    if let Some(jump) = watch.observe(now, mono()) {
+                        e.clock_jumped(jump);
+                    }
+                    e.tick_at(now);
+                    let now = clock();
+                    e.arm(now).map(|due| (due - now).to_std().unwrap_or_default())
+                };
+                match wait {
+                    Some(d) => drop(tokio::time::timeout(d, ticker.notify.notified()).await),
+                    None => ticker.notify.notified().await,
                 }
-                e.tick_at(now);
             }
         });
+    }
+
+    /// How many times the clock task has looked at the clock since [`Engine::start`].
+    #[doc(hidden)]
+    pub fn clock_looks(&self) -> u64 {
+        self.ticker.looks.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Wake the clock task to plan again (automations changed, or the home's place did).
+    fn replan(&self) {
+        self.ticker.notify.notify_one();
+    }
+
+    /// Something now falls due at `at`: wake the clock task if it planned to look later.
+    fn due_at(&self, inner: &Inner, at: DateTime<Utc>) {
+        if inner.wake_at.is_none_or(|w| at < w) {
+            self.replan();
+        }
+    }
+
+    /// Plan the clock task's next look after `now`: the soonest `for` timer, minute turn for a
+    /// template that reads the time, or time, time_pattern or sun trigger, and at most
+    /// [`CLOCK_LOOK`] ahead while any of those is on. While a calendar trigger is on it looks
+    /// every second (a calendar's events can change at any time). `None`: nothing is waiting
+    /// on the clock, so it sleeps until something changes.
+    fn arm(&self, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+        let (tz, lat, lon) = self.place();
+        let minute = now.timestamp().div_euclid(60);
+        let mut inner = self.inner.lock();
+        let mut due: Option<DateTime<Utc>> = None;
+        let mut look: Option<Cd> = None;
+        let mut take = |at: DateTime<Utc>| due = Some(due.map_or(at, |d| d.min(at)));
+        for slot in inner.slots.values().filter(|s| s.enabled) {
+            for p in &slot.pending {
+                take(p.deadline);
+            }
+            for st in slot.templates.values().filter(|st| st.seen.now) {
+                look = Some(look.map_or(CLOCK_LOOK, |l| l.min(CLOCK_LOOK)));
+                if let Some(at) = Utc.timestamp_opt((st.minute.max(minute) + 1) * 60, 0).single() {
+                    take(at);
+                }
+            }
+            for t in &slot.auto.triggers {
+                let (at, every) = clock_due(&t.kind, now, &tz, lat, lon);
+                if let Some(at) = at {
+                    take(at);
+                }
+                if let Some(every) = every {
+                    look = Some(look.map_or(every, |l| l.min(every)));
+                }
+            }
+        }
+        if let Some(look) = look {
+            take(now + look);
+        }
+        inner.wake_at = due;
+        due
     }
 
     /// Ask `entity_id` for its events from just before `now` to [`CALENDAR_AHEAD_MINUTES`] on.
@@ -474,7 +585,7 @@ impl Engine {
     }
 
     pub fn now(&self) -> DateTime<Utc> {
-        self.manual_now.lock().unwrap_or_else(runewatt_core::time::now)
+        self.manual_now.lock().unwrap_or_else(|| self.clock.get().map_or_else(runewatt_core::time::now, |c| c()))
     }
 
     pub(crate) fn place(&self) -> (Tz, f64, f64) {
@@ -548,6 +659,7 @@ impl Engine {
         self.publish_mqtt_topics(false);
         self.publish(&id, None);
         self.ended.notify_waiters();
+        self.replan();
     }
 
     pub fn remove(&self, id: &str) -> bool {
@@ -628,6 +740,7 @@ impl Engine {
         self.publish_mqtt_topics(false);
         self.publish(id, None);
         self.ended.notify_waiters();
+        self.replan();
         true
     }
 
@@ -757,10 +870,14 @@ impl Engine {
             return;
         }
         let minute = self.now().timestamp().div_euclid(60);
+        let reads_time = results.iter().any(|(_, _, seen)| seen.now);
         let mut inner = self.inner.lock();
         if let Some(slot) = inner.slots.get_mut(id).filter(|s| Arc::ptr_eq(&s.auto, &auto)) {
             for (i, last, seen) in results {
                 slot.templates.insert(i, TplState { last, seen, minute });
+            }
+            if reads_time && let Some(at) = Utc.timestamp_opt((minute + 1) * 60, 0).single() {
+                self.due_at(&inner, at);
             }
         }
     }
@@ -784,7 +901,12 @@ impl Engine {
                 };
                 let st = slot.templates.entry(i).or_default();
                 let was = st.last;
+                let reads_time = seen.now;
                 *st = TplState { last: ok, seen, minute };
+                if reads_time && let Some(at) = Utc.timestamp_opt((minute + 1) * 60, 0).single() {
+                    self.due_at(&inner, at);
+                }
+                let Some(slot) = inner.slots.get_mut(&id) else { continue };
                 if !ok {
                     slot.pending.retain(|p| p.index != i);
                     continue;
@@ -813,6 +935,7 @@ impl Engine {
                                 deadline,
                                 info,
                             });
+                            self.due_at(&inner, deadline);
                         }
                     }
                     _ => fire_info = Some(info),
@@ -831,6 +954,10 @@ impl Engine {
         if ev.event_type == crate::mqtt::REQUEST {
             self.publish_mqtt_topics(true);
         }
+        // Sun and time triggers follow the home's location and time zone.
+        if ev.event_type == runewatt_core::event::event_types::CORE_CONFIG_UPDATED {
+            self.replan();
+        }
         let change = Change::from_event(ev);
         let now = self.now();
         let look = |e: &str| self.runewatt.states.get_str(e);
@@ -838,6 +965,7 @@ impl Engine {
         let mut templates: Vec<(String, Arc<Automation>, usize)> = Vec::new();
         {
             let mut inner = self.inner.lock();
+            let mut soonest: Option<DateTime<Utc>> = None;
             for (id, slot) in inner.slots.iter_mut().filter(|(_, s)| s.enabled) {
                 let auto = slot.auto.clone();
                 if let Some(ch) = &change {
@@ -868,6 +996,7 @@ impl Engine {
                             let entity = hit.info.entity_id.clone().unwrap_or_default();
                             if !slot.pending.iter().any(|p| p.index == i && p.entity_id == entity) {
                                 let deadline = now + Cd::from_std(d).unwrap_or(Cd::zero());
+                                soonest = Some(soonest.map_or(deadline, |s| s.min(deadline)));
                                 slot.pending.push(Pending {
                                     index: i,
                                     entity_id: entity,
@@ -879,6 +1008,9 @@ impl Engine {
                         }
                     }
                 }
+            }
+            if let Some(at) = soonest {
+                self.due_at(&inner, at);
             }
         }
         for (id, info) in fires {
@@ -2079,6 +2211,42 @@ pub(crate) fn clock_hit(
         _ => None,
     };
     hit.map(|d| (d, Map::new()))
+}
+
+/// When `kind` next fires after `now` by the clock alone (time, time_pattern and sun triggers;
+/// a time_pattern only within [`CLOCK_LOOK`]), and how often the clock task must look at the
+/// clock while it is on. Matches what [`clock_hit`] finds as the clock passes each moment.
+fn clock_due(
+    kind: &TriggerKind,
+    now: DateTime<Utc>,
+    tz: &Tz,
+    lat: f64,
+    lon: f64,
+) -> (Option<DateTime<Utc>>, Option<Cd>) {
+    let days = || {
+        let today = now.with_timezone(tz).date_naive();
+        let tomorrow = today.succ_opt();
+        [today.pred_opt(), Some(today), tomorrow, tomorrow.and_then(|d| d.succ_opt())].into_iter().flatten()
+    };
+    let at = match kind {
+        TriggerKind::Time { at } => {
+            at.iter().filter_map(|a| days().filter_map(|d| local_at(tz, d, *a)).find(|x| *x > now)).min()
+        }
+        TriggerKind::TimePattern { hours, minutes, seconds } => (now.timestamp() + 1..=(now + CLOCK_LOOK).timestamp())
+            .filter_map(|s| Utc.timestamp_opt(s, 0).single())
+            .find(|s| {
+                let l = s.with_timezone(tz);
+                hours.matches(l.hour()) && minutes.matches(l.minute()) && seconds.matches(l.second())
+            }),
+        TriggerKind::Sun { event, offset } => days()
+            .filter_map(|d| sun::event_on(d, lat, lon, *event))
+            .map(|x| x + Cd::seconds(*offset))
+            .filter(|x| *x > now)
+            .min(),
+        TriggerKind::Calendar { .. } => return (None, Some(Cd::seconds(1))),
+        _ => return (None, None),
+    };
+    (at, Some(CLOCK_LOOK))
 }
 
 fn finish(t: &Arc<Mutex<Trace>>, r: Flow) {

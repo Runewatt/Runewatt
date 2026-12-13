@@ -1585,3 +1585,118 @@ async fn mqtt_qos_snapshots_merge_consumers_and_report_level_only_changes() {
     e.remove("one");
     assert_eq!(events.try_recv().unwrap().data["subscriptions"], json!({}));
 }
+
+/// An engine following its own clock task, on a wall clock that starts at [`t0`] and moves
+/// with Tokio's paused clock.
+fn clocked_engine(h: &Runewatt) -> Arc<Engine> {
+    let e = Engine::new(h.clone(), Arc::new(AllowAll));
+    let start = tokio::time::Instant::now();
+    e.start_with_clock(Arc::new(move || {
+        t0() + chrono::Duration::from_std(tokio::time::Instant::now() - start).unwrap()
+    }));
+    e
+}
+
+/// Paused Tokio time passes `secs` (everything due in between runs on the way).
+async fn pass(secs: u64) {
+    tokio::time::sleep(std::time::Duration::from_secs(secs)).await;
+}
+
+/// The clock task sleeps until a time trigger is due, looking in between only now and then, and
+/// the trigger fires right at its time.
+#[tokio::test(start_paused = true)]
+async fn a_time_trigger_fires_on_time_without_a_look_every_second() {
+    let (h, _calls) = house();
+    let e = clocked_engine(&h);
+    // t0 is 13:00:00 in Amsterdam.
+    e.set(
+        auto(json!({"id": "soon", "triggers": [{"trigger": "time", "at": "13:05:00"}],
+            "actions": [{"action": "light.turn_on", "target": {"entity_id": "light.hall"}}]})),
+        true,
+    );
+    pass(299).await;
+    assert_eq!(e.traces("soon").unwrap().len(), 0, "fired early");
+    pass(1).await;
+    tokio::task::yield_now().await;
+    let fired = e.status("soon").unwrap().last_triggered.expect("fired at 13:05");
+    let late = fired - (t0() + chrono::Duration::minutes(5));
+    assert!(late >= chrono::Duration::zero() && late < chrono::Duration::milliseconds(50), "{late}");
+    // Every 30 s at most, while a time trigger is on: 300 looks a second before.
+    let looks = e.clock_looks();
+    assert!(looks <= 14, "{looks} looks in five minutes");
+    // The next one is tomorrow: it fires again then, not before.
+    pass(24 * 3600 - 1).await;
+    assert_eq!(e.traces("soon").unwrap().len(), 1);
+    pass(1).await;
+    tokio::task::yield_now().await;
+    assert_eq!(e.traces("soon").unwrap().len(), 2);
+}
+
+/// A `for` timer started by a state change wakes the sleeping clock task, and fires when it
+/// runs out; with nothing else waiting on the clock, the task doesn't look at all in between.
+#[tokio::test(start_paused = true)]
+async fn a_for_timer_fires_on_time_and_the_clock_task_sleeps_otherwise() {
+    let (h, _calls) = house();
+    let e = clocked_engine(&h);
+    e.set(
+        auto(json!({"id": "door", "triggers": [{"trigger": "state", "entity_id": "binary_sensor.door", "to": "on", "for": {"seconds": 45}}],
+            "actions": [{"action": "light.turn_on", "target": {"entity_id": "light.porch"}}]})),
+        true,
+    );
+    pass(3600).await;
+    let idle = e.clock_looks();
+    assert!(idle <= 3, "{idle} looks in an idle hour");
+    set(&h, "binary_sensor.door", "on");
+    pass(44).await;
+    assert_eq!(h.states.get_str("light.porch").unwrap().state, "off", "fired early");
+    assert_eq!(e.status("door").unwrap().waiting, 1);
+    pass(1).await;
+    tokio::task::yield_now().await;
+    let fired = e.status("door").unwrap().last_triggered.expect("fired after 45 s");
+    let late = fired - (t0() + chrono::Duration::seconds(3600 + 45));
+    assert!(late >= chrono::Duration::zero() && late < chrono::Duration::milliseconds(50), "{late}");
+    until("the porch light", || h.states.get_str("light.porch").unwrap().state == "on").await;
+    // A timer the state cancels fires nothing.
+    set(&h, "binary_sensor.door", "off");
+    set(&h, "binary_sensor.door", "on");
+    pass(20).await;
+    set(&h, "binary_sensor.door", "off");
+    pass(60).await;
+    assert_eq!(e.traces("door").unwrap().len(), 1);
+    assert!(e.clock_looks() - idle <= 6, "{} looks", e.clock_looks() - idle);
+}
+
+/// A time_pattern trigger fires at each matching second, and a template that reads the time is
+/// rendered again as each minute turns.
+#[tokio::test(start_paused = true)]
+async fn time_patterns_and_time_templates_keep_their_moments() {
+    let (h, _calls) = house();
+    let e = clocked_engine(&h);
+    e.set(
+        auto(json!({"id": "pattern", "mode": "parallel", "triggers": [{"trigger": "time_pattern", "seconds": "/20"}],
+            "actions": [{"event": "beat"}]})),
+        true,
+    );
+    // True from 13:02 on (t0 is 13:00 in Amsterdam).
+    e.set(
+        auto(json!({"id": "tpl", "triggers": [{"trigger": "template", "value_template": "{{ now().minute >= 2 }}"}],
+            "actions": [{"event": "late"}]})),
+        true,
+    );
+    let mut beats = h.bus.subscribe(Some("beat"));
+    let mut late = h.bus.subscribe(Some("late"));
+    pass(119).await;
+    assert!(late.try_recv().is_none(), "the template fired early");
+    let mut n = 0;
+    while beats.try_recv().is_some() {
+        n += 1;
+    }
+    // :20, :40, 1:00, 1:20, 1:40.
+    assert_eq!(n, 5);
+    pass(1).await;
+    tokio::task::yield_now().await;
+    assert!(late.try_recv().is_some(), "the template fired at 13:02");
+    assert!(beats.try_recv().is_some(), "2:00");
+    let fired = e.status("tpl").unwrap().last_triggered.unwrap();
+    assert!(fired - (t0() + chrono::Duration::minutes(2)) < chrono::Duration::milliseconds(50));
+}
