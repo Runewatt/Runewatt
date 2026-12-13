@@ -71,7 +71,8 @@ running on the Runewatt server itself is subject to the host's self-access restr
 ## Limits and verification
 
 Automatic controller *address* discovery, push events, PoE enable/disable, Wi-Fi controls,
-legacy username/password sessions and UniFi Protect are not implemented. None are
+and legacy username/password sessions are not implemented (UniFi Protect has its own
+plugin, `unifi-protect`). None are
 advertised as controls. API keys do not create an expiring login session; rejection,
 rotation and retry recovery are tested. Live hardware verification remains outstanding.
 

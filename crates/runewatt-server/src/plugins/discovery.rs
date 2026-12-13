@@ -1282,6 +1282,22 @@ mod tests {
         assert_eq!(with(&["onvif"]), ["network", "protect", "other", "onvif"]);
     }
 
+    #[test]
+    fn the_bundled_unifi_plugins_find_one_console_together() {
+        let patterns = ["unifi", "unifi-protect"].map(bundled);
+        let hosts = [super::super::inventory::Host {
+            address: "192.168.0.1".into(),
+            hostname: Some("UDM-Pro".into()),
+            maker: Some("Ubiquiti".into()),
+            ..Default::default()
+        }];
+        let found = host_matches(&patterns, &hosts);
+        let ids: Vec<&str> = found.iter().map(|f| f.plugin_id.as_str()).collect();
+        assert_eq!(ids, ["runewatt.unifi", "runewatt.unifi_protect"]);
+        let installed: BTreeSet<String> = ["runewatt.unifi".to_string()].into();
+        assert_eq!(suggested(&found, &installed).len(), 2, "installing Network doesn't hide Protect");
+    }
+
     /// The bundled plugins' own patterns, from their manifests.
     fn bundled(name: &str) -> Pattern {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

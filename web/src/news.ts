@@ -31,12 +31,17 @@ export interface NewThing {
 
 /** Settings that are new, by key: their field carries the pip, and saving one counts as using it. */
 /** Plugins new to the catalog, by id: their catalog card carries the pip. */
-export const NEW_PLUGINS: Record<string, string[]> = { 'runewatt.theme_cassette_futurism': ['cassette-futurism'], 'runewatt.mqtt': ['mqtt-controls-triggers'], 'runewatt.ir': ['uc-docks', 'ir-air-conditioners', 'ir-catalog', 'ir-blasters'], 'runewatt.consoles': ['steam-wake', 'game-consoles'], 'runewatt.kasa': ['kasa-tapo'], 'runewatt.nut': ['nut-ups'], 'runewatt.ipp': ['printers'], 'runewatt.pihole': ['pihole'], 'runewatt.adguard': ['adguard'], 'runewatt.jellyfin': ['jellyfin'], 'runewatt.fronius': ['fronius'], 'runewatt.elgato': ['elgato'], 'runewatt.denon-avr': ['denon-avr'], 'runewatt.tesla-wall-connector': ['tesla-wall-connector'], 'runewatt.octoprint': ['octoprint'], 'runewatt.unfolded-circle': ['unfolded-circle'], 'runewatt.moonraker': ['moonraker'], 'runewatt.rest': ['http-devices'], 'runewatt.kodi': ['kodi'], 'runewatt.plex': ['plex'], 'runewatt.bond': ['bond'], 'runewatt.ecowitt': ['ecowitt'], 'runewatt.reolink': ['reolink'], 'runewatt.daikin': ['daikin'], 'runewatt.frigate': ['frigate'], 'runewatt.twinkly': ['twinkly'], 'runewatt.redfish': ['redfish'] }
+export const NEW_PLUGINS: Record<string, string[]> = { 'runewatt.theme_cassette_futurism': ['cassette-futurism'], 'runewatt.mqtt': ['mqtt-controls-triggers'], 'runewatt.ir': ['uc-docks', 'ir-air-conditioners', 'ir-catalog', 'ir-blasters'], 'runewatt.consoles': ['steam-wake', 'game-consoles'], 'runewatt.kasa': ['kasa-tapo'], 'runewatt.nut': ['nut-ups'], 'runewatt.ipp': ['printers'], 'runewatt.pihole': ['pihole'], 'runewatt.adguard': ['adguard'], 'runewatt.jellyfin': ['jellyfin'], 'runewatt.fronius': ['fronius'], 'runewatt.elgato': ['elgato'], 'runewatt.denon-avr': ['denon-avr'], 'runewatt.tesla-wall-connector': ['tesla-wall-connector'], 'runewatt.octoprint': ['octoprint'], 'runewatt.unfolded-circle': ['unfolded-circle'], 'runewatt.moonraker': ['moonraker'], 'runewatt.rest': ['http-devices'], 'runewatt.kodi': ['kodi'], 'runewatt.plex': ['plex'], 'runewatt.bond': ['bond'], 'runewatt.ecowitt': ['ecowitt'], 'runewatt.reolink': ['reolink'], 'runewatt.daikin': ['daikin'], 'runewatt.frigate': ['frigate'], 'runewatt.twinkly': ['twinkly'], 'runewatt.redfish': ['redfish'], 'runewatt.unifi_protect': ['unifi-protect'] }
 
 export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', backup_offsite: 'sftp-backups', plugin_isolation: 'plugin-process', plugin_auto_update: 'plugin-auto-update', server_updates: 'server-updates', unit_system: 'temperature-units', coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies', mqtt_broker: 'mqtt-broker' }
 
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
+  {
+    id: 'unifi-protect', date: '2026-12-13', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
+    title: 'UniFi Protect cameras and doorbells',
+    body: 'The new UniFi Protect plugin brings your Protect cameras in with snapshots and live video, motion and person, vehicle, animal and package detections, and doorbell rings you can start automations from. Floodlights, sensors and chimes come too. It needs a Protect Integration API key.',
+  },
   {
     id: 'redfish', date: '2026-12-13', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
     title: 'Servers through their management controller',

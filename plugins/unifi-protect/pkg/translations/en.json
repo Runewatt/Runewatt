@@ -1,0 +1,11 @@
+{
+  "config": {
+    "stream_quality": {
+      "options": {
+        "high": "High",
+        "medium": "Medium",
+        "low": "Low"
+      }
+    }
+  }
+}

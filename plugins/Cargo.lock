@@ -2322,6 +2322,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "unifi-protect"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "runewatt-plugin-sdk",
+ "serde",
+ "url",
+]
+
+[[package]]
 name = "universal-hash"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

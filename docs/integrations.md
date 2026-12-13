@@ -1,8 +1,9 @@
 # Integrations roadmap
 
-**Current catalog:** 78 integrations and two themes are offered normally. Alexa remains
+**Current catalog:** 79 integrations and two themes are offered normally. Alexa remains
 a status-only preview; Lutron is withheld because its release pairing credential cannot
-work with hardware. UniFi has been restored with real controller requests and protocol tests.
+work with hardware. UniFi has been restored with real controller requests and protocol tests;
+UniFi Protect adds cameras, detections and doorbell triggers as a separate plugin.
 Miele supplies official API monitoring and browser sign-in through normal setup;
 LG ThinQ supplies profile-backed laundry polling with personal-token/country setup;
 live-account and household-device verification remain outstanding. xTool is still withheld
@@ -29,6 +30,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 4 | Alexa / Echo | `alexa` | withheld; status-only preview | planned cloud HTTPS | no network access requested |
 | 5 | ecobee | `ecobee` | **functional** (6 tests) | cloud HTTPS (Auth0 login) | **core contract only** |
 | 6 | UniFi | `unifi` | functional; protocol tested | LAN HTTPS Integration API | needs `runewatt:lan` |
+| 6b | UniFi Protect | `unifi-protect` | Cameras, detections, doorbell triggers, lights/sensors; ten protocol tests; live console unverified | LAN HTTPS Integration API + two WebSockets; RTSP :7447 | needs `runewatt:lan` |
 | 7a | Samsung TV | `samsung-tv` | **functional** (7 tests) | LAN HTTP :8001 + WebSocket/TLS :8002 + WoL | needs `runewatt:lan` |
 | 7b | Samsung appliances | `samsung-smartthings` | Named appliance components and normal sign-in; 23 protocol/setup tests plus packaged-server smoke; household models unverified | cloud HTTPS (OAuth) | **core contract only** |
 | 7c | Miele connected appliances | `miele` | Read-only monitoring; seven protocol/automation tests; live account and dishwasher unverified | Official cloud HTTPS (OAuth); manual browser callback handoff in Setup | **core contract only** |
@@ -208,8 +210,30 @@ needs none of them.
   and no redirected credentials or retried mutations. UniFi OS uses
   `/proxy/network/integration/v1`; Network Server uses `/integration/v1`.
 - **Outstanding:** automatic address discovery, push events, PoE/Wi-Fi controls and
-  live-controller verification. Legacy password sessions and Protect are not supported.
+  live-controller verification. Legacy password sessions are not supported; Protect is
+  its own plugin (6b).
 - [Setup, behavior and tests](../plugins/unifi/README.md).
+
+## 6b. UniFi Protect (`unifi-protect`): local API, protocol tested
+
+- **Why separate:** Protect is its own application with its own API key, and it often runs
+  on a different console from Network. Discovery suggests both plugins for one console
+  (the manifest names `runewatt.unifi` in `discovery.alongside`).
+- **Setup:** console address and a Protect API key (Settings > Control Plane > Integrations).
+  `unifi_protect.test_connection`; the connection sensor shows version, counts, live-update
+  state and errors. A console without Protect is reported as such.
+- **Entities:** cameras (and doorbells' package cameras) with snapshots and live video, motion
+  and person/vehicle/animal/package sensors, a detection event entity per camera and a
+  doorbell event entity with a ring sensor; floodlight, door/window/leak/climate sensors,
+  chimes, the console's alarm mode. Event entities carry device triggers
+  (`doorbell · pressed`, `person · detected` and so on), fired as `unifi_protect_event`.
+- **Transport:** local HTTPS with TOFU; `subscribe/events` and `subscribe/devices`
+  WebSockets with the key in `X-API-Key`; a full read every 60 seconds. Live video uses the
+  camera's RTSP alias on port 7447 (turned on through the API unless disabled); snapshots use
+  the API with an `X-API-Key` snapshot header (host feature `camera-snapshot-api-key`).
+- **Outstanding:** controls (light modes, chimes, PTZ, alarm arming), audio detections and
+  live-console verification, including the unencrypted RTSP port.
+- [Setup, behavior and tests](../plugins/unifi-protect/README.md).
 
 ## 7a. Samsung TV (`samsung-tv`): functional
 

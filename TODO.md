@@ -340,6 +340,14 @@ device actions followed in v0.7.11; full coverage remains open. See [MQTT covera
   A complete successful inventory prunes this plugin's stale registry entries, including
   uncached devices from an old controller. Failed refreshes preserve unavailable entries;
   cold-start persistence, user customizations, shared devices and ownership are tested.
+- [x] UniFi Protect 0.1.0 as its own plugin (`unifi-protect`): Integration API key setup,
+  cameras with snapshots and RTSP video, motion and smart-detection sensors, detection and
+  doorbell event entities with device triggers, floodlights, sensors, chimes and alarm mode,
+  live events and device changes over two WebSockets. Discovery suggests it beside UniFi
+  Network for one console (`discovery.alongside`). Ten protocol tests against a fake console.
+- [ ] UniFi Protect: verify against a real console (the owner's runs Protect on its own
+  console), including the unencrypted RTSP port 7447 and the event stream's shapes; then
+  consider controls (light modes, chime rings, PTZ, alarm arming) and audio detections.
 - [x] Audit all 73 bundled integrations and remove status-only Alexa/UniFi previews from
   normal bundled and online browsing (v0.7.9). Previews no longer request credentials or
   network access. The [catalog audit](docs/catalog-audit.md) records the Lutron build blocker too.

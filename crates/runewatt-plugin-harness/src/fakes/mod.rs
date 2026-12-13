@@ -59,6 +59,7 @@ pub mod switchbot;
 pub mod tuya;
 pub mod twinkly;
 pub mod unfolded_circle;
+pub mod unifi_protect;
 pub mod wall_connector;
 pub mod webos;
 pub mod wiz;

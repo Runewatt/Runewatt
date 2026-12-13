@@ -80,6 +80,7 @@ mod twinkly;
 mod udp_ipv6;
 mod unfolded_circle;
 mod unifi;
+mod unifi_protect;
 mod virtual_thermostat;
 mod webos;
 mod wiz;

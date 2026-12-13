@@ -75,6 +75,7 @@
   "twinkly": "runewatt.twinkly",
   "unfolded_circle": "runewatt.unfolded-circle",
   "unifi_network": "runewatt.unifi",
+  "unifi_protect": "runewatt.unifi_protect",
   "webos": "runewatt.webos",
   "wiz_lights": "runewatt.wiz",
   "wled_lights": "runewatt.wled",

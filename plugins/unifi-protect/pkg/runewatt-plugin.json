@@ -1,0 +1,137 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.unifi_protect",
+  "name": "UniFi Protect",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "setup": {
+    "instructions": "Enter the address of the console that runs UniFi Protect (often not the one that runs UniFi Network) and a Protect API key from UniFi Protect > Settings > Control Plane > Integrations. Test connection checks the key and refreshes cameras, lights, sensors and chimes.",
+    "status_entity": { "domain": "sensor", "unique_id": "connection" },
+    "test_service": "unifi_protect.test_connection"
+  },
+  "description": "Local UniFi Protect cameras with snapshots and live video, motion and person, vehicle, animal and package detections, doorbell rings as automation triggers, and floodlight, sensor and chime status. Uses a Protect Integration API key; events arrive live.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "unifi_protect"
+  ],
+  "entity_domains": [
+    "camera",
+    "binary_sensor",
+    "sensor",
+    "event"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:http:{config.host}",
+      "reason": "Reads cameras, lights, sensors and chimes from UniFi Protect on the console you enter, and turns on a camera's RTSP stream when you allow it. Runewatt fetches camera pictures from the same address."
+    },
+    {
+      "capability": "lan:tcp:{config.host}:{endpoint.host.443}",
+      "reason": "Receives live motion, detection, doorbell and device updates from the console."
+    },
+    {
+      "capability": "lan:tcp:{config.host}:7447",
+      "reason": "Live video comes from the console's RTSP port; Runewatt streams from it."
+    }
+  ],
+  "keywords": [
+    "camera",
+    "doorbell",
+    "security",
+    "Ubiquiti",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
+  },
+  "extensions": [
+    "runewatt:lan@0.1.0", "runewatt:inventory@0.1.0"
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "host",
+      "api_key"
+    ],
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "Console address",
+        "minLength": 1,
+        "description": "Local hostname or IP of the console or NVR that runs UniFi Protect. Do not include https:// or a path."
+      },
+      "api_key": {
+        "type": "string",
+        "title": "Protect API key",
+        "format": "password",
+        "minLength": 1,
+        "description": "Create one in UniFi Protect > Settings > Control Plane > Integrations. A UniFi Network key or a cloud Site Manager key won't work."
+      },
+      "stream_quality": {
+        "type": "string",
+        "title": "Live video quality",
+        "default": "high",
+        "enum": [
+          "high",
+          "medium",
+          "low"
+        ]
+      },
+      "turn_on_streams": {
+        "type": "boolean",
+        "title": "Turn on camera streams",
+        "default": true,
+        "description": "When a camera's RTSP stream at this quality is off, turn it on in UniFi Protect for live video. Turn this off to only use streams you enabled yourself."
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "title": "Refresh interval (seconds)",
+        "default": 60,
+        "minimum": 10,
+        "maximum": 3600,
+        "description": "How often to reread every device. Events and device changes arrive live in between."
+      }
+    }
+  },
+  "translations": {
+    "en": "translations/en.json"
+  },
+  "discovery": {
+    "host": [
+      {
+        "hostname": "*.id.ui.direct",
+        "maker": "Ubiquiti*"
+      },
+      {
+        "hostname": "UNVR*"
+      },
+      {
+        "hostname": "ENVR*"
+      },
+      {
+        "hostname": "UDM*"
+      },
+      {
+        "hostname": "UDR*"
+      },
+      {
+        "hostname": "UCG*"
+      },
+      {
+        "hostname": "UDW*"
+      },
+      {
+        "hostname": "UCK*"
+      }
+    ],
+    "alongside": [
+      "runewatt.unifi"
+    ]
+  }
+}

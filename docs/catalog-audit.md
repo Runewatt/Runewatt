@@ -29,6 +29,10 @@ Server management (Redfish) follows with session or Basic login, buttons for onl
 types a BMC allows (forced ones behind a setting) and harness tests against a fake BMC:
 78 integrations and two themes. A real Supermicro BMC was checked without signing in (service
 root, SSDP, `$metadata`); readings and buttons behind a login remain unverified on hardware.
+UniFi Protect follows as its own plugin: local Integration API cameras, detections, doorbell
+device triggers, floodlights, sensors and chimes, with ten protocol tests against a fake
+console built from the official schema: 79 integrations and two themes. Live-console
+verification remains open.
 
 | Initially withheld integration | Audit evidence | Requirement to return / current status |
 |---|---|---|
@@ -140,6 +144,7 @@ providers share a test module; the preview module tests only status/contract beh
 | [twinkly](../plugins/twinkly/src/lib.rs) | [twinkly](../crates/runewatt-plugin-harness/tests/plugins/twinkly.rs) | Included |
 | [unfolded-circle](../plugins/unfolded-circle/src/lib.rs) | [unfolded_circle](../crates/runewatt-plugin-harness/tests/plugins/unfolded_circle.rs) | Included |
 | [unifi](../plugins/unifi/src/lib.rs) | [unifi](../crates/runewatt-plugin-harness/tests/plugins/unifi.rs) | Included (v0.7.10) |
+| [unifi-protect](../plugins/unifi-protect/src/lib.rs) | [unifi_protect](../crates/runewatt-plugin-harness/tests/plugins/unifi_protect.rs) | Included; live console unverified |
 | [webos](../plugins/webos/src/lib.rs) | [webos](../crates/runewatt-plugin-harness/tests/plugins/webos.rs) | Included |
 | [wiz](../plugins/wiz/src/lib.rs) | [wiz](../crates/runewatt-plugin-harness/tests/plugins/wiz.rs) | Included |
 | [wled](../plugins/wled/src/lib.rs) | [wled](../crates/runewatt-plugin-harness/tests/plugins/wled.rs) | Included |
