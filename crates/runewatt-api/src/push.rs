@@ -101,8 +101,12 @@ pub fn check_endpoint(endpoint: &str) -> Result<(String, &'static str), PushErro
         return Err(bad("is too long"));
     }
     let rest = endpoint.strip_prefix("https://").ok_or_else(|| bad("isn't https"))?;
+    // Web addresses also end the host at a backslash, and percent signs in it are decoded, so the host
+    // is plain letters, digits, dots and dashes, as a push service's is.
     let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    if authority.contains('@') || endpoint.chars().any(|c| c.is_control() || c.is_whitespace()) {
+    if endpoint.chars().any(|c| c.is_control() || c.is_whitespace() || c == '\\')
+        || !authority.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':'))
+    {
         return Err(bad("isn't a plain web address"));
     }
     let host = match authority.rsplit_once(':') {
@@ -350,6 +354,10 @@ mod tests {
             "https://notfcm.googleapis.comx/x",
             "https://fcm.googleapis.com/a b",
             "https://localhost/x",
+            "https://127.0.0.1\\.fcm.googleapis.com/x",
+            "https://intranet\\.push.apple.com/",
+            "https://fcm.googleapis.com\\@intranet/x",
+            "https://127.0.0.1%2f.fcm.googleapis.com/x",
         ] {
             assert!(check_endpoint(url).is_err(), "{url}");
         }
