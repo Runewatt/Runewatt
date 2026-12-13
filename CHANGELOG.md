@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.31 (2026-12-13)
+
+- Security: a push notification address must have a plain host name (letters, digits, dots and dashes).
+
 ## v0.8.30 (2026-12-13)
 
 - Security: tapping a notification only ever opens a page of the app, never another site.
