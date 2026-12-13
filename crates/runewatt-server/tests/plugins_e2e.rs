@@ -2269,8 +2269,14 @@ async fn mqtt_device_aliases_connections_and_remote_actions_share_owned_registry
     let remote = entity(&server, "mqtt-trigger:alias").await;
     assert_eq!(registered(&server, &remote).id, meter.id);
     let mut actions = server.runewatt.bus.subscribe(Some(runewatt_core::device_triggers::EVENT));
+    // Registry creation happens before SUBSCRIBE/SUBACK. Wait for the broker to
+    // acknowledge this discovery's subscriptions before the one-shot QoS0 event.
+    client.ok(json!({"type":"call_service","domain":"mqtt_client","service":"test_connection"})).await;
     device.publish("remote/action", "press", false).await;
-    let action = tokio::time::timeout(Duration::from_secs(10), actions.recv()).await.unwrap().unwrap();
+    let action = tokio::time::timeout(Duration::from_secs(10), actions.recv())
+        .await
+        .expect("alias remote action did not arrive after subscription synchronization")
+        .unwrap();
     assert_eq!(action.data["device_id"], meter.id);
     assert_eq!(action.data["entity_id"], remote);
     config["dev"]["ids"] = json!(["alias", "main"]);
@@ -2317,8 +2323,13 @@ async fn mqtt_device_aliases_connections_and_remote_actions_share_owned_registry
     let unique = format!("{}-trigger", solo.identifiers[0].1);
     let solo_remote = entity(&server, &unique).await;
     assert_eq!(registered(&server, &solo_remote).id, solo.id);
+    // This second discovery adds another topic and needs its own SUBACK barrier.
+    client.ok(json!({"type":"call_service","domain":"mqtt_client","service":"test_connection"})).await;
     device.publish("solo/action", "press", false).await;
-    let action = tokio::time::timeout(Duration::from_secs(10), actions.recv()).await.unwrap().unwrap();
+    let action = tokio::time::timeout(Duration::from_secs(10), actions.recv())
+        .await
+        .expect("connection-only remote action did not arrive after subscription synchronization")
+        .unwrap();
     assert_eq!(action.data["device_id"], solo.id);
     // Advertising another integration's MAC cannot attach to or rename its device.
     let foreign = server
