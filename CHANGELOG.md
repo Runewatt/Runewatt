@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.54 (2026-12-13)
+
+- Sensor tile names get two lines on phones, like the other tiles.
+
 ## v0.8.53 (2026-12-13)
 
 - Demo: the first notification explains notifications without naming a service.
