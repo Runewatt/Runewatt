@@ -78,7 +78,8 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 22px 0 18px;
+  padding: 22px 0 var(--nav-bottom-clearance);
+  scroll-padding-bottom: var(--nav-bottom-clearance);
   gap: 22px;
   border-right: 1px solid var(--line);
   background: color-mix(in oklab, var(--bg) 70%, var(--surface));

@@ -65,6 +65,8 @@
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-spring: cubic-bezier(0.34, 1.4, 0.5, 1);
   --nav-w: 5.75rem;
+  /* Leave the final navigation link above the browser's bottom-left URL preview. */
+  --nav-bottom-clearance: max(40px, 2.5rem, env(safe-area-inset-bottom));
 
   color-scheme: dark;
   -webkit-text-size-adjust: 100%;

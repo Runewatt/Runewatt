@@ -281,6 +281,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
 .side nav {
   height: 100%;
   padding-right: 12px;
+  padding-bottom: var(--nav-bottom-clearance);
+  scroll-padding-bottom: var(--nav-bottom-clearance);
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior-y: contain;
@@ -430,6 +432,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
   .side nav {
     height: auto;
     padding-right: 0;
+    padding-bottom: 0;
+    scroll-padding-bottom: 0;
     display: flex;
     gap: 4px;
     overflow-x: auto;
