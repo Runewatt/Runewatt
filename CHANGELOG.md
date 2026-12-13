@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.32 (2026-12-13)
+
+- Upgrading a plugin you turned off keeps it turned off.
+
 ## v0.8.31 (2026-12-13)
 
 - Security: a push notification address must have a plain host name (letters, digits, dots and dashes).
