@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.131 (2026-12-13)
+
+- Theme packs can carry their own fonts, and a theme can make pills and dots follow its corners instead of turning round. Cassette Futurism 0.2.0 sets Putty in Michroma over Saira and CRT in IBM Plex Mono, with beveled pills and square lights; Bauhaus, Swiss, Teletext, Deco and Letterpress 0.2.0 take their own corners too. Where a browser lacks corner shapes, beveled and notched corners fall back to a smaller radius instead of a round one.
+
 ## v0.8.130 (2026-12-13)
 
 - New UniFi Protect plugin: cameras with snapshots and live video, motion and smart detections, doorbell rings as automation triggers, and floodlights, sensors and chimes. Suggestions for different apps on one console now show side by side.
