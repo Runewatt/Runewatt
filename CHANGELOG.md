@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.11 (2026-12-12)
+
+- The audit log names Runewatt's previous version correctly after a plugin updated itself. A start could log Runewatt as updated from the plugin's version number.
+
 ## v0.8.10 (2026-12-12)
 
 - Official plugins update by themselves. When Runewatt's catalog check finds a newer release of an installed plugin signed by Runewatt's own keys, and that release asks for no permission beyond what was already granted, it is installed and reloaded without waiting for anyone. Releases that ask for more, plugins installed from GitHub and anything signed by another key still wait for review. Each update is recorded in the audit log. Turn it off under Settings › Plugins › Catalog.
