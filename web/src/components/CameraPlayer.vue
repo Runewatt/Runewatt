@@ -286,7 +286,7 @@ img {
   align-items: center;
   gap: 6px;
   padding: 3px 9px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: rgba(0, 0, 0, 0.55);
   font-size: var(--t-xs);
   font-weight: 700;
@@ -295,7 +295,7 @@ img {
 .dot {
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   background: #ff4d4d;
 }
 </style>

@@ -173,7 +173,7 @@ const describe = (m: { name: string; where: string; accuracy?: number; inZone: b
   place-items: center;
   width: 28px;
   height: 28px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   overflow: hidden;
   background: var(--accent);
   color: var(--accent-ink, #fff);
@@ -218,7 +218,7 @@ const describe = (m: { name: string; where: string; accuracy?: number; inZone: b
   transform: translate(-50%, -50%);
   max-width: 60%;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   border: var(--outline);
   box-shadow: var(--elev-1);

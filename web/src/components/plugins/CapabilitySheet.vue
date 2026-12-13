@@ -256,7 +256,7 @@ function inspectLimits() {
   place-items: center;
   width: 42px;
   height: 42px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   background: var(--on);
   color: var(--surface-solid);
 }
@@ -281,7 +281,7 @@ function inspectLimits() {
   grid-row: span 2;
   width: 22px;
   height: 22px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
 }
 .pk-name {
   font-weight: 700;
@@ -305,7 +305,7 @@ function inspectLimits() {
 }
 .pk-actions code {
   padding: 2px 8px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface-2);
   color: var(--ink);
 }

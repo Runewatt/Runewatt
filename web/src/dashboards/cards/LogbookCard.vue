@@ -135,7 +135,7 @@ li {
   place-items: center;
   width: 26px;
   height: 26px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   background: var(--surface-2);
   color: var(--ink-muted);
 }

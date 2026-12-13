@@ -132,7 +132,7 @@ const none = computed(() => aroundLink(t('sc.none')))
   gap: 10px;
   padding: 0 14px;
   margin-bottom: 12px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   backdrop-filter: var(--surface-filter);
   -webkit-backdrop-filter: var(--surface-filter);

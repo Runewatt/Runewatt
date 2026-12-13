@@ -287,6 +287,36 @@ describe('second-wave levers: rules, leaves, focus rings, icon weight, columns a
     expect(validateTheme({ ...base(), effects: { iconStroke: '2' } }).ok).toBe(false)
   })
 
+  it('keeps pills and dots round by default, and squares them for themes that ask', () => {
+    const v = vars({ radius: { s: 3 }, effects: { corners: 'bevel' } })
+    expect([v['--radius-pill'], v['--pill-shape'], v['--pill-cut']]).toEqual(['999px', 'round', '0'])
+    expect([v['--radius-dot'], v['--dot-shape']]).toEqual(['50%', 'round'])
+    const r = validateTheme({ ...base(), radius: { s: 3 }, effects: { corners: 'bevel', pills: 'corners', dots: 'square' } })
+    expect(r.ok, !r.ok ? r.errors.join('; ') : '').toBe(true)
+    if (!r.ok) return
+    expect(r.theme.effects).toEqual({ corners: 'bevel', pills: 'corners', dots: 'square' })
+    const sq = themeVars(r.theme)
+    expect([sq['--radius-pill'], sq['--pill-shape'], sq['--pill-cut']]).toEqual(['3px', 'bevel', '0.6'])
+    expect([sq['--radius-dot'], sq['--dot-shape']]).toEqual(['min(3px, 22%)', 'bevel'])
+    // Pills follow a round theme's corners too, at its small radius.
+    expect(vars({ effects: { pills: 'corners' } })['--radius-pill']).toBe('8px')
+  })
+
+  it('shrinks cut and stepped corners where the browser draws only round ones, and keeps a leaf square', () => {
+    const cut = (corners: string) => vars({ effects: { corners } })
+    expect([cut('bevel')['--corner-cut'], cut('notch')['--corner-cut'], cut('scoop')['--corner-cut']]).toEqual(['0.6', '0.75', '0.75'])
+    expect([cut('round')['--corner-cut'], cut('squircle')['--corner-cut']]).toEqual(['0', '0'])
+    expect([cut('leaf')['--corner-cut'], cut('leaf')['--corner-odd-cut']]).toEqual(['0', '1'])
+    expect(cut('bevel')['--corner-odd-cut']).toBe('0.6')
+  })
+
+  it('rejects unknown pill and dot shapes with errors naming the field', () => {
+    const r = validateTheme({ ...base(), effects: { pills: 'square', dots: 'diamond' } })
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(r.errors).toEqual(['effects.pills must be one of round, corners.', 'effects.dots must be one of round, square.'])
+  })
+
   it('packs cells in a honeycomb: a tile one cell wide and two rows of half cells high', () => {
     const cells = pageArt({ pattern: 'cells', colors: ['#112233', '#445566'], size: 40 })
     expect(cells.size.split(', ')).toEqual(Array(5).fill('40px 69px'))

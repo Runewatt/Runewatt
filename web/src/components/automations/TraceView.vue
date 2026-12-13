@@ -119,7 +119,7 @@ function details(s: Step): string {
 .mark {
   width: 20px;
   height: 20px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   display: grid;
   place-items: center;
   background: var(--on-soft);

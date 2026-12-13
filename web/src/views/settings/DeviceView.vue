@@ -296,7 +296,7 @@ const remove = (d: PushDevice) => act(() => notes.remove(d), t('dv.off', { name:
 .chip {
   font-size: var(--t-s);
   padding: 1px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--accent-soft, var(--surface-2));
 }
 .done {

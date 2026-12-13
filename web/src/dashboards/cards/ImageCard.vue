@@ -85,7 +85,7 @@ img {
   gap: 4px;
   margin-left: auto;
   padding: 3px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
 }
 .b {
@@ -93,7 +93,7 @@ img {
   place-items: center;
   width: 30px;
   height: 30px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   color: var(--ink-muted);
 }
 .b.on {
@@ -102,7 +102,7 @@ img {
 .cap {
   position: relative;
   padding: 4px 10px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   font-weight: 700;
   font-size: var(--t-xs);

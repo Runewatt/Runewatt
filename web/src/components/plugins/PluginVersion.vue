@@ -13,7 +13,7 @@ defineProps<{ version: string }>()
   flex: none;
   align-items: center;
   padding: 2px 7px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface-2);
   color: var(--ink-muted);
   font-size: var(--t-xs);

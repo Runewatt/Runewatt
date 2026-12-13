@@ -46,7 +46,7 @@ const name = computed(() => entityName(props.entity, props.areaName))
 }
 .cap {
   padding: 4px 10px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   color: var(--ink);
   font-weight: 700;

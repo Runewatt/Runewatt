@@ -404,7 +404,7 @@ code {
   gap: 8px;
   min-height: 40px;
   padding: 0 16px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-weight: 700;
   font-size: var(--t-s);
   color: var(--ink-muted);
@@ -460,7 +460,7 @@ code {
   gap: 8px;
   padding: 0 12px;
   min-height: 42px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   backdrop-filter: var(--surface-filter);
   -webkit-backdrop-filter: var(--surface-filter);
@@ -778,7 +778,7 @@ pre {
   top: 14px;
   width: 28px;
   height: 28px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   display: grid;
   place-items: center;
   font-family: var(--font-display);

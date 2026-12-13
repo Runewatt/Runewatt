@@ -150,7 +150,7 @@ h3 {
 }
 .svc {
   padding: 2px 8px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface-3);
   color: var(--ink);
   font-family: ui-monospace, monospace;

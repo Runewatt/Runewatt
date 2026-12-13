@@ -525,7 +525,7 @@ function play() {
 }
 .badge {
   padding: 2px 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--accent-soft);
   font-size: var(--t-s);
 }
@@ -548,7 +548,7 @@ function play() {
   flex: none;
   width: 46px;
   height: 28px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface-3);
   transition: background-color 160ms;
 }
@@ -558,7 +558,7 @@ function play() {
   left: 3px;
   width: 22px;
   height: 22px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   background: var(--ink);
   transition: transform 180ms var(--ease-spring);
 }

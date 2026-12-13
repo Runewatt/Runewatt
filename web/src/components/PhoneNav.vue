@@ -294,7 +294,7 @@ function onTouchEnd(e: TouchEvent) {
   flex: none;
   width: 44px;
   height: 44px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   color: var(--ink);
 }
 .bar-btn:active {
@@ -322,7 +322,7 @@ function onTouchEnd(e: TouchEvent) {
   right: 2px;
   min-width: 16px;
   padding: 1px 4px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--notice);
   color: var(--notice-ink);
   font-size: 10px;
@@ -429,7 +429,7 @@ function onTouchEnd(e: TouchEvent) {
   min-height: 46px;
   margin: 0 2px 10px;
   padding: 0 14px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   backdrop-filter: var(--surface-filter);
   -webkit-backdrop-filter: var(--surface-filter);

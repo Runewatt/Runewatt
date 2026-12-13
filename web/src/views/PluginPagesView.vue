@@ -71,7 +71,7 @@ onMounted(() => void list.refresh())
   max-width: 420px;
   margin-top: 22px;
   padding: 0 16px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   border: 1.5px solid var(--line);
   color: var(--ink-muted);

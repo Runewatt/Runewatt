@@ -158,7 +158,7 @@ onBeforeUnmount(() => {
   margin-inline: 6px;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--pip);
   /* A theme-derived edge keeps the indicator distinct from its surroundings. */
   outline: 1px solid color-mix(in srgb, var(--notice) 65%, var(--ink));
@@ -173,7 +173,7 @@ button.newpip::before {
   content: '';
   position: absolute;
   inset: -7px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 button.newpip:focus-visible {
   outline: 2px solid var(--focus);

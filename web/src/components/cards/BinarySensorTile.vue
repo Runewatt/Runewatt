@@ -36,7 +36,7 @@ const isMotion = computed(() => ['motion', 'occupancy', 'presence'].includes(Str
   content: '';
   position: absolute;
   inset: -4px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   border: 2px solid var(--state-motion);
   animation: ring 1.6s var(--ease-out) infinite;
 }

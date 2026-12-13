@@ -59,7 +59,7 @@ const bg = computed(() => {
 .c1 i {
   width: 22%;
   aspect-ratio: 1;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
 }
 .c1 b {
   width: 70%;

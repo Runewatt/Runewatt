@@ -274,7 +274,7 @@ kbd {
   align-items: center;
   gap: 10px;
   padding: 0 16px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   backdrop-filter: var(--surface-filter);
   -webkit-backdrop-filter: var(--surface-filter);
@@ -305,7 +305,7 @@ kbd {
   align-items: center;
   min-height: 34px;
   padding: 0 12px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   border: var(--outline);
   font-size: var(--t-s);
@@ -360,7 +360,7 @@ kbd {
   place-items: center;
   width: 34px;
   height: 34px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   background: var(--surface-2);
   color: var(--ink-muted);
 }

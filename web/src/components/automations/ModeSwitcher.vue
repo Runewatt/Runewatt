@@ -37,7 +37,7 @@ const LABELS: Record<HomeMode, Key> = { home: 'ce.mode_home', away: 'ce.mode_awa
   align-items: center;
   gap: 4px;
   padding: 4px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   border: var(--outline);
 }
@@ -59,7 +59,7 @@ const LABELS: Record<HomeMode, Key> = { home: 'ce.mode_home', away: 'ce.mode_awa
 .mode {
   min-height: 38px;
   padding: 0 14px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   display: inline-flex;
   align-items: center;
   gap: 7px;

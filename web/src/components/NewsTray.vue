@@ -203,7 +203,7 @@ async function go(n: NewThing) {
   width: 10px;
   height: 10px;
   margin-top: 6px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
 }
 .mark.gold {
   background: var(--notice);

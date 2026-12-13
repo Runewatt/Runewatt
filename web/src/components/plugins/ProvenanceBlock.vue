@@ -106,7 +106,7 @@ const workflow = computed(() => props.provenance.workflow ?? t(tier.value === 'v
   font-size: var(--t-xs);
   font-weight: 700;
   padding: 3px 9px 3px 7px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
 }
 /* Text leans toward the ink, as pills do (base.css), to stay readable on its own tint. */
 .badge.ok {

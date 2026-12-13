@@ -159,7 +159,7 @@ onBeforeUnmount(() => {
   place-items: center;
   width: 54px;
   height: 34px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   transition:
     background-color 200ms,
     color 200ms,
@@ -220,7 +220,7 @@ onBeforeUnmount(() => {
   right: 0;
   min-width: 16px;
   padding: 1px 4px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--notice);
   color: var(--notice-ink);
   font-size: 10px;

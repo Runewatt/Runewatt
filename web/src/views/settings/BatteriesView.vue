@@ -195,14 +195,14 @@ function tone(r: Row): string {
 }
 .meter {
   height: 8px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--ink) 12%, transparent);
   overflow: hidden;
 }
 .meter > span {
   display: block;
   height: 100%;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--tone);
 }
 [data-tone='good'] {
@@ -226,7 +226,7 @@ function tone(r: Row): string {
   font-size: var(--t-s);
   font-weight: 700;
   padding: 2px 10px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   color: var(--tone);
   background: color-mix(in srgb, var(--tone) 14%, transparent);
 }

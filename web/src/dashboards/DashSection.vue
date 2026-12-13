@@ -260,7 +260,7 @@ function rename(ev: Event) {
 .cols select {
   min-height: 36px;
   padding: 0 10px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface-2);
   color: var(--ink);
   border: 1px solid var(--line);

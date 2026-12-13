@@ -232,7 +232,7 @@ async function copyId() {
   place-items: center;
   width: 44px;
   height: 44px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   background: var(--surface-2);
   color: var(--ink-muted);
 }

@@ -114,7 +114,7 @@ function cancel() { pending.value = null; code.value = '' }
   place-items: center;
   width: 52px;
   height: 52px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   background: var(--surface-2);
   color: var(--ink-muted);
 }
@@ -180,7 +180,7 @@ function cancel() { pending.value = null; code.value = '' }
   gap: 6px;
   min-height: 44px;
   padding: 0 14px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface-2);
   font-weight: 700;
   font-size: var(--t-s);

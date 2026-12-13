@@ -124,7 +124,7 @@ function toggleLights() {
   gap: 4px;
   height: 28px;
   padding: 0 10px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface-2);
   font-size: var(--t-xs);
   font-weight: 700;
@@ -144,7 +144,7 @@ function toggleLights() {
   gap: 6px;
   height: 40px;
   padding: 0 14px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface-2);
   color: var(--ink-muted);
   font-weight: 700;

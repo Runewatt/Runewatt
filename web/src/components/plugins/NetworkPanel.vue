@@ -168,7 +168,7 @@ function about(h: NetworkHost) {
   gap: 6px;
   min-height: 34px;
   padding: 0 12px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   font-weight: 700;
   font-size: var(--t-s);
   color: var(--ink-muted);
@@ -226,7 +226,7 @@ function about(h: NetworkHost) {
   gap: 5px;
   justify-self: start;
   padding: 1px 9px 1px 7px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   font-size: var(--t-xs);
   font-weight: 700;
   color: var(--accent);
@@ -249,7 +249,7 @@ function about(h: NetworkHost) {
 .addr .pill {
   font-family: inherit;
   padding: 1px 8px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--line);
   cursor: help;
 }
@@ -264,7 +264,7 @@ function about(h: NetworkHost) {
   align-items: center;
   gap: 4px;
   padding: 2px 9px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   font-size: var(--t-xs);
   font-weight: 600;
   color: var(--ink);

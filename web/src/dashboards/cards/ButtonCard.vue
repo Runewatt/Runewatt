@@ -41,7 +41,7 @@ const on = computed(() => !!e.value && isActive(e.value))
   place-items: center;
   width: 56px;
   height: 56px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   background: var(--surface-2);
   color: var(--ink-muted);
   transition: background-color 200ms, color 200ms, box-shadow 200ms;

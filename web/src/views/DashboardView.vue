@@ -344,7 +344,7 @@ function rename(ev: Event) {
   overflow-x: auto;
   scrollbar-width: none;
   padding: 3px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: color-mix(in oklab, var(--surface) 82%, transparent);
   backdrop-filter: blur(8px);
   max-width: 100%;
@@ -355,7 +355,7 @@ function rename(ev: Event) {
   gap: 7px;
   min-height: 36px;
   padding: 0 14px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   white-space: nowrap;
   font-weight: 700;
   font-size: var(--t-s);
@@ -428,7 +428,7 @@ function rename(ev: Event) {
   gap: 6px;
   margin-bottom: 10px;
   padding: 5px 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-2);
   color: var(--ink-muted);
   font-size: var(--t-xs);
@@ -501,7 +501,7 @@ function rename(ev: Event) {
   align-items: center;
   gap: 6px;
   padding: 6px 6px 6px 16px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   backdrop-filter: var(--surface-filter);
   -webkit-backdrop-filter: var(--surface-filter);
@@ -512,7 +512,7 @@ function rename(ev: Event) {
 .dock-select {
   min-height: 34px;
   padding: 0 10px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface-2);
   color: var(--ink);
   border: 1px solid var(--line);
@@ -530,7 +530,7 @@ function rename(ev: Event) {
 .dot {
   width: 8px;
   height: 8px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   background: var(--accent);
   box-shadow: 0 0 0 4px var(--accent-soft);
 }

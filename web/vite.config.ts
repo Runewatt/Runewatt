@@ -8,6 +8,7 @@ import { promisify } from 'node:util'
 import { brotliCompress, constants as zlib, gzip } from 'node:zlib'
 import { fileURLToPath, URL } from 'node:url'
 import { firstUseFiles, serviceWorkerSource, type Emitted } from './src/sw-build'
+import { cornerShapes } from './src/corner-shapes'
 
 // The Runewatt server serves this bundle at "/" and the HA-compatible API at /api.
 // In dev, proxy the API to a locally running runewatt-server (default :9288).
@@ -63,25 +64,6 @@ function precompress(): Plugin {
           if (gz.length < raw.length * 0.9) await writeFile(join(dir, `${f}.gz`), gz)
         }),
       )
-    },
-  }
-}
-
-/**
- * A theme's corner shape (themes/apply.ts `--corner-shape`) applies to every corner drawn with the
- * theme's radii (`var(--radius-s|m|l)`), and nowhere else: pills and circles stay round, and focus
- * rings keep the shape of what they surround. Added at build time so no component has to opt in.
- */
-function cornerShapes() {
-  return {
-    postcssPlugin: 'runewatt-corner-shapes',
-    Declaration: {
-      'border-radius': (decl: { value: string; parent?: { selector?: string; some: (fn: (n: { type: string; prop?: string }) => boolean) => boolean }; cloneAfter: (o: object) => unknown }) => {
-        const rule = decl.parent
-        if (!/var\(--radius-[sml]\b/.test(decl.value) || !rule || /:focus/.test(rule.selector ?? '')) return
-        if (rule.some((n) => n.type === 'decl' && n.prop === 'corner-shape')) return
-        decl.cloneAfter({ prop: 'corner-shape', value: 'var(--corner-shape, round)' })
-      },
     },
   }
 }

@@ -50,7 +50,7 @@ const sensitive = computed(() => (props.action ? isSensitiveService(props.action
   place-items: center;
   width: 48px;
   height: 48px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   background: var(--accent-soft);
   color: var(--accent);
 }

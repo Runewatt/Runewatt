@@ -69,7 +69,7 @@ async function call(a: CardAction, i = -1) {
   gap: 8px;
   min-height: 44px;
   padding: 0 16px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: color-mix(in oklab, var(--ink) 9%, var(--surface));
   color: var(--ink);
   font-weight: 700;

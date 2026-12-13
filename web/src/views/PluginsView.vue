@@ -716,7 +716,7 @@ async function saveConfig(config: Record<string, unknown>) {
   display: inline-flex;
   gap: 4px;
   padding: 4px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   backdrop-filter: var(--surface-filter);
   -webkit-backdrop-filter: var(--surface-filter);
@@ -725,7 +725,7 @@ async function saveConfig(config: Record<string, unknown>) {
 .tab {
   min-height: 40px;
   padding: 0 18px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   font-weight: 700;
   color: var(--ink-muted);
   display: inline-flex;
@@ -785,7 +785,7 @@ async function saveConfig(config: Record<string, unknown>) {
 .dot {
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   background: currentColor;
 }
 .inst[data-status='starting'] .dot {
@@ -843,7 +843,7 @@ async function saveConfig(config: Record<string, unknown>) {
 .bar {
   grid-column: 1 / -1;
   height: 5px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface-3);
   overflow: hidden;
 }
@@ -878,7 +878,7 @@ async function saveConfig(config: Record<string, unknown>) {
   align-items: center;
   gap: 10px;
   padding: 0 16px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   backdrop-filter: var(--surface-filter);
   -webkit-backdrop-filter: var(--surface-filter);
@@ -1111,7 +1111,7 @@ async function saveConfig(config: Record<string, unknown>) {
 .cap-chip {
   font-size: var(--t-xs);
   padding: 2px 8px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface-2);
   color: var(--ink-muted);
 }
@@ -1194,7 +1194,7 @@ async function saveConfig(config: Record<string, unknown>) {
   gap: 6px;
   min-height: 34px;
   padding: 0 14px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   font-weight: 700;
   font-size: var(--t-s);
   color: var(--ink-muted);
@@ -1223,7 +1223,7 @@ async function saveConfig(config: Record<string, unknown>) {
   align-items: center;
   gap: 7px;
   padding: 5px 11px 5px 6px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   font-weight: 700;
   font-size: var(--t-xs);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 18%, transparent);
@@ -1231,6 +1231,6 @@ async function saveConfig(config: Record<string, unknown>) {
 .mini-theme i {
   width: 14px;
   height: 14px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
 }
 </style>

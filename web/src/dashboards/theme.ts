@@ -680,9 +680,10 @@ export function compileTheme(theme: DashboardTheme, assets: AssetResolver = () =
   v['--body-weight'] = String(Math.round(t.body_weight ?? 400))
   v['--tracking'] = `${Math.round((t.tracking ?? 0) * 1000) / 1000}em`
   v['--title-transform'] = t.title_case === 'upper' ? 'uppercase' : 'none'
-  // Undo an app theme's small caps, corner shapes and icon weight (themes/apply.ts), which this schema lacks.
+  // Undo an app theme's small caps, corner shapes, pills, dots and icon weight (themes/apply.ts), which this schema lacks.
   v['--title-caps'] = 'normal'
   v['--corner-shape'] = 'round'
+  Object.assign(v, { '--corner-cut': '0', '--corner-odd-cut': '0', '--radius-pill': '999px', '--pill-shape': 'round', '--pill-cut': '0', '--pill-odd-cut': '0', '--radius-dot': '50%', '--dot-shape': 'round' })
   v['--icon-stroke'] = '1.75'
   const density = theme.spacing?.density ?? 'comfortable'
   const dk = { compact: 0.8, comfortable: 1, spacious: 1.25 }[density]

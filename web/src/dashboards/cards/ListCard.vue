@@ -78,7 +78,7 @@ li {
   place-items: center;
   width: 30px;
   height: 30px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   background: var(--surface-2);
   color: var(--ink-muted);
 }
@@ -107,7 +107,7 @@ li {
 .mini {
   width: 38px;
   height: 22px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface-3);
   padding: 2px;
 }
@@ -115,7 +115,7 @@ li {
   display: block;
   width: 18px;
   height: 18px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   background: var(--ink-muted);
   transition: transform calc(200ms * var(--motion-k, 1)) var(--ease-spring);
 }

@@ -390,7 +390,7 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
   gap: 5px;
   min-height: 32px;
   padding: 0 11px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   font-size: var(--t-xs);
   font-weight: 700;
   color: var(--ink-muted);

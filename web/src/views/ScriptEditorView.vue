@@ -523,7 +523,7 @@ watch(() => route.params.id, load, { immediate: true })
   display: inline-flex;
   gap: 4px;
   padding: 4px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   backdrop-filter: var(--surface-filter);
   -webkit-backdrop-filter: var(--surface-filter);
@@ -533,7 +533,7 @@ watch(() => route.params.id, load, { immediate: true })
 .tab {
   min-height: 36px;
   padding: 0 14px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   font-weight: 700;
   color: var(--ink-muted);
   display: inline-flex;
@@ -555,7 +555,7 @@ watch(() => route.params.id, load, { immediate: true })
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--danger);
   color: var(--bg);
   font-size: 11px;

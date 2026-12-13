@@ -321,7 +321,7 @@ function onKey(e: KeyboardEvent) {
   place-items: center;
   width: 38px;
   height: 38px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   border: 1px solid var(--line);
   background: transparent;
   color: var(--ink-muted);

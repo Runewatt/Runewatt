@@ -215,7 +215,7 @@ function allLightsOff() {
   letter-spacing: 0;
   text-shadow: none;
   padding: 3px 10px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--ink);
   color: var(--bg);
   opacity: 0;

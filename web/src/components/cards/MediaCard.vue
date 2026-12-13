@@ -316,7 +316,7 @@ const shownPosition = computed(() => seeking.value ?? position.value)
 .progress {
   margin-top: auto;
   height: 4px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface-3);
   overflow: hidden;
 }
@@ -347,7 +347,7 @@ const shownPosition = computed(() => seeking.value ?? position.value)
   place-items: center;
   width: 48px;
   height: 48px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   background: var(--ink);
   color: var(--bg);
   transition: transform 180ms var(--ease-spring);

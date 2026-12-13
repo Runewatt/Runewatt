@@ -67,7 +67,7 @@ function toggle() {
   place-items: center;
   width: 42px;
   height: 42px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   background: var(--surface-2);
   color: var(--ink-muted);
 }
@@ -78,7 +78,7 @@ function toggle() {
 .switch {
   width: 52px;
   height: 30px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface-3);
   padding: 3px;
   transition: background-color 200ms;
@@ -87,7 +87,7 @@ function toggle() {
   display: block;
   width: 24px;
   height: 24px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   background: var(--ink-muted);
   transition: transform calc(220ms * var(--motion-k, 1)) var(--ease-spring), background-color 200ms;
 }

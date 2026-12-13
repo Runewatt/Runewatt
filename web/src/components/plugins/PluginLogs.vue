@@ -180,7 +180,7 @@ onBeforeUnmount(() => { generation++; stopTimer() })
 .log-title { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; min-width: 0; }
 h2 { margin: 0; font-size: var(--t-xl); overflow-wrap: anywhere; }
 .live-status { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-muted); font-size: var(--t-xs); }
-.live-status > span { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-muted); }
+.live-status > span { width: 7px; height: 7px; border-radius: var(--radius-dot); background: var(--ink-muted); }
 .live-status > .active { background: var(--state-locked); }
 .log-toolbar { flex-wrap: wrap; padding-top: 0; border-bottom: 1px solid var(--line); }
 .search { display: flex; align-items: center; gap: 8px; flex: 1 1 260px; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-s); padding: 0 10px; }

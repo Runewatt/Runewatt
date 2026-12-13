@@ -191,7 +191,7 @@ async function remove() {
   flex: none;
   width: 46px;
   height: 28px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface-3);
   transition: background-color 160ms;
 }
@@ -201,7 +201,7 @@ async function remove() {
   left: 3px;
   width: 22px;
   height: 22px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   background: var(--ink);
   transition: transform 180ms var(--ease-spring);
 }

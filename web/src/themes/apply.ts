@@ -1,4 +1,4 @@
-import { contrastRatio, mixOver, readableInk, resolveTokens, type FontChoice, type ShadowStyle, type Theme } from './schema'
+import { contrastRatio, mixOver, readableInk, resolveTokens, type CornerShape, type FontChoice, type ShadowStyle, type Theme } from './schema'
 
 export const FONT_STACKS: Record<FontChoice, string> = {
   bricolage: "'Bricolage Grotesque Variable', 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif",
@@ -232,6 +232,34 @@ function borderVars(theme: Theme): Record<string, string> {
 }
 
 /**
+ * How much of a corner's radius a browser that can't draw the shape keeps (1 - cut): the corner
+ * shape is the first choice, and these are the nearest round corners to it. A bevel or a notch
+ * looks closest to a small radius, a scoop to an almost square corner.
+ */
+const CORNER_CUT: Record<CornerShape, number> = { round: 0, squircle: 0, leaf: 0, bevel: 0.6, notch: 0.75, scoop: 0.75 }
+
+/**
+ * Corner shapes for the theme's radii, pills and dots (corner-shapes.ts draws them): the shape
+ * itself, and how far each radius shrinks where the browser can't draw it (`--*-cut`, and
+ * `--*-odd-cut` for top right and bottom left, which a leaf keeps square).
+ */
+export function shapeVars(theme: Theme): Record<string, string> {
+  const corners = theme.effects?.corners ?? 'round'
+  // Corner shapes per corner: a leaf rounds top left and bottom right and squares the others.
+  const shape = corners === 'leaf' ? 'round square' : corners
+  const cut = String(CORNER_CUT[corners])
+  const odd = corners === 'leaf' ? '1' : cut
+  const s = theme.radius?.s ?? 8
+  const v: Record<string, string> = { '--corner-shape': shape, '--corner-cut': cut, '--corner-odd-cut': odd }
+  if (theme.effects?.pills === 'corners') Object.assign(v, { '--radius-pill': `${s}px`, '--pill-shape': shape, '--pill-cut': cut, '--pill-odd-cut': odd })
+  else Object.assign(v, { '--radius-pill': '999px', '--pill-shape': 'round', '--pill-cut': '0', '--pill-odd-cut': '0' })
+  // A square dot keeps a little of the theme's rounding, but never so much that a small one turns round again.
+  if (theme.effects?.dots === 'square') Object.assign(v, { '--radius-dot': `min(${s}px, 22%)`, '--dot-shape': shape })
+  else Object.assign(v, { '--radius-dot': '50%', '--dot-shape': 'round' })
+  return v
+}
+
+/**
  * A picked accent, readable on this theme: it's text too (links, category names, the Signed
  * badge), so one that doesn't reach 4.5:1 on the surfaces is moved toward the theme's ink in
  * small steps, keeping its hue. The same cobalt reads as itself on a light theme and as a
@@ -282,9 +310,7 @@ export function themeVars(theme: Theme, accentOverride?: string | null, opts: { 
     v['--elev-1'] = withRule(v['--elev-1'])
     v['--elev-2'] = withRule(v['--elev-2'], '0 0 0 1px var(--line)')
   }
-  // Corner shapes per corner: a leaf rounds top left and bottom right and squares the others.
-  const corners = theme.effects?.corners ?? 'round'
-  v['--corner-shape'] = corners === 'leaf' ? 'round square' : corners
+  Object.assign(v, shapeVars(theme))
   const ring = theme.effects?.focusRing ?? 'solid'
   v['--focus-style'] = ring
   // A double line needs room for two strokes and a gap; dots read better a little heavier.

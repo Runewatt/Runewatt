@@ -202,7 +202,7 @@ const label = computed(() => props.card.title || (entity.value?.attributes.frien
   align-items: center;
   gap: 4px;
   padding: 3px 9px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   backdrop-filter: var(--surface-filter);
   -webkit-backdrop-filter: var(--surface-filter);
@@ -239,7 +239,7 @@ const label = computed(() => props.card.title || (entity.value?.attributes.frien
   max-width: 100%;
   height: 30px;
   padding: 0 12px 0 8px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--elev-1);
@@ -262,7 +262,7 @@ const label = computed(() => props.card.title || (entity.value?.attributes.frien
   align-items: center;
   gap: 2px;
   padding: 3px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   box-shadow: var(--elev-1);
 }
@@ -307,7 +307,7 @@ const label = computed(() => props.card.title || (entity.value?.attributes.frien
   place-items: center;
   width: 30px;
   height: 30px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   color: var(--ink);
 }
 .tool:hover {

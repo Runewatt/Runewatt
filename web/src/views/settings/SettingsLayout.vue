@@ -273,7 +273,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
   content: '';
   position: absolute;
   inset: 0 3px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--ink-muted);
 }
 .nav-thumb.visible { opacity: 0.7; pointer-events: auto; }
@@ -299,7 +299,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
   gap: 8px;
   padding: 0 12px;
   min-height: 44px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   backdrop-filter: var(--surface-filter);
   -webkit-backdrop-filter: var(--surface-filter);

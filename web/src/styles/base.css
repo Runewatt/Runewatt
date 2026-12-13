@@ -51,8 +51,13 @@
   --page-art-size: auto;
   --text-glow: none;
   --scanlines: 0;
-  /* Corners drawn with the theme's radii take this shape (vite.config.ts `cornerShapes`). */
+  /* Corners drawn with the theme's radii take this shape (corner-shapes.ts); pills and dots have
+     their own, round unless the theme asks (themes/apply.ts `shapeVars`). */
   --corner-shape: round;
+  --radius-pill: 999px;
+  --pill-shape: round;
+  --radius-dot: 50%;
+  --dot-shape: round;
 
   /* type scale: major third from 16px */
   --t-xs: 0.8rem;
@@ -72,6 +77,14 @@
 
   color-scheme: dark;
   -webkit-text-size-adjust: 100%;
+}
+
+/* Browsers that can't draw corner shapes round every corner instead; there, a theme's cut and
+   stepped corners shrink to small round ones (`--corner-cut`, corner-shapes.ts). */
+@supports not (corner-shape: round) {
+  :root {
+    --no-corner-shape: 1;
+  }
 }
 
 *,
@@ -212,7 +225,7 @@ a {
   gap: 0.5em;
   min-height: 44px;
   padding: 0 1.1em;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-weight: 700;
   background: var(--surface-2);
   border: var(--outline);
@@ -265,7 +278,7 @@ a {
   place-items: center;
   width: 40px;
   height: 40px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   color: var(--ink-muted);
   transition:
     background-color 160ms,
@@ -345,12 +358,12 @@ textarea.input {
 }
 .range::-webkit-slider-runnable-track {
   height: 6px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: linear-gradient(to right, var(--fill) var(--pct), var(--surface-3) var(--pct));
 }
 .range::-moz-range-track {
   height: 6px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: linear-gradient(to right, var(--fill) var(--pct), var(--surface-3) var(--pct));
 }
 .range::-webkit-slider-thumb {
@@ -358,7 +371,7 @@ textarea.input {
   width: 18px;
   height: 18px;
   margin-top: -6px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   background: var(--ink);
   border: 3px solid var(--fill);
   transition: transform 140ms var(--ease-spring);
@@ -366,7 +379,7 @@ textarea.input {
 .range::-moz-range-thumb {
   width: 14px;
   height: 14px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   background: var(--ink);
   border: 3px solid var(--fill);
 }
@@ -386,7 +399,7 @@ textarea.input {
   align-items: center;
   gap: 6px;
   padding: 3px 10px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   font-size: var(--t-xs);
   font-weight: 700;
   background: var(--surface-2);

@@ -78,7 +78,7 @@ const vars = computed(() => themeVars(props.theme))
 .pv-chip {
   width: 26px;
   height: 10px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--accent);
 }
 .pv-grid {
@@ -107,7 +107,7 @@ const vars = computed(() => themeVars(props.theme))
 .pv-bulb {
   width: 12px;
   height: 12px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   background: var(--state-light);
   box-shadow: 0 0 calc(10px * var(--glow-k)) var(--state-light);
   margin-bottom: 4px;
@@ -138,7 +138,7 @@ const vars = computed(() => themeVars(props.theme))
 .pv-toggle {
   width: 24px;
   height: 13px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--on);
   display: flex;
   justify-content: flex-end;
@@ -148,7 +148,7 @@ const vars = computed(() => themeVars(props.theme))
 .pv-toggle span {
   width: 9px;
   height: 9px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   background: var(--surface-solid);
 }
 .pv-dots {
@@ -159,7 +159,7 @@ const vars = computed(() => themeVars(props.theme))
 .pv-dots i {
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
 }
 .pv-dots .lock {
   background: var(--state-locked);

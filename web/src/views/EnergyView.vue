@@ -546,14 +546,14 @@ const meterFields = computed(() => [
 .kinds {
   display: inline-flex;
   padding: 3px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   border: 1px solid var(--line);
 }
 .kind {
   min-height: 36px;
   padding: 0 16px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: none;
   border: 0;
   color: var(--ink-muted);
@@ -578,7 +578,7 @@ const meterFields = computed(() => [
   place-items: center;
   width: 36px;
   height: 36px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
@@ -792,14 +792,14 @@ th:first-child {
 }
 .dbar {
   height: 10px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--line);
   overflow: hidden;
 }
 .dbar span {
   display: block;
   height: 100%;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--c-grid);
 }
 .untracked .dbar span {

@@ -37,7 +37,7 @@ const items = computed(() => props.ids.map((id) => ({ id, e: hass.entities[id] }
   gap: 6px;
   height: 32px;
   padding: 0 12px 0 10px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   border: var(--outline, 1px solid var(--line));
   color: var(--ink);

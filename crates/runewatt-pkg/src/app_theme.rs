@@ -7,9 +7,9 @@
 //!
 //! * unknown keys are errors, not warnings;
 //! * colors are hex only (`#rgb` or `#rrggbb`, no alpha), never `rgb()`, `var()` or other CSS;
-//! * fonts, patterns, borders, corners, shadows and focus rings come from the built-in lists;
-//!   numbers are range-checked; the backdrop is a named pattern drawn by the app, never CSS or
-//!   an image;
+//! * fonts, patterns, borders, corners, pills, dots, shadows and focus rings come from the
+//!   built-in lists; numbers are range-checked; the backdrop is a named pattern drawn by the
+//!   app, never CSS or an image;
 //! * text must stay readable: ink on the page, cards, raised surfaces, every backdrop field
 //!   and glass over each, muted text on cards and text on accent buttons all have floors.
 //!
@@ -64,6 +64,10 @@ pub const BACKDROP_PATTERNS: &[&str] = &[
 ];
 pub const BORDER_STYLES: &[&str] = &["line", "bevel", "brutal", "double", "dashed", "engraved", "rule"];
 pub const CORNER_SHAPES: &[&str] = &["round", "bevel", "notch", "scoop", "squircle", "leaf"];
+/// Pills: fully round, or with the theme's small radius and corner shape.
+pub const PILL_SHAPES: &[&str] = &["round", "corners"];
+/// Dots and round knobs: round, or square with the theme's small radius and corner shape.
+pub const DOT_SHAPES: &[&str] = &["round", "square"];
 pub const SHADOW_STYLES: &[&str] = &["soft", "hard", "long", "pressed", "gloss"];
 pub const FOCUS_RINGS: &[&str] = &["solid", "double", "dashed", "dotted"];
 pub const HEADING_CASES: &[&str] = &["normal", "upper", "small-caps"];
@@ -201,6 +205,8 @@ pub fn validate_app_theme(input: &Value) -> Checked {
             "textGlow",
             "scanlines",
             "corners",
+            "pills",
+            "dots",
             "shadow",
             "focusRing",
             "iconStroke",
@@ -220,6 +226,8 @@ pub fn validate_app_theme(input: &Value) -> Checked {
         }
         pick(&mut v, &mut m, e, "effects", "border", BORDER_STYLES);
         pick(&mut v, &mut m, e, "effects", "corners", CORNER_SHAPES);
+        pick(&mut v, &mut m, e, "effects", "pills", PILL_SHAPES);
+        pick(&mut v, &mut m, e, "effects", "dots", DOT_SHAPES);
         pick(&mut v, &mut m, e, "effects", "shadow", SHADOW_STYLES);
         pick(&mut v, &mut m, e, "effects", "focusRing", FOCUS_RINGS);
         out.insert("effects".into(), m.into());
@@ -331,11 +339,15 @@ mod tests {
     fn accepts_and_normalizes() {
         let mut t = base();
         t["tokens"]["bg"] = "#E9E2D0".into();
-        t["effects"] = json!({"border": "bevel", "corners": "bevel", "scanlines": false, "iconStroke": 2.25});
+        t["effects"] = json!({"border": "bevel", "corners": "bevel", "pills": "corners", "dots": "square", "scanlines": false, "iconStroke": 2.25});
         t["backdrop"] = json!({"pattern": "bands", "colors": ["#f3d9b5", "#ead2ab"], "size": 14});
         let out = validate_app_theme(&t).unwrap();
         assert_eq!(out["tokens"]["bg"], "#e9e2d0");
         assert_eq!(out["backdrop"]["pattern"], "bands");
+        assert_eq!(
+            (out["effects"]["pills"].as_str(), out["effects"]["dots"].as_str()),
+            (Some("corners"), Some("square"))
+        );
     }
 
     #[test]
@@ -350,6 +362,8 @@ mod tests {
             Box::new(|t| t["tokens"]["extra"] = "#000000".into()),
             Box::new(|t| t["font"] = json!({"display": "url(https://example.com/x.woff2)"})),
             Box::new(|t| t["effects"] = json!({"glow": 9})),
+            Box::new(|t| t["effects"] = json!({"pills": "square"})),
+            Box::new(|t| t["effects"] = json!({"dots": "corners"})),
             Box::new(|t| t["backdrop"] = json!({"pattern": "image", "colors": ["#ffffff"]})),
             Box::new(|t| t["backdrop"] = json!({"pattern": "bands", "colors": ["#26221b"]})),
             Box::new(|t| t["backdrop"] = json!({"pattern": "mesh", "colors": []})),
@@ -402,6 +416,8 @@ mod tests {
         assert_eq!(list("BACKDROP_PATTERNS"), own(BACKDROP_PATTERNS));
         assert_eq!(list("BORDER_STYLES"), own(BORDER_STYLES));
         assert_eq!(list("CORNER_SHAPES"), own(CORNER_SHAPES));
+        assert_eq!(list("PILL_SHAPES"), own(PILL_SHAPES));
+        assert_eq!(list("DOT_SHAPES"), own(DOT_SHAPES));
         assert_eq!(list("SHADOW_STYLES"), own(SHADOW_STYLES));
         assert_eq!(list("FOCUS_RINGS"), own(FOCUS_RINGS));
         assert_eq!(list("HEADING_CASES"), own(HEADING_CASES));

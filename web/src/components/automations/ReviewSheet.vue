@@ -213,7 +213,7 @@ async function reject() {
   height: 40px;
   display: grid;
   place-items: center;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   flex: none;
 }
 .icon-btn:hover {

@@ -94,11 +94,28 @@ export type BorderStyle = (typeof BORDER_STYLES)[number]
 /**
  * The shape of rounded corners, sized by `radius`: rounded, cut off at 45° (`bevel`), cut in
  * one square step (`notch`), curved inward (`scoop`), a squircle, or a leaf (`leaf`: the top-left
- * and bottom-right corners round, the other two square). Browsers that can't draw a shape round
- * the corners instead. Pills and circles stay round.
+ * and bottom-right corners round, the other two square). Browsers that can't draw a shape get
+ * the nearest they can: small round corners for bevel, notch and scoop, round ones for a
+ * squircle, and a leaf's square corners stay square. Pills and dots stay round unless `pills`
+ * and `dots` say otherwise.
  */
 export const CORNER_SHAPES = ['round', 'bevel', 'notch', 'scoop', 'squircle', 'leaf'] as const
 export type CornerShape = (typeof CORNER_SHAPES)[number]
+
+/**
+ * Pills (buttons, chips, badges, tabs, search fields, switch and slider tracks): fully round, or
+ * with the theme's small radius and corner shape (`corners`), like keys on a panel.
+ */
+export const PILL_SHAPES = ['round', 'corners'] as const
+export type PillShape = (typeof PILL_SHAPES)[number]
+
+/**
+ * Dots and round knobs (status lights, switch and slider thumbs, icon buttons, avatars): round, or
+ * square with the theme's small radius and corner shape (`square`). Spinners, map pins and color
+ * pickers stay round.
+ */
+export const DOT_SHAPES = ['round', 'square'] as const
+export type DotShape = (typeof DOT_SHAPES)[number]
 
 /**
  * How cards cast shadows, scaled by `elevation`: soft and blurred, a hard offset print (`hard`),
@@ -139,6 +156,10 @@ export interface Theme {
     scanlines?: boolean
     /** Corner shape for cards, buttons and fields (see CORNER_SHAPES). */
     corners?: CornerShape
+    /** How pills are drawn (see PILL_SHAPES); `round` by default. */
+    pills?: PillShape
+    /** How dots and round knobs are drawn (see DOT_SHAPES); `round` by default. */
+    dots?: DotShape
     /** Shadow style for cards (see SHADOW_STYLES). */
     shadow?: ShadowStyle
     /** How the keyboard focus ring is drawn (see FOCUS_RINGS). */
@@ -335,6 +356,14 @@ export function validateTheme(input: unknown): ValidationResult {
       if (effects.corners !== undefined) {
         if (!(CORNER_SHAPES as readonly unknown[]).includes(effects.corners)) errors.push(tr('ty.one_of', { key: 'effects.corners', list: CORNER_SHAPES.join(', ') }))
         else outEffects.corners = effects.corners as CornerShape
+      }
+      if (effects.pills !== undefined) {
+        if (!(PILL_SHAPES as readonly unknown[]).includes(effects.pills)) errors.push(tr('ty.one_of', { key: 'effects.pills', list: PILL_SHAPES.join(', ') }))
+        else outEffects.pills = effects.pills as PillShape
+      }
+      if (effects.dots !== undefined) {
+        if (!(DOT_SHAPES as readonly unknown[]).includes(effects.dots)) errors.push(tr('ty.one_of', { key: 'effects.dots', list: DOT_SHAPES.join(', ') }))
+        else outEffects.dots = effects.dots as DotShape
       }
       if (effects.shadow !== undefined) {
         if (!(SHADOW_STYLES as readonly unknown[]).includes(effects.shadow)) errors.push(tr('ty.one_of', { key: 'effects.shadow', list: SHADOW_STYLES.join(', ') }))

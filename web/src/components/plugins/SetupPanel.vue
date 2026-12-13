@@ -107,7 +107,7 @@ onBeforeUnmount(() => { epoch++; clearInterval(timer) })
 <style scoped>
 .setup-panel { display: grid; gap: 12px; min-width: 0; overflow-wrap: anywhere; }
 header { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.setup-state { border-radius: 99px; padding: 4px 10px; background: var(--surface-2); font-size: var(--t-xs); }
+.setup-state { border-radius: var(--radius-pill); padding: 4px 10px; background: var(--surface-2); font-size: var(--t-xs); }
 .connected { color: var(--on); }
 p { margin: 0; font-size: var(--t-s); line-height: 1.5; }
 .hint { color: var(--ink-muted); }

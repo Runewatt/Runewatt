@@ -203,7 +203,7 @@ async function done() {
   gap: 10px;
   padding: 0 14px;
   margin-bottom: 12px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   backdrop-filter: var(--surface-filter);
   -webkit-backdrop-filter: var(--surface-filter);
@@ -263,7 +263,7 @@ async function done() {
 .switch {
   width: 46px;
   height: 28px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface-3);
   position: relative;
   flex: none;
@@ -281,7 +281,7 @@ async function done() {
   left: 3px;
   width: 22px;
   height: 22px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   background: var(--ink);
   transition: transform 220ms var(--ease-spring);
 }

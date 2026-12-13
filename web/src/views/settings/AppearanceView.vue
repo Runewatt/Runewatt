@@ -316,7 +316,7 @@ h2 {
   grid-template-columns: repeat(3, 1fr);
   width: min(100%, 480px);
   padding: 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   border: 1px solid var(--line);
   box-shadow: var(--elev-1);
@@ -327,7 +327,7 @@ h2 {
   bottom: 5px;
   left: 5px;
   width: calc((100% - 10px) / 3);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--selection);
   box-shadow: 0 4px 14px color-mix(in oklab, var(--selection) 40%, transparent);
   transition: transform 420ms var(--ease-spring);
@@ -346,7 +346,7 @@ h2 {
   justify-content: center;
   gap: 8px;
   min-height: 46px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-weight: 700;
   color: var(--ink-muted);
   transition: color 240ms;
@@ -429,7 +429,7 @@ h2 {
   font-weight: 700;
   color: var(--ink-muted);
   background: var(--surface-2);
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   padding: 1px 8px;
 }
 .tdesc {
@@ -442,7 +442,7 @@ h2 {
   right: 12px;
   width: 22px;
   height: 22px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   display: grid;
   place-items: center;
   background: var(--selection);
@@ -482,7 +482,7 @@ h2 {
 .acc {
   width: 38px;
   height: 38px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   border: 3px solid var(--bg);
   box-shadow: 0 0 0 2px transparent;
   transition:
@@ -498,7 +498,7 @@ h2 {
 .acc.none {
   width: auto;
   padding: 0 16px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--control-line);
   background: var(--surface-2);
   font-size: var(--t-s);
@@ -590,7 +590,7 @@ h2 {
 .dotc {
   width: 14px;
   height: 14px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
 }
 
 @media (max-width: 480px) {

@@ -20,7 +20,7 @@ const shown = computed(() => (props.count > 99 ? '99+' : String(props.count)))
   height: 17px;
   padding: 0 4px;
   border: 1px solid transparent;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--warn);
   color: color-mix(in oklab, var(--warn) 12%, #000);
   font-size: 10.5px;

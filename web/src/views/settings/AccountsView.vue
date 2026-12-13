@@ -660,7 +660,7 @@ h3 {
   width: 36px;
   height: 36px;
   flex: none;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 800;

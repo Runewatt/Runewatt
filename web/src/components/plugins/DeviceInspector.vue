@@ -236,7 +236,7 @@ h3 {
   align-items: center;
   gap: 4px;
   padding: 1px 8px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   font-size: var(--t-xs);
   font-weight: 700;
   color: var(--ink-muted);

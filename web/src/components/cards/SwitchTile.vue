@@ -44,7 +44,7 @@ function toggle() {
   bottom: 16px;
   width: 40px;
   height: 24px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface-3);
   transition: background-color 240ms;
 }
@@ -54,7 +54,7 @@ function toggle() {
   left: 3px;
   width: 18px;
   height: 18px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   background: var(--ink-muted);
   transition:
     transform 280ms var(--ease-spring),

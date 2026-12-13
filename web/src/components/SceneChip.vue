@@ -40,7 +40,7 @@ async function activate() {
   gap: 8px;
   min-height: 44px;
   padding: 0 18px 0 14px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   border: var(--outline);
   font-weight: 700;

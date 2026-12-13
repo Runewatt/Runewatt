@@ -128,7 +128,7 @@ function nameOf(id: string): string {
 .badge {
   margin-inline-start: 6px;
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: var(--t-xs);
   background: var(--danger-soft);
   color: var(--danger);

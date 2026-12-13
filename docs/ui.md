@@ -245,7 +245,9 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
                                     //   | rule (a heavy rule in `line` across the top of cards, no other edge)
     "corners": "round",             // optional: round | bevel (cut) | notch (stepped) | scoop (inward curve) | squircle
                                     //   | leaf (top left and bottom right round, the others square);
-                                    //   browsers without `corner-shape` draw them round
+                                    //   browsers without `corner-shape` get the nearest they can draw (below)
+    "pills": "round",               // optional: round | corners (pills take radius.s and the corner shape, like keys)
+    "dots": "round",                // optional: round | square (dots and round knobs, squared at radius.s)
     "shadow": "soft",               // optional: soft | hard (offset, no blur) | long (stepped diagonal) | pressed (inset) | gloss (sheen)
     "focusRing": "solid",           // optional: keyboard focus ring in `focus`: solid | double | dashed | dotted
     "iconStroke": 1.75,             // optional: line weight of outline icons, 1–3
@@ -289,16 +291,29 @@ and `blur` (0–32 px) blurs what's behind panels and tiles. Contrast is checked
 mixed over `bg` and over every backdrop color, so text stays readable wherever a panel sits. On
 devices set to reduce transparency (`prefers-reduced-transparency`), surfaces are drawn solid.
 
+**Corners, pills and dots.** Every `border-radius` drawn with `var(--radius-s|m|l)` takes the
+theme's corner shape; pills (`var(--radius-pill)`: buttons, chips, badges, tabs, search fields,
+switch and slider tracks) and dots (`var(--radius-dot)`: status lights, switch and slider thumbs,
+icon buttons, avatars) are round unless the theme's `pills` and `dots` say otherwise. Spinners, map
+pins and color pickers are always round, and so are native radio buttons. Components only use the
+variables: `src/corner-shapes.ts`, a PostCSS step in the build, adds the matching `corner-shape`
+after each such radius (not in `:focus` rules, whose rings follow what they surround). Browsers that
+can't draw `corner-shape` round every corner, which is the opposite of a cut or stepped corner, so
+there (`@supports not (corner-shape: round)` sets `--no-corner-shape: 1`) the same step shrinks the
+radius by `--corner-cut` (bevel keeps 40%, notch and scoop 25%) and a leaf keeps its square corners
+square (`--corner-odd-cut`).
+
 Compiled variables: every token becomes `--<token>`; plus `--radius-s/m/l`, `--font-display`,
 `--font-body`, `--glow-k`, `--outline-w`, `--outline`, `--elev-1`, `--elev-2` (shadow stacks tinted
 by `--shadow`, or hard ones for `brutal`; `rule` adds its top rule here) and `--elev-k`; `--page-art` and `--page-art-size` (the
 backdrop, drawn by `body::before`); `--surface-solid` (the surface color even under glass, for
 switch knobs), `--surface-filter` and `--card-blur` (glass); `--text-glow`; `--scanlines` (0 or 1);
-`--corner-shape` (one to four values, like `border-radius`); `--display-weight`, `--tracking`,
+`--corner-shape` (one to four values, like `border-radius`), `--corner-cut` and `--corner-odd-cut`;
+`--radius-pill`, `--pill-shape`, `--pill-cut` and `--pill-odd-cut`; `--radius-dot` and `--dot-shape`; `--display-weight`, `--tracking`,
 `--title-transform` and `--title-caps` (headings); `--focus-style` and `--focus-w` (the focus ring);
 `--icon-stroke`.
 Panels that draw on `--surface` also set `backdrop-filter: var(--surface-filter)`. Themed dashboards
-reset the glass, glow, corner-shape and icon-stroke variables in their scope. Derived in CSS with `color-mix()`: `--ink-faint`, `--accent-soft`, `--on-soft`,
+reset the glass, glow, corner-shape, pill, dot and icon-stroke variables in their scope. Derived in CSS with `color-mix()`: `--ink-faint`, `--accent-soft`, `--on-soft`,
 `--danger-soft`, `--warn-soft`.
 
 Where the state tokens are used: climate dial and sensor graphs (`state-heat`, `state-cool`), lock

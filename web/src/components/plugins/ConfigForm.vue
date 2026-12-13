@@ -256,7 +256,7 @@ textarea.input {
   gap: 4px;
   min-height: 32px;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: var(--outline);
   background: var(--surface-2, var(--surface));
   color: inherit;

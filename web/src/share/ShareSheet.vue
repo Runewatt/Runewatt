@@ -283,7 +283,7 @@ h3 {
   gap: 7px;
   min-height: 40px;
   padding: 0 14px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface-2);
   border: 1.5px solid transparent;
   font-weight: 700;

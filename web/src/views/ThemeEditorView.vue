@@ -653,14 +653,14 @@ summary {
   flex-wrap: wrap;
   gap: 4px;
   padding: 3px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface-2);
 }
 .seg button {
   flex: 1;
   min-height: 34px;
   padding: 0 10px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   font-weight: 700;
   font-size: var(--t-s);
   color: var(--ink-muted);

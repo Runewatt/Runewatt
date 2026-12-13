@@ -58,7 +58,7 @@ function pick(e: Event) {
   min-height: 38px;
   padding: 0 32px 0 12px;
   border: 0;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   font: inherit;
   font-size: var(--t-s);
   font-weight: 650;

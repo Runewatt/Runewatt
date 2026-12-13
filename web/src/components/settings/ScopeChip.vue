@@ -22,7 +22,7 @@ const riskWord = computed(() => t(RISK_KEY[risk.value]!))
   align-items: center;
   gap: 6px;
   padding: 3px 10px 3px 8px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   font-size: var(--t-xs);
   font-weight: 700;
   white-space: nowrap;
@@ -33,7 +33,7 @@ const riskWord = computed(() => t(RISK_KEY[risk.value]!))
 .dot {
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   background: var(--state-locked);
   flex: none;
 }

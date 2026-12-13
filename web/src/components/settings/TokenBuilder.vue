@@ -350,7 +350,7 @@ h3 {
   right: 14px;
   width: 9px;
   height: 9px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   background: var(--state-locked);
 }
 .prisk[data-risk='review'] {
@@ -435,7 +435,7 @@ h3 {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   color: var(--ink-muted);
 }
 .chip-btn:hover {
@@ -482,7 +482,7 @@ h3 {
   content: '';
   width: 8px;
   height: 8px;
-  border-radius: 50%;
+  border-radius: var(--radius-dot);
   background: var(--state-locked);
   flex: none;
   transform: translateY(-1px);
