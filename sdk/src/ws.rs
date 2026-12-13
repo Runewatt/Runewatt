@@ -31,6 +31,17 @@ fn random<const N: usize>() -> Result<[u8; N]> {
     Ok(b)
 }
 
+/// An extra upgrade header: a token name that isn't one the handshake sets itself, and a
+/// value without control characters (so it can't split the request).
+fn valid_header(name: &str, value: &str) -> bool {
+    const OWN: [&str; 6] =
+        ["host", "upgrade", "connection", "sec-websocket-key", "sec-websocket-version", "content-length"];
+    !name.is_empty()
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b))
+        && !OWN.iter().any(|o| o.eq_ignore_ascii_case(name))
+        && !value.chars().any(|c| c.is_control() && c != '\t')
+}
+
 impl WebSocket {
     /// Perform the HTTP upgrade on an already-connected socket.
     pub fn handshake(conn: TcpConn, host: &str, path: &str, timeout: Duration) -> Result<Self> {
@@ -45,15 +56,37 @@ impl WebSocket {
         timeout: Duration,
         max_message: usize,
     ) -> Result<Self> {
+        Self::handshake_with_headers(conn, host, path, &[], timeout, max_message)
+    }
+
+    /// [`handshake_with_limit`](Self::handshake_with_limit) that also sends `headers` with the
+    /// upgrade request, such as an API key the server wants (`X-API-Key`). Names must be HTTP
+    /// tokens, values must not contain line breaks, and the handshake's own headers can't be
+    /// replaced.
+    pub fn handshake_with_headers(
+        conn: TcpConn,
+        host: &str,
+        path: &str,
+        headers: &[(&str, &str)],
+        timeout: Duration,
+        max_message: usize,
+    ) -> Result<Self> {
         if max_message == 0 || max_message > 16 * 1024 * 1024 {
             bail!("websocket message limit must be between 1 byte and 16 MiB");
         }
         if host.contains(['\r', '\n']) || path.contains(['\r', '\n']) {
             bail!("invalid websocket address");
         }
+        let mut extra = String::new();
+        for (name, value) in headers {
+            if !valid_header(name, value) {
+                bail!("invalid websocket request header");
+            }
+            extra.push_str(&format!("{name}: {value}\r\n"));
+        }
         let key = base64_encode(&random::<16>()?);
         let req = format!(
-            "GET {path} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
+            "GET {path} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n{extra}\r\n"
         );
         conn.write(req.as_bytes())?;
         let head = conn.read_until(b"\r\n\r\n", 16 * 1024, timeout)?;
