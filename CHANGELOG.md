@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.6 (2026-12-12)
+
+- Add a bounded scoped-UDP inbox and a callback-driven task to the plugin SDK, the generic halves of the Matter transport adapter. Waiting and receiving are cancel-safe, and a per-callback budget keeps a flood from monopolizing a plugin. CI now runs the SDK unit tests.
+
 ## v0.8.5 (2026-12-12)
 
 - Add scoped IPv6 mDNS discovery to `runewatt:udp@0.3.0`. Answers return IPv6 endpoints with interface scope, SRV port and TXT data under the existing `lan:discover:mdns` grant and budget. Discovered endpoints authorize IPv6 sends to exactly that scope and port, and never widen other transports.
