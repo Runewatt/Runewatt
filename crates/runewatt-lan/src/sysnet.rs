@@ -158,6 +158,40 @@ pub fn wake_neighbors(hosts: &[std::net::Ipv4Addr], settle: std::time::Duration)
     std::thread::sleep(settle);
 }
 
+/// Where a broadcast goes: the limited broadcast address, which the OS sends out one
+/// interface of its choosing, and the directed broadcast of each home network this machine is
+/// on, so a host with container bridges or a VPN still reaches the devices on its LAN.
+pub fn broadcast_targets() -> Vec<std::net::Ipv4Addr> {
+    let mut nets = Vec::new();
+    if let Ok(ifs) = if_addrs::get_if_addrs() {
+        for i in ifs {
+            if let if_addrs::IfAddr::V4(a) = &i.addr
+                && !NOT_HOME.iter().any(|p| i.name.starts_with(p))
+            {
+                nets.push((a.ip, a.netmask));
+            }
+        }
+    }
+    broadcasts_of(&nets)
+}
+
+/// The limited broadcast address, then each private `(address, netmask)` network's own.
+pub fn broadcasts_of(nets: &[(std::net::Ipv4Addr, std::net::Ipv4Addr)]) -> Vec<std::net::Ipv4Addr> {
+    let mut out = vec![std::net::Ipv4Addr::BROADCAST];
+    for &(ip, mask) in nets {
+        let m = u32::from(mask);
+        // A /31 or /32 has no broadcast address of its own.
+        if !ip.is_private() || ip.is_loopback() || m.count_ones() > 30 {
+            continue;
+        }
+        let b = std::net::Ipv4Addr::from(u32::from(ip) | !m);
+        if !out.contains(&b) {
+            out.push(b);
+        }
+    }
+    out
+}
+
 /// Interfaces that are containers' or VPNs' own networks, not the home network.
 const NOT_HOME: [&str; 8] = ["docker", "br-", "veth", "virbr", "cni", "flannel", "tailscale", "zt"];
 
@@ -249,6 +283,19 @@ pub fn hosts_around(nets: &[(std::net::Ipv4Addr, std::net::Ipv4Addr)]) -> Vec<st
 mod tests {
     use super::*;
     use std::net::Ipv4Addr;
+
+    #[test]
+    fn broadcasts_go_to_each_home_network_as_well() {
+        let ip = |s: &str| s.parse::<Ipv4Addr>().unwrap();
+        let nets = [
+            (ip("192.168.0.10"), ip("255.255.255.0")),
+            (ip("192.168.0.11"), ip("255.255.255.0")),
+            (ip("10.1.2.3"), ip("255.255.0.0")),
+            (ip("100.112.93.26"), ip("255.192.0.0")),
+            (ip("192.168.9.9"), ip("255.255.255.255")),
+        ];
+        assert_eq!(broadcasts_of(&nets), [ip("255.255.255.255"), ip("192.168.0.255"), ip("10.1.255.255")]);
+    }
 
     #[test]
     fn virtual_networks_require_interface_evidence_and_respect_more_specific_routes() {

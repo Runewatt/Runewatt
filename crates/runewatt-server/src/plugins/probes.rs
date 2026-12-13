@@ -41,9 +41,9 @@ pub fn run(name: &str, net: &mut dyn Network) -> Vec<Probed> {
         "onvif" => onvif(net),
         "knx" => knx(net),
         "bacnet" => bacnet(net),
-        "consoles" => consoles(net),
+        "consoles" => consoles(net, &runewatt_lan::sysnet::neighbors()),
         "broadlink" => broadlink(net),
-        "kasa" => kasa(net),
+        "kasa" => kasa(net, &runewatt_lan::sysnet::neighbors()),
         "jellyfin" => jellyfin(net),
         "plex" => plex(net),
         "ecowitt" => ecowitt(net),
@@ -266,11 +266,13 @@ fn daikin(net: &mut dyn Network) -> Result<Vec<Probed>, LanError> {
 
 // TP-Link Kasa and Tapo: the scrambled `get_sysinfo` older devices answer on UDP 9999, and the
 // 16-byte query newer ones answer on UDP 20002 (`runewatt_kasa`).
-fn kasa(net: &mut dyn Network) -> Result<Vec<Probed>, LanError> {
+fn kasa(net: &mut dyn Network, hosts: &[Ipv4Addr]) -> Result<Vec<Probed>, LanError> {
     use runewatt_kasa as k;
     let mut sock = net.udp_bind(0)?;
-    sock.broadcast(k::IOT_PORT, &k::xor_encrypt(k::SYSINFO.as_bytes()))?;
+    let iot = k::xor_encrypt(k::SYSINFO.as_bytes());
+    sock.broadcast(k::IOT_PORT, &iot)?;
     sock.broadcast(k::DISCOVERY_PORT, &k::DISCOVERY_QUERY)?;
+    ask_each(&mut *sock, hosts, &[(&iot, k::IOT_PORT), (&k::DISCOVERY_QUERY, k::DISCOVERY_PORT)]);
     Ok(collect(&mut *sock, WAIT)
         .into_iter()
         .filter_map(|(ip, port, d)| {
@@ -307,15 +309,16 @@ fn broadlink(net: &mut dyn Network) -> Result<Vec<Probed>, LanError> {
 }
 
 // Game consoles and Steam: PlayStation, Xbox and Steam discovery requests (`runewatt-consoles`).
-fn consoles(net: &mut dyn Network) -> Result<Vec<Probed>, LanError> {
+fn consoles(net: &mut dyn Network, hosts: &[Ipv4Addr]) -> Result<Vec<Probed>, LanError> {
     use runewatt_lan::consoles as rc;
     let mut sock = net.udp_bind(0)?;
     let (ps, xbox, steam) = (rc::ps_search(), rc::xbox_search(), rc::steam_search(rand::random()));
-    for (data, port) in
-        [(&ps, rc::PS_PORTS[0]), (&ps, rc::PS_PORTS[1]), (&xbox, rc::XBOX_PORT), (&steam, rc::STEAM_PORT)]
-    {
+    let asks: [(&[u8], u16); 4] =
+        [(&ps, rc::PS_PORTS[0]), (&ps, rc::PS_PORTS[1]), (&xbox, rc::XBOX_PORT), (&steam, rc::STEAM_PORT)];
+    for (data, port) in asks {
         sock.broadcast(port, data)?;
     }
+    ask_each(&mut *sock, hosts, &asks);
     Ok(collect(&mut *sock, WAIT)
         .into_iter()
         .filter_map(|(ip, port, d)| {
@@ -328,6 +331,16 @@ fn consoles(net: &mut dyn Network) -> Result<Vec<Probed>, LanError> {
             Some(found("consoles", label, ip))
         })
         .collect())
+}
+
+/// Also send each request to each known host: a device asleep or on a network the broadcast
+/// doesn't leave by still answers its own address. A send that fails is skipped.
+fn ask_each(sock: &mut dyn Datagrams, hosts: &[Ipv4Addr], asks: &[(&[u8], u16)]) {
+    for ip in hosts {
+        for &(data, port) in asks {
+            let _ = sock.send_to(IpAddr::V4(*ip), port, data);
+        }
+    }
 }
 
 /// `name: value` lines of an HTTP-like answer, names lowercased.
@@ -825,6 +838,18 @@ host-name:Den PS5
         let mut net =
             FakeNet::new().udp("192.168.1.80", 9302, ps).udp("192.168.1.81", 5050, |_: &[u8]| vec![b"junk".to_vec()]);
         assert_eq!(run("consoles", &mut net), [found("consoles", "PS5 (Den PS5)", "192.168.1.80")]);
+    }
+
+    #[test]
+    fn consoles_also_ask_each_known_host() {
+        let mut net = FakeNet::new();
+        let udp = net.udp_handle();
+        let host = Ipv4Addr::new(192, 168, 0, 92);
+        consoles(&mut net, &[host]).unwrap();
+        let ports: Vec<u16> =
+            udp.sent().into_iter().filter(|(ip, ..)| *ip == IpAddr::V4(host)).map(|(_, port, _)| port).collect();
+        use runewatt_lan::consoles as rc;
+        assert_eq!(ports, [rc::PS_PORTS[0], rc::PS_PORTS[1], rc::XBOX_PORT, rc::STEAM_PORT]);
     }
 
     #[test]

@@ -213,8 +213,7 @@ impl Network for LiveNet {
         }
         let s = std::net::UdpSocket::bind("0.0.0.0:0").map_err(unavailable)?;
         s.set_broadcast(true).map_err(unavailable)?;
-        s.send_to(&pkt, "255.255.255.255:9").map_err(unavailable)?;
-        Ok(())
+        send_broadcast(&s, 9, &pkt)
     }
 
     fn udp_bind(&mut self, port: u16) -> Result<Box<dyn Datagrams>, LanError> {
@@ -246,6 +245,23 @@ impl Network for LiveNet {
 
 // ----------------------------------------------------------------- udp ----
 
+/// Send `data` to every broadcast target ([`crate::sysnet::broadcast_targets`]); it fails only
+/// when none of them could be sent to.
+pub(crate) fn send_broadcast(s: &std::net::UdpSocket, port: u16, data: &[u8]) -> Result<(), LanError> {
+    let mut last = None;
+    let mut sent = false;
+    for ip in crate::sysnet::broadcast_targets() {
+        match s.send_to(data, (ip, port)) {
+            Ok(_) => sent = true,
+            Err(e) => last = Some(e),
+        }
+    }
+    match last {
+        Some(e) if !sent => Err(unavailable(e)),
+        _ => Ok(()),
+    }
+}
+
 struct LiveDatagrams {
     s: std::net::UdpSocket,
     port: u16,
@@ -276,8 +292,7 @@ impl Datagrams for LiveDatagrams {
             self.s.set_broadcast(true).map_err(unavailable)?;
             self.broadcast = true;
         }
-        self.s.send_to(data, ("255.255.255.255", port)).map_err(unavailable)?;
-        Ok(())
+        send_broadcast(&self.s, port, data)
     }
 
     fn multicast(&mut self, group: std::net::Ipv4Addr, port: u16, data: &[u8]) -> Result<(), LanError> {

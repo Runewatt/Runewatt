@@ -6,7 +6,7 @@ pub use runewatt_consoles::*;
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
 use std::time::{Duration, Instant};
 
-/// Ask every address in `hosts` (and the broadcast address) at once, and gather the answers
+/// Ask every address in `hosts` (and the broadcast addresses) at once, and gather the answers
 /// for `wait`. One console answering on several protocols comes back once per protocol.
 pub fn discover(hosts: &[Ipv4Addr], wait: Duration) -> Vec<Console> {
     if crate::live::loopback_only() {
@@ -17,7 +17,7 @@ pub fn discover(hosts: &[Ipv4Addr], wait: Duration) -> Vec<Console> {
     let ps = ps_search();
     let xbox = xbox_search();
     let steam = steam_search(rand::random());
-    let targets = hosts.iter().copied().chain([Ipv4Addr::BROADCAST]);
+    let targets = hosts.iter().copied().chain(crate::sysnet::broadcast_targets());
     for ip in targets {
         for p in PS_PORTS {
             let _ = sock.send_to(&ps, (ip, p));

@@ -807,7 +807,7 @@ impl Agent {
                         sock.set_broadcast(true).map_err(unavailable)?;
                         *broadcast_on = true;
                     }
-                    sock.send_to(data, (Ipv4Addr::BROADCAST, u16::from_be_bytes(*port))).map_err(unavailable)?;
+                    crate::live::send_broadcast(sock, u16::from_be_bytes(*port), data)?;
                 }
             }
             MULTICAST => {
