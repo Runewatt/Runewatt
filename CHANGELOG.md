@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.38 (2026-12-13)
+
+- Plugin signature checks (Sigstore) now use pure-Rust crypto. Signatures it can't check are refused, never passed.
+
 ## v0.8.37 (2026-12-13)
 
 - Camera video calls (WebRTC) no longer use a C crypto library: their certificate is now made in Rust.
