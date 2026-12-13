@@ -530,6 +530,14 @@ impl Zwave {
                     &format!("{PREFIX}/_CLIENTS/+/api/#"),
                     &format!("{PREFIX}/_EVENTS/ZWAVE_GATEWAY-{NAME}/controller/#"),
                 ],
+                // Its status, which Runewatt reads to tell whether Z-Wave is up: anyone may
+                // hear it, only it publishes it.
+                &[
+                    &format!("{PREFIX}/_CLIENTS/+/status"),
+                    &format!("{PREFIX}/_CLIENTS/+/version"),
+                    &format!("{PREFIX}/driver/status"),
+                    &format!("{PREFIX}/_EVENTS/#"),
+                ],
             )?,
             ..self.mqtt.clone()
         };

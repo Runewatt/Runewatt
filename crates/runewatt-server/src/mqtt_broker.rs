@@ -10,7 +10,9 @@
 //! ([`Broker::reserve`]), and their control topics are theirs alone: Z-Wave JS UI's API (whose
 //! `driverFunction` runs code) and Zigbee2MQTT's bridge requests (extensions, backups with the
 //! network key). Only that program's session, and Runewatt itself, publishes or hears them.
-//! Plugins, devices and anonymous clients don't, whatever they subscribe to.
+//! Plugins, devices and anonymous clients don't, whatever they subscribe to. Its status topics
+//! (Zigbee2MQTT's `bridge/state` and device list, Z-Wave JS UI's client and driver status) are
+//! its to publish: anyone may still hear them, but nobody else can forge them.
 //!
 //! Retained messages, wills, `+` and `#` wildcards, keepalive and QoS 0/1/2 delivery.
 //! A session ends with its connection. QoS handshakes and waiting deliveries are bounded;
@@ -333,6 +335,8 @@ struct Reserved {
     username: String,
     password: String,
     filters: Vec<String>,
+    /// Topics only it may publish to, which everyone may still hear: its status.
+    publish_only: Vec<String>,
 }
 
 #[derive(Default)]
@@ -482,9 +486,14 @@ impl State {
         self.reserved.iter().position(|r| r.filters.iter().any(|f| reserved_matches(f, topic)))
     }
 
-    /// Whether a client owning `owns` may publish to or hear `topic`.
-    fn may(&self, owns: Option<usize>, topic: &str) -> bool {
-        self.reserved_by(topic).is_none_or(|i| owns == Some(i))
+    /// Whether a client owning `owns` may publish to `topic`: neither another program's
+    /// control topics nor its status.
+    fn may_publish(&self, owns: Option<usize>, topic: &str) -> bool {
+        self.reserved.iter().enumerate().all(|(i, r)| {
+            owns == Some(i)
+                || !(r.filters.iter().any(|f| reserved_matches(f, topic))
+                    || r.publish_only.iter().any(|f| topic_matches(f, topic)))
+        })
     }
 
     fn route(&mut self, topic: &str, payload: &[u8], retain: bool, qos: u8) -> bool {
@@ -576,7 +585,7 @@ impl State {
             self.by_id.remove(&c.id);
         }
         if let Some(w) = c.will
-            && self.may(c.owns, &w.topic)
+            && self.may_publish(c.owns, &w.topic)
         {
             self.route(&w.topic, &w.payload, w.retain, w.qos);
         }
@@ -740,10 +749,10 @@ impl Session {
                 // Another program's control topics: acknowledged as usual, delivered nowhere.
                 let key = self.key.expect("connected");
                 let owns = st.clients.get(&key).and_then(|c| c.owns);
-                let ok = st.may(owns, &topic);
+                let ok = st.may_publish(owns, &topic);
                 if !ok && let Some(c) = st.clients.get_mut(&key).filter(|c| !c.refused) {
                     c.refused = true;
-                    tracing::warn!(who = %self.who, client = %c.id, topic, "MQTT broker: refused a publish to a radio program's control topic");
+                    tracing::warn!(who = %self.who, client = %c.id, topic, "MQTT broker: refused a publish to a radio program's own topic");
                 }
                 // A radio program announcing an entity that reads or writes its own control
                 // topics: nobody else can hear those, so the entity could never work. It goes
@@ -994,7 +1003,7 @@ impl Session {
         tracing::debug!(who = %self.who, client = %id, "MQTT broker: connected");
         st.by_id.insert(id.clone(), key);
         // A will is a publish like any other.
-        let will = will.filter(|w| st.may(owns, &w.topic));
+        let will = will.filter(|w| st.may_publish(owns, &w.topic));
         st.clients.insert(
             key,
             Client {
@@ -1091,25 +1100,33 @@ impl Broker {
 
     /// Give a built-in radio program its own user name, with a password made up for it (the
     /// same one while Runewatt runs), and make the topics `filters` match its alone: only its
-    /// session, and Runewatt itself, publishes or hears them. Returns the password.
+    /// session, and Runewatt itself, publishes or hears them. Topics `publish_only` matches
+    /// are its to publish (and Runewatt's), while anyone may hear them. Returns the password.
     ///
     /// Whatever is retained under those topics is forgotten: anyone could have left a message
-    /// there before they were reserved, for the program to find when it subscribes (v0.4 review).
-    pub fn reserve(&self, username: &str, filters: &[&str]) -> anyhow::Result<String> {
+    /// there before they were reserved, for the program to find when it subscribes, or for
+    /// Runewatt to read as the program's status (v0.4 review).
+    pub fn reserve(&self, username: &str, filters: &[&str], publish_only: &[&str]) -> anyhow::Result<String> {
         let mut st = self.state.lock();
         anyhow::ensure!(!st.closed, "MQTT broker is closed");
         let filters: Vec<String> = filters.iter().map(ToString::to_string).collect();
+        let publish_only: Vec<String> = publish_only.iter().map(ToString::to_string).collect();
         store::Store::validate_reservation(username, &filters)?;
-        let old_filters =
-            st.reserved.iter().find(|r| r.username == username).map(|r| r.filters.as_slice()).unwrap_or_default();
+        store::Store::validate_reservation(username, &publish_only)?;
+        let old = st.reserved.iter().find(|r| r.username == username);
+        let old_filters = old.map(|r| r.filters.as_slice()).unwrap_or_default();
+        let old_publish = old.map(|r| r.publish_only.as_slice()).unwrap_or_default();
         let planted: Vec<String> = st
             .retained
             .keys()
-            .filter(|t| filters.iter().chain(old_filters).any(|f| reserved_matches(f, t)))
+            .filter(|t| {
+                filters.iter().chain(old_filters).any(|f| reserved_matches(f, t))
+                    || publish_only.iter().chain(old_publish).any(|f| topic_matches(f, t))
+            })
             .cloned()
             .collect();
         if let Some(store) = &mut st.store {
-            store.reserve(username, &filters, &planted)?;
+            store.reserve(username, &filters, &publish_only, &planted)?;
         }
         for t in planted {
             if let Some(old) = st.retained.remove(&t) {
@@ -1118,10 +1135,16 @@ impl Broker {
         }
         if let Some(r) = st.reserved.iter_mut().find(|r| r.username == username) {
             r.filters = filters;
+            r.publish_only = publish_only;
             return Ok(r.password.clone());
         }
         let password = hex::encode(rand::random::<[u8; 24]>());
-        st.reserved.push(Reserved { username: username.to_string(), password: password.clone(), filters });
+        st.reserved.push(Reserved {
+            username: username.to_string(),
+            password: password.clone(),
+            filters,
+            publish_only,
+        });
         Ok(password)
     }
 
@@ -1549,7 +1572,7 @@ mod tests {
         );
         assert_eq!(topics(10, 16), ["tasmota/discovery/A0/config", "zigbee2mqtt/bridge/state"]);
         assert_eq!(topics(1, 1024), ["tasmota/discovery/A0/config"]);
-        b.reserve("zigbee", &["zigbee2mqtt/#"]).unwrap();
+        b.reserve("zigbee", &["zigbee2mqtt/#"], &[]).unwrap();
         b.publish("zigbee2mqtt/bridge/state", b"online", true);
         assert_eq!(topics(10, 1024), ["tasmota/discovery/A0/config", "tasmota/discovery/B1/config"]);
     }
@@ -1662,9 +1685,9 @@ mod tests {
     #[test]
     fn radio_control_topics_are_the_programs_alone() {
         let b = broker(false);
-        let pass = b.reserve("runewatt-zwave", &["zwave/_CLIENTS/+/api/#"]).unwrap();
+        let pass = b.reserve("runewatt-zwave", &["zwave/_CLIENTS/+/api/#"], &[]).unwrap();
         assert_eq!(
-            b.reserve("runewatt-zwave", &["zwave/_CLIENTS/+/api/#"]).unwrap(),
+            b.reserve("runewatt-zwave", &["zwave/_CLIENTS/+/api/#"], &[]).unwrap(),
             pass,
             "the same while Runewatt runs"
         );
@@ -1727,7 +1750,7 @@ mod tests {
         d.feed(&publish(save, r#"{"name":"x.js","code":"evil"}"#, true));
         drain(&drx);
         assert!(b.retained(save).is_some(), "kept until the topic is reserved");
-        let pass = b.reserve("runewatt-zigbee", &["zigbee2mqtt/bridge/request/#"]).unwrap();
+        let pass = b.reserve("runewatt-zigbee", &["zigbee2mqtt/bridge/request/#"], &[]).unwrap();
         assert!(b.retained(save).is_none(), "forgotten when it is");
         let (mut z2m, zrx) = device(&b);
         z2m.feed(&connect("zigbee2mqtt", Some(("runewatt-zigbee", &pass)), None));
@@ -1745,12 +1768,51 @@ mod tests {
         assert_eq!(drain(&zrx).len(), 1, "the program is still connected");
     }
 
+    /// A radio program's status topics are its to publish: others still hear them, but what
+    /// they publish there (a forged "online", a made-up device list) goes nowhere and isn't kept.
+    #[test]
+    fn only_the_radio_program_publishes_its_status() {
+        let b = broker(true);
+        let (mut d, drx) = device(&b);
+        d.feed(&connect("tasmota", Some(("runewatt", "secret")), None));
+        d.feed(&publish("zigbee2mqtt/bridge/state", r#"{"state":"online"}"#, true));
+        drain(&drx);
+        assert!(b.retained("zigbee2mqtt/bridge/state").is_some(), "kept until the topic is reserved");
+        let pass = b.reserve("runewatt-zigbee", &["zigbee2mqtt/bridge/request/#"], &["zigbee2mqtt/bridge/#"]).unwrap();
+        assert!(b.retained("zigbee2mqtt/bridge/state").is_none(), "forgotten when it is");
+        let (mut listener, lrx) = connected(&b, "plugin");
+        listener.feed(&subscribe(1, &["zigbee2mqtt/#"]));
+        drain(&lrx);
+        for topic in ["zigbee2mqtt/bridge/state", "zigbee2mqtt/bridge/devices"] {
+            d.feed(&publish(topic, "[]", true));
+            assert!(b.retained(topic).is_none(), "{topic} isn't kept");
+        }
+        // A will is a publish too.
+        let (mut w, _wrx) = device(&b);
+        w.feed(&connect("w", Some(("runewatt", "secret")), Some(("zigbee2mqtt/bridge/state", "offline"))));
+        w.close();
+        assert!(drain(&lrx).is_empty(), "nobody hears the forgeries");
+        // Device topics still flow both ways.
+        d.feed(&publish("zigbee2mqtt/lamp/set", "{}", false));
+        assert_eq!(drain(&lrx).len(), 1);
+        // The program itself publishes its status, and others hear it.
+        let (mut z2m, _zrx) = device(&b);
+        z2m.feed(&connect("zigbee2mqtt", Some(("runewatt-zigbee", &pass)), None));
+        z2m.feed(&publish("zigbee2mqtt/bridge/state", r#"{"state":"online"}"#, true));
+        assert_eq!(b.retained("zigbee2mqtt/bridge/state").as_deref(), Some(br#"{"state":"online"}"#.as_slice()));
+        assert_eq!(drain(&lrx).len(), 1);
+        // A fresh subscriber gets the retained status.
+        let (mut late, laterx) = connected(&b, "late");
+        late.feed(&subscribe(1, &["zigbee2mqtt/bridge/state"]));
+        assert_eq!(drain(&laterx).len(), 2, "SUBACK and the retained status");
+    }
+
     /// Zigbee2MQTT takes any topic it hears that contains its request topic, so a reservation
     /// covers its filter wherever it sits inside a topic, not only at the start.
     #[test]
     fn a_reserved_topic_inside_another_topic_is_still_reserved() {
         let b = broker(false);
-        let pass = b.reserve("runewatt-zigbee", &["zigbee2mqtt/bridge/request/#"]).unwrap();
+        let pass = b.reserve("runewatt-zigbee", &["zigbee2mqtt/bridge/request/#"], &[]).unwrap();
         let (mut z2m, zrx) = device(&b);
         z2m.feed(&connect("zigbee2mqtt", Some(("runewatt-zigbee", &pass)), None));
         z2m.feed(&subscribe(1, &["zigbee2mqtt/#", "homeassistant/#"]));
@@ -1780,7 +1842,8 @@ mod tests {
     #[test]
     fn a_radio_programs_entities_on_its_own_control_topics_are_not_announced() {
         let b = broker(true);
-        let pass = b.reserve("runewatt-zigbee", &["zigbee2mqtt/bridge/request/#", "zigbee2mqtt/bridge/info"]).unwrap();
+        let pass =
+            b.reserve("runewatt-zigbee", &["zigbee2mqtt/bridge/request/#", "zigbee2mqtt/bridge/info"], &[]).unwrap();
         let (mut z2m, _zrx) = device(&b);
         z2m.feed(&connect("zigbee2mqtt", Some(("runewatt-zigbee", &pass)), None));
         let (mut ha, harx) = connected(&b, "plugin");
@@ -1900,7 +1963,7 @@ mod tests {
     #[test]
     fn a_radio_program_gets_in_when_the_broker_is_full() {
         let b = broker(false);
-        let pass = b.reserve("runewatt-zigbee", &["zigbee2mqtt/bridge/request/#"]).unwrap();
+        let pass = b.reserve("runewatt-zigbee", &["zigbee2mqtt/bridge/request/#"], &[]).unwrap();
         let mut held = Vec::new();
         for i in 0..MAX_CLIENTS {
             let mut p = plugin(&b);
@@ -2152,7 +2215,7 @@ mod tests {
         source.close();
         assert_eq!(drain(&received), vec![publish_packet("status", b"offline", false, 2, 1)]);
         complete(&mut observer, &received, 2, 1);
-        b.reserve("radio", &["radio/control/#"]).unwrap();
+        b.reserve("radio", &["radio/control/#"], &[]).unwrap();
         b.state.lock().route("radio/control/key", b"secret", true, 2);
         assert!(drain(&received).is_empty());
         observer.feed(&subscribe_levels(2, &[("radio/#", 2)]));
@@ -2329,16 +2392,16 @@ mod tests {
         let opts = MqttOptions { anonymous: true, ..Default::default() };
         let b = Broker::open(opts.clone(), dir.path()).unwrap();
         b.publish("radio/old/key", b"planted", true);
-        let pass = b.reserve("radio", &["radio/old/#"]).unwrap();
+        let pass = b.reserve("radio", &["radio/old/#"], &[]).unwrap();
         assert!(b.retained("radio/old/key").is_none());
         b.publish("radio/old/key", b"private", true);
         b.publish("radio/new/key", b"another planted value", true);
         b.state.lock().store.as_ref().unwrap().read_only(true);
-        assert!(b.reserve("radio", &["radio/new/#"]).is_err());
+        assert!(b.reserve("radio", &["radio/new/#"], &[]).is_err());
         assert!(b.state.lock().reserved_by("radio/old/key").is_some());
         assert_eq!(b.retained("radio/new/key"), Some(b"another planted value".to_vec()));
         b.state.lock().store.as_ref().unwrap().read_only(false);
-        assert_eq!(b.reserve("radio", &["radio/new/#"]).unwrap(), pass);
+        assert_eq!(b.reserve("radio", &["radio/new/#"], &[]).unwrap(), pass);
         assert!(b.retained("radio/old/key").is_none());
         assert!(b.retained("radio/new/key").is_none());
         b.publish("radio/new/key", b"new private value", true);
@@ -2350,7 +2413,7 @@ mod tests {
         device.feed(&publish_packet("radio/new/key", b"attack", true, 1, 1));
         assert_eq!(drain(&replies), vec![ack(0x40, 1)]);
         assert!(recovered.retained("radio/new/key").is_none());
-        assert_ne!(recovered.reserve("radio", &["radio/new/#"]).unwrap(), pass);
+        assert_ne!(recovered.reserve("radio", &["radio/new/#"], &[]).unwrap(), pass);
         let db = rusqlite::Connection::open(dir.path().join(store::FILE)).unwrap();
         assert_eq!(db.query_row("SELECT COUNT(*) FROM retained", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
     }
@@ -2396,7 +2459,7 @@ mod tests {
         let b = broker(true);
         let (mut device, _rx) = device(&b);
         device.feed(&connect("old", None, Some(("control/key", "planted"))));
-        b.reserve("radio", &["control/#"]).unwrap();
+        b.reserve("radio", &["control/#"], &[]).unwrap();
         drop(device);
         assert!(b.retained("control/key").is_none());
     }
@@ -2442,18 +2505,18 @@ mod tests {
     fn retained_reservation_purge_failure_rolls_back_the_new_restriction() {
         let dir = tempfile::tempdir().unwrap();
         let b = Broker::open(MqttOptions::default(), dir.path()).unwrap();
-        b.reserve("radio", &["old/#"]).unwrap();
+        b.reserve("radio", &["old/#"], &[]).unwrap();
         b.publish("new/control", b"planted", true);
         let db = rusqlite::Connection::open(dir.path().join(store::FILE)).unwrap();
         db.execute_batch("CREATE TRIGGER fail_delete BEFORE DELETE ON retained BEGIN SELECT RAISE(ABORT,'test deletion failure'); END;").unwrap();
-        assert!(b.reserve("radio", &["new/#"]).is_err());
+        assert!(b.reserve("radio", &["new/#"], &[]).is_err());
         assert_eq!(b.retained("new/control"), Some(b"planted".to_vec()));
         assert!(b.state.lock().reserved_by("old/control").is_some());
         let filters: String =
             db.query_row("SELECT filters FROM reservations WHERE username='radio'", [], |r| r.get(0)).unwrap();
         assert_eq!(filters, r#"["old/#"]"#);
         db.execute_batch("DROP TRIGGER fail_delete").unwrap();
-        b.reserve("radio", &["new/#"]).unwrap();
+        b.reserve("radio", &["new/#"], &[]).unwrap();
         assert!(b.retained("new/control").is_none());
     }
 }

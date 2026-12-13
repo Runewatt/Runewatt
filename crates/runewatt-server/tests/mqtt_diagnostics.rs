@@ -77,7 +77,7 @@ async fn mqtt_discovery_inspection_is_exact_bounded_and_admin_only() {
             );
         }
     }
-    server.mqtt.reserve("private", &["private/#"]).unwrap();
+    server.mqtt.reserve("private", &["private/#"], &[]).unwrap();
     server.mqtt.publish("private/sensor/config", b"secret", true);
     assert_eq!(client.get(topic_url("private/sensor/config")).bearer_auth(admin).send().await.unwrap().status(), 404);
     assert_eq!(server.mqtt.retained(topic).unwrap(), payload.as_bytes(), "inspection must not change retained data");

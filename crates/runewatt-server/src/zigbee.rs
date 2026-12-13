@@ -50,6 +50,9 @@ const RESERVED: [&str; 4] = [
     "zigbee2mqtt/bridge/info",
     "zigbee2mqtt/bridge/logging",
 ];
+/// Its status topics (`bridge/state`, `bridge/devices` and the rest), which anyone may hear but
+/// only it publishes: Runewatt reads them to show whether Zigbee is up and what's paired.
+const PUBLISH_ONLY: [&str; 1] = ["zigbee2mqtt/bridge/#"];
 /// Lines of Zigbee2MQTT's output kept for the Radios page.
 const LOG_LINES: usize = 400;
 /// Waits before starting it again after it stops, longer each time it fails in a row.
@@ -398,7 +401,7 @@ impl Zigbee {
             .env("FORCE_COLOR", "0")
             .env("ZIGBEE2MQTT_CONFIG_MQTT_SERVER", format!("mqtt://{}", reach(addr)))
             .env("ZIGBEE2MQTT_CONFIG_MQTT_USER", MQTT_USER)
-            .env("ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD", self.broker.reserve(MQTT_USER, &RESERVED)?)
+            .env("ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD", self.broker.reserve(MQTT_USER, &RESERVED, &PUBLISH_ONLY)?)
             .env("ZIGBEE2MQTT_CONFIG_SERIAL_PORT", &saved.stick)
             .env("ZIGBEE2MQTT_CONFIG_FRONTEND_ENABLED", "true")
             .env("ZIGBEE2MQTT_CONFIG_FRONTEND_HOST", "127.0.0.1")

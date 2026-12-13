@@ -39,6 +39,13 @@ impl Store {
             CREATE TABLE IF NOT EXISTS reservations (username TEXT PRIMARY KEY NOT NULL, filters TEXT NOT NULL);
             PRAGMA user_version=1;
             COMMIT;")?;
+        // Added later without a new version, so an older release run after this one (an update
+        // set aside) still opens the database; it just ignores the column.
+        let has_publish_only =
+            conn.prepare("SELECT 1 FROM pragma_table_info('reservations') WHERE name='publish_only'")?.exists([])?;
+        if !has_publish_only {
+            conn.execute_batch("ALTER TABLE reservations ADD COLUMN publish_only TEXT NOT NULL DEFAULT '[]';")?;
+        }
         let (count, bytes, largest, longest): (i64, i64, i64, i64) = conn.query_row(
             "SELECT COUNT(*), COALESCE(SUM(length(CAST(topic AS BLOB))+length(payload)),0), COALESCE(MAX(length(payload)+length(CAST(topic AS BLOB))+4),0), COALESCE(MAX(length(CAST(topic AS BLOB))),0) FROM retained",
             [], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))?;
@@ -50,7 +57,7 @@ impl Store {
             "MQTT retained database exceeds message limits"
         );
         let (count, largest): (i64, i64) = conn.query_row(
-            "SELECT COUNT(*), COALESCE(MAX(length(CAST(filters AS BLOB))+length(CAST(username AS BLOB))),0) FROM reservations",
+            "SELECT COUNT(*), COALESCE(MAX(MAX(length(CAST(filters AS BLOB)),length(CAST(publish_only AS BLOB)))+length(CAST(username AS BLOB))),0) FROM reservations",
             [], |r| Ok((r.get(0)?,r.get(1)?)))?;
         ensure!(
             count <= MAX_RESERVATIONS as i64 && largest <= MAX_FILTER_BYTES as i64,
@@ -58,15 +65,24 @@ impl Store {
         );
         let mut state = State::default();
         {
-            let mut statement = conn.prepare("SELECT username, filters FROM reservations ORDER BY username")?;
-            let rows = statement.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+            let mut statement =
+                conn.prepare("SELECT username, filters, publish_only FROM reservations ORDER BY username")?;
+            let rows = statement
+                .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))?;
             for row in rows {
-                let (username, filters) = row?;
+                let (username, filters, publish_only) = row?;
                 let filters: Vec<String> = serde_json::from_str(&filters)?;
+                let publish_only: Vec<String> = serde_json::from_str(&publish_only)?;
                 Self::validate_reservation(&username, &filters)?;
+                Self::validate_reservation(&username, &publish_only)?;
                 // Credentials are never written to this database; a radio receives a fresh
                 // password when it starts. Restrictions already apply before it does.
-                state.reserved.push(Reserved { username, filters, password: hex::encode(rand::random::<[u8; 24]>()) });
+                state.reserved.push(Reserved {
+                    username,
+                    filters,
+                    publish_only,
+                    password: hex::encode(rand::random::<[u8; 24]>()),
+                });
             }
         }
         {
@@ -118,12 +134,21 @@ impl Store {
         Ok(())
     }
 
-    pub(super) fn reserve(&mut self, username: &str, filters: &[String], purge: &[String]) -> Result<()> {
+    pub(super) fn reserve(
+        &mut self,
+        username: &str,
+        filters: &[String],
+        publish_only: &[String],
+        purge: &[String],
+    ) -> Result<()> {
         let tx = self.0.transaction()?;
         let count: i64 =
             tx.query_row("SELECT COUNT(*) FROM reservations WHERE username != ?1", [username], |r| r.get(0))?;
         ensure!(count < MAX_RESERVATIONS as i64, "Too many radio MQTT reservations");
-        tx.execute("INSERT INTO reservations(username,filters) VALUES(?1,?2) ON CONFLICT(username) DO UPDATE SET filters=excluded.filters", params![username,serde_json::to_string(filters)?])?;
+        tx.execute(
+            "INSERT INTO reservations(username,filters,publish_only) VALUES(?1,?2,?3) ON CONFLICT(username) DO UPDATE SET filters=excluded.filters,publish_only=excluded.publish_only",
+            params![username, serde_json::to_string(filters)?, serde_json::to_string(publish_only)?],
+        )?;
         {
             let mut delete = tx.prepare("DELETE FROM retained WHERE topic=?1")?;
             for topic in purge {
