@@ -123,6 +123,7 @@ impl ConsentProfile {
                     })
                     .collect()
             },
+            signer_changed: None,
             carried_grants: n.approved_capabilities,
         }
     }
@@ -172,6 +173,16 @@ pub struct DefaultChange {
     pub new: Value,
 }
 
+/// Who signed the installed copy, and who signed the package replacing it, when they share no
+/// key: a different publisher (or nobody anyone trusts) takes over what the plugin may do.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignerChange {
+    /// Trusted signers of the installed copy, "name (key id)".
+    pub old: Vec<String>,
+    /// Trusted signers of the new package; empty when none.
+    pub new: Vec<String>,
+}
+
 fn sorted(mut v: Vec<String>) -> Vec<String> {
     v.sort();
     v.dedup();
@@ -207,6 +218,10 @@ pub struct ConsentDiff {
     /// default would reach a different host, port or device.
     #[serde(default)]
     pub grant_defaults_changed: Vec<DefaultChange>,
+    /// The package isn't signed by whoever signed the installed copy. Not part of the
+    /// manifest: whoever plans the install fills it in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signer_changed: Option<SignerChange>,
     /// Previously approved capabilities that the new version still requests.
     pub carried_grants: Vec<String>,
 }
@@ -223,9 +238,10 @@ impl ConsentDiff {
     }
 
     /// True if anything widened (new capabilities, hosts, plain HTTP, domains,
-    /// entity domains, changed grant defaults, or larger limits).
+    /// entity domains, changed grant defaults, or larger limits), or someone else signed it.
     pub fn needs_consent(&self) -> bool {
-        !self.ui_access_added.is_empty()
+        self.signer_changed.is_some()
+            || !self.ui_access_added.is_empty()
             || !self.grant_defaults_changed.is_empty()
             || !self.new_capabilities.is_empty()
             || !self.network_allow_added.is_empty()
@@ -242,7 +258,10 @@ impl ConsentDiff {
         for c in &self.new_capabilities {
             r = r.max(c.risk);
         }
-        if self.insecure_http_enabled || !self.sensitive_entity_domains_added.is_empty() {
+        if self.insecure_http_enabled
+            || !self.sensitive_entity_domains_added.is_empty()
+            || self.signer_changed.is_some()
+        {
             r = Risk::High;
         }
         if !self.network_allow_added.is_empty()
@@ -259,6 +278,13 @@ impl ConsentDiff {
     /// One line per change, for logs and CLI prompts.
     pub fn summary(&self) -> Vec<String> {
         let mut out = Vec::new();
+        if let Some(c) = &self.signer_changed {
+            out.push(if c.new.is_empty() {
+                format!("signed by {} before; this package isn't signed by a key you trust", c.old.join(", "))
+            } else {
+                format!("signed by {} before; this package is signed by {}", c.old.join(", "), c.new.join(", "))
+            });
+        }
         if !self.ui_access_added.is_empty() {
             out.push(format!("plugin interfaces: {}", self.ui_access_added.join(", ")));
         }
@@ -403,6 +429,18 @@ mod tests {
         assert!(!declined.diff(&v("https://ntfy.sh", "10.0.0.1")).needs_consent());
         // A setting no grant reads is not asked about.
         assert!(old.diff(&v("https://ntfy.sh", "192.168.1.5")).grant_defaults_changed.is_empty());
+    }
+
+    #[test]
+    fn another_signer_needs_consent_and_says_who() {
+        let mut d = ConsentDiff::default();
+        assert!(!d.needs_consent());
+        d.signer_changed = Some(SignerChange { old: vec!["Alice (a1)".into()], new: vec![] });
+        assert!(d.needs_consent());
+        assert_eq!(d.max_risk(), Risk::High);
+        assert_eq!(d.summary(), ["signed by Alice (a1) before; this package isn't signed by a key you trust"]);
+        d.signer_changed = Some(SignerChange { old: vec!["Alice (a1)".into()], new: vec!["Bob (b1)".into()] });
+        assert_eq!(d.summary(), ["signed by Alice (a1) before; this package is signed by Bob (b1)"]);
     }
 
     #[test]

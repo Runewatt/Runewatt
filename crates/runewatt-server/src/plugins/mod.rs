@@ -293,6 +293,22 @@ fn consent_json(m: &Manifest) -> Value {
 }
 
 /// A consent diff for the UI / CLI when an upgrade widens what was approved (review M3).
+/// See [`PluginSystem::note_signer_change`].
+fn signer_change(
+    first_party: &BTreeSet<String>,
+    old: &[String],
+    new: &[String],
+    github: bool,
+) -> Option<runewatt_pkg::SignerChange> {
+    let keys = |signers: &[String]| -> BTreeSet<String> {
+        signers.iter().filter_map(|s| auto_update::signer_key_id(s)).map(str::to_owned).collect()
+    };
+    let (old_keys, new_keys) = (keys(old), keys(new));
+    let same = old_keys.is_empty() || !old_keys.is_disjoint(&new_keys);
+    let official = !github && !new_keys.is_disjoint(first_party);
+    (!same && !official).then(|| runewatt_pkg::SignerChange { old: old.to_vec(), new: new.to_vec() })
+}
+
 pub fn diff_json(d: &ConsentDiff) -> Value {
     json!({
         "new_capabilities": d.new_capabilities.iter().map(|c| json!({"capability": c.capability, "risk": risk_str(c.risk), "justification": c.reason})).collect::<Vec<_>>(),
@@ -303,6 +319,7 @@ pub fn diff_json(d: &ConsentDiff) -> Value {
         "entity_domains_added": d.entity_domains_added,
         "sensitive_entity_domains_added": d.sensitive_entity_domains_added,
         "grant_defaults_changed": d.grant_defaults_changed,
+        "signer_changed": d.signer_changed,
         "summary": d.summary(),
         "max_risk": risk_str(d.max_risk()),
     })
@@ -1884,7 +1901,8 @@ impl PluginSystem {
         };
         let entry = self
             .with_installer_for(&c, |i| -> runewatt_pkg::Result<LockEntry> {
-                let plan = i.plan(bytes, Some(source), Some((&c.index, &id, &v)))?;
+                let mut plan = i.plan(bytes, Some(source), Some((&c.index, &id, &v)))?;
+                self.note_signer_change(&mut plan, &c);
                 if let Some(d) = &plan.consent_diff
                     && d.needs_consent()
                     && !accept_changes
@@ -1904,6 +1922,21 @@ impl PluginSystem {
             tracing::warn!(plugin = %entry.id, "installed but failed to start: {e:#}");
         }
         self.installed_json(&entry)
+    }
+
+    /// Mark a plan that replaces a signed install with a package its signer didn't sign (an
+    /// unsigned one, a GitHub build, another publisher's): installing it needs the user to
+    /// accept the change, like a wider request does. Runewatt's own keys vouch for official
+    /// plugins from a catalog, whichever of them signed the installed copy (the bundle's key
+    /// changes with each release).
+    fn note_signer_change(&self, plan: &mut runewatt_pkg::InstallPlan, c: &Catalog) {
+        let (Some(existing), Some(diff)) = (&plan.existing, &mut plan.consent_diff) else { return };
+        diff.signer_changed = signer_change(
+            &self.first_party,
+            &existing.signed_by,
+            &plan.verification.trusted_signers,
+            c.github.is_some(),
+        );
     }
 
     /// The plugin worker an installed plugin runs in, in worker mode: the one for its trust
@@ -2001,9 +2034,10 @@ impl PluginSystem {
     pub async fn plan(&self, r: &str) -> Result<Value, WsError> {
         let (c, v, id) = self.resolve(r)?;
         let bytes = self.fetch(&c, &v.source).await?;
-        let plan = self
+        let mut plan = self
             .with_installer_for(&c, |i| i.plan(bytes, Some(v.source.clone()), Some((&c.index, &id, &v))))
             .map_err(pkg_err)?;
+        self.note_signer_change(&mut plan, &c);
         // The consent sheet in the viewer's language; the plan already verified the bytes.
         let catalog = Package::from_bytes(&plan.bytes, &PackageLimits::default())
             .map(|p| runewatt_pkg::i18n::Catalog::from_package(&p))
@@ -2737,7 +2771,11 @@ pub fn cli_install_with(
     let trust = TrustStore::load_dir(trust_dir(&dir))?;
     let policy = if allow_unsigned { VerifyPolicy::AllowUnsigned } else { VerifyPolicy::RequireTrusted };
     let inst = Installer::new(&dir, &trust, policy, supported_api(true));
-    let plan = inst.plan(bytes, Some(runewatt_pkg::Source::File { path: file.display().to_string() }), None)?;
+    let mut plan = inst.plan(bytes, Some(runewatt_pkg::Source::File { path: file.display().to_string() }), None)?;
+    if let (Some(existing), Some(diff)) = (&plan.existing, &mut plan.consent_diff) {
+        let official: BTreeSet<String> = official::publisher_key_id().into_iter().collect();
+        diff.signer_changed = signer_change(&official, &existing.signed_by, &plan.verification.trusted_signers, false);
+    }
     let approval = match grants {
         Grants::All => Approval::Grants(plan.manifest.capabilities.iter().map(|c| c.capability.clone()).collect()),
         Grants::Some(v) => Approval::Grants(v),

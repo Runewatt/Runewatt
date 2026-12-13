@@ -9,7 +9,7 @@ use serde_json::json;
 use std::sync::atomic::Ordering;
 
 /// The key id in a signer, which reads "name (key id)" (runewatt_pkg::sign).
-fn signer_key_id(signer: &str) -> Option<&str> {
+pub(super) fn signer_key_id(signer: &str) -> Option<&str> {
     signer.rsplit_once('(').and_then(|(_, id)| id.strip_suffix(')'))
 }
 
@@ -223,6 +223,22 @@ mod tests {
         local: Option<Package>,
         enabled: bool,
     ) -> (LockEntry, Vec<Value>) {
+        let (_root, system, task, log) = started(next, local, enabled).await;
+        let updated = system.update_official().await;
+        let entry = system.entry(ID).unwrap();
+        assert_eq!(updated.len(), usize::from(entry.version.to_string() != "1.0.0"));
+        system.shutdown().await;
+        task.abort();
+        (entry, log.list(&admin(), &Filter { audit: true, ..Default::default() }))
+    }
+
+    /// Installs 1.0.0 signed by this release's key, offers `next` in the bundle (and `local`
+    /// in a local index, whose signer is trusted for the plugin), and starts the plugin system.
+    async fn started(
+        next: impl Fn(&SecretKeyFile) -> Package,
+        local: Option<Package>,
+        enabled: bool,
+    ) -> (tempfile::TempDir, Arc<PluginSystem>, tokio::task::JoinHandle<()>, Arc<ActivityLog>) {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let root = tempfile::tempdir().unwrap();
         let config = root.path().join("config");
@@ -260,12 +276,7 @@ mod tests {
         )
         .await
         .unwrap();
-        let updated = system.update_official().await;
-        let entry = system.entry(ID).unwrap();
-        assert_eq!(updated.len(), usize::from(entry.version.to_string() != "1.0.0"));
-        system.shutdown().await;
-        task.abort();
-        (entry, log.list(&admin(), &Filter { audit: true, ..Default::default() }))
+        (root, system, task, log)
     }
 
     #[tokio::test]
@@ -304,5 +315,51 @@ mod tests {
         let other = SecretKeyFile::generate();
         let (entry, _) = after_update(|key| linen("1.1.0", None, key), Some(linen("9.0.0", None, &other))).await;
         assert_eq!(entry.version.to_string(), "1.1.0");
+    }
+
+    /// A package that whoever signed the installed copy didn't sign installs over it only once
+    /// the user accepts that change, as with a wider request.
+    #[tokio::test]
+    async fn another_signer_taking_over_an_install_needs_the_user_to_accept_it() {
+        let other = SecretKeyFile::generate();
+        let (root, system, task, _) =
+            started(|key| linen("1.0.0", None, key), Some(linen("1.1.0", None, &other)), true).await;
+        let trust = trust_dir(&plugins_dir(&root.path().join("config")));
+        TrustStore::write_key(trust, &other.trusted_key("Someone else", vec![ID.into()]), true).unwrap();
+        let r = format!("{ID}@1.1.0");
+        let plan = system.plan(&r).await.unwrap();
+        assert_eq!(plan["needs_consent"], true);
+        assert!(plan["diff"]["signer_changed"]["old"][0].as_str().unwrap().starts_with("This release ("));
+        assert!(plan["diff"]["signer_changed"]["new"][0].as_str().unwrap().starts_with("Someone else ("));
+        assert_eq!(plan["diff"]["max_risk"], "high");
+        let err = system.install(&r, &[], false, None).await.unwrap_err();
+        assert_eq!(err.code, "needs_consent");
+        assert_eq!(system.entry(ID).unwrap().version.to_string(), "1.0.0");
+        system.install(&r, &[], true, None).await.unwrap();
+        let entry = system.entry(ID).unwrap();
+        assert_eq!(entry.version.to_string(), "1.1.0");
+        assert!(entry.signed_by[0].starts_with("Someone else ("));
+        system.shutdown().await;
+        task.abort();
+    }
+
+    #[test]
+    fn who_may_take_over_a_signed_install() {
+        let signer = |name: &str, key: &str| vec![format!("{name} ({key})")];
+        let ours: BTreeSet<String> = ["release2".to_string(), "publisher".to_string()].into();
+        let change = |old: &[String], new: &[String], github: bool| signer_change(&ours, old, new, github).is_some();
+        let alice = signer("Alice", "a1");
+        // The same key, whatever it's called now.
+        assert!(!change(&alice, &signer("Alice's new name", "a1"), false));
+        // Nobody signed the installed copy: nothing to take over.
+        assert!(!change(&[], &[], true));
+        // Unsigned, another publisher, or a GitHub build.
+        assert!(change(&alice, &[], false));
+        assert!(change(&alice, &signer("Bob", "b1"), false));
+        assert!(change(&signer("This release", "release1"), &[], true));
+        // Runewatt's own keys vouch for an official plugin from a catalog, whichever key
+        // signed the installed copy; a GitHub build is never official.
+        assert!(!change(&signer("Release", "release1"), &signer("Publisher", "publisher"), false));
+        assert!(change(&signer("Release", "release1"), &signer("Publisher", "publisher"), true));
     }
 }
