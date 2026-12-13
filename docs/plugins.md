@@ -677,7 +677,8 @@ is sent anywhere, so nothing needs consent.
   "usb":  [{ "vid": "10c4", "pid": "ea60", "description": "*zigbee*" }],
   "ble":  [{ "service_uuid": "fcd2" }, { "manufacturer_id": 2409, "name": "WoHand*" }],
   "mqtt": ["tasmota/discovery/+/config"],
-  "host": [{ "hostname": "Miele-*" }, { "maker": "JVC KENWOOD*" }]
+  "host": [{ "hostname": "Miele-*" }, { "maker": "JVC KENWOOD*" }],
+  "http": [{ "port": 9123, "path": "/elgato/accessory-info", "key": "productName", "value": "Elgato*" }]
 }
 ```
 
@@ -706,6 +707,10 @@ is sent anywhere, so nothing needs consent.
   `.local`), the maker of its network card from its MAC address (`maker`), and its model as it
   said it (`model`). Each entry needs at least one; all it gives have to match. This machine
   and hosts on container or VPN interfaces never match.
+- **http** (v0.8.124): for devices with a web API of their own that announce nothing, or not
+  always: a `GET` over plain http to a `port` and `path` (letters, digits, `/-._~`, no query),
+  and a `key` (letters, digits, `_` or `-`) the JSON object answered has at its top level. With
+  `value`, a pattern, the key's text has to match it too. At most 4 entries.
 - **generic** (v0.8.110): `true` for a plugin whose patterns match many makers' devices, which it
   reaches through a protocol they share, as HomeKit and ONVIF do. Where a plugin without the flag
   matches a device at the same address, that plugin is the one suggested for it (see "One plugin
@@ -767,7 +772,13 @@ hour, the server takes the patterns from each catalog plugin's newest release an
   `FriendlyName`, or the host name) and the broker it uses now (`StatusMQT`). A device with a web
   password answers only that it needs one, and is listed as Tasmota. Firmware that answers alike
   but isn't Tasmota (OpenBeken) is listed with its page but can't be set up. In Docker, this
-  needs host networking, as the other probes do.
+  needs host networking, as the other probes do;
+- for `http` patterns (v0.8.124), asks each host in the neighbor table, after the `tasmota`
+  pass so a sweep has filled it, for each port and path named, at most 8 of them in all, once
+  per scan: `GET` over plain http, without redirects, 32 hosts at a time, each request given
+  1.5 seconds. Only private and link-local addresses are asked. Only a `200` answer of at most
+  16 KiB that is a JSON object counts. The device is listed `via` `http`, by the text at the
+  pattern's key (else the plugin's name), at its address.
 
 Broadcast probes go to 255.255.255.255 and, since v0.8.13, to the broadcast address of every
 private network the machine is on (not container or VPN interfaces), since the OS sends the

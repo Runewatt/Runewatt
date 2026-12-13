@@ -579,6 +579,48 @@ pub fn tasmota(net: &mut dyn Network, hosts: &[Ipv4Addr]) -> Vec<Probed> {
     out
 }
 
+/// The JSON object a host answered to an `http` discovery request (`discovery.http`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct HttpAnswer {
+    pub address: Ipv4Addr,
+    pub port: u16,
+    pub path: String,
+    pub json: Value,
+}
+
+/// The most an `http` discovery answer is read from.
+const HTTP_BYTES: usize = 16 * 1024;
+
+/// An address on a home network: private or link-local. Discovery asks only these.
+pub fn lan_address(ip: Ipv4Addr) -> bool {
+    ip.is_private() || ip.is_link_local()
+}
+
+/// `GET http://<host>:<port><path>` of each host, once for each endpoint: the JSON objects
+/// answered with 200, in at most [`HTTP_BYTES`]. Only [`lan_address`]es are asked.
+pub fn http_json(net: &mut dyn Network, hosts: &[Ipv4Addr], endpoints: &[(u16, String)]) -> Vec<HttpAnswer> {
+    let mut out = Vec::new();
+    for ip in hosts.iter().filter(|ip| lan_address(**ip)) {
+        for (port, path) in endpoints {
+            let req = HttpRequest {
+                method: "GET".into(),
+                url: format!("http://{ip}:{port}{path}"),
+                headers: vec![("Accept".into(), "application/json".into())],
+                timeout_ms: Some(TASMOTA_WAIT.as_millis() as u32),
+                ..HttpRequest::default()
+            };
+            if let Ok((resp, _)) = net.fetch(&req, None, Some((*ip).into()), &PinCheck::None)
+                && resp.status == 200
+                && resp.body.len() <= HTTP_BYTES
+                && let Some(json) = json_of(&resp.body).filter(Value::is_object)
+            {
+                out.push(HttpAnswer { address: *ip, port: *port, path: path.clone(), json });
+            }
+        }
+    }
+    out
+}
+
 /// What a `Status 0` answer says: its name, and where its MQTT goes. A device with a web
 /// password answers only that it needs one.
 fn tasmota_status(body: &[u8], ip: Ipv4Addr) -> Option<Probed> {
@@ -927,6 +969,7 @@ host-name:Den PS5
             .http("192.168.1.23", |_: &runewatt_lan::Req| Resp::text(200, "<html>a router</html>"))
             .http("192.168.1.24", |_: &runewatt_lan::Req| Resp::not_found());
         let got = tasmota(&mut net, &[ip(20), ip(21), ip(22), ip(23), ip(24), ip(25)]);
+        assert!(http_json(&mut net, &[ip(20)], &[]).is_empty());
         let page = |d| Some(format!("http://192.168.1.{d}/"));
         assert_eq!(
             got,
@@ -954,5 +997,41 @@ host-name:Den PS5
                 },
             ]
         );
+    }
+
+    #[test]
+    fn http_json_asks_lan_hosts_each_endpoint_once() {
+        use runewatt_lan::Resp;
+        let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let log = asked.clone();
+        let ip = |d: u8| Ipv4Addr::new(192, 168, 0, d);
+        let mut net = FakeNet::new()
+            .http("192.168.0.170", move |r: &runewatt_lan::Req| {
+                log.lock().unwrap().push(format!("{} {}", r.method, r.url));
+                if r.path == "/elgato/accessory-info" {
+                    // As the light in the house answered.
+                    Resp::json(200, &json!({"productName": "Elgato Key Light", "hardwareBoardType": 53,
+                        "firmwareVersion": "1.0.3", "serialNumber": "BW26K1A01687", "displayName": "", "features": ["lights"]}))
+                } else {
+                    Resp::not_found()
+                }
+            })
+            .http("192.168.0.171", |_: &runewatt_lan::Req| Resp::json(200, &json!(["not", "an", "object"])))
+            .http("192.168.0.172", |_: &runewatt_lan::Req| {
+                Resp::text(200, &format!("{{\"pad\": \"{}\"}}", "x".repeat(HTTP_BYTES)))
+            })
+            .http("192.168.0.173", |_: &runewatt_lan::Req| Resp::json(500, &json!({"productName": "x"})))
+            .http("8.8.8.8", |_: &runewatt_lan::Req| Resp::json(200, &json!({"productName": "public"})));
+        let endpoints = [(9123, "/elgato/accessory-info".to_string()), (80, "/json/info".to_string())];
+        let hosts = [ip(170), ip(171), ip(172), ip(173), ip(174), Ipv4Addr::new(8, 8, 8, 8)];
+        let got = http_json(&mut net, &hosts, &endpoints);
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!((got[0].address, got[0].port, got[0].path.as_str()), (ip(170), 9123, "/elgato/accessory-info"));
+        assert_eq!(got[0].json["serialNumber"], "BW26K1A01687");
+        assert_eq!(
+            *asked.lock().unwrap(),
+            ["GET http://192.168.0.170:9123/elgato/accessory-info", "GET http://192.168.0.170:80/json/info"]
+        );
+        assert!(lan_address(Ipv4Addr::new(169, 254, 1, 2)) && !lan_address(Ipv4Addr::new(100, 64, 0, 1)));
     }
 }

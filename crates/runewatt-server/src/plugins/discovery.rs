@@ -49,6 +49,8 @@ const MQTT_BYTES: usize = 16 * 1024;
 /// Hosts asked whether they run Tasmota, and how many at a time.
 const MAX_TASMOTA_HOSTS: usize = 512;
 const TASMOTA_PARALLEL: usize = 32;
+/// The most `discovery.http` requests (port and path) asked of each host in one scan.
+const MAX_HTTP_ENDPOINTS: usize = 8;
 
 /// What devices sign in to the built-in broker with: set once its listener is up. Empty
 /// without one, and devices can't be pointed at it then.
@@ -155,11 +157,13 @@ pub struct Heard {
     pub probed: Vec<super::probes::Probed>,
     /// Retained messages on the built-in MQTT broker under the patterns' topic filters.
     pub mqtt: Vec<(String, Vec<u8>)>,
+    /// JSON answers to the patterns' `http` requests.
+    pub http: Vec<super::probes::HttpAnswer>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Device {
-    /// `mdns`, `ssdp`, `usb`, `ble`, `probe`, `mqtt` or `host`.
+    /// `mdns`, `ssdp`, `usb`, `ble`, `probe`, `mqtt`, `http` or `host`.
     pub via: &'static str,
     /// What the device calls itself, as it said it (untrusted text, made printable).
     pub label: String,
@@ -414,6 +418,16 @@ pub fn matches(patterns: &[Pattern], heard: &Heard) -> Vec<Found> {
                 devices.push(Device { via: "mqtt", label: name, address, page, ..Device::default() });
             }
         }
+        for a in &heard.http {
+            if let Some(m) = d.http.iter().find(|m| m.port == a.port && m.path == a.path && m.matches(&a.json)) {
+                devices.push(Device {
+                    via: "http",
+                    label: label(&m.label(&a.json).unwrap_or_else(|| p.name.clone())),
+                    address: Some(a.address.to_string()),
+                    ..Device::default()
+                });
+            }
+        }
         for x in &heard.probed {
             if d.probe.iter().any(|p| p == x.probe) {
                 devices.push(Device {
@@ -466,6 +480,17 @@ fn tasmota_hosts(sweep: bool) -> Vec<std::net::Ipv4Addr> {
     hosts
 }
 
+/// The `discovery.http` requests of `patterns`, each once, at most [`MAX_HTTP_ENDPOINTS`].
+fn http_endpoints(patterns: &[Pattern]) -> Vec<(u16, String)> {
+    patterns
+        .iter()
+        .flat_map(|p| p.discovery.http.iter().map(|m| (m.port, m.path.clone())))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .take(MAX_HTTP_ENDPOINTS)
+        .collect()
+}
+
 /// Listen for what `patterns` describe; `sweep` also asks every host around for Tasmota.
 pub async fn listen(patterns: &[Pattern], retained: &Retained, sweep: bool) -> Heard {
     let lower = |s: &str| s.to_ascii_lowercase();
@@ -491,6 +516,7 @@ pub async fn listen(patterns: &[Pattern], retained: &Retained, sweep: bool) -> H
     probes.retain(|p| p != "tasmota");
     let filters: Vec<String> =
         patterns.iter().flat_map(|p| p.discovery.mqtt.iter().cloned()).collect::<BTreeSet<_>>().into_iter().collect();
+    let endpoints = http_endpoints(patterns);
     let mqtt = match &retained.0 {
         Some(read) if !filters.is_empty() => read(&filters, MAX_MQTT, MQTT_BYTES),
         _ => vec![],
@@ -517,8 +543,28 @@ pub async fn listen(patterns: &[Pattern], retained: &Retained, sweep: bool) -> H
                     }
                 });
             }
+            // Web APIs: only of the hosts this machine knows are there (a sweep above has
+            // filled its neighbor table), so an empty address costs no wait per request.
+            let mut http = Vec::new();
+            if !endpoints.is_empty() {
+                let mut hosts = runewatt_lan::sysnet::neighbors();
+                let mut seen = BTreeSet::new();
+                hosts.retain(|h| super::probes::lan_address(*h) && seen.insert(*h));
+                hosts.truncate(MAX_TASMOTA_HOSTS);
+                let per = hosts.len().div_ceil(TASMOTA_PARALLEL).max(1);
+                let endpoints = &endpoints;
+                std::thread::scope(|s| {
+                    let handles: Vec<_> = hosts
+                        .chunks(per)
+                        .map(|c| s.spawn(move || super::probes::http_json(&mut LiveNet::new(), c, endpoints)))
+                        .collect();
+                    for h in handles {
+                        http.extend(h.join().unwrap_or_default());
+                    }
+                });
+            }
             let ble = ble.join().unwrap_or_default();
-            Heard { mdns, ssdp: ssdp.into_iter().map(|r| (r, None)).collect(), usb, ble, probed, mqtt }
+            Heard { mdns, ssdp: ssdp.into_iter().map(|r| (r, None)).collect(), usb, ble, probed, mqtt, http }
         })
     })
     .await
@@ -948,6 +994,7 @@ mod tests {
                 },
             ],
             mqtt: vec![],
+            http: vec![],
         };
         let found = matches(&patterns, &heard);
         let ids: Vec<&str> = found.iter().map(|f| f.plugin_id.as_str()).collect();
@@ -976,6 +1023,63 @@ mod tests {
         // Only the stick that says it's Zigbee.
         assert_eq!(found[2].devices.len(), 1);
         assert_eq!(found[3].devices[0].label, "AA:BB");
+    }
+
+    #[test]
+    fn web_apis_are_found_by_a_key_in_their_json() {
+        use super::super::probes::HttpAnswer;
+        let elgato = json!({"http": [{"port": 9123, "path": "/elgato/accessory-info", "key": "productName", "value": "Elgato*"}]});
+        let patterns = [
+            pattern("elgato", elgato),
+            pattern("other", json!({"http": [{"port": 9123, "path": "/elgato/accessory-info", "key": "serial"}]})),
+            pattern("named", json!({"http": [{"port": 80, "path": "/info", "key": "model"}]})),
+        ];
+        assert_eq!(
+            http_endpoints(&patterns),
+            [(80, "/info".to_string()), (9123, "/elgato/accessory-info".to_string())]
+        );
+        let answer = |d: u8, port: u16, path: &str, json: Value| HttpAnswer {
+            address: std::net::Ipv4Addr::new(192, 168, 0, d),
+            port,
+            path: path.into(),
+            json,
+        };
+        let heard = Heard {
+            http: vec![
+                // As the light in the house answered.
+                answer(
+                    170,
+                    9123,
+                    "/elgato/accessory-info",
+                    json!({"productName": "Elgato Key Light", "hardwareBoardType": 53, "firmwareVersion": "1.0.3",
+                        "serialNumber": "BW26K1A01687", "displayName": "", "features": ["lights"]}),
+                ),
+                answer(171, 9123, "/elgato/accessory-info", json!({"productName": "Not a light"})),
+                // The same key at another path is another API.
+                answer(172, 9123, "/info", json!({"productName": "Elgato Key Light"})),
+                answer(173, 80, "/info", json!({"model": ["a", "list"]})),
+            ],
+            ..Heard::default()
+        };
+        let found = matches(&patterns, &heard);
+        let got: Vec<_> = found
+            .iter()
+            .flat_map(|f| {
+                f.devices.iter().map(|d| (f.plugin_id.as_str(), d.via, d.label.as_str(), d.address.as_deref()))
+            })
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("elgato", "http", "Elgato Key Light", Some("192.168.0.170")),
+                // A key with no text to show: the plugin's name.
+                ("named", "http", "NAMED", Some("192.168.0.173")),
+            ]
+        );
+        let many: Vec<Pattern> = (0..MAX_HTTP_ENDPOINTS + 3)
+            .map(|i| pattern(&format!("p{i}"), json!({"http": [{"port": 80, "path": format!("/p{i}"), "key": "k"}]})))
+            .collect();
+        assert_eq!(http_endpoints(&many).len(), MAX_HTTP_ENDPOINTS);
     }
 
     #[test]

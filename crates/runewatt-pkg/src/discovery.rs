@@ -17,6 +17,10 @@
 //! Devices that announce nothing at all are named by `host`: what the network scan learned
 //! about each host, its name on the network, the maker of its network card and its model.
 //!
+//! Devices with a web API of their own and nothing announced are named by `http`: a `GET` on a
+//! port and path, and a key the JSON answer has (`productName`, `Elgato*`). The server asks the
+//! hosts on its own network once per scan, with the limits of its other probes.
+//!
 //! A plugin that reaches many makers' devices through one shared protocol (HomeKit, ONVIF) says
 //! so with `generic`: where a plugin made for the device matches the same address, that one is
 //! suggested instead.
@@ -32,6 +36,11 @@ use crate::util::glob_match;
 pub const MAX_PER_KIND: usize = 16;
 /// The longest glob.
 const MAX_GLOB: usize = 128;
+/// The most `http` patterns of one plugin: each is a request to every host on the network.
+pub const MAX_HTTP: usize = 4;
+/// The longest `http` path and key.
+const MAX_HTTP_PATH: usize = 128;
+const MAX_HTTP_KEY: usize = 64;
 
 /// The probes the server knows: each a discovery packet of a protocol of its own, sent to the
 /// LAN, with the answers it reads.
@@ -80,6 +89,9 @@ pub struct Discovery {
     /// Hosts by what the network scan learned about them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub host: Vec<HostMatch>,
+    /// Hosts whose web API answers a `GET` with a JSON object that has a key.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub http: Vec<HttpMatch>,
     /// The patterns match many makers' devices, which this plugin reaches through a protocol
     /// they share (HomeKit, ONVIF): a plugin made for the device, found at the same address, is
     /// the one to suggest for it.
@@ -88,7 +100,7 @@ pub struct Discovery {
 }
 
 /// The kinds of pattern this server reads, and the other fields of the block.
-const KINDS: [&str; 8] = ["mdns", "ssdp", "usb", "ble", "probe", "mqtt", "host", "generic"];
+const KINDS: [&str; 9] = ["mdns", "ssdp", "usb", "ble", "probe", "mqtt", "host", "http", "generic"];
 
 /// A host by its name on the network (`Miele-*`), the maker of its network card, from its MAC
 /// address (`JVC KENWOOD*`), or its model as it said it; each given pattern has to match.
@@ -110,6 +122,65 @@ impl HostMatch {
         like(self.hostname.as_deref(), hostname)
             && like(self.maker.as_deref(), maker)
             && like(self.model.as_deref(), model)
+    }
+}
+
+/// A host that answers `GET http://<host>:<port><path>` with a JSON object whose top-level
+/// `key` is there, and when `value` is given, is a string (or number) that matches it:
+/// `{ "port": 9123, "path": "/elgato/accessory-info", "key": "productName", "value": "Elgato*" }`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HttpMatch {
+    pub port: u16,
+    pub path: String,
+    pub key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+}
+
+impl HttpMatch {
+    /// What the answer says at `key`, as text, when it is a string or a number.
+    fn text(&self, answer: &serde_json::Value) -> Option<String> {
+        match answer.as_object()?.get(&self.key)? {
+            serde_json::Value::String(s) => Some(s.clone()),
+            serde_json::Value::Number(n) => Some(n.to_string()),
+            _ => None,
+        }
+    }
+
+    /// Whether `answer`, the JSON a host answered, is from this plugin's device.
+    pub fn matches(&self, answer: &serde_json::Value) -> bool {
+        let has = answer.as_object().and_then(|o| o.get(&self.key)).is_some_and(|v| !v.is_null());
+        has && (self.value.is_none() || like(self.value.as_deref(), self.text(answer).as_deref()))
+    }
+
+    /// What to call the device: the text at `key`, when there is some.
+    pub fn label(&self, answer: &serde_json::Value) -> Option<String> {
+        self.text(answer).map(|t| t.trim().to_string()).filter(|t| !t.is_empty())
+    }
+
+    /// A path of plain characters (`/elgato/accessory-info`), and a key of word characters.
+    fn validate(&self) -> Result<(), String> {
+        let path_ok = self.path.starts_with('/')
+            && self.path.len() <= MAX_HTTP_PATH
+            && self.path.chars().all(|c| c.is_ascii_alphanumeric() || "/-._~".contains(c))
+            && !self.path.split('/').any(|s| s == "..");
+        if self.port == 0 || !path_ok {
+            return Err(format!(
+                "discovery.http: port {} and path {:?} must be a port and a plain path of up to {MAX_HTTP_PATH} characters, like /info",
+                self.port, self.path
+            ));
+        }
+        if self.key.is_empty()
+            || self.key.len() > MAX_HTTP_KEY
+            || !self.key.chars().all(|c| c.is_ascii_alphanumeric() || "_-".contains(c))
+        {
+            return Err(format!(
+                "discovery.http: key {:?} must be 1..={MAX_HTTP_KEY} letters, digits, _ or -",
+                self.key
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -302,6 +373,7 @@ impl Discovery {
             && self.probe.is_empty()
             && self.mqtt.is_empty()
             && self.host.is_empty()
+            && self.http.is_empty()
     }
 
     /// Bounded, well-formed patterns, each narrow enough to say something.
@@ -367,6 +439,13 @@ impl Discovery {
             glob("host hostname", &m.hostname)?;
             glob("host maker", &m.maker)?;
             glob("host model", &m.model)?;
+        }
+        if self.http.len() > MAX_HTTP {
+            return Err(format!("discovery.http: at most {MAX_HTTP} patterns"));
+        }
+        for m in &self.http {
+            m.validate()?;
+            glob("http value", &m.value)?;
         }
         if let Some(p) = self.probe.iter().find(|p| !PROBES.contains(&p.as_str())) {
             return Err(format!("discovery.probe: {p:?} isn't one of {}", PROBES.join(", ")));
@@ -565,6 +644,45 @@ mod tests {
         let mut v = serde_json::json!({"mdns": ["_hap._tcp.local."], "generic": true, "someday": 1});
         known_only(&mut v);
         assert_eq!(v, serde_json::json!({"mdns": ["_hap._tcp.local."], "generic": true}));
+    }
+
+    #[test]
+    fn http_patterns_match_a_key_in_the_json_answer() {
+        let d = parse(serde_json::json!({"http": [
+            {"port": 9123, "path": "/elgato/accessory-info", "key": "productName", "value": "Elgato*"},
+            {"port": 80, "path": "/json/info", "key": "brand"},
+        ]}));
+        d.validate().unwrap();
+        assert!(!d.is_empty());
+        // As a Key Light answered.
+        let light = serde_json::json!({"productName": "Elgato Key Light", "hardwareBoardType": 53, "firmwareVersion": "1.0.3",
+            "displayName": "", "features": ["lights"]});
+        assert!(d.http[0].matches(&light));
+        assert_eq!(d.http[0].label(&light).as_deref(), Some("Elgato Key Light"));
+        assert!(!d.http[0].matches(&serde_json::json!({"productName": "Something Else"})));
+        assert!(!d.http[0].matches(&serde_json::json!(["productName"])));
+        assert!(d.http[1].matches(&serde_json::json!({"brand": "WLED"})));
+        assert!(!d.http[1].matches(&serde_json::json!({"brand": null})));
+        assert_eq!(d.http[1].label(&serde_json::json!({"brand": 7})).as_deref(), Some("7"));
+        for bad in [
+            serde_json::json!({"port": 0, "path": "/x", "key": "k"}),
+            serde_json::json!({"port": 80, "path": "x", "key": "k"}),
+            serde_json::json!({"port": 80, "path": "/a/../b", "key": "k"}),
+            serde_json::json!({"port": 80, "path": "/a?b=c", "key": "k"}),
+            serde_json::json!({"port": 80, "path": "/x", "key": ""}),
+            serde_json::json!({"port": 80, "path": "/x", "key": "a.b"}),
+            serde_json::json!({"port": 80, "path": "/x", "key": "k", "value": "*"}),
+        ] {
+            assert!(parse(serde_json::json!({"http": [bad]})).validate().is_err(), "{bad}");
+        }
+        let five = vec![serde_json::json!({"port": 80, "path": "/x", "key": "k"}); MAX_HTTP + 1];
+        assert!(parse(serde_json::json!({"http": five})).validate().is_err());
+        assert!(
+            serde_json::from_value::<Discovery>(
+                serde_json::json!({"http": [{"port": 80, "path": "/x", "key": "k", "method": "PUT"}]})
+            )
+            .is_err()
+        );
     }
 
     #[test]
