@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.106 (2026-12-13)
+
+- Plugins in the navigation shows how many plugins need you, waiting to be set up or stopped. A plugin missing its settings reads Needs setup and names what to enter, instead of Crashed.
+
 ## v0.8.105 (2026-12-13)
 
 - ecobee 0.1.2: with no account entered, it says it's not set up yet instead of reporting an internal error.
