@@ -39,6 +39,13 @@ describe('what goes on the map', () => {
     const { markers } = placesOf(['person.a', 'person.b'], house(a, b))
     expect(markers.map((m) => m.picture)).toEqual(['/api/image/serve/a/512x512', undefined])
   })
+
+  it('reads a path that leads to another site as no picture', () => {
+    const odd = ['//tracker.example/a.png', '/\\tracker.example/a.png', '/\t/tracker.example/a.png']
+    const people = odd.map((p, i) => ent(`person.p${i}`, 'home', { friendly_name: `P${i}`, ...HOME, entity_picture: p }))
+    const { markers } = placesOf(people.map((e) => e.entity_id), house(...people))
+    expect(markers.map((m) => m.picture)).toEqual([undefined, undefined, undefined])
+  })
 })
 
 describe('the layout', () => {

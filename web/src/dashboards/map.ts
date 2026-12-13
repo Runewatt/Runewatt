@@ -76,7 +76,7 @@ export function placesOf(ids: string[], entities: HassEntities): { zones: Zone[]
     if (d !== 'person' && d !== 'device_tracker') continue
     const where = stateLabel(e)
     const base = { id, name: entityName(e), kind: d === 'person' ? ('person' as const) : ('tracker' as const), where }
-    const picture = typeof e.attributes.entity_picture === 'string' && e.attributes.entity_picture.startsWith('/') ? e.attributes.entity_picture : undefined
+    const picture = homePath(e.attributes.entity_picture)
     if (c) {
       const acc = num(e.attributes.gps_accuracy)
       markers.push({ ...base, ...c, ...(acc !== null && acc > 0 ? { accuracy: acc } : {}), inZone: false, ...(picture ? { picture } : {}) })
@@ -88,6 +88,11 @@ export function placesOf(ids: string[], entities: HassEntities): { zones: Zone[]
     else unplaced.push({ id, name: base.name, where })
   }
   return { zones, markers, unplaced }
+}
+
+/** `p` when it is a path on the home's own server; a browser drops tabs and newlines and reads a backslash as /, so `//`-like paths lead elsewhere. */
+function homePath(p: unknown): string | undefined {
+  return typeof p === 'string' && /^\/(?![/\\])/.test(p) && !/[\\\u0000-\u001f\u007f]/.test(p) ? p : undefined
 }
 
 /** Meters between two points (haversine). */
