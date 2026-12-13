@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.107 (2026-12-13)
+
+- Plugins page: Installed has Plugins and Themes underneath with their counts, like Browse.
+
 ## v0.8.106 (2026-12-13)
 
 - Plugins in the navigation shows how many plugins need you, waiting to be set up or stopped. A plugin missing its settings reads Needs setup and names what to enter, instead of Crashed.
