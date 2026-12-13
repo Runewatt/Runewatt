@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.45 (2026-12-13)
+
+- Open app tabs and the history recorder read state changes in place instead of copying each one first.
+
 ## v0.8.44 (2026-12-13)
 
 - The demo's made-up home loads only when the demo opens: the main script every real session downloads is about 270 KB smaller.
