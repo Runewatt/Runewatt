@@ -1509,7 +1509,10 @@ needs none of them.
   (`{ numberOfLights, lights: [{ on, brightness, temperature }] }`, brightness 0-100,
   temperature in mireds 143-344; a Light Strip in color mode has `hue` and `saturation`
   instead), `POST /elgato/identify`, and `GET /elgato/battery-info` on a Key Light Mini.
-  Lights are found by mDNS (`_elg._tcp`) every ten minutes, or typed in.
+  Lights are found by mDNS (`_elg._tcp`) every ten minutes, or typed in. Some lights answer
+  mDNS only now and then, so since 0.1.1 Runewatt's discovery also asks hosts for
+  `GET :9123/elgato/accessory-info` (an `http` discovery pattern on `productName`) and suggests
+  the light with its address to type in.
 - **Entities:** a `light` per light (by serial number, so it follows the light to a new
   address) with brightness and white temperature, or color on a Light Strip; an Identify
   `button` that makes it blink; a Battery `sensor` on a Key Light Mini.
@@ -1517,7 +1520,8 @@ needs none of them.
   `lan:http:{config.hosts}`.
 - **Verification:** unit tests of the light states; harness tests against fake lights (found
   by mDNS, Key Light control, Light Strip color, a Mini's battery from a typed address,
-  unavailable and back). **Not yet tried with a real light.**
+  unavailable and back). A real Key Light (firmware 1.0.3) answered the discovery request as
+  the pattern expects; **control is not yet tried with a real light.**
 - **Next:** power-on behavior and the Light Strip's scenes.
 
 ---
