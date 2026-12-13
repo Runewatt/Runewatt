@@ -55,7 +55,8 @@ describe('notifications that stay until dismissed', () => {
 
     await until(() => !!el.querySelector('[data-testid="notes-open"]'))
     const bell = el.querySelector<HTMLButtonElement>('[data-testid="notes-open"]')!
-    expect(bell.getAttribute('aria-label')).toBe('1 notification')
+    expect(bell.title).toBe('1 notification')
+    expect(bell.querySelector('[data-testid="notes-count"]')?.textContent).toBe(' (1)')
     bell.click()
     await until(() => !!document.querySelector('[data-testid="notes-tray"]'))
     const tray = () => document.querySelector('[data-testid="notes-tray"]')!
@@ -69,7 +70,7 @@ describe('notifications that stay until dismissed', () => {
     expect(notes.list[0]!.notification_id).toBe('freezer')
     expect(tray().querySelector('img')).toBeNull()
     expect(tray().textContent).toContain('<img src=x>')
-    expect(bell.getAttribute('aria-label')).toBe('2 notifications')
+    expect(bell.title).toBe('2 notifications')
 
     tray().querySelector<HTMLButtonElement>('[data-note="freezer"] button')!.click()
     await until(() => notes.list.length === 1)

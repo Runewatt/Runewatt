@@ -42,6 +42,7 @@
   "nav.new_dashboard": "New dashboard",
   "nav.whats_new": "What's new",
   "nav.new_count": "{count} new",
+  "nav.count_paren": " ({count})",
   "nav.main": "Main",
   "nav.runewatt_home": "Runewatt home",
   "nav.menu": "Menu",

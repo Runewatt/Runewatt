@@ -75,13 +75,16 @@ onBeforeUnmount(() => {
     </ul>
     <div class="foot">
       <ApplySettings />
-      <button v-if="notes.list.length" class="news-btn" type="button" data-testid="notes-open" :aria-label="t('pn.count', { count: notes.list.length })" :title="t('pn.count', { count: notes.list.length })" @click="notes.open = true">
+      <button v-if="notes.list.length" class="news-btn" type="button" data-testid="notes-open" :title="t('pn.count', { count: notes.list.length })" @click="notes.open = true">
         <span class="news-icon" aria-hidden="true"><Icon name="bell" :size="22" /><span class="news-count">{{ notes.list.length }}</span></span>
         <span class="fit">{{ t('pn.title') }}<NewPip id="notes-in-app" /></span>
+        <!-- The name is the visible label, then the count ("Notifications (1)"). -->
+        <span class="visually-hidden" data-testid="notes-count">{{ t('nav.count_paren', { count: notes.list.length }) }}</span>
       </button>
-      <button v-if="unseen.length || newsAvailable" class="news-btn" type="button" data-testid="news-open" :aria-label="unseen.length ? notesCount : notesTitle" :title="unseen.length ? notesCount : notesTitle" @click="newsTray = true">
+      <button v-if="unseen.length || newsAvailable" class="news-btn" type="button" data-testid="news-open" :title="unseen.length ? notesCount : notesTitle" @click="newsTray = true">
         <span class="news-icon" aria-hidden="true"><Icon name="sparkle" :size="22" /><span v-if="unseen.length" class="news-count">{{ unseen.length }}</span></span>
         <span class="fit">{{ notesTitle }}</span>
+        <span v-if="unseen.length" class="visually-hidden" data-testid="news-count">{{ t('nav.count_paren', { count: unseen.length }) }}</span>
       </button>
       <button class="palette-btn" type="button" @click="ui.paletteOpen = true" :aria-keyshortcuts="isMac ? 'Meta+K' : 'Control+K'">
         <Icon name="search" :size="18" />

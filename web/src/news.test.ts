@@ -87,7 +87,7 @@ describe("what's new", () => {
     await until(() => unseen.value.length > 0)
     expect(unseen.value.map((n) => n.id)).toEqual(INTRO.map((n) => n.id))
     expect(NEWS.every((n) => !isNew(n.id))).toBe(true)
-    expect(el.querySelector('[data-testid="news-open"]')?.getAttribute('aria-label')).toContain('first steps')
+    expect(el.querySelector<HTMLElement>('[data-testid="news-open"]')?.title).toContain('first steps')
     await router.push('/')
     expect(unseen.value.map((n) => n.id)).toEqual(INTRO.map((n) => n.id))
     markSeen('intro-home')
@@ -196,7 +196,7 @@ describe("what's new", () => {
     expect(unseen.value).toEqual([])
     await nextTick()
     const historyButton = el.querySelector<HTMLButtonElement>('[data-testid="news-open"]')!
-    expect(historyButton.getAttribute('aria-label')).toBe("What's new")
+    expect(historyButton.textContent?.trim()).toBe("What's new")
     expect(historyButton.querySelector('.news-count')).toBeNull()
     historyButton.click()
     await nextTick()
