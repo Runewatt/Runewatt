@@ -743,32 +743,51 @@ impl Session {
         if self.acknowledgment_expired() {
             return Flow::Close;
         }
-        self.buf.extend_from_slice(data);
+        // Packets are read in place; only an unfinished one is kept for the next read.
+        let mut buf = std::mem::take(&mut self.buf);
+        let joined = !buf.is_empty();
+        if joined {
+            buf.extend_from_slice(data);
+        }
+        let (flow, used) = self.packets(if joined { &buf } else { data });
+        if flow == Flow::Continue {
+            if joined {
+                buf.drain(..used);
+            } else {
+                buf.extend_from_slice(&data[used..]);
+            }
+            self.buf = buf;
+        }
+        flow
+    }
+
+    /// Handle the complete packets at the start of `input`, and say how many bytes they took.
+    fn packets(&mut self, input: &[u8]) -> (Flow, usize) {
+        let mut at = 0;
         loop {
+            let rest = &input[at..];
             let (mut len, mut i) = (0usize, 1usize);
             loop {
-                let Some(&b) = self.buf.get(i) else { return Flow::Continue };
+                let Some(&b) = rest.get(i) else { return (Flow::Continue, at) };
                 len |= ((b & 0x7f) as usize) << (7 * (i - 1));
                 i += 1;
                 if b & 0x80 == 0 {
                     break;
                 }
                 if i > 4 {
-                    return Flow::Close;
+                    return (Flow::Close, at);
                 }
             }
             if len > MAX_PACKET || (self.key.is_none() && len > MAX_PREAUTH_PACKET) {
                 tracing::debug!(who = %self.who, len, "MQTT broker: packet too large");
-                return Flow::Close;
+                return (Flow::Close, at);
             }
-            if self.buf.len() < i + len {
-                return Flow::Continue;
+            if rest.len() < i + len {
+                return (Flow::Continue, at);
             }
-            let header = self.buf[0];
-            let body: Vec<u8> = self.buf[i..i + len].to_vec();
-            self.buf.drain(..i + len);
-            if self.packet(header, &body) == Flow::Close {
-                return Flow::Close;
+            at += i + len;
+            if self.packet(rest[0], &rest[i..i + len]) == Flow::Close {
+                return (Flow::Close, at);
             }
         }
     }
@@ -1625,6 +1644,34 @@ mod tests {
     }
     fn read_all(s: &mut Box<dyn Stream>) -> Vec<u8> {
         s.read(1 << 20, Duration::from_millis(10)).unwrap()
+    }
+
+    #[test]
+    fn packets_split_anywhere_arrive_whole_and_in_order() {
+        let b = broker(true);
+        let (mut subscriber, events) = connected(&b, "subscriber");
+        subscriber.feed(&subscribe_levels(1, &[("t/#", 0)]));
+        drain(&events);
+        let (mut publisher, replies) = connected(&b, "publisher");
+        let stream: Vec<u8> =
+            (1..=200u16).flat_map(|i| publish_packet(&format!("t/{i}"), &[7; 40], false, 1, i)).collect();
+        // Odd-sized reads: packets end mid-read, start mid-read, and span several reads.
+        let mut at = 0;
+        for size in [1, 2, 3, 5, 8, 13, 64, 1000, 4000].into_iter().cycle() {
+            if at == stream.len() {
+                break;
+            }
+            let end = (at + size).min(stream.len());
+            assert_eq!(publisher.feed(&stream[at..end]), Flow::Continue);
+            at = end;
+        }
+        assert!(publisher.buf.is_empty());
+        assert_eq!(drain(&replies), (1..=200).map(|i| ack(0x40, i)).collect::<Vec<_>>());
+        let heard = drain(&events);
+        assert_eq!(heard.len(), 200);
+        for (i, packet) in (1..=200u16).zip(heard) {
+            assert_eq!(packet, publish_packet(&format!("t/{i}"), &[7; 40], false, 0, 0));
+        }
     }
 
     #[test]
