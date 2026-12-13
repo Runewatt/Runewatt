@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.94 (2026-12-13)
+
+- Idle 0.3 plugins no longer wake ten times a second to top up their CPU budget.
+
 ## v0.8.93 (2026-12-13)
 
 - A page left open across an update now reloads itself once if a file of its old version is gone, instead of failing to load a page, language or picture.
