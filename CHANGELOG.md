@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.70 (2026-12-13)
+
+- Security: a plugin update that changes a setting's default behind a network or LAN grant now asks for review, and auto-update holds it.
+
 ## v0.8.69 (2026-12-13)
 
 - On touch screens, small controls (tile chevrons, cover buttons, chips, tabs, switches, thermostat modes) get finger-sized hit areas.
