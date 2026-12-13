@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.120 (2026-12-13)
+
+- Automations, scripts, dashboards and links that use a device's old id keep working after Runewatt joins it with the same device from another plugin, and after you separate them again.
+
 ## v0.8.119 (2026-12-13)
 
 - Philips Hue 0.7.1: the bridge joins the same bridge seen by other plugins; its lights never do.
