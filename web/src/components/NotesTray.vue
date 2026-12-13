@@ -28,7 +28,7 @@ const fullTime = (iso: string) => new Date(iso).toLocaleString()
             <MarkdownText :text="n.message" />
             <small><time :datetime="n.created_at" :title="fullTime(n.created_at)">{{ relativeTime(n.created_at) }}</time></small>
           </div>
-          <button type="button" class="btn btn-ghost" :aria-label="t('pn.dismiss_one', { title: n.title || n.notification_id })" @click="notes.dismiss(n.notification_id)">
+          <button type="button" class="btn" :aria-label="t('pn.dismiss_one', { title: n.title || n.notification_id })" @click="notes.dismiss(n.notification_id)">
             {{ t('pn.dismiss') }}
           </button>
         </li>
