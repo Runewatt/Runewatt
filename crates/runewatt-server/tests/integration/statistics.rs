@@ -233,7 +233,22 @@ async fn energy_meters_are_chosen_kept_and_checked() {
     assert_eq!(rws.ok(json!({"type": "energy/get_prefs"})).await["energy_sources"].as_array().unwrap().len(), 3);
     let refused = rws.cmd(json!({"type": "energy/save_prefs", "device_consumption": []})).await;
     assert_eq!(refused["success"], false, "{refused}");
-    drop((ws, rws));
+    // A token that reads only some meters sees, and has checked, only those.
+    let set = ["history:read", "states:read:sensor.grid_in", "states:read:sensor.gas"].map(str::to_owned);
+    let set = ScopeSet::parse_all(&set).unwrap();
+    let (_, narrow) = s.auth.create_token_with(&owner_id, "narrow", &set, TokenKind::User, None).unwrap();
+    let mut nws = Client::connect(&s, &narrow).await;
+    let seen = nws.ok(json!({"type": "energy/get_prefs"})).await;
+    let types_of = |v: &Value| -> Vec<String> {
+        v["energy_sources"].as_array().unwrap().iter().map(|s| s["type"].as_str().unwrap().to_owned()).collect()
+    };
+    assert_eq!(types_of(&seen), ["grid", "gas"], "{seen}");
+    assert_eq!(seen["device_consumption"], json!([]));
+    let v = nws.ok(json!({"type": "energy/validate"})).await;
+    assert_eq!(v["energy_sources"].as_array().unwrap().len(), 2, "{v}");
+    assert_eq!(v["energy_sources"][1][0]["affected_entities"], json!([["sensor.gas", "W"]]));
+    assert_eq!(v["device_consumption"], json!([]));
+    drop((ws, rws, nws));
     s.shutdown().await.unwrap();
 
     let s = start(tmp.path()).await;

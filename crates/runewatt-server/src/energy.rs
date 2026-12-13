@@ -80,6 +80,18 @@ impl Energy {
         self.prefs.lock().clone()
     }
 
+    /// The settings a token sees: only the sources and devices whose every meter, price and
+    /// cost entity it may read. `validate` checks the same list, so positions still match.
+    fn prefs_for(&self, may_read: impl Fn(&str) -> bool) -> Option<Value> {
+        let mut prefs = self.prefs()?;
+        for k in ["energy_sources", "device_consumption"] {
+            if let Some(items) = prefs[k].as_array_mut() {
+                items.retain(|item| entities(item).iter().all(|e| may_read(e)));
+            }
+        }
+        Some(prefs)
+    }
+
     /// Replace the parts given (`energy_sources`, `device_consumption`), keeping the others.
     pub fn save(&self, changes: &Value) -> Result<Value, WsError> {
         let mut next = self.prefs().unwrap_or_else(|| json!({"energy_sources": [], "device_consumption": []}));
@@ -107,8 +119,8 @@ impl Energy {
 
     /// What's wrong with each meter chosen, as HA's `energy/validate` gives it: a list of
     /// problems for each source and each device, in order.
-    pub fn validate(&self) -> Value {
-        let prefs = self.prefs().unwrap_or_else(|| json!({"energy_sources": [], "device_consumption": []}));
+    pub fn validate(&self, may_read: impl Fn(&str) -> bool) -> Value {
+        let prefs = self.prefs_for(may_read).unwrap_or_else(|| json!({"energy_sources": [], "device_consumption": []}));
         let known: Vec<String> = self
             .statistics
             .metadata(None, Some("sum"))
@@ -174,6 +186,26 @@ impl Energy {
         }
         out
     }
+}
+
+/// Every entity or statistic a source or device names: meters, costs and prices.
+fn entities(item: &Value) -> Vec<&str> {
+    const KEYS: [&str; 7] = [
+        "stat_energy_from",
+        "stat_energy_to",
+        "stat_cost",
+        "stat_compensation",
+        "entity_energy_price",
+        "stat_consumption",
+        "included_in_stat",
+    ];
+    let mut out: Vec<&str> = KEYS.iter().filter_map(|k| item[*k].as_str()).collect();
+    for flows in ["flow_from", "flow_to"] {
+        if let Some(a) = item[flows].as_array() {
+            out.extend(a.iter().flat_map(entities));
+        }
+    }
+    out
 }
 
 /// Every statistic a source reads.
@@ -327,11 +359,15 @@ impl WsExtension for EnergyExt {
     fn command(&self, ty: &str, req: WsRequest) -> Option<WsFuture> {
         let e = self.0.clone();
         Some(match ty {
-            "energy/get_prefs" => async move { e.prefs().ok_or_else(|| WsError::not_found("No prefs")) }.boxed(),
+            // Only what the token may read: a lights-only token learns no meter.
+            "energy/get_prefs" => async move {
+                e.prefs_for(|id| req.scopes.can_read_entity(id)).ok_or_else(|| WsError::not_found("No prefs"))
+            }
+            .boxed(),
             "energy/save_prefs" => async move { e.save(&req.msg) }.boxed(),
             "energy/info" => async move { Ok(json!({"cost_sensors": {}, "solar_forecast_domains": []})) }.boxed(),
             "energy/validate" => async move {
-                tokio::task::spawn_blocking(move || e.validate())
+                tokio::task::spawn_blocking(move || e.validate(|id| req.scopes.can_read_entity(id)))
                     .await
                     .map_err(|x| WsError::new("unknown_error", x.to_string()))
             }
