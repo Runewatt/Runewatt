@@ -43,8 +43,13 @@ const BASE_TOPIC: &str = "zigbee2mqtt";
 const MQTT_USER: &str = "runewatt-zigbee";
 /// Its control topics, which only it and Runewatt hear: requests can save code as an
 /// extension or ask for a backup, and the answers and `bridge/info` can carry the network key.
-const RESERVED: [&str; 3] =
-    ["zigbee2mqtt/bridge/request/#", "zigbee2mqtt/bridge/response/#", "zigbee2mqtt/bridge/info"];
+/// `bridge/logging` repeats what it publishes, answers included, so it is reserved too.
+const RESERVED: [&str; 4] = [
+    "zigbee2mqtt/bridge/request/#",
+    "zigbee2mqtt/bridge/response/#",
+    "zigbee2mqtt/bridge/info",
+    "zigbee2mqtt/bridge/logging",
+];
 /// Lines of Zigbee2MQTT's output kept for the Radios page.
 const LOG_LINES: usize = 400;
 /// Waits before starting it again after it stops, longer each time it fails in a row.
