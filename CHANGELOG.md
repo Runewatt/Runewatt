@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.65 (2026-12-13)
+
+- The automation editor's Save as pending is now Save as draft, the same word used everywhere else.
+
 ## v0.8.64 (2026-12-13)
 
 - The separate plugin process card now describes memory use in plain words, in MB like the plugin cards.
