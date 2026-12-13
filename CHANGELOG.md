@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.66 (2026-12-13)
+
+- Demo: edits are credited to the demo's signed-in account instead of "You".
+
 ## v0.8.65 (2026-12-13)
 
 - The automation editor's Save as pending is now Save as draft, the same word used everywhere else.
