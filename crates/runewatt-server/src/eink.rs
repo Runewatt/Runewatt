@@ -189,6 +189,8 @@ struct Shown {
     filename: String,
     image: Arc<Encoded>,
     at: std::time::Instant,
+    /// What it was drawn from: the same again draws the same picture.
+    print: u64,
 }
 
 /// Changes an admin can make to a frame.
@@ -554,62 +556,70 @@ impl Frames {
             Some(b) => b.hash(&mut fingerprint),
             None => photo.as_ref().map(|p| &p.id).hash(&mut fingerprint),
         }
-        let image = if !frame.added {
-            let body =
-                format!("Open Runewatt, go to Settings › E-ink frames, and add the frame showing code {}.", frame.code);
-            render::gray_screen(&text::message(w, h, &format!("Code {}", frame.code), &body, ""), palette)
-        } else if let Some(board) = &board {
-            match board {
-                Some(b) => render::gray_screen(&runewatt_eink::board::dashboard(w, h, b), palette),
-                None => render::gray_screen(
-                    &text::message(
-                        w,
-                        h,
-                        "Nothing to show yet",
-                        "Choose what this frame's dashboard shows in Runewatt, under Settings › E-ink frames.",
-                        &Self::footer(&frame),
+        let print = fingerprint.finish();
+        // Nothing it shows changed since it was last drawn: that picture stands. Frames ask
+        // without signing in, so asking again mustn't cost a drawing each time.
+        let kept = self.shown.lock().get(&frame.id).filter(|s| s.print == print).map(|s| s.image.clone());
+        let image = match kept {
+            Some(image) => image,
+            None => Arc::new(if !frame.added {
+                let body = format!(
+                    "Open Runewatt, go to Settings › E-ink frames, and add the frame showing code {}.",
+                    frame.code
+                );
+                render::gray_screen(&text::message(w, h, &format!("Code {}", frame.code), &body, ""), palette)
+            } else if let Some(board) = &board {
+                match board {
+                    Some(b) => render::gray_screen(&runewatt_eink::board::dashboard(w, h, b), palette),
+                    None => render::gray_screen(
+                        &text::message(
+                            w,
+                            h,
+                            "Nothing to show yet",
+                            "Choose what this frame's dashboard shows in Runewatt, under Settings › E-ink frames.",
+                            &Self::footer(&frame),
+                        ),
+                        palette,
                     ),
-                    palette,
-                ),
-            }
-        } else if let Some(photo) = &photo {
-            match self.photo_bytes(&photo.id).map(|b| render::decode_kept(&b)) {
-                Some(Ok(img)) => {
-                    let mut e = render::photo_screen(&img, w, h, frame.fit(), palette);
-                    // TRMNL frames download at most 90 KB.
-                    if frame.kind == Kind::Trmnl && e.bytes.len() > trmnl::MAX_IMAGE_BYTES && palette != Palette::Mono {
-                        e = render::photo_screen(&img, w, h, frame.fit(), Palette::Mono);
-                    }
-                    e
                 }
-                _ => render::gray_screen(
+            } else if let Some(photo) = &photo {
+                match self.photo_bytes(&photo.id).map(|b| render::decode_kept(&b)) {
+                    Some(Ok(img)) => {
+                        let mut e = render::photo_screen(&img, w, h, frame.fit(), palette);
+                        // TRMNL frames download at most 90 KB.
+                        if frame.kind == Kind::Trmnl
+                            && e.bytes.len() > trmnl::MAX_IMAGE_BYTES
+                            && palette != Palette::Mono
+                        {
+                            e = render::photo_screen(&img, w, h, frame.fit(), Palette::Mono);
+                        }
+                        e
+                    }
+                    _ => render::gray_screen(
+                        &text::message(
+                            w,
+                            h,
+                            "Photo missing",
+                            "This photo couldn't be read. Remove it in Settings › E-ink frames.",
+                            &Self::footer(&frame),
+                        ),
+                        palette,
+                    ),
+                }
+            } else {
+                render::gray_screen(
                     &text::message(
                         w,
                         h,
-                        "Photo missing",
-                        "This photo couldn't be read. Remove it in Settings › E-ink frames.",
+                        "No photos yet",
+                        "Add photos in Runewatt under Settings › E-ink frames, and this frame will show them.",
                         &Self::footer(&frame),
                     ),
                     palette,
-                ),
-            }
-        } else {
-            render::gray_screen(
-                &text::message(
-                    w,
-                    h,
-                    "No photos yet",
-                    "Add photos in Runewatt under Settings › E-ink frames, and this frame will show them.",
-                    &Self::footer(&frame),
-                ),
-                palette,
-            )
+                )
+            }),
         };
-        let shown = Shown {
-            filename: trmnl::filename(fingerprint.finish(), image.ext),
-            image: Arc::new(image),
-            at: std::time::Instant::now(),
-        };
+        let shown = Shown { filename: trmnl::filename(print, image.ext), image, at: std::time::Instant::now(), print };
         self.shown.lock().insert(frame.id.clone(), shown.clone());
         if advance {
             let saved = self.saved.lock();
@@ -721,6 +731,11 @@ impl Frames {
             "filename": shown.filename,
             "message": format!("Add this frame in Runewatt: code {}", frame.code),
         })
+    }
+
+    /// Whether a TRMNL frame holds `key` (one it was given, or one it kept through a reset).
+    fn knows(&self, key: Option<&str>) -> bool {
+        key.is_some_and(|k| self.saved.lock().frames.iter().any(|f| f.kind == Kind::Trmnl && f.key == k))
     }
 
     /// `GET /api/display`.
@@ -1107,14 +1122,98 @@ fn report(headers: &axum::http::HeaderMap) -> trmnl::Report {
     trmnl::Report::from_headers(|k| headers.get(k).and_then(|v| v.to_str().ok()))
 }
 
+/// Frames ask without signing in, so what they ask is counted: per address (an IPv6 /64 counts
+/// as one) and all together, a minute at a time.
+struct Budget {
+    per_address: u32,
+    in_all: u32,
+    window: std::time::Instant,
+    by_address: HashMap<std::net::IpAddr, u32>,
+    total: u32,
+}
+
+/// Addresses counted at once; past that, new ones wait for the next minute.
+const BUDGET_ADDRESSES: usize = 4096;
+const BUDGET_WINDOW: std::time::Duration = std::time::Duration::from_secs(60);
+
+impl Budget {
+    fn new(per_address: u32, in_all: u32) -> Mutex<Self> {
+        Mutex::new(Budget {
+            per_address,
+            in_all,
+            window: std::time::Instant::now(),
+            by_address: HashMap::new(),
+            total: 0,
+        })
+    }
+
+    /// Whether one more request from `ip` fits this minute (counting it if it does).
+    fn admit(&mut self, ip: std::net::IpAddr) -> bool {
+        if self.window.elapsed() >= BUDGET_WINDOW {
+            self.window = std::time::Instant::now();
+            self.by_address.clear();
+            self.total = 0;
+        }
+        if self.total >= self.in_all {
+            return false;
+        }
+        let key = match ip.to_canonical() {
+            std::net::IpAddr::V6(v6) => {
+                let [a, b, c, d, ..] = v6.segments();
+                std::net::IpAddr::V6(std::net::Ipv6Addr::new(a, b, c, d, 0, 0, 0, 0))
+            }
+            v4 => v4,
+        };
+        if !self.by_address.contains_key(&key) && self.by_address.len() >= BUDGET_ADDRESSES {
+            return false;
+        }
+        let n = self.by_address.entry(key).or_insert(0);
+        if *n >= self.per_address {
+            return false;
+        }
+        *n += 1;
+        self.total += 1;
+        true
+    }
+}
+
+/// Requests from frames, of any kind: a frame asks once a minute at most.
+fn asks() -> Mutex<Budget> {
+    Budget::new(60, 1200)
+}
+
+/// Requests that make a frame wait to be added (and draw its pairing screen): a frame does that
+/// once after a reset.
+fn arrivals() -> Mutex<Budget> {
+    Budget::new(5, 30)
+}
+
+fn client_ip(parts: &axum::http::request::Parts) -> std::net::IpAddr {
+    parts
+        .extensions
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .map_or(std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED), |c| c.0.ip())
+}
+
+fn too_many() -> axum::response::Response {
+    use axum::response::IntoResponse;
+    (
+        axum::http::StatusCode::TOO_MANY_REQUESTS,
+        axum::Json(json!({"status": 429, "message": "Too many requests; try again in a minute", "refresh_rate": WAITING_REFRESH})),
+    )
+        .into_response()
+}
+
 pub fn routes(frames: Arc<Frames>) -> Vec<RouteSpec> {
     use axum::extract::Path as UrlPath;
-    use axum::http::{HeaderMap, StatusCode, header};
+    use axum::http::{StatusCode, header};
     use axum::response::IntoResponse;
     use runewatt_api::Authed;
 
     let (f1, f2, f3, f4, f5, f6) =
         (frames.clone(), frames.clone(), frames.clone(), frames.clone(), frames.clone(), frames);
+    let (asks, arrivals) = (Arc::new(asks()), Arc::new(arrivals()));
+    let (asks1, asks2, asks3, arrivals1, arrivals2) = (asks.clone(), asks.clone(), asks, arrivals.clone(), arrivals);
     vec![
         RouteSpec::get(
             "/api/setup",
@@ -1123,13 +1222,17 @@ pub fn routes(frames: Arc<Frames>) -> Vec<RouteSpec> {
             Need::Public,
             "TRMNL frames: set up (a frame waits to be added until an admin enters its code)",
             move || {
-                let f = f1.clone();
-                axum::routing::get(move |headers: HeaderMap| {
-                    let f = f.clone();
+                let (f, asks, arrivals) = (f1.clone(), asks1.clone(), arrivals1.clone());
+                axum::routing::get(move |parts: axum::http::request::Parts| {
+                    let (f, asks, arrivals) = (f.clone(), asks.clone(), arrivals.clone());
                     async move {
-                        let (r, base) = (report(&headers), base_url(&headers));
+                        let ip = client_ip(&parts);
+                        if !asks.lock().admit(ip) || !arrivals.lock().admit(ip) {
+                            return too_many();
+                        }
+                        let (r, base) = (report(&parts.headers), base_url(&parts.headers));
                         let v = tokio::task::spawn_blocking(move || f.setup(&r, &base)).await.unwrap_or(Value::Null);
-                        axum::Json(v)
+                        axum::Json(v).into_response()
                     }
                 })
             },
@@ -1144,13 +1247,19 @@ pub fn routes(frames: Arc<Frames>) -> Vec<RouteSpec> {
             Need::Public,
             "TRMNL frames: what to show now, and when to ask again",
             move || {
-                let f = f2.clone();
-                axum::routing::get(move |headers: HeaderMap| {
-                    let f = f.clone();
+                let (f, asks, arrivals) = (f2.clone(), asks2.clone(), arrivals2.clone());
+                axum::routing::get(move |parts: axum::http::request::Parts| {
+                    let (f, asks, arrivals) = (f.clone(), asks.clone(), arrivals.clone());
                     async move {
-                        let (r, base) = (report(&headers), base_url(&headers));
+                        let ip = client_ip(&parts);
+                        let r = report(&parts.headers);
+                        if !asks.lock().admit(ip) || (!f.knows(r.access_token.as_deref()) && !arrivals.lock().admit(ip))
+                        {
+                            return too_many();
+                        }
+                        let base = base_url(&parts.headers);
                         let v = tokio::task::spawn_blocking(move || f.display(&r, &base)).await.unwrap_or(Value::Null);
-                        axum::Json(v)
+                        axum::Json(v).into_response()
                     }
                 })
             },
@@ -1165,14 +1274,16 @@ pub fn routes(frames: Arc<Frames>) -> Vec<RouteSpec> {
             Need::Public,
             "TRMNL frames: report problems (written to Runewatt's log)",
             move || {
-                let f = f3.clone();
-                axum::routing::post(move |headers: HeaderMap, body: axum::body::Bytes| {
-                    let f = f.clone();
+                let (f, asks) = (f3.clone(), asks3.clone());
+                axum::routing::post(move |parts: axum::http::request::Parts, body: axum::body::Bytes| {
+                    let (f, asks) = (f.clone(), asks.clone());
                     async move {
-                        if body.len() <= 64 << 10
+                        let headers = &parts.headers;
+                        if asks.lock().admit(client_ip(&parts))
+                            && body.len() <= 64 << 10
                             && let Ok(v) = serde_json::from_slice::<Value>(&body)
                         {
-                            f.log(&report(&headers), &v);
+                            f.log(&report(headers), &v);
                         }
                         StatusCode::NO_CONTENT
                     }
@@ -1507,5 +1618,44 @@ mod tests {
         frames.remove(id).unwrap();
         assert!(rw.states.get(&"sensor.hall_battery".parse().unwrap()).is_none());
         assert_eq!(rw.registries.devices.list().len(), 1);
+    }
+
+    /// Asking again without anything changing reuses the picture drawn last time.
+    #[test]
+    fn an_unchanged_screen_is_not_drawn_again() {
+        let frames = Frames::load(None, None);
+        let s = frames.setup(&report("aa:bb:cc:dd:ee:05", None), "http://rw");
+        let key = s["api_key"].as_str().unwrap().to_owned();
+        let id = frames.saved.lock().frames.iter().find(|f| f.key == key).unwrap().id.clone();
+        let first = frames.draw(&id, false).unwrap();
+        let again = frames.draw(&id, false).unwrap();
+        assert!(Arc::ptr_eq(&first.image, &again.image));
+        assert_eq!(first.filename, again.filename);
+        let code = frames.saved.lock().frames.iter().find(|f| f.id == id).unwrap().code.clone();
+        frames.add_waiting(&code.to_lowercase(), Some("Hall")).unwrap();
+        let added = frames.draw(&id, false).unwrap();
+        assert!(!Arc::ptr_eq(&first.image, &added.image));
+    }
+
+    #[test]
+    fn frame_requests_are_held_to_a_budget() {
+        let budget = Budget::new(3, 5);
+        let mut b = budget.lock();
+        let ip = |s: &str| s.parse::<std::net::IpAddr>().unwrap();
+        for _ in 0..3 {
+            assert!(b.admit(ip("192.168.1.20")));
+        }
+        assert!(!b.admit(ip("192.168.1.20")), "per address");
+        // One /64 is one address.
+        assert!(b.admit(ip("2001:db8::1")));
+        assert!(b.admit(ip("2001:db8::2")));
+        assert!(!b.admit(ip("192.168.1.21")), "all together");
+        // A minute later it starts again.
+        b.window -= BUDGET_WINDOW;
+        assert!(b.admit(ip("192.168.1.20")));
+        assert!(b.admit(ip("2001:db8::ffff")));
+        b.by_address.extend((0..BUDGET_ADDRESSES as u32).map(|i| (std::net::IpAddr::from(i.to_be_bytes()), 0)));
+        assert!(!b.admit(ip("10.1.1.1")), "too many addresses at once");
+        assert!(b.admit(ip("192.168.1.20")), "addresses already counted go on");
     }
 }
