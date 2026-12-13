@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.102 (2026-12-13)
+
+- A plugin stopped for using too much memory in the separate plugin process now says so in plain words in the server log too.
+
 ## v0.8.101 (2026-12-13)
 
 - Importing from Home Assistant now refuses oversized or overly many files with a clear message.
