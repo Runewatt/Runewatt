@@ -335,7 +335,9 @@ impl Plugin for Ecobee {
                 me.tokens = Some(Tokens { access_token: String::new(), refresh_token: rt, expires_at_ms: 0 });
             } else {
                 let (Some(u), Some(p)) = (cfg.username.as_deref(), cfg.password.as_deref()) else {
-                    bail!("configure username + password (or a refresh_token)");
+                    return Err(Error::invalid(
+                        "not set up yet: enter your ecobee account's email and password in the plugin's settings",
+                    ));
                 };
                 match auth::login(u, p)? {
                     LoginOutcome::Tokens(t) => me.tokens = Some(t),
