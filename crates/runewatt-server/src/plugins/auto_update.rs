@@ -78,6 +78,29 @@ impl PluginSystem {
         out
     }
 
+    /// The catalogs official plugins update from: the bundle this release shipped with, and
+    /// the network catalog when Runewatt's own index key signed it.
+    fn official_catalogs(&self) -> Vec<super::Catalog> {
+        let bundled = self.opts.bundled_dir.as_deref();
+        let official_index = super::official::index_key_id().ok();
+        let remote_official = {
+            let st = self.remote.lock();
+            st.index
+                .as_ref()
+                .and_then(|v| v.signer.as_deref())
+                .and_then(signer_key_id)
+                .is_some_and(|id| official_index.as_deref() == Some(id))
+        };
+        self.catalogs()
+            .into_iter()
+            .filter(|c| c.github.is_none())
+            .filter(|c| match &c.base {
+                Some(base) => bundled.is_some_and(|b| b == base),
+                None => remote_official,
+            })
+            .collect()
+    }
+
     fn signed_first_party(&self, signers: &[String]) -> bool {
         signers.iter().any(|s| signer_key_id(s).is_some_and(|id| self.first_party.contains(id)))
     }
@@ -95,7 +118,15 @@ impl PluginSystem {
     /// release needs a review.
     async fn update_one(&self, entry: &LockEntry) -> Result<Option<semver::Version>, WsError> {
         let _g = self.ops.lock().await;
-        let (c, v, id) = self.resolve(&entry.id)?;
+        // Only Runewatt's own catalogs: a newer version listed anywhere else (a local catalog
+        // an admin added) would win the lookup, fail the signer check and hold the plugin back
+        // at every check.
+        let api = super::supported_api(self.manager.policy().experimental_async);
+        let Some((c, v, id)) =
+            super::resolve_catalogs(self.official_catalogs(), &entry.id, &semver::VersionReq::STAR, &api)
+        else {
+            return Ok(None);
+        };
         if id != entry.id || v.version <= entry.version || c.github.is_some() {
             return Ok(None);
         }
@@ -265,5 +296,13 @@ mod tests {
         let other = SecretKeyFile::generate();
         let (entry, _) = after_update(|key| linen("1.0.0", None, key), Some(linen("2.0.0", None, &other))).await;
         assert_eq!(entry.version.to_string(), "1.0.0");
+    }
+
+    /// A higher version in another catalog doesn't hold back the official release.
+    #[tokio::test]
+    async fn another_catalog_listing_a_higher_version_does_not_stall_updates() {
+        let other = SecretKeyFile::generate();
+        let (entry, _) = after_update(|key| linen("1.1.0", None, key), Some(linen("9.0.0", None, &other))).await;
+        assert_eq!(entry.version.to_string(), "1.1.0");
     }
 }
