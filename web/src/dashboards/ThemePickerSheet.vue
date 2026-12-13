@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BUILTIN_THEMES } from '@/themes/builtin'
+import { useThemeStore } from '@/stores/theme'
 import { fromAppTheme } from './theme'
 import { themeFamilies } from '@/themes/families'
 import { computed } from 'vue'
@@ -14,7 +14,8 @@ import { t as tr } from '@/i18n'
 defineProps<{ open: boolean; current: string | null | undefined }>()
 const emit = defineEmits<{ close: []; pick: [ref: string | null] }>()
 const store = useDashboards()
-const appThemes = themeFamilies(BUILTIN_THEMES).flatMap(f => f.palettes.map(t => ({ ref: `app:${t.id}`, name: f.palettes.length > 1 ? `${f.id.startsWith('classic-') ? 'Classic' : f.palettes[0]!.name} · ${t.name}` : t.name, theme: fromAppTheme(t) })))
+const appTheme = useThemeStore()
+const appThemes = computed(() => themeFamilies(appTheme.sharedThemes).flatMap(f => f.palettes.map(t => ({ ref: `app:${t.id}`, name: f.palettes.length > 1 ? `${f.id.startsWith('classic-') ? 'Classic' : f.palettes[0]!.name} · ${t.name}` : t.name, theme: fromAppTheme(t) }))))
 const groups = computed(() => {
   const user = store.themes.filter((t) => t.source === 'user')
   const packs = new Map<string, typeof store.themes>()

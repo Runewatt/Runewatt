@@ -71,11 +71,32 @@ fn example_packs_build_extract_and_reencode() {
 }
 
 #[test]
+fn app_theme_packs_build_and_extract() {
+    let mut seen = 0;
+    for e in std::fs::read_dir(themes_dir()).unwrap() {
+        let dir = e.unwrap().path().join("pkg");
+        if !dir.join("app-themes").is_dir() {
+            continue;
+        }
+        let name = dir.parent().unwrap().file_name().unwrap().to_string_lossy().to_string();
+        let pkg = Package::pack_dir(&dir).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let back = Package::from_bytes(&pkg.to_bytes().unwrap(), &PackageLimits::default()).unwrap();
+        let c = ThemePackContent::extract(&back).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(c.app_themes.len(), back.manifest().app_themes.len(), "{name}");
+        assert!(back.manifest().capabilities.is_empty(), "{name}: theme packs need no permissions");
+        let summary = runewatt_pkg::theme_pack::summary(&back).unwrap();
+        assert_eq!(summary.app_themes.len(), c.app_themes.len(), "{name}");
+        seen += 1;
+    }
+    assert!(seen >= 11, "expected the app-theme packs in {}", themes_dir().display());
+}
+
+#[test]
 fn every_attack_case_is_rejected() {
     let cases = themes_dir().join("attack-fixture/cases");
     let mut names: Vec<PathBuf> = std::fs::read_dir(&cases).unwrap().map(|e| e.unwrap().path()).collect();
     names.sort();
-    assert!(names.len() >= 15, "expected the attack cases in {}", cases.display());
+    assert!(names.len() >= 19, "expected the attack cases in {}", cases.display());
     for dir in names {
         let name = dir.file_name().unwrap().to_string_lossy().to_string();
         // 1. The packer refuses it.

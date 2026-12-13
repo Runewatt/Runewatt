@@ -1,0 +1,27 @@
+{
+  "manifest_version": 1,
+  "kind": "theme",
+  "id": "runewatt.theme_swiss",
+  "name": "Swiss",
+  "version": "0.1.0",
+  "api": "0.1.0",
+  "description": "Black, white and signal red on a strict column grid, heavy grotesk and ruled cards. A light look for the whole app, in Settings › Appearance.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "repository": "https://github.com/Runewatt/Runewatt",
+  "keywords": [
+    "theme",
+    "app theme",
+    "light",
+    "swiss",
+    "international style",
+    "grid",
+    "minimal"
+  ],
+  "app_themes": [
+    "app-themes/swiss.json"
+  ],
+  "icon": "assets/icon.png"
+}

@@ -5,7 +5,7 @@ import { HassCommandError } from '@/ha/client'
 import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
 import { generateHome, newId, slugify, validateDashboard } from './model'
-import { BUILTIN_THEMES } from '@/themes/builtin'
+import { useThemeStore } from '@/stores/theme'
 import { validateDashboardTheme, fromAppTheme } from './theme'
 import { t as tr } from '@/i18n'
 import type { AssetPayload, Card, Dashboard, DashboardExport, DashboardSummary, DashboardTheme, Section, TemplateEntry, ThemeEntry } from './types'
@@ -172,7 +172,7 @@ export const useDashboards = defineStore('dashboards', () => {
   function themeFor(d: Dashboard | null): DashboardTheme | null {
     if (!d?.theme) return null
     if (d.theme.startsWith('app:')) {
-      const app = BUILTIN_THEMES.find((t) => t.id === d.theme!.slice(4))
+      const app = useThemeStore().sharedTheme(d.theme.slice(4))
       return app ? fromAppTheme(app) : null
     }
     return themes.value.find((t) => officialThemeRef(t.ref) === officialThemeRef(d.theme!))?.theme ?? null

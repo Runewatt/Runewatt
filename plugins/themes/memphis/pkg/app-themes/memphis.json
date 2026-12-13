@@ -1,0 +1,65 @@
+{
+  "id": "memphis",
+  "name": "Memphis",
+  "scheme": "light",
+  "description": "Clashing pastels, confetti, black outlines and hard teal shadows. Pure 1980s.",
+  "tokens": {
+    "bg": "#FFF6EA",
+    "surface": "#FFFFFF",
+    "surface-2": "#FFF1F6",
+    "surface-3": "#F9D9E6",
+    "ink": "#1A1A2E",
+    "ink-muted": "#45455E",
+    "line": "#1A1A2E",
+    "accent": "#D12A6E",
+    "accent-ink": "#FFFFFF",
+    "on": "#0E8C80",
+    "warn": "#9A5B00",
+    "danger": "#C0262D",
+    "glow": "#FFC93C",
+    "selection": "#3B4CE0",
+    "selection-ink": "#FFFFFF",
+    "link": "#B0225E",
+    "notice": "#7B3FE4",
+    "notice-ink": "#FFFFFF",
+    "focus": "#3B4CE0",
+    "shadow": "#2EC4B6",
+    "state-light": "#F5A800",
+    "state-heat": "#E2553A",
+    "state-cool": "#3B4CE0",
+    "state-open": "#9A5B00",
+    "state-locked": "#0E8C80",
+    "state-alarm": "#C0262D",
+    "state-motion": "#7B3FE4"
+  },
+  "radius": {
+    "s": 10,
+    "m": 18,
+    "l": 26
+  },
+  "font": {
+    "display": "geometric",
+    "body": "hyperlegible"
+  },
+  "headings": {
+    "weight": 800,
+    "tracking": -0.01
+  },
+  "effects": {
+    "glow": 1,
+    "elevation": 1,
+    "border": "line",
+    "shadow": "hard",
+    "iconStroke": 2.25
+  },
+  "backdrop": {
+    "pattern": "terrazzo",
+    "colors": [
+      "#FF6FA5",
+      "#2EC4B6",
+      "#FFC93C",
+      "#5A6CF0"
+    ],
+    "size": 110
+  }
+}

@@ -439,9 +439,18 @@ The polyglot case installs, but the re-encode strips its payload.
   - *Linen*: warm paper, sage, serif headings, compact spacing, flat cards.
   - *Linen Night*.
   - A *Morning glance* template.
+- **The era styles**, one app-theme pack each (`plugins/themes/<style>`, id
+  `runewatt.theme_<style>`): Deco, Bauhaus, Letterpress, Teletext, Memphis, Atomic, Millennium,
+  Cottage, Swiss, Diner and Solarpunk. They used to be built into the web app and keep
+  their theme ids (docs/ui.md, "Styles from theme packs").
 
-`plugins/build.sh` packs both into `dist/` with the dev key and adds them to `dist/index.json`.
-`plugins/themes/make-assets.py` regenerates their images.
+One pack per style rather than a bundle: each look gets its own Browse card and preview, its own
+version, and a download of a few kilobytes, and a saved style maps to exactly one pack.
+
+`plugins/build.sh` packs them all into `dist/` with the dev key and adds them to `dist/index.json`;
+`plugins/release-plugins.json` lists them for release, so every release's bundled catalog carries
+them. `plugins/themes/make-assets.py` regenerates their images and icons, and
+`web/scripts/sync-demo-packs.py` copies them into the demo.
 
 ## Web UI
 

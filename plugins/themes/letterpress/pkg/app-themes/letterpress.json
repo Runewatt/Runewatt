@@ -1,0 +1,63 @@
+{
+  "id": "letterpress",
+  "name": "Letterpress",
+  "scheme": "light",
+  "description": "Cream stock, typed text, slab small caps pressed into grainy paper.",
+  "tokens": {
+    "bg": "#EEE4CF",
+    "surface": "#F8F1E0",
+    "surface-2": "#F2E9D4",
+    "surface-3": "#E3D5B8",
+    "ink": "#231E18",
+    "ink-muted": "#574C3E",
+    "line": "#A8946E",
+    "accent": "#A3301C",
+    "accent-ink": "#FFF8EA",
+    "on": "#2E4A6B",
+    "warn": "#8A5300",
+    "danger": "#A3221C",
+    "glow": "#E9A23B",
+    "selection": "#2E4A6B",
+    "selection-ink": "#FFF8EA",
+    "link": "#8A2C1C",
+    "notice": "#2F6B5A",
+    "notice-ink": "#FFF8EA",
+    "focus": "#2E4A6B",
+    "shadow": "#3A2C1A",
+    "state-light": "#D98E1C",
+    "state-heat": "#A3301C",
+    "state-cool": "#2E5F8A",
+    "state-open": "#8A5300",
+    "state-locked": "#2F6B3F",
+    "state-alarm": "#A3221C",
+    "state-motion": "#6A3E8E"
+  },
+  "radius": {
+    "s": 2,
+    "m": 3,
+    "l": 4
+  },
+  "font": {
+    "display": "slab",
+    "body": "typewriter"
+  },
+  "headings": {
+    "case": "small-caps",
+    "tracking": 0.04,
+    "weight": 700
+  },
+  "effects": {
+    "glow": 0.7,
+    "elevation": 1,
+    "border": "engraved",
+    "shadow": "pressed"
+  },
+  "backdrop": {
+    "pattern": "grain",
+    "colors": [
+      "#C9B690",
+      "#D9CBAD",
+      "#B39E76"
+    ]
+  }
+}

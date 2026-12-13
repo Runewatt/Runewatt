@@ -91,7 +91,7 @@ export const MOCK_REGISTRY: RegistryPlugin[] = [
     provenance: { tier: 'verified', verified: true, signed: false, source_repo: 'github.com/runewatt-community/zigbee-serial', workflow: '.github/workflows/release.yml', commit: 'a1b2c3d', transparency_log_index: 149_001_550, digest: sha('zigbee') },
     consent: { domains: ['zigbee'], entity_domains: [{ domain: 'light', sensitive: false }, { domain: 'sensor', sensitive: false }, { domain: 'binary_sensor', sensitive: false }, { domain: 'switch', sensitive: false }, { domain: 'lock', sensitive: true }, { domain: 'cover', sensitive: true }], network_allow: [], allow_insecure_http: false, memory_mb: 64, storage_kb: 1024 },
   },
-  // Theme packs (appearance only): the real example packs from plugins/themes.
+  // Theme packs (appearance only): the official packs from plugins/themes.
   ...demoPackRegistry(),
 ]
 

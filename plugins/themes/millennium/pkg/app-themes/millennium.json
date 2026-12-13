@@ -1,0 +1,68 @@
+{
+  "id": "millennium",
+  "name": "Millennium",
+  "scheme": "dark",
+  "description": "Liquid silver and ice blue: glossy bubbles, wide type and a halftone glow.",
+  "tokens": {
+    "bg": "#0B0F1A",
+    "surface": "#1A2233",
+    "surface-2": "#242E44",
+    "surface-3": "#303C56",
+    "ink": "#F2F6FF",
+    "ink-muted": "#BCC8DF",
+    "line": "#8D9BB8",
+    "accent": "#7FD4FF",
+    "accent-ink": "#08111F",
+    "on": "#C6A2FF",
+    "warn": "#FFC870",
+    "danger": "#FF8FA8",
+    "glow": "#CFF6FF",
+    "selection": "#7FD4FF",
+    "selection-ink": "#08111F",
+    "link": "#A8E2FF",
+    "notice": "#F7A6E0",
+    "notice-ink": "#1A0B16",
+    "focus": "#B8EBFF",
+    "shadow": "#000000",
+    "state-light": "#FFE08A",
+    "state-heat": "#FFAA7A",
+    "state-cool": "#7FD4FF",
+    "state-open": "#FFC870",
+    "state-locked": "#8CF0C0",
+    "state-alarm": "#FF8FA8",
+    "state-motion": "#E0A6FF"
+  },
+  "radius": {
+    "s": 12,
+    "m": 20,
+    "l": 28
+  },
+  "font": {
+    "display": "wide",
+    "body": "hyperlegible"
+  },
+  "headings": {
+    "weight": 700,
+    "tracking": 0.04
+  },
+  "effects": {
+    "glow": 1.3,
+    "elevation": 1,
+    "border": "line",
+    "shadow": "gloss",
+    "textGlow": 0.15
+  },
+  "backdrop": {
+    "pattern": "halftone",
+    "colors": [
+      "#3A5280",
+      "#33236A",
+      "#0F4560"
+    ],
+    "size": 12
+  },
+  "glass": {
+    "opacity": 0.8,
+    "blur": 14
+  }
+}

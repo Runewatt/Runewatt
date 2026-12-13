@@ -1,0 +1,56 @@
+{
+  "id": "teletext",
+  "name": "Teletext",
+  "scheme": "dark",
+  "description": "Broadcast text pages: blocky letters, primary colors on black, stepped corners.",
+  "tokens": {
+    "bg": "#000000",
+    "surface": "#0000A8",
+    "surface-2": "#1414BC",
+    "surface-3": "#2A2ACC",
+    "ink": "#FFFFFF",
+    "ink-muted": "#55FFFF",
+    "line": "#5555FF",
+    "accent": "#FFFF00",
+    "accent-ink": "#000000",
+    "on": "#00FF00",
+    "warn": "#FFAA00",
+    "danger": "#FF6E6E",
+    "glow": "#FFFF55",
+    "selection": "#FFFF00",
+    "selection-ink": "#000000",
+    "link": "#55FFFF",
+    "notice": "#FF66FF",
+    "notice-ink": "#000000",
+    "focus": "#FFFF00",
+    "shadow": "#000000",
+    "state-light": "#FFFF55",
+    "state-heat": "#FF9955",
+    "state-cool": "#55FFFF",
+    "state-open": "#FFAA00",
+    "state-locked": "#55FF55",
+    "state-alarm": "#FF6E6E",
+    "state-motion": "#FF77FF"
+  },
+  "radius": {
+    "s": 3,
+    "m": 6,
+    "l": 8
+  },
+  "font": {
+    "display": "pixel",
+    "body": "mono"
+  },
+  "headings": {
+    "case": "upper",
+    "tracking": 0.04,
+    "weight": 400
+  },
+  "effects": {
+    "glow": 0.6,
+    "elevation": 0,
+    "corners": "notch",
+    "focusRing": "dotted",
+    "iconStroke": 2.5
+  }
+}

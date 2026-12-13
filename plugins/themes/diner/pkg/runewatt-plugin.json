@@ -1,0 +1,27 @@
+{
+  "manifest_version": 1,
+  "kind": "theme",
+  "id": "runewatt.theme_diner",
+  "name": "Diner",
+  "version": "0.1.0",
+  "api": "0.1.0",
+  "description": "Cherry red and turquoise, chrome trim, script signs and a checkered floor. 1950s roadside. A light look for the whole app, in Settings › Appearance.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "repository": "https://github.com/Runewatt/Runewatt",
+  "keywords": [
+    "theme",
+    "app theme",
+    "light",
+    "diner",
+    "1950s",
+    "chrome",
+    "checkered"
+  ],
+  "app_themes": [
+    "app-themes/diner.json"
+  ],
+  "icon": "assets/icon.png"
+}

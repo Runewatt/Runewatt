@@ -738,6 +738,34 @@ Appearance groups Classic palettes under one style per light/dark slot. Porcelai
 
 The gallery uses equal-height cards with a fixed preview area and palette swatches always present on each card; the swatches wrap into rows, so every palette of a style is visible without scrolling. Selecting a style does not insert or remove controls. Settings typography stays fixed while theme previews retain their own fonts and effects. Palette names and descriptions are available on hover, and swatches have accessible names. Returning to a style during the same visit remembers its palette.
 
+### Styles from theme packs
+
+Official theme packs (`plugins/themes`, docs/dashboards.md "App themes") add whole styles that
+aren't built into the web app. Installed packs' themes appear in Appearance next to the built-in
+ones, each its own style card, and a dashboard can pin one with `app:<id>`. Each browser keeps a
+copy (`runewatt.theme.packs.v1`, re-validated on load), so the chosen look applies at startup and
+offline. **Browse themes in Plugins** under the slots opens Plugins › Browse › Themes.
+
+The era styles (Deco, Bauhaus, Letterpress, Teletext, Memphis, Atomic, Millennium, Cottage,
+Swiss, Diner and Solarpunk) used to be built in and now ship this way, under the same ids.
+`web/src/themes/moved.ts` maps each to its pack and to a built-in stand-in of the same scheme. A
+saved choice of one is kept, and until its pack is here:
+
+- the slot shows the stand-in (Deco → Nocturne Jade, Teletext → Phosphor, Atomic → Classic Hearth,
+  Millennium → Frosted, Bauhaus and Swiss → Signal, Letterpress → Meadow Harvest, Memphis →
+  Brutal, Cottage → Meadow Blossom, Diner → Lido, Solarpunk → Meadow), and a dashboard pinned to
+  it shows the stand-in too;
+- for an admin, `themes/packSync.ts` installs the pack by itself, once per visit: it searches the
+  catalogs for the pack's exact id and installs it only if it's a signed theme pack that asks
+  for no permissions (no grants, digest pinned). Every release bundles the official catalog, so
+  this works without internet;
+- Appearance says which style moved and what's showing instead, with **Install** (an admin), or
+  *ask an admin*, *turned off in Plugins*, or *no catalog offers it*, as the case may be;
+- with the server out of reach nothing is tried; the stand-in shows until it's back.
+
+A pack theme that was here and goes away (its pack removed or turned off) gives its slot back to
+the default theme, and isn't installed again. Imports can't use a built-in, pack or moved id.
+
 Theme tokens `notice` and `notice-ink` color first-step/new-feature dots, count badges, popover accents and tray indicators. They default to `accent` and `accent-ink` for older themes; if only `notice` is supplied, contrasting badge text is derived automatically. Built-in palettes define both explicitly.
 
 ### About dependency licenses

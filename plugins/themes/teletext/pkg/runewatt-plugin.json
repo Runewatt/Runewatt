@@ -1,0 +1,27 @@
+{
+  "manifest_version": 1,
+  "kind": "theme",
+  "id": "runewatt.theme_teletext",
+  "name": "Teletext",
+  "version": "0.1.0",
+  "api": "0.1.0",
+  "description": "Broadcast text pages: blocky letters, primary colors on black, stepped corners. A dark look for the whole app, in Settings › Appearance.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "repository": "https://github.com/Runewatt/Runewatt",
+  "keywords": [
+    "theme",
+    "app theme",
+    "dark",
+    "teletext",
+    "retro",
+    "broadcast",
+    "pixel"
+  ],
+  "app_themes": [
+    "app-themes/teletext.json"
+  ],
+  "icon": "assets/icon.png"
+}

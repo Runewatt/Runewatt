@@ -1,0 +1,65 @@
+{
+  "id": "deco",
+  "name": "Deco",
+  "scheme": "dark",
+  "description": "Gold on deep green, spaced capitals, double rules and a rising sunburst.",
+  "tokens": {
+    "bg": "#0B1915",
+    "surface": "#11241E",
+    "surface-2": "#172F27",
+    "surface-3": "#203B32",
+    "ink": "#F4E9CC",
+    "ink-muted": "#D3C196",
+    "line": "#B8943F",
+    "accent": "#D8B35A",
+    "accent-ink": "#0B1915",
+    "on": "#E5C66E",
+    "warn": "#F2A65A",
+    "danger": "#FF8A7D",
+    "glow": "#F7D27A",
+    "selection": "#D8B35A",
+    "selection-ink": "#0B1915",
+    "link": "#EBD394",
+    "notice": "#8FD3E0",
+    "notice-ink": "#0B1915",
+    "focus": "#F2D68C",
+    "shadow": "#000000",
+    "state-light": "#F7D27A",
+    "state-heat": "#F2A65A",
+    "state-cool": "#8FD3E0",
+    "state-open": "#F2A65A",
+    "state-locked": "#9ED9A8",
+    "state-alarm": "#FF8A7D",
+    "state-motion": "#C9A8F0"
+  },
+  "radius": {
+    "s": 5,
+    "m": 12,
+    "l": 18
+  },
+  "font": {
+    "display": "deco",
+    "body": "geometric"
+  },
+  "headings": {
+    "case": "upper",
+    "tracking": 0.16,
+    "weight": 400
+  },
+  "effects": {
+    "glow": 1,
+    "elevation": 1,
+    "border": "double",
+    "corners": "scoop",
+    "focusRing": "double",
+    "iconStroke": 1.5
+  },
+  "backdrop": {
+    "pattern": "sunburst",
+    "colors": [
+      "#22392C",
+      "#10231D",
+      "#142A22"
+    ]
+  }
+}

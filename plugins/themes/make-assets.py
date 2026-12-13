@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Regenerate the example theme packs' images (procedural, no third-party art)."""
-import math, os
+import json, math, os
 from PIL import Image, ImageDraw, ImageFilter
 
 here = os.path.dirname(os.path.abspath(__file__))
@@ -77,7 +77,34 @@ def icon_linen(path):
         d.line((30, y, 98 - (i % 2) * 22, y), fill=(35, 32, 27, 255), width=4)
     img.save(path)
 
+def icon_app_theme(path, theme):
+    """A swatch icon for an app-theme pack: a card in the theme's own colors over its backdrop."""
+    k = {n: tuple(int(v.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)) + (255,) for n, v in theme["tokens"].items()}
+    img = Image.new("RGBA", (128, 128), k["bg"])
+    d = ImageDraw.Draw(img)
+    colors = [tuple(int(c.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)) + (255,) for c in theme.get("backdrop", {}).get("colors", [])]
+    for i, c in enumerate(colors[:4]):
+        d.rectangle((0, 92 + i * 9, 128, 100 + i * 9), fill=c)
+    r = min(18, int(theme.get("radius", {}).get("l", 12)))
+    d.rounded_rectangle((14, 14, 114, 96), r, fill=k["surface"], outline=k["line"], width=3)
+    d.rectangle((26, 28, 84, 36), fill=k["ink"])
+    d.rectangle((26, 44, 70, 49), fill=k["ink-muted"])
+    d.rounded_rectangle((26, 62, 66, 80), min(r, 9), fill=k["accent"])
+    for i, n in enumerate(["on", "notice", "glow"]):
+        c = k.get(n, k["accent"])
+        d.ellipse((76 + i * 11, 66, 84 + i * 11, 74), fill=c)
+    img.save(path)
+
+def app_theme_icons():
+    for name in sorted(os.listdir(here)):
+        folder = os.path.join(here, name, "pkg", "app-themes")
+        if os.path.isdir(folder):
+            first = sorted(os.listdir(folder))[0]
+            theme = json.load(open(os.path.join(folder, first), encoding="utf-8"))
+            icon_app_theme(os.path.join(here, name, "pkg", "assets", "icon.png"), theme)
+
 skyline(os.path.join(here, "neon-arcade/pkg/assets/skyline.jpg"))
 icon_arcade(os.path.join(here, "neon-arcade/pkg/assets/icon.png"))
 icon_linen(os.path.join(here, "linen/pkg/assets/icon.png"))
+app_theme_icons()
 print("assets written")

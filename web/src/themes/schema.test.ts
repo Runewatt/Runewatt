@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { auditTheme, backdropFields, contrastRatio, isColor, mixOver, validateTheme, BACKDROP_PATTERNS, FONT_CHOICES } from './schema'
 import { BUILTIN_THEMES } from './builtin'
-import { STYLE_THEMES } from './styles'
 import { FONT_STACKS, pageArt, themeVars } from './apply'
 
 const base = () => ({
@@ -240,14 +239,6 @@ describe('style levers: corners, shadows, headings and new faces', () => {
     // A bold shape behind text must still let it read.
     const loud = validateTheme({ ...base(), backdrop: { pattern: 'shapes', colors: ['#f4f0ff'] } })
     expect(!loud.ok && loud.errors[0]).toMatch(/backdrop color #f4f0ff/)
-  })
-
-  it('style themes differ in structure, not only color, and compile to plain values', () => {
-    const looks = new Set(STYLE_THEMES.map((t) => JSON.stringify([t.font, t.headings, t.effects?.border, t.effects?.corners, t.effects?.shadow, t.backdrop?.pattern])))
-    expect(looks.size).toBe(STYLE_THEMES.length)
-    for (const t of STYLE_THEMES) {
-      for (const v of Object.values(themeVars(t))) expect(v, t.id).not.toMatch(/url\(|@import|expression\(|[{};]/)
-    }
   })
 })
 

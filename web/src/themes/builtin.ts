@@ -2,7 +2,6 @@ import type { Theme } from './schema'
 import { mixOver, readableInk } from './schema'
 import { withFamilyStyle } from './families'
 import { extraPalettes } from './palettes'
-import { STYLE_THEMES } from './styles'
 
 // Built-in styles and palettes. Every pair the UI draws text or controls on is checked for
 // WCAG AA contrast in schema.test.ts (`auditTheme`).
@@ -954,8 +953,6 @@ for (const theme of BUILTIN_THEMES) {
   theme.tokens.notice = NOTICE_COLORS[theme.id] ?? theme.tokens.notice!
   theme.tokens['notice-ink'] = readableInk(theme.tokens.notice)
 }
-
-BUILTIN_THEMES.push(...STYLE_THEMES)
 
 export const DEFAULT_LIGHT = 'porcelain'
 export const DEFAULT_DARK = 'dusk'

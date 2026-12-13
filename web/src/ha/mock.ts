@@ -821,7 +821,7 @@ class MockServer {
         case 'runewatt/plugins/list': return ok(this.plugins)
         case 'runewatt/plugins/search': {
           const q = String(msg.query ?? '').toLowerCase()
-          return ok(MOCK_REGISTRY.filter((p) => !q || `${p.name} ${p.summary} ${p.publisher} ${p.category}`.toLowerCase().includes(q)))
+          return ok(MOCK_REGISTRY.filter((p) => !q || `${p.id} ${p.name} ${p.summary} ${p.publisher} ${p.category}`.toLowerCase().includes(q)))
         }
         case 'runewatt/plugins/github_account':
           return ok(this.githubLogin ? { signed_in: true, login: this.githubLogin, kind: 'token' } : { signed_in: false })

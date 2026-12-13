@@ -369,7 +369,8 @@ export interface SetupStatus {
 export interface ConfigChoice { value: string; label: string; description?: string }
 
 export interface ThemePackSummary {
-  themes: { id: string; name: string; scheme: 'light' | 'dark'; family?: string | null; variant?: string | null; palette?: Record<string, string> }[]
+  /** `app`: an app theme (Settings › Appearance) rather than a dashboard theme. */
+  themes: { id: string; name: string; scheme: 'light' | 'dark'; family?: string | null; variant?: string | null; palette?: Record<string, string>; app?: boolean }[]
   templates: { id: string; title: string }[]
   /** Services the templates' buttons call; sensitive ones always ask for confirmation. */
   actions: { service: string; sensitive: boolean }[]

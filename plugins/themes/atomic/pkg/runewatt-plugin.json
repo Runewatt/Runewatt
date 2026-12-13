@@ -1,0 +1,27 @@
+{
+  "manifest_version": 1,
+  "kind": "theme",
+  "id": "runewatt.theme_atomic",
+  "name": "Atomic",
+  "version": "0.1.0",
+  "api": "0.1.0",
+  "description": "Walnut, mustard and teal, rounded screens, long shadows and scalloped lines. A dark look for the whole app, in Settings › Appearance.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "repository": "https://github.com/Runewatt/Runewatt",
+  "keywords": [
+    "theme",
+    "app theme",
+    "dark",
+    "atomic",
+    "mid-century",
+    "1950s",
+    "walnut"
+  ],
+  "app_themes": [
+    "app-themes/atomic.json"
+  ],
+  "icon": "assets/icon.png"
+}

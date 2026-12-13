@@ -6,6 +6,7 @@ import showcaseJson from './demo/showcase.json'
 import skylineUrl from './demo/neon-arcade-skyline.jpg?url'
 import { validateDashboard, dashboardActions, slugify } from './model'
 import { validateDashboardTheme } from './theme'
+import { validateTheme, type Theme } from '@/themes/schema'
 import type { Dashboard, DashboardTheme, TemplateEntry, ThemeEntry } from './types'
 import type { InstalledPlugin, RegistryPlugin } from '@/plugins/types'
 
@@ -16,6 +17,8 @@ interface DemoPack {
   description: string
   keywords: string[]
   themes: unknown[]
+  /** App themes (Settings › Appearance), in the app-theme format. */
+  app_themes: unknown[]
   templates: unknown[]
   images: string[]
   dir: string
@@ -55,6 +58,13 @@ function packThemes(p: DemoPack): DashboardTheme[] {
   })
 }
 
+function packAppThemes(p: DemoPack): Theme[] {
+  return p.app_themes.flatMap((raw) => {
+    const r = validateTheme(raw)
+    return r.ok ? [r.theme] : []
+  })
+}
+
 /** Catalog entries for the demo theme packs (shown in Plugins → Browse with a Theme badge). */
 export function demoPackRegistry(): RegistryPlugin[] {
   return DEMO_PACKS.map((p) => {
@@ -72,14 +82,17 @@ export function demoPackRegistry(): RegistryPlugin[] {
       kind: 'theme',
       capabilities: [],
       theme_pack: {
-        themes: themes.map((t) => ({ id: t.id, name: t.name, scheme: t.scheme, palette: t.palette, family: t.family, variant: t.variant })),
+        themes: [
+          ...themes.map((t) => ({ id: t.id, name: t.name, scheme: t.scheme, palette: t.palette, family: t.family, variant: t.variant })),
+          ...packAppThemes(p).map((t) => ({ id: t.id, name: t.name, scheme: t.scheme, palette: { ...t.tokens }, family: p.name, variant: t.name === p.name ? null : t.name, app: true })),
+        ],
         templates,
         actions: actions.filter((a, i) => actions.findIndex((b) => b.service === a.service) === i),
         images: p.images.length,
       },
       provenance: { tier: 'signed', verified: false, signed: true, signer: 'Runewatt (demo)', claimed_author: 'Runewatt contributors', digest: demoAssetId(p.id, 'pkg') },
-      size_bytes: p.dir === 'neon-arcade' ? 238_000 : 14_000,
-      installs: p.dir === 'neon-arcade' ? 3_420 : 8_910,
+      size_bytes: p.dir === 'neon-arcade' ? 238_000 : p.dir === 'linen' ? 14_000 : 6_000,
+      installs: p.dir === 'neon-arcade' ? 3_420 : p.dir === 'linen' ? 8_910 : 1_200 + (p.name.length * 397) % 2_400,
       updated: '2026-11-25',
     } as RegistryPlugin
   })
@@ -104,6 +117,10 @@ export class DashboardsMock {
     const out: ThemeEntry[] = [...this.themes.values()].map((t) => ({ ref: `user:${t.id}`, source: 'user', theme: t }))
     for (const p of this.packs()) for (const t of packThemes(p)) out.push({ ref: `pack:${p.id}/${t.id}`, source: 'pack', pack_id: p.id, pack_name: p.name, theme: t })
     return out
+  }
+
+  appThemeList(): { pack_id: string; pack_name: string; theme: Theme }[] {
+    return this.packs().flatMap((p) => packAppThemes(p).map((theme) => ({ pack_id: p.id, pack_name: p.name, theme })))
   }
 
   templateList(): TemplateEntry[] {
@@ -198,6 +215,8 @@ export class DashboardsMock {
       }
       case 'templates/list':
         return this.templateList()
+      case 'app_themes/list':
+        return this.appThemeList()
       case 'templates/adopt': {
         const t = this.templateList().find((x) => x.pack_id === msg.pack_id && x.template_id === msg.template_id)
         if (!t) throw new MockError('not_found', 'no such template')

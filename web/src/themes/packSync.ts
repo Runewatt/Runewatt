@@ -1,0 +1,145 @@
+import { defineStore } from 'pinia'
+import { ref, watch } from 'vue'
+import { HassCommandError } from '@/ha/client'
+import { t } from '@/i18n'
+import { officialPluginId } from '@/plugins/identity'
+import type { InstalledPlugin, RegistryPlugin } from '@/plugins/types'
+import { useAccounts } from '@/stores/accounts'
+import { useHass } from '@/stores/hass'
+import { usePlugins } from '@/stores/plugins'
+import { useThemeStore } from '@/stores/theme'
+import { useDashboards } from '@/dashboards/store'
+import { useToasts } from '@/stores/toasts'
+import { movedTheme } from './moved'
+
+/** Where a moved style's pack stands while the saved choice shows its stand-in.
+ *  installing: on its way. admin: only an admin can install it. off: installed but turned off.
+ *  unavailable: no catalog here offers it (or the server is out of reach). failed: the install
+ *  was refused. */
+export type MovedStatus = 'installing' | 'admin' | 'off' | 'unavailable' | 'failed'
+
+/** A catalog result is installed without asking only if it's the official pack itself: a
+ *  signed theme pack that asks for nothing. */
+export function safeMovedPack(p: RegistryPlugin, pack: string): boolean {
+  return (
+    officialPluginId(p.id) === pack &&
+    p.kind === 'theme' &&
+    (p.capabilities ?? []).length === 0 &&
+    (p.provenance?.signed === true || p.provenance?.verified === true || p.provenance?.tier === 'verified' || p.provenance?.tier === 'signed')
+  )
+}
+
+/**
+ * Keeps the theme store's pack themes in step with the server, and installs the official pack
+ * for a saved style that moved out of the app (themes/moved.ts). Every release bundles the
+ * official catalog, so this works without internet; when the server is out of reach the cached
+ * pack themes still apply, and a style never fetched shows its stand-in until it's back.
+ */
+export const useThemePacks = defineStore('theme-packs', () => {
+  const hass = useHass()
+  const theme = useThemeStore()
+  const accounts = useAccounts()
+  const plugins = usePlugins()
+  const toasts = useToasts()
+  const dashboards = useDashboards()
+  const status = ref<Record<string, MovedStatus>>({})
+  /** Moved styles tried automatically this visit: a refusal isn't repeated on every reconnect. */
+  const tried = new Set<string>()
+  let epoch = 0
+
+  const live = () => !!hass.conn && hass.ready && hass.mode !== 'share' && !hass.offline
+  const send = <T>(msg: { type: string; [key: string]: unknown }) => hass.conn!.sendMessagePromise<T>(msg)
+
+  async function refresh() {
+    if (!live()) return
+    const current = epoch
+    try {
+      const list = await send<unknown>({ type: 'runewatt/dashboards/app_themes/list' })
+      if (current === epoch) theme.setPackThemes(list)
+    } catch {
+      // Older servers have no pack app themes, and errors keep what's stored.
+    }
+  }
+
+  async function find(pack: string, name: string): Promise<RegistryPlugin | null> {
+    const found = await send<RegistryPlugin[]>({ type: 'runewatt/plugins/search', query: name })
+    const hit = found.find((p) => officialPluginId(p.id) === pack)
+    if (!hit) return null
+    return hit.listing_only ? await send<RegistryPlugin>({ type: 'runewatt/plugins/inspect', ref: hit.ref }) : hit
+  }
+
+  /** Install the pack a saved style moved into. `auto`: no toast for refusals. */
+  async function install(id: string, auto = false): Promise<boolean> {
+    const moved = movedTheme(id)
+    if (!moved || !live() || status.value[id] === 'installing') return false
+    if (!accounts.me?.is_admin) {
+      status.value[id] = 'admin'
+      return false
+    }
+    const current = epoch
+    status.value[id] = 'installing'
+    let next: MovedStatus = 'failed'
+    try {
+      const have = await send<InstalledPlugin[]>({ type: 'runewatt/plugins/list' }).catch(() => [] as InstalledPlugin[])
+      if (have.some((p) => officialPluginId(p.plugin_id) === moved.pack)) {
+        next = 'off'
+        return false
+      }
+      const pack = await find(moved.pack, moved.name)
+      if (!pack || !safeMovedPack(pack, moved.pack)) {
+        next = 'unavailable'
+        return false
+      }
+      await send({ type: 'runewatt/plugins/install', ref: pack.ref, grants: [], expected_sha256: pack.provenance?.digest || undefined })
+      await refresh()
+      if (current === epoch && theme.byId(id)) {
+        delete status.value[id]
+        toasts.push(t('ap.pack_installed', { name: moved.name }), 'success')
+        void plugins.refresh()
+        return true
+      }
+      return false
+    } catch (e) {
+      next = e instanceof HassCommandError && e.code === 'unknown_command' ? 'unavailable' : 'failed'
+      if (!auto) toasts.push(e instanceof Error ? e.message : String(e), 'error')
+      return false
+    } finally {
+      if (current === epoch && status.value[id] === 'installing') status.value[id] = next
+    }
+  }
+
+  /** Moved styles someone still uses, in a theme slot here or as a dashboard's theme. */
+  function wanted(): string[] {
+    const fromDashboards = dashboards.list.flatMap((d) => (d.theme?.startsWith('app:') ? [d.theme.slice(4)] : []))
+    return [...new Set([...theme.missing, ...fromDashboards])].filter((id) => movedTheme(id) && !theme.byId(id))
+  }
+
+  async function sync() {
+    await refresh()
+    for (const id of wanted()) {
+      if (tried.has(id) || !live()) continue
+      tried.add(id)
+      await install(id, true)
+    }
+  }
+
+  watch(
+    () => [hass.conn, hass.ready, hass.mode, hass.offline, accounts.me?.is_admin],
+    () => {
+      epoch++
+      for (const id of Object.keys(status.value)) if (status.value[id] === 'installing') delete status.value[id]
+      // Someone who signs in as an admin later gets the automatic install too.
+      if (accounts.me?.is_admin) for (const id of tried) if (status.value[id] === 'admin') tried.delete(id)
+      void sync()
+    },
+    { immediate: true },
+  )
+  watch(() => dashboards.list.map((d) => d.theme).join(), () => void sync())
+  // A theme pack installed, removed or turned on or off from Plugins.
+  watch(
+    () => plugins.installed.filter((p) => p.kind === 'theme').map((p) => `${p.plugin_id}:${p.version}:${p.status}`).join(),
+    () => void refresh(),
+  )
+
+  return { status, refresh, install }
+})

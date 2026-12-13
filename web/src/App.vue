@@ -5,6 +5,7 @@ import { useHass } from '@/stores/hass'
 import { useRoute } from 'vue-router'
 import { t } from '@/i18n'
 import { useThemeStore } from '@/stores/theme'
+import { useThemePacks } from '@/themes/packSync'
 import { useUi } from '@/stores/ui'
 import NavRail from '@/components/NavRail.vue'
 import PhoneNav from '@/components/PhoneNav.vue'
@@ -53,6 +54,7 @@ watch(() => hass.ready && hass.mode === 'live' ? hass.conn : null, async (conn) 
   }
 }, { immediate: true })
 useThemeStore() // applies the active theme immediately
+useThemePacks() // installed packs' app themes, and the packs saved styles moved into
 const ui = useUi()
 watchNews()
 const booting = ref(true)

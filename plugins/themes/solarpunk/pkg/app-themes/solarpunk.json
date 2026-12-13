@@ -1,0 +1,65 @@
+{
+  "id": "solarpunk",
+  "name": "Solarpunk",
+  "scheme": "light",
+  "description": "Sunlit greens and warm brass, leaf-shaped cards over a honeycomb of round cells.",
+  "tokens": {
+    "bg": "#E5EACB",
+    "surface": "#FDFCF2",
+    "surface-2": "#F4F2E1",
+    "surface-3": "#E3E5C6",
+    "ink": "#1B2A1E",
+    "ink-muted": "#45564A",
+    "line": "#A8874E",
+    "accent": "#2C6A3D",
+    "accent-ink": "#FDFCF2",
+    "on": "#2C6A3D",
+    "warn": "#8C5808",
+    "danger": "#A6322A",
+    "glow": "#F4B942",
+    "selection": "#2C6A3D",
+    "selection-ink": "#FDFCF2",
+    "link": "#245A33",
+    "notice": "#995A1B",
+    "notice-ink": "#FFFFFF",
+    "focus": "#2C6A3D",
+    "shadow": "#3B4A28",
+    "state-light": "#A87406",
+    "state-heat": "#B0532A",
+    "state-cool": "#2D6D8E",
+    "state-open": "#8C5808",
+    "state-locked": "#2C6A3D",
+    "state-alarm": "#A6322A",
+    "state-motion": "#6C4C98"
+  },
+  "radius": {
+    "s": 12,
+    "m": 28,
+    "l": 36
+  },
+  "font": {
+    "display": "humanist",
+    "body": "hyperlegible"
+  },
+  "headings": {
+    "weight": 700,
+    "tracking": 0
+  },
+  "effects": {
+    "glow": 1.2,
+    "elevation": 1,
+    "border": "line",
+    "corners": "leaf",
+    "focusRing": "dashed",
+    "iconStroke": 1.5
+  },
+  "backdrop": {
+    "pattern": "cells",
+    "colors": [
+      "#CFDCAE",
+      "#F1F1DD",
+      "#F5D98A"
+    ],
+    "size": 104
+  }
+}

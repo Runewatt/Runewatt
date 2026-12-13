@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { BUILTIN_THEMES } from '@/themes/builtin'
 import { themeVars } from '@/themes/apply'
 import { computed } from 'vue'
 import { useThemeStore } from '@/stores/theme'
@@ -18,7 +17,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ editCard: [sectionId: string, card: Card | null] }>()
 const app = useThemeStore()
-const fixedApp = computed(() => BUILTIN_THEMES.find((t) => props.dashboard.theme === `app:${t.id}`))
+const fixedApp = computed(() => (props.dashboard.theme?.startsWith('app:') ? app.sharedTheme(props.dashboard.theme.slice(4)) : undefined))
 
 // With no dashboard theme, overrides (dashboard, section, card) cascade on the app theme.
 const base = computed<DashboardTheme | null>(() => props.theme ?? fromAppTheme(app.active as unknown as Parameters<typeof fromAppTheme>[0]))

@@ -1,0 +1,63 @@
+{
+  "id": "atomic",
+  "name": "Atomic",
+  "scheme": "dark",
+  "description": "Walnut, mustard and teal, rounded screens, long shadows and scalloped lines.",
+  "tokens": {
+    "bg": "#2A1C13",
+    "surface": "#36251A",
+    "surface-2": "#423020",
+    "surface-3": "#523D29",
+    "ink": "#F7EBD5",
+    "ink-muted": "#D8C29C",
+    "line": "#6E5236",
+    "accent": "#E6AE36",
+    "accent-ink": "#2A1C13",
+    "on": "#4FC2B2",
+    "warn": "#F4934E",
+    "danger": "#FF8C7C",
+    "glow": "#F6C255",
+    "selection": "#E6AE36",
+    "selection-ink": "#2A1C13",
+    "link": "#F0C66A",
+    "notice": "#8BD9CF",
+    "notice-ink": "#2A1C13",
+    "focus": "#F3C04F",
+    "shadow": "#120B06",
+    "state-light": "#F6C255",
+    "state-heat": "#F4934E",
+    "state-cool": "#6FCFE0",
+    "state-open": "#F4934E",
+    "state-locked": "#4FC2B2",
+    "state-alarm": "#FF8C7C",
+    "state-motion": "#D6A4F2"
+  },
+  "radius": {
+    "s": 10,
+    "m": 22,
+    "l": 30
+  },
+  "font": {
+    "display": "geometric",
+    "body": "hyperlegible"
+  },
+  "headings": {
+    "weight": 700,
+    "tracking": -0.02
+  },
+  "effects": {
+    "glow": 1.1,
+    "elevation": 2,
+    "corners": "squircle",
+    "shadow": "long"
+  },
+  "backdrop": {
+    "pattern": "waves",
+    "colors": [
+      "#4A3420",
+      "#3A2416",
+      "#1F2B24"
+    ],
+    "size": 40
+  }
+}

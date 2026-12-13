@@ -35,9 +35,6 @@ describe('theme families', () => {
       }
     }
     expect(families.find((f) => f.id === 'phosphor')!.palettes.map((p) => p.id)).toEqual(['phosphor', 'phosphor-amber', 'phosphor-ice', 'phosphor-plasma'])
-    for (const id of ['deco', 'bauhaus', 'letterpress', 'teletext', 'memphis', 'atomic', 'millennium', 'cottage', 'swiss', 'diner', 'solarpunk']) {
-      expect(families.find((f) => f.id === id)?.palettes.map((p) => p.id), id).toEqual([id])
-    }
     const imported = { ...BUILTIN_THEMES[0]!, id: 'my-import' }
     expect(themeFamilies([...BUILTIN_THEMES, imported]).at(-1)!.palettes).toEqual([imported])
   })

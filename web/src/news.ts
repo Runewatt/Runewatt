@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'theme-packs-styles', date: '2026-12-13', where: '/settings', crumb: ['Settings', 'Appearance'],
+    title: 'Era themes are theme packs now',
+    body: 'Deco, Bauhaus, Letterpress, Teletext, Memphis, Atomic, Millennium, Cottage, Swiss, Diner and Solarpunk now come as theme packs, so the app stays small and you add only the looks you use. If you were using one, Runewatt installs its pack for you, even without internet, and shows a similar built-in theme until it arrives. Find them all in Plugins › Browse › Themes.',
+  },
+  {
     id: 'device-sources', date: '2026-12-13', where: '/entities', crumb: ['Entities', 'A device'],
     title: 'One device, even when several plugins find it',
     body: 'When two plugins find the same device on your network, like a TV that its own plugin and your remote both control, Runewatt now puts them together as one device. Its page says which plugins it comes from, can show only one plugin\'s entities to hide the duplicates, and can separate them again. Automations, scripts and links made with either device keep working.',
@@ -60,12 +65,12 @@ export const NEWS: NewThing[] = [
   {
     id: 'theme-styles-2', date: '2026-12-13', where: '/settings', crumb: ['Settings', 'Appearance'],
     title: 'Three more themes with a look of their own',
-    body: 'Swiss sets heavy black type and red on a strict column grid, Diner brings script signs, chrome trim and a checkered floor, and Solarpunk grows leaf-shaped cards over sunlit honeycomb. Themes can now also change the keyboard focus ring and how heavy icons are drawn. Pick one in Settings › Appearance.',
+    body: 'Swiss sets heavy black type and red on a strict column grid, Diner brings script signs, chrome trim and a checkered floor, and Solarpunk grows leaf-shaped cards over sunlit honeycomb. Themes can now also change the keyboard focus ring and how heavy icons are drawn. Install one from Plugins › Browse › Themes, then pick it in Settings › Appearance.',
   },
   {
     id: 'theme-styles', date: '2026-12-13', where: '/settings', crumb: ['Settings', 'Appearance'],
     title: 'Eight themes from other eras',
-    body: 'New themes change more than color: gold Deco with a sunburst, Bauhaus shapes, inked Letterpress, blocky Teletext, Memphis confetti, an Atomic living room, glossy Millennium and a stitched Cottage. Each brings its own type, corners, borders and shadows. Pick one in Settings › Appearance.',
+    body: 'New themes change more than color: gold Deco with a sunburst, Bauhaus shapes, inked Letterpress, blocky Teletext, Memphis confetti, an Atomic living room, glossy Millennium and a stitched Cottage. Each brings its own type, corners, borders and shadows. Install one from Plugins › Browse › Themes, then pick it in Settings › Appearance.',
   },
   {
     id: 'theme-palettes', date: '2026-12-13', where: '/settings', crumb: ['Settings', 'Appearance'],

@@ -237,6 +237,7 @@
     }
    }
   ],
+  "app_themes": [],
   "templates": [
    {
     "format": 1,
@@ -635,6 +636,7 @@
     "variant": "Evening"
    }
   ],
+  "app_themes": [],
   "templates": [
    {
     "format": 1,
@@ -828,5 +830,933 @@
   ],
   "images": [],
   "dir": "linen"
+ },
+ {
+  "id": "runewatt.theme_atomic",
+  "name": "Atomic",
+  "version": "0.1.0",
+  "description": "Walnut, mustard and teal, rounded screens, long shadows and scalloped lines. A dark look for the whole app, in Settings \u203a Appearance.",
+  "keywords": [
+   "theme",
+   "app theme",
+   "dark",
+   "atomic",
+   "mid-century",
+   "1950s",
+   "walnut"
+  ],
+  "themes": [],
+  "app_themes": [
+   {
+    "id": "atomic",
+    "name": "Atomic",
+    "scheme": "dark",
+    "description": "Walnut, mustard and teal, rounded screens, long shadows and scalloped lines.",
+    "tokens": {
+     "bg": "#2A1C13",
+     "surface": "#36251A",
+     "surface-2": "#423020",
+     "surface-3": "#523D29",
+     "ink": "#F7EBD5",
+     "ink-muted": "#D8C29C",
+     "line": "#6E5236",
+     "accent": "#E6AE36",
+     "accent-ink": "#2A1C13",
+     "on": "#4FC2B2",
+     "warn": "#F4934E",
+     "danger": "#FF8C7C",
+     "glow": "#F6C255",
+     "selection": "#E6AE36",
+     "selection-ink": "#2A1C13",
+     "link": "#F0C66A",
+     "notice": "#8BD9CF",
+     "notice-ink": "#2A1C13",
+     "focus": "#F3C04F",
+     "shadow": "#120B06",
+     "state-light": "#F6C255",
+     "state-heat": "#F4934E",
+     "state-cool": "#6FCFE0",
+     "state-open": "#F4934E",
+     "state-locked": "#4FC2B2",
+     "state-alarm": "#FF8C7C",
+     "state-motion": "#D6A4F2"
+    },
+    "radius": {
+     "s": 10,
+     "m": 22,
+     "l": 30
+    },
+    "font": {
+     "display": "geometric",
+     "body": "hyperlegible"
+    },
+    "headings": {
+     "weight": 700,
+     "tracking": -0.02
+    },
+    "effects": {
+     "glow": 1.1,
+     "elevation": 2,
+     "corners": "squircle",
+     "shadow": "long"
+    },
+    "backdrop": {
+     "pattern": "waves",
+     "colors": [
+      "#4A3420",
+      "#3A2416",
+      "#1F2B24"
+     ],
+     "size": 40
+    }
+   }
+  ],
+  "templates": [],
+  "images": [],
+  "dir": "atomic"
+ },
+ {
+  "id": "runewatt.theme_bauhaus",
+  "name": "Bauhaus",
+  "version": "0.1.0",
+  "description": "Primary red, blue and yellow shapes, square corners and bold condensed capitals. A light look for the whole app, in Settings \u203a Appearance.",
+  "keywords": [
+   "theme",
+   "app theme",
+   "light",
+   "bauhaus",
+   "modernist",
+   "primary colors",
+   "shapes"
+  ],
+  "themes": [],
+  "app_themes": [
+   {
+    "id": "bauhaus",
+    "name": "Bauhaus",
+    "scheme": "light",
+    "description": "Primary red, blue and yellow shapes, square corners and bold condensed capitals.",
+    "tokens": {
+     "bg": "#F1EADB",
+     "surface": "#FBF7EE",
+     "surface-2": "#F3ECDD",
+     "surface-3": "#E4D9C3",
+     "ink": "#121212",
+     "ink-muted": "#3E3A33",
+     "line": "#121212",
+     "accent": "#C1272D",
+     "accent-ink": "#FFFFFF",
+     "on": "#1D4FA3",
+     "warn": "#8A5A00",
+     "danger": "#A81E22",
+     "glow": "#F2B705",
+     "selection": "#121212",
+     "selection-ink": "#F7C52B",
+     "link": "#1D3F8A",
+     "notice": "#1D4FA3",
+     "notice-ink": "#FFFFFF",
+     "focus": "#1D4FA3",
+     "shadow": "#121212",
+     "state-light": "#C98F00",
+     "state-heat": "#C1272D",
+     "state-cool": "#1D4FA3",
+     "state-open": "#8A5A00",
+     "state-locked": "#1E6B3A",
+     "state-alarm": "#A81E22",
+     "state-motion": "#6B2FA0"
+    },
+    "radius": {
+     "s": 0,
+     "m": 0,
+     "l": 0
+    },
+    "font": {
+     "display": "condensed",
+     "body": "geometric"
+    },
+    "headings": {
+     "case": "upper",
+     "tracking": 0.03,
+     "weight": 650
+    },
+    "effects": {
+     "glow": 0.8,
+     "elevation": 0,
+     "border": "line",
+     "iconStroke": 2.25
+    },
+    "backdrop": {
+     "pattern": "shapes",
+     "colors": [
+      "#F4CB45",
+      "#F6B0A0",
+      "#A9C1EE"
+     ],
+     "size": 150
+    }
+   }
+  ],
+  "templates": [],
+  "images": [],
+  "dir": "bauhaus"
+ },
+ {
+  "id": "runewatt.theme_cottage",
+  "name": "Cottage",
+  "version": "0.1.0",
+  "description": "Linen, sage and rose, soft serif headings and stitched edges. A light look for the whole app, in Settings \u203a Appearance.",
+  "keywords": [
+   "theme",
+   "app theme",
+   "light",
+   "cottage",
+   "cozy",
+   "floral",
+   "serif"
+  ],
+  "themes": [],
+  "app_themes": [
+   {
+    "id": "cottage",
+    "name": "Cottage",
+    "scheme": "light",
+    "description": "Linen, sage and rose, soft serif headings and stitched edges.",
+    "tokens": {
+     "bg": "#F3EEE2",
+     "surface": "#FBF8F0",
+     "surface-2": "#F3EEE1",
+     "surface-3": "#E6DEC9",
+     "ink": "#2B2A22",
+     "ink-muted": "#5B5848",
+     "line": "#8E9C7A",
+     "accent": "#46703F",
+     "accent-ink": "#FBF8F0",
+     "on": "#B4545E",
+     "warn": "#8C5A12",
+     "danger": "#A8323A",
+     "glow": "#F2B45E",
+     "selection": "#46703F",
+     "selection-ink": "#FBF8F0",
+     "link": "#3D5F36",
+     "notice": "#A3465A",
+     "notice-ink": "#FFFFFF",
+     "focus": "#46703F",
+     "shadow": "#4A4030",
+     "state-light": "#E8A040",
+     "state-heat": "#B5562F",
+     "state-cool": "#3F6F8C",
+     "state-open": "#8C5A12",
+     "state-locked": "#46703F",
+     "state-alarm": "#A8323A",
+     "state-motion": "#7A4E9A"
+    },
+    "radius": {
+     "s": 8,
+     "m": 14,
+     "l": 22
+    },
+    "font": {
+     "display": "oldstyle",
+     "body": "hyperlegible"
+    },
+    "headings": {
+     "weight": 600
+    },
+    "effects": {
+     "glow": 1,
+     "elevation": 1,
+     "border": "dashed",
+     "focusRing": "dashed"
+    },
+    "backdrop": {
+     "pattern": "dots",
+     "colors": [
+      "#D3CAB2",
+      "#F2E0DA",
+      "#E2EAD6"
+     ],
+     "size": 18
+    }
+   }
+  ],
+  "templates": [],
+  "images": [],
+  "dir": "cottage"
+ },
+ {
+  "id": "runewatt.theme_deco",
+  "name": "Deco",
+  "version": "0.1.0",
+  "description": "Gold on deep green, spaced capitals, double rules and a rising sunburst. A dark look for the whole app, in Settings \u203a Appearance.",
+  "keywords": [
+   "theme",
+   "app theme",
+   "dark",
+   "art deco",
+   "1920s",
+   "gold",
+   "sunburst"
+  ],
+  "themes": [],
+  "app_themes": [
+   {
+    "id": "deco",
+    "name": "Deco",
+    "scheme": "dark",
+    "description": "Gold on deep green, spaced capitals, double rules and a rising sunburst.",
+    "tokens": {
+     "bg": "#0B1915",
+     "surface": "#11241E",
+     "surface-2": "#172F27",
+     "surface-3": "#203B32",
+     "ink": "#F4E9CC",
+     "ink-muted": "#D3C196",
+     "line": "#B8943F",
+     "accent": "#D8B35A",
+     "accent-ink": "#0B1915",
+     "on": "#E5C66E",
+     "warn": "#F2A65A",
+     "danger": "#FF8A7D",
+     "glow": "#F7D27A",
+     "selection": "#D8B35A",
+     "selection-ink": "#0B1915",
+     "link": "#EBD394",
+     "notice": "#8FD3E0",
+     "notice-ink": "#0B1915",
+     "focus": "#F2D68C",
+     "shadow": "#000000",
+     "state-light": "#F7D27A",
+     "state-heat": "#F2A65A",
+     "state-cool": "#8FD3E0",
+     "state-open": "#F2A65A",
+     "state-locked": "#9ED9A8",
+     "state-alarm": "#FF8A7D",
+     "state-motion": "#C9A8F0"
+    },
+    "radius": {
+     "s": 5,
+     "m": 12,
+     "l": 18
+    },
+    "font": {
+     "display": "deco",
+     "body": "geometric"
+    },
+    "headings": {
+     "case": "upper",
+     "tracking": 0.16,
+     "weight": 400
+    },
+    "effects": {
+     "glow": 1,
+     "elevation": 1,
+     "border": "double",
+     "corners": "scoop",
+     "focusRing": "double",
+     "iconStroke": 1.5
+    },
+    "backdrop": {
+     "pattern": "sunburst",
+     "colors": [
+      "#22392C",
+      "#10231D",
+      "#142A22"
+     ]
+    }
+   }
+  ],
+  "templates": [],
+  "images": [],
+  "dir": "deco"
+ },
+ {
+  "id": "runewatt.theme_diner",
+  "name": "Diner",
+  "version": "0.1.0",
+  "description": "Cherry red and turquoise, chrome trim, script signs and a checkered floor. 1950s roadside. A light look for the whole app, in Settings \u203a Appearance.",
+  "keywords": [
+   "theme",
+   "app theme",
+   "light",
+   "diner",
+   "1950s",
+   "chrome",
+   "checkered"
+  ],
+  "themes": [],
+  "app_themes": [
+   {
+    "id": "diner",
+    "name": "Diner",
+    "scheme": "light",
+    "description": "Cherry red and turquoise, chrome trim, script signs and a checkered floor. 1950s roadside.",
+    "tokens": {
+     "bg": "#FFF4E2",
+     "surface": "#FFFDF8",
+     "surface-2": "#FFF4E6",
+     "surface-3": "#F7E0C8",
+     "ink": "#2A1414",
+     "ink-muted": "#5C4240",
+     "line": "#9AA7B0",
+     "accent": "#C8102E",
+     "accent-ink": "#FFFFFF",
+     "on": "#00808A",
+     "warn": "#965400",
+     "danger": "#A80E28",
+     "glow": "#FFC94D",
+     "selection": "#00727B",
+     "selection-ink": "#FFFFFF",
+     "link": "#A50D26",
+     "notice": "#C2255C",
+     "notice-ink": "#FFFFFF",
+     "focus": "#00727B",
+     "shadow": "#5A2A1E",
+     "state-light": "#B07000",
+     "state-heat": "#C8102E",
+     "state-cool": "#00727B",
+     "state-open": "#965400",
+     "state-locked": "#2E7D32",
+     "state-alarm": "#A80E28",
+     "state-motion": "#7B3FA0"
+    },
+    "radius": {
+     "s": 12,
+     "m": 20,
+     "l": 28
+    },
+    "font": {
+     "display": "script",
+     "body": "geometric"
+    },
+    "headings": {
+     "weight": 400,
+     "tracking": 0.01
+    },
+    "effects": {
+     "glow": 1.1,
+     "elevation": 1,
+     "border": "bevel",
+     "shadow": "gloss",
+     "focusRing": "double",
+     "iconStroke": 2
+    },
+    "backdrop": {
+     "pattern": "checker",
+     "colors": [
+      "#DCF1EE",
+      "#FFF8EE"
+     ],
+     "size": 44
+    }
+   }
+  ],
+  "templates": [],
+  "images": [],
+  "dir": "diner"
+ },
+ {
+  "id": "runewatt.theme_letterpress",
+  "name": "Letterpress",
+  "version": "0.1.0",
+  "description": "Cream stock, typed text, slab small caps pressed into grainy paper. A light look for the whole app, in Settings \u203a Appearance.",
+  "keywords": [
+   "theme",
+   "app theme",
+   "light",
+   "letterpress",
+   "print",
+   "paper",
+   "typewriter"
+  ],
+  "themes": [],
+  "app_themes": [
+   {
+    "id": "letterpress",
+    "name": "Letterpress",
+    "scheme": "light",
+    "description": "Cream stock, typed text, slab small caps pressed into grainy paper.",
+    "tokens": {
+     "bg": "#EEE4CF",
+     "surface": "#F8F1E0",
+     "surface-2": "#F2E9D4",
+     "surface-3": "#E3D5B8",
+     "ink": "#231E18",
+     "ink-muted": "#574C3E",
+     "line": "#A8946E",
+     "accent": "#A3301C",
+     "accent-ink": "#FFF8EA",
+     "on": "#2E4A6B",
+     "warn": "#8A5300",
+     "danger": "#A3221C",
+     "glow": "#E9A23B",
+     "selection": "#2E4A6B",
+     "selection-ink": "#FFF8EA",
+     "link": "#8A2C1C",
+     "notice": "#2F6B5A",
+     "notice-ink": "#FFF8EA",
+     "focus": "#2E4A6B",
+     "shadow": "#3A2C1A",
+     "state-light": "#D98E1C",
+     "state-heat": "#A3301C",
+     "state-cool": "#2E5F8A",
+     "state-open": "#8A5300",
+     "state-locked": "#2F6B3F",
+     "state-alarm": "#A3221C",
+     "state-motion": "#6A3E8E"
+    },
+    "radius": {
+     "s": 2,
+     "m": 3,
+     "l": 4
+    },
+    "font": {
+     "display": "slab",
+     "body": "typewriter"
+    },
+    "headings": {
+     "case": "small-caps",
+     "tracking": 0.04,
+     "weight": 700
+    },
+    "effects": {
+     "glow": 0.7,
+     "elevation": 1,
+     "border": "engraved",
+     "shadow": "pressed"
+    },
+    "backdrop": {
+     "pattern": "grain",
+     "colors": [
+      "#C9B690",
+      "#D9CBAD",
+      "#B39E76"
+     ]
+    }
+   }
+  ],
+  "templates": [],
+  "images": [],
+  "dir": "letterpress"
+ },
+ {
+  "id": "runewatt.theme_memphis",
+  "name": "Memphis",
+  "version": "0.1.0",
+  "description": "Clashing pastels, confetti, black outlines and hard teal shadows. Pure 1980s. A light look for the whole app, in Settings \u203a Appearance.",
+  "keywords": [
+   "theme",
+   "app theme",
+   "light",
+   "memphis",
+   "1980s",
+   "pastel",
+   "confetti"
+  ],
+  "themes": [],
+  "app_themes": [
+   {
+    "id": "memphis",
+    "name": "Memphis",
+    "scheme": "light",
+    "description": "Clashing pastels, confetti, black outlines and hard teal shadows. Pure 1980s.",
+    "tokens": {
+     "bg": "#FFF6EA",
+     "surface": "#FFFFFF",
+     "surface-2": "#FFF1F6",
+     "surface-3": "#F9D9E6",
+     "ink": "#1A1A2E",
+     "ink-muted": "#45455E",
+     "line": "#1A1A2E",
+     "accent": "#D12A6E",
+     "accent-ink": "#FFFFFF",
+     "on": "#0E8C80",
+     "warn": "#9A5B00",
+     "danger": "#C0262D",
+     "glow": "#FFC93C",
+     "selection": "#3B4CE0",
+     "selection-ink": "#FFFFFF",
+     "link": "#B0225E",
+     "notice": "#7B3FE4",
+     "notice-ink": "#FFFFFF",
+     "focus": "#3B4CE0",
+     "shadow": "#2EC4B6",
+     "state-light": "#F5A800",
+     "state-heat": "#E2553A",
+     "state-cool": "#3B4CE0",
+     "state-open": "#9A5B00",
+     "state-locked": "#0E8C80",
+     "state-alarm": "#C0262D",
+     "state-motion": "#7B3FE4"
+    },
+    "radius": {
+     "s": 10,
+     "m": 18,
+     "l": 26
+    },
+    "font": {
+     "display": "geometric",
+     "body": "hyperlegible"
+    },
+    "headings": {
+     "weight": 800,
+     "tracking": -0.01
+    },
+    "effects": {
+     "glow": 1,
+     "elevation": 1,
+     "border": "line",
+     "shadow": "hard",
+     "iconStroke": 2.25
+    },
+    "backdrop": {
+     "pattern": "terrazzo",
+     "colors": [
+      "#FF6FA5",
+      "#2EC4B6",
+      "#FFC93C",
+      "#5A6CF0"
+     ],
+     "size": 110
+    }
+   }
+  ],
+  "templates": [],
+  "images": [],
+  "dir": "memphis"
+ },
+ {
+  "id": "runewatt.theme_millennium",
+  "name": "Millennium",
+  "version": "0.1.0",
+  "description": "Liquid silver and ice blue: glossy bubbles, wide type and a halftone glow. A dark look for the whole app, in Settings \u203a Appearance.",
+  "keywords": [
+   "theme",
+   "app theme",
+   "dark",
+   "millennium",
+   "y2k",
+   "chrome",
+   "glossy"
+  ],
+  "themes": [],
+  "app_themes": [
+   {
+    "id": "millennium",
+    "name": "Millennium",
+    "scheme": "dark",
+    "description": "Liquid silver and ice blue: glossy bubbles, wide type and a halftone glow.",
+    "tokens": {
+     "bg": "#0B0F1A",
+     "surface": "#1A2233",
+     "surface-2": "#242E44",
+     "surface-3": "#303C56",
+     "ink": "#F2F6FF",
+     "ink-muted": "#BCC8DF",
+     "line": "#8D9BB8",
+     "accent": "#7FD4FF",
+     "accent-ink": "#08111F",
+     "on": "#C6A2FF",
+     "warn": "#FFC870",
+     "danger": "#FF8FA8",
+     "glow": "#CFF6FF",
+     "selection": "#7FD4FF",
+     "selection-ink": "#08111F",
+     "link": "#A8E2FF",
+     "notice": "#F7A6E0",
+     "notice-ink": "#1A0B16",
+     "focus": "#B8EBFF",
+     "shadow": "#000000",
+     "state-light": "#FFE08A",
+     "state-heat": "#FFAA7A",
+     "state-cool": "#7FD4FF",
+     "state-open": "#FFC870",
+     "state-locked": "#8CF0C0",
+     "state-alarm": "#FF8FA8",
+     "state-motion": "#E0A6FF"
+    },
+    "radius": {
+     "s": 12,
+     "m": 20,
+     "l": 28
+    },
+    "font": {
+     "display": "wide",
+     "body": "hyperlegible"
+    },
+    "headings": {
+     "weight": 700,
+     "tracking": 0.04
+    },
+    "effects": {
+     "glow": 1.3,
+     "elevation": 1,
+     "border": "line",
+     "shadow": "gloss",
+     "textGlow": 0.15
+    },
+    "backdrop": {
+     "pattern": "halftone",
+     "colors": [
+      "#3A5280",
+      "#33236A",
+      "#0F4560"
+     ],
+     "size": 12
+    },
+    "glass": {
+     "opacity": 0.8,
+     "blur": 14
+    }
+   }
+  ],
+  "templates": [],
+  "images": [],
+  "dir": "millennium"
+ },
+ {
+  "id": "runewatt.theme_solarpunk",
+  "name": "Solarpunk",
+  "version": "0.1.0",
+  "description": "Sunlit greens and warm brass, leaf-shaped cards over a honeycomb of round cells. A light look for the whole app, in Settings \u203a Appearance.",
+  "keywords": [
+   "theme",
+   "app theme",
+   "light",
+   "solarpunk",
+   "green",
+   "nature",
+   "honeycomb"
+  ],
+  "themes": [],
+  "app_themes": [
+   {
+    "id": "solarpunk",
+    "name": "Solarpunk",
+    "scheme": "light",
+    "description": "Sunlit greens and warm brass, leaf-shaped cards over a honeycomb of round cells.",
+    "tokens": {
+     "bg": "#E5EACB",
+     "surface": "#FDFCF2",
+     "surface-2": "#F4F2E1",
+     "surface-3": "#E3E5C6",
+     "ink": "#1B2A1E",
+     "ink-muted": "#45564A",
+     "line": "#A8874E",
+     "accent": "#2C6A3D",
+     "accent-ink": "#FDFCF2",
+     "on": "#2C6A3D",
+     "warn": "#8C5808",
+     "danger": "#A6322A",
+     "glow": "#F4B942",
+     "selection": "#2C6A3D",
+     "selection-ink": "#FDFCF2",
+     "link": "#245A33",
+     "notice": "#995A1B",
+     "notice-ink": "#FFFFFF",
+     "focus": "#2C6A3D",
+     "shadow": "#3B4A28",
+     "state-light": "#A87406",
+     "state-heat": "#B0532A",
+     "state-cool": "#2D6D8E",
+     "state-open": "#8C5808",
+     "state-locked": "#2C6A3D",
+     "state-alarm": "#A6322A",
+     "state-motion": "#6C4C98"
+    },
+    "radius": {
+     "s": 12,
+     "m": 28,
+     "l": 36
+    },
+    "font": {
+     "display": "humanist",
+     "body": "hyperlegible"
+    },
+    "headings": {
+     "weight": 700,
+     "tracking": 0
+    },
+    "effects": {
+     "glow": 1.2,
+     "elevation": 1,
+     "border": "line",
+     "corners": "leaf",
+     "focusRing": "dashed",
+     "iconStroke": 1.5
+    },
+    "backdrop": {
+     "pattern": "cells",
+     "colors": [
+      "#CFDCAE",
+      "#F1F1DD",
+      "#F5D98A"
+     ],
+     "size": 104
+    }
+   }
+  ],
+  "templates": [],
+  "images": [],
+  "dir": "solarpunk"
+ },
+ {
+  "id": "runewatt.theme_swiss",
+  "name": "Swiss",
+  "version": "0.1.0",
+  "description": "Black, white and signal red on a strict column grid, heavy grotesk and ruled cards. A light look for the whole app, in Settings \u203a Appearance.",
+  "keywords": [
+   "theme",
+   "app theme",
+   "light",
+   "swiss",
+   "international style",
+   "grid",
+   "minimal"
+  ],
+  "themes": [],
+  "app_themes": [
+   {
+    "id": "swiss",
+    "name": "Swiss",
+    "scheme": "light",
+    "description": "Black, white and signal red on a strict column grid, heavy grotesk and ruled cards.",
+    "tokens": {
+     "bg": "#EEEEEA",
+     "surface": "#FFFFFF",
+     "surface-2": "#F5F5F2",
+     "surface-3": "#E1E1DB",
+     "ink": "#111111",
+     "ink-muted": "#474747",
+     "line": "#111111",
+     "accent": "#D0101B",
+     "accent-ink": "#FFFFFF",
+     "on": "#D0101B",
+     "warn": "#8A5600",
+     "danger": "#9E0010",
+     "glow": "#FFC400",
+     "selection": "#111111",
+     "selection-ink": "#FFFFFF",
+     "link": "#B30E18",
+     "notice": "#111111",
+     "notice-ink": "#FFFFFF",
+     "focus": "#D0101B",
+     "shadow": "#111111",
+     "state-light": "#A26E00",
+     "state-heat": "#D0101B",
+     "state-cool": "#0052B4",
+     "state-open": "#8A5600",
+     "state-locked": "#1A6B38",
+     "state-alarm": "#9E0010",
+     "state-motion": "#5A2DA0"
+    },
+    "radius": {
+     "s": 0,
+     "m": 0,
+     "l": 0
+    },
+    "font": {
+     "display": "grotesk",
+     "body": "grotesk"
+    },
+    "headings": {
+     "weight": 800,
+     "tracking": -0.03
+    },
+    "effects": {
+     "glow": 0.8,
+     "elevation": 0,
+     "border": "rule",
+     "iconStroke": 2.25
+    },
+    "backdrop": {
+     "pattern": "columns",
+     "colors": [
+      "#D3D3CC",
+      "#E6E6E0"
+     ],
+     "size": 128
+    }
+   }
+  ],
+  "templates": [],
+  "images": [],
+  "dir": "swiss"
+ },
+ {
+  "id": "runewatt.theme_teletext",
+  "name": "Teletext",
+  "version": "0.1.0",
+  "description": "Broadcast text pages: blocky letters, primary colors on black, stepped corners. A dark look for the whole app, in Settings \u203a Appearance.",
+  "keywords": [
+   "theme",
+   "app theme",
+   "dark",
+   "teletext",
+   "retro",
+   "broadcast",
+   "pixel"
+  ],
+  "themes": [],
+  "app_themes": [
+   {
+    "id": "teletext",
+    "name": "Teletext",
+    "scheme": "dark",
+    "description": "Broadcast text pages: blocky letters, primary colors on black, stepped corners.",
+    "tokens": {
+     "bg": "#000000",
+     "surface": "#0000A8",
+     "surface-2": "#1414BC",
+     "surface-3": "#2A2ACC",
+     "ink": "#FFFFFF",
+     "ink-muted": "#55FFFF",
+     "line": "#5555FF",
+     "accent": "#FFFF00",
+     "accent-ink": "#000000",
+     "on": "#00FF00",
+     "warn": "#FFAA00",
+     "danger": "#FF6E6E",
+     "glow": "#FFFF55",
+     "selection": "#FFFF00",
+     "selection-ink": "#000000",
+     "link": "#55FFFF",
+     "notice": "#FF66FF",
+     "notice-ink": "#000000",
+     "focus": "#FFFF00",
+     "shadow": "#000000",
+     "state-light": "#FFFF55",
+     "state-heat": "#FF9955",
+     "state-cool": "#55FFFF",
+     "state-open": "#FFAA00",
+     "state-locked": "#55FF55",
+     "state-alarm": "#FF6E6E",
+     "state-motion": "#FF77FF"
+    },
+    "radius": {
+     "s": 3,
+     "m": 6,
+     "l": 8
+    },
+    "font": {
+     "display": "pixel",
+     "body": "mono"
+    },
+    "headings": {
+     "case": "upper",
+     "tracking": 0.04,
+     "weight": 400
+    },
+    "effects": {
+     "glow": 0.6,
+     "elevation": 0,
+     "corners": "notch",
+     "focusRing": "dotted",
+     "iconStroke": 2.5
+    }
+   }
+  ],
+  "templates": [],
+  "images": [],
+  "dir": "teletext"
  }
 ]

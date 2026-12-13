@@ -6,6 +6,9 @@ import type { IconName } from '@/components/icons'
 import { themeFamilies, type ThemeFamily } from '@/themes/families'
 import ThemePreview from '@/components/settings/ThemePreview.vue'
 import { useThemeStore, type ThemeMode } from '@/stores/theme'
+import { useAccounts } from '@/stores/accounts'
+import { useThemePacks } from '@/themes/packSync'
+import { movedTheme } from '@/themes/moved'
 import { useToasts } from '@/stores/toasts'
 import type { Theme } from '@/themes/schema'
 import { LANGUAGES, browserLocale, chooseLanguage, chosen, languageName, t, type Key } from '@/i18n'
@@ -13,6 +16,31 @@ import { vRoving } from '@/composables/roving'
 
 const theme = useThemeStore()
 const toasts = useToasts()
+const packs = useThemePacks()
+const accounts = useAccounts()
+
+/** A saved style that became a theme pack: what's showing instead, and what happens next. */
+function movedNote(id: string): string {
+  const moved = movedTheme(id)!
+  const meanwhile = t('ap.moved_meanwhile', { fallback: paletteLabel(moved.fallback) })
+  const status = packs.status[id]
+  const next = status === 'installing' ? t('ap.moved_installing')
+    : status === 'off' ? t('ap.moved_off')
+    : status === 'unavailable' ? t('ap.moved_unavailable')
+    : status === 'failed' ? t('ap.moved_failed')
+    : !accounts.me?.is_admin ? t('ap.moved_admin')
+    : ''
+  return next ? `${meanwhile} ${next}` : meanwhile
+}
+/** A palette by its style and name, e.g. "Nocturne Jade". */
+function paletteLabel(id: string): string {
+  const palette = theme.byId(id)
+  const family = themeFamilies(theme.themes).find((f) => f.palettes.some((p) => p.id === id))
+  if (!palette || !family) return palette?.name ?? id
+  const style = familyName(family)
+  return style === palette.name ? style : `${style} ${palette.name}`
+}
+const canInstall = (id: string) => !!accounts.me?.is_admin && packs.status[id] !== 'off'
 
 const MODES: { id: ThemeMode; label: Key; icon: IconName }[] = [
   { id: 'light', label: 'ap.light', icon: 'sun' },
@@ -120,6 +148,18 @@ const sample = JSON.stringify(
       <p class="hint" aria-live="polite">{{ modeHint }}</p>
     </section>
 
+    <section v-for="id in theme.missing" :key="id" class="moved" role="status" :data-testid="`moved-${id}`">
+      <Icon name="download" :size="20" />
+      <div class="moved-text">
+        <h2 class="moved-title">{{ t('ap.moved_title', { name: movedTheme(id)!.name }) }}</h2>
+        <p class="hint">{{ movedNote(id) }}</p>
+      </div>
+      <button v-if="canInstall(id)" class="btn btn-primary" type="button" :disabled="packs.status[id] === 'installing'" @click="packs.install(id)">
+        <Icon name="download" :size="18" />{{ t('ap.moved_install') }}
+      </button>
+      <RouterLink v-else class="btn" :to="packs.status[id] === 'off' ? '/plugins' : '/plugins?browse=theme'">{{ t('ap.moved_plugins') }}</RouterLink>
+    </section>
+
     <div class="slots">
       <section v-for="s in slots" :key="s.scheme" class="slot" :class="{ showing: theme.scheme === s.scheme }" :aria-labelledby="`slot-${s.scheme}`">
         <header class="slot-head">
@@ -150,6 +190,7 @@ const sample = JSON.stringify(
 
       </section>
     </div>
+    <p class="hint more-themes">{{ t('ap.more_themes') }} <RouterLink to="/plugins?browse=theme">{{ t('ap.more_themes_link') }}</RouterLink><NewPip id="theme-packs-styles" /></p>
 
     <section class="accent" aria-labelledby="accent-h">
       <div>
@@ -235,6 +276,33 @@ h2 {
   color: var(--ink-muted);
   font-size: var(--t-s);
   max-width: 64ch;
+}
+
+/* A saved style that's now a theme pack. */
+.moved {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--notice);
+}
+.moved-text {
+  flex: 1 1 280px;
+  display: grid;
+  gap: 2px;
+}
+.moved-title {
+  font-size: var(--t-m);
+}
+.more-themes {
+  margin-top: -24px;
+}
+.more-themes a {
+  color: var(--link);
 }
 
 /* Mode switch: one sliding thumb, the page's one moment of motion. */

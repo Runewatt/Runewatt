@@ -1,0 +1,27 @@
+{
+  "manifest_version": 1,
+  "kind": "theme",
+  "id": "runewatt.theme_cottage",
+  "name": "Cottage",
+  "version": "0.1.0",
+  "api": "0.1.0",
+  "description": "Linen, sage and rose, soft serif headings and stitched edges. A light look for the whole app, in Settings › Appearance.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "repository": "https://github.com/Runewatt/Runewatt",
+  "keywords": [
+    "theme",
+    "app theme",
+    "light",
+    "cottage",
+    "cozy",
+    "floral",
+    "serif"
+  ],
+  "app_themes": [
+    "app-themes/cottage.json"
+  ],
+  "icon": "assets/icon.png"
+}

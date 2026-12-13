@@ -1,0 +1,62 @@
+{
+  "id": "cottage",
+  "name": "Cottage",
+  "scheme": "light",
+  "description": "Linen, sage and rose, soft serif headings and stitched edges.",
+  "tokens": {
+    "bg": "#F3EEE2",
+    "surface": "#FBF8F0",
+    "surface-2": "#F3EEE1",
+    "surface-3": "#E6DEC9",
+    "ink": "#2B2A22",
+    "ink-muted": "#5B5848",
+    "line": "#8E9C7A",
+    "accent": "#46703F",
+    "accent-ink": "#FBF8F0",
+    "on": "#B4545E",
+    "warn": "#8C5A12",
+    "danger": "#A8323A",
+    "glow": "#F2B45E",
+    "selection": "#46703F",
+    "selection-ink": "#FBF8F0",
+    "link": "#3D5F36",
+    "notice": "#A3465A",
+    "notice-ink": "#FFFFFF",
+    "focus": "#46703F",
+    "shadow": "#4A4030",
+    "state-light": "#E8A040",
+    "state-heat": "#B5562F",
+    "state-cool": "#3F6F8C",
+    "state-open": "#8C5A12",
+    "state-locked": "#46703F",
+    "state-alarm": "#A8323A",
+    "state-motion": "#7A4E9A"
+  },
+  "radius": {
+    "s": 8,
+    "m": 14,
+    "l": 22
+  },
+  "font": {
+    "display": "oldstyle",
+    "body": "hyperlegible"
+  },
+  "headings": {
+    "weight": 600
+  },
+  "effects": {
+    "glow": 1,
+    "elevation": 1,
+    "border": "dashed",
+    "focusRing": "dashed"
+  },
+  "backdrop": {
+    "pattern": "dots",
+    "colors": [
+      "#D3CAB2",
+      "#F2E0DA",
+      "#E2EAD6"
+    ],
+    "size": 18
+  }
+}

@@ -4,7 +4,7 @@ import { computed, ref, watch } from 'vue'
 import { BUILTIN_THEMES, DEFAULT_DARK, DEFAULT_LIGHT } from '@/themes/builtin'
 import { applyTheme } from '@/themes/apply'
 import { validateTheme, type Theme, type ValidationResult } from '@/themes/schema'
-import { STYLE_TEXT } from '@/themes/styles'
+import { movedTheme } from '@/themes/moved'
 import { loadJSON, saveJSON } from '@/utils/storage'
 
 /** Each built-in theme's description in the app's language. */
@@ -26,7 +26,6 @@ const BUILTIN_TEXT: Record<string, Key> = {
   'phosphor': 'th.phosphor',
   'synthwave': 'th.synthwave',
   'blueprint': 'th.blueprint',
-  ...STYLE_TEXT,
 }
 
 export type ThemeMode = 'light' | 'dark' | 'system'
@@ -41,6 +40,30 @@ interface Persisted {
 }
 
 const KEY = 'runewatt.theme.v1'
+/** App themes from installed theme packs, kept so they still apply at startup and offline. */
+const PACKS_KEY = 'runewatt.theme.packs.v1'
+
+/** An app theme from an installed theme pack (`runewatt/dashboards/app_themes/list`). */
+export interface PackTheme {
+  pack_id: string
+  pack_name: string
+  theme: Theme
+}
+
+/** Pack themes as received or stored: each re-validated, duplicates and bad entries dropped. */
+export function checkPackThemes(list: unknown): PackTheme[] {
+  if (!Array.isArray(list)) return []
+  const seen = new Set<string>()
+  return list.flatMap((x) => {
+    if (!x || typeof x !== 'object') return []
+    const { pack_id, pack_name, theme } = x as Record<string, unknown>
+    if (typeof pack_id !== 'string' || typeof pack_name !== 'string') return []
+    const r = validateTheme(theme)
+    if (!r.ok || seen.has(r.theme.id)) return []
+    seen.add(r.theme.id)
+    return [{ pack_id, pack_name, theme: r.theme }]
+  })
+}
 
 /** Which theme is showing, given the mode, the two slots and the device's preference. */
 export function resolveActive(mode: ThemeMode, lightId: string, darkId: string, systemDark: boolean): string {
@@ -58,14 +81,16 @@ export function migrate(saved: Partial<Persisted>, all: Theme[]): { mode: ThemeM
   if (m === 'light' || m === 'dark' || m === 'system') mode = m
   else if (m && m !== 'auto') {
     // v0.2 pinned a single theme: put it in its slot and pin that scheme.
-    const t = all.find((x) => x.id === m)
+    const t = all.find((x) => x.id === m) ?? (movedTheme(m) ? { id: m, scheme: movedTheme(m)!.scheme } : undefined)
     if (t) {
       mode = t.scheme
       if (t.scheme === 'light') light = t.id
       else dark = t.id
     }
   }
-  const valid = (id: string, scheme: 'light' | 'dark', fallback: string) => (all.some((t) => t.id === id && t.scheme === scheme) ? id : fallback)
+  // A style that moved into a theme pack keeps its slot until the pack arrives (themes/moved.ts).
+  const valid = (id: string, scheme: 'light' | 'dark', fallback: string) =>
+    all.some((t) => t.id === id && t.scheme === scheme) || movedTheme(id)?.scheme === scheme ? id : fallback
   return { mode, light: valid(light, 'light', DEFAULT_LIGHT), dark: valid(dark, 'dark', DEFAULT_DARK) }
 }
 
@@ -78,7 +103,18 @@ export const useThemeStore = defineStore('theme', () => {
       return r.ok ? [r.theme] : []
     }),
   )
-  const themes = computed(() => [...BUILTIN_THEMES, ...custom.value])
+  const packThemes = ref<PackTheme[]>(checkPackThemes(loadJSON<unknown>(PACKS_KEY, [])))
+  // Built-in first, then packs, then imported: an id names one theme even if a later one reuses it.
+  const themes = computed(() => {
+    const out: Theme[] = []
+    const ids = new Set<string>()
+    for (const t of [...BUILTIN_THEMES, ...packThemes.value.map((p) => p.theme), ...custom.value]) {
+      if (ids.has(t.id)) continue
+      ids.add(t.id)
+      out.push(t)
+    }
+    return out
+  })
   const start = migrate(saved, themes.value)
   const mode = ref<ThemeMode>(start.mode)
   const lightId = ref(start.light)
@@ -93,7 +129,27 @@ export const useThemeStore = defineStore('theme', () => {
   const lightThemes = computed(() => themes.value.filter((t) => t.scheme === 'light'))
   const darkThemes = computed(() => themes.value.filter((t) => t.scheme === 'dark'))
 
-  const active = computed<Theme>(() => byId(resolveActive(mode.value, lightId.value, darkId.value, systemDark.value)) ?? BUILTIN_THEMES[0]!)
+  /** A slot's theme: a moved style shows its stand-in until its pack is installed. */
+  const slotTheme = (id: string, scheme: 'light' | 'dark') =>
+    byId(id) ?? byId(movedTheme(id)?.fallback ?? '') ?? byId(scheme === 'light' ? DEFAULT_LIGHT : DEFAULT_DARK)!
+  const active = computed<Theme>(() => {
+    const light = resolveActive(mode.value, 'light', 'dark', systemDark.value) === 'light'
+    return light ? slotTheme(lightId.value, 'light') : slotTheme(darkId.value, 'dark')
+  })
+  /** Saved choices that moved into a theme pack that isn't installed here yet. */
+  const missing = computed(() =>
+    [lightId.value, darkId.value].filter((id, i, all) => all.indexOf(id) === i && !byId(id) && movedTheme(id)),
+  )
+  /** Themes every browser on this server has, which a dashboard can name as `app:<id>`: the
+   *  built-in ones and those of installed packs (an imported theme stays in its browser). */
+  const sharedThemes = computed(() => themes.value.filter((t) => !custom.value.includes(t)))
+  /** The theme a dashboard's `app:<id>` shows: a moved style's stand-in until its pack is here. */
+  function sharedTheme(id: string): Theme | undefined {
+    const find = (x: string) => sharedThemes.value.find((t) => t.id === x)
+    return find(id) ?? find(movedTheme(id)?.fallback ?? '')
+  }
+  /** Which pack a theme came from (undefined for built-in and imported themes). */
+  const packOf = (id: string) => packThemes.value.find((p) => p.theme.id === id && !BUILTIN_THEMES.some((b) => b.id === id))
   /** The scheme currently showing (useful for the mode switch when mode is 'system'). */
   const scheme = computed(() => active.value.scheme)
 
@@ -118,6 +174,18 @@ export const useThemeStore = defineStore('theme', () => {
     { deep: true },
   )
 
+  /** The installed packs' app themes, fresh from the server. A pack theme that was here and is
+   *  gone now (its pack removed or turned off) gives its slot back to the default; a moved style
+   *  that never arrived keeps its slot, showing its stand-in, until its pack is installed. */
+  function setPackThemes(list: unknown) {
+    const before = new Set(packThemes.value.map((p) => p.theme.id))
+    packThemes.value = checkPackThemes(list)
+    saveJSON(PACKS_KEY, packThemes.value)
+    const gone = (id: string) => before.has(id) && !byId(id)
+    if (gone(lightId.value)) lightId.value = DEFAULT_LIGHT
+    if (gone(darkId.value)) darkId.value = DEFAULT_DARK
+  }
+
   function setMode(m: ThemeMode) {
     mode.value = m
   }
@@ -141,7 +209,8 @@ export const useThemeStore = defineStore('theme', () => {
     }
     const result = validateTheme(parsed)
     if (!result.ok) return result
-    if (BUILTIN_THEMES.some((b) => b.id === result.theme.id)) {
+    const id = result.theme.id
+    if (BUILTIN_THEMES.some((b) => b.id === id) || packOf(id) || movedTheme(id)) {
       return { ok: false, errors: [tr('hx.builtin_id', { id: result.theme.id })] }
     }
     custom.value = [...custom.value.filter((t) => t.id !== result.theme.id), result.theme]
@@ -161,8 +230,8 @@ export const useThemeStore = defineStore('theme', () => {
   }
 
   return {
-    mode, lightId, darkId, accent, custom, themes, lightThemes, darkThemes, active, scheme, systemDark,
-    setMode, choose, importTheme, removeCustom, exportTheme, byId,
+    mode, lightId, darkId, accent, custom, packThemes, themes, lightThemes, darkThemes, active, scheme, systemDark, missing, sharedThemes, sharedTheme,
+    setMode, choose, importTheme, removeCustom, exportTheme, byId, packOf, setPackThemes,
     isBuiltin: (id: string) => BUILTIN_THEMES.some((b) => b.id === id),
     /** A theme's description, translated for the built-in ones. */
     describe: (th: Theme): string | undefined => (BUILTIN_TEXT[th.id] && BUILTIN_THEMES.some((b) => b.id === th.id) ? tr(BUILTIN_TEXT[th.id]!) : th.description),

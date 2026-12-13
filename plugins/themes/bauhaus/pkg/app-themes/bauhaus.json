@@ -1,0 +1,64 @@
+{
+  "id": "bauhaus",
+  "name": "Bauhaus",
+  "scheme": "light",
+  "description": "Primary red, blue and yellow shapes, square corners and bold condensed capitals.",
+  "tokens": {
+    "bg": "#F1EADB",
+    "surface": "#FBF7EE",
+    "surface-2": "#F3ECDD",
+    "surface-3": "#E4D9C3",
+    "ink": "#121212",
+    "ink-muted": "#3E3A33",
+    "line": "#121212",
+    "accent": "#C1272D",
+    "accent-ink": "#FFFFFF",
+    "on": "#1D4FA3",
+    "warn": "#8A5A00",
+    "danger": "#A81E22",
+    "glow": "#F2B705",
+    "selection": "#121212",
+    "selection-ink": "#F7C52B",
+    "link": "#1D3F8A",
+    "notice": "#1D4FA3",
+    "notice-ink": "#FFFFFF",
+    "focus": "#1D4FA3",
+    "shadow": "#121212",
+    "state-light": "#C98F00",
+    "state-heat": "#C1272D",
+    "state-cool": "#1D4FA3",
+    "state-open": "#8A5A00",
+    "state-locked": "#1E6B3A",
+    "state-alarm": "#A81E22",
+    "state-motion": "#6B2FA0"
+  },
+  "radius": {
+    "s": 0,
+    "m": 0,
+    "l": 0
+  },
+  "font": {
+    "display": "condensed",
+    "body": "geometric"
+  },
+  "headings": {
+    "case": "upper",
+    "tracking": 0.03,
+    "weight": 650
+  },
+  "effects": {
+    "glow": 0.8,
+    "elevation": 0,
+    "border": "line",
+    "iconStroke": 2.25
+  },
+  "backdrop": {
+    "pattern": "shapes",
+    "colors": [
+      "#F4CB45",
+      "#F6B0A0",
+      "#A9C1EE"
+    ],
+    "size": 150
+  }
+}

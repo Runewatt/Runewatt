@@ -3,12 +3,15 @@ import { BUILTIN_THEMES, DEFAULT_DARK, DEFAULT_LIGHT } from './builtin'
 import { auditTheme, contrastRatio, readableInk, resolveTokens, validateTheme, EXTRA_TOKEN_KEYS, TOKEN_KEYS } from './schema'
 import { themeVars } from './apply'
 import { migrate, resolveActive } from '@/stores/theme'
+import { MOVED_THEMES } from './moved'
 
 describe('built-in themes', () => {
-  it('ships thirty-four light and thirty-two dark palettes with unique ids', () => {
-    expect(BUILTIN_THEMES.filter((t) => t.scheme === 'light')).toHaveLength(34)
-    expect(BUILTIN_THEMES.filter((t) => t.scheme === 'dark')).toHaveLength(32)
-    expect(new Set(BUILTIN_THEMES.map((t) => t.id)).size).toBe(66)
+  it('ships twenty-seven light and twenty-eight dark palettes with unique ids', () => {
+    expect(BUILTIN_THEMES.filter((t) => t.scheme === 'light')).toHaveLength(27)
+    expect(BUILTIN_THEMES.filter((t) => t.scheme === 'dark')).toHaveLength(28)
+    expect(new Set(BUILTIN_THEMES.map((t) => t.id)).size).toBe(55)
+    // The era styles ship as theme packs now (themes/moved.ts).
+    for (const id of Object.keys(MOVED_THEMES)) expect(BUILTIN_THEMES.some((t) => t.id === id), id).toBe(false)
   })
 
   it('defaults point at a light and a dark theme', () => {
@@ -116,5 +119,11 @@ describe('light / dark / system resolution', () => {
   })
   it('falls back when a saved slot holds the wrong scheme or a missing theme', () => {
     expect(migrate({ mode: 'system', light: 'dusk', dark: 'gone' }, BUILTIN_THEMES)).toEqual({ mode: 'system', light: DEFAULT_LIGHT, dark: DEFAULT_DARK })
+  })
+  it('keeps a saved style that moved into a theme pack, in its own scheme only', () => {
+    expect(migrate({ mode: 'system', light: 'bauhaus', dark: 'deco' }, BUILTIN_THEMES)).toEqual({ mode: 'system', light: 'bauhaus', dark: 'deco' })
+    expect(migrate({ mode: 'system', light: 'deco', dark: 'bauhaus' }, BUILTIN_THEMES)).toEqual({ mode: 'system', light: DEFAULT_LIGHT, dark: DEFAULT_DARK })
+    // v0.2 pinned one theme in `mode`.
+    expect(migrate({ mode: 'teletext' }, BUILTIN_THEMES)).toEqual({ mode: 'dark', light: DEFAULT_LIGHT, dark: 'teletext' })
   })
 })

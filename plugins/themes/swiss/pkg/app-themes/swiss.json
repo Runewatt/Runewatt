@@ -1,0 +1,62 @@
+{
+  "id": "swiss",
+  "name": "Swiss",
+  "scheme": "light",
+  "description": "Black, white and signal red on a strict column grid, heavy grotesk and ruled cards.",
+  "tokens": {
+    "bg": "#EEEEEA",
+    "surface": "#FFFFFF",
+    "surface-2": "#F5F5F2",
+    "surface-3": "#E1E1DB",
+    "ink": "#111111",
+    "ink-muted": "#474747",
+    "line": "#111111",
+    "accent": "#D0101B",
+    "accent-ink": "#FFFFFF",
+    "on": "#D0101B",
+    "warn": "#8A5600",
+    "danger": "#9E0010",
+    "glow": "#FFC400",
+    "selection": "#111111",
+    "selection-ink": "#FFFFFF",
+    "link": "#B30E18",
+    "notice": "#111111",
+    "notice-ink": "#FFFFFF",
+    "focus": "#D0101B",
+    "shadow": "#111111",
+    "state-light": "#A26E00",
+    "state-heat": "#D0101B",
+    "state-cool": "#0052B4",
+    "state-open": "#8A5600",
+    "state-locked": "#1A6B38",
+    "state-alarm": "#9E0010",
+    "state-motion": "#5A2DA0"
+  },
+  "radius": {
+    "s": 0,
+    "m": 0,
+    "l": 0
+  },
+  "font": {
+    "display": "grotesk",
+    "body": "grotesk"
+  },
+  "headings": {
+    "weight": 800,
+    "tracking": -0.03
+  },
+  "effects": {
+    "glow": 0.8,
+    "elevation": 0,
+    "border": "rule",
+    "iconStroke": 2.25
+  },
+  "backdrop": {
+    "pattern": "columns",
+    "colors": [
+      "#D3D3CC",
+      "#E6E6E0"
+    ],
+    "size": 128
+  }
+}

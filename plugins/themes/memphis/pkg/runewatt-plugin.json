@@ -1,0 +1,27 @@
+{
+  "manifest_version": 1,
+  "kind": "theme",
+  "id": "runewatt.theme_memphis",
+  "name": "Memphis",
+  "version": "0.1.0",
+  "api": "0.1.0",
+  "description": "Clashing pastels, confetti, black outlines and hard teal shadows. Pure 1980s. A light look for the whole app, in Settings › Appearance.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "repository": "https://github.com/Runewatt/Runewatt",
+  "keywords": [
+    "theme",
+    "app theme",
+    "light",
+    "memphis",
+    "1980s",
+    "pastel",
+    "confetti"
+  ],
+  "app_themes": [
+    "app-themes/memphis.json"
+  ],
+  "icon": "assets/icon.png"
+}

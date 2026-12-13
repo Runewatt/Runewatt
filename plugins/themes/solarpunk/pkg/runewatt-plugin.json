@@ -1,0 +1,27 @@
+{
+  "manifest_version": 1,
+  "kind": "theme",
+  "id": "runewatt.theme_solarpunk",
+  "name": "Solarpunk",
+  "version": "0.1.0",
+  "api": "0.1.0",
+  "description": "Sunlit greens and warm brass, leaf-shaped cards over a honeycomb of round cells. A light look for the whole app, in Settings › Appearance.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "repository": "https://github.com/Runewatt/Runewatt",
+  "keywords": [
+    "theme",
+    "app theme",
+    "light",
+    "solarpunk",
+    "green",
+    "nature",
+    "honeycomb"
+  ],
+  "app_themes": [
+    "app-themes/solarpunk.json"
+  ],
+  "icon": "assets/icon.png"
+}

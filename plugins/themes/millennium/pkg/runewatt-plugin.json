@@ -1,0 +1,27 @@
+{
+  "manifest_version": 1,
+  "kind": "theme",
+  "id": "runewatt.theme_millennium",
+  "name": "Millennium",
+  "version": "0.1.0",
+  "api": "0.1.0",
+  "description": "Liquid silver and ice blue: glossy bubbles, wide type and a halftone glow. A dark look for the whole app, in Settings › Appearance.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "repository": "https://github.com/Runewatt/Runewatt",
+  "keywords": [
+    "theme",
+    "app theme",
+    "dark",
+    "millennium",
+    "y2k",
+    "chrome",
+    "glossy"
+  ],
+  "app_themes": [
+    "app-themes/millennium.json"
+  ],
+  "icon": "assets/icon.png"
+}

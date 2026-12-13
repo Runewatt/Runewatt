@@ -5,7 +5,7 @@ import { validateDashboard } from './model'
 import type { Dashboard } from './types'
 import packsJson from './demo/packs.json'
 
-const packs = packsJson as unknown as { themes: unknown[]; templates: unknown[] }[]
+const packs = packsJson as unknown as { themes: unknown[]; app_themes: unknown[]; templates: unknown[] }[]
 
 const dash = (): Dashboard => ({
   format: 1,
@@ -94,15 +94,18 @@ describe('dashboard editor', () => {
   })
 })
 
-// The demo mock ships a copy of the example theme packs (scripts/sync-demo-packs.py).
+// The demo mock ships a copy of the official theme packs (scripts/sync-demo-packs.py).
 const realThemes = import.meta.glob('../../../plugins/themes/*/pkg/themes/*.json', { eager: true, import: 'default' })
+const realAppThemes = import.meta.glob('../../../plugins/themes/*/pkg/app-themes/*.json', { eager: true, import: 'default' })
 const realTemplates = import.meta.glob('../../../plugins/themes/*/pkg/templates/*.json', { eager: true, import: 'default' })
 describe('demo theme packs', () => {
   it('match the real packs in plugins/themes (run scripts/sync-demo-packs.py if this fails)', () => {
     const demoThemes = packs.flatMap((p) => p.themes)
     const demoTemplates = packs.flatMap((p) => p.templates)
+    const demoAppThemes = packs.flatMap((p) => p.app_themes)
     const sortById = (a: unknown, b: unknown) => String((a as { id: string }).id).localeCompare(String((b as { id: string }).id))
     expect([...demoThemes].sort(sortById)).toEqual(Object.values(realThemes).sort(sortById))
     expect([...demoTemplates].sort(sortById)).toEqual(Object.values(realTemplates).sort(sortById))
+    expect([...demoAppThemes].sort(sortById)).toEqual(Object.values(realAppThemes).sort(sortById))
   })
 })

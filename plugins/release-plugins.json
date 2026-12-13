@@ -79,7 +79,18 @@
   ],
   "themes": [
     "neon-arcade",
-    "linen"
+    "linen",
+    "deco",
+    "bauhaus",
+    "letterpress",
+    "teletext",
+    "memphis",
+    "atomic",
+    "millennium",
+    "cottage",
+    "swiss",
+    "diner",
+    "solarpunk"
   ],
   "minimum_versions": {
     "runewatt.samsung_smartthings": "0.3.0",
