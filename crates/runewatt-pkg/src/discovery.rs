@@ -44,7 +44,7 @@ const MAX_HTTP_KEY: usize = 64;
 
 /// The probes the server knows: each a discovery packet of a protocol of its own, sent to the
 /// LAN, with the answers it reads.
-pub const PROBES: [&str; 17] = [
+pub const PROBES: [&str; 18] = [
     "lifx",
     "wiz",
     "yeelight",
@@ -62,6 +62,7 @@ pub const PROBES: [&str; 17] = [
     "ecowitt",
     "reolink",
     "daikin",
+    "twinkly",
 ];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

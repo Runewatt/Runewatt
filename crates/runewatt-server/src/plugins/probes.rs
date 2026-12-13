@@ -49,6 +49,7 @@ pub fn run(name: &str, net: &mut dyn Network) -> Vec<Probed> {
         "ecowitt" => ecowitt(net),
         "reolink" => reolink(net),
         "daikin" => daikin(net),
+        "twinkly" => twinkly(net),
         // The discovery scan asks its hosts in parallel (`discovery::listen`).
         "tasmota" => Ok(tasmota(net, &runewatt_lan::sysnet::neighbors())),
         _ => Ok(vec![]),
@@ -260,6 +261,25 @@ fn daikin(net: &mut dyn Network) -> Result<Vec<Probed>, LanError> {
             format!("Daikin {name}")
         };
         out.push(Probed { page: Some(format!("http://{ip}/")), ..found("daikin", label, ip) });
+    }
+    Ok(out)
+}
+
+// Twinkly: `\x01discover` broadcast to UDP 5555; each light answers its IPv4 address (bytes
+// reversed), `OK` and its name, ending in a NUL.
+fn twinkly(net: &mut dyn Network) -> Result<Vec<Probed>, LanError> {
+    let mut sock = net.udp_bind(0)?;
+    sock.broadcast(5555, b"\x01discover")?;
+    let mut out: Vec<Probed> = vec![];
+    for (ip, _, d) in collect(&mut *sock, WAIT) {
+        if d.len() < 6 || &d[4..6] != b"OK" || out.iter().any(|p| p.address == ip.to_string()) {
+            continue;
+        }
+        let name = &d[6..];
+        let name = String::from_utf8_lossy(&name[..name.iter().position(|b| *b == 0).unwrap_or(name.len())]);
+        let name = name.trim();
+        let label = if name.is_empty() || name.chars().any(char::is_control) { "Twinkly lights" } else { name };
+        out.push(found("twinkly", label, ip));
     }
     Ok(out)
 }
@@ -806,6 +826,19 @@ mod tests {
         assert_eq!(got.len(), 1);
         assert_eq!((got[0].label.as_str(), got[0].address.as_str()), ("Reolink Driveway", "192.168.1.40"));
         assert_eq!(got[0].page.as_deref(), Some("https://192.168.1.40/"));
+    }
+
+    #[test]
+    fn twinkly_lights_answer_with_their_name() {
+        let mut net = FakeNet::new()
+            .udp("192.168.0.236", 5555, |d| {
+                // As the light in the house answered.
+                if d == b"\x01discover" { vec![b"\xec\x00\xa8\xc0OKTwinkly_EB52B1\x00".to_vec()] } else { vec![] }
+            })
+            .udp("192.168.0.237", 5555, |_| vec![b"\x01\x02".to_vec()]);
+        let got = run("twinkly", &mut net);
+        assert_eq!(got.len(), 1);
+        assert_eq!((got[0].label.as_str(), got[0].address.as_str()), ("Twinkly_EB52B1", "192.168.0.236"));
     }
 
     #[test]
