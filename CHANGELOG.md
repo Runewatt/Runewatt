@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.28 (2026-12-13)
+
+- A radio program (Zigbee2MQTT or Z-Wave JS UI) can still connect to the built-in MQTT broker when it is full of other clients.
+
 ## v0.8.27 (2026-12-13)
 
 - The built-in MQTT broker limits how many filters one SUBSCRIBE can carry, and a repeated filter replays retained messages only once.
