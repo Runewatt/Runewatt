@@ -415,16 +415,25 @@ impl LanSession {
             .collect()
     }
 
-    /// What the backend must check the server certificate against.
-    fn pin_check(&self, trust: &Trust, target: &str) -> PinCheck {
-        match trust {
+    /// What the backend must check the server certificate against. A first use is refused
+    /// once the plugin holds [`policy::MAX_TLS_PINS`] pins: pins are never evicted.
+    fn pin_check(&mut self, trust: &Trust, target: &str) -> LanResult<PinCheck> {
+        Ok(match trust {
             Trust::CertSha256(want) => PinCheck::Exact { target: target.to_string(), want: want.clone() },
             Trust::TrustOnFirstUse => match self.pins.get(target) {
                 Some(p) => PinCheck::Pinned { target: target.to_string(), pinned: p.clone() },
+                None if self.pins.len() >= policy::MAX_TLS_PINS => {
+                    let msg = format!(
+                        "{target} refused: the plugin already holds {} certificate pins, the most it may",
+                        policy::MAX_TLS_PINS
+                    );
+                    self.log(LogLevel::Warn, msg.clone());
+                    return Err(LanError::LimitExceeded(msg));
+                }
                 None => PinCheck::None,
             },
             _ => PinCheck::None,
-        }
+        })
     }
 
     /// After a successful handshake: record a first-use pin.
@@ -438,7 +447,7 @@ impl LanSession {
                     self.log(LogLevel::Warn, format!("cannot pin {target} in this mode"));
                     return;
                 };
-                if !self.pins.contains_key(target) {
+                if !self.pins.contains_key(target) && self.pins.len() < policy::MAX_TLS_PINS {
                     self.log(LogLevel::Info, format!("pinned {target} certificate {}...", &fp[..12.min(fp.len())]));
                     self.pins.insert(target.to_string(), fp);
                     self.dirty = true;
@@ -465,7 +474,7 @@ impl LanSession {
         }
         let target = format!("{host}:{port}");
         let https = scheme == "https";
-        let pin = if https { self.pin_check(&tls.trust, &target) } else { PinCheck::None };
+        let pin = if https { self.pin_check(&tls.trust, &target)? } else { PinCheck::None };
         let mut req = req.clone();
         req.timeout_ms = Some(req.timeout_ms.unwrap_or(self.cfg.max_io_timeout_ms).min(self.cfg.max_io_timeout_ms));
         let (resp, seen) = self.net.fetch(&req, Some(tls), Some(ip), &pin)?;
@@ -519,7 +528,10 @@ impl LanSession {
         }
         let identity = self.keystore.identity(tls.and_then(|t| t.client_identity.as_deref()))?;
         let timeout = Duration::from_millis(connect_timeout_ms.clamp(100, self.cfg.max_io_timeout_ms) as u64);
-        let pin = tls.map(|t| self.pin_check(&t.trust, &target)).unwrap_or(PinCheck::None);
+        let pin = match tls {
+            Some(t) => self.pin_check(&t.trust, &target)?,
+            None => PinCheck::None,
+        };
         let (stream, seen) = self.net.tcp_connect(host, ip, port, tls, identity.as_ref(), &pin, timeout)?;
         if let Some(t) = tls {
             self.after_handshake(&t.trust, &target, seen);
@@ -1321,6 +1333,32 @@ mod tests {
         let e = s.http_fetch(&get("https://192.168.1.20/"), &tofu()).unwrap_err();
         assert!(e.to_string().contains("certificate changed"), "{e}");
         assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), before);
+    }
+
+    /// Past the pin cap a new target is refused with a log line, while pinned ones keep working
+    /// and no pin is evicted.
+    #[test]
+    fn pins_stop_at_the_cap_without_eviction() {
+        let net = FakeNet::new()
+            .http("192.168.1.20", |_r: &crate::fake::Req| Resp::text(200, "ok"))
+            .http("192.168.1.21", |_r: &crate::fake::Req| Resp::text(200, "ok"));
+        let mut s = session(&["lan:http:192.168.1.0/24"], json!({}), net);
+        assert_eq!(s.http_fetch(&get("https://192.168.1.20/"), &tofu()).unwrap().status, 200);
+        let pinned = s.pins["192.168.1.20:443"].clone();
+        for i in 1..policy::MAX_TLS_PINS {
+            s.pins.insert(format!("old-device-{i}:443"), "11".repeat(32));
+        }
+        s.take_logs();
+        let e = s.http_fetch(&get("https://192.168.1.21/"), &tofu()).unwrap_err();
+        assert!(matches!(e, LanError::LimitExceeded(_)), "{e:?}");
+        assert!(e.to_string().contains("certificate pins"), "{e}");
+        assert!(s.take_logs().iter().any(|(l, m)| *l == LogLevel::Warn && m.contains("192.168.1.21:443 refused")));
+        assert_eq!(s.pins.len(), policy::MAX_TLS_PINS);
+        assert!(!s.pins.contains_key("192.168.1.21:443"));
+        // The pinned device still works, and plain HTTP is not a pin.
+        assert_eq!(s.http_fetch(&get("https://192.168.1.20/"), &tofu()).unwrap().status, 200);
+        assert_eq!(s.pins["192.168.1.20:443"], pinned);
+        assert_eq!(s.http_fetch(&get("http://192.168.1.21/"), &tofu()).unwrap().status, 200);
     }
 
     #[test]

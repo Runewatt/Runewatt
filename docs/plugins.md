@@ -460,7 +460,7 @@ attacks each one with the `sandbox-probe` fixture.
 | Default gateway only through `{config.*}` (typed by the user), never via CIDR or `{discovered}` | attacking the router admin page |
 | Discovery returns only LAN addresses, only for the declared type | using mDNS/SSDP to map the network |
 | ≤ 8 open sockets, ≤ 30 connects/min, ≤ 32 *new* targets/hour, ≤ 6 discovery calls/min, ≤ 300 LAN HTTP/min, ≤ 4 WoL/min | scanning, socket floods |
-| Trust-on-first-use and `cert-sha256` pins enforced by the host, persisted | a swapped device or man in the middle |
+| Trust-on-first-use and `cert-sha256` pins enforced by the host, persisted, removed with the plugin; at most 1024 first-use pins per plugin, never evicted: past that a new, unpinned target is refused with a log line | a swapped device or man in the middle |
 | Every new (kind, address, port) audited and logged | silent lateral movement |
 | Listeners: host-chosen ports, LAN clients only (no loopback, public or metadata peers), ≤ 4 listeners, ≤ 16 inbound connections, ≤ 120 accepts/min, new clients audited | a backdoor to the internet or to local programs |
 | Announcements: only the plugin's own listener ports, only declared types, host-filled addresses, bounded TXT, ≤ 4 records, ≤ 20 updates/min; closing a listener withdraws them | spoofing other devices or services, mDNS floods |

@@ -8,6 +8,9 @@ use std::net::IpAddr;
 pub const MAX_CONCURRENT_CONNS: usize = 8;
 pub const MAX_CONNECTS_PER_MIN: usize = 30;
 pub const MAX_NEW_TARGETS_PER_HOUR: usize = 32;
+/// Trust-on-first-use certificate pins a plugin may hold. Past it a new, unpinned target is
+/// refused; pins are never evicted, so a device already pinned keeps its pin.
+pub const MAX_TLS_PINS: usize = 1024;
 pub const MAX_DISCOVERY_PER_MIN: usize = 6;
 pub const MAX_LAN_HTTP_PER_MIN: usize = 300;
 pub const MAX_WOL_PER_MIN: usize = 4;
