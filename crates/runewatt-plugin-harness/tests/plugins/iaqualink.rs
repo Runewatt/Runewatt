@@ -376,7 +376,7 @@ fn offline_restart_and_removed_controls_preserve_identity_without_toggling_stale
     h.call("switch.turn_off", &[&pump], json!({})).unwrap();
     assert!(cloud.state().commands.is_empty(), "fresh state must prevent toggling an already-off pump");
     cloud.set(|s| {
-        s.home.insert("pool_pump".into(), "".into());
+        s.home.insert("pool_pump".into(), String::new());
     });
     assert!(h.call("switch.turn_on", &[&pump], json!({})).is_err());
     assert_eq!(h.state(&pump).state, "unavailable");
