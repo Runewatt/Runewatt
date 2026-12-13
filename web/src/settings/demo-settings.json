@@ -525,6 +525,21 @@
       "saved": false
     },
     {
+      "key": "plugin_auto_update",
+      "page": "plugins",
+      "section": "Catalog",
+      "label": "Update official plugins by themselves",
+      "help": "After each catalog check, official plugins update to a newer release when it asks for nothing new: no new permissions, devices, addresses or more memory. They keep the permissions you gave them, and the audit log lists each update. A release that asks for more waits on the Plugins page for you to review.",
+      "unit": null,
+      "kind": {
+        "type": "bool"
+      },
+      "applies": "now",
+      "value": true,
+      "default": true,
+      "saved": false
+    },
+    {
       "key": "catalog_url",
       "page": "plugins",
       "section": "Catalog",

@@ -168,6 +168,19 @@ new event names), new entity platforms (sensitive ones such as `lock` and
 `alarm_control_panel` are flagged), and larger limits. A capability the user
 already declined is not asked again unless it changes.
 
+### Automatic updates
+
+After each catalog check (every `catalog_refresh_hours`, and once at start), an
+installed plugin updates by itself when all of these hold: a newer compatible
+release is in the bundle or the network catalog; the installed copy and the new
+one are both signed by one of Runewatt's own keys (this release's bundle key or
+the catalog publisher key); nothing in its consent profile widens; it wasn't
+installed from GitHub and isn't revoked. It keeps its grants
+(`Approval::KeepExisting`), its settings and whether it's turned on, and the
+audit log notes a `plugin_updated` system entry. Anything else waits for an
+admin, as above. Settings › Plugins › Catalog › "Update official plugins by
+themselves" (`plugin_auto_update`, on by default) turns it off.
+
 ---
 
 ## What Sigstore verification checks

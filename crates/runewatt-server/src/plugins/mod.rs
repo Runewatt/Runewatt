@@ -15,6 +15,7 @@
 //! downloads/<sha256>.rwp   GitHub releases waiting to be installed (not backed up)
 //! ```
 
+mod auto_update;
 pub mod backup_store;
 pub mod bridge;
 mod bundled;
@@ -91,10 +92,25 @@ pub struct PluginOptions {
     pub isolation: bool,
     /// Listen for devices that catalog plugins are for ([`discovery`]).
     pub discovery: bool,
+    /// Update official plugins by themselves when a release needs no new permission
+    /// ([`auto_update`]), after each catalog check.
+    pub auto_update: bool,
+    /// Where automatic updates are noted (the audit log). None in tests that don't look.
+    pub activity: AuditLog,
     /// The built-in MQTT broker's retained messages, for `mqtt` discovery patterns.
     pub mqtt_retained: discovery::Retained,
     /// What devices sign in to the built-in broker with, to point found devices at it.
     pub broker_login: discovery::BrokerLogin,
+}
+
+/// The activity log, for [`PluginOptions::activity`].
+#[derive(Clone, Default)]
+pub struct AuditLog(pub Option<Arc<runewatt_api::activity::ActivityLog>>);
+
+impl std::fmt::Debug for AuditLog {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(if self.0.is_some() { "AuditLog(on)" } else { "AuditLog(none)" })
+    }
 }
 
 /// A network catalog. Its signature must come from a key in `plugins/index-trust/` scoped
@@ -125,6 +141,8 @@ impl Default for PluginOptions {
             github_api: github::API.into(),
             isolation: false,
             discovery: true,
+            auto_update: true,
+            activity: AuditLog(None),
             mqtt_retained: Default::default(),
             broker_login: Default::default(),
         }
@@ -512,6 +530,11 @@ pub struct PluginSystem {
     /// Build provenance for the bundled copies, by manifest digest, that a signed network
     /// catalog vouches for ([`PluginSystem::vouch`]); None where the bundle didn't verify.
     vouched: Mutex<HashMap<String, Option<ProvenanceInfo>>>,
+    /// The `plugin_auto_update` setting, as it is now.
+    auto_update: std::sync::atomic::AtomicBool,
+    /// Key ids of Runewatt's own signing keys: this release's bundle and the catalog
+    /// publisher. Empty without a bundle (development), where nothing updates by itself.
+    first_party: BTreeSet<String>,
 }
 
 /// Verified theme packs, reused until the lockfile, trust store, package store or the set of
@@ -548,8 +571,11 @@ impl PluginSystem {
         ] {
             private_dir(&d)?;
         }
+        let mut first_party = BTreeSet::new();
         if let Some(bundle) = &opts.bundled_dir {
             bundled::register(bundle, &trust_dir(&dir))?;
+            first_party.extend(TrustStore::load_dir(bundle.join("trust"))?.keys.into_iter().map(|k| k.key_id));
+            first_party.insert(official::publisher_key_id()?);
             let official = official::register(&dir)?;
             if opts.remote_index.is_none() {
                 opts.remote_index = Some(official);
@@ -589,6 +615,7 @@ impl PluginSystem {
         }
         let (stats_tx, _) = broadcast::channel(256);
         let discovery = discovery::Scanner::new(opts.discovery, opts.mqtt_retained.clone());
+        let opts_auto_update = opts.auto_update;
         let me = Arc::new(Self {
             dir,
             opts,
@@ -607,6 +634,8 @@ impl PluginSystem {
             github_latest: Mutex::new(HashMap::new()),
             discovery,
             vouched: Mutex::new(HashMap::new()),
+            auto_update: std::sync::atomic::AtomicBool::new(opts_auto_update),
+            first_party,
         });
         me.migrate_official_ids().await;
         #[allow(
@@ -651,6 +680,9 @@ impl PluginSystem {
                         tracing::warn!("catalog refresh: {}", e.message);
                     }
                     me.vouch().await;
+                    if me.auto_update_on() {
+                        me.update_official().await;
+                    }
                 }
             });
         }

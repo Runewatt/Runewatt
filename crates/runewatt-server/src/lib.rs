@@ -286,9 +286,16 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     // Zigbee2MQTT, run by Runewatt on the broker for a USB stick (Settings › Radios).
     let zigbee = zigbee::Zigbee::new(&opts.config_dir, mqtt.clone());
     let zwave = zwave::Zwave::new(&opts.config_dir, mqtt.clone(), opts.mqtt.clone());
+    let mut state =
+        AppState::new(runewatt.clone(), auth.clone()).with_extension(Arc::new(HistoryExt(recorder.clone())));
+    // Who changed what, kept with history (the durable logbook). Set up before plugins start:
+    // their first catalog check may update some, which the audit log notes.
+    state.activity.set_store(recorder.clone());
+    record_start(&state.activity, recorder.as_ref());
     let broker_login = plugins::discovery::BrokerLogin::default();
     let plugins = if opts.plugins.enabled {
         let mut popts = opts.plugins.clone();
+        popts.activity = plugins::AuditLog(Some(state.activity.clone()));
         popts.local_services.0.push(Arc::new(mqtt_broker::Internal(mqtt.clone())));
         let broker = mqtt.clone();
         popts.mqtt_retained =
@@ -304,11 +311,6 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
         None
     };
 
-    let mut state =
-        AppState::new(runewatt.clone(), auth.clone()).with_extension(Arc::new(HistoryExt(recorder.clone())));
-    // Who changed what, kept with history (the durable logbook).
-    state.activity.set_store(recorder.clone());
-    record_start(&state.activity, recorder.as_ref());
     let mut extra_routes = recorder::history_routes(recorder.clone());
     extra_routes.extend(mqtt_diagnostics::routes(mqtt.clone()));
     // Automations run as the actor the activity log knows them by, so they start after it.

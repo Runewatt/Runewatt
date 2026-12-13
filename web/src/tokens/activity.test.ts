@@ -76,5 +76,6 @@ describe('describeChange', () => {
     expect(describeActivity({ ...sys, event: 'started', detail: { version: '0.8.9' } })).toBe('Runewatt 0.8.9 started')
     expect(describeActivity({ ...sys, event: 'updated', detail: { version: '0.8.9', previous: '0.8.8' } })).toBe('Runewatt was updated from 0.8.8 to 0.8.9')
     expect(changedBy({ ...sys, event: 'started' })).toBe('by Runewatt itself')
+    expect(describeActivity({ ...sys, event: 'plugin_updated', detail: { plugin: 'runewatt.hue', version: '1.2.0', previous: '1.1.0' } })).toBe('Plugin runewatt.hue updated itself from 1.1.0 to 1.2.0')
   })
 })

@@ -71,10 +71,11 @@ export function describeActivity(e: ActivityEntry, nameOf: (entityId: string) =>
       return t('tk.a_fired', { event: e.event_type ? humanize(e.event_type) : t('tk.a_event') })
     case 'change':
       return describeChange(e, nameOf)
-    case 'system':
-      return e.event === 'updated'
-        ? t('audit.updated', { previous: e.detail?.previous ?? '?', version: e.detail?.version ?? '?' })
-        : t('audit.started', { version: e.detail?.version ?? '?' })
+    case 'system': {
+      const d = { previous: e.detail?.previous ?? '?', version: e.detail?.version ?? '?', plugin: e.detail?.plugin ?? '?' }
+      if (e.event === 'plugin_updated') return t('audit.plugin_updated', d)
+      return e.event === 'updated' ? t('audit.updated', d) : t('audit.started', d)
+    }
   }
 }
 

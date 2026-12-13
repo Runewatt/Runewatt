@@ -657,6 +657,10 @@ fn build_specs() -> Vec<Spec> {
         Spec::server("plugin_isolation", "Separate plugin process", Kind::Bool,
             |o| json!(o.plugins.isolation), |o, v| o.plugins.isolation = v.as_bool().unwrap_or(false))
             .at("plugins", "Runtime").help("Linux only, experimental. Plugins run in a process of their own that can't open files, reach the network or start programs, under a memory cap where Runewatt's cgroup is delegated to it. A plugin that breaks out of its sandbox is still stuck there. The Plugins page shows how it's doing."),
+        Spec::server("plugin_auto_update", "Update official plugins by themselves", Kind::Bool,
+            |o| json!(o.plugins.auto_update), |o, v| o.plugins.auto_update = v.as_bool().unwrap_or(true))
+            .at("plugins", "Catalog").applies(Now)
+            .help("After each catalog check, official plugins update to a newer release when it asks for nothing new: no new permissions, devices, addresses or more memory. They keep the permissions you gave them, and the audit log lists each update. A release that asks for more waits on the Plugins page for you to review."),
         Spec::server("catalog_url", "Catalog address", Kind::Text { min_len: 0, max_len: 512, format: Some("url") },
             |o| json!(o.plugins.remote_index.as_ref().map(|r| r.url.clone()).unwrap_or_default()),
             |o, v| o.plugins.remote_index.get_or_insert_with(|| RemoteIndex { name: String::new(), url: String::new() }).url = text(v))
@@ -1282,6 +1286,11 @@ impl WsExtension for SettingsExt {
                         && let Some(p) = &plugins
                     {
                         p.set_discovery(settings.effective().plugins.discovery);
+                    }
+                    if changes.contains_key("plugin_auto_update")
+                        && let Some(p) = &plugins
+                    {
+                        p.set_auto_update(settings.effective().plugins.auto_update);
                     }
                     if changed.bridge
                         && let Some(b) = &bridge
