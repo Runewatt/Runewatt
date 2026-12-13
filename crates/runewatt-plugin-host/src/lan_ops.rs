@@ -232,6 +232,12 @@ pub enum LanOp {
     SerialClose {
         port: u32,
     },
+    // Additive UDP v0.2 operations: append to preserve existing IPC discriminants.
+    UdpOpenMulticast {
+        group: String,
+        port: u16,
+    },
+    UdpLocalAddress,
 }
 
 /// What a [`LanOp`] returned, by shape.
@@ -321,6 +327,8 @@ pub fn apply(s: &mut LanSession, op: LanOp) -> LanResult<LanReply> {
         O::SearchSsdp { search_target, timeout_ms } => R::Ssdp(s.search_ssdp(&search_target, timeout_ms)?),
         O::UdpOpen => R::Handle(s.udp_open()?),
         O::UdpOpenOn { port } => R::Handle(s.udp_open_on(port)?),
+        O::UdpOpenMulticast { group, port } => R::Handle(s.udp_open_multicast(&group, port)?),
+        O::UdpLocalAddress => R::Text(s.udp_local_address()?),
         O::UdpLocalPort { socket } => R::Port(s.udp_local_port(socket)),
         O::UdpSendTo { socket, host, port, data } => {
             s.udp_send_to(socket, &host, port, &data)?;
@@ -522,6 +530,8 @@ mod tests {
             O::BrowseMdns { service_type: "_hue._tcp".into(), timeout_ms: 2000 },
             O::SearchSsdp { search_target: "ssdp:all".into(), timeout_ms: 2000 },
             O::UdpOpen,
+            O::UdpOpenMulticast { group: "239.0.1.251".into(), port: 25353 },
+            O::UdpLocalAddress,
             O::UdpOpenOn { port: 4002 },
             O::UdpLocalPort { socket: 3 },
             O::UdpSendTo { socket: 3, host: "192.168.1.9".into(), port: 38899, data: bytes() },
@@ -618,9 +628,11 @@ mod tests {
             O::SerialSetSignals { .. } => 47,
             O::SerialClearInput { .. } => 48,
             O::SerialClose { .. } => 49,
+            O::UdpOpenMulticast { .. } => 50,
+            O::UdpLocalAddress => 51,
         }
     }
-    const OPS: usize = 50;
+    const OPS: usize = 52;
 
     fn every_reply() -> Vec<LanReply> {
         use LanReply as R;

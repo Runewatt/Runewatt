@@ -235,6 +235,13 @@ pub struct HttpResponse {
     pub body: Vec<u8>,
 }
 
+/// A bounded response body. Reads are cancellation-safe: dropping a pending
+/// read must not consume bytes. None is EOF; empty data means idle timeout.
+#[async_trait]
+pub trait HttpStream: Send + Sync {
+    async fn read(&mut self, max_bytes: usize, timeout: std::time::Duration) -> BridgeResult<Option<Vec<u8>>>;
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum LogLevel {
@@ -378,6 +385,16 @@ pub trait HostBridge: Send + Sync + 'static {
     /// must not follow redirects (return 3xx to the plugin) so the allowlist
     /// can't be bypassed, and must cap the body at `max_response_bytes`.
     async fn http_fetch(&self, plugin_id: &str, req: HttpRequest) -> BridgeResult<HttpResponse>;
+
+    /// Open a GET body without buffering it. Apply the ordinary HTTP network
+    /// policy, never follow redirects, and cap cumulative response bytes.
+    async fn http_stream(
+        &self,
+        _plugin_id: &str,
+        _req: HttpRequest,
+    ) -> BridgeResult<(HttpResponse, Box<dyn HttpStream>)> {
+        Err(BridgeError::Unsupported("HTTP streams are not supported by this host".into()))
+    }
 
     /// `runewatt:backup` `read`: `len` bytes from `offset` of the backup `transfer` puts, if
     /// that transfer is `plugin_id`'s and in progress. The host checked the grant and that

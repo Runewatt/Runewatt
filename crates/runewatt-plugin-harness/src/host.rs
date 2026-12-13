@@ -23,7 +23,8 @@ use crate::bindings::runewatt::plugin::{
     config, entities, events, host as host_api, http, log, services, storage, timers, types,
 };
 use crate::bindings::runewatt::serial::{serial as sr, types as sty};
-use crate::bindings::runewatt::udp::{types as ut, udp};
+use crate::bindings::runewatt::udp0_1_0::{types as ut, udp};
+use crate::bindings::runewatt::udp0_2_0::{discovery as ud, types as udt};
 use runewatt_lan::{Clock, LanError, LanSession, PinCheck};
 use runewatt_pkg::Manifest;
 use runewatt_pkg::i18n;
@@ -46,6 +47,7 @@ pub struct Conn(pub u32);
 pub struct Listener(pub u32);
 /// Guest handle for a `runewatt:udp/udp.socket` (a session socket id).
 pub struct UdpSock(pub u32);
+pub struct UdpReceiver(pub u32);
 /// Guest handle for a `runewatt:ble/ble.peripheral` (a session connection id).
 pub struct BlePeripheral(pub u32);
 /// Guest handle for a `runewatt:serial/serial.port` (a session port id).
@@ -131,6 +133,7 @@ pub struct HostState {
     pub outbound_calls: Vec<OutboundCall>,
     pub logs: Vec<(LogLevel, String)>,
     pub http_log: Vec<HttpExchange>,
+    pub http_streams: crate::http_stream::FakeStreams,
     pub echo_logs: bool,
     pub real_clock: bool,
     pub clock_ms: u64,
@@ -322,6 +325,7 @@ impl HostState {
             locale: LocaleInfo::default(),
             backup: None,
             next_id: 1,
+            http_streams: Default::default(),
         }
     }
 
@@ -942,6 +946,49 @@ impl tcp::HostConnection for HostState {
 }
 
 impl ut::Host for HostState {}
+impl udt::Host for HostState {}
+fn udp_discovery_err(e: lt::Error) -> udt::Error {
+    match e {
+        lt::Error::Denied(m) => udt::Error::Denied(m),
+        lt::Error::NotFound(m) => udt::Error::NotFound(m),
+        lt::Error::Invalid(m) => udt::Error::Invalid(m),
+        lt::Error::Conflict(m) => udt::Error::Conflict(m),
+        lt::Error::LimitExceeded(m) => udt::Error::LimitExceeded(m),
+        lt::Error::Unavailable(m) => udt::Error::Unavailable(m),
+        lt::Error::Timeout(m) => udt::Error::Timeout(m),
+        lt::Error::Unsupported(m) => udt::Error::Unsupported(m),
+        lt::Error::Internal(m) => udt::Error::Internal(m),
+    }
+}
+impl ud::Host for HostState {
+    fn open_multicast(&mut self, group: String, port: u16) -> Result<Resource<UdpReceiver>, udt::Error> {
+        let h = self.lan(|s| s.udp_open_multicast(&group, port)).map_err(udp_discovery_err)?;
+        self.table.push(UdpReceiver(h)).map_err(|e| udp_discovery_err(table_err(e)))
+    }
+    fn local_address(&mut self) -> Result<String, udt::Error> {
+        self.lan(LanSession::udp_local_address).map_err(udp_discovery_err)
+    }
+}
+impl ud::HostReceiver for HostState {
+    fn receive(
+        &mut self,
+        u: Resource<UdpReceiver>,
+        max: u32,
+        timeout_ms: u32,
+    ) -> Result<Option<ud::Datagram>, udt::Error> {
+        let h = self.table.get(&u).map_err(|e| udp_discovery_err(table_err(e)))?.0;
+        let got = self.lan(|s| s.udp_receive(h, max, timeout_ms)).map_err(udp_discovery_err)?;
+        Ok(got.map(|d| ud::Datagram { address: d.address, port: d.port, data: d.data }))
+    }
+    fn drop(&mut self, u: Resource<UdpReceiver>) -> wasmtime::Result<()> {
+        let h = self.table.delete(u)?.0;
+        let _ = self.lan(|s| {
+            s.udp_close(h);
+            Ok(())
+        });
+        Ok(())
+    }
+}
 
 impl udp::Host for HostState {
     fn open(&mut self) -> Result<Resource<UdpSock>, ut::Error> {

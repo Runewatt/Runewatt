@@ -1,0 +1,34 @@
+// Additive UDP discovery extension. The existing runewatt:udp@0.1.0 contract is unchanged.
+// Declare both versions: v0.1 supplies sending sockets and the existing UDP grants;
+// v0.2 supplies fixed-group receivers and the host's LAN source address.
+// No ambient multicast capture: a receiver admits LAN replies for 10 seconds only
+// after this plugin sends to the same group and port through v0.1. Reserved mDNS
+// and SSDP ports remain unavailable. All versions share socket and rate budgets.
+package runewatt:udp@0.2.0;
+
+interface types {
+    variant error {
+        denied(string), not-found(string), invalid(string), conflict(string),
+        limit-exceeded(string), unavailable(string), timeout(string),
+        unsupported(string), internal(string),
+    }
+}
+
+interface discovery {
+    use types.{error};
+    record datagram { address: string, port: u16, data: list<u8> }
+    resource receiver {
+        /// Filtered exactly like v0.1; max bytes are returned, and the timeout is host-clamped.
+        receive: func(max: u32, timeout-ms: u32) -> result<option<datagram>, error>;
+    }
+    /// Bind the fixed local port and join one IPv4 multicast group. Needs BOTH
+    /// lan:udp-multicast:<group>:<port> and lan:udp-bind:<port>. No replies are
+    /// admitted until a matching multicast probe is sent by this plugin.
+    open-multicast: func(group: string, port: u16) -> result<receiver, error>;
+    /// The LAN source address known to the network backend (including a remote LAN
+    /// agent), for protocols embedding their reply address. Needs a UDP discovery
+    /// grant. Unavailable if no suitable IPv4 address is known; never probes the internet.
+    local-address: func() -> result<string, error>;
+}
+
+world imports { import discovery; }

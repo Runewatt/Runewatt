@@ -23,10 +23,12 @@ pub mod bindings {
             "../../wit/lan/v0.1.0",
             "../../wit/locale/v0.1.0",
             "../../wit/udp/v0.1.0",
+            "../../wit/udp/v0.2.0",
             "../../wit/ble/v0.1.0",
             "../../wit/serial/v0.1.0",
             "../../wit/backup/v0.1.0",
             "../../wit/inventory/v0.1.0",
+            "../../wit/http-stream/v0.1.0",
             "wit",
         ],
         world: "runewatt:harness/plugin",
@@ -34,8 +36,10 @@ pub mod bindings {
             "runewatt:lan/tcp.connection": crate::host::Conn,
             "runewatt:lan/listener.server": crate::host::Listener,
             "runewatt:udp/udp.socket": crate::host::UdpSock,
+            "runewatt:udp/discovery.receiver": crate::host::UdpReceiver,
             "runewatt:ble/ble.peripheral": crate::host::BlePeripheral,
             "runewatt:serial/serial.port": crate::host::SerialPort,
+            "runewatt:http-stream/http-stream.response": crate::http_stream::Response,
         },
     });
 }
@@ -43,6 +47,7 @@ pub mod bindings {
 pub mod fakes;
 pub mod host;
 pub mod hosted;
+pub mod http_stream;
 pub use hosted::{Hosted, HostedBuilder};
 pub use runewatt_plugin_host::PluginStatus;
 pub use runewatt_plugin_host::bridge::LocaleInfo;
@@ -396,6 +401,14 @@ impl Builder {
                     runewatt_lan::UDP_EXTENSION
                 );
             }
+            if i.starts_with(runewatt_pkg::lan::UDP_DISCOVERY_WIT_INTERFACE)
+                && !manifest.has_extension(runewatt_pkg::lan::UDP_DISCOVERY_EXTENSION)
+            {
+                bail!(
+                    "component imports {i} but the manifest does not declare extension {}",
+                    runewatt_pkg::lan::UDP_DISCOVERY_EXTENSION
+                );
+            }
             if i.starts_with(runewatt_pkg::ble::WIT_PACKAGE) && !manifest.has_extension(runewatt_lan::BLE_EXTENSION) {
                 bail!(
                     "component imports {i} but the manifest does not declare extension {}",
@@ -412,6 +425,9 @@ impl Builder {
             }
             if i.starts_with("runewatt:inventory") && !manifest.has_extension("runewatt:inventory@0.1.0") {
                 bail!("component imports {i} but the manifest does not declare extension runewatt:inventory@0.1.0");
+            }
+            if i.starts_with("runewatt:http-stream") && !manifest.has_extension("runewatt:http-stream@0.1.0") {
+                bail!("component imports {i} but does not declare runewatt:http-stream@0.1.0");
             }
             if i.starts_with(runewatt_pkg::i18n::WIT_PACKAGE) && !manifest.has_extension(runewatt_pkg::i18n::EXTENSION)
             {
@@ -646,6 +662,8 @@ impl Harness {
         let mut fresh =
             HostState::new(st.manifest.clone(), st.grants.clone(), st.config.clone(), lan, st.revoked.clone());
         fresh.policy = st.policy.clone();
+        fresh.http_streams = std::mem::take(&mut st.http_streams);
+        fresh.http_streams.generation = fresh.http_streams.generation.wrapping_add(1);
         fresh.catalog = st.catalog.clone();
         fresh.locale = st.locale.clone();
         fresh.storage = std::mem::take(&mut st.storage);
@@ -679,6 +697,7 @@ impl Harness {
         // As the server does: hosts and MACs named in config fields follow it, schema defaults included.
         let lan_config = runewatt_pkg::config_schema::with_defaults(st.manifest.config_schema.as_ref(), &config);
         self.store.data_mut().config = config.clone();
+        self.store.data_mut().http_streams.generation += 1;
         self.store.data_mut().lan.cfg.config = lan_config;
         if self.init_failed {
             return self.restart().map(|()| false);

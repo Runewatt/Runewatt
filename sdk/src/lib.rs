@@ -53,10 +53,12 @@ pub mod bindings {
             "../wit/lan/v0.1.0",
             "../wit/locale/v0.1.0",
             "../wit/udp/v0.1.0",
+            "../wit/udp/v0.2.0",
             "../wit/ble/v0.1.0",
             "../wit/serial/v0.1.0",
             "../wit/backup/v0.1.0",
             "../wit/inventory/v0.1.0",
+            "../wit/http-stream/v0.1.0",
             "wit",
         ],
         world: "runewatt:sdk/plugin",
@@ -73,11 +75,13 @@ pub mod ble;
 pub mod entity;
 mod error;
 pub mod http;
+pub mod http_stream;
 pub mod inventory;
 pub mod lan;
 pub mod locale;
 pub mod serial;
 pub mod udp;
+pub mod udp_discovery;
 pub mod util;
 pub mod ws;
 

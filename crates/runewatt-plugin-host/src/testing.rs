@@ -33,6 +33,15 @@ struct Inner {
 pub struct MemoryBridge {
     inner: Mutex<Inner>,
     ctx_counter: std::sync::atomic::AtomicU64,
+    #[cfg(test)]
+    pub(crate) http_stream_replies: Mutex<std::collections::VecDeque<TestStreamReply>>,
+}
+
+#[cfg(test)]
+pub(crate) struct TestStreamReply {
+    pub gate: Option<Arc<tokio::sync::Notify>>,
+    pub head: HttpResponse,
+    pub body: Box<dyn HttpStream>,
 }
 
 /// RFC 3339 UTC timestamp without external crates.
@@ -440,6 +449,20 @@ impl HostBridge for MemoryBridge {
             headers: vec![("content-type".into(), "text/plain".into())],
             body: b"ok".to_vec(),
         })
+    }
+
+    #[cfg(test)]
+    async fn http_stream(&self, _: &str, _: HttpRequest) -> BridgeResult<(HttpResponse, Box<dyn HttpStream>)> {
+        let reply = self
+            .http_stream_replies
+            .lock()
+            .unwrap()
+            .pop_front()
+            .ok_or_else(|| BridgeError::Unsupported("No test HTTP stream response".into()))?;
+        if let Some(gate) = reply.gate {
+            gate.notified().await;
+        }
+        Ok((reply.head, reply.body))
     }
 
     fn log(&self, plugin_id: &str, level: LogLevel, message: &str) {

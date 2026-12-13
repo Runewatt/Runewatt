@@ -146,6 +146,7 @@ struct FakeDevice {
     answer: UdpDevice,
     /// The local port it answers to, whoever sent; `None` answers the sender.
     reply_to: Option<u16>,
+    reply_group: Option<std::net::Ipv4Addr>,
 }
 
 #[derive(Default)]
@@ -157,6 +158,7 @@ struct FakeUdpState {
     mailboxes: HashMap<u16, VecDeque<Received>>,
     /// Local ports bound now.
     bound: HashSet<u16>,
+    groups: HashMap<u16, std::net::Ipv4Addr>,
     next_port: u16,
 }
 
@@ -167,7 +169,7 @@ impl FakeUdpState {
         let to = d.reply_to.unwrap_or(from_port);
         let answers = (d.answer)(data);
         // Answers to a port no one has bound are lost, as on a real network.
-        if self.bound.contains(&to) {
+        if self.bound.contains(&to) && d.reply_group.is_none_or(|g| self.groups.get(&to) == Some(&g)) {
             self.mailboxes.entry(to).or_default().extend(answers.into_iter().map(|r| (key.0, key.1, r)));
         }
     }
@@ -199,6 +201,7 @@ impl Drop for FakeDatagrams {
     fn drop(&mut self) {
         let mut st = self.udp.0.lock().unwrap();
         st.bound.remove(&self.port);
+        st.groups.remove(&self.port);
         st.mailboxes.remove(&self.port);
     }
 }
@@ -517,7 +520,7 @@ impl FakeNet {
     /// Register a UDP device at `ip`:`port`: `f` gets each datagram sent to it (or broadcast to
     /// its port) and returns its answers.
     pub fn udp(self, ip: &str, port: u16, f: impl FnMut(&[u8]) -> Vec<Vec<u8>> + Send + 'static) -> Self {
-        let d = FakeDevice { answer: Box::new(f), reply_to: None };
+        let d = FakeDevice { answer: Box::new(f), reply_to: None, reply_group: None };
         self.udp.0.lock().unwrap().devices.insert((ip.parse().expect("ip"), port), d);
         self
     }
@@ -531,7 +534,24 @@ impl FakeNet {
         reply_to: u16,
         f: impl FnMut(&[u8]) -> Vec<Vec<u8>> + Send + 'static,
     ) -> Self {
-        let d = FakeDevice { answer: Box::new(f), reply_to: Some(reply_to) };
+        let d = FakeDevice { answer: Box::new(f), reply_to: Some(reply_to), reply_group: None };
+        self.udp.0.lock().unwrap().devices.insert((ip.parse().expect("ip"), port), d);
+        self
+    }
+    /// Replies addressed to a multicast group are delivered only to a joined receiver.
+    pub fn udp_multicast_replying_to(
+        self,
+        ip: &str,
+        port: u16,
+        group: &str,
+        reply_to: u16,
+        f: impl FnMut(&[u8]) -> Vec<Vec<u8>> + Send + 'static,
+    ) -> Self {
+        let d = FakeDevice {
+            answer: Box::new(f),
+            reply_to: Some(reply_to),
+            reply_group: Some(group.parse().expect("group")),
+        };
         self.udp.0.lock().unwrap().devices.insert((ip.parse().expect("ip"), port), d);
         self
     }
@@ -693,6 +713,11 @@ impl Network for FakeNet {
         }
         drop(st);
         Ok(Box::new(FakeDatagrams { udp: self.udp.clone(), port }))
+    }
+    fn udp_bind_multicast(&mut self, group: std::net::Ipv4Addr, port: u16) -> Result<Box<dyn Datagrams>, LanError> {
+        let sock = self.udp_bind(port)?;
+        self.udp.0.lock().unwrap().groups.insert(port, group);
+        Ok(sock)
     }
 }
 

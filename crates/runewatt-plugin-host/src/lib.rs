@@ -19,6 +19,8 @@ pub mod bridge;
 pub mod compat;
 mod draft_v0_3;
 mod host_call;
+mod http_stream;
+mod http_stream_v0_1;
 mod inventory_v0_1;
 #[doc(hidden)]
 pub mod ipc;
@@ -33,6 +35,7 @@ mod runtime;
 mod serial_v0_1;
 pub mod testing;
 mod udp_v0_1;
+mod udp_v0_2;
 mod v0_1;
 mod v0_2;
 

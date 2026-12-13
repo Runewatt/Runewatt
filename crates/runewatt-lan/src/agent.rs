@@ -277,6 +277,12 @@ pub enum Request {
         plugin: String,
         port: u16,
     },
+    /// Separate operation: older agents must reject rather than ignore multicast membership.
+    UdpMulticast {
+        plugin: String,
+        group: Ipv4Addr,
+        port: u16,
+    },
 }
 
 /// A client a listener accepted, as the control line announces it.
@@ -673,13 +679,26 @@ impl Agent {
                 ads.insert(full.clone(), generation);
                 Answer::Hold { service_type: r.service_type, instance: r.instance_name, full, generation }
             }
-            Request::Udp { port, .. } => {
+            Request::Udp { port, .. } | Request::UdpMulticast { port, .. } => {
                 self.ceiling.check_udp(*port)?;
+                if let Request::UdpMulticast { group, .. } = req {
+                    if !group.is_multicast() || *port < 1024 || matches!(*port, 1900 | 5353) {
+                        return Err(LanError::Denied("invalid multicast receive group or reserved port".into()));
+                    }
+                    if crate::live::loopback_only() {
+                        return Err(LanError::Unsupported(
+                            "multicast reception is disabled in loopback-only mode".into(),
+                        ));
+                    }
+                }
                 let host = if crate::live::loopback_only() { "127.0.0.1" } else { "0.0.0.0" };
                 let s = UdpSocket::bind((host, *port)).map_err(|e| match e.kind() {
                     std::io::ErrorKind::AddrInUse => LanError::Conflict(format!("UDP port {port} is in use")),
                     _ => unavailable(e),
                 })?;
+                if let Request::UdpMulticast { group, .. } = req {
+                    s.join_multicast_v4(group, &Ipv4Addr::UNSPECIFIED).map_err(unavailable)?;
+                }
                 Answer::Udp(s)
             }
         })
@@ -1098,6 +1117,17 @@ impl Network for AgentNet {
         conn.write_timeout(Some(CALL_SLACK));
         Ok(Box::new(AgentDatagrams { conn, port: bound.port, buf: Vec::new() }))
     }
+    fn udp_bind_multicast(&mut self, group: Ipv4Addr, port: u16) -> Result<Box<dyn Datagrams>, LanError> {
+        #[derive(Deserialize)]
+        struct Bound {
+            port: u16,
+        }
+        let (v, conn) = self.call(&Request::UdpMulticast { plugin: self.plugin.clone(), group, port }, CALL_SLACK)?;
+        let bound: Bound =
+            serde_json::from_value(v).map_err(|e| LanError::Internal(format!("the LAN agent's answer: {e}")))?;
+        conn.write_timeout(Some(CALL_SLACK));
+        Ok(Box::new(AgentDatagrams { conn, port: bound.port, buf: Vec::new() }))
+    }
 }
 
 /// A plugin's UDP socket on the agent.
@@ -1490,6 +1520,10 @@ mod tests {
         assert!(matches!(&err, LanError::Denied(m) if m.contains("UDP ports")), "{err:?}");
         let err = net.udp_bind(500).err().unwrap();
         assert!(matches!(&err, LanError::Denied(m) if m.contains("from 1024")), "{err:?}");
+        let err = net.udp_bind_multicast("239.0.1.251".parse().unwrap(), 25353).err().unwrap();
+        assert!(matches!(err, LanError::Denied(_)), "multicast receiver must respect agent port ceiling");
+        let err = net.udp_bind_multicast("192.168.20.5".parse().unwrap(), 6666).err().unwrap();
+        assert!(matches!(err, LanError::Denied(_)), "new request must validate the group before binding");
 
         // Loopback is outside the allowed subnet here: nothing goes out, nothing comes in.
         let mut d = net.udp_bind(0).unwrap();

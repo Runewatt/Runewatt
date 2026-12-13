@@ -170,6 +170,22 @@ pub(crate) enum HostCall {
     InventoryReconcile {
         keep: Vec<String>,
     },
+    HttpStreamOpen {
+        url: String,
+        headers: Vec<(String, String)>,
+        timeout_ms: u32,
+    },
+    HttpStreamHead {
+        id: u64,
+    },
+    HttpStreamRead {
+        id: u64,
+        max_bytes: u32,
+        timeout_ms: u32,
+    },
+    HttpStreamClose {
+        id: u64,
+    },
 }
 
 /// [`EntityState`] with its attributes as JSON text.
@@ -350,7 +366,7 @@ impl Link {
         Link(link)
     }
 
-    async fn call(&self, call: HostCall) -> HostReply {
+    pub(crate) async fn call(&self, call: HostCall) -> HostReply {
         self.0.call(call).await
     }
 
@@ -603,6 +619,10 @@ mod tests {
             C::CallFinished,
             C::EventStream { stream: 3, event_type: "state_changed".into(), entity_ids: vec!["light.den".into()] },
             C::InventoryReconcile { keep: vec!["sensor.connection".into()] },
+            C::HttpStreamOpen { url: "https://api.example.com/events".into(), headers: vec![], timeout_ms: 5000 },
+            C::HttpStreamHead { id: 1 },
+            C::HttpStreamRead { id: 1, max_bytes: 8192, timeout_ms: 1 },
+            C::HttpStreamClose { id: 1 },
         ]
     }
 
@@ -640,9 +660,13 @@ mod tests {
             C::BackupRead { .. } => 28,
             C::BackupWrite { .. } => 29,
             C::InventoryReconcile { .. } => 30,
+            C::HttpStreamOpen { .. } => 31,
+            C::HttpStreamHead { .. } => 32,
+            C::HttpStreamRead { .. } => 33,
+            C::HttpStreamClose { .. } => 34,
         }
     }
-    const CALLS: usize = 31;
+    const CALLS: usize = 35;
 
     /// One of every reply, in declaration order (checked against `shape`).
     fn every_reply() -> Vec<HostReply> {

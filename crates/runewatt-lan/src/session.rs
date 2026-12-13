@@ -151,6 +151,8 @@ struct UdpSock {
     peers: HashSet<IpAddr>,
     /// Until then (session ms), any LAN sender's datagrams are, after a broadcast or multicast.
     broadcast_until: u64,
+    /// Fixed-group receiver; admission opens only after a matching multicast send.
+    multicast_group: Option<Ipv4Addr>,
 }
 
 pub struct LanSession {
@@ -729,7 +731,45 @@ impl LanSession {
         let sock = self.net.udp_bind(port)?;
         self.io_log(format!("udp open :{}", sock.local_port()));
         let h = self.handle();
-        self.udps.insert(h, UdpSock { sock, peers: HashSet::new(), broadcast_until: 0 });
+        self.udps.insert(h, UdpSock { sock, peers: HashSet::new(), broadcast_until: 0, multicast_group: None });
+        Ok(h)
+    }
+
+    pub fn udp_local_address(&mut self) -> LanResult<String> {
+        if !self.has(|c| matches!(c, LanCapability::UdpBroadcast(_) | LanCapability::UdpMulticast(..))) {
+            return Err(LanError::Denied("a UDP discovery grant is required".into()));
+        }
+        self.net
+            .local_ip()
+            .filter(IpAddr::is_ipv4)
+            .or_else(|| self.cfg.self_ips.iter().copied().find(IpAddr::is_ipv4))
+            .filter(|ip| ip.is_ipv4() && policy::is_private(*ip) && policy::hard_block(*ip).is_none())
+            .map(|ip| ip.to_string())
+            .ok_or_else(|| LanError::Unavailable("the LAN backend has no local IPv4 address".into()))
+    }
+
+    pub fn udp_open_multicast(&mut self, group: &str, port: u16) -> LanResult<u32> {
+        let g = group
+            .parse::<Ipv4Addr>()
+            .ok()
+            .filter(Ipv4Addr::is_multicast)
+            .ok_or_else(|| LanError::Invalid("an IPv4 multicast group is required".into()))?;
+        if port < 1024 || matches!(port, 1900 | 5353) {
+            return Err(LanError::Denied("reserved multicast receive port".into()));
+        }
+        if !self.has(|c| matches!(c,LanCapability::UdpMulticast(cg,p) if *cg==g && *p==port)) {
+            return Err(LanError::Denied(format!("lan:udp-multicast:{g}:{port}")));
+        }
+        if !self.has(|c| matches!(c,LanCapability::UdpBind(p) if *p==port)) {
+            return Err(LanError::Denied(format!("lan:udp-bind:{port}")));
+        }
+        if self.udps.len() >= policy::MAX_UDP_SOCKETS {
+            return Err(LanError::LimitExceeded(format!("at most {} UDP sockets per plugin", policy::MAX_UDP_SOCKETS)));
+        }
+        let sock = self.net.udp_bind_multicast(g, port)?;
+        let h = self.handle();
+        self.udps.insert(h, UdpSock { sock, peers: HashSet::new(), broadcast_until: 0, multicast_group: Some(g) });
+        self.io_log(format!("udp join {g}:{port}"));
         Ok(h)
     }
 
@@ -819,6 +859,11 @@ impl LanSession {
         let u = self.udp(h)?;
         u.sock.multicast(g, port, data)?;
         u.broadcast_until = now + policy::BROADCAST_ANSWER_MS;
+        for receiver in self.udps.values_mut() {
+            if receiver.multicast_group == Some(g) && receiver.sock.local_port() == port {
+                receiver.broadcast_until = now + policy::BROADCAST_ANSWER_MS;
+            }
+        }
         self.io_log(format!("udp multicast {g}:{port} > {}", printable(data)));
         Ok(())
     }
@@ -1378,5 +1423,52 @@ mod tests {
         assert!(matches!(s.udp_receive(h, 1, 0), Err(LanError::Invalid(_))));
         let mut none = session(&["lan:tcp:{config.host}:1"], json!({}), FakeNet::new());
         assert!(matches!(none.udp_open(), Err(LanError::Denied(_))));
+    }
+
+    #[test]
+    fn joined_multicast_requires_both_grants_and_a_matching_recent_probe() {
+        let group = "239.0.1.251";
+        let net = FakeNet::new().udp_multicast_replying_to("192.168.1.80", 25353, group, 25353, echo_bulb("cutter"));
+        let udp = net.udp_handle();
+        let mut s = session(
+            &["lan:udp-multicast:239.0.1.251:25353", "lan:udp-bind:25353", "lan:udp-broadcast:20000"],
+            json!({}),
+            net,
+        );
+        let tx = s.udp_open().unwrap();
+        let rx = s.udp_open_multicast(group, 25353).unwrap();
+        assert_eq!(s.udp_local_address().unwrap(), "192.168.1.2");
+        assert!(matches!(s.udp_open_multicast(group, 25353), Err(LanError::Conflict(_))));
+        udp.stray("192.168.1.80", 25353, b"before");
+        assert!(s.udp_receive(rx, 1472, 0).unwrap().is_none());
+        s.udp_broadcast(tx, 20000, b"unrelated").unwrap();
+        udp.stray("192.168.1.80", 25353, b"unrelated");
+        assert!(s.udp_receive(rx, 1472, 0).unwrap().is_none());
+        s.udp_multicast(tx, group, 25353, b"find").unwrap();
+        let d = s.udp_receive(rx, 1472, 0).unwrap().unwrap();
+        assert_eq!(d.data, b"cutter:find");
+        assert_eq!(d.address, "192.168.1.80");
+        s.set_clock(Clock::Manual(1_767_225_600_000 + policy::BROADCAST_ANSWER_MS));
+        udp.stray("192.168.1.80", 25353, b"late");
+        assert!(s.udp_receive(rx, 1472, 0).unwrap().is_none());
+        s.udp_close(rx);
+        assert!(s.udp_open_multicast(group, 25353).is_ok());
+    }
+
+    #[test]
+    fn multicast_receive_preserves_reserved_ports_and_shared_socket_budget() {
+        for caps in [vec!["lan:udp-bind:25353"], vec!["lan:udp-multicast:239.0.1.251:25353"]] {
+            let mut s = session(&caps, json!({}), FakeNet::new());
+            assert!(matches!(s.udp_open_multicast("239.0.1.251", 25353), Err(LanError::Denied(_))));
+        }
+        let mut s = session(&["lan:udp-multicast:239.0.1.251:25353", "lan:udp-bind:25353"], json!({}), FakeNet::new());
+        for port in [0, 500, 1900, 5353] {
+            assert!(matches!(s.udp_open_multicast("239.0.1.251", port), Err(LanError::Denied(_))));
+        }
+        assert!(matches!(s.udp_open_multicast("192.168.1.1", 25353), Err(LanError::Invalid(_))));
+        let _: Vec<_> = (0..policy::MAX_UDP_SOCKETS).map(|_| s.udp_open().unwrap()).collect();
+        assert!(matches!(s.udp_open_multicast("239.0.1.251", 25353), Err(LanError::LimitExceeded(_))));
+        let mut denied = session(&[], json!({}), FakeNet::new());
+        assert!(matches!(denied.udp_local_address(), Err(LanError::Denied(_))));
     }
 }

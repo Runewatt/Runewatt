@@ -1,0 +1,23 @@
+// Additive, import-only internet streaming. Existing network:http authorization
+// and network.allow apply; no ambient socket access or automatic redirects.
+package runewatt:http-stream@0.1.0;
+
+interface http-stream {
+    record response-head {
+        status: u16,
+        headers: list<tuple<string, string>>,
+    }
+    resource response {
+        // GET only. Opening waits for headers, bounded by the host timeout.
+        open: static func(url: string, headers: list<tuple<string, string>>, timeout-ms: u32) -> result<response, string>;
+        // A closed/reconfigured resource returns status 0 and no headers.
+        head: func() -> response-head;
+        // None is EOF; Some(empty) is an idle timeout. At most 64 KiB per read,
+        // at most 1 second waiting. The cumulative ordinary HTTP body cap also
+        // applies, so clients must reconnect after reaching it. Drop cancels.
+        read: func(max-bytes: u32, timeout-ms: u32) -> result<option<list<u8>>, string>;
+    }
+}
+world imports {
+    import http-stream;
+}

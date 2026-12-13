@@ -217,6 +217,19 @@ impl Network for LiveNet {
         let port = s.local_addr().map_err(unavailable)?.port();
         Ok(Box::new(LiveDatagrams { s, port, broadcast: false }))
     }
+    fn udp_bind_multicast(&mut self, group: std::net::Ipv4Addr, port: u16) -> Result<Box<dyn Datagrams>, LanError> {
+        if loopback_only() {
+            return Err(LanError::Unsupported("multicast reception is disabled in loopback-only mode".into()));
+        }
+        // Exclusive binding preserves host port ownership. A conflict is an explicit
+        // setup fallback, never a reason to steal another service's datagrams.
+        let s = std::net::UdpSocket::bind(("0.0.0.0", port)).map_err(|e| match e.kind() {
+            std::io::ErrorKind::AddrInUse => LanError::Conflict(format!("UDP port {port} is in use")),
+            _ => unavailable(e),
+        })?;
+        s.join_multicast_v4(&group, &std::net::Ipv4Addr::UNSPECIFIED).map_err(unavailable)?;
+        Ok(Box::new(LiveDatagrams { s, port, broadcast: false }))
+    }
 }
 
 // ----------------------------------------------------------------- udp ----

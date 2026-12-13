@@ -135,10 +135,12 @@ pub const KNOWN_EXTENSIONS: &[&str] = &[
     crate::lan::EXTENSION,
     crate::i18n::EXTENSION,
     crate::lan::UDP_EXTENSION,
+    crate::lan::UDP_DISCOVERY_EXTENSION,
     crate::ble::EXTENSION,
     crate::serial::EXTENSION,
     crate::capability::BACKUP_EXTENSION,
     "runewatt:inventory@0.1.0",
+    "runewatt:http-stream@0.1.0",
 ];
 
 /// Home Assistant entity platforms a plugin may create entities in (declared in

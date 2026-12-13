@@ -14,15 +14,43 @@ hold before it is frozen are in [wasi-0.3-plan.md](wasi-0.3-plan.md).
 | `runewatt:plugin@0.1.0` | previous (N-1), frozen, still loads | old packages; `plugins/compat-v0-1` keeps it tested |
 | `runewatt:lan@0.1.0` | current extension | LAN plugins (`world imports`, combined with any core version) |
 | `runewatt:udp@0.1.0` | current extension | UDP plugins (`govee`, `lifx`, `wiz`, `knx`, `bacnet`, `consoles`, ...) |
+| `runewatt:udp@0.2.0` | additive discovery extension | fixed-group multicast receivers and backend local IPv4 address (`xtool`); declare alongside UDP 0.1 |
 | `runewatt:ble@0.1.0` | current extension | Bluetooth LE plugins (`ble-sensors`, `bthome`, `switchbot`) |
 | `runewatt:serial@0.1.0` | current extension | plugins for devices on the host's serial ports (SDK `serial` module) |
 | `runewatt:locale@0.1.0` | current extension | plugins that follow the home's language and regional settings (`virtual-thermostat`) |
 | `runewatt:inventory@0.1.0` | current extension | complete inventory reconciliation, including older registry entries (`unifi`) |
+| `runewatt:http-stream@0.1.0` | current extension | bounded internet HTTP response streams, including SSE (`miele`) |
 | `runewatt:plugin@0.3.0-draft` | experimental, changes without notice | async implementations (`sdk/experimental`, `plugins/async-hello`) |
 | `runewatt:lan@0.2.0-draft` | experimental, changes without notice | async LAN for draft plugins (`plugins/async-lan`) |
 
 Every extension is import-only and self-contained, so it combines with any core version and
 versions on its own. [wit/README.md](../wit/README.md) lists each one's capabilities.
+
+UDP 0.2 adds an import-only `discovery` interface; the frozen UDP 0.1 sender contract
+is unchanged. SDK `udp_discovery::MulticastReceiver` needs both the exact
+`lan:udp-multicast:<group>:<port>` and `lan:udp-bind:<port>` grants. It binds one
+exclusive fixed port, joins one IPv4 group, and admits LAN responses only for ten
+seconds after this plugin sends to the same group and port using UDP 0.1. Both
+versions share the four-socket and six-broadcast/multicast-per-minute limits;
+ports below 1024, SSDP 1900 and mDNS 5353 remain reserved. TTL remains one.
+`local_address()` returns the LAN backend's local IPv4 address, including when a
+remote LAN agent is used, and needs a UDP discovery grant. Unsupported backends
+and older agents fail explicitly; they never claim an unjoined receiver worked.
+Discovery observation is not identity verification: plugins must validate their
+protocol nonce and source, then perform a bounded live identity read before
+labelling a result confirmed. A received packet does not grant additional access.
+
+The HTTP stream extension provides GET-only response resources through SDK `http_stream::Response`.
+It uses the existing `network:http` approval and exact configured HTTP allowlist, with the same
+public-address resolver, redirect refusal and proxy restrictions as buffered HTTP. At most four
+responses may be open per instance. Opening is bounded by ten seconds (or the smaller host HTTP
+timeout); reads return at most 64 KiB and wait at most one second, including contention. An empty
+chunk means idle, `None` means EOF, and the ordinary cumulative HTTP response size limit closes
+oversized responses. Plugins must reconnect deliberately, bound their application framing, and
+treat replacement subscriptions as new baselines. Dropping a resource closes it; reconfiguration
+and instance replacement invalidate all responses. Permission/configuration checks run again after
+pending reads, so an old response cannot deliver bytes into a new account configuration. No LAN
+permission is added by this extension.
 
 The host accepts stable APIs 0.1 and 0.2 and the exact async contract `0.3.0-draft` by default. There is no async setting: the manifest selects the contract, and component linking verifies that the plugin actually implements it. Stable plugins keep their separate synchronous engine. Other prereleases are rejected; a mismatched component fails to load rather than falling back. Embedders can still restrict supported contracts through host policy.
 

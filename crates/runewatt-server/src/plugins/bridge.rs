@@ -1338,6 +1338,13 @@ impl HostBridge for CoreBridge {
         let policy = self.policy(plugin_id).net;
         self.http.fetch(&policy, req).await
     }
+    async fn http_stream(
+        &self,
+        plugin_id: &str,
+        req: HttpRequest,
+    ) -> BridgeResult<(HttpResponse, Box<dyn HttpStream>)> {
+        self.http.open_stream(&self.policy(plugin_id).net, req).await
+    }
 }
 
 #[cfg(test)]

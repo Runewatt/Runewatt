@@ -18,11 +18,11 @@
 //! ```
 
 use crate::Result;
-use crate::bindings::runewatt::udp::{types::Error as UdpError, udp};
+use crate::bindings::runewatt::udp0_1_0::{types::Error as UdpError, udp};
 use crate::error::{Error, HostError};
 use std::time::{Duration, Instant};
 
-pub use crate::bindings::runewatt::udp::udp::Datagram;
+pub use crate::bindings::runewatt::udp0_1_0::udp::Datagram;
 
 /// The extension name for the manifest's `extensions`.
 pub const EXTENSION: &str = "runewatt:udp@0.1.0";

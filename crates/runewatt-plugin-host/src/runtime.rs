@@ -383,6 +383,7 @@ impl PluginState {
 pub(crate) struct HostSide {
     pub shared: Arc<Shared>,
     tasks: Mutex<Tasks>,
+    pub(crate) http_streams: Mutex<crate::http_stream::Streams>,
 }
 
 /// An instance's background tasks and warnings. Locked briefly, never across an `await`.
@@ -517,7 +518,7 @@ const MAX_EXTRA_BYTES: usize = 4096;
 
 impl HostSide {
     pub fn new(shared: Arc<Shared>) -> Self {
-        HostSide { shared, tasks: Mutex::default() }
+        HostSide { shared, tasks: Mutex::default(), http_streams: Mutex::default() }
     }
 
     /// Run one host call from the store side.
@@ -532,6 +533,17 @@ impl HostSide {
                 self.entity_update(entity_id, state, attributes).await.map(|()| R::Done)
             }
             C::InventoryReconcile { keep } => self.inventory_reconcile(keep).await.map(|()| R::Done),
+            C::HttpStreamOpen { url, headers, timeout_ms } => {
+                self.http_stream_open(url, headers, timeout_ms).await.map(R::TimerId)
+            }
+            C::HttpStreamHead { id } => self.http_stream_head(id).await.map(R::Http),
+            C::HttpStreamRead { id, max_bytes, timeout_ms } => {
+                self.http_stream_read(id, max_bytes, timeout_ms).await.map(R::MaybeBytes)
+            }
+            C::HttpStreamClose { id } => {
+                self.http_streams.lock().unwrap().entries.remove(&id);
+                Ok(R::Done)
+            }
             C::EntityRemove { entity_id } => self.entity_remove(entity_id).await.map(|()| R::Done),
             C::EntityGet { entity_id } => {
                 self.entity_get(entity_id).await.map(|s| R::Entity(s.map(EntityStateText::from)))
@@ -1329,14 +1341,14 @@ impl Shared {
         self.bridge().call_service(self.id(), call).await
     }
 
-    pub async fn http_fetch(
+    pub(crate) fn http_request(
         &self,
         method: String,
         url: String,
         headers: Vec<(String, String)>,
         body: Option<Vec<u8>>,
         timeout_ms: Option<u32>,
-    ) -> BridgeResult<HttpResponse> {
+    ) -> BridgeResult<HttpRequest> {
         let g = self.grants();
         if !g.has_network() {
             return Err(denied("outbound HTTP requires the network:http capability"));
@@ -1382,14 +1394,25 @@ impl Shared {
             return Err(BridgeError::LimitExceeded("request body too large".into()));
         }
         let max_t = self.policy().http_max_timeout.as_millis() as u32;
-        let req = HttpRequest {
+        Ok(HttpRequest {
             method,
             url: parsed.to_string(),
             headers,
             body,
             timeout_ms: timeout_ms.unwrap_or(max_t).min(max_t),
             max_response_bytes: self.policy().http_max_response_body,
-        };
+        })
+    }
+
+    pub async fn http_fetch(
+        &self,
+        method: String,
+        url: String,
+        headers: Vec<(String, String)>,
+        body: Option<Vec<u8>>,
+        timeout_ms: Option<u32>,
+    ) -> BridgeResult<HttpResponse> {
+        let req = self.http_request(method, url, headers, body, timeout_ms)?;
         let resp = self.bridge().http_fetch(self.id(), req).await?;
         if resp.body.len() > self.policy().http_max_response_body {
             return Err(BridgeError::LimitExceeded("response body too large".into()));

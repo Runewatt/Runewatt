@@ -42,6 +42,9 @@ pub const WIT_PACKAGE: &str = "runewatt:lan";
 pub const UDP_EXTENSION: &str = "runewatt:udp@0.1.0";
 /// Its WIT package name (`runewatt:udp/udp@0.1.0`).
 pub const UDP_WIT_PACKAGE: &str = "runewatt:udp";
+/// Additive fixed-group multicast receivers; requires the base UDP grants as well.
+pub const UDP_DISCOVERY_EXTENSION: &str = "runewatt:udp@0.2.0";
+pub const UDP_DISCOVERY_WIT_INTERFACE: &str = "runewatt:udp/discovery@0.2.0";
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum LanCapability {

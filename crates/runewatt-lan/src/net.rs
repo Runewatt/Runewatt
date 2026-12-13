@@ -111,6 +111,11 @@ pub trait Network: Send {
     fn udp_bind(&mut self, _port: u16) -> Result<Box<dyn Datagrams>, LanError> {
         Err(LanError::Unsupported("UDP isn't supported by this network backend".into()))
     }
+    /// Bind a fixed port and join exactly one multicast group. Unsupported backends
+    /// must fail explicitly rather than silently offering an unjoined receiver.
+    fn udp_bind_multicast(&mut self, _group: std::net::Ipv4Addr, _port: u16) -> Result<Box<dyn Datagrams>, LanError> {
+        Err(LanError::Unsupported("Multicast reception isn't supported by this network backend".into()))
+    }
 }
 
 /// One datagram as the backend saw it: sender address, sender port, bytes.
