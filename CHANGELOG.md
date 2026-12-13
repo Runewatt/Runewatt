@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.30 (2026-12-13)
+
+- Security: tapping a notification only ever opens a page of the app, never another site.
+
 ## v0.8.29 (2026-12-13)
 
 - Security: restoring a backup without its code now requires the exact file this server made; the server remembers each backup's fingerprint, not just its name.
