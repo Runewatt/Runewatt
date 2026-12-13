@@ -183,7 +183,9 @@ pub struct PluginManager {
     policy: std::sync::RwLock<Arc<HostPolicy>>,
     bridge: Arc<dyn HostBridge>,
     plugins: Mutex<HashMap<String, Record>>,
-    components: Mutex<HashMap<String, Component>>,
+    /// Compiled components by cache key, with the plugin each is for: one per plugin, so an
+    /// upgrade drops the old version's compiled code instead of keeping it for good.
+    components: Mutex<HashMap<String, (String, Component)>>,
     /// Estimated host heap pinned by entity state across all plugins (gate H1-a).
     global_state_bytes: Arc<std::sync::atomic::AtomicUsize>,
     /// Makes the network backend for each `runewatt:lan` plugin (real sockets by default).
@@ -514,7 +516,7 @@ impl PluginManager {
     }
 
     async fn component(&self, pkg: &Package, engine: &Engine, cache_key: &str) -> Result<Component, HostError> {
-        if let Some(c) = self.components.lock().unwrap().get(cache_key) {
+        if let Some((_, c)) = self.components.lock().unwrap().get(cache_key) {
             return Ok(c.clone());
         }
         let engine = engine.clone();
@@ -524,7 +526,10 @@ impl PluginManager {
             .await
             .map_err(|e| HostError::Compile(e.to_string()))?
             .map_err(|e| HostError::Compile(format!("{e:#}")))?;
-        self.components.lock().unwrap().insert(cache_key.to_string(), c.clone());
+        let id = &pkg.manifest().id;
+        let mut components = self.components.lock().unwrap();
+        components.retain(|key, (of, _)| of != id || key == cache_key);
+        components.insert(cache_key.to_string(), (id.clone(), c.clone()));
         Ok(c)
     }
 
