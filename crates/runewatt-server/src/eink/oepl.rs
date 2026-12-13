@@ -36,9 +36,14 @@ async fn get_json(c: &reqwest::Client, url: &str) -> Result<Value, String> {
     if !r.status().is_success() {
         return Err(format!("the access point answered {}", r.status()));
     }
-    let body = r.bytes().await.map_err(|e| format!("the access point's answer broke off: {e}"))?;
-    if body.len() > MAX_ANSWER {
-        return Err("the access point's answer is too long".into());
+    // Read as it comes, so an answer that never ends doesn't fill memory first.
+    let mut r = r;
+    let mut body = Vec::new();
+    while let Some(chunk) = r.chunk().await.map_err(|e| format!("the access point's answer broke off: {e}"))? {
+        if body.len() + chunk.len() > MAX_ANSWER {
+            return Err("the access point's answer is too long".into());
+        }
+        body.extend_from_slice(&chunk);
     }
     serde_json::from_slice(&body).map_err(|_| "the access point's answer isn't JSON".into())
 }

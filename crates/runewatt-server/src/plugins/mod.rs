@@ -1149,9 +1149,15 @@ impl PluginSystem {
         let unreachable = |e: reqwest::Error| {
             WsError::new("home_assistant_error", format!("The device at {ip} didn't answer: {}", e.without_url()))
         };
-        let resp = client.get(url).send().await.map_err(unreachable)?;
+        let mut resp = client.get(url).send().await.map_err(unreachable)?;
         let status = resp.status().as_u16();
-        let body = resp.bytes().await.map_err(unreachable)?;
+        // Only the start of the answer matters; don't take in more than that from the device.
+        let mut body = Vec::new();
+        while body.len() < 64 * 1024
+            && let Some(chunk) = resp.chunk().await.map_err(unreachable)?
+        {
+            body.extend_from_slice(&chunk);
+        }
         match discovery::tasmota_reply(status, &body[..body.len().min(64 * 1024)]) {
             Ok(()) => {
                 tracing::info!(device = %ip, broker = %host, "pointed a Tasmota device at the built-in MQTT broker");

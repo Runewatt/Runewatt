@@ -212,6 +212,18 @@ fn upstream_path(rest: &str, query: Option<&str>) -> String {
     }
 }
 
+/// The whole body of `answer`, read as it comes; `None` once it passes `max` bytes.
+async fn capped(mut answer: reqwest::Response, max: usize) -> reqwest::Result<Option<Vec<u8>>> {
+    let mut body = Vec::new();
+    while let Some(chunk) = answer.chunk().await? {
+        if body.len() + chunk.len() > max {
+            return Ok(None);
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(Some(body))
+}
+
 #[cfg(test)]
 async fn proxy(find: Finder, params: HashMap<String, String>, req: Request) -> Response {
     proxy_bound(find, params, req, None).await
@@ -288,8 +300,8 @@ async fn proxy_bound(find: Finder, params: HashMap<String, String>, req: Request
         && !headers.contains_key(header::CONTENT_ENCODING)
         && answer.content_length().is_none_or(|n| n <= MAX_PAGE as u64);
     let body = if page {
-        match answer.bytes().await {
-            Ok(b) if b.len() <= MAX_PAGE => {
+        match capped(answer, MAX_PAGE).await {
+            Ok(Some(b)) => {
                 headers.remove(header::CONTENT_LENGTH);
                 if let Some(csrf) = &csrf {
                     // Module scripts need credentialed loads from the opaque sandbox origin.
@@ -305,7 +317,10 @@ async fn proxy_bound(find: Finder, params: HashMap<String, String>, req: Request
                     Body::from(with_shim(&b))
                 }
             }
-            Ok(b) => Body::from(b),
+            Ok(None) => {
+                tracing::debug!("{radio}'s page is over {MAX_PAGE} bytes");
+                return (StatusCode::BAD_GATEWAY, "That page is too large to show.").into_response();
+            }
             Err(e) => {
                 tracing::debug!("{radio}'s page broke off: {e}");
                 return (StatusCode::BAD_GATEWAY, "It broke off. Try again in a moment.").into_response();
