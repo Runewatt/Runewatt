@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.101 (2026-12-13)
+
+- Importing from Home Assistant now refuses oversized or overly many files with a clear message.
+
 ## v0.8.100 (2026-12-13)
 
 - Security: a token can no longer group in a speaker it isn't allowed to see.
