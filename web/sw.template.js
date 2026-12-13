@@ -5,11 +5,17 @@
 // - The page and its files are kept, so the app opens at once and on a bad connection. The page
 //   itself is always asked for first, and the kept copy only used when the server can't be
 //   reached, so a new release shows as soon as it's out.
+// - Files few homes use (LATER: other languages, the demo's pretend home, the full icon
+//   catalogs, theme fonts and pictures) are kept the first time they're used, not at install,
+//   and carried over to the next release when they haven't changed.
 // - The API, sign-in and everything else go straight to the server, never kept.
 // - A new release waits until the page says to switch (it shows "Reload"), so a page never
 //   finds the files it was built with gone.
 
 const FILES = __RUNEWATT_FILES__
+const LATER = __RUNEWATT_LATER__
+const KNOWN = new Set([...FILES, ...LATER])
+const ON_USE = new Set(LATER)
 const CACHE = `runewatt-${__RUNEWATT_VERSION__}`
 /** The folder the app is served from ("/", or "/Runewatt/" for the demo site). */
 const BASE = new URL('./', self.location.href).pathname
@@ -17,9 +23,51 @@ const PAGE = BASE
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll([PAGE, ...FILES.map((f) => BASE + f)])),
+    caches.open(CACHE).then(async (cache) => {
+      await cache.addAll([PAGE, ...FILES.map((f) => BASE + f)])
+      await carryOver(cache)
+    }),
   )
 })
+
+/** The path of a URL under BASE, if it's one of this build's files kept on first use. */
+function onUse(url) {
+  const u = new URL(url, self.location.href)
+  if (u.origin !== self.location.origin || !u.pathname.startsWith(BASE)) return undefined
+  const path = u.pathname.slice(BASE.length)
+  return ON_USE.has(path) ? path : undefined
+}
+
+/** Files kept on first use by an older release that this one has too (same name, same file). */
+async function carryOver(cache) {
+  try {
+    for (const name of await caches.keys()) {
+      if (!name.startsWith('runewatt-') || name === CACHE) continue
+      const old = await caches.open(name)
+      for (const request of await old.keys()) {
+        if (!onUse(request.url) || (await cache.match(request))) continue
+        const hit = await old.match(request)
+        if (hit) await cache.put(request, hit)
+      }
+    }
+  } catch {
+    // Only saves a download: never let it stop the install.
+  }
+}
+
+/** Keep `urls` that this build keeps on first use and doesn't have yet. */
+async function keep(urls) {
+  const cache = await caches.open(CACHE)
+  for (const url of urls) {
+    const path = typeof url === 'string' ? onUse(url) : undefined
+    if (!path || (await cache.match(BASE + path))) continue
+    try {
+      await cache.add(BASE + path)
+    } catch {
+      // Gone from the server, or the connection dropped: kept on its next use instead.
+    }
+  }
+}
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
@@ -114,7 +162,10 @@ self.addEventListener('notificationclick', (event) => {
 })
 
 self.addEventListener('message', (event) => {
-  if (event.data === 'build-files') event.ports?.[0]?.postMessage(FILES.map((f) => new URL(BASE + f, self.location.href).href))
+  if (event.data === 'build-files') event.ports?.[0]?.postMessage([...KNOWN].map((f) => new URL(BASE + f, self.location.href).href))
+  // Files the page loaded before this worker looked after it (the first visit): keep the ones
+  // kept on first use, so the demo, a language or a theme opened once also opens offline.
+  if (Array.isArray(event.data?.keep)) event.waitUntil?.(keep(event.data.keep))
   if (event.data === 'switch') self.skipWaiting()
   if (event.data === 'seen') event.waitUntil?.(badge(0))
 })
@@ -127,14 +178,24 @@ function kind(request) {
   const path = url.pathname.slice(BASE.length)
   if (/^(api|auth)(\/|$)/.test(path)) return 'server'
   if (request.mode === 'navigate') return 'page'
-  if (FILES.includes(path)) return 'file'
+  if (KNOWN.has(path)) return 'file'
   return 'server'
+}
+
+/** A file from the server; one kept on first use is kept as it passes. */
+async function fetched(event) {
+  const response = await fetch(event.request)
+  if (response.ok && onUse(event.request.url)) {
+    const copy = response.clone()
+    event.waitUntil?.(caches.open(CACHE).then((cache) => cache.put(event.request, copy)).catch(() => {}))
+  }
+  return response
 }
 
 self.addEventListener('fetch', (event) => {
   const k = kind(event.request)
   if (k === 'file') {
-    event.respondWith(caches.match(event.request).then((hit) => hit ?? fetch(event.request)))
+    event.respondWith(caches.match(event.request).then((hit) => hit ?? fetched(event)))
   } else if (k === 'page') {
     event.respondWith(
       fetch(event.request).catch(() =>

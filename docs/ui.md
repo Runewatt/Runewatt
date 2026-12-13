@@ -393,6 +393,13 @@ that guide (`src/utils/docs.ts`).
   can't be reached. `/api`, `/auth`, anything that isn't a GET, other sites, and files it
   doesn't know always go straight to the server: it never keeps the home's data (the page keeps
   its own last-known state, below).
+- What it keeps at install is only what the app needs to open with no connection: the scripts
+  and styles the entry and its pages reach, and the fonts the page preloads (about 2 MiB, 0.7
+  MiB as sent). Files few homes use are kept the first time they're used instead: other
+  languages, the demo's pretend home, the full icon catalogs, the license list, the map picker,
+  and theme fonts and pictures (`firstUseFiles` in `src/sw-build.ts`). On a first visit the page
+  hands the new worker what it had already loaded, so a demo or language opened once also opens
+  offline, and a new release carries over the ones whose files haven't changed.
 - A new release waits: the page shows **A new version of Runewatt is ready** with **Reload**
   (also on the This device page), which tells the waiting worker to take over and reloads once
   it has. An app left open checks for one every hour.

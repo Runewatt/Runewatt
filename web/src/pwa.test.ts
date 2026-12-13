@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import TEMPLATE from '../sw.template.js?raw'
-import { serviceWorkerSource } from './sw-build'
+import { firstUseFiles, serviceWorkerSource, type Emitted } from './sw-build'
 
 /** Run the build step on a pretend build's files, answering the service worker's source. */
-function build(files: string[], template = TEMPLATE): string {
-  return serviceWorkerSource(template, files)
+function build(files: string[], template = TEMPLATE, later: string[] = []): string {
+  return serviceWorkerSource(template, files, later)
 }
 
 interface FakeRequest {
@@ -15,8 +15,8 @@ interface FakeRequest {
 }
 
 /** The built service worker, run against pretend caches and network at `scope`. */
-function worker(files: string[], scope = 'https://home.example/') {
-  const source = build(files)
+function worker(files: string[], scope = 'https://home.example/', later: string[] = []) {
+  const source = build([...files, ...later], TEMPLATE, later)
   const listeners: Record<string, (e: unknown) => void> = {}
   const stores = new Map<string, Map<string, Response>>()
   const key = (r: string | FakeRequest) => new URL(typeof r === 'string' ? r : r.url, scope).href
@@ -34,6 +34,10 @@ function worker(files: string[], scope = 'https://home.example/') {
         async put(r: string | FakeRequest, res: Response) {
           store.set(key(r), res)
         },
+        async add(u: string) {
+          store.set(key(u), await net({ url: key(u) }))
+        },
+        keys: async () => [...store.keys()].map((url) => ({ url })),
       }
     },
     keys: async () => [...stores.keys()],
@@ -69,10 +73,12 @@ function worker(files: string[], scope = 'https://home.example/') {
   /** What the worker answers, or null when it leaves the request to the browser. */
   async function get(path: string, init: Omit<FakeRequest, 'url'> = {}): Promise<string | null> {
     let answer: Promise<Response> | null = null
+    const after: Promise<unknown>[] = []
     const request = { method: 'GET', mode: 'cors', ...init, url: new URL(path, scope).href }
-    listeners.fetch!({ request, respondWith: (p: Promise<Response>) => (answer = p) })
+    listeners.fetch!({ request, respondWith: (p: Promise<Response>) => (answer = p), waitUntil: (p: Promise<unknown>) => after.push(p) })
     if (!answer) return null
     const r: Response = await answer
+    await Promise.all(after)
     return `${r.status} ${await r.text()}`
   }
   /** Deliver a push with `data` (JSON, or text), waiting for what it does. */
@@ -91,7 +97,13 @@ function worker(files: string[], scope = 'https://home.example/') {
     await done
     return notification
   }
-  return { self, stores, net, listeners, lifecycle, get, source, push, tap }
+  /** Send the worker a message, waiting for what it does. */
+  async function message(data: unknown) {
+    let done: Promise<unknown> = Promise.resolve()
+    listeners.message!({ data, waitUntil: (p: Promise<unknown>) => (done = p) })
+    await done
+  }
+  return { self, stores, net, listeners, lifecycle, get, source, push, tap, message }
 }
 
 describe('the service worker build', () => {
@@ -105,6 +117,46 @@ describe('the service worker build', () => {
     expect(cache(one)).toBeDefined()
     expect(cache(one)).toBe(cache(again))
     expect(cache(one)).not.toBe(cache(next))
+  })
+
+  it('keeps on first use only what the app can open without', () => {
+    const chunk = (c: Partial<Emitted> = {}): Emitted => ({ type: 'chunk', imports: [], dynamicImports: [], ...c })
+    const asset: Emitted = { type: 'asset' }
+    const bundle: Record<string, Emitted> = {
+      'index.html': { type: 'asset', source: '<link rel="preload" href="/assets/outfit-1.woff2"><script src="/assets/index-1.js">' },
+      'assets/index-1.js': chunk({
+        isEntry: true, imports: ['assets/shared-1.js'],
+        dynamicImports: ['assets/DashboardView-1.js', 'assets/mock-1.js', 'assets/fr-1.js', 'assets/mdi-1.js'],
+        viteMetadata: { importedCss: new Set(['assets/index-1.css']), importedAssets: new Set(['assets/skyline-1.jpg']) },
+      }),
+      'assets/index-1.js.map': asset,
+      'assets/shared-1.js': chunk(),
+      'assets/DashboardView-1.js': chunk({ facadeModuleId: '/r/web/src/views/DashboardView.vue', imports: ['assets/shared-1.js'], dynamicImports: ['assets/LocationPicker-1.js'] }),
+      'assets/LocationPicker-1.js': chunk({ facadeModuleId: '/r/web/src/components/settings/LocationPicker.vue', dynamicImports: ['assets/leaflet-1.js'], viteMetadata: { importedCss: new Set(['assets/LocationPicker-1.css']) } }),
+      'assets/leaflet-1.js': chunk({ facadeModuleId: '/r/web/node_modules/leaflet/dist/leaflet-src.js' }),
+      'assets/mock-1.js': chunk({ facadeModuleId: 'C:\\r\\web\\src\\ha\\mock.ts', imports: ['assets/shared-1.js', 'assets/demo-1.js'] }),
+      'assets/demo-1.js': chunk(),
+      'assets/fr-1.js': chunk({ facadeModuleId: '/r/web/src/i18n/locales/fr.json' }),
+      'assets/mdi-1.js': chunk({ facadeModuleId: '/r/web/src/icons/mdi.json?raw' }),
+      'assets/index-1.css': asset,
+      'assets/LocationPicker-1.css': asset,
+      'assets/outfit-1.woff2': asset,
+      'assets/lobster-1.woff2': asset,
+      'assets/lobster-1.woff': asset,
+      'assets/skyline-1.jpg': asset,
+    }
+    const later = firstUseFiles(bundle)
+    expect(later).toEqual([
+      'assets/LocationPicker-1.css', 'assets/LocationPicker-1.js', 'assets/demo-1.js', 'assets/fr-1.js', 'assets/leaflet-1.js',
+      'assets/lobster-1.woff', 'assets/lobster-1.woff2', 'assets/mdi-1.js', 'assets/mock-1.js', 'assets/skyline-1.jpg',
+    ])
+    const source = serviceWorkerSource(TEMPLATE, Object.keys(bundle), later)
+    expect(source).toContain('const FILES = ["assets/DashboardView-1.js","assets/index-1.css","assets/index-1.js","assets/outfit-1.woff2","assets/shared-1.js"]')
+    expect(source).toContain(`const LATER = ${JSON.stringify(later)}`)
+    // A new release of a file kept on first use is still a new release.
+    const cache = (s: string) => /const CACHE = `runewatt-([0-9a-f]{12})`/.exec(s)?.[1]
+    const changed = serviceWorkerSource(TEMPLATE, [...Object.keys(bundle), 'assets/fr-2.js'].filter((f) => f !== 'assets/fr-1.js'), later)
+    expect(cache(changed)).not.toBe(cache(source))
   })
 
   it('refuses a template that lost its placeholders', () => {
@@ -152,6 +204,45 @@ describe('the service worker', () => {
     expect(await w.get('/dashboards/home', { mode: 'navigate' })).toBe('503 Runewatt can’t be reached.')
     await w.lifecycle('install')
     expect(await w.get('/dashboards/home', { mode: 'navigate' })).toBe('200 kept /')
+  })
+
+  it('keeps a file few homes use when it’s first used, and opens it with no connection after', async () => {
+    const w = worker(['assets/a.js'], 'https://example.github.io/Runewatt/', ['assets/mock.js', 'assets/fr.js'])
+    await w.lifecycle('install')
+    const store = [...w.stores.values()][0]!
+    expect([...store.keys()]).not.toContain('https://example.github.io/Runewatt/assets/mock.js')
+    expect(await w.get('/Runewatt/assets/mock.js')).toBe('200 fresh /Runewatt/assets/mock.js')
+    w.net.mockRejectedValue(new TypeError('offline'))
+    expect(await w.get('/Runewatt/assets/mock.js')).toBe('200 fresh /Runewatt/assets/mock.js')
+    expect(await w.get('/Runewatt/assets/a.js')).toBe('200 kept /Runewatt/assets/a.js')
+    // A failed answer isn't kept.
+    w.net.mockResolvedValue(new Response('gone', { status: 404 }))
+    expect(await w.get('/Runewatt/assets/fr.js')).toBe('404 gone')
+    expect([...store.keys()]).not.toContain('https://example.github.io/Runewatt/assets/fr.js')
+  })
+
+  it('keeps what the page loaded before it looked after it, and only its own files kept on first use', async () => {
+    const w = worker(['assets/a.js'], 'https://home.example/', ['assets/mock.js', 'assets/fr.js'])
+    await w.lifecycle('install')
+    await w.message({ keep: ['https://home.example/assets/mock.js', 'https://home.example/assets/a.js', 'https://elsewhere.example/assets/fr.js', 'https://home.example/api/states', 42] })
+    const store = [...w.stores.values()][0]!
+    expect([...store.keys()].sort()).toEqual(['https://home.example/', 'https://home.example/assets/a.js', 'https://home.example/assets/mock.js'])
+    expect(w.net).toHaveBeenCalledTimes(1)
+    await w.message({ keep: ['https://home.example/assets/mock.js'] })
+    expect(w.net).toHaveBeenCalledTimes(1)
+  })
+
+  it('carries files kept on first use over to a release that still has them', async () => {
+    const w = worker(['assets/a-2.js'], 'https://home.example/', ['assets/mock-1.js', 'assets/fr-2.js'])
+    const old = await caches_(w, 'runewatt-0123456789ab')
+    await old.addAll(['/assets/a-1.js', '/assets/mock-1.js', '/assets/fr-1.js'])
+    await w.lifecycle('install')
+    await w.lifecycle('activate')
+    expect([...w.stores.keys()]).toHaveLength(1)
+    const store = [...w.stores.values()][0]!
+    expect([...store.keys()].sort()).toEqual(['https://home.example/', 'https://home.example/assets/a-2.js', 'https://home.example/assets/mock-1.js'])
+    w.net.mockRejectedValue(new TypeError('offline'))
+    expect(await w.get('/assets/mock-1.js')).toBe('200 /assets/mock-1.js')
   })
 
   it('reports its own build files, including a subpath deployment', () => {
@@ -411,6 +502,30 @@ describe('Runewatt as an app', () => {
       vi.useRealTimers()
     }
     expect(mod.app.updateReady).toBe(false)
+  })
+
+  it('hands a new worker the files the first visit loaded before it looked after the page', async () => {
+    const mod = await fresh()
+    const reg = { waiting: null, installing: null, addEventListener: vi.fn(), update: vi.fn(async () => {}) }
+    const listeners: Record<string, () => void> = {}
+    const container = {
+      controller: null as null | { postMessage: ReturnType<typeof vi.fn> },
+      register: vi.fn(async () => reg),
+      addEventListener: vi.fn((type: string, f: () => void) => (listeners[type] = f)),
+    }
+    vi.stubGlobal('navigator', { ...navigator, serviceWorker: container })
+    vi.stubGlobal('isSecureContext', true)
+    const here = location.origin
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ name: `${here}/assets/mock.js` }, { name: 'https://elsewhere.example/x.js' }] as PerformanceEntry[])
+    vi.useFakeTimers()
+    try {
+      await mod.startApp({ register: true })
+    } finally {
+      vi.useRealTimers()
+    }
+    container.controller = { postMessage: vi.fn() }
+    listeners.controllerchange!()
+    expect(container.controller.postMessage).toHaveBeenCalledWith({ keep: [`${here}/assets/mock.js`] })
   })
 
   it('doesn’t start a service worker on a page that isn’t secure', async () => {

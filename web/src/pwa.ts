@@ -100,6 +100,12 @@ function watch(reg: ServiceWorkerRegistration) {
   setInterval(() => void reg.update().catch(() => {}), 60 * 60 * 1000)
 }
 
+/** The files of this site the page has loaded so far. */
+export function loadedFiles(): string[] {
+  const entries = typeof performance !== 'undefined' ? performance.getEntriesByType?.('resource') ?? [] : []
+  return entries.map((e) => e.name).filter((u) => u.startsWith(`${location.origin}/`))
+}
+
 /** Start the service worker and listen for the install offer. Call once, after the app mounts. */
 export async function startApp(opts: { register?: boolean } = {}) {
   app.installed = runningInstalled()
@@ -116,6 +122,11 @@ export async function startApp(opts: { register?: boolean } = {}) {
   const register = opts.register ?? import.meta.env.PROD
   if (!register || !('serviceWorker' in navigator) || !window.isSecureContext) return
   try {
+    // The first visit loads before the worker looks after the page: once it does, hand it what
+    // was loaded, so files it keeps only on first use (the demo, a language) are kept now too.
+    if (!navigator.serviceWorker.controller) {
+      navigator.serviceWorker.addEventListener('controllerchange', () => navigator.serviceWorker.controller?.postMessage({ keep: loadedFiles() }), { once: true })
+    }
     const reg = await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL })
     app.worker = true
     watch(reg)

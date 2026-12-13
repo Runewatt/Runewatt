@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { brotliCompress, constants as zlib, gzip } from 'node:zlib'
 import { fileURLToPath, URL } from 'node:url'
-import { serviceWorkerSource } from './src/sw-build'
+import { firstUseFiles, serviceWorkerSource, type Emitted } from './src/sw-build'
 
 // The Runewatt server serves this bundle at "/" and the HA-compatible API at /api.
 // In dev, proxy the API to a locally running runewatt-server (default :9288).
@@ -16,15 +16,21 @@ const backend = process.env.RUNEWATT_BACKEND ?? 'http://127.0.0.1:9288'
 const base = process.env.RUNEWATT_BASE ?? '/'
 const appVersion = readFileSync(new URL('../Cargo.toml', import.meta.url), 'utf8').match(/\[workspace\.package\][\s\S]*?version\s*=\s*"([^"]+)"/)![1]
 
-/** The service worker (sw.template.js), with this build's files in it: sw.js at the app's root. */
+/**
+ * The service worker (sw.template.js), with this build's files in it: sw.js at the app's root.
+ * It keeps at install what the app needs to open with no connection, and the rest on first use
+ * (src/sw-build.ts, `firstUseFiles`).
+ */
 function serviceWorker(): Plugin {
   return {
     name: 'runewatt-service-worker',
     apply: 'build',
-    generateBundle(_, bundle) {
+    // After the page is written, so the fonts it preloads are kept at install.
+    generateBundle: { order: 'post', handler(_, bundle) {
       const template = readFileSync(new URL('./sw.template.js', import.meta.url), 'utf8')
-      this.emitFile({ type: 'asset', fileName: 'sw.js', source: serviceWorkerSource(template, Object.keys(bundle)) })
-    },
+      const later = firstUseFiles(bundle as unknown as Record<string, Emitted>)
+      this.emitFile({ type: 'asset', fileName: 'sw.js', source: serviceWorkerSource(template, Object.keys(bundle), later) })
+    } },
   }
 }
 
