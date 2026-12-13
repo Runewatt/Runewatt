@@ -54,6 +54,7 @@
   "pihole": "runewatt.pihole",
   "plex": "runewatt.plex",
   "powerview": "runewatt.powerview",
+  "redfish": "runewatt.redfish",
   "reolink": "runewatt.reolink",
   "rest": "runewatt.rest",
   "roku_ecp": "runewatt.roku",

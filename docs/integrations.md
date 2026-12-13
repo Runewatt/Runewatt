@@ -1,6 +1,6 @@
 # Integrations roadmap
 
-**Current catalog:** 77 integrations and two themes are offered normally. Alexa remains
+**Current catalog:** 78 integrations and two themes are offered normally. Alexa remains
 a status-only preview; Lutron is withheld because its release pairing credential cannot
 work with hardware. UniFi has been restored with real controller requests and protocol tests.
 Miele supplies official API monitoring and browser sign-in through normal setup;
@@ -98,6 +98,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 62 | Daikin air conditioners | `daikin` | **functional** (5 tests) | LAN HTTP local API (`/aircon/get_control_info`, `set_control_info`), discovery broadcast UDP 30050→30000 | needs `runewatt:lan`, `runewatt:udp` |
 | 63 | Frigate NVR | `frigate` | **functional** (5 tests) | LAN HTTP(S) `/api/config`, `/api/events?in_progress=1`, `/api/stats`, optional `/api/login` cookie; go2rtc RTSP restream relayed by the core | needs `runewatt:lan` |
 | 64 | Twinkly lights | `twinkly` | **functional** (5 tests) | LAN HTTP `/xled/v1/*` (challenge sign-in, `X-Auth-Token`), discovery broadcast UDP 5555 | needs `runewatt:lan`, `runewatt:udp` |
+| 65 | Server management controllers (Redfish) | `redfish` | **functional** (14 tests) | LAN HTTPS Redfish (`/redfish/v1`), SessionService or Basic login, SSDP `urn:dmtf-org:service:redfish-rest:1` | needs `runewatt:lan` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1892,6 +1893,40 @@ needs none of them.
   color, two lights, unavailable and back). The read-only and sign-in requests were checked
   against a real 600-LED string (TWS600STP, firmware 2.9.1). **Not yet tried changing a real
   light's state.** Not yet: playlists, per-LED real-time frames, music mode and layouts.
+## 65. Server management controllers (`redfish`): functional
+
+- **Transport:** DMTF Redfish over HTTPS to each BMC (up to 8), its certificate trusted on
+  first use or pinned by SHA-256. A SessionService session (`X-Auth-Token`, kept across
+  restarts and deleted on shutdown), or HTTP Basic where sessions are refused; a 401 on an
+  old session logs in once more. A refused password stops all logins (no account lockout)
+  until the settings change or `redfish.test_connection` runs. `$expand` where the service
+  root offers it.
+- **Load:** a refresh every `poll_seconds` (60, at least 30) reads each system and its chassis'
+  thermal and power resources, about three requests; inventory every 6 hours, the event log
+  every 15 minutes. A refresh still running is skipped, a busy BMC (429/503) backs off up to
+  15 minutes, and work runs in short time-boxed steps so service calls are not held up.
+- **Entities:** per ComputerSystem (a device each, with manufacturer, model, serial, BIOS, the
+  BMC's address and the host NICs' MACs): power `binary_sensor`, health (`ok`, `warning`,
+  `critical`), CPU, inlet and hottest temperatures, average fan speed, power draw, BMC firmware
+  and the newest event log entry (diagnostic); each temperature and fan sensor too, off by
+  default. `Thermal`/`Power`, or `ThermalSubsystem`/`EnvironmentMetrics` where those are gone.
+- **Power:** buttons from `ComputerSystem.Reset`, only for the reset types its
+  `AllowableValues` or ActionInfo lists: Power on, Graceful shutdown, Graceful restart. Force
+  off, Force restart and Power cycle (named "no shutdown") only with `allow_forced_power`. A
+  press is checked again against the setting, the allowed types and the power state, and sent
+  once, never retried.
+- **Why:** home labs run servers whose BMCs already report power, health and temperatures and
+  can start or stop them; Redfish is the vendor-neutral way in.
+- **Contract:** `lan:http:{config.hosts}`; SSDP discovery matches the versioned answer
+  (`urn:dmtf-org:service:redfish-rest:1:21`).
+- **Verification:** harness tests against a fake Supermicro BMC (session and Basic login,
+  without `$expand`, both thermal schemas, an expired session, a restart reusing the session,
+  allowed and forced buttons, presses that apply and ones that don't, one login after a
+  refused password, recovery through test connection or settings, failure and back, pinned
+  and wrong certificates, setup not done yet). A real Supermicro BMC (Redfish 1.21) was checked
+  without signing in: service root, `$metadata`, SSDP and 401s. **Readings and buttons are not
+  yet tried on real hardware.** Not yet: virtual media, BIOS settings, user accounts, PSU and
+  per-drive health, server-sent events.
 
 ---
 

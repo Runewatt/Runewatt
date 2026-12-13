@@ -852,7 +852,8 @@ Bluetooth (the last with exactly the advertisements its grants let it hear). Plu
 a cloud or a server you run don't have one, except Z-Wave JS, which looks for Z-Wave JS Server's
 own `_zwave-js-server._tcp` announcement (v0.6.6). Since v0.6.4, LIFX, WiZ, Yeelight, Govee, Tuya,
 ONVIF, KNX and BACnet name their probe. Since v0.6.10 Sonos also looks for its players' own
-`_sonos._tcp` announcement, in case its SSDP search goes unanswered. A test checks every bundled manifest, so a bad
+`_sonos._tcp` announcement, in case its SSDP search goes unanswered. Server management (Redfish)
+finds BMCs by SSDP, including their versioned answer. A test checks every bundled manifest, so a bad
 pattern fails CI.
 
 #### The network list (v0.6.16)

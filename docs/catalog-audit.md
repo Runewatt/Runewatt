@@ -25,6 +25,10 @@ account/model validation remain incomplete. Ten protocol tests do not imply hard
 Twinkly joins with sign-in, light control, effects and discovery tested against a fake light,
 and its read-only and sign-in requests checked against a real 600-LED string: 77 integrations.
 Changing a real light's state remains unverified.
+Server management (Redfish) follows with session or Basic login, buttons for only the reset
+types a BMC allows (forced ones behind a setting) and harness tests against a fake BMC:
+78 integrations and two themes. A real Supermicro BMC was checked without signing in (service
+root, SSDP, `$metadata`); readings and buttons behind a login remain unverified on hardware.
 
 | Initially withheld integration | Audit evidence | Requirement to return / current status |
 |---|---|---|
@@ -115,6 +119,7 @@ providers share a test module; the preview module tests only status/contract beh
 | [pihole](../plugins/pihole/src/lib.rs) | [pihole](../crates/runewatt-plugin-harness/tests/plugins/pihole.rs) | Included |
 | [plex](../plugins/plex/src/lib.rs) | [plex](../crates/runewatt-plugin-harness/tests/plugins/plex.rs) | Included |
 | [powerview](../plugins/powerview/src/lib.rs) | [powerview](../crates/runewatt-plugin-harness/tests/plugins/powerview.rs) | Included |
+| [redfish](../plugins/redfish/src/lib.rs) | [redfish](../crates/runewatt-plugin-harness/tests/plugins/redfish.rs) | Included |
 | [reolink](../plugins/reolink/src/lib.rs) | [reolink](../crates/runewatt-plugin-harness/tests/plugins/reolink.rs) | Included |
 | [rest](../plugins/rest/src/lib.rs) | [rest](../crates/runewatt-plugin-harness/tests/plugins/rest.rs) | Included |
 | [roku](../plugins/roku/src/lib.rs) | [roku](../crates/runewatt-plugin-harness/tests/plugins/roku.rs) | Included |
