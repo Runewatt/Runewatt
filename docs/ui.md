@@ -611,6 +611,23 @@ The list, review queue, editor and the panels are described in
 Entity fields suggest ids from a `<datalist>` of the entities the token can see. Leaving with
 unsaved changes asks first.
 
+## Devices several plugins found (`/entities?device=<id>`)
+
+When two plugins find the same device, the server joins them into one device by the MAC it sees
+at the device's LAN address (plugin-api.md, item 9). The device page (`/entities?device=<id>`)
+then has **Comes from** (`components/DeviceSources.vue`): each plugin, how many of its entities
+are on the device and, once the owner picked one, which show. It appears only for a device with
+two or more sources, taken from the device's `identifiers` and the entities' `platform`.
+
+| Command | Params | Result |
+|---|---|---|
+| `runewatt/device/prefer_source` | `device_id`, `platform: string \| null` | the device entry. **Show only this one** hides the other plugins' entities with `hidden_by: "source"` (dashboards and voice skip them; nothing is removed, and the owner's own hiding is left alone); **Show all** (`null`) shows them again. Entities a plugin adds later follow the choice |
+| `runewatt/device/separate` | `device_id`, `platform` | `{device, separated}`. **Separate** (after a confirm) makes that plugin's part a device of its own, under its id from before the join when that's free, unhidden; the two keep `kept_apart` and are never joined again |
+
+The device entry carries `identifiers`, `preferred_source` and `kept_apart` for this
+(`DeviceRegistryEntry` in `ha/registry.ts`). The demo's living room TV is such a device: its own
+plugin and the remote hub both found it, and only the TV plugin's entities show.
+
 ## Plugin-management API (implemented by runewatt-server)
 
 Served on the same WebSocket under a `runewatt/` prefix (HA clients never send these). The UI detects

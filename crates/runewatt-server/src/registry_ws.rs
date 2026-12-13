@@ -1,6 +1,7 @@
 //! Editing the registries over the WebSocket API, with HA's commands (`registry:write`):
 //! areas (`config/area_registry/create`, `/update`, `/delete`), devices
-//! (`config/device_registry/update`) and entities (`config/entity_registry/update`, `/remove`).
+//! (`config/device_registry/update`) and entities (`config/entity_registry/update`, `/remove`),
+//! plus which plugins' entities a device several plugins provide shows (`device_sources_ws`).
 //!
 //! A name or icon given to an entity shows in its state at once and from then on, whatever
 //! provides it (`Customize` in runewatt-core's state machine), and a disabled entity has no
@@ -204,6 +205,9 @@ impl WsExtension for RegistryExt {
             WsCommandSpec::new("config/entity_registry/remove", Need::RegistryWrite, "Remove an entity that nothing provides any more")
                 .params(obj(&["entity_id"], json!({"entity_id": {"type": "string"}}))),
         ]
+        .into_iter()
+        .chain(crate::device_sources_ws::commands())
+        .collect()
     }
 
     fn command(&self, ty: &str, req: WsRequest) -> Option<WsFuture> {
@@ -246,7 +250,7 @@ impl WsExtension for RegistryExt {
             })(),
             "config/entity_registry/update" => self.entity_update(&msg),
             "config/entity_registry/remove" => self.entity_remove(&msg),
-            _ => return None,
+            _ => crate::device_sources_ws::command(&reg, ty, &msg)?,
         };
         Some(async move { r }.boxed())
     }

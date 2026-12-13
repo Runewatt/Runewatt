@@ -760,7 +760,6 @@ class MockServer {
         case 'get_config': return ok(this.config)
         case 'get_services': return ok({ ...DEMO_SERVICES, script: this.scripts.services(), scene: this.scenes.services() })
         case 'get_states': return ok([...this.entities.values()].map((e) => this.shown(e)))
-        case 'config/device_registry/list': return ok([])
         case 'conversation/process': return ok(this.converse(String(msg.text ?? '')))
         case 'call_service': {
           const ctx = this.callService(String(msg.domain), String(msg.service), (msg.service_data as Record<string, unknown>) ?? {}, msg.target as Record<string, unknown> | undefined)

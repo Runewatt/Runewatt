@@ -3,7 +3,7 @@
 
 import { DEMO_AREAS, DEMO_SEEDS } from './mockData'
 import type { AreaRegistryEntry, HassAttributes, HassEntity } from './types'
-import { HELPER_DOMAINS, WEEK, helperEntityDomain, isHelperDomain, type EntityRegistryEntry, type HelperDomain, type HelperItem, type ScheduleBlock } from './registry'
+import { HELPER_DOMAINS, WEEK, helperEntityDomain, isHelperDomain, type DeviceRegistryEntry, type EntityRegistryEntry, type HelperDomain, type HelperItem, type ScheduleBlock } from './registry'
 
 export class RegistryError extends Error {
   constructor(
@@ -45,6 +45,21 @@ export function hms(total: number): string {
   return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 }
 
+/**
+ * A TV that two plugins found: its own plugin and the remote hub that also controls it. Runewatt
+ * joined them by the MAC at its address; the owner shows only the TV plugin's entities.
+ */
+const DEMO_DEVICES: DeviceRegistryEntry[] = [
+  {
+    id: 'living_room_tv', name: 'Living room TV', manufacturer: 'Samsung', model: 'QN90B', area_id: 'living_room',
+    identifiers: [['samsung_tv', 'uuid-4f2a'], ['sofabaton', 'device-7']], preferred_source: 'samsung_tv',
+  },
+]
+const DEMO_DEVICE_ENTITIES: Record<string, { platform: string; device_id: string; hidden_by?: string }> = {
+  'media_player.living_room_tv': { platform: 'samsung_tv', device_id: 'living_room_tv' },
+  'remote.living_room_tv': { platform: 'sofabaton', device_id: 'living_room_tv', hidden_by: 'source' },
+}
+
 const text = (v: unknown): string | null | undefined => (v === undefined ? undefined : typeof v === 'string' && v.trim() ? v.trim() : null)
 const fail = (m: string): never => {
   throw new RegistryError('invalid_format', m)
@@ -53,6 +68,7 @@ const fail = (m: string): never => {
 export class RegistriesMock {
   areas: AreaRegistryEntry[] = structuredClone(DEMO_AREAS)
   entries = new Map<string, EntityRegistryEntry>()
+  devices: DeviceRegistryEntry[] = structuredClone(DEMO_DEVICES)
   helpers: Record<HelperDomain, HelperItem[]> = Object.fromEntries(HELPER_DOMAINS.map((d) => [d, []])) as unknown as Record<HelperDomain, HelperItem[]>
   /** The last state of disabled entities, put back when they're enabled. */
   private parked = new Map<string, HassEntity>()
@@ -66,16 +82,17 @@ export class RegistriesMock {
 
   constructor(private host: RegistryHost) {
     for (const s of DEMO_SEEDS) {
+      const onDevice = DEMO_DEVICE_ENTITIES[s.entity_id]
       this.entries.set(s.entity_id, {
         entity_id: s.entity_id,
-        platform: s.entity_id.startsWith('light.') ? 'hue' : s.entity_id.startsWith('weather.') ? 'open_meteo' : 'demo',
+        platform: onDevice?.platform ?? (s.entity_id.startsWith('light.') ? 'hue' : s.entity_id.startsWith('weather.') ? 'open_meteo' : 'demo'),
         unique_id: s.entity_id,
         name: null,
         icon: null,
         area_id: s.area ?? null,
-        device_id: null,
+        device_id: onDevice?.device_id ?? null,
         disabled_by: null,
-        hidden_by: null,
+        hidden_by: onDevice?.hidden_by ?? null,
         original_name: (s.attributes.friendly_name as string | undefined) ?? null,
         original_icon: (s.attributes.icon as string | undefined) ?? null,
       })
@@ -111,6 +128,9 @@ export class RegistriesMock {
       case 'config/entity_registry/get': return this.entry(String(msg.entity_id))
       case 'config/entity_registry/update': return { entity_entry: this.entityUpdate(msg) }
       case 'config/entity_registry/remove': return this.entityRemove(String(msg.entity_id))
+      case 'config/device_registry/list': return this.devices
+      case 'runewatt/device/prefer_source': return this.preferSource(String(msg.device_id), msg.platform === null ? null : String(msg.platform))
+      case 'runewatt/device/separate': return this.separateSource(String(msg.device_id), String(msg.platform))
     }
     const [domain, op] = type.split('/')
     if (domain && isHelperDomain(domain) && op) return this.helperCommand(domain, op, msg)
@@ -250,6 +270,53 @@ export class RegistriesMock {
     this.host.removeEntity(id)
     this.host.fireEvent('entity_registry_updated', { action: 'remove', entity_id: id })
     return null
+  }
+
+  // ---- devices several plugins found ----
+  private device(id: string): DeviceRegistryEntry {
+    const d = this.devices.find((x) => x.id === id)
+    if (!d) throw new RegistryError('not_found', `there's no device "${id}"`)
+    return d
+  }
+
+  /** Hide the entities of every plugin but the preferred one (`hidden_by: "source"`), or show them all. */
+  private applySource(d: DeviceRegistryEntry) {
+    for (const e of this.entries.values()) {
+      if (e.device_id !== d.id || (e.hidden_by && e.hidden_by !== 'source')) continue
+      e.hidden_by = d.preferred_source && e.platform !== d.preferred_source ? 'source' : null
+    }
+    this.host.fireEvent('entity_registry_updated', { action: 'update' })
+  }
+
+  private preferSource(id: string, platform: string | null) {
+    const d = this.device(id)
+    if (platform && ![...this.entries.values()].some((e) => e.device_id === id && e.platform === platform) && !d.identifiers?.some(([p]) => p === platform))
+      fail(`${platform} doesn't provide device ${id}`)
+    d.preferred_source = platform
+    this.applySource(d)
+    this.host.fireEvent('device_registry_updated', { action: 'update', device_id: id })
+    return d
+  }
+
+  private separateSource(id: string, platform: string) {
+    const d = this.device(id)
+    const ids = (d.identifiers ?? []).filter(([p]) => p === platform)
+    if (!ids.length) fail(`${platform} doesn't provide device ${id}`)
+    if (ids.length === d.identifiers!.length) fail(`${platform} is the only integration providing ${id}`)
+    const rest = [...new Set(d.identifiers!.filter(([p]) => p !== platform).map(([p]) => p))]
+    d.identifiers = d.identifiers!.filter(([p]) => p !== platform)
+    d.kept_apart = [...(d.kept_apart ?? []), platform]
+    if (d.preferred_source === platform) d.preferred_source = null
+    const separated: DeviceRegistryEntry = { ...d, id: `${id}_${platform}`, name_by_user: null, identifiers: ids, preferred_source: null, kept_apart: rest }
+    this.devices.push(separated)
+    for (const e of this.entries.values()) {
+      if (e.device_id !== id || e.platform !== platform) continue
+      e.device_id = separated.id
+      if (e.hidden_by === 'source') e.hidden_by = null
+    }
+    this.applySource(d)
+    this.host.fireEvent('device_registry_updated', { action: 'create', device_id: separated.id })
+    return { device: d, separated }
   }
 
   // ---- helpers ----

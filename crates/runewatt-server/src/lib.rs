@@ -10,6 +10,7 @@ pub mod conversation;
 pub mod coordinates;
 pub mod dashboards;
 pub mod demo;
+pub mod device_sources_ws;
 pub mod dir_lock;
 pub mod eink;
 pub mod energy;

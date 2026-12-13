@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'device-sources', date: '2026-12-13', where: '/entities', crumb: ['Entities', 'A device'],
+    title: 'One device, even when several plugins find it',
+    body: 'When two plugins find the same device on your network, like a TV that its own plugin and your remote both control, Runewatt now puts them together as one device. Its page says which plugins it comes from, can show only one plugin\'s entities to hide the duplicates, and can separate them again.',
+  },
+  {
     id: 'frame-gallery-tvs', date: '2026-12-13', where: '/plugin-pages', crumb: ['Plugin pages'],
     title: 'The Frame gallery says when a TV needs pairing',
     body: 'Each Frame TV now shows whether it is paired, waiting for you to choose Allow on its screen, turned Runewatt away or not answering, with a Pair button right there. With more than one Samsung TV, the gallery lists them all and switches to another TV\'s art in one click.',

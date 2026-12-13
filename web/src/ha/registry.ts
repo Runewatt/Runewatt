@@ -11,6 +11,12 @@ export interface DeviceRegistryEntry {
   manufacturer?: string | null
   model?: string | null
   area_id?: string | null
+  /** `[platform, id]`: one platform each, or several when plugins found the same device. */
+  identifiers?: [string, string][]
+  /** The plugin whose entities alone show (the others' are hidden with `hidden_by: "source"`). */
+  preferred_source?: string | null
+  /** Plugins the owner separated from this device, never joined to it again. */
+  kept_apart?: string[]
 }
 export const deviceName = (d: DeviceRegistryEntry) => d.name_by_user || d.name || d.model || d.id
 

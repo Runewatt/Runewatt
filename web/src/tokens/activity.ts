@@ -91,6 +91,8 @@ const CHANGE_KEY: Record<string, Key> = {
   'config/entity_registry/update': 'audit.entity_update',
   'config/entity_registry/remove': 'audit.entity_remove',
   'config/device_registry/update': 'audit.device_update',
+  'runewatt/device/prefer_source': 'audit.device_sources',
+  'runewatt/device/separate': 'audit.device_separate',
   'config/area_registry/create': 'audit.area_create',
   'config/area_registry/update': 'audit.area_update',
   'config/area_registry/delete': 'audit.area_delete',

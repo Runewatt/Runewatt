@@ -4,6 +4,8 @@ import { officialPluginId } from '@/plugins/identity'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
+import DeviceSources from '@/components/DeviceSources.vue'
+import { sourceName } from '@/plugins/sourceName'
 import { useHass } from '@/stores/hass'
 import { usePlugins } from '@/stores/plugins'
 import { useUi } from '@/stores/ui'
@@ -20,11 +22,8 @@ const devicesById = computed(() => new Map(hass.devices.map((d) => [d.id, d])))
 const registryById = computed(() => new Map(hass.registry.map((r) => [r.entity_id, r])))
 function origin(id: string) {
   const platform = registryById.value.get(id)?.platform
-  if (platform === 'runewatt') return id === 'sun.sun' ? t('pu.src_sun') : t('pu.src_builtin')
-  if (platform === 'ha_bridge') return 'Home Assistant'
-  if (!platform) return t('pu.src_unknown')
-  if (officialPluginId(platform) === 'runewatt.mqtt') return 'MQTT'
-  return plugins.installed.find((p) => officialPluginId(p.id) === officialPluginId(platform))?.name ?? cap(platform.replace(/_/g, ' '))
+  if (platform === 'runewatt' && id === 'sun.sun') return t('pu.src_sun')
+  return sourceName(platform, plugins.installed)
 }
 onMounted(() => { void plugins.refresh() })
 const now = useNow(30_000)
@@ -150,6 +149,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', slash))
     <p v-if="plugin" class="sub">{{ t('ent.plugin', { name: plugin }) }} <button type="button" class="link" @click="router.replace({ query: { ...route.query, plugin: undefined } })">{{ t('ent.show_all') }}</button></p>
     <p v-if="area" class="sub">{{ t('ent.area', { name: areaLabel }) }} <button type="button" class="link" @click="router.replace({ query: { ...route.query, area: undefined } })">{{ t('ent.show_all') }}</button></p>
     <p v-if="device" class="sub">{{ deviceLabel }} <button type="button" class="link" @click="router.replace({ query: { ...route.query, device: undefined } })">{{ t('ent.show_all') }}</button></p>
+    <DeviceSources v-if="device" :device-id="device" />
     <div class="tools">
       <label class="searchbox">
         <Icon name="search" :size="18" />
