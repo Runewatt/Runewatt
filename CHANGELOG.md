@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.16 (2026-12-12)
+
+- A plugin can reach a server on the machine Runewatt runs on, such as Plex on the same home server, when you type that machine's address into the plugin's settings. It still can't through a network range or an address it found by itself, and never through loopback, as with the router.
+
 ## v0.8.15 (2026-12-12)
 
 - More plugins are suggested for what is on your network: ecobee thermostats, Miele appliances, JVC projectors, UniFi gateways and SofaBaton hubs, and Samsung TVs and game consoles even while they sleep (ecobee 0.1.1, Miele 0.2.1, JVC Projector 0.1.1, UniFi 0.3.1, SofaBaton 0.1.2, Samsung TV 0.2.3, Consoles 0.2.1). These plugin versions need Runewatt 0.8.14 or newer.
