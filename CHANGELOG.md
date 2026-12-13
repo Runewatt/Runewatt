@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.100 (2026-12-13)
+
+- Security: a token can no longer group in a speaker it isn't allowed to see.
+
 ## v0.8.99 (2026-12-13)
 
 - Security: a limited token no longer sees code cards about entities it can't read.
