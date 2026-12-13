@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.88 (2026-12-13)
+
+- Security: person/list shows a limited token only the people whose entities it may read.
+
 ## v0.8.87 (2026-12-13)
 
 - Security: plugins that ask to call scenes, scripts, automations, shell commands or Python scripts are shown as high risk at install.
