@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.119 (2026-12-13)
+
+- Philips Hue 0.7.1: the bridge joins the same bridge seen by other plugins; its lights never do.
+
 ## v0.8.118 (2026-12-13)
 
 - Roku 0.1.1: Roku devices join the same TV or player found by other plugins.
