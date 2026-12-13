@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.3 (2026-12-12)
+
+- One search on the Plugins page now filters installed plugins, the catalog and the network together, with matching counts on every tab. The network tab can clear its filters and keeps a selected kind reachable when nothing matches; replies to superseded searches are ignored.
+
 ## v0.8.2 (2026-12-12)
 
 - Keep the bottom navigation clear of browser link previews on phones.
