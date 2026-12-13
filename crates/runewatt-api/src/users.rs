@@ -216,6 +216,21 @@ impl WsExtension for UsersExt {
             t if t.starts_with("runewatt/passkeys/") && req.scopes.share().is_some() => {
                 Box::pin(async { Err(WsError::unauthorized()) })
             }
+            // A passkey signs in with the whole account, so only the person may add or change one:
+            // a narrow token (a wall display's, an agent's) must not turn itself into a sign-in.
+            "runewatt/passkeys/add/start"
+            | "runewatt/passkeys/add/finish"
+            | "runewatt/passkeys/rename"
+            | "runewatt/passkeys/delete"
+                if !req.principal.is_the_person() =>
+            {
+                Box::pin(async {
+                    Err(WsError::new(
+                        "unauthorized",
+                        "Manage passkeys after signing in with your password or a passkey, not with a token",
+                    ))
+                })
+            }
             "runewatt/passkeys/list" => Box::pin(async move { Ok(Value::Array(auth.passkeys_of(&req.user_id))) }),
             "runewatt/passkeys/add/start" => {
                 Box::pin(async move { auth.passkey_add_start(&req.user_id, need_str(&req, "origin")?).map_err(err) })

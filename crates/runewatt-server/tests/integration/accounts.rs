@@ -442,6 +442,35 @@ async fn passkeys_need_a_name_and_https_and_count_as_wrong_tries() {
     assert_eq!(post_json(&server, "/auth/passkey/start", json!({"client_id": client})).await.0, 403);
 }
 
+/// A passkey signs in with the whole account, so a narrow token can't add one (and so turn a
+/// wall display's token into a full sign-in), nor rename or remove the person's own.
+#[tokio::test]
+async fn a_narrow_token_cannot_add_a_passkey() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let mut owner = connect(&server, server.initial_token.as_deref().unwrap()).await;
+    let made =
+        ok(&mut owner, 1, json!({"type": "runewatt/tokens/create", "name": "wall", "scopes": ["states:read:light.*"]}))
+            .await;
+    let mut ws = connect(&server, made["token"].as_str().unwrap()).await;
+
+    assert_eq!(ok(&mut ws, 1, json!({"type": "runewatt/passkeys/list"})).await, json!([]));
+    let tries = [
+        json!({"type": "runewatt/passkeys/add/start", "origin": "https://home.example"}),
+        json!({"type": "runewatt/passkeys/add/finish", "name": "Mine now", "credential": {"response": {}}}),
+        json!({"type": "runewatt/passkeys/rename", "passkey_id": "any", "name": "Mine now"}),
+        json!({"type": "runewatt/passkeys/delete", "passkey_id": "any"}),
+    ];
+    for (id, msg) in (2..).zip(tries) {
+        let r = call(&mut ws, id, msg).await;
+        assert_eq!(r["error"]["code"], "unauthorized", "{r}");
+    }
+    // The person themselves still may.
+    let opts =
+        ok(&mut owner, 2, json!({"type": "runewatt/passkeys/add/start", "origin": "https://home.example"})).await;
+    assert_eq!(opts["rp"]["id"], "home.example");
+}
+
 /// Behind `tailscale serve` or another proxy, everyone arrives from 127.0.0.1: with the proxy
 /// trusted, each visitor is banned on their own, and nobody else can claim an address.
 #[tokio::test]
