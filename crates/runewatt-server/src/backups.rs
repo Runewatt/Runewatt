@@ -72,8 +72,10 @@ impl std::error::Error for NeedsCode {}
 
 /// Marks that the backup key was shown through the web app.
 pub const KEY_SHOWN_FILE: &str = "backup.key.shown";
-/// The backups this server made (their headers' nonces, one per line, newest last): only they
-/// restore without a code from the log. Not in backups, and kept across a restore.
+/// The backups this server made (their headers' nonces and their files' SHA-256, one per line,
+/// newest last): only they restore without a code from the log. Not in backups, and kept across
+/// a restore. Lines with a nonce alone come from before the digest was kept, and count only
+/// for a backup made with this house's key.
 pub const MADE_FILE: &str = "backups.made";
 /// How many [`MADE_FILE`] remembers.
 const MADE_KEPT: usize = 1000;
@@ -293,7 +295,13 @@ impl Backups {
         // Not only another key: the house's own key can be asked for once through the web app,
         // so a backup this server didn't make takes the code whatever key it's made with
         // (v0.4 review).
-        if !self.made(&header) && !self.confirmed(name, &header.key_id, code) {
+        let made = {
+            let (dir, path, header) = (self.config_dir.clone(), path.clone(), header.clone());
+            tokio::task::spawn_blocking(move || Self::made(&dir, &path, &header))
+                .await
+                .map_err(|e| anyhow!("the restore stopped: {e}"))?
+        };
+        if !made && !self.confirmed(name, &header.key_id, code) {
             return Err(NeedsCode.into());
         }
         let _busy = self.busy.lock().await;
@@ -308,17 +316,36 @@ impl Backups {
         Ok(header)
     }
 
-    /// Whether this server made the backup with `header` ([`MADE_FILE`]).
-    fn made(&self, header: &Header) -> bool {
-        std::fs::read_to_string(self.config_dir.join(MADE_FILE)).is_ok_and(|s| s.lines().any(|l| l == header.nonce()))
+    /// Whether this server made the backup file `path`, with `header` ([`MADE_FILE`]). The
+    /// nonce alone isn't enough: anyone can put a copied one in a header of their own.
+    fn made(config_dir: &Path, path: &Path, header: &Header) -> bool {
+        let Ok(made) = std::fs::read_to_string(config_dir.join(MADE_FILE)) else { return false };
+        let mut digest = None;
+        for line in made.lines() {
+            match line.split_once(' ') {
+                Some((nonce, sha)) if nonce == header.nonce() => {
+                    let digest = digest.get_or_insert_with(|| backup::file_digest(path).ok());
+                    if digest.as_deref() == Some(sha) {
+                        return true;
+                    }
+                }
+                None if line == header.nonce()
+                    && Self::own_key_id_in(config_dir).as_deref() == Some(header.key_id.as_str()) =>
+                {
+                    return true;
+                }
+                _ => {}
+            }
+        }
+        false
     }
 
-    /// Note that this server made the backup with `header`.
-    fn remember_made(config_dir: &Path, header: &Header) -> Result<()> {
+    /// Note that this server made the backup with `header`, whose file has SHA-256 `digest`.
+    fn remember_made(config_dir: &Path, header: &Header, digest: &str) -> Result<()> {
         let path = config_dir.join(MADE_FILE);
         let old = std::fs::read_to_string(&path).unwrap_or_default();
-        let mut lines: Vec<&str> = old.lines().filter(|l| !l.is_empty()).collect();
-        lines.push(header.nonce());
+        let mut lines: Vec<String> = old.lines().filter(|l| !l.is_empty()).map(str::to_owned).collect();
+        lines.push(format!("{} {digest}", header.nonce()));
         let from = lines.len().saturating_sub(MADE_KEPT);
         runewatt_core::storage::write_atomic(
             &path,
@@ -353,8 +380,9 @@ impl Backups {
             if is_backup_name(&name)
                 && let Ok(h) = backup::read_header(&e.path())
                 && own.as_deref() == Some(h.key_id.as_str())
+                && let Ok(digest) = backup::file_digest(&e.path())
             {
-                nonces.push(h.nonce().to_owned());
+                nonces.push(format!("{} {digest}", h.nonce()));
             }
         }
         let body = nonces
@@ -373,7 +401,11 @@ impl Backups {
 
     /// This house's backup key's id, if it has one.
     fn own_key_id(&self) -> Option<String> {
-        let s = std::fs::read_to_string(self.config_dir.join(backup::KEY_FILE)).ok()?;
+        Self::own_key_id_in(&self.config_dir)
+    }
+
+    fn own_key_id_in(config_dir: &Path) -> Option<String> {
+        let s = std::fs::read_to_string(config_dir.join(backup::KEY_FILE)).ok()?;
         BackupKey::parse(&s).ok().map(|k| k.id())
     }
 
@@ -551,9 +583,13 @@ impl Backups {
                 now = Utc::now();
                 name = backup::file_name(now);
             }
-            let header =
-                backup::create(&dir, &folder.join(&name), &key, &backup::Options { history, created: Some(now) })?;
-            Self::remember_made(&dir, &header)?;
+            let (header, digest) = backup::create_with_digest(
+                &dir,
+                &folder.join(&name),
+                &key,
+                &backup::Options { history, created: Some(now) },
+            )?;
+            Self::remember_made(&dir, &header, &digest)?;
             prune(&folder, keep);
             Ok((name, header))
         })
@@ -1055,5 +1091,39 @@ mod tests {
                 "runewatt-20261129-030000.rwbackup"
             ]
         );
+    }
+
+    /// Only the very file this server made counts as made here: a header's nonce can be copied
+    /// into a backup of anyone's making (v0.4 review M4).
+    #[test]
+    fn a_copied_nonce_doesnt_make_a_backup_ours() {
+        let config = tempfile::tempdir().unwrap();
+        std::fs::write(config.path().join("x.json"), b"{}").unwrap();
+        let (house, _) = backup::load_or_create_key(config.path()).unwrap();
+        let out = tempfile::tempdir().unwrap();
+        let ours = out.path().join("ours.rwbackup");
+        let (header, digest) =
+            backup::create_with_digest(config.path(), &ours, &house, &backup::Options::default()).unwrap();
+        assert_eq!(digest, backup::file_digest(&ours).unwrap());
+        assert!(!Backups::made(config.path(), &ours, &header), "not noted yet");
+        Backups::remember_made(config.path(), &header, &digest).unwrap();
+        assert!(Backups::made(config.path(), &ours, &header));
+
+        // The same header over other contents isn't ours.
+        let forged = out.path().join("forged.rwbackup");
+        let mut bytes = std::fs::read(&ours).unwrap();
+        *bytes.last_mut().unwrap() ^= 1;
+        std::fs::write(&forged, bytes).unwrap();
+        assert_eq!(backup::read_header(&forged).unwrap(), header);
+        assert!(!Backups::made(config.path(), &forged, &header));
+
+        // A nonce noted before digests were kept counts only with this house's key.
+        let other = BackupKey::generate();
+        let theirs = out.path().join("theirs.rwbackup");
+        let their_header = backup::create(config.path(), &theirs, &other, &backup::Options::default()).unwrap();
+        let legacy = format!("{}\n{}\n", header.nonce(), their_header.nonce());
+        std::fs::write(config.path().join(MADE_FILE), legacy).unwrap();
+        assert!(Backups::made(config.path(), &ours, &header));
+        assert!(!Backups::made(config.path(), &theirs, &their_header));
     }
 }

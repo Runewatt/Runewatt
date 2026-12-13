@@ -190,6 +190,11 @@ pub fn file_name(at: DateTime<Utc>) -> String {
 
 /// Back up `config_dir` into the file `out`, which is written in full or not at all.
 pub fn create(config_dir: &Path, out: &Path, key: &BackupKey, opts: &Options) -> Result<Header> {
+    create_with_digest(config_dir, out, key, opts).map(|(header, _)| header)
+}
+
+/// [`create`], also answering the finished file's [`file_digest`].
+pub fn create_with_digest(config_dir: &Path, out: &Path, key: &BackupKey, opts: &Options) -> Result<(Header, String)> {
     let out_dir = out.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     std::fs::create_dir_all(out_dir).with_context(|| format!("creating {}", out_dir.display()))?;
     let mut files = Vec::new();
@@ -242,14 +247,43 @@ pub fn create(config_dir: &Path, out: &Path, key: &BackupKey, opts: &Options) ->
         nonce: hex::encode(prefix),
     };
     let mut tmp = tempfile::NamedTempFile::new_in(out_dir).context("making a temporary file")?;
-    {
-        let mut w = BufWriter::new(tmp.as_file_mut());
+    let digest = {
+        let mut w = BufWriter::new(Hashing { inner: tmp.as_file_mut(), hash: Sha256::new() });
         encrypt(&mut BufReader::new(&mut plain), &mut w, key, &header)?;
         w.flush()?;
-    }
+        let hashing = w.into_inner().map_err(std::io::IntoInnerError::into_error)?;
+        hex::encode(hashing.hash.finalize())
+    };
     tmp.as_file().sync_all()?;
     tmp.persist(out).map_err(|e| e.error).with_context(|| format!("saving {}", out.display()))?;
-    Ok(header)
+    Ok((header, digest))
+}
+
+/// SHA-256 of a whole backup file, in hex: which exact backup it is. Its header's nonce alone
+/// isn't, since anyone can copy a header.
+pub fn file_digest(path: &Path) -> Result<String> {
+    let mut f = File::open(path).with_context(|| format!("opening {}", path.display()))?;
+    let mut hash = Sha256::new();
+    std::io::copy(&mut f, &mut hash).with_context(|| format!("reading {}", path.display()))?;
+    Ok(hex::encode(hash.finalize()))
+}
+
+/// A writer that hashes what goes through it.
+struct Hashing<W> {
+    inner: W,
+    hash: Sha256,
+}
+
+impl<W: Write> Write for Hashing<W> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let n = self.inner.write(buf)?;
+        self.hash.update(&buf[..n]);
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.inner.flush()
+    }
 }
 
 fn excluded(rel: &Path, opts: &Options) -> bool {
