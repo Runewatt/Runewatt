@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.122 (2026-12-13)
+
+- Deco, Bauhaus, Letterpress, Teletext, Memphis, Atomic, Millennium, Cottage, Swiss, Diner and Solarpunk are now theme packs. If you were using one, Runewatt installs it for you, even offline, and shows a similar built-in theme until it arrives.
+
 ## v0.8.121 (2026-12-13)
 
 - Theme packs can now restyle the whole app, not just dashboards, and themes get a racing-stripe backdrop.
