@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.20 (2026-12-14)
+
+- Voice settings: trying a sentence no longer moves the page. The last result stays, dimmed, until the next arrives, and the play button and its note keep one width whatever they say.
+
 ## v0.9.19 (2026-12-14)
 
 - A plugin's sheet has one Save for its settings and permissions together, instead of a separate save for each next to a Done that saved nothing.
