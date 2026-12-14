@@ -12,7 +12,11 @@
 //!   `ENOSYS`, which makes the C library fall back to `clone` (its flags are in memory, out of
 //!   the filter's reach).
 //! - `tgkill` only on the worker itself (an abort raises a signal on its own thread).
-//! - `prctl` only `PR_SET_NAME` (thread names): not `PR_SET_DUMPABLE` back on.
+//! - `prctl` only `PR_SET_NAME` (thread names); any other option fails with `EPERM`, so not
+//!   `PR_SET_DUMPABLE` back on. The allocator names its memory and turns transparent huge
+//!   pages off through `prctl`, and carries on when it can't.
+//! - `access` and `faccessat` fail with `EACCES`, `mbind` with `EPERM`: the allocator probes
+//!   `/sys` for NUMA nodes and pins memory to one, and does without.
 //! - `fcntl` without `F_SETOWN`, `F_SETOWN_EX` or `F_SETSIG` (`EPERM`): those point a
 //!   socket's signals at another process, and the server shares the worker's user, so the
 //!   worker could send it SIGKILL or SIGSTOP through its own socket.
@@ -65,6 +69,16 @@ const OLD_SYSCALLS: &[libc::c_long] = &[libc::SYS_epoll_wait, libc::SYS_poll, li
 #[cfg(target_arch = "aarch64")]
 const OLD_SYSCALLS: &[libc::c_long] = &[];
 const NO_FLAGS: libc::c_uint = 0;
+
+/// Syscalls refused with an error instead of killing the worker: probes that carry on
+/// without them (the allocator's NUMA checks).
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+fn refused() -> Vec<(libc::c_long, u32)> {
+    let mut v = vec![(libc::SYS_faccessat, EACCES), (libc::SYS_faccessat2, EACCES), (libc::SYS_mbind, EPERM)];
+    #[cfg(target_arch = "x86_64")]
+    v.push((libc::SYS_access, EACCES));
+    v
+}
 
 /// The syscalls allowed outright.
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
@@ -129,6 +143,7 @@ fn allowed() -> Vec<libc::c_long> {
         SYS_getppid,
         SYS_getuid,
         SYS_uname,
+        SYS_getcpu,
     ];
     v.extend_from_slice(OLD_SYSCALLS);
     v
@@ -167,9 +182,10 @@ fn program(default: u32, pid: u32) -> Vec<libc::sock_filter> {
         Ins::Jump(JEQ_K, nr(libc::SYS_tgkill), To::Next, To::Skip(2)),
         Ins::Load(OFF_ARG0_LOW),
         Ins::Jump(JEQ_K, pid, To::Allow, To::Default),
-        Ins::Jump(JEQ_K, nr(libc::SYS_prctl), To::Next, To::Skip(2)),
+        Ins::Jump(JEQ_K, nr(libc::SYS_prctl), To::Next, To::Skip(3)),
         Ins::Load(OFF_ARG0_LOW),
-        Ins::Jump(JEQ_K, PR_SET_NAME, To::Allow, To::Default),
+        Ins::Jump(JEQ_K, PR_SET_NAME, To::Allow, To::Next),
+        Ins::Ret(libc::SECCOMP_RET_ERRNO | EPERM),
         Ins::Jump(JEQ_K, nr(libc::SYS_fcntl), To::Next, To::Skip(5)),
         Ins::Load(OFF_ARG1_LOW),
         Ins::Jump(JEQ_K, F_SETOWN, To::Skip(2), To::Next),
@@ -189,6 +205,9 @@ fn program(default: u32, pid: u32) -> Vec<libc::sock_filter> {
     ]);
     #[cfg(target_arch = "x86_64")]
     p.extend([Ins::Jump(JEQ_K, nr(libc::SYS_open), To::Next, To::Skip(1)), Ins::Ret(libc::SECCOMP_RET_ERRNO | EACCES)]);
+    for (n, errno) in refused() {
+        p.extend([Ins::Jump(JEQ_K, nr(n), To::Next, To::Skip(1)), Ins::Ret(libc::SECCOMP_RET_ERRNO | errno)]);
+    }
     p.extend(allowed().into_iter().map(|n| Ins::Jump(JEQ_K, nr(n), To::Allow, To::Next)));
     let at_default = p.len();
     p.extend([Ins::Ret(default), Ins::Ret(libc::SECCOMP_RET_ALLOW), Ins::Ret(libc::SECCOMP_RET_KILL_PROCESS)]);
@@ -325,7 +344,15 @@ mod tests {
         assert_eq!(ok(libc::SYS_tgkill, pid), ALLOW);
         assert_eq!(ok(libc::SYS_tgkill, 1), KILL);
         assert_eq!(ok(libc::SYS_prctl, PR_SET_NAME), ALLOW);
-        assert_eq!(ok(libc::SYS_prctl, libc::PR_SET_DUMPABLE as u32), KILL);
+        assert_eq!(ok(libc::SYS_prctl, libc::PR_SET_DUMPABLE as u32), libc::SECCOMP_RET_ERRNO | EPERM);
+        // What the allocator (mimalloc) does after each mmap and when it looks for NUMA nodes:
+        // refused, not fatal.
+        assert_eq!(ok(libc::SYS_prctl, libc::PR_SET_VMA as u32), libc::SECCOMP_RET_ERRNO | EPERM);
+        assert_eq!(ok(libc::SYS_prctl, libc::PR_SET_THP_DISABLE as u32), libc::SECCOMP_RET_ERRNO | EPERM);
+        assert_eq!(ok(libc::SYS_faccessat, 0), libc::SECCOMP_RET_ERRNO | EACCES);
+        #[cfg(target_arch = "x86_64")]
+        assert_eq!(ok(libc::SYS_access, 0), libc::SECCOMP_RET_ERRNO | EACCES);
+        assert_eq!(ok(libc::SYS_mbind, 0), libc::SECCOMP_RET_ERRNO | EPERM);
         // fcntl, but never pointing a socket's signals at another process (the server).
         let fcntl = |cmd: u32| run2(&prog, AUDIT_ARCH, libc::SYS_fcntl as u32, 3, cmd);
         for cmd in [libc::F_GETFD, libc::F_SETFD, libc::F_GETFL, libc::F_SETFL, libc::F_DUPFD_CLOEXEC] {

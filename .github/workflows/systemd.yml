@@ -141,4 +141,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Log
         if: always()
-        run: sudo journalctl -u runewatt --no-pager | tail -n 100
+        run: |
+          sudo journalctl -u runewatt --no-pager | tail -n 100
+          # A plugin worker killed by its seccomp filter: the kernel names the syscall (type=1326).
+          sudo dmesg | grep 'type=1326' | tail -n 20 || true
