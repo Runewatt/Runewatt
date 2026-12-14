@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.2 (2026-12-13)
+
+- New Farmhouse Modern theme pack: warm cream and olive with serif headings over a clean sans, light and night modes, soft plaster texture and photo-framed room cards. Theme packs can now tile a texture of their own over the page.
+
 ## v0.9.1 (2026-12-13)
 
 - Give each area a photo in Settings › Areas: area cards show it, and themes decide how it is framed (a band across the top or a picture behind the text, flush, inset or arched, with a shade or tint for readable text).
