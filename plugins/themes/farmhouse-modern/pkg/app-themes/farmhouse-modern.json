@@ -62,14 +62,16 @@
     "pills": "corners",
     "shadow": "soft",
     "iconStroke": 1.5,
-    "selected": "selection"
+    "selected": "selection",
+    "lit": "tint"
   },
   "photos": {
     "layout": "top",
     "frame": "flush",
     "height": 150,
     "overlay": "shade",
-    "fallback": "texture"
+    "fallback": "texture",
+    "reading": "badge"
   },
   "nav": {
     "bg": "#434E3D",
