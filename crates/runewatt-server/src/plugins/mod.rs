@@ -612,6 +612,10 @@ pub struct PluginSystem {
     /// Build provenance for the bundled copies, by manifest digest, that a signed network
     /// catalog vouches for ([`PluginSystem::vouch`]); None where the bundle didn't verify.
     vouched: Mutex<HashMap<String, Option<ProvenanceInfo>>>,
+    /// Packages downloaded lately, by the digest their catalog entry names, and when: the
+    /// consent sheet, the plan and the install of one package download it once
+    /// ([`PluginSystem::fetch_package`]). Only bytes that matched that digest are kept.
+    recent_packages: Mutex<std::collections::VecDeque<(String, Instant, Vec<u8>)>>,
     /// The `plugin_auto_update` setting, as it is now.
     auto_update: std::sync::atomic::AtomicBool,
     /// Key ids of Runewatt's own signing keys: this release's bundle and the catalog
@@ -730,6 +734,7 @@ impl PluginSystem {
             github_latest: Mutex::new(HashMap::new()),
             discovery,
             vouched: Mutex::new(HashMap::new()),
+            recent_packages: Mutex::new(Default::default()),
             auto_update: std::sync::atomic::AtomicBool::new(opts_auto_update),
             first_party,
             last_plugin_check: Mutex::new(None),
@@ -1473,6 +1478,39 @@ impl PluginSystem {
         }
     }
 
+    /// A catalog entry's package: downloaded, or the copy downloaded in the last few minutes
+    /// when its bytes matched the digest the entry names. A republished package has a new
+    /// digest, so it is downloaded again. Callers still check the digest.
+    async fn fetch_package(&self, c: &Catalog, v: &IndexVersion) -> Result<Vec<u8>, WsError> {
+        /// How long, how many and how much is kept.
+        const KEEP: Duration = Duration::from_secs(10 * 60);
+        const COUNT: usize = 4;
+        const BYTES: usize = 64 << 20;
+        let want = v.package_sha256.as_str();
+        if want.is_empty() {
+            return self.fetch(c, &v.source).await;
+        }
+        {
+            let mut recent = self.recent_packages.lock();
+            recent.retain(|(_, at, _)| at.elapsed() < KEEP);
+            if let Some((_, _, bytes)) = recent.iter().find(|(d, _, _)| d == want) {
+                return Ok(bytes.clone());
+            }
+        }
+        let bytes = self.fetch(c, &v.source).await?;
+        if sha256_digest(&bytes) == want {
+            let mut recent = self.recent_packages.lock();
+            recent.retain(|(d, _, _)| d != want);
+            recent.push_back((want.to_owned(), Instant::now(), bytes.clone()));
+            while recent.len() > COUNT
+                || (recent.len() > 1 && recent.iter().map(|(_, _, b)| b.len()).sum::<usize>() > BYTES)
+            {
+                recent.pop_front();
+            }
+        }
+        Ok(bytes)
+    }
+
     /// Check the build provenance a signed network catalog pins for packages the bundled
     /// catalog also has: the same plugin with the same manifest digest. The bundled copy was
     /// built by the same release as the one online, but it is packed before the release is
@@ -1564,7 +1602,7 @@ impl PluginSystem {
     }
 
     async fn catalog_entry(&self, c: &Catalog, id: &str, v: &IndexVersion) -> Result<Value, WsError> {
-        let bytes = self.fetch(c, &v.source).await?;
+        let bytes = self.fetch_package(c, v).await?;
         let sha = sha256_digest(&bytes);
         if sha != v.package_sha256 {
             return Err(WsError::new("invalid_format", format!("package digest mismatch for {}", v.version)));
@@ -2145,7 +2183,7 @@ impl PluginSystem {
         if c.github.is_some() && !caller.is_admin {
             return Err(WsError::new("unauthorized", "Installing from GitHub needs an admin."));
         }
-        let bytes = self.fetch(&c, &v.source).await?;
+        let bytes = self.fetch_package(&c, &v).await?;
         // Gate L-6: the consent sheet showed one package (inspect = fetch #1); if the catalog
         // republished the same version since, refuse rather than install what wasn't shown.
         let got = sha256_digest(&bytes);
@@ -2305,7 +2343,7 @@ impl PluginSystem {
     /// consent diff for an upgrade.
     pub async fn plan(&self, r: &str) -> Result<Value, WsError> {
         let (c, v, id) = self.resolve(r)?;
-        let bytes = self.fetch(&c, &v.source).await?;
+        let bytes = self.fetch_package(&c, &v).await?;
         let mut plan = self
             .with_installer_for(&c, |i| i.plan(bytes, Some(v.source.clone()), Some((&c.index, &id, &v))))
             .map_err(pkg_err)?;
