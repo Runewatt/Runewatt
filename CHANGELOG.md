@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.14 (2026-12-14)
+
+- Hana 0.4.1: the nav rail shows the plain mark again, without a "hana home" label under it.
+
 ## v0.9.13 (2026-12-14)
 
 - Hue 0.7.3: an unpaired bridge asks for its link button in setup instead of logging a warning on every poll.
