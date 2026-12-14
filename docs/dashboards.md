@@ -825,7 +825,7 @@ The polyglot case installs, but the re-encode strips its payload.
   - A *Little spaces* template: a welcome header, the apartment as a poster card beside the
     climate card, home modes as mood tiles, the clock with the weather, and room lights, drawn in
     the app theme (`app:hana`).
-  - Theme text: a hana home brand on the rail, a kana welcome home (おかえりなさい) under each
+  - Theme text: a kana welcome home (おかえりなさい) under each
     headline, and marked headline words in coral (`mark: on`), in *Little spaces*
     (`title_mark: spaces`).
 
