@@ -71,6 +71,8 @@ function samples(): [string, ScriptDoc][] {
 
 export class ScriptsMock {
   private items = new Map<string, Stored>()
+  /** Deleted ones, kept for Recently deleted (the server keeps them 30 days). */
+  private trash = new Map<string, { s: Stored; deleted: Editor }>()
 
   constructor(private host: ScriptsHost) {
     for (const [id, config] of samples()) {
@@ -131,10 +133,26 @@ export class ScriptsMock {
       case 'save':
         return this.save(id, this.doc(msg.script))
       case 'delete':
-        this.find(id)
+        this.trash.set(id, { s: this.find(id), deleted: you() })
         this.items.delete(id)
         this.host.removeEntity(`script.${id}`)
-        return { id, deleted: true }
+        return { id, deleted: true, restorable: true }
+      case 'trash':
+        return [...this.trash]
+          .sort(([, a], [, b]) => b.deleted.at.localeCompare(a.deleted.at))
+          .map(([k, { s, deleted }]) => ({ id: k, name: s.config.alias || k, deleted, expires: new Date(Date.parse(deleted.at) + 30 * DAY).toISOString() }))
+      case 'restore': {
+        const t = this.trash.get(id)
+        if (!t) throw new ScriptsError('not_found', `Nothing called ${id} was deleted in the last 30 days.`)
+        if (this.items.has(id) || this.host.hasEntity(`script.${id}`)) throw new ScriptsError('conflict', `script.${id} already exists`)
+        this.trash.delete(id)
+        this.items.set(id, t.s)
+        this.publish(id, true)
+        return { id, restored: true }
+      }
+      case 'purge':
+        if (!this.trash.delete(id)) throw new ScriptsError('not_found', `Nothing called ${id} was deleted in the last 30 days.`)
+        return { id, purged: true }
       case 'traces':
         return this.find(id).traces.map((t): TraceSummary => ({ ...t, finished: t.finished ?? null, message: t.message ?? null, steps: t.steps.length }))
       case 'trace': {
@@ -160,6 +178,8 @@ export class ScriptsMock {
     if (!existing && this.host.hasEntity(`script.${id}`)) throw new ScriptsError('conflict', `script.${id} already exists`)
     const { id: _id, ...config } = clone(doc)
     void _id
+    // A new one under a deleted one's id replaces it for good.
+    if (!existing) this.trash.delete(id)
     const scopes = this.host.engine.scriptScopes(config as AutomationDoc)
     this.items.set(id, { config, scopes, created: existing?.created ?? you(), edited: you(), traces: existing?.traces ?? [], last: existing?.last ?? null })
     this.publish(id, !existing)

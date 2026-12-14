@@ -31,6 +31,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path as FsPath;
 use std::sync::{Arc, Weak};
 
+mod trash;
+
 const STORE_KEY: &str = "runewatt.scripts";
 pub const MAX_SCRIPTS: usize = 500;
 /// Largest script document accepted (bytes of JSON).
@@ -114,6 +116,8 @@ pub struct ScriptSystem {
     records: Mutex<BTreeMap<String, Record>>,
     grants: Grants,
     me: Weak<ScriptSystem>,
+    /// Recently deleted scripts (`trash`).
+    trash: trash::ScriptTrash,
 }
 
 fn not_found(id: &str) -> ApiError {
@@ -239,6 +243,7 @@ impl ScriptSystem {
             records: Mutex::new(BTreeMap::new()),
             grants,
             me: me.clone(),
+            trash: crate::trash::Trash::open(config_dir, "scripts"),
         });
         for (id, rec) in stored.scripts {
             sys.install(&id, &rec);
@@ -247,6 +252,8 @@ impl ScriptSystem {
         engine.start();
         sys.register_services();
         runewatt.add_component("script");
+        sys.purge_trash();
+        crate::trash::purge_hourly(Arc::downgrade(&sys), Self::purge_trash);
         sys
     }
 
@@ -453,6 +460,9 @@ impl ScriptSystem {
         if !recs.contains_key(id) && self.runewatt.states.get_str(&format!("script.{id}")).is_some() {
             return Err(ApiError::conflict(format!("script.{id} already exists")));
         }
+        if !recs.contains_key(id) {
+            self.replace_trashed(id)?;
+        }
         let ed = Editor::of(p);
         let rec = Record {
             config: auto.source.clone(),
@@ -468,23 +478,6 @@ impl ScriptSystem {
         self.uninstall(id);
         self.install(id, &rec);
         Ok(json!({"id": id, "saved": true, "scopes": rec.scopes, "problems": c.problems}))
-    }
-
-    pub fn delete(&self, p: &Principal, id: &str) -> ApiResult {
-        if !p.scopes.satisfies(Need::AutomationsWrite) {
-            return Err(ApiError::forbidden("deleting a script needs automations:write"));
-        }
-        let mut recs = self.records.lock();
-        if !recs.contains_key(id) || !self.visible(p, id) {
-            return Err(not_found(id));
-        }
-        let mut next = recs.clone();
-        next.remove(id);
-        self.persist(&next)?;
-        *recs = next;
-        drop(recs);
-        self.uninstall(id);
-        Ok(json!({"id": id, "deleted": true}))
     }
 
     pub fn traces(&self, p: &Principal, id: &str) -> ApiResult {
@@ -708,6 +701,7 @@ pub fn routes(sys: Arc<ScriptSystem>) -> Vec<RouteSpec> {
             .response(json!({"type": "array", "items": OBJ()})),
         );
     }
+    v.extend(trash::routes(sys.clone()));
     {
         let s = sys;
         v.push(
@@ -764,7 +758,16 @@ impl WsExtension for ScriptsExt {
                 "Create or replace a script (one with problems isn't saved)",
             )
             .params(id(json!({"script": script_schema()}))),
-            WsCommandSpec::new("runewatt/scripts/delete", Need::AutomationsWrite, "Delete a script")
+            WsCommandSpec::new(
+                "runewatt/scripts/delete",
+                Need::AutomationsWrite,
+                "Delete a script; it is kept as recently deleted for 30 days",
+            )
+            .params(id(json!({}))),
+            WsCommandSpec::new("runewatt/scripts/trash", Need::AutomationsRead, "Scripts deleted in the last 30 days"),
+            WsCommandSpec::new("runewatt/scripts/restore", Need::AutomationsWrite, "Put a deleted script back")
+                .params(id(json!({}))),
+            WsCommandSpec::new("runewatt/scripts/purge", Need::AutomationsWrite, "Drop a deleted script for good")
                 .params(id(json!({}))),
             WsCommandSpec::new("runewatt/scripts/validate", Need::AutomationsRead, "Check a script without saving it")
                 .params(json!({"type": "object", "required": ["script"], "properties": {"script": script_schema()}})),
@@ -795,6 +798,9 @@ impl WsExtension for ScriptsExt {
                 "get" => id().and_then(|id| s.get(p, &id)),
                 "save" => id().and_then(|id| s.save(p, &id, req.msg.get("script").unwrap_or(&Value::Null))),
                 "delete" => id().and_then(|id| s.delete(p, &id)),
+                "trash" => Ok(s.trash_list(p)),
+                "restore" => id().and_then(|id| s.restore(p, &id)),
+                "purge" => id().and_then(|id| s.purge(p, &id)),
                 "validate" => s.validate(req.msg.get("script").unwrap_or(&Value::Null)),
                 "traces" => id().and_then(|id| s.traces(p, &id)),
                 "trace" => id().and_then(|id| s.trace(p, &id, req.str("run_id").unwrap_or_default())),

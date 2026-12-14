@@ -19,6 +19,7 @@ import { HOME_MODE_ENTITY, TRACE_PAGE } from '@/automations/types'
 import { useHass } from './hass'
 import { useToasts } from './toasts'
 import { t } from '@/i18n'
+import { copyName, freeId, useTrash } from '@/utils/trash'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -39,11 +40,16 @@ export const useAutomations = defineStore('automations', () => {
     return c.sendMessagePromise<T>(msg as { type: string })
   }
 
+  /** Only the newest list request's answer is kept: an older one can arrive after it. */
+  let asked = 0
   async function refresh() {
     if (!hass.conn) return
+    const mine = ++asked
     loading.value = true
     try {
-      list.value = await send<AutomationSummary[]>({ type: 'runewatt/automations/list' })
+      const got = await send<AutomationSummary[]>({ type: 'runewatt/automations/list' })
+      if (mine !== asked) return
+      list.value = got
       supported.value = true
     } catch (e) {
       if (e instanceof HassCommandError && e.code === 'unknown_command') supported.value = false
@@ -52,7 +58,7 @@ export const useAutomations = defineStore('automations', () => {
         list.value = []
       } else toasts.push(message(e), 'error')
     } finally {
-      loading.value = false
+      if (mine === asked) loading.value = false
     }
   }
 
@@ -107,7 +113,31 @@ export const useAutomations = defineStore('automations', () => {
     }
   }
 
-  const remove = (id: string) => act<{ deleted: boolean }>({ type: 'runewatt/automations/delete', automation_id: id }, t('aus.deleted'))
+  const trash = useTrash('automations', send, refresh)
+  /** Delete (kept as recently deleted, with Undo in the toast). */
+  const remove = (id: string) => trash.remove(id, list.value.find((a) => a.id === id)?.alias || id)
+
+  /** Save a copy under a new id, turned off so it doesn't run twice; its id, or null. */
+  async function duplicate(id: string): Promise<string | null> {
+    try {
+      const d = await get(id)
+      const source = d.config ?? (d.pending?.visible ? d.pending.config : null)
+      if (!source) throw new Error(t('dup.nothing'))
+      const { id: _id, ...doc } = JSON.parse(JSON.stringify(source)) as AutomationDoc
+      void _id
+      const alias = copyName(String(doc.alias || id))
+      if (!trash.items.value.length) await trash.load()
+      const taken = new Set([...list.value.map((a) => a.id), ...trash.items.value.map((x) => x.id)])
+      const nid = freeId(alias, (x) => taken.has(x), 'automation')
+      const r = await send<SaveResult>({ type: 'runewatt/automations/save', automation: { ...doc, alias, id: nid }, enabled: false })
+      void refresh()
+      toasts.push(t('dup.made_off'), 'success')
+      return r.id
+    } catch (e) {
+      toasts.push(message(e), 'error')
+      return null
+    }
+  }
   const discardPending = (id: string) => act<{ deleted: boolean }>({ type: 'runewatt/automations/discard_pending', automation_id: id }, t('aus.discarded'))
   const setEnabled = (id: string, enabled: boolean, done?: string) =>
     act<{ enabled: boolean }>({ type: 'runewatt/automations/enable', automation_id: id, enabled }, done ?? (enabled ? t('aue.turned_on') : t('aus.turned_off')))
@@ -140,5 +170,5 @@ export const useAutomations = defineStore('automations', () => {
     },
   )
 
-  return { list, supported, loading, proposals, refresh, get, save, validate, dryRun, replay, remove, discardPending, setEnabled, trigger, traces, trace, versions, searchRuns, mode, setMode }
+  return { list, supported, loading, proposals, refresh, get, save, validate, dryRun, replay, remove, duplicate, trashed: trash.items, loadTrash: trash.load, restore: trash.restore, purge: trash.purge, discardPending, setEnabled, trigger, traces, trace, versions, searchRuns, mode, setMode }
 })

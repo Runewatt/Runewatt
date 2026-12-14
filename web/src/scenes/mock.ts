@@ -95,6 +95,8 @@ export function sceneScopes(doc: SceneDoc): string[] {
 
 export class ScenesMock {
   private items = new Map<string, Stored>()
+  /** Deleted ones, kept for Recently deleted (the server keeps them 30 days). */
+  private trash = new Map<string, { s: Stored; deleted: Editor }>()
 
   constructor(private host: ScenesHost) {
     for (const [id, config] of samples()) this.items.set(id, { config, scopes: sceneScopes(config), created: you(9 * DAY), edited: you(4 * DAY), last: null })
@@ -181,10 +183,26 @@ export class ScenesMock {
       case 'save':
         return this.save(id, msg.scene)
       case 'delete':
-        this.find(id)
+        this.trash.set(id, { s: this.find(id), deleted: you() })
         this.items.delete(id)
         this.host.removeEntity(`scene.${id}`)
-        return { id, deleted: true }
+        return { id, deleted: true, restorable: true }
+      case 'trash':
+        return [...this.trash]
+          .sort(([, a], [, b]) => b.deleted.at.localeCompare(a.deleted.at))
+          .map(([k, { s, deleted }]) => ({ id: k, name: s.config.name || k, deleted, expires: new Date(Date.parse(deleted.at) + 30 * DAY).toISOString() }))
+      case 'restore': {
+        const t = this.trash.get(id)
+        if (!t) throw new ScenesError('not_found', `Nothing called ${id} was deleted in the last 30 days.`)
+        if (this.items.has(id) || this.host.entity(`scene.${id}`)) throw new ScenesError('conflict', `scene.${id} already exists`)
+        this.trash.delete(id)
+        this.items.set(id, t.s)
+        this.publish(id)
+        return { id, restored: true }
+      }
+      case 'purge':
+        if (!this.trash.delete(id)) throw new ScenesError('not_found', `Nothing called ${id} was deleted in the last 30 days.`)
+        return { id, purged: true }
       case 'capture': {
         const ids = Array.isArray(msg.entity_ids) ? msg.entity_ids.map(String) : []
         if (ids.length > MAX_ENTITIES) throw new ScenesError('invalid_format', `at most ${MAX_ENTITIES} entities`)
@@ -210,6 +228,8 @@ export class ScenesMock {
     if (errors.length) throw new ScenesError('invalid_format', `the scene has ${errors.length} problem${errors.length === 1 ? '' : 's'} to fix; ${errors.map((p) => `${p.path || '/'}: ${p.message}`).join('; ')}`)
     const existing = this.items.get(id)
     if (!existing && this.host.entity(`scene.${id}`)) throw new ScenesError('conflict', `scene.${id} already exists`)
+    // A new one under a deleted one's id replaces it for good.
+    if (!existing) this.trash.delete(id)
     const config: SceneDoc = { name: String(doc.name).trim(), ...(doc.icon ? { icon: doc.icon } : {}), entities: clone(doc.entities!) }
     const scopes = sceneScopes(config)
     this.items.set(id, { config, scopes, created: existing && !existing.dynamic ? existing.created : you(), edited: you(), last: existing?.last ?? null })

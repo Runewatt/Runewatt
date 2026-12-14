@@ -248,10 +248,19 @@ async function discardPending() {
 }
 
 async function remove() {
-  if (!detail.value || !confirm(tr('ed.delete_confirm', { name: doc.value.alias || detail.value.id }))) return
+  if (!detail.value) return
   if (await store.remove(detail.value.id)) {
     base.value = pretty(doc.value)
     router.push('/automations')
+  }
+}
+
+async function duplicate() {
+  if (!detail.value || (dirty.value && !confirm(tr('dup.unsaved')))) return
+  const nid = await store.duplicate(detail.value.id)
+  if (nid) {
+    base.value = pretty(doc.value)
+    await router.push(`/automations/${nid}`)
   }
 }
 
@@ -407,7 +416,8 @@ watch(() => route.params.id, load, { immediate: true })
             <span class="knob"></span>
           </button>
           <button v-if="detail?.live && !detail.proposed" type="button" class="btn btn-small" @click="runNow"><Icon name="play" :size="14" filled />{{ tr('aue.run_now') }}</button>
-          <button v-if="detail" type="button" class="btn btn-small btn-ghost" :aria-label="tr('gen.delete')" @click="remove"><Icon name="trash" :size="16" /></button>
+          <button v-if="detail" type="button" class="btn btn-small btn-ghost" :aria-label="tr('dup.duplicate')" :title="tr('dup.duplicate')" data-testid="automation-duplicate" @click="duplicate"><Icon name="copy" :size="16" /></button>
+          <button v-if="detail" type="button" class="btn btn-small btn-ghost" :aria-label="tr('gen.delete')" data-testid="automation-delete" @click="remove"><Icon name="trash" :size="16" /></button>
           <button type="button" class="btn btn-primary" :disabled="saving || (!dirty && !isNew && !editingPending)" @click="save">
             <Icon name="check" :size="16" />{{ errors.length ? tr('aue.save_pending') : tr('gen.save') }}
           </button>

@@ -59,8 +59,16 @@ problems come back with their JSON pointers (`/sequence/1/delay`). `POST
 
 Also: `GET /api/runewatt/scripts` (list), `GET` and `DELETE /api/runewatt/scripts/<id>`, and
 recent runs at `/api/runewatt/scripts/<id>/traces` (kept until a restart). Over WebSocket:
-`runewatt/scripts/list`, `get`, `delete`, `validate`, `traces`, `trace`, and Home Assistant's
-`script/config`. Scripts are stored in `.storage/runewatt.scripts`.
+`runewatt/scripts/list`, `get`, `delete`, `validate`, `traces`, `trace`, `trash`, `restore`,
+`purge`, and Home Assistant's `script/config`. Scripts are stored in `.storage/runewatt.scripts`.
+
+**Recently deleted.** A deleted script is kept for 30 days (at most 200) in
+`.storage/runewatt.trash.scripts`, which nothing reads at startup. `GET
+/api/runewatt/script_trash` lists them, `POST /api/runewatt/script_trash/<id>/restore` puts one
+back (it needs the script's scopes, and fails while a script or `script.<id>` entity has the id),
+and `DELETE /api/runewatt/script_trash/<id>` deletes it for good; restore and delete for good need
+`automations:write`. Saving a new script under a deleted one's id replaces the deleted one. In the
+app a delete shows Undo, and **Duplicate** in the editor saves a "… copy" under a new id.
 
 ## Permissions
 

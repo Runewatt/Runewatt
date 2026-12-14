@@ -94,5 +94,20 @@ describe('scripts page', () => {
     el.querySelector<HTMLButtonElement>('[data-testid="script-delete"]')!.click()
     await until(() => router.currentRoute.value.path === '/scripts')
     expect(hass.entities['script.goodnight']).toBeUndefined()
+    // It waits under Recently deleted, and Restore brings it back.
+    await until(() => el.querySelector('[data-testid="recently-deleted"] [data-trashed="goodnight"]') !== null)
+    el.querySelector<HTMLButtonElement>('[data-trashed="goodnight"] .btn')!.click()
+    await until(() => hass.entities['script.goodnight'] !== undefined)
+    await until(() => el.querySelector('[data-trashed="goodnight"]') === null)
+    await until(() => el.querySelector('[data-script="goodnight"]') !== null)
+  })
+
+  it('duplicates a script into a new one and opens it', async () => {
+    const { el, hass, router } = await mount('/scripts/movie_time')
+    await until(() => el.querySelector('[data-testid="script-duplicate"]') !== null)
+    el.querySelector<HTMLButtonElement>('[data-testid="script-duplicate"]')!.click()
+    await until(() => router.currentRoute.value.path === '/scripts/movie_time_copy')
+    expect(hass.entities['script.movie_time_copy']?.attributes.friendly_name).toBe('Movie time copy')
+    await until(() => el.querySelector<HTMLInputElement>('#alias')?.value === 'Movie time copy')
   })
 })

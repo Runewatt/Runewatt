@@ -328,7 +328,7 @@ agents through `read_api` / `run_api`. Each also exists as a WebSocket command
 | `GET /api/runewatt/automations` | read | id, alias, enabled, proposed, live, pending, mode, running, last_triggered, who edited it last, `missing` |
 | `GET /api/runewatt/automations/{id}` | read | live config, pending version, scopes, created / edited by (person, token, transport), engine status, `missing` |
 | `PUT /api/runewatt/automations/{id}?enabled=&pending=` | propose | Save: `{live, pending, message, problems, scopes, enabled, proposed}`. A version with errors is kept as pending. An automation is on the first time a version goes live unless `enabled=false`; drafts are always off |
-| `DELETE /api/runewatt/automations/{id}` | propose | (drafts only, with propose) |
+| `DELETE /api/runewatt/automations/{id}` | propose | Move it to Recently deleted (drafts only, with propose). `{id, deleted, restorable}` |
 | `DELETE /api/runewatt/automations/{id}/pending` | propose | Throw the pending version away |
 | `POST /api/runewatt/automations/validate` | read | `{valid, problems, scopes, missing_scopes}` without saving |
 | `POST /api/runewatt/automations/dry_run` | read | See below |
@@ -338,6 +338,18 @@ agents through `read_api` / `run_api`. Each also exists as a WebSocket command
 | `GET /api/runewatt/automations/{id}/traces?before=&limit=` | read | Runs, newest first: `limit` (default 50, at most 500) runs older than the run id `before` |
 | `GET /api/runewatt/automations/{id}/traces/{run_id}` | read | One run, step by step |
 | `GET /api/runewatt/automations/{id}/versions` | read | The last 20 earlier configs, with who saved each |
+| `GET /api/runewatt/automation_trash` | read | Recently deleted: id, name, who deleted it and when, `expires`, `enabled`, `versions` |
+| `POST /api/runewatt/automation_trash/{id}/restore` | propose | Put it back as it was (drafts only, with propose). Needs its scopes, like saving it; refused while another automation has the id |
+| `DELETE /api/runewatt/automation_trash/{id}` | propose | Delete it for good, with its runs (drafts only, with propose) |
+
+**Recently deleted.** Deleting doesn't throw an automation away: it's kept, with its versions,
+created / edited by, on or off, and its runs, for 30 days in `.storage/runewatt.trash.automations`
+(at most 200; past that the oldest goes). Nothing reads that file at startup, so a deleted
+automation never runs. Restoring puts it back with the same id and turns it on again if it was
+on. Saving a new automation under a deleted one's id replaces the deleted one for good. Expired
+ones go at startup, every hour, and whenever the list is used; their runs go with them. In the
+app, a delete shows Undo for a few seconds, and Recently deleted sits at the bottom of the list.
+**Duplicate** in the editor saves a copy named "â€¦ copy" under a new id, turned off.
 
 Each automation is also an `automation.<id>` entity (`on` / `off`, with `last_triggered`,
 `current`, `mode` and `friendly_name`). It has HA's services: `automation.turn_on`, `turn_off`,
@@ -456,7 +468,7 @@ survive restarts and go back further than the last 20 kept in memory. Settings â
 Automation runs: **Keep automation runs for** (days; default 30, 0 keeps only the last 20 in
 memory) and **Automation runs size limit** (MiB; default 256). Both apply after a restart. At
 most 1,000 runs are kept per automation, a trace bigger than 512 KiB keeps fewer steps (and says
-`truncated`), and deleting an automation deletes its runs. Page back with `before` (the oldest
+`truncated`), and an automation's runs go when it's deleted for good (see Recently deleted). Page back with `before` (the oldest
 `run_id` you have) and `limit`.
 
 **Searching runs.** `GET /api/runewatt/automation_runs` (`search_automation_runs`; WebSocket

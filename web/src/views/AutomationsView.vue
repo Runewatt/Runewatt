@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
+import RecentlyDeleted from '@/components/RecentlyDeleted.vue'
 import ModeSwitcher from '@/components/automations/ModeSwitcher.vue'
 import ReviewSheet from '@/components/automations/ReviewSheet.vue'
 import WhyPanel from '@/components/automations/WhyPanel.vue'
@@ -18,8 +19,8 @@ const router = useRouter()
 const reviewing = ref<string | null>(null)
 const q = ref('')
 
-onMounted(() => store.refresh())
-watch(() => hass.conn, () => store.refresh())
+onMounted(() => Promise.all([store.refresh(), store.loadTrash()]))
+watch(() => hass.conn, () => Promise.all([store.refresh(), store.loadTrash()]))
 
 /** Drafts an agent proposed, and changes saved over live automations through the API. */
 const toReview = computed(() => store.list.filter((a) => a.proposed || (a.pending && a.live && (a.edited.via === 'mcp' || a.edited.via === 'rest'))))
@@ -114,6 +115,7 @@ async function done() {
           {{ none[0] }}<RouterLink to="/automations/new" class="link">{{ t('au.make_first') }}</RouterLink>{{ none[1] }}
         </li>
       </ul>
+      <RecentlyDeleted :items="store.trashed" @restore="store.restore" @purge="store.purge" />
       <WhyPanel v-if="store.list.length" />
     </template>
 

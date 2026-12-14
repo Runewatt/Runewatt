@@ -242,10 +242,19 @@ async function save() {
 }
 
 async function remove() {
-  if (!detail.value || !confirm(tr('ed.delete_confirm', { name: doc.value.name || detail.value.id }))) return
+  if (!detail.value) return
   if (await store.remove(detail.value.id)) {
     base.value = pretty(doc.value)
     router.push('/scenes')
+  }
+}
+
+async function duplicate() {
+  if (!detail.value || (dirty.value && !confirm(tr('dup.unsaved')))) return
+  const nid = await store.duplicate(detail.value.id)
+  if (nid) {
+    base.value = pretty(doc.value)
+    await router.push(`/scenes/${nid}`)
   }
 }
 
@@ -295,6 +304,7 @@ watch(() => route.params.id, load, { immediate: true })
           <button v-if="detail" type="button" class="btn btn-small" data-testid="scene-activate" :title="dirty ? tr('ed.saved_version') : ''" @click="store.activate({ entity_id: detail.entity_id, name: detail.config.name })">
             <Icon name="sparkle" :size="14" />{{ tr('sc.activate') }}
           </button>
+          <button v-if="detail" type="button" class="btn btn-small btn-ghost" :aria-label="tr('dup.duplicate')" :title="tr('dup.duplicate')" data-testid="scene-duplicate" @click="duplicate"><Icon name="copy" :size="16" /></button>
           <button v-if="detail" type="button" class="btn btn-small btn-ghost" :aria-label="tr('gen.delete')" data-testid="scene-delete" @click="remove"><Icon name="trash" :size="16" /></button>
           <button type="button" class="btn btn-primary" data-testid="scene-save" :disabled="saving || errors.length > 0 || (!dirty && !isNew)" :title="errors.length ? tr('au.fix_first') : ''" @click="save">
             <Icon name="check" :size="16" />{{ tr('gen.save') }}

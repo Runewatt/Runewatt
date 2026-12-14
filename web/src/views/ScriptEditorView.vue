@@ -202,10 +202,19 @@ async function save() {
 }
 
 async function remove() {
-  if (!detail.value || !confirm(tr('ed.delete_confirm', { name: doc.value.alias || detail.value.id }))) return
+  if (!detail.value) return
   if (await store.remove(detail.value.id)) {
     base.value = pretty(doc.value)
     router.push('/scripts')
+  }
+}
+
+async function duplicate() {
+  if (!detail.value || (dirty.value && !confirm(tr('dup.unsaved')))) return
+  const nid = await store.duplicate(detail.value.id)
+  if (nid) {
+    base.value = pretty(doc.value)
+    await router.push(`/scripts/${nid}`)
   }
 }
 
@@ -289,6 +298,7 @@ watch(() => route.params.id, load, { immediate: true })
           <button v-else-if="detail" type="button" class="btn btn-small" :aria-expanded="fieldList(detail.config).length ? asking : undefined" :title="dirty ? tr('spe.runs_saved') : ''" @click="runNow">
             <Icon name="play" :size="14" filled />{{ tr('sp.run') }}
           </button>
+          <button v-if="detail" type="button" class="btn btn-small btn-ghost" :aria-label="tr('dup.duplicate')" :title="tr('dup.duplicate')" data-testid="script-duplicate" @click="duplicate"><Icon name="copy" :size="16" /></button>
           <button v-if="detail" type="button" class="btn btn-small btn-ghost" :aria-label="tr('gen.delete')" data-testid="script-delete" @click="remove"><Icon name="trash" :size="16" /></button>
           <button type="button" class="btn btn-primary" data-testid="script-save" :disabled="saving || errors.length > 0 || (!dirty && !isNew)" :title="errors.length ? tr('au.fix_first') : ''" @click="save">
             <Icon name="check" :size="16" />{{ tr('gen.save') }}

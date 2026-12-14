@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'undo-delete', date: '2026-12-14', where: '/automations', crumb: ['Automations'],
+    title: 'Undo a delete, and duplicate in one click',
+    body: 'Deleting an automation, script or scene now shows Undo for a few seconds, and what you delete waits under Recently deleted at the bottom of its list for 30 days, with its versions and its run history, until you restore it or delete it for good. Duplicate, next to Delete in the editor, makes a copy to change; a copied automation starts turned off.',
+  },
+  {
     id: 'drawer-history', date: '2026-12-14', where: '/entities', crumb: ['Entities', 'An entity'],
     title: 'A week or a month of history in the entity view',
     body: 'Open any entity and its history now covers the last 24 hours, 7 days or 30 days. Past the few days of full history, a sensor\'s line comes from hourly averages, with its lows and highs as a band, and the view says from when. Show in History opens the History page on that entity and window.',

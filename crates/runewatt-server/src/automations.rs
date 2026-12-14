@@ -42,6 +42,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path as FsPath;
 use std::sync::{Arc, Weak};
 
+mod trash;
+
 const STORE_KEY: &str = "runewatt.automations";
 pub const MAX_AUTOMATIONS: usize = 500;
 const MAX_VERSIONS: usize = 20;
@@ -405,6 +407,8 @@ pub struct AutomationSystem {
     /// Where replays read history from.
     recorder: std::sync::OnceLock<Arc<crate::recorder::Recorder>>,
     runs: Runs,
+    /// Recently deleted automations (`trash`).
+    trash: trash::AutomationTrash,
 }
 
 impl std::fmt::Debug for AutomationSystem {
@@ -448,6 +452,7 @@ impl AutomationSystem {
             activity,
             recorder: Default::default(),
             runs,
+            trash: crate::trash::Trash::open(config_dir, "automations"),
         });
         for (id, rec) in stored.automations {
             sys.install(&id, &rec);
@@ -456,6 +461,8 @@ impl AutomationSystem {
         engine.start();
         sys.register_services();
         runewatt.add_component("automation");
+        sys.purge_trash();
+        crate::trash::purge_hourly(Arc::downgrade(&sys), Self::purge_trash);
         sys
     }
 
@@ -732,6 +739,8 @@ impl AutomationSystem {
             self.may_edit(p, id, e)?;
         } else if recs.len() >= MAX_AUTOMATIONS {
             return Err(ApiError::conflict(format!("at most {MAX_AUTOMATIONS} automations")));
+        } else {
+            self.replace_trashed(id)?;
         }
         let ed = Editor::of(p);
         let mut rec = existing.clone().unwrap_or_else(|| Record {
@@ -810,26 +819,6 @@ impl AutomationSystem {
         self.persist(&next)?;
         *recs = next;
         Ok(json!({"id": id, "discarded": true, "deleted": deleted}))
-    }
-
-    pub fn delete(&self, p: &Principal, id: &str) -> ApiResult {
-        let _apply = self.apply.lock();
-        let mut recs = self.records.lock();
-        let r = recs.get(id).filter(|r| self.visible(p, r)).ok_or_else(|| ApiError::not_found(id))?;
-        if !Self::can_write(p) && !r.proposed {
-            return Err(ApiError::forbidden("with automations:propose you can only delete drafts"));
-        }
-        let mut next = recs.clone();
-        next.remove(id);
-        self.persist(&next)?;
-        *recs = next;
-        drop(recs);
-        self.grants.write().remove(id);
-        self.engine.remove(id);
-        if let Some(log) = self.runs.get() {
-            log.forget(id);
-        }
-        Ok(json!({"id": id, "deleted": true}))
     }
 
     /// Turn on (approving a draft) or off.
@@ -1422,6 +1411,7 @@ fn dry_run_schema() -> Value {
 
 pub fn routes(sys: Arc<AutomationSystem>) -> Vec<RouteSpec> {
     use axum::routing::{delete, get, post, put};
+    let sys2 = sys.clone();
     let s = sys;
     let tag = "automations";
     let id_param = "The automation's id (lowercase letters, digits and _)";
@@ -1722,6 +1712,7 @@ pub fn routes(sys: Arc<AutomationSystem>) -> Vec<RouteSpec> {
         .path_param("id", id_param)
         .response(json!({"type": "array", "items": OBJ()})),
     );
+    v.extend(trash::routes(sys2));
     v
 }
 
@@ -1744,7 +1735,10 @@ impl WsExtension for AutomationsExt {
             WsCommandSpec::new("runewatt/automations/save", Need::AutomationsPropose, "Save an automation: live if it has no errors, otherwise kept as its pending version (drafts with automations:propose)")
                 .params(json!({"type": "object", "required": ["automation"], "properties": {"automation": automation_schema(), "enabled": {"type": "boolean"}, "pending": {"type": "boolean"}}})),
             WsCommandSpec::new("runewatt/automations/discard_pending", Need::AutomationsPropose, "Throw away an automation's pending version").params(id(json!({}))),
-            WsCommandSpec::new("runewatt/automations/delete", Need::AutomationsPropose, "Delete an automation (drafts only with automations:propose)").params(id(json!({}))),
+            WsCommandSpec::new("runewatt/automations/delete", Need::AutomationsPropose, "Delete an automation (drafts only with automations:propose); it is kept as recently deleted for 30 days").params(id(json!({}))),
+            WsCommandSpec::new("runewatt/automations/trash", Need::AutomationsRead, "Automations deleted in the last 30 days, most recent first"),
+            WsCommandSpec::new("runewatt/automations/restore", Need::AutomationsPropose, "Put a deleted automation back as it was").params(id(json!({}))),
+            WsCommandSpec::new("runewatt/automations/purge", Need::AutomationsPropose, "Drop a deleted automation for good").params(id(json!({}))),
             WsCommandSpec::new("runewatt/automations/validate", Need::AutomationsRead, "Check an automation without saving it")
                 .params(json!({"type": "object", "required": ["automation"], "properties": {"automation": automation_schema()}})),
             WsCommandSpec::new("runewatt/automations/dry_run", Need::AutomationsRead, "Run an automation without changing anything; returns the trace").params(dry_run_schema()),
@@ -1796,6 +1790,9 @@ impl WsExtension for AutomationsExt {
                     None => Err(ApiError::bad("automation is required")),
                 },
                 "delete" => id().and_then(|i| s.delete(p, &i)),
+                "trash" => Ok(s.trash_list(p)),
+                "restore" => id().and_then(|i| s.restore(p, &i)),
+                "purge" => id().and_then(|i| s.purge(p, &i)),
                 "discard_pending" => id().and_then(|i| s.discard_pending(p, &i)),
                 "validate" => s.validate(p, req.msg.get("automation").unwrap_or(&Value::Null)),
                 "dry_run" => s.dry_run(p, &req.msg).await,

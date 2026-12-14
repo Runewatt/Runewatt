@@ -5,6 +5,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
+import RecentlyDeleted from '@/components/RecentlyDeleted.vue'
 import RunForm from '@/components/scripts/RunForm.vue'
 import { ago } from '@/automations/model'
 import { fieldList } from '@/scripts/model'
@@ -19,8 +20,8 @@ const router = useRouter()
 const q = ref('')
 const asking = ref<string | null>(null)
 
-onMounted(() => store.refresh())
-watch(() => hass.conn, () => store.refresh())
+onMounted(() => Promise.all([store.refresh(), store.loadTrash()]))
+watch(() => hass.conn, () => Promise.all([store.refresh(), store.loadTrash()]))
 
 const shown = computed(() => {
   const s = q.value.trim().toLowerCase()
@@ -102,6 +103,7 @@ async function runWith(s: ScriptSummary, data: Record<string, unknown>) {
           {{ none[0] }}<RouterLink to="/scripts/new" class="link">{{ t('sp.make_first') }}</RouterLink>{{ none[1] }}
         </li>
       </ul>
+      <RecentlyDeleted :items="store.trashed" @restore="store.restore" @purge="store.purge" />
     </template>
   </div>
 </template>

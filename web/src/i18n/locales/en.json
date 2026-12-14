@@ -4389,5 +4389,25 @@
   "logb.pressed": "was pressed",
   "logb.unavailable": "became unavailable",
   "logb.unknown": "changed to unknown",
-  "logb.changed_to": "changed to {state}"
+  "logb.changed_to": "changed to {state}",
+  "dup.duplicate": "Duplicate",
+  "dup.name": "{name} copy",
+  "dup.nothing": "There’s nothing saved to copy yet.",
+  "dup.made": "Copy made. You’re editing the copy.",
+  "dup.made_off": "Copy made, turned off so it doesn’t run twice. You’re editing the copy.",
+  "dup.unsaved": "Duplicate the saved version and leave your unsaved changes?",
+  "trash.title": "Recently deleted",
+  "trash.hint": "Kept for 30 days, then deleted for good.",
+  "trash.meta": {
+    "one": "Deleted {when} by {user} · {count} day left",
+    "other": "Deleted {when} by {user} · {count} days left"
+  },
+  "trash.deleted": "Deleted “{name}”",
+  "trash.undo": "Undo",
+  "trash.restored": "Restored",
+  "trash.restore": "Restore",
+  "trash.restore_named": "Restore {name}",
+  "trash.purge": "Delete forever",
+  "trash.purge_named": "Delete {name} forever",
+  "trash.purge_confirm": "Delete “{name}” forever? This can’t be undone."
 }

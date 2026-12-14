@@ -217,6 +217,8 @@ function samples(): Stored[] {
 
 export class AutomationsMock {
   private items: Stored[] = samples()
+  /** Deleted ones, kept for Recently deleted (the server keeps them 30 days). */
+  private trash = new Map<string, { s: Stored; deleted: Editor }>()
 
   constructor(private host: AutomationsHost) {}
 
@@ -231,11 +233,28 @@ export class AutomationsMock {
       case 'validate':
         return this.validate(this.doc(msg.automation))
       case 'save':
-        return this.save(this.doc(msg.automation), msg.pending === true)
-      case 'delete':
-        this.find(id)
-        this.items = this.items.filter((s) => s.id !== id)
-        return { deleted: true }
+        return this.save(this.doc(msg.automation), msg.pending === true, typeof msg.enabled === 'boolean' ? msg.enabled : undefined)
+      case 'delete': {
+        const s = this.find(id)
+        this.items = this.items.filter((x) => x !== s)
+        this.trash.set(id, { s, deleted: you() })
+        return { id, deleted: true, restorable: true }
+      }
+      case 'trash':
+        return [...this.trash.values()]
+          .sort((a, b) => b.deleted.at.localeCompare(a.deleted.at))
+          .map(({ s, deleted }) => ({ id: s.id, name: s.live?.alias ?? s.pending?.config.alias ?? s.id, deleted, expires: new Date(Date.parse(deleted.at) + 30 * DAY).toISOString(), enabled: s.enabled, versions: s.versions.length }))
+      case 'restore': {
+        const t = this.trash.get(id)
+        if (!t) throw new AutomationsError('not_found', `Nothing called ${id} was deleted in the last 30 days.`)
+        if (this.items.some((x) => x.id === id)) throw new AutomationsError('conflict', `There's already an automation called ${id}.`)
+        this.trash.delete(id)
+        this.items.push(t.s)
+        return { id, restored: true, enabled: t.s.enabled && !!t.s.live }
+      }
+      case 'purge':
+        if (!this.trash.delete(id)) throw new AutomationsError('not_found', `Nothing called ${id} was deleted in the last 30 days.`)
+        return { id, purged: true }
       case 'discard_pending': {
         const s = this.find(id)
         if (!s.pending) throw new AutomationsError('not_found', 'There is no pending version.')
@@ -537,7 +556,7 @@ export class AutomationsMock {
     return { valid, problems, scopes: valid ? this.scopes(doc) : [], missing_scopes: [] }
   }
 
-  private save(doc: AutomationDoc, keepPending: boolean): SaveResult {
+  private save(doc: AutomationDoc, keepPending: boolean, enabled?: boolean): SaveResult {
     const id = String(doc.id ?? '')
     if (!VALID_ID.test(id)) throw new AutomationsError('invalid_format', 'The id is lowercase letters, digits and _ (up to 64 characters).')
     const { id: _id, ...config } = doc
@@ -546,9 +565,11 @@ export class AutomationsMock {
     const ok = !problems.some((p) => p.severity === 'error')
     let s = this.items.find((x) => x.id === id)
     if (!s) {
-      s = { id, live: null, pending: null, enabled: true, proposed: false, created: you(), edited: you(), versions: [], traces: [], last: null }
+      s = { id, live: null, pending: null, enabled: enabled ?? true, proposed: false, created: you(), edited: you(), versions: [], traces: [], last: null }
       this.items.push(s)
-    }
+      // A new one under a deleted one's id replaces it for good.
+      this.trash.delete(id)
+    } else if (enabled !== undefined) s.enabled = enabled
     const live = ok && !keepPending
     if (live) {
       if (s.live && JSON.stringify(s.live) !== JSON.stringify(config)) s.versions = [{ config: { ...s.live, id }, edited: s.edited }, ...s.versions].slice(0, 20)

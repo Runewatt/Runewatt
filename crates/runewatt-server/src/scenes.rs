@@ -37,6 +37,8 @@ use std::collections::BTreeMap;
 use std::path::Path as FsPath;
 use std::sync::{Arc, Weak};
 
+mod trash;
+
 const STORE_KEY: &str = "runewatt.scenes";
 pub const MAX_SCENES: usize = 1_000;
 /// Most entities in one scene.
@@ -276,6 +278,8 @@ pub struct SceneSystem {
     /// When each was last turned on (its state).
     last: Mutex<BTreeMap<String, String>>,
     me: Weak<SceneSystem>,
+    /// Recently deleted scenes (`trash`).
+    trash: trash::SceneTrash,
 }
 
 impl SceneSystem {
@@ -301,6 +305,7 @@ impl SceneSystem {
             scenes: Mutex::new(BTreeMap::new()),
             last: Mutex::new(BTreeMap::new()),
             me: me.clone(),
+            trash: crate::trash::Trash::open(config_dir, "scenes"),
         });
         for (id, rec) in stored.scenes {
             sys.install(&id, &rec);
@@ -310,6 +315,8 @@ impl SceneSystem {
         if !sys.scenes.lock().is_empty() {
             runewatt.add_component("scene");
         }
+        sys.purge_trash();
+        crate::trash::purge_hourly(Arc::downgrade(&sys), Self::purge_trash);
         sys
     }
 
@@ -556,6 +563,9 @@ impl SceneSystem {
         if !recs.contains_key(id) && !mine && self.runewatt.states.get_str(&format!("scene.{id}")).is_some() {
             return Err(ApiError::conflict(format!("scene.{id} already exists")));
         }
+        if !recs.contains_key(id) {
+            self.replace_trashed(id)?;
+        }
         let ed = Editor::of(p);
         let rec = Record {
             config,
@@ -576,23 +586,6 @@ impl SceneSystem {
         self.put_up(id, scene);
         self.runewatt.add_component("scene");
         Ok(json!({"id": id, "saved": true, "scopes": rec.scopes, "problems": c.problems}))
-    }
-
-    pub fn delete(&self, p: &Principal, id: &str) -> ApiResult {
-        if !p.scopes.satisfies(Need::AutomationsWrite) {
-            return Err(ApiError::forbidden("deleting a scene needs automations:write"));
-        }
-        let mut recs = self.records.lock();
-        if !recs.get(id).is_some_and(|r| self.visible(p, r)) {
-            return Err(not_found(id));
-        }
-        let mut next = recs.clone();
-        next.remove(id);
-        self.persist(&next)?;
-        *recs = next;
-        drop(recs);
-        self.take_down(id);
-        Ok(json!({"id": id, "deleted": true}))
     }
 
     /// These entities as they are now, written as a scene's `entities` (for "use the current
@@ -895,6 +888,7 @@ pub fn routes(sys: Arc<SceneSystem>) -> Vec<RouteSpec> {
             .response(OBJ()),
         );
     }
+    v.extend(trash::routes(sys.clone()));
     {
         let s = sys;
         v.push(
@@ -948,7 +942,17 @@ impl WsExtension for ScenesExt {
                 "Create or replace a scene (one with problems isn't saved)",
             )
             .params(id(json!({"scene": scene_schema()}))),
-            WsCommandSpec::new("runewatt/scenes/delete", Need::AutomationsWrite, "Delete a scene").params(id(json!({}))),
+            WsCommandSpec::new(
+                "runewatt/scenes/delete",
+                Need::AutomationsWrite,
+                "Delete a scene; it is kept as recently deleted for 30 days",
+            )
+            .params(id(json!({}))),
+            WsCommandSpec::new("runewatt/scenes/trash", Need::AutomationsRead, "Scenes deleted in the last 30 days"),
+            WsCommandSpec::new("runewatt/scenes/restore", Need::AutomationsWrite, "Put a deleted scene back")
+                .params(id(json!({}))),
+            WsCommandSpec::new("runewatt/scenes/purge", Need::AutomationsWrite, "Drop a deleted scene for good")
+                .params(id(json!({}))),
             WsCommandSpec::new("runewatt/scenes/validate", Need::AutomationsRead, "Check a scene without saving it")
                 .params(json!({"type": "object", "required": ["scene"], "properties": {"scene": scene_schema()}})),
             WsCommandSpec::new(
@@ -971,6 +975,9 @@ impl WsExtension for ScenesExt {
                 "get" => id().and_then(|id| s.get(p, &id)),
                 "save" => id().and_then(|id| s.save(p, &id, req.msg.get("scene").unwrap_or(&Value::Null))),
                 "delete" => id().and_then(|id| s.delete(p, &id)),
+                "trash" => Ok(s.trash_list(p)),
+                "restore" => id().and_then(|id| s.restore(p, &id)),
+                "purge" => id().and_then(|id| s.purge(p, &id)),
                 "validate" => s.validate(req.msg.get("scene").unwrap_or(&Value::Null)),
                 "capture" => s.capture(p, &runewatt_automation::model::strings(req.msg.get("entity_ids"))),
                 _ => Err(ApiError::bad("unknown command")),

@@ -6,6 +6,7 @@ import Icon from '@/components/Icon.vue'
 import SceneExtras from '@/components/cards/SceneExtras.vue'
 import { useUi } from '@/stores/ui'
 import NewPip from '@/components/NewPip.vue'
+import RecentlyDeleted from '@/components/RecentlyDeleted.vue'
 import { ago } from '@/automations/model'
 import { entitiesOf } from '@/scenes/model'
 import type { SceneSummary } from '@/scenes/types'
@@ -21,8 +22,8 @@ const ui = useUi()
 const external = computed(() => hass.entityList.filter(e => e.entity_id.startsWith('scene.') && !store.list.some(s => s.entity_id === e.entity_id)).sort((a, b) => name(a.entity_id).localeCompare(name(b.entity_id))))
 const shownExternal = computed(() => external.value.filter(e => `${name(e.entity_id)} ${e.entity_id}`.toLowerCase().includes(q.value.trim().toLowerCase())))
 
-onMounted(() => store.refresh())
-watch(() => hass.conn, () => store.refresh())
+onMounted(() => Promise.all([store.refresh(), store.loadTrash()]))
+watch(() => hass.conn, () => Promise.all([store.refresh(), store.loadTrash()]))
 
 const name = (eid: string) => (hass.entities[eid]?.attributes.friendly_name as string | undefined) ?? eid
 const shown = computed(() => {
@@ -88,6 +89,7 @@ const none = computed(() => aroundLink(t('sc.none')))
           <span class="when">{{ Number.isFinite(Date.parse(e.state)) ? t('sc.activated', { when: ago(e.state) }) : t('sc.not_activated') }}</span>
         </li>
       </ul>
+      <RecentlyDeleted :items="store.trashed" @restore="store.restore" @purge="store.purge" />
     </template>
   </div>
 </template>

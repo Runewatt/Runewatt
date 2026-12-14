@@ -6,6 +6,8 @@ import type { ScriptDoc, ScriptSaveResult, ScriptSummary, ScriptValidateResult }
 import { useHass } from './hass'
 import { useToasts } from './toasts'
 import { t } from '@/i18n'
+import { RESERVED_IDS } from '@/scripts/model'
+import { copyName, freeId, useTrash } from '@/utils/trash'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -23,11 +25,16 @@ export const useScripts = defineStore('scripts', () => {
     return c.sendMessagePromise<T>(msg as { type: string })
   }
 
+  /** Only the newest list request's answer is kept: an older one can arrive after it. */
+  let asked = 0
   async function refresh() {
     if (!hass.conn) return
+    const mine = ++asked
     loading.value = true
     try {
-      list.value = await send<ScriptSummary[]>({ type: 'runewatt/scripts/list' })
+      const got = await send<ScriptSummary[]>({ type: 'runewatt/scripts/list' })
+      if (mine !== asked) return
+      list.value = got
       supported.value = true
     } catch (e) {
       if (e instanceof HassCommandError && e.code === 'unknown_command') supported.value = false
@@ -36,7 +43,7 @@ export const useScripts = defineStore('scripts', () => {
         list.value = []
       } else toasts.push(message(e), 'error')
     } finally {
-      loading.value = false
+      if (mine === asked) loading.value = false
     }
   }
 
@@ -63,15 +70,28 @@ export const useScripts = defineStore('scripts', () => {
     }
   }
 
-  async function remove(id: string): Promise<boolean> {
+  const trash = useTrash('scripts', send, refresh)
+  /** Delete (kept as recently deleted, with Undo in the toast). */
+  const remove = (id: string) => trash.remove(id, list.value.find((x) => x.id === id)?.config.alias || id)
+
+  /** Save a copy under a new id; its id, or null. */
+  async function duplicate(id: string): Promise<string | null> {
     try {
-      await send({ type: 'runewatt/scripts/delete', script_id: id })
-      toasts.push(t('aus.deleted'), 'success')
+      const s = await get(id)
+      const { id: _id, ...doc } = JSON.parse(JSON.stringify(s.config)) as ScriptDoc
+      void _id
+      const alias = copyName(String(doc.alias || id))
+      if (!trash.items.value.length) await trash.load()
+      const taken = (x: string) =>
+        RESERVED_IDS.includes(x) || list.value.some((y) => y.id === x) || trash.items.value.some((y) => y.id === x) || !!hass.entities[`script.${x}`]
+      const nid = freeId(alias, taken, 'script')
+      await send({ type: 'runewatt/scripts/save', script_id: nid, script: { ...doc, alias } })
       void refresh()
-      return true
+      toasts.push(t('dup.made'), 'success')
+      return nid
     } catch (e) {
       toasts.push(message(e), 'error')
-      return false
+      return null
     }
   }
 
@@ -115,5 +135,5 @@ export const useScripts = defineStore('scripts', () => {
     },
   )
 
-  return { list, supported, loading, refresh, get, save, validate, remove, run, stop, traces, trace, running }
+  return { list, supported, loading, refresh, get, save, validate, remove, duplicate, trashed: trash.items, loadTrash: trash.load, restore: trash.restore, purge: trash.purge, run, stop, traces, trace, running }
 })

@@ -52,6 +52,7 @@ pub mod statistics;
 pub mod sun;
 pub mod templates;
 mod temporal;
+pub mod trash;
 pub mod user_data;
 mod vacuum_rooms;
 pub mod webhooks;
@@ -667,6 +668,28 @@ fn record_start(activity: &runewatt_api::activity::ActivityLog, store: &dyn rune
             activity.system("updated", serde_json::json!({"version": version, "previous": previous}));
         }
         _ => activity.system("started", serde_json::json!({"version": version})),
+    }
+}
+
+/// A signed-in principal holding `scopes` (an admin user when they include `admin`), for tests.
+#[cfg(test)]
+pub(crate) fn test_principal(scopes: &[&str]) -> runewatt_api::auth::Principal {
+    use runewatt_api::auth::{Principal, TokenKind, User};
+    Principal {
+        user: User {
+            id: "u".into(),
+            name: "Owner".into(),
+            is_owner: true,
+            is_admin: scopes.contains(&"admin"),
+            system_generated: false,
+            is_active: true,
+        },
+        token_id: "t".into(),
+        token_name: "t".into(),
+        kind: TokenKind::User,
+        scopes: Arc::new(runewatt_api::scope::ScopeSet::parse_all(scopes).unwrap()),
+        expires_at: None,
+        via: runewatt_api::activity::Via::Rest,
     }
 }
 

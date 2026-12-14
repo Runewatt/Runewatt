@@ -73,8 +73,16 @@ returns those entities as they are now, written as a scene's `entities`: the eas
 one is to set the room up, capture it, and save that.
 
 Also: `GET /api/runewatt/scenes` (list), `GET` and `DELETE /api/runewatt/scenes/<id>`, and over
-WebSocket `runewatt/scenes/list`, `get`, `delete` and `validate`. Scenes are stored in
-`.storage/runewatt.scenes`.
+WebSocket `runewatt/scenes/list`, `get`, `delete`, `validate`, `trash`, `restore` and `purge`.
+Scenes are stored in `.storage/runewatt.scenes`.
+
+**Recently deleted.** A deleted scene is kept for 30 days (at most 200) in
+`.storage/runewatt.trash.scenes`, which nothing reads at startup. `GET /api/runewatt/scene_trash`
+lists them, `POST /api/runewatt/scene_trash/<id>/restore` puts one back (it needs the scene's
+scopes, and fails while a scene or `scene.<id>` entity has the id), and `DELETE
+/api/runewatt/scene_trash/<id>` deletes it for good; both need `automations:write`. Saving a new
+scene under a deleted one's id replaces the deleted one. In the app a delete shows Undo, and
+**Duplicate** in the editor saves a "… copy" under a new id.
 
 ## Permissions
 
