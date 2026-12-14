@@ -152,7 +152,7 @@ onBeforeUnmount(() => { epoch++; clearInterval(timer) })
           <CopyButton :text="signIn.code" small />
         </div>
         <p v-if="signIn.left === 0" class="hint" role="status">{{ t('setup.code_gone') }}</p>
-        <p v-else class="hint" role="status">{{ t('setup.code_waiting') }}<template v-if="signIn.left !== null"> {{ t('setup.code_left', { time: clock(signIn.left) }) }}</template></p>
+        <p v-else class="hint" role="status">{{ t('setup.code_waiting') }}{{ signIn.left === null ? '' : ` ${t('setup.code_left', { time: clock(signIn.left) })}` }}</p>
       </div>
       <figure v-if="signIn.qr" class="qr">
         <svg :viewBox="`0 0 ${signIn.qr.size} ${signIn.qr.size}`" role="img" :aria-label="t('setup.code_qr')" shape-rendering="crispEdges" data-testid="setup-qr">

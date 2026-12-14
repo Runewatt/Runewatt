@@ -7,7 +7,9 @@ import PluginVersion from './PluginVersion.vue'
 import PermissionChoices from './PermissionChoices.vue'
 import ConfigForm from './ConfigForm.vue'
 import SetupPanel from './SetupPanel.vue'
+import NewPip from '@/components/NewPip.vue'
 import { usePlugins } from '@/stores/plugins'
+import { setupNote } from '@/plugins/errorText'
 import { capabilityInfo, diffRequest, grantKey, riskOf, trustTier, type ConsentDiff, type InstalledPlugin, type RegistryPlugin, type Risk } from '@/plugins/types'
 import { locale, t, type Key } from '@/i18n'
 
@@ -48,6 +50,12 @@ const newCaps = computed(() =>
 /** The rest of what changed (hosts, plain HTTP, entity types, limits, signer), as the server says it. */
 const otherChanges = computed(() => (props.diff?.summary ?? []).filter((line) => !newCaps.value.length || !line.startsWith('new capability ')))
 
+// A plugin without a setup step that said, when it started, what it waits for.
+const waiting = computed(() => {
+  const p = props.plugin
+  if (props.mode !== 'edit' || !p || !('plugin_id' in p) || p.setup || !p.needs_setup || !p.last_error) return null
+  return setupNote(p.last_error)
+})
 const caps = computed(() => (props.plugin?.capabilities ?? []).map(c => ({ ...c, key: grantKey(c), risk: riskOf(c) })))
 const consent = computed(() => props.plugin?.consent)
 const connectionLabel = (host: string) => /^\{config\.[a-zA-Z0-9_]+\}$/.test(host) ? t('cps.configured_server') : host
@@ -110,7 +118,7 @@ function inspectLimits() {
         <div>
           <div class="title-row">
             <h2 v-if="upgrade" id="cap-title">{{ t('cps.update_q', { name: plugin.name, from: upgrade.from, to: plugin.version }) }}</h2>
-            <h2 v-else id="cap-title">{{ t(mode === 'install' ? 'cps.install_q' : plugin.setup ? 'setup.manage' : 'cps.perms_of', { name: plugin.name }) }}</h2>
+            <h2 v-else id="cap-title">{{ t(mode === 'install' ? 'cps.install_q' : plugin.setup || waiting ? 'setup.manage' : 'cps.perms_of', { name: plugin.name }) }}</h2>
             <PluginVersion :version="plugin.version" />
           </div>
         </div>
@@ -118,6 +126,8 @@ function inspectLimits() {
       </div>
 
       <p class="summary">{{ plugin.summary }}</p>
+
+      <p v-if="waiting" class="waiting" role="status" data-testid="setup-waiting"><Icon name="sliders" :size="18" /><span><strong>{{ t('setup.needs_setup') }}.</strong> {{ waiting }}</span><NewPip id="plugin-needs-setup" /></p>
 
       <SetupPanel v-if="mode === 'edit' && 'plugin_id' in plugin && plugin.setup" :key="plugin.plugin_id" :plugin="plugin" :found="foundAddresses" />
 
@@ -394,6 +404,8 @@ function inspectLimits() {
   color: var(--ink-muted);
 }
 .hint { color: var(--ink-muted); font-size: var(--t-s); }
+.waiting { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 12px 14px; border-left: 3px solid var(--warn); border-radius: 8px; background: color-mix(in srgb, var(--warn) 12%, transparent); font-size: var(--t-s); }
+.waiting :deep(svg) { flex: none; margin-top: 1px; color: var(--warn); }
 .disclosure { border-top: 1px solid var(--line); padding-top: 16px; min-width: 0; }
 .disclosure > summary { cursor: pointer; font-weight: calc(var(--weight-label) + 50); }
 .disclosure > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }

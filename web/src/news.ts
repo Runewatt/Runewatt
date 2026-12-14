@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'plugin-needs-setup', date: '2026-12-13', where: '/plugins', crumb: ['Plugins', 'Installed'],
+    title: 'Plugins say what they need',
+    body: 'A plugin that is missing an account, a key or a password, or whose password was turned down, now shows Needs setup with what to fix, instead of saying it couldn\'t start and trying again and again. Its settings open with the reason at the top, and it starts as soon as you save them.',
+  },
+  {
     id: 'plugin-sign-in-code', date: '2026-12-13', where: '/plugins', crumb: ['Plugins', 'Installed'],
     title: 'Sign in with a code',
     body: 'Plugins that sign in to an online account, such as OneDrive and Google Drive, or Plex when a server wants a token, now show a large code, the address to open on your phone or computer, and a QR code to scan. Enter the code there and setup turns to Connected by itself, with no restart. A countdown shows how long the code lasts, and a new one comes when it runs out.',

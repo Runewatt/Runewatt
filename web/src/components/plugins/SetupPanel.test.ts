@@ -113,7 +113,7 @@ it('shows a sign-in code with its address, a QR code and a countdown, and turns 
     expect(link.rel).toBe('noopener noreferrer')
     expect(el.querySelector('[data-testid="setup-qr"] path')?.getAttribute('d')).toMatch(/^M4 4h7/)
     expect(el.querySelector('.detail')).toBeNull() // The same in words, for older pages.
-    expect(el.textContent).toContain('The code runs out in 1:05.')
+    expect(el.textContent).toContain('This page updates by itself. The code runs out in 1:05.')
     vi.advanceTimersByTime(1000); await flush()
     expect(el.textContent).toContain('The code runs out in 1:04.')
     // Asks every 2 seconds while the code shows.

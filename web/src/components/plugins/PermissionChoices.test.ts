@@ -3,7 +3,7 @@ import { createApp, h, nextTick, ref, type App } from 'vue'
 import { createPinia } from 'pinia'
 import PermissionChoices from './PermissionChoices.vue'
 import CapabilitySheet from './CapabilitySheet.vue'
-import type { CapabilityRequest, ConsentDiff, RegistryPlugin } from '@/plugins/types'
+import type { CapabilityRequest, ConsentDiff, InstalledPlugin, RegistryPlugin } from '@/plugins/types'
 
 let app: App | undefined
 afterEach(() => { app?.unmount(); document.body.innerHTML = '' })
@@ -166,3 +166,26 @@ it.each(['high-risk grant', 'untrusted package', 'insecure HTTP', 'upgrade'] as 
     expect(confirm.disabled).toBe(false)
   },
 )
+
+it('says what a plugin without a setup step waits for, as its own start reported it', async () => {
+  const plugin: InstalledPlugin = {
+    id: 'runewatt.ecobee', ref: 'runewatt.ecobee@1', name: 'ecobee', version: '1', publisher: 'Test',
+    summary: 'Thermostats', category: 'climate', size_bytes: 10, updated: '2026-12-13',
+    provenance: { verified: true, tier: 'verified', source_repo: 'example/ecobee', digest: 'abc' }, capabilities: [],
+    plugin_id: 'runewatt.ecobee', status: 'retrying', needs_setup: true, grants: [], entities: 0,
+    resources: { cpu_pct: 0, mem_bytes: 0, mem_limit_bytes: 0, restarts: 0 },
+    last_error: 'init failed: invalid: not set up yet: enter your ecobee account\'s email and password',
+  }
+  const el = document.createElement('div')
+  document.body.appendChild(el)
+  app = createApp({ render: () => h(CapabilitySheet, { plugin, mode: 'edit' }) }).use(createPinia())
+  app.mount(el)
+  await nextTick()
+  expect(document.querySelector('#cap-title')?.textContent).toBe('Set up ecobee')
+  expect(document.querySelector('[data-testid="setup-waiting"]')?.textContent).toBe('Needs setup. Enter your ecobee account\'s email and password.')
+  app.unmount()
+  app = createApp({ render: () => h(CapabilitySheet, { plugin: { ...plugin, needs_setup: false, status: 'running', last_error: undefined }, mode: 'edit' }) }).use(createPinia())
+  app.mount(el)
+  await nextTick()
+  expect(document.querySelector('[data-testid="setup-waiting"]')).toBeNull()
+})
