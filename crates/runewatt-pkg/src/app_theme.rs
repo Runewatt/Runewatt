@@ -97,6 +97,9 @@ pub const EDGE_COLORS: &[&str] = &["line", "accent", "glow", "on", "selection"];
 pub const MAX_EDGE_CYCLE: usize = 4;
 /// How a thermostat draws its scale: a smooth arc with a knob, or a ruled dial with ticks.
 pub const GAUGE_STYLES: &[&str] = &["arc", "ticks"];
+/// How dashboard gauge cards draw their value: a smooth arc, a ruled arc of ticks, a row of LED
+/// segments, or a flat bar (`METER_STYLES` in the UI).
+pub const METER_STYLES: &[&str] = &["arc", "ticks", "segments", "bar"];
 /// Rows of keys on tiles: separate rounded keys, or a joined bank of square keys.
 pub const KEY_STYLES: &[&str] = &["separate", "bank", "rounded"];
 /// Sliders: a round knob on a smooth track, or a flat bar on a stepped track.
@@ -485,7 +488,7 @@ pub fn validate_app_theme(input: &Value) -> Checked {
     if let Some(w) = o.get("widgets")
         && let Some(w) = v.obj("widgets", w)
     {
-        v.only("widgets", w, &["gauge", "keys", "slider", "chart", "tag", "actions"]);
+        v.only("widgets", w, &["gauge", "keys", "slider", "chart", "tag", "actions", "meter"]);
         let mut m = Map::new();
         pick(&mut v, &mut m, w, "widgets", "gauge", GAUGE_STYLES);
         pick(&mut v, &mut m, w, "widgets", "keys", KEY_STYLES);
@@ -493,6 +496,7 @@ pub fn validate_app_theme(input: &Value) -> Checked {
         pick(&mut v, &mut m, w, "widgets", "chart", CHART_STYLES);
         pick(&mut v, &mut m, w, "widgets", "tag", TILE_TAGS);
         pick(&mut v, &mut m, w, "widgets", "actions", ACTION_STYLES);
+        pick(&mut v, &mut m, w, "widgets", "meter", METER_STYLES);
         out.insert("widgets".into(), m.into());
     }
     let mut readout = None;
@@ -823,6 +827,11 @@ mod tests {
         let mut r = base();
         r["widgets"] = json!({"keys": "rounded"});
         assert_eq!(validate_app_theme(&r).unwrap()["widgets"], json!({"keys": "rounded"}));
+        // Gauge cards take a look too.
+        r["widgets"] = json!({"meter": "segments"});
+        assert_eq!(validate_app_theme(&r).unwrap()["widgets"], json!({"meter": "segments"}));
+        r["widgets"] = json!({"meter": "dial"});
+        assert!(validate_app_theme(&r).is_err());
     }
 
     #[test]

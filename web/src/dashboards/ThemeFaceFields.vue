@@ -1,11 +1,12 @@
 <script setup lang="ts">
 // The theme editor's faces and shapes: built-in faces or a theme pack's fonts for headings, text,
 // numbers and captions (`type`, `type.faces`), and the app themes' corner shapes, pills and dots
-// (`effects.corners`, `pills`, `dots`). Pack fonts are offered for a theme made from a pack.
+// (`effects.corners`, `pills`, `dots`), and how gauge cards draw their value (`effects.meter`).
+// Pack fonts are offered for a theme made from a pack.
 import { computed } from 'vue'
 import NewPip from '@/components/NewPip.vue'
 import { markSeen } from '@/news'
-import { CORNER_SHAPES, DOT_SHAPES, PILL_SHAPES } from '@/themes/schema'
+import { CORNER_SHAPES, DOT_SHAPES, METER_STYLES, PILL_SHAPES } from '@/themes/schema'
 import { t as tr, type Key } from '@/i18n'
 import { FONT_CHOICES } from './theme'
 import { faceValue, setFace, type FaceSlot } from './packFaces'
@@ -36,12 +37,12 @@ function pickFace(slot: FaceSlot, value: string) {
   markSeen('theme-editor-faces')
   emit('update', (t) => setFace(t, slot, value))
 }
-function setEffect<K extends 'corners' | 'pills' | 'dots'>(k: K, v: string) {
-  markSeen('theme-editor-faces')
+function setEffect<K extends 'corners' | 'pills' | 'dots' | 'meter'>(k: K, v: string) {
+  markSeen(k === 'meter' ? 'themeable-meters' : 'theme-editor-faces')
   emit('update', (t) => {
     const effects: Record<string, unknown> = { ...(t.effects ?? {}) }
-    // Round is what a dashboard theme draws when left out.
-    if (v === 'round') delete effects[k]
+    // Round corners and an arc are what a dashboard theme draws when left out.
+    if (v === (k === 'meter' ? 'arc' : 'round')) delete effects[k]
     else effects[k] = v
     t.effects = effects as DashboardTheme['effects']
     if (!Object.keys(effects).length) delete t.effects
@@ -78,6 +79,11 @@ function setEffect<K extends 'corners' | 'pills' | 'dots'>(k: K, v: string) {
     <label class="field"><span>{{ tr('te.dot_shape') }}</span>
       <select class="input" :value="theme.effects?.dots ?? 'round'" @change="(e) => setEffect('dots', (e.target as HTMLSelectElement).value)">
         <option v-for="d in DOT_SHAPES" :key="d" :value="d">{{ tr(`te.dt.${d}`) }}</option>
+      </select>
+    </label>
+    <label class="field"><span>{{ tr('te.meter_style') }}<NewPip id="themeable-meters" /></span>
+      <select class="input" :value="theme.effects?.meter ?? 'arc'" @change="(e) => setEffect('meter', (e.target as HTMLSelectElement).value)">
+        <option v-for="m in METER_STYLES" :key="m" :value="m">{{ tr(`meter.style.${m}`) }}</option>
       </select>
     </label>
   </div>

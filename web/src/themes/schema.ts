@@ -204,6 +204,14 @@ export type TileTag = (typeof TILE_TAGS)[number]
 export const ACTION_STYLES = ['chips', 'tiles'] as const
 export type ActionStyle = (typeof ACTION_STYLES)[number]
 
+/**
+ * How dashboard gauge cards draw their value (`widgets.meter`): a smooth arc with round caps, a
+ * ruled arc of square ticks lit up to the value, a row of LED segments under a readout, or a flat
+ * square-ended bar under a readout. A card's own `style` option wins over the theme's.
+ */
+export const METER_STYLES = ['arc', 'ticks', 'segments', 'bar'] as const
+export type MeterStyle = (typeof METER_STYLES)[number]
+
 /** Palette tokens a theme may color a dashboard headline's marked span with (`text.mark`). */
 export const MARK_TOKENS = ['accent', 'on', 'warn', 'danger', 'glow'] as const
 export type MarkToken = (typeof MARK_TOKENS)[number]
@@ -215,7 +223,7 @@ export const MAX_TITLE_MARK_LEN = 60
 export const MIN_MARK_CONTRAST = 3
 
 /** The `widgets` settings and their choices; the first choice is the default. */
-export const WIDGET_CHOICES = [['gauge', GAUGE_STYLES], ['keys', KEY_STYLES], ['slider', SLIDER_STYLES], ['chart', CHART_STYLES], ['tag', TILE_TAGS], ['actions', ACTION_STYLES]] as const
+export const WIDGET_CHOICES = [['gauge', GAUGE_STYLES], ['keys', KEY_STYLES], ['slider', SLIDER_STYLES], ['chart', CHART_STYLES], ['tag', TILE_TAGS], ['actions', ACTION_STYLES], ['meter', METER_STYLES]] as const
 
 /** Text weights a theme can set (`weights`), with their allowed range (app_theme.rs). */
 export const WEIGHT_RANGES = [['body', 300, 500], ['label', 400, 700], ['strong', 500, 800]] as const
@@ -366,9 +374,10 @@ export interface Theme {
   nav?: { bg: string; ink: string; selected?: string; selectedInk?: string; frame?: NavFrame; blocks?: string[] }
   /**
    * The form of tile widgets (see GAUGE_STYLES, KEY_STYLES, SLIDER_STYLES, CHART_STYLES and
-   * TILE_TAGS) and of dashboard button rows (ACTION_STYLES); each defaults to its first choice.
+   * TILE_TAGS), of dashboard button rows (ACTION_STYLES) and gauge cards (METER_STYLES); each
+   * defaults to its first choice.
    */
-  widgets?: { gauge?: GaugeStyle; keys?: KeyStyle; slider?: SliderStyle; chart?: ChartStyle; tag?: TileTag; actions?: ActionStyle }
+  widgets?: { gauge?: GaugeStyle; keys?: KeyStyle; slider?: SliderStyle; chart?: ChartStyle; tag?: TileTag; actions?: ActionStyle; meter?: MeterStyle }
   /**
    * Big readings (a thermostat's temperature and target, sensor values, a player's times) sit in
    * an inset window of `bg` with `ink` digits in the numbers face. The ink must reach 4.5:1.

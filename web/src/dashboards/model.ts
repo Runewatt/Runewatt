@@ -7,9 +7,10 @@ import type { IconName } from '@/components/icons'
 import { locale, t, type Key } from '@/i18n'
 import { domainOf, entityName, formatNumber } from '@/utils/entity'
 import { CARD_TYPES, type Card, type CardAction, type CardType, type Condition, type Dashboard, type Section, type TapAction } from './types'
-import { validAssetRef, validateOverride, type Checked } from './theme'
+import { normalizeHex, validAssetRef, validateOverride, type Checked } from './theme'
+import { ENTITY_COLOR, SEVERITY_ENDS } from './meter'
 import { MAP_DOMAINS } from './map'
-import { MAX_TITLE_MARK_LEN } from '@/themes/schema'
+import { MAX_TITLE_MARK_LEN, METER_STYLES } from '@/themes/schema'
 import { isPlainText } from '@/themes/text'
 
 export const MAX_SECTIONS = 20
@@ -54,7 +55,7 @@ export const OPTION_KEYS: Record<CardType, string[]> = {
   tile: [],
   toggle: [],
   slider: ['attribute', 'min', 'max', 'step'],
-  gauge: ['min', 'max', 'unit', 'bands'],
+  gauge: ['min', 'max', 'unit', 'bands', 'style', 'color', 'severity', 'warn', 'danger'],
   chart: ['hours', 'style'],
   list: ['filter', 'empty'],
   'button-row': ['layout'],
@@ -545,6 +546,10 @@ function checkOptions(v: V, path: string, o: Card) {
       break
     case 'gauge':
       text('unit', 8)
+      choice('style', METER_STYLES)
+      choice('severity', SEVERITY_ENDS)
+      for (const k of ['warn', 'danger']) if (op[k] !== undefined && !(typeof op[k] === 'number' && Math.abs(op[k] as number) <= 1e9)) v.bad(`${path}.${k}`, 'vx.number')
+      if (op.color !== undefined && op.color !== ENTITY_COLOR && !normalizeHex(op.color, false)) v.bad(`${path}.color`, 'tz.hex', { example: '#1a2b3c' })
       break
     case 'chart':
       int('hours', 1, 168)

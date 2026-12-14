@@ -17,7 +17,7 @@
 //   runewatt/dashboards/assets/list                  -> ArtworkEntry[]
 //   runewatt/dashboards/font {font_id}               -> {content_type, data (base64)}
 
-import type { CornerShape, DotShape, PillShape } from '@/themes/schema'
+import type { CornerShape, DotShape, MeterStyle, PillShape } from '@/themes/schema'
 import type { PackFace } from '@/themes/packFonts'
 
 export const CARD_TYPES = [
@@ -87,6 +87,8 @@ export interface DashboardTheme {
     corners?: CornerShape
     pills?: PillShape
     dots?: DotShape
+    /** How gauge cards draw their value (themes/schema.ts METER_STYLES). */
+    meter?: MeterStyle
   }
   cards?: Partial<Record<'default' | CardType, CardStyle>>
   states?: Partial<Record<'light' | 'heat' | 'cool' | 'open' | 'locked' | 'alarm' | 'motion', string>>
@@ -149,6 +151,13 @@ export interface CardOptions {
   step?: number
   unit?: string
   bands?: { from: number; color: string }[]
+  /** gauge: the card's own color, a hex or `entity` (the entity's `color` attribute, like an ink's). */
+  color?: string
+  /** gauge: which end of the scale is bad, colored in the theme's warn and danger colors. */
+  severity?: 'low' | 'high' | 'none'
+  /** gauge: where a reading turns to a warning, and to danger. */
+  warn?: number
+  danger?: number
   hours?: number
   template?: string
   size?: 's' | 'm' | 'l'
@@ -176,8 +185,8 @@ export interface CardOptions {
   labels?: Record<string, string>
   icons?: Record<string, string>
   show?: string[]
-  /** chart: line | area | bar; clock: digital | analog */
-  style?: 'line' | 'area' | 'bar' | 'digital' | 'analog'
+  /** chart: line | area | bar; clock: digital | analog; gauge: a meter style (unset, the theme picks) */
+  style?: 'line' | 'area' | 'bar' | 'digital' | 'analog' | MeterStyle
   /** list: show only these rows. */
   filter?: 'active' | 'inactive' | 'unavailable'
   /** list: shown when the filter leaves nothing. */

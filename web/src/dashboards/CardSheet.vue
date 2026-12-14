@@ -8,6 +8,7 @@ import { CARD_TYPES, type Card, type CardAction, type CardType } from './types'
 import { CARD_INFO, cardBlurb, cardTitle, GAUGE_DOMAINS, IMAGE_DOMAINS, TOGGLE_DOMAINS, defaultSize, isSensitiveService, parseTemplate, renderTemplate, validateDashboard } from './model'
 import { contrast, normalizeHex } from './theme'
 import CardExtras from './CardExtras.vue'
+import GaugeFields from './GaugeFields.vue'
 import HomeCardFields from './HomeCardFields.vue'
 import { MAX_CHIP_LEN } from './model'
 import NewPip from '@/components/NewPip.vue'
@@ -365,13 +366,7 @@ function save() {
           </label>
         </template>
 
-        <template v-if="draft.type === 'gauge'">
-          <div class="row3">
-            <label class="field"><span>{{ tr('cs.min') }}</span><input v-model.number="opt.min" class="input" type="number" /></label>
-            <label class="field"><span>{{ tr('cs.max') }}</span><input v-model.number="opt.max" class="input" type="number" /></label>
-            <label class="field"><span>{{ tr('cs.unit') }}</span><input v-model="opt.unit" class="input" maxlength="8" /></label>
-          </div>
-        </template>
+        <GaugeFields v-if="draft.type === 'gauge'" :opt="opt" />
 
         <template v-if="draft.type === 'image'">
           <div class="field">

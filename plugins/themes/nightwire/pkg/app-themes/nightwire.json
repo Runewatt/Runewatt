@@ -107,7 +107,8 @@
     "slider": "bar",
     "chart": "steps",
     "tag": "code",
-    "actions": "tiles"
+    "actions": "tiles",
+    "meter": "segments"
   },
   "readout": {
     "bg": "#0A0F18",

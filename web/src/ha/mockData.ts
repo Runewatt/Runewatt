@@ -101,6 +101,11 @@ export const DEMO_SEEDS: Seed[] = [
   { entity_id: 'button.office_scan_media', state: new Date(Date.now() - 3 * 3600_000).toISOString(), area: 'office', attributes: { friendly_name: 'Scan media libraries', icon: 'mdi:folder-refresh' } },
   { entity_id: 'sensor.office_co2', state: '640', area: 'office', attributes: { friendly_name: 'CO₂', device_class: 'carbon_dioxide', unit_of_measurement: 'ppm', state_class: 'measurement' } },
   { entity_id: 'sensor.office_temperature', state: '21.9', area: 'office', attributes: { friendly_name: 'Temperature', device_class: 'temperature', unit_of_measurement: '°C', state_class: 'measurement' } },
+  // The office printer's inks, as a network printer reports them: each with its color and the level it calls low.
+  { entity_id: 'sensor.office_printer_black_ink', state: '81', area: 'office', attributes: { friendly_name: 'Black ink', icon: 'mdi:water', unit_of_measurement: '%', state_class: 'measurement', low: 10, color: '#000000', type: 'ink-cartridge' } },
+  { entity_id: 'sensor.office_printer_cyan_ink', state: '79', area: 'office', attributes: { friendly_name: 'Cyan ink', icon: 'mdi:water', unit_of_measurement: '%', state_class: 'measurement', low: 10, color: '#00FFFF', type: 'ink-cartridge' } },
+  { entity_id: 'sensor.office_printer_magenta_ink', state: '43', area: 'office', attributes: { friendly_name: 'Magenta ink', icon: 'mdi:water', unit_of_measurement: '%', state_class: 'measurement', low: 10, color: '#FF00FF', type: 'ink-cartridge' } },
+  { entity_id: 'sensor.office_printer_yellow_ink', state: '8', area: 'office', attributes: { friendly_name: 'Yellow ink', icon: 'mdi:water', unit_of_measurement: '%', state_class: 'measurement', low: 10, color: '#FFFF00', type: 'ink-cartridge' } },
   // Hallway
   { entity_id: 'light.hallway', state: 'off', area: 'hallway', attributes: light('Hallway', { color_mode: null, brightness: null }) },
   { entity_id: 'camera.front_door', state: 'idle', area: 'hallway', attributes: { friendly_name: 'Front door camera', supported_features: 2, frontend_stream_type: 'web_rtc', brand: 'Demo', entity_picture: publicUrl('demo/camera-front-door.jpg') } },

@@ -2496,8 +2496,8 @@
  {
   "id": "runewatt.theme_nightwire",
   "name": "Nightwire",
-  "version": "0.3.0",
-  "description": "A cyberpunk look for the whole app and its dashboards: a rain-dark terminal with cyan instruments, acid-yellow controls and hot-pink edges. Antonio capitals over Space Grotesk text with IBM Plex Mono captions, panels cut at opposite corners, a faint cyan grid, a NIGHTWIRE brand on the rail with hot-pink headline words, and an original neon megacity illustration behind it all. Includes the Nightwire dashboard theme and an Afterhours home dashboard. Artwork: an original illustration generated for this pack (prompt: a cyberpunk megacity at night seen from a high, rain-soaked apartment balcony; stacked towers, cables and patched hardware; electric cyan and hot-magenta light with acid-yellow accents through smoky rain; the city massed to the right, the left kept dark for overlaid text; no people, text, logos or known characters).",
+  "version": "0.4.0",
+  "description": "A cyberpunk look for the whole app and its dashboards: a rain-dark terminal with cyan instruments, acid-yellow controls and hot-pink edges. Antonio capitals over Space Grotesk text with IBM Plex Mono captions, panels cut at opposite corners, LED segment gauges that warn in amber and red, a faint cyan grid, a NIGHTWIRE brand on the rail with hot-pink headline words, and an original neon megacity illustration behind it all. Includes the Nightwire dashboard theme and an Afterhours home dashboard. Artwork: an original illustration generated for this pack (prompt: a cyberpunk megacity at night seen from a high, rain-soaked apartment balcony; stacked towers, cables and patched hardware; electric cyan and hot-magenta light with acid-yellow accents through smoky rain; the city massed to the right, the left kept dark for overlaid text; no people, text, logos or known characters).",
   "keywords": [
    "theme",
    "app theme",
@@ -2563,7 +2563,8 @@
      "elevation": 1,
      "corners": "chamfer",
      "pills": "corners",
-     "dots": "square"
+     "dots": "square",
+     "meter": "segments"
     },
     "cards": {
      "default": {
@@ -2748,7 +2749,8 @@
      "slider": "bar",
      "chart": "steps",
      "tag": "code",
-     "actions": "tiles"
+     "actions": "tiles",
+     "meter": "segments"
     },
     "readout": {
      "bg": "#0A0F18",
@@ -2823,20 +2825,9 @@
          "min": 0,
          "max": 3000,
          "unit": "W",
-         "bands": [
-          {
-           "from": 0,
-           "color": "#37f0ec"
-          },
-          {
-           "from": 1500,
-           "color": "#e1ff47"
-          },
-          {
-           "from": 2500,
-           "color": "#ff58b7"
-          }
-         ]
+         "severity": "high",
+         "warn": 1500,
+         "danger": 2500
         },
         "h": 2
        }

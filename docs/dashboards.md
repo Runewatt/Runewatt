@@ -37,6 +37,8 @@ A dashboard is a JSON document (`format: 1`):
 - **Card types:**
   - `tile`: the rich device tile, picked by domain
   - `toggle`, `slider`, `gauge`, `chart` (up to 6 sensors), `list` (up to 24 entities)
+  - `gauge` takes `min`, `max`, `unit` and up to 5 color `bands` (`{from, color}`), plus a look,
+    a color and warning levels, see [Gauges](#gauges)
   - `button-row`: up to 8 actions, as small chips in a row or big tiles in a grid
     (`options.layout`, see below)
   - `value-text`: a safe template, see below
@@ -316,6 +318,35 @@ on: 18 cards that must be accepted, and 44 cards plus some sections and dashboar
 refused. Rust runs them in `shared_parity_cases`, and the web side in
 `web/src/dashboards/lovelace.test.ts`. Both also validate the showcase dashboards.
 
+## Gauges
+
+A gauge card draws one number on its `min`–`max` scale (0–100 by default):
+
+- **Look** (`options.style`): `arc` (a smooth 240° arc with round ends, the default), `ticks` (a
+  ruled 240° arc of 41 square ticks, every fifth one longer, lit up to the reading), `segments`
+  (the reading in the numbers face over a row of 20 LED cells and the scale's ends) or `bar` (the
+  same reading over a flat, square-ended bar). Left out, the theme picks: a pinned app theme's or
+  the app theme's `widgets.meter`, or a dashboard theme's `effects.meter`; `arc` when none does.
+  Lit ticks, cells and bars glow by the theme's `effects.glow`.
+- **Color** (`options.color`): a hex color, or `entity` for the entity's own `color` attribute
+  (a printer's ink sensors report theirs, docs `plugins/ipp`), so black, cyan, magenta and yellow
+  ink each read in their own color. A color the user picks may be as dark as the card, so lit
+  cells and bars take a thin ring in the text color, and the number stays in the text color. A
+  `bands` color the reading is in wins over it; with neither, the theme's `accent`.
+- **Warnings** (`options.severity`): `low` (a low reading is bad: ink, a battery) or `high` (a
+  high one is: power draw, CO₂), or `none`. Past `options.warn` the gauge turns the theme's
+  `warn` color and shows a Low or High tag lettered like captions; past `options.danger`, its
+  `danger` color and Very low or Very high. Without levels, a low end warns at the entity's own
+  `low` attribute when it has one, else a fifth of the way in; danger is halfway from the warning
+  to the end of the scale. Left out, an entity that reports a `low` level (ink, toner) warns at
+  it, so a printer's gauges warn as the printer does. The warning colors win over bands and the
+  card's color. The card is a `role="meter"` with its value, and its `aria-valuetext` names the
+  warning too.
+
+Everything is checked the same way in `web/src/dashboards/model.ts` and
+`crates/runewatt-pkg/src/dashboard_gauge.rs`; the pure parts (the style a card draws in, its
+place on the scale, lit cells, severity and color) are in `web/src/dashboards/meter.ts`.
+
 ## Lovelace coverage
 
 | Lovelace | Runewatt |
@@ -326,7 +357,7 @@ refused. Rust runs them in `shared_parity_cases`, and the web side in
 | button | `button` (toggle, navigate, call) and `button-row` |
 | tile, light, thermostat, media-control, humidifier | `tile` (picked by domain) |
 | entity, sensor | `tile`, `statistic` with `graph` |
-| gauge | `gauge` (colored bands) |
+| gauge | `gauge` (colored bands, arc, ticks, LED segments or bar, warning levels, the entity's own color) |
 | history-graph, statistics-graph | `chart` (line, area, bar) |
 | statistic | `statistic` (time-weighted mean, min, max, change, current) |
 | area | `area` |
@@ -439,7 +470,8 @@ commands.
 - **Corner shapes** are the app themes' (docs/ui.md): `effects.corners` is round, bevel, notch,
   scoop, squircle, leaf or chamfer, sized by `radius`; `effects.pills: corners` gives buttons,
   chips and tabs the small radius and that shape; `effects.dots: square` squares status dots.
-  Left out, all three stay round, whatever the app theme draws.
+  Left out, all three stay round, whatever the app theme draws. `effects.meter` (`arc`, `ticks`,
+  `segments`, `bar`) is how its gauge cards draw their value ([Gauges](#gauges)); left out, the arc.
 - **Text** (optional) is the app themes' theme text without the brand, since a dashboard has no
   rail: a `subtitle` under the headline (plain text, up to 80 characters on one line) and the
   `mark` token (`accent`, `on`, `warn`, `danger`, `glow`) that colors the headline words the
@@ -537,8 +569,8 @@ Appearance, in the same JSON the Appearance page imports and exports (docs/ui.md
   `headings.icons` and `headings.bar` are true or false, and `labels` take a heading case,
   tracking -0.05–0.3 em and a face slot (`display`, `body`, `numbers` or `mono`);
 - `widgets` take `gauge` (`arc`, `ticks`), `keys` (`separate`, `bank`, `rounded`), `slider` (`round`, `bar`),
-  `chart` (`line`, `steps`, `bars`), `tag` (`none`, `code`) and `actions` (`chips`, `tiles`), and
-  nothing else;
+  `chart` (`line`, `steps`, `bars`), `tag` (`none`, `code`), `actions` (`chips`, `tiles`) and
+  `meter` (`arc`, `ticks`, `segments`, `bar`), and nothing else;
 - a `texture` names a PNG, WebP or JPEG under `assets/` in the same pack, at most 512 px on a side
   and 256 KiB, or with `fit: cover` (artwork covering the page) at most 1920 px and 1 MiB. Each of
   its pixels is laid over `bg`, under the theme's `veil` of `bg` (0–0.95) and, for glass themes,
@@ -760,8 +792,10 @@ The polyglot case installs, but the re-encode strips its payload.
     `pkg/fonts/`): Antonio for headings and numbers, Space Grotesk for text, and IBM Plex Mono
     400 and 500 for captions and code tags (the `mono` face). The dashboard theme uses them too
     (`type.faces`), with the same chamfered corners, pills and square dots.
+  - Gauges as a row of LED segments under an Antonio readout (`widgets.meter` and the dashboard
+    theme's `effects.meter`: `segments`), amber and red past their warning levels.
   - An *Afterhours* template: the city as a hero card (`layout: hero`) beside the clock,
-    thermostat with power draw, scenes as big tiles and room lights, drawn in the app theme
+    thermostat with power draw (warning from 1.5 kW, danger from 2.5 kW), scenes as big tiles and room lights, drawn in the app theme
     (`app:nightwire`). Button rows draw as big tiles everywhere under it (`widgets.actions`).
   - Theme text: a NIGHTWIRE brand on the rail, "All systems live after dark" under each
     headline, and marked headline words in hot pink (`mark: glow`), in *Afterhours*

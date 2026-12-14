@@ -73,7 +73,7 @@ const NEEDS_ENTITIES: &[&str] = &["chart", "list", "glance", "logbook", "map", "
 fn option_keys(ty: &str) -> &'static [&'static str] {
     match ty {
         "slider" => &["attribute", "min", "max", "step"],
-        "gauge" => &["min", "max", "unit", "bands"],
+        "gauge" => crate::dashboard_gauge::GAUGE_OPTIONS,
         "chart" => &["hours", "style"],
         "list" => &["filter", "empty"],
         "value-text" => &["template", "size"],
@@ -802,42 +802,7 @@ fn card(v: &mut V, path: &str, val: &Value) -> Option<Value> {
                 }
             }
         }
-        "gauge" => {
-            for k in ["min", "max"] {
-                if let Some(x) = opts.get(k)
-                    && let Some(n) = v.num(&format!("{op}.{k}"), x, -1e9, 1e9)
-                {
-                    om.insert(k.into(), n.into());
-                }
-            }
-            if let Some(u) = opts.get("unit")
-                && let Some(u) = v.text(&format!("{op}.unit"), u, 0, 8)
-            {
-                om.insert("unit".into(), u.into());
-            }
-            if let Some(b) = opts.get("bands") {
-                match b {
-                    Value::Array(a) if a.len() <= 5 => {
-                        let mut bands = Vec::new();
-                        for (i, band) in a.iter().enumerate() {
-                            let bp = format!("{op}.bands[{i}]");
-                            if let Some(bo) = v.obj(&bp, band) {
-                                v.only(&bp, bo, &["from", "color"]);
-                                let from =
-                                    v.num(&format!("{bp}.from"), bo.get("from").unwrap_or(&Value::Null), -1e9, 1e9);
-                                let color =
-                                    v.color(&format!("{bp}.color"), bo.get("color").unwrap_or(&Value::Null), false);
-                                if let (Some(f), Some(c)) = (from, color) {
-                                    bands.push(serde_json::json!({"from": f, "color": c}));
-                                }
-                            }
-                        }
-                        om.insert("bands".into(), Value::Array(bands));
-                    }
-                    _ => v.err(&format!("{op}.bands"), "must be a list of at most 5 bands"),
-                }
-            }
-        }
+        "gauge" => crate::dashboard_gauge::gauge_options(v, &op, opts, &mut om),
         "chart" => {
             int(v, &mut om, "hours", 1, 168);
             choice(v, &mut om, "style", &["line", "area", "bar"]);

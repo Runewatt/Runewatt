@@ -738,13 +738,15 @@ pub fn validate_theme(input: &Value, pack_files: Option<&[String]>) -> Checked {
     if let Some(e) = o.get("effects")
         && let Some(eo) = v.obj("effects", e)
     {
-        v.only("effects", eo, &["glow", "outline", "elevation", "corners", "pills", "dots"]);
+        v.only("effects", eo, &["glow", "outline", "elevation", "corners", "pills", "dots", "meter"]);
         let mut m = Map::new();
         // The app themes' corner shapes (`crate::app_theme`), sized by `radius`.
         for (k, list) in [
             ("corners", crate::app_theme::CORNER_SHAPES),
             ("pills", crate::app_theme::PILL_SHAPES),
             ("dots", crate::app_theme::DOT_SHAPES),
+            // How gauge cards draw their value, as the app themes' `widgets.meter`.
+            ("meter", crate::app_theme::METER_STYLES),
         ] {
             if let Some(c) = eo.get(k)
                 && let Some(c) = v.choice(&format!("effects.{k}"), c, list)

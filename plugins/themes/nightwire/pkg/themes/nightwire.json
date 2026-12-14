@@ -53,7 +53,8 @@
     "elevation": 1,
     "corners": "chamfer",
     "pills": "corners",
-    "dots": "square"
+    "dots": "square",
+    "meter": "segments"
   },
   "cards": {
     "default": {

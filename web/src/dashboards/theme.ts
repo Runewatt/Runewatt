@@ -12,7 +12,7 @@ import type { DashboardTheme, ThemeOverride, CardStyle, Background, CardType } f
 import { CARD_TYPES } from './types'
 import { num, t as tr, type Key } from '@/i18n'
 import { EDGE_SLOTS, faceFamily, litVars, photoVars, shapeVars, widgetVars } from '@/themes/apply'
-import { CORNER_SHAPES, DOT_SHAPES, FACE_SLOTS, MARK_TOKENS, type MarkToken, MAX_SUBTITLE_LEN, MIN_MARK_CONTRAST, PILL_SHAPES, isFamilyName, type Theme } from '@/themes/schema'
+import { CORNER_SHAPES, DOT_SHAPES, FACE_SLOTS, MARK_TOKENS, type MarkToken, MAX_SUBTITLE_LEN, METER_STYLES, MIN_MARK_CONTRAST, PILL_SHAPES, isFamilyName, type Theme } from '@/themes/schema'
 import { isPlainText } from '@/themes/text'
 
 export const PALETTE_KEYS = ['bg', 'surface', 'surface-2', 'surface-3', 'ink', 'ink-muted', 'line', 'accent', 'accent-ink', 'on', 'warn', 'danger', 'glow'] as const
@@ -444,10 +444,11 @@ export function validateDashboardTheme(input: unknown, packFiles: string[] | nul
   if (o.effects !== undefined) {
     const eo = v.obj('effects', o.effects)
     if (eo) {
-      v.only('effects', eo, ['glow', 'outline', 'elevation', 'corners', 'pills', 'dots'])
+      v.only('effects', eo, ['glow', 'outline', 'elevation', 'corners', 'pills', 'dots', 'meter'])
       const m: Obj = {}
-      // The app themes' corner shapes (themes/schema.ts), sized by `radius`.
-      for (const [k, list] of [['corners', CORNER_SHAPES], ['pills', PILL_SHAPES], ['dots', DOT_SHAPES]] as const) {
+      // The app themes' corner shapes (themes/schema.ts), sized by `radius`, and how gauge cards
+      // draw their value (the app themes' widgets.meter).
+      for (const [k, list] of [['corners', CORNER_SHAPES], ['pills', PILL_SHAPES], ['dots', DOT_SHAPES], ['meter', METER_STYLES]] as const) {
         if (eo[k] !== undefined) {
           const c = v.choice(`effects.${k}`, eo[k], list as readonly string[])
           if (c) m[k] = c

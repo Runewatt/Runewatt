@@ -302,7 +302,7 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
                                     //   a card's kind, section notes, the greeting): case and tracking as for
                                     //   headings, font display | body | numbers | mono (the mono face when the
                                     //   theme names one, else body, by default)
-  "widgets": { "gauge": "ticks", "keys": "bank", "slider": "bar", "chart": "bars", "tag": "code", "actions": "tiles" },
+  "widgets": { "gauge": "ticks", "keys": "bank", "slider": "bar", "chart": "bars", "tag": "code", "actions": "tiles", "meter": "segments" },
                                     // optional: the shape of controls (below); each one defaults to today's look:
                                     //   gauge arc | ticks, keys separate | bank | rounded, slider round | bar,
                                     //   chart line | steps | bars, tag none | code, actions chips | tiles
@@ -471,6 +471,11 @@ that want hardware-panel forms. Every key is optional and its first value is tod
   icon in a tinted dot over its label and its subtitle) instead of chips in a row, unless a card
   picks its own `options.layout` (docs/dashboards.md). It isn't a variable: the dashboard canvas
   hands the choice to its cards, and a dashboard with its own theme draws chips.
+- `meter` sets how dashboard gauge cards draw their value: `arc` (today's smooth arc), `ticks` (a
+  ruled arc of square ticks), `segments` (a readout over a row of LED cells) or `bar` (a readout
+  over a flat bar), unless a card picks its own `options.style`. Like `actions`, the canvas hands
+  the choice to its cards; a dashboard with its own theme uses that theme's `effects.meter`. Warn
+  and danger readings take the theme's `warn` and `danger` colors (docs/dashboards.md, Gauges).
 
 **Readouts.** `readout` sets big numbers (the thermostat's reading and target, sensor tile
 readings, the media card's times) in an inset window: `ink` on `bg` in the numbers face, like
