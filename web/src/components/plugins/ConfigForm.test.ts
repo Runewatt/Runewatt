@@ -194,4 +194,30 @@ describe('ConfigForm', () => {
     expect(el.querySelector('[data-testid="cfg-advanced"]')!.getAttribute('aria-expanded')).toBe('true')
     expect(el.querySelector('#cfg-poll_seconds-help')!.textContent).toBe('At least 2')
   })
+
+  it('shows on/off settings as a labeled switch with its help underneath', async () => {
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    const streams: JsonSchema = { type: 'object', properties: {
+      turn_on_streams: { type: 'boolean', title: 'Turn on video streams as needed', default: true, description: 'Live video needs the stream.' },
+    } }
+    const saved: Record<string, unknown>[] = []
+    app = createApp(ConfigForm, { schema: streams, value: {}, onSave: (c: Record<string, unknown>) => saved.push(c) })
+    app.use(createPinia()).mount(el)
+    await nextTick()
+    const input = field(el, 'turn_on_streams') as HTMLInputElement
+    expect(input.type).toBe('checkbox')
+    expect(input.getAttribute('role')).toBe('switch')
+    expect(input.checked).toBe(true)
+    // The switch, its track and its name share one label, so clicking the name flips it.
+    const label = input.closest('label')!
+    expect(label.textContent?.trim()).toBe('Turn on video streams as needed')
+    expect(label.querySelector('.track')).not.toBeNull()
+    const help = el.querySelector('#cfg-turn_on_streams-help')!
+    expect(input.getAttribute('aria-describedby')).toBe('cfg-turn_on_streams-help')
+    expect(label.contains(help)).toBe(false)
+    input.click()
+    await submit(el)
+    expect(saved).toEqual([{ turn_on_streams: false }])
+  })
 })

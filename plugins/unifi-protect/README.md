@@ -56,7 +56,7 @@ started (after a reconnect, say) update sensors but fire nothing.
 Live video comes from the camera's RTSP stream. Protect hands out `rtsps://` addresses on
 port 7441; Runewatt uses the same stream unencrypted on port 7447 (`rtsp://<console>:7447/<alias>`),
 which Protect serves for every stream it has turned on. When the stream at the chosen
-quality is off, the plugin turns it on through the API, unless **Turn on camera streams**
+quality is off, the plugin turns it on through the API, unless **Turn on video streams as needed**
 is off. Then only streams you turned on in Protect are used, and cameras without one show
 snapshots only. The package camera always uses the `package` stream.
 

@@ -175,12 +175,19 @@ function save() {
       <NewPip id="plugin-settings-order" />
     </div>
     <template v-if="!f.advanced || showAdvanced">
-    <label class="field">
+    <div v-if="f.kind === 'switch'" class="field">
+      <label class="switch">
+        <input data-1p-ignore v-model="draft[f.key]" type="checkbox" role="switch" :data-testid="`cfg-${f.key}`" :aria-describedby="`cfg-${f.key}-help`" />
+        <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+        <span class="lbl">{{ f.label }}</span>
+      </label>
+      <span :id="`cfg-${f.key}-help`" class="help" :class="{ err: problems[f.key] }">{{ problems[f.key] ?? help(f.key, f.p, f.kind) }}</span>
+    </div>
+    <label v-else class="field">
       <span class="lbl">{{ f.label }}<span v-if="f.required" aria-hidden="true"> *</span></span>
       <select data-1p-ignore v-if="f.kind === 'choice'" v-model="draft[f.key]" class="input">
         <option v-for="o in f.p.enum" :key="String(o)" :value="o">{{ f.p['x-enum-labels']?.[String(o)] ?? o }}</option>
       </select>
-      <input data-1p-ignore v-else-if="f.kind === 'switch'" v-model="draft[f.key]" type="checkbox" class="check" />
       <textarea data-1p-ignore
         v-else-if="f.kind === 'lines' || f.kind === 'multiline'"
         v-model="draft[f.key] as string"
@@ -320,5 +327,54 @@ textarea.input {
 }
 .help.err {
   color: var(--danger);
+}
+.switch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  cursor: pointer;
+}
+.switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.track {
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 28px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  transition: background-color 160ms;
+}
+.thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-dot);
+  background: var(--ink);
+  transition: transform 180ms var(--ease-spring);
+}
+.switch input:checked + .track {
+  background: var(--accent);
+}
+.switch input:checked + .track .thumb {
+  transform: translateX(18px);
+  background: var(--accent-ink);
+}
+.switch input:focus-visible + .track {
+  box-shadow: 0 0 0 3px var(--bg), 0 0 0 5.5px var(--accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .track,
+  .thumb {
+    transition: none;
+  }
 }
 </style>

@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.unifi_protect",
   "name": "UniFi Protect",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "api": "0.2.0",
   "setup": {
     "instructions": "Enter the address of the console that runs UniFi Protect (often not the one that runs UniFi Network) and a Protect API key from UniFi Protect > Settings > Control Plane > Integrations. Test connection checks the key and refreshes cameras, lights, sensors and chimes.",
@@ -85,9 +85,9 @@
       },
       "turn_on_streams": {
         "type": "boolean",
-        "title": "Turn on camera streams",
+        "title": "Turn on video streams as needed",
         "default": true,
-        "description": "When a camera's RTSP stream at this quality is off, turn it on in UniFi Protect for live video. Turn this off to only use streams you enabled yourself."
+        "description": "Live video needs each camera's RTSP stream at the live video quality you chose. When on, Runewatt turns that stream on in UniFi Protect if it's off. When off, only streams you've turned on yourself are used."
       },
       "poll_seconds": {
         "type": "integer",
