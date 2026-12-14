@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'bulk-entities', date: '2026-12-14', where: '/entities', crumb: ['Entities'],
+    title: 'Change many entities at once',
+    body: 'On Entities, press Select (or long-press a row on a phone, or Shift-click a range) to pick several entities, then hide or show them, disable or turn them back on, move them to an area, or remove the ones nothing provides any more, all in one go. Select all takes everything your search shows.',
+  },
+  {
     id: 'device-settings', date: '2026-12-14', where: '/entities', crumb: ['Entities'],
     title: 'Rename a device and move it to another area',
     body: 'A device\'s page, opened from the device name in any of its entities, now has a name and an area for the whole device. Moving the device moves its entities that have no area of their own; ones you put in an area yourself stay there.',

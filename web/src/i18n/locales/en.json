@@ -4419,5 +4419,65 @@
     "one": "1 entity with its own area keeps it.",
     "other": "{count} entities with their own area keep it."
   },
-  "es.area_device": "Its device's area ({name})"
+  "es.area_device": "Its device's area ({name})",
+  "bulk.label": "Selected entities",
+  "bulk.count": {
+    "one": "1 selected",
+    "other": "{count} selected"
+  },
+  "bulk.all": {
+    "one": "Select the 1 shown",
+    "other": "Select all {count} shown"
+  },
+  "bulk.done": "Stop selecting",
+  "bulk.select": "Select",
+  "bulk.select_hint": "Pick several entities to change them together. With a mouse, click their icons, Ctrl-click or Shift-click a range; on a phone, long-press one.",
+  "bulk.pick": "Select {name}",
+  "bulk.hidden_tag": "Hidden",
+  "bulk.hide": "Hide",
+  "bulk.show": "Show",
+  "bulk.disable": "Disable",
+  "bulk.enable": "Turn on",
+  "bulk.area": "Move to area…",
+  "bulk.remove": {
+    "one": "Remove 1",
+    "other": "Remove {count}"
+  },
+  "bulk.nothing": "That doesn't change any of the selected entities.",
+  "bulk.disable_confirm": {
+    "one": "Disable 1 entity? It stops showing anywhere and has no state until you turn it back on from Entities.",
+    "other": "Disable {count} entities? They stop showing anywhere and have no state until you turn them back on from Entities."
+  },
+  "bulk.remove_confirm": {
+    "one": "Remove 1 entity? Nothing provides it any more, so it won't come back.",
+    "other": "Remove {count} entities? Nothing provides them any more, so they won't come back."
+  },
+  "bulk.failed": {
+    "one": "1 entity couldn't be changed ({done} were): {message}",
+    "other": "{count} entities couldn't be changed ({done} were): {message}"
+  },
+  "bulk.done_hide": {
+    "one": "Hid 1 entity",
+    "other": "Hid {count} entities"
+  },
+  "bulk.done_show": {
+    "one": "Showing 1 entity again",
+    "other": "Showing {count} entities again"
+  },
+  "bulk.done_disable": {
+    "one": "Disabled 1 entity",
+    "other": "Disabled {count} entities"
+  },
+  "bulk.done_enable": {
+    "one": "Turned 1 entity back on",
+    "other": "Turned {count} entities back on"
+  },
+  "bulk.done_area": {
+    "one": "Moved 1 entity",
+    "other": "Moved {count} entities"
+  },
+  "bulk.done_remove": {
+    "one": "Removed 1 entity",
+    "other": "Removed {count} entities"
+  }
 }

@@ -917,6 +917,28 @@ it, and the form says how many of each there are. In an entity's own settings th
 choice reads "Its device's area (Kitchen)" when the device has one. Members and share links
 don't see the form: the command needs `registry:write`.
 
+## Changing several entities at once (`/entities`)
+
+An admin can select entities on the entities page and change them together
+(`components/EntityBulkBar.vue`, `utils/bulkEntities.ts`). **Select** next to the search box
+starts selecting; so do Ctrl- or Cmd-clicking a row, Shift-clicking (everything from the last row
+picked), clicking a row's icon (it becomes the row's checkbox under a mouse), Space on the focused
+row, and a long-press on a touch screen. While selecting, a click picks a row instead of opening it,
+the list is `aria-multiselectable` with each row's `aria-selected`, and Escape or the bar's close
+button stops. Disabled entities get checkboxes in their own list. The bar at the bottom says how
+many are selected, offers **Select all** for what the search and filters show, and then:
+
+- **Hide** / **Show** (`hidden_by: "user"` / `null`; entities hidden because a device shows only
+  another plugin's entities are left to that device's **Comes from**). Hidden rows say so.
+- **Disable** (after a confirm) / **Turn on** (`disabled_by`).
+- **Move to area…** (`area_id`, or no area).
+- **Remove N**, only for selected entities nothing provides any more, as their own Remove button.
+
+Each is the entity's own `config/entity_registry/update` or `/remove`, eight in flight at a time
+over the WebSocket (at most 2,000 per action); the server debounces registry saves, so a burst
+costs one write. Entities a change doesn't apply to are skipped, a failure doesn't stop the rest,
+and the toast says how many changed and the first error.
+
 ## Devices several plugins found (`/entities?device=<id>`)
 
 When two plugins find the same device, the server joins them into one device by the MAC it sees

@@ -6,6 +6,11 @@ import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
 import DeviceSources from '@/components/DeviceSources.vue'
 import DeviceSettings from '@/components/DeviceSettings.vue'
+import EntityBulkBar from '@/components/EntityBulkBar.vue'
+import { bulkCommands, range, runBulk, type BulkAction } from '@/utils/bulkEntities'
+import { useAccounts } from '@/stores/accounts'
+import { useToasts } from '@/stores/toasts'
+import { markSeen } from '@/news'
 import { sourceName } from '@/plugins/sourceName'
 import { useHass } from '@/stores/hass'
 import { usePlugins } from '@/stores/plugins'
@@ -103,9 +108,129 @@ async function enable(entityId: string) {
   await hass.edit({ type: 'config/entity_registry/update', entity_id: entityId, disabled_by: null }).catch(() => {})
 }
 
+// ---- selecting several (admins: the registry commands need registry:write)
+const accounts = useAccounts()
+const toasts = useToasts()
+const canEdit = computed(() => hass.mode === 'demo' || !!accounts.me?.is_admin)
+const selecting = ref(false)
+const selected = ref(new Set<string>())
+/** Where a shift-click range starts: the last one picked. */
+let anchor: string | null = null
+const order = computed(() => rows.value.map((r) => r.e.entity_id))
+const busy = ref(false)
+/** Nothing provides it any more: the same rule as an entity's own Remove. */
+const removable = (id: string) => hass.entities[id]?.attributes.restored === true
+const removableCount = computed(() => [...selected.value].filter(removable).length)
+const hiddenByUser = (id: string) => registryById.value.get(id)?.hidden_by === 'user'
+
+function toggle(id: string) {
+  const next = new Set(selected.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  selected.value = next
+  anchor = id
+}
+/** Pick one (shift: everything from the last one picked to it) and start selecting. */
+function pick(id: string, shift: boolean) {
+  selecting.value = true
+  if (shift && anchor !== null) selected.value = new Set([...selected.value, ...range(order.value, anchor, id)])
+  else toggle(id)
+}
+function selectAll() {
+  selected.value = new Set([...selected.value, ...order.value])
+}
+function stopSelecting() {
+  selecting.value = false
+  selected.value = new Set()
+  anchor = null
+}
+
+function onRowClick(r: { index: number; e: { entity_id: string } }, ev: MouseEvent) {
+  active.value = r.index
+  if (pressed) {
+    pressed = false
+    return
+  }
+  if (canEdit.value && (selecting.value || ev.shiftKey || ev.ctrlKey || ev.metaKey)) pick(r.e.entity_id, ev.shiftKey)
+  else ui.openEntity(r.e.entity_id)
+}
+/** The icon is the row's checkbox for a mouse; a finger long-presses the row instead. */
+function onIconClick(r: { index: number; e: { entity_id: string } }, ev: MouseEvent) {
+  const touch = (ev as PointerEvent).pointerType === 'touch' || (ev as PointerEvent).pointerType === 'pen'
+  if (!canEdit.value || (touch && !selecting.value)) return onRowClick(r, ev)
+  active.value = r.index
+  pick(r.e.entity_id, ev.shiftKey)
+}
+
+// Long-press on a touch screen starts selecting with that row.
+const LONG_PRESS_MS = 500
+let pressTimer: ReturnType<typeof setTimeout> | null = null
+/** A long-press just picked a row: the click that ends it doesn't open it too. */
+let pressed = false
+function pressStart(id: string, ev: PointerEvent) {
+  cancelPress()
+  pressed = false
+  if (!canEdit.value || ev.pointerType === 'mouse') return
+  pressTimer = setTimeout(() => {
+    pressTimer = null
+    pressed = true
+    pick(id, false)
+  }, LONG_PRESS_MS)
+}
+/** No menu for the long-press that picked a row. */
+function onContextMenu(ev: Event) {
+  if (pressed) ev.preventDefault()
+}
+function cancelPress() {
+  if (pressTimer) clearTimeout(pressTimer)
+  pressTimer = null
+}
+onBeforeUnmount(cancelPress)
+
+async function act(action: BulkAction) {
+  const msgs = bulkCommands(action, selected.value, registryById.value, removable)
+  if (!msgs.length) {
+    toasts.push(t('bulk.nothing'), 'info')
+    return
+  }
+  if (action.kind === 'disable' && !confirm(t('bulk.disable_confirm', { count: msgs.length }))) return
+  if (action.kind === 'remove' && !confirm(t('bulk.remove_confirm', { count: msgs.length }))) return
+  const c = hass.conn
+  if (!c || hass.stale !== null) {
+    toasts.push(t('aus.not_connected'), 'error')
+    return
+  }
+  busy.value = true
+  markSeen('bulk-entities')
+  try {
+    const r = await runBulk(msgs, (m) => c.sendMessagePromise(m))
+    if (r.failed.length) toasts.push(t('bulk.failed', { count: r.failed.length, done: r.done.length, message: r.failed[0]!.message }), 'error')
+    else toasts.push(t(`bulk.done_${action.kind}`, { count: r.done.length }), 'success')
+    // Disabled and removed ones leave the list, so they leave the selection too.
+    if (action.kind === 'disable' || action.kind === 'remove') {
+      const gone = new Set(r.done)
+      selected.value = new Set([...selected.value].filter((id) => !gone.has(id)))
+    }
+  } finally {
+    busy.value = false
+    void hass.loadRegistries()
+  }
+}
+
 function onListKey(e: KeyboardEvent) {
   const n = rows.value.length
   if (!n) return
+  if (e.key === ' ' && canEdit.value) {
+    const r = rows.value[active.value]
+    if (r) pick(r.e.entity_id, e.shiftKey)
+    e.preventDefault()
+    return
+  }
+  if (e.key === 'Escape' && selecting.value) {
+    stopSelecting()
+    e.preventDefault()
+    return
+  }
   if (e.key === 'ArrowDown' || e.key === 'j') active.value = Math.min(n - 1, active.value + 1)
   else if (e.key === 'ArrowUp' || e.key === 'k') active.value = Math.max(0, active.value - 1)
   else if (e.key === 'Home') active.value = 0
@@ -157,11 +282,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', slash))
     <DeviceSettings v-if="device" :device-id="device" />
     <DeviceSources v-if="device" :device-id="device" />
     <div class="tools">
-      <label class="searchbox">
-        <Icon name="search" :size="18" />
-        <span class="visually-hidden">{{ t('ent.search') }}</span>
-        <input ref="search" v-model="q" class="sinput" type="search" :placeholder="t('ent.search_placeholder')" @keydown="onSearchKey" />
-      </label>
+      <div class="searchrow">
+        <label class="searchbox">
+          <Icon name="search" :size="18" />
+          <span class="visually-hidden">{{ t('ent.search') }}</span>
+          <input ref="search" v-model="q" class="sinput" type="search" :placeholder="t('ent.search_placeholder')" @keydown="onSearchKey" />
+        </label>
+        <button v-if="canEdit && !selecting" type="button" class="btn btn-small btn-ghost" data-testid="bulk-select" :title="t('bulk.select_hint')" @click="selecting = true">
+          <Icon name="check" :size="16" />{{ t('bulk.select') }}
+        </button>
+      </div>
       <div class="chips" role="radiogroup" v-roving :aria-label="t('ent.filter')">
         <button type="button" role="radio" class="chip" :aria-checked="domain === null" @click="domain = null">{{ t('ent.all') }} <span>{{ total }}</span></button>
         <button v-for="[d, n] in domains" :key="d" type="button" role="radio" class="chip" :aria-checked="domain === d" @click="domain = domain === d ? null : d">
@@ -170,7 +300,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', slash))
       </div>
     </div>
 
-    <div ref="listEl" class="list" role="listbox" :aria-label="t('nav.entities')" @keydown="onListKey">
+    <div ref="listEl" class="list" :class="{ selecting }" role="listbox" :aria-label="t('nav.entities')" :aria-multiselectable="selecting || undefined" @keydown="onListKey">
       <div v-for="(group, groupIndex) in groups" :key="group.key" role="group" :aria-labelledby="`device-title-${groupIndex}`">
       <div class="device-head" aria-hidden="true">
         <h2 :id="`device-title-${groupIndex}`">{{ group.title }}</h2><span>{{ group.rows.length }}</span>
@@ -181,16 +311,24 @@ onBeforeUnmount(() => window.removeEventListener('keydown', slash))
         :key="r.e.entity_id"
         :data-idx="r.index"
         role="option"
-        :aria-selected="r.index === active"
+        :aria-selected="selecting ? selected.has(r.e.entity_id) : r.index === active"
         :tabindex="r.index === active ? 0 : -1"
         class="row"
-        :class="{ on: isActive(r.e) }"
-        @click="active = r.index; ui.openEntity(r.e.entity_id)"
+        :class="{ on: isActive(r.e), picked: selecting && selected.has(r.e.entity_id) }"
+        :data-entity="r.e.entity_id"
+        @click="onRowClick(r, $event)"
         @focus="active = r.index"
+        @pointerdown="pressStart(r.e.entity_id, $event)"
+        @pointerup="cancelPress"
+        @pointerleave="cancelPress"
+        @pointercancel="cancelPress"
+        @contextmenu="onContextMenu"
       >
-        <span class="ic"><Icon :name="iconFor(r.e)" :size="18" /></span>
+        <span class="ic" :class="{ pick: canEdit }" @click.stop="onIconClick(r, $event)">
+          <Icon :name="selecting && selected.has(r.e.entity_id) ? 'check' : iconFor(r.e)" :size="18" />
+        </span>
         <span class="who">
-          <span class="name">{{ r.name }}</span>
+          <span class="name">{{ r.name }}<span v-if="hiddenByUser(r.e.entity_id)" class="tag">{{ t('bulk.hidden_tag') }}</span></span>
           <span class="eid">{{ r.e.entity_id }}</span>
         </span>
         <span class="area">{{ r.area ?? '' }}</span>
@@ -200,12 +338,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', slash))
       </div>
     </div>
     <p v-if="!rows.length" class="none">{{ t('ent.none', { q }) }}</p>
+    <EntityBulkBar v-if="selecting" :count="selected.size" :shown="order.length" :removable="removableCount" :busy="busy" @act="act" @all="selectAll" @done="stopSelecting" />
 
     <details v-if="disabled.length" class="disabled" data-testid="disabled-entities">
       <summary>{{ t('ent.disabled') }} <span>{{ disabled.length }}</span></summary>
       <p class="sub">{{ t('ent.disabled_sub') }}</p>
       <ul class="dlist">
         <li v-for="e in disabled" :key="e.entity_id">
+          <input v-if="selecting" type="checkbox" class="pickbox" :checked="selected.has(e.entity_id)" :aria-label="t('bulk.pick', { name: e.name ?? e.original_name ?? e.entity_id })" :data-pick="e.entity_id" @change="toggle(e.entity_id)" />
           <span class="who">
             <span class="name">{{ e.name ?? e.original_name ?? e.entity_id }}</span>
             <span class="eid">{{ e.entity_id }}</span>
@@ -225,6 +365,51 @@ onBeforeUnmount(() => window.removeEventListener('keydown', slash))
 .device-head p { margin: 0; width: 100%; }
 .page {
   max-width: 1100px;
+}
+.searchrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.searchrow .searchbox {
+  flex: 1;
+  min-width: min(100%, 260px);
+}
+.ic.pick {
+  cursor: pointer;
+}
+/* For a mouse, the icon turns into the row's checkbox. */
+@media (hover: hover) {
+  .row:hover .ic.pick {
+    box-shadow: inset 0 0 0 1.5px var(--ink-muted);
+  }
+}
+.selecting .ic {
+  box-shadow: inset 0 0 0 1.5px var(--ink-muted);
+}
+.row.picked {
+  background: var(--selection-soft);
+}
+.row.picked .ic {
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: none;
+}
+.tag {
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  color: var(--ink-muted);
+  font-size: var(--t-xs);
+  font-weight: 400;
+}
+.pickbox {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: var(--accent);
 }
 .disabled {
   margin-top: 24px;
@@ -401,6 +586,14 @@ kbd {
 .none {
   padding: 24px 16px;
   color: var(--ink-muted);
+}
+/* A long-press picks the row instead of selecting its text. */
+@media (pointer: coarse) {
+  .row {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
 }
 /* Keyboard hints mean nothing on a touch screen. */
 @media (hover: none) {
