@@ -34,8 +34,18 @@
     {
       "capability": "lan:http:{config.hosts}",
       "reason": "Reads and controls Plex at the addresses you entered."
+    },
+    {
+      "capability": "network:http",
+      "reason": "Signs in to your Plex account with a code you enter at plex.tv/link, when a server wants a token.",
+      "optional": true
     }
   ],
+  "network": {
+    "allow": [
+      "plex.tv"
+    ]
+  },
   "discovery": {
     "probe": [
       "plex"
@@ -45,12 +55,6 @@
     "type": "object",
     "additionalProperties": false,
     "properties": {
-      "token": {
-        "type": "string",
-        "format": "password",
-        "title": "Plex token",
-        "description": "In Plex Web, open any item's ⋯ › Get Info › View XML and copy the X-Plex-Token=… value from the address bar. Leave empty if the server lets Runewatt's address in without one."
-      },
       "hosts": {
         "type": "array",
         "items": {
@@ -64,6 +68,12 @@
         "default": true,
         "title": "Find Plex on the network"
       },
+      "token": {
+        "type": "string",
+        "format": "password",
+        "title": "Plex token (instead of signing in)",
+        "description": "Only if you'd rather not sign in with a code: in Plex Web, open any item's ⋯ › Get Info › View XML and copy the X-Plex-Token=… value from the address bar. Leave empty if the server lets Runewatt's address in without one."
+      },
       "poll_seconds": {
         "title": "Poll every (seconds)",
         "type": "integer",
@@ -71,6 +81,21 @@
         "minimum": 2
       }
     }
+  },
+  "setup": {
+    "instructions": "Plex is found on the network by itself. If a server wants a token, a code appears here: open plex.tv/link on any phone or computer signed in to your Plex account, and enter the code. This page turns to Connected by itself. Or paste a token in the settings.",
+    "status_entity": {
+      "domain": "sensor",
+      "unique_id": "connection"
+    },
+    "test_service": "plex.test_connection",
+    "actions": [
+      {
+        "service": "plex.sign_in",
+        "title": "Get a new code",
+        "description": "Show a fresh code for plex.tv/link, if the last one ran out."
+      }
+    ]
   },
   "keywords": [
     "media",

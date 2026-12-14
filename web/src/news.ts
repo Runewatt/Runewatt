@@ -40,7 +40,7 @@ export const NEWS: NewThing[] = [
   {
     id: 'plugin-sign-in-code', date: '2026-12-13', where: '/plugins', crumb: ['Plugins', 'Installed'],
     title: 'Sign in with a code',
-    body: 'Plugins that sign in to an online account, such as OneDrive and Google Drive, now show a large code, the address to open on your phone or computer, and a QR code to scan. Enter the code there and setup turns to Connected by itself, with no restart. A countdown shows how long the code lasts, and a new one comes when it runs out.',
+    body: 'Plugins that sign in to an online account, such as OneDrive and Google Drive, or Plex when a server wants a token, now show a large code, the address to open on your phone or computer, and a QR code to scan. Enter the code there and setup turns to Connected by itself, with no restart. A countdown shows how long the code lasts, and a new one comes when it runs out.',
   },
   {
     id: 'plugin-settings-order', date: '2026-12-13', where: '/plugins', crumb: ['Plugins', 'Installed'],

@@ -1,6 +1,10 @@
 //! A simulated Plex Media Server: `/identity`, `/`, `/status/sessions`, `/clients`, the library
 //! sections and their counts and scans, `/player/playback/*` passed on to an app, item pictures,
 //! a token (or a LAN that's let in without one), and GDM answers with [`Plex::gdm`].
+//!
+//! [`PlexTv`] is plex.tv's PIN sign-in: `POST /api/v2/pins` makes a four-character code for
+//! plex.tv/link, and `GET /api/v2/pins/{id}` (from the same client) carries the token once
+//! [`PlexTv::link`] has entered it.
 
 use runewatt_lan::{FakeHttp, Req, Resp};
 use serde_json::{Value, json};
@@ -250,5 +254,87 @@ impl FakeHttp for Plex {
             }
             _ => Resp::not_found(),
         }
+    }
+}
+
+/// A PIN plex.tv made.
+#[derive(Debug, Clone)]
+pub struct PinRecord {
+    pub id: u64,
+    pub code: String,
+    pub client: String,
+    pub token: Option<String>,
+    /// plex.tv forgot it (it ran out on its side).
+    pub gone: bool,
+}
+
+#[derive(Debug, Default)]
+pub struct PlexTvState {
+    pub pins: Vec<PinRecord>,
+    /// Times a PIN was asked about.
+    pub checks: u32,
+    /// Requests without a product name or client identifier.
+    pub bad_requests: u32,
+    pub offline: bool,
+}
+
+#[derive(Clone, Default)]
+pub struct PlexTv(pub Arc<Mutex<PlexTvState>>);
+
+impl PlexTv {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn state(&self) -> std::sync::MutexGuard<'_, PlexTvState> {
+        self.0.lock().unwrap()
+    }
+
+    /// The person enters the newest code at plex.tv/link while signed in: its PIN carries
+    /// `token` from now on. The code entered, if there was one.
+    pub fn link(&self, token: &str) -> Option<String> {
+        let mut s = self.state();
+        let pin = s.pins.last_mut()?;
+        pin.token = Some(token.into());
+        Some(pin.code.clone())
+    }
+}
+
+impl FakeHttp for PlexTv {
+    fn handle(&mut self, r: &Req) -> Resp {
+        let mut s = self.0.lock().unwrap();
+        if s.offline {
+            return Resp::text(503, "offline");
+        }
+        let Some(client) = r.header("x-plex-client-identifier").map(str::to_string) else {
+            s.bad_requests += 1;
+            return Resp::text(400, "X-Plex-Client-Identifier missing");
+        };
+        if r.header("x-plex-product").is_none() {
+            s.bad_requests += 1;
+            return Resp::text(400, "X-Plex-Product missing");
+        }
+        let pin_json = |p: &PinRecord| {
+            json!({ "id": p.id, "code": p.code, "product": "Runewatt", "trusted": false, "clientIdentifier": p.client,
+                "expiresIn": 900, "authToken": p.token })
+        };
+        if r.method == "POST" && r.path == "/api/v2/pins" {
+            let id = 1000 + s.pins.len() as u64;
+            let code: String = format!("{:04X}", 0xA1B2 + s.pins.len() as u32 * 0x111);
+            let pin = PinRecord { id, code, client, token: None, gone: false };
+            let body = pin_json(&pin);
+            s.pins.push(pin);
+            return Resp::json(201, &body);
+        }
+        if r.method == "GET"
+            && let Some(id) = r.path.strip_prefix("/api/v2/pins/").and_then(|i| i.parse::<u64>().ok())
+        {
+            s.checks += 1;
+            return match s.pins.iter().find(|p| p.id == id && !p.gone) {
+                Some(p) if p.client == client => Resp::json(200, &pin_json(p)),
+                _ => Resp::not_found(),
+            };
+        }
+        Resp::not_found()
     }
 }

@@ -1,4 +1,4 @@
-use runewatt_harness::fakes::plex::Plex;
+use runewatt_harness::fakes::plex::{Plex, PlexTv};
 use runewatt_harness::*;
 use std::time::Duration;
 
@@ -73,15 +73,158 @@ fn finds_plex_by_gdm_and_shows_what_plays() {
     assert_eq!(p.state().scanned, ["all", "2"]);
 }
 
+/// The server, found by GDM, and plex.tv for signing in.
+fn with_plex_tv(p: &Plex, tv: &PlexTv) -> FakeNet {
+    found(p).http("plex.tv", tv.clone())
+}
+
+fn status(h: &Harness) -> String {
+    h.state(&h.find("sensor", "connection")).state.clone()
+}
+
+fn shown(h: &Harness) -> Value {
+    h.attr(&h.find("sensor", "connection"), "sign_in")
+}
+
+fn pins(tv: &PlexTv) -> usize {
+    tv.state().pins.len()
+}
+
 #[test]
-fn asks_for_the_token() {
+fn a_server_that_wants_a_token_shows_a_sign_in_code_and_connects_once_it_is_entered() {
+    let p = Plex::new("Den").token("tok").episode_on_tv();
+    let tv = PlexTv::new();
+    let mut h = started(with_plex_tv(&p, &tv), json!({})).unwrap();
+    assert_eq!(status(&h), "needs_setup");
+    let code = {
+        let s = tv.state();
+        assert_eq!(s.pins.len(), 1);
+        assert_eq!(s.bad_requests, 0);
+        s.pins[0].code.clone()
+    };
+    let sign_in = shown(&h);
+    assert_eq!(sign_in["url"], json!("https://plex.tv/link"));
+    assert_eq!(sign_in["code"], json!(code));
+    assert!(sign_in["expires_at"].as_u64().is_some());
+    let error = h.attr(&h.find("sensor", "connection"), "error");
+    assert!(error.as_str().unwrap().contains(&code), "{error}");
+    assert!(h.entity_ids().iter().all(|e| !e.starts_with("media_player.")));
+
+    // Not entered yet: it keeps asking, every couple of seconds.
+    h.advance(Duration::from_secs(10)).unwrap();
+    assert_eq!(status(&h), "needs_setup");
+    assert!(tv.state().checks >= 4);
+
+    assert_eq!(tv.link("tok"), Some(code));
+    h.advance(Duration::from_secs(3)).unwrap();
+    assert_eq!(status(&h), "connected");
+    assert_eq!(shown(&h), Value::Null);
+    let player = h.find("media_player", &format!("plex-{KEY}-tv_7d3e"));
+    assert_eq!(h.state(&player).state, "playing");
+    h.call("plex.test_connection", &[], json!({})).unwrap();
+    assert!(h.call("plex.sign_in", &[], json!({})).is_err(), "nothing asks for a sign-in");
+
+    // The token is kept: a restart connects without a new code.
+    h.restart().unwrap();
+    assert_eq!(status(&h), "connected");
+    assert_eq!(pins(&tv), 1);
+}
+
+#[test]
+fn a_code_survives_a_restart_and_runs_out_into_a_new_one_a_few_times() {
     let p = Plex::new("Den").token("tok");
-    let e = started(found(&p), json!({})).err().unwrap();
-    assert!(e.contains("wants a token"), "{e}");
-    let e = started(FakeNet::new().http(A, p.clone()), json!({ "hosts": [A], "discover": false, "token": "nope" }))
+    let tv = PlexTv::new();
+    let mut h = started(with_plex_tv(&p, &tv), json!({})).unwrap();
+    let first = shown(&h)["code"].clone();
+    h.restart().unwrap();
+    assert_eq!(shown(&h)["code"], first, "the same code after a restart");
+    assert_eq!(pins(&tv), 1);
+    h.advance(Duration::from_secs(901)).unwrap();
+    assert_eq!(pins(&tv), 2);
+    assert_ne!(shown(&h)["code"], first);
+    // Nobody is entering them: it stops after four, until asked for a new one.
+    h.advance(Duration::from_secs(3 * 901 + 20)).unwrap();
+    assert_eq!(pins(&tv), 4);
+    let error = h.attr(&h.find("sensor", "connection"), "error");
+    assert!(error.as_str().unwrap().contains("ran out"), "{error}");
+    assert_eq!(shown(&h), Value::Null);
+    h.call("plex.sign_in", &[], json!({})).unwrap();
+    assert_eq!(pins(&tv), 5);
+    assert_eq!(status(&h), "needs_setup");
+    tv.link("tok");
+    h.advance(Duration::from_secs(3)).unwrap();
+    assert_eq!(status(&h), "connected");
+}
+
+#[test]
+fn a_wrong_token_in_the_settings_asks_for_a_sign_in_and_a_right_one_needs_none() {
+    let p = Plex::new("Den").token("tok");
+    let tv = PlexTv::new();
+    let mut h = started(with_plex_tv(&p, &tv), json!({ "token": "nope" })).unwrap();
+    assert_eq!(status(&h), "needs_setup");
+    tv.link("tok");
+    h.advance(Duration::from_secs(3)).unwrap();
+    assert_eq!(status(&h), "connected");
+    // The settings' token is still wrong; the one from signing in works.
+    h.restart().unwrap();
+    assert_eq!(status(&h), "connected");
+    assert_eq!(pins(&tv), 1);
+
+    let p = Plex::new("Den").token("tok");
+    let tv = PlexTv::new();
+    let h = started(with_plex_tv(&p, &tv), json!({ "token": "tok" })).unwrap();
+    assert_eq!(status(&h), "connected");
+    assert_eq!(pins(&tv), 0);
+}
+
+#[test]
+fn a_refused_sign_in_asks_again() {
+    let p = Plex::new("Den").token("tok").episode_on_tv();
+    let tv = PlexTv::new();
+    let mut h = started(with_plex_tv(&p, &tv), json!({})).unwrap();
+    tv.link("tok");
+    h.advance(Duration::from_secs(3)).unwrap();
+    assert_eq!(status(&h), "connected");
+    let player = h.find("media_player", &format!("plex-{KEY}-tv_7d3e"));
+    // Signed out everywhere: the server wants another token now.
+    p.state().token = Some("tok2".into());
+    h.advance(Duration::from_secs(6)).unwrap();
+    assert_eq!(status(&h), "needs_setup");
+    assert_eq!(h.state(&player).state, "unavailable");
+    assert_eq!(pins(&tv), 2);
+    tv.link("tok2");
+    h.advance(Duration::from_secs(8)).unwrap();
+    assert_eq!(status(&h), "connected");
+    assert_eq!(h.state(&player).state, "playing");
+}
+
+#[test]
+fn without_plex_tv_it_waits_for_a_token_in_the_settings() {
+    let p = Plex::new("Den").token("tok");
+    let tv = PlexTv::new();
+    let e = Harness::new("plex")
+        .config(json!({}))
+        .net(with_plex_tv(&p, &tv))
+        .revoke("network:http")
+        .build()
+        .unwrap()
+        .init()
         .err()
         .unwrap();
-    assert!(e.contains("wants a token"), "{e}");
+    assert!(e.contains("not set up yet: Plex at http://"), "{e}");
+    assert!(e.contains("wants a token") && e.contains("plex.tv"), "{e}");
+    assert_eq!(pins(&tv), 0);
+    // A wrong token in the settings, and no plex.tv: the same.
+    let e = Harness::new("plex")
+        .config(json!({ "hosts": [A], "discover": false, "token": "nope" }))
+        .net(FakeNet::new().http(A, p.clone()))
+        .revoke("network:http")
+        .build()
+        .unwrap()
+        .init()
+        .err()
+        .unwrap();
+    assert!(e.contains("not set up yet") && e.contains("wants a token"), "{e}");
 }
 
 #[test]

@@ -16,6 +16,14 @@
 //! Cover art lives on the server and needs the token, which must never be put in a picture's
 //! address (anyone who can see the player could read it), so pictures are shown only when the
 //! server lets Runewatt in without a token.
+//!
+//! When a server wants a token and none works, the plugin keeps running and its setup shows a
+//! sign-in code for plex.tv/link ([`pin`]); once the code is entered it keeps the token and
+//! carries on. A token pasted in the settings still works, and wins.
+
+mod pin;
+
+use pin::{Check, Pin};
 
 use runewatt_plugin_sdk::lan::Trust;
 use runewatt_plugin_sdk::prelude::*;
@@ -35,8 +43,26 @@ const COUNTS_EVERY: u32 = 120;
 /// Pause, seek, previous, next, stop, play. Plex doesn't report an app's volume, so there's
 /// no slider.
 const FEATURES: u32 = 1 | 2 | 16 | 32 | 4096 | 16384;
-/// How this plugin introduces itself to the server.
-const CLIENT_ID: &str = "runewatt";
+/// How this install introduces itself to Plex: its own random identifier, which a token from
+/// signing in belongs to. Set once in `init`.
+static CLIENT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+fn client() -> &'static str {
+    CLIENT.get().map_or("runewatt", String::as_str)
+}
+/// This install's identifier, made the first time.
+fn client_id() -> Result<String> {
+    if let Some(id) = storage::get("client_id")?.and_then(|b| String::from_utf8(b).ok()).filter(|s| !s.is_empty()) {
+        return Ok(id);
+    }
+    let mut b = [0u8; 16];
+    getrandom::fill(&mut b).map_err(|e| Error::msg(format!("random: {e}")))?;
+    let id = format!("runewatt-{}", b.iter().map(|x| format!("{x:02x}")).collect::<String>());
+    storage::set("client_id", id.as_bytes())?;
+    Ok(id)
+}
+/// Where a token comes from, besides signing in.
+const PASTE: &str = "in Plex Web, open any item's ⋯ › Get Info › View XML, and copy the X-Plex-Token=… value from \
+                     the address bar into the plugin's settings";
 /// Typed addresses not answering yet are tried again this often; GDM every tenth time.
 const RETRY: Duration = Duration::from_secs(60);
 
@@ -257,7 +283,7 @@ fn request(base: &str, path: &str, token: &str) -> Request {
     let mut r = Request::get(format!("{base}{path}"))
         .timeout(TIMEOUT)
         .header("Accept", "application/json")
-        .header("X-Plex-Client-Identifier", CLIENT_ID)
+        .header("X-Plex-Client-Identifier", client())
         .header("X-Plex-Product", "Runewatt")
         .header("X-Plex-Version", env!("CARGO_PKG_VERSION"));
     if !token.is_empty() {
@@ -269,9 +295,8 @@ fn request(base: &str, path: &str, token: &str) -> Request {
 fn send(r: Request, base: &str) -> Result<Response> {
     let resp = r.send_lan(Trust::TrustOnFirstUse)?;
     match resp.status {
-        401 | 403 => Err(Error::invalid(format!(
-            "Plex at {base} wants a token: in Plex Web, open any item's ⋯ › Get Info › View XML, and copy the \
-             X-Plex-Token=… value from the address bar"
+        401 | 403 => Err(Error::needs_setup(format!(
+            "Plex at {base} wants a token: sign in with the code in the plugin's setup, or {PASTE}"
         ))),
         _ => resp.error_for_status(),
     }
@@ -383,9 +408,15 @@ impl Server {
     fn poll(&mut self, token: &str) -> Result<()> {
         self.polls = self.polls.wrapping_add(1);
         if let Err(e) = self.sessions(token) {
-            self.misses += 1;
-            if self.misses == MISSES {
-                warn!("Plex {} at {} isn't answering: {e}", self.name, self.base);
+            // The token was refused (signed out, revoked): unavailable at once, and the plugin
+            // asks for a sign-in.
+            let refused = e.is_needs_setup();
+            let was = self.misses;
+            self.misses = if refused { was.max(MISSES) } else { was + 1 };
+            if was < MISSES && self.misses >= MISSES {
+                if !refused {
+                    warn!("Plex {} at {} isn't answering: {e}", self.name, self.base);
+                }
                 for pl in self.players.values_mut() {
                     pl.active = false;
                     pl.entity.unavailable()?;
@@ -395,7 +426,7 @@ impl Server {
                     e.unavailable()?;
                 }
             }
-            return Ok(());
+            return if refused { Err(e) } else { Ok(()) };
         }
         let back = self.misses >= MISSES;
         if back {
@@ -423,6 +454,18 @@ struct PlexPlugin {
     /// By the slug of the `machineIdentifier`.
     servers: BTreeMap<String, Server>,
     ticks: u32,
+    /// The setup status: connected, or a sign-in code while a server wants a token.
+    status: Entity,
+    /// The token in use: the one in the settings, or the one from signing in.
+    token: String,
+    /// The token from signing in, kept in storage.
+    signed_in: String,
+    /// The server that wants a token, while none works.
+    wants: Option<String>,
+    /// The sign-in code showing.
+    pin: Option<Pin>,
+    /// Codes that ran out unused in a row.
+    lapsed: u32,
 }
 
 /// Servers that answer GDM: (address, name).
@@ -450,14 +493,162 @@ fn gdm() -> Vec<(String, String)> {
 
 impl PlexPlugin {
     fn token(&self) -> &str {
-        self.cfg.token.trim()
+        &self.token
+    }
+
+    /// Tokens to try: the settings' first, then the one from signing in.
+    fn tokens(&self) -> Vec<String> {
+        let mut v: Vec<String> = Vec::new();
+        for t in [self.cfg.token.trim(), self.signed_in.as_str()] {
+            if !t.is_empty() && !v.iter().any(|x| x == t) {
+                v.push(t.to_string());
+            }
+        }
+        v
+    }
+
+    /// Say how things stand after looking for servers, given the first trouble and where.
+    fn settle(&mut self, first: Option<(String, Error)>) -> Result<()> {
+        if !self.servers.is_empty() {
+            self.wants = None;
+            self.forget_code()?;
+            self.status.set("connected", json!({}))?;
+            return Ok(());
+        }
+        match first {
+            Some((base, e)) if e.is_needs_setup() => self.wants_token(base),
+            Some((_, e)) => {
+                self.status.set("unavailable", json!({ "error": e.to_string() }))?;
+                Ok(())
+            }
+            None => {
+                self.status.set(
+                    "unavailable",
+                    json!({ "error": "No Plex server has answered yet. It keeps looking on the network; or enter its address in the settings." }),
+                )?;
+                Ok(())
+            }
+        }
+    }
+
+    /// A server wants a token and none works: forget a refused sign-in and show a code.
+    fn wants_token(&mut self, base: String) -> Result<()> {
+        if !self.signed_in.is_empty() && self.token == self.signed_in {
+            info!("Plex refused the token from signing in; asking to sign in again");
+            storage::delete("token")?;
+            self.signed_in.clear();
+        }
+        self.wants = Some(base);
+        if self.pin.is_none() && self.lapsed >= pin::MAX_LAPSED {
+            return Ok(());
+        }
+        self.show_code()
+    }
+
+    /// Show the waiting code, or a new one. Without plex.tv (not allowed), the only way is a
+    /// pasted token: a `needs_setup` error, which stops the plugin until its settings change.
+    fn show_code(&mut self) -> Result<()> {
+        // A shown code that ran out before its check noticed counts as lapsed here too, so a
+        // reconnect in between doesn't hand out codes past the limit.
+        if self.pin.as_ref().is_some_and(|p| timers::now_ms() >= p.expires_at) {
+            self.forget_code()?;
+            self.lapsed += 1;
+            if self.lapsed >= pin::MAX_LAPSED {
+                return self.ran_out();
+            }
+        }
+        let base = self.wants.clone().unwrap_or_default();
+        let kept = self.pin.clone().filter(|p| timers::now_ms() < p.expires_at).or_else(Pin::load);
+        let pin = match kept {
+            Some(p) => p,
+            None => match Pin::create(client()) {
+                Ok(p) => p,
+                Err(e) if e.is_denied() => {
+                    let why = format!(
+                        "Plex at {base} wants a token: {PASTE}. To sign in with a code instead, allow the plugin to reach plex.tv"
+                    );
+                    self.status.set("needs_setup", json!({ "error": why }))?;
+                    return Err(Error::needs_setup(why));
+                }
+                Err(e) => {
+                    warn!("can't start a Plex sign-in: {e}");
+                    let why = format!(
+                        "Plex at {base} wants you to sign in, but plex.tv didn't answer ({e}); it tries again. Or {PASTE}."
+                    );
+                    self.status.set("needs_setup", json!({ "error": why }))?;
+                    return Ok(());
+                }
+            },
+        };
+        let shown = pin.sign_in();
+        let minutes = pin.expires_at.saturating_sub(timers::now_ms()).div_ceil(60_000);
+        self.status.set(
+            "needs_setup",
+            json!({
+                "sign_in": shown.to_value(),
+                "error": format!(
+                    "Plex at {base} wants you to sign in: open plex.tv/link and enter the code {} within {minutes} minutes. Or {PASTE}.",
+                    pin.code
+                ),
+            }),
+        )?;
+        timers::after(pin::TIMER, pin::EVERY)?;
+        self.pin = Some(pin);
+        Ok(())
+    }
+
+    /// Codes kept running out unused: wait for "Get a new code".
+    fn ran_out(&mut self) -> Result<()> {
+        self.status.set(
+            "needs_setup",
+            json!({ "error": format!("The sign-in code ran out. Choose Get a new code to sign in to Plex, or {PASTE}.") }),
+        )?;
+        Ok(())
+    }
+
+    fn forget_code(&mut self) -> Result<()> {
+        if self.pin.take().is_some() {
+            timers::cancel(pin::TIMER)?;
+        }
+        Pin::forget()
+    }
+
+    /// On the sign-in timer: ask plex.tv whether the code was entered.
+    fn check_code(&mut self) -> Result<()> {
+        let Some(pin) = self.pin.clone() else { return Ok(()) };
+        match pin.check(client()) {
+            Err(e) => {
+                debug!("asking plex.tv about the sign-in: {e}");
+                timers::after(pin::TIMER, pin::EVERY)
+            }
+            Ok(Check::Waiting) => timers::after(pin::TIMER, pin::EVERY),
+            Ok(Check::Gone) => {
+                self.forget_code()?;
+                self.lapsed += 1;
+                if self.lapsed < pin::MAX_LAPSED {
+                    return self.show_code();
+                }
+                self.ran_out()
+            }
+            Ok(Check::Token(t)) => {
+                self.forget_code()?;
+                self.lapsed = 0;
+                storage::set("token", t.as_bytes())?;
+                info!("signed in to Plex");
+                self.signed_in = t.clone();
+                self.token = t;
+                self.wants = None;
+                let first = self.scan(true);
+                self.settle(first)
+            }
+        }
     }
 
     fn add(&mut self, base: &str, found_as: &str) -> Result<()> {
         if self.servers.values().any(|s| s.base == base) {
             return Ok(());
         }
-        let token = self.cfg.token.trim().to_string();
+        let mut token = self.token.clone();
         let identity = get(base, "/identity", "")?;
         let Some(id) = identity["machineIdentifier"].as_str().filter(|s| !s.is_empty()) else {
             bail!("{base} doesn't look like a Plex Media Server");
@@ -466,8 +657,22 @@ impl PlexPlugin {
         if self.servers.contains_key(&key) {
             return Ok(());
         }
-        // Asks for the token when one is needed.
-        let root = get(base, "/", &token)?;
+        // Asks for the token when one is needed; then the other token, if there is one.
+        let mut tried = vec![token.clone()];
+        let root = loop {
+            match get(base, "/", &token) {
+                Ok(r) => break r,
+                Err(e) if e.is_needs_setup() => match self.tokens().into_iter().find(|t| !tried.contains(t)) {
+                    Some(t) => {
+                        tried.push(t.clone());
+                        token = t;
+                    }
+                    None => return Err(e),
+                },
+                Err(e) => return Err(e),
+            }
+        };
+        self.token = token.clone();
         let name = root["friendlyName"]
             .as_str()
             .map(str::trim)
@@ -526,8 +731,8 @@ impl PlexPlugin {
         Ok(())
     }
 
-    /// Adds what answers; the first trouble, for settings to show.
-    fn scan(&mut self, discover: bool) -> Option<Error> {
+    /// Adds what answers; the first trouble and where, for setup to show.
+    fn scan(&mut self, discover: bool) -> Option<(String, Error)> {
         let mut found: Vec<(String, String)> =
             self.cfg.hosts.iter().filter_map(|h| base_url(h)).map(|b| (b, String::new())).collect();
         if discover && self.cfg.discover {
@@ -536,8 +741,15 @@ impl PlexPlugin {
         let mut first = None;
         for (b, name) in found {
             if let Err(e) = self.add(&b, &name) {
-                warn!("{b}: {e}");
-                first.get_or_insert(e);
+                if e.is_needs_setup() {
+                    debug!("{b}: {e}");
+                } else {
+                    warn!("{b}: {e}");
+                }
+                // A server that wants a token matters more than one that's down.
+                if first.as_ref().is_none_or(|(_, f): &(String, Error)| !f.is_needs_setup() && e.is_needs_setup()) {
+                    first = Some((b.clone(), e));
+                }
             }
         }
         first
@@ -613,39 +825,120 @@ impl Plugin for PlexPlugin {
         if let Some(bad) = cfg.hosts.iter().find(|h| !h.trim().is_empty() && base_url(h).is_none()) {
             return Err(Error::invalid(format!("{bad:?} isn't a Plex address (like 192.168.1.5 or plex.lan:32400)")));
         }
-        let mut me = PlexPlugin { cfg, servers: BTreeMap::new(), ticks: 0 };
-        // A missing or wrong token is a settings problem: say so now rather than as a log line.
-        if let Some(e) = me.scan(true)
-            && me.servers.is_empty()
-            && e.to_string().contains("wants a token")
-        {
-            return Err(e);
-        }
-        info!("{} Plex servers", me.servers.len());
+        let _ = CLIENT.set(client_id()?);
+        let signed_in = storage::get("token")?.and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
+        let status = Entity::register(
+            EntityDescription::new("sensor", "connection").name("Plex connection").diagnostic(),
+            "unknown",
+            json!({}),
+        )?;
+        let token =
+            [cfg.token.trim(), signed_in.as_str()].into_iter().find(|t| !t.is_empty()).unwrap_or("").to_string();
+        let mut me = PlexPlugin {
+            cfg,
+            servers: BTreeMap::new(),
+            ticks: 0,
+            status,
+            token,
+            signed_in,
+            wants: None,
+            pin: None,
+            lapsed: 0,
+        };
         ServiceDef::new("plex", "scan_libraries")
             .description("Look for new files in a library (by name), or in every library.")
             .schema(json!({ "type": "object", "properties": { "library": { "type": "string" } } }))
             .register()?;
         ServiceDef::new("plex", "discover").description("Look for Plex servers on the network again.").register()?;
+        ServiceDef::new("plex", "sign_in")
+            .description("Show a new code for plex.tv/link, when a server wants a token.")
+            .register()?;
+        ServiceDef::new("plex", "test_connection").description("Check that each Plex server answers.").register()?;
+        // A server that wants a token shows a sign-in code in setup; without plex.tv this says
+        // the plugin needs a token in its settings, and it waits for them.
+        let first = me.scan(true);
+        me.settle(first)?;
+        info!("{} Plex servers", me.servers.len());
         timers::every("poll", Duration::from_secs(me.cfg.poll_seconds.max(2)))?;
         timers::every("discover", RETRY)?;
         Ok(me)
     }
 
     fn on_timer(&mut self, timer: &str) -> Result<()> {
+        if timer == pin::TIMER {
+            return self.check_code();
+        }
         if timer == "discover" {
             self.ticks = self.ticks.wrapping_add(1);
-            self.scan(self.ticks.is_multiple_of(10));
+            let first = self.scan(self.ticks.is_multiple_of(10));
+            if self.servers.is_empty() || self.wants.is_some() {
+                // Not a failure of this timer: setup says what's wrong.
+                if let Err(e) = self.settle(first) {
+                    debug!("{e}");
+                }
+            }
             return Ok(());
         }
         let token = self.token().to_string();
+        let mut refused = None;
         for s in self.servers.values_mut() {
-            s.poll(&token)?;
+            if let Err(e) = s.poll(&token) {
+                if e.is_needs_setup() {
+                    refused.get_or_insert(s.base.clone());
+                } else {
+                    return Err(e);
+                }
+            }
+        }
+        if let Some(base) = refused
+            && self.wants.is_none()
+        {
+            warn!("Plex at {base} refused the token; asking to sign in again");
+            if let Err(e) = self.wants_token(base) {
+                debug!("{e}");
+            }
         }
         Ok(())
     }
 
     fn on_service_call(&mut self, call: ServiceCall) -> Result<Option<Value>> {
+        if call.is("plex", "sign_in") {
+            if self.wants.is_none() {
+                return Err(Error::invalid("No Plex server is asking for a sign-in: they all let Runewatt in."));
+            }
+            self.lapsed = 0;
+            self.forget_code()?;
+            self.show_code()?;
+            return Ok(None);
+        }
+        if call.is("plex", "test_connection") {
+            let first = self.scan(true);
+            let token = self.token().to_string();
+            let mut trouble = first;
+            for s in self.servers.values() {
+                if let Err(e) = s.get("/", &token) {
+                    trouble = Some((s.base.clone(), e));
+                    break;
+                }
+            }
+            match trouble {
+                Some((base, e)) if e.is_needs_setup() => {
+                    self.wants_token(base)?;
+                    return Err(Error::invalid(
+                        "Plex wants you to sign in: enter the code shown here at plex.tv/link.",
+                    ));
+                }
+                Some((_, e)) if !self.servers.is_empty() => {
+                    self.status.set("unavailable", json!({ "error": e.to_string() }))?;
+                    return Err(e);
+                }
+                other => self.settle(other)?,
+            }
+            if self.servers.is_empty() {
+                return Err(Error::unavailable("No Plex server answered."));
+            }
+            return Ok(None);
+        }
         if call.is("plex", "discover") {
             let before = self.servers.len();
             self.scan(true);
