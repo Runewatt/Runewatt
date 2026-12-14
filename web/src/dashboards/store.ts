@@ -171,7 +171,7 @@ export const useDashboards = defineStore('dashboards', () => {
 
   // ------------------------------------------------------------ themes and assets
 
-  function themeFor(d: Dashboard | null): DashboardTheme | null {
+  function themeFor(d: { theme?: string | null } | null): DashboardTheme | null {
     if (!d?.theme) return null
     if (d.theme.startsWith('app:')) {
       const app = useThemeStore().sharedTheme(d.theme.slice(4))

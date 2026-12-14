@@ -62,9 +62,18 @@ const tabs = computed(() => {
 })
 const dash = computed(() => store.current)
 const theme = computed(() => store.themeFor(dash.value))
+// The bar over every dashboard belongs to the house, not to one dashboard: it sits outside the
+// dashboard's theme (the app theme styles it), and the home dashboard's theme picks tabs or a
+// breadcrumb for all of them, so moving between dashboards never changes it. A link shows its own.
+const barTheme = computed(() => {
+  const home = store.list.find((d) => d.dashboard_id === 'home')
+  return shared.value || !home ? theme.value : store.themeFor(home)
+})
+// Over a dashboard with a look of its own, the bar's parts get a surface so they stay readable.
+const lifted = computed(() => !!dash.value?.theme || !!dash.value?.theme_overrides?.background)
 const isHome = computed(() => dash.value?.id === 'home')
 // A theme may ask for a breadcrumb with the home's status in place of the tabs (phones keep their app bar).
-const crumbs = computed(() => theme.value?.bar === 'breadcrumb')
+const crumbs = computed(() => barTheme.value?.bar === 'breadcrumb')
 // Offline, a dashboard is the copy last opened here: nothing to edit, nothing to save it to.
 const canEdit = computed(() => store.supported === true && !shared.value && !hass.offline)
 const missing = ref(false)
@@ -264,48 +273,48 @@ function setTitleMark(ev: Event) {
 
 <template>
   <div class="view">
+    <nav v-if="dash" class="bar" :class="{ crumbbar: crumbs, lifted }" :aria-label="t('nav.dashboards')">
+      <CrumbBar v-if="crumbs" :tabs="tabs" :current="id" :title="dash.title" :can-add="canEdit && !store.editing" @add="newSheet = true" />
+      <div v-else-if="tabs.length" class="tabs">
+        <RouterLink
+          v-for="d in tabs"
+          :key="d.dashboard_id"
+          :to="d.to"
+          class="tab"
+          :aria-current="d.dashboard_id === id ? 'page' : undefined"
+          :class="{ on: d.dashboard_id === id }"
+        >
+          <Icon :name="iconOf(d.icon)" :size="16" />
+          {{ d.title }}
+        </RouterLink>
+        <button v-if="canEdit && !store.editing" class="tab add" type="button" :aria-label="t('nav.new_dashboard')" @click="newSheet = true"><Icon name="plus" :size="16" /></button>
+      </div>
+      <Teleport to="#appbar-actions" defer :disabled="!phone || !!shared">
+        <div v-if="canEdit && !store.editing" class="acts">
+          <button v-if="!phone && !crumbs" class="btn btn-small btn-ghost" type="button" @click="newSheet = true">{{ t('db.suggestions') }}</button>
+          <button v-if="!phone && !crumbs" class="btn btn-small btn-ghost" type="button" @click="openTheme"><Icon name="brush" :size="16" /> {{ t('db.theme') }}</button>
+          <button v-if="phone || crumbs" class="icon-btn" type="button" :aria-label="t('db.edit_dash')" @click="store.beginEdit()"><Icon name="edit" :size="20" /></button>
+          <button v-else class="btn btn-small" type="button" @click="store.beginEdit()"><Icon name="edit" :size="16" /> {{ t('db.edit') }}</button>
+          <div ref="menuWrap" class="menu-wrap" @focusout="onMenuFocusOut">
+            <button ref="menuButton" class="icon-btn" type="button" :aria-label="t('db.more')" aria-haspopup="menu" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen"><Icon name="more" /></button>
+            <template v-if="menuOpen">
+              <div class="menu" role="menu" v-roving @keydown.esc="closeMenu">
+                <button v-if="phone || crumbs" role="menuitem" type="button" @click="(menuOpen = false), openTheme()"><Icon name="brush" :size="16" /> {{ t('db.theme') }}</button>
+                <button v-if="crumbs && !phone" role="menuitem" type="button" @click="(menuOpen = false), (newSheet = true)"><Icon name="sparkle" :size="16" /> {{ t('db.suggestions') }}</button>
+                <button role="menuitem" type="button" @click="(menuOpen = false), (shareSheet = true)"><Icon name="link" :size="16" /> {{ t('db.share') }}</button>
+                <button role="menuitem" type="button" v-busy="busy.is('duplicate')" @click="duplicate"><Icon name="copy" :size="16" /> {{ t('db.duplicate') }}</button>
+                <button role="menuitem" type="button" :disabled="dash.generated" v-busy="busy.is('export')" @click="exportIt"><Icon name="download" :size="16" /> {{ t('db.export') }}</button>
+                <button v-if="!dash.generated" role="menuitem" type="button" class="danger" @click="(menuOpen = false), (confirmDelete = true)">
+                  <Icon :name="isHome ? 'restart' : 'trash'" :size="16" /> {{ isHome ? t('db.reset_auto') : t('gen.delete') }}
+                </button>
+              </div>
+            </template>
+          </div>
+        </div>
+      </Teleport>
+    </nav>
     <DashboardCanvas v-if="dash" :dashboard="dash" :theme="theme" :editing="store.editing" :resolve-asset="store.resolveAsset" @edit-card="(section, card) => (cardSheet = { section, card })">
       <template #before>
-        <nav class="bar" :class="{ crumbbar: crumbs }" :aria-label="t('nav.dashboards')">
-          <CrumbBar v-if="crumbs" :tabs="tabs" :current="id" :title="dash.title" :can-add="canEdit && !store.editing" @add="newSheet = true" />
-          <div v-else-if="tabs.length" class="tabs">
-            <RouterLink
-              v-for="d in tabs"
-              :key="d.dashboard_id"
-              :to="d.to"
-              class="tab"
-              :aria-current="d.dashboard_id === id ? 'page' : undefined"
-              :class="{ on: d.dashboard_id === id }"
-            >
-              <Icon :name="iconOf(d.icon)" :size="16" />
-              {{ d.title }}
-            </RouterLink>
-            <button v-if="canEdit && !store.editing" class="tab add" type="button" :aria-label="t('nav.new_dashboard')" @click="newSheet = true"><Icon name="plus" :size="16" /></button>
-          </div>
-          <Teleport to="#appbar-actions" defer :disabled="!phone || !!shared">
-            <div v-if="canEdit && !store.editing" class="acts">
-              <button v-if="!phone && !crumbs" class="btn btn-small btn-ghost" type="button" @click="newSheet = true">{{ t('db.suggestions') }}</button>
-              <button v-if="!phone && !crumbs" class="btn btn-small btn-ghost" type="button" @click="openTheme"><Icon name="brush" :size="16" /> {{ t('db.theme') }}</button>
-              <button v-if="phone || crumbs" class="icon-btn" type="button" :aria-label="t('db.edit_dash')" @click="store.beginEdit()"><Icon name="edit" :size="20" /></button>
-              <button v-else class="btn btn-small" type="button" @click="store.beginEdit()"><Icon name="edit" :size="16" /> {{ t('db.edit') }}</button>
-              <div ref="menuWrap" class="menu-wrap" @focusout="onMenuFocusOut">
-                <button ref="menuButton" class="icon-btn" type="button" :aria-label="t('db.more')" aria-haspopup="menu" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen"><Icon name="more" /></button>
-                <template v-if="menuOpen">
-                  <div class="menu" role="menu" v-roving @keydown.esc="closeMenu">
-                    <button v-if="phone || crumbs" role="menuitem" type="button" @click="(menuOpen = false), openTheme()"><Icon name="brush" :size="16" /> {{ t('db.theme') }}</button>
-                    <button v-if="crumbs && !phone" role="menuitem" type="button" @click="(menuOpen = false), (newSheet = true)"><Icon name="sparkle" :size="16" /> {{ t('db.suggestions') }}</button>
-                    <button role="menuitem" type="button" @click="(menuOpen = false), (shareSheet = true)"><Icon name="link" :size="16" /> {{ t('db.share') }}</button>
-                    <button role="menuitem" type="button" v-busy="busy.is('duplicate')" @click="duplicate"><Icon name="copy" :size="16" /> {{ t('db.duplicate') }}</button>
-                    <button role="menuitem" type="button" :disabled="dash.generated" v-busy="busy.is('export')" @click="exportIt"><Icon name="download" :size="16" /> {{ t('db.export') }}</button>
-                    <button v-if="!dash.generated" role="menuitem" type="button" class="danger" @click="(menuOpen = false), (confirmDelete = true)">
-                      <Icon :name="isHome ? 'restart' : 'trash'" :size="16" /> {{ isHome ? t('db.reset_auto') : t('gen.delete') }}
-                    </button>
-                  </div>
-                </template>
-              </div>
-            </div>
-          </Teleport>
-        </nav>
         <p v-if="shared" class="shared-pill">
           <Icon :name="sharedControl ? 'power' : 'eye'" :size="14" />
           {{ sharedControl ? t('db.shared_control') : t('db.shared_view') }}
@@ -403,6 +412,8 @@ function setTitleMark(ev: Event) {
   max-width: 1280px;
 }
 .bar {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -544,6 +555,24 @@ function setTitleMark(ev: Event) {
 }
 .crumbbar .acts {
   flex: none;
+}
+.lifted .acts {
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--surface) 82%, transparent);
+  backdrop-filter: blur(8px);
+}
+.bar.crumbbar.lifted {
+  padding: 10px 16px;
+  border-radius: var(--radius-l, 16px);
+  border-bottom: 0;
+  background: color-mix(in oklab, var(--surface) 82%, transparent);
+  backdrop-filter: blur(8px);
+}
+.bar.crumbbar.lifted .acts {
+  padding: 0;
+  background: none;
+  backdrop-filter: none;
 }
 .mark-field input:not([type='checkbox']) {
   flex: 1 1 14rem;
