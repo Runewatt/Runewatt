@@ -9,6 +9,7 @@ pub mod camera;
 pub mod code_cards;
 pub mod conversation;
 pub mod coordinates;
+pub mod dashboard_pictures;
 pub mod dashboards;
 pub mod demo;
 pub mod device_sources_ws;

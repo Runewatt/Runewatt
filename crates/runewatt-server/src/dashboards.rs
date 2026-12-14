@@ -9,10 +9,13 @@
 //!   installed theme packs are read from the (signature-checked) packages; their images are
 //!   decoded and re-encoded once (`runewatt_pkg::theme_pack`) and served by asset id only, and
 //!   their fonts (header-checked WOFF2, `runewatt_pkg::pack_fonts`) by font id only.
+//! * Pictures people upload for image cards (the picture library, [`crate::dashboard_pictures`])
+//!   go through the same re-encoding and are served by asset id like pack artwork.
 //! * Scopes: `dashboards:read` / `dashboards:write`, declared per command (default deny). A
 //!   token that can't read every entity gets dashboards with cards for unreadable entities
 //!   removed, so a dashboard never reveals entities its reader can't see.
 
+use crate::dashboard_pictures::{self, Pictures};
 use crate::plugins::PluginSystem;
 use base64::Engine as _;
 use futures::FutureExt;
@@ -66,6 +69,8 @@ pub struct DashboardSystem {
     runewatt: OnceLock<runewatt_core::Runewatt>,
     /// Needed to check a share link's PIN in `run_action`.
     auth: OnceLock<Arc<runewatt_api::auth::AuthStore>>,
+    /// Pictures uploaded for image cards.
+    pictures: Pictures,
 }
 
 /// Who is saving a dashboard: recorded as its "last edited by" (v0.3 review M4).
@@ -190,8 +195,13 @@ impl DashboardSystem {
         if let Some(Ok(Some(Value::Object(m)))) = loaded {
             meta.extend(m.into_iter().filter(|(k, _)| dashboards.contains_key(k)));
         }
+        let (pictures, failed) = Pictures::load(config_dir);
+        if let Some(e) = &failed {
+            io_error(dashboard_pictures::INDEX_KEY, e);
+        }
         let (changes, _) = broadcast::channel(64);
         Arc::new(Self {
+            pictures,
             meta: RwLock::new(meta),
             runewatt: OnceLock::new(),
             auth: OnceLock::new(),
@@ -274,7 +284,7 @@ impl DashboardSystem {
                     for (path, id) in &c.artwork {
                         if let Some(img) = c.images.get(id) {
                             next.artwork.push(json!({
-                                "asset_id": id, "pack_id": m.id, "pack_name": m.name, "path": path,
+                                "asset_id": id, "source": "pack", "pack_id": m.id, "pack_name": m.name, "path": path,
                                 "width": img.width, "height": img.height,
                             }));
                         }
@@ -311,10 +321,28 @@ impl DashboardSystem {
         self.packs.lock().templates.clone()
     }
 
-    /// Images from installed theme packs that an image card can show (not the packs' icons).
+    /// What an image card can show: the uploaded pictures (`source: "user"`, newest first, with
+    /// the dashboards and themes that show each) and the images of installed theme packs
+    /// (`source: "pack"`, not the packs' icons).
     pub fn artwork_list(&self) -> Vec<Value> {
         self.refresh_packs();
-        self.packs.lock().artwork.clone()
+        let mut out: Vec<Value> = self.pictures.list().into_iter().map(|p| self.picture_entry(p)).collect();
+        out.extend(self.packs.lock().artwork.iter().cloned());
+        out
+    }
+
+    fn picture_entry(&self, p: dashboard_pictures::Picture) -> Value {
+        let used_by = self.picture_usage(&p.asset_id);
+        let mut v = json!(p);
+        v["source"] = json!("user");
+        v["used_by"] = json!(used_by);
+        v
+    }
+
+    /// An installed pack image or an uploaded picture, by asset id.
+    fn is_installed_asset(&self, id: &str) -> bool {
+        self.refresh_packs();
+        self.packs.lock().images.contains_key(id) || self.pictures.contains(id)
     }
 
     pub fn asset(&self, id: &str) -> Result<Value, WsError> {
@@ -323,7 +351,16 @@ impl DashboardSystem {
         }
         self.refresh_packs();
         let cache = self.packs.lock();
-        let img = cache.images.get(id).ok_or_else(|| WsError::not_found("no such asset"))?;
+        let Some(img) = cache.images.get(id) else {
+            drop(cache);
+            let (p, bytes) = self.pictures.read(id).ok_or_else(|| WsError::not_found("no such asset"))?;
+            return Ok(json!({
+                "asset_id": id,
+                "content_type": p.content_type,
+                "width": p.width, "height": p.height,
+                "data": base64::engine::general_purpose::STANDARD.encode(&bytes),
+            }));
+        };
         Ok(json!({
             "asset_id": id,
             // Only ever the type of the image *we* encoded.
@@ -622,29 +659,85 @@ impl DashboardSystem {
         if new.is_empty() {
             return Ok(());
         }
-        self.refresh_packs();
-        let cache = self.packs.lock();
         for a in new {
-            let installed = a.strip_prefix("asset:").is_some_and(|id| cache.images.contains_key(id));
+            let installed = a.strip_prefix("asset:").is_some_and(|id| self.is_installed_asset(id));
             if !installed {
                 return Err(WsError::invalid(format!(
-                    "an image card shows {a}, which is not an installed theme-pack image"
+                    "an image card shows {a}, which is not an installed theme-pack image or an uploaded picture"
                 )));
             }
         }
         Ok(())
     }
 
-    /// A user theme may reference an image only by the id of an installed pack asset.
+    /// A user theme may reference an image only by the id of an installed pack asset or an
+    /// uploaded picture.
     fn check_theme_assets(&self, t: &Value) -> Result<(), WsError> {
         if let Some(a) = t.pointer("/background/asset").and_then(Value::as_str) {
             let id = a.strip_prefix("asset:").unwrap_or_default();
-            self.refresh_packs();
-            if !self.packs.lock().images.contains_key(id) {
-                return Err(WsError::invalid("background.asset is not an installed theme-pack image"));
+            if !self.is_installed_asset(id) {
+                return Err(WsError::invalid(
+                    "background.asset is not an installed theme-pack image or an uploaded picture",
+                ));
             }
         }
         Ok(())
+    }
+
+    // ---------------------------------------------------------------- the picture library
+
+    /// The dashboards and user themes that show a picture: `{kind, id, title}`.
+    pub fn picture_usage(&self, id: &str) -> Vec<Value> {
+        let needle = format!("asset:{id}");
+        let shows = |v: &Value| v.to_string().contains(&needle);
+        let mut out: Vec<Value> = self
+            .dashboards
+            .read()
+            .values()
+            .filter(|d| shows(d))
+            .map(|d| json!({"kind": "dashboard", "id": d["id"], "title": d["title"]}))
+            .collect();
+        out.extend(
+            self.themes
+                .read()
+                .values()
+                .filter(|t| shows(t))
+                .map(|t| json!({"kind": "theme", "id": t["id"], "title": t["name"]})),
+        );
+        out
+    }
+
+    /// Add a picture to the library (blocking: it's decoded and re-encoded). Who may change
+    /// dashboards may add one.
+    pub fn add_picture(&self, bytes: &[u8], name: Option<&str>, ed: impl Into<Editor>) -> Result<Value, WsError> {
+        Self::require_full_view(&ed.into().scopes)?;
+        self.writable(dashboard_pictures::INDEX_KEY)?;
+        let p = self.pictures.add(bytes, name)?;
+        Ok(self.picture_entry(p))
+    }
+
+    pub fn rename_picture(&self, id: &str, name: &str, ed: impl Into<Editor>) -> Result<Value, WsError> {
+        Self::require_full_view(&ed.into().scopes)?;
+        self.writable(dashboard_pictures::INDEX_KEY)?;
+        let p = self.pictures.rename(id, name)?;
+        Ok(self.picture_entry(p))
+    }
+
+    /// Remove a picture. One a dashboard or theme still shows stays unless `force` is set:
+    /// the answer then lists them (`{deleted: false, used_by}`) so the person can be asked.
+    /// Removed anyway, those cards show their placeholder, as for an uninstalled pack.
+    pub fn delete_picture(&self, id: &str, force: bool, ed: impl Into<Editor>) -> Result<Value, WsError> {
+        Self::require_full_view(&ed.into().scopes)?;
+        self.writable(dashboard_pictures::INDEX_KEY)?;
+        if !self.pictures.contains(id) {
+            return Err(WsError::not_found("no such picture"));
+        }
+        let used_by = self.picture_usage(id);
+        if !used_by.is_empty() && !force {
+            return Ok(json!({"deleted": false, "used_by": used_by}));
+        }
+        self.pictures.remove(id)?;
+        Ok(json!({"deleted": true, "used_by": used_by}))
     }
 
     fn save_theme_checked(&self, t: Value) -> Result<Value, WsError> {
@@ -1116,10 +1209,20 @@ impl WsExtension for DashboardsExt {
             WsCommandSpec::new("runewatt/dashboards/templates/adopt", Need::DashboardsWrite, "Create a dashboard from a template")
                 .params(json!({"type": "object", "required": ["pack_id", "template_id"],
                     "properties": {"pack_id": {"type": "string"}, "template_id": {"type": "string"}, "title": {"type": "string"}}})),
-            WsCommandSpec::new("runewatt/dashboards/asset", Need::DashboardsRead, "A re-encoded theme-pack image by asset id (base64)")
+            WsCommandSpec::new("runewatt/dashboards/asset", Need::DashboardsRead, "A re-encoded theme-pack image or uploaded picture by asset id (base64)")
                 .params(json!({"type": "object", "required": ["asset_id"], "properties": {"asset_id": {"type": "string"}}})),
-            WsCommandSpec::new("runewatt/dashboards/assets/list", Need::DashboardsRead, "Images from installed theme packs that image cards can show (not the packs' icons)")
+            WsCommandSpec::new("runewatt/dashboards/assets/list", Need::DashboardsRead, "What image cards can show: uploaded pictures (source user, with the dashboards and themes using each) and images from installed theme packs (source pack, not the packs' icons)")
                 .result(json!({"type": "array", "items": OBJ()})),
+            WsCommandSpec::new("runewatt/dashboards/pictures/upload", Need::DashboardsWrite, "Add a picture for image cards: a JPEG, PNG or WebP of at most 3 MiB, base64-encoded in data. It's re-encoded like pack artwork (at most 1920 px, no metadata); SVG is refused")
+                .params(json!({"type": "object", "required": ["data"], "properties": {
+                    "data": {"type": "string", "description": "The picture, base64-encoded"},
+                    "name": {"type": "string", "maxLength": 200}}})),
+            WsCommandSpec::new("runewatt/dashboards/pictures/rename", Need::DashboardsWrite, "Rename an uploaded picture")
+                .params(json!({"type": "object", "required": ["asset_id", "name"], "properties": {
+                    "asset_id": {"type": "string"}, "name": {"type": "string", "maxLength": 200}}})),
+            WsCommandSpec::new("runewatt/dashboards/pictures/delete", Need::DashboardsWrite, "Remove an uploaded picture. One a dashboard or theme shows stays unless force is set; the answer lists them in used_by")
+                .params(json!({"type": "object", "required": ["asset_id"], "properties": {
+                    "asset_id": {"type": "string"}, "force": {"type": "boolean"}}})),
             WsCommandSpec::new("runewatt/dashboards/font", Need::DashboardsRead, "A theme-pack font (WOFF2) by font id (base64)")
                 .params(json!({"type": "object", "required": ["font_id"], "properties": {"font_id": {"type": "string"}}})),
             WsCommandSpec::new("runewatt/dashboards/run_action", Need::ServicesCall, "Run a stored dashboard action as the caller (targets re-checked; sensitive or less-trusted actions need confirmed: true)")
@@ -1186,6 +1289,29 @@ impl WsExtension for DashboardsExt {
                             sys.asset(req.str("asset_id").ok_or_else(|| WsError::invalid("asset_id is required"))?)
                         }
                         "assets/list" => Ok(Value::from(sys.artwork_list())),
+                        "pictures/upload" => {
+                            let data = req.str("data").ok_or_else(|| WsError::invalid("data is required"))?;
+                            if data.len() > dashboard_pictures::MAX_UPLOAD.div_ceil(3) * 4 + 4 {
+                                return Err(WsError::invalid(format!(
+                                    "pictures are limited to {} MiB",
+                                    dashboard_pictures::MAX_UPLOAD >> 20
+                                )));
+                            }
+                            let bytes = base64::engine::general_purpose::STANDARD
+                                .decode(data.trim())
+                                .map_err(|_| WsError::invalid("data must be base64"))?;
+                            sys.add_picture(&bytes, req.str("name"), ed)
+                        }
+                        "pictures/rename" => sys.rename_picture(
+                            req.str("asset_id").ok_or_else(|| WsError::invalid("asset_id is required"))?,
+                            req.str("name").ok_or_else(|| WsError::invalid("name is required"))?,
+                            ed,
+                        ),
+                        "pictures/delete" => sys.delete_picture(
+                            req.str("asset_id").ok_or_else(|| WsError::invalid("asset_id is required"))?,
+                            req.msg.get("force").and_then(Value::as_bool).unwrap_or(false),
+                            ed,
+                        ),
                         "font" => sys.font(req.str("font_id").ok_or_else(|| WsError::invalid("font_id is required"))?),
                         _ => Err(WsError::new("unknown_command", "Unknown command.")),
                     }
@@ -1385,6 +1511,104 @@ mod tests {
         sys.dashboards.write().insert("art".into(), validate_dashboard(&with(&id)).unwrap());
         sys.save(&with(&id), &admin).unwrap();
         sys.duplicate("art", Some("Art copy"), &admin).unwrap();
+    }
+
+    fn picture_png(w: u32, h: u32) -> Vec<u8> {
+        let mut out = Vec::new();
+        image::RgbImage::from_fn(w, h, |x, y| image::Rgb([(x * 9) as u8, (y * 3) as u8, 70]))
+            .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+            .unwrap();
+        out
+    }
+
+    #[test]
+    fn uploaded_pictures_show_on_image_cards_and_list_with_pack_artwork() {
+        let dir = tempfile::tempdir().unwrap();
+        let sys = DashboardSystem::load(dir.path(), None);
+        let admin = ScopeSet::admin();
+        // Only who may change dashboards may add one.
+        let lights = ScopeSet::parse_all(&["dashboards:read", "dashboards:write", "states:read:light.*"]).unwrap();
+        assert!(sys.add_picture(&picture_png(32, 20), Some("Porch"), &lights).is_err());
+        let p = sys.add_picture(&picture_png(32, 20), Some("Porch"), &admin).unwrap();
+        let id = p["asset_id"].as_str().unwrap().to_owned();
+        assert_eq!(p["source"], "user");
+        assert_eq!(p["name"], "Porch");
+        assert_eq!(p["used_by"], json!([]));
+        // Listed with what packs carry, and served like pack artwork.
+        let list = sys.artwork_list();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0]["source"], "user");
+        let a = sys.asset(&id).unwrap();
+        assert_eq!(a["content_type"], "image/jpeg");
+        assert_eq!((a["width"].as_u64(), a["height"].as_u64()), (Some(32), Some(20)));
+        assert!(!a["data"].as_str().unwrap().is_empty());
+        // An image card can show it, and so can a user theme's background.
+        let mut d = dash("art");
+        d["sections"][0]["cards"] =
+            json!([{"id": "hero", "type": "image", "options": {"asset": format!("asset:{id}"), "layout": "hero"}}]);
+        sys.save(&d, &admin).unwrap();
+        let mut t: Value = serde_json::from_slice(
+            &std::fs::read(
+                PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                    .join("../runewatt-pkg/tests/fixtures/dashboard-themes/valid/image-background.json"),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        t["background"]["asset"] = json!(format!("asset:{id}"));
+        sys.save_theme(&t, &admin).unwrap();
+        let used: Vec<String> = sys.artwork_list()[0]["used_by"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|u| format!("{}:{}", u["kind"].as_str().unwrap(), u["id"].as_str().unwrap()))
+            .collect();
+        assert_eq!(used, vec!["dashboard:art".to_owned(), format!("theme:{}", t["id"].as_str().unwrap())]);
+        // Renamed; then removing it asks first while it's in use, and says where.
+        assert_eq!(sys.rename_picture(&id, "Front porch", &admin).unwrap()["name"], "Front porch");
+        assert!(sys.rename_picture(&id, "x", &lights).is_err());
+        let r = sys.delete_picture(&id, false, &admin).unwrap();
+        assert_eq!(r["deleted"], false);
+        assert_eq!(r["used_by"][0]["title"], "Test");
+        assert!(sys.asset(&id).is_ok());
+        assert!(sys.delete_picture(&id, true, &lights).is_err());
+        let r = sys.delete_picture(&id, true, &admin).unwrap();
+        assert_eq!(r["deleted"], true);
+        assert!(sys.asset(&id).is_err());
+        assert!(sys.artwork_list().is_empty());
+        assert!(sys.delete_picture(&id, true, &admin).is_err());
+        // The dashboard still saves (its card shows a placeholder) but no new card can take it.
+        sys.save(&d, &admin).unwrap();
+        let mut other = d.clone();
+        other["id"] = json!("other");
+        assert!(sys.save(&other, &admin).is_err());
+        // An unused picture goes at once.
+        let q = sys.add_picture(&picture_png(12, 12), None, &admin).unwrap();
+        assert_eq!(sys.delete_picture(q["asset_id"].as_str().unwrap(), false, &admin).unwrap()["deleted"], true);
+    }
+
+    #[test]
+    fn the_picture_library_survives_a_restart_and_is_never_saved_over_unread() {
+        let dir = tempfile::tempdir().unwrap();
+        let admin = ScopeSet::admin();
+        let sys = DashboardSystem::load(dir.path(), None);
+        let id =
+            sys.add_picture(&picture_png(16, 9), Some("Den"), &admin).unwrap()["asset_id"].as_str().unwrap().to_owned();
+        let again = DashboardSystem::load(dir.path(), None);
+        assert_eq!(again.artwork_list()[0]["name"], "Den");
+        assert!(again.asset(&id).is_ok());
+        // The pictures' folder is in the config folder, which backups take whole.
+        assert!(dir.path().join(dashboard_pictures::DIR).join(format!("{id}.jpg")).is_file());
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(".storage").join(dashboard_pictures::INDEX_KEY)).unwrap();
+        let stray = dir.path().join(dashboard_pictures::DIR).join(format!("{}.jpg", "b".repeat(64)));
+        std::fs::create_dir_all(stray.parent().unwrap()).unwrap();
+        std::fs::write(&stray, b"kept").unwrap();
+        let sys = DashboardSystem::load(dir.path(), None);
+        let e = sys.add_picture(&picture_png(4, 4), None, &admin).unwrap_err();
+        assert!(e.message.contains("couldn't be read"), "{}", e.message);
+        assert!(stray.exists(), "nothing is pruned while the index can't be read");
     }
 
     /// A dashboard, the themes or the metadata whose file can't be read at start (here a folder

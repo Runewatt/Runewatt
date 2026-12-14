@@ -132,6 +132,41 @@ pub fn process_image(path: &str, bytes: &[u8]) -> Result<ProcessedImage> {
     let mut r = image::ImageReader::with_format(Cursor::new(bytes), kind.format());
     r.limits(limits());
     let img = r.decode().map_err(|e| Error::Package(format!("{path}: can't decode image: {e}")))?;
+    reencode(path, img)
+}
+
+/// Decode and re-encode a picture someone uploaded (for image cards), exactly as a pack image
+/// is ([`process_image`]: the same sniffing, header and decoder limits, long edge and output
+/// cap), but known by its magic bytes alone (an upload has no file name to match) and turned
+/// the way the camera was held first, since the orientation tag doesn't survive re-encoding.
+pub fn process_upload(bytes: &[u8]) -> Result<ProcessedImage> {
+    let path = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        "picture.png"
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        "picture.jpg"
+    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        "picture.webp"
+    } else {
+        // Says why: SVG, or not a picture of a kind that's taken.
+        sniff("picture", bytes)?;
+        return Err(Error::Package("picture: not a PNG, WebP or JPEG image".into()));
+    };
+    check_image_header(path, bytes)?;
+    let kind = sniff(path, bytes)?;
+    let mut r = image::ImageReader::with_format(Cursor::new(bytes), kind.format());
+    r.limits(limits());
+    let mut decoder = r.into_decoder().map_err(|e| Error::Package(format!("{path}: can't decode image: {e}")))?;
+    let orientation =
+        image::ImageDecoder::orientation(&mut decoder).unwrap_or(image::metadata::Orientation::NoTransforms);
+    let mut img = image::DynamicImage::from_decoder(decoder)
+        .map_err(|e| Error::Package(format!("{path}: can't decode image: {e}")))?;
+    img.apply_orientation(orientation);
+    reencode(path, img)
+}
+
+/// Shrink a decoded image to [`OUTPUT_LONG_EDGE`] and write it fresh: PNG if it has alpha, else
+/// JPEG, at most [`MAX_OUTPUT_BYTES`].
+fn reencode(path: &str, img: image::DynamicImage) -> Result<ProcessedImage> {
     let img = if img.width().max(img.height()) > OUTPUT_LONG_EDGE {
         // `thumbnail` box-filters straight into the output buffer. `resize` allocated an f32
         // intermediate of width × new height (about 125 MB for 4096², outside `Limits`;
@@ -573,6 +608,34 @@ mod tests {
         bytes[20..24].copy_from_slice(&20000u32.to_be_bytes());
         assert!(check_image_header("assets/bomb.png", &bytes).is_err());
         assert!(process_image("assets/bomb.png", &bytes).is_err());
+    }
+
+    #[test]
+    fn uploads_are_reencoded_like_pack_images() {
+        let mut bytes = png(64, 32, false);
+        bytes.extend_from_slice(b"<script>alert(1)</script> polyglot tail");
+        let p = process_upload(&bytes).unwrap();
+        assert_eq!(p.content_type, "image/jpeg");
+        assert!(!p.bytes.windows(8).any(|w| w == b"<script>"));
+        assert_eq!((p.width, p.height), (64, 32));
+        assert_eq!(p.bytes, process_image("assets/bg.png", &bytes).unwrap().bytes, "the same pipeline");
+        assert_eq!(process_upload(&png(8, 8, true)).unwrap().content_type, "image/png");
+        assert_eq!(process_upload(&png(3000, 1000, false)).unwrap().width, OUTPUT_LONG_EDGE);
+        for bad in [
+            &b"<svg onload=alert(1)>"[..],
+            b"<?xml version='1.0'?><svg/>",
+            b"GIF89a....",
+            b"",
+            b"\x89PNG\r\n\x1a\nshort",
+        ] {
+            assert!(process_upload(bad).is_err(), "{bad:?}");
+        }
+        let e = process_upload(b"  <svg xmlns='http://www.w3.org/2000/svg'/>").unwrap_err();
+        assert!(e.to_string().contains("SVG"), "{e}");
+        let mut bomb = png(1, 1, false);
+        bomb[16..20].copy_from_slice(&20000u32.to_be_bytes());
+        bomb[20..24].copy_from_slice(&20000u32.to_be_bytes());
+        assert!(process_upload(&bomb).is_err());
     }
 
     #[test]
