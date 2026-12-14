@@ -2592,6 +2592,22 @@
      "image": "assets/city.webp",
      "fit": "cover",
      "veil": 0.8
+    },
+    "labels": {
+     "case": "upper",
+     "tracking": 0.12,
+     "font": "body"
+    },
+    "widgets": {
+     "gauge": "ticks",
+     "keys": "bank",
+     "slider": "bar",
+     "chart": "steps",
+     "tag": "code"
+    },
+    "readout": {
+     "bg": "#0A0F18",
+     "ink": "#E1FF47"
     }
    }
   ],
