@@ -1237,7 +1237,12 @@ async fn production_email(memory_worker: bool, engine: runewatt_plugin_host::Eng
     .unwrap();
     let wasm = std::fs::read(plugins_dir().join("target/wasm32-wasip2/release/email.wasm"))
         .expect("build the email plugin first (plugins/build.sh)");
-    let pkg = Package::build(manifest, std::collections::BTreeMap::from([("plugin.wasm".into(), wasm)])).unwrap();
+    let icon = std::fs::read(plugins_dir().join("email/pkg/assets/icon.svg")).unwrap();
+    let pkg = Package::build(
+        manifest,
+        std::collections::BTreeMap::from([("plugin.wasm".into(), wasm), ("assets/icon.svg".into(), icon)]),
+    )
+    .unwrap();
     let bridge = MemoryBridge::new();
     let heard = Arc::new(std::sync::Mutex::new(Vec::new()));
     let ears = heard.clone();

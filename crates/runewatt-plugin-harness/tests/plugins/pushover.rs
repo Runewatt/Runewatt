@@ -94,7 +94,9 @@ fn pushover_refuses_bad_settings_and_fields_before_any_request() {
     ] {
         assert!(h.call("pushover.send", &[], data.clone()).is_err(), "{data}");
     }
-    assert!(h.call("pushover.send", &["sensor.x"], json!({"message":"x"})).is_err());
+    // Entity targets are refused; the harness only passes on targets the plugin owns.
+    let status = h.find("sensor", "connection");
+    assert!(h.call("pushover.send", &[status.as_str()], json!({"message":"x"})).is_err());
     assert!(requests.lock().unwrap().is_empty());
 }
 
