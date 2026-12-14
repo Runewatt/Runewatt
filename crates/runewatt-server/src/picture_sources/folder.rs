@@ -271,6 +271,6 @@ mod tests {
         assert_eq!(rels, ["in.jpg"], "links out are skipped; a link in lists what it points to once");
         assert!(read(&root, "leak.jpg").is_err());
         assert!(read(&root, "away/secret.jpg").is_err());
-        assert!(resolve("away", &[root.clone()]).is_err());
+        assert!(resolve("away", std::slice::from_ref(&root)).is_err());
     }
 }

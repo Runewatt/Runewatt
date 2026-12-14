@@ -334,7 +334,9 @@ fn finds_tvs_that_only_runewatts_scan_knows() {
         h.host()
             .logs
             .iter()
-            .filter(|(l, m)| format!("{l:?}") == "Info" && m.contains(PHONE) && m.contains("couldn't add it as a TV"))
+            .filter(|(l, m)| {
+                format!("{l:?}").ends_with("Info") && m.contains(PHONE) && m.contains("couldn't add it as a TV")
+            })
             .count()
     };
     assert_eq!(missed(&h), 1, "{:?}", h.host().logs);
@@ -342,7 +344,7 @@ fn finds_tvs_that_only_runewatts_scan_knows() {
     h.advance(Duration::from_secs(11 * 60)).unwrap();
     h.advance(Duration::from_secs(11 * 60)).unwrap();
     assert_eq!(missed(&h), 1, "{:?}", h.host().logs);
-    assert!(h.host().logs.iter().any(|(l, m)| format!("{l:?}") == "Debug" && m.contains(PHONE)));
+    assert!(h.host().logs.iter().any(|(l, m)| format!("{l:?}").ends_with("Debug") && m.contains(PHONE)));
     assert_eq!(h.host().entities.values().filter(|e| e.domain == "media_player").count(), 2);
 }
 
