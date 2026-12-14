@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.24 (2026-12-14)
+
+- Switches, check boxes, sliders, gauges and scrollbars now follow each theme and its palette; the separate accent color picker is gone, and Nightwire 0.6 adds glowing cyan controls and an Ultraviolet palette.
+
 ## v0.9.23 (2026-12-14)
 
 - Hovering the rail or the settings list no longer nudges the page: the main area and the rail keep room for their scrollbars, and a check fails any hover style that changes layout.
