@@ -1557,7 +1557,8 @@
     },
     "nav": {
      "bg": "#434E3D",
-     "ink": "#F5F4EA"
+     "ink": "#F5F4EA",
+     "selected": "#59644F"
     },
     "texture": {
      "image": "assets/plaster.png",
@@ -1641,7 +1642,8 @@
     },
     "nav": {
      "bg": "#1A1F19",
-     "ink": "#EFEEE3"
+     "ink": "#EFEEE3",
+     "selected": "#3B4832"
     },
     "texture": {
      "image": "assets/plaster.png",

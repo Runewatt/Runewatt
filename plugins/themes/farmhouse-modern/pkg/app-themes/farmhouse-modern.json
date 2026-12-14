@@ -75,7 +75,8 @@
   },
   "nav": {
     "bg": "#434E3D",
-    "ink": "#F5F4EA"
+    "ink": "#F5F4EA",
+    "selected": "#59644F"
   },
   "texture": {
     "image": "assets/plaster.png",

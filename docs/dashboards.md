@@ -526,6 +526,9 @@ The polyglot case installs, but the re-encode strips its payload.
     plain serif section headings without icons (`headings.icons: false`), and selected tabs and
     chips in olive (sage at night) instead of ink (`effects.selected: selection`).
   - Muted warmth: lights on in honey, heat in terracotta, and a faint light glow (`glow: 0.3`).
+  - Lights that are on as honey text on a faint honey chip (`effects.lit: tint`), each room's
+    temperature on a frosted badge over its photo with the device count under the serif name
+    (`photos.reading: badge`), and a soft olive block for the selected nav item (`nav.selected`).
   - Every pair the UI draws passes WCAG AA, including the nav rail's (`packs.test.ts`).
 
 One pack per style rather than a bundle: each look gets its own Browse card and preview, its own
