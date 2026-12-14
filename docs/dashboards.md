@@ -536,6 +536,23 @@ The polyglot case installs, but the re-encode strips its payload.
     temperature on a frosted badge over its photo with the device count under the serif name
     (`photos.reading: badge`), and a soft olive block for the selected nav item (`nav.selected`).
   - Every pair the UI draws passes WCAG AA, including the nav rail's (`packs.test.ts`).
+- **Shipboard** (`plugins/themes/shipboard`), a sci-fi bridge console in one dark app theme:
+  - Flat pastel panels in peach, amber, lavender and periwinkle on a black page, with no
+    gradients, bevels, glow or shadow (`glow: 0`, `elevation: 0`).
+  - The navigation rail becomes a frame (`nav.frame: elbow`): a peach cap with a rounded outer
+    corner joins a segmented bar across the top of the page, each nav item is a block in one of
+    six pastel colors (`nav.blocks`) with its label in caps at the bottom right, and the rail's
+    foot runs down to a rounded lower corner. On phones the app bar takes the same elbow and
+    the menu lists the same color blocks.
+  - Its own fonts (about 70 KiB, latin subsets, both SIL OFL 1.1 with the license texts in
+    `pkg/fonts/`): Antonio, a tall condensed face, for headings and numbers (weight axis, 26 KiB),
+    and IBM Plex Mono 400, 500 and 600 for text (44 KiB). Where they aren't loaded, the app's
+    Oswald and the system monospace stand in.
+  - Caps headings without icons, each followed by a pastel bar (`headings.bar`), round pills
+    for buttons, chips and tabs, and selected tabs and chips in lavender.
+  - Its icon is drawn by `plugins/themes/make-assets.py` instead of the usual swatches.
+  - Every pair the UI draws passes WCAG AA, including black nav text on each block
+    (`packs.test.ts`).
 
 One pack per style rather than a bundle: each look gets its own Browse card and preview, its own
 version, and a download of a few kilobytes, and a saved style maps to exactly one pack.

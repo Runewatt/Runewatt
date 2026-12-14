@@ -123,13 +123,39 @@ def plaster(path, side=256, seed=7):
             px[x, y] = (128, 122, 108, int(a * 255))
     img.save(path, optimize=True)
 
+def icon_shipboard(path):
+    """A console frame: a rounded elbow of flat blocks turning into a bar, pills on black."""
+    s = 4
+    peach, amber, lavender, blue, rose = (255, 188, 128), (255, 158, 89), (194, 162, 231), (154, 174, 232), (223, 155, 185)
+    img = Image.new("RGB", (128 * s, 128 * s), (0, 0, 0))
+    d = ImageDraw.Draw(img)
+    box = lambda x0, y0, x1, y1: tuple(v * s for v in (x0, y0, x1, y1))
+    # The elbow: a cap with a wide rounded corner turning into the bar, with a rounded inner corner.
+    d.rounded_rectangle(box(8, 8, 74, 44), 26 * s, fill=peach, corners=(True, False, False, False))
+    d.rounded_rectangle(box(40, 22, 96, 60), 10 * s, fill=(0, 0, 0), corners=(True, False, False, False))
+    d.rectangle(box(78, 8, 100, 22), fill=lavender)
+    d.rounded_rectangle(box(104, 8, 120, 22), 7 * s, fill=amber)
+    # The column of blocks, ending in a rounded foot.
+    for i, c in enumerate([lavender, blue, rose]):
+        d.rectangle(box(8, 48 + i * 18, 40, 62 + i * 18), fill=c)
+    d.rounded_rectangle(box(8, 102, 40, 120), 14 * s, fill=amber, corners=(False, False, False, True))
+    # Pills on the page.
+    d.rounded_rectangle(box(52, 56, 120, 72), 8 * s, fill=blue)
+    d.rounded_rectangle(box(52, 80, 104, 96), 8 * s, fill=peach)
+    d.rounded_rectangle(box(52, 108, 120, 114), 3 * s, fill=lavender)
+    img.resize((128, 128), Image.LANCZOS).save(path)
+
 # Packs whose icon shows a theme other than the first by file name.
 ICON_THEME = {"farmhouse-modern": "farmhouse-modern.json"}
+# Packs with an icon of their own rather than a swatch of their theme.
+OWN_ICON = {"shipboard": icon_shipboard}
 
 def app_theme_icons():
     for name in sorted(os.listdir(here)):
         folder = os.path.join(here, name, "pkg", "app-themes")
-        if os.path.isdir(folder):
+        if name in OWN_ICON:
+            OWN_ICON[name](os.path.join(here, name, "pkg", "assets", "icon.png"))
+        elif os.path.isdir(folder):
             first = ICON_THEME.get(name) or sorted(os.listdir(folder))[0]
             theme = json.load(open(os.path.join(folder, first), encoding="utf-8"))
             icon_app_theme(os.path.join(here, name, "pkg", "assets", "icon.png"), theme)

@@ -1,0 +1,65 @@
+{
+  "manifest_version": 1,
+  "kind": "theme",
+  "id": "runewatt.theme_shipboard",
+  "name": "Shipboard",
+  "version": "0.1.0",
+  "api": "0.1.0",
+  "description": "A sci-fi bridge console for the whole app: flat pastel panels in peach, amber, lavender and periwinkle on black, a navigation rail of color blocks joined by a rounded elbow to a bar across the top, tall condensed caps headings and numbers in Antonio over IBM Plex Mono text, round pill buttons and no gradients or bevels.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "repository": "https://github.com/Runewatt/Runewatt",
+  "keywords": [
+    "theme",
+    "app theme",
+    "dark",
+    "sci-fi",
+    "console",
+    "space",
+    "condensed",
+    "pastel"
+  ],
+  "app_themes": [
+    "app-themes/shipboard.json"
+  ],
+  "fonts": [
+    {
+      "family": "Antonio",
+      "license": "OFL-1.1",
+      "license_file": "fonts/antonio-ofl.txt",
+      "source": "https://github.com/googlefonts/antonioFont (latin subset, weight axis, @fontsource-variable/antonio 5.3.1)",
+      "files": [
+        {
+          "path": "fonts/antonio-latin-wght.woff2",
+          "weight": [
+            100,
+            700
+          ]
+        }
+      ]
+    },
+    {
+      "family": "IBM Plex Mono",
+      "license": "OFL-1.1",
+      "license_file": "fonts/ibm-plex-mono-ofl.txt",
+      "source": "https://github.com/IBM/plex (Google Fonts build, latin subset, @fontsource/ibm-plex-mono 5.3.2)",
+      "files": [
+        {
+          "path": "fonts/ibm-plex-mono-latin-400.woff2",
+          "weight": 400
+        },
+        {
+          "path": "fonts/ibm-plex-mono-latin-500.woff2",
+          "weight": 500
+        },
+        {
+          "path": "fonts/ibm-plex-mono-latin-600.woff2",
+          "weight": 600
+        }
+      ]
+    }
+  ],
+  "icon": "assets/icon.png"
+}

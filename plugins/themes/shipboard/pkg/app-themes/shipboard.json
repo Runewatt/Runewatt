@@ -1,0 +1,93 @@
+{
+  "id": "shipboard",
+  "name": "Shipboard",
+  "scheme": "dark",
+  "description": "A sci-fi bridge console: rounded elbow frames, flat pastel panels on black, tall condensed caps.",
+  "tokens": {
+    "bg": "#000000",
+    "surface": "#0C0B12",
+    "surface-2": "#17141F",
+    "surface-3": "#241F2E",
+    "ink": "#E3DCF1",
+    "ink-muted": "#A09AAF",
+    "line": "#3A3247",
+    "accent": "#FFBC80",
+    "accent-ink": "#000000",
+    "on": "#FF9E59",
+    "warn": "#FFBC80",
+    "danger": "#F2777A",
+    "glow": "#FFCB8E",
+    "selection": "#C2A2E7",
+    "selection-ink": "#000000",
+    "link": "#9AAEE8",
+    "notice": "#C2A2E7",
+    "notice-ink": "#000000",
+    "focus": "#FFBC80",
+    "shadow": "#000000",
+    "state-light": "#FFCB8E",
+    "state-heat": "#FF9E59",
+    "state-cool": "#9AAEE8",
+    "state-open": "#FFBC80",
+    "state-locked": "#A3D4BC",
+    "state-alarm": "#F2777A",
+    "state-motion": "#DF9BB9"
+  },
+  "radius": {
+    "s": 8,
+    "m": 14,
+    "l": 22
+  },
+  "font": {
+    "display": "condensed",
+    "body": "mono",
+    "faces": {
+      "display": "Antonio",
+      "body": "IBM Plex Mono",
+      "numbers": "Antonio"
+    }
+  },
+  "headings": {
+    "case": "upper",
+    "weight": 500,
+    "tracking": 0.02,
+    "icons": false,
+    "bar": true
+  },
+  "weights": {
+    "body": 400,
+    "label": 500,
+    "strong": 600
+  },
+  "effects": {
+    "glow": 0,
+    "elevation": 0,
+    "border": "rule",
+    "pills": "round",
+    "dots": "round",
+    "iconStroke": 1.5,
+    "selected": "selection",
+    "lit": "fill"
+  },
+  "photos": {
+    "layout": "top",
+    "frame": "flush",
+    "height": 96,
+    "overlay": "shade",
+    "fallback": "tint",
+    "reading": "badge"
+  },
+  "nav": {
+    "bg": "#FFBC80",
+    "ink": "#000000",
+    "selected": "#F2DECD",
+    "frame": "elbow",
+    "blocks": [
+      "#9AAEE8",
+      "#C2A2E7",
+      "#FFBC80",
+      "#DF9BB9",
+      "#9AAEE8",
+      "#FF9E59"
+    ]
+  }
+}
