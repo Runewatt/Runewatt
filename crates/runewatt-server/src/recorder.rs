@@ -862,7 +862,7 @@ impl Writer {
         Ok(((pages - free).max(0) * size) as u64)
     }
 
-    /// Drop rows older than the retention, then the oldest days while over the size limit.
+    /// Drop rows older than the retention, then the oldest rows while over the size limit.
     /// The audit trail (`change` and `system` activity) is kept for [`AUDIT_DAYS`] whatever
     /// history's retention, and isn't dropped for size: it's small.
     fn purge(&mut self, now: DateTime<Utc>) -> rusqlite::Result<()> {
@@ -873,23 +873,27 @@ impl Writer {
             .conn
             .execute(&format!("DELETE FROM activity WHERE ts < ?1 AND kind NOT IN {AUDIT_KINDS}"), [cutoff])?;
         removed += self.conn.execute("DELETE FROM activity WHERE ts < ?1", [audit_cutoff])?;
-        for _ in 0..3650 {
-            if self.size()? <= self.opts.max_bytes {
-                break;
-            }
-            let Some(oldest) = self.conn.query_row("SELECT min(ts) FROM states", [], |r| r.get::<_, Option<i64>>(0))?
-            else {
-                break;
+        // Over the size limit, the oldest rows go a bounded batch at a time: a purge never holds
+        // millions of rows in memory at once, and stops as soon as the database fits.
+        let mut batches = 0u32;
+        while self.size()? > self.opts.max_bytes {
+            let n = self
+                .conn
+                .execute("DELETE FROM states WHERE id IN (SELECT id FROM states ORDER BY ts LIMIT ?1)", [PURGE_ROWS])?;
+            let oldest = self.conn.query_row("SELECT min(ts) FROM states", [], |r| r.get::<_, Option<i64>>(0))?;
+            removed += n + match oldest {
+                Some(t) => self
+                    .conn
+                    .execute(&format!("DELETE FROM activity WHERE ts < ?1 AND kind NOT IN {AUDIT_KINDS}"), [t])?,
+                None => self.conn.execute(&format!("DELETE FROM activity WHERE kind NOT IN {AUDIT_KINDS}"), [])?,
             };
-            let n = self.conn.execute("DELETE FROM states WHERE ts < ?1", [oldest + 86_400_000_000])?;
-            self.conn.execute(
-                &format!("DELETE FROM activity WHERE ts < ?1 AND kind NOT IN {AUDIT_KINDS}"),
-                [oldest + 86_400_000_000],
-            )?;
-            removed += n;
-            self.conn.execute("DELETE FROM attrs WHERE id NOT IN (SELECT DISTINCT attrs FROM states)", [])?;
             if n == 0 {
                 break;
+            }
+            // Attributes nothing points at any more count toward the size too.
+            batches += 1;
+            if batches.is_multiple_of(10) {
+                self.conn.execute("DELETE FROM attrs WHERE id NOT IN (SELECT DISTINCT attrs FROM states)", [])?;
             }
         }
         if removed > 0 {
@@ -908,6 +912,8 @@ impl Writer {
 const AUDIT_DAYS: i64 = 400;
 /// The activity kinds that make up the audit trail, as SQL.
 const AUDIT_KINDS: &str = "('change', 'system')";
+/// How many history rows one step of a size purge deletes.
+const PURGE_ROWS: i64 = 20_000;
 
 /// The activity log kept in `history.db`, for as long as history is (`activity.rs` in
 /// runewatt-api). Without a database the log stays in memory only.
@@ -1467,5 +1473,41 @@ mod tests {
         );
         w.purge(Utc::now()).unwrap();
         assert_eq!(count("sensor.new"), 0);
+    }
+
+    #[test]
+    fn a_size_purge_keeps_the_newest_history_that_fits() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = disk_recorder(dir.path(), 30, 1 << 30);
+        r.record(&state_at("sensor.a", "1", 1, 0, Utc::now()));
+        assert!(r.flush(Duration::from_secs(5)));
+        let d = r.disk.as_ref().unwrap();
+        let mut w = Writer::new(
+            crate::sqlite_db::connect(&d.path).unwrap(),
+            DiskOptions { path: d.path.clone(), keep_days: 30, max_bytes: 1 << 30 },
+            d.read.clone(),
+        );
+        // An hour of history: less than a day, the step the purge used to take.
+        let (entity, attrs): (i64, i64) =
+            w.conn.query_row("SELECT entity, attrs FROM states LIMIT 1", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+        let start = Utc::now().timestamp_micros() - 3_600_000_000;
+        let tx = w.conn.transaction().unwrap();
+        for i in 0..50_000i64 {
+            tx.execute(
+                "INSERT INTO states (entity, state, attrs, ts) VALUES (?1, ?2, ?3, ?4)",
+                rusqlite::params![entity, format!("{i:0>100}"), attrs, start + i * 70_000],
+            )
+            .unwrap();
+        }
+        tx.commit().unwrap();
+        let full = w.size().unwrap();
+        w.opts.max_bytes = full / 2;
+        w.purge(Utc::now()).unwrap();
+        assert!(w.size().unwrap() <= full / 2);
+        let rows = |q: &str| -> i64 { w.conn.query_row(q, [], |r| r.get(0)).unwrap() };
+        let left = rows("SELECT count(*) FROM states");
+        assert!(left > 5_000, "only what's needed goes: {left} rows left");
+        let newest = start + 49_999 * 70_000;
+        assert_eq!(rows(&format!("SELECT count(*) FROM states WHERE ts >= {newest}")), 2, "the newest rows stay");
     }
 }
