@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.1 (2026-12-13)
+
+- Give each area a photo in Settings › Areas: area cards show it, and themes decide how it is framed (a band across the top or a picture behind the text, flush, inset or arched, with a shade or tint for readable text).
+
 ## v0.9.0 (2026-12-13)
 
 - Runewatt 0.9 gathers a big round of work: new Twinkly, Redfish server management, UniFi Protect and Night sky forecast plugins, better discovery of what is on your network, theme packs with their own fonts and shapes, and a compact Updates panel with a daily check and Check now.
