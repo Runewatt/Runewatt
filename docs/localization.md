@@ -296,7 +296,11 @@ themes’ descriptions, the offer to reload for a new version, the button card�
 page titles in the browser tab and on a phone, the statistic card’s labels, the logbook and button
 cards’ default names, the chart card’s screen reader label, the script run form’s field checks, the
 map card’s distances and directions, decimal numbers on thermostats and in theme checks, the message
-when a change can’t be made offline, and the states of things on tiles and lists.
+when a change can’t be made offline, the History, Logbook, Logs, Health, Zones and Audit log pages,
+floors and labels, editing several entities at once, recently deleted items, updates of Runewatt and
+its plugins, plugin setup steps and logs, the calendar, to-do, gauge, home climate and mood cards,
+the welcome header, the alarm helper, the Frame TV gallery, e-ink tags, the controls of every kind
+of device tile, and the states of things on tiles and lists.
 
 **The server settings** (Settings › Home, Network, Plugins and the other server pages) are declared
 once, in English, in `crates/runewatt-server/src/settings.rs`, and the server sends them as they are.
