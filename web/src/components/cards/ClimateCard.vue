@@ -444,6 +444,8 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
   /* A theme's key bank (themes/apply.ts widgetVars) joins the keys and target in a frame. */
   padding: var(--keys-pad, 0);
   background: var(--keys-bg, none);
+  border-radius: var(--keys-radius, 0);
+  box-shadow: var(--keys-ring, none);
   width: var(--keys-width, auto);
 }
 .big {
@@ -481,6 +483,8 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
   gap: var(--keys-gap, 6px);
   padding: var(--keys-pad, 0);
   background: var(--keys-bg, none);
+  border-radius: var(--keys-radius, 0);
+  box-shadow: var(--keys-ring, none);
   width: var(--keys-width, auto);
 }
 .mode {
@@ -499,7 +503,7 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
   font-weight: var(--weight-strong);
   color: var(--ink-muted);
   background: var(--key-bg, var(--surface-2));
-  transition: background-color 200ms, color 200ms;
+  transition: background-color 200ms, color 200ms, box-shadow 200ms;
 }
 /* Touch screens: a mode is a finger-sized pill (base.css widens the hit area the rest of the way). */
 @media (pointer: coarse) {
@@ -511,12 +515,14 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
     padding: 0 12px;
   }
 }
+/* A rounded key row (themes/apply.ts widgetVars) raises the selected key as a surface pill. */
 .mode[aria-checked='true'] {
-  background: var(--tone);
-  color: var(--bg);
+  background: var(--key-chosen-bg, var(--tone));
+  color: var(--key-chosen-ink, var(--bg));
+  box-shadow: var(--key-chosen-shadow, none);
 }
 .mode[aria-checked='true'][data-off] {
-  background: var(--ink);
+  background: var(--key-chosen-bg, var(--ink));
 }
 @media (max-width: 520px) {
   .climate {

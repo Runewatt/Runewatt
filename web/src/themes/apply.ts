@@ -73,6 +73,8 @@ export function widgetVars(theme: Pick<Theme, 'widgets' | 'readout'> | undefined
   const unset = 'initial'
   const ticks = w.gauge === 'ticks'
   const bank = w.keys === 'bank'
+  const rounded = w.keys === 'rounded'
+  const joined = bank || rounded
   const bar = w.slider === 'bar'
   const chart = w.chart ?? 'line'
   const r = theme?.readout
@@ -80,15 +82,21 @@ export function widgetVars(theme: Pick<Theme, 'widgets' | 'readout'> | undefined
     // Gauges: the arc and its knob, or a ruled dial with a pointer and a target notch.
     '--gauge-arc': ticks ? 'none' : 'inline',
     '--gauge-ticks': ticks ? 'inline' : 'none',
-    // Key rows: a bank is keys joined by 2px of line color, squared, lettered like captions.
-    '--keys-gap': bank ? '2px' : unset,
-    '--keys-pad': bank ? '2px' : unset,
-    '--keys-bg': bank ? 'var(--line)' : unset,
-    '--keys-width': bank ? 'fit-content' : unset,
-    '--keys-align': bank ? 'stretch' : unset,
-    '--key-grow': bank ? '1' : unset,
-    '--key-radius': bank ? '0px' : unset,
-    '--key-bg': bank ? 'var(--surface)' : unset,
+    // Key rows: a bank is keys joined by 2px of line color, squared, lettered like captions. A
+    // rounded row sets bare keys in one pill-shaped track, the selected key a raised surface pill.
+    '--keys-gap': bank ? '2px' : rounded ? '2px' : unset,
+    '--keys-pad': bank ? '2px' : rounded ? '3px' : unset,
+    '--keys-bg': bank ? 'var(--line)' : rounded ? 'var(--surface-2)' : unset,
+    '--keys-radius': rounded ? 'var(--radius-pill)' : unset,
+    '--keys-ring': rounded ? 'inset 0 0 0 1px var(--line)' : unset,
+    '--keys-width': joined ? 'fit-content' : unset,
+    '--keys-align': joined ? 'stretch' : unset,
+    '--key-grow': joined ? '1' : unset,
+    '--key-radius': bank ? '0px' : rounded ? 'var(--radius-pill)' : unset,
+    '--key-bg': bank ? 'var(--surface)' : rounded ? 'transparent' : unset,
+    '--key-chosen-bg': rounded ? 'var(--surface)' : unset,
+    '--key-chosen-ink': rounded ? 'var(--ink)' : unset,
+    '--key-chosen-shadow': rounded ? '0 1px 4px color-mix(in oklab, var(--shadow, #000) 22%, transparent)' : unset,
     '--key-font': bank ? (v['--label-font'] ?? unset) : unset,
     '--key-transform': bank ? (v['--label-transform'] ?? unset) : unset,
     '--key-tracking': bank ? (v['--label-tracking'] ?? unset) : unset,

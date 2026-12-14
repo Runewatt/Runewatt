@@ -80,5 +80,8 @@
   "labels": {
     "case": "upper",
     "tracking": 0.08
+  },
+  "widgets": {
+    "keys": "rounded"
   }
 }

@@ -247,6 +247,8 @@
   /* A theme's key bank (themes/apply.ts widgetVars) joins the keys in a frame. */
   padding: var(--keys-pad, 0);
   background: var(--keys-bg, none);
+  border-radius: var(--keys-radius, 0);
+  box-shadow: var(--keys-ring, none);
   width: var(--keys-width, auto);
 }
 .tile-controls .icon-btn {

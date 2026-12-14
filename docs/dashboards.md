@@ -426,7 +426,7 @@ Appearance, in the same JSON the Appearance page imports and exports (docs/ui.md
 - text `weights` stay in range (body 300–500, label 400–700, strong 500–800),
   `headings.icons` and `headings.bar` are true or false, and `labels` take a heading case,
   tracking -0.05–0.3 em and a face slot (`display`, `body`, `numbers` or `mono`);
-- `widgets` take `gauge` (`arc`, `ticks`), `keys` (`separate`, `bank`), `slider` (`round`, `bar`),
+- `widgets` take `gauge` (`arc`, `ticks`), `keys` (`separate`, `bank`, `rounded`), `slider` (`round`, `bar`),
   `chart` (`line`, `steps`, `bars`), `tag` (`none`, `code`) and `actions` (`chips`, `tiles`), and
   nothing else;
 - a `texture` names a PNG, WebP or JPEG under `assets/` in the same pack, at most 512 px on a side
@@ -655,8 +655,9 @@ The polyglot case installs, but the re-encode strips its payload.
   - A light lavender-paper page, cream cards with hairline edges and soft lavender shadows,
     lavender ink and accent, coral for what is on and for notices, and a pale nav rail whose
     selected item is a lavender wash (`nav.selected` with `nav.selectedInk`).
-  - Round corners (10, 16 and 22 px), lights shown as a soft tint (`lit: tint`) and thin icons
-    (`iconStroke: 1.5`).
+  - Round corners (10, 16 and 22 px), lights shown as a soft tint (`lit: tint`), thin icons
+    (`iconStroke: 1.5`), and thermostat modes, steppers and tile keys in soft pill tracks with the
+    selected mode raised in cream (`keys: rounded`).
   - An original illustration of a sunlit apartment living room (`assets/window.webp`, about
     295 KiB) covers the page under a pale veil (`texture`: `fit: cover`, `veil: 0.82`); the
     dashboard theme shows it as an image background. The manifest's description credits it and

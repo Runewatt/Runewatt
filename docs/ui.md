@@ -276,7 +276,7 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
                                     //   theme names one, else body, by default)
   "widgets": { "gauge": "ticks", "keys": "bank", "slider": "bar", "chart": "bars", "tag": "code", "actions": "tiles" },
                                     // optional: the shape of controls (below); each one defaults to today's look:
-                                    //   gauge arc | ticks, keys separate | bank, slider round | bar,
+                                    //   gauge arc | ticks, keys separate | bank | rounded, slider round | bar,
                                     //   chart line | steps | bars, tag none | code, actions chips | tiles
   "readout": { "bg": "#1E150D", "ink": "#F2AE4A" }, // optional: big numbers in an inset window, ink 4.5:1 on bg
   "effects": {
@@ -425,6 +425,10 @@ that want hardware-panel forms. Every key is optional and its first value is tod
 - `keys: "bank"` joins the thermostat's mode keys, its minus/target/plus stepper, the tile key
   rows and the media card's previous/play/next into one framed row of square keys, 2 px apart on
   the line color, lettered like the caption `labels`. The selected key keeps the selected fill.
+  `keys: "rounded"` sets the same rows as bare keys in one pill-shaped track (`surface-2`, ringed
+  in `line`), lettered as usual; the selected thermostat mode is a raised `surface` pill in `ink`
+  instead of the tone fill. Both keep text readable by the theme's own contrast checks: ink on
+  `surface`, muted ink on `surface-2` as for separate keys.
 - `slider: "bar"` gives every range slider a flat bar thumb on a thicker square track cut into
   ten steps, like a stepped level bar.
 - `chart: "steps"` holds each reading flat until the next one; `chart: "bars"` draws tile
@@ -488,7 +492,8 @@ switch knobs), `--surface-filter` and `--card-blur` (glass); `--text-glow`; `--s
 `--title-transform`, `--title-caps`, `--heading-icon` and `--heading-bar` (headings); `--weight-body`, `--weight-label` and `--weight-strong`
 (text weights); `--label-font`, `--label-transform`, `--label-caps` and `--label-tracking` (caption labels);
 `--gauge-arc` and `--gauge-ticks` (dial forms); `--keys-gap`, `--keys-pad`, `--keys-bg`, `--keys-width`,
-`--keys-align`, `--key-grow`, `--key-radius`, `--key-bg`, `--key-font`, `--key-transform` and `--key-tracking` (key banks);
+`--keys-align`, `--keys-radius`, `--keys-ring`, `--key-grow`, `--key-radius`, `--key-bg`, `--key-font`, `--key-transform`,
+`--key-tracking`, `--key-chosen-bg`, `--key-chosen-ink` and `--key-chosen-shadow` (key banks and rounded tracks);
 `--thumb-w`, `--thumb-h`, `--thumb-radius`, `--range-track`, `--range-track-radius` and `--range-marks`
 (sliders); `--chart-line`, `--chart-steps` and `--chart-bars` (tile charts); `--tile-tag`; `--readout-bg`,
 `--readout-ink`, `--readout-font`, `--readout-pad`, `--readout-edge`, `--readout-scale` and `--readout-tracking` (readouts;

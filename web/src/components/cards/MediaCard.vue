@@ -365,6 +365,8 @@ const shownPosition = computed(() => seeking.value ?? position.value)
   /* A theme's key bank (themes/apply.ts widgetVars) joins prev, play and next in a frame. */
   padding: var(--keys-pad, 0);
   background: var(--keys-bg, none);
+  border-radius: var(--keys-radius, 0);
+  box-shadow: var(--keys-ring, none);
 }
 .transport .icon-btn {
   height: auto;

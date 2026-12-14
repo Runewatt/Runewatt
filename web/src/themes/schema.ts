@@ -177,10 +177,11 @@ export type GaugeStyle = (typeof GAUGE_STYLES)[number]
 
 /**
  * How rows of keys on tiles are set (`widgets.keys`): a thermostat's modes and target, a player's
- * transport, a cover's buttons. Separate rounded keys, or a joined bank of square keys, framed in
- * `line` and lettered like captions (`labels`).
+ * transport, a cover's buttons. Separate rounded keys, a joined bank of square keys, framed in
+ * `line` and lettered like captions (`labels`), or keys in one pill-shaped track with the selected
+ * key raised as a `surface` pill.
  */
-export const KEY_STYLES = ['separate', 'bank'] as const
+export const KEY_STYLES = ['separate', 'bank', 'rounded'] as const
 export type KeyStyle = (typeof KEY_STYLES)[number]
 
 /** Sliders (`widgets.slider`): a round knob on a smooth track, or a flat bar on a stepped track. */

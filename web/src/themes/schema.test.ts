@@ -630,7 +630,7 @@ describe('widget forms and readouts', () => {
     const v = themeVars(r.theme)
     expect([v['--gauge-arc'], v['--gauge-ticks'], v['--chart-line'], v['--chart-steps'], v['--chart-bars'], v['--tile-tag']]).toEqual(['inline', 'none', 'inline', 'none', 'none', 'none'])
     // Everything else falls back to the components' own look.
-    for (const k of ['--keys-gap', '--key-grow', '--key-radius', '--key-font', '--thumb-w', '--range-marks', '--readout-bg', '--readout-ink', '--readout-font', '--readout-edge']) expect(v[k], k).toBe('initial')
+    for (const k of ['--keys-gap', '--keys-radius', '--key-chosen-bg', '--key-grow', '--key-radius', '--key-font', '--thumb-w', '--range-marks', '--readout-bg', '--readout-ink', '--readout-font', '--readout-edge']) expect(v[k], k).toBe('initial')
   })
 
   it('compiles ticks, banked keys, bar sliders, step charts, tags and readouts', () => {
@@ -644,6 +644,21 @@ describe('widget forms and readouts', () => {
     expect([v['--thumb-w'], v['--thumb-h']]).toEqual(['10px', '24px'])
     expect([v['--readout-bg'], v['--readout-ink'], v['--readout-font']]).toEqual(['#1a120b', '#f4bc62', v['--font-num']])
     expect(themeVars({ ...r.theme, widgets: { chart: 'bars' } })['--chart-bars']).toBe('inline')
+  })
+
+  it('sets rounded keys in one pill track with the selected key raised', () => {
+    const r = validateTheme({ ...base(), widgets: { keys: 'rounded' } })
+    if (!r.ok) throw new Error(r.errors.join('; '))
+    expect(r.theme.widgets).toEqual({ keys: 'rounded' })
+    const v = themeVars(r.theme)
+    expect([v['--keys-bg'], v['--keys-radius'], v['--key-radius'], v['--key-bg']]).toEqual(['var(--surface-2)', 'var(--radius-pill)', 'var(--radius-pill)', 'transparent'])
+    expect([v['--key-chosen-bg'], v['--key-chosen-ink']]).toEqual(['var(--surface)', 'var(--ink)'])
+    expect(v['--key-chosen-shadow']).toMatch(/^0 1px 4px color-mix/)
+    // Keys keep their usual lettering, unlike a bank's.
+    expect([v['--key-font'], v['--key-transform']]).toEqual(['initial', 'initial'])
+    // Other forms leave the track and the selected key alone.
+    const bank = themeVars({ ...r.theme, widgets: { keys: 'bank' } })
+    for (const k of ['--keys-radius', '--keys-ring', '--key-chosen-bg', '--key-chosen-ink', '--key-chosen-shadow']) expect(bank[k], k).toBe('initial')
   })
 
   it('refuses unknown forms and unreadable readouts', () => {

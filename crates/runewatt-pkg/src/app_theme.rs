@@ -95,7 +95,7 @@ pub const MAX_EDGE_CYCLE: usize = 4;
 /// How a thermostat draws its scale: a smooth arc with a knob, or a ruled dial with ticks.
 pub const GAUGE_STYLES: &[&str] = &["arc", "ticks"];
 /// Rows of keys on tiles: separate rounded keys, or a joined bank of square keys.
-pub const KEY_STYLES: &[&str] = &["separate", "bank"];
+pub const KEY_STYLES: &[&str] = &["separate", "bank", "rounded"];
 /// Sliders: a round knob on a smooth track, or a flat bar on a stepped track.
 pub const SLIDER_STYLES: &[&str] = &["round", "bar"];
 /// Tile history charts: a smooth line, steps, or bars.
@@ -769,6 +769,10 @@ mod tests {
             json!({"gauge": "ticks", "keys": "bank", "slider": "bar", "chart": "steps", "tag": "code", "actions": "tiles"})
         );
         assert_eq!(out["readout"], json!({"bg": "#1a120b", "ink": "#f4bc62"}));
+        // Keys may also sit in one rounded track.
+        let mut r = base();
+        r["widgets"] = json!({"keys": "rounded"});
+        assert_eq!(validate_app_theme(&r).unwrap()["widgets"], json!({"keys": "rounded"}));
     }
 
     #[test]
