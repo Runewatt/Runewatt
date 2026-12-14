@@ -2007,7 +2007,6 @@
   "cps.install_with": {
     "other": "以 {count} 项权限安装"
   },
-  "cps.save": "保存权限",
   "pb.b_verified": "已验证构建",
   "pb.build_details": "构建详情",
   "pb.b_repo": "在 GitHub 上构建",

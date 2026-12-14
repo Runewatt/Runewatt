@@ -380,15 +380,19 @@ async function approve(grants: string[]) {
       kind.value = isTheme(plugin) ? 'themes' : 'plugins'
       if ((plugin as RegistryPlugin).github) repo.value = ''
     }
-  } else {
-    await plugins.setGrants(plugin as InstalledPlugin, grants)
-    if (sheet.value === selected && !plugin.setup) sheet.value = null
   }
 }
 
-async function saveConfig(config: Record<string, unknown>) {
-  const s = sheet.value
-  if (s?.mode === 'edit') await busy.run('config', () => plugins.setConfig(s.plugin as InstalledPlugin, config))
+/** An installed plugin's one Save: its settings, then its permissions, whichever changed. */
+function saveChanges(changes: { grants: string[] | null; config: Record<string, unknown> | null }) {
+  return busy.run('confirm', async () => {
+    const s = sheet.value
+    if (s?.mode !== 'edit') return
+    const p = s.plugin as InstalledPlugin
+    if (changes.config && !(await plugins.setConfig(p, changes.config))) return
+    if (changes.grants) await plugins.setGrants(p, changes.grants)
+    if (sheet.value === s && !p.setup) sheet.value = null
+  })
 }
 </script>
 
@@ -710,11 +714,10 @@ async function saveConfig(config: Record<string, unknown>) {
       :diff="sheet?.diff ?? null"
       :upgrade="sheet?.upgrade ?? null"
       :busy="busy.is('confirm')"
-      :saving="busy.is('config')"
       @close="sheet = null"
       @later="putOff"
       @confirm="confirm"
-      @config="saveConfig"
+      @save="saveChanges"
     />
   </div>
 </template>

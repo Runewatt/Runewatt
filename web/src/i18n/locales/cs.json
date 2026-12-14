@@ -2214,7 +2214,6 @@
     "many": "Nainstalovat s {count} oprávnění",
     "other": "Nainstalovat s {count} oprávněními"
   },
-  "cps.save": "Uložit oprávnění",
   "pb.b_verified": "Ověřené sestavení",
   "pb.build_details": "Podrobnosti sestavení",
   "pb.b_repo": "Sestaveno na GitHubu",

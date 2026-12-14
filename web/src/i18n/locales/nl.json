@@ -2076,7 +2076,6 @@
     "one": "Installeren met {count} recht",
     "other": "Installeren met {count} rechten"
   },
-  "cps.save": "Rechten opslaan",
   "pb.b_verified": "Geverifieerde build",
   "pb.build_details": "Buildgegevens",
   "pb.b_repo": "Gebouwd op GitHub",

@@ -2076,7 +2076,6 @@
     "one": "Installer med {count} tillatelse",
     "other": "Installer med {count} tillatelser"
   },
-  "cps.save": "Lagre tillatelser",
   "pb.b_verified": "Verifisert bygg",
   "pb.build_details": "Byggdetaljer",
   "pb.b_repo": "Bygget på GitHub",

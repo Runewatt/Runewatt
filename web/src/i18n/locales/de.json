@@ -2076,7 +2076,6 @@
     "one": "Mit {count} Berechtigung installieren",
     "other": "Mit {count} Berechtigungen installieren"
   },
-  "cps.save": "Berechtigungen speichern",
   "pb.b_verified": "Verifizierter Build",
   "pb.build_details": "Build-Details",
   "pb.b_repo": "Auf GitHub gebaut",

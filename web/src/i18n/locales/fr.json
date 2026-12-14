@@ -2143,7 +2143,6 @@
     "many": "Installer avec {count} permissions",
     "other": "Installer avec {count} permissions"
   },
-  "cps.save": "Enregistrer les permissions",
   "pb.b_verified": "Build vérifié",
   "pb.build_details": "Détails du build",
   "pb.b_repo": "Construit sur GitHub",

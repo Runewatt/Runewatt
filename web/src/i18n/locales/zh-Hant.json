@@ -2007,7 +2007,6 @@
   "cps.install_with": {
     "other": "以 {count} 項權限安裝"
   },
-  "cps.save": "儲存權限",
   "pb.b_verified": "已驗證建置",
   "pb.build_details": "建置細節",
   "pb.b_repo": "在 GitHub 上建置",

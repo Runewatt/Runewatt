@@ -2007,7 +2007,6 @@
   "cps.install_with": {
     "other": "{count} 個の権限でインストール"
   },
-  "cps.save": "権限を保存",
   "pb.b_verified": "検証済みビルド",
   "pb.build_details": "ビルドの詳細",
   "pb.b_repo": "GitHub でビルド",

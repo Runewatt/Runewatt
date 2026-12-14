@@ -2075,7 +2075,6 @@
     "one": "{count} izinle yükle",
     "other": "{count} izinle yükle"
   },
-  "cps.save": "İzinleri kaydet",
   "pb.b_verified": "Doğrulanmış derleme",
   "pb.build_details": "Derleme ayrıntıları",
   "pb.b_repo": "GitHub'da derlendi",

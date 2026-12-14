@@ -2076,7 +2076,6 @@
     "one": "Installer med {count} tilladelse",
     "other": "Installer med {count} tilladelser"
   },
-  "cps.save": "Gem tilladelser",
   "pb.b_verified": "Verificeret build",
   "pb.build_details": "Builddetaljer",
   "pb.b_repo": "Bygget på GitHub",

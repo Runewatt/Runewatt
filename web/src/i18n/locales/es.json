@@ -2143,7 +2143,6 @@
     "many": "Instalar con {count} permisos",
     "other": "Instalar con {count} permisos"
   },
-  "cps.save": "Guardar permisos",
   "pb.b_verified": "Compilación verificada",
   "pb.build_details": "Detalles de la compilación",
   "pb.b_repo": "Compilado en GitHub",

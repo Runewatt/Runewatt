@@ -134,6 +134,12 @@ async function start() {
   finally { if (current === epoch) { busy.value = false; acting.value = ''; await refresh() } }
 }
 
+/** The settings form, saved by the sheet's one Save button along with the permissions. */
+const form = ref<InstanceType<typeof ConfigForm> | null>(null)
+defineExpose({ form })
+// Saved from the sheet: read the connection again for the new settings.
+watch(() => JSON.stringify(props.plugin.config ?? {}), () => { if (!busy.value) void refresh() })
+
 watch(() => props.plugin.plugin_id, () => { typed.value = null; epoch++; status.value = null; error.value = ''; readError.value = ''; busy.value = false; acting.value = ''; void refresh() }, { immediate: true })
 // Every 5 seconds; every 2 while a code or prompt is showing, so the panel turns to Connected
 // soon after the person signs in.
@@ -179,8 +185,8 @@ onBeforeUnmount(() => { epoch++; clearInterval(timer) })
     <a v-if="authorization" :href="authorization.href" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" data-testid="setup-authorization">{{ t('setup.sign_in', { host: authorization.host }) }}</a>
     <p v-if="error || readError" class="error" role="alert">{{ error || readError }}</p>
     <button v-if="status && ['disabled', 'stopped'].includes(status.runtime) && !plugin.revoked" type="button" v-busy="acting === 'start'" class="btn btn-ghost" :disabled="busy && acting !== 'start'" @click="start">{{ t('setup.start') }}</button>
-    <ConfigForm v-if="plugin.config_schema?.properties && !plugin.config_hidden" :schema="plugin.config_schema" :value="plugin.config ?? {}"
-      :secrets="plugin.config_secrets" :found="found" :choices="status?.runtime === 'running' ? status.config_choices : undefined" :busy="busy" :saving="acting === 'save'" :setup="plugin.setup" @save="save" @draft="typed = $event" />
+    <ConfigForm v-if="plugin.config_schema?.properties && !plugin.config_hidden" ref="form" :schema="plugin.config_schema" :value="plugin.config ?? {}"
+      :secrets="plugin.config_secrets" :found="found" :choices="status?.runtime === 'running' ? status.config_choices : undefined" :busy="busy" :saving="acting === 'save'" :setup="plugin.setup" bare @save="save" @draft="typed = $event" />
     <div v-for="a in plugin.setup.actions ?? []" :key="a.service" class="setup-action">
       <p>{{ a.description }}</p><button v-busy="acting === a.service" type="button" class="btn btn-ghost" :disabled="!canAct && acting !== a.service" @click="action(a.service)">{{ a.title }}</button>
     </div>

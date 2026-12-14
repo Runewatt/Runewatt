@@ -18,7 +18,9 @@ import { vBusy } from '@/composables/busy'
 // plugin's order, tuning ones (poll intervals, timeouts, `x-advanced`) last under a collapsed
 // "Advanced" toggle (configFields.ts). The settings a plugin's `setup.help_fields` names get a
 // "How to get this" disclosure with its setup steps and links (SetupGuide.vue).
-const props = defineProps<{ schema: JsonSchema; value: Record<string, unknown>; secrets?: Record<string, boolean>; found?: string[]; choices?: Record<string, ConfigChoice[]>; busy?: boolean; saving?: boolean; setup?: PluginSetup }>()
+const props = defineProps<{ schema: JsonSchema; value: Record<string, unknown>; secrets?: Record<string, boolean>; found?: string[]; choices?: Record<string, ConfigChoice[]>; busy?: boolean; saving?: boolean; setup?: PluginSetup
+  /** Leave out the form's own Save: the sheet around it saves the form with everything else. */
+  bare?: boolean }>()
 // `draft` reports the form as typed, so setup links can use an address before it is saved.
 const emit = defineEmits<{ save: [config: Record<string, unknown>]; draft: [config: Record<string, unknown>] }>()
 
@@ -59,12 +61,16 @@ function shown(key: string, p: JsonSchema, v: unknown): unknown {
 }
 
 const draft = ref<Record<string, unknown>>({})
+/** The form as last loaded, to tell whether anything was changed since. */
+const loaded = ref('')
+const dirty = computed(() => JSON.stringify(draft.value) !== loaded.value)
 watch(
   () => props.value,
   (v) => {
     const out: Record<string, unknown> = {}
     for (const [k, p] of Object.entries(props.schema.properties ?? {})) out[k] = shown(k, p, v[k])
     draft.value = out
+    loaded.value = JSON.stringify(out)
   },
   { immediate: true, deep: true },
 )
@@ -164,7 +170,8 @@ function help(key: string, p: JsonSchema, kind: Kind): string {
   return d
 }
 
-function save() {
+/** The settings to send, as `save` would. */
+function collect(): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   for (const { key, p, kind, secret } of fields.value) {
     const v = draft.value[key]
@@ -177,8 +184,12 @@ function save() {
     if (v === '' || v === undefined) continue
     out[key] = kind === 'number' ? Number(v) : v
   }
-  emit('save', out)
+  return out
 }
+function save() {
+  emit('save', collect())
+}
+defineExpose({ collect, valid, dirty })
 </script>
 
 <template>
@@ -257,7 +268,7 @@ function save() {
     </template>
     </template>
     <p v-if="stillNeeded.length" id="cfg-still-needed" class="help" data-testid="cfg-still-needed">{{ t('cf.still_needed', { fields: stillNeeded.join(', ') }) }}</p>
-    <button v-busy="saving" class="btn btn-primary" type="submit" :disabled="!valid || (busy && !saving)" :aria-describedby="stillNeeded.length ? 'cfg-still-needed' : undefined">{{ t('cf.save') }}</button>
+    <button v-if="!bare" v-busy="saving" class="btn btn-primary" type="submit" :disabled="!valid || (busy && !saving)" :aria-describedby="stillNeeded.length ? 'cfg-still-needed' : undefined">{{ t('cf.save') }}</button>
   </form>
 </template>
 

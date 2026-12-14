@@ -2076,7 +2076,6 @@
     "one": "Install with {count} permission",
     "other": "Install with {count} permissions"
   },
-  "cps.save": "Save permissions",
   "pb.b_verified": "Verified build",
   "pb.build_details": "Build details",
   "pb.b_repo": "Built on GitHub",

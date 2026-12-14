@@ -2007,7 +2007,6 @@
   "cps.install_with": {
     "other": "권한 {count}개로 설치"
   },
-  "cps.save": "권한 저장",
   "pb.b_verified": "검증된 빌드",
   "pb.build_details": "빌드 세부 정보",
   "pb.b_repo": "GitHub에서 빌드됨",

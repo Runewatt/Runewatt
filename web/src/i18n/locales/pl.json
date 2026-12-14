@@ -2214,7 +2214,6 @@
     "many": "Zainstaluj z {count} uprawnieniami",
     "other": "Zainstaluj z {count} uprawnienia"
   },
-  "cps.save": "Zapisz uprawnienia",
   "pb.b_verified": "Zweryfikowana kompilacja",
   "pb.build_details": "Szczegóły kompilacji",
   "pb.b_repo": "Zbudowane na GitHubie",

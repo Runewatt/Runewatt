@@ -24,10 +24,9 @@ const props = defineProps<{
   upgrade?: { from: string; grants: string[] } | null
   /** The confirm button's work (install, update, saving permissions) is under way on the server. */
   busy?: boolean
-  /** The settings form's save is under way. */
-  saving?: boolean
 }>()
-const emit = defineEmits<{ close: []; confirm: [grants: string[]]; config: [config: Record<string, unknown>]; later: [] }>()
+/** `save`: the one Save of an installed plugin's sheet, with whatever changed (null: unchanged). */
+const emit = defineEmits<{ close: []; confirm: [grants: string[]]; save: [changes: { grants: string[] | null; config: Record<string, unknown> | null }]; later: [] }>()
 
 const granted = ref<Set<string>>(new Set())
 const acknowledged = ref(false)
@@ -43,6 +42,19 @@ watch(
   },
   { immediate: true },
 )
+
+// One Save for an installed plugin: its settings form (on its own or in the setup panel) and
+// its permissions are saved together, and only what changed is sent.
+const cfgForm = ref<InstanceType<typeof ConfigForm> | null>(null)
+const setupPanel = ref<InstanceType<typeof SetupPanel> | null>(null)
+const form = computed(() => cfgForm.value ?? setupPanel.value?.form ?? null)
+const key = (grants: Iterable<string>) => [...grants].sort().join('\n')
+const grantsChanged = computed(() => props.mode === 'edit' && !!props.plugin && 'grants' in props.plugin && key(granted.value) !== key(props.plugin.grants))
+const configChanged = computed(() => props.mode === 'edit' && !!form.value?.dirty)
+const changed = computed(() => grantsChanged.value || configChanged.value)
+function save() {
+  emit('save', { grants: grantsChanged.value ? [...granted.value] : null, config: configChanged.value && form.value ? form.value.collect() : null })
+}
 
 const RISK_LABEL: Record<Risk, Key> = { low: 'cps.r_low', medium: 'cps.r_medium', high: 'cps.r_high' }
 /** What an update newly asks for, in words, each with its risk. */
@@ -135,7 +147,7 @@ function inspectLimits() {
 
       <p v-if="waiting" class="waiting" role="status" data-testid="setup-waiting"><Icon name="sliders" :size="18" /><span><strong>{{ t('setup.needs_setup') }}.</strong> {{ waiting }}</span><NewPip id="plugin-needs-setup" /></p>
 
-      <SetupPanel v-if="mode === 'edit' && 'plugin_id' in plugin && plugin.setup" :key="plugin.plugin_id" :plugin="plugin" :found="foundAddresses" />
+      <SetupPanel v-if="mode === 'edit' && 'plugin_id' in plugin && plugin.setup" :key="plugin.plugin_id" ref="setupPanel" :plugin="plugin" :found="foundAddresses" />
 
       <ProvenanceBlock :provenance="plugin.provenance" :source="plugin.source" :similar-to="plugin.similar_to" :same-id-as="plugin.same_id_as" />
       <div v-if="plugin.stats" class="stats-row"><PluginStatsLine :stats="plugin.stats" /><NewPip v-if="plugin.source" id="community-plugins" /></div>
@@ -249,9 +261,9 @@ function inspectLimits() {
 
       <section v-if="mode === 'edit' && !plugin.setup && plugin.config_schema?.properties" aria-labelledby="cfg-h">
         <h3 id="cfg-h">{{ t('nav.settings') }}</h3>
-        <ConfigForm :schema="plugin.config_schema" :value="'config' in plugin ? plugin.config ?? {} : {}"
+        <ConfigForm ref="cfgForm" bare :schema="plugin.config_schema" :value="'config' in plugin ? plugin.config ?? {} : {}"
           :secrets="'config_secrets' in plugin ? plugin.config_secrets : undefined" :found="foundAddresses"
-          :saving="saving" @save="(c) => emit('config', c)" />
+          @save="changed && save()" />
       </section>
 
     </div>
@@ -263,9 +275,11 @@ function inspectLimits() {
         </label>
         <div class="foot-actions">
         <button v-if="upgrade" class="btn btn-ghost" type="button" data-testid="update-later" :disabled="busy" @click="emit('later')">{{ t('cps.not_now') }}</button>
-        <button v-else class="btn btn-ghost" type="button" @click="emit('close')">{{ t(mode === 'edit' ? 'gen.done' : 'gen.cancel') }}</button>
-        <button v-busy="busy" class="btn btn-primary" type="button" data-testid="sheet-confirm" :disabled="needsAck && !acknowledged" @click="emit('confirm', [...granted])">
-          {{ mode === 'edit' ? t('cps.save') : upgrade && diff ? t('cps.approve_update') : diff || upgrade ? t('cps.update') : isTheme ? t('cps.install_pack') : t('cps.install') }}
+        <button v-else class="btn btn-ghost" type="button" @click="emit('close')">{{ t(mode === 'edit' && !changed ? 'dr.close' : 'gen.cancel') }}</button>
+        <button v-if="mode === 'edit'" v-busy="busy" class="btn btn-primary" type="button" data-testid="sheet-confirm"
+          :disabled="!busy && (!changed || (configChanged && !form?.valid) || (needsAck && !acknowledged))" @click="save">{{ t('gen.save') }}</button>
+        <button v-else v-busy="busy" class="btn btn-primary" type="button" data-testid="sheet-confirm" :disabled="needsAck && !acknowledged" @click="emit('confirm', [...granted])">
+          {{ upgrade && diff ? t('cps.approve_update') : diff || upgrade ? t('cps.update') : isTheme ? t('cps.install_pack') : t('cps.install') }}
         </button>
         </div>
       </footer>

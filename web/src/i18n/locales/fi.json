@@ -2076,7 +2076,6 @@
     "one": "Asenna {count} oikeudella",
     "other": "Asenna {count} oikeudella"
   },
-  "cps.save": "Tallenna oikeudet",
   "pb.b_verified": "Vahvistettu koonti",
   "pb.build_details": "Koonnin tiedot",
   "pb.b_repo": "Koottu GitHubissa",
