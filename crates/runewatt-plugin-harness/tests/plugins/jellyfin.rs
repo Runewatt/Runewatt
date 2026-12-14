@@ -108,7 +108,8 @@ fn says_what_is_wrong_and_works_with_emby() {
         .net(FakeNet::new().http(IP, j.clone()))
         .build()
         .unwrap();
-    assert!(h.init().unwrap_err().contains("turned the API key down"));
+    let e = h.init().unwrap_err();
+    assert!(e.contains("not set up yet: ") && e.contains("turned the API key down"), "{e}");
 
     let j = Jellyfin::new("k3y");
     j.state().emby = true;

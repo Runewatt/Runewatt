@@ -212,7 +212,10 @@ impl Jellyfin {
     fn send(&self, r: Request) -> Result<Response> {
         let resp = r.send_lan(Trust::TrustOnFirstUse)?;
         match resp.status {
-            401 | 403 => bail!("{} turned the API key down: make one in Dashboard › API Keys", self.product),
+            401 | 403 => Err(Error::needs_setup(format!(
+                "{} turned the API key down: make one in Dashboard › API Keys",
+                self.product
+            ))),
             _ => resp.error_for_status(),
         }
     }
@@ -348,7 +351,7 @@ impl Plugin for Jellyfin {
             Error::invalid(format!("{:?} isn't a Jellyfin address (like 192.168.1.5 or media.lan:8096)", cfg.host))
         })?;
         if cfg.api_key.trim().is_empty() {
-            return Err(Error::invalid("Jellyfin needs an API key: make one in Dashboard › API Keys"));
+            return Err(Error::needs_setup("Jellyfin needs an API key: make one in Dashboard › API Keys"));
         }
         let key = slug(base.split_once("://").map_or(base.as_str(), |(_, r)| r));
         let mut me = Jellyfin {

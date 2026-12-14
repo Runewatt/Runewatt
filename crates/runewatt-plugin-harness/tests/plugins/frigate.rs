@@ -112,7 +112,7 @@ fn refuses_a_wrong_password_or_a_missing_one() {
     let bad = json!({ "host": "https://192.168.1.20:8971", "username": "admin", "password": "nope" });
     let mut h = Harness::new("frigate").config(bad).net(FakeNet::new().http(IP, f.clone())).build().unwrap();
     let e = h.init().unwrap_err();
-    assert!(e.contains("refused the user name or password"), "{e}");
+    assert!(e.contains("not set up yet: ") && e.contains("refused the user name or password"), "{e}");
 
     let none = json!({ "host": "https://192.168.1.20:8971" });
     let mut h = Harness::new("frigate").config(none).net(FakeNet::new().http(IP, f.clone())).build().unwrap();

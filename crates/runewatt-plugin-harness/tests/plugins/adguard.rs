@@ -92,7 +92,8 @@ fn says_what_is_wrong() {
         .net(net)
         .build()
         .unwrap();
-    assert!(h.init().unwrap_err().contains("turned the user name and password down"));
+    let e = h.init().unwrap_err();
+    assert!(e.contains("not set up yet: ") && e.contains("turned the user name and password down"), "{e}");
 
     let mut h = Harness::new("adguard").config(json!({ "host": "dns://x" })).net(FakeNet::new()).build().unwrap();
     assert!(h.init().unwrap_err().contains("isn't an AdGuard Home address"));

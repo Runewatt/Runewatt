@@ -522,9 +522,9 @@ impl Ssh {
             if self.auth_answer()?.is_none() {
                 return Ok(());
             }
-            return Err(denied(format!("the server refused the password for {user}")));
+            return Err(Error::needs_setup(format!("the server refused the password for {user}")));
         }
-        Err(denied(format!(
+        Err(Error::needs_setup(format!(
             "the server refused the sign-in for {user}. Add this line to ~{user}/.ssh/authorized_keys on the server: {}{}",
             authorized_line(key),
             if methods.iter().any(|m| m == "password") { " (or give the password)" } else { "" }

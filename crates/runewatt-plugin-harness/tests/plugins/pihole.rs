@@ -71,7 +71,8 @@ fn says_what_is_wrong() {
     let p = PiHole::v6("hunter2");
     let net = FakeNet::new().http(IP, p.clone());
     let mut h = Harness::new("pihole").config(json!({ "host": IP, "password": "nope" })).net(net).build().unwrap();
-    assert!(h.init().unwrap_err().contains("turned the password down"));
+    let e = h.init().unwrap_err();
+    assert!(e.contains("not set up yet: ") && e.contains("turned the password down"), "{e}");
 
     let p = PiHole::v6("hunter2");
     p.state().max_sessions = 0;

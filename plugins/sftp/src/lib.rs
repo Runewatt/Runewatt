@@ -201,7 +201,7 @@ impl Plugin for Sftp {
         let c = c.0;
         let (host, user) = (text(&c, "host"), text(&c, "user"));
         if host.is_empty() || user.is_empty() {
-            return Err(Error::invalid("give the server's address and the account to sign in as"));
+            return Err(Error::needs_setup("give the server's address and the account to sign in as"));
         }
         let port = c["port"].as_u64().unwrap_or(22);
         let port =

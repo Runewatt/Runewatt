@@ -353,7 +353,13 @@ impl Plugin for Ecobee {
             }
             me.save()?;
         }
-        me.refresh()?;
+        if let Err(e) = me.refresh() {
+            if e.is_needs_setup() {
+                // Forget a sign-in ecobee turned down, so the next start signs in again.
+                storage::delete("tokens")?;
+            }
+            return Err(e);
+        }
         info!("ecobee ready with {} thermostat(s)", me.thermostats.len());
         Ok(me)
     }

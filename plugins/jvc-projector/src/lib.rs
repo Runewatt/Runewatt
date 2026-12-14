@@ -122,10 +122,14 @@ impl Session {
                 *use_hash = true;
                 return Ok(Self { conn });
             }
-            bail!("authentication failed (check the projector's network password)");
+            return Err(Error::needs_setup(
+                "the projector turned the network password down: check it in the plugin's settings",
+            ));
         }
         if resp != b"PJACK" {
-            bail!("authentication failed (check the projector's network password)");
+            return Err(Error::needs_setup(
+                "the projector turned the network password down: check it in the plugin's settings",
+            ));
         }
         Ok(Self { conn })
     }
@@ -133,7 +137,9 @@ impl Session {
     fn expect_ack(conn: TcpConn) -> Result<Self> {
         match conn.read_exact(5, IO)?.as_slice() {
             b"PJACK" => Ok(Self { conn }),
-            b"PJNAK" => bail!("projector requires a network password"),
+            b"PJNAK" => {
+                Err(Error::needs_setup("the projector wants its network password: enter it in the plugin's settings"))
+            }
             other => bail!("bad handshake {:?}", String::from_utf8_lossy(other)),
         }
     }

@@ -76,10 +76,12 @@ pub(crate) struct Protect {
 }
 
 fn status_error(status: u16) -> Error {
+    if matches!(status, 401 | 403) {
+        return Error::needs_setup(
+            "UniFi Protect rejected the API key. Create one in UniFi Protect under Settings > Control Plane > Integrations",
+        );
+    }
     Error::msg(match status {
-        401 | 403 => {
-            "UniFi Protect rejected the API key. Create one in UniFi Protect under Settings > Control Plane > Integrations"
-        }
         404 => "UniFi Protect's Integration API wasn't found. Check the console address and update UniFi Protect",
         429 => "UniFi Protect rate limited requests. Increase the refresh interval",
         503 => "UniFi Protect isn't ready. Check that it is running on this console",
@@ -278,7 +280,11 @@ impl Protect {
                 for (entity, _) in self.entities.values_mut() {
                     entity.unavailable()?;
                 }
-                self.status.set("unavailable", json!({ "error": e.to_string() }))?;
+                let (state, error) = match e.setup_reason() {
+                    Some(why) => ("needs_setup", why.to_string()),
+                    None => ("unavailable", e.to_string()),
+                };
+                self.status.set(state, json!({ "error": error }))?;
                 Err(e)
             }
         }
@@ -355,7 +361,12 @@ impl Plugin for Protect {
         let url = url::Url::parse(&format!("https://{}/", cfg.host))
             .map_err(|_| Error::invalid("Enter a valid console address"))?;
         let host = url.host_str().ok_or_else(|| Error::invalid("Enter a valid console address"))?.to_owned();
-        if cfg.api_key.is_empty() || cfg.api_key.len() > 8192 || cfg.api_key.bytes().any(|b| !b.is_ascii_graphic()) {
+        if cfg.api_key.is_empty() {
+            return Err(Error::needs_setup(
+                "Enter the API key from UniFi Protect > Settings > Control Plane > Integrations",
+            ));
+        }
+        if cfg.api_key.len() > 8192 || cfg.api_key.bytes().any(|b| !b.is_ascii_graphic()) {
             bail!("Enter the API key from UniFi Protect > Settings > Control Plane > Integrations");
         }
         if !matches!(cfg.stream_quality.as_str(), "high" | "medium" | "low") {

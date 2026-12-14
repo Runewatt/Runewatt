@@ -316,9 +316,10 @@ fn wrong_keys_and_consoles_without_protect_say_so() {
     let p = Protect::new();
     p.state().key = "other".into();
     let mut h = start(&p, config());
-    assert_eq!(status(&h), "unavailable");
+    // A refused key is for the owner to fix: setup asks for it.
+    assert_eq!(status(&h), "needs_setup");
     let error = h.attr(&h.find("sensor", "connection"), "error").as_str().unwrap().to_owned();
-    assert!(error.contains("rejected the API key"), "{error}");
+    assert!(error.starts_with("UniFi Protect rejected the API key"), "{error}");
     assert!(!error.contains(KEY));
     // No live streams while the key is refused.
     h.advance(Duration::from_secs(2)).unwrap();

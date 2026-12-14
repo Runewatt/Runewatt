@@ -57,7 +57,8 @@ fn mfa_challenge_then_code() {
 fn wrong_password() {
     let e = Ecobee::new();
     let mut h = harness(&e, json!({ "username": "nick@example.com", "password": "nope" }));
-    assert!(h.init().unwrap_err().contains("rejected the password"));
+    let e = h.init().unwrap_err();
+    assert!(e.contains("not set up yet: ") && e.contains("rejected the password"), "{e}");
 }
 
 #[test]

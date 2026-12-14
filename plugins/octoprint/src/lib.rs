@@ -315,7 +315,7 @@ impl Plugin for OctoPrint {
         })?;
         let api_key = cfg.api_key.trim().to_string();
         if api_key.is_empty() {
-            return Err(Error::invalid(
+            return Err(Error::needs_setup(
                 "add an application key (in OctoPrint: Settings › Application Keys, or the API key under Settings › API)",
             ));
         }
@@ -414,7 +414,9 @@ impl OctoPrint {
         };
         let v = send("version").map_err(|e| Error::msg(format!("{base} didn't answer like OctoPrint: {e}")))?;
         if matches!(v.status, 401 | 403) {
-            bail!("OctoPrint at {base} turned the key down; make a new application key in OctoPrint's settings");
+            return Err(Error::needs_setup(format!(
+                "OctoPrint at {base} turned the key down: make a new application key in OctoPrint's settings"
+            )));
         }
         let v: Value = v
             .error_for_status()

@@ -127,10 +127,12 @@ fn classify(jar: &Jar, landed: &str, verifier: &str) -> Result<LoginOutcome> {
         bail!("ecobee asked for an MFA method other than an authenticator app or SMS; not supported yet");
     }
     if landed.contains("/u/login/password") {
-        bail!("ecobee rejected the password");
+        return Err(Error::needs_setup("ecobee rejected the password: correct it in the plugin's settings"));
     }
     if landed.contains("/u/custom-prompt") {
-        bail!("ecobee wants you to accept a prompt (e.g. new terms); sign in once at {AUTH}/u/login in a browser");
+        return Err(Error::needs_setup(format!(
+            "ecobee wants you to accept a prompt (e.g. new terms): sign in once at {AUTH}/u/login in a browser, then save the plugin's settings"
+        )));
     }
     let code = param(landed, "code").ok_or_else(|| Error::msg(format!("unexpected end of login at {landed}")))?;
     Ok(LoginOutcome::Tokens(exchange(&code, verifier)?))
@@ -157,7 +159,7 @@ pub fn login(username: &str, password: &str) -> Result<LoginOutcome> {
     let r = send(&mut jar, Request::post(&identifier).form(&[("state", &state), ("username", username)]))?;
     let pw_url = walk(&mut jar, identifier.clone(), r)?;
     if !pw_url.contains("/u/login/password") {
-        bail!("ecobee did not accept the username");
+        return Err(Error::needs_setup("ecobee did not accept the email address: correct it in the plugin's settings"));
     }
     let state = param(&pw_url, "state").unwrap_or_default();
     let r = send(
@@ -198,7 +200,9 @@ fn token_request(fields: &[(&str, &str)]) -> Result<TokenResp> {
     if r.status == 400 || r.status == 401 || r.status == 403 {
         let body = r.text().unwrap_or_default();
         if body.contains("invalid_grant") {
-            bail!("ecobee tokens are no longer valid; sign in again");
+            return Err(Error::needs_setup(
+                "ecobee no longer accepts the saved sign-in: save the plugin's settings, with your email and password, to sign in again",
+            ));
         }
         bail!("token request failed: HTTP {} {body}", r.status);
     }

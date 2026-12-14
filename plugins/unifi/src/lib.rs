@@ -114,8 +114,12 @@ fn identifier(s: &str) -> bool {
     !s.is_empty() && s.len() <= 128 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 fn status_error(status: u16) -> Error {
+    if matches!(status, 401 | 403) {
+        return Error::needs_setup(
+            "UniFi rejected access. Check the local Network API key and its permissions in settings",
+        );
+    }
     Error::msg(match status {
-        401 | 403 => "UniFi rejected access. Check the local Network API key and its permissions in settings",
         404 => "UniFi API not found. Check the controller type, address and Network version",
         429 => "UniFi rate limited requests. Increase the polling interval",
         300..=399 => "UniFi redirected the request. Enter the controller's direct address; redirects are not followed",
@@ -448,7 +452,11 @@ impl Unifi {
                         button.unavailable()?;
                     }
                 }
-                self.status.set("unavailable", json!({"error":e.to_string(),"sites":self.sites}))?;
+                let (state, error) = match e.setup_reason() {
+                    Some(why) => ("needs_setup", why.to_string()),
+                    None => ("unavailable", e.to_string()),
+                };
+                self.status.set(state, json!({"error":error,"sites":self.sites}))?;
                 Err(e)
             }
         }
@@ -468,7 +476,10 @@ impl Plugin for Unifi {
         if url.host_str().is_none() {
             bail!("Enter a valid controller address");
         }
-        if cfg.api_key.is_empty() || cfg.api_key.len() > 8192 || cfg.api_key.bytes().any(|b| !b.is_ascii_graphic()) {
+        if cfg.api_key.is_empty() {
+            return Err(Error::needs_setup("Enter the local Network API key from UniFi Network > Integrations"));
+        }
+        if cfg.api_key.len() > 8192 || cfg.api_key.bytes().any(|b| !b.is_ascii_graphic()) {
             bail!("Enter the local Network API key from UniFi Network > Integrations");
         }
         if !matches!(cfg.controller_type.as_str(), "auto" | "unifi_os" | "network_server") {

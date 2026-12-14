@@ -106,7 +106,8 @@ fn password_plain_then_hashed_fallback() {
     // Wrong password fails setup with a clear error.
     let p = Projector::new().with_password("secret1234", true);
     let mut h = harness(&p, json!({ "host": HOST, "password": "nope" }));
-    assert!(h.init().unwrap_err().contains("authentication failed"));
+    let e = h.init().unwrap_err();
+    assert!(e.contains("not set up yet: ") && e.contains("turned the network password down"), "{e}");
 }
 
 #[test]

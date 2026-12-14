@@ -104,5 +104,5 @@ fn wrong_key() {
         .build()
         .unwrap();
     let err = h.init().unwrap_err();
-    assert!(err.contains("turned the key down"), "{err}");
+    assert!(err.contains("not set up yet: ") && err.contains("turned the key down"), "{err}");
 }

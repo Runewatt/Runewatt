@@ -242,7 +242,7 @@ fn login(base: &str, user: &str, password: &str) -> Result<(String, u64)> {
             Ok((token.to_string(), t["leaseTime"].as_u64().unwrap_or(3600)))
         }
         Err((code, detail)) if bad_login(code, &detail) => {
-            Err(Error::invalid(format!("the camera refused the user name or password ({detail})")))
+            Err(Error::needs_setup(format!("the camera refused the user name or password ({detail})")))
         }
         Err((code, detail)) => bail!("the camera refused the login: {detail} ({code})"),
     }
@@ -704,7 +704,7 @@ impl Plugin for Reolink {
             return Err(Error::invalid(format!("{bad:?} isn't a camera address (like 192.168.1.40)")));
         }
         if cfg.password.is_empty() {
-            return Err(Error::invalid("enter the camera's password (the one the Reolink app asks for)"));
+            return Err(Error::needs_setup("enter the camera's password (the one the Reolink app asks for)"));
         }
         let poll = Duration::from_secs(cfg.poll_seconds.max(1));
         let mut me = Reolink { cfg, devices: vec![], pending: hosts };

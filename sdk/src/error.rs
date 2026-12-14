@@ -40,7 +40,14 @@ impl Error {
     }
     /// True for an [`Error::needs_setup`].
     pub fn is_needs_setup(&self) -> bool {
-        matches!(self, Error::Host(HostError::Invalid(m)) if m.starts_with(NOT_SET_UP) && m[NOT_SET_UP.len()..].starts_with(": "))
+        self.setup_reason().is_some()
+    }
+    /// The reason an [`Error::needs_setup`] gives, for a status entity's `error`.
+    pub fn setup_reason(&self) -> Option<&str> {
+        match self {
+            Error::Host(HostError::Invalid(m)) => m.strip_prefix(NOT_SET_UP)?.strip_prefix(": "),
+            _ => None,
+        }
     }
     /// A request this plugin doesn't implement.
     pub fn unsupported(m: impl Into<String>) -> Self {
@@ -163,6 +170,7 @@ mod tests {
     fn needs_setup_is_an_invalid_error_the_host_recognizes() {
         let e = Error::needs_setup("sign in to Plex in the plugin's setup");
         assert!(e.is_needs_setup());
+        assert_eq!(e.setup_reason(), Some("sign in to Plex in the plugin's setup"));
         assert_eq!(e.to_string(), "invalid: not set up yet: sign in to Plex in the plugin's setup");
         assert!(!Error::invalid("not set up yetx").is_needs_setup());
         assert!(!Error::unavailable("not set up yet: no").is_needs_setup());

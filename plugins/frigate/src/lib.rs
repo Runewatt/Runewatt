@@ -239,7 +239,7 @@ impl Frigate {
                 .json(&json!({ "user": self.cfg.username, "password": self.cfg.password }))?,
         )?;
         if r.status == 401 || r.status == 400 {
-            return Err(Error::invalid(format!("Frigate at {} refused the user name or password", self.base)));
+            return Err(Error::needs_setup(format!("Frigate at {} refused the user name or password", self.base)));
         }
         let r = r.error_for_status().map_err(|e| Error::msg(format!("signing in to Frigate: {e}")))?;
         self.token = r.header("set-cookie").and_then(token_of);

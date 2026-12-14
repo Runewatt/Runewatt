@@ -185,9 +185,11 @@ impl PiHole {
                 self.api = Api::V5;
                 return Ok(());
             }
-            401 => bail!(
-                "Pi-hole turned the password down: use its web password or an app password (Settings › Web interface / API)"
-            ),
+            401 => {
+                return Err(Error::needs_setup(
+                    "Pi-hole turned the password down: use its web password or an app password (Settings › Web interface / API)",
+                ));
+            }
             429 => bail!("Pi-hole has no free API sessions: sign out of a few, or raise webserver.api.max_sessions"),
             _ => {}
         }
@@ -197,7 +199,9 @@ impl PiHole {
             bail!("Pi-hole didn't sign in: {}", s["message"].as_str().unwrap_or("no reason given"));
         }
         if s["totp"].as_bool() == Some(true) && s["sid"].is_null() {
-            bail!("Pi-hole wants a two-factor code: make an app password for Runewatt instead");
+            return Err(Error::needs_setup(
+                "Pi-hole wants a two-factor code: make an app password for Runewatt instead",
+            ));
         }
         self.api = Api::V6 { sid: s["sid"].as_str().map(str::to_string) };
         Ok(())
@@ -234,7 +238,9 @@ impl PiHole {
         let v: Value = self.send(r)?.error_for_status()?.json()?;
         // Pi-hole 5 answers an empty list when the token is wrong.
         if v.as_array().is_some_and(|a| a.is_empty()) {
-            bail!("Pi-hole turned the API token down: copy it from Settings › API / Web interface › Show API token");
+            return Err(Error::needs_setup(
+                "Pi-hole turned the API token down: copy it from Settings › API / Web interface › Show API token",
+            ));
         }
         Ok(v)
     }

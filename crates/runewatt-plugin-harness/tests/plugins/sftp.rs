@@ -111,7 +111,7 @@ fn signs_in_with_a_password_and_renames_without_the_openssh_extension() {
 
     let mut h = harness(&s, config(json!({ "password": "nope" })));
     let err = h.init().unwrap_err();
-    assert!(err.contains("refused the password"), "{err}");
+    assert!(err.contains("not set up yet: ") && err.contains("refused the password"), "{err}");
 }
 
 #[test]

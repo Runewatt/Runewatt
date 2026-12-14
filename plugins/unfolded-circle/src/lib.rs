@@ -175,9 +175,9 @@ impl Remote {
         let r =
             r.header("Authorization", authorization(&self.key)).timeout(TIMEOUT).send_lan(Trust::TrustOnFirstUse)?;
         if matches!(r.status, 401 | 403) {
-            bail!(
-                "the remote turned the PIN or API key down; use the web configurator PIN the remote shows, or a new API key"
-            );
+            return Err(Error::needs_setup(
+                "the remote turned the PIN or API key down: use the web configurator PIN the remote shows, or a new API key",
+            ));
         }
         let r = r.error_for_status()?;
         if r.body.is_empty() {
@@ -279,7 +279,7 @@ impl Plugin for Remote {
         let base = base_url(&cfg.host)
             .ok_or_else(|| Error::invalid(format!("{:?} isn't a remote's address (like 192.168.1.70)", cfg.host)))?;
         if cfg.key.trim().is_empty() {
-            return Err(Error::invalid("add the remote's web configurator PIN, or an API key made on it"));
+            return Err(Error::needs_setup("add the remote's web configurator PIN, or an API key made on it"));
         }
         let version: Value = Request::get(format!("{base}/pub/version"))
             .timeout(TIMEOUT)

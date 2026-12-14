@@ -278,14 +278,15 @@ impl Plugin for Moonraker {
             }
             let r = r.send_lan(Trust::TrustOnFirstUse)?;
             if matches!(r.status, 401 | 403) {
-                bail!(
+                return Err(Error::needs_setup(format!(
                     "Moonraker at {base} wants an API key, or this address added to trusted_clients in moonraker.conf"
-                );
+                )));
             }
             Ok(r.error_for_status()?.json::<Value>()?["result"].take())
         };
-        let server =
-            probe("server/info").map_err(|e| Error::msg(format!("{base} didn't answer like Moonraker: {e}")))?;
+        let server = probe("server/info").map_err(|e| {
+            if e.is_needs_setup() { e } else { Error::msg(format!("{base} didn't answer like Moonraker: {e}")) }
+        })?;
         if server.get("klippy_state").is_none() && server.get("moonraker_version").is_none() {
             bail!("{base} didn't answer like Moonraker");
         }

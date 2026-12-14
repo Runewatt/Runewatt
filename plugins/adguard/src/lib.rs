@@ -174,9 +174,9 @@ impl AdGuard {
         // AdGuard Home's HTTPS often uses a certificate made for the home network.
         let resp = r.send_lan(Trust::TrustOnFirstUse)?;
         match resp.status {
-            401 | 403 => {
-                bail!("AdGuard Home turned the user name and password down: use the ones for its web interface")
-            }
+            401 | 403 => Err(Error::needs_setup(
+                "AdGuard Home turned the user name and password down: use the ones for its web interface",
+            )),
             _ => resp.error_for_status(),
         }
     }

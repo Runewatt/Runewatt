@@ -303,7 +303,8 @@ fn outages_rejected_keys_and_recovery_never_imply_away() {
         c.edit(|s| s.failure = Some(("/clients".into(), code)));
         let err = refresh(&mut h).unwrap_err();
         assert!(!err.contains("network-key") && !err.contains("secret response"));
-        assert_eq!(status(&h), "unavailable");
+        // A refused key is for the owner to fix: setup asks for it.
+        assert_eq!(status(&h), if matches!(code, 401 | 403) { "needs_setup" } else { "unavailable" });
         assert_eq!(h.state(&phone).state, "unavailable");
         assert!(h.call("button.press", &[&button], json!({})).unwrap_err().contains("unavailable"));
         c.edit(|s| s.failure = None);
@@ -325,7 +326,7 @@ fn invalid_authentication_does_not_probe_other_routes() {
     let mut cfg = config();
     cfg["api_key"] = json!("wrong");
     let mut h = start(&c, cfg);
-    assert_eq!(status(&h), "unavailable");
+    assert_eq!(status(&h), "needs_setup");
     assert_eq!(c.requests().len(), 1);
     assert!(refresh(&mut h).unwrap_err().contains("rejected access"));
     h.reconfigure(config()).unwrap();
