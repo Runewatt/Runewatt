@@ -46,11 +46,8 @@ pub struct HostWebSocket(host::Socket);
 impl HostWebSocket {
     pub fn connect(url: &str, options: &Options) -> Result<Self> {
         let timeout_ms = options.timeout.map_or(0, |t| t.as_millis().clamp(1, u128::from(u32::MAX)) as u32);
-        let options = host::ConnectOptions {
-            headers: options.headers.clone(),
-            protocols: options.protocols.clone(),
-            timeout_ms,
-        };
+        let options =
+            host::ConnectOptions { headers: options.headers.clone(), protocols: options.protocols.clone(), timeout_ms };
         host::Socket::connect(url, &options).map(Self).map_err(Error::msg)
     }
 
