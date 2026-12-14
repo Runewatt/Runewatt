@@ -4,6 +4,7 @@ import { useAccounts, MIN_PASSWORD } from '@/stores/accounts'
 import { useHass } from '@/stores/hass'
 import { useAppThemeVars } from '@/themes/appVars'
 import { t } from '@/i18n'
+import { vBusy } from '@/composables/busy'
 
 const accounts = useAccounts()
 const hass = useHass()
@@ -15,6 +16,7 @@ const error = ref<string | null>(null)
 const busy = ref(false)
 
 async function finish() {
+  if (busy.value) return
   error.value = null
   if ([...password.value].length < MIN_PASSWORD) error.value = t('ac.e_short', { min: MIN_PASSWORD })
   else if (password.value !== again.value) error.value = t('ac.e_differ')
@@ -51,7 +53,7 @@ async function finish() {
       </label>
       <p class="hint">{{ t('setup.password_hint') }}</p>
       <p v-if="error" role="alert">{{ error }}</p>
-      <button class="btn btn-primary" type="submit" :disabled="busy">{{ t(busy ? 'setup.saving' : 'setup.finish') }}</button>
+      <button v-busy="busy" class="btn btn-primary" type="submit">{{ t('setup.finish') }}</button>
       <button class="btn btn-ghost" type="button" :disabled="busy" @click="hass.logout()">{{ t('setup.sign_out') }}</button>
     </form>
   </main>

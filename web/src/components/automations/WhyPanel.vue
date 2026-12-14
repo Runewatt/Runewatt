@@ -11,6 +11,7 @@ import type { Block, RunSearch, Trace } from '@/automations/types'
 import { useAutomations } from '@/stores/automations'
 import { useHass } from '@/stores/hass'
 import { locale, t, type Key } from '@/i18n'
+import { useBusy, vBusy } from '@/composables/busy'
 
 const store = useAutomations()
 const hass = useHass()
@@ -24,41 +25,42 @@ const entity = ref('')
 const span = ref<Span>('1d')
 const result = ref<RunSearch | null>(null)
 const error = ref('')
-const busy = ref(false)
+const busy = useBusy()
 const open = ref<Trace | null>(null)
 
 const entityIds = computed(() => Object.keys(hass.entities).sort())
 const name = (id: string) => (hass.entities[id]?.attributes?.friendly_name as string | undefined) || id
 const known = computed(() => entityIds.value.includes(entity.value.trim()))
 
-async function look() {
+function look() {
   const id = entity.value.trim()
   if (!id) return
-  busy.value = true
-  error.value = ''
-  open.value = null
-  try {
-    const end = new Date()
-    const start = new Date(end.getTime() - SPANS[span.value][1])
-    result.value = await store.searchRuns({ entity_id: id, start: start.toISOString(), end: end.toISOString() })
-  } catch (e) {
-    result.value = null
-    error.value = e instanceof Error ? e.message : String(e)
-  } finally {
-    busy.value = false
-  }
+  return busy.run('look', async () => {
+    error.value = ''
+    open.value = null
+    try {
+      const end = new Date()
+      const start = new Date(end.getTime() - SPANS[span.value][1])
+      result.value = await store.searchRuns({ entity_id: id, start: start.toISOString(), end: end.toISOString() })
+    } catch (e) {
+      result.value = null
+      error.value = e instanceof Error ? e.message : String(e)
+    }
+  })
 }
 
-async function toggle(automationId: string, runId: string) {
+function toggle(automationId: string, runId: string) {
   if (open.value?.run_id === runId) {
     open.value = null
     return
   }
-  try {
-    open.value = await store.trace(automationId, runId)
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
-  }
+  return busy.run(`trace:${runId}`, async () => {
+    try {
+      open.value = await store.trace(automationId, runId)
+    } catch (e) {
+      error.value = e instanceof Error ? e.message : String(e)
+    }
+  })
 }
 
 type Involved = NonNullable<RunSearch['automations']>[number]
@@ -99,7 +101,7 @@ function quiet(a: Involved): string {
           <option v-for="(s, k) in SPANS" :key="k" :value="k">{{ t(s[0]) }}</option>
         </select>
       </label>
-      <button type="submit" class="btn btn-primary" :disabled="busy || !entity.trim()">{{ busy ? t('atc.looking') : t('atc.look') }}</button>
+      <button v-busy="busy.is('look')" type="submit" class="btn btn-primary" :disabled="!entity.trim()">{{ t('atc.look') }}</button>
     </form>
     <p v-if="entity.trim() && !known && !result" class="help">{{ t('atc.unknown') }}</p>
     <p v-if="error" class="err" role="alert">{{ error }}</p>
@@ -117,10 +119,11 @@ function quiet(a: Involved): string {
         <p v-if="!a.runs" class="quiet">{{ quiet(a) }}</p>
         <ol v-else class="runs">
           <li v-for="r in runsOf(a.id)" :key="r.run_id">
-            <button type="button" class="run" :aria-expanded="open?.run_id === r.run_id" @click="toggle(a.id, r.run_id)">
+            <button type="button" class="run" :aria-expanded="open?.run_id === r.run_id" :aria-busy="busy.is(`trace:${r.run_id}`) || undefined" @click="toggle(a.id, r.run_id)">
               <span class="pill" :class="OUTCOME_PILL[r.outcome]">{{ outcomeWord(r.outcome) }}</span>
               <time class="when" :datetime="r.started" :title="new Date(r.started).toLocaleString(locale)">{{ ago(r.started) }}</time>
               <span class="rdesc">{{ r.message || r.trigger.description }}</span>
+              <span class="busy-spinner" :class="{ on: busy.is(`trace:${r.run_id}`) }" aria-hidden="true"></span>
             </button>
             <TraceView v-if="open?.run_id === r.run_id" :trace="open" compact class="nested" />
           </li>
@@ -221,6 +224,7 @@ function quiet(a: Involved): string {
   white-space: nowrap;
 }
 .rdesc {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

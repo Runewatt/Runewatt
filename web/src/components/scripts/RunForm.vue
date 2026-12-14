@@ -7,6 +7,7 @@ import type { ScriptDoc } from '@/scripts/types'
 import { fieldList, inputFor, runData, selectOptions, startingValues } from '@/scripts/model'
 import { useHass } from '@/stores/hass'
 import { t } from '@/i18n'
+import { vBusy } from '@/composables/busy'
 
 const props = defineProps<{ doc: ScriptDoc; busy?: boolean }>()
 const emit = defineEmits<{ run: [Record<string, unknown>]; cancel: [] }>()
@@ -18,6 +19,7 @@ const fields = fieldList(props.doc)
 const uid = Math.random().toString(36).slice(2, 8)
 
 function submit() {
+  if (props.busy) return
   try {
     error.value = ''
     emit('run', runData(props.doc, values.value))
@@ -70,7 +72,7 @@ function submit() {
     <p v-if="error" class="bad" role="alert">{{ error }}</p>
     <div class="buttons">
       <button type="button" class="btn btn-small btn-ghost" @click="emit('cancel')">{{ t('gen.cancel') }}</button>
-      <button type="submit" class="btn btn-small btn-primary" :disabled="busy"><Icon name="play" :size="14" filled />{{ t('sp.run') }}</button>
+      <button v-busy="busy" type="submit" class="btn btn-small btn-primary"><Icon name="play" :size="14" filled />{{ t('sp.run') }}</button>
     </div>
   </form>
 </template>

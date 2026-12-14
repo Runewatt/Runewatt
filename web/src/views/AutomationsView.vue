@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
@@ -12,6 +12,7 @@ import type { AutomationSummary } from '@/automations/types'
 import { useAutomations } from '@/stores/automations'
 import { useHass } from '@/stores/hass'
 import { aroundLink, common, locale, t } from '@/i18n'
+import { useBusy } from '@/composables/busy'
 
 const store = useAutomations()
 const hass = useHass()
@@ -40,6 +41,23 @@ function state(a: AutomationSummary): { text: string; pill: string } | null {
 }
 const onOff = (on: boolean) => common(on ? 'state.on' : 'state.off') ?? (on ? 'On' : 'Off')
 const none = computed(() => aroundLink(t('au.none')))
+
+const busy = useBusy()
+/** Where a switch is going while the server takes it. */
+const flips = reactive(new Map<string, boolean>())
+const isOn = (a: AutomationSummary) => flips.get(a.id) ?? a.enabled
+function setEnabled(a: AutomationSummary) {
+  const want = !a.enabled
+  return busy.run(`en:${a.id}`, async () => {
+    flips.set(a.id, want)
+    try {
+      // Keep the new position until the refreshed list arrives.
+      if (await store.setEnabled(a.id, want)) a.enabled = want
+    } finally {
+      flips.delete(a.id)
+    }
+  })
+}
 
 async function done() {
   reviewing.value = null
@@ -91,18 +109,19 @@ async function done() {
       </label>
 
       <ul class="list">
-        <li v-for="a in shown" :key="a.id" class="row" :class="{ off: !a.enabled }">
+        <li v-for="a in shown" :key="a.id" class="row" :class="{ off: !isOn(a) }">
           <button
             type="button"
             class="switch"
             role="switch"
-            :aria-checked="a.enabled"
+            :aria-checked="isOn(a)"
             :disabled="!a.live"
-            :aria-label="`${a.alias}: ${onOff(a.enabled)}`"
+            :aria-label="`${a.alias}: ${onOff(isOn(a))}`"
+            :aria-busy="busy.is(`en:${a.id}`) || undefined"
             :title="a.live ? '' : t('au.fix_first')"
-            @click="store.setEnabled(a.id, !a.enabled)"
+            @click="setEnabled(a)"
           >
-            <span class="knob"></span>
+            <span class="knob"><span class="busy-spinner" :class="{ on: busy.is(`en:${a.id}`) }" aria-hidden="true"></span></span>
           </button>
           <button type="button" class="main" @click="router.push(`/automations/${a.id}`)">
             <span class="alias">{{ a.alias || a.id }}</span>
@@ -285,11 +304,16 @@ async function done() {
   height: 22px;
   border-radius: var(--radius-dot);
   background: var(--ink);
+  color: var(--surface-3);
+  display: grid;
+  place-items: center;
+  font-size: 14px;
   transition: transform 220ms var(--ease-spring);
 }
 .switch[aria-checked='true'] .knob {
   transform: translateX(18px);
   background: var(--accent-ink);
+  color: var(--on);
 }
 .none {
   padding: 22px;

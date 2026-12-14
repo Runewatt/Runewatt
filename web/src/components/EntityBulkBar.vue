@@ -7,15 +7,25 @@ import NewPip from './NewPip.vue'
 import type { BulkAction } from '@/utils/bulkEntities'
 import { useHass } from '@/stores/hass'
 import { t } from '@/i18n'
+import { vBusy } from '@/composables/busy'
 
-defineProps<{ count: number; shown: number; removable: number; busy: boolean }>()
+const props = defineProps<{ count: number; shown: number; removable: number; busy: boolean }>()
 const emit = defineEmits<{ act: [action: BulkAction]; all: []; done: [] }>()
 const hass = useHass()
 const area = ref('')
+/** The action last asked for: while the page works on it (`busy`), its control shows a spinner and the others wait. */
+const asked = ref<BulkAction['kind'] | null>(null)
+const working = (kind: BulkAction['kind']) => props.busy && asked.value === kind
+const waiting = (kind: BulkAction['kind']) => props.busy && asked.value !== kind
 
+function act(action: BulkAction) {
+  if (props.busy) return
+  asked.value = action.kind
+  emit('act', action)
+}
 function moveTo() {
   if (area.value === '') return
-  emit('act', { kind: 'area', area_id: area.value === '-' ? null : area.value })
+  act({ kind: 'area', area_id: area.value === '-' ? null : area.value })
   area.value = ''
 }
 </script>
@@ -30,19 +40,20 @@ function moveTo() {
       <button type="button" class="icon-btn" :aria-label="t('bulk.done')" :title="t('bulk.done')" data-testid="bulk-done" @click="emit('done')"><Icon name="close" /></button>
     </div>
     <div class="actions">
-      <button type="button" class="btn btn-small" :disabled="!count || busy" data-bulk="hide" @click="emit('act', { kind: 'hide' })"><Icon name="eye-off" :size="16" />{{ t('bulk.hide') }}</button>
-      <button type="button" class="btn btn-small" :disabled="!count || busy" data-bulk="show" @click="emit('act', { kind: 'show' })"><Icon name="eye" :size="16" />{{ t('bulk.show') }}</button>
-      <button type="button" class="btn btn-small" :disabled="!count || busy" data-bulk="disable" @click="emit('act', { kind: 'disable' })"><Icon name="power" :size="16" />{{ t('bulk.disable') }}</button>
-      <button type="button" class="btn btn-small" :disabled="!count || busy" data-bulk="enable" @click="emit('act', { kind: 'enable' })"><Icon name="power" :size="16" />{{ t('bulk.enable') }}</button>
+      <button v-busy="working('hide')" type="button" class="btn btn-small" :disabled="!count || waiting('hide')" data-bulk="hide" @click="act({ kind: 'hide' })"><Icon name="eye-off" :size="16" />{{ t('bulk.hide') }}</button>
+      <button v-busy="working('show')" type="button" class="btn btn-small" :disabled="!count || waiting('show')" data-bulk="show" @click="act({ kind: 'show' })"><Icon name="eye" :size="16" />{{ t('bulk.show') }}</button>
+      <button v-busy="working('disable')" type="button" class="btn btn-small" :disabled="!count || waiting('disable')" data-bulk="disable" @click="act({ kind: 'disable' })"><Icon name="power" :size="16" />{{ t('bulk.disable') }}</button>
+      <button v-busy="working('enable')" type="button" class="btn btn-small" :disabled="!count || waiting('enable')" data-bulk="enable" @click="act({ kind: 'enable' })"><Icon name="power" :size="16" />{{ t('bulk.enable') }}</button>
       <label class="area">
         <span class="visually-hidden">{{ t('bulk.area') }}</span>
-        <select v-model="area" class="input" :disabled="!count || busy" data-bulk="area" @change="moveTo">
+        <select v-model="area" class="input" :disabled="!count || waiting('area')" :aria-busy="working('area') || undefined" data-bulk="area" @change="moveTo">
           <option value="" disabled>{{ t('bulk.area') }}</option>
           <option value="-">{{ t('dr.no_area') }}</option>
           <option v-for="a in hass.areas" :key="a.area_id" :value="a.area_id">{{ a.name }}</option>
         </select>
+        <span class="busy-spinner" :class="{ on: working('area') }" aria-hidden="true" />
       </label>
-      <button v-if="removable" type="button" class="btn btn-small btn-danger" :disabled="busy" data-bulk="remove" @click="emit('act', { kind: 'remove' })"><Icon name="trash" :size="16" />{{ t('bulk.remove', { count: removable }) }}</button>
+      <button v-if="removable" v-busy="working('remove')" type="button" class="btn btn-small btn-danger" :disabled="waiting('remove')" data-bulk="remove" @click="act({ kind: 'remove' })"><Icon name="trash" :size="16" />{{ t('bulk.remove', { count: removable }) }}</button>
     </div>
   </section>
 </template>
@@ -75,6 +86,11 @@ function moveTo() {
 }
 .grow {
   flex: 1;
+}
+.area {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .area .input {
   min-height: 34px;

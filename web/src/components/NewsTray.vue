@@ -9,6 +9,7 @@ import { markAllSeenWithUndo, markSeen, news, newsTray, type NewThing, newsHisto
 import { newsDestination, waitForNewsTarget } from '@/newsDestinations'
 import { useToasts } from '@/stores/toasts'
 import { t, type Key } from '@/i18n'
+import { vBusy } from '@/composables/busy'
 
 // The way to a new thing is written in English; the steps the app already has names for are shown translated.
 const STEP: Record<string, Key> = {
@@ -30,7 +31,8 @@ const STEP: Record<string, Key> = {
 const crumb = (n: NewThing) => n.crumb.map((s) => (STEP[s] ? t(STEP[s]) : s)).join(' › ')
 
 const router = useRouter()
-const busy = ref(false)
+/** The new thing being opened. */
+const busy = ref<string | null>(null)
 let reveal = 0
 
 function close() {
@@ -39,7 +41,7 @@ function close() {
 async function go(n: NewThing) {
   const destination = newsDestination(n)
   if (!destination || busy.value) return
-  busy.value = true
+  busy.value = n.id
   try {
     const to = router.resolve(destination.path)
     // Reopen a sheet or tab even when its previous URL is still in the address bar.
@@ -60,7 +62,7 @@ async function go(n: NewThing) {
   } catch {
     useToasts().push(t('nt.open_failed'), 'error')
   } finally {
-    busy.value = false
+    busy.value = null
   }
 }
 </script>
@@ -84,7 +86,7 @@ async function go(n: NewThing) {
               <small>{{ crumb(n) }}</small>
             </div>
             <div class="actions">
-              <button v-if="newsDestination(n)" type="button" class="btn btn-ghost there" :disabled="busy" @click="go(n)">{{ t('nt.take_me') }}</button>
+              <button v-if="newsDestination(n)" type="button" class="btn btn-ghost there" v-busy="busy === n.id" :disabled="!!busy && busy !== n.id" @click="go(n)">{{ t('nt.take_me') }}</button>
               <button type="button" class="linkish" @click="markSeen(n.id)">{{ t('nt.got_it') }}</button>
             </div>
           </li>
@@ -100,7 +102,7 @@ async function go(n: NewThing) {
                 <strong>{{ n.title }}</strong>
                 <small>{{ crumb(n) }}</small>
               </div>
-              <button v-if="newsDestination(n)" type="button" class="btn btn-ghost there" :disabled="busy" @click="go(n)">{{ t('nt.look_again') }}</button>
+              <button v-if="newsDestination(n)" type="button" class="btn btn-ghost there" v-busy="busy === n.id" :disabled="!!busy && busy !== n.id" @click="go(n)">{{ t('nt.look_again') }}</button>
             </li>
           </ul>
         </template>
@@ -114,7 +116,7 @@ async function go(n: NewThing) {
                 <p>{{ n.body }}</p>
                 <small>{{ n.date }} · {{ crumb(n) }}</small>
               </div>
-              <button v-if="newsDestination(n)" type="button" class="btn btn-ghost there" :disabled="busy" @click="go(n)">{{ t('nt.look_again') }}</button>
+              <button v-if="newsDestination(n)" type="button" class="btn btn-ghost there" v-busy="busy === n.id" :disabled="!!busy && busy !== n.id" @click="go(n)">{{ t('nt.look_again') }}</button>
             </li>
           </ul>
         </details>

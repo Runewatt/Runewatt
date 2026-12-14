@@ -6,14 +6,25 @@ import NewPip from './NewPip.vue'
 import { ago } from '@/automations/model'
 import type { TrashedItem } from '@/utils/trash'
 import { locale, t } from '@/i18n'
+import { useBusy, vBusy } from '@/composables/busy'
 
-defineProps<{ items: TrashedItem[] }>()
-const emit = defineEmits<{ restore: [id: string]; purge: [id: string] }>()
+// The page's `@restore` and `@purge` handlers come in as props so the row can wait for what they return: the
+// pressed button shows a spinner until the server answers.
+const props = defineProps<{ items: TrashedItem[]; onRestore?: (id: string) => unknown; onPurge?: (id: string) => unknown }>()
+const busy = useBusy()
 
 const daysLeft = (iso: string) => Math.max(1, Math.ceil((Date.parse(iso) - Date.now()) / 86_400_000))
 
+/** Restoring or deleting this one: the other button on its row waits. */
+const rowBusy = (id: string) => busy.is(`restore:${id}`) || busy.is(`purge:${id}`)
+
+function restore(x: TrashedItem) {
+  if (rowBusy(x.id)) return
+  void busy.run(`restore:${x.id}`, async () => { await props.onRestore?.(x.id) })
+}
 function purge(x: TrashedItem) {
-  if (confirm(t('trash.purge_confirm', { name: x.name || x.id }))) emit('purge', x.id)
+  if (rowBusy(x.id) || !confirm(t('trash.purge_confirm', { name: x.name || x.id }))) return
+  void busy.run(`purge:${x.id}`, async () => { await props.onPurge?.(x.id) })
 }
 </script>
 
@@ -29,8 +40,8 @@ function purge(x: TrashedItem) {
           <span class="name">{{ x.name || x.id }}</span>
           <span class="meta" :title="new Date(x.deleted.at).toLocaleString(locale)">{{ t('trash.meta', { when: ago(x.deleted.at), user: x.deleted.user_name, count: daysLeft(x.expires) }) }}</span>
         </div>
-        <button type="button" class="btn btn-small" :aria-label="t('trash.restore_named', { name: x.name || x.id })" @click="emit('restore', x.id)"><Icon name="undo" :size="14" />{{ t('trash.restore') }}</button>
-        <button type="button" class="icon-btn" :aria-label="t('trash.purge_named', { name: x.name || x.id })" :title="t('trash.purge')" @click="purge(x)"><Icon name="close" :size="16" /></button>
+        <button v-busy="busy.is(`restore:${x.id}`)" type="button" class="btn btn-small" :disabled="busy.is(`purge:${x.id}`)" :aria-label="t('trash.restore_named', { name: x.name || x.id })" @click="restore(x)"><Icon name="undo" :size="14" />{{ t('trash.restore') }}</button>
+        <button v-busy="busy.is(`purge:${x.id}`)" type="button" class="icon-btn" :disabled="busy.is(`restore:${x.id}`)" :aria-label="t('trash.purge_named', { name: x.name || x.id })" :title="t('trash.purge')" @click="purge(x)"><Icon name="close" :size="16" /></button>
       </li>
     </ul>
   </details>

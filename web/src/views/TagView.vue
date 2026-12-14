@@ -6,6 +6,7 @@ import { useHass } from '@/stores/hass'
 import { sentence } from '@/stores/accounts'
 import { reportScan } from '@/nfc'
 import { t } from '@/i18n'
+import { vBusy } from '@/composables/busy'
 
 // An NFC tag's page: a tag written in Settings › This device holds this address, so holding a
 // phone to it opens it. A tap on Run tells the server, which fires tag_scanned for tag triggers.
@@ -24,6 +25,7 @@ const why = ref('')
 const up = computed(() => hass.ready && !!hass.conn)
 
 async function send() {
+  if (state.value === 'sending') return
   state.value = 'sending'
   try {
     await reportScan(id)
@@ -42,8 +44,8 @@ async function send() {
       <h1><Icon name="qr" :size="22" />{{ t('tag.label') }} <span class="id">{{ id }}</span></h1>
       <template v-if="state === 'ready' || state === 'sending'">
         <p class="hint">{{ t('tag.ask') }}</p>
-        <button class="btn btn-primary run" type="button" data-testid="tag-run" :disabled="!id || !up || state === 'sending'" @click="send">
-          <Icon name="play" :size="18" />{{ state === 'sending' ? t('tag.telling') : up ? t('tag.run') : t('lg.connecting') }}
+        <button v-busy="state === 'sending'" class="btn btn-primary run" type="button" data-testid="tag-run" :disabled="!id || !up" @click="send">
+          <Icon name="play" :size="18" />{{ up ? t('tag.run') : t('lg.connecting') }}
         </button>
       </template>
       <p v-else-if="state === 'sent'" class="done" data-testid="tag-sent">

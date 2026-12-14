@@ -13,12 +13,14 @@ import type { SceneSummary } from '@/scenes/types'
 import { useScenes } from '@/stores/scenes'
 import { useHass } from '@/stores/hass'
 import { aroundLink, locale, t } from '@/i18n'
+import { useBusy, vBusy } from '@/composables/busy'
 
 const store = useScenes()
 const hass = useHass()
 const router = useRouter()
 const q = ref('')
 const ui = useUi()
+const busy = useBusy()
 const external = computed(() => hass.entityList.filter(e => e.entity_id.startsWith('scene.') && !store.list.some(s => s.entity_id === e.entity_id)).sort((a, b) => name(a.entity_id).localeCompare(name(b.entity_id))))
 const shownExternal = computed(() => external.value.filter(e => `${name(e.entity_id)} ${e.entity_id}`.toLowerCase().includes(q.value.trim().toLowerCase())))
 
@@ -67,7 +69,7 @@ const none = computed(() => aroundLink(t('sc.none')))
 
       <ul class="list">
         <li v-for="s in shown" :key="s.id" class="item" :data-scene="s.id">
-          <button type="button" class="btn btn-small" :aria-label="t('sc.activate_named', { name: s.config.name || s.id })" @click="store.activate({ entity_id: s.entity_id, name: s.config.name })">
+          <button v-busy="busy.is(s.id)" type="button" class="btn btn-small" :aria-label="t('sc.activate_named', { name: s.config.name || s.id })" @click="busy.run(s.id, () => store.activate({ entity_id: s.entity_id, name: s.config.name }))">
             <Icon name="sparkle" :size="14" />{{ t('sc.activate') }}
           </button>
           <button type="button" class="main" @click="router.push(`/scenes/${s.id}`)">

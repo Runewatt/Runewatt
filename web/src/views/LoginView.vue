@@ -11,6 +11,7 @@ import { autofillAvailable, offerInAutofill } from '@/ha/autofill'
 import { offerPasskey } from '@/stores/passkeyOffer'
 import { REMOTE_ACCESS_DOCS } from '@/utils/docs'
 import { aroundLink, t } from '@/i18n'
+import { vBusy } from '@/composables/busy'
 
 const hass = useHass()
 // Login is security-critical UI: always the app theme (see themes/appVars.ts).
@@ -95,6 +96,7 @@ const demoFine = computed(() => aroundLink(t('lg.demo_fine')))
 const worksWith = computed(() => aroundLink(t('lg.works_with')))
 
 async function demo() {
+  if (busy.value) return
   busy.value = 'demo'
   error.value = ''
   try {
@@ -107,6 +109,7 @@ async function demo() {
 }
 
 async function signIn() {
+  if (busy.value) return
   if (!username.value.trim() || !password.value) {
     error.value = t('lg.need_both')
     return
@@ -126,6 +129,7 @@ async function signIn() {
 }
 
 async function withPasskey() {
+  if (busy.value) return
   // The browser takes one passkey request at a time: the waiting autofill one goes first.
   autofill?.stop()
   autofill = null
@@ -147,6 +151,7 @@ function switchTo(next: 'password' | 'token') {
 }
 
 async function connect() {
+  if (busy.value) return
   if (!token.value.trim()) {
     error.value = t('lg.need_token')
     return
@@ -174,7 +179,7 @@ async function connect() {
     <section v-if="demoSite" class="panel" aria-labelledby="connect-title">
       <h2 id="connect-title">{{ t('lg.demo_title') }}</h2>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <button class="btn btn-primary" type="button" :disabled="busy !== null" @click="demo">{{ busy === 'demo' ? t('lg.opening') : t('lg.explore') }}</button>
+      <button v-busy="busy === 'demo'" class="btn btn-primary" type="button" :disabled="busy !== null && busy !== 'demo'" @click="demo">{{ t('lg.explore') }}</button>
       <p class="fine">{{ demoFine[0] }}<a href="https://github.com/Runewatt/Runewatt#readme">{{ t('lg.install') }}</a>{{ demoFine[1] }}</p>
     </section>
     <section v-else class="panel" aria-labelledby="connect-title">
@@ -194,9 +199,9 @@ async function connect() {
           <input v-model="password" class="input" type="password" name="password" autocomplete="current-password" :aria-describedby="error ? 'login-error' : undefined" />
         </label>
         <p v-if="error" id="login-error" class="error" role="alert">{{ error }}</p>
-        <button class="btn btn-primary" type="submit" :disabled="busy !== null">{{ busy === 'live' ? t('lg.signing_in') : t('lg.sign_in') }}</button>
-        <button v-if="passkeys" class="btn passkey" type="button" data-testid="passkey-sign-in" :disabled="busy !== null" @click="withPasskey">
-          <Icon name="key" :size="16" />{{ busy === 'passkey' ? t('lg.passkey_waiting') : t('lg.passkey') }}
+        <button v-busy="busy === 'live'" class="btn btn-primary" type="submit" :disabled="busy !== null && busy !== 'live'">{{ t('lg.sign_in') }}</button>
+        <button v-if="passkeys" class="btn passkey" type="button" data-testid="passkey-sign-in" v-busy="busy === 'passkey'" :disabled="busy !== null && busy !== 'passkey'" @click="withPasskey">
+          <Icon name="key" :size="16" />{{ t('lg.passkey') }}
         </button>
         <p v-if="passkeysWhyNot" class="fine" data-testid="passkey-why-not">
           {{ passkeysWhyNot }} <a :href="REMOTE_ACCESS_DOCS" target="_blank" rel="noopener">{{ t('lg.https_link') }}</a>
@@ -216,7 +221,7 @@ async function connect() {
           <input v-model="token" class="input" type="password" autocomplete="off" :placeholder="t('lg.token_placeholder')" :aria-describedby="error ? 'login-error' : undefined" />
         </label>
         <p v-if="error" id="login-error" class="error" role="alert">{{ error }}</p>
-        <button class="btn btn-primary" type="submit" :disabled="busy !== null">{{ busy === 'live' ? t('lg.connecting') : t(setupRequired ? 'setup.continue' : 'lg.connect') }}</button>
+        <button v-busy="busy === 'live'" class="btn btn-primary" type="submit" :disabled="busy !== null && busy !== 'live'">{{ t(setupRequired ? 'setup.continue' : 'lg.connect') }}</button>
         <button class="link" type="button" data-testid="use-password" @click="switchTo('password')">{{ t('lg.use_password') }}</button>
       </form>
       <p class="fine">

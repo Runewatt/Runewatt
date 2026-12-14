@@ -22,6 +22,7 @@ import { useToasts } from '@/stores/toasts'
 import { aroundLink, t as tr } from '@/i18n'
 import { stateWord } from '@/utils/entity'
 import { vRoving } from '@/composables/roving'
+import { useBusy, vBusy } from '@/composables/busy'
 
 const route = useRoute()
 const router = useRouter()
@@ -38,7 +39,7 @@ const base = ref(pretty(doc.value))
 const problems = ref<Problem[]>([])
 const scopes = ref<string[]>([])
 const checking = ref(false)
-const saving = ref(false)
+const busy = useBusy()
 const { view, text, error: textError, show, edit: onText } = useCodeView(doc, (p) => strip(p as unknown as SceneDoc), (why) => toasts.push(why, 'error'))
 const adding = ref('')
 const addingArea = ref('')
@@ -168,21 +169,25 @@ async function add(ids: string[]) {
   for (const e of fresh) next[e] = now[e] ?? (stateChoices(domainOf(e))?.[0] ?? '')
   setEntities(next)
 }
-async function addOne() {
+function addOne() {
   const e = adding.value.trim()
   if (!e) return
   if (!canSet(e)) {
     toasts.push(tr('se.cant_set', { domain: domainOf(e) || e }), 'error')
     return
   }
-  await add([e])
-  adding.value = ''
+  return busy.run('add', async () => {
+    await add([e])
+    adding.value = ''
+  })
 }
-async function addArea() {
+function addArea() {
   const a = addingArea.value
   if (!a) return
-  await add([...new Set(adderEntities(a))])
-  addingArea.value = ''
+  return busy.run('add-area', async () => {
+    await add([...new Set(adderEntities(a))])
+    addingArea.value = ''
+  })
 }
 
 function removeRow(eid: string) {
@@ -192,14 +197,16 @@ function removeRow(eid: string) {
 }
 
 /** Fill these rows in from how the entities are now. */
-async function captureNow(ids: string[]) {
+function captureNow(ids: string[], key = 'capture') {
   if (!ids.length) return
-  const now = await store.capture(ids)
-  if (!now) return
-  const next = { ...(doc.value.entities ?? {}) }
-  for (const e of ids) if (now[e] !== undefined) next[e] = now[e]
-  setEntities(next)
-  toasts.push(ids.length === 1 ? tr('se.captured_one', { name: name(ids[0]!) }) : tr('se.captured'), 'success')
+  return busy.run(key, async () => {
+    const now = await store.capture(ids)
+    if (!now) return
+    const next = { ...(doc.value.entities ?? {}) }
+    for (const e of ids) if (now[e] !== undefined) next[e] = now[e]
+    setEntities(next)
+    toasts.push(ids.length === 1 ? tr('se.captured_one', { name: name(ids[0]!) }) : tr('se.captured'), 'success')
+  })
 }
 
 // ------------------------------------------------------------------ saving
@@ -223,8 +230,7 @@ async function save() {
     toasts.push(idProblem.value, 'error')
     return
   }
-  saving.value = true
-  try {
+  return busy.run('save', async () => {
     const r = await store.save(sid, { ...doc.value, id: sid })
     if (!r) return
     problems.value = r.problems
@@ -236,26 +242,35 @@ async function save() {
       return
     }
     detail.value = await store.get(sid)
-  } finally {
-    saving.value = false
-  }
+  })
 }
 
-async function remove() {
-  if (!detail.value) return
-  if (await store.remove(detail.value.id)) {
-    base.value = pretty(doc.value)
-    router.push('/scenes')
-  }
+function remove() {
+  const d = detail.value
+  if (!d) return
+  return busy.run('remove', async () => {
+    if (await store.remove(d.id)) {
+      base.value = pretty(doc.value)
+      void router.push('/scenes')
+    }
+  })
 }
 
-async function duplicate() {
-  if (!detail.value || (dirty.value && !confirm(tr('dup.unsaved')))) return
-  const nid = await store.duplicate(detail.value.id)
-  if (nid) {
-    base.value = pretty(doc.value)
-    await router.push(`/scenes/${nid}`)
-  }
+function duplicate() {
+  const d = detail.value
+  if (!d || busy.is('duplicate') || (dirty.value && !confirm(tr('dup.unsaved')))) return
+  return busy.run('duplicate', async () => {
+    const nid = await store.duplicate(d.id)
+    if (nid) {
+      base.value = pretty(doc.value)
+      await router.push(`/scenes/${nid}`)
+    }
+  })
+}
+
+function activate() {
+  const d = detail.value
+  if (d) return busy.run('activate', () => store.activate({ entity_id: d.entity_id, name: d.config.name }))
 }
 
 onBeforeRouteLeave(() => (dirty.value ? confirm(tr('ed.leave')) : true))
@@ -301,12 +316,12 @@ watch(() => route.params.id, load, { immediate: true })
           </p>
         </div>
         <div class="actions">
-          <button v-if="detail" type="button" class="btn btn-small" data-testid="scene-activate" :title="dirty ? tr('ed.saved_version') : ''" @click="store.activate({ entity_id: detail.entity_id, name: detail.config.name })">
+          <button v-if="detail" v-busy="busy.is('activate')" type="button" class="btn btn-small" data-testid="scene-activate" :title="dirty ? tr('ed.saved_version') : ''" @click="activate">
             <Icon name="sparkle" :size="14" />{{ tr('sc.activate') }}
           </button>
-          <button v-if="detail" type="button" class="btn btn-small btn-ghost" :aria-label="tr('dup.duplicate')" :title="tr('dup.duplicate')" data-testid="scene-duplicate" @click="duplicate"><Icon name="copy" :size="16" /></button>
-          <button v-if="detail" type="button" class="btn btn-small btn-ghost" :aria-label="tr('gen.delete')" data-testid="scene-delete" @click="remove"><Icon name="trash" :size="16" /></button>
-          <button type="button" class="btn btn-primary" data-testid="scene-save" :disabled="saving || !!textError || errors.length > 0 || (!dirty && !isNew)" :title="errors.length ? tr('au.fix_first') : ''" @click="save">
+          <button v-if="detail" v-busy="busy.is('duplicate')" type="button" class="btn btn-small btn-ghost" :aria-label="tr('dup.duplicate')" :title="tr('dup.duplicate')" data-testid="scene-duplicate" @click="duplicate"><Icon name="copy" :size="16" /></button>
+          <button v-if="detail" v-busy="busy.is('remove')" type="button" class="btn btn-small btn-ghost" :aria-label="tr('gen.delete')" data-testid="scene-delete" @click="remove"><Icon name="trash" :size="16" /></button>
+          <button type="button" class="btn btn-primary" data-testid="scene-save" v-busy="busy.is('save')" :disabled="!!textError || errors.length > 0 || (!dirty && !isNew)" :title="errors.length ? tr('au.fix_first') : ''" @click="save">
             <Icon name="check" :size="16" />{{ tr('gen.save') }}
           </button>
         </div>
@@ -320,7 +335,7 @@ watch(() => route.params.id, load, { immediate: true })
               <button role="tab" type="button" class="tab" data-testid="scene-json" :aria-selected="view === 'text'" @click="show('text')"><Icon name="code" :size="16" />JSON</button>
               <button role="tab" type="button" class="tab" data-testid="scene-yaml" :aria-selected="view === 'yaml'" @click="show('yaml') && markSeen('yaml-editor')"><Icon name="code" :size="16" />YAML<NewPip :ids="['yaml-editor']" /></button>
             </div>
-            <button v-if="view === 'visual' && rows.length" type="button" class="btn btn-small" data-testid="scene-capture" @click="captureNow(rows.map(([e]) => e))">
+            <button v-if="view === 'visual' && rows.length" v-busy="busy.is('capture')" type="button" class="btn btn-small" data-testid="scene-capture" @click="captureNow(rows.map(([e]) => e))">
               <Icon name="restart" :size="14" />{{ tr('se.use_all') }}
             </button>
           </div>
@@ -362,7 +377,7 @@ watch(() => route.params.id, load, { immediate: true })
                         <input type="range" min="0" max="100" :value="Math.round(Number(targetOf(v)!.attributes.volume_level ?? 0) * 100)" @change="setAttr(eid, 'volume_level', ($event.target as HTMLInputElement).value, 0.01)" />
                       </label>
                     </template>
-                    <button type="button" class="btn btn-small btn-ghost" :aria-label="tr('se.use_one', { name: name(eid) })" :title="tr('se.use_title')" @click="captureNow([eid])"><Icon name="restart" :size="14" /></button>
+                    <button v-busy="busy.is(`capture:${eid}`)" type="button" class="btn btn-small btn-ghost" :aria-label="tr('se.use_one', { name: name(eid) })" :title="tr('se.use_title')" @click="captureNow([eid], `capture:${eid}`)"><Icon name="restart" :size="14" /></button>
                     <button type="button" class="btn btn-small btn-ghost" :aria-label="tr('se.remove', { name: name(eid) })" @click="removeRow(eid)"><Icon name="close" :size="14" /></button>
                   </div>
                   <p v-for="p in rowProblems(eid)" :key="p.message" class="rowp" :data-severity="p.severity">{{ p.message }}</p>
@@ -373,7 +388,7 @@ watch(() => route.params.id, load, { immediate: true })
                 <form class="adder" @submit.prevent="addOne">
                   <label class="visually-hidden" for="scene-add">{{ tr('se.add_entity') }}</label>
                   <input id="scene-add" v-model="adding" class="input mono" list="runewatt-scene-entities" placeholder="light.living_room_lamp" data-testid="scene-add" />
-                  <button type="submit" class="btn btn-small" :disabled="!adding.trim()"><Icon name="plus" :size="14" />{{ tr('ed.add') }}</button>
+                  <button v-busy="busy.is('add')" type="submit" class="btn btn-small" :disabled="!adding.trim()"><Icon name="plus" :size="14" />{{ tr('ed.add') }}</button>
                 </form>
                 <form v-if="areasWithDevices.length || labelsWithDevices.length" class="adder" @submit.prevent="addArea">
                   <label class="visually-hidden" for="scene-area">{{ tr('se.add_room') }}</label>
@@ -389,7 +404,7 @@ watch(() => route.params.id, load, { immediate: true })
                       <option v-for="l in labelsWithDevices" :key="l.label_id" :value="`label:${l.label_id}`">{{ l.name }}</option>
                     </optgroup>
                   </select>
-                  <button type="submit" class="btn btn-small" :disabled="!addingArea"><Icon name="plus" :size="14" />{{ tr('ed.add') }}</button>
+                  <button v-busy="busy.is('add-area')" type="submit" class="btn btn-small" :disabled="!addingArea"><Icon name="plus" :size="14" />{{ tr('ed.add') }}</button>
                 </form>
               </div>
             </section>

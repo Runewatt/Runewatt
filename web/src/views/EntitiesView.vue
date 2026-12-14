@@ -21,6 +21,7 @@ import { cap, domainOf, entityName, iconFor, isActive, relativeTime, stateLabel 
 import { fuzzyScore } from '@/utils/fuzzy'
 import { aroundLink, common, t } from '@/i18n'
 import { vRoving } from '@/composables/roving'
+import { useBusy, vBusy } from '@/composables/busy'
 
 const hass = useHass()
 const ui = useUi()
@@ -105,8 +106,9 @@ const typeName = (d: string) => common(`entity.${d}`) ?? cap(d.replace(/_/g, ' '
 
 /** Entities turned off from their settings: they have no state, so they're listed apart. */
 const disabled = computed(() => hass.registry.filter((e) => e.disabled_by && belongs(e.entity_id)).sort((a, b) => a.entity_id.localeCompare(b.entity_id)))
-async function enable(entityId: string) {
-  await hass.edit({ type: 'config/entity_registry/update', entity_id: entityId, disabled_by: null }).catch(() => {})
+const enabling = useBusy()
+function enable(entityId: string) {
+  return enabling.run(entityId, () => hass.edit({ type: 'config/entity_registry/update', entity_id: entityId, disabled_by: null }).catch(() => {}))
 }
 
 // ---- selecting several (admins: the registry commands need registry:write)
@@ -352,7 +354,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', slash))
             <span class="name">{{ e.name ?? e.original_name ?? e.entity_id }}</span>
             <span class="eid">{{ e.entity_id }}</span>
           </span>
-          <button type="button" class="btn btn-small" @click="enable(e.entity_id)">{{ t('ent.turn_on') }}</button>
+          <button v-busy="enabling.is(e.entity_id)" type="button" class="btn btn-small" @click="enable(e.entity_id)">{{ t('ent.turn_on') }}</button>
         </li>
       </ul>
     </details>

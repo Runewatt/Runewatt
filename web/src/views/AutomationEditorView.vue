@@ -42,6 +42,7 @@ import { useToasts } from '@/stores/toasts'
 import { aroundLink, common, locale, slotted, t as tr } from '@/i18n'
 import { stateWord } from '@/utils/entity'
 import { vRoving } from '@/composables/roving'
+import { useBusy, vBusy } from '@/composables/busy'
 
 const route = useRoute()
 const router = useRouter()
@@ -61,7 +62,9 @@ const problems = ref<Problem[]>([])
 const scopes = ref<string[]>([])
 const missing = ref<string[]>([])
 const checking = ref(false)
-const saving = ref(false)
+const busy = useBusy()
+/** The switch's new position while the server takes it. */
+const flipping = ref<boolean | null>(null)
 const { view, text, error: textError, show, edit: onText } = useCodeView(doc, (p) => strip(p as unknown as AutomationDoc), (why) => toasts.push(why, 'error'))
 const panel = ref<'check' | 'test' | 'runs' | 'versions'>('check')
 const reviewing = ref<string | null>(null)
@@ -205,8 +208,7 @@ async function save() {
     toasts.push(tr('aue.exists', { id: sid }), 'error')
     return
   }
-  saving.value = true
-  try {
+  return busy.run('save', async () => {
     const r = await store.save({ ...doc.value, id: sid })
     if (!r) return
     problems.value = r.problems
@@ -219,51 +221,67 @@ async function save() {
     }
     detail.value = await store.get(sid)
     editingPending.value = !r.live
-  } finally {
-    saving.value = false
-  }
+  })
 }
 
-async function discardPending() {
-  if (!detail.value || !confirm(tr('aue.discard_confirm'))) return
-  const r = await store.discardPending(detail.value.id)
-  if (!r) return
-  if (r.deleted) {
-    base.value = pretty(doc.value)
-    return router.push('/automations')
-  }
-  detail.value = await store.get(detail.value.id)
-  editLive()
+function discardPending() {
+  const d = detail.value
+  if (!d || busy.is('discard') || !confirm(tr('aue.discard_confirm'))) return
+  return busy.run('discard', async () => {
+    const r = await store.discardPending(d.id)
+    if (!r) return
+    if (r.deleted) {
+      base.value = pretty(doc.value)
+      return void router.push('/automations')
+    }
+    detail.value = await store.get(d.id)
+    editLive()
+  })
 }
 
-async function remove() {
-  if (!detail.value) return
-  if (await store.remove(detail.value.id)) {
-    base.value = pretty(doc.value)
-    router.push('/automations')
-  }
-}
-
-async function duplicate() {
-  if (!detail.value || (dirty.value && !confirm(tr('dup.unsaved')))) return
-  const nid = await store.duplicate(detail.value.id)
-  if (nid) {
-    base.value = pretty(doc.value)
-    await router.push(`/automations/${nid}`)
-  }
-}
-
-async function toggle() {
+function remove() {
   const d = detail.value
   if (!d) return
-  if (await store.setEnabled(d.id, !d.enabled)) detail.value = await store.get(d.id)
+  return busy.run('remove', async () => {
+    if (await store.remove(d.id)) {
+      base.value = pretty(doc.value)
+      void router.push('/automations')
+    }
+  })
 }
 
-async function runNow() {
+function duplicate() {
+  const d = detail.value
+  if (!d || busy.is('duplicate') || (dirty.value && !confirm(tr('dup.unsaved')))) return
+  return busy.run('duplicate', async () => {
+    const nid = await store.duplicate(d.id)
+    if (nid) {
+      base.value = pretty(doc.value)
+      await router.push(`/automations/${nid}`)
+    }
+  })
+}
+
+function toggle() {
   const d = detail.value
   if (!d) return
-  const r = await store.trigger(d.id)
-  if (r) setTimeout(() => panel.value === 'runs' && loadTraces(), 600)
+  return busy.run('toggle', async () => {
+    flipping.value = !d.enabled
+    try {
+      if (await store.setEnabled(d.id, !d.enabled)) detail.value = await store.get(d.id)
+    } finally {
+      flipping.value = null
+    }
+  })
+}
+
+function runNow() {
+  const d = detail.value
+  if (!d) return
+  return busy.run('run', async () => {
+    const r = await store.trigger(d.id)
+    if (r) setTimeout(() => panel.value === 'runs' && loadTraces(), 600)
+  })
 }
 
 onBeforeRouteLeave(() => (dirty.value ? confirm(tr('ed.leave')) : true))
@@ -273,24 +291,26 @@ onBeforeRouteLeave(() => (dirty.value ? confirm(tr('ed.leave')) : true))
 const dry = ref({ index: 0 as number | -1, entity_id: '', to: '', skip: false })
 const replayDays = ref(1)
 const results = ref<{ dry: DryRunResult | string | null; replay: ReplayResult | string | null }>({ dry: null, replay: null })
-const testing = ref<'' | 'dry' | 'replay'>('')
+const testing = computed(() => busy.is('dry') || busy.is('replay'))
 const openRun = ref<number | null>(null)
 
-async function dryRun() {
-  testing.value = 'dry'
-  const t = dry.value
-  const trigger = t.index < 0 ? { index: 99999 } : { index: t.index, entity_id: t.entity_id || undefined, to: t.to || undefined, skip_conditions: t.skip }
-  results.value.dry = await store.dryRun({ automation: { ...doc.value, id: effectiveId.value || 'draft' }, trigger: t.index < 0 ? { skip_conditions: t.skip } : trigger })
-  testing.value = ''
+function dryRun() {
+  if (testing.value) return
+  return busy.run('dry', async () => {
+    const t = dry.value
+    const trigger = t.index < 0 ? { index: 99999 } : { index: t.index, entity_id: t.entity_id || undefined, to: t.to || undefined, skip_conditions: t.skip }
+    results.value.dry = await store.dryRun({ automation: { ...doc.value, id: effectiveId.value || 'draft' }, trigger: t.index < 0 ? { skip_conditions: t.skip } : trigger })
+  })
 }
 
-async function replay() {
-  testing.value = 'replay'
-  openRun.value = null
-  const end = new Date()
-  const start = new Date(end.getTime() - replayDays.value * 86400_000)
-  results.value.replay = await store.replay({ automation: { ...doc.value, id: effectiveId.value || 'draft' }, start: start.toISOString(), end: end.toISOString() })
-  testing.value = ''
+function replay() {
+  if (testing.value) return
+  return busy.run('replay', async () => {
+    openRun.value = null
+    const end = new Date()
+    const start = new Date(end.getTime() - replayDays.value * 86400_000)
+    results.value.replay = await store.replay({ automation: { ...doc.value, id: effectiveId.value || 'draft' }, start: start.toISOString(), end: end.toISOString() })
+  })
 }
 
 // ------------------------------------------------------------------ runs and versions
@@ -332,13 +352,16 @@ async function loadOlderTraces() {
     toasts.push(e instanceof Error ? e.message : String(e), 'error')
   } finally { if (revision === traceRevision) tracesBusy.value = false }
 }
-async function showTrace(runId: string) {
-  if (!detail.value) return
-  try {
-    openTrace.value = await store.trace(detail.value.id, runId)
-  } catch (e) {
-    toasts.push(e instanceof Error ? e.message : String(e), 'error')
-  }
+function showTrace(runId: string) {
+  const d = detail.value
+  if (!d) return
+  return busy.run(`trace:${runId}`, async () => {
+    try {
+      openTrace.value = await store.trace(d.id, runId)
+    } catch (e) {
+      toasts.push(e instanceof Error ? e.message : String(e), 'error')
+    }
+  })
 }
 
 const versionList = ref<Version[]>([])
@@ -402,13 +425,13 @@ watch(() => route.params.id, load, { immediate: true })
           </p>
         </div>
         <div class="actions">
-          <button v-if="detail?.live && !detail.proposed" type="button" class="switch" role="switch" :aria-checked="detail.enabled" :aria-label="tr('aue.turned_on')" @click="toggle">
-            <span class="knob"></span>
+          <button v-if="detail?.live && !detail.proposed" type="button" class="switch" role="switch" :aria-checked="flipping ?? detail.enabled" :aria-label="tr('aue.turned_on')" :aria-busy="busy.is('toggle') || undefined" @click="toggle">
+            <span class="knob"><span class="busy-spinner" :class="{ on: busy.is('toggle') }" aria-hidden="true"></span></span>
           </button>
-          <button v-if="detail?.live && !detail.proposed" type="button" class="btn btn-small" @click="runNow"><Icon name="play" :size="14" filled />{{ tr('aue.run_now') }}</button>
-          <button v-if="detail" type="button" class="btn btn-small btn-ghost" :aria-label="tr('dup.duplicate')" :title="tr('dup.duplicate')" data-testid="automation-duplicate" @click="duplicate"><Icon name="copy" :size="16" /></button>
-          <button v-if="detail" type="button" class="btn btn-small btn-ghost" :aria-label="tr('gen.delete')" data-testid="automation-delete" @click="remove"><Icon name="trash" :size="16" /></button>
-          <button type="button" class="btn btn-primary" :disabled="saving || !!textError || (!dirty && !isNew && !editingPending)" @click="save">
+          <button v-if="detail?.live && !detail.proposed" v-busy="busy.is('run')" type="button" class="btn btn-small" @click="runNow"><Icon name="play" :size="14" filled />{{ tr('aue.run_now') }}</button>
+          <button v-if="detail" v-busy="busy.is('duplicate')" type="button" class="btn btn-small btn-ghost" :aria-label="tr('dup.duplicate')" :title="tr('dup.duplicate')" data-testid="automation-duplicate" @click="duplicate"><Icon name="copy" :size="16" /></button>
+          <button v-if="detail" v-busy="busy.is('remove')" type="button" class="btn btn-small btn-ghost" :aria-label="tr('gen.delete')" data-testid="automation-delete" @click="remove"><Icon name="trash" :size="16" /></button>
+          <button v-busy="busy.is('save')" type="button" class="btn btn-primary" :disabled="!!textError || (!dirty && !isNew && !editingPending)" @click="save">
             <Icon name="check" :size="16" />{{ errors.length ? tr('aue.save_pending') : tr('gen.save') }}
           </button>
         </div>
@@ -439,7 +462,7 @@ watch(() => route.params.id, load, { immediate: true })
           <strong>{{ tr('aue.not_live_b') }}</strong> {{ tr('aue.not_live_rest', { when: ago(detail.pending.edited.at) }) }}
         </p>
         <button v-if="detail.live" type="button" class="btn btn-small" @click="editLive">{{ tr('aue.edit_live') }}</button>
-        <button type="button" class="btn btn-small btn-ghost" @click="discardPending">{{ tr('aue.discard') }}</button>
+        <button v-busy="busy.is('discard')" type="button" class="btn btn-small btn-ghost" @click="discardPending">{{ tr('aue.discard') }}</button>
       </div>
       <div v-else-if="detail?.pending" class="banner" role="status">
         <Icon name="edit" :size="20" />
@@ -556,7 +579,7 @@ watch(() => route.params.id, load, { immediate: true })
                 <label class="field"><span>{{ tr('aue.changed_to') }}</span><input v-model="dry.to" class="input" :placeholder="tr('aue.as_trigger')" /></label>
               </div>
               <label class="check"><input v-model="dry.skip" type="checkbox" />{{ tr('aue.skip') }}</label>
-              <button type="button" class="btn btn-small btn-primary" :disabled="testing !== ''" @click="dryRun">{{ testing === 'dry' ? tr('aue.running') : tr('aue.dry') }}</button>
+              <button v-busy="busy.is('dry')" type="button" class="btn btn-small btn-primary" :disabled="busy.is('replay')" @click="dryRun">{{ tr('aue.dry') }}</button>
             </div>
             <p v-if="typeof results.dry === 'string'" class="bad-line" role="alert">{{ results.dry }}</p>
             <TraceView v-else-if="results.dry" :trace="results.dry.trace" class="result" />
@@ -569,7 +592,7 @@ watch(() => route.params.id, load, { immediate: true })
                 <option :value="3">{{ tr('aue.last_days', { count: 3 }) }}</option>
                 <option :value="7">{{ tr('aue.last_days', { count: 7 }) }}</option>
               </select>
-              <button type="button" class="btn btn-small btn-primary" :disabled="testing !== ''" @click="replay">{{ testing === 'replay' ? tr('aue.replaying') : tr('aue.replay') }}</button>
+              <button v-busy="busy.is('replay')" type="button" class="btn btn-small btn-primary" :disabled="busy.is('dry')" @click="replay">{{ tr('aue.replay') }}</button>
             </div>
             <p v-if="typeof results.replay === 'string'" class="bad-line" role="alert">{{ results.replay }}</p>
             <div v-else-if="results.replay" class="replay result">
@@ -605,14 +628,15 @@ watch(() => route.params.id, load, { immediate: true })
           <section v-else-if="panel === 'runs'" class="card">
             <div class="row-head">
               <h3>{{ tr('spe.last_runs') }}</h3>
-              <button type="button" class="btn btn-small btn-ghost" @click="loadTraces"><Icon name="restart" :size="14" />{{ common('action.refresh') }}</button>
+              <button v-busy="busy.is('traces')" type="button" class="btn btn-small btn-ghost" @click="busy.run('traces', loadTraces)"><Icon name="restart" :size="14" />{{ common('action.refresh') }}</button>
             </div>
             <ol v-if="traceList.length" class="runs">
               <li v-for="t in traceList" :key="t.run_id">
-                <button type="button" class="run" :aria-expanded="openTrace?.run_id === t.run_id" @click="openTrace?.run_id === t.run_id ? (openTrace = null) : showTrace(t.run_id)">
+                <button type="button" class="run" :aria-expanded="openTrace?.run_id === t.run_id" :aria-busy="busy.is(`trace:${t.run_id}`) || undefined" @click="openTrace?.run_id === t.run_id ? (openTrace = null) : showTrace(t.run_id)">
                   <span class="pill" :class="OUTCOME_PILL[t.outcome]">{{ outcomeWord(t.outcome) }}</span>
                   <time class="when" :datetime="t.started">{{ ago(t.started) }}</time>
                   <span class="rdesc">{{ t.trigger.description }}</span>
+                  <span class="busy-spinner" :class="{ on: busy.is(`trace:${t.run_id}`) }" aria-hidden="true"></span>
                 </button>
                 <TraceView v-if="openTrace?.run_id === t.run_id" :trace="openTrace" class="nested" />
               </li>
@@ -733,11 +757,16 @@ watch(() => route.params.id, load, { immediate: true })
   height: 22px;
   border-radius: var(--radius-dot);
   background: var(--ink);
+  color: var(--surface-3);
+  display: grid;
+  place-items: center;
+  font-size: 14px;
   transition: transform 220ms var(--ease-spring);
 }
 .switch[aria-checked='true'] .knob {
   transform: translateX(18px);
   background: var(--accent-ink);
+  color: var(--on);
 }
 .banner {
   display: flex;
@@ -953,7 +982,7 @@ watch(() => route.params.id, load, { immediate: true })
 .run {
   width: 100%;
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   padding: 8px;

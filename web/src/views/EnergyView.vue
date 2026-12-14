@@ -8,6 +8,7 @@ import NewPip from '@/components/NewPip.vue'
 import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
 import { locale, slotted, t as tr, type Key } from '@/i18n'
+import { useBusy, vBusy } from '@/composables/busy'
 import {
   amount,
   applyChoice,
@@ -240,7 +241,7 @@ const deviceMax = computed(() => Math.max(1e-9, ...(sum.value?.devices.map((d) =
 // ---- choosing meters ----
 const candidates = ref<StatMeta[]>([])
 const choice = reactive<Choice>(choiceOf(null))
-const saving = ref(false)
+const busy = useBusy()
 
 async function edit() {
   Object.assign(choice, choiceOf(prefs.value ?? null))
@@ -262,20 +263,19 @@ function toggleDevice(id: string, on: boolean) {
   choice.devices = on ? [...choice.devices, id] : choice.devices.filter((d) => d !== id)
 }
 
-async function save() {
-  saving.value = true
-  try {
-    const next = applyChoice(prefs.value ?? null, { ...choice, devices: choice.devices.filter((d) => !sourceIds.value.has(d)) })
-    prefs.value = await send<EnergyPrefs>({ type: 'energy/save_prefs', ...next })
-    editing.value = false
-    toasts.push(tr('ed.saved'), 'success')
-    void loadStats()
-    void loadIssues()
-  } catch (e) {
-    toasts.push(tr('eg.save_failed', { error: why(e) }), 'error')
-  } finally {
-    saving.value = false
-  }
+function save() {
+  return busy.run('save', async () => {
+    try {
+      const next = applyChoice(prefs.value ?? null, { ...choice, devices: choice.devices.filter((d) => !sourceIds.value.has(d)) })
+      prefs.value = await send<EnergyPrefs>({ type: 'energy/save_prefs', ...next })
+      editing.value = false
+      toasts.push(tr('ed.saved'), 'success')
+      void loadStats()
+      void loadIssues()
+    } catch (e) {
+      toasts.push(tr('eg.save_failed', { error: why(e) }), 'error')
+    }
+  })
 }
 
 const meterFields = computed(() => [
@@ -341,8 +341,8 @@ const meterFields = computed(() => [
           </label>
         </fieldset>
         <div class="actions">
-          <button type="button" class="btn btn-primary" :disabled="saving" data-testid="energy-save" @click="save">{{ saving ? tr('eg.saving') : tr('gen.save') }}</button>
-          <button v-if="prefs" type="button" class="btn" @click="editing = false">{{ tr('gen.cancel') }}</button>
+          <button v-busy="busy.is('save')" type="button" class="btn btn-primary" data-testid="energy-save" @click="save">{{ tr('gen.save') }}</button>
+          <button v-if="prefs" type="button" class="btn" :disabled="busy.is('save')" @click="editing = false">{{ tr('gen.cancel') }}</button>
         </div>
       </template>
     </section>

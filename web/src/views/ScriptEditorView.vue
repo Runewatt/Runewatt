@@ -24,6 +24,7 @@ import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
 import { aroundLink, common, t as tr } from '@/i18n'
 import { vRoving } from '@/composables/roving'
+import { useBusy, vBusy } from '@/composables/busy'
 
 const route = useRoute()
 const router = useRouter()
@@ -40,7 +41,7 @@ const base = ref(pretty(doc.value))
 const problems = ref<Problem[]>([])
 const scopes = ref<string[]>([])
 const checking = ref(false)
-const saving = ref(false)
+const busy = useBusy()
 const { view, text, error: textError, show, edit: onText } = useCodeView(doc, (p) => strip(p as unknown as ScriptDoc), (why) => toasts.push(why, 'error'))
 const panel = ref<'check' | 'runs'>('check')
 const asking = ref(false)
@@ -172,8 +173,7 @@ async function save() {
     toasts.push(idProblem.value, 'error')
     return
   }
-  saving.value = true
-  try {
+  return busy.run('save', async () => {
     const r = await store.save(sid, { ...doc.value, id: sid })
     if (!r) return
     problems.value = r.problems
@@ -185,36 +185,48 @@ async function save() {
       return
     }
     detail.value = await store.get(sid)
-  } finally {
-    saving.value = false
-  }
+  })
 }
 
-async function remove() {
-  if (!detail.value) return
-  if (await store.remove(detail.value.id)) {
-    base.value = pretty(doc.value)
-    router.push('/scripts')
-  }
+function remove() {
+  const d = detail.value
+  if (!d) return
+  return busy.run('remove', async () => {
+    if (await store.remove(d.id)) {
+      base.value = pretty(doc.value)
+      void router.push('/scripts')
+    }
+  })
 }
 
-async function duplicate() {
-  if (!detail.value || (dirty.value && !confirm(tr('dup.unsaved')))) return
-  const nid = await store.duplicate(detail.value.id)
-  if (nid) {
-    base.value = pretty(doc.value)
-    await router.push(`/scripts/${nid}`)
-  }
+function duplicate() {
+  const d = detail.value
+  if (!d || busy.is('duplicate') || (dirty.value && !confirm(tr('dup.unsaved')))) return
+  return busy.run('duplicate', async () => {
+    const nid = await store.duplicate(d.id)
+    if (nid) {
+      base.value = pretty(doc.value)
+      await router.push(`/scripts/${nid}`)
+    }
+  })
 }
 
 function runNow() {
-  if (!detail.value) return
-  if (fieldList(detail.value.config).length) asking.value = !asking.value
-  else void started(store.run(detail.value.id))
+  const d = detail.value
+  if (!d) return
+  if (fieldList(d.config).length) asking.value = !asking.value
+  else return busy.run('run', () => started(store.run(d.id)))
 }
-async function runWith(data: Record<string, unknown>) {
-  if (!detail.value) return
-  if (await started(store.run(detail.value.id, data))) asking.value = false
+function runWith(data: Record<string, unknown>) {
+  const d = detail.value
+  if (!d) return
+  return busy.run('run', async () => {
+    if (await started(store.run(d.id, data))) asking.value = false
+  })
+}
+function stop() {
+  const d = detail.value
+  if (d) return busy.run('stop', () => store.stop(d.id))
 }
 async function started(p: Promise<boolean>) {
   const ok = await p
@@ -232,13 +244,16 @@ async function loadTraces() {
   if (!detail.value) return
   traceList.value = await store.traces(detail.value.id)
 }
-async function showTrace(runId: string) {
-  if (!detail.value) return
-  try {
-    openTrace.value = await store.trace(detail.value.id, runId)
-  } catch (e) {
-    toasts.push(e instanceof Error ? e.message : String(e), 'error')
-  }
+function showTrace(runId: string) {
+  const d = detail.value
+  if (!d) return
+  return busy.run(`trace:${runId}`, async () => {
+    try {
+      openTrace.value = await store.trace(d.id, runId)
+    } catch (e) {
+      toasts.push(e instanceof Error ? e.message : String(e), 'error')
+    }
+  })
 }
 watch(panel, (p) => p === 'runs' && loadTraces())
 
@@ -284,20 +299,20 @@ watch(() => route.params.id, load, { immediate: true })
           </p>
         </div>
         <div class="actions">
-          <button v-if="detail && running" type="button" class="btn btn-small" @click="store.stop(detail.id)"><Icon name="stop" :size="14" filled />{{ tr('sp.stop') }}</button>
-          <button v-else-if="detail" type="button" class="btn btn-small" :aria-expanded="fieldList(detail.config).length ? asking : undefined" :title="dirty ? tr('spe.runs_saved') : ''" @click="runNow">
+          <button v-if="detail && running" v-busy="busy.is('stop')" type="button" class="btn btn-small" @click="stop"><Icon name="stop" :size="14" filled />{{ tr('sp.stop') }}</button>
+          <button v-else-if="detail" v-busy="busy.is('run') && !asking" type="button" class="btn btn-small" :aria-expanded="fieldList(detail.config).length ? asking : undefined" :title="dirty ? tr('spe.runs_saved') : ''" @click="runNow">
             <Icon name="play" :size="14" filled />{{ tr('sp.run') }}
           </button>
-          <button v-if="detail" type="button" class="btn btn-small btn-ghost" :aria-label="tr('dup.duplicate')" :title="tr('dup.duplicate')" data-testid="script-duplicate" @click="duplicate"><Icon name="copy" :size="16" /></button>
-          <button v-if="detail" type="button" class="btn btn-small btn-ghost" :aria-label="tr('gen.delete')" data-testid="script-delete" @click="remove"><Icon name="trash" :size="16" /></button>
-          <button type="button" class="btn btn-primary" data-testid="script-save" :disabled="saving || !!textError || errors.length > 0 || (!dirty && !isNew)" :title="errors.length ? tr('au.fix_first') : ''" @click="save">
+          <button v-if="detail" v-busy="busy.is('duplicate')" type="button" class="btn btn-small btn-ghost" :aria-label="tr('dup.duplicate')" :title="tr('dup.duplicate')" data-testid="script-duplicate" @click="duplicate"><Icon name="copy" :size="16" /></button>
+          <button v-if="detail" v-busy="busy.is('remove')" type="button" class="btn btn-small btn-ghost" :aria-label="tr('gen.delete')" data-testid="script-delete" @click="remove"><Icon name="trash" :size="16" /></button>
+          <button type="button" class="btn btn-primary" data-testid="script-save" v-busy="busy.is('save')" :disabled="!!textError || errors.length > 0 || (!dirty && !isNew)" :title="errors.length ? tr('au.fix_first') : ''" @click="save">
             <Icon name="check" :size="16" />{{ tr('gen.save') }}
           </button>
         </div>
       </header>
 
       <div v-if="asking && detail" class="banner">
-        <RunForm :doc="detail.config" class="grow" @run="runWith" @cancel="asking = false" />
+        <RunForm :doc="detail.config" class="grow" :busy="busy.is('run')" @run="runWith" @cancel="asking = false" />
       </div>
 
       <div class="layout">
@@ -402,14 +417,15 @@ watch(() => route.params.id, load, { immediate: true })
           <section v-else class="card">
             <div class="row-head">
               <h3>{{ tr('spe.last_runs') }}</h3>
-              <button type="button" class="btn btn-small btn-ghost" @click="loadTraces"><Icon name="restart" :size="14" />{{ common('action.refresh') ?? 'Refresh' }}</button>
+              <button v-busy="busy.is('traces')" type="button" class="btn btn-small btn-ghost" @click="busy.run('traces', loadTraces)"><Icon name="restart" :size="14" />{{ common('action.refresh') ?? 'Refresh' }}</button>
             </div>
             <ol v-if="traceList.length" class="runs">
               <li v-for="t in traceList" :key="t.run_id">
-                <button type="button" class="run" :aria-expanded="openTrace?.run_id === t.run_id" @click="openTrace?.run_id === t.run_id ? (openTrace = null) : showTrace(t.run_id)">
+                <button type="button" class="run" :aria-expanded="openTrace?.run_id === t.run_id" :aria-busy="busy.is(`trace:${t.run_id}`) || undefined" @click="openTrace?.run_id === t.run_id ? (openTrace = null) : showTrace(t.run_id)">
                   <span class="pill" :class="OUTCOME_PILL[t.outcome]">{{ outcomeWord(t.outcome) }}</span>
                   <time class="when" :datetime="t.started">{{ ago(t.started) }}</time>
                   <span class="rdesc">{{ t.message || t.trigger.description }}</span>
+                  <span class="busy-spinner" :class="{ on: busy.is(`trace:${t.run_id}`) }" aria-hidden="true"></span>
                 </button>
                 <TraceView v-if="openTrace?.run_id === t.run_id" :trace="openTrace" class="nested" />
               </li>
@@ -634,7 +650,7 @@ watch(() => route.params.id, load, { immediate: true })
 .run {
   width: 100%;
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   padding: 8px;

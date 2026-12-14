@@ -7,6 +7,7 @@ import { useNotifications } from '@/stores/notifications'
 import { sentence } from '@/stores/accounts'
 import { SHARE_DOCS } from '@/utils/docs'
 import { aroundLink, t } from '@/i18n'
+import { vBusy } from '@/composables/busy'
 
 // Something shared to the installed app from another app's share sheet (the manifest's
 // share_target sends it here as ?subject=&text=&url=). The server fires Home Assistant's
@@ -27,6 +28,7 @@ const why = ref('')
 const up = computed(() => hass.ready && !!hass.conn)
 
 async function send() {
+  if (state.value === 'sending') return
   state.value = 'sending'
   try {
     // Say which of your devices it came from, when this one gets notifications.
@@ -61,8 +63,8 @@ const sub = computed(() => aroundLink(t('sh.sub'), 'event'))
           <template v-if="shared.url"><dt>{{ t('sh.f_link') }}</dt><dd class="wrap">{{ shared.url }}</dd></template>
           <template v-if="shared.text"><dt>{{ t('sh.f_text') }}</dt><dd class="wrap">{{ shared.text }}</dd></template>
         </dl>
-        <button v-if="state === 'ready' || state === 'sending'" class="btn btn-primary send" type="button" data-testid="share-send" :disabled="!up || state === 'sending'" @click="send">
-          <Icon name="share" :size="18" />{{ state === 'sending' ? t('sh.sending') : up ? t('sh.send') : t('lg.connecting') }}
+        <button v-if="state === 'ready' || state === 'sending'" class="btn btn-primary send" type="button" data-testid="share-send" v-busy="state === 'sending'" :disabled="!up" @click="send">
+          <Icon name="share" :size="18" />{{ up ? t('sh.send') : t('lg.connecting') }}
         </button>
         <p v-else-if="state === 'sent'" class="done" data-testid="share-sent"><Icon name="check" :size="18" />{{ t('sh.sent') }}</p>
         <template v-else>

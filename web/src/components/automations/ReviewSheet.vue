@@ -14,6 +14,7 @@ import { tokenRisk } from '@/tokens/model'
 import { slotted, t, type Key } from '@/i18n'
 import { useAutomations } from '@/stores/automations'
 import { useHass } from '@/stores/hass'
+import { useBusy, vBusy } from '@/composables/busy'
 
 const props = defineProps<{ id: string | null }>()
 const emit = defineEmits<{ close: []; done: [] }>()
@@ -22,7 +23,7 @@ const hass = useHass()
 
 const detail = ref<AutomationDetail | null>(null)
 const error = ref('')
-const busy = ref(false)
+const busy = useBusy()
 const scopes = ref<string[]>([])
 const missing = ref<string[]>([])
 const problems = ref<Problem[]>([])
@@ -72,14 +73,13 @@ const sections: { key: Section; title: Key; none: Key }[] = [
   { key: 'actions', title: 'atc.then', none: 'rv.nothing' },
 ]
 
-async function approve() {
+function approve() {
   const d = detail.value
-  if (!d || !reviewed.value) return
-  busy.value = true
-  try {
+  if (!d || !reviewed.value || busy.any.value) return
+  return busy.run('approve', async () => {
     if (isChange.value) {
       // Saving the pending version as yourself makes it live (with your permissions).
-      const r = await store.save({ ...reviewed.value, id: d.id })
+      const r = await store.save({ ...reviewed.value!, id: d.id })
       if (!r) return
       if (!r.live) {
         problems.value = r.problems
@@ -89,21 +89,16 @@ async function approve() {
       if (d.proposed) await store.setEnabled(d.id, true, t('rv.approved'))
     } else if (!(await store.setEnabled(d.id, true, t('rv.approved')))) return
     emit('done')
-  } finally {
-    busy.value = false
-  }
+  })
 }
 
-async function reject() {
+function reject() {
   const d = detail.value
-  if (!d) return
-  busy.value = true
-  try {
+  if (!d || busy.any.value) return
+  return busy.run('reject', async () => {
     const ok = isChange.value ? await store.discardPending(d.id) : await store.remove(d.id)
     if (ok) emit('done')
-  } finally {
-    busy.value = false
-  }
+  })
 }
 </script>
 
@@ -172,8 +167,8 @@ async function reject() {
       <footer class="foot">
         <RouterLink v-if="id" :to="`/automations/${id}`" class="btn btn-small btn-ghost" @click="emit('close')"><Icon name="edit" :size="16" />{{ t('rv.open') }}</RouterLink>
         <span class="grow"></span>
-        <button type="button" class="btn" :disabled="busy || !detail" @click="reject">{{ isChange ? t('rv.discard') : t('rv.delete_draft') }}</button>
-        <button type="button" class="btn btn-primary" :disabled="busy || !reviewed || errors.length > 0 || missing.length > 0" data-autofocus @click="approve">
+        <button v-busy="busy.is('reject')" type="button" class="btn" :disabled="!detail || busy.is('approve')" @click="reject">{{ isChange ? t('rv.discard') : t('rv.delete_draft') }}</button>
+        <button v-busy="busy.is('approve')" type="button" class="btn btn-primary" :disabled="busy.is('reject') || !reviewed || errors.length > 0 || missing.length > 0" data-autofocus @click="approve">
           <Icon name="check" :size="16" />{{ isChange ? t('rv.make_live') : t('rv.approve') }}
         </button>
       </footer>

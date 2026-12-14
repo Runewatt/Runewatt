@@ -132,7 +132,14 @@ function loadSources() {
 async function say(text: string, conversationId?: string) {
   markSeen('voice-agent')
   markSeen('voice-confirm')
-  const r = await hass.converse(text, conversationId)
+  // The answer can take a few seconds: say it's on its way at once.
+  const waiting = toasts.push(t('pal.thinking'), 'info', undefined, 30_000)
+  let r: Awaited<ReturnType<typeof hass.converse>>
+  try {
+    r = await hass.converse(text, conversationId)
+  } finally {
+    toasts.dismiss(waiting)
+  }
   if (speakAnswers.value) void hass.speak(r.speech).then((url) => url && playAnswer(url))
   tell(r.speech, r)
 }

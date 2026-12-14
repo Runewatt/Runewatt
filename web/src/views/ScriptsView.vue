@@ -13,12 +13,14 @@ import type { ScriptSummary } from '@/scripts/types'
 import { useScripts } from '@/stores/scripts'
 import { useHass } from '@/stores/hass'
 import { aroundLink, locale, t } from '@/i18n'
+import { useBusy, vBusy } from '@/composables/busy'
 
 const store = useScripts()
 const hass = useHass()
 const router = useRouter()
 const q = ref('')
 const asking = ref<string | null>(null)
+const busy = useBusy()
 
 onMounted(() => Promise.all([store.refresh(), store.loadTrash()]))
 watch(() => hass.conn, () => Promise.all([store.refresh(), store.loadTrash()]))
@@ -32,13 +34,15 @@ const shown = computed(() => {
 /** Run now, or ask for its fields first. */
 function start(s: ScriptSummary) {
   if (fieldList(s.config).length) asking.value = asking.value === s.id ? null : s.id
-  else void store.run(s.id)
+  else return busy.run(`run:${s.id}`, () => store.run(s.id))
 }
 
 const none = computed(() => aroundLink(t('sp.none')))
 
-async function runWith(s: ScriptSummary, data: Record<string, unknown>) {
-  if (await store.run(s.id, data)) asking.value = null
+function runWith(s: ScriptSummary, data: Record<string, unknown>) {
+  return busy.run(`run:${s.id}`, async () => {
+    if (await store.run(s.id, data)) asking.value = null
+  })
 }
 </script>
 
@@ -72,15 +76,17 @@ async function runWith(s: ScriptSummary, data: Record<string, unknown>) {
           <div class="row">
             <button
               v-if="store.running(s)"
+              v-busy="busy.is(`stop:${s.id}`)"
               type="button"
               class="btn btn-small"
               :aria-label="t('sp.stop_named', { name: s.config.alias || s.id })"
-              @click="store.stop(s.id)"
+              @click="busy.run(`stop:${s.id}`, () => store.stop(s.id))"
             >
               <Icon name="stop" :size="14" filled />{{ t('sp.stop') }}
             </button>
             <button
               v-else
+              v-busy="busy.is(`run:${s.id}`) && asking !== s.id"
               type="button"
               class="btn btn-small"
               :aria-expanded="fieldList(s.config).length ? asking === s.id : undefined"
@@ -97,7 +103,7 @@ async function runWith(s: ScriptSummary, data: Record<string, unknown>) {
             <span v-else class="pill id">{{ s.entity_id }}</span>
             <span class="when" :title="s.last_triggered ? new Date(s.last_triggered).toLocaleString(locale) : ''">{{ s.last_triggered ? t('ls.ran', { when: ago(s.last_triggered) }) : t('ls.not_run') }}</span>
           </div>
-          <RunForm v-if="asking === s.id" :doc="s.config" class="ask" @run="runWith(s, $event)" @cancel="asking = null" />
+          <RunForm v-if="asking === s.id" :doc="s.config" class="ask" :busy="busy.is(`run:${s.id}`)" @run="runWith(s, $event)" @cancel="asking = null" />
         </li>
         <li v-if="!store.list.length && !store.loading" class="none">
           {{ none[0] }}<RouterLink to="/scripts/new" class="link">{{ t('sp.make_first') }}</RouterLink>{{ none[1] }}

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The house's mode (select.home_mode): automations react to it with a `mode` trigger and check
 // it with a `mode` condition.
+import { ref } from 'vue'
 import Icon from '@/components/Icon.vue'
 import type { IconName } from '@/components/icons'
 import { HOME_MODES, type HomeMode } from '@/automations/types'
@@ -11,10 +12,22 @@ import { vRoving } from '@/composables/roving'
 const store = useAutomations()
 const ICONS: Record<HomeMode, IconName> = { home: 'home', away: 'external', night: 'moon', guests: 'sparkle', vacation: 'sun' }
 const LABELS: Record<HomeMode, Key> = { home: 'ce.mode_home', away: 'ce.mode_away', night: 'ce.mode_night', guests: 'atc.guests', vacation: 'ce.mode_vacation' }
+
+/** The mode just picked, shown as chosen until the house has it. */
+const picking = ref<HomeMode | null>(null)
+async function pick(m: HomeMode) {
+  if (picking.value || store.mode === m) return
+  picking.value = m
+  try {
+    await store.setMode(m)
+  } finally {
+    picking.value = null
+  }
+}
 </script>
 
 <template>
-  <div v-if="store.mode" class="modes" role="radiogroup" v-roving.manual :aria-label="t('atc.home_mode')">
+  <div v-if="store.mode" class="modes" role="radiogroup" v-roving.manual :aria-label="t('atc.home_mode')" :aria-busy="!!picking || undefined">
     <span class="label">{{ t('atc.mode') }}</span>
     <button
       v-for="m in HOME_MODES"
@@ -22,15 +35,19 @@ const LABELS: Record<HomeMode, Key> = { home: 'ce.mode_home', away: 'ce.mode_awa
       type="button"
       role="radio"
       class="mode"
-      :aria-checked="store.mode === m"
-      @click="store.mode !== m && store.setMode(m)"
+      :aria-checked="(picking ?? store.mode) === m"
+      @click="pick(m)"
     >
-      <Icon :name="ICONS[m]" :size="16" />{{ t(LABELS[m]) }}
+      <span v-if="picking === m" class="busy-spinner on mode-spin" aria-hidden="true"></span><Icon v-else :name="ICONS[m]" :size="16" />{{ t(LABELS[m]) }}
     </button>
   </div>
 </template>
 
 <style scoped>
+.mode-spin {
+  width: 16px;
+  height: 16px;
+}
 .modes {
   display: inline-flex;
   flex-wrap: wrap;
