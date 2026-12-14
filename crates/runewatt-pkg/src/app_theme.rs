@@ -88,7 +88,10 @@ pub const SELECTED_FILLS: &[&str] = &["ink", "selection"];
 /// the light color, deepened until it reads, as text.
 pub const LIT_STYLES: &[&str] = &["fill", "tint"];
 /// Colors card edges are drawn in (`EDGE_COLORS` in the UI).
-pub const EDGE_COLORS: &[&str] = &["line", "accent", "glow", "on"];
+pub const EDGE_COLORS: &[&str] = &["line", "accent", "glow", "on", "selection"];
+/// The most edge colors `effects.edges` may list for cards to take in turn, at least 2
+/// (`MAX_EDGE_CYCLE` in the UI).
+pub const MAX_EDGE_CYCLE: usize = 4;
 /// How a thermostat draws its scale: a smooth arc with a knob, or a ruled dial with ticks.
 pub const GAUGE_STYLES: &[&str] = &["arc", "ticks"];
 /// Rows of keys on tiles: separate rounded keys, or a joined bank of square keys.
@@ -286,6 +289,7 @@ pub fn validate_app_theme(input: &Value) -> Checked {
             "elevation",
             "border",
             "edge",
+            "edges",
             "textGlow",
             "scanlines",
             "corners",
@@ -319,6 +323,20 @@ pub fn validate_app_theme(input: &Value) -> Checked {
         pick(&mut v, &mut m, e, "effects", "selected", SELECTED_FILLS);
         pick(&mut v, &mut m, e, "effects", "lit", LIT_STYLES);
         pick(&mut v, &mut m, e, "effects", "edge", EDGE_COLORS);
+        if let Some(list) = e.get("edges") {
+            match list.as_array() {
+                Some(list)
+                    if (2..=MAX_EDGE_CYCLE).contains(&list.len())
+                        && list.iter().all(|x| x.as_str().is_some_and(|x| EDGE_COLORS.contains(&x))) =>
+                {
+                    m.insert("edges".into(), list.clone().into());
+                }
+                _ => v.err(
+                    "effects.edges",
+                    format!("must be a list of 2 to {MAX_EDGE_CYCLE} of: {}", EDGE_COLORS.join(", ")),
+                ),
+            }
+        }
         out.insert("effects".into(), m.into());
     }
     if let Some(h) = o.get("headings")
@@ -603,6 +621,20 @@ mod tests {
         assert_eq!(validate_app_theme(&t).unwrap()["effects"]["corners"], "chamfer");
         t["effects"]["edge"] = "glow".into();
         assert_eq!(validate_app_theme(&t).unwrap()["effects"]["edge"], "glow");
+        t["effects"]["edges"] = json!(["accent", "glow", "on"]);
+        assert_eq!(validate_app_theme(&t).unwrap()["effects"]["edges"], json!(["accent", "glow", "on"]));
+        for bad in [
+            json!([]),
+            json!(["glow"]),
+            json!(["accent", "glow", "on", "line", "accent"]),
+            json!(["glow", "#ff00ff"]),
+            json!(["glow", "var(--x)"]),
+            json!("glow"),
+        ] {
+            t["effects"]["edges"] = bad.clone();
+            let err = validate_app_theme(&t).unwrap_err().join("; ");
+            assert!(err.contains("effects.edges: must be a list of 2 to 4 of"), "{bad}: {err}");
+        }
     }
 
     #[test]
@@ -826,6 +858,7 @@ mod tests {
         assert_eq!(number("NAV_MUTED"), NAV_MUTED);
         assert_eq!(number("NAV_SELECTION"), NAV_SELECTION);
         assert_eq!(number("MAX_NAV_BLOCKS"), MAX_NAV_BLOCKS as f64);
+        assert_eq!(number("MAX_EDGE_CYCLE"), MAX_EDGE_CYCLE as f64);
         assert_eq!(number("MAX_TEXTURE_VEIL"), MAX_TEXTURE_VEIL);
     }
 

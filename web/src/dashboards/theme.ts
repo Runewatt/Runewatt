@@ -11,7 +11,7 @@
 import type { DashboardTheme, ThemeOverride, CardStyle, Background, CardType } from './types'
 import { CARD_TYPES } from './types'
 import { num, t as tr, type Key } from '@/i18n'
-import { faceFamily, litVars, photoVars, shapeVars, widgetVars } from '@/themes/apply'
+import { EDGE_SLOTS, faceFamily, litVars, photoVars, shapeVars, widgetVars } from '@/themes/apply'
 import { CORNER_SHAPES, DOT_SHAPES, FACE_SLOTS, PILL_SHAPES, isFamilyName, type Theme } from '@/themes/schema'
 
 export const PALETTE_KEYS = ['bg', 'surface', 'surface-2', 'surface-3', 'ink', 'ink-muted', 'line', 'accent', 'accent-ink', 'on', 'warn', 'danger', 'glow'] as const
@@ -727,6 +727,8 @@ export function compileTheme(theme: DashboardTheme, assets: AssetResolver = () =
   const pick = <T extends string>(x: unknown, list: readonly T[]) => ((list as readonly unknown[]).includes(x) ? (x as T) : undefined)
   Object.assign(v, shapeVars({ radius: { s: r.s ?? 8 }, effects: { corners: pick(fx.corners, CORNER_SHAPES), pills: pick(fx.pills, PILL_SHAPES), dots: pick(fx.dots, DOT_SHAPES) } } as Theme))
   v['--icon-stroke'] = '1.75'
+  // An app theme's per-card edge colors (apply.ts edgeSlotVars): cards here keep this theme's edges.
+  for (let k = 1; k <= EDGE_SLOTS; k++) v[`--edge-outline-${k}`] = v[`--edge-elev-${k}`] = 'initial'
   const density = theme.spacing?.density ?? 'comfortable'
   const dk = { compact: 0.8, comfortable: 1, spacious: 1.25 }[density]
   v['--dash-gap'] = px(theme.spacing?.gap ?? Math.round(12 * dk))

@@ -72,7 +72,12 @@
     "iconStroke": 1.5,
     "selected": "selection",
     "lit": "fill",
-    "edge": "accent"
+    "edge": "accent",
+    "edges": [
+      "accent",
+      "selection",
+      "on"
+    ]
   },
   "photos": {
     "layout": "top",

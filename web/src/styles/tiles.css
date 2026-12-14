@@ -13,8 +13,8 @@
   background: var(--surface);
   backdrop-filter: var(--surface-filter);
   -webkit-backdrop-filter: var(--surface-filter);
-  border: var(--outline);
-  box-shadow: var(--elev-1);
+  border: var(--card-outline, var(--outline));
+  box-shadow: var(--card-elev, var(--elev-1));
   transition:
     background-color 320ms var(--ease-out),
     box-shadow 480ms var(--ease-out),
@@ -22,6 +22,59 @@
 }
 .tile.span-2 {
   grid-column: span 2;
+}
+
+/* Per-card edge colors (a theme's `effects.edges`, themes/apply.ts edgeSlotVars): each tile, and
+   each dashboard card's cell, takes its place's edge. A theme without a list leaves every place
+   `initial`, so cards keep the theme's own --outline and --elev-1. Twelve places fit lists of
+   2, 3 and 4 colors alike. */
+:is(.tile:not([data-card-id] .tile), .cell[data-card-id]):nth-child(12n + 1) {
+  --card-outline: var(--edge-outline-1);
+  --card-elev: var(--edge-elev-1);
+}
+:is(.tile:not([data-card-id] .tile), .cell[data-card-id]):nth-child(12n + 2) {
+  --card-outline: var(--edge-outline-2);
+  --card-elev: var(--edge-elev-2);
+}
+:is(.tile:not([data-card-id] .tile), .cell[data-card-id]):nth-child(12n + 3) {
+  --card-outline: var(--edge-outline-3);
+  --card-elev: var(--edge-elev-3);
+}
+:is(.tile:not([data-card-id] .tile), .cell[data-card-id]):nth-child(12n + 4) {
+  --card-outline: var(--edge-outline-4);
+  --card-elev: var(--edge-elev-4);
+}
+:is(.tile:not([data-card-id] .tile), .cell[data-card-id]):nth-child(12n + 5) {
+  --card-outline: var(--edge-outline-5);
+  --card-elev: var(--edge-elev-5);
+}
+:is(.tile:not([data-card-id] .tile), .cell[data-card-id]):nth-child(12n + 6) {
+  --card-outline: var(--edge-outline-6);
+  --card-elev: var(--edge-elev-6);
+}
+:is(.tile:not([data-card-id] .tile), .cell[data-card-id]):nth-child(12n + 7) {
+  --card-outline: var(--edge-outline-7);
+  --card-elev: var(--edge-elev-7);
+}
+:is(.tile:not([data-card-id] .tile), .cell[data-card-id]):nth-child(12n + 8) {
+  --card-outline: var(--edge-outline-8);
+  --card-elev: var(--edge-elev-8);
+}
+:is(.tile:not([data-card-id] .tile), .cell[data-card-id]):nth-child(12n + 9) {
+  --card-outline: var(--edge-outline-9);
+  --card-elev: var(--edge-elev-9);
+}
+:is(.tile:not([data-card-id] .tile), .cell[data-card-id]):nth-child(12n + 10) {
+  --card-outline: var(--edge-outline-10);
+  --card-elev: var(--edge-elev-10);
+}
+:is(.tile:not([data-card-id] .tile), .cell[data-card-id]):nth-child(12n + 11) {
+  --card-outline: var(--edge-outline-11);
+  --card-elev: var(--edge-elev-11);
+}
+:is(.tile:not([data-card-id] .tile), .cell[data-card-id]):nth-child(12n + 12) {
+  --card-outline: var(--edge-outline-12);
+  --card-elev: var(--edge-elev-12);
 }
 @media (max-width: 380px) {
   .tile.span-2 {

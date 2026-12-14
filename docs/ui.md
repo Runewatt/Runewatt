@@ -189,6 +189,17 @@ rules that touch the rest of the UI:
   (`--radius-s` corners, a hairline in `line`) over a caption: the title in the display face at
   `--t-l` with the theme's title case, and a muted subtitle. The editor picks the picture from
   thumbnails of every installed pack image (docs/dashboards.md, "Pack artwork").
+- **A different edge color per card.** An app theme's `effects.edges` lists 2 to 4 edge colors
+  (`line`, `accent`, `glow`, `on`, `selection`) that cards and tiles take in turn: the first in a
+  row of them the first color, the next the second, and round again. Each color is drawn the way
+  the theme's `border` draws its edge (a hairline, bevel, brutal offset shadow, double, dashed or
+  engraved line, or the heavy top `rule`), so every border style cycles. themeVars lays the list
+  out over twelve places (`--edge-outline-<k>`, `--edge-elev-<k>`, a multiple of 2, 3 and 4), and
+  tiles.css gives the k-th tile or dashboard card cell (`:nth-child(12n + k)`) its place as
+  `--card-outline` and `--card-elev`, which `.tile` and `.dcard` draw before falling back to
+  `--outline` and `--elev-1`. Without a list each place is `initial`, and a dashboard theme sets
+  them `initial` too, so its cards keep its own edges under an app theme that cycles. `edge` still
+  colors everything else drawn with `--outline`.
 - **A dashboard theme's own fonts and corners.** A dashboard theme from a theme pack can put the
   pack's fonts before its built-in faces (`type.faces`), loaded under a family of its own the
   way an app theme's are, and can draw the app themes' corner shapes, pills and square dots
@@ -268,7 +279,9 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
     "border": "line",               // optional (v0.3.57): line | bevel (raised 3D edge) | brutal (thick lines in `line`, hard offset shadow)
                                     //   | double (double rule) | dashed (stitched) | engraved (grooved rule)
                                     //   | rule (a heavy rule in `line` across the top of cards, no other edge)
-    "edge": "line",                 // optional: the color those edges are drawn in: line | accent | glow | on
+    "edge": "line",                 // optional: the color those edges are drawn in: line | accent | glow | on | selection
+    "edges": ["accent", "glow"],    // optional: 2–4 of those colors that cards and tiles take in turn, for every
+                                    //   border style above; `edge` still colors everything else outlined
     "corners": "round",             // optional: round | bevel (cut) | notch (stepped) | scoop (inward curve) | squircle
                                     //   | leaf (top left and bottom right round, the others square)
                                     //   | chamfer (top right and bottom left cut, the others square);
@@ -449,7 +462,9 @@ times, gauge and statistic values) use `--font-num`: the `numbers` face, else th
 
 Compiled variables: every token becomes `--<token>`; plus `--radius-s/m/l`, `--font-display`,
 `--font-body`, `--font-num`, `--glow-k`, `--outline-w`, `--outline`, `--elev-1`, `--elev-2` (shadow stacks tinted
-by `--shadow`, or hard ones for `brutal`; `rule` adds its top rule here) and `--elev-k`; `--page-art` and `--page-art-size` (the
+by `--shadow`, or hard ones for `brutal`; `rule` adds its top rule here) and `--elev-k`;
+`--edge-outline-1` to `--edge-outline-12` and `--edge-elev-1` to `--edge-elev-12` (per-card
+edges, below); `--page-art` and `--page-art-size` (the
 backdrop with the texture over it, drawn by `body::before`), `--page-art-position`,
 `--page-texture-size` and `--page-texture-position`; `--surface-solid` (the surface color even under glass, for
 switch knobs), `--surface-filter` and `--card-blur` (glass); `--text-glow`; `--scanlines` (0 or 1);

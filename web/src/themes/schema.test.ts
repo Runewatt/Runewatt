@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { auditTheme, backdropFields, contrastRatio, isColor, mixOver, validateTheme, BACKDROP_PATTERNS, FONT_CHOICES } from './schema'
 import { BUILTIN_THEMES } from './builtin'
-import { FONT_STACKS, pageArt, photoVars, themeVars } from './apply'
+import { EDGE_SLOTS, FONT_STACKS, pageArt, photoVars, themeVars } from './apply'
+import { compileTheme } from '@/dashboards/theme'
+import { readFileSync } from 'node:fs'
+
+const tilesCss = readFileSync('src/styles/tiles.css', 'utf8').replace(/\r\n/g, '\n')
+const cardCss = readFileSync('src/dashboards/cards/card.css', 'utf8').replace(/\r\n/g, '\n')
 
 const base = () => ({
   id: 'my-theme',
@@ -321,7 +326,64 @@ describe('second-wave levers: rules, leaves, focus rings, icon weight, columns a
     expect(vars({ effects: { border: 'rule', edge: 'glow' } })['--elev-1']).toMatch(/^inset 0 5px 0 var\(--glow\)/)
     expect(vars({ effects: { border: 'rule' } })['--elev-1']).toMatch(/^inset 0 5px 0 var\(--line\)/)
     const bad = validateTheme({ ...base(), effects: { edge: '#ff00ff' } })
-    expect(!bad.ok && bad.errors[0]).toBe('effects.edge must be one of line, accent, glow, on.')
+    expect(!bad.ok && bad.errors[0]).toBe('effects.edge must be one of line, accent, glow, on, selection.')
+    expect(vars({ effects: { border: 'line', edge: 'selection' } })['--outline']).toBe('1.5px solid var(--selection)')
+  })
+
+  it('gives cards their edge colors in turn, for every border style', () => {
+    const slots = (v: Record<string, string>, key: 'outline' | 'elev') => Array.from({ length: EDGE_SLOTS }, (_, i) => v[`--edge-${key}-${i + 1}`])
+    // Without a list, every place is empty and cards keep the theme's own edge.
+    const plain = vars({ effects: { border: 'line', edge: 'glow' } })
+    expect(new Set([...slots(plain, 'outline'), ...slots(plain, 'elev')])).toEqual(new Set(['initial']))
+    // Twelve places fit 2, 3 and 4 colors alike.
+    for (const edges of [['accent', 'glow'], ['glow', 'accent', 'on'], ['line', 'accent', 'glow', 'selection']]) {
+      const v = vars({ effects: { border: 'line', edges } })
+      expect(slots(v, 'outline')).toEqual(Array.from({ length: EDGE_SLOTS }, (_, i) => `1.5px solid var(--${edges[i % edges.length]})`))
+    }
+    const styles: [string, string, string][] = [
+      ['line', '1.5px solid var(--on)', ''],
+      ['bevel', '3px outset var(--on)', ''],
+      ['double', '4px double var(--on)', ''],
+      ['dashed', '2px dashed var(--on)', ''],
+      ['engraved', '3px groove var(--on)', ''],
+      ['brutal', '2.5px solid var(--on)', '4px 4px 0 var(--on)'],
+      ['rule', '0px solid var(--on)', 'inset 0 5px 0 var(--on)'],
+    ]
+    for (const [border, outline, elev] of styles) {
+      const v = vars({ effects: { border, edge: 'line', edges: ['accent', 'on'], elevation: 0 } })
+      expect([v['--edge-outline-2'], v['--edge-outline-4']], border).toEqual([outline, outline])
+      expect(v['--edge-outline-1'], border).toBe(outline.replace('--on', '--accent'))
+      if (elev) expect(v['--edge-elev-2'], border).toBe(elev)
+      else expect(v['--edge-elev-2'], border).toBe(v['--elev-1'])
+      // `edge` still draws the theme's own outline.
+      expect(v['--outline'], border).toBe(outline.replace('--on', '--line'))
+    }
+    // Glass keeps its inner hairline on each card.
+    const glass = validateTheme({ ...base(), glass: { opacity: 0.7, blur: 12 }, effects: { border: 'rule', edges: ['accent', 'glow'], elevation: 0 } })
+    if (!glass.ok) throw new Error(glass.errors.join('; '))
+    expect(themeVars(glass.theme)['--edge-elev-1']).toMatch(/^inset 0 0 0 1px color-mix\(.*\), inset 0 5px 0 var\(--accent\)$/)
+    expect(themeVars(glass.theme, null, { glass: false })['--edge-elev-1']).toBe('inset 0 5px 0 var(--accent)')
+  })
+
+  it('refuses an edge list that is too short, too long or not edge colors', () => {
+    for (const edges of [[], ['glow'], ['accent', 'glow', 'on', 'line', 'accent'], ['glow', '#ff00ff'], ['glow', 'var(--x)'], 'glow']) {
+      const r = validateTheme({ ...base(), effects: { edges } })
+      expect(!r.ok && r.errors[0], JSON.stringify(edges)).toBe('effects.edges must be a list of 2 to 4 of line, accent, glow, on, selection.')
+    }
+  })
+
+  it('hands each card and tile its place, and lets a dashboard theme keep its own edges', () => {
+    for (let k = 1; k <= EDGE_SLOTS; k++) {
+      const rule = tilesCss.slice(tilesCss.indexOf(`:nth-child(12n + ${k})`))
+      expect(rule.slice(0, rule.indexOf('}')), `place ${k}`).toContain(`--card-outline: var(--edge-outline-${k});\n  --card-elev: var(--edge-elev-${k});`)
+    }
+    expect(tilesCss).not.toContain(`:nth-child(12n + ${EDGE_SLOTS + 1})`)
+    for (const css of [tilesCss, cardCss]) {
+      expect(css).toContain('border: var(--card-outline, var(--outline));')
+      expect(css).toContain('box-shadow: var(--card-elev, var(--elev-1));')
+    }
+    const d = compileTheme({ format: 1, id: 'plain', name: 'Plain', scheme: 'dark', palette: {} } as never).vars
+    for (let k = 1; k <= EDGE_SLOTS; k++) expect([d[`--edge-outline-${k}`], d[`--edge-elev-${k}`]]).toEqual(['initial', 'initial'])
   })
 
   it('rejects unknown pill and dot shapes with errors naming the field', () => {

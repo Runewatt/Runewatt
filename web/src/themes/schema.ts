@@ -159,10 +159,13 @@ export type LitStyle = (typeof LIT_STYLES)[number]
 
 /**
  * The color card edges are drawn in (`border`, including the top `rule`): the hairline color, or
- * one of the theme's accent, glow or on colors for lit, neon edges.
+ * one of the theme's accent, glow, on or selection colors for lit, neon edges.
  */
-export const EDGE_COLORS = ['line', 'accent', 'glow', 'on'] as const
+export const EDGE_COLORS = ['line', 'accent', 'glow', 'on', 'selection'] as const
 export type EdgeColor = (typeof EDGE_COLORS)[number]
+
+/** The most edge colors `effects.edges` may list for cards to take in turn (at least 2). */
+export const MAX_EDGE_CYCLE = 4
 
 /**
  * How a thermostat draws its scale (`widgets.gauge`): a smooth arc with a round knob, or a ruled
@@ -269,6 +272,12 @@ export interface Theme {
     border?: BorderStyle
     /** The color card edges are drawn in (see EDGE_COLORS); `line` by default. */
     edge?: EdgeColor
+    /**
+     * Edge colors cards and tiles take in turn, 2 to MAX_EDGE_CYCLE of EDGE_COLORS: the first
+     * card in a row gets the first, the next the second, and so on round. `edge` still colors
+     * everything else drawn with the theme's outline.
+     */
+    edges?: EdgeColor[]
     /** Text glows in the accent color, 0–1 (neon, CRT). */
     textGlow?: number
     /** Faint CRT scanlines over everything. */
@@ -534,6 +543,12 @@ export function validateTheme(input: unknown): ValidationResult {
       if (effects.edge !== undefined) {
         if (!(EDGE_COLORS as readonly unknown[]).includes(effects.edge)) errors.push(tr('ty.one_of', { key: 'effects.edge', list: EDGE_COLORS.join(', ') }))
         else outEffects.edge = effects.edge as EdgeColor
+      }
+      if (effects.edges !== undefined) {
+        const list = effects.edges
+        const ok = Array.isArray(list) && list.length >= 2 && list.length <= MAX_EDGE_CYCLE && list.every((x) => (EDGE_COLORS as readonly unknown[]).includes(x))
+        if (!ok) errors.push(tr('ty.edges', { key: 'effects.edges', max: MAX_EDGE_CYCLE, list: EDGE_COLORS.join(', ') }))
+        else outEffects.edges = [...(list as EdgeColor[])]
       }
       if (effects.textGlow !== undefined) {
         if (typeof effects.textGlow !== 'number' || !(effects.textGlow >= 0 && effects.textGlow <= 1)) errors.push(tr('ty.number', { key: 'effects.textGlow', min: 0, max: 1 }))

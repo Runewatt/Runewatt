@@ -12,8 +12,9 @@
   border-radius: var(--radius-m);
   background: var(--surface);
   color: var(--ink);
-  border: var(--outline);
-  box-shadow: var(--elev-1);
+  /* A theme's per-card edge colors (styles/tiles.css), else its own edge. */
+  border: var(--card-outline, var(--outline));
+  box-shadow: var(--card-elev, var(--elev-1));
   backdrop-filter: blur(var(--card-blur, 0px));
   -webkit-backdrop-filter: blur(var(--card-blur, 0px));
   overflow: hidden;

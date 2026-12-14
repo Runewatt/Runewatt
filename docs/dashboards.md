@@ -606,6 +606,8 @@ The polyglot case installs, but the re-encode strips its payload.
     Oswald and the system monospace stand in.
   - Caps headings without icons, each followed by a pastel bar (`headings.bar`), round pills
     for buttons, chips and tabs, and selected tabs and chips in lavender.
+  - A heavy rule across the top of each card and tile that changes color from one to the next:
+    peach, lavender, then orange (`border: rule`, `edges: [accent, selection, on]`).
   - Its icon is drawn by `plugins/themes/make-assets.py` instead of the usual swatches, and so is
     a deck plan (`assets/deck-plan.webp`): a hull outline, rooms in flat pastel blocks and a ring of
     consoles in the bow.
@@ -615,8 +617,9 @@ The polyglot case installs, but the re-encode strips its payload.
     (`packs.test.ts`).
 - **Nightwire** (`plugins/themes/nightwire`), a cyberpunk look for the whole app:
   - A rain-dark page with cyan instruments (`accent`), acid-yellow controls, selection and nav
-    item (`on`, `selection`, `nav.selected` with `nav.selectedInk`), and a hot-pink rule across
-    the top of every card (`border: rule`, `edge: glow`).
+    item (`on`, `selection`, `nav.selected` with `nav.selectedInk`), and a rule across the top of
+    every card that goes hot pink, cyan, then acid yellow from one card to the next
+    (`border: rule`, `edges: [glow, accent, on]`; `edge: glow` for everything else outlined).
   - Panels cut at the top-right and bottom-left corners (`corners: chamfer`), with buttons, chips
     and dots taking the same cuts, hard offset shadows and a faint cyan grid.
   - An original neon megacity illustration (`assets/city.webp`, 1672×941, about 320 KiB) covers

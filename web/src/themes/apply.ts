@@ -1,4 +1,4 @@
-import { contrastRatio, mixOver, photoNavPairs, readableInk, resolveTokens, DEFAULT_PHOTO_SHADE, MAX_NAV_BLOCKS, NAV_MUTED, NAV_SELECTION, type CornerShape, type FontChoice, type LitStyle, type ShadowStyle, type Theme } from './schema'
+import { contrastRatio, mixOver, photoNavPairs, readableInk, resolveTokens, DEFAULT_PHOTO_SHADE, MAX_NAV_BLOCKS, NAV_MUTED, NAV_SELECTION, type CornerShape, type EdgeColor, type FontChoice, type LitStyle, type ShadowStyle, type Theme } from './schema'
 
 export const FONT_STACKS: Record<FontChoice, string> = {
   bricolage: "'Bricolage Grotesque Variable', 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif",
@@ -293,9 +293,9 @@ export function pageArt(b: NonNullable<Theme['backdrop']>): { image: string; siz
   return { image: layers.map((l) => l[0]).join(', '), size: layers.map((l) => l[1]).join(', ') }
 }
 
-/** Card edges and shadows for a border style, in the theme's edge color. */
-function borderVars(theme: Theme): Record<string, string> {
-  const c = `var(--${theme.effects?.edge ?? 'line'})`
+/** Card edges and shadows for a border style, in one edge color. */
+function borderVars(theme: Theme, edge: EdgeColor): Record<string, string> {
+  const c = `var(--${edge})`
   const style = theme.effects?.border ?? (theme.effects?.outline ? 'line' : null)
   if (style === 'double') return { '--outline-w': '4px', '--outline': `4px double ${c}` }
   if (style === 'dashed') return { '--outline-w': '2px', '--outline': `2px dashed ${c}` }
@@ -307,6 +307,58 @@ function borderVars(theme: Theme): Record<string, string> {
   if (style === 'line') return { '--outline-w': '1.5px', '--outline': `1.5px solid ${c}` }
   // `rule` is drawn as an inset shadow (themeVars), so the edge itself stays empty.
   return { '--outline-w': '0px', '--outline': `0px solid ${c}` }
+}
+
+/**
+ * Everything a card's edge color shows in: the border style's edge (borderVars), the heavy
+ * `rule` across the top and the hairline round what floats over cards, and glass's inner edge.
+ */
+function edgeLook(theme: Theme, edge: EdgeColor, glass: boolean): Record<string, string> {
+  const v: Record<string, string> = { ...elevationVars(theme.effects?.elevation ?? 1, theme.scheme === 'dark', theme.effects?.shadow), ...borderVars(theme, edge) }
+  if (theme.effects?.border === 'rule') {
+    // A heavy rule across the top of cards; what floats over them also gets a hairline edge.
+    const rule = `inset 0 5px 0 var(--${edge})`
+    const withRule = (shadow: string | undefined, extra = '') => [rule, extra, shadow && shadow !== 'none' ? shadow : ''].filter(Boolean).join(', ')
+    v['--elev-1'] = withRule(v['--elev-1'])
+    v['--elev-2'] = withRule(v['--elev-2'], `0 0 0 1px var(--${edge})`)
+  }
+  if (glass) {
+    // Light catching the inside edge gives the translucent surface a visible boundary.
+    for (const elevation of ['--elev-1', '--elev-2']) {
+      const shadow = v[elevation]
+      const inner = 'inset 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent)'
+      v[elevation] = shadow && shadow !== 'none' ? `${inner}, ${shadow}` : inner
+    }
+  }
+  return v
+}
+
+/**
+ * How many places the per-card edge colors (`effects.edges`) are laid out over: a multiple of
+ * every list length (2 to MAX_EDGE_CYCLE), so tiles.css can pick a card's place with
+ * `:nth-child(12n + k)` whatever the theme's list.
+ */
+export const EDGE_SLOTS = 12
+
+/**
+ * Per-card edges: `--edge-outline-<k>` and `--edge-elev-<k>` (k = 1 to EDGE_SLOTS) for the k-th
+ * card or tile in a row of them, cycling through `effects.edges`; tiles.css hands them to the
+ * card as `--card-outline` and `--card-elev`. Without a list every one is `initial`, so cards fall
+ * back to the theme's own `--outline` and `--elev-1`, including inside a scope (a dashboard canvas)
+ * whose theme has no list while the page's does.
+ */
+export function edgeSlotVars(theme: Theme, glass: boolean): Record<string, string> {
+  const edges = theme.effects?.edges
+  const v: Record<string, string> = {}
+  const looks = new Map<EdgeColor, Record<string, string>>()
+  for (let k = 1; k <= EDGE_SLOTS; k++) {
+    const edge = edges && edges.length >= 2 ? edges[(k - 1) % edges.length] : undefined
+    let look = edge ? looks.get(edge) : undefined
+    if (edge && !look) looks.set(edge, (look = edgeLook(theme, edge, glass)))
+    v[`--edge-outline-${k}`] = look?.['--outline'] ?? 'initial'
+    v[`--edge-elev-${k}`] = look?.['--elev-1'] ?? 'initial'
+  }
+  return v
 }
 
 /**
@@ -384,15 +436,9 @@ export function themeVars(theme: Theme, accentOverride?: string | null, opts: { 
   v['--radius-l'] = `${theme.radius?.l ?? 26}px`
   Object.assign(v, fontVars(theme))
   v['--glow-k'] = String(theme.effects?.glow ?? 1)
-  Object.assign(v, elevationVars(theme.effects?.elevation ?? 1, theme.scheme === 'dark', theme.effects?.shadow))
-  Object.assign(v, borderVars(theme))
-  if (theme.effects?.border === 'rule') {
-    // A heavy rule across the top of cards; what floats over them also gets a hairline edge.
-    const rule = `inset 0 5px 0 var(--${theme.effects?.edge ?? 'line'})`
-    const withRule = (shadow: string | undefined, extra = '') => [rule, extra, shadow && shadow !== 'none' ? shadow : ''].filter(Boolean).join(', ')
-    v['--elev-1'] = withRule(v['--elev-1'])
-    v['--elev-2'] = withRule(v['--elev-2'], `0 0 0 1px var(--${theme.effects?.edge ?? 'line'})`)
-  }
+  const glass = theme.glass && opts.glass !== false ? theme.glass : null
+  Object.assign(v, edgeLook(theme, theme.effects?.edge ?? 'line', !!glass))
+  Object.assign(v, edgeSlotVars(theme, !!glass))
   Object.assign(v, shapeVars(theme))
   const ring = theme.effects?.focusRing ?? 'solid'
   v['--focus-style'] = ring
@@ -445,17 +491,10 @@ export function themeVars(theme: Theme, accentOverride?: string | null, opts: { 
   v['--page-texture-size'] = textureSize
   v['--page-texture-position'] = cover ? 'center' : '0 0'
 
-  const glass = theme.glass && opts.glass !== false ? theme.glass : null
   if (glass) {
     v['--surface'] = `color-mix(in srgb, ${tokens.surface} ${Math.round(glass.opacity * 100)}%, transparent)`
     v['--surface-filter'] = glass.blur > 0 ? `blur(${glass.blur}px) saturate(1.4)` : 'none'
     v['--card-blur'] = `${glass.blur}px`
-    // Light catching the inside edge gives the translucent surface a visible boundary.
-    for (const elevation of ['--elev-1', '--elev-2']) {
-      const shadow = v[elevation]
-      const edge = 'inset 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent)'
-      v[elevation] = shadow && shadow !== 'none' ? `${edge}, ${shadow}` : edge
-    }
   } else {
     v['--surface-filter'] = 'none'
     v['--card-blur'] = '0px'
