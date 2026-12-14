@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.9 (2026-12-14)
+
+- Fixed: the live Logbook now always says which action turned something on or off; now and then it left that out.
+
 ## v0.9.8 (2026-12-14)
 
 - New Logbook page: what changed in your home and what caused it, live as it happens. A new History page charts any entities, areas or devices over a chosen window, and the entity view now shows 24 hours, 7 days or 30 days.
