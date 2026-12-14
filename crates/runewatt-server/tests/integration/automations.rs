@@ -626,8 +626,13 @@ async fn runs_are_kept_on_disk_and_page_back() {
         rest(&server, &owner, "GET", &format!("/api/runewatt/automations/ping/traces/{oldest}"), None).await;
     assert_eq!(code, 200);
 
-    // Deleting the automation forgets its runs.
+    // Deleting the automation keeps its runs while it can be restored; dropping it for good
+    // forgets them.
     rest(&server, &owner, "DELETE", "/api/runewatt/automations/ping", None).await;
+    server.automations.run_log().unwrap().flush(Duration::from_secs(5));
+    assert!(!server.automations.run_log().unwrap().list("ping", None, 10, &Default::default()).is_empty());
+    let (code, t) = rest(&server, &owner, "DELETE", "/api/runewatt/automation_trash/ping", None).await;
+    assert_eq!(code, 200, "{t}");
     server.automations.run_log().unwrap().flush(Duration::from_secs(5));
     assert!(server.automations.run_log().unwrap().list("ping", None, 10, &Default::default()).is_empty());
     server.shutdown().await.unwrap();
