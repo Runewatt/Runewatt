@@ -13,7 +13,8 @@ import { useToasts } from '@/stores/toasts'
 import { movedTheme } from './moved'
 import { checkFaces, loadFaces, loadPackFaces, pruneFontCache } from './packFonts'
 import { dashboardFaceFamily, dashboardFaces } from '@/dashboards/theme'
-import type { ThemeEntry } from '@/dashboards/types'
+import { themeFaces, type PackFonts } from '@/dashboards/packFaces'
+import type { DashboardTheme, ThemeEntry } from '@/dashboards/types'
 import type { Theme } from './schema'
 
 /** Where a moved style's pack stands while the saved choice shows its stand-in.
@@ -173,9 +174,22 @@ export const useThemePacks = defineStore('theme-packs', () => {
     // A dashboard theme from a pack (`type.faces`): the open dashboard's, and those others use.
     const boards = new Set([dashboards.current?.theme, ...dashboards.list.map((d) => d.theme)])
     for (const e of dashboards.themes) {
-      if (e.source !== 'pack' || !e.fonts?.length || !boards.has(e.ref)) continue
-      void loadFaces(e.fonts, dashboardFaces(e.theme), (family) => dashboardFaceFamily(e.theme.id, family), fetchFont)
+      if (!boards.has(e.ref)) continue
+      if (e.source === 'pack') {
+        if (e.fonts?.length) void loadFaces(e.fonts, dashboardFaces(e.theme), (family) => dashboardFaceFamily(e.theme.id, family), fetchFont)
+      } else loadThemeFaces(e.theme)
     }
+  }
+  /** Every installed pack theme with the fonts it uses (dashboard and app themes). */
+  const fontLists = (): PackFonts[] => [...dashboards.themes.filter((e) => e.source === 'pack'), ...theme.packThemes]
+  /**
+   * Load the pack fonts a dashboard theme of your own names (`type.faces`), from the installed
+   * pack that carries them, under the theme's own families: for dashboards that use it and the
+   * theme editor's preview.
+   */
+  function loadThemeFaces(t: DashboardTheme) {
+    const faces = themeFaces(t, fontLists())
+    if (faces.length) void loadFaces(faces, dashboardFaces(t), (family) => dashboardFaceFamily(t.id, family), fetchFont)
   }
   watch(
     () => [theme.active.id, theme.packThemes, dashboards.list.map((d) => d.theme).join(), dashboards.current?.theme, dashboards.themes, live()],
@@ -203,5 +217,5 @@ export const useThemePacks = defineStore('theme-packs', () => {
     theme.textures = out
   })
 
-  return { status, refresh, install, loadFonts, textureFor }
+  return { status, refresh, install, loadFonts, loadThemeFaces, fontLists, textureFor }
 })

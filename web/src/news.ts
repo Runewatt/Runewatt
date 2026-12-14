@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'theme-editor-faces', date: '2026-12-14', where: '/dashboards/themes', crumb: ['Home', 'Theme', 'Make or edit a theme'],
+    title: 'Fonts and corner shapes in the theme editor',
+    body: 'The dashboard theme editor now picks faces for headings, text, numbers and captions, and a theme you make from a theme pack can use the pack\'s own fonts. Under Layout, pick the corner shape and how buttons, chips and status dots are drawn.',
+  },
+  {
     id: 'theme-text', date: '2026-12-14', where: '/', crumb: ['Home', 'Edit'],
     title: 'Theme brands, subtitles and colored headline words',
     body: 'A theme can now put a short brand at the top of the side rail, a subtitle under each dashboard\'s name, and a color for words you pick from that name. Pick them under the name while editing a dashboard, in Colored words. Hana and Nightwire now carry their own brand and subtitle. Update the pack from Plugins to see it.',

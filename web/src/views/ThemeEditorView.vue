@@ -8,9 +8,12 @@ import { useToasts } from '@/stores/toasts'
 import { domainOf } from '@/utils/entity'
 import DashboardCanvas from '@/dashboards/DashboardCanvas.vue'
 import ThemeSwatch from '@/dashboards/ThemeSwatch.vue'
+import ThemeFaceFields from '@/dashboards/ThemeFaceFields.vue'
+import { facesPack, packFamilies } from '@/dashboards/packFaces'
+import { useThemePacks } from '@/themes/packSync'
 import { useDashboards } from '@/dashboards/store'
 import { CARD_TYPES, type CardStyle, type CardType, type Dashboard, type DashboardTheme, type ThemeEntry } from '@/dashboards/types'
-import { DENSITY, FONT_CHOICES, ICON_STYLES, MOTION, STATE_KEYS, contrast, fromAppTheme, normalizeHex, validateDashboardTheme } from '@/dashboards/theme'
+import { DENSITY, ICON_STYLES, MOTION, STATE_KEYS, contrast, fromAppTheme, normalizeHex, validateDashboardTheme } from '@/dashboards/theme'
 import { cardTitle } from '@/dashboards/model'
 import { aroundLink, locale, t as tr, type Key } from '@/i18n'
 import { vRoving } from '@/composables/roving'
@@ -22,6 +25,9 @@ const toasts = useToasts()
 
 const draft = ref<DashboardTheme | null>(null)
 const source = ref<ThemeEntry | null>(null)
+/** The theme pack a theme is made from, whose fonts its faces can use (packFaces.ts). */
+const fromPack = ref<string | null>(null)
+const packs = useThemePacks()
 const cardKey = ref<'default' | CardType>('default')
 const applyTo = ref('')
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -40,6 +46,7 @@ const readonly = computed(() => source.value?.source === 'pack')
 function select(t: ThemeEntry) {
   source.value = t
   draft.value = clone(t.theme)
+  fromPack.value = t.source === 'pack' ? (t.pack_id ?? null) : facesPack(t.theme, packs.fontLists())
 }
 function uniqueId(base: string) {
   const taken = new Set(store.themes.filter((t) => t.source === 'user').map((t) => t.theme.id))
@@ -54,6 +61,7 @@ function startFromApp() {
   t.name = tr('te.custom', { name: app.active.name }).slice(0, 48)
   source.value = null
   draft.value = t
+  fromPack.value = app.packOf(app.active.id)?.pack_id ?? null
 }
 function duplicate() {
   if (!draft.value) return
@@ -81,7 +89,17 @@ const PALETTE_GROUPS: { title: Key; keys: string[] }[] = [
 ]
 /** A palette or state color's name ("Quiet text", "Heating"), in the app's language. */
 const label = (k: string) => tr(`te.l.${k}` as Key)
-const fontName = (f: string) => (f === 'system' ? tr('te.f_system') : f === 'serif' ? tr('te.f_serif') : f[0]!.toUpperCase() + f.slice(1))
+const packFonts = computed(() => (fromPack.value ? packFamilies(fromPack.value, packs.fontLists()) : []))
+const packName = computed(() => {
+  const id = fromPack.value
+  return id ? (store.themes.find((e) => e.pack_id === id)?.pack_name ?? app.packThemes.find((p) => p.pack_id === id)?.pack_name) : undefined
+})
+// The preview shows the pack fonts the draft names.
+watch(
+  () => (draft.value ? `${draft.value.id}|${JSON.stringify(draft.value.type?.faces ?? {})}` : ''),
+  () => draft.value && packs.loadThemeFaces(draft.value),
+  { immediate: true },
+)
 const fixed1 = (n: number) => n.toLocaleString(locale.value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 // English writes "Text on page" and "Reset tile style" in lowercase; other languages keep the name as it is.
 const inline = (s: string) => (locale.value === 'en' ? s.toLowerCase() : s)
@@ -200,6 +218,7 @@ async function importTheme(ev: Event) {
   r.value.id = uniqueId(r.value.id)
   source.value = null
   draft.value = r.value
+  fromPack.value = facesPack(r.value, packs.fontLists())
   toasts.push(tr('te.loaded', { name: r.value.name }), 'success')
 }
 async function apply() {
@@ -322,18 +341,7 @@ const imageFor = (t: ThemeEntry) => (t.theme.background?.kind === 'image' ? stor
 
           <details open>
             <summary>{{ tr('te.type') }}</summary>
-            <div class="row2">
-              <label class="field"><span>{{ tr('te.headings') }}</span>
-                <select class="input" :value="draft.type?.display ?? 'bricolage'" @change="(e) => set((t) => (t.type = { ...(t.type ?? {}), display: (e.target as HTMLSelectElement).value as (typeof FONT_CHOICES)[number] }))">
-                  <option v-for="f in FONT_CHOICES" :key="f" :value="f">{{ fontName(f) }}</option>
-                </select>
-              </label>
-              <label class="field"><span>{{ tr('cs.text') }}</span>
-                <select class="input" :value="draft.type?.body ?? 'hyperlegible'" @change="(e) => set((t) => (t.type = { ...(t.type ?? {}), body: (e.target as HTMLSelectElement).value as (typeof FONT_CHOICES)[number] }))">
-                  <option v-for="f in FONT_CHOICES" :key="f" :value="f">{{ fontName(f) }}</option>
-                </select>
-              </label>
-            </div>
+            <ThemeFaceFields part="faces" :theme="draft" :families="packFonts" :pack-name="packName" @update="set" />
             <label class="field"><span>{{ tr('te.size', { pct: Math.round((draft.type?.scale ?? 1) * 100) }) }}</span>
               <input class="range" type="range" min="0.875" max="1.35" step="0.025" :value="draft.type?.scale ?? 1" :style="{ '--pct': `${(((draft.type?.scale ?? 1) - 0.875) / 0.475) * 100}%` }" @input="(e) => set((t) => (t.type = { ...(t.type ?? {}), scale: Number((e.target as HTMLInputElement).value) }))" />
             </label>
@@ -354,6 +362,7 @@ const imageFor = (t: ThemeEntry) => (t.theme.background?.kind === 'image' ? stor
             <div class="seg" role="radiogroup" v-roving :aria-label="tr('te.elevation')">
               <button v-for="i in [0, 1, 2]" :key="i" type="button" role="radio" :aria-checked="(draft.effects?.elevation ?? 1) === i" :class="{ on: (draft.effects?.elevation ?? 1) === i }" @click="set((t) => (t.effects = { ...(t.effects ?? {}), elevation: i }))">{{ tr(`te.e.${i}` as Key) }}</button>
             </div>
+            <ThemeFaceFields part="shapes" :theme="draft" :families="packFonts" @update="set" />
           </details>
 
           <details>
@@ -672,11 +681,6 @@ summary {
 }
 .seg button[disabled] {
   opacity: 0.4;
-}
-.row2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
 }
 .check {
   display: flex;

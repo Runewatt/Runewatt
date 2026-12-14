@@ -346,8 +346,11 @@ commands.
   numbers follow the display face when left out, and a mono face falls back to the built-in `mono`
   stack). Each names a family the pack's `fonts` declare (see
   below), checked when the pack is built and installed; the built-in face stays behind it as the
-  fallback. A theme outside a pack may carry `type.faces`, but nothing loads them, so the
-  built-in faces show.
+  fallback. A theme of your own may carry `type.faces` too: the families come from the
+  installed pack whose themes use them (the first one that does, `web/src/dashboards/packFaces.ts`),
+  and those font files load for it under its own family names, as they do for the pack's
+  themes. Only files an installed pack carries ever load, and a family no installed pack uses
+  loads nothing, so the built-in faces show.
 - **Corner shapes** are the app themes' (docs/ui.md): `effects.corners` is round, bevel, notch,
   scoop, squircle, leaf or chamfer, sized by `radius`; `effects.pills: corners` gives buttons,
   chips and tabs the small radius and that shape; `effects.dots: square` squares status dots.
@@ -723,6 +726,10 @@ them. `plugins/themes/make-assets.py` regenerates their images and icons, and
   - a sticky live preview built from your own devices
   - import and export as JSON, and apply to a dashboard
   - pack themes are read-only (**Duplicate to edit**)
+  - faces for headings, text, numbers and captions: the built-in faces, plus the pack's fonts
+    for a theme made from a pack (duplicated from a pack theme, or started from a pack's app
+    theme); numbers have a picker only when there are pack fonts to offer
+  - corner shapes, buttons and chips (`pills`) and status dots, under Layout
 - **Plugins → Browse → Theme packs:** a Theme badge, theme swatches (app themes included, marked
   `app: true` in the listing), and the consent sheet above.
 - **Demo mode** (`?demo`) implements all of it in the browser (`web/src/dashboards/mock.ts`). It

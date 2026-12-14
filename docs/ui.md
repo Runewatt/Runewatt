@@ -204,7 +204,8 @@ rules that touch the rest of the UI:
   pack's fonts before its built-in faces (`type.faces`), loaded under a family of its own the
   way an app theme's are, and can draw the app themes' corner shapes, pills and square dots
   (`effects.corners`, `pills`, `dots`). Left out, a dashboard theme's corners stay round over
-  any app theme.
+  any app theme. The theme editor sets all of them: built-in faces or the pack's fonts for a
+  theme made from a pack, and the shapes under Layout (docs/dashboards.md).
 - **A mono face.** App themes may name a `mono` face (`font.mono`, a built-in choice, and
   `font.faces.mono`, a pack font) and dashboard themes the same (`type.mono`, `type.faces.mono`).
   It compiles to `--font-mono` and sets captions and eyebrows unless `labels.font` picks another

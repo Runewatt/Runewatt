@@ -69,7 +69,7 @@ export interface DashboardTheme {
     body?: 'bricolage' | 'hyperlegible' | 'system' | 'serif' | 'mono'
     /** Captions, eyebrows and code tags; unset, they take the body face. */
     mono?: 'bricolage' | 'hyperlegible' | 'system' | 'serif' | 'mono'
-    /** Fonts the theme's own pack carries, before the built-in faces (theme packs only). */
+    /** Fonts a theme pack carries, before the built-in faces: a pack theme's own, or a theme made from one (packFaces.ts). */
     faces?: { display?: string; body?: string; numbers?: string; mono?: string }
     scale?: number
     display_weight?: number
