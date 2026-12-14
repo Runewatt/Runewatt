@@ -218,8 +218,6 @@
   "dr.no_area": "Brak obszaru",
   "dr.close": "Zamknij",
   "dr.changed": "Zmieniono {when}",
-  "dr.last_24h": "Ostatnie 24 godziny",
-  "dr.timeline": "Zmiany stanu w ciągu ostatnich 24 godzin: {count}",
   "dr.now": "Teraz",
   "dr.attributes": "Atrybuty",
   "dr.copy_id": "Kopiuj ID encji {id}",

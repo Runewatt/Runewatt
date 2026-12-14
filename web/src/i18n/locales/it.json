@@ -214,8 +214,6 @@
   "dr.no_area": "Nessuna area",
   "dr.close": "Chiudi",
   "dr.changed": "Cambiato {when}",
-  "dr.last_24h": "Ultime 24 ore",
-  "dr.timeline": "Cambi di stato nelle ultime 24 ore: {count}",
   "dr.now": "Ora",
   "dr.attributes": "Attributi",
   "dr.copy_id": "Copia l’ID entità {id}",

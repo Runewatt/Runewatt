@@ -212,8 +212,6 @@
   "dr.no_area": "無區域",
   "dr.close": "關閉",
   "dr.changed": "變更於{when}",
-  "dr.last_24h": "過去 24 小時",
-  "dr.timeline": "過去 24 小時的狀態變化：{count}",
   "dr.now": "現在",
   "dr.attributes": "屬性",
   "dr.copy_id": "複製實體 ID {id}",

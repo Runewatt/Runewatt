@@ -214,8 +214,6 @@
   "dr.no_area": "Intet område",
   "dr.close": "Luk",
   "dr.changed": "Ændret {when}",
-  "dr.last_24h": "Seneste 24 timer",
-  "dr.timeline": "Tilstandsskift de seneste 24 timer: {count}",
   "dr.now": "Nu",
   "dr.attributes": "Attributter",
   "dr.copy_id": "Kopiér enheds-ID {id}",

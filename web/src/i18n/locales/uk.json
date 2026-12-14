@@ -218,8 +218,6 @@
   "dr.no_area": "Без зони",
   "dr.close": "Закрити",
   "dr.changed": "Змінено {when}",
-  "dr.last_24h": "Останні 24 години",
-  "dr.timeline": "Зміни стану за останні 24 години: {count}",
   "dr.now": "Зараз",
   "dr.attributes": "Атрибути",
   "dr.copy_id": "Копіювати ID сутності {id}",

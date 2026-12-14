@@ -2,8 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import Sheet from './Sheet.vue'
 import Icon from './Icon.vue'
-import Sparkline from './Sparkline.vue'
-import ChartTable from './ChartTable.vue'
+import DrawerHistory from './DrawerHistory.vue'
 import EntityCard from './cards/EntityCard.vue'
 import MediaExtras from './cards/MediaExtras.vue'
 import FanExtras from './cards/FanExtras.vue'
@@ -30,12 +29,9 @@ import EntityPages from '@/plugin-ui/EntityPages.vue'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { useToasts } from '@/stores/toasts'
-import { useNumericHistory } from '@/composables/useHistory'
 import { useNow } from '@/composables/useNow'
 import { domainOf, entityName, iconFor, relativeTime, stateLabel } from '@/utils/entity'
 import { changedBy, type ActivityEntry } from '@/tokens/activity'
-import { rtf } from '@/utils/time'
-import { chartTime } from '@/utils/chartText'
 import { t } from '@/i18n'
 
 const hass = useHass()
@@ -47,32 +43,9 @@ const entity = computed(() => (ui.drawerEntity ? hass.entities[ui.drawerEntity] 
 const area = computed(() => (entity.value ? hass.areaName(entity.value.entity_id) : undefined))
 const isMedia = computed(() => !!entity.value && domainOf(entity.value.entity_id) === 'media_player')
 const numeric = computed(() => !!entity.value && entity.value.state.trim() !== '' && Number.isFinite(Number(entity.value.state)) && domainOf(entity.value.entity_id) === 'sensor')
-const { points } = useNumericHistory(entity)
 const isFan = computed(() => !!entity.value && domainOf(entity.value.entity_id) === 'fan')
 const isCamera = computed(() => !!entity.value && domainOf(entity.value.entity_id) === 'camera')
 
-// State timeline for non-numeric entities.
-const timeline = ref<{ t: number; v: string }[]>([])
-watch(
-  () => ui.drawerEntity,
-  async (id) => {
-    timeline.value = []
-    if (!id || numeric.value) return
-    timeline.value = await hass.fetchHistory(id, 24)
-  },
-  { immediate: true },
-)
-const segments = computed(() => {
-  const pts = timeline.value
-  if (!pts.length) return []
-  const start = Date.now() - 24 * 3600_000
-  const end = Date.now()
-  return pts.map((p, i) => {
-    const s = Math.max(start, p.t)
-    const e = i + 1 < pts.length ? pts[i + 1]!.t : end
-    return { v: p.v, left: ((s - start) / (end - start)) * 100, width: Math.max(0.4, ((e - s) / (end - start)) * 100) }
-  })
-})
 // Who made the last change, from the activity log (kept with history, so it survives restarts).
 const lastChange = ref<ActivityEntry | null>(null)
 watch(
@@ -94,8 +67,6 @@ watch(
   { immediate: true },
 )
 const changedByText = computed(() => (lastChange.value ? changedBy(lastChange.value) : ''))
-
-const activeStates = new Set(['on', 'open', 'playing', 'unlocked', 'heat', 'cool', 'auto', 'opening', 'closing'])
 
 const attrs = computed(() =>
   entity.value
@@ -168,25 +139,7 @@ async function copyId() {
       <EntityPages :entity-id="entity.entity_id" @open="ui.closeEntity()" />
       <TodoItems v-if="domainOf(entity.entity_id) === 'todo'" :key="entity.entity_id" :entity="entity" />
 
-      <section v-if="numeric" class="block">
-        <h3>{{ t('dr.last_24h') }}</h3>
-        <Sparkline :points="points" :height="120" color="var(--accent)" show-axis :unit="String(entity.attributes.unit_of_measurement ?? '')" :label="t('dr.last_24h')" />
-        <ChartTable :series="[{ name: entityName(entity), unit: String(entity.attributes.unit_of_measurement ?? ''), points }]" :from="now - 86_400_000" :to="now" :caption="t('ch.caption_hourly')" />
-      </section>
-      <section v-else-if="segments.length" class="block">
-        <h3>{{ t('dr.last_24h') }}</h3>
-        <div class="timeline" role="img" :aria-label="t('dr.timeline', { count: timeline.length })">
-          <span v-for="(s, i) in segments" :key="i" class="seg" :class="{ on: activeStates.has(s.v) }" :style="{ left: `${s.left}%`, width: `${s.width}%` }" :title="s.v"></span>
-        </div>
-        <div class="tl-labels"><span>{{ rtf('short').format(-24, 'hour') }}</span><span>{{ t('dr.now') }}</span></div>
-        <details class="changes">
-          <summary>{{ t('ch.show_table') }}</summary>
-          <table>
-            <thead><tr><th scope="col">{{ t('ch.time') }}</th><th scope="col">{{ t('ch.state') }}</th></tr></thead>
-            <tbody><tr v-for="p in timeline" :key="p.t"><th scope="row">{{ chartTime(p.t, 86_400_000) }}</th><td>{{ stateLabel({ ...entity, state: p.v }) }}</td></tr></tbody>
-          </table>
-        </details>
-      </section>
+      <DrawerHistory :key="entity.entity_id" :entity="entity" :numeric="numeric" />
 
       <section class="block">
         <h3>{{ t('dr.attributes') }}</h3>
@@ -272,50 +225,6 @@ async function copyId() {
 .block h3 {
   font-size: var(--t-m);
   margin-bottom: 10px;
-}
-.timeline {
-  position: relative;
-  height: 28px;
-  border-radius: var(--radius-s);
-  background: var(--surface-2);
-  overflow: hidden;
-}
-.seg {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-}
-.seg.on {
-  background: var(--on);
-}
-.changes {
-  margin-top: 10px;
-}
-.changes summary {
-  cursor: pointer;
-  font-size: var(--t-s);
-  color: var(--ink-muted);
-  width: fit-content;
-}
-.changes table {
-  width: 100%;
-  margin-top: 8px;
-  border-collapse: collapse;
-  font-size: var(--t-s);
-}
-.changes th,
-.changes td {
-  padding: 4px 8px;
-  text-align: start;
-  border-bottom: 1px solid var(--line);
-  font-weight: 400;
-}
-.tl-labels {
-  display: flex;
-  justify-content: space-between;
-  font-size: var(--t-xs);
-  color: var(--ink-muted);
-  margin-top: 6px;
 }
 .attrs {
   display: grid;

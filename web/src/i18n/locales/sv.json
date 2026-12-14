@@ -214,8 +214,6 @@
   "dr.no_area": "Inget område",
   "dr.close": "Stäng",
   "dr.changed": "Ändrad {when}",
-  "dr.last_24h": "Senaste 24 timmarna",
-  "dr.timeline": "Lägesändringar de senaste 24 timmarna: {count}",
   "dr.now": "Nu",
   "dr.attributes": "Attribut",
   "dr.copy_id": "Kopiera entitets-ID {id}",

@@ -212,8 +212,6 @@
   "dr.no_area": "영역 없음",
   "dr.close": "닫기",
   "dr.changed": "변경: {when}",
-  "dr.last_24h": "지난 24시간",
-  "dr.timeline": "지난 24시간 동안의 상태 변화: {count}",
   "dr.now": "지금",
   "dr.attributes": "속성",
   "dr.copy_id": "구성요소 ID {id} 복사",

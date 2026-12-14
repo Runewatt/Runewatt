@@ -218,8 +218,6 @@
   "dr.no_area": "Bez oblasti",
   "dr.close": "Zavřít",
   "dr.changed": "Změněno {when}",
-  "dr.last_24h": "Posledních 24 hodin",
-  "dr.timeline": "Změny stavu za posledních 24 hodin: {count}",
   "dr.now": "Teď",
   "dr.attributes": "Atributy",
   "dr.copy_id": "Kopírovat ID entity {id}",

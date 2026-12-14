@@ -213,8 +213,6 @@
   "dr.no_area": "Alan yok",
   "dr.close": "Kapat",
   "dr.changed": "Değişti: {when}",
-  "dr.last_24h": "Son 24 saat",
-  "dr.timeline": "Son 24 saatteki durum değişiklikleri: {count}",
   "dr.now": "Şimdi",
   "dr.attributes": "Öznitelikler",
   "dr.copy_id": "Varlık kimliğini kopyala: {id}",

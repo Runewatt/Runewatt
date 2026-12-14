@@ -212,8 +212,6 @@
   "dr.no_area": "无区域",
   "dr.close": "关闭",
   "dr.changed": "更改于{when}",
-  "dr.last_24h": "过去 24 小时",
-  "dr.timeline": "过去 24 小时的状态变化：{count}",
   "dr.now": "现在",
   "dr.attributes": "属性",
   "dr.copy_id": "复制实体 ID {id}",

@@ -214,8 +214,6 @@
   "dr.no_area": "Ei aluetta",
   "dr.close": "Sulje",
   "dr.changed": "Muuttui {when}",
-  "dr.last_24h": "Viimeiset 24 tuntia",
-  "dr.timeline": "Tilan muutokset viimeisen 24 tunnin aikana: {count}",
   "dr.now": "Nyt",
   "dr.attributes": "Määritteet",
   "dr.copy_id": "Kopioi kohteen tunnus {id}",

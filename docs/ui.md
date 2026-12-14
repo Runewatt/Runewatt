@@ -886,6 +886,15 @@ form, so each page links to the other with what's shown.
   keeps the newest 5,000 entries and says so when it reaches them. Clicking an entry opens the
   entity.
 
+## The entity view's history
+
+The entity view (`components/EntityDrawer.vue`) shows the entity's history over the last 24 hours,
+7 days or 30 days (`components/DrawerHistory.vue`, 24 hours when opened). It loads the same way as
+the History page: a sensor draws as a History chart, with hourly statistics standing in where raw
+history doesn't reach (said in a note), and anything else as a bar of its states with a table of
+its changes. Dragging across the chart opens History zoomed to that part; *Show in History* opens
+History on the entity and window, and closes the view.
+
 ## Automations pages (`/automations`, `/automations/:id`)
 
 The list, review queue, editor and the panels are described in

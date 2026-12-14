@@ -214,8 +214,6 @@
   "dr.no_area": "Intet område",
   "dr.close": "Lukk",
   "dr.changed": "Endret {when}",
-  "dr.last_24h": "Siste 24 timer",
-  "dr.timeline": "Tilstandsendringer de siste 24 timene: {count}",
   "dr.now": "Nå",
   "dr.attributes": "Attributter",
   "dr.copy_id": "Kopier enhets-ID {id}",

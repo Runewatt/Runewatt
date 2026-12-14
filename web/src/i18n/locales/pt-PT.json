@@ -214,8 +214,6 @@
   "dr.no_area": "Sem área",
   "dr.close": "Fechar",
   "dr.changed": "Alterado {when}",
-  "dr.last_24h": "Últimas 24 horas",
-  "dr.timeline": "Mudanças de estado nas últimas 24 horas: {count}",
   "dr.now": "Agora",
   "dr.attributes": "Atributos",
   "dr.copy_id": "Copiar o ID da entidade {id}",

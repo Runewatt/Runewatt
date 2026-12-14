@@ -214,8 +214,6 @@
   "dr.no_area": "Aucune zone",
   "dr.close": "Fermer",
   "dr.changed": "Modifié {when}",
-  "dr.last_24h": "Dernières 24 heures",
-  "dr.timeline": "Changements d’état sur les dernières 24 heures : {count}",
   "dr.now": "Maintenant",
   "dr.attributes": "Attributs",
   "dr.copy_id": "Copier l’ID d’entité {id}",

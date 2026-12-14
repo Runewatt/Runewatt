@@ -214,8 +214,6 @@
   "dr.no_area": "Geen ruimte",
   "dr.close": "Sluiten",
   "dr.changed": "{when} gewijzigd",
-  "dr.last_24h": "Afgelopen 24 uur",
-  "dr.timeline": "Statuswijzigingen in de afgelopen 24 uur: {count}",
   "dr.now": "Nu",
   "dr.attributes": "Attributen",
   "dr.copy_id": "Entiteits-ID {id} kopiëren",
