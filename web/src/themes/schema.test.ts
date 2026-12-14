@@ -469,6 +469,31 @@ describe('text weights, heading icons and selected fills', () => {
   })
 })
 
+describe('caption labels', () => {
+  it('sets captions in the body face, as written, by default', () => {
+    const r = validateTheme(base())
+    if (!r.ok) throw new Error(r.errors.join('; '))
+    const v = themeVars(r.theme)
+    expect([v['--label-font'], v['--label-transform'], v['--label-caps'], v['--label-tracking']]).toEqual([v['--font-body'], 'none', 'normal', '0em'])
+  })
+
+  it('compiles a face, case and spacing for captions', () => {
+    const r = validateTheme({ ...base(), labels: { case: 'upper', tracking: 0.12, font: 'numbers' } })
+    if (!r.ok) throw new Error(r.errors.join('; '))
+    expect(r.theme.labels).toEqual({ case: 'upper', tracking: 0.12, font: 'numbers' })
+    const v = themeVars(r.theme)
+    expect([v['--label-font'], v['--label-transform'], v['--label-tracking']]).toEqual([v['--font-num'], 'uppercase', '0.12em'])
+    expect(themeVars({ ...r.theme, labels: { case: 'small-caps', font: 'display' } })['--label-caps']).toBe('small-caps')
+  })
+
+  it('refuses unknown cases, faces and spacing out of range', () => {
+    for (const bad of [{ labels: { case: 'lower' } }, { labels: { tracking: 0.5 } }, { labels: { font: 'mono' } }, { labels: 'upper' }])
+      expect(validateTheme({ ...base(), ...bad }).ok, JSON.stringify(bad)).toBe(false)
+    const r = validateTheme({ ...base(), labels: { size: 12 } })
+    expect(r.ok && r.warnings.length).toBe(1)
+  })
+})
+
 describe('lit controls and photo badges', () => {
   it('fills lit controls with the light color by default', () => {
     const r = validateTheme(base())

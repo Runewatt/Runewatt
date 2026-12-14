@@ -164,6 +164,10 @@ function allLightsOff() {
 .greet {
   color: var(--ink-muted);
   font-weight: var(--weight-strong);
+  font-family: var(--label-font, var(--font-body));
+  text-transform: var(--label-transform, none);
+  font-variant-caps: var(--label-caps, normal);
+  letter-spacing: var(--label-tracking, normal);
   margin-bottom: 10px;
 }
 .glue {

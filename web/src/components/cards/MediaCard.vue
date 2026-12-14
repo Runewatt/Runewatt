@@ -290,6 +290,10 @@ const shownPosition = computed(() => seeking.value ?? position.value)
   font-size: var(--t-s);
   color: var(--ink-muted);
   font-weight: var(--weight-strong);
+  font-family: var(--label-font, var(--font-body));
+  text-transform: var(--label-transform, none);
+  font-variant-caps: var(--label-caps, normal);
+  letter-spacing: var(--label-tracking, normal);
 }
 .title {
   font-family: var(--font-display);

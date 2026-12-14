@@ -360,6 +360,12 @@ export function themeVars(theme: Theme, accentOverride?: string | null, opts: { 
   v['--weight-body'] = String(theme.weights?.body ?? 400)
   v['--weight-label'] = String(theme.weights?.label ?? 600)
   v['--weight-strong'] = String(theme.weights?.strong ?? 700)
+  // Small captions (field labels, a card's kind, section notes): which face, case and spacing.
+  const lab = theme.labels ?? {}
+  v['--label-font'] = v[lab.font === 'numbers' ? '--font-num' : lab.font === 'display' ? '--font-display' : '--font-body']!
+  v['--label-transform'] = lab.case === 'upper' ? 'uppercase' : 'none'
+  v['--label-caps'] = lab.case === 'small-caps' ? 'small-caps' : 'normal'
+  v['--label-tracking'] = `${lab.tracking ?? 0}em`
 
   const art = theme.backdrop ? pageArt(theme.backdrop) : null
   v['--page-art'] = art?.image ?? 'none'

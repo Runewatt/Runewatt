@@ -167,6 +167,7 @@ pub fn validate_app_theme(input: &Value) -> Checked {
             "effects",
             "headings",
             "weights",
+            "labels",
             "backdrop",
             "glass",
             "photos",
@@ -313,6 +314,16 @@ pub fn validate_app_theme(input: &Value) -> Checked {
         number(&mut v, &mut m, w, "weights", "label", 400.0, 700.0);
         number(&mut v, &mut m, w, "weights", "strong", 500.0, 800.0);
         out.insert("weights".into(), m.into());
+    }
+    if let Some(l) = o.get("labels")
+        && let Some(l) = v.obj("labels", l)
+    {
+        v.only("labels", l, &["case", "tracking", "font"]);
+        let mut m = Map::new();
+        pick(&mut v, &mut m, l, "labels", "case", HEADING_CASES);
+        number(&mut v, &mut m, l, "labels", "tracking", -0.05, 0.3);
+        pick(&mut v, &mut m, l, "labels", "font", crate::pack_fonts::FACE_SLOTS);
+        out.insert("labels".into(), m.into());
     }
     let mut fields: Vec<String> = Vec::new();
     if let Some(b) = o.get("backdrop")
@@ -540,6 +551,11 @@ mod tests {
             Box::new(|t| t["weights"] = json!({"body": 200})),
             Box::new(|t| t["weights"] = json!({"strong": 900})),
             Box::new(|t| t["weights"] = json!({"bold": 600})),
+            Box::new(|t| t["labels"] = json!({"case": "lower"})),
+            Box::new(|t| t["labels"] = json!({"tracking": 0.5})),
+            Box::new(|t| t["labels"] = json!({"font": "mono"})),
+            Box::new(|t| t["labels"] = json!({"size": 12})),
+            Box::new(|t| t["labels"] = json!("upper")),
             Box::new(|t| t["headings"] = json!({"icons": "no"})),
             Box::new(|t| t["effects"] = json!({"selected": "accent"})),
             Box::new(|t| t["effects"] = json!({"lit": "glow"})),
@@ -569,6 +585,14 @@ mod tests {
         assert_eq!(out["headings"]["icons"], false);
         assert_eq!(out["effects"]["selected"], "selection");
         assert_eq!(out["effects"]["lit"], "tint");
+    }
+
+    #[test]
+    fn caption_labels() {
+        let mut t = base();
+        t["labels"] = json!({"case": "upper", "tracking": 0.12, "font": "numbers"});
+        let out = validate_app_theme(&t).unwrap();
+        assert_eq!(out["labels"], json!({"case": "upper", "tracking": 0.12, "font": "numbers"}));
     }
 
     #[test]

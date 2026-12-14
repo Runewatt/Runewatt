@@ -229,6 +229,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
   /* Keep the controls steady while trying theme typography; previews use their own fonts. */
   --font-body: 'Atkinson Hyperlegible', ui-sans-serif, system-ui, sans-serif;
   --font-display: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
+  --label-font: var(--font-body);
+  --label-transform: none;
+  --label-caps: normal;
+  --label-tracking: normal;
   font-family: var(--font-body);
   display: grid;
   grid-template-columns: clamp(240px, 24ch, 320px) minmax(0, 1fr);

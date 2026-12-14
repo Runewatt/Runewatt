@@ -244,6 +244,13 @@ export interface Theme {
    * navigation and values (500–800, 700 by default).
    */
   weights?: { body?: number; label?: number; strong?: number }
+  /**
+   * How small captions are set: the line over a field, a card's kind or source, a section's note
+   * and the hero's greeting. `case` and `tracking` (letter spacing in em, -0.05 to 0.3) work as
+   * they do for headings; `font` is which of the theme's faces they use (see FACE_SLOTS, `body`
+   * by default).
+   */
+  labels?: { case?: HeadingCase; tracking?: number; font?: FaceSlot }
   /** A pattern behind everything, in the theme's own colors. */
   backdrop?: { pattern: BackdropPattern; colors: string[]; size?: number }
   /**
@@ -359,7 +366,7 @@ export function validateTheme(input: unknown): ValidationResult {
   const warnings: string[] = []
   if (!isObj(input)) return { ok: false, errors: [tr('ty.object')] }
 
-  const { id, name, scheme, tokens, radius, font, effects, description, backdrop, glass, headings, weights, photos, nav, texture } = input
+  const { id, name, scheme, tokens, radius, font, effects, description, backdrop, glass, headings, weights, labels, photos, nav, texture } = input
   if (description !== undefined && (typeof description !== 'string' || description.length > 120))
     errors.push(tr('ty.text_max', { key: '"description"', max: 120 }))
   if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]{1,40}$/.test(id))
@@ -533,6 +540,28 @@ export function validateTheme(input: unknown): ValidationResult {
     }
   }
 
+  let outLabels: Theme['labels']
+  if (labels !== undefined) {
+    if (!isObj(labels)) errors.push(tr('ty.object_like', { key: '"labels"', example: '{"case": "upper", "tracking": 0.12, "font": "numbers"}' }))
+    else {
+      outLabels = {}
+      const { case: kase, tracking, font: face } = labels
+      if (kase !== undefined) {
+        if (!(HEADING_CASES as readonly unknown[]).includes(kase)) errors.push(tr('ty.one_of', { key: 'labels.case', list: HEADING_CASES.join(', ') }))
+        else outLabels.case = kase as HeadingCase
+      }
+      if (tracking !== undefined) {
+        if (typeof tracking !== 'number' || !(tracking >= -0.05 && tracking <= 0.3)) errors.push(tr('ty.number', { key: 'labels.tracking', min: num(-0.05), max: num(0.3) }))
+        else outLabels.tracking = tracking
+      }
+      if (face !== undefined) {
+        if (!(FACE_SLOTS as readonly unknown[]).includes(face)) errors.push(tr('ty.one_of', { key: 'labels.font', list: FACE_SLOTS.join(', ') }))
+        else outLabels.font = face as FaceSlot
+      }
+      for (const k of Object.keys(labels)) if (!['case', 'tracking', 'font'].includes(k)) warnings.push(tr('ty.unknown_setting', { key: `labels.${k}` }))
+    }
+  }
+
   let outBackdrop: Theme['backdrop']
   if (backdrop !== undefined) {
     if (!isObj(backdrop)) errors.push(tr('ty.object_like', { key: '"backdrop"', example: '{"pattern": "mesh", "colors": ["#3b1d6e", "#0f6f7a"]}' }))
@@ -658,6 +687,7 @@ export function validateTheme(input: unknown): ValidationResult {
   if (outGlass) theme.glass = outGlass
   if (outHeadings) theme.headings = outHeadings
   if (outWeights) theme.weights = outWeights
+  if (outLabels) theme.labels = outLabels
   if (outPhotos) theme.photos = outPhotos
   if (outNav) theme.nav = outNav
   if (outTexture) theme.texture = outTexture

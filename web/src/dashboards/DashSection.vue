@@ -237,6 +237,10 @@ function rename(ev: Event) {
 .note {
   color: var(--ink-muted);
   font-size: var(--t-s);
+  font-family: var(--label-font, var(--font-body));
+  text-transform: var(--label-transform, none);
+  font-variant-caps: var(--label-caps, normal);
+  letter-spacing: var(--label-tracking, normal);
 }
 .editing .head {
   align-items: center;

@@ -242,6 +242,9 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
   "weights": { "body": 400, "label": 600, "strong": 700 }, // optional: how heavy text is drawn: body text 300–500,
                                     //   labels (tile names, chips, field labels) 400–700, strong text (buttons,
                                     //   tabs, navigation, values) 500–800; these are the defaults
+  "labels": { "case": "upper", "tracking": 0.12, "font": "numbers" }, // optional: small captions (field labels,
+                                    //   a card's kind, section notes, the greeting): case and tracking as for
+                                    //   headings, font display | body | numbers (body, as written, by default)
   "effects": {
     "glow": 1.1,                    // light glow, 0–2
     "outline": false,               // strong borders (same as "border": "line")
@@ -346,6 +349,14 @@ A dashboard with its own theme puts the defaults back, with its `body_weight` as
 4.5:1). `headings.icons: false` hides the icon in front of dashboard section headings
 (`--heading-icon`).
 
+**Caption labels.** `labels` sets the small captions over and beside things: field labels, a media
+card's source, a dashboard section's note and the home greeting. They can take the theme's
+display, body or numbers face, all capitals or small capitals, and letter spacing, for themes
+whose captions read like stamped or printed form labels. Components write
+`font-family: var(--label-font, var(--font-body))`, `text-transform: var(--label-transform, none)`,
+`font-variant-caps: var(--label-caps, normal)` and `letter-spacing: var(--label-tracking, normal)`.
+Settings keeps its own steady captions, and a dashboard with its own theme puts the defaults back.
+
 **Lit controls.** The area card's light chip and the icons of toggle, button and list rows that
 are on are filled with `var(--lit)` and drawn in `var(--lit-ink)`. By default that is
 `state-light` with dark ink; `effects.lit: "tint"` makes it `state-light` at 20% over `surface-2`
@@ -383,7 +394,7 @@ switch knobs), `--surface-filter` and `--card-blur` (glass); `--text-glow`; `--s
 `--corner-shape` (one to four values, like `border-radius`), `--corner-cut` and `--corner-odd-cut`;
 `--radius-pill`, `--pill-shape`, `--pill-cut` and `--pill-odd-cut`; `--radius-dot` and `--dot-shape`; `--display-weight`, `--tracking`,
 `--title-transform`, `--title-caps` and `--heading-icon` (headings); `--weight-body`, `--weight-label` and `--weight-strong`
-(text weights); `--chosen` and `--chosen-ink` (selected fills); `--lit` and `--lit-ink` (lit controls); `--focus-style` and `--focus-w` (the focus ring);
+(text weights); `--label-font`, `--label-transform`, `--label-caps` and `--label-tracking` (caption labels); `--chosen` and `--chosen-ink` (selected fills); `--lit` and `--lit-ink` (lit controls); `--focus-style` and `--focus-w` (the focus ring);
 `--icon-stroke`; `--photo-display`, `--photo-cover`, `--photo-position`, `--photo-h`, `--photo-inset`,
 `--photo-arch`, `--photo-shade`, `--photo-overlay-color`, `--photo-ink`, `--photo-fallback-display`,
 `--photo-fallback-tint`, `--photo-fallback-image`, `--photo-badge`, `--photo-line`, `--photo-badge-bare` and
