@@ -410,8 +410,11 @@ fn rate_ok(last: &AtomicU64) -> bool {
 /// (inside hyper's `Upgraded`), so a WebSocket holds its slot for as long as it's open.
 struct Slotted {
     tcp: TcpStream,
-    _slot: OwnedSemaphorePermit,
+    // Fields drop in this order: the address's count must go down before the slot is freed,
+    // or the accept loop can take the freed slot, still see the address at its share, and close
+    // the next connection from it at once.
     _counted: Counted,
+    _slot: OwnedSemaphorePermit,
 }
 
 impl AsyncRead for Slotted {
