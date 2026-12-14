@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.25 (2026-12-14)
+
+- Installing a plugin is quicker: its package is downloaded once for the review sheet, the plan and the install, instead of three times.
+
 ## v0.9.24 (2026-12-14)
 
 - Switches, check boxes, sliders, gauges and scrollbars now follow each theme and its palette; the separate accent color picker is gone, and Nightwire 0.6 adds glowing cyan controls and an Ultraviolet palette.
