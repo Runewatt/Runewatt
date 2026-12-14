@@ -1240,7 +1240,7 @@ async fn production_email(memory_worker: bool, engine: runewatt_plugin_host::Eng
     let icon = std::fs::read(plugins_dir().join("email/pkg/assets/icon.svg")).unwrap();
     let pkg = Package::build(
         manifest,
-        std::collections::BTreeMap::from([("plugin.wasm".into(), wasm), ("assets/icon.svg".into(), icon)]),
+        std::collections::BTreeMap::from([("plugin.wasm".into(), wasm), ("assets/icon.svg".into(), icon.clone())]),
     )
     .unwrap();
     let bridge = MemoryBridge::new();
@@ -1302,6 +1302,8 @@ async fn production_email(memory_worker: bool, engine: runewatt_plugin_host::Eng
     manifest["extensions"] = json!(["runewatt:lan@0.1.0"]);
     std::fs::write(dir.path().join("runewatt-plugin.json"), serde_json::to_vec(&manifest).unwrap()).unwrap();
     std::fs::write(dir.path().join("plugin.wasm"), pkg.wasm()).unwrap();
+    std::fs::create_dir(dir.path().join("assets")).unwrap();
+    std::fs::write(dir.path().join("assets/icon.svg"), &icon).unwrap();
     let undeclared = Package::pack_dir(dir.path()).unwrap();
     let error = mgr.load(&undeclared, &caps, config).await.unwrap_err();
     assert!(error.to_string().contains("runewatt:smtp@0.1.0"), "{error}");
