@@ -68,7 +68,7 @@ speaker group over CASTV2 (TLS to port 8009, framed protobuf with JSON payloads)
 and spoken announcements through the Default Media Receiver, with native unit tests of the
 framing and status parsing and harness tests against a fake Cast device: 88 integrations and
 two themes. Real Cast devices remain untested. Devices replace their self-signed certificate
-every few days; the `lan:tls:repin` capability (v0.9.29) lets the host follow that.
+every few days; the `lan:tls:repin` capability (v0.9.31) lets the host follow that.
 
 | Initially withheld integration | Audit evidence | Requirement to return / current status |
 |---|---|---|

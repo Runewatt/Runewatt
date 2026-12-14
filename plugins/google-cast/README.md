@@ -4,7 +4,7 @@ Google Cast devices on the local network: Chromecast, Google TV, Nest and Google
 
 - Package id: `runewatt.google-cast`
 - Domain: `google_cast`
-- Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan)) and Runewatt v0.9.29 or later (`lan:tls:repin`)
+- Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan)) and Runewatt v0.9.31 or later (`lan:tls:repin`)
 
 ## Setup
 

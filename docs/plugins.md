@@ -299,12 +299,12 @@ present certificates that don't name their IP; chain and pin checks still apply)
 bytes are sent, and survive restarts. A trust-on-first-use pin is permanent: a device that
 later presents another certificate is refused (`denied`, "certificate changed"). For devices
 that replace their self-signed certificate on their own (Google Cast does every few days), a
-plugin may also ask for `lan:tls:repin:<target>` (v0.9.29): with it the host replaces the pin
+plugin may also ask for `lan:tls:repin:<target>` (v0.9.31): with it the host replaces the pin
 for a matching host with the new certificate, logs `<target> presented a new certificate;
 re-pinned <fingerprint>...` at info level and lets the connection go ahead. It changes nothing
 for `public-roots`, `ca-pem` or `cert-sha256` trust, reaches no host the plugin's other grants
 and the LAN rules don't already allow, and is rated review: a machine on the LAN that takes
-over the device's address would be accepted in its place. Hosts before v0.9.29 cannot install
+over the device's address would be accepted in its place. Hosts before v0.9.31 cannot install
 packages requesting it.
 
 **Listeners and push.** A listener's port is chosen by the host (stable per plugin and
@@ -422,7 +422,7 @@ was written and how each port was opened.
 | `lan:discover:mdns:<type>` | browse one service type (`_hue._tcp.local.`) | low |
 | `lan:discover:ssdp:<st>` | search one SSDP target | low |
 | `lan:discover:hosts` | `runewatt:scan`: the hosts Runewatt's own scan matched to the plugin's `discovery` patterns (no argument) | low |
-| `lan:tls:repin:<target>` | a trust-on-first-use pin for `<target>` follows a new certificate instead of refusing it (v0.9.29) | review; high for wide CIDRs |
+| `lan:tls:repin:<target>` | a trust-on-first-use pin for `<target>` follows a new certificate instead of refusing it (v0.9.31) | review; high for wide CIDRs |
 | `lan:wol:{config.<key>}` | magic packets to the MAC in that config field (one MAC, or a list of them) | low |
 | `lan:listen:<name>` | one host-owned listener | review |
 | `lan:advertise:mdns:<type>` | announce the plugin's own listeners under one type | review |
