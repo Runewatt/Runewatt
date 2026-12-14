@@ -119,6 +119,16 @@ async fn helpers_are_made_used_kept_renamed_and_deleted() {
     // A lower maximum brings the count down to it.
     ws.ok(json!({"type": "counter/update", "counter_id": "visitors", "maximum": 10})).await;
     assert_eq!(state(&s, "counter.visitors").as_deref(), Some("10"));
+    // Editing a number keeps its entity id, and a value out of the new range is clamped to it.
+    ws.ok(json!({"type": "input_number/create", "name": "Target", "min": 0, "max": 30})).await;
+    let set_value = json!({"entity_id": "input_number.target", "value": 25});
+    assert_eq!(call(&s, &owner, "input_number.set_value", set_value).await, 200);
+    ws.ok(json!({"type": "input_number/update", "input_number_id": "target", "name": "Goal", "max": 20})).await;
+    assert_eq!(state(&s, "input_number.target").as_deref(), Some("20.0"));
+    let t = s.runewatt.states.get_str("input_number.target").unwrap();
+    assert_eq!(t.attributes["friendly_name"], "Goal");
+    let bad = ws.cmd(json!({"type": "input_number/update", "input_number_id": "target", "min": 40})).await;
+    assert_eq!(bad["success"], false, "checked as when it was made: {bad}");
 
     // Only the owner manages helpers.
     let owner_id = s.auth.users().into_iter().find(|u| u.is_owner).unwrap().id;
@@ -128,6 +138,10 @@ async fn helpers_are_made_used_kept_renamed_and_deleted() {
     assert_eq!(rws.cmd(json!({"type": "input_boolean/list"})).await["success"], false);
     assert_eq!(
         rws.cmd(json!({"type": "input_boolean/delete", "input_boolean_id": "guest_mode"})).await["success"],
+        false
+    );
+    assert_eq!(
+        rws.cmd(json!({"type": "input_boolean/update", "input_boolean_id": "guest_mode", "name": "X"})).await["success"],
         false
     );
     s.shutdown().await.unwrap();

@@ -33,6 +33,8 @@
 //! lowest, highest, mean, ... A light, switch or fan group passes its services to its members.
 //! A group can hold groups, but never itself, however deep.
 
+mod refit;
+
 use crate::entity_services::EntityServiceRouter;
 use crate::restore;
 use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta, TimeZone, Timelike, Utc};
@@ -1159,8 +1161,9 @@ impl Helpers {
                 ..Default::default()
             });
             let current = self.runewatt.states.get(&eid).map(|s| s.state.clone());
-            let value =
-                current.and_then(|v| fit(domain, &item, &v)).unwrap_or_else(|| start_value(domain, &item, None));
+            let value = current
+                .and_then(|v| refit::refit(domain, &item, &v, self.tz(), runewatt_core::time::now()))
+                .unwrap_or_else(|| start_value(domain, &item, None));
             self.publish(&eid, domain, &item, value, Some(ctx));
         }
         self.schedules_changed.notify_one();
@@ -1243,7 +1246,9 @@ impl Helpers {
             self.runewatt.states.remove(&from, None);
             self.claim(&eid, domain, &item);
         }
-        let value = value.and_then(|v| fit(domain, &item, &v)).unwrap_or_else(|| start_value(domain, &item, None));
+        let value = value
+            .and_then(|v| refit::refit(domain, &item, &v, self.tz(), runewatt_core::time::now()))
+            .unwrap_or_else(|| start_value(domain, &item, None));
         self.publish(&eid, domain, &item, value, None);
     }
 }
@@ -1585,18 +1590,6 @@ fn start_value(domain: &str, item: &Item, last: Option<&str>) -> String {
             })
         }
     }
-}
-
-/// The value kept after a helper's settings change: the current one if it still fits (a counter
-/// is brought within its new limits, as in HA), else nothing.
-fn fit(domain: &str, item: &Item, v: &str) -> Option<String> {
-    if domain == "counter"
-        && let Ok(x) = v.parse::<i64>()
-    {
-        let x = x.max(int(item, "minimum").unwrap_or(i64::MIN)).min(int(item, "maximum").unwrap_or(i64::MAX));
-        return Some(x.to_string());
-    }
-    valid_value(domain, item, v).then(|| v.to_owned())
 }
 
 fn valid_value(domain: &str, item: &Item, v: &str) -> bool {

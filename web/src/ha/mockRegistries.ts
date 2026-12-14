@@ -514,7 +514,7 @@ export class RegistriesMock {
           e.original_icon = item.icon ?? null
           const s = this.host.entities.get(e.entity_id)
           const [, attrs] = this.helperState(domain, item)
-          if (s) this.host.setState(e.entity_id, s.state, attrs, undefined, true)
+          if (s) this.host.setState(e.entity_id, refit(domain, item, s.state), attrs, undefined, true)
           this.applyLook(e)
         }
         return item
@@ -685,4 +685,17 @@ export class RegistriesMock {
     }
     return true
   }
+}
+
+/** A helper's value after its settings change, as the server keeps it: a number clamped to its range, a removed option replaced. */
+function refit(domain: HelperDomain, item: HelperItem, v: string): string {
+  if (domain === 'input_number') {
+    const x = Number(v)
+    return Number.isFinite(x) ? String(Math.min(Math.max(x, Number(item.min ?? 0)), Number(item.max ?? 100))) : v
+  }
+  if (domain === 'input_select') {
+    const options = (item.options as string[] | undefined) ?? []
+    return options.includes(v) ? v : typeof item.initial === 'string' && options.includes(item.initial) ? item.initial : (options[0] ?? v)
+  }
+  return v
 }

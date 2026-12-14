@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'edit-helpers', date: '2026-12-14', where: '/settings/helpers', crumb: ['Settings', 'Helpers'],
+    title: 'Change a helper after making it',
+    body: 'Each helper in Settings › Helpers now has a pencil that opens it to change its name, icon and settings: a number\'s range, step and slider or box, a dropdown\'s options, a timer\'s length, a schedule\'s times, what a helper starts as, and so on. Its entity id stays the same, so automations and dashboards keep working, and a value that no longer fits is brought into the new range or starts over.',
+  },
+  {
     id: 'zones', date: '2026-12-14', where: '/settings/zones', crumb: ['Settings', 'Zones'],
     title: 'Zones beyond home',
     body: 'Settings › Zones adds places like work or school. Type the coordinates or use where someone is right now, then drag the circle to the right size. People inside show the zone’s name, each zone counts who’s there, and zone triggers and conditions work with all of them.',

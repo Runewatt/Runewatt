@@ -246,3 +246,60 @@ describe('groups', () => {
     expect(canChangeId({ entity_id: 'light.downstairs', platform: 'group', unique_id: 'downstairs' } as EntityRegistryEntry, false)).toBe(true)
   })
 })
+
+describe('editing a helper', () => {
+  it('fills the form from its settings and sends them back unchanged', async () => {
+    const { helperForm, helperPatch } = await import('./registry')
+    const num: HelperItem = { id: 'target', name: 'Target', icon: 'mdi:thermometer', min: 15, max: 25, step: 0.5, mode: 'box', unit_of_measurement: '°C', initial: 20 }
+    const f = helperForm('input_number', num)
+    expect(f).toEqual({ name: 'Target', icon: 'mdi:thermometer', min: '15', max: '25', step: '0.5', mode: 'box', unit_of_measurement: '°C', initial: '20' })
+    expect(helperPatch('input_number', num, f)).toEqual({ name: 'Target', icon: 'mdi:thermometer', min: 15, max: 25, step: 0.5, mode: 'box', unit_of_measurement: '°C', initial: 20 })
+  })
+
+  it('clears what the form leaves empty, so the server goes back to its default', async () => {
+    const { helperForm, helperPatch } = await import('./registry')
+    const num: HelperItem = { id: 'target', name: 'Target', icon: 'mdi:x', min: 0, max: 10, step: 1, mode: 'box', unit_of_measurement: 'W' }
+    const f = { ...helperForm('input_number', num), icon: '', mode: '', unit_of_measurement: '' }
+    expect(helperPatch('input_number', num, f)).toEqual({ name: 'Target', min: 0, max: 10, step: 1, icon: null, mode: null, unit_of_measurement: null })
+    const ctr: HelperItem = { id: 'cups', name: 'Cups', initial: 0, step: 1, restore: false }
+    expect(helperForm('counter', ctr).restore).toBe('false')
+    expect(helperPatch('counter', ctr, { ...helperForm('counter', ctr), restore: '' })).toMatchObject({ restore: null })
+    const tmr: HelperItem = { id: 'tea', name: 'Tea', duration: '2 days, 1:00:00', restore: true }
+    expect(helperForm('timer', tmr)).toEqual({ name: 'Tea', duration: '49:00:00', restore: 'true' })
+  })
+
+  it('keeps the kind-specific settings each kind edits', async () => {
+    const { helperForm, helperPatch } = await import('./registry')
+    const sel: HelperItem = { id: 'mode', name: 'Mode', options: ['Home', 'Away'], initial: 'Away' }
+    const f = helperForm('input_select', sel)
+    expect(f).toMatchObject({ options: 'Home\nAway', initial: 'Away' })
+    expect(helperPatch('input_select', sel, { ...f, options: 'Home\nNight' })).toBe('It must start on one of the options.')
+    expect(helperPatch('input_select', sel, { ...f, options: 'Home\nNight', initial: '' })).toEqual({ name: 'Mode', options: ['Home', 'Night'], initial: null })
+    const dt: HelperItem = { id: 'alarm', name: 'Alarm', has_date: false, has_time: true, initial: '07:00:00' }
+    expect(helperForm('input_datetime', dt)).toMatchObject({ has: 'time', initial: '07:00:00' })
+    const b: HelperItem = { id: 'guests', name: 'Guests', initial: true }
+    expect(helperPatch('input_boolean', b, helperForm('input_boolean', b))).toEqual({ name: 'Guests', initial: true })
+    expect(helperPatch('input_boolean', b, { name: 'Guests' })).toEqual({ name: 'Guests', initial: null })
+    expect(helperFields('input_number', { name: 'N', min: '0', max: '10', initial: '11' })).toBe('The starting value must be between the lowest and highest.')
+  })
+
+  it('keeps the data a schedule time carries when its times stay', async () => {
+    const { helperForm, helperPatch } = await import('./registry')
+    const s: HelperItem = { id: 'heat', name: 'Heat', monday: [{ from: '07:00:00', to: '09:00:00', data: { temperature: 21 } }] }
+    const f = helperForm('schedule', s)
+    expect(f.monday).toBe('07:00-09:00')
+    const out = helperPatch('schedule', s, { ...f, monday: '7:00-9:00, 17:00-18:00' }) as Record<string, unknown>
+    expect(out.monday).toEqual([
+      { from: '07:00:00', to: '09:00:00', data: { temperature: 21 } },
+      { from: '17:00:00', to: '18:00:00' },
+    ])
+  })
+
+  it('keeps a group’s members and options', async () => {
+    const { helperForm, helperPatch } = await import('./registry')
+    const g: HelperItem = { id: 'down', name: 'Down', group_type: 'light', entities: ['light.a', 'light.b'], all: true }
+    const f = helperForm('group', g)
+    expect(f).toMatchObject({ group_type: 'light', entities: 'light.a\nlight.b', all: 'true' })
+    expect(helperPatch('group', g, { ...f, all: '' })).toEqual({ name: 'Down', group_type: 'light', entities: ['light.a', 'light.b'], all: null })
+  })
+})

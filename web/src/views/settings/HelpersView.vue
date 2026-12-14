@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import IconPicker from '@/components/IconPicker.vue'
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { useToasts } from '@/stores/toasts'
 import { stateLabel } from '@/utils/entity'
+import { markSeen } from '@/news'
 import { locale, slotted, t as tr } from '@/i18n'
 import { vRoving } from '@/composables/roving'
 import {
@@ -18,6 +19,8 @@ import {
   dayText,
   helperEntityId,
   helperFields,
+  helperForm,
+  helperPatch,
   weekdayName,
   type HelperDomain,
   type HelperItem,
@@ -55,7 +58,12 @@ const kind = ref<HelperDomain>('input_boolean')
 const fields = reactive<Record<string, string>>({})
 const problem = ref('')
 const creating = ref(false)
+/** The helper the form is changing, or null while it makes a new one. */
+const editing = ref<{ domain: HelperDomain; item: HelperItem } | null>(null)
+const formCard = ref<HTMLElement | null>(null)
 watch(kind, (k) => {
+  // Opening a helper to change it sets the kind and its settings together.
+  if (editing.value) return
   for (const f of Object.keys(fields)) if (f !== 'name' && f !== 'icon') delete fields[f]
   if (k === 'template') fields.template_type = 'sensor'
   if (k === 'group') Object.assign(fields, { group_type: 'light', aggregate: 'mean' })
@@ -63,7 +71,8 @@ watch(kind, (k) => {
 })
 
 async function create() {
-  const f = helperFields(kind.value, fields)
+  const was = editing.value
+  const f = was ? helperPatch(was.domain, was.item, fields) : helperFields(kind.value, fields)
   if (typeof f === 'string') {
     problem.value = f
     return
@@ -71,8 +80,15 @@ async function create() {
   problem.value = ''
   creating.value = true
   try {
-    await hass.edit({ type: `${kind.value}/create`, ...f })
-    toasts.push(tr('hp.made_x', { name: String(f.name) }), 'success')
+    if (was) {
+      await hass.edit({ type: `${was.domain}/update`, [`${was.domain}_id`]: was.item.id, ...f })
+      toasts.push(tr('hp.saved_x', { name: String(f.name) }), 'success')
+      markSeen('edit-helpers')
+      editing.value = null
+    } else {
+      await hass.edit({ type: `${kind.value}/create`, ...f })
+      toasts.push(tr('hp.made_x', { name: String(f.name) }), 'success')
+    }
     for (const k of Object.keys(fields)) delete fields[k]
     await load()
   } catch {
@@ -80,6 +96,23 @@ async function create() {
   } finally {
     creating.value = false
   }
+}
+
+/** Open a helper in the form to change its name, icon and settings. Its entity id stays. */
+function edit(domain: HelperDomain, item: HelperItem) {
+  editing.value = { domain, item }
+  kind.value = domain
+  for (const k of Object.keys(fields)) delete fields[k]
+  Object.assign(fields, helperForm(domain, item))
+  problem.value = ''
+  formCard.value?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+  void nextTick(() => formCard.value?.querySelector<HTMLInputElement>('[data-testid="helper-name"]')?.focus({ preventScroll: true }))
+}
+
+function stopEditing() {
+  editing.value = null
+  for (const k of Object.keys(fields)) delete fields[k]
+  problem.value = ''
 }
 
 /** The entities a group of the form's type can hold, by name. */
@@ -100,7 +133,7 @@ function pick(id: string, on: boolean) {
 watch(
   () => fields.group_type,
   () => {
-    fields.entities = ''
+    if (!editing.value) fields.entities = ''
   },
 )
 
@@ -121,6 +154,7 @@ async function remove(domain: HelperDomain, item: HelperItem) {
   if (!confirm(tr('hp.confirm_delete', { name: item.name }))) return
   try {
     await hass.edit({ type: `${domain}/delete`, [`${domain}_id`]: item.id })
+    if (editing.value?.item.id === item.id && editing.value.domain === domain) stopEditing()
     await load()
   } catch {
     /* toasted */
@@ -140,6 +174,8 @@ const groups = computed(() =>
 )
 
 // English runs the kind into the button's sentence; other languages put it after a colon, as named.
+/** The options as typed so far, for picking which one a dropdown starts on. */
+const optionList = computed(() => [...new Set((fields.options ?? '').split('\n').map((o) => o.trim()).filter(Boolean))])
 const makeLabel = computed(() => tr('hp.make_x', { kind: locale.value.startsWith('en') ? HELPER_LABELS[kind.value].label.toLowerCase() : HELPER_LABELS[kind.value].label }))
 // The options' example, one per line: translations list them with commas.
 const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*/).join('\n'))
@@ -149,8 +185,8 @@ const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*
   <div class="helpers">
     <p v-if="unsupported" class="note">{{ tr('hp.unsupported') }}</p>
     <template v-else>
-      <section v-for="g in groups" :key="g.domain" class="card" :aria-label="g.label">
-        <h2>{{ g.label }}</h2>
+      <section v-for="(g, gi) in groups" :key="g.domain" class="card" :aria-label="g.label">
+        <h2>{{ g.label }}<NewPip v-if="gi === 0" id="edit-helpers" /></h2>
         <ul class="list">
           <li v-for="h in g.items" :key="h.item.id" :data-helper="h.eid">
             <button type="button" class="open" @click="ui.openEntity(h.eid)">
@@ -159,15 +195,22 @@ const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*
               <span v-if="g.domain === 'schedule'" class="week">{{ weekLine(h.item) }}</span>
             </button>
             <span class="state">{{ h.state }}</span>
-            <button type="button" class="icon-btn" :aria-label="tr('hp.delete_x', { name: h.item.name })" @click="remove(g.domain, h.item)"><Icon name="trash" :size="18" /></button>
+            <button type="button" class="icon-btn" :aria-label="tr('hp.edit_x', { name: h.item.name })" :aria-pressed="editing?.domain === g.domain && editing.item.id === h.item.id" data-testid="helper-edit" @click="edit(g.domain, h.item)"><Icon name="edit" :size="18" /></button>
+            <button type="button" class="icon-btn" :aria-label="tr('hp.delete_x', { name: h.item.name })" data-testid="helper-delete" @click="remove(g.domain, h.item)"><Icon name="trash" :size="18" /></button>
           </li>
         </ul>
       </section>
       <p v-if="!groups.length" class="note">{{ tr('hp.none') }}</p>
-      <section class="card" :aria-label="tr('hp.make')">
-        <h2>{{ tr('hp.make') }}<NewPip id="timers" /></h2>
-        <p class="hint">{{ tr('hp.intro') }}</p>
-        <div class="kinds" role="radiogroup" v-roving :aria-label="tr('hp.kind')">
+      <section ref="formCard" class="card" :aria-label="editing ? tr('hp.change_x', { name: editing.item.name }) : tr('hp.make')" data-testid="helper-form">
+        <template v-if="editing">
+          <h2>{{ tr('hp.change_x', { name: editing.item.name }) }}</h2>
+          <p class="hint">{{ tr('hp.edit_intro', { kind: HELPER_LABELS[editing.domain].label }) }}</p>
+        </template>
+        <template v-else>
+          <h2>{{ tr('hp.make') }}<NewPip id="timers" /></h2>
+          <p class="hint">{{ tr('hp.intro') }}</p>
+        </template>
+        <div v-if="!editing" class="kinds" role="radiogroup" v-roving :aria-label="tr('hp.kind')">
           <button
             v-for="d in HELPER_DOMAINS"
             :key="d"
@@ -182,7 +225,7 @@ const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*
             <span>{{ HELPER_LABELS[d].blurb }}</span>
           </button>
         </div>
-        <p class="blurb" aria-hidden="true">{{ HELPER_LABELS[kind].blurb }}</p>
+        <p v-if="!editing" class="blurb" aria-hidden="true">{{ HELPER_LABELS[kind].blurb }}</p>
         <form class="form" @submit.prevent="create">
           <label class="field wide">
             <span>{{ tr('nd.name') }}</span>
@@ -192,29 +235,68 @@ const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*
             <span>{{ tr('hp.icon') }}</span>
             <IconPicker v-model="fields.icon" />
           </label>
-          <template v-if="kind === 'input_number'">
-            <label class="field"><span>{{ tr('hp.f_min') }}</span><input v-model="fields.min" class="input" inputmode="decimal" placeholder="0" /></label>
-            <label class="field"><span>{{ tr('hp.f_max') }}</span><input v-model="fields.max" class="input" inputmode="decimal" placeholder="100" /></label>
+          <label v-if="kind === 'input_boolean'" class="field">
+            <span>{{ tr('hp.f_starts') }}</span>
+            <select v-model="fields.initial" class="input" data-testid="helper-initial">
+              <option :value="undefined">{{ tr('hp.o_last') }}</option>
+              <option value="off">{{ tr('hp.o_off') }}</option>
+              <option value="on">{{ tr('hp.o_on') }}</option>
+            </select>
+          </label>
+          <template v-else-if="kind === 'input_number'">
+            <label class="field"><span>{{ tr('hp.f_min') }}</span><input v-model="fields.min" class="input" inputmode="decimal" placeholder="0" data-testid="helper-min" /></label>
+            <label class="field"><span>{{ tr('hp.f_max') }}</span><input v-model="fields.max" class="input" inputmode="decimal" placeholder="100" data-testid="helper-max" /></label>
             <label class="field"><span>{{ tr('hp.f_step') }}</span><input v-model="fields.step" class="input" inputmode="decimal" placeholder="1" /></label>
             <label class="field"><span>{{ tr('hp.f_unit') }}</span><input v-model="fields.unit_of_measurement" class="input" placeholder="°C" /></label>
+            <label class="field">
+              <span>{{ tr('hp.f_shown_as') }}</span>
+              <select v-model="fields.mode" class="input" data-testid="helper-mode">
+                <option :value="undefined">{{ tr('hp.o_slider') }}</option>
+                <option value="box">{{ tr('hp.o_box') }}</option>
+              </select>
+            </label>
+            <label class="field"><span>{{ tr('hp.f_starts') }}</span><input v-model="fields.initial" class="input" inputmode="decimal" :placeholder="tr('hp.ph_last')" /></label>
           </template>
-          <label v-else-if="kind === 'input_select'" class="field wide">
-            <span>{{ tr('hp.f_options') }}</span>
-            <textarea v-model="fields.options" class="input options" :placeholder="optionsExample" data-testid="helper-options"></textarea>
-          </label>
+          <template v-else-if="kind === 'input_select'">
+            <label class="field wide">
+              <span>{{ tr('hp.f_options') }}</span>
+              <textarea v-model="fields.options" class="input options" :placeholder="optionsExample" data-testid="helper-options"></textarea>
+            </label>
+            <label class="field">
+              <span>{{ tr('hp.f_starts') }}</span>
+              <select v-model="fields.initial" class="input" data-testid="helper-initial">
+                <option :value="undefined">{{ tr('hp.o_last') }}</option>
+                <option v-for="o in optionList" :key="o" :value="o">{{ o }}</option>
+              </select>
+            </label>
+          </template>
           <template v-else-if="kind === 'input_text'">
             <label class="field"><span>{{ tr('hp.f_shortest') }}</span><input v-model="fields.min" class="input" inputmode="numeric" placeholder="0" /></label>
             <label class="field"><span>{{ tr('hp.f_longest') }}</span><input v-model="fields.max" class="input" inputmode="numeric" placeholder="100" /></label>
             <label class="field wide"><span>{{ tr('hp.f_pattern') }}</span><input v-model="fields.pattern" class="input" spellcheck="false" /></label>
+            <label class="field">
+              <span>{{ tr('hp.f_shown_as') }}</span>
+              <select v-model="fields.mode" class="input">
+                <option :value="undefined">{{ tr('hp.o_text') }}</option>
+                <option value="password">{{ tr('hp.o_password') }}</option>
+              </select>
+            </label>
+            <label class="field"><span>{{ tr('hp.f_starts') }}</span><input v-model="fields.initial" class="input" :placeholder="tr('hp.ph_last')" /></label>
           </template>
-          <label v-else-if="kind === 'input_datetime'" class="field">
-            <span>{{ tr('hp.f_holds') }}</span>
-            <select v-model="fields.has" class="input" data-testid="helper-has">
-              <option value="both">{{ tr('hp.o_both') }}</option>
-              <option value="date">{{ tr('hp.o_date') }}</option>
-              <option value="time">{{ tr('hp.o_time') }}</option>
-            </select>
-          </label>
+          <template v-else-if="kind === 'input_datetime'">
+            <label class="field">
+              <span>{{ tr('hp.f_holds') }}</span>
+              <select v-model="fields.has" class="input" data-testid="helper-has">
+                <option value="both">{{ tr('hp.o_both') }}</option>
+                <option value="date">{{ tr('hp.o_date') }}</option>
+                <option value="time">{{ tr('hp.o_time') }}</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>{{ tr('hp.f_starts') }}</span>
+              <input v-model="fields.initial" class="input" spellcheck="false" :placeholder="fields.has === 'time' ? '07:30:00' : fields.has === 'date' ? '2026-12-24' : '2026-12-24 07:30:00'" />
+            </label>
+          </template>
           <template v-else-if="kind === 'timer'">
             <label class="field"><span>{{ tr('hp.f_runs') }}</span><input v-model="fields.duration" class="input" placeholder="0:05:00" data-testid="helper-duration" /></label>
             <label class="check wide">
@@ -225,7 +307,7 @@ const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*
           <template v-else-if="kind === 'template'">
             <label class="field">
               <span>{{ tr('hp.f_gives') }}</span>
-              <select v-model="fields.template_type" class="input" data-testid="helper-template-type">
+              <select v-model="fields.template_type" class="input" :disabled="!!editing" data-testid="helper-template-type">
                 <option value="sensor">{{ tr('hp.o_value') }}</option>
                 <option value="binary_sensor">{{ tr('hp.o_onoff') }}</option>
               </select>
@@ -252,7 +334,7 @@ const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*
           <template v-else-if="kind === 'group'">
             <label class="field">
               <span>{{ tr('hp.f_of') }}</span>
-              <select v-model="fields.group_type" class="input" data-testid="helper-group-type">
+              <select v-model="fields.group_type" class="input" :disabled="!!editing" data-testid="helper-group-type">
                 <option v-for="[g, label] in GROUP_TYPES" :key="g" :value="g">{{ tr(label) }}</option>
               </select>
             </label>
@@ -306,12 +388,19 @@ const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*
             <label class="field"><span>{{ tr('hp.f_step') }}</span><input v-model="fields.step" class="input" inputmode="numeric" placeholder="1" /></label>
             <label class="field"><span>{{ tr('hp.f_min') }}</span><input v-model="fields.minimum" class="input" inputmode="numeric" :placeholder="tr('hp.ph_none')" /></label>
             <label class="field"><span>{{ tr('hp.f_max') }}</span><input v-model="fields.maximum" class="input" inputmode="numeric" :placeholder="tr('hp.ph_none')" /></label>
+            <label class="check wide">
+              <input type="checkbox" :checked="fields.restore !== 'false'" @change="fields.restore = ($event.target as HTMLInputElement).checked ? '' : 'false'" />
+              {{ tr('hp.keep_count') }}
+            </label>
           </template>
           <p v-if="problem" class="err wide" role="alert">{{ problem }}</p>
-          <div class="wide">
+          <p v-if="editing" class="hint wide">{{ tr('hp.edit_keeps') }}</p>
+          <div class="wide actions">
             <button type="submit" class="btn btn-primary" :disabled="creating" data-testid="helper-create">
-              <Icon name="plus" :size="18" />{{ makeLabel }}
+              <template v-if="editing"><Icon name="check" :size="18" />{{ tr('hp.save') }}</template>
+              <template v-else><Icon name="plus" :size="18" />{{ makeLabel }}</template>
             </button>
+            <button v-if="editing" type="button" class="btn" data-testid="helper-cancel" @click="stopEditing">{{ tr('gen.cancel') }}</button>
           </div>
         </form>
       </section>
@@ -396,6 +485,11 @@ const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*
 }
 .wide {
   grid-column: 1 / -1;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .options {
   min-height: 100px;

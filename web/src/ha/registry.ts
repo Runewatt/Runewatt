@@ -272,11 +272,16 @@ export function helperFields(domain: HelperDomain, f: Record<string, string>): R
   }
   let err: string | null = null
   switch (domain) {
+    case 'input_boolean':
+      if (f.initial === 'on' || f.initial === 'off') out.initial = f.initial === 'on'
+      break
     case 'input_number':
-      err = put('min', t('hp.f_min')) ?? put('max', t('hp.f_max')) ?? put('step', t('hp.f_step'))
+      err = put('min', t('hp.f_min')) ?? put('max', t('hp.f_max')) ?? put('step', t('hp.f_step')) ?? put('initial', t('hp.f_start'))
       if (!err && (out.min === undefined || out.max === undefined)) err = t('hp.e_range')
       if (!err && (out.min as number) >= (out.max as number)) err = t('hp.e_order')
+      if (!err && out.initial !== undefined && ((out.initial as number) < (out.min as number) || (out.initial as number) > (out.max as number))) err = t('hp.e_initial_range')
       if (f.unit_of_measurement?.trim()) out.unit_of_measurement = f.unit_of_measurement.trim()
+      if (f.mode === 'box') out.mode = 'box'
       break
     case 'input_select': {
       const opts = (f.options ?? '')
@@ -286,19 +291,26 @@ export function helperFields(domain: HelperDomain, f: Record<string, string>): R
       if (!opts.length) err = t('hp.e_option')
       else if (new Set(opts).size !== opts.length) err = t('hp.e_once')
       out.options = opts
+      const initial = (f.initial ?? '').trim()
+      if (initial && !opts.includes(initial)) err ??= t('hp.e_initial_option')
+      else if (initial) out.initial = initial
       break
     }
     case 'input_text':
       err = put('min', t('hp.f_shortest')) ?? put('max', t('hp.f_longest'))
       if (f.pattern?.trim()) out.pattern = f.pattern.trim()
+      if (f.mode === 'password') out.mode = 'password'
+      if (f.initial) out.initial = f.initial
       break
     case 'counter':
       err = put('initial', t('hp.f_start')) ?? put('step', t('hp.f_step')) ?? put('minimum', t('hp.f_min')) ?? put('maximum', t('hp.f_max'))
+      if (f.restore === 'false') out.restore = false
       break
     case 'input_datetime': {
       const has = f.has ?? 'both'
       out.has_date = has !== 'time'
       out.has_time = has !== 'date'
+      if (f.initial?.trim()) out.initial = f.initial.trim()
       break
     }
     case 'template': {
@@ -342,4 +354,95 @@ export function helperFields(domain: HelperDomain, f: Record<string, string>): R
     }
   }
   return err ?? out
+}
+
+/** Each kind's settings the form edits: one the form leaves empty is cleared (sent as null) on an edit. */
+const EDITABLE: Record<HelperDomain, readonly string[]> = {
+  input_boolean: ['initial'],
+  input_number: ['step', 'mode', 'unit_of_measurement', 'initial'],
+  input_select: ['initial'],
+  input_text: ['min', 'max', 'pattern', 'mode', 'initial'],
+  input_datetime: ['initial'],
+  input_button: [],
+  counter: ['initial', 'step', 'minimum', 'maximum', 'restore'],
+  timer: ['duration', 'restore'],
+  schedule: [],
+  template: ['unit_of_measurement'],
+  group: ['all', 'aggregate', 'ignore_non_numeric', 'unit_of_measurement'],
+}
+
+/** A helper's settings as the form's text fields, to edit it (the reverse of {@link helperFields}). */
+export function helperForm(domain: HelperDomain, item: HelperItem): Record<string, string> {
+  const f: Record<string, string> = { name: item.name ?? '' }
+  if (item.icon) f.icon = item.icon
+  const text = (...keys: string[]) => {
+    for (const k of keys) if (item[k] !== undefined && item[k] !== null) f[k] = String(item[k])
+  }
+  const flag = (k: string, on = true) => {
+    if (item[k] === on) f[k] = String(on)
+  }
+  switch (domain) {
+    case 'input_boolean':
+      if (typeof item.initial === 'boolean') f.initial = item.initial ? 'on' : 'off'
+      break
+    case 'input_number':
+      text('min', 'max', 'step', 'unit_of_measurement', 'mode', 'initial')
+      break
+    case 'input_select':
+      f.options = ((item.options as string[] | undefined) ?? []).join('\n')
+      text('initial')
+      break
+    case 'input_text':
+      text('min', 'max', 'pattern', 'mode', 'initial')
+      break
+    case 'input_datetime':
+      f.has = item.has_date === false ? 'time' : item.has_time === false ? 'date' : 'both'
+      text('initial')
+      break
+    case 'counter':
+      text('initial', 'step', 'minimum', 'maximum')
+      flag('restore', false)
+      break
+    case 'timer': {
+      // Over a day, the server writes `2 days, 1:00:00`: the form takes the hours (`49:00:00`).
+      const m = /^(\d+) days?, (\d+):(\d{2}:\d{2})$/.exec(String(item.duration ?? ''))
+      if (m) f.duration = `${Number(m[1]) * 24 + Number(m[2])}:${m[3]}`
+      else text('duration')
+      flag('restore')
+      break
+    }
+    case 'template':
+      text('template_type', 'state', 'unit_of_measurement')
+      break
+    case 'group':
+      f.group_type = groupType(item.group_type) ?? 'light'
+      f.entities = ((item.entities as string[] | undefined) ?? []).join('\n')
+      text('aggregate', 'unit_of_measurement')
+      flag('all')
+      flag('ignore_non_numeric')
+      break
+    case 'schedule':
+      for (const [day] of WEEK) f[day] = dayText(item[day] as ScheduleBlock[] | undefined)
+      break
+  }
+  return f
+}
+
+/**
+ * The fields of `<kind>/update` for an edited helper: the form's settings, with null for each one
+ * the helper had that the form now leaves empty. A schedule's times keep the data they carried.
+ */
+export function helperPatch(domain: HelperDomain, item: HelperItem, f: Record<string, string>): Record<string, unknown> | string {
+  const out = helperFields(domain, f)
+  if (typeof out === 'string') return out
+  for (const k of ['icon', ...EDITABLE[domain]]) if (!(k in out) && item[k] !== undefined && item[k] !== null) out[k] = null
+  if (domain === 'schedule')
+    for (const [day] of WEEK) {
+      const before = (item[day] as ScheduleBlock[] | undefined) ?? []
+      out[day] = (out[day] as ScheduleBlock[]).map((b) => {
+        const data = before.find((o) => o.from === b.from && o.to === b.to)?.data
+        return data ? { ...b, data } : b
+      })
+    }
+  return out
 }
