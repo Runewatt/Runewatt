@@ -384,6 +384,21 @@ async fn limited_token_never_sees_unreadable_entities() {
         }
     }
 
+    // The logbook: the lock changed above, but isn't in it (on its own connection, as ids rise
+    // per connection).
+    let mut lb = connect(&server, &t).await;
+    let since = (chrono::Utc::now() - chrono::Duration::hours(1)).to_rfc3339();
+    let (r, _) = call(&mut lb, 1, json!({"type": "logbook/get_events", "start_time": since})).await;
+    assert_eq!(r["success"], true, "{r}");
+    no_lock(&r, "logbook/get_events");
+    let (r, _) = call(
+        &mut lb,
+        2,
+        json!({"type": "logbook/get_events", "start_time": "2026-01-01T00:00:00Z", "end_time": "2026-03-01T00:00:00Z"}),
+    )
+    .await;
+    assert_eq!(r["success"], false, "a window over 31 days is refused: {r}");
+
     // Target expansion: an area target that reaches the lock is refused, as is "all" via a domain
     // that resolves to unreadable entities.
     let area = server.runewatt.registries.areas.list().into_iter().find(|a| a.name == "Living Room").unwrap().area_id;
@@ -452,6 +467,8 @@ async fn openapi_documents_every_route_and_command() {
         "runewatt/tokens/create",
         "runewatt/tokens/revoke",
         "history/history_during_period",
+        "logbook/get_events",
+        "logbook/event_stream",
     ] {
         let c =
             ws.iter().find(|c| c["name"] == name).unwrap_or_else(|| panic!("{name} missing from x-runewatt-websocket"));

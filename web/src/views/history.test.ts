@@ -26,7 +26,7 @@ async function until(cond: () => boolean, what: string, ms = 6000) {
 
 async function mount(path: string) {
   const pinia = createPinia()
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/history', component: HistoryView }] })
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/history', component: HistoryView }, { path: '/logbook', component: { render: () => null } }] })
   app = createApp({ template: '<RouterView />' }).use(pinia).use(router)
   hass = useHass(pinia)
   await hass.connectDemo()

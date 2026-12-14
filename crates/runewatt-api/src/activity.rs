@@ -195,7 +195,7 @@ impl Actor {
 
     /// The actor as shown to `viewer`: other tokens' names and ids only to admins (an
     /// automation's or satellite's id and name aren't secret).
-    fn json_for(&self, viewer: &Principal) -> Value {
+    pub fn json_for(&self, viewer: &Principal) -> Value {
         let mut v = json!({"user_name": self.user_name, "token_kind": self.token_kind, "via": self.via.as_str()});
         if matches!(self.via, Via::Automation | Via::Voice | Via::System) {
             v["token_id"] = json!(self.token_id);

@@ -200,6 +200,28 @@ from the app"), and so does the logbook card, for tokens with `history:read`.
 history in HA's format. Unreadable entities are skipped; at most 100 per call. `start_time`
 defaults to a day ago.
 
+## Logbook
+
+The WebSocket commands `logbook/get_events` and `logbook/event_stream` (scope `history:read`) list
+changes of state in the compatible API's shape, oldest first: `{when, entity_id, state, name,
+context_id, context_user_id, context_event_type, context_domain, context_service, context_name}`,
+with `when` in epoch seconds. Runewatt adds `context_actor`, the activity log's actor as the caller
+may see it (other people's token names only for admins, as in the activity log).
+
+- Parameters: `start_time` (required), `end_time` (default now), `entity_ids` (up to 100; default
+  every entity the token can read, up to 5,000 of them) and `limit` (1 to 5,000, the default: the
+  newest entries are kept). The window is at most 31 days; unreadable entities are skipped, and at
+  most 500,000 history points are read for one request.
+- Entries are changes of state read from history, so the logbook reaches back as far as history
+  does. Attribute-only updates aren't entries, and entities that change all the time are left out:
+  sensors with a unit or a `state_class`, counters and proximity.
+- The cause comes from the activity log: an automation's run says `automation_triggered` with the
+  automation's name in `context_name`, a script's `script_started`, and a service call its domain
+  and service. Share links get no causes.
+- `logbook/event_stream` sends `{events, start_time, end_time}` with the window's entries so far,
+  then `{events: [entry]}` as each change happens, until `end_time` (or until unsubscribed, when
+  there is none).
+
 Long-term statistics (docs/statistics.md) come from HA's `recorder/statistics_during_period`,
 `recorder/list_statistic_ids` and `recorder/get_statistics_metadata`, with the same scope and
 the same skipping.

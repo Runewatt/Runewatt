@@ -68,8 +68,8 @@ server; not for share links; 100 keys of up to 64 KiB each), `call_service`
 `person/*`, `render_template`, `subscribe_trigger`, `execute_script`,
 `persistent_notification/subscribe` and `persistent_notification/get` (docs/notifications.md),
 and from server extensions
-`history/history_during_period`, `recorder/*` statistics (docs/statistics.md) and `energy/*`
-(docs/energy.md).
+`history/history_during_period`, `logbook/get_events` and `logbook/event_stream` (docs/api.md),
+`recorder/*` statistics (docs/statistics.md) and `energy/*` (docs/energy.md).
 Error codes used: `invalid_format`, `id_reuse`, `not_found`, `unknown_command`, `unauthorized`,
 `not_allowed`, `service_validation_error`, `home_assistant_error`. Slow clients are disconnected once
 4096 messages **or 16 MiB** are queued (v0.2 gate N2).

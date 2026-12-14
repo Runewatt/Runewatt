@@ -1,6 +1,8 @@
 //! The activity log (who changed what) is kept with history, so it survives restarts, and what
-//! comes back from disk is filtered for the viewer just like what's in memory.
+//! comes back from disk is filtered for the viewer just like what's in memory. The logbook
+//! commands read both.
 
+use futures::{SinkExt, StreamExt};
 use runewatt_api::auth::TokenKind;
 use runewatt_api::scope::ScopeSet;
 use runewatt_server::plugins::PluginOptions;
@@ -8,6 +10,7 @@ use runewatt_server::{Server, ServerOptions};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::time::Duration;
+use tokio_tungstenite::tungstenite::Message;
 
 const LAMP: &str = "light.living_room_lamp";
 
@@ -102,5 +105,86 @@ async fn the_activity_log_survives_a_restart() {
     let starts: Vec<Value> = activity(&s, &owner, "?audit=true&via=system").await;
     assert_eq!(starts.len(), 2, "{starts:?}");
     assert!(starts.iter().all(|e| e["event"] == "started" && e["detail"]["version"] == env!("CARGO_PKG_VERSION")));
+    s.shutdown().await.unwrap();
+}
+
+type Ws = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+async fn connect(s: &Server, token: &str) -> Ws {
+    let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://{}/api/websocket", s.local_addr)).await.unwrap();
+    ws.next().await;
+    send(&mut ws, json!({"type": "auth", "access_token": token})).await;
+    assert_eq!(recv(&mut ws).await["type"], "auth_ok");
+    ws
+}
+
+async fn send(ws: &mut Ws, v: Value) {
+    ws.send(Message::Text(v.to_string().into())).await.unwrap();
+}
+
+async fn recv(ws: &mut Ws) -> Value {
+    loop {
+        let m = tokio::time::timeout(Duration::from_secs(30), ws.next()).await.expect("ws timeout");
+        if let Message::Text(t) = m.unwrap().unwrap() {
+            return serde_json::from_str(&t).unwrap();
+        }
+    }
+}
+
+/// The live logbook says what turned the lamp on, and so does reading it back; numeric sensors
+/// aren't in it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_logbook_says_what_caused_a_change() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = start(tmp.path()).await;
+    let owner = s.initial_token.clone().unwrap();
+    let since = (chrono::Utc::now() - chrono::Duration::minutes(5)).to_rfc3339();
+    let mut ws = connect(&s, &owner).await;
+    send(&mut ws, json!({"id": 1, "type": "logbook/event_stream", "start_time": since, "entity_ids": [LAMP, "sensor.sun_elevation"]})).await;
+    // The result, then the history so far.
+    let mut got_result = false;
+    let mut got_history = false;
+    while !(got_result && got_history) {
+        let m = recv(&mut ws).await;
+        got_result |= m["type"] == "result" && m["success"] == true;
+        got_history |= m["type"] == "event" && m["event"]["start_time"].is_number();
+    }
+    let (st, v) = rest(&s, &owner, "POST", "/api/services/light/turn_on", Some(json!({"entity_id": LAMP}))).await;
+    assert_eq!(st, 200, "{v}");
+    let live = loop {
+        let m = recv(&mut ws).await;
+        if let Some(e) = m["event"]["events"].as_array().and_then(|e| e.iter().find(|e| e["entity_id"] == LAMP)) {
+            break e.clone();
+        }
+    };
+    assert_eq!(live["state"], "on", "{live}");
+    assert_eq!(live["context_domain"], "light", "{live}");
+    assert_eq!(live["context_service"], "turn_on", "{live}");
+    assert!(live["context_actor"]["via"] == "rest", "{live}");
+
+    // Read back, once the recorder and the activity log have it.
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let mut id = 2;
+    let entry = loop {
+        send(&mut ws, json!({"id": id, "type": "logbook/get_events", "start_time": since})).await;
+        let r = loop {
+            let m = recv(&mut ws).await;
+            if m["id"] == id && m["type"] == "result" {
+                break m;
+            }
+        };
+        id += 1;
+        let list = r["result"].as_array().cloned().unwrap_or_default();
+        assert!(list.iter().all(|e| !e["entity_id"].as_str().unwrap().starts_with("sensor.")), "{list:?}");
+        if let Some(e) =
+            list.into_iter().find(|e| e["entity_id"] == LAMP && e["state"] == "on" && e.get("context_actor").is_some())
+        {
+            break e;
+        }
+        assert!(std::time::Instant::now() < deadline, "the logbook never had the change: {r}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    assert_eq!(entry["context_service"], "turn_on", "{entry}");
+    assert!(entry["when"].is_number());
     s.shutdown().await.unwrap();
 }

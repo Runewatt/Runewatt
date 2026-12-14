@@ -14,6 +14,7 @@ export const router = createRouter({
     { path: '/dashboards/themes', name: 'dashboard-themes', component: () => import('./views/ThemeEditorView.vue'), meta: { title: 'Dashboard themes' } },
     { path: '/energy', name: 'energy', component: () => import('./views/EnergyView.vue'), meta: { title: 'Energy' } },
     { path: '/history', name: 'history', component: () => import('./views/HistoryView.vue'), meta: { title: 'History' } },
+    { path: '/logbook', name: 'logbook', component: () => import('./views/LogbookView.vue'), meta: { title: 'Logbook' } },
     { path: '/entities', name: 'entities', component: () => import('./views/EntitiesView.vue'), meta: { title: 'Entities', offline: true } },
     { path: '/plugin-pages/:plugin/:page', name: 'plugin-page', component: () => import('./views/PluginPageView.vue'), meta: { title: 'Plugin page' } },
     { path: '/automations', name: 'automations', component: () => import('./views/AutomationsView.vue'), meta: { title: 'Automations' } },

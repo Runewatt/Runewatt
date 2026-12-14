@@ -864,6 +864,28 @@ custom start and end (up to a year), with Earlier and Later to step through time
   (ISO 8601) for a custom window, so a view can be bookmarked or shared.
 - The demo serves made-up hourly statistics for its measuring sensors (`history/mockStats.ts`).
 
+## Logbook (`/logbook`)
+
+What changed in the home, newest first, as sentences (`views/LogbookView.vue`, with its parts in
+`web/src/logbook/`): "Front door opened", "Kitchen light turned off by the Kitchen motion
+automation". It uses the same picker and window as History (up to 31 days), and the same address
+form, so each page links to the other with what's shown.
+
+- Entries come from `logbook/get_events` and `logbook/event_stream` (docs/api.md, "Logbook").
+  Nothing picked means everything the token can read. While the window reaches now, the page
+  subscribes to the stream, which sends the past and then each new entry; more than 100 entities
+  are read in batches of 100 at once, with the stream (unfiltered, filtered in the page) started
+  first so nothing falls between.
+- Sensors with a unit or a `state_class`, counters and proximity aren't in it (nor offered in the
+  picker); History shows them.
+- The words fit the device: doors and windows open and close, motion is detected and clears, locks
+  lock, people arrive and leave; anything else turns on or off or changes to a state. The cause is
+  the activity log's actor ("by Sam, from the app", "by the Porch at sunset automation"), the same
+  wording as the entity view.
+- The feed is drawn only near the screen (`components/VirtualList.vue`), with a heading per day; it
+  keeps the newest 5,000 entries and says so when it reaches them. Clicking an entry opens the
+  entity.
+
 ## Automations pages (`/automations`, `/automations/:id`)
 
 The list, review queue, editor and the panels are described in

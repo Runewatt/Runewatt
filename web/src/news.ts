@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'logbook', date: '2026-12-14', where: '/logbook', crumb: ['Logbook'],
+    title: 'A Logbook page',
+    body: 'The Logbook lists what changed in your home as plain sentences, such as "Front door opened" or "Kitchen light turned off by the Kitchen motion automation", with who or what caused it when Runewatt knows. Pick areas, devices or entities and a window to narrow it down; while the window reaches now, new entries arrive as they happen. Click one to open that entity. Sensors that change all the time stay in History.',
+  },
+  {
     id: 'history', date: '2026-12-14', where: '/history', crumb: ['History'],
     title: 'A History page',
     body: 'History shows what any entities, areas or devices did over the last hour, today, yesterday, a week, a month or any window you choose. Sensors with readings draw as lines, one chart per unit, and everything else as bars of its states. Past the few days of full history, hourly averages, lows and highs from long-term statistics fill in, and the page says where. Drag across a chart to zoom in, and copy the address to share the view.',

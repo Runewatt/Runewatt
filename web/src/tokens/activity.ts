@@ -143,7 +143,11 @@ export function describeChange(e: ActivityEntry, nameOf: (entityId: string) => s
 
 /** "by Sam, from the app", "by the Porch at sunset automation", "by voice, on Kitchen", "by Claude over MCP". */
 export function changedBy(e: ActivityEntry): string {
-  const a = e.actor
+  return byActor(e.actor)
+}
+
+/** The same, for an actor on its own (a logbook entry's `context_actor`). */
+export function byActor(a: ActivityEntry['actor']): string {
   if (a.via === 'system') return t('by.runewatt')
   if (a.via === 'voice') return a.token_name ? t('by.voice_on', { name: a.token_name }) : t('by.voice')
   if (a.token_kind === 'script') return a.token_name ? t('by.script_named', { name: a.token_name }) : t('by.script')

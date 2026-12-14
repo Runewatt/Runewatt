@@ -57,6 +57,7 @@ const commands = computed<Command[]>(() => {
     { id: 'go-home', title: t('pal.go', { page: t('nav.home') }), icon: 'home', group: 'go', run: () => router.push('/'), weight: 5 },
     { id: 'go-entities', title: t('pal.go', { page: t('nav.entities') }), icon: 'list', group: 'go', run: () => router.push('/entities'), weight: 5 },
     { id: 'go-history', title: t('pal.go', { page: t('nav.history') }), icon: 'chart', group: 'go', keywords: 'graph chart statistics past', run: () => router.push('/history'), weight: 5 },
+    { id: 'go-logbook', title: t('pal.go', { page: t('nav.logbook') }), icon: 'clock', group: 'go', keywords: 'log events changes activity feed who', run: () => router.push('/logbook'), weight: 5 },
     { id: 'go-plugins', title: t('pal.go', { page: t('nav.plugins') }), icon: 'package', group: 'go', run: () => router.push('/plugins'), weight: 5 },
     { id: 'go-settings', title: t('pal.go', { page: t('nav.settings') }), icon: 'sliders', group: 'go', run: () => router.push('/settings'), weight: 5 },
   ]

@@ -21,6 +21,7 @@ import { BackupsMock } from './mockBackups'
 import { EnergyMock } from '@/energy/mock'
 import { AccountsError, AccountsMock } from './mockAccounts'
 import { PluginUiDemo } from '@/plugin-ui/demo'
+import { mockLiveEntry, mockLogbook } from '@/logbook/mock'
 
 /** The demo's Zigbee stick (Settings › Radios). */
 const STICK = '/host/dev/serial/by-id/usb-ITead_Sonoff_Zigbee_3.0_USB_Dongle_Plus_ce8aa0b1ad4bed11-if00-port0'
@@ -32,6 +33,7 @@ type Sub =
   | { kind: 'plugins' }
   | { kind: 'attention'; last: string }
   | { kind: 'notes' }
+  | { kind: 'logbook'; ids?: string[]; until?: number }
 
 interface Note {
   notification_id: string
@@ -310,6 +312,10 @@ class MockServer {
       for (const [id, sub] of sock.subs) {
         if (sub.kind === 'entities' && (!sub.ids || sub.ids.includes(entityId))) sock.push({ id, type: 'event', event: { c: diff } })
         if (sub.kind === 'events' && (!sub.eventType || sub.eventType === 'state_changed')) sock.push({ id, type: 'event', event })
+        if (sub.kind === 'logbook' && (sub.until === undefined || Date.parse(t) / 1000 <= sub.until)) {
+          const entry = mockLiveEntry(prev, next, sub.ids)
+          if (entry) sock.push({ id, type: 'event', event: { events: [entry] } })
+        }
       }
     }
   }
@@ -837,6 +843,18 @@ class MockServer {
             if (pts.length) out[id] = pts.map((p, i) => ({ ...p, s: this.shownPoint(e, p.s), ...(i === 0 ? { a: {} } : {}) }))
           }
           return ok(out)
+        }
+        case 'logbook/get_events':
+        case 'logbook/event_stream': {
+          const start = Date.parse(String(msg.start_time)) / 1000
+          const until = msg.end_time ? Date.parse(String(msg.end_time)) / 1000 : undefined
+          if (!Number.isFinite(start)) return fail('invalid_format', 'start_time is required')
+          const ids = msg.entity_ids === undefined ? undefined : asArray(msg.entity_ids)
+          const list = mockLogbook(this.history, (id) => this.entities.get(id), start, until ?? Date.now() / 1000, ids).slice(-5000)
+          if (msg.type === 'logbook/get_events') return ok(list)
+          sock.subs.set(msg.id, { kind: 'logbook', ids, until })
+          ok()
+          return sock.push({ id: msg.id, type: 'event', event: { events: list, start_time: start, end_time: until ?? Date.now() / 1000 } })
         }
         // ---- Runewatt plugin API (proposed) ----
         case 'runewatt/performance': {

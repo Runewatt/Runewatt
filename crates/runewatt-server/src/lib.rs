@@ -23,6 +23,7 @@ pub mod helpers;
 pub mod home_mode;
 pub mod icons;
 pub mod images;
+pub mod logbook;
 pub mod media_art;
 pub mod mobile_app;
 pub mod mqtt_broker;
@@ -294,8 +295,9 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     // Zigbee2MQTT, run by Runewatt on the broker for a USB stick (Settings › Radios).
     let zigbee = zigbee::Zigbee::new(&opts.config_dir, mqtt.clone());
     let zwave = zwave::Zwave::new(&opts.config_dir, mqtt.clone(), opts.mqtt.clone());
-    let mut state =
-        AppState::new(runewatt.clone(), auth.clone()).with_extension(Arc::new(HistoryExt(recorder.clone())));
+    let mut state = AppState::new(runewatt.clone(), auth.clone())
+        .with_extension(Arc::new(HistoryExt(recorder.clone())))
+        .with_extension(Arc::new(logbook::LogbookExt { recorder: recorder.clone(), runewatt: runewatt.clone() }));
     // Who changed what, kept with history (the durable logbook). Set up before plugins start:
     // their first catalog check may update some, which the audit log notes.
     state.activity.set_store(recorder.clone());

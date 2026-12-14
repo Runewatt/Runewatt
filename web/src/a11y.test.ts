@@ -89,6 +89,7 @@ const PAGES: [path: string, ready: string][] = [
   ['/scenes', '#main h1'],
   ['/energy', '#main h1'],
   ['/history?area=living_room', '#main h1'],
+  ['/logbook', '#main h1'],
   ['/plugins', '#main h1'],
   ['/plugin-pages', '#main h1'],
   ['/dashboards/themes', '#main h1'],

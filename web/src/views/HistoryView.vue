@@ -4,7 +4,7 @@
 // Raw history is kept for days; past it, hourly long-term statistics (mean, low, high) stand in,
 // and the page says so. The address holds what's shown, so a view can be bookmarked or shared.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import TargetPicker from '@/components/TargetPicker.vue'
@@ -183,6 +183,7 @@ const empty = computed(() => !ids.value.length)
         <h1>{{ t('nav.history') }}<NewPip id="history" /></h1>
         <p class="sub">{{ t('hist.sub') }}</p>
       </div>
+      <RouterLink class="btn btn-small" :to="{ path: '/logbook', query: route.query }" data-testid="history-to-logbook"><Icon name="clock" :size="16" />{{ t('hist.to_logbook') }}</RouterLink>
     </header>
 
     <section class="controls" :aria-label="t('hist.what')">
