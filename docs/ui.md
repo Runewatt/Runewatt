@@ -246,6 +246,11 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
   "labels": { "case": "upper", "tracking": 0.12, "font": "numbers" }, // optional: small captions (field labels,
                                     //   a card's kind, section notes, the greeting): case and tracking as for
                                     //   headings, font display | body | numbers (body, as written, by default)
+  "widgets": { "gauge": "ticks", "keys": "bank", "slider": "bar", "chart": "bars", "tag": "code" },
+                                    // optional: the shape of controls (below); each one defaults to today's look:
+                                    //   gauge arc | ticks, keys separate | bank, slider round | bar,
+                                    //   chart line | steps | bars, tag none | code
+  "readout": { "bg": "#1E150D", "ink": "#F2AE4A" }, // optional: big numbers in an inset window, ink 4.5:1 on bg
   "effects": {
     "glow": 1.1,                    // light glow, 0–2
     "outline": false,               // strong borders (same as "border": "line")
@@ -374,6 +379,28 @@ whose captions read like stamped or printed form labels. Components write
 `font-variant-caps: var(--label-caps, normal)` and `letter-spacing: var(--label-tracking, normal)`.
 Settings keeps its own steady captions, and a dashboard with its own theme puts the defaults back.
 
+**Widget forms.** `widgets` changes the shape of controls rather than their colors, for themes
+that want hardware-panel forms. Every key is optional and its first value is today's look:
+- `gauge: "ticks"` draws the thermostat as a ruled dial: minor and numbered major ticks, lit up to
+  the target, a flat pointer for the current reading and a notch for the target (the notch is the
+  keyboard slider, as the knob is on the arc).
+- `keys: "bank"` joins the thermostat's mode keys, its minus/target/plus stepper, the tile key
+  rows and the media card's previous/play/next into one framed row of square keys, 2 px apart on
+  the line color, lettered like the caption `labels`. The selected key keeps the selected fill.
+- `slider: "bar"` gives every range slider a flat bar thumb on a thicker square track cut into
+  ten steps, like a stepped level bar.
+- `chart: "steps"` holds each reading flat until the next one; `chart: "bars"` draws tile
+  history as 24 bars, each the mean of its slot.
+- `tag: "code"` puts a small boxed code beside tile names, the domain's letter and two digits
+  that stay the same for the entity ("L-05"); it is decoration and hidden from screen readers.
+
+**Readouts.** `readout` sets big numbers (the thermostat's reading and target, sensor tile
+readings, the media card's times) in an inset window: `ink` on `bg` in the numbers face, like
+digits behind glass, on light themes too. The ink must reach 4.5:1 on the window.
+
+Both are compiled to variables (`widgetVars` in `themes/apply.ts`), and components draw every
+form and let the variable pick one, so a dashboard with its own theme puts the defaults back.
+
 **Lit controls.** The area card's light chip and the icons of toggle, button and list rows that
 are on are filled with `var(--lit)` and drawn in `var(--lit-ink)`. By default that is
 `state-light` with dark ink; `effects.lit: "tint"` makes it `state-light` at 20% over `surface-2`
@@ -411,7 +438,13 @@ switch knobs), `--surface-filter` and `--card-blur` (glass); `--text-glow`; `--s
 `--corner-shape` (one to four values, like `border-radius`), `--corner-cut` and `--corner-odd-cut`;
 `--radius-pill`, `--pill-shape`, `--pill-cut` and `--pill-odd-cut`; `--radius-dot` and `--dot-shape`; `--display-weight`, `--tracking`,
 `--title-transform`, `--title-caps`, `--heading-icon` and `--heading-bar` (headings); `--weight-body`, `--weight-label` and `--weight-strong`
-(text weights); `--label-font`, `--label-transform`, `--label-caps` and `--label-tracking` (caption labels); `--chosen` and `--chosen-ink` (selected fills); `--lit` and `--lit-ink` (lit controls); `--focus-style` and `--focus-w` (the focus ring);
+(text weights); `--label-font`, `--label-transform`, `--label-caps` and `--label-tracking` (caption labels);
+`--gauge-arc` and `--gauge-ticks` (dial forms); `--keys-gap`, `--keys-pad`, `--keys-bg`, `--keys-width`,
+`--keys-align`, `--key-grow`, `--key-radius`, `--key-bg`, `--key-font`, `--key-transform` and `--key-tracking` (key banks);
+`--thumb-w`, `--thumb-h`, `--thumb-radius`, `--range-track`, `--range-track-radius` and `--range-marks`
+(sliders); `--chart-line`, `--chart-steps` and `--chart-bars` (tile charts); `--tile-tag`; `--readout-bg`,
+`--readout-ink`, `--readout-font`, `--readout-pad`, `--readout-edge`, `--readout-scale` and `--readout-tracking` (readouts;
+the unset ones are `initial`, so components fall back to today's values); `--chosen` and `--chosen-ink` (selected fills); `--lit` and `--lit-ink` (lit controls); `--focus-style` and `--focus-w` (the focus ring);
 `--icon-stroke`; `--photo-display`, `--photo-cover`, `--photo-position`, `--photo-h`, `--photo-inset`,
 `--photo-arch`, `--photo-shade`, `--photo-overlay-color`, `--photo-ink`, `--photo-fallback-display`,
 `--photo-fallback-tint`, `--photo-fallback-image`, `--photo-badge`, `--photo-line`, `--photo-badge-bare` and
@@ -422,7 +455,7 @@ colors); `--nav-bg`, `--nav-menu-bg`, `--nav-surface`, `--nav-ink`, `--nav-ink-m
 set the page variables from these in their own scope); `--nav-block-1` to `--nav-block-6` (an
 `elbow` frame's blocks).
 Panels that draw on `--surface` also set `backdrop-filter: var(--surface-filter)`. Themed dashboards
-reset the glass, glow, corner-shape, pill, dot, icon-stroke, heading and photo variables in their scope. Derived in CSS with `color-mix()`: `--ink-faint`, `--accent-soft`, `--on-soft`,
+reset the glass, glow, corner-shape, pill, dot, icon-stroke, heading, widget, readout and photo variables in their scope. Derived in CSS with `color-mix()`: `--ink-faint`, `--accent-soft`, `--on-soft`,
 `--danger-soft`, `--warn-soft`.
 
 Where the state tokens are used: climate dial and sensor graphs (`state-heat`, `state-cool`), lock
@@ -442,8 +475,9 @@ Rules:
   or glass it adds ink, ink-muted and accent on each backdrop field and on glass over each, and
   state colors on glass. **Every built-in theme passes every row** (`themes.test.ts`).
 - `validateTheme()` refuses a backdrop or glass that leaves `ink` below 4.5:1, a photo tint that
-  leaves `accent-ink` below it, and nav colors whose text doesn't reach it (the audit has the same
-  rows).
+  leaves `accent-ink` below it, nav colors whose text doesn't reach it, and a readout whose ink
+  doesn't reach 4.5:1 on its window (the audit has the same rows). Unknown `widgets` values are
+  refused; unknown `widgets` and `readout` keys get a warning.
 
 ### Built-in themes
 

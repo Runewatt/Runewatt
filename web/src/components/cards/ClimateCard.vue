@@ -4,7 +4,7 @@ import type { HassEntity } from '@/ha/types'
 import Icon from '../Icon.vue'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
-import { entityName, stateWord } from '@/utils/entity'
+import { entityName, stateWord, tileCode } from '@/utils/entity'
 import { num, t } from '@/i18n'
 import { vRoving } from '@/composables/roving'
 
@@ -105,6 +105,30 @@ const fillPath = computed(() => {
 const knob = computed(() => pt(targetAngle.value))
 const tick = computed(() => [pt(currentAngle.value, R - 13), pt(currentAngle.value, R - 5)] as const)
 
+// ---- ruled dial (a theme's `widgets.gauge: ticks`; drawn always, shown by CSS) ----
+// Minor ticks at a round step that gives at most 40 of them, a numbered major every fifth; the
+// ticks up to the target (from it, when cooling) are lit like the arc's fill.
+const scale = computed(() => {
+  const span = max.value - min.value
+  const minor = [0.5, 1, 2, 5, 10, 20].find((s) => span / s <= 40) ?? 50
+  const lit = active.value && Number.isFinite(target.value) && !rangeMode.value
+  const cool = mode.value === 'cool'
+  const marks: { key: number; v: number; major: boolean; lit: boolean; x1: number; y1: number; x2: number; y2: number; lx: number; ly: number }[] = []
+  for (let i = Math.ceil(min.value / minor - 1e-9); i * minor <= max.value + 1e-9; i++) {
+    const v = i * minor
+    const major = i % 5 === 0
+    const deg = angleOf(v)
+    const [x1, y1] = pt(deg, major ? R - 16 : R - 10)
+    const [x2, y2] = pt(deg, R)
+    const [lx, ly] = pt(deg, R + 15)
+    marks.push({ key: i, v, major, lit: lit && (cool ? v >= target.value : v <= target.value), x1, y1, x2, y2, lx, ly })
+  }
+  return marks
+})
+const needle = computed(() => [pt(currentAngle.value, R - 30), pt(currentAngle.value, R + 2)] as const)
+const notch = computed(() => `translate(${knob.value[0].toFixed(2)} ${knob.value[1].toFixed(2)}) rotate(${targetAngle.value.toFixed(2)})`)
+const code = computed(() => tileCode(props.entity.entity_id))
+
 const tone = computed(() => {
   if (!active.value) return 'var(--ink-faint)'
   if (mode.value === 'cool' || action.value === 'cooling') return 'var(--state-cool)'
@@ -173,9 +197,18 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
         @pointerup="onUp"
         @pointercancel="onUp"
       >
-        <path :d="track" class="track" />
-        <path v-if="fillPath" :d="fillPath" class="fill" />
-        <line v-if="Number.isFinite(current)" :x1="tick[0][0]" :y1="tick[0][1]" :x2="tick[1][0]" :y2="tick[1][1]" class="tick" />
+        <g class="arc-style">
+          <path :d="track" class="track" />
+          <path v-if="fillPath" :d="fillPath" class="fill" />
+          <line v-if="Number.isFinite(current)" :x1="tick[0][0]" :y1="tick[0][1]" :x2="tick[1][0]" :y2="tick[1][1]" class="tick" />
+        </g>
+        <g class="tick-style">
+          <line v-for="m in scale" :key="m.key" :x1="m.x1" :y1="m.y1" :x2="m.x2" :y2="m.y2" class="mark" :class="{ major: m.major, lit: m.lit }" />
+          <template v-for="m in scale" :key="`n${m.key}`">
+            <text v-if="m.major" :x="m.lx" :y="m.ly" class="mark-num">{{ num(m.v) }}</text>
+          </template>
+          <line v-if="Number.isFinite(current)" :x1="needle[0][0]" :y1="needle[0][1]" :x2="needle[1][0]" :y2="needle[1][1]" class="needle" />
+        </g>
         <g
           v-if="canAdjust && Number.isFinite(target)"
           class="knob"
@@ -189,8 +222,9 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
           :aria-valuetext="`${target}${unit}`"
           @keydown="onKey"
         >
-          <circle :cx="knob[0]" :cy="knob[1]" r="13" class="knob-halo" />
-          <circle :cx="knob[0]" :cy="knob[1]" r="8.5" class="knob-dot" />
+          <circle :cx="knob[0]" :cy="knob[1]" r="13" class="knob-halo arc-style" />
+          <circle :cx="knob[0]" :cy="knob[1]" r="8.5" class="knob-dot arc-style" />
+          <rect x="-12" y="-4.5" width="24" height="9" :transform="notch" class="notch tick-style" />
         </g>
       </svg>
       <div class="readout" aria-hidden="true">
@@ -201,7 +235,7 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
 
     <div class="side">
       <div class="head">
-        <h3 class="title">{{ name }}</h3>
+        <h3 class="title"><span class="tile-tag" aria-hidden="true">{{ code }}</span> {{ name }}</h3>
         <button class="icon-btn" type="button" :aria-label="t('dt.details', { name })" @click="ui.openEntity(entity.entity_id)"><Icon name="chevron" :size="18" /></button>
       </div>
       <p class="status" aria-live="polite">
@@ -259,13 +293,57 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
 .dial.dragging {
   cursor: grabbing;
 }
+/* The theme picks the arc or the ruled dial (themes/apply.ts widgetVars); both are drawn. */
+.arc-style {
+  display: var(--gauge-arc, inline);
+}
+.tick-style {
+  display: var(--gauge-ticks, none);
+}
+.mark {
+  stroke: var(--line);
+  stroke-width: 1.5;
+}
+.mark.major {
+  stroke: var(--ink-muted);
+  stroke-width: 2.5;
+}
+.mark.lit {
+  stroke: var(--tone);
+}
+.mark-num {
+  fill: var(--ink-muted);
+  stroke: none;
+  font-family: var(--font-num);
+  font-size: 14px;
+  font-weight: var(--weight-strong);
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.needle {
+  stroke: var(--ink);
+  stroke-width: 3.5;
+}
+.notch {
+  fill: var(--tone);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+.dial.off .notch {
+  fill: var(--surface-3);
+}
+.knob:focus-visible .notch {
+  stroke: var(--focus);
+  stroke-width: 3;
+}
 .track {
   fill: none;
   stroke: var(--surface-3);
   stroke-width: 12;
   stroke-linecap: round;
 }
-.fill {
+/* Through .dial: a dashboard gives the card itself the class "fill". */
+.dial .fill {
   fill: none;
   stroke: var(--tone);
   stroke-width: 12;
@@ -308,17 +386,24 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
   pointer-events: none;
 }
 .now {
-  font-family: var(--font-display);
+  font-family: var(--readout-font, var(--font-display));
   font-stretch: 75%;
   font-weight: var(--weight-label);
-  font-size: var(--t-3xl);
+  /* A readout window is scaled down twice here, so it sits inside the dial's ticks. */
+  font-size: calc(var(--t-3xl) * var(--readout-scale, 1) * var(--readout-scale, 1));
   line-height: 1;
-  letter-spacing: -0.03em;
+  letter-spacing: var(--readout-tracking, -0.03em);
   font-variant-numeric: tabular-nums;
+  /* A theme's readout window (themes/apply.ts widgetVars); none by default. */
+  background: var(--readout-bg, none);
+  color: var(--readout-ink, inherit);
+  padding: var(--readout-pad, 0);
+  border-radius: var(--radius-s);
+  box-shadow: var(--readout-edge, none);
 }
 .now small {
   font-size: 0.45em;
-  color: var(--ink-muted);
+  color: var(--readout-ink, var(--ink-muted));
   vertical-align: top;
   margin-left: 2px;
 }
@@ -354,13 +439,18 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
 }
 .stepper {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: var(--keys-align, center);
+  gap: var(--keys-gap, 8px);
+  /* A theme's key bank (themes/apply.ts widgetVars) joins the keys and target in a frame. */
+  padding: var(--keys-pad, 0);
+  background: var(--keys-bg, none);
+  width: var(--keys-width, auto);
 }
 .big {
   width: 44px;
   height: 44px;
-  background: var(--surface-2);
+  background: var(--key-bg, var(--surface-2));
+  border-radius: var(--key-radius, var(--radius-dot));
   color: var(--ink);
 }
 .big[disabled] {
@@ -368,13 +458,19 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
   cursor: default;
 }
 .target {
-  font-family: var(--font-display);
+  display: grid;
+  place-items: center;
+  font-family: var(--readout-font, var(--font-display));
   font-weight: var(--weight-label);
   font-stretch: 80%;
-  font-size: var(--t-xl);
+  font-size: calc(var(--t-xl) * var(--readout-scale, 1));
+  letter-spacing: var(--readout-tracking, normal);
   min-width: 3.4ch;
   text-align: center;
   font-variant-numeric: tabular-nums;
+  background: var(--readout-bg, var(--key-bg, none));
+  color: var(--readout-ink, inherit);
+  padding: var(--readout-pad, 0);
 }
 .target.dim {
   color: var(--ink-faint);
@@ -382,25 +478,33 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
 .modes {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--keys-gap, 6px);
+  padding: var(--keys-pad, 0);
+  background: var(--keys-bg, none);
+  width: var(--keys-width, auto);
 }
 .mode {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  flex-grow: var(--key-grow, 0);
   gap: 5px;
   min-height: 32px;
   padding: 0 11px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--key-radius, var(--radius-pill));
+  font-family: var(--key-font, inherit);
+  text-transform: var(--key-transform, none);
+  letter-spacing: var(--key-tracking, normal);
   font-size: var(--t-xs);
   font-weight: var(--weight-strong);
   color: var(--ink-muted);
-  background: var(--surface-2);
+  background: var(--key-bg, var(--surface-2));
   transition: background-color 200ms, color 200ms;
 }
 /* Touch screens: a mode is a finger-sized pill (base.css widens the hit area the rest of the way). */
 @media (pointer: coarse) {
   .modes {
-    gap: 8px;
+    gap: var(--keys-gap, 8px);
   }
   .mode {
     min-height: 40px;

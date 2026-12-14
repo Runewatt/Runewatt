@@ -17,6 +17,8 @@
 //! * `nav` colors the navigation rail, its text and (optionally) its selected item, with the
 //!   same floors as the page; it may frame the rail with flat color `blocks`, each of which the
 //!   nav text must read on too;
+//! * `widgets` picks the form of tile gauges, key rows, sliders, charts and title tags from
+//!   built-in lists, and `readout` colors inset readout windows, whose digits need 4.5:1;
 //! * `texture` lays one of the pack's own images (`assets/…`) over the page, tiled; the pack
 //!   checks its size and that ink stays readable over it (`crate::theme_pack`).
 //!
@@ -84,6 +86,16 @@ pub const SELECTED_FILLS: &[&str] = &["ink", "selection"];
 /// How lit controls show a light that is on: filled with `state-light`, or a soft tint of it with
 /// the light color, deepened until it reads, as text.
 pub const LIT_STYLES: &[&str] = &["fill", "tint"];
+/// How a thermostat draws its scale: a smooth arc with a knob, or a ruled dial with ticks.
+pub const GAUGE_STYLES: &[&str] = &["arc", "ticks"];
+/// Rows of keys on tiles: separate rounded keys, or a joined bank of square keys.
+pub const KEY_STYLES: &[&str] = &["separate", "bank"];
+/// Sliders: a round knob on a smooth track, or a flat bar on a stepped track.
+pub const SLIDER_STYLES: &[&str] = &["round", "bar"];
+/// Tile history charts: a smooth line, steps, or bars.
+pub const CHART_STYLES: &[&str] = &["line", "steps", "bars"];
+/// A tag on tile titles: none, or a short code made from the entity.
+pub const TILE_TAGS: &[&str] = &["none", "code"];
 /// Where an area's photo goes on its card: behind the text, a band at the top, or nowhere.
 pub const PHOTO_LAYOUTS: &[&str] = &["cover", "top", "hidden"];
 /// How a top band is framed: edge to edge, inset with rounded corners, or an arch.
@@ -179,6 +191,8 @@ pub fn validate_app_theme(input: &Value) -> Checked {
             "photos",
             "nav",
             "texture",
+            "widgets",
+            "readout",
         ],
     );
     let mut out = Map::new();
@@ -429,6 +443,31 @@ pub fn validate_app_theme(input: &Value) -> Checked {
         }
     }
 
+    if let Some(w) = o.get("widgets")
+        && let Some(w) = v.obj("widgets", w)
+    {
+        v.only("widgets", w, &["gauge", "keys", "slider", "chart", "tag"]);
+        let mut m = Map::new();
+        pick(&mut v, &mut m, w, "widgets", "gauge", GAUGE_STYLES);
+        pick(&mut v, &mut m, w, "widgets", "keys", KEY_STYLES);
+        pick(&mut v, &mut m, w, "widgets", "slider", SLIDER_STYLES);
+        pick(&mut v, &mut m, w, "widgets", "chart", CHART_STYLES);
+        pick(&mut v, &mut m, w, "widgets", "tag", TILE_TAGS);
+        out.insert("widgets".into(), m.into());
+    }
+    let mut readout = None;
+    if let Some(r) = o.get("readout")
+        && let Some(r) = v.obj("readout", r)
+    {
+        v.only("readout", r, &["bg", "ink"]);
+        let bg = v.color("readout.bg", r.get("bg").unwrap_or(&Value::Null), false);
+        let ink = v.color("readout.ink", r.get("ink").unwrap_or(&Value::Null), false);
+        if let (Some(bg), Some(ink)) = (bg, ink) {
+            out.insert("readout".into(), serde_json::json!({"bg": bg, "ink": ink}));
+            readout = Some((bg, ink));
+        }
+    }
+
     let mut textured = false;
     if let Some(x) = o.get("texture")
         && let Some(x) = v.obj("texture", x)
@@ -495,6 +534,9 @@ pub fn validate_app_theme(input: &Value) -> Checked {
             for (i, c) in blocks.iter().enumerate() {
                 floor(&mut v, "nav.ink", ink, &format!("nav.blocks[{i}]"), c, 4.5);
             }
+        }
+        if let Some((bg, ink)) = &readout {
+            floor(&mut v, "readout.ink", ink, "readout.bg", bg, 4.5);
         }
     }
     if !v.errors.is_empty() {
@@ -592,6 +634,16 @@ mod tests {
             Box::new(|t| t["labels"] = json!({"font": "mono"})),
             Box::new(|t| t["labels"] = json!({"size": 12})),
             Box::new(|t| t["labels"] = json!("upper")),
+            Box::new(|t| t["widgets"] = json!({"gauge": "needle"})),
+            Box::new(|t| t["widgets"] = json!({"keys": "pills"})),
+            Box::new(|t| t["widgets"] = json!({"slider": "square"})),
+            Box::new(|t| t["widgets"] = json!({"chart": "area"})),
+            Box::new(|t| t["widgets"] = json!({"tag": "id"})),
+            Box::new(|t| t["widgets"] = json!({"knobs": "bar"})),
+            Box::new(|t| t["readout"] = json!({"bg": "#1a120b"})),
+            Box::new(|t| t["readout"] = json!({"bg": "#1a120b", "ink": "#3a2a1c"})),
+            Box::new(|t| t["readout"] = json!({"bg": "#1a120b", "ink": "amber"})),
+            Box::new(|t| t["readout"] = json!({"bg": "#1a120b", "ink": "#f4bc62", "glow": 1})),
             Box::new(|t| t["headings"] = json!({"icons": "no"})),
             Box::new(|t| t["headings"] = json!({"bar": "yes"})),
             Box::new(|t| t["effects"] = json!({"selected": "accent"})),
@@ -631,6 +683,19 @@ mod tests {
         t["labels"] = json!({"case": "upper", "tracking": 0.12, "font": "numbers"});
         let out = validate_app_theme(&t).unwrap();
         assert_eq!(out["labels"], json!({"case": "upper", "tracking": 0.12, "font": "numbers"}));
+    }
+
+    #[test]
+    fn widget_forms_and_readouts() {
+        let mut t = base();
+        t["widgets"] = json!({"gauge": "ticks", "keys": "bank", "slider": "bar", "chart": "steps", "tag": "code"});
+        t["readout"] = json!({"bg": "#1A120B", "ink": "#F4BC62"});
+        let out = validate_app_theme(&t).unwrap();
+        assert_eq!(
+            out["widgets"],
+            json!({"gauge": "ticks", "keys": "bank", "slider": "bar", "chart": "steps", "tag": "code"})
+        );
+        assert_eq!(out["readout"], json!({"bg": "#1a120b", "ink": "#f4bc62"}));
     }
 
     #[test]
@@ -706,6 +771,11 @@ mod tests {
         assert_eq!(list("PHOTO_OVERLAYS"), own(PHOTO_OVERLAYS));
         assert_eq!(list("PHOTO_FALLBACKS"), own(PHOTO_FALLBACKS));
         assert_eq!(list("NAV_FRAMES"), own(NAV_FRAMES));
+        assert_eq!(list("GAUGE_STYLES"), own(GAUGE_STYLES));
+        assert_eq!(list("KEY_STYLES"), own(KEY_STYLES));
+        assert_eq!(list("SLIDER_STYLES"), own(SLIDER_STYLES));
+        assert_eq!(list("CHART_STYLES"), own(CHART_STYLES));
+        assert_eq!(list("TILE_TAGS"), own(TILE_TAGS));
         let number = |name: &str| -> f64 {
             let start = src.find(&format!("export const {name} = ")).unwrap_or_else(|| panic!("{name} not found"));
             let rest = &src[start + name.len() + 16..];

@@ -10,6 +10,7 @@ const props = withDefaults(
 
 const gid = useId()
 const W = 300
+const BARS = 24
 
 const geom = computed(() => {
   const pts = props.points
@@ -31,8 +32,26 @@ const geom = computed(() => {
   // Step-free smooth-ish line: simple polyline with rounded joins reads cleanly at this size.
   const line = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join('')
   const area = `${line}L${W},${H}L0,${H}Z`
+  // The same readings held flat until the next one, for a theme's stepped chart.
+  const steps = pts.map((p, i) => (i ? `H${x(p.t).toFixed(1)}V${y(p.v).toFixed(1)}` : `M0,${y(p.v).toFixed(1)}`)).join('')
+  const stepArea = `${steps}H${W}V${H}H0Z`
+  // And as bars: the span cut in BARS slots, each the mean of its readings (an empty slot keeps the last).
+  const sums = new Array<number>(BARS).fill(0)
+  const counts = new Array<number>(BARS).fill(0)
+  for (const p of pts) {
+    const i = Math.min(BARS - 1, Math.floor(((p.t - t0) / (t1 - t0 || 1)) * BARS))
+    sums[i]! += p.v
+    counts[i]! += 1
+  }
+  const slot = W / BARS
+  let held = pts[0]!.v
+  let bars = ''
+  for (let i = 0; i < BARS; i++) {
+    if (counts[i]) held = sums[i]! / counts[i]!
+    bars += `M${(i * slot + 1).toFixed(1)},${H}V${y(held).toFixed(1)}h${(slot - 2).toFixed(1)}V${H}Z`
+  }
   const last = pts[pts.length - 1]!
-  return { line, area, lo, hi, lastX: x(last.t), lastY: y(last.v), t0, t1 }
+  return { line, area, steps, stepArea, bars, lo, hi, lastX: x(last.t), lastY: y(last.v), t0, t1 }
 })
 
 const summary = computed(() => {
@@ -53,8 +72,16 @@ const fmt = (v: number) => v.toLocaleString(locale.value, { maximumFractionDigit
           <stop offset="1" :stop-color="color" stop-opacity="0" />
         </linearGradient>
       </defs>
-      <path :d="geom.area" :fill="`url(#${gid})`" />
-      <path :d="geom.line" fill="none" :stroke="color" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round" />
+      <!-- All three forms are drawn; the theme shows one (themes/apply.ts widgetVars). -->
+      <g class="as-line">
+        <path :d="geom.area" :fill="`url(#${gid})`" />
+        <path :d="geom.line" fill="none" :stroke="color" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round" />
+      </g>
+      <g class="as-steps">
+        <path :d="geom.stepArea" :fill="`url(#${gid})`" />
+        <path :d="geom.steps" fill="none" :stroke="color" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="miter" />
+      </g>
+      <path class="as-bars" :d="geom.bars" :fill="color" />
     </svg>
     <div v-if="geom && showAxis" class="labels">
       <span>{{ fmtTime(geom.t0) }}</span>
@@ -69,6 +96,16 @@ const fmt = (v: number) => v.toLocaleString(locale.value, { maximumFractionDigit
   display: block;
   width: 100%;
   overflow: visible;
+}
+.as-line {
+  display: var(--chart-line, inline);
+}
+.as-steps {
+  display: var(--chart-steps, none);
+}
+.as-bars {
+  display: var(--chart-bars, none);
+  fill-opacity: 0.85;
 }
 .labels {
   display: flex;

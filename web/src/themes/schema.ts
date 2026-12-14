@@ -156,6 +156,36 @@ export type SelectedFill = (typeof SELECTED_FILLS)[number]
 export const LIT_STYLES = ['fill', 'tint'] as const
 export type LitStyle = (typeof LIT_STYLES)[number]
 
+/**
+ * How a thermostat draws its scale (`widgets.gauge`): a smooth arc with a round knob, or a ruled
+ * dial with tick marks, numbered majors, a pointer for the reading and a notch for the target.
+ */
+export const GAUGE_STYLES = ['arc', 'ticks'] as const
+export type GaugeStyle = (typeof GAUGE_STYLES)[number]
+
+/**
+ * How rows of keys on tiles are set (`widgets.keys`): a thermostat's modes and target, a player's
+ * transport, a cover's buttons. Separate rounded keys, or a joined bank of square keys, framed in
+ * `line` and lettered like captions (`labels`).
+ */
+export const KEY_STYLES = ['separate', 'bank'] as const
+export type KeyStyle = (typeof KEY_STYLES)[number]
+
+/** Sliders (`widgets.slider`): a round knob on a smooth track, or a flat bar on a stepped track. */
+export const SLIDER_STYLES = ['round', 'bar'] as const
+export type SliderStyle = (typeof SLIDER_STYLES)[number]
+
+/** Tile history charts (`widgets.chart`): a smooth line, steps, or bars. */
+export const CHART_STYLES = ['line', 'steps', 'bars'] as const
+export type ChartStyle = (typeof CHART_STYLES)[number]
+
+/** A tag on tile titles (`widgets.tag`): none, or a short code made from the entity ("L-07"). */
+export const TILE_TAGS = ['none', 'code'] as const
+export type TileTag = (typeof TILE_TAGS)[number]
+
+/** The `widgets` settings and their choices; the first choice is the default. */
+export const WIDGET_CHOICES = [['gauge', GAUGE_STYLES], ['keys', KEY_STYLES], ['slider', SLIDER_STYLES], ['chart', CHART_STYLES], ['tag', TILE_TAGS]] as const
+
 /** Text weights a theme can set (`weights`), with their allowed range (app_theme.rs). */
 export const WEIGHT_RANGES = [['body', 300, 500], ['label', 400, 700], ['strong', 500, 800]] as const
 
@@ -286,6 +316,16 @@ export interface Theme {
    */
   nav?: { bg: string; ink: string; selected?: string; frame?: NavFrame; blocks?: string[] }
   /**
+   * The form of tile widgets (see GAUGE_STYLES, KEY_STYLES, SLIDER_STYLES, CHART_STYLES and
+   * TILE_TAGS); each defaults to its first choice.
+   */
+  widgets?: { gauge?: GaugeStyle; keys?: KeyStyle; slider?: SliderStyle; chart?: ChartStyle; tag?: TileTag }
+  /**
+   * Big readings (a thermostat's temperature and target, sensor values, a player's times) sit in
+   * an inset window of `bg` with `ink` digits in the numbers face. The ink must reach 4.5:1.
+   */
+  readout?: { bg: string; ink: string }
+  /**
    * A small image from the theme's pack tiled over the page, `size` px wide (16–512). Served by
    * the server as `asset:<id>` after it checked that ink reads over it, so it's drawn only for
    * themes from an installed pack (themes/packSync.ts).
@@ -380,7 +420,7 @@ export function validateTheme(input: unknown): ValidationResult {
   const warnings: string[] = []
   if (!isObj(input)) return { ok: false, errors: [tr('ty.object')] }
 
-  const { id, name, scheme, tokens, radius, font, effects, description, backdrop, glass, headings, weights, labels, photos, nav, texture } = input
+  const { id, name, scheme, tokens, radius, font, effects, description, backdrop, glass, headings, weights, labels, photos, nav, texture, widgets, readout } = input
   if (description !== undefined && (typeof description !== 'string' || description.length > 120))
     errors.push(tr('ty.text_max', { key: '"description"', max: 120 }))
   if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]{1,40}$/.test(id))
@@ -669,11 +709,37 @@ export function validateTheme(input: unknown): ValidationResult {
       if (okImage && okSize) outTexture = size === undefined ? { image } : { image, size: size as number }
     }
   }
+  let outWidgets: Theme['widgets']
+  if (widgets !== undefined) {
+    if (!isObj(widgets)) errors.push(tr('ty.object_like', { key: '"widgets"', example: '{"gauge": "ticks", "keys": "bank"}' }))
+    else {
+      const picked: Record<string, string> = {}
+      for (const [k, list] of WIDGET_CHOICES) {
+        const w = widgets[k]
+        if (w === undefined) continue
+        if (!(list as readonly unknown[]).includes(w)) errors.push(tr('ty.one_of', { key: `widgets.${k}`, list: list.join(', ') }))
+        else picked[k] = w as string
+      }
+      for (const k of Object.keys(widgets)) if (!WIDGET_CHOICES.some(([n]) => n === k)) warnings.push(tr('ty.unknown_setting', { key: `widgets.${k}` }))
+      outWidgets = picked as Theme['widgets']
+    }
+  }
+
+  let outReadout: Theme['readout']
+  if (readout !== undefined) {
+    if (!isObj(readout)) errors.push(tr('ty.object_like', { key: '"readout"', example: '{"bg": "#1a120b", "ink": "#f4bc62"}' }))
+    else {
+      for (const k of ['bg', 'ink'] as const) if (!isColor(readout[k])) errors.push(tr('ty.color', { key: `readout.${k}`, value: JSON.stringify(readout[k] ?? null).slice(0, 40) }))
+      for (const k of Object.keys(readout)) if (!['bg', 'ink'].includes(k)) warnings.push(tr('ty.unknown_setting', { key: `readout.${k}` }))
+      if (isColor(readout.bg) && isColor(readout.ink)) outReadout = { bg: readout.bg.trim(), ink: readout.ink.trim() }
+    }
+  }
+
   if (outPhotos?.fallback === 'texture' && !outTexture && texture === undefined) errors.push(tr('ty.needs_texture', { key: 'photos.fallback' }))
 
   if (errors.length === 0) {
     // Text over photos and in the nav rail must read too.
-    for (const [fg, label, ink, under] of photoNavPairs({ tokens: outTokens, photos: outPhotos, nav: outNav })) {
+    for (const [fg, label, ink, under] of photoNavPairs({ tokens: outTokens, photos: outPhotos, nav: outNav, readout: outReadout })) {
       const r = contrastRatio(ink, under)
       if (r !== null && r < 4.5) errors.push(tr('ty.contrast', { fg, bg: label, ratio: num(r, 1), min: num(4.5) }))
     }
@@ -716,16 +782,18 @@ export function validateTheme(input: unknown): ValidationResult {
   if (outPhotos) theme.photos = outPhotos
   if (outNav) theme.nav = outNav
   if (outTexture) theme.texture = outTexture
+  if (outWidgets) theme.widgets = outWidgets
+  if (outReadout) theme.readout = outReadout
   return { ok: true, theme, warnings }
 }
 
 /**
- * The (text, label, text color, background) pairs a photo tint and nav colors add to the contrast
- * checks: accent ink over the tint laid on the darkest and lightest photo, and nav text, muted
- * nav text and the selected item's text on the nav and on each nav block. Colors we can't
- * evaluate are left out.
+ * The (text, label, text color, background) pairs a photo tint, nav colors and readout windows add
+ * to the contrast checks: accent ink over the tint laid on the darkest and lightest photo, nav
+ * text, muted nav text and the selected item's text on the nav and on each nav block, and
+ * readout digits on their window. Colors we can't evaluate are left out.
  */
-export function photoNavPairs(t: Pick<Theme, 'photos' | 'nav'> & { tokens: Pick<Theme['tokens'], 'accent' | 'accent-ink'> }): [string, string, string, string][] {
+export function photoNavPairs(t: Pick<Theme, 'photos' | 'nav' | 'readout'> & { tokens: Pick<Theme['tokens'], 'accent' | 'accent-ink'> }): [string, string, string, string][] {
   const out: [string, string, string, string][] = []
   if (t.photos?.overlay === 'tint') {
     const shade = t.photos.shade ?? DEFAULT_PHOTO_SHADE
@@ -743,6 +811,7 @@ export function photoNavPairs(t: Pick<Theme, 'photos' | 'nav'> & { tokens: Pick<
     if (selected) out.push(['nav.ink', 'the selected nav item', ink, selected])
     for (const [i, c] of (t.nav.blocks ?? []).entries()) out.push(['nav.ink', `nav.blocks[${i}]`, ink, c])
   }
+  if (t.readout) out.push(['readout.ink', 'readout.bg', t.readout.ink, t.readout.bg])
   return out
 }
 
@@ -857,7 +926,7 @@ export function auditTheme(theme: Theme): AuditRow[] {
     add('link', under, label, 4.5)
     for (const k of ['on', 'danger', 'state-heat', 'state-cool', 'state-locked', 'state-alarm'] as const) add(k, under, label, 3)
   }
-  // Text over a photo tint and in the nav rail (whose focus ring is drawn in the nav ink).
+  // Text over a photo tint, in the nav rail (whose focus ring is drawn in the nav ink) and in readout windows.
   for (const [fg, label, ink, under] of photoNavPairs({ ...theme, tokens: t })) {
     const ratio = contrastRatio(ink, under)
     audit.push({ fg, bg: label, ratio, min: 4.5, pass: ratio === null ? false : ratio >= 4.5 })

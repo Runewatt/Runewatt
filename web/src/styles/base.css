@@ -379,29 +379,30 @@ textarea.input {
   cursor: pointer;
 }
 .range::-webkit-slider-runnable-track {
-  height: 6px;
-  border-radius: var(--radius-pill);
-  background: linear-gradient(to right, var(--fill) var(--pct), var(--surface-3) var(--pct));
+  height: var(--range-track, 6px);
+  border-radius: var(--range-track-radius, var(--radius-pill));
+  /* A theme's bar sliders (themes/apply.ts widgetVars) cut the track into steps. */
+  background: var(--range-marks, none), linear-gradient(to right, var(--fill) var(--pct), var(--surface-3) var(--pct));
 }
 .range::-moz-range-track {
-  height: 6px;
-  border-radius: var(--radius-pill);
-  background: linear-gradient(to right, var(--fill) var(--pct), var(--surface-3) var(--pct));
+  height: var(--range-track, 6px);
+  border-radius: var(--range-track-radius, var(--radius-pill));
+  background: var(--range-marks, none), linear-gradient(to right, var(--fill) var(--pct), var(--surface-3) var(--pct));
 }
 .range::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 18px;
-  height: 18px;
-  margin-top: -6px;
-  border-radius: var(--radius-dot);
+  width: var(--thumb-w, 18px);
+  height: var(--thumb-h, 18px);
+  margin-top: calc((var(--range-track, 6px) - var(--thumb-h, 18px)) / 2);
+  border-radius: var(--thumb-radius, var(--radius-dot));
   background: var(--ink);
   border: 3px solid var(--fill);
   transition: transform 140ms var(--ease-spring);
 }
 .range::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
-  border-radius: var(--radius-dot);
+  width: calc(var(--thumb-w, 20px) - 6px);
+  height: calc(var(--thumb-h, 20px) - 6px);
+  border-radius: var(--thumb-radius, var(--radius-dot));
   background: var(--ink);
   border: 3px solid var(--fill);
 }

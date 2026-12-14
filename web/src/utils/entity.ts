@@ -11,6 +11,18 @@ export function prettyObjectId(entityId: string): string {
   return obj.charAt(0).toUpperCase() + obj.slice(1)
 }
 
+/**
+ * A short code for a tile's title tag, like a panel label: the domain's first letter and two
+ * digits that stay the same for the entity ("light.ceiling" → "L-05"). Decoration only.
+ */
+export function tileCode(entityId: string): string {
+  const dot = entityId.indexOf('.')
+  const domain = dot > 0 ? entityId.slice(0, dot) : 'x'
+  let h = 0
+  for (const c of entityId.slice(dot + 1)) h = (h * 31 + c.charCodeAt(0)) >>> 0
+  return `${domain[0]!.toUpperCase()}-${String(h % 100).padStart(2, '0')}`
+}
+
 export function entityName(e: HassEntity, areaName?: string): string {
   const raw = typeof e.attributes.friendly_name === 'string' && e.attributes.friendly_name ? e.attributes.friendly_name : prettyObjectId(e.entity_id)
   if (areaName && raw.toLowerCase().startsWith(areaName.toLowerCase() + ' ') && raw.length > areaName.length + 1) {

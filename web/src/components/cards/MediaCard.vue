@@ -7,7 +7,7 @@ import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { useNow } from '@/composables/useNow'
 import { useMediaArt } from '@/composables/useMediaArt'
-import { entityName, stateLabel } from '@/utils/entity'
+import { entityName, stateLabel, tileCode } from '@/utils/entity'
 import { mediaCan, MEDIA } from '@/utils/media'
 import { t } from '@/i18n'
 
@@ -18,6 +18,7 @@ const now = useNow(500)
 
 const a = computed(() => props.entity.attributes)
 const name = computed(() => entityName(props.entity, props.areaName))
+const code = computed(() => tileCode(props.entity.entity_id))
 const playing = computed(() => props.entity.state === 'playing')
 const idle = computed(() => !['playing', 'paused'].includes(props.entity.state))
 /** Off or gone: nothing to control, so the card shrinks to a line. */
@@ -128,7 +129,7 @@ const shownPosition = computed(() => seeking.value ?? position.value)
     </div>
     <div class="body">
       <div class="head">
-        <span v-if="!idle" class="where">{{ name }}<NewPip v-if="picture" id="media-art" /></span>
+        <span v-if="!idle" class="where"><span class="tile-tag" aria-hidden="true">{{ code }}</span> {{ name }}<NewPip v-if="picture" id="media-art" /></span>
         <template v-else>
           <span class="idle-text">
             <span class="title">{{ name }}</span>
@@ -161,12 +162,14 @@ const shownPosition = computed(() => seeking.value ?? position.value)
         <div class="times" v-if="duration"><span>{{ fmt(shownPosition) }}</span><span>{{ fmt(duration) }}</span></div>
       </template>
       <div v-if="!dark && hasControls" class="controls">
+        <div v-if="can(MEDIA.PREVIOUS_TRACK) || stopInstead || canPlayPause || can(MEDIA.NEXT_TRACK)" class="transport">
         <button v-if="can(MEDIA.PREVIOUS_TRACK)" class="icon-btn" type="button" :aria-label="t('dt.prev')" @click="call('media_previous_track')"><Icon name="prev" filled /></button>
         <button v-if="stopInstead" class="play" type="button" :aria-label="t('dt.stop')" @click="call('media_stop', 'idle')"><Icon name="stop" :size="22" filled /></button>
         <button v-else-if="canPlayPause" class="play" type="button" :aria-label="playing ? t('dt.pause') : t('dt.play')" @click="call('media_play_pause', playing ? 'paused' : 'playing')">
           <Icon :name="playing ? 'pause' : 'play'" :size="22" filled />
         </button>
         <button v-if="can(MEDIA.NEXT_TRACK)" class="icon-btn" type="button" :aria-label="t('dt.next')" @click="call('media_next_track')"><Icon name="next" filled /></button>
+        </div>
         <div v-if="can(MEDIA.VOLUME_SET)" class="vol">
           <button v-if="can(MEDIA.VOLUME_MUTE)" class="icon-btn mute" type="button" :aria-pressed="muted" :aria-label="muted ? t('dt.unmute') : t('dt.mute')" @click="toggleMute">
             <Icon :name="muted ? 'mdi:volume-off' : 'volume'" :size="18" />
@@ -339,6 +342,15 @@ const shownPosition = computed(() => seeking.value ?? position.value)
   font-variant-numeric: tabular-nums;
   margin-top: 4px;
 }
+/* A theme's readout window (themes/apply.ts widgetVars) makes the times a counter. */
+.times span {
+  font-family: var(--readout-font, inherit);
+  background: var(--readout-bg, none);
+  color: var(--readout-ink, inherit);
+  padding: var(--readout-pad, 0);
+  border-radius: var(--radius-s);
+  box-shadow: var(--readout-edge, none);
+}
 .controls {
   display: flex;
   align-items: center;
@@ -346,12 +358,29 @@ const shownPosition = computed(() => seeking.value ?? position.value)
   margin-top: 6px;
   container-type: inline-size;
 }
+.transport {
+  display: flex;
+  align-items: var(--keys-align, center);
+  gap: var(--keys-gap, 4px);
+  /* A theme's key bank (themes/apply.ts widgetVars) joins prev, play and next in a frame. */
+  padding: var(--keys-pad, 0);
+  background: var(--keys-bg, none);
+}
+.transport .icon-btn {
+  height: auto;
+  min-height: 40px;
+  background: var(--key-bg, none);
+  border-radius: var(--key-radius, var(--radius-dot));
+}
+.transport .icon-btn:hover {
+  background: var(--surface-2);
+}
 .play {
   display: grid;
   place-items: center;
   width: 48px;
   height: 48px;
-  border-radius: var(--radius-dot);
+  border-radius: var(--key-radius, var(--radius-dot));
   background: var(--chosen);
   color: var(--chosen-ink);
   transition: transform 180ms var(--ease-spring);

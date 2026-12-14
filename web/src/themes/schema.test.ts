@@ -513,6 +513,39 @@ describe('caption labels', () => {
   })
 })
 
+describe('widget forms and readouts', () => {
+  it('keeps the usual widgets by default', () => {
+    const r = validateTheme(base())
+    if (!r.ok) throw new Error(r.errors.join('; '))
+    const v = themeVars(r.theme)
+    expect([v['--gauge-arc'], v['--gauge-ticks'], v['--chart-line'], v['--chart-steps'], v['--chart-bars'], v['--tile-tag']]).toEqual(['inline', 'none', 'inline', 'none', 'none', 'none'])
+    // Everything else falls back to the components' own look.
+    for (const k of ['--keys-gap', '--key-grow', '--key-radius', '--key-font', '--thumb-w', '--range-marks', '--readout-bg', '--readout-ink', '--readout-font', '--readout-edge']) expect(v[k], k).toBe('initial')
+  })
+
+  it('compiles ticks, banked keys, bar sliders, step charts, tags and readouts', () => {
+    const widgets = { gauge: 'ticks', keys: 'bank', slider: 'bar', chart: 'steps', tag: 'code' }
+    const r = validateTheme({ ...base(), widgets, readout: { bg: '#1a120b', ink: '#f4bc62' }, labels: { case: 'upper', font: 'numbers' } })
+    if (!r.ok) throw new Error(r.errors.join('; '))
+    expect(r.theme.widgets).toEqual(widgets)
+    const v = themeVars(r.theme)
+    expect([v['--gauge-arc'], v['--gauge-ticks'], v['--chart-line'], v['--chart-steps'], v['--tile-tag']]).toEqual(['none', 'inline', 'none', 'inline', 'inline-block'])
+    expect([v['--key-radius'], v['--key-font'], v['--key-transform']]).toEqual(['0px', v['--font-num'], 'uppercase'])
+    expect([v['--thumb-w'], v['--thumb-h']]).toEqual(['10px', '24px'])
+    expect([v['--readout-bg'], v['--readout-ink'], v['--readout-font']]).toEqual(['#1a120b', '#f4bc62', v['--font-num']])
+    expect(themeVars({ ...r.theme, widgets: { chart: 'bars' } })['--chart-bars']).toBe('inline')
+  })
+
+  it('refuses unknown forms and unreadable readouts', () => {
+    for (const bad of [{ widgets: { gauge: 'needle' } }, { widgets: { keys: 'pills' } }, { widgets: { slider: 'square' } }, { widgets: { chart: 'area' } }, { widgets: { tag: 'id' } }, { widgets: 'ticks' }, { readout: { bg: '#1a120b' } }, { readout: { bg: '#1a120b', ink: 'amber' } }])
+      expect(validateTheme({ ...base(), ...bad }).ok, JSON.stringify(bad)).toBe(false)
+    const dim = validateTheme({ ...base(), readout: { bg: '#1a120b', ink: '#3a2a1c' } })
+    expect(!dim.ok && dim.errors[0]).toMatch(/readout\.ink/)
+    const r = validateTheme({ ...base(), widgets: { knobs: 'bar' } })
+    expect(r.ok && r.warnings.length).toBe(1)
+  })
+})
+
 describe('lit controls and photo badges', () => {
   it('fills lit controls with the light color by default', () => {
     const r = validateTheme(base())

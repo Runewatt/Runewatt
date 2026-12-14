@@ -56,6 +56,59 @@ export function fontVars(theme: Theme): Record<string, string> {
 }
 
 /**
+ * The form of tile widgets (`widgets`) and readout windows (`readout`). Components read each with
+ * a fallback to their usual look, so a setting left out is `initial` (the fallback applies), and
+ * dashboard themes, which have none of these, call this with no theme. `v` holds the theme's
+ * font and caption variables, which banked keys and readouts take.
+ */
+export function widgetVars(theme: Pick<Theme, 'widgets' | 'readout'> | undefined, v: Record<string, string>): Record<string, string> {
+  const w = theme?.widgets ?? {}
+  const unset = 'initial'
+  const ticks = w.gauge === 'ticks'
+  const bank = w.keys === 'bank'
+  const bar = w.slider === 'bar'
+  const chart = w.chart ?? 'line'
+  const r = theme?.readout
+  return {
+    // Gauges: the arc and its knob, or a ruled dial with a pointer and a target notch.
+    '--gauge-arc': ticks ? 'none' : 'inline',
+    '--gauge-ticks': ticks ? 'inline' : 'none',
+    // Key rows: a bank is keys joined by 2px of line color, squared, lettered like captions.
+    '--keys-gap': bank ? '2px' : unset,
+    '--keys-pad': bank ? '2px' : unset,
+    '--keys-bg': bank ? 'var(--line)' : unset,
+    '--keys-width': bank ? 'fit-content' : unset,
+    '--keys-align': bank ? 'stretch' : unset,
+    '--key-grow': bank ? '1' : unset,
+    '--key-radius': bank ? '0px' : unset,
+    '--key-bg': bank ? 'var(--surface)' : unset,
+    '--key-font': bank ? (v['--label-font'] ?? unset) : unset,
+    '--key-transform': bank ? (v['--label-transform'] ?? unset) : unset,
+    '--key-tracking': bank ? (v['--label-tracking'] ?? unset) : unset,
+    // Sliders: a flat bar thumb on a thicker track cut into ten steps.
+    '--thumb-w': bar ? '10px' : unset,
+    '--thumb-h': bar ? '24px' : unset,
+    '--thumb-radius': bar ? '1px' : unset,
+    '--range-track': bar ? '10px' : unset,
+    '--range-track-radius': bar ? '0px' : unset,
+    '--range-marks': bar ? 'repeating-linear-gradient(to right, transparent 0 calc(10% - 2px), var(--surface) calc(10% - 2px) 10%)' : unset,
+    // Tile history charts.
+    '--chart-line': chart === 'line' ? 'inline' : 'none',
+    '--chart-steps': chart === 'steps' ? 'inline' : 'none',
+    '--chart-bars': chart === 'bars' ? 'inline' : 'none',
+    '--tile-tag': w.tag === 'code' ? 'inline-block' : 'none',
+    // Readout windows: digits in the numbers face, a little smaller since that face is wider.
+    '--readout-bg': r ? r.bg : unset,
+    '--readout-ink': r ? r.ink : unset,
+    '--readout-font': r ? (v['--font-num'] ?? unset) : unset,
+    '--readout-pad': r ? '0.1em 0.3em' : unset,
+    '--readout-edge': r ? 'inset 0 0 0 1.5px var(--line)' : unset,
+    '--readout-scale': r ? '0.8' : unset,
+    '--readout-tracking': r ? '0' : unset,
+  }
+}
+
+/**
  * Shadow stacks for elevation 0 (flat), 1 and 2 (lifted), tinted by the theme's shadow color, in
  * one of the SHADOW_STYLES. `--elev-1` is for cards, `--elev-2` for what floats over them.
  */
@@ -367,6 +420,7 @@ export function themeVars(theme: Theme, accentOverride?: string | null, opts: { 
   v['--label-transform'] = lab.case === 'upper' ? 'uppercase' : 'none'
   v['--label-caps'] = lab.case === 'small-caps' ? 'small-caps' : 'normal'
   v['--label-tracking'] = `${lab.tracking ?? 0}em`
+  Object.assign(v, widgetVars(theme, v))
 
   const art = theme.backdrop ? pageArt(theme.backdrop) : null
   v['--page-art'] = art?.image ?? 'none'

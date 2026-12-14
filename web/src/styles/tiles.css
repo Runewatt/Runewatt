@@ -130,20 +130,56 @@
 }
 
 .tile-reading {
-  font-family: var(--font-display);
+  font-family: var(--readout-font, var(--font-display));
   font-stretch: 78%;
   font-weight: var(--weight-label);
-  font-size: var(--t-2xl);
+  font-size: calc(var(--t-2xl) * var(--readout-scale, 1));
   line-height: 1;
-  letter-spacing: -0.02em;
+  letter-spacing: var(--readout-tracking, -0.02em);
   font-variant-numeric: tabular-nums;
+  /* A theme's readout window (themes/apply.ts widgetVars); none by default. */
+  background: var(--readout-bg, none);
+  color: var(--readout-ink, inherit);
+  padding: var(--readout-pad, 0);
+  border-radius: var(--radius-s);
+  box-shadow: var(--readout-edge, none);
+  justify-self: start;
+  max-width: 100%;
+}
+/* A word in place of a number ("Unavailable") isn't a readout. */
+.tile-reading.word {
+  font-family: var(--font-display);
+  font-size: var(--t-2xl);
+  letter-spacing: -0.02em;
+  background: none;
+  color: inherit;
+  padding: 0;
+  box-shadow: none;
 }
 .tile-reading small {
   font-size: 0.5em;
   font-weight: var(--weight-label);
   margin-left: 2px;
-  color: var(--ink-muted);
+  color: var(--readout-ink, var(--ink-muted));
   letter-spacing: 0;
+}
+
+/* A short code tag beside a tile's name, like a panel label; only where the theme asks for one. */
+.tile-tag {
+  display: var(--tile-tag, none);
+  flex: none;
+  width: fit-content;
+  padding: 3px 5px 2px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-s);
+  font-family: var(--label-font, var(--font-body));
+  font-size: var(--t-xs);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--label-tracking, normal);
+  line-height: 1;
+  color: var(--ink-muted);
+  vertical-align: middle;
+  white-space: nowrap;
 }
 
 .tile-slider {
@@ -152,11 +188,16 @@
 
 .tile-controls {
   display: flex;
-  gap: 4px;
+  gap: var(--keys-gap, 4px);
   margin-top: 8px;
+  /* A theme's key bank (themes/apply.ts widgetVars) joins the keys in a frame. */
+  padding: var(--keys-pad, 0);
+  background: var(--keys-bg, none);
+  width: var(--keys-width, auto);
 }
 .tile-controls .icon-btn {
-  background: var(--surface-2);
+  background: var(--key-bg, var(--surface-2));
+  border-radius: var(--key-radius, var(--radius-dot));
   color: var(--ink);
   width: 38px;
   height: 38px;

@@ -4,7 +4,7 @@ import type { HassEntity } from '@/ha/types'
 import Icon from '../Icon.vue'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
-import { brightnessPct, entityName, lightColor, stateLabel } from '@/utils/entity'
+import { brightnessPct, entityName, lightColor, stateLabel, tileCode } from '@/utils/entity'
 import { t } from '@/i18n'
 
 const props = defineProps<{ entity: HassEntity; areaName?: string }>()
@@ -13,6 +13,7 @@ const ui = useUi()
 
 const on = computed(() => props.entity.state === 'on')
 const name = computed(() => entityName(props.entity, props.areaName))
+const code = computed(() => tileCode(props.entity.entity_id))
 const color = computed(() => lightColor(props.entity))
 const dimmable = computed(() => {
   const modes = props.entity.attributes.supported_color_modes
@@ -70,7 +71,7 @@ function send(v: number, quiet: boolean) {
     <button class="tile-main" type="button" :aria-pressed="on" @click="toggle">
       <span class="tile-icon"><Icon name="bulb" :size="22" :filled="on" /></span>
       <span class="tile-text">
-        <span class="tile-name">{{ name }}</span>
+        <span class="tile-name"><span class="tile-tag" aria-hidden="true">{{ code }}</span> {{ name }}</span>
         <span class="tile-state">{{ on && dimmable ? `${pct}%` : stateLabel(entity) }}</span>
       </span>
     </button>

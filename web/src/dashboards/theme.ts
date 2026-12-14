@@ -11,7 +11,7 @@
 import type { DashboardTheme, ThemeOverride, CardStyle, Background, CardType } from './types'
 import { CARD_TYPES } from './types'
 import { num, t as tr, type Key } from '@/i18n'
-import { litVars, photoVars } from '@/themes/apply'
+import { litVars, photoVars, widgetVars } from '@/themes/apply'
 
 export const PALETTE_KEYS = ['bg', 'surface', 'surface-2', 'surface-3', 'ink', 'ink-muted', 'line', 'accent', 'accent-ink', 'on', 'warn', 'danger', 'glow'] as const
 export const PALETTE_EXTRA_KEYS = ['focus', 'shadow', 'state-light', 'state-heat', 'state-cool', 'state-open', 'state-locked', 'state-alarm', 'state-motion'] as const
@@ -704,6 +704,8 @@ export function compileTheme(theme: DashboardTheme, assets: AssetResolver = () =
   Object.assign(v, litVars(undefined, tok))
   // And its small-caption treatment: captions take the dashboard's body face, as written.
   Object.assign(v, { '--label-font': v['--font-body'], '--label-transform': 'none', '--label-caps': 'normal', '--label-tracking': '0em' })
+  // And its widget forms and readout windows: a dashboard theme's tiles keep the usual ones.
+  Object.assign(v, widgetVars(undefined, v))
   const elev = theme.effects?.elevation ?? 1
   const mix = (pct: number) => `color-mix(in oklab, ${tok.shadow} ${Math.min(90, Math.round(pct * (dark ? 1.6 : 1)))}%, transparent)`
   v['--elev-1'] = elev === 0 ? 'none' : `0 1px 2px ${mix(6 * elev)}, 0 ${2 * elev}px ${8 * elev}px ${mix(5 * elev)}`
