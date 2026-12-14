@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.27 (2026-12-14)
+
+- The bar over the dashboards no longer changes from one dashboard to the next: a dashboard's own theme no longer restyles the tabs, and the home dashboard's theme chooses tabs or a breadcrumb for every dashboard.
+
 ## v0.9.26 (2026-12-14)
 
 - You can now add your own pictures to Image cards (choose a file, drag and drop, or paste); Runewatt re-encodes them safely, lists them under "Your pictures" beside theme-pack artwork, and lets you rename or remove them, saying first where a picture is still shown.
