@@ -1076,3 +1076,104 @@ async fn production_udp_ipv6_probe(memory_worker: bool) {
     let error = mgr.load(&undeclared, &caps, json!({"hosts":["fe80::1234%12"]})).await.unwrap_err();
     assert!(error.to_string().contains("runewatt:udp@0.3.0"), "{error}");
 }
+
+/// `runewatt:websocket` through the production bindings, host checks and IPC codec, on both
+/// engines, in-process and behind the plugin worker protocol. The bridge is an in-memory echo
+/// server; the network rules behind it are runewatt-server's tests.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn websocket_probe_connects_bounds_and_closes_in_production_host() {
+    production_websocket_probe(false, runewatt_plugin_host::EngineKind::Cranelift).await;
+    production_websocket_probe(false, runewatt_plugin_host::EngineKind::Pulley).await;
+}
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn websocket_probe_connects_bounds_and_closes_in_memory_worker() {
+    production_websocket_probe(true, test_policy().engine).await;
+}
+async fn production_websocket_probe(memory_worker: bool, engine: runewatt_plugin_host::EngineKind) {
+    use runewatt_plugin_host::bridge::{WebSocket, WebSocketRequest};
+    use runewatt_plugin_host::testing::{MemoryWebSocket, WsPeer};
+    const ID: &str = "dev.runewatt.tests.websocket_probe";
+    // plugins/build.sh builds the fixture with the workspace but leaves it out of pkg/.
+    let manifest = runewatt_pkg::Manifest::from_slice(
+        &std::fs::read(plugins_dir().join("websocket-probe/pkg/runewatt-plugin.json")).unwrap(),
+    )
+    .unwrap();
+    let wasm = std::fs::read(plugins_dir().join("target/wasm32-wasip2/release/websocket_probe.wasm"))
+        .expect("build the websocket-probe fixture first (plugins/build.sh)");
+    let pkg = Package::build(manifest, std::collections::BTreeMap::from([("plugin.wasm".into(), wasm)])).unwrap();
+    let bridge = MemoryBridge::new();
+    let peers = Arc::new(std::sync::Mutex::new(Vec::<WsPeer>::new()));
+    let seen = peers.clone();
+    bridge.set_websockets(Arc::new(move |req: &WebSocketRequest| {
+        let peer = WsPeer::echo();
+        seen.lock().unwrap().push(peer.clone());
+        Ok((req.protocols.first().cloned(), Box::new(MemoryWebSocket::new(peer)) as Box<dyn WebSocket>))
+    }));
+    let policy = HostPolicy { engine, ..test_policy() };
+    let mgr = if memory_worker {
+        PluginManager::new(bridge.clone(), policy).unwrap().with_in_memory_worker()
+    } else {
+        manager(bridge.clone(), policy)
+    };
+    let caps = vec!["network:http".to_string()];
+    mgr.load(&pkg, &caps, json!({"account":"a"})).await.unwrap();
+    async fn invoke(bridge: &MemoryBridge, service: &str, data: Value) -> Value {
+        bridge.call(call("websocket_probe", service, data, &[], true)).await.unwrap().unwrap()
+    }
+    let url = "wss://push.example.com/mqtt?X-Amz-Signature=abc";
+    let opened = invoke(&bridge, "connect", json!({"url": url, "protocols": ["mqtt"]})).await;
+    assert_eq!(opened["value"]["protocol"], "mqtt", "{opened}");
+    let id = opened["value"]["id"].clone();
+    assert_eq!(invoke(&bridge, "send", json!({"id": id, "text": "hello"})).await["ok"], true);
+    assert_eq!(invoke(&bridge, "send", json!({"id": id, "size": 3})).await["ok"], true);
+    let got = invoke(&bridge, "drain", json!({"id": id})).await;
+    assert_eq!(got["value"], json!([{"text": "hello"}, {"binary": [0xa5, 0xa5, 0xa5]}]), "{got}");
+    let big = invoke(&bridge, "send", json!({"id": id, "size": (1 << 20) + 1})).await;
+    assert_eq!(big["ok"], false, "{big}");
+    // The server closing is delivered once, as the last event.
+    peers.lock().unwrap()[0].push(runewatt_plugin_host::bridge::WsEvent::Closed { code: 1001, reason: "bye".into() });
+    let closed = invoke(&bridge, "receive", json!({"id": id, "timeout": 500})).await;
+    assert_eq!(closed["value"]["event"], json!({"closed": 1001, "reason": "bye"}), "{closed}");
+    assert_eq!(invoke(&bridge, "receive", json!({"id": id})).await["ok"], false);
+    // Destinations follow the HTTP rules; none of these reach the bridge.
+    let before = bridge.websocket_requests().len();
+    for url in ["wss://evil.example/mqtt", "ws://push.example.com/mqtt", "wss://u:p@push.example.com/mqtt"] {
+        assert_eq!(invoke(&bridge, "connect", json!({"url": url})).await["ok"], false, "{url}");
+    }
+    let host_header = json!({"url": url, "headers": {"Sec-WebSocket-Key": "x"}});
+    assert_eq!(invoke(&bridge, "connect", host_header).await["ok"], false);
+    assert_eq!(bridge.websocket_requests().len(), before);
+    // Four sockets at a time.
+    for _ in 0..4 {
+        assert_eq!(invoke(&bridge, "connect", json!({"url": url})).await["ok"], true);
+    }
+    let fifth = invoke(&bridge, "connect", json!({"url": url})).await;
+    assert_eq!(fifth["ok"], false, "{fifth}");
+    let open = || peers.lock().unwrap().iter().filter(|p| p.dropped() == 0).count();
+    assert_eq!(open(), 4);
+    assert_eq!(invoke(&bridge, "close", json!({"id": 2, "code": 4000, "reason": "done"})).await["ok"], true);
+    assert_eq!(peers.lock().unwrap()[2].closed(), Some((4000, "done".into())));
+    assert_eq!(open(), 3);
+    // Reconfiguring closes them all; so does stopping.
+    mgr.set_config(ID, pkg.manifest().config_schema.as_ref(), json!({"account":"b"})).await.unwrap();
+    wait_running(&mgr, ID).await;
+    assert_eq!(open(), 0, "reconfiguring closes every socket");
+    assert_eq!(invoke(&bridge, "connect", json!({"url": url})).await["ok"], true);
+    assert_eq!(open(), 1);
+    mgr.unload(ID).await.unwrap();
+    assert_eq!(open(), 0, "stopping closes every socket");
+    // Without the network:http approval nothing connects.
+    mgr.load(&pkg, &[], json!({})).await.unwrap();
+    assert_eq!(invoke(&bridge, "connect", json!({"url": url})).await["ok"], false);
+    mgr.unload(ID).await.unwrap();
+
+    // The import needs the extension declared.
+    let dir = tempfile::tempdir().unwrap();
+    let mut manifest = serde_json::to_value(pkg.manifest()).unwrap();
+    manifest["extensions"] = json!([]);
+    std::fs::write(dir.path().join("runewatt-plugin.json"), serde_json::to_vec(&manifest).unwrap()).unwrap();
+    std::fs::write(dir.path().join("plugin.wasm"), pkg.wasm()).unwrap();
+    let undeclared = Package::pack_dir(dir.path()).unwrap();
+    let error = mgr.load(&undeclared, &caps, json!({})).await.unwrap_err();
+    assert!(error.to_string().contains("runewatt:websocket@0.1.0"), "{error}");
+}

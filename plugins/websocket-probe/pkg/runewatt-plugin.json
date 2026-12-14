@@ -1,0 +1,19 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.tests.websocket_probe",
+  "name": "WebSocket probe (test fixture)",
+  "version": "0.0.1",
+  "api": "0.2.0",
+  "extensions": ["runewatt:websocket@0.1.0"],
+  "description": "Test-only probe of the runewatt:websocket extension. Not an integration.",
+  "authors": ["Runewatt contributors"],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": ["websocket_probe"],
+  "entity_domains": [],
+  "capabilities": [
+    {"capability": "network:http", "reason": "Exercise outbound WebSockets to the allowed host."}
+  ],
+  "network": {"allow": ["push.example.com"]},
+  "config_schema": {"type":"object", "properties":{"account":{"type":"string"}}, "additionalProperties":false}
+}

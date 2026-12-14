@@ -134,6 +134,8 @@ pub struct HostState {
     pub logs: Vec<(LogLevel, String)>,
     pub http_log: Vec<HttpExchange>,
     pub http_streams: crate::http_stream::FakeStreams,
+    /// The fake server behind `runewatt:websocket`; see [`crate::websocket::FakeWebSockets`].
+    pub websockets: crate::websocket::FakeWebSockets,
     pub echo_logs: bool,
     pub real_clock: bool,
     pub clock_ms: u64,
@@ -326,6 +328,7 @@ impl HostState {
             backup: None,
             next_id: 1,
             http_streams: Default::default(),
+            websockets: Default::default(),
         }
     }
 

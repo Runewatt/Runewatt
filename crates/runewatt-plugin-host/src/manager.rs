@@ -313,6 +313,7 @@ pub(crate) fn async_linker(engine: &Engine) -> anyhow::Result<Linker<PluginState
     serial_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     inventory_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     crate::http_stream_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+    crate::websocket_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     backup_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     lan_draft::add_to_linker(&mut linker)?;
     Ok(linker)
@@ -337,6 +338,7 @@ pub(crate) fn sync_linker(engine: &Engine) -> anyhow::Result<Linker<PluginState>
     serial_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     inventory_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     crate::http_stream_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+    crate::websocket_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     backup_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     Ok(linker)
 }
@@ -1101,6 +1103,7 @@ pub(crate) fn undeclared_extensions(m: &runewatt_pkg::Manifest) -> Vec<crate::ip
         (runewatt_pkg::capability::BACKUP_EXTENSION, "runewatt:backup"),
         ("runewatt:inventory@0.1.0", "runewatt:inventory"),
         ("runewatt:http-stream@0.1.0", "runewatt:http-stream"),
+        ("runewatt:websocket@0.1.0", "runewatt:websocket"),
     ]
     .into_iter()
     .filter(|(extension, _)| !m.has_extension(extension))
@@ -1836,6 +1839,7 @@ impl Actor {
                 }
                 Msg::Reconfigure(config, ack) => {
                     inst.host().close_http_streams();
+                    inst.host().close_websockets();
                     self.sync_lan_config(&config).await;
                     match inst.on_config_changed(&config, t).await {
                         Ok(true) => {

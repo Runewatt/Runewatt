@@ -44,7 +44,7 @@ pub struct HttpClient {
     client: reqwest::Client,
 }
 
-fn host_allowed(policy: &NetPolicy, host: &str) -> bool {
+pub(super) fn host_allowed(policy: &NetPolicy, host: &str) -> bool {
     let host = host.trim_matches(['[', ']']).trim_end_matches('.').to_ascii_lowercase();
     policy.allow.iter().any(|p| runewatt_pkg::glob_match(&p.to_ascii_lowercase(), &host))
 }

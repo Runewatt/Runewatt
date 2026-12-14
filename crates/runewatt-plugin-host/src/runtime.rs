@@ -385,6 +385,7 @@ pub(crate) struct HostSide {
     pub shared: Arc<Shared>,
     tasks: Mutex<Tasks>,
     pub(crate) http_streams: Mutex<crate::http_stream::Streams>,
+    pub(crate) websockets: Mutex<crate::websocket::Sockets>,
     pub(crate) udp6: Arc<Mutex<crate::udp_ipv6::Owner>>,
 }
 
@@ -524,7 +525,8 @@ impl HostSide {
         shared.invalidate_udp6_owner(true);
         let udp6 = Arc::new(Mutex::new(crate::udp_ipv6::Owner::default()));
         *shared.udp6_owner.lock().unwrap() = Arc::downgrade(&udp6);
-        HostSide { shared, tasks: Mutex::default(), http_streams: Mutex::default(), udp6 }
+        let websockets = Mutex::new(crate::websocket::Sockets::new(shared.policy.websocket_max_sockets));
+        HostSide { shared, tasks: Mutex::default(), http_streams: Mutex::default(), websockets, udp6 }
     }
 
     /// Run one host call from the store side.
@@ -550,6 +552,10 @@ impl HostSide {
                 self.http_streams.lock().unwrap().entries.remove(&id);
                 Ok(R::Done)
             }
+            C::WebSocketOpen { .. }
+            | C::WebSocketSend { .. }
+            | C::WebSocketReceive { .. }
+            | C::WebSocketClose { .. } => self.websocket_call(call).await,
             C::EntityRemove { entity_id } => self.entity_remove(entity_id).await.map(|()| R::Done),
             C::EntityGet { entity_id } => {
                 self.entity_get(entity_id).await.map(|s| R::Entity(s.map(EntityStateText::from)))

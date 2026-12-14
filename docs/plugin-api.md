@@ -21,6 +21,7 @@ hold before it is frozen are in [wasi-0.3-plan.md](wasi-0.3-plan.md).
 | `runewatt:locale@0.1.0` | current extension | plugins that follow the home's language and regional settings (`virtual-thermostat`) |
 | `runewatt:inventory@0.1.0` | current extension | complete inventory reconciliation, including older registry entries (`unifi`) |
 | `runewatt:http-stream@0.1.0` | current extension | bounded internet HTTP response streams, including SSE (`miele`) |
+| `runewatt:websocket@0.1.0` | current extension | outbound internet WebSockets: text and binary messages both ways (`xsense`) |
 | `runewatt:plugin@0.3.0-draft` | experimental, changes without notice | async implementations (`sdk/experimental`, `plugins/async-hello`) |
 | `runewatt:lan@0.2.0-draft` | experimental, changes without notice | async LAN for draft plugins (`plugins/async-lan`) |
 
@@ -82,6 +83,30 @@ treat replacement subscriptions as new baselines. Dropping a resource closes it;
 and instance replacement invalidate all responses. Permission/configuration checks run again after
 pending reads, so an old response cannot deliver bytes into a new account configuration. No LAN
 permission is added by this extension.
+
+The WebSocket extension opens outbound WebSockets through SDK `websocket::HostWebSocket`. It
+adds no permission: the existing `network:http` approval covers it, and a socket may only go
+where a buffered HTTP request could. The URL must be `wss://` to a host in the plugin's
+`network.allow`; `ws://` needs `allow_insecure_http`, as `http://` does, and still never
+reaches a private address. Opening uses the same public-address resolver (the connection is
+pinned to the address that passed the check), platform TLS verification and proxy rules as
+HTTP. A redirect or any answer other than the upgrade is an error. The plugin chooses the path
+and query (signed URLs work), up to 32 extra headers (the host-managed ones are refused:
+`Host`, `Connection`, `Upgrade`, `Sec-WebSocket-*`, hop-by-hop and proxy headers) and up to 8
+offered subprotocols; the server's choice is `protocol()`.
+
+Messages are text or binary, both ways, at most 1 MiB each (`websocket_max_message`). The
+host answers pings and completes the closing handshake; the plugin sees `Closed { code,
+reason }` once, as its last event, and later calls fail. Close codes: 1000 normal, 1006 the
+connection dropped, 1008 the plugin fell behind, 1009 a message was too large, or the
+server's own. Each instance holds at most 4 sockets (`websocket_max_sockets`); a connect waits
+at most 15 s (`websocket_connect_timeout`, or the caller's shorter timeout). Received
+messages wait in a queue of at most 256 messages and 2 MiB; a plugin that stops reading loses
+the connection (1008), never host memory. `receive` waits at most 1000 ms, and 0 polls, so a
+plugin drains its sockets from a timer. Dropping a socket closes it; reconfiguration, stop,
+restart, disable and uninstall close every socket, in process and in a separate plugin
+process alike (the sockets live in the server, never in the plugin process). A plugin must
+reconnect deliberately, with backoff, and re-read state after a reconnect.
 
 The host accepts stable APIs 0.1 and 0.2 and the exact async contract `0.3.0-draft` by default. There is no async setting: the manifest selects the contract, and component linking verifies that the plugin actually implements it. Stable plugins keep their separate synchronous engine. Other prereleases are rejected; a mismatched component fails to load rather than falling back. Embedders can still restrict supported contracts through host policy.
 

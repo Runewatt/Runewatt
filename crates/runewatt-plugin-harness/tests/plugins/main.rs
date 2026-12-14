@@ -84,6 +84,7 @@ mod unifi;
 mod unifi_protect;
 mod virtual_thermostat;
 mod webos;
+mod websocket;
 mod wiz;
 mod wled;
 mod xsense;

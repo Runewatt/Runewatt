@@ -11,7 +11,7 @@
 
 use crate::bridge::{
     BridgeError, BridgeResult, Context, EntityDescription, EntityState, Event, HttpResponse, LocaleInfo, LogLevel,
-    ResponseMode, ServiceCall, ServiceDescription,
+    ResponseMode, ServiceCall, ServiceDescription, WsEvent, WsMessage,
 };
 use crate::lan_ops::{LanOp, LanReply};
 use crate::runtime::HostSide;
@@ -186,6 +186,32 @@ pub(crate) enum HostCall {
     HttpStreamClose {
         id: u64,
     },
+    WebSocketOpen {
+        url: String,
+        headers: Vec<(String, String)>,
+        protocols: Vec<String>,
+        timeout_ms: u32,
+    },
+    WebSocketSend {
+        id: u64,
+        message: WsMessage,
+    },
+    WebSocketReceive {
+        id: u64,
+        timeout_ms: u32,
+    },
+    /// `close`: the code and reason to send; `None` when the plugin dropped the socket.
+    WebSocketClose {
+        id: u64,
+        close: Option<(u16, String)>,
+    },
+}
+
+/// An opened WebSocket: its handle and the subprotocol the server chose.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct WsOpened {
+    pub id: u64,
+    pub protocol: Option<String>,
 }
 
 /// [`EntityState`] with its attributes as JSON text.
@@ -228,6 +254,8 @@ pub(crate) enum HostReply {
     Http(HttpResponse),
     Locale(LocaleInfo),
     Lan(LanReply),
+    WebSocket(WsOpened),
+    WebSocketEvent(Option<WsEvent>),
     Error(BridgeError),
 }
 
@@ -259,6 +287,8 @@ accessors! {
     into_http: Http => HttpResponse;
     into_locale: Locale => LocaleInfo;
     into_lan: Lan => LanReply;
+    into_websocket: WebSocket => WsOpened;
+    into_websocket_event: WebSocketEvent => Option<WsEvent>;
 }
 
 impl HostReply {
@@ -282,6 +312,8 @@ impl HostReply {
             HostReply::Http(_) => "Http",
             HostReply::Locale(_) => "Locale",
             HostReply::Lan(_) => "Lan",
+            HostReply::WebSocket(_) => "WebSocket",
+            HostReply::WebSocketEvent(_) => "WebSocketEvent",
             HostReply::Error(_) => "Error",
         }
     }
@@ -623,6 +655,15 @@ mod tests {
             C::HttpStreamHead { id: 1 },
             C::HttpStreamRead { id: 1, max_bytes: 8192, timeout_ms: 1 },
             C::HttpStreamClose { id: 1 },
+            C::WebSocketOpen {
+                url: "wss://api.example.com/mqtt?X-Amz-Signature=ab".into(),
+                headers: vec![("Authorization".into(), "Bearer x".into())],
+                protocols: vec!["mqtt".into()],
+                timeout_ms: 5000,
+            },
+            C::WebSocketSend { id: 1, message: WsMessage::Binary(vec![0x10, 0]) },
+            C::WebSocketReceive { id: 1, timeout_ms: 0 },
+            C::WebSocketClose { id: 1, close: Some((1000, "bye".into())) },
         ]
     }
 
@@ -664,9 +705,13 @@ mod tests {
             C::HttpStreamHead { .. } => 32,
             C::HttpStreamRead { .. } => 33,
             C::HttpStreamClose { .. } => 34,
+            C::WebSocketOpen { .. } => 35,
+            C::WebSocketSend { .. } => 36,
+            C::WebSocketReceive { .. } => 37,
+            C::WebSocketClose { .. } => 38,
         }
     }
-    const CALLS: usize = 35;
+    const CALLS: usize = 39;
 
     /// One of every reply, in declaration order (checked against `shape`).
     fn every_reply() -> Vec<HostReply> {
@@ -689,6 +734,8 @@ mod tests {
             R::Http(HttpResponse { status: 204, headers: vec![("etag".into(), "x".into())], body: vec![] }),
             R::Locale(LocaleInfo { country: Some("CA".into()), ..LocaleInfo::default() }),
             R::Lan(LanReply::Handle(9)),
+            R::WebSocket(WsOpened { id: 2, protocol: Some("mqtt".into()) }),
+            R::WebSocketEvent(Some(WsEvent::Message(WsMessage::Text("hi".into())))),
             R::Error(BridgeError::Denied("calling light.turn_on requires services:call:light".into())),
         ]
     }
@@ -727,6 +774,8 @@ mod tests {
             "Http",
             "Locale",
             "Lan",
+            "WebSocket",
+            "WebSocketEvent",
             "Error",
         ];
         assert_eq!(shapes, want, "every HostReply variant needs a sample");
@@ -743,7 +792,13 @@ mod tests {
                 scope,
             });
         }
-        for reply in [HostReply::MaybeText(None), HostReply::MaybeBytes(None), HostReply::Entity(None)] {
+        for reply in [
+            HostReply::MaybeText(None),
+            HostReply::MaybeBytes(None),
+            HostReply::Entity(None),
+            HostReply::WebSocketEvent(None),
+            HostReply::WebSocketEvent(Some(WsEvent::Closed { code: 1006, reason: String::new() })),
+        ] {
             round_trip(&reply);
         }
     }

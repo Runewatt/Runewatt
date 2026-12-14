@@ -35,6 +35,95 @@ pub struct MemoryBridge {
     ctx_counter: std::sync::atomic::AtomicU64,
     #[cfg(test)]
     pub(crate) http_stream_replies: Mutex<std::collections::VecDeque<TestStreamReply>>,
+    websockets: Mutex<Option<WebSocketFactory>>,
+    websocket_requests: Mutex<Vec<(String, WebSocketRequest)>>,
+}
+
+/// Opens the [`MemoryBridge`]'s WebSockets (see [`MemoryBridge::set_websockets`]).
+pub type WebSocketFactory =
+    Arc<dyn Fn(&WebSocketRequest) -> BridgeResult<(Option<String>, Box<dyn WebSocket>)> + Send + Sync>;
+
+/// The far end of a [`MemoryWebSocket`]: what the plugin sent, what it will receive, and
+/// whether it closed or dropped the socket.
+#[derive(Clone, Default)]
+pub struct WsPeer(Arc<Mutex<WsPeerState>>);
+
+#[derive(Default)]
+struct WsPeerState {
+    echo: bool,
+    inbound: std::collections::VecDeque<WsEvent>,
+    sent: Vec<WsMessage>,
+    closed: Option<(u16, String)>,
+    dropped: usize,
+}
+
+impl WsPeer {
+    /// A peer that sends every message straight back.
+    pub fn echo() -> Self {
+        let peer = WsPeer::default();
+        peer.0.lock().unwrap().echo = true;
+        peer
+    }
+    /// Queue an event for the plugin.
+    pub fn push(&self, event: WsEvent) {
+        self.0.lock().unwrap().inbound.push_back(event);
+    }
+    pub fn sent(&self) -> Vec<WsMessage> {
+        self.0.lock().unwrap().sent.clone()
+    }
+    /// The close frame the plugin sent, if it closed the socket.
+    pub fn closed(&self) -> Option<(u16, String)> {
+        self.0.lock().unwrap().closed.clone()
+    }
+    /// How many times the socket was released (0 or 1).
+    pub fn dropped(&self) -> usize {
+        self.0.lock().unwrap().dropped
+    }
+}
+
+/// An in-memory WebSocket for tests, connected to a [`WsPeer`].
+pub struct MemoryWebSocket(WsPeer);
+
+impl MemoryWebSocket {
+    pub fn new(peer: WsPeer) -> Self {
+        MemoryWebSocket(peer)
+    }
+}
+
+impl Drop for MemoryWebSocket {
+    fn drop(&mut self) {
+        self.0.0.lock().unwrap().dropped += 1;
+    }
+}
+
+#[async_trait]
+impl WebSocket for MemoryWebSocket {
+    async fn send(&mut self, message: WsMessage) -> BridgeResult<()> {
+        let mut peer = self.0.0.lock().unwrap();
+        if peer.closed.is_some() {
+            return Err(BridgeError::Unavailable("WebSocket is closed".into()));
+        }
+        if peer.echo {
+            peer.inbound.push_back(WsEvent::Message(message.clone()));
+        }
+        peer.sent.push(message);
+        Ok(())
+    }
+    async fn receive(&mut self, timeout: std::time::Duration) -> BridgeResult<Option<WsEvent>> {
+        let deadline = tokio::time::Instant::now() + timeout;
+        loop {
+            if let Some(event) = self.0.0.lock().unwrap().inbound.pop_front() {
+                return Ok(Some(event));
+            }
+            if tokio::time::Instant::now() >= deadline {
+                return Ok(None);
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+        }
+    }
+    async fn close(&mut self, code: u16, reason: String) {
+        self.0.0.lock().unwrap().closed = Some((code, reason));
+    }
 }
 
 #[cfg(test)]
@@ -83,6 +172,16 @@ fn slug(s: &str) -> String {
 impl MemoryBridge {
     pub fn new() -> Arc<Self> {
         Arc::new(Self::default())
+    }
+
+    /// Answer plugins' WebSocket connects with `factory` (without one they are unsupported).
+    pub fn set_websockets(&self, factory: WebSocketFactory) {
+        *self.websockets.lock().unwrap() = Some(factory);
+    }
+
+    /// Every WebSocket connect that reached the bridge: (plugin, request).
+    pub fn websocket_requests(&self) -> Vec<(String, WebSocketRequest)> {
+        self.websocket_requests.lock().unwrap().clone()
     }
 
     fn context(&self, user: Option<String>) -> Context {
@@ -463,6 +562,19 @@ impl HostBridge for MemoryBridge {
             gate.notified().await;
         }
         Ok((reply.head, reply.body))
+    }
+
+    async fn websocket_connect(
+        &self,
+        plugin_id: &str,
+        req: WebSocketRequest,
+    ) -> BridgeResult<(Option<String>, Box<dyn WebSocket>)> {
+        self.websocket_requests.lock().unwrap().push((plugin_id.into(), req.clone()));
+        let factory = self.websockets.lock().unwrap().clone();
+        match factory {
+            Some(open) => open(&req),
+            None => Err(BridgeError::Unsupported("WebSockets are not supported by this host".into())),
+        }
     }
 
     fn log(&self, plugin_id: &str, level: LogLevel, message: &str) {

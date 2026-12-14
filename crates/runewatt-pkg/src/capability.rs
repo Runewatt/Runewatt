@@ -223,7 +223,9 @@ impl Capability {
             Capability::EventsSubscribe(p) if p == "*" => "Receive every event on the event bus".into(),
             Capability::EventsSubscribe(p) => format!("Receive `{p}` events"),
             Capability::EventsFire(p) => format!("Fire `{p}` events"),
-            Capability::NetworkHttp => "Make HTTPS requests to the listed hosts".into(),
+            Capability::NetworkHttp => {
+                "Make HTTPS requests to the listed hosts, and keep connections to them open".into()
+            }
             Capability::Lan(l) => l.describe(),
             Capability::Ble(b) => b.describe(),
             Capability::Serial(c) => c.describe(),

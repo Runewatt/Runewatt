@@ -114,6 +114,17 @@ something.
     catalog fetcher works the same way: it checks addresses at connect time and ignores
     proxies unless Settings › Plugins › Use the system proxy is on.
   - Response bodies are capped.
+- **Outbound WebSockets** (`runewatt:websocket`) add no new reach. A plugin can open one only
+  under its `network:http` grant, to a host in its approved allowlist, over `wss://`
+  (`ws://` only with the plain-HTTP approval, as for `http://`). The opening request goes
+  through the same checks as an HTTP request: the same resolver and non-public address
+  refusal, a connection pinned to the address that passed, the platform's TLS verification, no
+  proxy and no redirects. So a socket reaches exactly the servers a plain request could, and
+  carries nothing a series of requests couldn't. What changes is duration, which consent now
+  states ("may keep connections open"). Sockets are budgeted: 4 per plugin, 1 MiB per
+  message, and a bounded receive queue whose overflow closes the connection. They live in the
+  server, not in a separate plugin process, and close when the plugin stops, restarts, is
+  reconfigured, disabled or uninstalled.
 - **No way out through the browser.** Nothing a plugin supplies makes a browser reach a host
   on its own, so a plugin can't carry data out in a request it gets the web app to make:
   - Plugins supply data and bounded component JSON, never HTML, CSS, scripts or URLs to load

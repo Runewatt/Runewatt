@@ -41,6 +41,8 @@ mod udp_v0_2;
 mod udp_v0_3;
 mod v0_1;
 mod v0_2;
+mod websocket;
+mod websocket_v0_1;
 
 pub use bridge::{BridgeError, BridgeResult, HostBridge, PluginHandler, StopReason};
 pub use ipc::WorkerTier;

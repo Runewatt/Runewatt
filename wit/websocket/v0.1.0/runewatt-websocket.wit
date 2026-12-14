@@ -1,0 +1,49 @@
+// Additive, import-only outbound WebSockets. The existing network:http grant and
+// network.allow apply, with the same address checks, TLS verification and no
+// redirects as HTTP requests. No listening sockets and no ambient network access.
+package runewatt:websocket@0.1.0;
+
+interface websocket {
+    record connect-options {
+        // Extra request headers. Host, Connection, Upgrade, Sec-WebSocket-* and the
+        // other hop-by-hop headers are set by the host and refused here.
+        headers: list<tuple<string, string>>,
+        // Offered subprotocols (Sec-WebSocket-Protocol), e.g. "mqtt".
+        protocols: list<string>,
+        // Bound on the TCP connect, TLS and upgrade handshake; clamped by the host.
+        timeout-ms: u32,
+    }
+    variant message {
+        text(string),
+        binary(list<u8>),
+    }
+    record close-info {
+        // 1000 normal, 1006 lost without a close frame, 1008 receive queue
+        // overflow, 1009 message too big, or the server's code.
+        code: u16,
+        reason: string,
+    }
+    variant event {
+        message(message),
+        // The last event of a socket. Later calls fail.
+        closed(close-info),
+    }
+    resource socket {
+        // wss:// to a host in network.allow; ws:// only where plain http:// is allowed.
+        // A redirect or any status other than 101 is an error.
+        connect: static func(url: string, options: connect-options) -> result<socket, string>;
+        // The subprotocol the server chose, if any.
+        protocol: func() -> option<string>;
+        // Messages are bounded by the host's message size limit.
+        send: func(message: message) -> result<_, string>;
+        // None: nothing arrived within the timeout (at most 1000 ms, 0 polls).
+        // The host answers pings and buffers a bounded number of received
+        // messages; a plugin that stops reading has its socket closed (1008).
+        receive: func(timeout-ms: u32) -> result<option<event>, string>;
+        // Send a close frame and release the socket. Dropping it does the same.
+        close: func(code: u16, reason: string);
+    }
+}
+world imports {
+    import websocket;
+}

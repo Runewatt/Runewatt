@@ -78,6 +78,17 @@ pub struct HostPolicy {
     pub http_max_timeout: Duration,
     pub http_max_request_body: usize,
     pub http_max_response_body: usize,
+    /// Outbound WebSockets (`runewatt:websocket`) one plugin instance may hold open.
+    pub websocket_max_sockets: usize,
+    /// Largest WebSocket message either way. A larger received one closes the socket.
+    pub websocket_max_message: usize,
+    /// Received WebSocket data buffered per socket until the plugin reads it. A plugin that
+    /// stops reading has its socket closed rather than growing this.
+    pub websocket_receive_queue_bytes: usize,
+    /// Received WebSocket messages buffered per socket.
+    pub websocket_receive_queue_messages: usize,
+    /// Cap on connecting, TLS and the WebSocket upgrade.
+    pub websocket_connect_timeout: Duration,
     /// Restart backoff: base * 2^n, capped.
     pub restart_base: Duration,
     pub restart_max: Duration,
@@ -178,6 +189,11 @@ impl Default for HostPolicy {
             http_max_timeout: Duration::from_secs(30),
             http_max_request_body: 1 << 20,
             http_max_response_body: 4 << 20,
+            websocket_max_sockets: 4,
+            websocket_max_message: 1 << 20,
+            websocket_receive_queue_bytes: 2 << 20,
+            websocket_receive_queue_messages: 256,
+            websocket_connect_timeout: Duration::from_secs(15),
             restart_base: Duration::from_secs(1),
             restart_max: Duration::from_secs(300),
             max_consecutive_failures: 8,

@@ -60,6 +60,7 @@ pub mod bindings {
             "../wit/backup/v0.1.0",
             "../wit/inventory/v0.1.0",
             "../wit/http-stream/v0.1.0",
+            "../wit/websocket/v0.1.0",
             "wit",
         ],
         world: "runewatt:sdk/plugin",
@@ -87,6 +88,7 @@ pub mod udp;
 pub mod udp_discovery;
 pub mod udp_ipv6;
 pub mod util;
+pub mod websocket;
 pub mod ws;
 
 pub use error::{Error, HostError, Result};

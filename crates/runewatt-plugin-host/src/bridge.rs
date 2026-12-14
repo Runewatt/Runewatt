@@ -242,6 +242,65 @@ pub trait HttpStream: Send + Sync {
     async fn read(&mut self, max_bytes: usize, timeout: std::time::Duration) -> BridgeResult<Option<Vec<u8>>>;
 }
 
+/// An outbound WebSocket the host has already allowlisted (`runewatt:websocket`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WebSocketRequest {
+    /// `wss://` (or `ws://` where the plugin may use plain `http://`).
+    pub url: String,
+    /// Extra request headers, already checked against the host-managed ones.
+    pub headers: Vec<(String, String)>,
+    /// Offered subprotocols (`Sec-WebSocket-Protocol`).
+    pub protocols: Vec<String>,
+    /// Bound on connect, TLS and the upgrade handshake. Already clamped by host policy.
+    pub timeout_ms: u32,
+    /// Largest message either way; a larger received one closes the socket (1009).
+    pub max_message_bytes: usize,
+    /// Received data the bridge buffers for the plugin; overflowing it closes the socket (1008).
+    pub max_queue_bytes: usize,
+    /// Received messages the bridge buffers for the plugin.
+    pub max_queue_messages: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WsMessage {
+    Text(String),
+    Binary(Vec<u8>),
+}
+
+impl WsMessage {
+    pub fn len(&self) -> usize {
+        match self {
+            WsMessage::Text(t) => t.len(),
+            WsMessage::Binary(b) => b.len(),
+        }
+    }
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WsEvent {
+    Message(WsMessage),
+    /// The socket's last event: the close code (1006 when it was lost without one) and reason.
+    Closed {
+        code: u16,
+        reason: String,
+    },
+}
+
+/// An open WebSocket. The bridge answers pings and buffers received messages up to the
+/// request's bounds. Dropping it closes the connection and stops any task behind it.
+#[async_trait]
+pub trait WebSocket: Send + Sync {
+    async fn send(&mut self, message: WsMessage) -> BridgeResult<()>;
+    /// The next event, or `None` if none arrived within `timeout`. Cancellation-safe: dropping
+    /// a pending receive loses nothing.
+    async fn receive(&mut self, timeout: std::time::Duration) -> BridgeResult<Option<WsEvent>>;
+    /// Send a close frame (best effort, bounded) and stop.
+    async fn close(&mut self, code: u16, reason: String);
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum LogLevel {
@@ -394,6 +453,18 @@ pub trait HostBridge: Send + Sync + 'static {
         _req: HttpRequest,
     ) -> BridgeResult<(HttpResponse, Box<dyn HttpStream>)> {
         Err(BridgeError::Unsupported("HTTP streams are not supported by this host".into()))
+    }
+
+    /// Open an outbound WebSocket the host has already allowlisted. Apply the ordinary HTTP
+    /// network policy (public addresses only, pinned to the checked address, verified TLS),
+    /// treat any upgrade answer but 101 as an error (no redirects) and bound messages and the
+    /// receive buffer by the request. Returns the subprotocol the server chose.
+    async fn websocket_connect(
+        &self,
+        _plugin_id: &str,
+        _req: WebSocketRequest,
+    ) -> BridgeResult<(Option<String>, Box<dyn WebSocket>)> {
+        Err(BridgeError::Unsupported("WebSockets are not supported by this host".into()))
     }
 
     /// `runewatt:backup` `read`: `len` bytes from `offset` of the backup `transfer` puts, if

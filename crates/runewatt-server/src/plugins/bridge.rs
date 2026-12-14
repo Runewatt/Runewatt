@@ -185,6 +185,7 @@ pub struct CoreBridge {
     /// Only populated by verified official package upgrades, never by guest input.
     state_ids: RwLock<HashMap<String, String>>,
     http: HttpClient,
+    websocket: super::websocket::WebSocketClient,
     /// The transfers of backups that plugins keep (`runewatt:backup`).
     pub backup_transfers: Arc<super::backup_store::Transfers>,
     /// This machine's neighbor table, for the MACs behind plugins' device addresses.
@@ -313,6 +314,7 @@ impl CoreBridge {
 
     pub fn new(runewatt: Runewatt, router: Arc<EntityServiceRouter>, data_dir: PathBuf) -> anyhow::Result<Arc<Self>> {
         let http = HttpClient::new()?;
+        let websocket = super::websocket::WebSocketClient::new()?;
         Ok(Arc::new_cyclic(|me| CoreBridge {
             me: me.clone(),
             runewatt,
@@ -333,6 +335,7 @@ impl CoreBridge {
             storage: PluginStorage::new(data_dir),
             state_ids: RwLock::new(HashMap::new()),
             http,
+            websocket,
             backup_transfers: Arc::default(),
             neighbors: Default::default(),
         }))
@@ -1430,6 +1433,13 @@ impl HostBridge for CoreBridge {
         req: HttpRequest,
     ) -> BridgeResult<(HttpResponse, Box<dyn HttpStream>)> {
         self.http.open_stream(&self.policy(plugin_id).net, req).await
+    }
+    async fn websocket_connect(
+        &self,
+        plugin_id: &str,
+        req: WebSocketRequest,
+    ) -> BridgeResult<(Option<String>, Box<dyn WebSocket>)> {
+        self.websocket.connect(&self.policy(plugin_id).net, req).await
     }
 }
 

@@ -35,6 +35,7 @@ mod tracker_location;
 pub mod translations;
 pub mod ui;
 mod updates;
+pub mod websocket;
 
 use crate::entity_services::EntityServiceRouter;
 use anyhow::{Context as _, Result};

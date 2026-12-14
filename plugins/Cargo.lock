@@ -2492,6 +2492,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "websocket-probe"
+version = "0.1.0"
+dependencies = [
+ "runewatt-plugin-sdk",
+]
+
+[[package]]
 name = "winnow"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
