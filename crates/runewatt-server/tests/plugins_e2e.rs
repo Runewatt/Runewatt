@@ -16,6 +16,8 @@ use tokio_tungstenite::tungstenite::Message;
 
 const THERMO: &str = "dev.runewatt.examples.virtual_thermostat";
 const EVIL: &str = "dev.runewatt.examples.malicious_test";
+/// The thermostat as someone else's plugin: Install from GitHub refuses Runewatt's own ids.
+const COMMUNITY_THERMO: &str = "io.github.alice.thermo";
 
 fn plugins_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins")
@@ -1307,6 +1309,14 @@ async fn caldav_tasks_setup_preserves_secrets_permissions_and_inventory() {
     server.shutdown().await.unwrap();
 }
 
+/// The example thermostat repacked under a community id, unsigned, as a release would carry it.
+fn community_thermo() -> Vec<u8> {
+    let pkg = runewatt_pkg::Package::read_file(dist("virtual-thermostat.rwp")).unwrap();
+    let mut manifest = pkg.manifest().clone();
+    manifest.id = COMMUNITY_THERMO.into();
+    runewatt_pkg::Package::build(manifest, pkg.files().clone()).unwrap().to_bytes().unwrap()
+}
+
 /// A stand-in for GitHub: the release API and its download, on loopback.
 async fn fake_github(rwp: Vec<u8>) -> String {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -1352,7 +1362,7 @@ async fn fake_github(rwp: Vec<u8>) -> String {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn installs_a_plugin_from_a_github_release() {
     let dir = tempfile::tempdir().unwrap();
-    let api = fake_github(std::fs::read(dist("virtual-thermostat.rwp")).unwrap()).await;
+    let api = fake_github(community_thermo()).await;
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().to_path_buf(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -1377,7 +1387,7 @@ async fn installs_a_plugin_from_a_github_release() {
     assert!(nope["error"]["message"].as_str().unwrap().contains("has no releases"), "{nope}");
 
     let p = c.ok(json!({"type": "runewatt/plugins/from_github", "source": "https://github.com/alice/thermo"})).await;
-    assert_eq!(p["id"], THERMO);
+    assert_eq!(p["id"], COMMUNITY_THERMO);
     assert_eq!(p["ref"], "github:alice/thermo@0.1.0");
     assert_eq!(p["github"]["tag"], "v0.1.0");
     // No build attestation in this package: shown as unverified, with where it came from.
@@ -1394,13 +1404,13 @@ async fn installs_a_plugin_from_a_github_release() {
         .ok(json!({"type": "runewatt/plugins/install", "ref": p["ref"], "grants": grants,
                    "expected_sha256": p["provenance"]["digest"]}))
         .await;
-    assert_eq!(inst["plugin_id"], THERMO);
+    assert_eq!(inst["plugin_id"], COMMUNITY_THERMO);
     assert_eq!(inst["github"]["repo"], "alice/thermo");
     assert_eq!(inst["provenance"]["github_repo"], "github.com/alice/thermo");
-    c.wait_status(THERMO, "running").await;
+    c.wait_status(COMMUNITY_THERMO, "running").await;
 
     let recs: Value = serde_json::from_slice(&std::fs::read(dir.path().join("plugins/github.json")).unwrap()).unwrap();
-    assert_eq!(recs[THERMO]["repo"], "alice/thermo");
+    assert_eq!(recs[COMMUNITY_THERMO]["repo"], "alice/thermo");
     assert_eq!(std::fs::read_dir(dir.path().join("plugins/downloads")).unwrap().count(), 0, "download kept");
 
     // The looked-up release is used up by the install.
@@ -1412,14 +1422,14 @@ async fn installs_a_plugin_from_a_github_release() {
     assert_eq!(up, json!({}));
     // As if an older release were installed: the latest is newer (from what GitHub said before).
     let mut recs = recs;
-    recs[THERMO]["tag"] = json!("v0.0.9");
+    recs[COMMUNITY_THERMO]["tag"] = json!("v0.0.9");
     std::fs::write(dir.path().join("plugins/github.json"), serde_json::to_vec(&recs).unwrap()).unwrap();
     let up = c.ok(json!({"type": "runewatt/plugins/github_updates"})).await;
-    assert_eq!(up[THERMO], json!({"repo": "alice/thermo", "installed": "v0.0.9", "latest": "v0.1.0"}));
+    assert_eq!(up[COMMUNITY_THERMO], json!({"repo": "alice/thermo", "installed": "v0.0.9", "latest": "v0.1.0"}));
 
-    c.ok(json!({"type": "runewatt/plugins/uninstall", "plugin_id": THERMO})).await;
+    c.ok(json!({"type": "runewatt/plugins/uninstall", "plugin_id": COMMUNITY_THERMO})).await;
     let recs: Value = serde_json::from_slice(&std::fs::read(dir.path().join("plugins/github.json")).unwrap()).unwrap();
-    assert!(recs.get(THERMO).is_none());
+    assert!(recs.get(COMMUNITY_THERMO).is_none());
     server.shutdown().await.unwrap();
 }
 
@@ -1483,7 +1493,7 @@ async fn fake_private_github(rwp: Vec<u8>) -> String {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn installs_a_plugin_from_a_private_github_repository() {
     let dir = tempfile::tempdir().unwrap();
-    let api = fake_private_github(std::fs::read(dist("virtual-thermostat.rwp")).unwrap()).await;
+    let api = fake_private_github(community_thermo()).await;
     let server = runewatt_server::start(ServerOptions {
         config_dir: dir.path().to_path_buf(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -1523,17 +1533,17 @@ async fn installs_a_plugin_from_a_private_github_repository() {
     assert!(!acct.to_string().contains("github_pat"), "{acct}");
 
     let p = c.ok(json!({"type": "runewatt/plugins/from_github", "source": "alice/secret"})).await;
-    assert_eq!(p["id"], THERMO);
+    assert_eq!(p["id"], COMMUNITY_THERMO);
     assert_eq!(p["provenance"]["tier"], "sideloaded");
     let grants: Vec<Value> = p["capabilities"].as_array().unwrap().iter().map(|c| c["capability"].clone()).collect();
     c.ok(json!({"type": "runewatt/plugins/install", "ref": p["ref"], "grants": grants})).await;
-    c.wait_status(THERMO, "running").await;
+    c.wait_status(COMMUNITY_THERMO, "running").await;
 
     // Signing out forgets the token; the installed plugin keeps running.
     let acct = c.ok(json!({"type": "runewatt/plugins/github_sign_out"})).await;
     assert_eq!(acct["signed_in"], false);
     assert!(!dir.path().join("plugins/github-auth.json").exists());
-    c.wait_status(THERMO, "running").await;
+    c.wait_status(COMMUNITY_THERMO, "running").await;
     server.shutdown().await.unwrap();
 }
 
