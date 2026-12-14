@@ -60,8 +60,13 @@ impl HostedBuilder {
         let api = manifest.api.to_string();
         let approved: Vec<String> =
             manifest.capabilities.iter().map(|c| c.capability.clone()).filter(|c| !self.revoked.contains(c)).collect();
-        let pkg = Package::build(manifest, BTreeMap::from([("plugin.wasm".to_string(), wasm)]))
-            .map_err(|e| anyhow!("packaging {}: {e}", self.name))?;
+        // The manifest's icon and translations travel with it, as `rwp pack` packages them.
+        let mut files = BTreeMap::from([("plugin.wasm".to_string(), wasm)]);
+        for path in manifest.icon.iter().chain(manifest.translations.values()) {
+            let p = crate::plugin_dir(&self.name).join(path);
+            files.insert(path.clone(), std::fs::read(&p).with_context(|| format!("reading {}", p.display()))?);
+        }
+        let pkg = Package::build(manifest, files).map_err(|e| anyhow!("packaging {}: {e}", self.name))?;
         let id = pkg.manifest().id.clone();
 
         let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;

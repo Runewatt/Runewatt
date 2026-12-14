@@ -189,7 +189,10 @@ fn failures_back_off_keep_recent_events_and_never_reveal_the_address() {
 
     // After a day without a successful read, old events are no longer served.
     f.lock().unwrap().failure = Some(Resp::text(503, "busy"));
-    h.advance(Duration::from_secs(25 * 3600)).unwrap();
+    // In steps: one advance fires at most 10,000 timer ticks (under 14 hours of them).
+    for _ in 0..25 {
+        h.advance(Duration::from_secs(3600)).unwrap();
+    }
     assert_eq!(h.state(&id).state, "unavailable");
     let error = h.call("calendar.get_events", &[&id], range()).unwrap_err();
     assert!(!error.contains(SECRET), "{error}");
@@ -214,7 +217,9 @@ fn removed_feeds_take_their_calendars_with_them() {
 fn local_feeds_use_the_local_network_permission_alone() {
     let f = fixture();
     let f2 = f.clone();
-    let cfg = json!({"feeds":["http://192.168.1.9:8080/calendars/home.ics"],"local":true});
+    // New York, so the all-day holiday hasn't begun at the harness clock's midnight UTC.
+    let cfg =
+        json!({"feeds":["http://192.168.1.9:8080/calendars/home.ics"],"local":true,"time_zone":"America/New_York"});
     let mut h = Harness::new("ics-calendar")
         .config(cfg)
         .revoke("network:http")
