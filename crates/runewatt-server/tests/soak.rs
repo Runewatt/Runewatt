@@ -12,6 +12,10 @@
 //!
 //! What must hold: a health probe never fails or times out; no handler or loop panics; memory
 //! stops growing; history still reaches the disk after the damage; the files check clean.
+//!
+//! The server runs inside the test process, so rss is the server plus the load. Each minute,
+//! and after each shutdown, the log has rss next to what the allocator says is in use: live
+//! data that levels off under a climbing rss is the allocator keeping freed memory, not a leak.
 
 use futures::{SinkExt, StreamExt};
 use runewatt_server::plugins::PluginOptions;
@@ -50,6 +54,81 @@ fn rss_mib() -> u64 {
             s.lines().find(|l| l.starts_with("VmRSS:")).and_then(|l| l.split_whitespace().nth(1)?.parse::<u64>().ok())
         })
         .map_or(0, |kb| kb / 1024)
+}
+
+/// What the allocator holds, in MiB: `used` is live allocations (arena chunks plus big mmapped
+/// blocks), `free` is freed memory it keeps for reuse instead of returning to the system. When
+/// `used` levels off and rss keeps climbing, the growth is the allocator holding on, not a leak.
+#[derive(Clone, Copy, Debug, Default)]
+struct Heap {
+    used: u64,
+    free: u64,
+    mapped: u64,
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[allow(unsafe_code, reason = "glibc's allocator counters (mallinfo2, malloc_trim, malloc_stats)")]
+mod glibc {
+    use super::Heap;
+
+    pub fn heap() -> Heap {
+        // SAFETY: mallinfo2 only reads the allocator's own counters (glibc 2.33+).
+        let m = unsafe { libc::mallinfo2() };
+        let mib = |b: usize| (b >> 20) as u64;
+        Heap { used: mib(m.uordblks + m.hblkhd), free: mib(m.fordblks), mapped: mib(m.hblkhd) }
+    }
+
+    pub fn trim() {
+        // SAFETY: malloc_trim only hands free pages the allocator holds back to the system.
+        unsafe { libc::malloc_trim(0) };
+    }
+
+    /// Per-arena totals, on stderr (in the soak log under --nocapture).
+    pub fn arena_stats() {
+        // SAFETY: malloc_stats only prints the allocator's counters.
+        unsafe { libc::malloc_stats() };
+    }
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+mod glibc {
+    use super::Heap;
+
+    pub fn heap() -> Heap {
+        Heap::default()
+    }
+
+    pub fn trim() {}
+
+    pub fn arena_stats() {}
+}
+
+use glibc::{arena_stats, heap};
+
+/// Hands freed memory back to the system; returns rss afterwards.
+fn trim() -> u64 {
+    glibc::trim();
+    rss_mib()
+}
+
+fn open_fds() -> usize {
+    std::fs::read_dir("/proc/self/fd").map_or(0, Iterator::count)
+}
+
+/// One line of memory figures for the log.
+fn memory_line() -> String {
+    let h = heap();
+    let tasks = tokio::runtime::Handle::current().metrics().num_alive_tasks();
+    format!(
+        "rss {} MiB, heap used {} MiB (mmapped {}), held free {} MiB; {} tasks, {} fds, {} threads",
+        rss_mib(),
+        h.used,
+        h.mapped,
+        h.free,
+        tasks,
+        open_fds(),
+        threads()
+    )
 }
 
 fn threads() -> u64 {
@@ -402,8 +481,13 @@ async fn soak() {
         let started = Instant::now();
         last_start = chrono::Utc::now();
         let mut damaged = false;
+        let mut minute = 0;
         while started.elapsed() < segment {
             tokio::time::sleep(Duration::from_secs(1)).await;
+            if started.elapsed().as_secs() / 60 > minute {
+                minute = started.elapsed().as_secs() / 60;
+                println!("SOAK segment {seg} minute {minute}: {}", memory_line());
+            }
             if seg == 1 && !damaged && started.elapsed() >= segment / 3 {
                 let h = damage(&dir.path().join("history.db"), true);
                 let t = damage(&dir.path().join("traces.db"), false);
@@ -437,6 +521,7 @@ async fn soak() {
             threads(),
         );
         println!("SOAK {line}");
+        println!("SOAK segment {seg} end: {}", memory_line());
 
         assert_eq!(c.probe_failures.load(Relaxed), 0, "the health probe failed during segment {seg}");
         assert!(
@@ -447,8 +532,16 @@ async fn soak() {
         // tolerated in the damaged segment only (at most a handful).
         let allowed = if seg == 1 { 10 } else { 0 };
         assert!(c.failures.load(Relaxed) <= allowed, "{} requests failed in segment {seg}", c.failures.load(Relaxed));
+        arena_stats();
         server.shutdown().await.unwrap();
+        drop(load);
+        // What outlives the server: anything still in use here is held by something other
+        // than a running server (a leak across restarts, or the load's own client state).
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        println!("SOAK segment {seg} after shutdown: {}", memory_line());
     }
+    let before = rss_mib();
+    println!("SOAK end: rss {before} MiB, {} MiB after returning freed memory to the system", trim());
 
     let (rows, check) = rows_since(dir.path(), last_start);
     let check = check.replace('\n', " ");
