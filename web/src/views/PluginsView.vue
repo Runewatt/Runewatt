@@ -215,6 +215,14 @@ async function revealRoute() {
     } else onlyUpdates.value = true
     return
   }
+  // ?logs=<id> (from Settings › Logs and Health): that plugin's own log.
+  const logs = route.query.logs
+  if (typeof logs === 'string') {
+    if (!ready) return
+    const p = plugins.installed.find((x) => officialPluginId(x.id) === officialPluginId(logs))
+    if (p) openLogs(p)
+    return
+  }
   const id = route.query.plugin
   if (!ready || typeof id !== 'string') return
   const installed = plugins.installed.find(p => officialPluginId(p.id) === officialPluginId(id))
@@ -241,7 +249,7 @@ async function refreshPage() {
   await plugins.search('')
   if (!alive || epoch !== loadEpoch) return
   ready = true
-  if (route.query.plugin || route.query.update) await revealRoute()
+  if (route.query.plugin || route.query.update || route.query.logs) await revealRoute()
   account.value = await plugins.githubAccount()
 }
 onMounted(refreshPage)

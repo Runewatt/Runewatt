@@ -193,6 +193,28 @@ starts. Strings are clipped to 128 bytes, and 16,384 contexts are remembered for
 The entity view in the web app shows who made the last change ("Changed 2 minutes ago by Sam,
 from the app"), and so does the logbook card, for tokens with `history:read`.
 
+## Server log
+
+The server keeps its own recent log in memory: info, warnings and errors, the newest 2,000
+records or 1 MiB, whichever is smaller, from the last start. It keeps these whatever `RUST_LOG`
+says; `RUST_LOG` only decides what the console shows. Settings › Logs shows them live, with a
+level filter, search, copy and download. They are admin-only:
+
+- `runewatt/logs` (WebSocket) returns `{"records": [{"seq", "at", "level", "target", "message"}], "kept", "bytes", "dropped", "max_records", "max_bytes"}`, oldest first. `level` (`all`, `info`, `warning`, `error`) is the lowest level wanted, `query` (at most 200 characters) is text the message or target contains in any case, and `limit` is 1 to 2,000, the newest that match.
+- `runewatt/logs/subscribe` sends `{"records": [r]}` for each new record that matches the same filters, or `{"records": [], "missed": n}` when the reader fell behind.
+- `GET /api/error_log` returns the records as plain text, one per line.
+
+Secrets are taken out before a record is kept, so neither the page nor the API can show them.
+Fields named like a token, password, secret, key, cookie or authorization are kept as
+`[redacted]`, and the message text loses Authorization header values, `Bearer` and `Basic`
+credentials, `name=value` pairs with such names, Runewatt access tokens, JSON web tokens,
+passwords in URLs and webhook ids. Control characters are escaped and a message is cut at 4 KiB.
+
+Two things are left out on purpose. Plugin output stays in each plugin's own log (Plugins, then a
+plugin's Logs; `/plugins?logs=<plugin id>` opens it), so it isn't kept twice. The code that
+confirms a backup restore is printed on the console only: it proves access to the server
+itself, which an admin token alone must not give (docs/backups.md).
+
 ## History
 
 `GET /api/runewatt/history?entity_ids=a,b&start_time=&end_time=&no_attributes=&minimal_response=`

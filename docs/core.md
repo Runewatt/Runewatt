@@ -74,8 +74,10 @@ Error codes used: `invalid_format`, `id_reuse`, `not_found`, `unknown_command`, 
 `not_allowed`, `service_validation_error`, `home_assistant_error`. Slow clients are disconnected once
 4096 messages **or 16 MiB** are queued (v0.2 gate N2).
 
+`/api/error_log` returns the server's recent log as text, admins only (docs/api.md#server-log).
+
 **Not yet**: `/api/history` (REST; the WS history command exists), `/api/logbook`,
-`/api/error_log`, `/api/calendars`, server-side message coalescing, labels/floors registries
+`/api/calendars`, server-side message coalescing, labels/floors registries
 (`floor_id` / `label_id` targets are refused with `service_validation_error` rather than
 silently matching nothing), config entries.
 

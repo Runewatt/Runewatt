@@ -37,6 +37,7 @@ export const ROUTE_TITLES: Record<string, Key> = {
   About: 'settings.page.about',
   Performance: 'settings.page.performance',
   'Audit log': 'settings.page.audit',
+  Logs: 'settings.page.logs',
   Settings: 'nav.settings',
 }
 

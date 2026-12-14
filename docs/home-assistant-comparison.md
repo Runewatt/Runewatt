@@ -76,7 +76,8 @@ Assistant.
 | WebSocket: auth, `subscribe_events`, compressed `subscribe_entities`, registries list/get, history | ✅ | ✅ |
 | `render_template`, `/api/template` | ✅ Admins only | ✅ With `states:read`, reading only what the token may (docs/api.md#templates) |
 | `subscribe_trigger`, `execute_script` | ✅ Admins only | ✅ When the token holds the scopes the triggers or actions need (docs/api.md#running-actions-and-following-triggers). No script responses. |
-| `/api/logbook`, `/api/calendars`, `/api/error_log` | ✅ | ❌ |
+| `/api/logbook`, `/api/calendars` | ✅ | ❌ |
+| `/api/error_log` | ✅ | ✅ Admins only, the recent log kept in memory with secrets removed (docs/api.md#server-log). Settings › Logs shows it live. |
 | `/api/camera_proxy` | ✅ | ✅ The same route, with a 5-minute token bound to the camera and the caller. |
 | Registry update commands (rename an entity, create an area) | ✅ | ✅ Areas, devices and entities, also from the web app (docs/api.md#registries). Entities a plugin provides keep their id. |
 | Floors, labels, config entries | ✅ | ❌ `floor_id`/`label_id` targets are refused rather than silently matching nothing. |

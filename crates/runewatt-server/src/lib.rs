@@ -46,6 +46,7 @@ pub mod run_log;
 pub mod scenes;
 pub mod scripts;
 pub mod self_update;
+pub mod server_log;
 pub mod settings;
 mod sqlite_db;
 pub mod statistics;
@@ -489,6 +490,9 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
         bridge: Some(bridge.clone()),
     }));
     state = state.with_extension(performance::Performance::start());
+    // The server's own log, kept in memory (main.rs fills it), for Settings › Logs.
+    state = state.with_extension(Arc::new(server_log::LogsExt(server_log::global())));
+    extra_routes.extend(server_log::routes(server_log::global()));
     state = state.with_extension(Arc::new(icons::IconsExt::new(&opts.config_dir)));
     // Dashboards, dashboard themes and theme packs (`runewatt/dashboards/*`).
     let dash = dashboards::DashboardSystem::load(&opts.config_dir, plugins.clone());

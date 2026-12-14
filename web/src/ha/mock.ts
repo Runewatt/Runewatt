@@ -867,6 +867,8 @@ class MockServer {
               container_memory_limit: 1073741824, host_memory: 4294967296, host_memory_total: 8589934592, cpu_capacity: 2 }
           }).filter(s => after > last || s.seq > after) })
         }
+        case 'runewatt/logs': return ok({ records: mockServerLog(), kept: 6, bytes: 640, dropped: 0, max_records: 2000, max_bytes: 1048576 })
+        case 'runewatt/logs/subscribe': return ok()
         case 'runewatt/plugins/list': return ok(this.plugins.map((p) => ({ ...p, update: mockUpdateFor(p) })))
         case 'runewatt/plugins/search': {
           const q = String(msg.query ?? '').toLowerCase()
@@ -1320,4 +1322,18 @@ function mockPluginProcess() {
       oom_kills: 0,
     }],
   }
+}
+
+/** A few lines of the server's own log, for Settings › Logs in the demo. */
+function mockServerLog() {
+  const now = Date.now()
+  const lines: [number, 'info' | 'warning' | 'error', string, string][] = [
+    [3600, 'info', 'runewatt_server', 'Runewatt 0.9.6 listening on 0.0.0.0:8123'],
+    [3590, 'info', 'runewatt_server::plugins', 'started 12 plugins'],
+    [2400, 'warning', 'runewatt_server::plugins::bridge', 'runewatt.hue: bridge did not answer, trying again in 30 s'],
+    [1800, 'info', 'runewatt_server::backups', 'backup written: runewatt-2026-12-14.tar'],
+    [600, 'error', 'runewatt_server::notify', 'push to Kitchen tablet failed: token=[redacted] was refused'],
+    [60, 'info', 'runewatt_server::auth', 'signed in user=demo'],
+  ]
+  return lines.map(([ago, level, target, message], i) => ({ seq: i + 1, at: now - ago * 1000, level, target, message }))
 }

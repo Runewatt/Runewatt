@@ -837,12 +837,14 @@ impl CoreBridge {
 impl HostBridge for CoreBridge {
     fn log(&self, plugin_id: &str, level: LogLevel, message: &str) {
         let message: String = message.chars().take(4096).collect();
+        // Its own target: Settings › Logs leaves plugin output to each plugin's log, below.
+        use crate::server_log::PLUGIN_OUTPUT;
         match level {
-            LogLevel::Trace => tracing::trace!(plugin = plugin_id, "{message}"),
-            LogLevel::Debug => tracing::debug!(plugin = plugin_id, "{message}"),
-            LogLevel::Info => tracing::info!(plugin = plugin_id, "{message}"),
-            LogLevel::Warn => tracing::warn!(plugin = plugin_id, "{message}"),
-            LogLevel::Error => tracing::error!(plugin = plugin_id, "{message}"),
+            LogLevel::Trace => tracing::trace!(target: PLUGIN_OUTPUT, plugin = plugin_id, "{message}"),
+            LogLevel::Debug => tracing::debug!(target: PLUGIN_OUTPUT, plugin = plugin_id, "{message}"),
+            LogLevel::Info => tracing::info!(target: PLUGIN_OUTPUT, plugin = plugin_id, "{message}"),
+            LogLevel::Warn => tracing::warn!(target: PLUGIN_OUTPUT, plugin = plugin_id, "{message}"),
+            LogLevel::Error => tracing::error!(target: PLUGIN_OUTPUT, plugin = plugin_id, "{message}"),
         }
         let mut logs = self.logs.lock();
         let lines = logs.entry(plugin_id.to_owned()).or_default();

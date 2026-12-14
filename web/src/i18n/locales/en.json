@@ -4480,5 +4480,14 @@
   "bulk.done_remove": {
     "one": "Removed 1 entity",
     "other": "Removed {count} entities"
-  }
+  },
+  "settings.page.logs": "Logs",
+  "logs.blurb": "The server’s recent messages, warnings and errors, live.",
+  "logs.intro": "Runewatt’s recent messages, newest at the bottom, kept in memory until it restarts. Access tokens, passwords and sign-in headers are removed before anything is kept.",
+  "logs.plugins_note": "Each plugin keeps its own log.",
+  "logs.plugins_link": "Open Plugins",
+  "logs.download": "Download",
+  "logs.empty": "Nothing has been logged yet.",
+  "logs.live": "Live",
+  "logs.missed": "{n} messages came too fast to show"
 }

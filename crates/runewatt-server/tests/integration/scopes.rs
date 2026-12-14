@@ -964,3 +964,40 @@ async fn an_agent_must_confirm_an_unlock_with_the_code_its_preview_gave() {
     assert!(is_err);
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn the_server_log_is_admin_only_and_never_keeps_a_token() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let config = mint(&server, &["config:read", "states:read:*"]).await;
+    let admin = owner(&server);
+    // What a careless log line would leak: it's redacted before it's kept.
+    runewatt_server::server_log::global().push(
+        runewatt_server::server_log::LogLevel::Warning,
+        "test",
+        &format!("rejected Authorization: Bearer {config} and password=hunter2"),
+    );
+
+    let (got, _) = rest(&server, &config, "GET", "/api/error_log", None).await;
+    assert_eq!(got, 401);
+    let (got, body) = rest(&server, &admin, "GET", "/api/error_log", None).await;
+    assert_eq!(got, 200);
+    let text = body.as_str().unwrap();
+    assert!(text.contains("rejected Authorization: [redacted]"), "{text}");
+    assert!(!text.contains(&config) && !text.contains("hunter2"), "{text}");
+
+    let mut ws = connect(&server, &config).await;
+    let (r, _) = call(&mut ws, 1, json!({"type": "runewatt/logs"})).await;
+    assert_eq!(r["error"]["code"], "unauthorized", "{r}");
+    let (r, _) = call(&mut ws, 2, json!({"type": "runewatt/logs/subscribe"})).await;
+    assert_eq!(r["error"]["code"], "unauthorized", "{r}");
+
+    let mut ws = connect(&server, &admin).await;
+    let (r, _) = call(&mut ws, 1, json!({"type": "runewatt/logs", "limit": 0})).await;
+    assert_eq!(r["success"], false, "{r}");
+    let (r, _) = call(&mut ws, 2, json!({"type": "runewatt/logs", "level": "warning", "query": "REJECTED"})).await;
+    let records = r["result"]["records"].as_array().unwrap();
+    assert!(records.iter().any(|x| x["level"] == "warning" && x["target"] == "test"), "{r}");
+    assert!(!r.to_string().contains(&config), "{r}");
+    server.shutdown().await.unwrap();
+}

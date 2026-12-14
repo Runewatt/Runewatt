@@ -429,7 +429,10 @@ impl Backups {
             let mut rng = rand::rngs::OsRng;
             (0..8).map(|_| char::from(LETTERS[rng.gen_range(0..LETTERS.len())])).collect()
         };
+        // Only on the console: the code proves access to the server itself, so Settings › Logs
+        // (an access token's view) never has it.
         tracing::warn!(
+            target: crate::server_log::SHELL_ONLY,
             backup = name,
             key = key_id,
             "Someone asked to restore a backup made with another backup key, which replaces this house with it. If it \

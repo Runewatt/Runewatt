@@ -138,8 +138,8 @@ A backup this server didn't make (uploaded, as on a new machine, or brought back
 storage) takes a code as well, whatever key it's made with: this house's key can be shown once
 through the web app, so an admin token could have it. Runewatt writes it to its log when you press **Restore and
 restart** (`docker logs runewatt`, or `journalctl -u runewatt`), and the page asks for it. It
-works for 15 minutes, and a wrong one makes a new one. An access token can't read the log, so a
-token alone can't upload a house of its own making (accounts it knows, code for the radio
+works for 15 minutes, and a wrong one makes a new one. That line goes to the console only, never
+to Settings › Logs or `/api/error_log`, so an access token can't read it, and a token alone can't upload a house of its own making (accounts it knows, code for the radio
 programs) and restore it. Runewatt remembers the backups it made in `backups.made` in the config
 folder; backups already in the folder when it first started keeping that list count as its own
 if they're made with this house's key.

@@ -35,6 +35,7 @@ export const router = createRouter({
       children: [
         { path: '', name: 'settings', component: () => import('./views/settings/AppearanceView.vue'), meta: { title: 'Appearance' } },
         { path: 'performance', name: 'performance', component: () => import('./views/settings/PerformanceView.vue'), meta: { title: 'Performance' } },
+        { path: 'logs', name: 'logs', component: () => import('./views/settings/LogsView.vue'), meta: { title: 'Logs' } },
         { path: 'audit', name: 'audit', component: () => import('./views/settings/AuditView.vue'), meta: { title: 'Audit log' } },
         { path: 'device', name: 'device', component: () => import('./views/settings/DeviceView.vue'), meta: { title: 'This device' } },
         { path: 'accounts', name: 'accounts', component: () => import('./views/settings/AccountsView.vue'), meta: { title: 'Accounts' } },

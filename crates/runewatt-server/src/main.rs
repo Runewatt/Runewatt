@@ -245,8 +245,13 @@ enum TokenCmd {
 }
 
 fn main() -> Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,tower_http=warn")))
+    use tracing_subscriber::prelude::*;
+    // The console shows what RUST_LOG says; Settings › Logs keeps info and up whatever it says
+    // (runewatt_server::server_log).
+    let console = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,tower_http=warn"));
+    tracing_subscriber::registry()
+        .with(tracing_subscriber::fmt::layer().with_filter(console))
+        .with(runewatt_server::server_log::layer())
         .init();
     let cli = Cli::parse();
     // Before anything touches the config folder: the worker reads and writes only fd 3.

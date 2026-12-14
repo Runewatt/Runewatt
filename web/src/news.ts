@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'server-logs', date: '2026-12-14', where: '/settings/logs', crumb: ['Settings', 'Logs'],
+    title: 'Runewatt’s own log, in Settings',
+    body: 'Settings › Logs shows the server’s recent messages, warnings and errors as they happen. Filter by level, search, copy or download what you see. Access tokens and passwords are removed before anything is kept, and each plugin still has its own log under Plugins.',
+  },
+  {
     id: 'search-everything', date: '2026-12-14', where: '/', crumb: ['Quick actions'],
     title: 'Quick actions finds everything',
     body: 'Quick actions (Ctrl+K, or the search button) now finds automations, scripts, dashboards, areas, devices, helpers, plugins and every settings page, down to single settings, as well as lights and scenes. Pick one to open it.',
