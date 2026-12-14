@@ -105,6 +105,22 @@ static ALLOCATOR: live::Counting = live::Counting;
 fn live_mib() -> u64 {
     live::bytes() >> 20
 }
+
+/// The highest live heap seen since the last call, in MiB, sampled every 50 ms by a thread
+/// that starts with the first call. Catches peaks that come and go between log lines.
+fn peak_mib() -> u64 {
+    static PEAK: AtomicU64 = AtomicU64::new(0);
+    static SAMPLER: std::sync::Once = std::sync::Once::new();
+    SAMPLER.call_once(|| {
+        std::thread::spawn(|| {
+            loop {
+                PEAK.fetch_max(live::bytes(), Relaxed);
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        });
+    });
+    PEAK.swap(live::bytes(), Relaxed).max(live::bytes()) >> 20
+}
 use std::time::{Duration, Instant};
 use tokio::io::AsyncWriteExt;
 use tokio_tungstenite::tungstenite::Message;
@@ -201,9 +217,10 @@ fn memory_line(server: Option<&tokio::runtime::Runtime>) -> String {
     let tasks = |rt: &tokio::runtime::Handle| rt.metrics().num_alive_tasks();
     let server_tasks = server.map_or_else(|| "-".to_owned(), |rt| tasks(rt.handle()).to_string());
     format!(
-        "rss {} MiB, live heap {} MiB; glibc in use {} MiB, held free {} MiB; tasks: {} server, {} load; {} fds, {} threads",
+        "rss {} MiB, live heap {} MiB (peak {}); glibc in use {} MiB, held free {} MiB; tasks: {} server, {} load; {} fds, {} threads",
         rss_mib(),
         live_mib(),
+        peak_mib(),
         h.used,
         h.free,
         server_tasks,
@@ -568,12 +585,15 @@ async fn soak() {
         let started = Instant::now();
         last_start = chrono::Utc::now();
         let mut damaged = false;
-        let mut minute = 0;
+        // A line every 10 s in the first minute (where a restart's peak is), then every minute.
+        println!("SOAK segment {seg} at 0:00: {}", memory_line(Some(&rt)));
+        let mut next = 10;
         while started.elapsed() < segment {
             tokio::time::sleep(Duration::from_secs(1)).await;
-            if started.elapsed().as_secs() / 60 > minute {
-                minute = started.elapsed().as_secs() / 60;
-                println!("SOAK segment {seg} minute {minute}: {}", memory_line(Some(&rt)));
+            let secs = started.elapsed().as_secs();
+            if secs >= next {
+                println!("SOAK segment {seg} at {}:{:02}: {}", secs / 60, secs % 60, memory_line(Some(&rt)));
+                next = if next < 60 { next + 10 } else { next + 60 };
             }
             if seg == 1 && !damaged && started.elapsed() >= segment / 3 {
                 let h = damage(&dir.path().join("history.db"), true);
