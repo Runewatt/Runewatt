@@ -52,6 +52,7 @@ jobs:
       packages: write # push to ghcr.io
       id-token: write # sign the provenance attestation
       attestations: write
+      artifact-metadata: write # the image attestation's storage record (which registry holds it)
     env:
       PUSH: ${{ github.event_name != 'pull_request' }}
       VERSION: ${{ inputs.version }}

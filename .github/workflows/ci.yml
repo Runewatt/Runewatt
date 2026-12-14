@@ -97,6 +97,8 @@ jobs:
           cp target/wasm32-wasip2/release/my_plugin.wasm pkg/plugin.wasm
           cargo run -q --manifest-path ../../Cargo.toml -p runewatt-pkg --bin rwp -- pack pkg -o "$RUNNER_TEMP/template.rwp"
       - name: Test
+        # Usually about 6 minutes: a hung test fails here in half an hour, with its log readable, not at the job limit.
+        timeout-minutes: 30
         run: cargo test --workspace --locked --no-fail-fast
       # The plugin sandbox tests again, with sync plugins in a real plugin worker process
       # (experimental worker mode, docs/process-isolation.md).
