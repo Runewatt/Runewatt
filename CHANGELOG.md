@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.3 (2026-12-13)
+
+- Farmhouse Modern is calmer: quieter text, an olive block for the selected page, soft light chips, and temperature badges on area photos. The alarm panel's code field now matches other inputs, and theme packs can set text weights, heading icons and their own selected fills.
+
 ## v0.9.2 (2026-12-13)
 
 - New Farmhouse Modern theme pack: warm cream and olive with serif headings over a clean sans, light and night modes, soft plaster texture and photo-framed room cards. Theme packs can now tile a texture of their own over the page.
