@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.10 (2026-12-14)
+
+- The server uses less memory and keeps up with more under sustained load: it now uses the mimalloc allocator, which hands freed memory back to the system.
+
 ## v0.9.9 (2026-12-14)
 
 - Fixed: the live Logbook now always says which action turned something on or off; now and then it left that out.
