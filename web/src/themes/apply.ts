@@ -1,4 +1,4 @@
-import { contrastRatio, mixOver, photoNavPairs, readableInk, resolveTokens, DEFAULT_PHOTO_SHADE, NAV_MUTED, NAV_SELECTION, type CornerShape, type FontChoice, type ShadowStyle, type Theme } from './schema'
+import { contrastRatio, mixOver, photoNavPairs, readableInk, resolveTokens, DEFAULT_PHOTO_SHADE, NAV_MUTED, NAV_SELECTION, type CornerShape, type FontChoice, type LitStyle, type ShadowStyle, type Theme } from './schema'
 
 export const FONT_STACKS: Record<FontChoice, string> = {
   bricolage: "'Bricolage Grotesque Variable', 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif",
@@ -355,6 +355,7 @@ export function themeVars(theme: Theme, accentOverride?: string | null, opts: { 
   const sel = theme.effects?.selected === 'selection'
   v['--chosen'] = sel ? tokens.selection : tokens.ink
   v['--chosen-ink'] = sel ? tokens['selection-ink'] : tokens.bg
+  Object.assign(v, litVars(theme.effects?.lit, tokens))
   // Text weights; the app's CSS reads them instead of fixed numbers.
   v['--weight-body'] = String(theme.weights?.body ?? 400)
   v['--weight-label'] = String(theme.weights?.label ?? 600)
@@ -396,6 +397,25 @@ export function themeVars(theme: Theme, accentOverride?: string | null, opts: { 
   return v
 }
 
+/**
+ * A light that is on, on lit controls (the area card's light chip, toggle and button icons):
+ * `--lit` fills it and `--lit-ink` draws on it. `fill` is `state-light` with dark ink; `tint` is
+ * `state-light` faintly over `surface-2`, with the light color as ink, moved toward the theme's
+ * ink in small steps until it reaches 4.5:1 there.
+ */
+export function litVars(style: LitStyle | undefined, tokens: Record<string, string>): Record<string, string> {
+  const light = tokens['state-light']!
+  if (style !== 'tint') return { '--lit': light, '--lit-ink': '#1b1405' }
+  const bg = mix(light, tokens['surface-2']!, 0.2)
+  const ok = (c: string) => (contrastRatio(c, bg) ?? 0) >= 4.5
+  let ink = ok(light) ? light : null
+  for (let i = 1; !ink && i <= 10; i++) {
+    const c = mixOver(tokens.ink!, light, i / 10)
+    if (c && ok(c)) ink = c
+  }
+  return { '--lit': bg, '--lit-ink': ink ?? readableInk(bg) }
+}
+
 /** `a` this much over `b`: a hex color when both can be evaluated, else the same mix in CSS. */
 function mix(a: string, b: string, amount: number): string {
   return mixOver(a, b, amount) ?? `color-mix(in srgb, ${a} ${Math.round(amount * 100)}%, ${b})`
@@ -418,6 +438,8 @@ export function photoVars(photos: Theme['photos'], accent = '#000000', accentInk
   const tinted =
     p.overlay === 'tint' &&
     photoNavPairs({ photos: p, tokens: { accent, 'accent-ink': accentInk } }).every(([, , ink, under]) => (contrastRatio(ink, under) ?? 0) >= 4.5)
+  const badge = layout === 'top' && p.reading === 'badge'
+  const badgeBare = badge && (p.fallback ?? 'none') !== 'none'
   return {
     '--photo-display': layout === 'hidden' ? 'none' : 'block',
     '--photo-cover': cover ? '1' : '0',
@@ -432,6 +454,12 @@ export function photoVars(photos: Theme['photos'], accent = '#000000', accentInk
     // The texture band is the page's texture on the raised surface; without one it's tinted.
     '--photo-fallback-tint': p.fallback === 'texture' && texture ? '0' : '1',
     '--photo-fallback-image': p.fallback === 'texture' && texture ? texture : 'none',
+    // The temperature as a badge on the band, for cards with a photo and for those showing a
+    // fallback; the line under the name then counts devices instead.
+    '--photo-badge': badge ? 'inline-flex' : 'none',
+    '--photo-line': badge ? 'none' : 'inline',
+    '--photo-badge-bare': badgeBare ? 'inline-flex' : 'none',
+    '--photo-line-bare': badgeBare ? 'none' : 'inline',
   }
 }
 

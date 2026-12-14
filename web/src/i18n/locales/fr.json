@@ -3373,6 +3373,10 @@
   "app.skip": "Aller au contenu",
   "ra.motion": "Mouvement",
   "ra.n_on": "{count} allumées",
+  "ra.n_devices": {
+    "one": "{count} appareil",
+    "other": "{count} appareils"
+  },
   "ra.turn_off": {
     "one": "Éteindre {count} lumière dans {name}",
     "other": "Éteindre {count} lumières dans {name}"

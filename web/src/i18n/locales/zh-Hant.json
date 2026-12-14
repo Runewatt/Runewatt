@@ -3220,6 +3220,9 @@
   "app.skip": "跳至內容",
   "ra.motion": "有人移動",
   "ra.n_on": "{count} 盞亮著",
+  "ra.n_devices": {
+    "other": "{count} 台裝置"
+  },
   "ra.turn_off": {
     "other": "關閉 {name} 的 {count} 盞燈"
   },

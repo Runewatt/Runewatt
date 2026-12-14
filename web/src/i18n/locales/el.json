@@ -3298,6 +3298,10 @@
   "app.skip": "Μετάβαση στο περιεχόμενο",
   "ra.motion": "Κίνηση",
   "ra.n_on": "{count} αναμμένα",
+  "ra.n_devices": {
+    "one": "{count} συσκευή",
+    "other": "{count} συσκευές"
+  },
   "ra.turn_off": {
     "one": "Σβήσιμο {count} φωτός σε {name}",
     "other": "Σβήσιμο {count} φώτων σε {name}"

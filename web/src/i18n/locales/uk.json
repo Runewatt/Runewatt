@@ -3454,6 +3454,12 @@
   "app.skip": "Перейти до вмісту",
   "ra.motion": "Рух",
   "ra.n_on": "Увімкнено: {count}",
+  "ra.n_devices": {
+    "one": "{count} пристрій",
+    "few": "{count} пристрої",
+    "many": "{count} пристроїв",
+    "other": "{count} пристрою"
+  },
   "ra.turn_off": {
     "one": "Вимкнути {count} світильник у {name}",
     "few": "Вимкнути {count} світильники у {name}",

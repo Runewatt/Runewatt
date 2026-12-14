@@ -3220,6 +3220,9 @@
   "app.skip": "コンテンツへ移動",
   "ra.motion": "動き",
   "ra.n_on": "{count} 個オン",
+  "ra.n_devices": {
+    "other": "デバイス {count} 台"
+  },
   "ra.turn_off": {
     "other": "{name} の照明 {count} 個を消す"
   },

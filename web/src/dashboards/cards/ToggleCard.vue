@@ -72,8 +72,8 @@ function toggle() {
   color: var(--ink-muted);
 }
 .on .icon {
-  background: var(--state-light);
-  color: #1b1405;
+  background: var(--lit);
+  color: var(--lit-ink);
 }
 .switch {
   width: 52px;

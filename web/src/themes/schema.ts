@@ -149,6 +149,13 @@ export type FocusRing = (typeof FOCUS_RINGS)[number]
 export const SELECTED_FILLS = ['ink', 'selection'] as const
 export type SelectedFill = (typeof SELECTED_FILLS)[number]
 
+/**
+ * How lit controls show a light that is on: filled with `state-light`, or a soft tint of it with
+ * the light color, deepened until it reads, as text.
+ */
+export const LIT_STYLES = ['fill', 'tint'] as const
+export type LitStyle = (typeof LIT_STYLES)[number]
+
 /** Text weights a theme can set (`weights`), with their allowed range (app_theme.rs). */
 export const WEIGHT_RANGES = [['body', 300, 500], ['label', 400, 700], ['strong', 500, 800]] as const
 
@@ -171,6 +178,13 @@ export type PhotoOverlay = (typeof PHOTO_OVERLAYS)[number]
 /** What a top band shows for an area without a photo: nothing, or the area's icon on a tint or on the theme's texture. */
 export const PHOTO_FALLBACKS = ['none', 'tint', 'texture'] as const
 export type PhotoFallback = (typeof PHOTO_FALLBACKS)[number]
+
+/**
+ * Where a top band's card shows the area's temperature: on the line under the name, or as a badge
+ * on the band (the line then counts the area's devices).
+ */
+export const PHOTO_READINGS = ['line', 'badge'] as const
+export type PhotoReading = (typeof PHOTO_READINGS)[number]
 
 /** The shade over a cover photo when the theme gives none, and the least it may be. */
 export const DEFAULT_PHOTO_SHADE = 0.62
@@ -214,6 +228,8 @@ export interface Theme {
     focusRing?: FocusRing
     /** What fills selected tabs, chips and segments (see SELECTED_FILLS). */
     selected?: SelectedFill
+    /** How lit controls show a light that is on (see LIT_STYLES); `fill` by default. */
+    lit?: LitStyle
     /** Line weight of outline icons, 1–3 (1.75 by default). */
     iconStroke?: number
   }
@@ -239,9 +255,10 @@ export interface Theme {
   /**
    * How area photos sit on area cards. `layout` cover (behind the text, under a `shade` of black
    * or a `tint` of the accent, 0.55–0.85), top (a band `height` px tall, 72–240, framed `flush`,
-   * `inset` or as an `arch`; `fallback` says what an area without a photo shows there) or hidden.
+   * `inset` or as an `arch`; `fallback` says what an area without a photo shows there, `reading`
+   * whether the temperature sits on it as a badge) or hidden.
    */
-  photos?: { layout?: PhotoLayout; frame?: PhotoFrame; height?: number; shade?: number; overlay?: PhotoOverlay; fallback?: PhotoFallback }
+  photos?: { layout?: PhotoLayout; frame?: PhotoFrame; height?: number; shade?: number; overlay?: PhotoOverlay; fallback?: PhotoFallback; reading?: PhotoReading }
   /** The navigation rail's (and phone menu's) own background and text color. */
   nav?: { bg: string; ink: string }
   /**
@@ -461,6 +478,10 @@ export function validateTheme(input: unknown): ValidationResult {
         if (!(SELECTED_FILLS as readonly unknown[]).includes(effects.selected)) errors.push(tr('ty.one_of', { key: 'effects.selected', list: SELECTED_FILLS.join(', ') }))
         else outEffects.selected = effects.selected as SelectedFill
       }
+      if (effects.lit !== undefined) {
+        if (!(LIT_STYLES as readonly unknown[]).includes(effects.lit)) errors.push(tr('ty.one_of', { key: 'effects.lit', list: LIT_STYLES.join(', ') }))
+        else outEffects.lit = effects.lit as LitStyle
+      }
       if (effects.iconStroke !== undefined) {
         if (typeof effects.iconStroke !== 'number' || !(effects.iconStroke >= 1 && effects.iconStroke <= 3)) errors.push(tr('ty.number', { key: 'effects.iconStroke', min: 1, max: 3 }))
         else outEffects.iconStroke = effects.iconStroke
@@ -544,7 +565,7 @@ export function validateTheme(input: unknown): ValidationResult {
     if (!isObj(photos)) errors.push(tr('ty.object_like', { key: '"photos"', example: '{"layout": "top", "height": 140}' }))
     else {
       outPhotos = {}
-      const lists = { layout: PHOTO_LAYOUTS, frame: PHOTO_FRAMES, overlay: PHOTO_OVERLAYS, fallback: PHOTO_FALLBACKS } as const
+      const lists = { layout: PHOTO_LAYOUTS, frame: PHOTO_FRAMES, overlay: PHOTO_OVERLAYS, fallback: PHOTO_FALLBACKS, reading: PHOTO_READINGS } as const
       for (const [k, list] of Object.entries(lists) as [keyof typeof lists, readonly string[]][]) {
         const val = photos[k]
         if (val === undefined) continue
@@ -560,7 +581,7 @@ export function validateTheme(input: unknown): ValidationResult {
         if (typeof shade !== 'number' || !(shade >= MIN_PHOTO_SHADE && shade <= 0.85)) errors.push(tr('ty.number', { key: 'photos.shade', min: num(MIN_PHOTO_SHADE), max: num(0.85) }))
         else outPhotos.shade = shade
       }
-      for (const k of Object.keys(photos)) if (!['layout', 'frame', 'height', 'shade', 'overlay', 'fallback'].includes(k)) warnings.push(tr('ty.unknown_setting', { key: `photos.${k}` }))
+      for (const k of Object.keys(photos)) if (!['layout', 'frame', 'height', 'shade', 'overlay', 'fallback', 'reading'].includes(k)) warnings.push(tr('ty.unknown_setting', { key: `photos.${k}` }))
     }
   }
 

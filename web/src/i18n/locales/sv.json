@@ -3298,6 +3298,10 @@
   "app.skip": "Hoppa till innehållet",
   "ra.motion": "Rörelse",
   "ra.n_on": "{count} på",
+  "ra.n_devices": {
+    "one": "{count} enhet",
+    "other": "{count} enheter"
+  },
   "ra.turn_off": {
     "one": "Släck {count} lampa i {name}",
     "other": "Släck {count} lampor i {name}"

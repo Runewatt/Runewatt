@@ -358,7 +358,7 @@ Appearance, in the same JSON the Appearance page imports and exports (docs/ui.md
 
 - unknown keys are errors, and colors are hex only (`#rgb` or `#rrggbb`, no alpha);
 - fonts, backdrop patterns, borders, corners, pills, dots, shadows, focus rings, selected fills,
-  heading cases and photo layouts, frames, overlays and fallbacks come from the UI's built-in lists (a unit test compares the lists with `web/src/themes/schema.ts`),
+  lit controls, heading cases and photo layouts, frames, overlays, fallbacks and readings come from the UI's built-in lists (a unit test compares the lists with `web/src/themes/schema.ts`),
   and a face in `font.faces` must be a family the pack's `fonts` declare;
 - ink must reach 4.5:1 on `bg`, `surface`, `surface-2`, every backdrop field and glass over
   each; muted ink 3:1 on `surface`; `accent-ink` 3:1 on `accent`, and 4.5:1 over a photo tint

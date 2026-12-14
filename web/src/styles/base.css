@@ -40,6 +40,9 @@
   /* Selected tabs, chips and segments (a theme's `effects.selected`). */
   --chosen: var(--ink);
   --chosen-ink: var(--bg);
+  /* A light that is on, on lit controls (a theme's `effects.lit`). */
+  --lit: var(--state-light);
+  --lit-ink: #1b1405;
   --outline-w: 0px;
   --radius-s: 8px;
   --radius-m: 16px;

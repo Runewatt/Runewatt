@@ -3373,6 +3373,10 @@
   "app.skip": "Saltar al contenido",
   "ra.motion": "Movimiento",
   "ra.n_on": "{count} encendidas",
+  "ra.n_devices": {
+    "one": "{count} dispositivo",
+    "other": "{count} dispositivos"
+  },
   "ra.turn_off": {
     "one": "Apagar {count} luz en {name}",
     "other": "Apagar {count} luces en {name}"

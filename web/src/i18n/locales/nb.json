@@ -3298,6 +3298,10 @@
   "app.skip": "Gå til innholdet",
   "ra.motion": "Bevegelse",
   "ra.n_on": "{count} på",
+  "ra.n_devices": {
+    "one": "{count} enhet",
+    "other": "{count} enheter"
+  },
   "ra.turn_off": {
     "one": "Slå av {count} lys i {name}",
     "other": "Slå av {count} lys i {name}"

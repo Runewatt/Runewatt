@@ -3454,6 +3454,12 @@
   "app.skip": "Přejít na obsah",
   "ra.motion": "Pohyb",
   "ra.n_on": "Zapnuto: {count}",
+  "ra.n_devices": {
+    "one": "{count} zařízení",
+    "few": "{count} zařízení",
+    "many": "{count} zařízení",
+    "other": "{count} zařízení"
+  },
   "ra.turn_off": {
     "one": "Vypnout {count} světlo v: {name}",
     "few": "Vypnout {count} světla v: {name}",

@@ -3298,6 +3298,10 @@
   "app.skip": "Siirry sisältöön",
   "ra.motion": "Liike",
   "ra.n_on": "{count} päällä",
+  "ra.n_devices": {
+    "one": "{count} laite",
+    "other": "{count} laitetta"
+  },
   "ra.turn_off": {
     "one": "Sammuta {count} valo: {name}",
     "other": "Sammuta {count} valoa: {name}"

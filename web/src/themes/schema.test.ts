@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { auditTheme, backdropFields, contrastRatio, isColor, mixOver, validateTheme, BACKDROP_PATTERNS, FONT_CHOICES } from './schema'
 import { BUILTIN_THEMES } from './builtin'
-import { FONT_STACKS, pageArt, themeVars } from './apply'
+import { FONT_STACKS, pageArt, photoVars, themeVars } from './apply'
 
 const base = () => ({
   id: 'my-theme',
@@ -456,5 +456,37 @@ describe('text weights, heading icons and selected fills', () => {
     }
     const r = validateTheme({ ...base(), weights: { bold: 600 } })
     expect(r.ok && r.warnings.length).toBe(1)
+  })
+})
+
+describe('lit controls and photo badges', () => {
+  it('fills lit controls with the light color by default', () => {
+    const r = validateTheme(base())
+    if (!r.ok) throw new Error(r.errors.join('; '))
+    const v = themeVars(r.theme)
+    expect([v['--lit'], v['--lit-ink']]).toEqual([v['--state-light'], '#1b1405'])
+  })
+
+  it('tints lit controls with readable light-colored text, on every built-in theme', () => {
+    for (const theme of BUILTIN_THEMES) {
+      const v = themeVars({ ...theme, effects: { ...theme.effects, lit: 'tint' } })
+      expect(v['--lit'], theme.id).not.toBe(v['--state-light'])
+      expect(contrastRatio(v['--lit-ink']!, v['--lit']!) ?? 0, theme.id).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('puts the reading on a top band as a badge only when asked', () => {
+    expect(photoVars({ layout: 'top' })['--photo-badge']).toBe('none')
+    expect(photoVars({ layout: 'cover', reading: 'badge' })['--photo-badge']).toBe('none')
+    const badge = photoVars({ layout: 'top', reading: 'badge' })
+    expect([badge['--photo-badge'], badge['--photo-line'], badge['--photo-badge-bare']]).toEqual(['inline-flex', 'none', 'none'])
+    const fallback = photoVars({ layout: 'top', reading: 'badge', fallback: 'tint' })
+    expect([fallback['--photo-badge-bare'], fallback['--photo-line-bare']]).toEqual(['inline-flex', 'none'])
+  })
+
+  it('refuses unknown lit styles and readings', () => {
+    for (const bad of [{ effects: { lit: 'glow' } }, { photos: { reading: 'corner' } }]) {
+      expect(validateTheme({ ...base(), ...bad }).ok, JSON.stringify(bad)).toBe(false)
+    }
   })
 })

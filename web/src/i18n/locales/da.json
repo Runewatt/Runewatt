@@ -3298,6 +3298,10 @@
   "app.skip": "Gå til indhold",
   "ra.motion": "Bevægelse",
   "ra.n_on": "{count} tændt",
+  "ra.n_devices": {
+    "one": "{count} enhed",
+    "other": "{count} enheder"
+  },
   "ra.turn_off": {
     "one": "Sluk {count} lys i {name}",
     "other": "Sluk {count} lys i {name}"

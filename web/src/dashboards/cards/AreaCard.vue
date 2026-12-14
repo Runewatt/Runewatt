@@ -12,7 +12,8 @@ import { areaPhotoUrl, hasPhoto } from '@/ha/areaPhotos'
 // A room at a glance. Entities come from the area registry plus any the card lists. The light
 // chip switches the room's lights on or off (lights only, never locks or covers). An area with a
 // photo shows it the way the theme says (`photos` in the app theme: behind the text under a
-// shade, or a band at the top); the CSS variables come from themes/apply.ts (photoVars).
+// shade, or a band at the top, maybe with the temperature as a badge on it); the CSS variables
+// come from themes/apply.ts (photoVars).
 const props = defineProps<{ card: Card }>()
 const hass = useHass()
 const areaId = computed(() => props.card.options?.area ?? '')
@@ -35,6 +36,16 @@ const media = computed(() => members.value.find((e) => domainOf(e.entity_id) ===
 const withPhoto = computed(() => hasPhoto(area.value))
 const photo = computed(() => areaPhotoUrl(area.value))
 const name = computed(() => props.card.title || area.value?.name || areaId.value.replace(/_/g, ' '))
+const degrees = computed(() => {
+  if (temp.value) return `${formatNumber(Number(temp.value.state), '°')}°`
+  const current = climate.value?.attributes.current_temperature
+  return current !== undefined && current !== null ? `${current}°` : ''
+})
+// Devices in the area: entities sharing a device count once, and one without a device counts alone.
+const deviceCount = computed(() => {
+  const deviceOf = new Map(hass.registry.map((r) => [r.entity_id, r.device_id]))
+  return new Set(members.value.map((e) => deviceOf.get(e.entity_id) ?? e.entity_id)).size
+})
 
 function toggleLights() {
   const ids = lights.value.map((e) => e.entity_id)
@@ -48,14 +59,18 @@ function toggleLights() {
     <img v-if="photo" class="area-photo" :src="photo" alt="" />
     <span v-else-if="withPhoto" class="area-photo" aria-hidden="true"></span>
     <span v-else class="area-photo fallback" aria-hidden="true"><Icon :name="area?.icon || 'home'" :size="34" /></span>
+    <span v-if="degrees" class="badge"><Icon name="thermometer" :size="13" />{{ degrees }}</span>
     <TapSurface :card="card" class="head-tap">
       <div class="head">
         <span class="dcard-name">{{ name }}</span>
         <span class="reading">
-          <template v-if="temp">{{ formatNumber(Number(temp.state), '°') }}°</template>
-          <template v-if="temp && hum"> · </template>
-          <template v-if="hum">{{ hum.state }}%</template>
-          <template v-if="!temp && !hum && climate">{{ climate.attributes.current_temperature }}°</template>
+          <span class="line-reading">
+            <template v-if="temp">{{ formatNumber(Number(temp.state), '°') }}°</template>
+            <template v-if="temp && hum"> · </template>
+            <template v-if="hum">{{ hum.state }}%</template>
+            <template v-if="!temp && !hum && climate">{{ climate.attributes.current_temperature }}°</template>
+          </span>
+          <span v-if="members.length" class="line-devices">{{ t('ra.n_devices', { count: deviceCount }) }}<template v-if="hum"> · {{ hum.state }}%</template></span>
         </span>
       </div>
     </TapSurface>
@@ -157,6 +172,48 @@ function toggleLights() {
 .area.photo .lights:not(.on) {
   color: color-mix(in srgb, var(--photo-ink, #fff) calc(var(--photo-cover, 1) * 100%), var(--ink-muted));
 }
+/*
+ * The temperature as a badge on the band (`photos.reading: badge`), on frosted glass; the line under
+ * the name then counts devices. Cards whose band shows no photo follow the -bare variables.
+ */
+.badge {
+  display: none;
+  position: absolute;
+  z-index: 1;
+  top: calc(10px + var(--card-pad, 14px) * var(--photo-inset, 0));
+  left: calc(10px + var(--card-pad, 14px) * var(--photo-inset, 0));
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--surface-solid, var(--surface)) 78%, transparent);
+  backdrop-filter: blur(6px);
+  color: var(--ink);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+}
+.area.photo .badge {
+  display: var(--photo-badge, none);
+}
+.area.bare .badge {
+  display: var(--photo-badge-bare, none);
+}
+.line-devices {
+  display: none;
+}
+.area.photo .line-reading {
+  display: var(--photo-line, inline);
+}
+.area.photo .line-devices {
+  display: var(--photo-badge, none);
+}
+.area.bare .line-reading {
+  display: var(--photo-line-bare, inline);
+}
+.area.bare .line-devices {
+  display: var(--photo-badge-bare, none);
+}
 .head-tap {
   margin: -6px;
   padding: 6px;
@@ -176,6 +233,8 @@ function toggleLights() {
   font-variant-numeric: tabular-nums;
 }
 .row {
+  /* Kept at the bottom, so the name sits right under a band whether or not a reading follows it. */
+  margin-top: auto;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -218,7 +277,7 @@ function toggleLights() {
   transition: background-color 160ms, color 160ms;
 }
 .lights.on {
-  background: var(--state-light);
-  color: #1b1405;
+  background: var(--lit);
+  color: var(--lit-ink);
 }
 </style>

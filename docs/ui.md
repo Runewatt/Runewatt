@@ -259,6 +259,7 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
     "iconStroke": 1.75,             // optional: line weight of outline icons, 1–3
     "selected": "ink",              // optional: what fills selected tabs, chips and segments: ink (with bg on it)
                                     //   | selection (with selection-ink)
+    "lit": "fill",                  // optional: lit controls: fill (state-light) | tint (a soft tint, light-colored text)
     "textGlow": 0,                  // optional (v0.3.57): text glows in the accent color, 0–1
     "scanlines": false              // optional (v0.3.57): faint CRT scanlines over everything
   },
@@ -266,7 +267,7 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
   "backdrop": { "pattern": "mesh", "colors": ["#3B1A70", "#0E4A6E"], "size": 32 },
   "glass": { "opacity": 0.55, "blur": 22 },
   // ---- optional: area photos and the nav ----
-  "photos": { "layout": "top", "frame": "flush", "height": 150, "fallback": "tint" },
+  "photos": { "layout": "top", "frame": "flush", "height": 150, "fallback": "tint", "reading": "badge" },
   "nav": { "bg": "#434E3D", "ink": "#F6F5EB" },
   "texture": { "image": "assets/plaster.png", "size": 240 }  // theme packs only (below)
 }
@@ -312,7 +313,10 @@ area without a photo shows there: `none` (no band) or `tint` (the area's icon on
 accent). The shade can't go below 0.55, where white text over a white photo still reads at 4.5:1;
 a tint must keep `accent-ink` at 4.5:1 over the tint laid on black and on white, and with a picked
 accent that doesn't, the card falls back to the shade. `"fallback": "texture"` puts the theme's
-texture on the raised surface instead (and a tint until the texture has loaded).
+texture on the raised surface instead (and a tint until the texture has loaded). A top band's
+`reading` is `line` (the default: the temperature and humidity on the line under the name) or
+`badge` (the temperature on a small frosted badge at the band's top left, and the line counting
+the area's devices, entities on one device counted once, with the humidity).
 
 **Textures.** A theme from a theme pack can tile one of the pack's own images over the page:
 `texture.image` names it (`assets/…`, PNG, WebP or JPEG, at most 512 px on a side and 256 KiB)
@@ -340,6 +344,12 @@ A dashboard with its own theme puts the defaults back, with its `body_weight` as
 `effects.selected: "selection"`, the theme's `selection` and `selection-ink` (already held to
 4.5:1). `headings.icons: false` hides the icon in front of dashboard section headings
 (`--heading-icon`).
+
+**Lit controls.** The area card's light chip and the icons of toggle, button and list rows that
+are on are filled with `var(--lit)` and drawn in `var(--lit-ink)`. By default that is
+`state-light` with dark ink; `effects.lit: "tint"` makes it `state-light` at 20% over `surface-2`
+with the light color as the text, moved toward `ink` in small steps until it reaches 4.5:1 there,
+for themes where a filled amber chip is too loud.
 
 **Corners, pills and dots.** Every `border-radius` drawn with `var(--radius-s|m|l)` takes the
 theme's corner shape; pills (`var(--radius-pill)`: buttons, chips, badges, tabs, search fields,
@@ -372,10 +382,11 @@ switch knobs), `--surface-filter` and `--card-blur` (glass); `--text-glow`; `--s
 `--corner-shape` (one to four values, like `border-radius`), `--corner-cut` and `--corner-odd-cut`;
 `--radius-pill`, `--pill-shape`, `--pill-cut` and `--pill-odd-cut`; `--radius-dot` and `--dot-shape`; `--display-weight`, `--tracking`,
 `--title-transform`, `--title-caps` and `--heading-icon` (headings); `--weight-body`, `--weight-label` and `--weight-strong`
-(text weights); `--chosen` and `--chosen-ink` (selected fills); `--focus-style` and `--focus-w` (the focus ring);
+(text weights); `--chosen` and `--chosen-ink` (selected fills); `--lit` and `--lit-ink` (lit controls); `--focus-style` and `--focus-w` (the focus ring);
 `--icon-stroke`; `--photo-display`, `--photo-cover`, `--photo-position`, `--photo-h`, `--photo-inset`,
 `--photo-arch`, `--photo-shade`, `--photo-overlay-color`, `--photo-ink`, `--photo-fallback-display`,
-`--photo-fallback-tint` and `--photo-fallback-image`
+`--photo-fallback-tint`, `--photo-fallback-image`, `--photo-badge`, `--photo-line`, `--photo-badge-bare` and
+`--photo-line-bare`
 (area photos: plain values, which the area card mixes with its own scope's padding, corners and
 colors); `--nav-bg`, `--nav-menu-bg`, `--nav-surface`, `--nav-ink`, `--nav-ink-muted`, `--nav-hover`,
 `--nav-line`, `--nav-selection`, `--nav-selection-soft` and `--nav-focus` (the rail and phone menu

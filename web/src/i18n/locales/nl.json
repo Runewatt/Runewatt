@@ -3298,6 +3298,10 @@
   "app.skip": "Naar de inhoud",
   "ra.motion": "Beweging",
   "ra.n_on": "{count} aan",
+  "ra.n_devices": {
+    "one": "{count} apparaat",
+    "other": "{count} apparaten"
+  },
   "ra.turn_off": {
     "one": "{count} lamp in {name} uitzetten",
     "other": "{count} lampen in {name} uitzetten"

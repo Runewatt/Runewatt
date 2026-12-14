@@ -3454,6 +3454,12 @@
   "app.skip": "Przejdź do treści",
   "ra.motion": "Ruch",
   "ra.n_on": "Włączone: {count}",
+  "ra.n_devices": {
+    "one": "{count} urządzenie",
+    "few": "{count} urządzenia",
+    "many": "{count} urządzeń",
+    "other": "{count} urządzenia"
+  },
   "ra.turn_off": {
     "one": "Wyłącz {count} światło w: {name}",
     "few": "Wyłącz {count} światła w: {name}",

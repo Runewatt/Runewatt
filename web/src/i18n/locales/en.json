@@ -3515,6 +3515,10 @@
   "app.skip": "Skip to content",
   "ra.motion": "Motion",
   "ra.n_on": "{count} on",
+  "ra.n_devices": {
+    "one": "{count} device",
+    "other": "{count} devices"
+  },
   "ra.turn_off": {
     "one": "Turn off {count} light in {name}",
     "other": "Turn off {count} lights in {name}"

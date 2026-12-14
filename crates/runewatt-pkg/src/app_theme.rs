@@ -79,6 +79,9 @@ pub const FOCUS_RINGS: &[&str] = &["solid", "double", "dashed", "dotted"];
 pub const HEADING_CASES: &[&str] = &["normal", "upper", "small-caps"];
 /// What fills selected tabs, chips and segments: the ink color or the theme's selection color.
 pub const SELECTED_FILLS: &[&str] = &["ink", "selection"];
+/// How lit controls show a light that is on: filled with `state-light`, or a soft tint of it with
+/// the light color, deepened until it reads, as text.
+pub const LIT_STYLES: &[&str] = &["fill", "tint"];
 /// Where an area's photo goes on its card: behind the text, a band at the top, or nowhere.
 pub const PHOTO_LAYOUTS: &[&str] = &["cover", "top", "hidden"];
 /// How a top band is framed: edge to edge, inset with rounded corners, or an arch.
@@ -88,6 +91,9 @@ pub const PHOTO_OVERLAYS: &[&str] = &["shade", "tint"];
 /// What a top band shows for an area without a photo: nothing, or the area's icon on a tint or
 /// on the theme's texture.
 pub const PHOTO_FALLBACKS: &[&str] = &["none", "tint", "texture"];
+/// Where a top band's card shows the area's temperature: on the line under the name, or as a
+/// badge on the band (the line then counts the area's devices).
+pub const PHOTO_READINGS: &[&str] = &["line", "badge"];
 /// The shade over a cover photo when the theme gives none.
 pub const DEFAULT_PHOTO_SHADE: f64 = 0.62;
 /// Muted nav text is the nav ink this much over the nav background (`NAV_MUTED` in the UI).
@@ -259,6 +265,7 @@ pub fn validate_app_theme(input: &Value) -> Checked {
             "focusRing",
             "iconStroke",
             "selected",
+            "lit",
         ];
         v.only("effects", e, &keys);
         let mut m = Map::new();
@@ -280,6 +287,7 @@ pub fn validate_app_theme(input: &Value) -> Checked {
         pick(&mut v, &mut m, e, "effects", "shadow", SHADOW_STYLES);
         pick(&mut v, &mut m, e, "effects", "focusRing", FOCUS_RINGS);
         pick(&mut v, &mut m, e, "effects", "selected", SELECTED_FILLS);
+        pick(&mut v, &mut m, e, "effects", "lit", LIT_STYLES);
         out.insert("effects".into(), m.into());
     }
     if let Some(h) = o.get("headings")
@@ -348,12 +356,13 @@ pub fn validate_app_theme(input: &Value) -> Checked {
     if let Some(p) = o.get("photos")
         && let Some(p) = v.obj("photos", p)
     {
-        v.only("photos", p, &["layout", "frame", "height", "shade", "overlay", "fallback"]);
+        v.only("photos", p, &["layout", "frame", "height", "shade", "overlay", "fallback", "reading"]);
         let mut m = Map::new();
         pick(&mut v, &mut m, p, "photos", "layout", PHOTO_LAYOUTS);
         pick(&mut v, &mut m, p, "photos", "frame", PHOTO_FRAMES);
         pick(&mut v, &mut m, p, "photos", "overlay", PHOTO_OVERLAYS);
         pick(&mut v, &mut m, p, "photos", "fallback", PHOTO_FALLBACKS);
+        pick(&mut v, &mut m, p, "photos", "reading", PHOTO_READINGS);
         number(&mut v, &mut m, p, "photos", "height", 72.0, 240.0);
         number(&mut v, &mut m, p, "photos", "shade", MIN_PHOTO_SHADE, 0.85);
         if m.get("overlay").and_then(Value::as_str) == Some("tint") {
@@ -524,6 +533,8 @@ mod tests {
             Box::new(|t| t["weights"] = json!({"bold": 600})),
             Box::new(|t| t["headings"] = json!({"icons": "no"})),
             Box::new(|t| t["effects"] = json!({"selected": "accent"})),
+            Box::new(|t| t["effects"] = json!({"lit": "glow"})),
+            Box::new(|t| t["photos"] = json!({"reading": "corner"})),
             Box::new(|t| t["id"] = "Bad Id".into()),
             Box::new(|t| t["description"] = "x".repeat(200).into()),
             Box::new(|t| t["description"] = json!("tab\there")),
@@ -543,20 +554,22 @@ mod tests {
         let mut t = base();
         t["weights"] = json!({"body": 400, "label": 500, "strong": 550});
         t["headings"] = json!({"weight": 450, "icons": false});
-        t["effects"] = json!({"selected": "selection"});
+        t["effects"] = json!({"selected": "selection", "lit": "tint"});
         let out = validate_app_theme(&t).unwrap();
         assert_eq!(out["weights"], json!({"body": 400.0, "label": 500.0, "strong": 550.0}));
         assert_eq!(out["headings"]["icons"], false);
         assert_eq!(out["effects"]["selected"], "selection");
+        assert_eq!(out["effects"]["lit"], "tint");
     }
 
     #[test]
     fn photos_and_nav() {
         let mut t = base();
-        t["photos"] = json!({"layout": "top", "frame": "arch", "height": 140, "fallback": "tint"});
+        t["photos"] = json!({"layout": "top", "frame": "arch", "height": 140, "fallback": "tint", "reading": "badge"});
         t["nav"] = json!({"bg": "#434E3D", "ink": "#f6f5eb"});
         let out = validate_app_theme(&t).unwrap();
         assert_eq!(out["photos"]["frame"], "arch");
+        assert_eq!(out["photos"]["reading"], "badge");
         assert_eq!(out["nav"], json!({"bg": "#434e3d", "ink": "#f6f5eb"}));
         // A deep accent's tint keeps its white ink readable over any photo.
         t["photos"] = json!({"layout": "cover", "overlay": "tint", "shade": 0.85});
@@ -607,6 +620,8 @@ mod tests {
         assert_eq!(list("FOCUS_RINGS"), own(FOCUS_RINGS));
         assert_eq!(list("HEADING_CASES"), own(HEADING_CASES));
         assert_eq!(list("SELECTED_FILLS"), own(SELECTED_FILLS));
+        assert_eq!(list("LIT_STYLES"), own(LIT_STYLES));
+        assert_eq!(list("PHOTO_READINGS"), own(PHOTO_READINGS));
         assert_eq!(list("PHOTO_LAYOUTS"), own(PHOTO_LAYOUTS));
         assert_eq!(list("PHOTO_FRAMES"), own(PHOTO_FRAMES));
         assert_eq!(list("PHOTO_OVERLAYS"), own(PHOTO_OVERLAYS));

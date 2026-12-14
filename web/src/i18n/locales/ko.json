@@ -3220,6 +3220,9 @@
   "app.skip": "본문으로 건너뛰기",
   "ra.motion": "움직임",
   "ra.n_on": "{count}개 켜짐",
+  "ra.n_devices": {
+    "other": "기기 {count}개"
+  },
   "ra.turn_off": {
     "other": "{name}의 조명 {count}개 끄기"
   },

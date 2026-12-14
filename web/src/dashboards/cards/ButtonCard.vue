@@ -47,8 +47,8 @@ const on = computed(() => !!e.value && isActive(e.value))
   transition: background-color 200ms, color 200ms, box-shadow 200ms;
 }
 .on .ic {
-  background: var(--state-light, var(--accent));
-  color: #1b1405;
+  background: var(--lit, var(--state-light, var(--accent)));
+  color: var(--lit-ink, #1b1405);
   box-shadow: 0 0 calc(24px * var(--glow-k, 1)) color-mix(in oklab, var(--state-light, var(--accent)) 55%, transparent);
 }
 </style>

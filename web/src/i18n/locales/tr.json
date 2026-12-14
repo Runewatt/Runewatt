@@ -3297,6 +3297,10 @@
   "app.skip": "İçeriğe geç",
   "ra.motion": "Hareket",
   "ra.n_on": "{count} açık",
+  "ra.n_devices": {
+    "one": "{count} cihaz",
+    "other": "{count} cihaz"
+  },
   "ra.turn_off": {
     "one": "{name} içindeki {count} ışığı kapat",
     "other": "{name} içindeki {count} ışığı kapat"
