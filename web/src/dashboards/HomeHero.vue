@@ -129,7 +129,7 @@ function allLightsOff() {
 </script>
 
 <template>
-  <header class="hero" :style="{ '--lit': litColor, '--lit-n': Math.min(1, lightsOn.length / 5) }">
+  <header class="hero" :style="{ '--hero-lit': litColor, '--hero-lit-n': Math.min(1, lightsOn.length / 5) }">
       <p class="greet">{{ hass.config ? t('hh.greet', { greeting, home: hass.config.location_name }) : t('hh.greet_alone', { greeting }) }}</p>
       <h1 class="summary">
         <template v-for="(sentence, si) in summary" :key="si">
@@ -201,8 +201,8 @@ function allLightsOff() {
 .phrase.lights {
   position: relative;
   text-decoration-thickness: 0.07em;
-  text-decoration-color: var(--lit);
-  text-shadow: 0 0 calc(0.5em * var(--lit-n) * var(--glow-k)) color-mix(in oklab, var(--lit) 70%, transparent);
+  text-decoration-color: var(--hero-lit);
+  text-shadow: 0 0 calc(0.5em * var(--hero-lit-n) * var(--glow-k)) color-mix(in oklab, var(--hero-lit) 70%, transparent);
 }
 .hint {
   position: absolute;
