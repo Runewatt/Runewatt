@@ -107,13 +107,14 @@ export type BorderStyle = (typeof BORDER_STYLES)[number]
 
 /**
  * The shape of rounded corners, sized by `radius`: rounded, cut off at 45° (`bevel`), cut in
- * one square step (`notch`), curved inward (`scoop`), a squircle, or a leaf (`leaf`: the top-left
- * and bottom-right corners round, the other two square). Browsers that can't draw a shape get
- * the nearest they can: small round corners for bevel, notch and scoop, round ones for a
- * squircle, and a leaf's square corners stay square. Pills and dots stay round unless `pills`
+ * one square step (`notch`), curved inward (`scoop`), a squircle, a leaf (`leaf`: the top-left
+ * and bottom-right corners round, the other two square) or a chamfer (`chamfer`: the top-right and
+ * bottom-left corners cut at 45°, the other two square). Browsers that can't draw a shape get
+ * the nearest they can: small round corners for bevel, notch and scoop (and a chamfer's cut
+ * ones), round ones for a squircle, and the square corners of a leaf or a chamfer stay square. Pills and dots stay round unless `pills`
  * and `dots` say otherwise.
  */
-export const CORNER_SHAPES = ['round', 'bevel', 'notch', 'scoop', 'squircle', 'leaf'] as const
+export const CORNER_SHAPES = ['round', 'bevel', 'notch', 'scoop', 'squircle', 'leaf', 'chamfer'] as const
 export type CornerShape = (typeof CORNER_SHAPES)[number]
 
 /**

@@ -73,7 +73,7 @@ pub const BACKDROP_PATTERNS: &[&str] = &[
     "sunburst", "waves", "columns", "cells", "bands",
 ];
 pub const BORDER_STYLES: &[&str] = &["line", "bevel", "brutal", "double", "dashed", "engraved", "rule"];
-pub const CORNER_SHAPES: &[&str] = &["round", "bevel", "notch", "scoop", "squircle", "leaf"];
+pub const CORNER_SHAPES: &[&str] = &["round", "bevel", "notch", "scoop", "squircle", "leaf", "chamfer"];
 /// Pills: fully round, or with the theme's small radius and corner shape.
 pub const PILL_SHAPES: &[&str] = &["round", "corners"];
 /// Dots and round knobs: round, or square with the theme's small radius and corner shape.
@@ -581,6 +581,8 @@ mod tests {
             (out["effects"]["pills"].as_str(), out["effects"]["dots"].as_str()),
             (Some("corners"), Some("square"))
         );
+        t["effects"]["corners"] = "chamfer".into();
+        assert_eq!(validate_app_theme(&t).unwrap()["effects"]["corners"], "chamfer");
     }
 
     #[test]

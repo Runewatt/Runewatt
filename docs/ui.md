@@ -259,7 +259,8 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
                                     //   | double (double rule) | dashed (stitched) | engraved (grooved rule)
                                     //   | rule (a heavy rule in `line` across the top of cards, no other edge)
     "corners": "round",             // optional: round | bevel (cut) | notch (stepped) | scoop (inward curve) | squircle
-                                    //   | leaf (top left and bottom right round, the others square);
+                                    //   | leaf (top left and bottom right round, the others square)
+                                    //   | chamfer (top right and bottom left cut, the others square);
                                     //   browsers without `corner-shape` get the nearest they can draw (below)
     "pills": "round",               // optional: round | corners (pills take radius.s and the corner shape, like keys)
     "dots": "round",                // optional: round | square (dots and round knobs, squared at radius.s)
@@ -417,7 +418,8 @@ after each such radius (not in `:focus` rules, whose rings follow what they surr
 can't draw `corner-shape` round every corner, which is the opposite of a cut or stepped corner, so
 there (`@supports not (corner-shape: round)` sets `--no-corner-shape: 1`) the same step shrinks the
 radius by `--corner-cut` (bevel keeps 40%, notch and scoop 25%) and a leaf keeps its square corners
-square (`--corner-odd-cut`).
+square (`--corner-odd-cut`); a chamfer keeps its square ones square (`--corner-cut`) and 40% of its
+cut ones (`--corner-odd-cut`).
 
 **Pack fonts.** A theme pack can carry WOFF2 fonts with their licenses (docs/dashboards.md, "Fonts
 in theme packs"), and its app themes name them in `font.faces`. The server lists the faces each

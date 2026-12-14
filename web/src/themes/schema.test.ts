@@ -196,7 +196,7 @@ describe('style levers: corners, shadows, headings and new faces', () => {
     for (const key of ['font.display', 'headings.case', 'headings.tracking', 'headings.weight', 'effects.corners', 'effects.shadow']) {
       expect(r.errors.some((e) => e.startsWith(key)), key).toBe(true)
     }
-    expect(r.errors.find((e) => e.startsWith('effects.corners'))).toBe('effects.corners must be one of round, bevel, notch, scoop, squircle, leaf.')
+    expect(r.errors.find((e) => e.startsWith('effects.corners'))).toBe('effects.corners must be one of round, bevel, notch, scoop, squircle, leaf, chamfer.')
     expect(r.errors.find((e) => e.startsWith('headings.weight'))).toBe('headings.weight must be a number from 300 to 900.')
     const notObject = validateTheme({ ...base(), headings: 'loud' })
     expect(!notObject.ok && notObject.errors[0]).toMatch(/^"headings" must be an object like/)
@@ -307,6 +307,9 @@ describe('second-wave levers: rules, leaves, focus rings, icon weight, columns a
     expect([cut('bevel')['--corner-cut'], cut('notch')['--corner-cut'], cut('scoop')['--corner-cut']]).toEqual(['0.6', '0.75', '0.75'])
     expect([cut('round')['--corner-cut'], cut('squircle')['--corner-cut']]).toEqual(['0', '0'])
     expect([cut('leaf')['--corner-cut'], cut('leaf')['--corner-odd-cut']]).toEqual(['0', '1'])
+    // A chamfer: top left and bottom right square, the other two cut, and square where it can't be drawn.
+    expect([cut('chamfer')['--corner-shape'], cut('chamfer')['--corner-cut'], cut('chamfer')['--corner-odd-cut']]).toEqual(['square bevel', '1', '0.6'])
+    expect(vars({ effects: { corners: 'chamfer', pills: 'corners' } })['--pill-shape']).toBe('square bevel')
     expect(cut('bevel')['--corner-odd-cut']).toBe('0.6')
   })
 

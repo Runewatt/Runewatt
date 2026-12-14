@@ -313,19 +313,20 @@ function borderVars(theme: Theme): Record<string, string> {
  * shape is the first choice, and these are the nearest round corners to it. A bevel or a notch
  * looks closest to a small radius, a scoop to an almost square corner.
  */
-const CORNER_CUT: Record<CornerShape, number> = { round: 0, squircle: 0, leaf: 0, bevel: 0.6, notch: 0.75, scoop: 0.75 }
+const CORNER_CUT: Record<CornerShape, number> = { round: 0, squircle: 0, leaf: 0, bevel: 0.6, notch: 0.75, scoop: 0.75, chamfer: 1 }
 
 /**
  * Corner shapes for the theme's radii, pills and dots (corner-shapes.ts draws them): the shape
  * itself, and how far each radius shrinks where the browser can't draw it (`--*-cut`, and
- * `--*-odd-cut` for top right and bottom left, which a leaf keeps square).
+ * `--*-odd-cut` for top right and bottom left, which a leaf keeps square and a chamfer cuts).
  */
 export function shapeVars(theme: Theme): Record<string, string> {
   const corners = theme.effects?.corners ?? 'round'
-  // Corner shapes per corner: a leaf rounds top left and bottom right and squares the others.
-  const shape = corners === 'leaf' ? 'round square' : corners
+  // Corner shapes per corner, top left and bottom right first: a leaf rounds those and squares
+  // the others, a chamfer squares those and cuts the others.
+  const shape = corners === 'leaf' ? 'round square' : corners === 'chamfer' ? 'square bevel' : corners
   const cut = String(CORNER_CUT[corners])
-  const odd = corners === 'leaf' ? '1' : cut
+  const odd = corners === 'leaf' ? '1' : corners === 'chamfer' ? String(CORNER_CUT.bevel) : cut
   const s = theme.radius?.s ?? 8
   const v: Record<string, string> = { '--corner-shape': shape, '--corner-cut': cut, '--corner-odd-cut': odd }
   if (theme.effects?.pills === 'corners') Object.assign(v, { '--radius-pill': `${s}px`, '--pill-shape': shape, '--pill-cut': cut, '--pill-odd-cut': odd })
