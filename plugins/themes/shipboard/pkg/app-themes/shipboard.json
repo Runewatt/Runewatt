@@ -58,6 +58,11 @@
     "label": 500,
     "strong": 600
   },
+  "labels": {
+    "case": "upper",
+    "tracking": 0.06,
+    "font": "numbers"
+  },
   "effects": {
     "glow": 0,
     "elevation": 0,
@@ -66,7 +71,8 @@
     "dots": "round",
     "iconStroke": 1.5,
     "selected": "selection",
-    "lit": "fill"
+    "lit": "fill",
+    "edge": "accent"
   },
   "photos": {
     "layout": "top",
@@ -89,5 +95,16 @@
       "#9AAEE8",
       "#FF9E59"
     ]
+  },
+  "widgets": {
+    "gauge": "ticks",
+    "keys": "bank",
+    "slider": "bar",
+    "chart": "bars",
+    "tag": "code"
+  },
+  "readout": {
+    "bg": "#9AAEE8",
+    "ink": "#000000"
   }
 }

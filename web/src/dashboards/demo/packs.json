@@ -2837,7 +2837,7 @@
   "id": "runewatt.theme_shipboard",
   "name": "Shipboard",
   "version": "0.1.0",
-  "description": "A sci-fi bridge console for the whole app: flat pastel panels in peach, amber, lavender and periwinkle on black, a navigation rail of color blocks joined by a rounded elbow to a bar across the top, tall condensed caps headings and numbers in Antonio over IBM Plex Mono text, round pill buttons and no gradients or bevels.",
+  "description": "A sci-fi bridge console for the whole app: flat pastel panels in peach, amber, lavender and periwinkle on black, a navigation rail of color blocks joined by a rounded elbow to a bar across the top, tall condensed caps headings and numbers in Antonio over IBM Plex Mono text, big readings in periwinkle blocks, segmented sliders and bar charts, joined rows of keys, short codes on tile names, round pill buttons and no gradients or bevels.",
   "keywords": [
    "theme",
    "app theme",
@@ -2910,6 +2910,11 @@
      "label": 500,
      "strong": 600
     },
+    "labels": {
+     "case": "upper",
+     "tracking": 0.06,
+     "font": "numbers"
+    },
     "effects": {
      "glow": 0,
      "elevation": 0,
@@ -2918,7 +2923,8 @@
      "dots": "round",
      "iconStroke": 1.5,
      "selected": "selection",
-     "lit": "fill"
+     "lit": "fill",
+     "edge": "accent"
     },
     "photos": {
      "layout": "top",
@@ -2941,6 +2947,17 @@
       "#9AAEE8",
       "#FF9E59"
      ]
+    },
+    "widgets": {
+     "gauge": "ticks",
+     "keys": "bank",
+     "slider": "bar",
+     "chart": "bars",
+     "tag": "code"
+    },
+    "readout": {
+     "bg": "#9AAEE8",
+     "ink": "#000000"
     }
    }
   ],
