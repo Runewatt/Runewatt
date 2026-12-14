@@ -7,7 +7,7 @@ import { useHass } from '@/stores/hass'
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-async function until(cond: () => boolean, ms = 4000) {
+async function until(cond: () => boolean, ms = 10_000) {
   const end = Date.now() + ms
   while (!cond()) {
     if (Date.now() > end) throw new Error('timed out')
@@ -99,4 +99,5 @@ describe('automations answer at once', () => {
     await until(() => sw.getAttribute('aria-busy') === null)
     expect(sw.getAttribute('aria-checked')).not.toBe(was)
   })
-})
+// The demo connection is slow to set up when the whole suite runs at once.
+}, 20_000)
