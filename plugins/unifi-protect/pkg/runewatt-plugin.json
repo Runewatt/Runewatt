@@ -2,18 +2,18 @@
   "manifest_version": 1,
   "id": "runewatt.unifi_protect",
   "name": "UniFi Protect",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "api": "0.2.0",
   "setup": {
-    "instructions": "Enter the address of the console that runs UniFi Protect (often not the one that runs UniFi Network) and a Protect API key. Test connection checks the key and refreshes cameras, lights, sensors and chimes.",
+    "instructions": "Enter the address of the console that runs UniFi Protect (often not the one that runs UniFi Network), then the username and password of a local account you add in UniFi Protect > People. A Protect API key works instead of an account. Test connection checks the sign-in and refreshes cameras, lights, sensors and chimes.",
     "status_entity": { "domain": "sensor", "unique_id": "connection" },
     "test_service": "unifi_protect.test_connection",
     "steps": [
       "Enter the console's address below: the console or NVR that runs UniFi Protect, which is often not your gateway.",
       "Open UniFi Protect on it with the button below, or scan the QR code with your phone, and sign in. Your browser may warn about the console's own certificate; that's expected for a device on your home network.",
-      "In UniFi Protect, open Settings, then Control Plane, then Integrations.",
-      "Create an API key, name it Runewatt so you can tell it apart later, and copy it. A UniFi Network key or a cloud Site Manager key won't work.",
-      "Paste it into Protect API key below, save, then choose Test connection."
+      "In UniFi Protect, open People and add a new account for Runewatt with a username and password. It must be a local account, not a UI.com cloud account, and needs access to Protect. Full management also lets Runewatt turn on camera streams.",
+      "Enter that username and password below, save, then choose Test connection.",
+      "Or use an API key instead of an account: in UniFi Protect, open Settings, then Control Plane, then Integrations, create an API key and paste it into Protect API key below. A UniFi Network key or a cloud Site Manager key won't work."
     ],
     "links": [
       {
@@ -23,10 +23,11 @@
       }
     ],
     "help_fields": [
+      "username",
       "api_key"
     ]
   },
-  "description": "Local UniFi Protect cameras with snapshots and live video, motion and person, vehicle, animal and package detections, doorbell rings as automation triggers, and floodlight, sensor and chime status. Uses a Protect Integration API key; events arrive live.",
+  "description": "Local UniFi Protect cameras with snapshots and live video, motion and person, vehicle, animal and package detections, doorbell rings as automation triggers, and floodlight, sensor and chime status. Signs in with a local Protect account or a Protect API key; events arrive live.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -44,7 +45,7 @@
   "capabilities": [
     {
       "capability": "lan:http:{config.host}",
-      "reason": "Reads cameras, lights, sensors and chimes from UniFi Protect on the console you enter, and turns on a camera's RTSP stream when you allow it. Runewatt fetches camera pictures from the same address."
+      "reason": "Signs in to the console you enter, reads cameras, lights, sensors and chimes from UniFi Protect on it, and turns on a camera's RTSP stream when you allow it. Runewatt fetches camera pictures from the same address."
     },
     {
       "capability": "lan:tcp:{config.host}:{endpoint.host.443}",
@@ -73,8 +74,7 @@
     "type": "object",
     "additionalProperties": false,
     "required": [
-      "host",
-      "api_key"
+      "host"
     ],
     "properties": {
       "host": {
@@ -83,12 +83,22 @@
         "minLength": 1,
         "description": "Local hostname or IP of the console or NVR that runs UniFi Protect. Do not include https:// or a path."
       },
+      "username": {
+        "type": "string",
+        "title": "Username",
+        "description": "A local account you add in UniFi Protect > People, with access to Protect. A UI.com cloud account or one that needs two-step sign-in won't work."
+      },
+      "password": {
+        "type": "string",
+        "title": "Password",
+        "format": "password",
+        "description": "The local account's password."
+      },
       "api_key": {
         "type": "string",
-        "title": "Protect API key",
+        "title": "Protect API key (instead of an account)",
         "format": "password",
-        "minLength": 1,
-        "description": "Create one in UniFi Protect > Settings > Control Plane > Integrations. A UniFi Network key or a cloud Site Manager key won't work."
+        "description": "Only when you don't use an account: create one in UniFi Protect > Settings > Control Plane > Integrations. A UniFi Network key or a cloud Site Manager key won't work. When a username and password are entered, they are used instead."
       },
       "stream_quality": {
         "type": "string",

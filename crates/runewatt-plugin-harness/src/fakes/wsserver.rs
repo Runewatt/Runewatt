@@ -41,8 +41,16 @@ pub fn upgrade(buf: &mut Vec<u8>) -> Option<Upgrade> {
 }
 
 pub fn text_frame(text: &str) -> Vec<u8> {
-    let p = text.as_bytes();
-    let mut f = vec![0x81];
+    frame(0x81, text.as_bytes())
+}
+
+pub fn binary_frame(data: &[u8]) -> Vec<u8> {
+    frame(0x82, data)
+}
+
+/// One unmasked, final server frame: `first` is the FIN bit and opcode.
+fn frame(first: u8, p: &[u8]) -> Vec<u8> {
+    let mut f = vec![first];
     match p.len() {
         n if n < 126 => f.push(n as u8),
         n if n <= 0xffff => {

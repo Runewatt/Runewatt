@@ -1,7 +1,10 @@
-//! The two live streams, `subscribe/events` (motion, smart detections, rings) and
-//! `subscribe/devices` (device changes), read from a 1 s timer and reopened with backoff.
+//! The live streams, read from a 1 s timer and reopened with backoff. With an API key, the
+//! Integration API's `subscribe/events` (motion, smart detections, rings) and
+//! `subscribe/devices` (device changes). With an account, Protect's own `ws/updates`, whose
+//! binary packets carry both; they are brought to the Integration API's messages here.
 use crate::model::{self, DOMAIN};
-use crate::{BASE, Protect};
+use crate::session::{self, UPDATES};
+use crate::{Auth, BASE, Protect};
 use runewatt_plugin_sdk::lan::{TcpConn, TlsExt, Trust, tls};
 use runewatt_plugin_sdk::prelude::*;
 use runewatt_plugin_sdk::serde_json;
@@ -32,22 +35,30 @@ pub struct Streams {
     host: String,
     header_host: String,
     port: u16,
-    links: [Option<WebSocket>; 2],
-    retry_at: [u64; 2],
-    backoff: [u64; 2],
+    links: Vec<Option<WebSocket>>,
+    retry_at: Vec<u64>,
+    backoff: Vec<u64>,
     events: BTreeMap<String, Seen>,
+    /// Where the account's updates stream picks up: the last update read.
+    pub update_id: Option<String>,
+    /// The account stream's open events, with when each last moved: an event's later packets
+    /// carry only what changed, not its camera or type.
+    open: BTreeMap<String, (Value, u64)>,
 }
 
 impl Streams {
-    pub fn new(host: &str, port: u16) -> Self {
+    /// `count` streams: two for the Integration API, one for an account.
+    pub fn new(host: &str, port: u16, count: usize) -> Self {
         Streams {
             host: host.trim_start_matches('[').trim_end_matches(']').to_owned(),
             header_host: if port == 443 { host.to_owned() } else { format!("{host}:{port}") },
             port,
-            links: [None, None],
-            retry_at: [0; 2],
-            backoff: [0; 2],
+            links: (0..count).map(|_| None).collect(),
+            retry_at: vec![0; count],
+            backoff: vec![0; count],
             events: BTreeMap::new(),
+            update_id: None,
+            open: BTreeMap::new(),
         }
     }
     pub fn up(&self) -> bool {
@@ -60,16 +71,53 @@ impl Streams {
             }
         }
         self.events.clear();
+        self.open.clear();
     }
-    fn open(&self, path: &str, key: &str) -> Result<WebSocket> {
+    fn open(&self, path: &str, headers: &[(&str, String)]) -> Result<WebSocket> {
         let conn = TcpConn::connect_tls(&self.host, self.port, tls(Trust::TrustOnFirstUse).no_hostname(), IO)?;
-        let path = format!("{BASE}{path}");
-        WebSocket::handshake_with_headers(conn, &self.header_host, &path, &[("X-API-Key", key)], IO, 4 << 20)
+        let headers: Vec<(&str, &str)> = headers.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        WebSocket::handshake_with_headers(conn, &self.header_host, path, &headers, IO, 4 << 20)
     }
     fn failed(&mut self, i: usize, now: u64) {
         self.links[i] = None;
         self.backoff[i] = (self.backoff[i] * 2).clamp(5_000, 300_000);
         self.retry_at[i] = now + self.backoff[i];
+    }
+
+    /// An event packet from the account stream as the Integration API's events message: the
+    /// event so far, its camera as `device`. None for an event this never saw begin.
+    fn event_message(&mut self, action: &str, id: &str, data: &Value, now: u64) -> Option<Value> {
+        let mut e = match action {
+            "add" => data.clone(),
+            "update" => {
+                let mut e = self.open.get(id)?.0.clone();
+                merge(&mut e, data);
+                e
+            }
+            _ => {
+                self.open.remove(id);
+                return None;
+            }
+        };
+        if !e.is_object() {
+            return None;
+        }
+        e["id"] = json!(id);
+        if !e["device"].is_string() {
+            let camera = [&e["camera"], &e["cameraId"]].into_iter().find(|v| v.is_string()).cloned();
+            e["device"] = camera.unwrap_or_default();
+        }
+        if millis(&e["end"]).is_some() {
+            self.open.remove(id);
+        } else {
+            self.open.insert(id.to_owned(), (e.clone(), now));
+            if self.open.len() > MAX_EVENTS
+                && let Some(oldest) = self.open.iter().min_by_key(|(_, (_, at))| *at).map(|(k, _)| k.clone())
+            {
+                self.open.remove(&oldest);
+            }
+        }
+        Some(json!({ "type": action, "item": e }))
     }
 }
 
@@ -97,9 +145,20 @@ impl Protect {
         let now = timers::now_ms();
         let was_up = self.streams.up();
         let mut touched = BTreeSet::new();
-        for (i, path) in PATHS.iter().enumerate() {
+        let account = matches!(self.auth, Auth::Account(_));
+        for i in 0..self.streams.links.len() {
+            let (path, headers) = match &self.auth {
+                Auth::Key(key) => (format!("{BASE}{}", PATHS[i]), vec![("X-API-Key", key.clone())]),
+                Auth::Account(a) => {
+                    let path = match &self.streams.update_id {
+                        Some(id) => format!("{UPDATES}?lastUpdateId={id}"),
+                        None => UPDATES.to_owned(),
+                    };
+                    (path, a.headers())
+                }
+            };
             if self.streams.links[i].is_none() && now >= self.streams.retry_at[i] {
-                match self.streams.open(path, &self.cfg.api_key) {
+                match self.streams.open(&path, &headers) {
                     Ok(ws) => {
                         self.streams.links[i] = Some(ws);
                         self.streams.backoff[i] = 0;
@@ -116,7 +175,7 @@ impl Protect {
                 let Some(ws) = self.streams.links[i].as_mut() else { break };
                 match ws.recv(Duration::ZERO) {
                     Ok(None) => break,
-                    Ok(Some(Message::Text(text))) => {
+                    Ok(Some(Message::Text(text))) if !account => {
                         let Ok(msg) = serde_json::from_str::<Value>(&text) else { continue };
                         if i == 0 {
                             self.on_event(&msg, now, &mut touched)?
@@ -124,7 +183,8 @@ impl Protect {
                             self.on_device(&msg, &mut touched)?
                         }
                     }
-                    Ok(Some(Message::Binary(_))) => {}
+                    Ok(Some(Message::Binary(packet))) if account => self.on_packet(&packet, now, &mut touched)?,
+                    Ok(Some(Message::Text(_) | Message::Binary(_))) => {}
                     Ok(Some(Message::Close)) | Err(_) => {
                         self.streams.failed(i, now);
                         if i == 0 {
@@ -137,6 +197,7 @@ impl Protect {
         }
         self.release(|exp| exp <= now, &mut touched);
         self.streams.events.retain(|_, s| s.at + OPEN_FOR > now);
+        self.streams.open.retain(|_, (_, at)| *at + OPEN_FOR > now);
         if !touched.is_empty() {
             self.publish(Some(&touched))?;
         }
@@ -159,6 +220,32 @@ impl Protect {
         self.live.holds.retain(|_, h| !h.is_empty());
     }
 
+    /// One packet of the account stream: an event, or a change to a device.
+    fn on_packet(&mut self, packet: &[u8], now: u64, touched: &mut BTreeSet<String>) -> Result<()> {
+        let Some((head, data)) = session::decode(packet) else { return Ok(()) };
+        if let Some(next) = head["newUpdateId"].as_str().filter(|s| model::ident(s)) {
+            self.streams.update_id = Some(next.to_owned());
+        }
+        let (Some(action), Some(kind), Some(id)) =
+            (head["action"].as_str(), head["modelKey"].as_str(), head["id"].as_str().filter(|s| model::ident(s)))
+        else {
+            return Ok(());
+        };
+        match kind {
+            "event" => match self.streams.event_message(action, id, &data, now) {
+                Some(msg) => self.on_event(&msg, now, touched),
+                None => Ok(()),
+            },
+            "nvr" | "camera" | "light" | "sensor" | "chime" => {
+                let mut item = if data.is_object() { data } else { json!({}) };
+                item["id"] = json!(id);
+                item["modelKey"] = json!(kind);
+                self.on_device(&json!({ "type": action, "item": item }), touched)
+            }
+            _ => Ok(()),
+        }
+    }
+
     fn on_device(&mut self, msg: &Value, touched: &mut BTreeSet<String>) -> Result<()> {
         let items: Vec<&Value> = match (&msg["item"], &msg["items"]) {
             (one @ Value::Object(_), _) => vec![one],
@@ -176,12 +263,15 @@ impl Protect {
                     if matches!(item["modelKey"].as_str(), Some("camera" | "light" | "sensor" | "chime"))
                         && self.objects.len() < crate::MAX_DEVICES =>
                 {
-                    self.objects.insert(id.to_owned(), item.clone());
+                    let mut obj = item.clone();
+                    model::normalize(&mut obj);
+                    self.objects.insert(id.to_owned(), obj);
                     touched.insert(id.to_owned());
                 }
                 Some("update") => {
                     if let Some(obj) = self.objects.get_mut(id) {
                         merge(obj, item);
+                        model::normalize(obj);
                         touched.insert(id.to_owned());
                     }
                 }

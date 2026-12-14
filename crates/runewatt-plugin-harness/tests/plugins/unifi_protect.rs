@@ -1,6 +1,8 @@
 //! Protocol fixtures based on the official UniFi Protect 7.2.105 Integration API schema.
 //! These are not a live-console certification.
-use runewatt_harness::fakes::unifi_protect::{BULLET, CHIME, DOORBELL, KEY, LIGHT, NVR, Protect, SENSOR};
+use runewatt_harness::fakes::unifi_protect::{
+    BULLET, CHIME, DOORBELL, KEY, LIGHT, NVR, PASSWORD, Protect, SENSOR, UPDATES, USERNAME,
+};
 use runewatt_harness::*;
 use std::time::Duration;
 
@@ -8,6 +10,11 @@ const IP: &str = "192.168.1.8";
 
 fn config() -> Value {
     json!({ "host": IP, "api_key": KEY })
+}
+
+/// A local account from UniFi Protect > People instead of a key.
+fn account() -> Value {
+    json!({ "host": IP, "username": USERNAME, "password": PASSWORD })
 }
 
 fn net(p: &Protect) -> FakeNet {
@@ -359,4 +366,224 @@ fn setup_needs_a_key_and_a_plain_address() {
         let mut h = Harness::new("unifi-protect").config(bad).net(net(&p)).build().unwrap();
         assert!(h.init().is_err());
     }
+}
+
+#[test]
+fn setup_needs_a_whole_account_or_a_key() {
+    let p = Protect::with_account();
+    for bad in [
+        json!({"host": IP}),
+        json!({"host": IP, "username": USERNAME}),
+        json!({"host": IP, "password": PASSWORD, "api_key": KEY}),
+        json!({"host": IP, "username": "bad\nname", "password": PASSWORD}),
+    ] {
+        let mut h = Harness::new("unifi-protect").config(bad.clone()).net(net(&p)).build().unwrap();
+        assert!(h.init().is_err(), "{bad}");
+    }
+    assert_eq!(p.state().logins, 0);
+}
+
+#[test]
+fn an_account_signs_in_and_reads_protects_own_api() {
+    let p = Protect::with_account();
+    let h = start(&p, account());
+    assert_eq!(status(&h), "connected");
+    let s = h.find("sensor", "connection");
+    assert_eq!(h.attr(&s, "version"), json!("6.1.79"));
+    assert_eq!(h.attr(&s, "cameras"), json!(2));
+    assert_eq!(h.attr(&s, "sensors"), json!(1));
+    // The same devices and entities a key gets; the package camera from `featureFlags`.
+    assert_eq!(state(&h, "camera", DOORBELL), "idle");
+    assert_eq!(state(&h, "camera", &format!("{DOORBELL}:package_camera")), "idle");
+    assert_eq!(state(&h, "binary_sensor", &format!("{DOORBELL}:ring")), "off");
+    assert_eq!(state(&h, "sensor", &format!("{SENSOR}:temperature")), "21.3");
+    assert_eq!(state(&h, "binary_sensor", &format!("{LIGHT}:light")), "off");
+    assert_eq!(state(&h, "sensor", &format!("{NVR}:arm_mode")), "disabled");
+    assert!(!h.host().entities.values().any(|e| e.unique_id == format!("{BULLET}:package_camera")));
+
+    let st = p.state();
+    assert_eq!(st.logins, 1);
+    let (login, rest) = st.requests.split_first().unwrap();
+    assert_eq!((login.method.as_str(), login.path.as_str()), ("POST", "/api/auth/login"));
+    assert_eq!(login.json()["username"], USERNAME);
+    assert_eq!(login.json()["password"], PASSWORD);
+    // Everything after it rides the session cookie, never a key.
+    assert!(!rest.is_empty());
+    for r in rest {
+        assert!(r.path.starts_with("/proxy/protect/api/"), "{}", r.path);
+        assert_eq!(r.header("Cookie"), Some("TOKEN=session-1"));
+        assert_eq!(r.header("X-API-Key"), None);
+    }
+}
+
+#[test]
+fn an_account_turns_streams_on_with_its_csrf_token_and_snapshots_send_the_cookie() {
+    let p = Protect::with_account();
+    let mut h = start(&p, account());
+    let door = h.find("camera", DOORBELL);
+    let a = h.call("camera.stream_source", &[&door], json!({})).unwrap().unwrap();
+    assert_eq!(a["stream_url"], format!("rtsp://{IP}:7447/0401high"));
+    assert_eq!(a["snapshot_url"], format!("https://{IP}/proxy/protect/api/cameras/{DOORBELL}/snapshot?force=true"));
+    assert_eq!(a["snapshot_headers"], json!({"Cookie": "TOKEN=session-1"}));
+    let patches = || -> Vec<Option<String>> {
+        let st = p.state();
+        st.requests
+            .iter()
+            .filter(|r| r.method == "PATCH")
+            .map(|r| r.header("X-CSRF-Token").map(str::to_owned))
+            .collect()
+    };
+    // Changing a camera sends the CSRF token the sign-in gave.
+    assert_eq!(patches(), [Some("csrf-1".to_owned())]);
+    assert_eq!(p.state().streams[DOORBELL].keys().collect::<Vec<_>>(), ["high"]);
+
+    // Once on, it's only read.
+    h.call("camera.stream_source", &[&door], json!({})).unwrap();
+    assert_eq!(patches().len(), 1);
+
+    // The console rotated the token; the next change sends the new one.
+    let package = h.find("camera", &format!("{DOORBELL}:package_camera"));
+    let a = h.call("camera.stream_source", &[&package], json!({})).unwrap().unwrap();
+    assert_eq!(a["stream_url"], format!("rtsp://{IP}:7447/0401package"));
+    assert_eq!(
+        a["snapshot_url"],
+        format!("https://{IP}/proxy/protect/api/cameras/{DOORBELL}/package-snapshot?force=true")
+    );
+    assert_eq!(patches(), [Some("csrf-1".to_owned()), Some("csrf-1-r".to_owned())]);
+
+    // Not allowed to turn streams on: pictures only.
+    let mut cfg = account();
+    cfg["turn_on_streams"] = json!(false);
+    h.reconfigure(cfg).unwrap();
+    let bullet = h.find("camera", BULLET);
+    let a = h.call("camera.stream_source", &[&bullet], json!({})).unwrap().unwrap();
+    assert!(a.get("stream_url").is_none(), "{a}");
+    assert!(a["snapshot_url"].is_string());
+    assert_eq!(patches().len(), 2);
+}
+
+#[test]
+fn an_expired_session_signs_in_again() {
+    let p = Protect::with_account();
+    let mut h = start(&p, account());
+    assert_eq!(p.state().logins, 1);
+    // The console forgets the session: the next request is refused, then signed in again.
+    p.state().session = None;
+    let before = p.state().requests.len();
+    h.call("unifi_protect.test_connection", &[], json!({})).unwrap();
+    assert_eq!(status(&h), "connected");
+    assert_eq!(p.state().logins, 2);
+    let st = p.state();
+    let paths: Vec<_> =
+        st.requests[before..].iter().map(|r| (r.path.clone(), r.header("Cookie").map(str::to_owned))).collect();
+    assert_eq!(
+        paths,
+        [
+            ("/proxy/protect/api/bootstrap".into(), Some("TOKEN=session-1".into())),
+            ("/api/auth/login".into(), None),
+            ("/proxy/protect/api/bootstrap".into(), Some("TOKEN=session-2".into())),
+        ]
+    );
+}
+
+#[test]
+fn a_refused_account_asks_for_setup_and_is_not_tried_again() {
+    let p = Protect::with_account();
+    let mut cfg = account();
+    cfg["password"] = json!("wrong password");
+    let mut h = start(&p, cfg);
+    assert_eq!(status(&h), "needs_setup");
+    let error = h.attr(&h.find("sensor", "connection"), "error").as_str().unwrap().to_owned();
+    assert!(error.starts_with("UniFi Protect refused the username or password"), "{error}");
+    assert!(error.contains("UniFi Protect > People"), "{error}");
+    assert!(!error.contains("wrong password"));
+    assert!(!h.host().logs.iter().any(|(_, m)| m.contains("refused")), "waiting for setup isn't logged as a failure");
+    // Polling doesn't send the password again, and no live stream opens.
+    h.advance(Duration::from_secs(125)).unwrap();
+    assert_eq!(p.state().logins, 1);
+    assert!(p.state().updates.is_empty());
+    assert_eq!(status(&h), "needs_setup");
+    // Test connection does try again.
+    assert!(h.call("unifi_protect.test_connection", &[], json!({})).is_err());
+    assert_eq!(p.state().logins, 2);
+
+    // An account that needs two-step sign-in says so.
+    let q = Protect::with_account();
+    q.state().refusal = "MFA_AUTH_REQUIRED".into();
+    let mut cfg = account();
+    cfg["password"] = json!("wrong password");
+    let h = start(&q, cfg);
+    assert_eq!(status(&h), "needs_setup");
+    let error = h.attr(&h.find("sensor", "connection"), "error").as_str().unwrap().to_owned();
+    assert!(error.contains("two-step sign-in"), "{error}");
+}
+
+#[test]
+fn an_accounts_live_updates_arrive_as_binary_packets() {
+    let p = Protect::with_account();
+    let mut h = start(&p, account());
+    h.advance(Duration::from_secs(1)).unwrap();
+    // One stream, with the session cookie, picking up where the bootstrap left off.
+    assert_eq!(p.state().updates, [format!("{UPDATES}?lastUpdateId=upd-0")]);
+    // Protect's own updates stream carries events and devices both; no Integration API streams.
+    assert_eq!(p.state().opened, [0, 0]);
+    let s = h.find("sensor", "connection");
+    assert_eq!(h.attr(&s, "live_updates"), json!(true));
+
+    let t = now(&h);
+    let motion = h.find("binary_sensor", &format!("{BULLET}:motion"));
+    let person = h.find("binary_sensor", &format!("{BULLET}:person"));
+    let seen = h.find("event", &format!("{BULLET}:detection"));
+    let detected = |s: &str| (seen.clone(), "detected".to_owned(), s.to_owned());
+    // Protect's own events name their camera `camera`; later packets carry only what changed.
+    p.packet("add", "event", "m1", json!({"type": "motion", "start": t, "end": null, "camera": BULLET}), false);
+    p.packet(
+        "add",
+        "event",
+        "s1",
+        json!({"type": "smartDetectZone", "start": t, "end": null, "camera": BULLET, "smartDetectTypes": ["person"]}),
+        true,
+    );
+    p.packet("update", "sensor", SENSOR, json!({"isOpened": true}), true);
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(h.state(&motion).state, "on");
+    assert_eq!(h.state(&person).state, "on");
+    assert_eq!(triggers(&h), [detected("motion"), detected("person")]);
+    assert_eq!(state(&h, "binary_sensor", &format!("{SENSOR}:opening")), "on");
+
+    p.packet("update", "event", "m1", json!({"end": t + 4000}), false);
+    p.packet("update", "event", "s1", json!({"end": t + 4000}), true);
+    p.packet("update", "camera", BULLET, json!({"state": "DISCONNECTED"}), false);
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(state(&h, "camera", BULLET), "unavailable");
+    assert_eq!(state(&h, "binary_sensor", &format!("{BULLET}:connected")), "off");
+    p.packet("update", "camera", BULLET, json!({"state": "CONNECTED"}), false);
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(h.state(&motion).state, "off");
+    assert_eq!(h.state(&person).state, "off");
+
+    // A ring fires the doorbell trigger.
+    p.packet("add", "event", "r1", json!({"type": "ring", "start": now(&h), "end": null, "camera": DOORBELL}), false);
+    h.advance(Duration::from_secs(1)).unwrap();
+    let bell = h.find("event", &format!("{DOORBELL}:doorbell"));
+    assert_eq!(triggers(&h).last(), Some(&(bell, "pressed".into(), "doorbell".into())));
+    assert_eq!(state(&h, "binary_sensor", &format!("{DOORBELL}:ring")), "on");
+
+    // A new camera arrives whole; junk is ignored.
+    let added = Protect::camera("66b2f1a8004c5e03e4000409", "Backyard", "UVC G4 Instant", "7483C28F0E09", false, &[]);
+    p.packet("add", "camera", "66b2f1a8004c5e03e4000409", added, false);
+    p.state().packets.push(vec![1, 2, 3]);
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(state(&h, "camera", "66b2f1a8004c5e03e4000409"), "idle");
+
+    // After a hangup it reopens from the last update it read.
+    let last = format!("upd-{}", p.state().update_id);
+    p.state().hangup = true;
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(h.attr(&s, "live_updates"), json!(false));
+    p.state().hangup = false;
+    h.advance(Duration::from_secs(6)).unwrap();
+    assert_eq!(p.state().updates.last(), Some(&format!("{UPDATES}?lastUpdateId={last}")));
+    assert_eq!(h.attr(&s, "live_updates"), json!(true));
+    assert!(h.timer_errors.is_empty(), "{:?}", h.timer_errors);
 }

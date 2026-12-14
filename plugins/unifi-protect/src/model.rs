@@ -1,5 +1,6 @@
 //! What each Protect device becomes: a device entry and its entities, worked out from the
-//! Integration API's JSON for it plus what the event stream has said lately.
+//! Integration API's JSON for it (or Protect's own, brought to that shape by [`normalize`]) plus
+//! what the event stream has said lately.
 use runewatt_plugin_sdk::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -184,6 +185,17 @@ pub fn device(obj: &Value, nvr: Option<&str>, address: Option<&str>) -> Option<D
         via: if is_nvr { None } else { nvr.filter(|n| *n != id).map(str::to_owned) },
         address: if is_nvr { address.map(str::to_owned) } else { None },
     })
+}
+
+/// Bring an object from Protect's own API to the Integration API's shape where they differ:
+/// the package camera flag sits in `featureFlags` there.
+pub fn normalize(obj: &mut Value) {
+    if obj["modelKey"] == "camera"
+        && obj.get("hasPackageCamera").is_none()
+        && let Some(has) = obj["featureFlags"]["hasPackageCamera"].as_bool()
+    {
+        obj["hasPackageCamera"] = json!(has);
+    }
 }
 
 pub fn connected(obj: &Value) -> bool {

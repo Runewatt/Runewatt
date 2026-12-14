@@ -1,29 +1,52 @@
 # UniFi Protect
 
-Local UniFi Protect cameras, doorbells, floodlights, sensors and chimes through the
-console's Protect Integration API: snapshots and live video, motion and smart detections,
-and doorbell rings you can use as automation triggers.
+Local UniFi Protect cameras, doorbells, floodlights, sensors and chimes: snapshots and live
+video, motion and smart detections, and doorbell rings you can use as automation triggers.
+It signs in with a local Protect account (username and password) or a Protect API key.
 
 This is its own plugin rather than part of UniFi Network because Protect is a separate
-application with its own API key and permissions, and it often runs on a different
+application with its own accounts and permissions, and it often runs on a different
 console (an NVR or a second Cloud Key) from the gateway that runs Network. Each plugin
-gets its own address and key. When both run on one console, discovery suggests both.
+gets its own address and sign-in. When both run on one console, discovery suggests both.
 
 ## Setup
 
-1. In UniFi Protect, open **Settings > Control Plane > Integrations** and create an API
-   key. A UniFi Network key or a cloud Site Manager key won't work. Once the address is
-   entered, the setup panel's **Open UniFi Protect** button (or its QR code, for a phone)
-   opens `https://<console>/protect/`, and **How to get this** under the key repeats the steps.
-2. Enter the address of the console that runs Protect, without `https://` or a path.
+1. Enter the address of the console that runs Protect, without `https://` or a path.
    That is often not your gateway. A console without Protect answers with its web page,
-   and the connection sensor says so.
-3. **Test connection** (`unifi_protect.test_connection`) checks the key and rereads every
+   and the connection sensor says so. Once the address is entered, the setup panel's
+   **Open UniFi Protect** button (or its QR code, for a phone) opens `https://<console>/protect/`.
+2. In UniFi Protect, open **People** and add a new account for Runewatt with a username and
+   password. It must be a local account, not a UI.com cloud account, and can't need two-step
+   sign-in. It needs access to Protect; full management also lets Runewatt turn on camera
+   streams (see below). Enter the username and password in the plugin's settings.
+3. Or, instead of an account, open **Settings > Control Plane > Integrations** in UniFi
+   Protect, create an API key and enter it as **Protect API key**. A UniFi Network key or a
+   cloud Site Manager key won't work. When a username and password are entered, the plugin
+   uses them and ignores the key. **How to get this** under either field repeats the steps.
+4. **Test connection** (`unifi_protect.test_connection`) checks the sign-in and rereads every
    device. The `UniFi Protect connection` sensor shows the Protect version, device counts,
-   whether live updates are flowing, and any error.
+   whether live updates are flowing, and any error. A refused username and password (or a
+   refused key) turns it to `needs_setup` with the reason.
 
 The console gets local HTTPS requests to the configured host only. Its certificate is
-pinned on first use. Live updates use two WebSockets on the same address and port.
+pinned on first use. Live updates use WebSockets on the same address and port.
+
+### Account or API key
+
+The two sign-ins read different APIs, because Protect's Integration API
+(`/proxy/protect/integration/v1`) accepts only its API key:
+
+- **Account:** `POST /api/auth/login` with the username and password starts a UniFi OS
+  session (a `TOKEN` cookie, `UOS_TOKEN` on some consoles, and a CSRF token sent back as
+  `X-CSRF-Token`, which the console may rotate in `X-Updated-CSRF-Token`). The plugin reads
+  Protect's own API: `/proxy/protect/api/bootstrap` for every device, and the
+  `/proxy/protect/ws/updates` WebSocket for live changes and events (binary packets of an
+  action frame and a data frame, either of which may be deflated). A request answered 401
+  signs in again once. A refused sign-in is remembered: polling doesn't send the password
+  again (a console locks an account after repeated failures) until the settings change or
+  **Test connection** is chosen.
+- **API key:** the Integration API with `X-API-Key`, and its `subscribe/events` and
+  `subscribe/devices` WebSockets.
 
 ## Entities
 
@@ -60,11 +83,16 @@ port 7441; Runewatt uses the same stream unencrypted on port 7447 (`rtsp://<cons
 which Protect serves for every stream it has turned on. When the stream at the chosen
 quality is off, the plugin turns it on through the API, unless **Turn on video streams as needed**
 is off. Then only streams you turned on in Protect are used, and cameras without one show
-snapshots only. The package camera always uses the `package` stream.
+snapshots only. The package camera always uses the `package` stream. With an account, each
+quality is one of the camera's channels (high 0, medium 1, low 2, package 3); turning one on
+saves the camera's channels with `PATCH /proxy/protect/api/cameras/<id>`, which needs an
+account with full management. A view-only account works with streams you turned on yourself.
 
-Snapshots come from the API's `cameras/<id>/snapshot` with the API key. That needs a
-Runewatt server that sends an `X-API-Key` snapshot header (host feature
-`camera-snapshot-api-key`); older servers show live video only.
+Snapshots with an account come from `/proxy/protect/api/cameras/<id>/snapshot` (the package
+camera's from `package-snapshot`), sent with the session cookie. With an API key they come
+from the Integration API's `cameras/<id>/snapshot` with the key, which needs a Runewatt
+server that sends an `X-API-Key` snapshot header (host feature `camera-snapshot-api-key`);
+older servers show live video only.
 
 ## Behavior
 
@@ -79,17 +107,19 @@ Runewatt server that sends an `X-API-Key` snapshot header (host feature
   Both streams reopen with backoff from five seconds to five minutes.
 - Last run's entities come back unavailable at startup until the console answers.
   Changing to another console removes the old console's entities after the first good read.
-- The API key goes only to the configured console, in the `X-API-Key` header, and never in
-  logs or entity attributes.
+- The password, session cookie and API key go only to the configured console and never in
+  logs or entity attributes. The password is sent only to sign in.
 
 ## Limits and verification
 
 Controls (light modes, chime rings, PTZ, talkback, alarm arming) and audio detections are
 not implemented, and none are advertised. The unencrypted RTSP port 7447 is Protect's long-standing
 behavior, but a probe of a real console couldn't confirm it, so it is unverified. Live
-hardware verification remains outstanding: the tests run against a fake console built from
-the official UniFi Protect 7.2.105 Integration API schema, retrieved 2026-12-13 (SHA-256
-`1d43b82969c3f792719572d2bf05956305f7ec5287c406e822bc97a8ea2b0de3`).
+hardware verification remains outstanding: the API key tests run against a fake console built
+from the official UniFi Protect 7.2.105 Integration API schema, retrieved 2026-12-13 (SHA-256
+`1d43b82969c3f792719572d2bf05956305f7ec5287c406e822bc97a8ea2b0de3`). Protect's own API, which
+the account reads, is undocumented; its fake follows what open-source Protect clients use.
+A bootstrap larger than the host's 4 MiB response limit can't be read with an account.
 
 Tests: `cargo test -p runewatt-plugin-harness --test plugins unifi_protect::`, after
 building the plugin with `plugins/build.sh`.
