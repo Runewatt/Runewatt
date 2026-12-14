@@ -119,7 +119,7 @@ Assistant.
 | Scenes (capture and apply, editor) | ✅ | 🟡 Saved scenes in HA's syntax, `scene.turn_on`/`apply`/`create` (with snapshots)/`delete`/`reload`, capture, least-privilege checks, and a Scenes page to activate and edit them (docs/scenes.md). Plugins' own scenes work through `scene.turn_on` too. |
 | Helpers (input_boolean, input_number, input_select, input_text, input_datetime, timer, counter, schedule, template sensors, groups) | ✅ | 🟡 `input_boolean`, `input_number`, `input_select`, `input_text`, `input_datetime`, `input_button`, `counter`, `timer` and `schedule`, with HA's services, events, storage and WebSocket commands, template sensors (value or on/off), groups of lights, switches, fans, binary sensors and sensors, and a Helpers page in the web app (docs/helpers.md). No lock, cover or media player groups. |
 | People and device trackers | ✅ | ✅ Every account gets a person; trackers from the phone apps or plugins (docs/people.md). |
-| Zones | ✅ | 🟡 `zone.home` from Settings. Other `zone.*` entities work when a plugin provides them; there's no zone editor. |
+| Zones | ✅ | ✅ `zone.home` from Settings, other zones in Settings › Zones (name, icon, coordinates, radius, passive) with `zone/list`, `zone/create`, `zone/update` and `zone/delete`. The editor sketches zones without map tiles. |
 | Sun | ✅ `sun.sun`, location set during onboarding | ✅ `sun.sun` with the same attributes, worked out locally. The location is set in Settings → Home (from the browser if you like), with a reminder until it is. |
 
 ### Dashboards

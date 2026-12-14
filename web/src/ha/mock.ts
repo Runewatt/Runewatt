@@ -342,6 +342,11 @@ class MockServer {
       }
   }
 
+  /** Zones made in Settings › Zones (they carry an `id`), not zone.home. */
+  private madeZones(): HassEntity[] {
+    return [...this.entities.values()].filter((e) => e.entity_id.startsWith('zone.') && typeof e.attributes.id === 'string')
+  }
+
   /** An entity that's gone (deleted, disabled or renamed). */
   removeEntity(entityId: string) {
     const prev = this.entities.get(entityId)
@@ -871,6 +876,37 @@ class MockServer {
         case 'runewatt/logs/subscribe': return ok()
         case 'runewatt/health': return ok(mockHealth())
         case 'runewatt/restart': return ok({ restarting: true })
+        case 'zone/list': return ok(this.madeZones().map(zoneItem))
+        case 'zone/create':
+        case 'zone/update': {
+          const zones = this.madeZones()
+          const own = msg.type === 'zone/update' ? zones.find((e) => e.attributes.id === msg.zone_id) : undefined
+          if (msg.type === 'zone/update' && !own) return fail('not_found', 'No such zone')
+          const name = String(msg.name ?? own?.attributes.friendly_name ?? '').trim()
+          if (!name || name.length > 64) return fail('invalid_format', 'A name is 1 to 64 characters')
+          if (['home', 'not_home', 'unknown', 'unavailable'].includes(name.toLowerCase())) return fail('invalid_format', `"${name}" is taken: the home zone is set in Settings › Home`)
+          if (zones.some((e) => e !== own && String(e.attributes.friendly_name).toLowerCase() === name.toLowerCase())) return fail('invalid_format', 'Another zone has that name')
+          const pick = (k: string, d: unknown) => (msg[k] !== undefined ? msg[k] : own?.attributes[k] ?? d)
+          const icon = pick('icon', null)
+          const attrs: HassAttributes = {
+            latitude: pick('latitude', 0), longitude: pick('longitude', 0), radius: pick('radius', 100), passive: pick('passive', false),
+            editable: true, id: own?.attributes.id ?? rid().toLowerCase(), ...(icon ? { icon } : {}), friendly_name: name, persons: own?.attributes.persons ?? [],
+          }
+          if (own) this.setState(own.entity_id, own.state, attrs, undefined, true)
+          else {
+            const base = `zone.${name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'zone'}`
+            let id = base
+            for (let n = 2; this.entities.has(id); n++) id = `${base}_${n}`
+            this.addEntity(id, '0', attrs)
+          }
+          return ok(zoneItem({ attributes: attrs }))
+        }
+        case 'zone/delete': {
+          const own = this.madeZones().find((e) => e.attributes.id === msg.zone_id)
+          if (!own) return fail('not_found', 'No such zone')
+          this.removeEntity(own.entity_id)
+          return ok()
+        }
         case 'runewatt/plugins/list': return ok(this.plugins.map((p) => ({ ...p, update: mockUpdateFor(p) })))
         case 'runewatt/plugins/search': {
           const q = String(msg.query ?? '').toLowerCase()
@@ -1356,4 +1392,10 @@ function mockHealth() {
     counts: { entities: 214, automations: 18, automations_on: 16 },
     recent_problems: mockServerLog().filter((r) => r.level !== 'info'),
   }
+}
+
+/** A zone as `zone/list` answers, from its entity's attributes. */
+function zoneItem(e: { attributes: HassAttributes }) {
+  const a = e.attributes
+  return { id: a.id, name: a.friendly_name, icon: a.icon ?? null, latitude: a.latitude, longitude: a.longitude, radius: a.radius, passive: a.passive === true }
 }

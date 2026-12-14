@@ -286,7 +286,9 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     background.push(helpers.watch());
     background.push(helpers.follow_schedules());
     background.push(helpers.follow_templates());
-    background.extend(zone::setup(&runewatt));
+    // Zones (zone.*): home from Settings, the rest from Settings › Zones.
+    let zones = zone::Zones::load(runewatt.clone(), Some(&opts.config_dir));
+    background.push(zones.watch());
     // People (person.*), before plugins so they keep their entity ids.
     let people = person::People::load(runewatt.clone(), auth.clone(), Some(&opts.config_dir));
     background.push(people.watch());
@@ -350,6 +352,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     phones.set_people(people.clone());
     state = state.with_extension(Arc::new(mobile_app::MobileAppsExt(phones.clone())));
     state = state.with_extension(Arc::new(person::PeopleExt(people.clone())));
+    state = state.with_extension(Arc::new(zone::ZonesExt(zones.clone())));
     let voice_services = wyoming::services::Services::load(Some(&opts.config_dir));
     voice_services.with_bundled_tts();
     voice_services.with_entities(&runewatt);

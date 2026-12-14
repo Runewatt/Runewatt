@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'zones', date: '2026-12-14', where: '/settings/zones', crumb: ['Settings', 'Zones'],
+    title: 'Zones beyond home',
+    body: 'Settings › Zones adds places like work or school. Type the coordinates or use where someone is right now, then drag the circle to the right size. People inside show the zone’s name, each zone counts who’s there, and zone triggers and conditions work with all of them.',
+  },
+  {
     id: 'health-restart', date: '2026-12-14', where: '/settings/health', crumb: ['Settings', 'Health'],
     title: 'Server health at a glance, and a restart button',
     body: 'Settings › Health shows how long Runewatt has been running, free disk space and database sizes, the last backup, plugins that need setting up or have stopped, updates, the MQTT broker and LAN agent, whether the clock is right, and recent errors, each with a link to put it right. Restart Runewatt restarts the server, and the app reconnects by itself.',

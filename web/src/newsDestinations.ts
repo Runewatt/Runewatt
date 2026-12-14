@@ -4,7 +4,7 @@ export interface NewsDestination { path: string; target?: string }
 
 // Only offer an action when it opens the feature itself. Contextual card improvements
 // remain readable notes; an unrelated page is not a useful destination.
-const pages = new Set(['scenes', 'scripts', 'energy', 'history', 'logbook', 'batteries', 'performance', 'audit', 'server-logs', 'areas', 'accounts', 'code-cards', 'health-restart'])
+const pages = new Set(['scenes', 'scripts', 'energy', 'history', 'logbook', 'batteries', 'performance', 'audit', 'server-logs', 'areas', 'accounts', 'code-cards', 'health-restart', 'zones'])
 export function newsDestination(n: NewThing): NewsDestination | undefined {
   if (n.kind === 'intro' || pages.has(n.id)) return { path: n.where }
   const plugin = Object.entries(NEW_PLUGINS).find(([, ids]) => ids.includes(n.id))?.[0]

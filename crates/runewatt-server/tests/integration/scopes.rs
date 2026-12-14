@@ -1024,3 +1024,44 @@ async fn health_and_restart_are_admin_only() {
     assert_eq!(r["success"], false, "{r}");
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn zones_are_listed_to_readers_and_changed_by_admins() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let mut admin = connect(&server, &owner(&server)).await;
+    let (r, _) = call(
+        &mut admin,
+        1,
+        json!({"type": "zone/create", "name": "Work", "latitude": 52.0, "longitude": 4.0, "radius": 250}),
+    )
+    .await;
+    assert_eq!(r["success"], true, "{r}");
+    let id = r["result"]["id"].as_str().unwrap().to_owned();
+    // Out of bounds is refused.
+    let (r, _) = call(&mut admin, 2, json!({"type": "zone/update", "zone_id": id, "radius": 1_000_000})).await;
+    assert_eq!(r["success"], false, "{r}");
+
+    let reader = mint(&server, &["config:read", "states:read:*"]).await;
+    let mut ws = connect(&server, &reader).await;
+    let (r, _) = call(&mut ws, 1, json!({"type": "zone/list"})).await;
+    assert_eq!(r["result"][0]["name"], "Work", "{r}");
+    let tries = [
+        json!({"type": "zone/create", "name": "Gym", "latitude": 1.0, "longitude": 1.0}),
+        json!({"type": "zone/update", "zone_id": id, "radius": 10}),
+        json!({"type": "zone/delete", "zone_id": id}),
+    ];
+    for (i, m) in tries.into_iter().enumerate() {
+        let (r, _) = call(&mut ws, 2 + i as u64, m.clone()).await;
+        assert_eq!(r["error"]["code"], "unauthorized", "{m}: {r}");
+    }
+    // A token for lights only learns no places.
+    let lights = mint(&server, &["states:read:light.*"]).await;
+    let mut ws = connect(&server, &lights).await;
+    let (r, _) = call(&mut ws, 1, json!({"type": "zone/list"})).await;
+    assert_eq!(r["result"], json!([]), "{r}");
+
+    let (r, _) = call(&mut admin, 3, json!({"type": "zone/delete", "zone_id": id})).await;
+    assert_eq!(r["success"], true, "{r}");
+    server.shutdown().await.unwrap();
+}

@@ -41,6 +41,33 @@ Trackers that are `unknown` or `unavailable` don't count, and with none left the
 
 After a restart, people keep their last state until a tracker reports.
 
+## Zones
+
+A zone is a place with a name, a center and a radius: home, work, a school, the gym.
+
+- **Home** (`zone.home`) is Settings › Home: Coordinates and **Home radius**.
+- **Other zones** are made in Settings › **Zones**: a name, an icon, a latitude and longitude
+  (typed, or **Use where someone is** to take a person's current position) and a radius from
+  1 m to 100 km, set by typing or by dragging the handle on the sketch. Admins change zones;
+  everyone else sees them. A home can have up to 100.
+- **Passive** zones are for automations only: people inside one don't take its name.
+
+Each zone is a `zone.*` entity named after it (`zone.work`), with `latitude`, `longitude`,
+`radius`, `passive` and `persons` attributes. Its state is how many people are in it. Renaming a
+zone keeps its entity id, so automations keep working.
+
+A phone or tracker inside a zone that isn't passive reports the zone's name as its state, and so
+does its person: `Work` rather than `not_home`. Where zones overlap, the one with the nearest
+center wins. A tracker picks up a new or moved zone the next time it reports where it is.
+
+`zone` triggers and conditions work for every zone (docs/automations.md, Zones).
+
+The sketch on the Zones page, like the map card, has no street map under it. The app's content
+security policy only lets the page load images from the Runewatt server itself, so no map service
+ever learns where the home is or where anyone goes. Zones and people are drawn to scale around
+the zone being edited, with a scale bar; to find a place's coordinates, copy them from any map
+and paste them in.
+
 ## In automations
 
 ```yaml
@@ -73,3 +100,17 @@ person. `picture` is a path on this server (`/...`) or an https address. Up to 1
 The entity's attributes are `id`, `user_id`, `device_trackers`, `editable`, `friendly_name`,
 `entity_picture`, and the location ones above. Kept in `<config>/.storage/person`, in Home
 Assistant's layout. The code is `crates/runewatt-server/src/person.rs`.
+
+Zones have the same kind of commands:
+
+| type | who | params | answer |
+|---|---|---|---|
+| `zone/list` | anyone who can read states (only zones they may read) | | `[zone]` |
+| `zone/create` | admins | `name`, `latitude`, `longitude`, `radius`, `icon`, `passive` | the zone |
+| `zone/update` | admins | `zone_id`, and any of the above | the zone |
+| `zone/delete` | admins | `zone_id` | `null` |
+
+A zone is `{id, name, icon, latitude, longitude, radius, passive}`: a name of 1 to 64 characters
+that isn't `home`, `not_home`, `unknown` or `unavailable` and no other zone has, a radius of 1 to
+100,000 meters (100 by default). `zone/list` leaves out `zone.home`. Kept in
+`<config>/.storage/zone`; the code is `crates/runewatt-server/src/zone.rs`.
