@@ -51,7 +51,8 @@ plugins, the demo integration and more).
 `GET|POST|DELETE /api/states/{entity_id}` (POST/DELETE admin-only; 201 + `Location` on create),
 `GET /api/services`, `POST /api/services/{domain}/{service}[?return_response]` (returns states
 changed in the call's context, or `{changed_states, service_response}`), `GET /api/events`,
-`POST /api/events/{event_type}` (admin-only; `state_changed` refused).
+`POST /api/events/{event_type}` (admin-only; `state_changed` refused), `GET /api/calendars` and
+`GET /api/calendars/{entity_id}?start=…&end=…` (`states:read` per calendar; docs/calendars.md).
 
 **WebSocket** — `auth_required → auth → auth_ok | auth_invalid` (10 s timeout, close on failure),
 strictly increasing ids (`id_reuse`), batched (array) client messages accepted,
@@ -71,7 +72,8 @@ server; not for share links; 100 keys of up to 64 KiB each), `call_service`
 `persistent_notification/subscribe` and `persistent_notification/get` (docs/notifications.md),
 and from server extensions
 `history/history_during_period`, `logbook/get_events` and `logbook/event_stream` (docs/api.md),
-`recorder/*` statistics (docs/statistics.md) and `energy/*` (docs/energy.md).
+`runewatt/calendars/events` (docs/calendars.md), `recorder/*` statistics (docs/statistics.md)
+and `energy/*` (docs/energy.md).
 Error codes used: `invalid_format`, `id_reuse`, `not_found`, `unknown_command`, `unauthorized`,
 `not_allowed`, `service_validation_error`, `home_assistant_error`. Slow clients are disconnected once
 4096 messages **or 16 MiB** are queued (v0.2 gate N2).
@@ -79,7 +81,7 @@ Error codes used: `invalid_format`, `id_reuse`, `not_found`, `unknown_command`, 
 `/api/error_log` returns the server's recent log as text, admins only (docs/api.md#server-log).
 
 **Not yet**: `/api/history` (REST; the WS history command exists), `/api/logbook`,
-`/api/calendars`, server-side message coalescing, config entries.
+server-side message coalescing, config entries.
 
 **HA fidelity details.**
 - Area and device targets skip disabled, hidden and `entity_category` (config/diagnostic)

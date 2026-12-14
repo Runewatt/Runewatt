@@ -287,12 +287,7 @@ async fn get_states(Authed(p): Authed, State(s): State<AppState>) -> Json<Value>
 }
 
 async fn get_calendars(Authed(p): Authed, State(s): State<AppState>) -> Json<Value> {
-    let mut calendars: Vec<_> = s.runewatt.states.all_in_domain("calendar").into_iter()
-        .filter(|state| p.scopes.can_read_entity(state.entity_id.as_str()))
-        .map(|state| json!({"entity_id":state.entity_id,"name":state.attributes.get("friendly_name").and_then(Value::as_str).unwrap_or(state.entity_id.as_str())}))
-        .collect();
-    calendars.sort_by(|a, b| a["entity_id"].as_str().cmp(&b["entity_id"].as_str()));
-    Json(json!(calendars))
+    Json(json!(crate::calendar::list(&s.runewatt, &p.scopes)))
 }
 
 async fn get_calendar_events(
@@ -302,14 +297,10 @@ async fn get_calendar_events(
     Query(query): Query<HashMap<String, String>>,
 ) -> Response {
     use runewatt_core::calendar::{CalendarRange, rest_event};
-    if !p.scopes.can_read_entity(&entity_id)
-        || !s.runewatt.states.get_str(&entity_id).is_some_and(|s| s.entity_id.domain() == "calendar")
-    {
+    if !crate::calendar::readable(&s.runewatt, &p.scopes, &entity_id) {
         return message(StatusCode::NOT_FOUND, "Calendar not found.");
     }
-    let parse = |key| {
-        query.get(key).and_then(|v| chrono::DateTime::parse_from_rfc3339(v).ok()).map(|v| v.with_timezone(&chrono::Utc))
-    };
+    let parse = |key: &str| crate::calendar::timestamp(query.get(key).map(String::as_str));
     let (Some(start), Some(end)) = (parse("start"), parse("end")) else {
         return message(StatusCode::BAD_REQUEST, "start and end must be timestamps with UTC offsets.");
     };
@@ -317,15 +308,9 @@ async fn get_calendar_events(
         Ok(range) => range,
         Err(e) => return message(StatusCode::BAD_REQUEST, e.to_string()),
     };
-    let mut data = Map::new();
-    range.write_data(&mut data);
-    data.insert("entity_id".into(), json!(entity_id));
-    match s.runewatt.services.call("calendar", "get_events", data, None, s.activity.context(&p), true).await {
-        Ok(Some(value)) => match value.get(&entity_id).and_then(|v| v.get("events")).and_then(Value::as_array) {
-            Some(events) => Json(json!(events.iter().cloned().map(rest_event).collect::<Vec<_>>())).into_response(),
-            None => message(StatusCode::SERVICE_UNAVAILABLE, "Calendar provider could not return events."),
-        },
-        _ => message(StatusCode::SERVICE_UNAVAILABLE, "Calendar provider could not return events."),
+    match crate::calendar::events(&s.runewatt, &entity_id, range, s.activity.context(&p)).await {
+        Some(events) => Json(json!(events.into_iter().map(rest_event).collect::<Vec<_>>())).into_response(),
+        None => message(StatusCode::SERVICE_UNAVAILABLE, "Calendar provider could not return events."),
     }
 }
 

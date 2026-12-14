@@ -152,6 +152,12 @@ fn core_commands() -> Vec<WsCommandSpec> {
         WsCommandSpec::new("weather/subscribe_forecast", Need::StatesRead, "A weather entity's forecasts of one type, now and whenever they change (as Home Assistant has it)")
             .params(obj(json!({"entity_id": {"type": "string"}, "forecast_type": {"type": "string", "enum": ["daily", "hourly", "twice_daily"]}}), &["entity_id", "forecast_type"]))
             .subscription(),
+        WsCommandSpec::new("runewatt/calendars/events", Need::StatesRead, "Events of up to 24 readable calendars in a range of at most 366 days, each answered or marked unavailable")
+            .params(obj(json!({
+                "entity_ids": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": crate::calendar::MAX_CALENDARS},
+                "start": {"type": "string", "format": "date-time"}, "end": {"type": "string", "format": "date-time"}}), &["entity_ids", "start", "end"]))
+            .result(json!({"type": "object", "additionalProperties": {"type": "object", "properties": {
+                "events": {"type": "array", "items": {"type": "object"}}, "error": {"type": "string"}}}})),
         WsCommandSpec::new("todo/item/list", Need::StatesRead, "Read all items in a permitted to-do list")
             .params(obj(json!({"entity_id":{"type":"string"}}), &["entity_id"])),
         WsCommandSpec::new("todo/item/subscribe", Need::StatesRead, "To-do items initially and when the provider's item revision changes")
@@ -609,6 +615,7 @@ impl Connection {
             }
             "subscribe_entities" => self.subscribe_entities(id, &msg),
             "weather/subscribe_forecast" => self.subscribe_forecast(id, &msg),
+            "runewatt/calendars/events" => self.calendar_events(id, &msg),
             "todo/item/list" => self.todo_items(id, &msg, false),
             "todo/item/subscribe" => self.todo_items(id, &msg, true),
             "config/entity_registry/list" => {
@@ -985,6 +992,26 @@ impl Connection {
             }
         });
         self.subs.insert(id, handle);
+    }
+
+    /// `runewatt/calendars/events`: what the calendar cards show (crate::calendar).
+    fn calendar_events(&mut self, id: u64, msg: &Value) {
+        let rw = self.state.runewatt.clone();
+        let (ids, range) = match crate::calendar::check_request(&rw, self.scopes(), msg) {
+            Ok(r) => r,
+            Err((code, message)) => {
+                self.out.send(error(Some(id), code, message));
+                return;
+            }
+        };
+        let out = self.out.clone();
+        let context = self.context();
+        tokio::spawn(async move {
+            match crate::calendar::read_many(&rw, &ids, range, context).await {
+                Ok(v) => out.send(result(id, v)),
+                Err((code, message)) => out.send(error(Some(id), code, message)),
+            };
+        });
     }
 
     fn todo_items(&mut self, id: u64, msg: &Value, subscribe: bool) {

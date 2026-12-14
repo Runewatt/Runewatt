@@ -46,6 +46,23 @@ and unavailable providers 503. Provider errors are not echoed, since they can co
 credentials or private calendar contents. The generic action endpoint continues to require
 `services:call:calendar.get_events` as well as readable targets.
 
+## WebSocket
+
+The web app's calendar cards read through one command, also with only `states:read`:
+
+```json
+{"id": 7, "type": "runewatt/calendars/events",
+ "entity_ids": ["calendar.home", "calendar.work"],
+ "start": "2026-03-01T00:00:00-05:00", "end": "2026-04-01T00:00:00-04:00"}
+```
+
+It takes 1 to 24 calendars and a range of at most 366 days, with the same RFC 3339 rules as
+REST. The result is keyed by calendar: `{"events": [...]}` in the action's plain format, or
+`{"error": "unavailable"}` when that calendar's provider couldn't answer, so one broken account
+doesn't blank the rest. Any unreadable or missing calendar refuses the whole request with
+`not_found`; past 4 MiB in all it answers `too_large`. Share links can use it for the calendars
+their dashboard shows, since those are the calendars they may read.
+
 ## Provider contract
 
 Return an object keyed by exactly the requested entity IDs, each containing an `events`

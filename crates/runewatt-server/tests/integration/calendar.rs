@@ -265,3 +265,83 @@ async fn calendar_rest_read_scope_filtering_errors_and_date_shapes() {
     assert_eq!(client.get(&url).send().await.unwrap().status(), 401);
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn calendar_websocket_reads_are_scoped_bounded_and_isolate_failures() {
+    use futures::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::Message;
+    type Ws = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+    async fn recv(ws: &mut Ws) -> Value {
+        loop {
+            let msg = tokio::time::timeout(Duration::from_secs(5), ws.next()).await.unwrap().unwrap().unwrap();
+            if let Message::Text(t) = msg {
+                return serde_json::from_str(&t).unwrap();
+            }
+        }
+    }
+    async fn send(ws: &mut Ws, value: Value) {
+        ws.send(Message::Text(value.to_string().into())).await.unwrap();
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().into(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: runewatt_server::plugins::PluginOptions { enabled: false, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let calls = Arc::new(AtomicUsize::new(0));
+    for (id, owner) in [("calendar.home", "fixture"), ("calendar.work", "work"), ("calendar.private", "fixture")] {
+        let id = EntityId::new(id).unwrap();
+        server.runewatt.states.set(id.clone(), "off", serde_json::Map::new(), SetStateOptions::default()).unwrap();
+        server.entity_router().claim(
+            id,
+            owner,
+            answer(json!([{"summary":"Trip","start":"2026-03-02","end":"2026-03-09"}]), calls.clone()),
+        );
+    }
+    let principal = server.auth.verify(server.initial_token.as_deref().unwrap()).unwrap();
+    let (_, token) = server
+        .auth
+        .create_token_with(
+            &principal.user.id,
+            "Calendar wall",
+            &ScopeSet::parse_all(&["states:read:calendar.home", "states:read:calendar.work"]).unwrap(),
+            TokenKind::User,
+            None,
+        )
+        .unwrap();
+    let (mut ws, _) =
+        tokio_tungstenite::connect_async(format!("ws://{}/api/websocket", server.local_addr)).await.unwrap();
+    recv(&mut ws).await;
+    send(&mut ws, json!({"type":"auth","access_token":token})).await;
+    assert_eq!(recv(&mut ws).await["type"], "auth_ok");
+    let ask = |id: u64, ids: Value, start: &str, end: &str| json!({"id":id,"type":"runewatt/calendars/events","entity_ids":ids,"start":start,"end":end});
+    send(&mut ws, ask(1, json!(["calendar.home", "calendar.private"]), "2026-03-01T00:00:00Z", "2026-03-08T00:00:00Z"))
+        .await;
+    assert_eq!(recv(&mut ws).await["error"]["code"], "not_found");
+    send(&mut ws, ask(2, json!(["calendar.home"]), "2026-03-01T00:00:00Z", "2027-03-03T00:00:00Z")).await;
+    assert_eq!(recv(&mut ws).await["error"]["code"], "invalid_format");
+    send(&mut ws, ask(3, json!([]), "2026-03-01T00:00:00Z", "2026-03-08T00:00:00Z")).await;
+    assert_eq!(recv(&mut ws).await["error"]["code"], "invalid_format");
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    // A six-month window for the coming-up card is within bounds.
+    send(
+        &mut ws,
+        ask(4, json!(["calendar.home", "calendar.work"]), "2026-03-01T00:00:00-05:00", "2026-09-01T00:00:00-04:00"),
+    )
+    .await;
+    let answer = recv(&mut ws).await;
+    assert_eq!(answer["result"]["calendar.home"]["events"][0]["summary"], "Trip");
+    assert_eq!(answer["result"]["calendar.work"]["events"][0]["end"], "2026-03-09");
+    // One provider gone: its calendar is marked, the other still answers.
+    server.entity_router().release_owner("work");
+    send(&mut ws, ask(5, json!(["calendar.home", "calendar.work"]), "2026-03-01T00:00:00Z", "2026-03-08T00:00:00Z"))
+        .await;
+    let answer = recv(&mut ws).await;
+    assert_eq!(answer["result"]["calendar.work"], json!({"error":"unavailable"}));
+    assert_eq!(answer["result"]["calendar.home"]["events"].as_array().unwrap().len(), 1);
+    server.shutdown().await.unwrap();
+}
