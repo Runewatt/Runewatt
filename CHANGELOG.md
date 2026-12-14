@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.19 (2026-12-14)
+
+- A plugin's sheet has one Save for its settings and permissions together, instead of a separate save for each next to a Done that saved nothing.
+
 ## v0.9.18 (2026-12-14)
 
 - Official plugins installed from the catalog bundled with the server now show as verified builds from Runewatt's repository, instead of only signed by a trusted key.
