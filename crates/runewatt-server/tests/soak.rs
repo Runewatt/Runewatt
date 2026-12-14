@@ -33,11 +33,11 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 /// make every allocation in the process contend for one.
 #[allow(unsafe_code, reason = "a global allocator that passes every call through and counts bytes")]
 mod live {
-    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::alloc::{GlobalAlloc, Layout};
     use std::sync::atomic::{AtomicIsize, Ordering::Relaxed};
 
-    /// The allocator underneath.
-    static INNER: System = System;
+    /// The allocator underneath: the server's own (main.rs).
+    static INNER: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
     const STRIPES: usize = 64;
 

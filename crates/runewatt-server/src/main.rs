@@ -6,6 +6,11 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use tracing_subscriber::EnvFilter;
 
+/// mimalloc, not the system allocator: under sustained load glibc's malloc kept freed memory in
+/// its per-thread arenas, so rss climbed to three or four times the live heap (tests/soak.rs).
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 /// Runewatt — a fast, sandboxed, Home Assistant–compatible home automation server.
 ///
 /// Apart from the config folder, the address, the web folder and --allow-unsigned, every option is only a

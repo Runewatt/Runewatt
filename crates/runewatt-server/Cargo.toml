@@ -32,6 +32,9 @@ serde_urlencoded = "0.7.1"
 # Home Assistant's automations.yaml, scripts.yaml and scenes.yaml (ha_yaml.rs).
 yaml-rust2 = { version = "0.13.2", default-features = false }
 tokio = { version = "1.54.1", features = ["full"] }
+# The global allocator (main.rs): it hands freed memory back to the system, where glibc's malloc
+# kept hundreds of MiB of it in thread arenas under sustained load (tests/soak.rs).
+mimalloc = { version = "0.1.52", default-features = false }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 rusqlite = { version = "0.43.0", features = ["bundled"] }
