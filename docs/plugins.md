@@ -529,7 +529,7 @@ Source: [`wit/scan/v0.1.0/`](../wit/scan/v0.1.0/), package `runewatt:scan@0.1.0`
 `imports`. Some devices answer no search a plugin can send, yet the server's own network scan
 knows them by name or maker (the [`discovery.host`](#discovery) patterns). This extension
 hands a plugin what that scan matched to **its own** manifest's `discovery` patterns, so it can
-reach those devices without the user typing in an address. Hosts before v0.9.14 cannot
+reach those devices without the user typing in an address. Hosts before v0.9.28 cannot
 install packages requiring it.
 
 ```jsonc
