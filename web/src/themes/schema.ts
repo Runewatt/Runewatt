@@ -116,7 +116,8 @@ export type BorderStyle = (typeof BORDER_STYLES)[number]
  * ones), round ones for a squircle, and the square corners of a leaf or a chamfer stay square. Pills and dots stay round unless `pills`
  * and `dots` say otherwise.
  */
-export const CORNER_SHAPES = ['round', 'bevel', 'notch', 'scoop', 'squircle', 'leaf', 'chamfer'] as const
+/** `staggered` is a chamfer whose cut corners alternate from one card to the next (styles/tiles.css). */
+export const CORNER_SHAPES = ['round', 'bevel', 'notch', 'scoop', 'squircle', 'leaf', 'chamfer', 'staggered'] as const
 export type CornerShape = (typeof CORNER_SHAPES)[number]
 
 /**
@@ -212,6 +213,13 @@ export type ActionStyle = (typeof ACTION_STYLES)[number]
 export const METER_STYLES = ['arc', 'ticks', 'segments', 'bar'] as const
 export type MeterStyle = (typeof METER_STYLES)[number]
 
+/**
+ * How a hero picture card frames its artwork (`widgets.picture`): plain, or a HUD with a fine
+ * grid in the accent, a veil of the page color toward the glow, a vignette and corner brackets.
+ */
+export const PICTURE_FRAMES = ['plain', 'hud'] as const
+export type PictureFrame = (typeof PICTURE_FRAMES)[number]
+
 /** Palette tokens a theme may color a dashboard headline's marked span with (`text.mark`). */
 export const MARK_TOKENS = ['accent', 'on', 'warn', 'danger', 'glow'] as const
 export type MarkToken = (typeof MARK_TOKENS)[number]
@@ -223,7 +231,7 @@ export const MAX_TITLE_MARK_LEN = 60
 export const MIN_MARK_CONTRAST = 3
 
 /** The `widgets` settings and their choices; the first choice is the default. */
-export const WIDGET_CHOICES = [['gauge', GAUGE_STYLES], ['keys', KEY_STYLES], ['slider', SLIDER_STYLES], ['chart', CHART_STYLES], ['tag', TILE_TAGS], ['actions', ACTION_STYLES], ['meter', METER_STYLES]] as const
+export const WIDGET_CHOICES = [['gauge', GAUGE_STYLES], ['keys', KEY_STYLES], ['slider', SLIDER_STYLES], ['chart', CHART_STYLES], ['tag', TILE_TAGS], ['actions', ACTION_STYLES], ['meter', METER_STYLES], ['picture', PICTURE_FRAMES]] as const
 
 /** Text weights a theme can set (`weights`), with their allowed range (app_theme.rs). */
 export const WEIGHT_RANGES = [['body', 300, 500], ['label', 400, 700], ['strong', 500, 800]] as const
@@ -332,9 +340,10 @@ export interface Theme {
    * How headings are set: `case`, `tracking` (letter spacing in em, -0.05 to 0.3), `weight`
    * (300 to 900), whether section headings show their icon (`icons`, true by default) and
    * whether they run into a rounded bar in the accent color across the rest of the line (`bar`,
-   * false by default).
+   * false by default), or sit over a hairline rule with a short glowing stub under the title
+   * (`rule`, false by default).
    */
-  headings?: { case?: HeadingCase; tracking?: number; weight?: number; icons?: boolean; bar?: boolean }
+  headings?: { case?: HeadingCase; tracking?: number; weight?: number; icons?: boolean; bar?: boolean; rule?: boolean }
   /**
    * How heavy text is drawn: `body` text (300–500, 400 by default), `label`s such as tile names,
    * chips and field labels (400–700, 600 by default) and `strong` text such as buttons, tabs,
@@ -374,10 +383,10 @@ export interface Theme {
   nav?: { bg: string; ink: string; selected?: string; selectedInk?: string; frame?: NavFrame; blocks?: string[] }
   /**
    * The form of tile widgets (see GAUGE_STYLES, KEY_STYLES, SLIDER_STYLES, CHART_STYLES and
-   * TILE_TAGS), of dashboard button rows (ACTION_STYLES) and gauge cards (METER_STYLES); each
-   * defaults to its first choice.
+   * TILE_TAGS), of dashboard button rows (ACTION_STYLES), gauge cards (METER_STYLES) and hero
+   * pictures (PICTURE_FRAMES); each defaults to its first choice.
    */
-  widgets?: { gauge?: GaugeStyle; keys?: KeyStyle; slider?: SliderStyle; chart?: ChartStyle; tag?: TileTag; actions?: ActionStyle; meter?: MeterStyle }
+  widgets?: { gauge?: GaugeStyle; keys?: KeyStyle; slider?: SliderStyle; chart?: ChartStyle; tag?: TileTag; actions?: ActionStyle; meter?: MeterStyle; picture?: PictureFrame }
   /**
    * Big readings (a thermostat's temperature and target, sensor values, a player's times) sit in
    * an inset window of `bg` with `ink` digits in the numbers face. The ink must reach 4.5:1.
@@ -634,7 +643,7 @@ export function validateTheme(input: unknown): ValidationResult {
     if (!isObj(headings)) errors.push(tr('ty.object_like', { key: '"headings"', example: '{"case": "upper", "tracking": 0.1, "weight": 500}' }))
     else {
       outHeadings = {}
-      const { case: kase, tracking, weight, icons, bar } = headings
+      const { case: kase, tracking, weight, icons, bar, rule } = headings
       if (kase !== undefined) {
         if (!(HEADING_CASES as readonly unknown[]).includes(kase)) errors.push(tr('ty.one_of', { key: 'headings.case', list: HEADING_CASES.join(', ') }))
         else outHeadings.case = kase as HeadingCase
@@ -655,7 +664,11 @@ export function validateTheme(input: unknown): ValidationResult {
         if (typeof bar !== 'boolean') errors.push(tr('ty.bool', { key: 'headings.bar' }))
         else outHeadings.bar = bar
       }
-      for (const k of Object.keys(headings)) if (!['case', 'tracking', 'weight', 'icons', 'bar'].includes(k)) warnings.push(tr('ty.unknown_setting', { key: `headings.${k}` }))
+      if (rule !== undefined) {
+        if (typeof rule !== 'boolean') errors.push(tr('ty.bool', { key: 'headings.rule' }))
+        else outHeadings.rule = rule
+      }
+      for (const k of Object.keys(headings)) if (!['case', 'tracking', 'weight', 'icons', 'bar', 'rule'].includes(k)) warnings.push(tr('ty.unknown_setting', { key: `headings.${k}` }))
     }
   }
 

@@ -77,7 +77,8 @@ pub const BACKDROP_PATTERNS: &[&str] = &[
     "sunburst", "waves", "columns", "cells", "bands",
 ];
 pub const BORDER_STYLES: &[&str] = &["line", "bevel", "brutal", "double", "dashed", "engraved", "rule"];
-pub const CORNER_SHAPES: &[&str] = &["round", "bevel", "notch", "scoop", "squircle", "leaf", "chamfer"];
+/// `staggered` is a chamfer whose cut corners alternate from one card to the next.
+pub const CORNER_SHAPES: &[&str] = &["round", "bevel", "notch", "scoop", "squircle", "leaf", "chamfer", "staggered"];
 /// Pills: fully round, or with the theme's small radius and corner shape.
 pub const PILL_SHAPES: &[&str] = &["round", "corners"];
 /// Dots and round knobs: round, or square with the theme's small radius and corner shape.
@@ -100,6 +101,9 @@ pub const GAUGE_STYLES: &[&str] = &["arc", "ticks"];
 /// How dashboard gauge cards draw their value: a smooth arc, a ruled arc of ticks, a row of LED
 /// segments, or a flat bar (`METER_STYLES` in the UI).
 pub const METER_STYLES: &[&str] = &["arc", "ticks", "segments", "bar"];
+/// How a hero picture card frames its artwork: plain, or a HUD with a grid, a veil, a vignette
+/// and corner brackets (`PICTURE_FRAMES` in the UI).
+pub const PICTURE_FRAMES: &[&str] = &["plain", "hud"];
 /// Rows of keys on tiles: separate rounded keys, or a joined bank of square keys.
 pub const KEY_STYLES: &[&str] = &["separate", "bank", "rounded"];
 /// Sliders: a round knob on a smooth track, or a flat bar on a stepped track.
@@ -353,9 +357,9 @@ pub fn validate_app_theme(input: &Value) -> Checked {
     if let Some(h) = o.get("headings")
         && let Some(h) = v.obj("headings", h)
     {
-        v.only("headings", h, &["case", "tracking", "weight", "icons", "bar"]);
+        v.only("headings", h, &["case", "tracking", "weight", "icons", "bar", "rule"]);
         let mut m = Map::new();
-        for k in ["icons", "bar"] {
+        for k in ["icons", "bar", "rule"] {
             if let Some(b) = h.get(k).and_then(|x| v.boolean(&format!("headings.{k}"), x)) {
                 m.insert(k.into(), b.into());
             }
@@ -488,7 +492,7 @@ pub fn validate_app_theme(input: &Value) -> Checked {
     if let Some(w) = o.get("widgets")
         && let Some(w) = v.obj("widgets", w)
     {
-        v.only("widgets", w, &["gauge", "keys", "slider", "chart", "tag", "actions", "meter"]);
+        v.only("widgets", w, &["gauge", "keys", "slider", "chart", "tag", "actions", "meter", "picture"]);
         let mut m = Map::new();
         pick(&mut v, &mut m, w, "widgets", "gauge", GAUGE_STYLES);
         pick(&mut v, &mut m, w, "widgets", "keys", KEY_STYLES);
@@ -497,6 +501,7 @@ pub fn validate_app_theme(input: &Value) -> Checked {
         pick(&mut v, &mut m, w, "widgets", "tag", TILE_TAGS);
         pick(&mut v, &mut m, w, "widgets", "actions", ACTION_STYLES);
         pick(&mut v, &mut m, w, "widgets", "meter", METER_STYLES);
+        pick(&mut v, &mut m, w, "widgets", "picture", PICTURE_FRAMES);
         out.insert("widgets".into(), m.into());
     }
     let mut readout = None;
@@ -649,6 +654,8 @@ mod tests {
         );
         t["effects"]["corners"] = "chamfer".into();
         assert_eq!(validate_app_theme(&t).unwrap()["effects"]["corners"], "chamfer");
+        t["effects"]["corners"] = "staggered".into();
+        assert_eq!(validate_app_theme(&t).unwrap()["effects"]["corners"], "staggered");
         t["effects"]["edge"] = "glow".into();
         assert_eq!(validate_app_theme(&t).unwrap()["effects"]["edge"], "glow");
         t["effects"]["edges"] = json!(["accent", "glow", "on"]);
@@ -742,6 +749,7 @@ mod tests {
             Box::new(|t| t["readout"] = json!({"bg": "#1a120b", "ink": "#f4bc62", "glow": 1})),
             Box::new(|t| t["headings"] = json!({"icons": "no"})),
             Box::new(|t| t["headings"] = json!({"bar": "yes"})),
+            Box::new(|t| t["headings"] = json!({"rule": 1})),
             Box::new(|t| t["effects"] = json!({"selected": "accent"})),
             Box::new(|t| t["effects"] = json!({"lit": "glow"})),
             Box::new(|t| t["photos"] = json!({"reading": "corner"})),
@@ -763,12 +771,13 @@ mod tests {
     fn text_weights_heading_icons_and_selected_fill() {
         let mut t = base();
         t["weights"] = json!({"body": 400, "label": 500, "strong": 550});
-        t["headings"] = json!({"weight": 450, "icons": false, "bar": true});
+        t["headings"] = json!({"weight": 450, "icons": false, "bar": true, "rule": true});
         t["effects"] = json!({"selected": "selection", "lit": "tint"});
         let out = validate_app_theme(&t).unwrap();
         assert_eq!(out["weights"], json!({"body": 400.0, "label": 500.0, "strong": 550.0}));
         assert_eq!(out["headings"]["icons"], false);
         assert_eq!(out["headings"]["bar"], true);
+        assert_eq!(out["headings"]["rule"], true);
         assert_eq!(out["effects"]["selected"], "selection");
         assert_eq!(out["effects"]["lit"], "tint");
     }
@@ -831,6 +840,11 @@ mod tests {
         r["widgets"] = json!({"meter": "segments"});
         assert_eq!(validate_app_theme(&r).unwrap()["widgets"], json!({"meter": "segments"}));
         r["widgets"] = json!({"meter": "dial"});
+        assert!(validate_app_theme(&r).is_err());
+        // And hero pictures a HUD.
+        r["widgets"] = json!({"picture": "hud"});
+        assert_eq!(validate_app_theme(&r).unwrap()["widgets"], json!({"picture": "hud"}));
+        r["widgets"] = json!({"picture": "neon"});
         assert!(validate_app_theme(&r).is_err());
     }
 

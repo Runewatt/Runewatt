@@ -112,6 +112,8 @@ export function widgetVars(theme: Pick<Theme, 'widgets' | 'readout'> | undefined
     '--chart-steps': chart === 'steps' ? 'inline' : 'none',
     '--chart-bars': chart === 'bars' ? 'inline' : 'none',
     '--tile-tag': w.tag === 'code' ? 'inline-block' : 'none',
+    // Hero pictures: a HUD over the artwork (a fine grid, a veil, a vignette, corner brackets).
+    '--picture-hud': w.picture === 'hud' ? 'block' : 'none',
     // Readout windows: digits in the numbers face, a little smaller since that face is wider.
     '--readout-bg': r ? r.bg : unset,
     '--readout-ink': r ? r.ink : unset,
@@ -381,7 +383,7 @@ export function edgeSlotVars(theme: Theme, glass: boolean): Record<string, strin
  * shape is the first choice, and these are the nearest round corners to it. A bevel or a notch
  * looks closest to a small radius, a scoop to an almost square corner.
  */
-const CORNER_CUT: Record<CornerShape, number> = { round: 0, squircle: 0, leaf: 0, bevel: 0.6, notch: 0.75, scoop: 0.75, chamfer: 1 }
+const CORNER_CUT: Record<CornerShape, number> = { round: 0, squircle: 0, leaf: 0, bevel: 0.6, notch: 0.75, scoop: 0.75, chamfer: 1, staggered: 1 }
 
 /**
  * Corner shapes for the theme's radii, pills and dots (corner-shapes.ts draws them): the shape
@@ -391,12 +393,15 @@ const CORNER_CUT: Record<CornerShape, number> = { round: 0, squircle: 0, leaf: 0
 export function shapeVars(theme: Theme): Record<string, string> {
   const corners = theme.effects?.corners ?? 'round'
   // Corner shapes per corner, top left and bottom right first: a leaf rounds those and squares
-  // the others, a chamfer squares those and cuts the others.
-  const shape = corners === 'leaf' ? 'round square' : corners === 'chamfer' ? 'square bevel' : corners
+  // the others, a chamfer squares those and cuts the others. Staggered cuts the same corners,
+  // and every other card (styles/tiles.css) takes `--corner-shape-alt`, cut at the other two.
+  const chamfer = corners === 'chamfer' || corners === 'staggered'
+  const shape = corners === 'leaf' ? 'round square' : chamfer ? 'square bevel' : corners
+  const alt = corners === 'staggered' ? 'bevel square' : shape
   const cut = String(CORNER_CUT[corners])
-  const odd = corners === 'leaf' ? '1' : corners === 'chamfer' ? String(CORNER_CUT.bevel) : cut
+  const odd = corners === 'leaf' ? '1' : chamfer ? String(CORNER_CUT.bevel) : cut
   const s = theme.radius?.s ?? 8
-  const v: Record<string, string> = { '--corner-shape': shape, '--corner-cut': cut, '--corner-odd-cut': odd }
+  const v: Record<string, string> = { '--corner-shape': shape, '--corner-shape-alt': alt, '--corner-cut': cut, '--corner-odd-cut': odd }
   if (theme.effects?.pills === 'corners') Object.assign(v, { '--radius-pill': `${s}px`, '--pill-shape': shape, '--pill-cut': cut, '--pill-odd-cut': odd })
   else Object.assign(v, { '--radius-pill': '999px', '--pill-shape': 'round', '--pill-cut': '0', '--pill-odd-cut': '0' })
   // A square dot keeps a little of the theme's rounding, but never so much that a small one turns round again.
@@ -474,6 +479,7 @@ export function themeVars(theme: Theme, accentOverride?: string | null, opts: { 
   v['--title-caps'] = h.case === 'small-caps' ? 'small-caps' : 'normal'
   v['--heading-icon'] = h.icons === false ? 'none' : 'inline-flex'
   v['--heading-bar'] = h.bar === true ? 'block' : 'none'
+  v['--heading-rule'] = h.rule === true ? 'block' : 'none'
   // Selected tabs, chips and segments: ink with the page color on it, or the selection color.
   const sel = theme.effects?.selected === 'selection'
   v['--chosen'] = sel ? tokens.selection : tokens.ink

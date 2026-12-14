@@ -468,7 +468,8 @@ commands.
   themes. Only files an installed pack carries ever load, and a family no installed pack uses
   loads nothing, so the built-in faces show.
 - **Corner shapes** are the app themes' (docs/ui.md): `effects.corners` is round, bevel, notch,
-  scoop, squircle, leaf or chamfer, sized by `radius`; `effects.pills: corners` gives buttons,
+  scoop, squircle, leaf, chamfer or staggered (a chamfer that alternates its cut corners from one
+  card to the next), sized by `radius`; `effects.pills: corners` gives buttons,
   chips and tabs the small radius and that shape; `effects.dots: square` squares status dots.
   Left out, all three stay round, whatever the app theme draws. `effects.meter` (`arc`, `ticks`,
   `segments`, `bar`) is how its gauge cards draw their value ([Gauges](#gauges)); left out, the arc.
@@ -566,11 +567,11 @@ Appearance, in the same JSON the Appearance page imports and exports (docs/ui.md
   (nav ink, or `nav.selectedInk` when given, on `nav.selected` too, when a theme gives the
   selected item its own fill; nav ink on each of the 1–6 `nav.blocks`); `readout.ink` 4.5:1 on `readout.bg`;
 - text `weights` stay in range (body 300–500, label 400–700, strong 500–800),
-  `headings.icons` and `headings.bar` are true or false, and `labels` take a heading case,
+  `headings.icons`, `headings.bar` and `headings.rule` are true or false, and `labels` take a heading case,
   tracking -0.05–0.3 em and a face slot (`display`, `body`, `numbers` or `mono`);
 - `widgets` take `gauge` (`arc`, `ticks`), `keys` (`separate`, `bank`, `rounded`), `slider` (`round`, `bar`),
   `chart` (`line`, `steps`, `bars`), `tag` (`none`, `code`), `actions` (`chips`, `tiles`) and
-  `meter` (`arc`, `ticks`, `segments`, `bar`), and nothing else;
+  `meter` (`arc`, `ticks`, `segments`, `bar`) and `picture` (`plain`, `hud`), and nothing else;
 - a `texture` names a PNG, WebP or JPEG under `assets/` in the same pack, at most 512 px on a side
   and 256 KiB, or with `fit: cover` (artwork covering the page) at most 1920 px and 1 MiB. Each of
   its pixels is laid over `bg`, under the theme's `veil` of `bg` (0–0.95) and, for glass themes,
@@ -783,22 +784,26 @@ The polyglot case installs, but the re-encode strips its payload.
     item (`on`, `selection`, `nav.selected` with `nav.selectedInk`), and a rule across the top of
     every card that goes hot pink, cyan, then acid yellow from one card to the next
     (`border: rule`, `edges: [glow, accent, on]`; `edge: glow` for everything else outlined).
-  - Panels cut at the top-right and bottom-left corners (`corners: chamfer`), with buttons, chips
-    and dots taking the same cuts, hard offset shadows and a faint cyan grid.
+  - Panels cut at two opposite corners that alternate from one card to the next
+    (`corners: staggered`), with buttons, chips and dots taking the same cuts, hard offset shadows
+    and a faint cyan grid.
+  - Section headings over a hairline with a hot-pink stub (`headings.rule`), and the hero picture
+    framed like a heads-up display: a grid, a dark veil warming to pink and cyan corner brackets
+    (`widgets.picture: hud`).
   - An original neon megacity illustration (`assets/city.webp`, 1672×941, about 320 KiB) covers
-    the page under a dark veil (`texture`: `fit: cover`, `veil: 0.8`); the dashboard theme shows
+    the page under a dark veil (`texture`: `fit: cover`, `veil: 0.9`); the dashboard theme shows
     it as an image background. The manifest's description credits it and condenses its prompt.
   - Its own fonts (about 77 KiB, latin subsets, SIL OFL 1.1 with the license texts in
     `pkg/fonts/`): Antonio for headings and numbers, Space Grotesk for text, and IBM Plex Mono
     400 and 500 for captions and code tags (the `mono` face). The dashboard theme uses them too
-    (`type.faces`), with the same chamfered corners, pills and square dots.
+    (`type.faces`), with the same staggered corners, pills and square dots.
   - Gauges as a row of LED segments under an Antonio readout (`widgets.meter` and the dashboard
     theme's `effects.meter`: `segments`), amber and red past their warning levels.
   - An *Afterhours* template: the city as a hero card (`layout: hero`) beside the clock,
     thermostat with power draw (warning from 1.5 kW, danger from 2.5 kW), scenes as big tiles and room lights, drawn in the app theme
     (`app:nightwire`). Button rows draw as big tiles everywhere under it (`widgets.actions`).
   - Theme text: a NIGHTWIRE brand on the rail, "All systems live after dark" under each
-    headline, and marked headline words in hot pink (`mark: glow`), in *Afterhours*
+    headline, and marked headline words in cyan (`mark: accent`), in *Afterhours*
     (`title_mark: hours`).
 - **Hana** (`plugins/themes/hana`), an anime slice-of-life look for the whole app:
   - A light lavender-paper page, cream cards with hairline edges and soft lavender shadows,

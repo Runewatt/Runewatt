@@ -1048,6 +1048,7 @@
   "te.cn.squircle": "Squircle",
   "te.cn.leaf": "Leaf",
   "te.cn.chamfer": "Two corners cut",
+  "te.cn.staggered": "Two corners cut, alternating",
   "te.pl.round": "Round",
   "te.pl.corners": "Like the corners",
   "te.dt.round": "Round",

@@ -51,7 +51,7 @@
     "glow": 1.0,
     "outline": false,
     "elevation": 1,
-    "corners": "chamfer",
+    "corners": "staggered",
     "pills": "corners",
     "dots": "square",
     "meter": "segments"
@@ -125,6 +125,6 @@
   "variant": "Afterhours",
   "text": {
     "subtitle": "All systems live after dark",
-    "mark": "glow"
+    "mark": "accent"
   }
 }

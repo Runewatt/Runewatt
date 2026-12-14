@@ -67,6 +67,8 @@
   /* Corners drawn with the theme's radii take this shape (corner-shapes.ts); pills and dots have
      their own, round unless the theme asks (themes/apply.ts `shapeVars`). */
   --corner-shape: round;
+  /* Every other card's shape (tiles.css): the same, unless the theme staggers its cuts. */
+  --corner-shape-alt: round;
   --radius-pill: 999px;
   --pill-shape: round;
   --radius-dot: 50%;

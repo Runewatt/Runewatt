@@ -76,6 +76,11 @@
   --card-outline: var(--edge-outline-12);
   --card-elev: var(--edge-elev-12);
 }
+/* Staggered corners (a theme's `effects.corners: staggered`, themes/apply.ts shapeVars): every
+   other tile and card is cut at the other two corners. Other themes set the two shapes alike. */
+:is(.tile:not([data-card-id] .tile), .cell[data-card-id]):nth-child(even) {
+  --corner-shape: var(--corner-shape-alt);
+}
 @media (max-width: 380px) {
   .tile.span-2 {
     grid-column: span 1;

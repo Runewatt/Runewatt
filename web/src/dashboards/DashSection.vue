@@ -243,6 +243,25 @@ function rename(ev: Event) {
   font-variant-caps: var(--label-caps, normal);
   letter-spacing: var(--label-tracking, normal);
 }
+/* A theme's `headings.rule`: a hairline under the heading's line, with a short stub in the glow
+   color under the title. */
+.head:has(h2) {
+  position: relative;
+}
+.head:has(h2)::before {
+  content: '';
+  display: var(--heading-rule, none);
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -5px;
+  height: 3px;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--glow, var(--accent)), var(--glow, var(--accent))) left bottom / 77px 3px no-repeat,
+    linear-gradient(var(--line), var(--line)) left bottom / 100% 1px no-repeat;
+  filter: drop-shadow(0 0 calc(4px * var(--glow-k, 1)) color-mix(in oklab, var(--glow, var(--accent)) 55%, transparent));
+}
 /* A theme's `headings.bar`: a rounded bar in the accent color runs across the rest of the line. */
 .head:has(h2)::after {
   content: '';

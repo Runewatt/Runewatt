@@ -201,7 +201,7 @@ describe('style levers: corners, shadows, headings and new faces', () => {
     for (const key of ['font.display', 'headings.case', 'headings.tracking', 'headings.weight', 'effects.corners', 'effects.shadow']) {
       expect(r.errors.some((e) => e.startsWith(key)), key).toBe(true)
     }
-    expect(r.errors.find((e) => e.startsWith('effects.corners'))).toBe('effects.corners must be one of round, bevel, notch, scoop, squircle, leaf, chamfer.')
+    expect(r.errors.find((e) => e.startsWith('effects.corners'))).toBe('effects.corners must be one of round, bevel, notch, scoop, squircle, leaf, chamfer, staggered.')
     expect(r.errors.find((e) => e.startsWith('headings.weight'))).toBe('headings.weight must be a number from 300 to 900.')
     const notObject = validateTheme({ ...base(), headings: 'loud' })
     expect(!notObject.ok && notObject.errors[0]).toMatch(/^"headings" must be an object like/)
@@ -727,5 +727,45 @@ describe('lit controls and photo badges', () => {
     for (const bad of [{ effects: { lit: 'glow' } }, { photos: { reading: 'corner' } }]) {
       expect(validateTheme({ ...base(), ...bad }).ok, JSON.stringify(bad)).toBe(false)
     }
+  })
+})
+
+describe('staggered corners, heading rules and HUD pictures', () => {
+  const compiled = (extra: Record<string, unknown>) => {
+    const r = validateTheme({ ...base(), ...extra })
+    if (!r.ok) throw new Error(r.errors.join('; '))
+    return themeVars(r.theme)
+  }
+
+  it('cuts every other card at the opposite two corners', () => {
+    const v = compiled({ effects: { corners: 'staggered' } })
+    expect([v['--corner-shape'], v['--corner-shape-alt'], v['--corner-cut'], v['--corner-odd-cut']]).toEqual(['square bevel', 'bevel square', '1', '0.6'])
+    // Any other shape is the same on every card.
+    expect(compiled({ effects: { corners: 'chamfer' } })['--corner-shape-alt']).toBe('square bevel')
+    expect(compiled({})['--corner-shape-alt']).toBe('round')
+    // tiles.css hands the even cards the other shape.
+    expect(tilesCss).toMatch(/:nth-child\(even\) \{\n {2}--corner-shape: var\(--corner-shape-alt\);/)
+  })
+
+  it('rules section headings only for themes that ask', () => {
+    expect(compiled({})['--heading-rule']).toBe('none')
+    expect(compiled({ headings: { rule: true } })['--heading-rule']).toBe('block')
+    expect(compiled({ headings: { rule: false } })['--heading-rule']).toBe('none')
+    expect(validateTheme({ ...base(), headings: { rule: 'yes' } }).ok).toBe(false)
+    // A dashboard theme never inherits the app theme's rule.
+    const d = compileTheme({ format: 1, id: 'plain', name: 'Plain', scheme: 'dark', palette: {} } as never).vars
+    expect(d['--heading-rule']).toBe('none')
+  })
+
+  it('frames hero pictures like a heads-up display for themes that ask', () => {
+    expect(compiled({})['--picture-hud']).toBe('none')
+    expect(compiled({ widgets: { picture: 'plain' } })['--picture-hud']).toBe('none')
+    expect(compiled({ widgets: { picture: 'hud' } })['--picture-hud']).toBe('block')
+    const bad = validateTheme({ ...base(), widgets: { picture: 'neon' } })
+    expect(!bad.ok && bad.errors[0]).toBe('widgets.picture must be one of plain, hud.')
+    // The overlay is decoration: hidden by default and never in the way of a tap.
+    const hud = cardCss.slice(cardCss.indexOf('.dcard.image.hero .frame::before'))
+    expect(hud).toMatch(/display: var\(--picture-hud, none\);/)
+    expect(hud).toMatch(/pointer-events: none;/)
   })
 })

@@ -52,7 +52,8 @@
     "case": "upper",
     "weight": 700,
     "tracking": 0.02,
-    "icons": false
+    "icons": false,
+    "rule": true
   },
   "weights": {
     "body": 400,
@@ -69,7 +70,7 @@
       "accent",
       "on"
     ],
-    "corners": "chamfer",
+    "corners": "staggered",
     "pills": "corners",
     "dots": "square",
     "shadow": "hard",
@@ -94,7 +95,7 @@
   "texture": {
     "image": "assets/city.webp",
     "fit": "cover",
-    "veil": 0.8
+    "veil": 0.9
   },
   "labels": {
     "case": "upper",
@@ -108,7 +109,8 @@
     "chart": "steps",
     "tag": "code",
     "actions": "tiles",
-    "meter": "segments"
+    "meter": "segments",
+    "picture": "hud"
   },
   "readout": {
     "bg": "#0A0F18",
@@ -117,6 +119,6 @@
   "text": {
     "brand": "NIGHTWIRE",
     "subtitle": "All systems live after dark",
-    "mark": "glow"
+    "mark": "accent"
   }
 }

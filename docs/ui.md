@@ -294,7 +294,8 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
   "headings": { "case": "upper", "tracking": 0.1, "weight": 500 }, // optional: case normal | upper | small-caps,
                                     //   tracking -0.05–0.3 em, weight 300–900 (page headings and card titles),
                                     //   "icons": false drops the icon in front of dashboard section headings,
-                                    //   "bar": true runs them into a rounded accent bar across the line
+                                    //   "bar": true runs them into a rounded accent bar across the line,
+                                    //   "rule": true draws a hairline under them with a short stub in `glow`
   "weights": { "body": 400, "label": 600, "strong": 700 }, // optional: how heavy text is drawn: body text 300–500,
                                     //   labels (tile names, chips, field labels) 400–700, strong text (buttons,
                                     //   tabs, navigation, values) 500–800; these are the defaults
@@ -302,10 +303,11 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
                                     //   a card's kind, section notes, the greeting): case and tracking as for
                                     //   headings, font display | body | numbers | mono (the mono face when the
                                     //   theme names one, else body, by default)
-  "widgets": { "gauge": "ticks", "keys": "bank", "slider": "bar", "chart": "bars", "tag": "code", "actions": "tiles", "meter": "segments" },
+  "widgets": { "gauge": "ticks", "keys": "bank", "slider": "bar", "chart": "bars", "tag": "code", "actions": "tiles", "meter": "segments", "picture": "hud" },
                                     // optional: the shape of controls (below); each one defaults to today's look:
                                     //   gauge arc | ticks, keys separate | bank | rounded, slider round | bar,
-                                    //   chart line | steps | bars, tag none | code, actions chips | tiles
+                                    //   chart line | steps | bars, tag none | code, actions chips | tiles,
+                                    //   meter arc | ticks | segments | bar, picture plain | hud
   "readout": { "bg": "#1E150D", "ink": "#F2AE4A" }, // optional: big numbers in an inset window, ink 4.5:1 on bg
   "text": { "brand": "hana home", "subtitle": "おかえりなさい", "mark": "on" },
                                     // optional: plain text for the rail (brand, up to 24 characters) and
@@ -323,7 +325,8 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
                                     //   border style above; `edge` still colors everything else outlined
     "corners": "round",             // optional: round | bevel (cut) | notch (stepped) | scoop (inward curve) | squircle
                                     //   | leaf (top left and bottom right round, the others square)
-                                    //   | chamfer (top right and bottom left cut, the others square);
+                                    //   | chamfer (top right and bottom left cut, the others square)
+                                    //   | staggered (a chamfer on odd cards, the top left and bottom right cut on even ones);
                                     //   browsers without `corner-shape` get the nearest they can draw (below)
     "pills": "round",               // optional: round | corners (pills take radius.s and the corner shape, like keys)
     "dots": "round",                // optional: round | square (dots and round knobs, squared at radius.s)
@@ -437,7 +440,9 @@ A dashboard with its own theme puts the defaults back, with its `body_weight` as
 `effects.selected: "selection"`, the theme's `selection` and `selection-ink` (already held to
 4.5:1). `headings.icons: false` hides the icon in front of dashboard section headings
 (`--heading-icon`), and `headings.bar: true` runs those headings into a rounded bar in the
-accent color across the rest of the line (`--heading-bar`, `none` or `block`).
+accent color across the rest of the line (`--heading-bar`, `none` or `block`). `headings.rule: true`
+draws a hairline in `line` under each section heading's line, with a 77 px stub in `glow` under
+the title (`--heading-rule`, `none` or `block`). Both are decoration, drawn as pseudo-elements.
 
 **Caption labels.** `labels` sets the small captions over and beside things: field labels, a media
 card's source, a dashboard section's note and the home greeting. They can take the theme's
@@ -476,6 +481,10 @@ that want hardware-panel forms. Every key is optional and its first value is tod
   over a flat bar), unless a card picks its own `options.style`. Like `actions`, the canvas hands
   the choice to its cards; a dashboard with its own theme uses that theme's `effects.meter`. Warn
   and danger readings take the theme's `warn` and `danger` colors (docs/dashboards.md, Gauges).
+- `picture: "hud"` frames the picture of a hero image card (`options.layout: "hero"`) like a
+  heads-up display: a veil of the page color thinning to a tint of `glow`, a 28 px grid in the
+  accent, a vignette and accent corner brackets (`--picture-hud`, `none` or `block`). The overlay
+  never takes a tap, and the picture's caption stays under it as text.
 
 **Readouts.** `readout` sets big numbers (the thermostat's reading and target, sensor tile
 readings, the media card's times) in an inset window: `ink` on `bg` in the numbers face, like
@@ -515,7 +524,9 @@ can't draw `corner-shape` round every corner, which is the opposite of a cut or 
 there (`@supports not (corner-shape: round)` sets `--no-corner-shape: 1`) the same step shrinks the
 radius by `--corner-cut` (bevel keeps 40%, notch and scoop 25%) and a leaf keeps its square corners
 square (`--corner-odd-cut`); a chamfer keeps its square ones square (`--corner-cut`) and 40% of its
-cut ones (`--corner-odd-cut`).
+cut ones (`--corner-odd-cut`). A staggered theme sets `--corner-shape-alt` to the other two corners,
+and `styles/tiles.css` gives it to every even card and tile, so neighbors are cut on opposite
+sides; without `corner-shape` both fall back like a chamfer.
 
 **Pack fonts.** A theme pack can carry WOFF2 fonts with their licenses (docs/dashboards.md, "Fonts
 in theme packs"), and its app themes name them in `font.faces`. The server lists the faces each
@@ -539,9 +550,9 @@ edges, below); `--page-art` and `--page-art-size` (the
 backdrop with the texture over it, drawn by `body::before`), `--page-art-position`,
 `--page-texture-size` and `--page-texture-position`; `--surface-solid` (the surface color even under glass, for
 switch knobs), `--surface-filter` and `--card-blur` (glass); `--text-glow`; `--scanlines` (0 or 1);
-`--corner-shape` (one to four values, like `border-radius`), `--corner-cut` and `--corner-odd-cut`;
+`--corner-shape` (one to four values, like `border-radius`), `--corner-shape-alt` (even cards), `--corner-cut` and `--corner-odd-cut`;
 `--radius-pill`, `--pill-shape`, `--pill-cut` and `--pill-odd-cut`; `--radius-dot` and `--dot-shape`; `--display-weight`, `--tracking`,
-`--title-transform`, `--title-caps`, `--heading-icon` and `--heading-bar` (headings); `--weight-body`, `--weight-label` and `--weight-strong`
+`--title-transform`, `--title-caps`, `--heading-icon`, `--heading-bar` and `--heading-rule` (headings); `--weight-body`, `--weight-label` and `--weight-strong`
 (text weights); `--label-font`, `--label-transform`, `--label-caps` and `--label-tracking` (caption labels);
 `--gauge-arc` and `--gauge-ticks` (dial forms); `--keys-gap`, `--keys-pad`, `--keys-bg`, `--keys-width`,
 `--keys-align`, `--keys-radius`, `--keys-ring`, `--key-grow`, `--key-radius`, `--key-bg`, `--key-font`, `--key-transform`,

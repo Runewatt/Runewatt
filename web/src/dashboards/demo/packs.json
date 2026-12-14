@@ -2496,8 +2496,8 @@
  {
   "id": "runewatt.theme_nightwire",
   "name": "Nightwire",
-  "version": "0.4.0",
-  "description": "A cyberpunk look for the whole app and its dashboards: a rain-dark terminal with cyan instruments, acid-yellow controls and hot-pink edges. Antonio capitals over Space Grotesk text with IBM Plex Mono captions, panels cut at opposite corners, LED segment gauges that warn in amber and red, a faint cyan grid, a NIGHTWIRE brand on the rail with hot-pink headline words, and an original neon megacity illustration behind it all. Includes the Nightwire dashboard theme and an Afterhours home dashboard. Artwork: an original illustration generated for this pack (prompt: a cyberpunk megacity at night seen from a high, rain-soaked apartment balcony; stacked towers, cables and patched hardware; electric cyan and hot-magenta light with acid-yellow accents through smoky rain; the city massed to the right, the left kept dark for overlaid text; no people, text, logos or known characters).",
+  "version": "0.5.0",
+  "description": "A cyberpunk look for the whole app and its dashboards: a rain-dark terminal with cyan instruments, acid-yellow controls and hot-pink edges. Antonio capitals over Space Grotesk text with IBM Plex Mono captions, panels cut at alternating corners, section headings ruled in hot pink, hero pictures framed like a heads-up display, LED segment gauges that warn in amber and red, a faint cyan grid, a NIGHTWIRE brand on the rail with cyan headline words, and an original neon megacity illustration behind it all. Includes the Nightwire dashboard theme and an Afterhours home dashboard. Artwork: an original illustration generated for this pack (prompt: a cyberpunk megacity at night seen from a high, rain-soaked apartment balcony; stacked towers, cables and patched hardware; electric cyan and hot-magenta light with acid-yellow accents through smoky rain; the city massed to the right, the left kept dark for overlaid text; no people, text, logos or known characters).",
   "keywords": [
    "theme",
    "app theme",
@@ -2561,7 +2561,7 @@
      "glow": 1.0,
      "outline": false,
      "elevation": 1,
-     "corners": "chamfer",
+     "corners": "staggered",
      "pills": "corners",
      "dots": "square",
      "meter": "segments"
@@ -2635,7 +2635,7 @@
     "variant": "Afterhours",
     "text": {
      "subtitle": "All systems live after dark",
-     "mark": "glow"
+     "mark": "accent"
     }
    }
   ],
@@ -2694,7 +2694,8 @@
      "case": "upper",
      "weight": 700,
      "tracking": 0.02,
-     "icons": false
+     "icons": false,
+     "rule": true
     },
     "weights": {
      "body": 400,
@@ -2711,7 +2712,7 @@
       "accent",
       "on"
      ],
-     "corners": "chamfer",
+     "corners": "staggered",
      "pills": "corners",
      "dots": "square",
      "shadow": "hard",
@@ -2736,7 +2737,7 @@
     "texture": {
      "image": "assets/city.webp",
      "fit": "cover",
-     "veil": 0.8
+     "veil": 0.9
     },
     "labels": {
      "case": "upper",
@@ -2750,7 +2751,8 @@
      "chart": "steps",
      "tag": "code",
      "actions": "tiles",
-     "meter": "segments"
+     "meter": "segments",
+     "picture": "hud"
     },
     "readout": {
      "bg": "#0A0F18",
@@ -2759,7 +2761,7 @@
     "text": {
      "brand": "NIGHTWIRE",
      "subtitle": "All systems live after dark",
-     "mark": "glow"
+     "mark": "accent"
     }
    }
   ],

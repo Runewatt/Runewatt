@@ -45,3 +45,38 @@
   font-size: var(--t-s);
   gap: 6px;
 }
+
+/* A theme's `widgets.picture: hud` (themes/apply.ts): a hero picture under a fine grid in the
+   accent, a veil of the page color warming toward the glow, a vignette and corner brackets.
+   Decoration only, over the picture and under nothing you can press. */
+.dcard.image.hero .frame::before {
+  --hud-bracket: var(--accent);
+  content: '';
+  display: var(--picture-hud, none);
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    /* Corner brackets, 18 px arms 2 px thick, 8 px in from each corner. */
+    linear-gradient(var(--hud-bracket), var(--hud-bracket)) left 8px top 8px / 18px 2px no-repeat,
+    linear-gradient(var(--hud-bracket), var(--hud-bracket)) left 8px top 8px / 2px 18px no-repeat,
+    linear-gradient(var(--hud-bracket), var(--hud-bracket)) right 8px top 8px / 18px 2px no-repeat,
+    linear-gradient(var(--hud-bracket), var(--hud-bracket)) right 8px top 8px / 2px 18px no-repeat,
+    linear-gradient(var(--hud-bracket), var(--hud-bracket)) left 8px bottom 8px / 18px 2px no-repeat,
+    linear-gradient(var(--hud-bracket), var(--hud-bracket)) left 8px bottom 8px / 2px 18px no-repeat,
+    linear-gradient(var(--hud-bracket), var(--hud-bracket)) right 8px bottom 8px / 18px 2px no-repeat,
+    linear-gradient(var(--hud-bracket), var(--hud-bracket)) right 8px bottom 8px / 2px 18px no-repeat,
+    /* The grid. */
+    linear-gradient(color-mix(in oklab, var(--accent) 8%, transparent) 1px, transparent 1px) 0 0 / 28px 28px,
+    linear-gradient(90deg, color-mix(in oklab, var(--accent) 8%, transparent) 1px, transparent 1px) 0 0 / 28px 28px,
+    /* The veil: the page color on the left, thinning, then a tint of the glow on the right. */
+    linear-gradient(
+      90deg,
+      color-mix(in oklab, var(--bg) 70%, transparent),
+      color-mix(in oklab, var(--bg) 45%, transparent) 60%,
+      color-mix(in oklab, color-mix(in oklab, var(--glow, var(--accent)) 25%, var(--bg)) 50%, transparent)
+    );
+  box-shadow: inset 0 0 50px color-mix(in oklab, var(--bg) 80%, transparent);
+}
