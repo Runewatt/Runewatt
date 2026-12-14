@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.30 (2026-12-14)
+
+- Picture sources: albums from the picture library, folders on the server, picture addresses, and the e-ink frames' photos.
+- New Slideshow card, and screen mode: a dashboard can show one card full screen, for a wall tablet or a spare screen.
+- E-ink frames can show any picture source.
+
 ## v0.9.29 (2026-12-14)
 
 - Settings › Helpers no longer ignores a Save pressed right after making a helper, while the list was still reloading.
