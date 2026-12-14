@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.15 (2026-12-14)
+
+- Settings is ordered by what each page is for: This browser, Home (the home's own name and location first), Devices and plugins, Access, and System, with diagnostics no longer at the top.
+
 ## v0.9.14 (2026-12-14)
 
 - Hana 0.4.1: the nav rail shows the plain mark again, without a "hana home" label under it.
