@@ -775,6 +775,11 @@ impl Backups {
     }
 
     /// Everything the Settings page shows.
+    /// The last backup the server made, or tried to, since it started.
+    pub fn last_run(&self) -> Option<LastRun> {
+        self.last.lock().clone()
+    }
+
     pub fn view(&self) -> Value {
         let o = self.options();
         let now = Utc::now();

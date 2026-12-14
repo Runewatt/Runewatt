@@ -785,3 +785,24 @@ normalized to available CPU capacity; Linux cgroup v2 adds group-wide CPU and me
 including child processes, and reads the group's CPU quota and memory limit. Host values
 are labeled separately. Unsupported group metrics remain unavailable. No telemetry leaves
 the server, and history resets when the service is reapplied or restarted.
+
+## Health
+
+Settings → Health is admin-only (`runewatt/health`). It shows the version and how long the
+process has run; the size of each database in the config folder, with its journal; free space
+on the disk holding that folder; the last backup that was made and whether the last try failed;
+installed plugins that need setting up or have stopped, linking to their settings and their own
+log; the update status; the MQTT broker's address and clients; whether the LAN agent answers
+(it's asked, with 3 seconds to reply); and the last ten warnings and errors from the server log
+(docs/api.md#server-log). For the clock it shows the server's time and time zone, whether the
+kernel says the clock is kept in sync (Linux only; elsewhere it can't tell), and how far the
+browser's clock is from the server's. A summary at the top lists what needs a look: a plugin
+problem, less than 1 GiB or 5% free, no backup in 8 days or a failed one, an unanswering LAN
+agent, a clock out of sync or more than a minute off, recent errors, or an update.
+
+**Restart Runewatt** asks first, then sends `runewatt/restart` (`confirm: true`, admin-only,
+recorded in the audit log). The server stops the way it does to start a downloaded update and
+starts again with the same arguments: on Linux and macOS it replaces itself in the same process,
+so Docker and systemd see one server throughout and no restart policy is involved; on Windows it
+starts a new process and the old one exits. Apps lose their connection for a few seconds and
+reconnect by themselves; the page reads the health again once it's back.

@@ -47,6 +47,9 @@ Or turn on **Settings › Server › Updates**: Runewatt downloads new releases 
 and restarts into them, as [the Docker guide](docker.md#updating) describes. The unit file isn't
 updated that way; reinstall it from a new tarball when a release's notes say it changed.
 
+**Settings › Health › Restart Runewatt** restarts the server in place, keeping its process id,
+so systemd sees it running throughout (`systemctl restart runewatt` does a full restart).
+
 ## Changing the unit
 
 Use a drop-in, so an upgrade can replace the unit without losing your changes:

@@ -19,6 +19,7 @@ pub mod entity_services;
 pub mod ha_bridge;
 pub mod ha_import;
 pub mod ha_yaml;
+pub mod health;
 pub mod helpers;
 pub mod home_mode;
 pub mod icons;
@@ -172,6 +173,8 @@ pub struct Server {
     pub zwave: Arc<zwave::Zwave>,
     /// Downloads newer releases and asks for a restart into them (`self_update.rs`).
     pub updates: Arc<self_update::Updater>,
+    /// Settings › Health, and its Restart Runewatt button (`health.rs`).
+    pub health: Arc<health::Health>,
     shutdown: Option<oneshot::Sender<()>>,
     join: JoinHandle<()>,
     background: Vec<JoinHandle<()>>,
@@ -451,6 +454,16 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     );
     background.push(updates.spawn());
     state = state.with_extension(Arc::new(self_update::UpdatesExt(updates.clone())));
+    let health = health::Health::new(
+        opts.config_dir.clone(),
+        runewatt.clone(),
+        settings.clone(),
+        backups.clone(),
+        updates.clone(),
+        plugins.clone(),
+        mqtt.clone(),
+    );
+    state = state.with_extension(Arc::new(health::HealthExt(health.clone())));
     state = state.with_extension(Arc::new(radios::RadiosExt { zigbee: zigbee.clone(), zwave: zwave.clone() }));
     state = state.with_extension(Arc::new(helpers::HelpersExt(helpers.clone())));
     state = state.with_extension(Arc::new(statistics::StatisticsExt(statistics.clone())));
@@ -530,6 +543,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
             Ok(l) => {
                 mqtt_addr = l.local_addr().ok();
                 if let Some(a) = mqtt_addr {
+                    health.set_mqtt_addr(a);
                     let login = plugins::discovery::Login {
                         port: a.port(),
                         username: opts.mqtt.username.clone(),
@@ -590,6 +604,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
         zigbee,
         zwave,
         updates,
+        health,
         settings,
         shutdown: Some(tx),
         join,

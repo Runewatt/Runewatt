@@ -33,7 +33,7 @@ export function useSettingsPages() {
       : [
           {
             title: 'Runewatt',
-            pages: [{ id: 'performance', to: '/settings/performance', label: t('settings.page.performance'), blurb: t('pf.blurb'), icon: 'gauge' as IconName }, { id: 'audit', to: '/settings/audit', label: t('settings.page.audit'), blurb: t('audit.blurb'), icon: 'clock' as IconName }, { id: 'logs', to: '/settings/logs', label: t('settings.page.logs'), blurb: t('logs.blurb'), icon: 'terminal' as IconName }, ...store.view.pages.map((p) => ({ id: p.id, to: `/settings/${p.id}`, label: p.label, blurb: p.blurb, icon: ICONS[p.id] ?? 'sliders', body: 'server' as const }))],
+            pages: [{ id: 'health', to: '/settings/health', label: t('settings.page.health'), blurb: t('hl.blurb'), icon: 'shield' as IconName }, { id: 'performance', to: '/settings/performance', label: t('settings.page.performance'), blurb: t('pf.blurb'), icon: 'gauge' as IconName }, { id: 'audit', to: '/settings/audit', label: t('settings.page.audit'), blurb: t('audit.blurb'), icon: 'clock' as IconName }, { id: 'logs', to: '/settings/logs', label: t('settings.page.logs'), blurb: t('logs.blurb'), icon: 'terminal' as IconName }, ...store.view.pages.map((p) => ({ id: p.id, to: `/settings/${p.id}`, label: p.label, blurb: p.blurb, icon: ICONS[p.id] ?? 'sliders', body: 'server' as const }))],
           },
         ]),
     {

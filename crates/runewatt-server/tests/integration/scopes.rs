@@ -1001,3 +1001,26 @@ async fn the_server_log_is_admin_only_and_never_keeps_a_token() {
     assert!(!r.to_string().contains(&config), "{r}");
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn health_and_restart_are_admin_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let config = mint(&server, &["config:read", "states:read:*"]).await;
+    let mut ws = connect(&server, &config).await;
+    for (i, ty) in ["runewatt/health", "runewatt/restart"].into_iter().enumerate() {
+        let (r, _) = call(&mut ws, 1 + i as u64, json!({"type": ty, "confirm": true})).await;
+        assert_eq!(r["error"]["code"], "unauthorized", "{ty}: {r}");
+    }
+    let mut ws = connect(&server, &owner(&server)).await;
+    let (r, _) = call(&mut ws, 1, json!({"type": "runewatt/health"})).await;
+    assert_eq!(r["success"], true, "{r}");
+    let h = &r["result"];
+    assert_eq!(h["version"], env!("CARGO_PKG_VERSION"));
+    assert!(h["uptime_secs"].is_u64() && h["counts"]["entities"].as_u64().unwrap() > 0, "{h}");
+    assert!(h["databases"].is_array() && h["updates"].is_object() && h["lan_agent"]["configured"] == false, "{h}");
+    // Restarting takes a confirmation.
+    let (r, _) = call(&mut ws, 2, json!({"type": "runewatt/restart"})).await;
+    assert_eq!(r["success"], false, "{r}");
+    server.shutdown().await.unwrap();
+}

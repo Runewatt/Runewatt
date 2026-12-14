@@ -25,6 +25,7 @@ const NOT_CHANGES: &[&str] = &[
     "runewatt/eink/list",
     "runewatt/eink/oepl_tags",
     "runewatt/ha_bridge/status",
+    "runewatt/health",
     "runewatt/logs",
     "runewatt/performance",
     "runewatt/plugins/discover",

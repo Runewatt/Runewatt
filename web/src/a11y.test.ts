@@ -97,6 +97,7 @@ const PAGES: [path: string, ready: string][] = [
   ['/settings/performance', '[data-route-focus]'],
   ['/settings/audit', '[data-route-focus]'],
   ['/settings/logs', '[data-route-focus]'],
+  ['/settings/health', '[data-route-focus]'],
   ['/settings/device', '[data-route-focus]'],
   ['/settings/accounts', '[data-route-focus]'],
   ['/settings/tokens', '[data-route-focus]'],

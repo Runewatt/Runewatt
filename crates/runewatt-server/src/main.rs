@@ -631,10 +631,12 @@ async fn serve(cli: Cli) -> Result<()> {
                 println!("  Listening on http://{}", server.local_addr);
                 let backups = server.backups.clone();
                 let updates = server.updates.clone();
+                let health = server.health.clone();
                 let action = tokio::select! {
                     () = shutdown_signal() => 0,
                     () = backups.restart_requested() => 1,
                     () = updates.restart_requested() => 1,
+                    () = health.restart_requested() => 1,
                     () = server.settings.apply_requested.notified() => 2,
                 };
                 tracing::info!("shutting down");
@@ -656,7 +658,7 @@ async fn serve(cli: Cli) -> Result<()> {
 }
 
 /// Start this program again with the same arguments, to put a restore or a downloaded release
-/// in place. On Unix it replaces this process (the same process id: Docker and systemd see one
+/// in place, or when an admin presses Restart Runewatt. On Unix it replaces this process (the same process id: Docker and systemd see one
 /// server throughout); elsewhere it starts a new one and this one exits. A release from
 /// `updates/` starts the program that started it, which picks the release to run again.
 fn restart_process() -> Result<()> {

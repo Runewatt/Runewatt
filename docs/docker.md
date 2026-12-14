@@ -203,6 +203,10 @@ turning the setting off does the same at the next start. A newer image always wi
 download. The audit log notes each download, start and setback. Runewatt checks the catalog once a day;
 **Check now** on the same page checks right away, and updates official plugins too.
 
+**Settings › Health › Restart Runewatt** restarts the server the same way, in place: the
+container keeps running throughout, so it works with any `restart:` policy, and
+`docker compose restart runewatt` does the same from the host.
+
 ## Command line
 
 `command` in `compose.yaml` passes arguments to `runewatt-server`. While it runs, use

@@ -869,6 +869,8 @@ class MockServer {
         }
         case 'runewatt/logs': return ok({ records: mockServerLog(), kept: 6, bytes: 640, dropped: 0, max_records: 2000, max_bytes: 1048576 })
         case 'runewatt/logs/subscribe': return ok()
+        case 'runewatt/health': return ok(mockHealth())
+        case 'runewatt/restart': return ok({ restarting: true })
         case 'runewatt/plugins/list': return ok(this.plugins.map((p) => ({ ...p, update: mockUpdateFor(p) })))
         case 'runewatt/plugins/search': {
           const q = String(msg.query ?? '').toLowerCase()
@@ -1336,4 +1338,22 @@ function mockServerLog() {
     [60, 'info', 'runewatt_server::auth', 'signed in user=demo'],
   ]
   return lines.map(([ago, level, target, message], i) => ({ seq: i + 1, at: now - ago * 1000, level, target, message }))
+}
+
+/** Settings › Health in the demo: a healthy server with one plugin to set up. */
+function mockHealth() {
+  const now = Date.now()
+  return {
+    version: '0.9.6', started_at: new Date(now - 3 * 86_400_000).toISOString(), uptime_secs: 3 * 86_400 + 4 * 3600, now: new Date(now).toISOString(),
+    time_zone: 'America/New_York', clock_synced: true,
+    databases: [{ name: 'history.db', bytes: 182 * 1048576 }, { name: 'statistics.db', bytes: 24 * 1048576 }, { name: 'activity.db', bytes: 3 * 1048576 }],
+    disk: { mount: '/config', available: 41 * 1024 ** 3, total: 64 * 1024 ** 3 },
+    backups: { count: 7, last_good: { name: 'runewatt-20261214-030000.rwbackup', created: new Date(now - 9 * 3600_000).toISOString(), size: 38 * 1048576 }, last_run: null },
+    plugins: { enabled: true, installed: 12, problems: [{ id: 'runewatt.hue', name: 'Philips Hue', status: 'crashed', needs_setup: true, last_error: null }] },
+    updates: { running: '0.9.6', newest: '0.9.6', newer: false, downloaded: null, download_failed: null, mode: 'download', problem: null },
+    mqtt: { enabled: true, listening: '0.0.0.0:1883', clients: 3 },
+    lan_agent: { configured: false },
+    counts: { entities: 214, automations: 18, automations_on: 16 },
+    recent_problems: mockServerLog().filter((r) => r.level !== 'info'),
+  }
 }
