@@ -13,6 +13,7 @@ export const router = createRouter({
     { path: '/share/:id?', name: 'share', component: () => import('./views/DashboardView.vue'), meta: { title: 'Shared dashboard' } },
     { path: '/dashboards/themes', name: 'dashboard-themes', component: () => import('./views/ThemeEditorView.vue'), meta: { title: 'Dashboard themes' } },
     { path: '/energy', name: 'energy', component: () => import('./views/EnergyView.vue'), meta: { title: 'Energy' } },
+    { path: '/history', name: 'history', component: () => import('./views/HistoryView.vue'), meta: { title: 'History' } },
     { path: '/entities', name: 'entities', component: () => import('./views/EntitiesView.vue'), meta: { title: 'Entities', offline: true } },
     { path: '/plugin-pages/:plugin/:page', name: 'plugin-page', component: () => import('./views/PluginPageView.vue'), meta: { title: 'Plugin page' } },
     { path: '/automations', name: 'automations', component: () => import('./views/AutomationsView.vue'), meta: { title: 'Automations' } },

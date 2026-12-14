@@ -31,7 +31,9 @@ Rows come from states as they change. They aren't read back out of history.
 
 ## Reading them
 
-The [Energy page](energy.md) reads them. So do Home Assistant's WebSocket commands, which its
+The [Energy page](energy.md) reads them, and the [History page](ui.md#history-history) uses
+hourly means, lows and highs for the part of a window that state history no longer covers. So
+do Home Assistant's WebSocket commands, which its
 energy dashboard and statistics cards use. Each
 needs a token that can read history (`history:read`). Sensors the token can't read are left out.
 
@@ -46,6 +48,9 @@ needs a token that can read history (`history:read`). Sensors the token can't re
   - `types` picks figures from `mean`, `min`, `max`, `state`, `sum`, `change` and
     `last_reset`. Leave it out to get them all.
   - The answer is keyed by sensor. Each row has `start` and `end` in milliseconds.
+  - Up to 500 sensors a request. A sensor gets at most 50,000 rows and a request at most
+    1,000,000; past that the newest rows are kept, so ask for a shorter window or a longer
+    `period` (a year of hourly rows is under 9,000).
 
 ```json
 {"id": 7, "type": "recorder/statistics_during_period", "start_time": "2026-11-01T00:00:00Z",

@@ -842,6 +842,28 @@ shows "This server doesn't keep an activity log". Demo mode has sample activity 
 - In demo mode, or after a fetch failure (on request), the page shows `src/dev/sampleOpenapi.ts` and
   says so.
 
+## History (`/history`)
+
+What chosen entities, areas or devices did over a window (`views/HistoryView.vue`, with its parts
+in `web/src/history/`). The picker (`components/TargetPicker.vue`) searches areas, devices and
+entities; an area or device stands for its entities, up to 300 at once. The window
+(`components/RangePicker.vue`) is the last hour, today, yesterday, 24 hours, 7 or 30 days, or a
+custom start and end (up to a year), with Earlier and Later to step through time.
+
+- Sensors with a unit or a `state_class` draw as lines, one chart per unit; everything else as a
+  bar of its states (on, resting, unavailable, or a color per state). Bars are drawn only near
+  the screen (`components/VirtualList.vue`), so hundreds of entities stay quick.
+- History is read in batches (`history/history_during_period`, 100 entities a request, in
+  parallel). For lines whose raw history starts after the window does (it's kept 10 days by
+  default), one `recorder/statistics_during_period` request gets hourly mean, min and max for the
+  rest. The chart shades that part, draws the lows and highs as a band, and the page says from
+  when statistics stand in.
+- Dragging across a chart with a mouse zooms to that part; Zoom out widens it three times. Hovering
+  reads every line at that time. A window that reaches now follows live changes.
+- The address holds what's shown: `?entity=a,b&area=x&device=y&range=7d`, or `start` and `end`
+  (ISO 8601) for a custom window, so a view can be bookmarked or shared.
+- The demo serves made-up hourly statistics for its measuring sensors (`history/mockStats.ts`).
+
 ## Automations pages (`/automations`, `/automations/:id`)
 
 The list, review queue, editor and the panels are described in

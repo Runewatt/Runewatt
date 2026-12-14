@@ -825,9 +825,14 @@ class MockServer {
         }
         case 'history/history_during_period': {
           const start = Date.parse(String(msg.start_time)) / 1000
+          const end = msg.end_time ? Date.parse(String(msg.end_time)) / 1000 : Infinity
           const out: Record<string, { s: string; lu: number; a?: HassAttributes }[]> = {}
           for (const id of asArray(msg.entity_ids)) {
-            const pts = (this.history.get(id) ?? []).filter((p) => p.lu >= start)
+            const all = this.history.get(id) ?? []
+            // Like the server: the window starts with the state held when it opens.
+            const held = all.findLast((p) => p.lu < start)
+            const inside = all.filter((p) => p.lu >= start && p.lu <= end)
+            const pts = held && inside[0]?.lu !== start ? [{ ...held, lu: start }, ...inside] : inside
             const e = this.entities.get(id)
             if (pts.length) out[id] = pts.map((p, i) => ({ ...p, s: this.shownPoint(e, p.s), ...(i === 0 ? { a: {} } : {}) }))
           }

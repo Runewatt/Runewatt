@@ -36,6 +36,12 @@ const FIVE: i64 = 300;
 const SHORT_DAYS: i64 = 10;
 /// A `total_increasing` sensor that falls below this share of what it was has been reset.
 const RESET_DIP: f64 = 0.9;
+/// Rows read for one statistic in one request, at most (over five years of hours): a longer
+/// window keeps its newest rows.
+pub const MAX_ROWS_PER_ID: usize = 50_000;
+/// Rows read for one request, at most, across all its statistics: statistics past the budget
+/// get fewer rows (their newest), or none.
+pub const MAX_ROWS_PER_REQUEST: usize = 1_000_000;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS meta (id INTEGER PRIMARY KEY, statistic_id TEXT NOT NULL UNIQUE, unit TEXT, has_mean INTEGER NOT NULL, has_sum INTEGER NOT NULL);
@@ -452,7 +458,9 @@ impl Statistics {
     }
 
     /// Rows for `ids` from `start` to `end`, in periods of `5minute`, `hour`, `day`, `week` or
-    /// `month` (days and longer in the home's time zone), with only `types` in each.
+    /// `month` (days and longer in the home's time zone), with only `types` in each. At most
+    /// [`MAX_ROWS_PER_ID`] stored rows are read for each statistic and [`MAX_ROWS_PER_REQUEST`]
+    /// for all of them; past that, the newest are kept.
     pub fn during(
         &self,
         ids: &[String],
@@ -461,13 +469,32 @@ impl Statistics {
         period: &str,
         types: &[String],
     ) -> Result<Map<String, Value>> {
+        self.read(ids, start, end, period, types, MAX_ROWS_PER_ID, MAX_ROWS_PER_REQUEST)
+    }
+
+    /// [`Statistics::during`] with its row limits given.
+    #[allow(clippy::too_many_arguments, reason = "the limits are arguments so tests can use small ones")]
+    fn read(
+        &self,
+        ids: &[String],
+        start: DateTime<Utc>,
+        end: Option<DateTime<Utc>>,
+        period: &str,
+        types: &[String],
+        per_id: usize,
+        per_request: usize,
+    ) -> Result<Map<String, Value>> {
         let tz = self.tz();
         let table = if period == "5minute" { "short" } else { "hourly" };
         let end = end.unwrap_or_else(|| Utc::now() + Cd::days(1));
         let db = self.db.lock();
         let want = |t: &str| types.is_empty() || types.iter().any(|x| x == t);
         let mut out = Map::new();
+        let mut budget = per_request;
         for id in ids {
+            if budget == 0 {
+                break;
+            }
             let Some((meta, has_mean)): Option<(i64, bool)> = db
                 .query_row("SELECT id, has_mean FROM meta WHERE statistic_id = ?1", [id], |r| {
                     Ok((r.get(0)?, r.get(1)?))
@@ -476,19 +503,14 @@ impl Statistics {
             else {
                 continue;
             };
-            let before: Option<f64> = db
-                .query_row(
-                    &format!("SELECT sum FROM {table} WHERE meta = ?1 AND start < ?2 ORDER BY start DESC LIMIT 1"),
-                    params![meta, start.timestamp()],
-                    |r| r.get(0),
-                )
-                .optional()?
-                .flatten();
+            // The newest rows, one more than may be kept: when there is one, the window was cut
+            // short, and that row stands in for the one before it.
+            let limit = per_id.min(budget);
             let mut q = db.prepare(&format!(
-                "SELECT start, mean, min, max, state, sum, last_reset FROM {table} WHERE meta = ?1 AND start >= ?2 AND start < ?3 ORDER BY start"
+                "SELECT start, mean, min, max, state, sum, last_reset FROM {table} WHERE meta = ?1 AND start >= ?2 AND start < ?3 ORDER BY start DESC LIMIT ?4"
             ))?;
-            let rows: Vec<Bucket> = q
-                .query_map(params![meta, start.timestamp(), end.timestamp()], |r| {
+            let mut rows: Vec<Bucket> = q
+                .query_map(params![meta, start.timestamp(), end.timestamp(), limit as i64 + 1], |r| {
                     let s: i64 = r.get(0)?;
                     let len = if table == "short" { FIVE } else { 3600 };
                     Ok(Bucket {
@@ -503,6 +525,19 @@ impl Statistics {
                     })
                 })?
                 .collect::<rusqlite::Result<_>>()?;
+            rows.reverse();
+            let before: Option<f64> = if rows.len() > limit {
+                rows.remove(0).sum
+            } else {
+                db.query_row(
+                    &format!("SELECT sum FROM {table} WHERE meta = ?1 AND start < ?2 ORDER BY start DESC LIMIT 1"),
+                    params![meta, start.timestamp()],
+                    |r| r.get(0),
+                )
+                .optional()?
+                .flatten()
+            };
+            budget -= rows.len();
             let rows = match period {
                 "5minute" | "hour" => rows,
                 p => group(rows, p, &tz),
@@ -800,6 +835,49 @@ mod tests {
         c2.observe("sensor.e", Some(&meter("7")), t(21));
         let (short, _) = c2.close(t(25));
         assert!((short[0].sum.unwrap() - 9.9).abs() < 1e-9);
+    }
+
+    #[test]
+    fn long_windows_keep_their_newest_rows_within_the_limits() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = Statistics::open(Runewatt::new_in_memory(), dir.path()).unwrap();
+        let hour = |h: i64| at("2026-11-28T00:00:00Z") + Cd::hours(h);
+        // Two meters, an hour's row each for ten hours: sums 1, 2, ... 10.
+        for h in 0..10 {
+            for id in ["sensor.a", "sensor.b"] {
+                let row = Row {
+                    statistic_id: id.into(),
+                    unit: Some("kWh".into()),
+                    has_mean: false,
+                    start: hour(h).timestamp(),
+                    mean: None,
+                    min: None,
+                    max: None,
+                    state: Some((h + 1) as f64),
+                    sum: Some((h + 1) as f64),
+                    last_reset: None,
+                };
+                s.write((vec![], vec![row]), hour(h) + Cd::minutes(5)).unwrap();
+            }
+        }
+        let ids = ["sensor.a".to_owned(), "sensor.b".to_owned()];
+        let types = ["sum".to_owned(), "change".to_owned()];
+        let read =
+            |per_id, per_request| s.read(&ids, hour(0), Some(hour(10)), "hour", &types, per_id, per_request).unwrap();
+        let all = read(100, 100);
+        assert_eq!(all["sensor.a"].as_array().unwrap().len(), 10);
+        // Four rows each: the newest, and the first one's change still counts from the row before.
+        let cut = read(4, 100);
+        let a = cut["sensor.a"].as_array().unwrap();
+        assert_eq!(a.len(), 4);
+        assert_eq!(a[0]["start"], json!(hour(6).timestamp() as f64 * 1000.0));
+        assert_eq!(a[0]["change"], json!(1.0));
+        assert_eq!(a[3]["sum"], json!(10.0));
+        // The request's budget runs out part way through the second meter.
+        let budget = read(4, 6);
+        assert_eq!(budget["sensor.a"].as_array().unwrap().len(), 4);
+        assert_eq!(budget["sensor.b"].as_array().unwrap().len(), 2);
+        assert!(!read(4, 4).contains_key("sensor.b"));
     }
 
     #[test]

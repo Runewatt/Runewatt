@@ -172,7 +172,8 @@ What was built: see docs/cameras.md.
 | Feature | HA | Runewatt |
 |---|---|---|
 | State history | ✅ SQLite/MariaDB/PostgreSQL, 10 days by default | ✅ SQLite on disk, purged by age and size (10 days and 1 GiB by default). |
-| Long-term statistics | ✅ | ✅ Five-minute and hourly mean/min/max and sums, with HA's `recorder/statistics_during_period` (docs/statistics.md). The statistic card still computes from state history. |
+| Long-term statistics | ✅ | ✅ Five-minute and hourly mean/min/max and sums, with HA's `recorder/statistics_during_period` (docs/statistics.md). The History page falls back to them past state history; the statistic card still computes from state history. |
+| History page | ✅ | ✅ Entities, areas or devices over a preset or custom window, lines by unit and state timelines, drag to zoom, in the address for sharing (docs/ui.md). |
 | Logbook | ✅ | 🟡 A card derived from history, with "changed by" from the activity log. No logbook page of its own. |
 | Energy dashboard | ✅ | 🟡 Grid, solar, battery, gas, water, devices and cost by hour, day or month, with HA's `energy/*` commands (docs/energy.md). No price sensors, forecasts or carbon share. |
 

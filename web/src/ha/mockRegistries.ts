@@ -137,6 +137,7 @@ export class RegistriesMock {
           ei: e.entity_id,
           pl: e.platform,
           ...(e.area_id ? { ai: e.area_id } : {}),
+          ...(e.device_id ? { di: e.device_id } : {}),
           ...(e.name ? { en: e.name } : {}),
           ...(e.icon ? { ic: e.icon } : {}),
           ...(e.hidden_by ? { hb: true } : {}),

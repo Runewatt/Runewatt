@@ -81,6 +81,8 @@ export const useHass = defineStore('hass', () => {
   const raw = shallowRef<HassEntities>({})
   const areas = ref<AreaRegistryEntry[]>([])
   const entityArea = shallowRef<Record<string, string>>({})
+  /** Each entity's device, from the display registry (which members may read too). */
+  const entityDevice = shallowRef<Record<string, string>>({})
   const hiddenEntities = shallowRef<Set<string>>(new Set())
   /** Every entity registry entry this session may read, disabled ones included. */
   const registry = shallowRef<EntityRegistryEntry[]>([])
@@ -262,12 +264,15 @@ export const useHass = defineStore('hass', () => {
       for (const d of deviceList) if (d.area_id) deviceArea[d.id] = d.area_id
       const map: Record<string, string> = {}
       const hidden = new Set<string>()
+      const owner: Record<string, string> = {}
       for (const en of reg.entities) {
         const area = en.ai ?? (en.di ? deviceArea[en.di] : undefined)
         if (area) map[en.ei] = area
+        if (en.di) owner[en.ei] = en.di
         if (en.hb || en.ec !== undefined) hidden.add(en.ei)
       }
       entityArea.value = map
+      entityDevice.value = owner
       hiddenEntities.value = hidden
       registry.value = full
       const named = reg.entities
@@ -1056,7 +1061,7 @@ export const useHass = defineStore('hass', () => {
   }
 
   return {
-    conn, mode, status, config, services, entities, entityList, areas, areaGroups, ready, share, shareError, shareEpoch,
+    conn, mode, status, config, services, entities, entityList, areas, areaGroups, entityDevice, ready, share, shareError, shareEpoch,
     registry, devices, loadRegistries, edit, stale, offline, keep, kept,
     areaName, connectDemo, connectLive, connectShare, resume, resumeShare, disconnect, logout, callService, converse, speak, talk, fetchHistory, httpSession,
     signIn, signInWithPasskey, signedOutWhy, signedInWithPassword, freshHttpSession, connectExternal,

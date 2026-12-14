@@ -3,9 +3,11 @@
 // dishwasher after dinner), served as long-term statistics and Home Assistant's energy settings.
 import type { EnergyPrefs, StatMeta } from './model'
 import { periodStart, shift, type PeriodKind } from './model'
+import { demoMeans } from '@/history/mockStats'
 
 export interface MeterEntity {
   entity_id: string
+  state: string
   attributes: Record<string, unknown>
 }
 
@@ -148,7 +150,7 @@ export class EnergyMock {
     throw new EnergyError('unknown_command', `Unknown command ${String(msg.type)}`)
   }
 
-  /** Rows of the made-up meters (others have none), ending now. */
+  /** Rows of the made-up meters, and hourly means of the measuring sensors (others have none), ending now. */
   private during(msg: Record<string, unknown>): Record<string, unknown[]> {
     const start = Date.parse(String(msg.start_time))
     if (!Number.isFinite(start)) throw new EnergyError('invalid_format', 'start_time isn\'t a time')
@@ -159,7 +161,12 @@ export class EnergyMock {
     const out: Record<string, unknown[]> = {}
     const first = Math.ceil(start / 3.6e6) * 3.6e6
     for (const id of ids) {
-      if (!(id in hourOf(first))) continue
+      if (!(id in hourOf(first))) {
+        const e = this.entities().find((x) => x.entity_id === id)
+        const rows = e ? demoMeans(e, start, end) : []
+        if (rows.length) out[id] = rows
+        continue
+      }
       const rows: { start: number; end: number; change: number }[] = []
       for (let t = first; t < end; t += 3.6e6) {
         const v = hourOf(t)[id] ?? 0

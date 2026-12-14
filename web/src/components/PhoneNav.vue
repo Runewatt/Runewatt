@@ -41,6 +41,7 @@ const panel = ref<HTMLElement | null>(null)
 
 const allPlaces: { to: string; label: Key; icon: IconName }[] = [
   { to: '/energy', label: 'nav.energy', icon: 'leaf' },
+  { to: '/history', label: 'nav.history', icon: 'chart' },
   { to: '/entities', label: 'nav.entities', icon: 'list' },
   { to: '/automations', label: 'nav.automations', icon: 'bolt' },
   { to: '/scripts', label: 'nav.scripts', icon: 'code' },

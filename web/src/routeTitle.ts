@@ -8,6 +8,7 @@ export const ROUTE_TITLES: Record<string, Key> = {
   'Shared dashboard': 'rt.shared_dashboard',
   'Dashboard themes': 'te.title',
   Energy: 'nav.energy',
+  History: 'nav.history',
   Entities: 'nav.entities',
   'Plugin page': 'plugin_ui.page',
   'Plugin pages': 'plugin_ui.pages',
