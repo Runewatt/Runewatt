@@ -195,6 +195,10 @@ pub fn router_with(mut state: AppState, opts: &ApiOptions, extra: Vec<RouteSpec>
         .layer(h("x-content-type-options", "nosniff"))
         .layer(h("x-frame-options", "DENY"))
         .layer(h("referrer-policy", "no-referrer"))
+        // No looking up link hosts ahead of a click. On a plain-HTTP page browsers resolve the
+        // hosts of links on the page; a plugin-supplied link (a sign-in address, a release
+        // note) could then carry data out in its host name with nobody clicking it.
+        .layer(h("x-dns-prefetch-control", "off"))
         .layer(h("cross-origin-opener-policy", "same-origin"))
         // The camera for this page only, where the browser still asks: scanning a device's QR code.
         .layer(h("permissions-policy", "camera=(self), microphone=(), geolocation=()"))

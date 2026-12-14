@@ -225,6 +225,7 @@ async fn rest_api() {
     assert_eq!(r.status(), 401);
     assert_eq!(r.headers()["x-content-type-options"], "nosniff");
     assert!(r.headers().get("content-security-policy").is_some());
+    assert_eq!(r.headers()["x-dns-prefetch-control"], "off");
     assert!(r.headers().get("access-control-allow-origin").is_none());
 
     let r: Value =

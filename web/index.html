@@ -2,6 +2,9 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <!-- Before any link: browsers must not resolve link hosts ahead of a click (the server
+         sends the same as a header). -->
+    <meta http-equiv="x-dns-prefetch-control" content="off" />
     <!-- Also protect static/demo hosting: a sandbox must not navigate to a remote
          site to bypass its own connect-src restriction. Production adds a full CSP. -->
     <meta http-equiv="Content-Security-Policy" content="frame-src 'self'" />

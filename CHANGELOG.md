@@ -6,6 +6,7 @@
 - Three new theme packs: Shipboard (a pastel console with a framed navigation rail), Nightwire (a cyberpunk terminal with cut-corner panels and a neon city behind the page) and Hana (a cozy anime slice-of-life look with a sunlit apartment behind the page).
 - Theme packs can now shape tile widgets (dials, key banks, bar sliders, step or bar charts, code tags), set readout windows and caption labels, frame the navigation rail in color blocks, cut panel corners, color card edges, and lay artwork over the whole page under a veil.
 - Browse lists plugins other people publish on GitHub, checked automatically every day, with their stars, downloads and release date, and flags forks, archived repositories and look-alike names. The made-up install counts are gone.
+- Pages tell the browser not to look up the addresses of links ahead of a click, so a link a plugin shows can't send anything out unless you follow it.
 
 ## v0.9.4 (2026-12-13)
 

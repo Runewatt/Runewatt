@@ -114,6 +114,21 @@ something.
     catalog fetcher works the same way: it checks addresses at connect time and ignores
     proxies unless Settings › Plugins › Use the system proxy is on.
   - Response bodies are capped.
+- **No way out through the browser.** Nothing a plugin supplies makes a browser reach a host
+  on its own, so a plugin can't carry data out in a request it gets the web app to make:
+  - Plugins supply data and bounded component JSON, never HTML, CSS, scripts or URLs to load
+    ([plugin-ui.md](plugin-ui.md)). Theme packs' colors, fonts and images are validated, and
+    their images and fonts come from the pack itself.
+  - The CSP allows pictures, fonts, media, frames and connections only from the server itself
+    (`data:` and `blob:` for pictures and fonts), so a plugin's picture address on the internet
+    is never fetched by the browser.
+  - The server fetches a player's cover art or a camera's snapshot for the browser only from an
+    address the owning plugin may reach under its own LAN grants. It pins the address that
+    passed and never follows redirects, so this can't reach anywhere the plugin couldn't.
+  - `X-DNS-Prefetch-Control: off` (and the same in the page) stops browsers from resolving link
+    hosts before a click, which they otherwise do on plain-HTTP pages. A plugin-supplied link
+    (a sign-in address, release notes) is followed only when someone clicks it, and opens with
+    no referrer. Sign-in links must be HTTPS and are dropped if they carry a configured secret.
 - **Supply chain:**
   - Every file in a package is pinned by SHA-256, and the manifest digest is the package
     identity. Packages are signed with ed25519 and checked against a trust store scoped by
