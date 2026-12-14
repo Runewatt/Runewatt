@@ -103,6 +103,9 @@ jobs:
       # Email settings, recipients and message fields.
       - name: Email unit tests (native)
         run: cargo test --manifest-path plugins/Cargo.toml -p email --lib --target x86_64-unknown-linux-gnu --locked
+      # Calendar feed parsing, timezones and recurrence expansion against fixture feeds.
+      - name: Calendar feed unit tests (native)
+        run: cargo test --manifest-path plugins/Cargo.toml -p ics-calendar --lib --target x86_64-unknown-linux-gnu --locked
       - name: SDK unit tests (native)
         run: cd sdk && cargo test --lib --locked
       - name: Build the example plugins

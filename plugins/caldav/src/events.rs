@@ -1,65 +1,11 @@
 //! Interpret expanded iCalendar occurrences. Recurrence expansion belongs to the CalDAV
 //! server; a server that ignores `expand` fails explicitly instead of losing occurrences.
 use crate::protocol::bad;
+use caldav_common::event::{Event, MAX_EVENTS, duration};
 use caldav_common::values::{date, property, text};
 use chrono::{DateTime, Duration, NaiveDate, TimeZone, Utc};
 use chrono_tz::Tz;
 use runewatt_plugin_sdk::prelude::*;
-use serde::{Deserialize, Serialize};
-
-pub const MAX_EVENTS: usize = 2000;
-
-#[derive(Clone, Serialize, Deserialize)]
-pub struct Event {
-    pub summary: String,
-    pub start: String,
-    pub end: String,
-    pub uid: String,
-    pub recurrence_id: String,
-    pub description: String,
-    pub location: String,
-    pub time_zone: String,
-}
-
-fn duration(value: &str) -> Result<Duration> {
-    let mut seconds = 0i64;
-    let mut n = String::new();
-    let mut time = false;
-    let mut last = 0;
-    let mut seen = false;
-    for c in value.strip_prefix('P').ok_or_else(bad)?.chars() {
-        if c == 'T' && !time && n.is_empty() {
-            time = true;
-            continue;
-        }
-        if c.is_ascii_digit() {
-            n.push(c);
-            if n.len() > 8 {
-                return Err(bad());
-            }
-            continue;
-        }
-        let (order, scale) = match (c, time) {
-            ('W', false) => (1, 604800),
-            ('D', false) => (2, 86400),
-            ('H', true) => (3, 3600),
-            ('M', true) => (4, 60),
-            ('S', true) => (5, 1),
-            _ => return Err(bad()),
-        };
-        if order <= last || last == 1 {
-            return Err(bad());
-        }
-        last = order;
-        seconds += n.parse::<i64>().map_err(|_| bad())? * scale;
-        n.clear();
-        seen = true;
-    }
-    if !seen || !n.is_empty() || value.ends_with('T') || seconds > 366 * 86400 {
-        return Err(bad());
-    }
-    Ok(Duration::seconds(seconds))
-}
 
 pub fn parse(
     resources: Vec<String>,
@@ -157,26 +103,11 @@ pub fn parse(
                     description: text(property(props, "DESCRIPTION")?)?,
                     location: text(property(props, "LOCATION")?)?,
                     time_zone: zone.name().into(),
+                    transparency: (text(property(props, "TRANSP")?)? == "TRANSPARENT").then(|| "transparent".into()),
                 },
             ));
         }
     }
     events.sort_by_key(|(at, _)| *at);
     Ok(events.into_iter().map(|(_, e)| e).collect())
-}
-
-impl Event {
-    pub fn start_at(&self, zone: Tz) -> Option<DateTime<Utc>> {
-        timestamp(&self.start, zone)
-    }
-    pub fn end_at(&self, zone: Tz) -> Option<DateTime<Utc>> {
-        timestamp(&self.end, zone)
-    }
-}
-
-fn timestamp(value: &str, zone: Tz) -> Option<DateTime<Utc>> {
-    DateTime::parse_from_rfc3339(value).ok().map(|t| t.with_timezone(&Utc)).or_else(|| {
-        let date = NaiveDate::parse_from_str(value, "%Y-%m-%d").ok()?.and_hms_opt(0, 0, 0)?;
-        zone.from_local_datetime(&date).single().map(|t| t.with_timezone(&Utc))
-    })
 }

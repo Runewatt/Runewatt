@@ -1,6 +1,6 @@
 # Integrations roadmap
 
-**Current catalog:** 86 integrations and two themes are offered normally. Alexa remains
+**Current catalog:** 87 integrations and two themes are offered normally. Alexa remains
 a status-only preview; Lutron is withheld because its release pairing credential cannot
 work with hardware. UniFi has been restored with real controller requests and protocol tests;
 UniFi Protect adds cameras, detections and doorbell triggers as a separate plugin.
@@ -107,6 +107,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 67 | X-Sense water leak detectors | `xsense` | **functional** (13 tests) | internet HTTPS: X-Sense app API (`api.x-sense-iot.com/app`, MD5-signed), Amazon Cognito `USER_SRP_AUTH` and refresh, AWS IoT named shadows (`2nd_mainpage`) with SigV4; pushed over MQTT on a presigned WebSocket, polled as a fallback | **core contract only** |
 | 68 | OpenWrt routers (who is home) | `openwrt` | **functional** (native unit tests) | LAN HTTPS (or HTTP) ubus JSON-RPC `/ubus`: rpcd `session login`, `iwinfo` or `hostapd.*` `get_clients`, `luci-rpc getDHCPLeases` | needs `runewatt:lan` |
 | 69 | FRITZ!Box routers (who is home, internet) | `fritzbox` | **functional** (native unit tests) | LAN HTTPS (49443) or HTTP (49000) TR-064 SOAP with digest auth: `Hosts` `X_AVM-DE_GetHostListPath` or `GetSpecificHostEntry`, `WANPPPConnection`/`WANIPConnection`, `WANCommonInterfaceConfig`, `WLANConfiguration`; SSDP `urn:dslforum-org:device:InternetGatewayDevice:1` | needs `runewatt:lan` |
+| 70 | Calendar feed (iCal) | `ics-calendar` | **functional** (23 unit + 6 harness tests) | internet HTTPS GET of the subscribed `.ics` address (`webcal://` read as HTTPS), conditional with `If-None-Match`/`If-Modified-Since`; optional LAN HTTP(S); RFC 5545 parsed and expanded locally | needs `runewatt:lan` (local feeds only), `runewatt:locale` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -2099,6 +2100,49 @@ needs none of them.
   link properties, Wi-Fi info, a 606 fault), the digest computation (against RFC 2617's
   example) and the address rules. **Not yet tried with a real FRITZ!Box.** Not yet: current
   traffic rates (`GetAddonInfos`), mesh repeaters as separate access points.
+
+## 70. Calendar feed (iCal) (`ics-calendar`): functional
+
+- **Transport:** a plain GET of each subscribed iCalendar address, such as the private
+  (secret) iCal address hosted calendars publish. `webcal://` and `webcals://` are read as
+  HTTPS. Internet feeds must be HTTPS; with "Some feeds are on my local network" a feed may
+  use `http://` on the LAN, and an internet-looking host that the internet route can't reach
+  is tried over the LAN. Requests are conditional (`If-None-Match`, `If-Modified-Since`);
+  redirects are followed at most three times and only within the feed's own server.
+- **Secrets:** the address is a password field (a list of them) that is never sent back to
+  the browser. It never appears in logs, attributes, storage or errors: messages name only
+  the server's host name.
+- **Updates:** each feed every 15 minutes by default (5 minutes to a day), one download per
+  timer tick. Failures back off from a minute, doubling up to the larger of the interval and
+  an hour, and honor `Retry-After`. A failing feed keeps serving the events it last read for
+  a day, with `refresh_error` shown beside them; after that its calendar is unavailable.
+- **Parsing:** RFC 5545 unfolding, escapes and quoted parameters; RRULE (daily to yearly,
+  every BY* part except BYWEEKNO, BYSETPOS, WKST, COUNT, UNTIL), RDATE, EXDATE,
+  RECURRENCE-ID overrides (moved, retimed between all-day and timed, cancelled),
+  STATUS:CANCELLED, TRANSP, DURATION; VTIMEZONE definitions expanded from their own rules,
+  IANA names, Windows zone names and prefixed IANA ids. Floating times and all-day dates use
+  the calendar timezone (the home's unless overridden). Sub-daily repeat rules, BYWEEKNO and
+  non-Gregorian calendars show only the first occurrence; events whose start or timezone
+  can't be read are skipped. Both are counted in attributes and the status detail.
+- **Bounds:** 4 MiB per feed (the host's response cap), 20,000 events and 256 timezone
+  definitions per feed, 8 feeds, reads of at most 366 days, at most 2,000 events per read
+  and a 512 KiB response. Recurrence expansion runs on a shared work budget per read, so a
+  hostile rule fails with a clear message instead of looping or returning a partial list.
+- **Entities:** a `calendar` per feed (unique id `feed_<n>` by position, so a reset private
+  address keeps the entity), with the current or next event, `color`, `event_count`,
+  `last_success` and counts of skipped events; a `connection` status sensor and a Check
+  connection service. Feeds share the CalDAV plugin's event model through `caldav-common`,
+  so `calendar.get_events`, dashboards and calendar triggers behave the same.
+- **Contract:** `network:http` with `network.allow` set to `{config.feeds}`, which grants the
+  exact host of every address in the list (list-valued config grants and `webcal://` are new
+  in v0.9.8); `lan:http:{config.feeds}` for local feeds. Both optional.
+- **Verification:** unit tests against fixture feeds (daylight-saving gaps and overlaps,
+  custom and Windows zones, all-day spans and leap-day birthdays, overrides, exclusions,
+  escaped and folded text, hostile rules and oversized feeds); harness tests against a fake
+  feed server (setup refusal, expansion, conditional refreshes, backoff and stale data, web
+  pages and foreign redirects, secrets kept out of everything visible, local feeds without
+  internet permission, and the production host admitting each listed host). **Not yet tried
+  with real hosted calendar feeds.**
 
 ---
 

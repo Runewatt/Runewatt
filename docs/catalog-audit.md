@@ -59,6 +59,10 @@ Email follows: plain-text email through an internet or local SMTP server, sent b
 over `runewatt:smtp` (TLS required except for a LAN relay without a login), with six tests
 against a fake mail server: 86 integrations and two themes. Live mail providers remain
 untested.
+Calendar feeds (iCal) follow: subscribed .ics addresses become read-only calendars, with
+recurrence, overrides and timezones expanded locally, fixture-feed unit tests and harness
+tests against a fake feed server (conditional refreshes, backoff, secret addresses kept out of
+errors and storage): 87 integrations and two themes. Real hosted feeds remain untested.
 
 | Initially withheld integration | Audit evidence | Requirement to return / current status |
 |---|---|---|
@@ -148,6 +152,7 @@ providers share a test module; the preview module tests only status/contract beh
 | [onedrive](../plugins/onedrive/src/lib.rs) | [onedrive](../crates/runewatt-plugin-harness/tests/plugins/onedrive.rs) | Included |
 | [caldav](../plugins/caldav/src/lib.rs) | [caldav](../crates/runewatt-plugin-harness/tests/plugins/caldav.rs) | Included from v0.7.29 |
 | [caldav-todo](../plugins/caldav-todo/src/lib.rs) | [caldav_todo](../crates/runewatt-plugin-harness/tests/plugins/caldav_todo.rs) | Included from v0.7.30 |
+| [ics-calendar](../plugins/ics-calendar/src/lib.rs) | [ics_calendar](../crates/runewatt-plugin-harness/tests/plugins/ics_calendar.rs) | Included from v0.9.8; real hosted feeds unverified |
 | [open-meteo](../plugins/open-meteo/src/lib.rs) | [open_meteo](../crates/runewatt-plugin-harness/tests/plugins/open_meteo.rs) | Included from v0.7.27 |
 | [onvif](../plugins/onvif/src/lib.rs) | [onvif](../crates/runewatt-plugin-harness/tests/plugins/onvif.rs) | Included |
 | [openwrt](../plugins/openwrt/src/lib.rs) | [native unit tests](../plugins/openwrt/src/wifi.rs) | Included; live router verification outstanding |

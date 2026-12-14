@@ -34,6 +34,7 @@ mod homekit_bridge;
 mod hosted;
 mod hue;
 mod iaqualink;
+mod ics_calendar;
 mod ipp;
 mod ir;
 mod jellyfin;

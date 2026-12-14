@@ -4,7 +4,7 @@
 resolver = "3"
 members = [
     "xtool-protocol", "xtool", "miele", "subzero", "lg-thinq",
-    "caldav", "caldav-common", "caldav-todo",
+    "caldav", "caldav-common", "caldav-todo", "ics-calendar",
     "router-presence", "openwrt", "fritzbox",
     "open-meteo",
     "notification-common", "telegram", "discord", "slack", "matrix", "ntfy", "pushover", "gotify", "email",

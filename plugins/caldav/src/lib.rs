@@ -3,7 +3,7 @@ mod events;
 use caldav_common as protocol;
 use chrono::{DateTime, Duration as Cd, Utc};
 use chrono_tz::Tz;
-use events::Event;
+use protocol::event::{Event, MAX_RESPONSE};
 use protocol::{Calendar, Client};
 use runewatt_plugin_sdk::{
     prelude::*,
@@ -114,15 +114,7 @@ impl CalDav {
                 if end <= current {
                     entry.next_poll = entry.next_poll.min(timers::now_ms());
                 }
-                attrs["message"] = json!(event.summary.chars().take(500).collect::<String>());
-                attrs["start_time"] = json!(event.start);
-                attrs["end_time"] = json!(event.end);
-                attrs["all_day"] = json!(event.start.len() == 10);
-                attrs["uid"] = json!(event.uid);
-                attrs["recurrence_id"] = json!(event.recurrence_id);
-                // Entity previews are compact. The read API returns the full text.
-                attrs["description"] = json!(event.description.chars().take(1000).collect::<String>());
-                attrs["location"] = json!(event.location.chars().take(500).collect::<String>());
+                event.preview(&mut attrs);
             }
             entry.entity.set(state, attrs)?;
         }
@@ -195,7 +187,7 @@ impl CalDav {
         let settings = self.settings.as_ref().ok_or_else(|| Error::invalid("Complete the CalDAV account settings"))?;
         let resources = settings.client.events(calendar, start, end)?;
         let events = events::parse(resources, settings.zone, start, end)?;
-        if serde_json::to_vec(&events)?.len() > 512 * 1024 {
+        if serde_json::to_vec(&events)?.len() > MAX_RESPONSE {
             return Err(Error::msg("Calendar events exceed 512 KiB; request a shorter range"));
         }
         Ok(events)
@@ -372,7 +364,7 @@ impl Plugin for CalDav {
         for (id, calendar) in calendars {
             let events = self.query(&calendar, start, end)?;
             response.insert(id, json!({"events":events}));
-            if serde_json::to_vec(&response)?.len() > 512 * 1024 {
+            if serde_json::to_vec(&response)?.len() > MAX_RESPONSE {
                 return Err(Error::msg(
                     "Calendar response exceeds 512 KiB; request fewer calendars or a shorter range",
                 ));

@@ -1,0 +1,15 @@
+{
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Calendar feed connection",
+        "state": {
+          "needs_setup": "Needs setup",
+          "installed": "Reading",
+          "connected": "Connected",
+          "unavailable": "Unavailable"
+        }
+      }
+    }
+  }
+}

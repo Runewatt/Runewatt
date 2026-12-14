@@ -18,7 +18,14 @@ pub fn text(property: Option<&Property>) -> Result<String> {
     if value.len() > 8192 {
         return Err(Error::msg("Calendar event text exceeds 8 KiB"));
     }
-    let mut out = String::new();
+    unescape(value, true).ok_or_else(bad)
+}
+
+/// Decode an RFC 5545 TEXT value (`\n`, `\,`, `\;`, `\\`). Strictly, any other escape is an
+/// error (`None`); otherwise the backslash is dropped and the character kept, as
+/// calendar apps do for a stray `\:`.
+pub fn unescape(value: &str, strict: bool) -> Option<String> {
+    let mut out = String::with_capacity(value.len());
     let mut chars = value.chars();
     while let Some(ch) = chars.next() {
         if ch != '\\' {
@@ -28,10 +35,12 @@ pub fn text(property: Option<&Property>) -> Result<String> {
         out.push(match chars.next() {
             Some('n' | 'N') => '\n',
             Some(ch @ ('\\' | ',' | ';')) => ch,
-            _ => return Err(bad()),
+            Some(ch) if !strict => ch,
+            None if !strict => break,
+            _ => return None,
         });
     }
-    Ok(out)
+    Some(out)
 }
 
 pub fn parameter<'a>(p: &'a Property, key: &str) -> Result<Option<&'a str>> {

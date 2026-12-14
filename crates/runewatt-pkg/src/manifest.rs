@@ -325,8 +325,9 @@ fn default_entry() -> String {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Network {
-    /// Host patterns or `{config.<key>}` for an exact user-selected host/URL.
-    /// Requires `network:http`; config selectors must name string schema properties.
+    /// Host patterns or `{config.<key>}` for an exact user-selected host/URL (or a list of
+    /// them). Requires `network:http`; config selectors must name string schema properties
+    /// or arrays of strings.
     #[serde(default)]
     pub allow: Vec<String>,
     /// Permit plain `http://` (e.g. LAN devices). Off by default.
@@ -395,28 +396,58 @@ pub fn network_config_key(pattern: &str) -> Option<&str> {
     (!key.is_empty() && key.len() <= 64 && key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')).then_some(key)
 }
 
+/// Most hosts one `{config.<key>}` list can grant.
+pub const MAX_NETWORK_CONFIG_HOSTS: usize = 64;
+
 pub fn resolve_network_allow(patterns: &[String], config: &serde_json::Value) -> Vec<String> {
-    patterns
-        .iter()
-        .filter_map(|pattern| {
-            let Some(key) = network_config_key(pattern) else {
-                return Some(pattern.clone());
-            };
-            let value = config.get(key)?.as_str()?.trim();
-            if value.is_empty() || value.chars().any(char::is_control) {
-                return None;
+    let mut out = Vec::new();
+    for pattern in patterns {
+        let Some(key) = network_config_key(pattern) else {
+            out.push(pattern.clone());
+            continue;
+        };
+        // One host or a list of them (v0.9.8). The server validates settings against the
+        // schema first, so a list only reaches here from a field declared as one.
+        let hosts: Vec<String> = match config.get(key) {
+            Some(serde_json::Value::String(value)) => config_network_host(value).into_iter().collect(),
+            Some(serde_json::Value::Array(values)) => values
+                .iter()
+                .take(MAX_NETWORK_CONFIG_HOSTS)
+                .filter_map(serde_json::Value::as_str)
+                .filter_map(config_network_host)
+                .collect(),
+            _ => vec![],
+        };
+        for host in hosts {
+            if !out.contains(&host) {
+                out.push(host);
             }
-            let input = if value.contains("://") { value.to_owned() } else { format!("https://{value}") };
-            let url = url::Url::parse(&input).ok()?;
-            if !matches!(url.scheme(), "http" | "https") || !url.username().is_empty() || url.password().is_some() {
-                return None;
-            }
-            let host = url.host()?.to_string().trim_matches(['[', ']']).trim_end_matches('.').to_ascii_lowercase();
-            // Dynamic values are exact hosts; they must never introduce a glob.
-            ((valid_host_pattern(&host) || host.parse::<std::net::IpAddr>().is_ok()) && !host.contains('*'))
-                .then_some(host)
-        })
-        .collect()
+        }
+    }
+    out
+}
+
+/// The exact host in a user-entered host name or HTTP(S) URL. Calendar subscription
+/// addresses (`webcal://`, `webcals://`) are HTTPS addresses under another name.
+fn config_network_host(value: &str) -> Option<String> {
+    let value = value.trim();
+    if value.is_empty() || value.chars().any(char::is_control) {
+        return None;
+    }
+    let input = match value.split_once("://") {
+        Some((scheme, rest)) if scheme.eq_ignore_ascii_case("webcal") || scheme.eq_ignore_ascii_case("webcals") => {
+            format!("https://{rest}")
+        }
+        Some(_) => value.to_owned(),
+        None => format!("https://{value}"),
+    };
+    let url = url::Url::parse(&input).ok()?;
+    if !matches!(url.scheme(), "http" | "https") || !url.username().is_empty() || url.password().is_some() {
+        return None;
+    }
+    let host = url.host()?.to_string().trim_matches(['[', ']']).trim_end_matches('.').to_ascii_lowercase();
+    // Dynamic values are exact hosts; they must never introduce a glob.
+    ((valid_host_pattern(&host) || host.parse::<std::net::IpAddr>().is_ok()) && !host.contains('*')).then_some(host)
 }
 
 impl Manifest {
@@ -609,17 +640,18 @@ impl Manifest {
                     "invalid network host pattern {h:?} (use host, *.host or {{config.key}}; no scheme/port in static patterns)"
                 ));
             }
-            if let Some(key) = network_config_key(h)
-                && self
-                    .config_schema
-                    .as_ref()
-                    .and_then(|s| s.get("properties"))
-                    .and_then(|p| p.get(key))
-                    .and_then(|p| p.get("type"))
-                    .and_then(serde_json::Value::as_str)
-                    != Some("string")
-            {
-                return err(format!("network.allow config field {key:?} must be declared as a string"));
+            if let Some(key) = network_config_key(h) {
+                let field = self.config_schema.as_ref().and_then(|s| s.get("properties")).and_then(|p| p.get(key));
+                fn ty(v: Option<&serde_json::Value>) -> Option<&str> {
+                    v.and_then(|p| p.get("type")).and_then(serde_json::Value::as_str)
+                }
+                let string = ty(field) == Some("string")
+                    || (ty(field) == Some("array") && ty(field.and_then(|f| f.get("items"))) == Some("string"));
+                if !string {
+                    return err(format!(
+                        "network.allow config field {key:?} must be declared as a string or a list of strings"
+                    ));
+                }
             }
         }
         if self.limits.memory_mb == 0 || self.limits.memory_mb > 4096 {
@@ -699,7 +731,7 @@ mod tests {
             json!("https://user:secret@example.com"),
             json!("file:///tmp/x"),
             json!(""),
-            json!(["example.com"]),
+            json!([]),
             json!(null),
             json!("https://ex\nample.com"),
         ] {
@@ -714,6 +746,32 @@ mod tests {
         m["network"] = json!({"allow":["{config.server}"]});
         assert!(Manifest::from_slice(m.to_string().as_bytes()).is_err());
         m["config_schema"] = json!({"type":"object","properties":{"server":{"type":"string"}}});
+        assert!(Manifest::from_slice(m.to_string().as_bytes()).is_ok());
+    }
+
+    #[test]
+    fn configured_network_host_lists_grant_each_exact_host() {
+        use serde_json::json;
+        let patterns = vec!["{config.feeds}".into()];
+        let feeds = json!({"feeds":[
+            "webcal://Calendar.Example.com/private/secret/basic.ics",
+            "webcals://other.example.org/feed.ics",
+            "https://calendar.example.com/second.ics",
+            "https://*.example.net/x.ics",
+            "https://user:pw@example.org/x.ics",
+            "ftp://files.example.com/x.ics",
+            7
+        ]});
+        assert_eq!(resolve_network_allow(&patterns, &feeds), ["calendar.example.com", "other.example.org"]);
+        let many: Vec<_> = (0..100).map(|n| format!("https://h{n}.example.com/")).collect();
+        assert_eq!(resolve_network_allow(&patterns, &json!({"feeds": many})).len(), MAX_NETWORK_CONFIG_HOSTS);
+        let mut m = base();
+        m["capabilities"] = json!([{"capability":"network:http", "reason":"Chosen feeds"}]);
+        m["network"] = json!({"allow":["{config.feeds}"]});
+        m["config_schema"] =
+            json!({"type":"object","properties":{"feeds":{"type":"array","items":{"type":"integer"}}}});
+        assert!(Manifest::from_slice(m.to_string().as_bytes()).is_err());
+        m["config_schema"] = json!({"type":"object","properties":{"feeds":{"type":"array","items":{"type":"string"}}}});
         assert!(Manifest::from_slice(m.to_string().as_bytes()).is_ok());
     }
 

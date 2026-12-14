@@ -201,6 +201,11 @@ plugin host and the server's independent HTTP policy. This still requires `netwo
 HTTPS rules, public-address checks, response limits and redirect refusal remain enforced;
 private servers use a separate `lan:http:{config.server}` grant.
 
+From v0.9.8 the selected property may also be a list of strings (`"type": "array"` with
+string items), and each entry grants its own exact host, at most 64 per list. Calendar
+subscription addresses (`webcal://`, `webcals://`) count as HTTPS URLs. Entries that aren't
+an HTTP(S) URL or host name, or that carry a user name or a wildcard, grant nothing.
+
 There is intentionally **no** capability to write other plugins' entities. To
 change something you don't own, call a service — the same path a user or
 automation takes, with the same context/audit trail.

@@ -6,6 +6,13 @@ recurrence expansion, timezone handling and refresh/recovery. Live Radicale veri
 covers exclusions, moved occurrences and daylight-saving changes. Other services remain
 unverified; event creation/editing/deletion is not implemented.
 
+v0.9.8 adds the read-only [calendar feed provider](../plugins/ics-calendar/README.md) for
+subscribed iCal (`.ics`, `webcal://`) addresses, such as the private iCal address hosted
+calendars publish. Feeds have no server-side expansion, so the plugin parses RFC 5545 and
+expands recurrence, overrides, exclusions and timezones itself, then answers
+`calendar.get_events` with the same event model as CalDAV. Real hosted feeds remain
+unverified.
+
 ## Read events
 
 `calendar.get_events` is registered when an integration claims a calendar entity. It requires

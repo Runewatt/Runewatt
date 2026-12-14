@@ -1,4 +1,5 @@
 //! Bounded CalDAV discovery and RFC 4791 expanded event reads.
+pub mod event;
 pub mod values;
 use base64::Engine;
 use chrono::{DateTime, Timelike, Utc};

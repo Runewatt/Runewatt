@@ -30,6 +30,7 @@
   "homekit_bridge": "runewatt.homekit_bridge",
   "hue_bridge": "runewatt.hue",
   "iaqualink": "runewatt.iaqualink",
+  "ics_calendar": "runewatt.ics-calendar",
   "ipp": "runewatt.ipp",
   "ir": "runewatt.ir",
   "jellyfin": "runewatt.jellyfin",
