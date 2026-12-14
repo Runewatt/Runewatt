@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.18 (2026-12-14)
+
+- Official plugins installed from the catalog bundled with the server now show as verified builds from Runewatt's repository, instead of only signed by a trusted key.
+
 ## v0.9.17 (2026-12-14)
 
 - Pick on a map now finds addresses and places through OpenStreetMap, shows a street map you can pinch or Ctrl/⌘-scroll to zoom right in on, and explains in a popup why this device's location couldn't be used. The server does the looking up, and Settings › Home › Maps and places turns it off.
