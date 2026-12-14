@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.13 (2026-12-14)
+
+- Hue 0.7.3: an unpaired bridge asks for its link button in setup instead of logging a warning on every poll.
+
 ## v0.9.12 (2026-12-14)
 
 - Settings › Voice: Try it plays the sentence out loud again, shows a bar while it plays with a Stop button, says when it's done or can't play, and lets you pick the voice. Push-to-talk's microphone works again too.
