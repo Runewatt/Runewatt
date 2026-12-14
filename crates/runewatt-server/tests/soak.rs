@@ -201,6 +201,15 @@ mod glibc {
 
 use glibc::{arena_stats, heap};
 
+/// SQLite's own memory, in MiB, and the most it held since the last call. SQLite allocates
+/// with the C allocator, past the counting wrapper, and keeps temp tables and sorts in memory.
+#[allow(unsafe_code, reason = "SQLite's memory counters")]
+fn sqlite_mib() -> (u64, u64) {
+    // SAFETY: both only read SQLite's counters (the second also resets its high-water mark).
+    let (used, peak) = unsafe { (rusqlite::ffi::sqlite3_memory_used(), rusqlite::ffi::sqlite3_memory_highwater(1)) };
+    ((used.max(0) as u64) >> 20, (peak.max(0) as u64) >> 20)
+}
+
 /// Hands freed memory back to the system; returns rss afterwards.
 fn trim() -> u64 {
     glibc::trim();
@@ -216,11 +225,14 @@ fn memory_line(server: Option<&tokio::runtime::Runtime>) -> String {
     let h = heap();
     let tasks = |rt: &tokio::runtime::Handle| rt.metrics().num_alive_tasks();
     let server_tasks = server.map_or_else(|| "-".to_owned(), |rt| tasks(rt.handle()).to_string());
+    let (sqlite, sqlite_peak) = sqlite_mib();
     format!(
-        "rss {} MiB, live heap {} MiB (peak {}); glibc in use {} MiB, held free {} MiB; tasks: {} server, {} load; {} fds, {} threads",
+        "rss {} MiB, live heap {} MiB (peak {}); sqlite {} MiB (peak {}); glibc in use {} MiB, held free {} MiB; tasks: {} server, {} load; {} fds, {} threads",
         rss_mib(),
         live_mib(),
         peak_mib(),
+        sqlite,
+        sqlite_peak,
         h.used,
         h.free,
         server_tasks,
