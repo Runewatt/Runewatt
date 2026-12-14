@@ -242,6 +242,20 @@ function rename(ev: Event) {
   font-variant-caps: var(--label-caps, normal);
   letter-spacing: var(--label-tracking, normal);
 }
+/* A theme's `headings.bar`: a rounded bar in the accent color runs across the rest of the line. */
+.head:has(h2)::after {
+  content: '';
+  display: var(--heading-bar, none);
+  order: 1;
+  flex: 1 1 48px;
+  align-self: center;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+.head .sec-badges {
+  order: 2;
+}
 .editing .head {
   align-items: center;
 }

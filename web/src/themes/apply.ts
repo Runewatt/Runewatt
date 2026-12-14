@@ -1,4 +1,4 @@
-import { contrastRatio, mixOver, photoNavPairs, readableInk, resolveTokens, DEFAULT_PHOTO_SHADE, NAV_MUTED, NAV_SELECTION, type CornerShape, type FontChoice, type LitStyle, type ShadowStyle, type Theme } from './schema'
+import { contrastRatio, mixOver, photoNavPairs, readableInk, resolveTokens, DEFAULT_PHOTO_SHADE, MAX_NAV_BLOCKS, NAV_MUTED, NAV_SELECTION, type CornerShape, type FontChoice, type LitStyle, type ShadowStyle, type Theme } from './schema'
 
 export const FONT_STACKS: Record<FontChoice, string> = {
   bricolage: "'Bricolage Grotesque Variable', 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif",
@@ -351,6 +351,7 @@ export function themeVars(theme: Theme, accentOverride?: string | null, opts: { 
   v['--title-transform'] = h.case === 'upper' ? 'uppercase' : 'none'
   v['--title-caps'] = h.case === 'small-caps' ? 'small-caps' : 'normal'
   v['--heading-icon'] = h.icons === false ? 'none' : 'inline-flex'
+  v['--heading-bar'] = h.bar === true ? 'block' : 'none'
   // Selected tabs, chips and segments: ink with the page color on it, or the selection color.
   const sel = theme.effects?.selected === 'selection'
   v['--chosen'] = sel ? tokens.selection : tokens.ink
@@ -472,9 +473,18 @@ export function photoVars(photos: Theme['photos'], accent = '#000000', accentInk
 /**
  * The nav rail's and phone menu's colors (`nav`), always emitted so they can read them without a
  * fallback. A theme without `nav` gets its page colors, which is how both always looked.
+ * `--nav-block-1` to `--nav-block-6` fill an `elbow` frame's links in turn (`nav.blocks` repeated,
+ * or the nav background); the frame itself is `data-nav-frame` on the root (applyTheme).
  */
 export function navVars(theme: Theme, v: Record<string, string>): Record<string, string> {
   const n = theme.nav
+  const blocks = n?.blocks?.length ? n.blocks : [n?.bg ?? v['--surface']!]
+  const out: Record<string, string> = {}
+  for (let i = 0; i < MAX_NAV_BLOCKS; i++) out[`--nav-block-${i + 1}`] = blocks[i % blocks.length]!
+  return { ...colorNavVars(n, v), ...out }
+}
+
+function colorNavVars(n: Theme['nav'], v: Record<string, string>): Record<string, string> {
   if (!n) {
     return {
       '--nav-bg': `color-mix(in oklab, ${v['--bg']} 70%, ${v['--surface']})`,
@@ -515,6 +525,7 @@ export function applyTheme(theme: Theme, accentOverride?: string | null, root: H
   s.setProperty('color-scheme', theme.scheme)
   root.dataset.scheme = theme.scheme
   root.dataset.theme = theme.id
+  root.dataset.navFrame = theme.nav?.frame ?? 'none'
   const meta = document.querySelector('meta[name="theme-color"]')
   meta?.setAttribute('content', theme.tokens.bg)
 }

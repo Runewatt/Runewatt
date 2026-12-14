@@ -15,7 +15,8 @@
 //! * `photos` says how area photos are framed (behind the text under a shade or tint, or a band
 //!   at the card's top); a shade or tint is never so light that text over a photo goes unread;
 //! * `nav` colors the navigation rail, its text and (optionally) its selected item, with the
-//!   same floors as the page;
+//!   same floors as the page; it may frame the rail with flat color `blocks`, each of which the
+//!   nav text must read on too;
 //! * `texture` lays one of the pack's own images (`assets/…`) over the page, tiled; the pack
 //!   checks its size and that ink stays readable over it (`crate::theme_pack`).
 //!
@@ -101,6 +102,11 @@ pub const DEFAULT_PHOTO_SHADE: f64 = 0.62;
 pub const NAV_MUTED: f64 = 0.74;
 /// The selected nav item is the nav ink this much over the nav background (`NAV_SELECTION`).
 pub const NAV_SELECTION: f64 = 0.14;
+/// How the navigation is framed: a plain column, or flat color blocks on the page joined by a
+/// rounded corner to a bar across its top (`NAV_FRAMES` in the UI).
+pub const NAV_FRAMES: &[&str] = &["none", "elbow"];
+/// The most colors `nav.blocks` may list (`MAX_NAV_BLOCKS` in the UI).
+pub const MAX_NAV_BLOCKS: usize = 6;
 /// The smallest shade over a cover photo: white text on black at this opacity over a white
 /// photo still reads at 4.5:1.
 pub const MIN_PHOTO_SHADE: f64 = 0.55;
@@ -295,10 +301,12 @@ pub fn validate_app_theme(input: &Value) -> Checked {
     if let Some(h) = o.get("headings")
         && let Some(h) = v.obj("headings", h)
     {
-        v.only("headings", h, &["case", "tracking", "weight", "icons"]);
+        v.only("headings", h, &["case", "tracking", "weight", "icons", "bar"]);
         let mut m = Map::new();
-        if let Some(b) = h.get("icons").and_then(|x| v.boolean("headings.icons", x)) {
-            m.insert("icons".into(), b.into());
+        for k in ["icons", "bar"] {
+            if let Some(b) = h.get(k).and_then(|x| v.boolean(&format!("headings.{k}"), x)) {
+                m.insert(k.into(), b.into());
+            }
         }
         pick(&mut v, &mut m, h, "headings", "case", HEADING_CASES);
         number(&mut v, &mut m, h, "headings", "tracking", -0.05, 0.3);
@@ -386,18 +394,38 @@ pub fn validate_app_theme(input: &Value) -> Checked {
     if let Some(n) = o.get("nav")
         && let Some(n) = v.obj("nav", n)
     {
-        v.only("nav", n, &["bg", "ink", "selected"]);
+        v.only("nav", n, &["bg", "ink", "selected", "frame", "blocks"]);
         let bg = v.color("nav.bg", n.get("bg").unwrap_or(&Value::Null), false);
         let ink = v.color("nav.ink", n.get("ink").unwrap_or(&Value::Null), false);
         let selected = n.get("selected").map(|x| v.color("nav.selected", x, false));
+        let frame = n.get("frame").map(|x| v.choice("nav.frame", x, NAV_FRAMES));
+        let mut blocks = Vec::new();
+        if let Some(b) = n.get("blocks") {
+            match b.as_array() {
+                Some(list) if (1..=MAX_NAV_BLOCKS).contains(&list.len()) => {
+                    for (i, c) in list.iter().enumerate() {
+                        if let Some(c) = v.color(&format!("nav.blocks[{i}]"), c, false) {
+                            blocks.push(c);
+                        }
+                    }
+                }
+                _ => v.err("nav.blocks", format!("must be a list of 1 to {MAX_NAV_BLOCKS} colors")),
+            }
+        }
         if let (Some(bg), Some(ink), None | Some(Some(_))) = (bg, ink, &selected) {
             let selected = selected.flatten();
             let mut m = serde_json::json!({"bg": bg, "ink": ink});
             if let Some(s) = &selected {
                 m["selected"] = s.clone().into();
             }
+            if let Some(Some(f)) = frame {
+                m["frame"] = f.into();
+            }
+            if !blocks.is_empty() {
+                m["blocks"] = blocks.iter().cloned().map(Value::from).collect::<Vec<_>>().into();
+            }
             out.insert("nav".into(), m);
-            nav = Some((bg, ink, selected));
+            nav = Some((bg, ink, selected, blocks));
         }
     }
 
@@ -459,11 +487,14 @@ pub fn validate_app_theme(input: &Value) -> Checked {
                 floor(&mut v, "accent-ink", &on, &label, &mix_over(&accent, under, shade), 4.5);
             }
         }
-        if let Some((bg, ink, selected)) = &nav {
+        if let Some((bg, ink, selected, blocks)) = &nav {
             floor(&mut v, "nav.ink", ink, "nav.bg", bg, 4.5);
             floor(&mut v, "nav.ink muted", &mix_over(ink, bg, NAV_MUTED), "nav.bg", bg, 4.5);
             let selected = selected.clone().unwrap_or_else(|| mix_over(ink, bg, NAV_SELECTION));
             floor(&mut v, "nav.ink", ink, "the selected nav item", &selected, 4.5);
+            for (i, c) in blocks.iter().enumerate() {
+                floor(&mut v, "nav.ink", ink, &format!("nav.blocks[{i}]"), c, 4.5);
+            }
         }
     }
     if !v.errors.is_empty() {
@@ -543,6 +574,11 @@ mod tests {
             Box::new(|t| t["nav"] = json!({"bg": "rgb(0,0,0)", "ink": "#ffffff"})),
             Box::new(|t| t["nav"] = json!({"bg": "#1a1f19", "ink": "#efeee3", "selected": "#a0a890"})),
             Box::new(|t| t["nav"] = json!({"bg": "#1a1f19", "ink": "#efeee3", "selected": "olive"})),
+            Box::new(|t| t["nav"] = json!({"bg": "#ffbc80", "ink": "#000000", "frame": "corner"})),
+            Box::new(|t| t["nav"] = json!({"bg": "#ffbc80", "ink": "#000000", "frame": "elbow", "blocks": []})),
+            Box::new(|t| t["nav"] = json!({"bg": "#ffbc80", "ink": "#000000", "blocks": "#c2a2e7"})),
+            Box::new(|t| t["nav"] = json!({"bg": "#ffbc80", "ink": "#000000", "blocks": ["#c2a2e7", "#000000"]})),
+            Box::new(|t| t["nav"] = json!({"bg": "#ffbc80", "ink": "#000000", "blocks": vec!["#c2a2e7"; 7]})),
             Box::new(|t| t["texture"] = json!({"image": "https://example.com/x.png"})),
             Box::new(|t| t["texture"] = json!({"image": "assets/x.svg"})),
             Box::new(|t| t["texture"] = json!({"image": "assets/../x.png"})),
@@ -557,6 +593,7 @@ mod tests {
             Box::new(|t| t["labels"] = json!({"size": 12})),
             Box::new(|t| t["labels"] = json!("upper")),
             Box::new(|t| t["headings"] = json!({"icons": "no"})),
+            Box::new(|t| t["headings"] = json!({"bar": "yes"})),
             Box::new(|t| t["effects"] = json!({"selected": "accent"})),
             Box::new(|t| t["effects"] = json!({"lit": "glow"})),
             Box::new(|t| t["photos"] = json!({"reading": "corner"})),
@@ -578,11 +615,12 @@ mod tests {
     fn text_weights_heading_icons_and_selected_fill() {
         let mut t = base();
         t["weights"] = json!({"body": 400, "label": 500, "strong": 550});
-        t["headings"] = json!({"weight": 450, "icons": false});
+        t["headings"] = json!({"weight": 450, "icons": false, "bar": true});
         t["effects"] = json!({"selected": "selection", "lit": "tint"});
         let out = validate_app_theme(&t).unwrap();
         assert_eq!(out["weights"], json!({"body": 400.0, "label": 500.0, "strong": 550.0}));
         assert_eq!(out["headings"]["icons"], false);
+        assert_eq!(out["headings"]["bar"], true);
         assert_eq!(out["effects"]["selected"], "selection");
         assert_eq!(out["effects"]["lit"], "tint");
     }
@@ -607,6 +645,11 @@ mod tests {
         t["nav"] = json!({"bg": "#1A1F19", "ink": "#EFEEE3", "selected": "#3B4832"});
         let out = validate_app_theme(&t).unwrap();
         assert_eq!(out["nav"]["selected"], "#3b4832");
+        // A framed rail: the nav text reads on every block.
+        t["nav"] = json!({"bg": "#FFBC80", "ink": "#000000", "selected": "#f2decd", "frame": "elbow", "blocks": ["#C2A2E7", "#9aaee8"]});
+        let out = validate_app_theme(&t).unwrap();
+        assert_eq!(out["nav"]["frame"], "elbow");
+        assert_eq!(out["nav"]["blocks"], json!(["#c2a2e7", "#9aaee8"]));
         // A deep accent's tint keeps its white ink readable over any photo.
         t["photos"] = json!({"layout": "cover", "overlay": "tint", "shade": 0.85});
         assert!(validate_app_theme(&t).is_ok());
@@ -662,6 +705,7 @@ mod tests {
         assert_eq!(list("PHOTO_FRAMES"), own(PHOTO_FRAMES));
         assert_eq!(list("PHOTO_OVERLAYS"), own(PHOTO_OVERLAYS));
         assert_eq!(list("PHOTO_FALLBACKS"), own(PHOTO_FALLBACKS));
+        assert_eq!(list("NAV_FRAMES"), own(NAV_FRAMES));
         let number = |name: &str| -> f64 {
             let start = src.find(&format!("export const {name} = ")).unwrap_or_else(|| panic!("{name} not found"));
             let rest = &src[start + name.len() + 16..];
@@ -671,6 +715,7 @@ mod tests {
         assert_eq!(number("MIN_PHOTO_SHADE"), MIN_PHOTO_SHADE);
         assert_eq!(number("NAV_MUTED"), NAV_MUTED);
         assert_eq!(number("NAV_SELECTION"), NAV_SELECTION);
+        assert_eq!(number("MAX_NAV_BLOCKS"), MAX_NAV_BLOCKS as f64);
     }
 
     /// Every app theme shipped in the official packs passes.

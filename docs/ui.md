@@ -238,7 +238,8 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
                                     //   naming fonts the pack carries (below), with display and body as the fallback
   "headings": { "case": "upper", "tracking": 0.1, "weight": 500 }, // optional: case normal | upper | small-caps,
                                     //   tracking -0.05–0.3 em, weight 300–900 (page headings and card titles),
-                                    //   "icons": false drops the icon in front of dashboard section headings
+                                    //   "icons": false drops the icon in front of dashboard section headings,
+                                    //   "bar": true runs them into a rounded accent bar across the line
   "weights": { "body": 400, "label": 600, "strong": 700 }, // optional: how heavy text is drawn: body text 300–500,
                                     //   labels (tile names, chips, field labels) 400–700, strong text (buttons,
                                     //   tabs, navigation, values) 500–800; these are the defaults
@@ -271,7 +272,8 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
   "glass": { "opacity": 0.55, "blur": 22 },
   // ---- optional: area photos and the nav ----
   "photos": { "layout": "top", "frame": "flush", "height": 150, "fallback": "tint", "reading": "badge" },
-  "nav": { "bg": "#434E3D", "ink": "#F6F5EB", "selected": "#5A6551" },  // selected: optional
+  "nav": { "bg": "#434E3D", "ink": "#F6F5EB", "selected": "#5A6551" },  // selected: optional;
+                                    //   "frame": "elbow" and "blocks": ["#9AAEE8", …] (1–6) draw it as a console frame
   "texture": { "image": "assets/plaster.png", "size": 240 }  // theme packs only (below)
 }
 ```
@@ -336,6 +338,20 @@ a dark rail beside a light page. Muted nav text is the ink at 74% over `bg`, the
 ink, the muted ink and the ink on the selected item must reach 4.5:1. The
 focus ring there is drawn in the nav ink. Without `nav` the rail keeps the page's colors.
 
+**Nav frame.** `nav.frame` is `none` (the default: a column in the nav colors) or `elbow`, a
+sci-fi console frame drawn on the page background: the rail widens to 9rem and becomes a stack
+of flat blocks, under a cap in `nav.bg` whose wide rounded top-left corner turns into a bar
+across the top of the page (segments of `nav.bg` and the block colors, with a rounded end and a
+rounded inner corner where it meets the rail); each link is a block with its icon at the top
+left and its label in caps, in the display face, at the bottom right; the selected one is filled
+with `nav.selected` and marked with a stripe of nav ink; and the foot (notifications, what's
+new, quick actions, Settings) is a trunk in `nav.bg` running to the bottom and rounding off. On
+phones the menu button sits in a block of `nav.bg` that turns into a bar along the bottom of the
+app bar, and the menu lists its pages as blocks on the page background. `nav.blocks` (1–6
+colors) fill the links in turn (repeated as needed; `nav.bg` when absent), and the nav ink must
+reach 4.5:1 on each. The frame is `data-nav-frame` on the root (`applyTheme`), and the colors
+are `--nav-block-1` to `--nav-block-6`. Without `elbow`, `blocks` are checked but unused.
+
 **Text weights.** `weights` sets how heavy text is drawn, for quiet themes whose faces read best
 light: `body` for running text, `label` for tile names, chips, badges and field labels, and
 `strong` for buttons, tabs, navigation, values and emphasis. Components never write a fixed
@@ -347,7 +363,8 @@ A dashboard with its own theme puts the defaults back, with its `body_weight` as
 `var(--chosen)` and lettered in `var(--chosen-ink)`: the ink and page colors, or, with
 `effects.selected: "selection"`, the theme's `selection` and `selection-ink` (already held to
 4.5:1). `headings.icons: false` hides the icon in front of dashboard section headings
-(`--heading-icon`).
+(`--heading-icon`), and `headings.bar: true` runs those headings into a rounded bar in the
+accent color across the rest of the line (`--heading-bar`, `none` or `block`).
 
 **Caption labels.** `labels` sets the small captions over and beside things: field labels, a media
 card's source, a dashboard section's note and the home greeting. They can take the theme's
@@ -393,7 +410,7 @@ backdrop with the texture over it, drawn by `body::before`) and `--page-texture-
 switch knobs), `--surface-filter` and `--card-blur` (glass); `--text-glow`; `--scanlines` (0 or 1);
 `--corner-shape` (one to four values, like `border-radius`), `--corner-cut` and `--corner-odd-cut`;
 `--radius-pill`, `--pill-shape`, `--pill-cut` and `--pill-odd-cut`; `--radius-dot` and `--dot-shape`; `--display-weight`, `--tracking`,
-`--title-transform`, `--title-caps` and `--heading-icon` (headings); `--weight-body`, `--weight-label` and `--weight-strong`
+`--title-transform`, `--title-caps`, `--heading-icon` and `--heading-bar` (headings); `--weight-body`, `--weight-label` and `--weight-strong`
 (text weights); `--label-font`, `--label-transform`, `--label-caps` and `--label-tracking` (caption labels); `--chosen` and `--chosen-ink` (selected fills); `--lit` and `--lit-ink` (lit controls); `--focus-style` and `--focus-w` (the focus ring);
 `--icon-stroke`; `--photo-display`, `--photo-cover`, `--photo-position`, `--photo-h`, `--photo-inset`,
 `--photo-arch`, `--photo-shade`, `--photo-overlay-color`, `--photo-ink`, `--photo-fallback-display`,
@@ -402,9 +419,10 @@ switch knobs), `--surface-filter` and `--card-blur` (glass); `--text-glow`; `--s
 (area photos: plain values, which the area card mixes with its own scope's padding, corners and
 colors); `--nav-bg`, `--nav-menu-bg`, `--nav-surface`, `--nav-ink`, `--nav-ink-muted`, `--nav-hover`,
 `--nav-line`, `--nav-selection`, `--nav-selection-soft` and `--nav-focus` (the rail and phone menu
-set the page variables from these in their own scope).
+set the page variables from these in their own scope); `--nav-block-1` to `--nav-block-6` (an
+`elbow` frame's blocks).
 Panels that draw on `--surface` also set `backdrop-filter: var(--surface-filter)`. Themed dashboards
-reset the glass, glow, corner-shape, pill, dot, icon-stroke and photo variables in their scope. Derived in CSS with `color-mix()`: `--ink-faint`, `--accent-soft`, `--on-soft`,
+reset the glass, glow, corner-shape, pill, dot, icon-stroke, heading and photo variables in their scope. Derived in CSS with `color-mix()`: `--ink-faint`, `--accent-soft`, `--on-soft`,
 `--danger-soft`, `--warn-soft`.
 
 Where the state tokens are used: climate dial and sensor graphs (`state-heat`, `state-cool`), lock

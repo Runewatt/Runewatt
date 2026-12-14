@@ -412,6 +412,25 @@ describe('area photos and nav colors', () => {
     expect(!pale.ok && pale.errors[0]).toMatch(/selected nav item/)
     expect(validateTheme({ ...base(), nav: { bg: '#1a1f19', ink: '#efeee3', selected: 'olive' } }).ok).toBe(false)
   })
+
+  it('frames the rail with color blocks the nav text reads on', () => {
+    const nav = { bg: '#ffbc80', ink: '#000000', selected: '#f2decd', frame: 'elbow', blocks: ['#c2a2e7', '#9aaee8'] }
+    const r = validateTheme({ ...base(), nav })
+    if (!r.ok) throw new Error(r.errors.join('; '))
+    expect(r.theme.nav).toEqual(nav)
+    const v = themeVars(r.theme)
+    // The blocks repeat to fill all six.
+    expect([1, 2, 3, 4, 5, 6].map((i) => v[`--nav-block-${i}`])).toEqual(['#c2a2e7', '#9aaee8', '#c2a2e7', '#9aaee8', '#c2a2e7', '#9aaee8'])
+    expect(auditTheme(r.theme).filter((row) => row.bg.startsWith('nav.blocks')).map((row) => row.pass)).toEqual([true, true])
+    // Without blocks, the frame fills its links with the nav background.
+    const plain = validateTheme({ ...base(), nav: { bg: '#ffbc80', ink: '#000000', frame: 'elbow' } })
+    expect(plain.ok && themeVars(plain.theme)['--nav-block-4']).toBe('#ffbc80')
+    const dark = validateTheme({ ...base(), nav: { ...nav, blocks: ['#c2a2e7', '#3a3247'] } })
+    expect(!dark.ok && dark.errors[0]).toMatch(/nav\.blocks\[1\]/)
+    expect(validateTheme({ ...base(), nav: { ...nav, frame: 'corner' } }).ok).toBe(false)
+    expect(validateTheme({ ...base(), nav: { ...nav, blocks: [] } }).ok).toBe(false)
+    expect(validateTheme({ ...base(), nav: { ...nav, blocks: Array(7).fill('#c2a2e7') } }).ok).toBe(false)
+  })
 })
 
 describe('pack textures', () => {
@@ -448,20 +467,20 @@ describe('text weights, heading icons and selected fills', () => {
     const r = validateTheme(base())
     if (!r.ok) throw new Error(r.errors.join('; '))
     const v = themeVars(r.theme)
-    expect([v['--weight-body'], v['--weight-label'], v['--weight-strong'], v['--heading-icon']]).toEqual(['400', '600', '700', 'inline-flex'])
+    expect([v['--weight-body'], v['--weight-label'], v['--weight-strong'], v['--heading-icon'], v['--heading-bar']]).toEqual(['400', '600', '700', 'inline-flex', 'none'])
     expect([v['--chosen'], v['--chosen-ink']]).toEqual([v['--ink'], v['--bg']])
   })
 
   it('compiles light weights, no heading icons and selection fills', () => {
-    const r = validateTheme({ ...base(), weights: { body: 400, label: 500, strong: 500 }, headings: { icons: false }, effects: { selected: 'selection' } })
+    const r = validateTheme({ ...base(), weights: { body: 400, label: 500, strong: 500 }, headings: { icons: false, bar: true }, effects: { selected: 'selection' } })
     if (!r.ok) throw new Error(r.errors.join('; '))
     const v = themeVars(r.theme)
-    expect([v['--weight-label'], v['--weight-strong'], v['--heading-icon']]).toEqual(['500', '500', 'none'])
+    expect([v['--weight-label'], v['--weight-strong'], v['--heading-icon'], v['--heading-bar']]).toEqual(['500', '500', 'none', 'block'])
     expect([v['--chosen'], v['--chosen-ink']]).toEqual([v['--selection'], v['--selection-ink']])
   })
 
   it('refuses weights out of range and unknown fills', () => {
-    for (const bad of [{ weights: { body: 200 } }, { weights: { strong: 900 } }, { weights: 500 }, { headings: { icons: 'no' } }, { effects: { selected: 'accent' } }]) {
+    for (const bad of [{ weights: { body: 200 } }, { weights: { strong: 900 } }, { weights: 500 }, { headings: { icons: 'no' } }, { headings: { bar: 'yes' } }, { effects: { selected: 'accent' } }]) {
       expect(validateTheme({ ...base(), ...bad }).ok, JSON.stringify(bad)).toBe(false)
     }
     const r = validateTheme({ ...base(), weights: { bold: 600 } })

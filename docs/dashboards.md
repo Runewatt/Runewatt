@@ -358,15 +358,16 @@ Appearance, in the same JSON the Appearance page imports and exports (docs/ui.md
 
 - unknown keys are errors, and colors are hex only (`#rgb` or `#rrggbb`, no alpha);
 - fonts, backdrop patterns, borders, corners, pills, dots, shadows, focus rings, selected fills,
-  lit controls, heading cases and photo layouts, frames, overlays, fallbacks and readings come from the UI's built-in lists (a unit test compares the lists with `web/src/themes/schema.ts`),
+  lit controls, heading cases, nav frames and photo layouts, frames, overlays, fallbacks and readings come from the UI's built-in lists (a unit test compares the lists with `web/src/themes/schema.ts`),
   and a face in `font.faces` must be a family the pack's `fonts` declare;
 - ink must reach 4.5:1 on `bg`, `surface`, `surface-2`, every backdrop field and glass over
   each; muted ink 3:1 on `surface`; `accent-ink` 3:1 on `accent`, and 4.5:1 over a photo tint
   laid on black and on white; nav ink, muted nav ink and the selected nav item 4.5:1 on `nav.bg`
-  (nav ink on `nav.selected` too, when a theme gives the selected item its own fill);
+  (nav ink on `nav.selected` too, when a theme gives the selected item its own fill, and on each
+  of the 1–6 `nav.blocks`);
 - text `weights` stay in range (body 300–500, label 400–700, strong 500–800),
-  `headings.icons` is true or false, and `labels` take a heading case, tracking -0.05–0.3 em and
-  a face slot (`display`, `body` or `numbers`);
+  `headings.icons` and `headings.bar` are true or false, and `labels` take a heading case,
+  tracking -0.05–0.3 em and a face slot (`display`, `body` or `numbers`);
 - a `texture` names a PNG, WebP or JPEG under `assets/` in the same pack, at most 512 px on a side
   and 256 KiB. Each of its pixels is laid over `bg` (and under the glass surface, for glass
   themes): ink must reach 3:1 on every one and 4.5:1 on all but the darkest 1%. When the pack is

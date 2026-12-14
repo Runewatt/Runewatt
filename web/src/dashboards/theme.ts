@@ -700,7 +700,7 @@ export function compileTheme(theme: DashboardTheme, assets: AssetResolver = () =
   // And how an app theme frames area photos: a dashboard theme's cards draw them the default way.
   Object.assign(v, photoVars(undefined))
   // Its text weights, heading icons, selected and lit fills too; body text takes the dashboard's own weight.
-  Object.assign(v, { '--weight-body': v['--body-weight'], '--weight-label': '600', '--weight-strong': '700', '--heading-icon': 'inline-flex', '--chosen': tok.ink!, '--chosen-ink': tok.bg! })
+  Object.assign(v, { '--weight-body': v['--body-weight'], '--weight-label': '600', '--weight-strong': '700', '--heading-icon': 'inline-flex', '--heading-bar': 'none', '--chosen': tok.ink!, '--chosen-ink': tok.bg! })
   Object.assign(v, litVars(undefined, tok))
   // And its small-caption treatment: captions take the dashboard's body face, as written.
   Object.assign(v, { '--label-font': v['--font-body'], '--label-transform': 'none', '--label-caps': 'normal', '--label-tracking': '0em' })

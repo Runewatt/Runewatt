@@ -37,6 +37,7 @@
   --weight-label: 600;
   --weight-strong: 700;
   --heading-icon: inline-flex;
+  --heading-bar: none;
   /* Selected tabs, chips and segments (a theme's `effects.selected`). */
   --chosen: var(--ink);
   --chosen-ink: var(--bg);
@@ -88,6 +89,11 @@
 
   color-scheme: dark;
   -webkit-text-size-adjust: 100%;
+}
+
+/* An `elbow` nav frame (a theme's `nav.frame`, NavRail.vue) is a wider rail of labeled blocks. */
+:root[data-nav-frame='elbow'] {
+  --nav-w: 9rem;
 }
 
 /* Browsers that can't draw corner shapes round every corner instead; there, a theme's cut and

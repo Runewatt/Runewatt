@@ -532,6 +532,122 @@ ul {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/*
+ * An `elbow` frame (a theme's `nav.frame`, data-nav-frame on the root; NavRail.vue draws it on
+ * wider screens): the menu button sits in a block of the nav color with a wide rounded corner
+ * that turns into a bar along the bottom of the app bar, and the menu lists its pages as flat
+ * blocks in the `nav.blocks` colors on the page background.
+ */
+@media (max-width: 760px) {
+  [data-nav-frame='elbow'] .appbar {
+    padding-left: 0;
+    background: var(--bg);
+    backdrop-filter: none;
+    border-bottom: 0;
+  }
+  [data-nav-frame='elbow'] .appbar::before,
+  [data-nav-frame='elbow'] .appbar::after {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+  }
+  [data-nav-frame='elbow'] .appbar::after {
+    left: 0;
+    right: 6px;
+    bottom: 0;
+    height: 8px;
+    border-radius: 0 999px 999px 0;
+    background: linear-gradient(90deg, var(--nav-bg) 0 calc(58% - 6px), transparent 0 58%, var(--nav-block-2) 0 calc(82% - 6px), transparent 0 82%, var(--nav-block-1) 0 calc(100% - 30px), transparent 0 calc(100% - 24px), var(--nav-block-6) 0);
+  }
+  [data-nav-frame='elbow'] .appbar::before {
+    left: 56px;
+    bottom: 8px;
+    width: 12px;
+    height: 12px;
+    background: radial-gradient(circle at 100% 0, transparent 11.5px, var(--nav-bg) 12px);
+  }
+  [data-nav-frame='elbow'] .burger {
+    align-self: stretch;
+    width: 56px;
+    height: auto;
+    margin-top: 6px;
+    margin-right: 14px;
+    border-radius: 26px 0 0 0;
+    background: var(--nav-bg);
+    color: var(--nav-ink);
+  }
+  [data-nav-frame='elbow'] .burger:hover,
+  [data-nav-frame='elbow'] .burger:active {
+    background: var(--nav-bg);
+    filter: brightness(1.12);
+  }
+}
+[data-nav-frame='elbow'] .drawer {
+  /* The menu itself is on the page; its items take the nav colors. */
+  --ink: inherit;
+  --ink-muted: inherit;
+  --surface: inherit;
+  --surface-2: inherit;
+  --line: inherit;
+  --selection: inherit;
+  --selection-soft: inherit;
+  --focus: inherit;
+  background: var(--bg);
+  border-right: 0;
+}
+[data-nav-frame='elbow'] .head {
+  margin-bottom: 10px;
+  padding: 10px 4px 8px 18px;
+  border-radius: 30px 0 0 0;
+  background: var(--nav-bg);
+}
+[data-nav-frame='elbow'] .head .brand,
+[data-nav-frame='elbow'] .head .bar-btn {
+  color: var(--nav-ink);
+  text-transform: uppercase;
+}
+[data-nav-frame='elbow'] ul {
+  gap: 4px;
+}
+[data-nav-frame='elbow'] .places {
+  border: 0;
+  padding: 0;
+}
+[data-nav-frame='elbow'] .item {
+  min-height: 44px;
+  border-radius: 0;
+  color: var(--nav-ink);
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  font-size: var(--t-m);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+[data-nav-frame='elbow'] .item :deep(svg) {
+  color: var(--nav-ink);
+}
+[data-nav-frame='elbow'] li:nth-child(6n + 1) .item { background: var(--nav-block-1); }
+[data-nav-frame='elbow'] li:nth-child(6n + 2) .item { background: var(--nav-block-2); }
+[data-nav-frame='elbow'] li:nth-child(6n + 3) .item { background: var(--nav-block-3); }
+[data-nav-frame='elbow'] li:nth-child(6n + 4) .item { background: var(--nav-block-4); }
+[data-nav-frame='elbow'] li:nth-child(6n + 5) .item { background: var(--nav-block-5); }
+[data-nav-frame='elbow'] li:nth-child(6n + 6) .item { background: var(--nav-block-6); }
+[data-nav-frame='elbow'] li .item[aria-current='page'] {
+  background: var(--nav-selection-soft);
+  box-shadow: inset 6px 0 0 var(--nav-ink);
+}
+[data-nav-frame='elbow'] li .item.quiet {
+  background: none;
+  color: var(--ink-muted);
+}
+[data-nav-frame='elbow'] li .item.quiet :deep(svg) {
+  color: var(--ink-muted);
+}
+@media (hover: hover) {
+  [data-nav-frame='elbow'] .item:hover {
+    filter: brightness(1.12);
+  }
+}
 .menu-enter-active,
 .menu-leave-active {
   transition: opacity 220ms var(--ease-out);

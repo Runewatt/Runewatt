@@ -193,6 +193,39 @@ function onKey(e: KeyboardEvent) {
   padding: 16px;
 }
 .plugin-shell > .main > :not(.plugin-page) { flex-shrink: 0; }
+/*
+ * An `elbow` nav frame (NavRail.vue) turns at its top into a bar across the page: the nav color,
+ * then blocks in the `nav.blocks` colors with a rounded end, and a rounded inner corner where it
+ * meets the rail. The page starts below it.
+ */
+@media (min-width: 761px) {
+  [data-nav-frame='elbow'] .shell:not(.share)::before,
+  [data-nav-frame='elbow'] .shell:not(.share)::after {
+    content: '';
+    position: absolute;
+    z-index: 21;
+    pointer-events: none;
+  }
+  [data-nav-frame='elbow'] .shell:not(.share)::before {
+    top: 12px;
+    left: calc(var(--nav-w) - 1px);
+    right: clamp(16px, 3vw, 40px);
+    height: 18px;
+    border-radius: 0 999px 999px 0;
+    background: linear-gradient(90deg, var(--nav-bg) 0 calc(58% - 8px), transparent 0 58%, var(--nav-block-2) 0 calc(80% - 8px), transparent 0 80%, var(--nav-block-1) 0 calc(100% - 52px), transparent 0 calc(100% - 44px), var(--nav-block-6) 0);
+  }
+  [data-nav-frame='elbow'] .shell:not(.share)::after {
+    top: 30px;
+    left: var(--nav-w);
+    width: 24px;
+    height: 24px;
+    background: radial-gradient(circle at 100% 100%, transparent 23.5px, var(--nav-bg) 24px);
+  }
+  [data-nav-frame='elbow'] .shell:not(.share) > .main {
+    margin-top: 42px;
+    padding-top: clamp(12px, 2vw, 28px);
+  }
+}
 .skip {
   position: fixed;
   left: 12px;

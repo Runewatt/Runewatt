@@ -268,6 +268,124 @@ onBeforeUnmount(() => {
   border-radius: 6px;
   padding: 1px 6px;
 }
+/*
+ * An `elbow` frame (a theme's `nav.frame`, data-nav-frame on the root): flat blocks on the page
+ * instead of a column. A cap in the nav color with a wide rounded corner (App.vue draws the bar
+ * it turns into across the top), a block per link in the `nav.blocks` colors with its label in
+ * caps at the bottom right, and the foot as a trunk that runs to the bottom and rounds off.
+ */
+[data-nav-frame='elbow'] .rail {
+  align-items: stretch;
+  gap: 6px;
+  padding: 12px 0 12px 12px;
+  border-right: 0;
+  background: transparent;
+}
+[data-nav-frame='elbow'] .mark {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  height: 84px;
+  padding: 0 0 10px 16px;
+  border-radius: 64px 0 0 0;
+  background: var(--nav-bg);
+}
+[data-nav-frame='elbow'] .links {
+  gap: 6px;
+}
+[data-nav-frame='elbow'] .link {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6px;
+  width: auto;
+  min-height: 46px;
+  padding: 5px 10px 5px 14px;
+  border-radius: 0;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: var(--t-s);
+  font-weight: var(--display-weight);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+[data-nav-frame='elbow'] .links li:nth-child(6n + 1) .link { background: var(--nav-block-1); }
+[data-nav-frame='elbow'] .links li:nth-child(6n + 2) .link { background: var(--nav-block-2); }
+[data-nav-frame='elbow'] .links li:nth-child(6n + 3) .link { background: var(--nav-block-3); }
+[data-nav-frame='elbow'] .links li:nth-child(6n + 4) .link { background: var(--nav-block-4); }
+[data-nav-frame='elbow'] .links li:nth-child(6n + 5) .link { background: var(--nav-block-5); }
+[data-nav-frame='elbow'] .links li:nth-child(6n + 6) .link { background: var(--nav-block-6); }
+[data-nav-frame='elbow'] .links .link.active,
+[data-nav-frame='elbow'] .foot .link.active {
+  background: var(--selection-soft);
+  box-shadow: inset 6px 0 0 var(--ink);
+}
+[data-nav-frame='elbow'] .link-icon,
+[data-nav-frame='elbow'] .link.active .link-icon,
+[data-nav-frame='elbow'] .news-icon {
+  align-self: flex-start;
+  width: 24px;
+  height: 24px;
+  background: none;
+  color: var(--ink);
+}
+[data-nav-frame='elbow'] .link-label {
+  text-align: right;
+  line-height: 1.1;
+}
+[data-nav-frame='elbow'] .link:hover,
+[data-nav-frame='elbow'] .news-btn:hover,
+[data-nav-frame='elbow'] .palette-btn:hover {
+  filter: brightness(1.12);
+}
+[data-nav-frame='elbow'] .link:hover .link-icon {
+  background: none;
+}
+[data-nav-frame='elbow'] .link-pip {
+  top: -4px;
+  right: -8px;
+}
+[data-nav-frame='elbow'] .link-pip.left {
+  left: -6px;
+}
+[data-nav-frame='elbow'] .link-attn {
+  top: -4px;
+  right: -14px;
+}
+[data-nav-frame='elbow'] .foot {
+  flex: 1 0 auto;
+  align-content: end;
+  justify-items: stretch;
+  gap: 4px;
+  margin-top: 0;
+  padding: 12px 0 40px;
+  border-radius: 0 0 0 48px;
+  background: var(--nav-bg);
+}
+[data-nav-frame='elbow'] .foot .link,
+[data-nav-frame='elbow'] .news-btn,
+[data-nav-frame='elbow'] .palette-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: auto;
+  min-height: 34px;
+  padding: 4px 10px 4px 14px;
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: var(--t-xs);
+  font-weight: var(--display-weight);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-align: right;
+}
+[data-nav-frame='elbow'] .kbd {
+  border-color: currentColor;
+}
 /* Phones use the app bar and its menu (PhoneNav.vue) instead. */
 @media (max-width: 760px) {
   .rail {

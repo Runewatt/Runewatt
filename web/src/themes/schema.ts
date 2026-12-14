@@ -193,6 +193,15 @@ export const MIN_PHOTO_SHADE = 0.55
 export const NAV_MUTED = 0.74
 /** The selected nav item: the nav ink this much over the nav background. */
 export const NAV_SELECTION = 0.14
+/**
+ * How the navigation rail and phone menu are framed: `none` (a plain column in the nav colors)
+ * or `elbow` (flat color blocks on the page, the rail joined by a rounded corner to a bar across
+ * the top of the page, like a sci-fi console). Kept in step with the server.
+ */
+export const NAV_FRAMES = ['none', 'elbow'] as const
+export type NavFrame = (typeof NAV_FRAMES)[number]
+/** The most colors `nav.blocks` may list. */
+export const MAX_NAV_BLOCKS = 6
 
 export interface Theme {
   id: string
@@ -235,9 +244,11 @@ export interface Theme {
   }
   /**
    * How headings are set: `case`, `tracking` (letter spacing in em, -0.05 to 0.3), `weight`
-   * (300 to 900) and whether section headings show their icon (`icons`, true by default).
+   * (300 to 900), whether section headings show their icon (`icons`, true by default) and
+   * whether they run into a rounded bar in the accent color across the rest of the line (`bar`,
+   * false by default).
    */
-  headings?: { case?: HeadingCase; tracking?: number; weight?: number; icons?: boolean }
+  headings?: { case?: HeadingCase; tracking?: number; weight?: number; icons?: boolean; bar?: boolean }
   /**
    * How heavy text is drawn: `body` text (300–500, 400 by default), `label`s such as tile names,
    * chips and field labels (400–700, 600 by default) and `strong` text such as buttons, tabs,
@@ -268,9 +279,12 @@ export interface Theme {
   photos?: { layout?: PhotoLayout; frame?: PhotoFrame; height?: number; shade?: number; overlay?: PhotoOverlay; fallback?: PhotoFallback; reading?: PhotoReading }
   /**
    * The navigation rail's (and phone menu's) own background and text color, and optionally the
-   * selected item's fill (by default the ink at NAV_SELECTION over the background).
+   * selected item's fill (by default the ink at NAV_SELECTION over the background). `frame`
+   * says how the rail is drawn (see NAV_FRAMES); an `elbow` frame fills its links, in turn, with
+   * the `blocks` colors (1 to MAX_NAV_BLOCKS, `bg` by default), and the nav ink must read on
+   * each of them.
    */
-  nav?: { bg: string; ink: string; selected?: string }
+  nav?: { bg: string; ink: string; selected?: string; frame?: NavFrame; blocks?: string[] }
   /**
    * A small image from the theme's pack tiled over the page, `size` px wide (16–512). Served by
    * the server as `asset:<id>` after it checked that ink reads over it, so it's drawn only for
@@ -504,7 +518,7 @@ export function validateTheme(input: unknown): ValidationResult {
     if (!isObj(headings)) errors.push(tr('ty.object_like', { key: '"headings"', example: '{"case": "upper", "tracking": 0.1, "weight": 500}' }))
     else {
       outHeadings = {}
-      const { case: kase, tracking, weight, icons } = headings
+      const { case: kase, tracking, weight, icons, bar } = headings
       if (kase !== undefined) {
         if (!(HEADING_CASES as readonly unknown[]).includes(kase)) errors.push(tr('ty.one_of', { key: 'headings.case', list: HEADING_CASES.join(', ') }))
         else outHeadings.case = kase as HeadingCase
@@ -521,7 +535,11 @@ export function validateTheme(input: unknown): ValidationResult {
         if (typeof icons !== 'boolean') errors.push(tr('ty.bool', { key: 'headings.icons' }))
         else outHeadings.icons = icons
       }
-      for (const k of Object.keys(headings)) if (!['case', 'tracking', 'weight', 'icons'].includes(k)) warnings.push(tr('ty.unknown_setting', { key: `headings.${k}` }))
+      if (bar !== undefined) {
+        if (typeof bar !== 'boolean') errors.push(tr('ty.bool', { key: 'headings.bar' }))
+        else outHeadings.bar = bar
+      }
+      for (const k of Object.keys(headings)) if (!['case', 'tracking', 'weight', 'icons', 'bar'].includes(k)) warnings.push(tr('ty.unknown_setting', { key: `headings.${k}` }))
     }
   }
 
@@ -623,10 +641,17 @@ export function validateTheme(input: unknown): ValidationResult {
     else {
       for (const k of ['bg', 'ink'] as const) if (!isColor(nav[k])) errors.push(tr('ty.color', { key: `nav.${k}`, value: JSON.stringify(nav[k] ?? null).slice(0, 40) }))
       if (nav.selected !== undefined && !isColor(nav.selected)) errors.push(tr('ty.color', { key: 'nav.selected', value: JSON.stringify(nav.selected).slice(0, 40) }))
-      for (const k of Object.keys(nav)) if (!['bg', 'ink', 'selected'].includes(k)) warnings.push(tr('ty.unknown_setting', { key: `nav.${k}` }))
-      if (isColor(nav.bg) && isColor(nav.ink) && (nav.selected === undefined || isColor(nav.selected))) {
+      const okFrame = nav.frame === undefined || (NAV_FRAMES as readonly unknown[]).includes(nav.frame)
+      if (!okFrame) errors.push(tr('ty.one_of', { key: 'nav.frame', list: NAV_FRAMES.join(', ') }))
+      const blocks = nav.blocks
+      const okBlocks = blocks === undefined || (Array.isArray(blocks) && blocks.length >= 1 && blocks.length <= MAX_NAV_BLOCKS && blocks.every(isColor))
+      if (!okBlocks) errors.push(tr('ty.colors', { key: 'nav.blocks', max: MAX_NAV_BLOCKS }))
+      for (const k of Object.keys(nav)) if (!['bg', 'ink', 'selected', 'frame', 'blocks'].includes(k)) warnings.push(tr('ty.unknown_setting', { key: `nav.${k}` }))
+      if (isColor(nav.bg) && isColor(nav.ink) && (nav.selected === undefined || isColor(nav.selected)) && okFrame && okBlocks) {
         outNav = { bg: nav.bg.trim(), ink: nav.ink.trim() }
         if (isColor(nav.selected)) outNav.selected = nav.selected.trim()
+        if (nav.frame !== undefined) outNav.frame = nav.frame as NavFrame
+        if (blocks !== undefined) outNav.blocks = (blocks as string[]).map((c) => c.trim())
       }
     }
   }
@@ -697,7 +722,8 @@ export function validateTheme(input: unknown): ValidationResult {
 /**
  * The (text, label, text color, background) pairs a photo tint and nav colors add to the contrast
  * checks: accent ink over the tint laid on the darkest and lightest photo, and nav text, muted
- * nav text and the selected item's text on the nav. Colors we can't evaluate are left out.
+ * nav text and the selected item's text on the nav and on each nav block. Colors we can't
+ * evaluate are left out.
  */
 export function photoNavPairs(t: Pick<Theme, 'photos' | 'nav'> & { tokens: Pick<Theme['tokens'], 'accent' | 'accent-ink'> }): [string, string, string, string][] {
   const out: [string, string, string, string][] = []
@@ -715,6 +741,7 @@ export function photoNavPairs(t: Pick<Theme, 'photos' | 'nav'> & { tokens: Pick<
     if (muted) out.push(['nav.ink muted', 'nav.bg', muted, bg])
     const selected = t.nav.selected ?? mixOver(ink, bg, NAV_SELECTION)
     if (selected) out.push(['nav.ink', 'the selected nav item', ink, selected])
+    for (const [i, c] of (t.nav.blocks ?? []).entries()) out.push(['nav.ink', `nav.blocks[${i}]`, ink, c])
   }
   return out
 }
