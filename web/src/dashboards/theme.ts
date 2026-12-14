@@ -12,7 +12,8 @@ import type { DashboardTheme, ThemeOverride, CardStyle, Background, CardType } f
 import { CARD_TYPES } from './types'
 import { num, t as tr, type Key } from '@/i18n'
 import { EDGE_SLOTS, faceFamily, litVars, photoVars, shapeVars, widgetVars } from '@/themes/apply'
-import { CORNER_SHAPES, DOT_SHAPES, FACE_SLOTS, PILL_SHAPES, isFamilyName, type Theme } from '@/themes/schema'
+import { CORNER_SHAPES, DOT_SHAPES, FACE_SLOTS, MARK_TOKENS, type MarkToken, MAX_SUBTITLE_LEN, MIN_MARK_CONTRAST, PILL_SHAPES, isFamilyName, type Theme } from '@/themes/schema'
+import { isPlainText } from '@/themes/text'
 
 export const PALETTE_KEYS = ['bg', 'surface', 'surface-2', 'surface-3', 'ink', 'ink-muted', 'line', 'accent', 'accent-ink', 'on', 'warn', 'danger', 'glow'] as const
 export const PALETTE_EXTRA_KEYS = ['focus', 'shadow', 'state-light', 'state-heat', 'state-cool', 'state-open', 'state-locked', 'state-alarm', 'state-motion'] as const
@@ -263,7 +264,7 @@ function background(v: V, path: string, val: unknown, allowImage: boolean): Back
   return null
 }
 
-function floors(v: V, palette: Record<string, string>, cards: Partial<Record<string, CardStyle>>, bg: Background | null) {
+function floors(v: V, palette: Record<string, string>, cards: Partial<Record<string, CardStyle>>, bg: Background | null, mark?: string) {
   const { ink, bg: bgc, surface } = palette
   if (!ink || !bgc || !surface) return
   const muted = palette['ink-muted'] ?? ink
@@ -282,6 +283,14 @@ function floors(v: V, palette: Record<string, string>, cards: Partial<Record<str
   }
   if (bg?.kind === 'solid') need(tr('tz.behind', { bg: 'background.color', fg: 'palette.ink' }), ink, bg.color, 4.5)
   if (bg?.kind === 'gradient') bg.stops.forEach((s, i) => need(tr('tz.behind', { bg: `background.stops[${i}]`, fg: 'palette.ink' }), ink, s.color, 4.5))
+  // A headline's marked span is large text on the page (themes/text.ts).
+  const m = mark ? palette[mark] : undefined
+  if (m) {
+    const fg = `text.mark (palette.${mark})`
+    need(tr('tz.on', { fg, bg: 'palette.bg' }), m, bgc, MIN_MARK_CONTRAST)
+    if (bg?.kind === 'solid') need(tr('tz.behind', { bg: 'background.color', fg }), m, bg.color, MIN_MARK_CONTRAST)
+    if (bg?.kind === 'gradient') bg.stops.forEach((s, i) => need(tr('tz.behind', { bg: `background.stops[${i}]`, fg }), m, s.color, MIN_MARK_CONTRAST))
+  }
 }
 
 /**
@@ -299,7 +308,7 @@ export function validateDashboardTheme(input: unknown, packFiles: string[] | nul
   if (size > MAX_THEME_BYTES) return { ok: false, errors: [`theme: ${tr('vx.too_big', { size: MAX_THEME_BYTES >> 10 })}`] }
   const o = v.obj('theme', input)
   if (!o) return { ok: false, errors: v.errors }
-  v.only('theme', o, ['format', 'id', 'name', 'description', 'family', 'variant', 'scheme', 'palette', 'radius', 'type', 'spacing', 'effects', 'cards', 'states', 'background', 'icons', 'motion'])
+  v.only('theme', o, ['format', 'id', 'name', 'description', 'family', 'variant', 'scheme', 'palette', 'radius', 'type', 'spacing', 'effects', 'cards', 'states', 'background', 'icons', 'motion', 'text'])
   const out: Obj = {}
   if (o.format === 1) out.format = 1
   else v.bad('format', 'vx.must_be', { value: 1 })
@@ -492,7 +501,25 @@ export function validateDashboardTheme(input: unknown, packFiles: string[] | nul
     const m = v.choice('motion', o.motion, MOTION)
     if (m) out.motion = m
   }
-  if (!v.errors.length) floors(v, palette, cards, bg)
+  // Theme text: a subtitle under the headline and the color of its marked span (themes/text.ts).
+  let mark: string | undefined
+  if (o.text !== undefined) {
+    const to = v.obj('text', o.text)
+    if (to) {
+      v.only('text', to, ['subtitle', 'mark'])
+      const m: Obj = {}
+      if (to.subtitle !== undefined) {
+        if (isPlainText(to.subtitle, MAX_SUBTITLE_LEN)) m.subtitle = to.subtitle
+        else v.bad('text.subtitle', 'tz.plain_text', { max: MAX_SUBTITLE_LEN })
+      }
+      if (to.mark !== undefined) {
+        const k = v.choice('text.mark', to.mark, MARK_TOKENS)
+        if (k) m.mark = mark = k
+      }
+      out.text = m
+    }
+  }
+  if (!v.errors.length) floors(v, palette, cards, bg, mark)
   if (v.errors.length) return { ok: false, errors: v.errors }
   out.palette = palette
   if (Object.keys(cards).length) out.cards = cards
@@ -747,6 +774,10 @@ export function compileTheme(theme: DashboardTheme, assets: AssetResolver = () =
   Object.assign(v, photoVars(undefined))
   // Its text weights, heading icons, selected and lit fills too; body text takes the dashboard's own weight.
   Object.assign(v, { '--weight-body': v['--body-weight'], '--weight-label': '600', '--weight-strong': '700', '--heading-icon': 'inline-flex', '--heading-bar': 'none', '--chosen': tok.ink!, '--chosen-ink': tok.bg! })
+  // A headline's marked span (themes/text.ts): the theme's mark token, else accent, as long as it
+  // reads on this page; otherwise it takes the headline's own color.
+  const markColor = tok[theme.text?.mark && (MARK_TOKENS as readonly string[]).includes(theme.text.mark) ? theme.text.mark : 'accent']
+  v['--title-mark'] = markColor && tok.bg && contrast(markColor, tok.bg) >= MIN_MARK_CONTRAST ? markColor : 'inherit'
   Object.assign(v, litVars(undefined, tok))
   // And its small-caption treatment: captions take the dashboard's mono face, else its body face.
   Object.assign(v, { '--label-font': mono ? v['--font-mono'] : v['--font-body'], '--label-transform': 'none', '--label-caps': 'normal', '--label-tracking': '0em' })
@@ -831,7 +862,7 @@ export function compileSectionOverride(theme: DashboardTheme | null, ov: ThemeOv
 }
 
 /** Turn an app theme (themes/schema.ts) into a dashboard theme, for "start from the app theme". */
-export function fromAppTheme(app: { id: string; name: string; scheme: 'light' | 'dark'; tokens: Record<string, string | undefined>; radius?: { s?: number; m?: number; l?: number } }): DashboardTheme | null {
+export function fromAppTheme(app: { id: string; name: string; scheme: 'light' | 'dark'; tokens: Record<string, string | undefined>; radius?: { s?: number; m?: number; l?: number }; text?: { mark?: string } }): DashboardTheme | null {
   const palette: Record<string, string> = {}
   for (const k of [...PALETTE_KEYS, ...PALETTE_EXTRA_KEYS]) {
     const c = normalizeHex(app.tokens[k], false)
@@ -839,5 +870,9 @@ export function fromAppTheme(app: { id: string; name: string; scheme: 'light' | 
     else if ((PALETTE_KEYS as readonly string[]).includes(k)) return null
   }
   const r = validateDashboardTheme({ format: 1, id: `${app.id}-custom`.slice(0, 41), name: `${app.name} (custom)`.slice(0, 48), scheme: app.scheme, palette, radius: app.radius })
-  return r.ok ? r.value : null
+  if (!r.ok) return null
+  // Keep the app theme's headline mark color (checked again when compiled).
+  const mark = app.text?.mark
+  if (mark && (MARK_TOKENS as readonly string[]).includes(mark)) r.value.text = { mark: mark as MarkToken }
+  return r.value
 }

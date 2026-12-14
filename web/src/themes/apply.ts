@@ -1,4 +1,4 @@
-import { contrastRatio, mixOver, photoNavPairs, readableInk, resolveTokens, DEFAULT_PHOTO_SHADE, MAX_NAV_BLOCKS, NAV_MUTED, NAV_SELECTION, type CornerShape, type EdgeColor, type FontChoice, type LitStyle, type ShadowStyle, type Theme } from './schema'
+import { contrastRatio, mixOver, photoNavPairs, readableInk, resolveTokens, DEFAULT_PHOTO_SHADE, MAX_NAV_BLOCKS, MIN_MARK_CONTRAST, NAV_MUTED, NAV_SELECTION, type CornerShape, type EdgeColor, type FontChoice, type LitStyle, type ShadowStyle, type Theme } from './schema'
 
 export const FONT_STACKS: Record<FontChoice, string> = {
   bricolage: "'Bricolage Grotesque Variable', 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif",
@@ -446,6 +446,12 @@ export function themeVars(theme: Theme, accentOverride?: string | null, opts: { 
     if (theme.tokens.on === theme.tokens.accent) v['--on'] = accent
     if ((theme.tokens.focus ?? theme.tokens.accent) === theme.tokens.accent) v['--focus'] = accent
   }
+  // A dashboard headline's marked span (themes/text.ts): the theme's mark token, else accent, as
+  // long as it reads on the page (a mark the theme names but we can't measure is trusted, as
+  // validateTheme warned); otherwise it takes the headline's own color.
+  const markColor = v[`--${theme.text?.mark ?? 'accent'}`]
+  const markRatio = markColor ? contrastRatio(markColor, tokens.bg) : null
+  v['--title-mark'] = markColor && (markRatio === null ? !!theme.text?.mark : markRatio >= MIN_MARK_CONTRAST) ? markColor : 'inherit'
   v['--radius-s'] = `${theme.radius?.s ?? 8}px`
   v['--radius-m'] = `${theme.radius?.m ?? 16}px`
   v['--radius-l'] = `${theme.radius?.l ?? 26}px`

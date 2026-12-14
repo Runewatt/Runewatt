@@ -671,6 +671,33 @@ describe('widget forms and readouts', () => {
   })
 })
 
+describe('theme text', () => {
+  it('takes a brand, a subtitle and a headline mark color', () => {
+    const text = { brand: 'hana home', subtitle: '\u304a\u304b\u3048\u308a\u306a\u3055\u3044', mark: 'warn' }
+    const r = validateTheme({ ...base(), text })
+    if (!r.ok) throw new Error(r.errors.join('; '))
+    expect(r.theme.text).toEqual(text)
+    const v = themeVars(r.theme)
+    expect(v['--title-mark']).toBe(v['--warn'])
+    // Without a mark the accent colors it, as long as it reads on the page.
+    const plain = themeVars({ ...r.theme, text: undefined })
+    expect(plain['--title-mark']).toBe(plain['--accent'])
+    const dim = themeVars({ ...r.theme, text: undefined, tokens: { ...r.theme.tokens, accent: r.theme.tokens.bg } })
+    expect(dim['--title-mark']).toBe('inherit')
+  })
+
+  it('refuses hidden, long or multi-line text and unknown or faint marks', () => {
+    for (const bad of [{ brand: '\u202eAdmin' }, { brand: 'x'.repeat(25) }, { subtitle: 'two\nlines' }, { subtitle: ' padded' }, { subtitle: '' }, { subtitle: 'y'.repeat(81) }, { mark: 'ink' }, { mark: '#ff0000' }])
+      expect(validateTheme({ ...base(), text: bad }).ok, JSON.stringify(bad)).toBe(false)
+    expect(validateTheme({ ...base(), text: 'hana home' }).ok).toBe(false)
+    const b = base()
+    const faint = validateTheme({ ...b, tokens: { ...b.tokens, glow: b.tokens.bg }, text: { mark: 'glow' } })
+    expect(!faint.ok && faint.errors.join('; ')).toMatch(/text\.mark \(glow\)/)
+    const extra = validateTheme({ ...base(), text: { tagline: 'hi' } })
+    expect(extra.ok && extra.warnings.length).toBe(1)
+  })
+})
+
 describe('lit controls and photo badges', () => {
   it('fills lit controls with the light color by default', () => {
     const r = validateTheme(base())

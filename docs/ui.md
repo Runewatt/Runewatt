@@ -210,6 +210,11 @@ rules that touch the rest of the UI:
   It compiles to `--font-mono` and sets captions and eyebrows unless `labels.font` picks another
   face, and the code tags on tiles. A theme without one sets `--font-mono` to `initial`, so
   everything falls back to the caption face and then the body face as before.
+- **Theme text.** An app theme may carry `text`: a `brand` under the logo at the top of the
+  navigation rail, a `subtitle` under each dashboard's headline, and a `mark` token
+  (`accent`, `on`, `warn`, `danger` or `glow`) that colors the part of a headline a dashboard
+  marks (its `title_mark`, docs/dashboards.md). Dashboard themes carry `subtitle` and `mark`. The
+  words are a dashboard's own, so a person's title and a theme's styling stay apart (see below).
 
 ### Modes
 
@@ -279,6 +284,10 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
                                     //   gauge arc | ticks, keys separate | bank | rounded, slider round | bar,
                                     //   chart line | steps | bars, tag none | code, actions chips | tiles
   "readout": { "bg": "#1E150D", "ink": "#F2AE4A" }, // optional: big numbers in an inset window, ink 4.5:1 on bg
+  "text": { "brand": "hana home", "subtitle": "おかえりなさい", "mark": "on" },
+                                    // optional: plain text for the rail (brand, up to 24 characters) and
+                                    //   under headlines (subtitle, up to 80), and the token (accent | on |
+                                    //   warn | danger | glow) a headline's marked words take, 3:1 on the page
   "effects": {
     "glow": 1.1,                    // light glow, 0–2
     "outline": false,               // strong borders (same as "border": "line")
@@ -447,6 +456,20 @@ digits behind glass, on light themes too. The ink must reach 4.5:1 on the window
 Both are compiled to variables (`widgetVars` in `themes/apply.ts`), and components draw every
 form and let the variable pick one, so a dashboard with its own theme puts the defaults back.
 
+**Theme text.** `text` is plain text only: one line, no spaces at either end, and none of the
+characters that hide or reorder text (controls, bidirectional marks, embeddings and isolates,
+line and paragraph separators, the byte-order mark); both validators share the rule
+(`themes/text.ts`, `runewatt-pkg` `theme_text.rs`). It is drawn as text nodes, never markup. The
+`brand` sits under the logo in the desktop rail, in the rail's ink, shrinking to fit like the
+link labels; the phone menu keeps its own title. The `subtitle` sits under each dashboard's
+headline (and the home greeting's) in the caption face and the page ink, so both are covered by
+the ink floors already. A `mark` must reach 3:1, the large-text floor, on `bg` and on each
+backdrop field. Which words are marked is the dashboard's own `title_mark` (docs/dashboards.md):
+a theme can't change what a title says, and a title stays the same text under every theme. It
+compiles to `--title-mark`: the `mark` token, else the accent when it reaches 3:1 on `bg`, else
+`inherit`, so a mark never becomes unreadable. A dashboard with its own theme takes that theme's
+subtitle and mark; one drawn in an app theme (`app:<id>`) takes that theme's.
+
 **Lit controls.** The area card's light chip and the icons of toggle, button and list rows that
 are on are filled with `var(--lit)` and drawn in `var(--lit-ink)`. By default that is
 `state-light` with dark ink; `effects.lit: "tint"` makes it `state-light` at 20% over `surface-2`
@@ -477,7 +500,8 @@ built-in `display` or `body` choice, so a theme exported without its pack, a bro
 `FontFace`, or a face that fails to load shows the built-in face. Numbers (`.num`, tile states,
 times, gauge and statistic values) use `--font-num`: the `numbers` face, else the display stack.
 `--font-mono` is the `mono` face before the built-in `mono` choice (or `font.mono`'s), and
-`initial` when the theme names neither.
+`initial` when the theme names neither. `--title-mark` is the headline mark's color (theme
+text, above).
 
 Compiled variables: every token becomes `--<token>`; plus `--radius-s/m/l`, `--font-display`,
 `--font-body`, `--font-num`, `--font-mono`, `--glow-k`, `--outline-w`, `--outline`, `--elev-1`, `--elev-2` (shadow stacks tinted
@@ -530,7 +554,9 @@ Rules:
 - `validateTheme()` refuses a backdrop or glass that leaves `ink` below 4.5:1, a photo tint that
   leaves `accent-ink` below it, nav colors whose text doesn't reach it, and a readout whose ink
   doesn't reach 4.5:1 on its window (the audit has the same rows). Unknown `widgets` values are
-  refused; unknown `widgets` and `readout` keys get a warning.
+  refused; unknown `widgets` and `readout` keys get a warning. Theme `text` that isn't plain
+  text, runs past its length, or names an unknown mark token is refused, and so is a mark
+  below 3:1 on the page or a backdrop field; unknown `text` keys get a warning.
 
 ### Built-in themes
 

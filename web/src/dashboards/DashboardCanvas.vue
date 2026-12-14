@@ -7,6 +7,7 @@ import { compileTheme, fromAppTheme, type AssetResolver } from './theme'
 import DashSection from './DashSection.vue'
 import EntityBadges from './EntityBadges.vue'
 import { ACTION_LAYOUT, themeActionLayout } from './actionLayout'
+import { THEME_TEXT } from '@/themes/text'
 
 const props = defineProps<{
   dashboard: Dashboard
@@ -36,6 +37,9 @@ const scopeVars = computed(() => {
 })
 // Button rows that don't pick a layout follow the theme (an app theme's widgets.actions).
 provide(ACTION_LAYOUT, computed(() => themeActionLayout(fixedApp.value ?? app.active, !!props.theme)))
+// The theme's subtitle under the headline: a pinned app theme's, a dashboard theme's own, or the
+// app theme's (a dashboard theme has no brand; the rail shows the app theme's).
+provide(THEME_TEXT, computed(() => (fixedApp.value ? fixedApp.value.text : props.theme ? props.theme.text : app.active.text)))
 const hasImage = computed(() => !!scopeVars.value['--dash-bg-image'])
 const dashCols = computed(() => Math.max(1, Math.min(4, props.dashboard.columns ?? 1)))
 defineExpose({ compiled })

@@ -9,6 +9,8 @@ import { domainOf, entityName, formatNumber } from '@/utils/entity'
 import { CARD_TYPES, type Card, type CardAction, type CardType, type Condition, type Dashboard, type Section, type TapAction } from './types'
 import { validAssetRef, validateOverride, type Checked } from './theme'
 import { MAP_DOMAINS } from './map'
+import { MAX_TITLE_MARK_LEN } from '@/themes/schema'
+import { isPlainText } from '@/themes/text'
 
 export const MAX_SECTIONS = 20
 export const MAX_CARDS_PER_SECTION = 60
@@ -697,12 +699,13 @@ export function validateDashboard(d: unknown): Checked<Dashboard> {
   if (size > MAX_DASHBOARD_BYTES) return { ok: false, errors: [`dashboard: ${t('vx.too_big', { size: MAX_DASHBOARD_BYTES >> 10 })}`] }
   if (typeof d !== 'object' || !d || Array.isArray(d)) return { ok: false, errors: [`dashboard: ${t('vx.object')}`] }
   const o = d as Dashboard & Record<string, unknown>
-  for (const k of Object.keys(o)) if (!['format', 'id', 'title', 'icon', 'theme', 'theme_overrides', 'columns', 'badges', 'sections', 'generated'].includes(k)) v.bad('dashboard', 'vx.unknown_key', { key: JSON.stringify(k) })
+  for (const k of Object.keys(o)) if (!['format', 'id', 'title', 'title_mark', 'icon', 'theme', 'theme_overrides', 'columns', 'badges', 'sections', 'generated'].includes(k)) v.bad('dashboard', 'vx.unknown_key', { key: JSON.stringify(k) })
   if (o.columns !== undefined && !(Number.isInteger(o.columns) && o.columns >= 1 && o.columns <= 4)) v.bad('columns', 'vx.whole', { min: 1, max: 4 })
   if (o.badges !== undefined) checkBadges(v, 'badges', o.badges)
   if (o.format !== 1) v.bad('format', 'vx.must_be', { value: 1 })
   if (!slug(o.id, 40)) v.bad('id', 'vx.id')
   if (typeof o.title !== 'string' || !o.title.trim() || o.title.length > 60) v.bad('title', 'vx.text_len', { min: 1, max: 60 })
+  if (o.title_mark !== undefined && !isPlainText(o.title_mark, MAX_TITLE_MARK_LEN)) v.bad('title_mark', 'tz.plain_text', { max: MAX_TITLE_MARK_LEN })
   if (o.theme !== undefined && o.theme !== null && !validThemeRef(o.theme)) v.bad('theme', 'dz.theme')
   if (o.theme_overrides !== undefined) {
     const r = validateOverride(o.theme_overrides)

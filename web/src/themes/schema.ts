@@ -2,6 +2,7 @@
 // See docs/ui.md for the schema reference.
 
 import { num, t as tr } from '@/i18n'
+import { isPlainText } from './text'
 
 export const TOKEN_KEYS = [
   'bg', // page background
@@ -203,6 +204,16 @@ export type TileTag = (typeof TILE_TAGS)[number]
 export const ACTION_STYLES = ['chips', 'tiles'] as const
 export type ActionStyle = (typeof ACTION_STYLES)[number]
 
+/** Palette tokens a theme may color a dashboard headline's marked span with (`text.mark`). */
+export const MARK_TOKENS = ['accent', 'on', 'warn', 'danger', 'glow'] as const
+export type MarkToken = (typeof MARK_TOKENS)[number]
+/** Theme text lengths in characters (`text`, a dashboard's `title_mark`; theme_text.rs). */
+export const MAX_BRAND_LEN = 24
+export const MAX_SUBTITLE_LEN = 80
+export const MAX_TITLE_MARK_LEN = 60
+/** The marked span is headline-sized: the large-text floor, on the page. */
+export const MIN_MARK_CONTRAST = 3
+
 /** The `widgets` settings and their choices; the first choice is the default. */
 export const WIDGET_CHOICES = [['gauge', GAUGE_STYLES], ['keys', KEY_STYLES], ['slider', SLIDER_STYLES], ['chart', CHART_STYLES], ['tag', TILE_TAGS], ['actions', ACTION_STYLES]] as const
 
@@ -364,6 +375,12 @@ export interface Theme {
    */
   readout?: { bg: string; ink: string }
   /**
+   * Theme text (themes/text.ts), all plain text: a `brand` at the top of the navigation rail
+   * (MAX_BRAND_LEN), a `subtitle` under the page headline (MAX_SUBTITLE_LEN), and the token
+   * that colors a dashboard headline's marked span (`mark`, MARK_TOKENS, 3:1 on the page).
+   */
+  text?: { brand?: string; subtitle?: string; mark?: MarkToken }
+  /**
    * An image from the theme's pack behind the page: a small one tiled `size` px wide (16–512), or
    * artwork covering the window (`fit: "cover"`). `veil` (0–MAX_TEXTURE_VEIL) lays `bg` over it at
    * that opacity, so busy artwork can sit quietly behind the text. Served by the server as
@@ -460,7 +477,7 @@ export function validateTheme(input: unknown): ValidationResult {
   const warnings: string[] = []
   if (!isObj(input)) return { ok: false, errors: [tr('ty.object')] }
 
-  const { id, name, scheme, tokens, radius, font, effects, description, backdrop, glass, headings, weights, labels, photos, nav, texture, widgets, readout } = input
+  const { id, name, scheme, tokens, radius, font, effects, description, backdrop, glass, headings, weights, labels, photos, nav, texture, widgets, readout, text } = input
   if (description !== undefined && (typeof description !== 'string' || description.length > 120))
     errors.push(tr('ty.text_max', { key: '"description"', max: 120 }))
   if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]{1,40}$/.test(id))
@@ -795,6 +812,25 @@ export function validateTheme(input: unknown): ValidationResult {
     }
   }
 
+  let outText: Theme['text']
+  if (text !== undefined) {
+    if (!isObj(text)) errors.push(tr('ty.object_like', { key: '"text"', example: '{"brand": "hana home", "subtitle": "おかえりなさい", "mark": "on"}' }))
+    else {
+      const o: NonNullable<Theme['text']> = {}
+      for (const [k, max] of [['brand', MAX_BRAND_LEN], ['subtitle', MAX_SUBTITLE_LEN]] as const) {
+        if (text[k] === undefined) continue
+        if (isPlainText(text[k], max)) o[k] = text[k]
+        else errors.push(tr('ty.plain_text', { key: `text.${k}`, max }))
+      }
+      if (text.mark !== undefined) {
+        if ((MARK_TOKENS as readonly unknown[]).includes(text.mark)) o.mark = text.mark as MarkToken
+        else errors.push(tr('ty.one_of', { key: 'text.mark', list: MARK_TOKENS.join(', ') }))
+      }
+      for (const k of Object.keys(text)) if (!['brand', 'subtitle', 'mark'].includes(k)) warnings.push(tr('ty.unknown_setting', { key: `text.${k}` }))
+      outText = o
+    }
+  }
+
   if (outPhotos?.fallback === 'texture' && !outTexture && texture === undefined) errors.push(tr('ty.needs_texture', { key: 'photos.fallback' }))
 
   if (errors.length === 0) {
@@ -807,6 +843,14 @@ export function validateTheme(input: unknown): ValidationResult {
     for (const [label, fg, bg] of backdropPairs({ tokens: outTokens, backdrop: outBackdrop, glass: outGlass })) {
       const r = contrastRatio(fg, bg)
       if (r !== null && r < 4.5) errors.push(tr('ty.contrast', { fg: 'ink', bg: label, ratio: num(r, 1), min: num(4.5) }))
+    }
+    // A headline's marked span is large text on the page and its backdrop.
+    if (outText?.mark) {
+      const c = outTokens[outText.mark]
+      for (const [label, under] of [['bg', outTokens.bg], ...backdropFields(outBackdrop).map((f) => [`backdrop color ${f}`, f])]) {
+        const r = contrastRatio(c, under!)
+        if (r !== null && r < MIN_MARK_CONTRAST) errors.push(tr('ty.contrast', { fg: `text.mark (${outText.mark})`, bg: label!, ratio: num(r, 1), min: num(MIN_MARK_CONTRAST) }))
+      }
     }
     const pairs: [TokenKey, TokenKey, number, 'error' | 'warn'][] = [
       ['ink', 'bg', 4.5, 'error'],
@@ -844,6 +888,7 @@ export function validateTheme(input: unknown): ValidationResult {
   if (outTexture) theme.texture = outTexture
   if (outWidgets) theme.widgets = outWidgets
   if (outReadout) theme.readout = outReadout
+  if (outText) theme.text = outText
   return { ok: true, theme, warnings }
 }
 

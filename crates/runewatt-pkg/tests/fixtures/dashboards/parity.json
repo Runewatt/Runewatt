@@ -1339,6 +1339,7 @@
   }
  ],
  "accept_dashboard": {
+  "title_mark": "P",
   "columns": 3,
   "badges": [
    "light.kitchen",
@@ -1346,6 +1347,44 @@
   ]
  },
  "reject_dashboards": [
+  {
+   "why": "title_mark too long",
+   "fields": {
+    "title_mark": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  },
+  {
+   "why": "title_mark empty",
+   "fields": {
+    "title_mark": ""
+   }
+  },
+  {
+   "why": "title_mark on two lines",
+   "fields": {
+    "title_mark": "two\nlines"
+   }
+  },
+  {
+   "why": "title_mark with a bidi override",
+   "fields": {
+    "title_mark": "\u202eevil"
+   }
+  },
+  {
+   "why": "title_mark padded",
+   "fields": {
+    "title_mark": " P"
+   }
+  },
+  {
+   "why": "title_mark not text",
+   "fields": {
+    "title_mark": [
+     "P"
+    ]
+   }
+  },
   {
    "why": "dashboard columns range",
    "fields": {

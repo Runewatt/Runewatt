@@ -112,5 +112,10 @@
   "readout": {
     "bg": "#0A0F18",
     "ink": "#E1FF47"
+  },
+  "text": {
+    "brand": "NIGHTWIRE",
+    "subtitle": "All systems live after dark",
+    "mark": "glow"
   }
 }

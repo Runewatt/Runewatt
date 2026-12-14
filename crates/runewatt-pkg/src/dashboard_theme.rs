@@ -12,6 +12,8 @@
 //! * images only from the theme pack's own assets (re-encoded at install, see
 //!   [`crate::theme_pack`]) or already-installed asset ids;
 //! * contrast and minimum type-size floors, so a theme can't hide text or warnings;
+//! * `text` is short plain text (a subtitle) and a palette token for a headline's marked span,
+//!   checked by [`crate::theme_text`];
 //! * bounded counts (shadows, gradient stops) so a theme can't be a rendering DoS.
 //!
 //! Unknown keys are errors (not warnings) so a theme never carries data we don't understand.
@@ -443,7 +445,13 @@ pub(crate) fn background(v: &mut V, path: &str, val: &Value, allow_image: bool) 
 }
 
 /// Check the readable-text floors for a fully resolved palette + card styles.
-fn contrast_floors(v: &mut V, palette: &Map<String, Value>, cards: &Map<String, Value>, bg: Option<&Value>) {
+fn contrast_floors(
+    v: &mut V,
+    palette: &Map<String, Value>,
+    cards: &Map<String, Value>,
+    bg: Option<&Value>,
+    mark: Option<&str>,
+) {
     let get = |m: &Map<String, Value>, k: &str| m.get(k).and_then(Value::as_str).map(str::to_owned);
     let (Some(ink), Some(bgc), Some(surface)) = (get(palette, "ink"), get(palette, "bg"), get(palette, "surface"))
     else {
@@ -470,18 +478,30 @@ fn contrast_floors(v: &mut V, palette: &Map<String, Value>, cards: &Map<String, 
         need(&format!("cards.{ty} ink on surface"), &ci, &surf, 4.5);
         need(&format!("cards.{ty} muted ink on surface"), &cm, &surf, 3.0);
     }
+    // The headline's marked span is large text on the page.
+    let mark = mark.and_then(|k| get(palette, k).map(|c| (k, c)));
+    let min = crate::theme_text::MIN_MARK_CONTRAST;
+    if let Some((k, c)) = &mark {
+        need(&format!("text.mark (palette.{k}) on palette.bg"), c, &bgc, min);
+    }
     // Section titles and the hero are drawn straight on the dashboard background.
     if let Some(b) = bg.and_then(Value::as_object) {
         match b.get("kind").and_then(Value::as_str) {
             Some("solid") => {
                 if let Some(c) = get(b, "color") {
                     need("background.color behind palette.ink", &ink, &c, 4.5);
+                    if let Some((k, m)) = &mark {
+                        need(&format!("background.color behind text.mark (palette.{k})"), m, &c, min);
+                    }
                 }
             }
             Some("gradient") => {
                 for (i, s) in b.get("stops").and_then(Value::as_array).into_iter().flatten().enumerate() {
                     if let Some(c) = s.get("color").and_then(Value::as_str) {
                         need(&format!("background.stops[{i}] behind palette.ink"), &ink, c, 4.5);
+                        if let Some((k, m)) = &mark {
+                            need(&format!("background.stops[{i}] behind text.mark (palette.{k})"), m, c, min);
+                        }
                     }
                 }
             }
@@ -520,6 +540,7 @@ pub fn validate_theme(input: &Value, pack_files: Option<&[String]>) -> Checked {
             "background",
             "icons",
             "motion",
+            "text",
         ],
     );
     let mut out = Map::new();
@@ -780,8 +801,16 @@ pub fn validate_theme(input: &Value, pack_files: Option<&[String]>) -> Checked {
         out.insert("motion".into(), m.into());
     }
 
+    let mut mark = None;
+    if let Some(x) = o.get("text")
+        && let Some((t, m)) = crate::theme_text::theme_text(&mut v, x, false)
+    {
+        out.insert("text".into(), t);
+        mark = m;
+    }
+
     if v.errors.is_empty() {
-        contrast_floors(&mut v, &palette, &cards, bg_out.as_ref());
+        contrast_floors(&mut v, &palette, &cards, bg_out.as_ref(), mark.as_deref());
     }
     if !v.errors.is_empty() {
         return Err(v.errors);

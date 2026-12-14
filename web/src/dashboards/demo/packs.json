@@ -1734,7 +1734,7 @@
   "id": "runewatt.theme_hana",
   "name": "Hana",
   "version": "0.3.0",
-  "description": "An anime slice-of-life look for the whole app and its dashboards: a quiet apartment at golden hour, with lavender ink, coral warmth and soft paper surfaces. Rounded Nunito type, cozy round corners, gentle shadows, keys set in soft pill-shaped tracks, and an original illustration of a sunlit living room glowing softly behind the page. Includes the Hana dashboard theme and a Little spaces home dashboard. Artwork: an original illustration generated for this pack (prompt: an original Japanese slice-of-life anime illustration of an inviting modern apartment living room at sunset; big balcony windows with low warm orange sunlight and a quiet periwinkle skyline; an original adult woman reading on a window seat, a small cat on the couch, houseplants, books and a soft cream sofa; clean cel-shaded shapes with painterly light, dark navy outlines, peach and coral sunlight, lavender shadows; no known characters, logos or text).",
+  "description": "An anime slice-of-life look for the whole app and its dashboards: a quiet apartment at golden hour, with lavender ink, coral warmth and soft paper surfaces. Rounded Nunito type, cozy round corners, gentle shadows, keys set in soft pill-shaped tracks, a hana home brand on the rail with a Japanese welcome-home subtitle under each headline, and an original illustration of a sunlit living room glowing softly behind the page. Includes the Hana dashboard theme and a Little spaces home dashboard. Artwork: an original illustration generated for this pack (prompt: an original Japanese slice-of-life anime illustration of an inviting modern apartment living room at sunset; big balcony windows with low warm orange sunlight and a quiet periwinkle skyline; an original adult woman reading on a window seat, a small cat on the couch, houseplants, books and a soft cream sofa; clean cel-shaded shapes with painterly light, dark navy outlines, peach and coral sunlight, lavender shadows; no known characters, logos or text).",
   "keywords": [
    "theme",
    "app theme",
@@ -1849,7 +1849,11 @@
     "icons": "outline",
     "motion": "subtle",
     "family": "Hana",
-    "variant": "Little spaces"
+    "variant": "Little spaces",
+    "text": {
+     "subtitle": "\u304a\u304b\u3048\u308a\u306a\u3055\u3044",
+     "mark": "on"
+    }
    }
   ],
   "app_themes": [
@@ -1938,6 +1942,11 @@
     },
     "widgets": {
      "keys": "rounded"
+    },
+    "text": {
+     "brand": "hana home",
+     "subtitle": "\u304a\u304b\u3048\u308a\u306a\u3055\u3044",
+     "mark": "on"
     }
    }
   ],
@@ -1946,6 +1955,7 @@
     "format": 1,
     "id": "little-spaces",
     "title": "Little spaces",
+    "title_mark": "spaces",
     "icon": "mdi:flower-outline",
     "theme": "app:hana",
     "sections": [
@@ -2398,7 +2408,7 @@
   "id": "runewatt.theme_nightwire",
   "name": "Nightwire",
   "version": "0.3.0",
-  "description": "A cyberpunk look for the whole app and its dashboards: a rain-dark terminal with cyan instruments, acid-yellow controls and hot-pink edges. Antonio capitals over Space Grotesk text with IBM Plex Mono captions, panels cut at opposite corners, a faint cyan grid, and an original neon megacity illustration behind it all. Includes the Nightwire dashboard theme and an Afterhours home dashboard. Artwork: an original illustration generated for this pack (prompt: a cyberpunk megacity at night seen from a high, rain-soaked apartment balcony; stacked towers, cables and patched hardware; electric cyan and hot-magenta light with acid-yellow accents through smoky rain; the city massed to the right, the left kept dark for overlaid text; no people, text, logos or known characters).",
+  "description": "A cyberpunk look for the whole app and its dashboards: a rain-dark terminal with cyan instruments, acid-yellow controls and hot-pink edges. Antonio capitals over Space Grotesk text with IBM Plex Mono captions, panels cut at opposite corners, a faint cyan grid, a NIGHTWIRE brand on the rail with hot-pink headline words, and an original neon megacity illustration behind it all. Includes the Nightwire dashboard theme and an Afterhours home dashboard. Artwork: an original illustration generated for this pack (prompt: a cyberpunk megacity at night seen from a high, rain-soaked apartment balcony; stacked towers, cables and patched hardware; electric cyan and hot-magenta light with acid-yellow accents through smoky rain; the city massed to the right, the left kept dark for overlaid text; no people, text, logos or known characters).",
   "keywords": [
    "theme",
    "app theme",
@@ -2532,7 +2542,11 @@
     "icons": "outline",
     "motion": "lively",
     "family": "Nightwire",
-    "variant": "Afterhours"
+    "variant": "Afterhours",
+    "text": {
+     "subtitle": "All systems live after dark",
+     "mark": "glow"
+    }
    }
   ],
   "app_themes": [
@@ -2650,6 +2664,11 @@
     "readout": {
      "bg": "#0A0F18",
      "ink": "#E1FF47"
+    },
+    "text": {
+     "brand": "NIGHTWIRE",
+     "subtitle": "All systems live after dark",
+     "mark": "glow"
     }
    }
   ],
@@ -2658,6 +2677,7 @@
     "format": 1,
     "id": "afterhours",
     "title": "Afterhours",
+    "title_mark": "hours",
     "icon": "mdi:city-variant-outline",
     "theme": "app:nightwire",
     "sections": [

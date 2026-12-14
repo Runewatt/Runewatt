@@ -121,5 +121,9 @@
   "icons": "outline",
   "motion": "lively",
   "family": "Nightwire",
-  "variant": "Afterhours"
+  "variant": "Afterhours",
+  "text": {
+    "subtitle": "All systems live after dark",
+    "mark": "glow"
+  }
 }

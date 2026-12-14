@@ -147,6 +147,16 @@ describe("a pack's fonts and corner shapes", () => {
     expect(dashboardFaces(valid())).toEqual([])
   })
 
+  it('colors a headline mark with the theme token, else a readable accent', () => {
+    const t = valid()
+    const marked = compileTheme({ ...t, text: { subtitle: 'Late shift', mark: 'warn' } }).vars
+    expect(marked['--title-mark']).toBe(marked['--warn'])
+    const plain = compileTheme(t).vars
+    expect(plain['--title-mark']).toBe(plain['--accent'])
+    const dim = compileTheme({ ...t, palette: { ...t.palette, accent: t.palette.bg! } }).vars
+    expect(dim['--title-mark']).toBe('inherit')
+  })
+
   it('sets captions in a mono face only when the theme names one', () => {
     const plain = compileTheme(valid()).vars
     expect(plain['--font-mono']).toBe('initial')

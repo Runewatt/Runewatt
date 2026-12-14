@@ -1054,7 +1054,7 @@ pub fn validate_dashboard(input: &Value) -> Result<Value, Vec<String>> {
     v.only(
         "dashboard",
         o,
-        &["format", "id", "title", "icon", "theme", "theme_overrides", "columns", "badges", "sections"],
+        &["format", "id", "title", "title_mark", "icon", "theme", "theme_overrides", "columns", "badges", "sections"],
     );
     let mut out = Map::new();
     match crate::dashboard_theme::whole_number(o.get("format").unwrap_or(&Value::Null)).map(|n| n as u64) {
@@ -1071,6 +1071,13 @@ pub fn validate_dashboard(input: &Value) -> Result<Value, Vec<String>> {
     }
     if let Some(t) = v.text("title", o.get("title").unwrap_or(&Value::Null), 1, 60) {
         out.insert("title".into(), t.into());
+    }
+    // The span of the title a theme colors (crate::theme_text). Plain text only; a span the
+    // title no longer contains is kept but marks nothing.
+    if let Some(m) = o.get("title_mark")
+        && let Some(m) = crate::theme_text::text_field(&mut v, "title_mark", m, crate::theme_text::MAX_TITLE_MARK_LEN)
+    {
+        out.insert("title_mark".into(), m.into());
     }
     if let Some(i) = o.get("icon") {
         match i.as_str() {

@@ -2,6 +2,7 @@
   "format": 1,
   "id": "afterhours",
   "title": "Afterhours",
+  "title_mark": "hours",
   "icon": "mdi:city-variant-outline",
   "theme": "app:nightwire",
   "sections": [

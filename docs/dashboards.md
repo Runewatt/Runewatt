@@ -51,6 +51,13 @@ A dashboard is a JSON document (`format: 1`):
 - **Layout:** a dashboard's `columns` (1–4) puts sections side by side on wide screens, and a
   section's `span` (1–4) lets it take more than one of them. The view drops to 3, 2 and then 1
   column as the window narrows (1560, 1180 and 820 px), so phones always get one column.
+- **Headline mark:** a dashboard's `title_mark` names words from its title for the theme to
+  color (theme `text.mark`, docs/ui.md), such as `"title_mark": "spaces"` in *Little spaces*.
+  It is plain text of up to 60 characters on one line (no spaces at either end, nothing hidden
+  or reordering), and it marks the first place it occurs. A mark the title doesn't hold marks
+  nothing; renaming a dashboard in the editor drops a mark the new name no longer holds. The
+  span is the dashboard's data and the color is the theme's, so the title is the same words under
+  every theme.
 - **Headers:** a dashboard and each section can carry `badges` (up to 8 entity chips; tap for
   details), and a section an `icon`.
 - **Actions** are service calls only. The target must be an explicit list of `entity_id` values:
@@ -325,7 +332,8 @@ commands.
   "cards": { "default": { "radius": 10, "border": "#ddd5c8", "border_width": 1, "shadow": [] },
              "value-text": { "surface": "#f6f3ee", "ink": "#23201b" } },
   "background": { "kind": "solid", "color": "#f6f3ee" },
-  "icons": "outline", "motion": "subtle"
+  "icons": "outline", "motion": "subtle",
+  "text?": { "subtitle": "Late shift", "mark": "glow" }
 }
 ```
 
@@ -344,6 +352,11 @@ commands.
   scoop, squircle, leaf or chamfer, sized by `radius`; `effects.pills: corners` gives buttons,
   chips and tabs the small radius and that shape; `effects.dots: square` squares status dots.
   Left out, all three stay round, whatever the app theme draws.
+- **Text** (optional) is the app themes' theme text without the brand, since a dashboard has no
+  rail: a `subtitle` under the headline (plain text, up to 80 characters on one line) and the
+  `mark` token (`accent`, `on`, `warn`, `danger`, `glow`) that colors the headline words the
+  dashboard marks (`title_mark`). Left out, a dashboard theme shows no subtitle and marks in its
+  accent when that reads.
 - **Choices** come from fixed lists:
   - density: compact, comfortable, spacious
   - icons: outline, filled, duotone
@@ -366,6 +379,7 @@ commands.
   - accent-ink on accent: 4.5
   - each card style's ink: 4.5, and its muted ink: 3
   - ink over a solid or gradient background: 4.5
+  - a headline mark (`text.mark`) on bg and over a solid or gradient background: 3
 - **Size floors:** the type scale's floor (0.875) keeps body text at 14 px or more. Display weights are 300–900 and body weights 300–700.
 - **Size limit:** 32 KiB per theme. Unknown keys are errors, so a typo can't slip through as
   "ignored".
@@ -529,7 +543,7 @@ Every image is decoded and re-encoded by Runewatt before anything sees it
 | A tap or hold that quietly unlocks the door | Tap and hold calls are ordinary actions: the same `confirm` rule, listed at consent. Alarm-panel arm and disarm always confirm. `data` can't carry `entity_id`, `device_id` or `area_id`, so it can't widen the target. |
 | A narrow token reading more than its scope through a dashboard | `get` and `export` filter cards by `can_read_entity`, and `save` needs full read access. |
 
-`plugins/themes/attack-fixture/` holds 32 hostile packs, built by `make.py`. They're tested in
+`plugins/themes/attack-fixture/` holds 36 hostile packs, built by `make.py`. They're tested in
 `crates/runewatt-pkg/tests/theme_packs.rs` both through the packer and as hand-crafted zips with
 correct digests. Each one is refused:
 
@@ -542,6 +556,8 @@ correct digests. Each one is refused:
 - unreadable text, tiny text
 - pack font faces the manifest doesn't declare (display, body or mono, in app and dashboard
   themes), and a face name carrying CSS
+- theme text hiding characters (a brand that reverses itself, a template headline mark with an
+  isolate) and headline marks too faint to read, in app and dashboard themes
 
 The polyglot case installs, but the re-encode strips its payload.
 
@@ -651,6 +667,9 @@ The polyglot case installs, but the re-encode strips its payload.
   - An *Afterhours* template: the city as a hero card (`layout: hero`) beside the clock,
     thermostat with power draw, scenes as big tiles and room lights, drawn in the app theme
     (`app:nightwire`). Button rows draw as big tiles everywhere under it (`widgets.actions`).
+  - Theme text: a NIGHTWIRE brand on the rail, "All systems live after dark" under each
+    headline, and marked headline words in hot pink (`mark: glow`), in *Afterhours*
+    (`title_mark: hours`).
 - **Hana** (`plugins/themes/hana`), an anime slice-of-life look for the whole app:
   - A light lavender-paper page, cream cards with hairline edges and soft lavender shadows,
     lavender ink and accent, coral for what is on and for notices, and a pale nav rail whose
@@ -668,6 +687,9 @@ The polyglot case installs, but the re-encode strips its payload.
   - A *Little spaces* template: the apartment as a hero card with a welcome caption beside the
     clock, the thermostat with the weather, routines as big tiles and room lights, drawn in the
     app theme (`app:hana`).
+  - Theme text: a hana home brand on the rail, a kana welcome home (おかえりなさい) under each
+    headline, and marked headline words in coral (`mark: on`), in *Little spaces*
+    (`title_mark: spaces`).
 
 One pack per style rather than a bundle: each look gets its own Browse card and preview, its own
 version, and a download of a few kilobytes, and a saved style maps to exactly one pack.

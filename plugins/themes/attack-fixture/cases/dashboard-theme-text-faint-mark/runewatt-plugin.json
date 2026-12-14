@@ -1,0 +1,12 @@
+{
+ "manifest_version": 1,
+ "kind": "theme",
+ "id": "dev.runewatt.examples.theme_attack",
+ "name": "Attack fixture",
+ "version": "0.0.1",
+ "api": "0.1.0",
+ "description": "Each case must be rejected.",
+ "themes": [
+  "themes/attack.json"
+ ]
+}

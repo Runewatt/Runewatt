@@ -43,6 +43,7 @@ pub mod sign;
 #[cfg(feature = "sigstore")]
 mod sigstore_crypto;
 pub mod theme_pack;
+pub mod theme_text;
 mod util;
 pub mod wasm_shape;
 

@@ -62,6 +62,8 @@ export interface DashboardTheme {
   scheme: 'light' | 'dark'
   palette: Record<string, string>
   radius?: { s?: number; m?: number; l?: number }
+  /** A subtitle under the dashboard headline and the color of its marked span (themes/text.ts). */
+  text?: { subtitle?: string; mark?: 'accent' | 'on' | 'warn' | 'danger' | 'glow' }
   type?: {
     display?: 'bricolage' | 'hyperlegible' | 'system' | 'serif' | 'mono'
     body?: 'bricolage' | 'hyperlegible' | 'system' | 'serif' | 'mono'
@@ -228,6 +230,8 @@ export interface Dashboard {
   format: 1
   id: string
   title: string
+  /** The span of the title a theme colors (themes/text.ts); marks nothing if the title lacks it. */
+  title_mark?: string
   icon?: string
   /** `pack:<package id>/<theme id>` or `user:<theme id>`; absent = follow the app theme. */
   theme?: string | null

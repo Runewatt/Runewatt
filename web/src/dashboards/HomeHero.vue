@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import SceneChip from '@/components/SceneChip.vue'
+import ThemeSubtitle from './ThemeSubtitle.vue'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { useNow } from '@/composables/useNow'
@@ -150,6 +151,7 @@ function allLightsOff() {
         </template>
         <span v-if="!summary.length" class="sentence">{{ t('hh.quiet') }}</span>
       </h1>
+      <ThemeSubtitle />
       <div v-if="scenes.length" class="scenes" role="group" :aria-label="t('nav.scenes')">
         <SceneChip v-for="s in scenes" :key="s.entity_id" :entity="s" />
       </div>

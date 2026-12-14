@@ -2,6 +2,7 @@
   "format": 1,
   "id": "little-spaces",
   "title": "Little spaces",
+  "title_mark": "spaces",
   "icon": "mdi:flower-outline",
   "theme": "app:hana",
   "sections": [

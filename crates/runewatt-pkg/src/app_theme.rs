@@ -19,6 +19,9 @@
 //!   nav text must read on too;
 //! * `widgets` picks the form of tile gauges, key rows, sliders, charts, title tags and
 //!   dashboard button rows from built-in lists, and `readout` colors inset readout windows, whose digits need 4.5:1;
+//! * `text` may set a brand for the navigation rail, a subtitle under the page headline and the
+//!   palette token that colors a headline's marked span, which must reach 3:1 on the page
+//!   (`crate::theme_text`);
 //! * `texture` lays one of the pack's own images (`assets/…`) behind the page, tiled or as
 //!   artwork covering the window, under an optional veil of `bg`; the pack checks its size and
 //!   that ink stays readable over it (`crate::theme_pack`).
@@ -206,6 +209,7 @@ pub fn validate_app_theme(input: &Value) -> Checked {
             "texture",
             "widgets",
             "readout",
+            "text",
         ],
     );
     let mut out = Map::new();
@@ -522,6 +526,14 @@ pub fn validate_app_theme(input: &Value) -> Checked {
         number(&mut v, &mut m, x, "texture", "veil", 0.0, MAX_TEXTURE_VEIL);
         out.insert("texture".into(), m.into());
     }
+    let mut mark = None;
+    if let Some(x) = o.get("text")
+        && let Some((t, m)) = crate::theme_text::theme_text(&mut v, x, true)
+    {
+        out.insert("text".into(), t);
+        mark = m;
+    }
+
     if !textured && out.get("photos").and_then(|p| p.get("fallback")).and_then(Value::as_str) == Some("texture") {
         v.err("photos.fallback", "texture needs the theme's texture");
     }
@@ -578,6 +590,15 @@ pub fn validate_app_theme(input: &Value) -> Checked {
         }
         if let Some((bg, ink)) = &readout {
             floor(&mut v, "readout.ink", ink, "readout.bg", bg, 4.5);
+        }
+        // The headline's marked span is large text on the page and its backdrop.
+        if let Some(k) = &mark {
+            let c = tok(k);
+            let min = crate::theme_text::MIN_MARK_CONTRAST;
+            floor(&mut v, &format!("text.mark ({k})"), &c, "bg", &tok("bg"), min);
+            for f in &fields {
+                floor(&mut v, &format!("text.mark ({k})"), &c, &format!("backdrop color {f}"), f, min);
+            }
         }
     }
     if !v.errors.is_empty() {
@@ -759,6 +780,35 @@ mod tests {
     }
 
     #[test]
+    fn theme_text_and_its_mark() {
+        let mut t = base();
+        t["text"] = json!({"brand": "putty works", "subtitle": "おかえりなさい", "mark": "accent"});
+        let out = validate_app_theme(&t).unwrap();
+        assert_eq!(out["text"], t["text"]);
+        // A mark too faint on the page is refused, as large text (3:1).
+        let mut faint = base();
+        faint["tokens"]["glow"] = "#f0e8d8".into();
+        faint["text"] = json!({"mark": "glow"});
+        let errs = validate_app_theme(&faint).unwrap_err();
+        assert!(errs.iter().any(|e| e.contains("text.mark (glow)")), "{errs:?}");
+        for bad in [
+            json!({"brand": "a".repeat(25)}),
+            json!({"subtitle": "x".repeat(81)}),
+            json!({"brand": "two\nlines"}),
+            json!({"subtitle": "\u{202e}reversed"}),
+            json!({"subtitle": " padded"}),
+            json!({"mark": "ink"}),
+            json!({"mark": "#ff0000"}),
+            json!({"title": "x"}),
+            json!("hana"),
+        ] {
+            let mut x = base();
+            x["text"] = bad.clone();
+            assert!(validate_app_theme(&x).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
     fn widget_forms_and_readouts() {
         let mut t = base();
         t["widgets"] = json!({"gauge": "ticks", "keys": "bank", "slider": "bar", "chart": "steps", "tag": "code", "actions": "tiles"});
@@ -865,6 +915,7 @@ mod tests {
         assert_eq!(list("TILE_TAGS"), own(TILE_TAGS));
         assert_eq!(list("ACTION_STYLES"), own(ACTION_STYLES));
         assert_eq!(list("TEXTURE_FITS"), own(TEXTURE_FITS));
+        assert_eq!(list("MARK_TOKENS"), own(crate::theme_text::MARK_TOKENS));
         let number = |name: &str| -> f64 {
             let start = src.find(&format!("export const {name} = ")).unwrap_or_else(|| panic!("{name} not found"));
             let rest = &src[start + name.len() + 16..];
@@ -877,6 +928,10 @@ mod tests {
         assert_eq!(number("MAX_NAV_BLOCKS"), MAX_NAV_BLOCKS as f64);
         assert_eq!(number("MAX_EDGE_CYCLE"), MAX_EDGE_CYCLE as f64);
         assert_eq!(number("MAX_TEXTURE_VEIL"), MAX_TEXTURE_VEIL);
+        assert_eq!(number("MAX_BRAND_LEN"), crate::theme_text::MAX_BRAND_LEN as f64);
+        assert_eq!(number("MAX_SUBTITLE_LEN"), crate::theme_text::MAX_SUBTITLE_LEN as f64);
+        assert_eq!(number("MAX_TITLE_MARK_LEN"), crate::theme_text::MAX_TITLE_MARK_LEN as f64);
+        assert_eq!(number("MIN_MARK_CONTRAST"), crate::theme_text::MIN_MARK_CONTRAST);
     }
 
     /// Every app theme shipped in the official packs passes.

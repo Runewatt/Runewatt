@@ -8,6 +8,11 @@ import { useHass } from '@/stores/hass'
 import DashboardCanvas from '@/dashboards/DashboardCanvas.vue'
 import HomeHero from '@/dashboards/HomeHero.vue'
 import HomeDevices from '@/dashboards/HomeDevices.vue'
+import ThemeSubtitle from '@/dashboards/ThemeSubtitle.vue'
+import NewPip from '@/components/NewPip.vue'
+import { markSeen } from '@/news'
+import { isPlainText, splitTitle } from '@/themes/text'
+import { MAX_TITLE_MARK_LEN } from '@/themes/schema'
 import CardSheet from '@/dashboards/CardSheet.vue'
 import ThemePickerSheet from '@/dashboards/ThemePickerSheet.vue'
 import NewDashboardSheet from '@/dashboards/NewDashboardSheet.vue'
@@ -204,7 +209,22 @@ function created(newId: string) {
 }
 function rename(ev: Event) {
   const v = (ev.target as HTMLInputElement).value.trim().slice(0, 60)
-  if (v) store.mutate((d) => (d.title = v))
+  if (!v) return
+  store.mutate((d) => {
+    d.title = v
+    // A mark the new name no longer holds would color nothing: let it go with the old name.
+    if (d.title_mark && !v.includes(d.title_mark)) delete d.title_mark
+  })
+}
+// The headline around its marked span, which the theme colors (theme `text.mark`).
+const titleParts = computed(() => (dash.value ? splitTitle(dash.value.title, dash.value.title_mark) : null))
+function setTitleMark(ev: Event) {
+  markSeen('theme-text')
+  const el = ev.target as HTMLInputElement
+  const v = el.value.trim()
+  if (!v) store.mutate((d) => delete d.title_mark)
+  else if (isPlainText(v, MAX_TITLE_MARK_LEN)) store.mutate((d) => (d.title_mark = v))
+  else el.value = dash.value?.title_mark ?? ''
 }
 </script>
 
@@ -258,7 +278,15 @@ function rename(ev: Event) {
         <HomeHero v-if="isHome && !store.editing && !shared" />
         <div v-else class="title-row">
           <input v-if="store.editing" class="title-input" :value="dash.title" :aria-label="t('db.name')" maxlength="60" @change="rename" />
-          <h1 v-else class="dtitle">{{ dash.title }}</h1>
+          <h1 v-else class="dtitle">
+            <template v-if="titleParts">{{ titleParts[0] }}<span class="title-mark">{{ titleParts[1] }}</span>{{ titleParts[2] }}</template>
+            <template v-else>{{ dash.title }}</template>
+          </h1>
+          <ThemeSubtitle v-if="!store.editing" />
+          <label v-if="store.editing" class="mark-field">
+            <span>{{ t('db.title_mark') }}<NewPip id="theme-text" /></span>
+            <input type="text" :value="dash.title_mark ?? ''" :placeholder="t('db.title_mark_hint')" :maxlength="MAX_TITLE_MARK_LEN" @change="setTitleMark" />
+          </label>
         </div>
         <p v-if="store.editing && dash.id === 'home' && store.stored?.generated" class="note">
           {{ t('db.auto_note', { reset: t('db.reset_auto') }) }}
@@ -442,6 +470,28 @@ function rename(ev: Event) {
   text-transform: var(--title-transform, none);
   font-size: clamp(2rem, 4.6vw, 3.4rem);
   line-height: 1.05;
+}
+.title-mark {
+  color: var(--title-mark, inherit);
+}
+.mark-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: var(--t-s);
+  color: var(--ink-muted);
+}
+.mark-field input {
+  flex: 1 1 14rem;
+  max-width: 24rem;
+  padding: 6px 10px;
+  border-radius: var(--radius-s, 8px);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
 }
 .title-input {
   width: 100%;

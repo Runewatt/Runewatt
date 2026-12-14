@@ -67,6 +67,7 @@ onBeforeUnmount(() => {
         <rect x="8.5" y="4.8125" width="2.875" height="22.375" fill="currentColor" />
         <path d="M8.94 8.11 16.24 12.85 9.04 17.04 22.13 27 14.21 17.71 23.76 13.15 11.38 5z" fill="currentColor" stroke="currentColor" stroke-width=".375" stroke-linejoin="round" />
       </svg>
+      <span v-if="theme.active.text?.brand" class="brand fit">{{ theme.active.text.brand }}</span>
     </RouterLink>
     <ul class="links">
       <li v-for="l in links" :key="l.to">
@@ -132,6 +133,19 @@ onBeforeUnmount(() => {
   color: var(--ink);
   display: grid;
   place-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 0 6px;
+  text-decoration: none;
+}
+/* A theme's brand under the mark (theme `text.brand`), in the rail's ink. */
+.brand {
+  font-family: var(--font-display);
+  font-weight: var(--display-weight, 650);
+  font-size: var(--t-xs);
+  letter-spacing: var(--label-tracking, normal);
+  line-height: 1.15;
+  text-align: center;
 }
 .links {
   list-style: none;

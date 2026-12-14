@@ -84,6 +84,15 @@ app_case("app-theme-css-injection", lambda t: t["tokens"].__setitem__("bg", "#00
 app_case("app-theme-css-key", lambda t: t.__setitem__("css", "@import url(https://evil.example/x.css);"))
 app_case("app-theme-font-url", lambda t: t.__setitem__("font", {"display": "url(https://evil.example/f.woff2)"}))
 app_case("app-theme-unreadable-text", lambda t: t["tokens"].update({"ink": "#e9e3d8"}))
+# Theme text (a brand, a subtitle, a headline mark) is plain, visible text, and the mark's
+# color must read on the page; a template's title_mark is plain text too.
+app_case("app-theme-text-bidi-brand", lambda t: t.__setitem__("text", {"brand": "\u202enimdA"}))
+app_case("app-theme-text-faint-mark", lambda t: (t["tokens"].__setitem__("glow", "#ece4d6"), t.__setitem__("text", {"mark": "glow"})))
+case("dashboard-theme-text-faint-mark", lambda t: (t["palette"].__setitem__("glow", t["palette"]["bg"]), t.__setitem__("text", {"mark": "glow"})))
+case("template-title-mark-hidden",
+     mutate_manifest=lambda m: m.__setitem__("templates", ["templates/evil.json"]),
+     files={"templates/evil.json": json.dumps({"format": 1, "id": "evil", "title": "Totally normal", "sections": [{"id": "s", "cards": [
+         {"id": "c", "type": "clock"}]}], "title_mark": "\u2066Totally"})})
 # Fonts (fonts/*.woff2, declared in the manifest with a license): only plain WOFF2, only declared
 # files, only plain family names, and an app theme may only use its pack's families.
 def woff2_bytes(n=2000, magic=b"wOF2"):
