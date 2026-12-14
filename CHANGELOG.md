@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.16 (2026-12-14)
+
+- Buttons that ask the server to do something now show a spinner the moment they're pressed and ignore repeat presses until the work is done: plugin approvals first, and everywhere else in the app too. Tiles waiting on a command show a ring around their icon.
+
 ## v0.9.15 (2026-12-14)
 
 - Settings is ordered by what each page is for: This browser, Home (the home's own name and location first), Devices and plugins, Access, and System, with diagnostics no longer at the top.
