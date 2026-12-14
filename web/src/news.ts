@@ -40,7 +40,7 @@ export const NEWS: NewThing[] = [
   {
     id: 'map-search', date: '2026-12-14', where: '/settings/home', crumb: ['Settings', 'Home'],
     title: 'Find your home by its address',
-    body: 'Pick on a map now searches addresses, streets and places on OpenStreetMap, under the built-in city list, and shows a street map you can zoom right in on. Pinch to zoom, or hold Ctrl (⌘ on a Mac) and scroll; once you click the map, the wheel zooms it too. The pin shows the address it’s on. Your Runewatt server does the looking up, so your browser only talks to Runewatt; turn it off under Settings › Local network › Maps and places to keep the picker offline.',
+    body: 'Pick on a map now searches addresses, streets and places on OpenStreetMap, under the built-in city list, and shows a street map you can zoom right in on. Pinch to zoom, or hold Ctrl (⌘ on a Mac) and scroll; once you click the map, the wheel zooms it too. The pin shows the address it’s on. Your Runewatt server does the looking up, so your browser only talks to Runewatt; turn it off under Settings › Home › Maps and places to keep the picker offline.',
   },
   {
     id: 'busy-buttons', date: '2026-12-14', where: '/plugins', crumb: ['Plugins'],

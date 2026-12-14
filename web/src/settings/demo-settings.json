@@ -388,7 +388,7 @@
     },
     {
       "key": "online_maps",
-      "page": "network",
+      "page": "home",
       "section": "Maps and places",
       "label": "Look up places and maps online (OpenStreetMap)",
       "help": "Search for addresses and see a street map when you pick where your home is. Runewatt's server sends what you search for, the place you pin and the map area you look at to OpenStreetMap; your browser only talks to Runewatt. Off: the map picker uses only the world map and city list built into Runewatt.",

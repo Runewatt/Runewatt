@@ -15,7 +15,7 @@ const props = defineProps<{
   home: { latitude: number; longitude: number } | null
   busy: boolean
   saving?: boolean
-  /** Look up places and show street map tiles through the server (Settings › Local network). */
+  /** Look up places and show street map tiles through the server (Settings › Home). */
   online?: boolean
 }>()
 const emit = defineEmits<{ save: [coordinates: string]; close: [] }>()

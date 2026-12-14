@@ -22,7 +22,7 @@ const home = computed(() => {
   const p = parseCoordinates(String(value('coordinates') ?? ''))
   return p ? { latitude: p[0], longitude: p[1] } : null
 })
-/** Places and street maps from OpenStreetMap, through the server (Settings › Local network). */
+/** Places and street maps from OpenStreetMap, through the server (Settings › Home). */
 const online = computed(() => value('online_maps') === true && hass.mode === 'live')
 const timeZone = computed(() => value('time_zone') as string | undefined)
 const unset = computed(() => isDefaultHome(home.value))

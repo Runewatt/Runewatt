@@ -349,7 +349,7 @@ token ends its streams. Neither HTTP route is offered to MCP agents.
 
 The location picker (Settings › Home › Pick on a map) finds addresses and shows a street map
 through the server, which asks OpenStreetMap for the person, so the browser only ever talks to
-Runewatt. All three need `admin`, and all three refuse while Settings › Local network › Maps and
+Runewatt. All three need `admin`, and all three refuse while Settings › Home › Maps and
 places › Look up places and maps online is off (WebSocket `not_allowed`, HTTP 403).
 
 | Route or command | Returns |

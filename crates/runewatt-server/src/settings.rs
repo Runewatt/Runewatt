@@ -632,7 +632,7 @@ fn build_specs() -> Vec<Spec> {
             .help("Every half hour Runewatt listens for devices announcing themselves on your network, and looks at what's plugged into its USB ports, to point out plugins for them. Only Runewatt listens, no plugin runs, and nothing leaves your network."),
         Spec::server("online_maps", "Look up places and maps online (OpenStreetMap)", Kind::Bool,
             |o| json!(o.online_maps), |o, v| o.online_maps = v.as_bool().unwrap_or(true))
-            .at("network", "Maps and places").applies(Now)
+            .at("home", "Maps and places").applies(Now)
             .help("Search for addresses and see a street map when you pick where your home is. Runewatt's server sends what you search for, the place you pin and the map area you look at to OpenStreetMap; your browser only talks to Runewatt. Off: the map picker uses only the world map and city list built into Runewatt."),
         Spec::server("mqtt_broker", "Built-in MQTT broker", Kind::Bool,
             |o| json!(o.mqtt.enabled), |o, v| o.mqtt.enabled = v.as_bool().unwrap_or(true))

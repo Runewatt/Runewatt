@@ -806,7 +806,7 @@ over the map says to hold Ctrl/⌘. When online search can't be reached the pick
 keeps the city list; when tiles don't load it goes back to the bundled Natural Earth country
 outlines (zoom 1–7).
 
-With Settings › Local network › Maps and places › Look up places and maps online turned off,
+With Settings › Home › Maps and places › Look up places and maps online turned off,
 and always in the demo, the picker is fully offline: country outlines and major-city search
 ship in the frontend build, and nothing is looked up. For exact placement, paste coordinates
 or a map URL containing coordinates into the coordinates field (parsed locally, never

@@ -12,7 +12,7 @@ License: https://www.naturalearthdata.com/about/terms-of-use/
 Both files are committed and bundled by Vite with the lazy-loaded location picker.
 Builds and runtime never download this data. Updates are deliberate repository changes.
 This dataset is a coarse world overview with selected major cities, not street/address data.
-The picker shows it when online maps are off (Settings › Local network › Maps and places), in
+The picker shows it when online maps are off (Settings › Home › Maps and places), in
 the demo, and when street tiles don't load. Street tiles and address search come from
 OpenStreetMap through the Runewatt server (docs/api.md, "Maps and places").
 Country boundaries reflect the upstream dataset and do not imply political endorsement.
