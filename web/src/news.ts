@@ -40,7 +40,7 @@ export const NEWS: NewThing[] = [
   {
     id: 'busy-buttons', date: '2026-12-14', where: '/plugins', crumb: ['Plugins'],
     title: 'Buttons show they are working',
-    body: 'A button that asks the server to do something now answers the moment you press it: a spinner takes the place of its label until the work is done, and pressing it again meanwhile does nothing. Approving a plugin or an update, installing, starting, stopping and removing plugins, saving settings, backups and the rest all work this way, so it\'s clear something is happening even when it takes a few seconds. With reduced motion on, the spinner shows without turning.',
+    body: 'A button that asks the server to do something now answers the moment you press it: a spinner takes the place of its label until the work is done, and pressing it again meanwhile does nothing. Approving a plugin or an update, installing, starting, stopping and removing plugins, saving settings, backups and the rest all work this way, so it\'s clear something is happening even when it takes a few seconds. Dashboard tiles and buttons show a ring while their command waits for the server. With reduced motion on, the spinner shows without turning.',
   },
   {
     id: 'voice-try-plays', date: '2026-12-14', where: '/settings/voice', crumb: ['Settings', 'Voice'],
