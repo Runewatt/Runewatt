@@ -6,7 +6,7 @@ members = [
     "xtool-protocol", "xtool", "miele", "subzero", "lg-thinq",
     "caldav", "caldav-common", "caldav-todo",
     "open-meteo",
-    "notification-common", "telegram", "discord", "slack", "matrix", "ntfy",
+    "notification-common", "telegram", "discord", "slack", "matrix", "ntfy", "pushover",
     # SDK examples and security fixtures
     "virtual-thermostat", "malicious-test", "attack-fixture", "gate-fixture", "backup-fixture", "hello", "sandbox-probe",
     "udp-ipv6-probe", "websocket-probe",

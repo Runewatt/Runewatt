@@ -486,6 +486,9 @@ References: [maintained xTool integration](https://github.com/thecodingdad/ha-xt
 - [x] Add ntfy with topic/server configuration, authentication, send action, useful
   errors and delivery tests; cover hosted and self-hosted setup explicitly (v0.7.7;
   protocol tests cover hosted, custom internet and local servers; live checks outstanding).
+- [x] Pushover: app token and user/group key, `pushover.send` with title, priority -2..2
+  (emergency retry/expire limits), sound, devices and links, connection check through
+  user validation and a test message (fake-API tests pass; live-account checks outstanding).
 - [ ] Verify the existing destinations with live accounts when available. Add attachments,
   multiple named destinations and other features only with explicit supported behavior.
 - [x] Matrix: custom internet and local homeservers, with exact server permissions,

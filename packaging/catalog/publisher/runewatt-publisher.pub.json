@@ -131,6 +131,7 @@
     "runewatt.pihole",
     "runewatt.plex",
     "runewatt.powerview",
+    "runewatt.pushover",
     "runewatt.redfish",
     "runewatt.reolink",
     "runewatt.rest",

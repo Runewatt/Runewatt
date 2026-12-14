@@ -1,8 +1,8 @@
-# Telegram, Discord, Slack, Matrix and ntfy notifications
+# Telegram, Discord, Slack, Matrix, ntfy and Pushover notifications
 
-Install the destination you want from **Plugins**. All five official plugins are in the
+Install the destination you want from **Plugins**. All six official plugins are in the
 bundled catalog, under `runewatt.telegram`, `runewatt.discord`, `runewatt.slack`,
-`runewatt.matrix` and `runewatt.ntfy`. They send messages using your account or bot; no Runewatt relay account
+`runewatt.matrix`, `runewatt.ntfy` and `runewatt.pushover`. They send messages using your account or bot; no Runewatt relay account
 is involved. Existing Runewatt push and companion-app notifications work separately.
 
 After saving settings, use **Test connection** in the setup panel. This sends no message.
@@ -22,6 +22,7 @@ Connection checks have specific limits:
 | Slack webhook | No read-only verification endpoint; remains **Installed** until an explicit test message succeeds |
 | Matrix | Account identity, joined membership and an unencrypted room |
 | ntfy | Server health only; publishing permission and delivery need a test message |
+| Pushover | App token and user or group key, plus the user's active device count |
 
 A successful connection check does not prove message delivery. Setup status records the
 last explicit check, resets after settings reload, and is not continuous monitoring.
@@ -35,6 +36,7 @@ tests never add permissions or retry messages automatically.
 | Slack | Bot token with `chat:write` and conversation ID **or** incoming webhook URL | `slack.send` | Webhook channel is fixed; bot must be invited to the channel; opening a new DM is not implemented |
 | Matrix | Homeserver URL, account access token and internal room ID | `matrix.send` | matrix.org, custom internet or local homeservers; only unencrypted rooms |
 | ntfy | Server URL, topic and optional access token | `ntfy.send` | ntfy.sh and self-hosted servers; text, title and priority; no attachments |
+| Pushover | Application API token and user or group key | `pushover.send` | Text, title, priority -2 to 2 (emergency repeats), sound, devices and a link; no attachments or HTML |
 
 ## Telegram
 
@@ -135,6 +137,19 @@ the configured server only. Messages are limited to 4096 UTF-8 bytes and titles 
 characters. The server must acknowledge the correct topic before delivery is reported
 accepted. Setup and supported behavior: [ntfy README](../plugins/ntfy/README.md).
 
+## Pushover
+
+Create an application on pushover.net and paste its API token, then your user key (or a
+delivery group's key). Only `https://api.pushover.net` is contacted. **Test connection**
+validates both with Pushover and reports the active device count without sending.
+
+`pushover.send` accepts `message`, optional `title`, `priority` (-2 to 2), `sound`,
+`device` (up to 10 comma-separated names), `url` and `url_title`, within Pushover's
+limits (1024-character messages, 250-character titles). Priority 2 (emergency) repeats
+every `retry` seconds (30 or more, default 60) until acknowledged or `expire` seconds
+pass (10800 at most, default 3600) and returns the Pushover `receipt`. Setup and
+supported behavior: [Pushover README](../plugins/pushover/README.md).
+
 ## Automation example
 
 ```yaml
@@ -144,7 +159,7 @@ data:
   message: The garage door has been open for 10 minutes.
 ```
 
-Use `discord.send`, `slack.send`, `matrix.send` or `ntfy.send` with the same fields. For Telegram,
+Use `discord.send`, `slack.send`, `matrix.send`, `ntfy.send` or `pushover.send` with the same fields. For Telegram,
 Matrix, and Discord/Slack **bot** delivery, an optional `destination` string overrides the configured default
 chat, conversation or room ID. It must be reachable by the configured account; no
 credentials or server URLs are accepted in action data.
@@ -173,4 +188,5 @@ Setup references: [Telegram getMe](https://core.telegram.org/bots/api#getme) and
 [channel lookup](https://docs.discord.com/developers/resources/channel#get-channel),
 [Slack auth.test](https://docs.slack.dev/reference/methods/auth.test/),
 [Matrix account identity](https://spec.matrix.org/latest/client-server-api/#get_matrixclientv3accountwhoami),
-and [ntfy health checks](https://docs.ntfy.sh/config/#health-checks).
+[ntfy health checks](https://docs.ntfy.sh/config/#health-checks)
+and [Pushover user validation](https://pushover.net/api#validate).

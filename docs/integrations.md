@@ -17,7 +17,8 @@ plugins, with setup fields, send pages and automation actions. Discord and Slack
 offer bots or webhooks; ntfy supports hosted, custom internet and local servers.
 Tested with fake provider APIs;
 live-account verification is outstanding. Matrix supports matrix.org and custom internet/local
-homeservers, with unencrypted rooms only. See [notification destinations](notification-destinations.md).
+homeservers, with unencrypted rooms only. A Pushover plugin followed (priorities up
+to emergency alerts, sounds, devices and links). See [notification destinations](notification-destinations.md).
 
 Every device on the list, with how it talks, what Runewatt contract it needs,
 and where the prototype stands. Status as of 2026-11-29.

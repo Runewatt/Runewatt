@@ -42,6 +42,9 @@ cloud (Cognito SRP sign-in, signed AWS IoT shadow reads, and shadow updates push
 on a presigned WebSocket), with 13 tests against a fake cloud that checks the SRP proof, the
 app API's request signatures, SigV4 and every presigned WebSocket URL:
 81 integrations and two themes. A real X-Sense account and kit remain untested.
+Pushover follows: notifications through the Pushover message API with priorities, emergency
+retry limits, sounds, devices and links, validated before sending, with five tests against a
+fake Pushover API: 82 integrations and two themes. A live Pushover account remains untested.
 
 | Initially withheld integration | Audit evidence | Requirement to return / current status |
 |---|---|---|
@@ -133,6 +136,7 @@ providers share a test module; the preview module tests only status/contract beh
 | [pihole](../plugins/pihole/src/lib.rs) | [pihole](../crates/runewatt-plugin-harness/tests/plugins/pihole.rs) | Included |
 | [plex](../plugins/plex/src/lib.rs) | [plex](../crates/runewatt-plugin-harness/tests/plugins/plex.rs) | Included |
 | [powerview](../plugins/powerview/src/lib.rs) | [powerview](../crates/runewatt-plugin-harness/tests/plugins/powerview.rs) | Included |
+| [pushover](../plugins/pushover/src/lib.rs) | [pushover](../crates/runewatt-plugin-harness/tests/plugins/pushover.rs) | Included; live account verification outstanding |
 | [redfish](../plugins/redfish/src/lib.rs) | [redfish](../crates/runewatt-plugin-harness/tests/plugins/redfish.rs) | Included |
 | [reolink](../plugins/reolink/src/lib.rs) | [reolink](../crates/runewatt-plugin-harness/tests/plugins/reolink.rs) | Included |
 | [rest](../plugins/rest/src/lib.rs) | [rest](../crates/runewatt-plugin-harness/tests/plugins/rest.rs) | Included |

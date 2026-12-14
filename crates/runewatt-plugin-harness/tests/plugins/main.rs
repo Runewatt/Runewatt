@@ -61,6 +61,7 @@ mod open_meteo;
 mod pihole;
 mod plex;
 mod powerview;
+mod pushover;
 mod redfish;
 mod reolink;
 mod rest;

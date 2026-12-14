@@ -88,6 +88,9 @@ jobs:
       # X-Sense shadow parsing, request signing and time formats.
       - name: X-Sense unit tests (native)
         run: cargo test --manifest-path plugins/Cargo.toml -p xsense --lib --target x86_64-unknown-linux-gnu --locked
+      # Pushover form fields, priority limits and reply checks.
+      - name: Pushover unit tests (native)
+        run: cargo test --manifest-path plugins/Cargo.toml -p pushover --lib --target x86_64-unknown-linux-gnu --locked
       - name: SDK unit tests (native)
         run: cd sdk && cargo test --lib --locked
       - name: Build the example plugins

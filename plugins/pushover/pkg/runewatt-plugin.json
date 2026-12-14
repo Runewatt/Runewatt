@@ -1,0 +1,118 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.pushover",
+  "name": "Pushover",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "description": "Send notifications to your phones and computers through Pushover, with priorities up to emergency alerts that repeat until acknowledged.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "icon": "assets/icon.svg",
+  "domains": [
+    "pushover"
+  ],
+  "entity_domains": [
+    "sensor"
+  ],
+  "capabilities": [
+    {
+      "capability": "network:http",
+      "reason": "Sends notifications to Pushover and checks your app token and user key there.",
+      "optional": false
+    }
+  ],
+  "network": {
+    "allow": [
+      "api.pushover.net"
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "app_token",
+      "user_key"
+    ],
+    "properties": {
+      "app_token": {
+        "type": "string",
+        "title": "Application API token",
+        "format": "password",
+        "maxLength": 64,
+        "description": "Create an application on pushover.net (Your Applications, Create an Application/API Token) and paste its 30-character API token."
+      },
+      "user_key": {
+        "type": "string",
+        "title": "User or group key",
+        "format": "password",
+        "maxLength": 64,
+        "description": "Your user key from the top of the pushover.net dashboard, or a delivery group's key to notify everyone in it."
+      }
+    }
+  },
+  "ui_pages": [
+    {
+      "id": "send",
+      "title": "Pushover notifications",
+      "icon": "mdi:message-text",
+      "placements": [
+        "page"
+      ],
+      "services": [
+        "pushover.send"
+      ],
+      "components": [
+        {
+          "type": "text",
+          "text": "Send a test to every device of the user or group in settings. You can also use pushover.send in automations and scripts, with a priority, sound, devices and a link."
+        },
+        {
+          "type": "form",
+          "label": "Send notification",
+          "service": "pushover.send",
+          "fields": [
+            {
+              "name": "title",
+              "label": "Title (optional)",
+              "kind": "text"
+            },
+            {
+              "name": "message",
+              "label": "Message",
+              "kind": "text"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "keywords": [
+    "Pushover",
+    "notifications",
+    "push",
+    "alerts",
+    "emergency"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 64
+  },
+  "setup": {
+    "instructions": "Create an application on pushover.net and paste its API token, then your user key (or a group key). Save, then test the connection: it checks both with Pushover without sending anything. Send a test notification to confirm delivery.",
+    "status_entity": {
+      "domain": "sensor",
+      "unique_id": "connection"
+    },
+    "test_service": "pushover.test_connection",
+    "actions": [
+      {
+        "service": "pushover.test_delivery",
+        "title": "Send test notification",
+        "description": "Sends one message saying \"Runewatt test notification.\" to every device of the user or group. Not retried automatically."
+      }
+    ]
+  }
+}
