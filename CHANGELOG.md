@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.9.4 (2026-12-13)
+
+- Plugin updates that need your OK now show on the plugin's card, in a banner and on the Plugins badge, with a review that explains what the update adds and installs it once you approve. Not now stops the reminder until the next release.
+- Plugin settings come in the order the plugin declares them, each with a plain name, with poll intervals and timeouts tucked under Advanced.
+- OneDrive, Google Drive and Plex sign in with a code: the setup shows the code, the address and a QR code, and turns to Connected by itself.
+- Plugins that are missing a key or password, or whose sign-in was refused, now show "Needs setup" with what to fix instead of failing to start, and try again when you save their settings.
+
 ## v0.9.3 (2026-12-13)
 
 - Farmhouse Modern is calmer: quieter text, an olive block for the selected page, soft light chips, and temperature badges on area photos. The alarm panel's code field now matches other inputs, and theme packs can set text weights, heading icons and their own selected fills.
