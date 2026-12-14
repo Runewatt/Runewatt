@@ -2,42 +2,24 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
-import type { IconName } from './icons'
 import { useHass } from '@/stores/hass'
+import { useAutomations } from '@/stores/automations'
+import { useScripts } from '@/stores/scripts'
+import { usePlugins } from '@/stores/plugins'
+import { useServerSettings } from '@/stores/settings'
+import { useDashboards } from '@/dashboards/store'
+import { useSettingsPages } from '@/settings/pages'
+import { deviceName, HELPER_DOMAINS } from '@/ha/registry'
 import { useThemeStore } from '@/stores/theme'
 import { useUi } from '@/stores/ui'
 import { useToasts } from '@/stores/toasts'
 import { domainOf, entityName, iconFor, TOGGLEABLE } from '@/utils/entity'
-import { fuzzyScore } from '@/utils/fuzzy'
+import { GROUP_LABEL, placeCommands, rank, searchable, type Command } from '@/utils/palette'
 import { markSeen } from '@/news'
 import { playAnswer, speakAnswers } from '@/voice/speak'
 import { canListen, openMic } from '@/voice/listen'
 import NewPip from './NewPip.vue'
-import { t, type Key } from '@/i18n'
-
-/** A command's group: a stable id the logic tests, shown through GROUP_LABEL. */
-type Group = 'go' | 'actions' | 'scenes' | 'devices' | 'details' | 'themes' | 'account' | 'voice'
-const GROUP_LABEL: Record<Group, Key> = {
-  go: 'pal.g_go',
-  actions: 'pal.g_actions',
-  scenes: 'nav.scenes',
-  devices: 'pal.g_devices',
-  details: 'pal.g_details',
-  themes: 'pal.g_themes',
-  account: 'pal.g_account',
-  voice: 'pal.g_voice',
-}
-
-interface Command {
-  id: string
-  title: string
-  hint?: string
-  icon: IconName
-  group: Group
-  run: () => void
-  weight?: number
-  keywords?: string
-}
+import { t } from '@/i18n'
 
 const hass = useHass()
 const theme = useThemeStore()
@@ -52,31 +34,29 @@ const list = ref<HTMLElement | null>(null)
 const close = () => (ui.paletteOpen = false)
 const svc = (d: string, s: string, id: string) => () => hass.callService(d, s, undefined, { entity_id: id }).catch(() => {})
 
-const commands = computed<Command[]>(() => {
-  const out: Command[] = [
-    { id: 'go-home', title: t('pal.go', { page: t('nav.home') }), icon: 'home', group: 'go', run: () => router.push('/'), weight: 5 },
-    { id: 'go-entities', title: t('pal.go', { page: t('nav.entities') }), icon: 'list', group: 'go', run: () => router.push('/entities'), weight: 5 },
-    { id: 'go-history', title: t('pal.go', { page: t('nav.history') }), icon: 'chart', group: 'go', keywords: 'graph chart statistics past', run: () => router.push('/history'), weight: 5 },
-    { id: 'go-logbook', title: t('pal.go', { page: t('nav.logbook') }), icon: 'clock', group: 'go', keywords: 'log events changes activity feed who', run: () => router.push('/logbook'), weight: 5 },
-    { id: 'go-plugins', title: t('pal.go', { page: t('nav.plugins') }), icon: 'package', group: 'go', run: () => router.push('/plugins'), weight: 5 },
-    { id: 'go-settings', title: t('pal.go', { page: t('nav.settings') }), icon: 'sliders', group: 'go', run: () => router.push('/settings'), weight: 5 },
-  ]
-  const lit = hass.entityList.filter((e) => domainOf(e.entity_id) === 'light' && e.state === 'on')
-  if (lit.length) out.push({ id: 'all-off', title: t('pal.all_off'), hint: t('pal.n_on', { count: lit.length }), icon: 'bulb', group: 'actions', run: () => hass.callService('light', 'turn_off', undefined, { entity_id: lit.map((l) => l.entity_id) }).catch(() => {}), weight: 20 })
+const automations = useAutomations()
+const scripts = useScripts()
+const plugins = usePlugins()
+const dashboards = useDashboards()
+const serverSettings = useServerSettings()
+const { pages: settingsPages } = useSettingsPages()
+const helperKinds = new Set<string>(HELPER_DOMAINS)
 
-  for (const e of hass.entityList) {
-    const d = domainOf(e.entity_id)
-    const area = hass.areaName(e.entity_id)
-    const name = entityName(e, area)
-    const hint = area
-    const keywords = `${e.entity_id} ${d.replace(/_/g, ' ')}`
-    if (d === 'scene') out.push({ id: `scene-${e.entity_id}`, title: t('sc.activate_named', { name }), icon: 'sparkle', group: 'scenes', run: () => hass.callService('scene', 'turn_on', undefined, { entity_id: e.entity_id }).then(() => toasts.push(t('pal.scene_on', { name }), 'success')).catch(() => {}), weight: 15 })
-    else if (TOGGLEABLE.has(d)) out.push({ id: `t-${e.entity_id}`, title: t(e.state === 'on' ? 'pal.turn_off' : 'pal.turn_on', { name }), hint, icon: iconFor(e), group: 'devices', keywords, run: svc(d, e.state === 'on' ? 'turn_off' : 'turn_on', e.entity_id), weight: 10 })
-    else if (d === 'cover') out.push({ id: `c-${e.entity_id}`, title: t(e.state === 'closed' ? 'pal.open' : 'pal.close', { name }), hint, icon: iconFor(e), group: 'devices', keywords, run: svc('cover', e.state === 'closed' ? 'open_cover' : 'close_cover', e.entity_id), weight: 10 })
-    else if (d === 'lock' && e.state === 'unlocked') out.push({ id: `l-${e.entity_id}`, title: t('pal.lock', { name }), hint, icon: 'lock', group: 'devices', keywords, run: svc('lock', 'lock', e.entity_id), weight: 10 })
-    else if (d === 'media_player') out.push({ id: `m-${e.entity_id}`, title: t(e.state === 'playing' ? 'pal.pause' : 'pal.play', { name }), hint, icon: 'speaker', group: 'devices', keywords, run: svc('media_player', 'media_play_pause', e.entity_id), weight: 10 })
-    out.push({ id: `show-${e.entity_id}`, title: t('pal.show', { name }), hint: hint ?? e.entity_id, icon: iconFor(e), group: 'details', keywords, run: () => ui.openEntity(e.entity_id), weight: 0 })
-  }
+/** Pages, the lights-off action, themes and the account: few, and they rarely change. */
+const fixedCommands = computed<Command[]>(() => {
+  const go = (id: string, page: string, to: string, icon: Command['icon']): Command => ({ id: `go-${id}`, title: t('pal.go', { page }), icon, group: 'go', run: () => router.push(to), weight: 5 })
+  const out: Command[] = [
+    go('home', t('nav.home'), '/', 'home'),
+    go('entities', t('nav.entities'), '/entities', 'list'),
+    { ...go('history', t('nav.history'), '/history', 'chart'), keywords: 'graph chart statistics past' },
+    { ...go('logbook', t('nav.logbook'), '/logbook', 'clock'), keywords: 'log events changes activity feed who' },
+    go('automations', t('nav.automations'), '/automations', 'bolt'),
+    go('scripts', t('nav.scripts'), '/scripts', 'code'),
+    go('scenes', t('nav.scenes'), '/scenes', 'sparkle'),
+    go('energy', t('nav.energy'), '/energy', 'leaf'),
+    go('plugins', t('nav.plugins'), '/plugins', 'package'),
+    go('settings', t('nav.settings'), '/settings', 'sliders'),
+  ]
   for (const th of theme.themes) out.push({ id: `theme-${th.id}`, title: t('pal.use_theme', { name: th.name }), icon: 'palette', group: 'themes', run: () => theme.choose(th.id), weight: 2 })
   out.push({ id: 'theme-system', title: t('pal.match_system'), icon: 'palette', group: 'themes', run: () => theme.setMode('system'), weight: 2 })
   out.push({ id: 'theme-light', title: t('pal.light_mode'), icon: 'sun', group: 'themes', run: () => theme.setMode('light'), weight: 2 })
@@ -86,6 +66,66 @@ const commands = computed<Command[]>(() => {
   out.push({ id: 'logout', title: t('op.sign_out'), icon: 'logout', group: 'account', run: () => hass.logout(), weight: 0 })
   return out
 })
+
+/** Every entity: a control where it has one, and its details. Rebuilt as states change. */
+const entityCommands = computed<Command[]>(() => {
+  const out: Command[] = []
+  const lit = hass.entityList.filter((e) => domainOf(e.entity_id) === 'light' && e.state === 'on')
+  if (lit.length) out.push({ id: 'all-off', title: t('pal.all_off'), hint: t('pal.n_on', { count: lit.length }), icon: 'bulb', group: 'actions', run: () => hass.callService('light', 'turn_off', undefined, { entity_id: lit.map((l) => l.entity_id) }).catch(() => {}), weight: 20 })
+  const platform = new Map(hass.registry.map((r) => [r.entity_id, r.platform]))
+  for (const e of hass.entityList) {
+    const d = domainOf(e.entity_id)
+    const area = hass.areaName(e.entity_id)
+    const name = entityName(e, area)
+    const hint = area
+    const keywords = `${e.entity_id} ${d.replace(/_/g, ' ')}`
+    if (d === 'scene') out.push({ id: `scene-${e.entity_id}`, title: t('sc.activate_named', { name }), icon: 'sparkle', group: 'scenes', run: () => hass.callService('scene', 'turn_on', undefined, { entity_id: e.entity_id }).then(() => toasts.push(t('pal.scene_on', { name }), 'success')).catch(() => {}), weight: 15 })
+    else if (TOGGLEABLE.has(d)) out.push({ id: `t-${e.entity_id}`, title: t(e.state === 'on' ? 'pal.turn_off' : 'pal.turn_on', { name }), hint, icon: iconFor(e), group: 'controls', keywords, run: svc(d, e.state === 'on' ? 'turn_off' : 'turn_on', e.entity_id), weight: 10 })
+    else if (d === 'cover') out.push({ id: `c-${e.entity_id}`, title: t(e.state === 'closed' ? 'pal.open' : 'pal.close', { name }), hint, icon: iconFor(e), group: 'controls', keywords, run: svc('cover', e.state === 'closed' ? 'open_cover' : 'close_cover', e.entity_id), weight: 10 })
+    else if (d === 'lock' && e.state === 'unlocked') out.push({ id: `l-${e.entity_id}`, title: t('pal.lock', { name }), hint, icon: 'lock', group: 'controls', keywords, run: svc('lock', 'lock', e.entity_id), weight: 10 })
+    else if (d === 'media_player') out.push({ id: `m-${e.entity_id}`, title: t(e.state === 'playing' ? 'pal.pause' : 'pal.play', { name }), hint, icon: 'speaker', group: 'controls', keywords, run: svc('media_player', 'media_play_pause', e.entity_id), weight: 10 })
+    const helper = helperKinds.has(d) || helperKinds.has(platform.get(e.entity_id) ?? '')
+    if (helper) out.push({ id: `show-${e.entity_id}`, title: name, hint: hint ?? e.entity_id, icon: iconFor(e), group: 'helpers', keywords: `${keywords} ${t('settings.page.helpers')}`, run: () => ui.openEntity(e.entity_id), weight: 3 })
+    else out.push({ id: `show-${e.entity_id}`, title: t('pal.show', { name }), hint: hint ?? e.entity_id, icon: iconFor(e), group: 'details', keywords, run: () => ui.openEntity(e.entity_id), weight: 0 })
+  }
+  return out
+})
+
+/** Dashboards, areas, devices, automations, scripts, plugins and settings, from the stores. */
+const placeList = computed<Command[]>(() => {
+  const areaName = new Map(hass.areas.map((a) => [a.area_id, a.name]))
+  const pageLabel = new Map(settingsPages.value.map((p) => [p.id, p.label]))
+  return placeCommands(
+    {
+      dashboards: dashboards.list.map((d) => ({ id: d.dashboard_id, title: d.title })),
+      areas: hass.areas.map((a) => ({ id: a.area_id, name: a.name, aliases: a.aliases })),
+      devices: hass.devices.map((d) => ({ id: d.id, name: deviceName(d), area: d.area_id ? areaName.get(d.area_id) : undefined, maker: d.manufacturer, model: d.model })),
+      automations: automations.list.map((a) => ({ id: a.id, alias: a.alias, description: a.description })),
+      scripts: scripts.list.map((s) => ({ id: s.id, name: s.config.alias || s.id, description: s.config.description })),
+      plugins: plugins.installed.map((p) => ({ id: p.id, name: p.name, summary: p.summary, publisher: p.publisher })),
+      settingsPages: settingsPages.value,
+      settings: (serverSettings.view?.settings ?? []).map((s) => ({ key: s.key, page: s.page, label: s.label, help: s.help, section: s.section, pageLabel: pageLabel.get(s.page) ?? '' })),
+    },
+    (to) => void router.push(to),
+  )
+})
+
+// Folded once per change of each part, not on every keystroke.
+const fixedFound = computed(() => fixedCommands.value.map(searchable))
+const entityFound = computed(() => entityCommands.value.map(searchable))
+const placeFound = computed(() => placeList.value.map(searchable))
+
+/** What the stores haven't fetched yet, asked for once when the palette opens (never per keystroke). */
+let loadedFor: unknown = null
+function loadSources() {
+  if (!hass.ready || hass.mode === 'share' || !hass.conn || loadedFor === hass.conn) return
+  loadedFor = hass.conn
+  if (dashboards.supported === null) void dashboards.refreshList()
+  if (automations.supported === null && !automations.loading) void automations.refresh()
+  if (scripts.supported === null && !scripts.loading) void scripts.refresh()
+  if (plugins.supported === null && !plugins.loading) void plugins.loadInstalled()
+  if (serverSettings.supported === null) void serverSettings.refresh()
+}
 
 /** The sentence as typed, said to the home (docs/voice.md): first once it reads like one. When
  *  it asks first ("Unlock Front door?"), the answer's toast has a Yes that says yes. */
@@ -156,15 +196,11 @@ const placeholder = computed(() =>
   talking.value === 'listening' ? t('pal.listening') : talking.value === 'thinking' ? t('pal.thinking') : talking.value === 'opening' ? t('pal.opening_mic') : t('pal.placeholder'),
 )
 
-const results = computed(() => {
+const results = computed<Command[]>(() => {
+  if (!ui.paletteOpen) return []
   const q = query.value
-  if (!q.trim()) return commands.value.filter((c) => c.weight && c.weight >= 5 && c.group !== 'devices').slice(0, 12)
-  const found = commands.value
-    .map((c) => ({ c, s: fuzzyScore(q, `${c.title} ${c.hint ?? ''} ${c.keywords ?? ''}`) }))
-    .filter((r) => r.s >= 0)
-    .sort((a, b) => b.s + (b.c.weight ?? 0) - (a.s + (a.c.weight ?? 0)))
-    .slice(0, 30)
-    .map((r) => r.c)
+  if (!q.trim()) return [...fixedCommands.value, ...entityCommands.value].filter((c) => c.weight && c.weight >= 5 && ['go', 'actions', 'scenes'].includes(c.group)).slice(0, 12)
+  const found = rank(q, [...fixedFound.value, ...placeFound.value, ...entityFound.value])
   const words = q.trim().split(/\s+/).length
   if (words < 2 || hass.mode === 'share') return found
   const text = q.trim()
@@ -172,13 +208,15 @@ const results = computed(() => {
   return words >= 3 ? [sayIt, ...found] : [...found, sayIt]
 })
 
-watch(results, () => (activeIdx.value = 0))
+watch(query, () => (activeIdx.value = 0))
+watch(() => results.value.length, (n) => { if (activeIdx.value >= n) activeIdx.value = 0 })
 watch(
   () => ui.paletteOpen,
   async (o) => {
     if (o) {
       query.value = ''
       activeIdx.value = 0
+      loadSources()
       void checkTalk()
       await nextTick()
       input.value?.focus()
@@ -186,8 +224,12 @@ watch(
   },
 )
 
+/** The groups quick actions gained when it learned to find everything. */
+const PLACES = new Set(['dashboards', 'areas', 'devices', 'automations', 'scripts', 'helpers', 'plugins', 'settings'])
+
 function run(c: Command) {
   close()
+  if (PLACES.has(c.group)) markSeen('search-everything')
   c.run()
 }
 
@@ -245,6 +287,7 @@ function onKey(e: KeyboardEvent) {
               <Icon name="mic" :size="20" />
             </button>
             <NewPip v-if="canTalk" id="voice-push-to-talk" />
+            <NewPip id="search-everything" />
             <kbd>Esc</kbd>
           </div>
           <ul id="pal-list" ref="list" class="list" role="listbox" :aria-label="t('pal.g_actions')">

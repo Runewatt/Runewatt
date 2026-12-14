@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'search-everything', date: '2026-12-14', where: '/', crumb: ['Quick actions'],
+    title: 'Quick actions finds everything',
+    body: 'Quick actions (Ctrl+K, or the search button) now finds automations, scripts, dashboards, areas, devices, helpers, plugins and every settings page, down to single settings, as well as lights and scenes. Pick one to open it.',
+  },
+  {
     id: 'bulk-entities', date: '2026-12-14', where: '/entities', crumb: ['Entities'],
     title: 'Change many entities at once',
     body: 'On Entities, press Select (or long-press a row on a phone, or Shift-click a range) to pick several entities, then hide or show them, disable or turn them back on, move them to an area, or remove the ones nothing provides any more, all in one go. Select all takes everything your search shows.',

@@ -147,6 +147,21 @@ WCAG AA instead. Smaller tests keep each part honest across all `.vue` files.
 Keyboard: `Ctrl/⌘+K` command palette (a sentence of three words or more is offered first as Say, to
 the conversation agent; docs/voice.md), `/` search on Entities, arrows + Enter in lists.
 
+The command palette (quick actions, `CommandPalette.vue`) finds everything the app holds: the
+main pages, lights and other controls, scenes, every entity's details, helpers (their own
+group), dashboards, areas (and their aliases), devices (by name, maker or model; they open the
+device's page on Entities), automations, scripts, installed plugins, every Settings page the
+sidebar lists and, on an admin's server pages, each single setting. It searches what the stores
+already hold: when it opens, it asks once per connection for any list not loaded yet
+(dashboards, automations, scripts, the installed plugins, server settings) and never on a
+keystroke. Ranking (`utils/palette.ts`): names, hints and keywords are matched fuzzily, case and
+accents ignored, with the typed text inside a name scoring highest; a description, a plugin's
+summary, a page's blurb or a setting's help counts only when it holds every typed word, and
+then below a name that holds the text. Each kind adds a small weight to break ties (scenes and
+controls first, the details of an entity last), and at most eight of one kind show among the
+thirty results, so many matching lights can't hide the one automation. Each command's text is
+folded once when the data changes, not on every keystroke.
+
 Navigation: wider than 760 px, the side rail (`NavRail.vue`). On phones, a top app bar
 (`PhoneNav.vue`) holds the menu button, the Runewatt mark (it becomes the page's name once the
 page scrolls), the page's own actions and search. The menu is a left drawer with every

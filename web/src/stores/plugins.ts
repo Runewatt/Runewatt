@@ -70,6 +70,17 @@ export const usePlugins = defineStore('plugins', () => {
     }
   }
 
+  /** Only the installed list, for the quick actions search; the Plugins page's refresh does the rest. */
+  async function loadInstalled() {
+    if (!hass.conn) return
+    try {
+      installed.value = await send<InstalledPlugin[]>({ type: 'runewatt/plugins/list' })
+      supported.value = true
+    } catch (e) {
+      if (e instanceof HassCommandError && (e.code === 'unknown_command' || e.code === 'not_found')) supported.value = false
+    }
+  }
+
   /** The plugin process's status again (its memory and uptime change). */
   async function refreshProcess() {
     const c = hass.conn
@@ -293,5 +304,5 @@ export const usePlugins = defineStore('plugins', () => {
     },
   )
 
-  return { installed, results, supported, loading, catalog, process, refreshProcess, githubUpdates, discovered, discovering, discover, setupDevice, refresh, search, prepare, prepareUpdate, fromGithub, githubAccount, githubSignIn, githubSignOut, install, uninstall, setEnabled, setGrants, setConfig, refreshCatalog }
+  return { installed, results, supported, loading, catalog, process, refreshProcess, loadInstalled, githubUpdates, discovered, discovering, discover, setupDevice, refresh, search, prepare, prepareUpdate, fromGithub, githubAccount, githubSignIn, githubSignOut, install, uninstall, setEnabled, setGrants, setConfig, refreshCatalog }
 })
