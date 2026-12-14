@@ -33,6 +33,7 @@ pub mod storage;
 mod tracker_location;
 pub mod translations;
 pub mod ui;
+mod updates;
 
 use crate::entity_services::EntityServiceRouter;
 use anyhow::{Context as _, Result};
@@ -317,7 +318,11 @@ fn signer_change(
 
 pub fn diff_json(d: &ConsentDiff) -> Value {
     json!({
-        "new_capabilities": d.new_capabilities.iter().map(|c| json!({"capability": c.capability, "risk": risk_str(c.risk), "justification": c.reason})).collect::<Vec<_>>(),
+        // `id` and `scope` as on a capability request, so the UI can say each in words.
+        "new_capabilities": d.new_capabilities.iter().map(|c| {
+            let r = capability_request(&c.capability, &c.reason, &[]);
+            json!({"capability": c.capability, "risk": risk_str(c.risk), "justification": c.reason, "id": r["id"], "scope": r["scope"]})
+        }).collect::<Vec<_>>(),
         "removed_capabilities": d.removed_capabilities,
         "network_allow_added": d.network_allow_added,
         "insecure_http_enabled": d.insecure_http_enabled,
@@ -1780,7 +1785,7 @@ impl PluginSystem {
                 broken += 1;
             }
         }
-        json!({"plugins": {"setup": setup, "broken": broken}})
+        json!({"plugins": {"setup": setup, "broken": broken, "updates": self.updates_to_review()}})
     }
 
     fn resources(&self, id: &str) -> Value {
@@ -1841,6 +1846,9 @@ impl PluginSystem {
             mtime_iso(&store),
             &self.shown_language(),
         );
+        if let Some(u) = self.update_json(entry, from.is_some()) {
+            v["update"] = u;
+        }
         if let Some(r) = from {
             v["github"] = json!({"repo": r.repo, "tag": r.tag});
         }
@@ -2025,6 +2033,7 @@ impl PluginSystem {
         if let Some(old) = &entry.state_id {
             self.unload(old).await;
         }
+        self.update_settled(&entry.id);
         self.save_provenance(&entry, prov.as_ref(), listed);
         self.remember_github(&entry, &c, prov.as_ref());
         self.unload(&entry.id).await;
@@ -2226,6 +2235,7 @@ impl PluginSystem {
             tracing::warn!("saving {}: {e}", github::RECORDS_FILE);
         }
         self.load_errors.lock().remove(id);
+        self.update_settled(&entry.id);
         Ok(())
     }
 
@@ -2616,7 +2626,7 @@ impl WsExtension for PluginsExt {
         let pref = json!({"ref": {"type": "string", "description": "catalog id, index entry or file path"}, "language": language_param()});
         vec![
             WsCommandSpec::new("runewatt/plugins/logs", Need::Admin, "Recent plugin output (may contain sensitive information)"),
-            WsCommandSpec::new("runewatt/plugins/list", Need::PluginsRead, "Installed plugins with status, grants and resource use")
+            WsCommandSpec::new("runewatt/plugins/list", Need::PluginsRead, "Installed plugins with status, grants and resource use, and `update` {ref, version, held, needs_ok, reason?, changes?} when Runewatt's own catalogs have a newer release")
                 .params(obj(json!({"language": language_param()}), &[])),
             WsCommandSpec::new("runewatt/plugins/setup_status", Need::Admin, "Current connection status from the plugin's declared setup entity")
                 .params(obj(id.clone(), &["plugin_id"])),
@@ -2662,7 +2672,7 @@ impl WsExtension for PluginsExt {
             WsCommandSpec::new("runewatt/plugins/set_config", Need::Admin, "Change a plugin's configuration (validated against its schema; admin only: config can point a plugin at other hosts)")
                 .params(obj(json!({"plugin_id": {"type": "string"}, "config": {"type": "object"}}), &["plugin_id", "config"])),
             WsCommandSpec::new("runewatt/plugins/subscribe", Need::PluginsRead, "Live plugin status and resource-use events").subscription(),
-            WsCommandSpec::new("runewatt/plugins/attention", Need::PluginsRead, "How many enabled plugins wait for setup and how many stopped working: {plugins: {setup, broken}}, now and whenever it changes").subscription(),
+            WsCommandSpec::new("runewatt/plugins/attention", Need::PluginsRead, "How many enabled plugins wait for setup and how many stopped working: {plugins: {setup, broken, updates: [{id, version}] held for the owner's OK}}, now and whenever it changes").subscription(),
             WsCommandSpec::new("frontend/get_translations", Need::Authenticated, "HA frontend translations: plugin entity names, services and titles, and common states (docs/localization.md)")
                 .params(obj(json!({
                     "language": {"type": "string"}, "category": {"type": "string"},

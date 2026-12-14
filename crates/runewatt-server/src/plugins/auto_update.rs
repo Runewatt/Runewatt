@@ -2,6 +2,8 @@
 //! signed by one of Runewatt's own keys (this release's bundle, or the catalog publisher) whose
 //! consent diff widens nothing keeps the grants it had and replaces the installed copy. A
 //! release that asks for more waits on the Plugins page for someone to review it, as before.
+//! With automatic updates off, the check still looks, so the Plugins page can offer each update.
+use super::updates::Held;
 use super::{PluginSystem, github, pkg_err};
 use runewatt_api::ext::WsError;
 use runewatt_pkg::{Approval, CommitOptions, LockEntry, Package, PackageLimits, sha256_digest};
@@ -28,11 +30,18 @@ pub struct PluginOutcome {
     pub id: String,
     pub from: String,
     pub to: String,
-    /// `updated`, `review` (waits for someone to look at what it asks for) or `failed`.
+    /// `updated`, `review` (waits for someone to look at what it asks for), `available` (it
+    /// would update by itself, but automatic updates are off) or `failed`.
     pub outcome: &'static str,
     /// Why it waits or failed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// Why it didn't install by itself, for the Plugins page (`None` once updated).
+    #[serde(skip)]
+    pub held: Option<Held>,
+    /// What it asks for beyond what was approved (the consent diff), when that's why it waits.
+    #[serde(skip)]
+    pub changes: Option<Value>,
 }
 
 /// The last catalog check's plugin outcomes, for the Updates panel.
@@ -47,7 +56,10 @@ pub struct PluginCheck {
 enum Step {
     Current,
     Updated(semver::Version),
-    Review(semver::Version, String),
+    /// It would have updated, but this pass only looks.
+    Available(semver::Version),
+    /// Why it waits, and the consent diff when it asks for more.
+    Review(semver::Version, Held, String, Option<Value>),
 }
 
 impl PluginSystem {
@@ -75,15 +87,19 @@ impl PluginSystem {
             tracing::warn!("catalog refresh: {}", e.message);
         }
         self.vouch().await;
-        if self.auto_update_on() {
-            self.update_official().await;
-        }
+        self.check_official(self.auto_update_on()).await;
     }
 
     /// Update every installed official plugin that has a newer release needing no new
     /// permission. Plugins installed from GitHub, revoked ones and anything signed by a key
     /// that isn't Runewatt's own are left alone. Returns what was updated.
     pub async fn update_official(&self) -> Vec<Updated> {
+        self.check_official(true).await
+    }
+
+    /// [`update_official`](Self::update_official), or with `apply` off only find out what each
+    /// newer release would do (automatic updates are off), for the Plugins page.
+    async fn check_official(&self, apply: bool) -> Vec<Updated> {
         if self.first_party.is_empty() {
             return vec![];
         }
@@ -110,20 +126,21 @@ impl PluginSystem {
                 // Not Runewatt's own copy: it waits for a review, and the Updates panel says why.
                 if let Some(to) = self.newer_official(&entry) {
                     let signer = entry.signed_by.first().cloned().unwrap_or_else(|| "no key".into());
-                    seen.push(outcome(
-                        &entry,
-                        &to,
-                        "review",
-                        Some(format!("the installed copy is signed by {signer}, not one of Runewatt's own keys")),
-                    ));
+                    let why = format!("the installed copy is signed by {signer}, not one of Runewatt's own keys");
+                    seen.push(outcome(&entry, &to, "review", Some(why), Some(Held::NotOfficial), None));
                 }
                 continue;
             }
-            match self.update_one(&entry).await {
+            match self.update_one(&entry, apply).await {
                 Ok(Step::Current) => {}
-                Ok(Step::Review(to, why)) => seen.push(outcome(&entry, &to, "review", Some(why))),
+                Ok(Step::Available(to)) => {
+                    seen.push(outcome(&entry, &to, "available", None, Some(Held::AutoUpdateOff), None));
+                }
+                Ok(Step::Review(to, held, why, changes)) => {
+                    seen.push(outcome(&entry, &to, "review", Some(why), Some(held), changes));
+                }
                 Ok(Step::Updated(to)) => {
-                    seen.push(outcome(&entry, &to, "updated", None));
+                    seen.push(outcome(&entry, &to, "updated", None, None, None));
                     tracing::info!(plugin = %entry.id, from = %entry.version, %to, "updated official plugin");
                     if let Some(log) = &self.opts.activity.0 {
                         log.system(
@@ -136,7 +153,7 @@ impl PluginSystem {
                 Err(e) => {
                     tracing::warn!(plugin = %entry.id, "plugin update skipped: {}", e.message);
                     let to = self.newer_official(&entry).unwrap_or_else(|| entry.version.clone());
-                    seen.push(outcome(&entry, &to, "failed", Some(e.message)));
+                    seen.push(outcome(&entry, &to, "failed", Some(e.message), Some(Held::Failed), None));
                 }
             }
         }
@@ -145,7 +162,7 @@ impl PluginSystem {
     }
 
     /// The newest release Runewatt's own catalogs have for this plugin, when it is newer.
-    fn newer_official(&self, entry: &LockEntry) -> Option<semver::Version> {
+    pub(super) fn newer_official(&self, entry: &LockEntry) -> Option<semver::Version> {
         let api = super::supported_api(self.manager.policy().experimental_async);
         let (_, v, id) = super::resolve_catalogs(self.official_catalogs(), &entry.id, &semver::VersionReq::STAR, &api)?;
         (id == entry.id && v.version > entry.version).then_some(v.version)
@@ -174,7 +191,7 @@ impl PluginSystem {
             .collect()
     }
 
-    fn signed_first_party(&self, signers: &[String]) -> bool {
+    pub(super) fn signed_first_party(&self, signers: &[String]) -> bool {
         signers.iter().any(|s| signer_key_id(s).is_some_and(|id| self.first_party.contains(id)))
     }
 
@@ -187,8 +204,9 @@ impl PluginSystem {
         (v.signer.as_deref().and_then(signer_key_id) == Some(official.as_str())).then(|| v.index.server.clone())?
     }
 
-    /// Install the newer release when it widens nothing; otherwise say why it waits for a review.
-    async fn update_one(&self, entry: &LockEntry) -> Result<Step, WsError> {
+    /// Install the newer release when it widens nothing (or, without `apply`, say it would);
+    /// otherwise say why it waits for a review.
+    async fn update_one(&self, entry: &LockEntry, apply: bool) -> Result<Step, WsError> {
         let _g = self.ops.lock().await;
         // Only Runewatt's own catalogs: a newer version listed anywhere else (a local catalog
         // an admin added) would win the lookup, fail the signer check and hold the plugin back
@@ -206,27 +224,33 @@ impl PluginSystem {
         let pkg = Package::from_bytes(&bytes, &PackageLimits::default()).map_err(pkg_err)?;
         let (prov, listed) = self.provenance_listed(&c, &id, &v, &pkg, &sha256_digest(&bytes)).await?;
         let updated = self
-            .with_installer_for(&c, |i| -> runewatt_pkg::Result<Result<LockEntry, String>> {
+            .with_installer_for(&c, |i| -> runewatt_pkg::Result<Result<Option<LockEntry>, Waits>> {
                 let plan = i.plan(bytes, Some(v.source.clone()), Some((&c.index, &id, &v)))?;
                 if !self.signed_first_party(&plan.verification.trusted_signers) {
                     let by = plan.verification.trusted_signers.join(", ");
-                    return Ok(Err(format!("the new release is signed by {by}, not one of Runewatt's own keys")));
+                    let why = format!("the new release is signed by {by}, not one of Runewatt's own keys");
+                    return Ok(Err((Held::NotOfficial, why, None)));
                 }
                 match plan.consent_diff.as_ref() {
-                    None => return Ok(Err("it can't be compared with the installed copy".into())),
+                    None => {
+                        return Ok(Err((Held::Review, "it can't be compared with the installed copy".into(), None)));
+                    }
                     Some(d) if d.needs_consent() => {
                         let summary = d.summary();
                         let asks = if summary.is_empty() { "more than before".into() } else { summary.join("; ") };
-                        return Ok(Err(format!("it asks for {asks}")));
+                        return Ok(Err((Held::Review, format!("it asks for {asks}"), Some(super::diff_json(d)))));
                     }
+                    Some(_) if !apply => return Ok(Ok(None)),
                     Some(_) => {}
                 }
-                i.commit(plan, CommitOptions { approval: Approval::KeepExisting, allow_downgrade: false }).map(Ok)
+                i.commit(plan, CommitOptions { approval: Approval::KeepExisting, allow_downgrade: false })
+                    .map(|e| Ok(Some(e)))
             })
             .map_err(pkg_err)?;
         let updated = match updated {
-            Ok(u) => u,
-            Err(why) => return Ok(Step::Review(v.version.clone(), why)),
+            Ok(Some(u)) => u,
+            Ok(None) => return Ok(Step::Available(v.version.clone())),
+            Err((held, why, changes)) => return Ok(Step::Review(v.version.clone(), held, why, changes)),
         };
         self.save_provenance(&updated, prov.as_ref(), listed);
         self.unload(&updated.id).await;
@@ -239,8 +263,26 @@ impl PluginSystem {
     }
 }
 
-fn outcome(entry: &LockEntry, to: &semver::Version, outcome: &'static str, reason: Option<String>) -> PluginOutcome {
-    PluginOutcome { id: entry.id.clone(), from: entry.version.to_string(), to: to.to_string(), outcome, reason }
+/// Why a release waits: the hold, the reason and the consent diff when it asks for more.
+type Waits = (Held, String, Option<Value>);
+
+fn outcome(
+    entry: &LockEntry,
+    to: &semver::Version,
+    outcome: &'static str,
+    reason: Option<String>,
+    held: Option<Held>,
+    changes: Option<Value>,
+) -> PluginOutcome {
+    PluginOutcome {
+        id: entry.id.clone(),
+        from: entry.version.to_string(),
+        to: to.to_string(),
+        outcome,
+        reason,
+        held,
+        changes,
+    }
 }
 
 #[cfg(test)]
@@ -418,6 +460,53 @@ mod tests {
             system.plugin_check()["plugins"],
             json!([{"id": ID, "from": "1.0.0", "to": "1.1.0", "outcome": "updated"}])
         );
+        system.shutdown().await;
+        task.abort();
+    }
+
+    /// A release held for review shows on the plugin's card and in the navigation's count,
+    /// with what it asks for, until it's approved and installed.
+    #[tokio::test]
+    async fn a_held_release_is_offered_for_review_until_installed() {
+        let (_root, system, task, _) = started(|key| linen("1.1.0", Some(512), key), None, true).await;
+        system.update_official().await;
+        let u = &system.installed(ID).unwrap()["update"];
+        assert_eq!((u["version"].as_str(), u["ref"].as_str()), (Some("1.1.0"), Some(format!("{ID}@1.1.0").as_str())));
+        assert_eq!((u["held"].as_str(), u["needs_ok"].as_bool()), (Some("review"), Some(true)));
+        assert!(u["reason"].as_str().unwrap().starts_with("it asks for "), "{u}");
+        assert!(u["changes"]["summary"][0].as_str().unwrap().contains("memory"), "{u}");
+        assert_eq!(system.attention()["plugins"]["updates"], json!([{"id": ID, "version": "1.1.0"}]));
+
+        system.install(&format!("{ID}@1.1.0"), &[], true, None).await.unwrap();
+        let v = system.installed(ID).unwrap();
+        assert_eq!(v["version"], "1.1.0");
+        assert_eq!(v.get("update"), None);
+        assert_eq!(system.attention()["plugins"]["updates"], json!([]));
+        assert_eq!(system.plugin_check()["plugins"], json!([]), "the Updates panel no longer says it waits");
+        system.shutdown().await;
+        task.abort();
+    }
+
+    /// With automatic updates off, a release that asks for nothing new is offered, not
+    /// installed, and isn't counted as needing the owner's OK.
+    #[tokio::test]
+    async fn with_automatic_updates_off_a_release_is_offered() {
+        let (_root, system, task, _) = started(|key| linen("1.1.0", None, key), None, true).await;
+        let held = |s: &PluginSystem| s.installed(ID).unwrap()["update"]["held"].clone();
+        assert_eq!(held(&system), "auto_update_off", "known from the catalog before any check");
+        system.set_auto_update(true);
+        assert_eq!(held(&system), "pending", "the next check installs it");
+        system.set_auto_update(false);
+
+        system.check_catalog().await;
+        assert_eq!(system.entry(ID).unwrap().version.to_string(), "1.0.0");
+        let u = system.installed(ID).unwrap()["update"].clone();
+        assert_eq!(
+            (u["version"].as_str(), u["held"].as_str(), u["needs_ok"].as_bool()),
+            (Some("1.1.0"), Some("auto_update_off"), Some(false))
+        );
+        assert_eq!(system.plugin_check()["plugins"][0]["outcome"], "available");
+        assert_eq!(system.attention()["plugins"]["updates"], json!([]));
         system.shutdown().await;
         task.abort();
     }

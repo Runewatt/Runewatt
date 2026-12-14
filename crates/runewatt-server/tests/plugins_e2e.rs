@@ -725,7 +725,7 @@ async fn shared_setup_reports_missing_config_and_recovery_without_changing_grant
     // The count on the app's navigation: both wait for setup, neither is broken.
     let sub = c.cmd(json!({"type":"runewatt/plugins/attention"})).await["id"].as_u64().unwrap();
     let first = c.event(sub, |_| true).await;
-    assert_eq!(first["plugins"], json!({"setup": 2, "broken": 0}), "{first}");
+    assert_eq!(first["plugins"], json!({"setup": 2, "broken": 0, "updates": []}), "{first}");
     let config = json!({"host":"192.168.250.250","app_key":"private-setup-key"});
     c.ok(json!({"type":"runewatt/plugins/set_config","plugin_id":"runewatt.hue","config":config})).await;
     c.wait_status("runewatt.hue", "running").await;
