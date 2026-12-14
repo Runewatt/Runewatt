@@ -1,0 +1,12 @@
+[package]
+name = "router-presence"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Shared by the router plugins (openwrt, fritzbox): device trackers from a router's list of
+# connected devices, with a consider-home delay and suggestions for the tracked-devices setting.
+[dependencies]
+runewatt-plugin-sdk.workspace = true
+serde.workspace = true

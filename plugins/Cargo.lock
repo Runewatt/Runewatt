@@ -1578,6 +1578,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "openwrt"
+version = "0.1.0"
+dependencies = [
+ "router-presence",
+ "runewatt-plugin-sdk",
+ "serde",
+]
+
+[[package]]
 name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1823,6 +1832,14 @@ dependencies = [
 
 [[package]]
 name = "roku"
+version = "0.1.0"
+dependencies = [
+ "runewatt-plugin-sdk",
+ "serde",
+]
+
+[[package]]
+name = "router-presence"
 version = "0.1.0"
 dependencies = [
  "runewatt-plugin-sdk",

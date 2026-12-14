@@ -48,6 +48,10 @@ fake Pushover API: 82 integrations and two themes. A live Pushover account remai
 Gotify follows: notifications to a self-hosted internet or local Gotify server, with the
 token in a header, a public health check and seven tests against fake servers:
 83 integrations and two themes. A live Gotify server remains untested.
+OpenWrt follows: who is home from the Wi-Fi stations of OpenWrt routers and access points
+over ubus JSON-RPC (rpcd login, iwinfo or hostapd, DHCP leases for names), with native unit
+tests over answers in OpenWrt 23.05's formats: 84 integrations and two themes. A real router
+remains untested.
 
 | Initially withheld integration | Audit evidence | Requirement to return / current status |
 |---|---|---|
@@ -137,6 +141,7 @@ providers share a test module; the preview module tests only status/contract beh
 | [caldav-todo](../plugins/caldav-todo/src/lib.rs) | [caldav_todo](../crates/runewatt-plugin-harness/tests/plugins/caldav_todo.rs) | Included from v0.7.30 |
 | [open-meteo](../plugins/open-meteo/src/lib.rs) | [open_meteo](../crates/runewatt-plugin-harness/tests/plugins/open_meteo.rs) | Included from v0.7.27 |
 | [onvif](../plugins/onvif/src/lib.rs) | [onvif](../crates/runewatt-plugin-harness/tests/plugins/onvif.rs) | Included |
+| [openwrt](../plugins/openwrt/src/lib.rs) | [native unit tests](../plugins/openwrt/src/wifi.rs) | Included; live router verification outstanding |
 | [pihole](../plugins/pihole/src/lib.rs) | [pihole](../crates/runewatt-plugin-harness/tests/plugins/pihole.rs) | Included |
 | [plex](../plugins/plex/src/lib.rs) | [plex](../crates/runewatt-plugin-harness/tests/plugins/plex.rs) | Included |
 | [powerview](../plugins/powerview/src/lib.rs) | [powerview](../crates/runewatt-plugin-harness/tests/plugins/powerview.rs) | Included |

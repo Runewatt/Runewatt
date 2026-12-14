@@ -1,0 +1,114 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.openwrt",
+  "name": "OpenWrt",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "setup": {
+    "instructions": "Enter your OpenWrt router's address and a user that can log in to LuCI (root works, or a user with a read-only rpcd ACL). The router needs uhttpd's ubus endpoint, which LuCI includes. The first HTTPS connection trusts the router's own certificate and refuses a different one later. Test connection logs in and reads who is on the Wi-Fi. Then pick the phones to follow under Tracked devices (the devices on the Wi-Fi now are suggested), save, and add each tracker to its person in Settings › Accounts › Who's home.",
+    "status_entity": { "domain": "sensor", "unique_id": "connection" },
+    "test_service": "openwrt.test_connection"
+  },
+  "description": "Who is home, from the phones on your OpenWrt Wi-Fi: a device tracker for each device you choose, home while it is connected and away once it has been gone a few minutes. Reads the router's ubus over your local network, with names from its DHCP leases; no app on the phones. Other OpenWrt access points can be added.",
+  "authors": ["Runewatt contributors"],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "icon": "assets/icon.svg",
+  "domains": ["openwrt"],
+  "entity_domains": ["sensor", "device_tracker"],
+  "capabilities": [
+    {
+      "capability": "lan:http:{config.host}",
+      "reason": "Logs in to the router you enter and reads its Wi-Fi stations and DHCP leases. Nothing on the router is changed."
+    },
+    {
+      "capability": "lan:http:{config.access_points}",
+      "reason": "Logs in to the other access points you enter and reads their Wi-Fi stations.",
+      "optional": true
+    }
+  ],
+  "keywords": ["OpenWrt", "router", "Wi-Fi", "presence", "device tracker", "who is home", "local network"],
+  "limits": { "memory_mb": 32, "storage_kb": 256 },
+  "extensions": ["runewatt:lan@0.1.0", "runewatt:inventory@0.1.0"],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["host", "username", "password"],
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "Router address",
+        "minLength": 1,
+        "maxLength": 253,
+        "description": "The router's IP address or host name, like 192.168.1.1, with :port if LuCI isn't on the usual one. No http:// or path."
+      },
+      "https": {
+        "type": "boolean",
+        "title": "Use HTTPS",
+        "default": true,
+        "description": "Recommended, so the password doesn't cross the network in the clear. Turn it off only if the router has no HTTPS (no luci-ssl)."
+      },
+      "username": {
+        "type": "string",
+        "title": "User name",
+        "default": "root",
+        "maxLength": 64,
+        "description": "A user that can log in to LuCI: root, or an rpcd login whose ACL allows reading iwinfo, hostapd, network.wireless and the DHCP leases."
+      },
+      "password": {
+        "type": "string",
+        "title": "@common.config.password",
+        "format": "password",
+        "maxLength": 256
+      },
+      "tracked_macs": {
+        "type": "array",
+        "title": "Tracked devices",
+        "items": { "type": "string", "maxLength": 32 },
+        "default": [],
+        "maxItems": 500,
+        "description": "The MAC address of each phone or device to follow. The devices on the Wi-Fi now are suggested. Turn off private (random) Wi-Fi addresses for this network on each phone, or its address changes."
+      },
+      "track_new": {
+        "type": "boolean",
+        "title": "Track new devices",
+        "default": false,
+        "description": "Gives every device that joins the Wi-Fi a tracker of its own, guests and gadgets included."
+      },
+      "consider_home": {
+        "type": "integer",
+        "title": "Away after (seconds)",
+        "default": 180,
+        "minimum": 0,
+        "maximum": 86400,
+        "description": "How long a device has to be off the Wi-Fi before it counts as away. Phones drop off the Wi-Fi now and then while asleep; 3 minutes rides that out."
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "title": "Refresh interval (seconds)",
+        "default": 30,
+        "minimum": 10,
+        "maximum": 3600
+      },
+      "access_points": {
+        "type": "array",
+        "title": "Other access points (optional)",
+        "items": { "type": "string", "maxLength": 253 },
+        "default": [],
+        "maxItems": 8,
+        "description": "Addresses of other OpenWrt access points on the same network, with the same user and password. A device on any of them is home."
+      },
+      "source": {
+        "type": "string",
+        "title": "Read stations from",
+        "default": "auto",
+        "enum": ["auto", "iwinfo", "hostapd"],
+        "description": "Automatic uses iwinfo where LuCI has it installed and hostapd otherwise."
+      }
+    }
+  },
+  "translations": { "en": "translations/en.json" },
+  "discovery": {
+    "host": [{ "hostname": "OpenWrt*" }]
+  }
+}

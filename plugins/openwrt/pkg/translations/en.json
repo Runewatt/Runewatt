@@ -1,0 +1,16 @@
+{
+  "entity": {
+    "sensor": {
+      "connection": { "name": "Connection" }
+    }
+  },
+  "config": {
+    "source": {
+      "options": {
+        "auto": "Automatic",
+        "iwinfo": "iwinfo (rpcd-mod-iwinfo)",
+        "hostapd": "hostapd"
+      }
+    }
+  }
+}

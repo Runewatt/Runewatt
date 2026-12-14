@@ -5,6 +5,7 @@ resolver = "3"
 members = [
     "xtool-protocol", "xtool", "miele", "subzero", "lg-thinq",
     "caldav", "caldav-common", "caldav-todo",
+    "router-presence", "openwrt",
     "open-meteo",
     "notification-common", "telegram", "discord", "slack", "matrix", "ntfy", "pushover", "gotify",
     # SDK examples and security fixtures
@@ -25,6 +26,7 @@ publish = false
 
 [workspace.dependencies]
 notification-common = { path = "notification-common" }
+router-presence = { path = "router-presence" }
 runewatt-plugin-sdk = { path = "../sdk" }
 serde = { version = "1", features = ["derive"] }
 # Protocol crypto used by integrations (HomeKit SRP/pair-verify, Matter, Lutron, ...).

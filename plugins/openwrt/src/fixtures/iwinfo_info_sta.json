@@ -1,0 +1,1 @@
+{"phy":"phy1","ssid":"UpstairsAP","bssid":"94:83:C4:10:99:01","country":"US","mode":"Client","channel":36,"frequency":5180,"txpower":23,"quality":60,"quality_max":70,"signal":-50,"noise":-92,"bitrate":866700,"encryption":{"enabled":true,"wpa":[2],"authentication":["psk"],"ciphers":["ccmp"]},"hwmodes":["ac","ax","n"]}

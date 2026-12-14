@@ -1,6 +1,6 @@
 # Integrations roadmap
 
-**Current catalog:** 81 integrations and two themes are offered normally. Alexa remains
+**Current catalog:** 82 integrations and two themes are offered normally. Alexa remains
 a status-only preview; Lutron is withheld because its release pairing credential cannot
 work with hardware. UniFi has been restored with real controller requests and protocol tests;
 UniFi Protect adds cameras, detections and doorbell triggers as a separate plugin.
@@ -104,6 +104,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 65 | Server management controllers (Redfish) | `redfish` | **functional** (14 tests) | LAN HTTPS Redfish (`/redfish/v1`), SessionService or Basic login, SSDP `urn:dmtf-org:service:redfish-rest:1` | needs `runewatt:lan` |
 | 66 | Night sky forecast | `night-sky` | **functional** (7 tests) | internet HTTPS: Open-Meteo `/v1/forecast` (hourly cloud layers), meteoblue packages `basic-1h,clouds-1h,seeing-1h` (own key), 7Timer! ASTRO; darkness and Moon computed locally | **core contract only** |
 | 67 | X-Sense water leak detectors | `xsense` | **functional** (13 tests) | internet HTTPS: X-Sense app API (`api.x-sense-iot.com/app`, MD5-signed), Amazon Cognito `USER_SRP_AUTH` and refresh, AWS IoT named shadows (`2nd_mainpage`) with SigV4; pushed over MQTT on a presigned WebSocket, polled as a fallback | **core contract only** |
+| 68 | OpenWrt routers (who is home) | `openwrt` | **functional** (native unit tests) | LAN HTTPS (or HTTP) ubus JSON-RPC `/ubus`: rpcd `session login`, `iwinfo` or `hostapd.*` `get_clients`, `luci-rpc getDHCPLeases` | needs `runewatt:lan` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -2032,6 +2033,35 @@ needs none of them.
   fake broker checks every presigned URL). MQTT packet encoding and decoding and SigV4
   presigning (against AWS's published example) have native unit tests. **Not yet tried with a real X-Sense account or
   kit.** Not yet: other X-Sense devices on the same base station (smoke, CO, heat alarms).
+
+## 68. OpenWrt routers (`openwrt`): functional
+
+- **Transport:** uhttpd's ubus JSON-RPC endpoint (`POST /ubus`), HTTPS by default with the
+  router's self-signed certificate trusted on first use. An rpcd `session login` (the password
+  only in that request's body), made again when the session has run out or once when a call is
+  denied; a second denial is the user's ACL and needs setup. After a refused password no more
+  logins until the settings change or `openwrt.test_connection` runs.
+- **Presence:** stations from `iwinfo devices` / `info` (only `Master` interfaces) /
+  `assoclist`, or, without rpcd-mod-iwinfo, `network.wireless status` and each access point's
+  `hostapd.<ifname> get_clients`; stations still in their handshake are left out. Names and
+  addresses from `luci-rpc getDHCPLeases` or dnsmasq's `/tmp/dhcp.leases` through `file read`.
+  Up to 8 more OpenWrt access points with the same login; a device on any of them is home.
+- **Entities:** a `device_tracker` per chosen MAC (`source_type: router`, with `ip`,
+  `host_name`, `connection` and `access_point`), `home` while associated and `not_home` after
+  `consider_home` seconds (180) without it. "Track new devices" (off by default) adds every new
+  device, up to 500. The setup panel suggests the connected devices for the tracked list
+  (`config_choices`). A list that can't be read completely changes nothing; trackers turn
+  unavailable once the delay passes without a complete list. A `connection` status sensor.
+  The shared tracker logic lives in `plugins/router-presence`.
+- **Load:** a refresh every `poll_seconds` (30, at least 10): one request per wireless
+  interface (plus a cached `info` per interface and session) and one for the leases.
+- **Why:** presence without an app on the phones, from the router most homes already have.
+- **Contract:** `lan:http:{config.host}`, `lan:http:{config.access_points}` (optional);
+  host discovery matches the default `OpenWrt` host name.
+- **Verification:** native unit tests over ubus answers in the formats of OpenWrt 23.05's rpcd,
+  rpcd-mod-iwinfo, hostapd and luci-rpc (login, refused password, access denied, object not
+  found, both station sources, both lease sources) and the consider-home and device-choice
+  rules. **Not yet tried with a real router.** Not yet: wired devices (the neighbor table).
 
 ---
 

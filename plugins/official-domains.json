@@ -51,6 +51,7 @@
   "nut": "runewatt.nut",
   "octoprint": "runewatt.octoprint",
   "onedrive": "runewatt.onedrive",
+  "openwrt": "runewatt.openwrt",
   "onvif": "runewatt.onvif",
   "open_meteo": "runewatt.open-meteo",
   "pihole": "runewatt.pihole",
