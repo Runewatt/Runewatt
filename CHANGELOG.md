@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.9.31 (2026-12-14)
+
+- New Google Cast plugin: Chromecasts, Google TV, Nest speakers, Cast TVs and speaker groups as media players with what is playing, volume and playback control, and spoken announcements played on them.
+- Plugins can ask to accept a device's replaced self-signed certificate (lan:tls:repin), shown as a permission; Google Cast uses it because Cast devices replace theirs every few days.
+
 ## v0.9.30 (2026-12-14)
 
 - Picture sources: albums from the picture library, folders on the server, picture addresses, and the e-ink frames' photos.
