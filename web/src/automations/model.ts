@@ -25,6 +25,8 @@ export interface FieldSpec {
   /** A placeholder in words, translated. */
   placeholderKey?: Key
   help?: Key
+  /** The `<datalist>` that suggests values (see TargetDatalists.vue); entity fields have theirs. */
+  datalist?: string
 }
 
 export interface KindSpec {
@@ -247,8 +249,12 @@ export const ACTION_KINDS: KindSpec[] = [
     fields: [
       { key: 'action', label: 'ak.f.action', type: 'text', placeholder: 'light.turn_on' },
       { key: 'target.entity_id', label: 'ak.f.on', type: 'entities' },
+      { key: 'target.area_id', label: 'ak.f.in_areas', type: 'list', datalist: 'runewatt-area-ids', placeholder: 'kitchen' },
+      { key: 'target.floor_id', label: 'ak.f.on_floors', type: 'list', datalist: 'runewatt-floor-ids', placeholder: 'upstairs' },
+      { key: 'target.label_id', label: 'ak.f.with_labels', type: 'list', datalist: 'runewatt-label-ids', help: 'ak.h.targets' },
       { key: 'data', label: 'ak.f.with', type: 'json' },
     ],
+    news: 'floors-labels',
   },
   { kind: 'scene', label: 'ak.a.scene', icon: 'palette', blank: () => ({ scene: '' }), fields: [{ key: 'scene', label: 'ak.f.scene', type: 'entities', placeholder: 'scene.movie_night' }] },
   { kind: 'device', label: 'ak.a.device', icon: 'cpu', blank: () => ({ device_id: '', entity_id: '', type: 'turn_on' }), fields: deviceFields(DEVICE_ACTION_TYPES, false) },
@@ -557,9 +563,17 @@ export function describeAction(b: Block, name: NameOf): string {
       if (isTemplate(svc)) return t('as.a_by_template')
       const target = getPath(b, 'target.entity_id') ?? getPath(b, 'entity_id') ?? getPath(b, 'data.entity_id')
       if (svc === 'select.select_option' && toList(target) === 'select.home_mode') return t('as.a_set_mode', { mode: modeWord(getPath(b, 'data.option')) })
-      const area = getPath(b, 'target.area_id')
-      const where = target !== undefined ? t('as.on_target', { what: names(target, name) }) : area ? t('as.in_area', { areas: toList(area) }) : ''
-      return say('as.a_call', { verb: verb(svc), where })
+      const area = toList(getPath(b, 'target.area_id'))
+      const floor = toList(getPath(b, 'target.floor_id'))
+      const label = toList(getPath(b, 'target.label_id'))
+      const indirect = !!(area || floor || label)
+      const where = [
+        target !== undefined && (toList(target) || !indirect) ? t('as.on_target', { what: names(target, name) }) : '',
+        area ? t('as.in_area', { areas: area }) : '',
+        floor ? t('as.on_floor', { floors: floor }) : '',
+        label ? t('as.with_label', { labels: label }) : '',
+      ].filter(Boolean)
+      return say('as.a_call', { verb: verb(svc), where: andList(where) })
     }
     case 'set_mode': return t('as.a_set_mode', { mode: modeWord(b.set_mode) })
     case 'delay': return t('as.a_delay', { d: formatDuration(b.delay) })

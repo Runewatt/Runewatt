@@ -16,6 +16,7 @@ pub mod dir_lock;
 pub mod eink;
 pub mod energy;
 pub mod entity_services;
+pub mod floor_label_ws;
 pub mod ha_bridge;
 pub mod ha_import;
 pub mod ha_yaml;

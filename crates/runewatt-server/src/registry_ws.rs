@@ -1,7 +1,9 @@
 //! Editing the registries over the WebSocket API, with HA's commands (`registry:write`):
 //! areas (`config/area_registry/create`, `/update`, `/delete`), devices
 //! (`config/device_registry/update`) and entities (`config/entity_registry/update`, `/remove`),
-//! plus which plugins' entities a device several plugins provide shows (`device_sources_ws`).
+//! plus which plugins' entities a device several plugins provide shows (`device_sources_ws`) and
+//! floors and labels (`floor_label_ws`). Areas take a `floor_id`, and areas, devices and
+//! entities `labels`.
 //!
 //! A name or icon given to an entity shows in its state at once and from then on, whatever
 //! provides it (`Customize` in runewatt-core's state machine), and a disabled entity has no
@@ -10,6 +12,7 @@
 //! keeps using the id it registered, so its entities keep theirs.
 
 use crate::entity_services::EntityServiceRouter;
+use crate::floor_label_ws;
 use crate::helpers::{self, Helpers};
 use futures::FutureExt;
 use runewatt_api::ext::{WsCommandSpec, WsError, WsExtension, WsFuture, WsRequest};
@@ -84,14 +87,22 @@ impl RegistryExt {
         }
     }
 
-    fn area_update(msg: &Map<String, Value>) -> Result<AreaUpdate, WsError> {
+    fn area_update(&self, msg: &Map<String, Value>) -> Result<AreaUpdate, WsError> {
+        let reg = &self.runewatt.registries;
         let aliases = aliases(msg)?;
         let name = match msg.get("name") {
             None => None,
             Some(Value::String(s)) if !s.trim().is_empty() && s.len() <= MAX_TEXT => Some(s.clone()),
             _ => return Err(WsError::invalid(format!("name must be 1 to {MAX_TEXT} characters"))),
         };
-        Ok(AreaUpdate { name, icon: text(msg, "icon")?, aliases, picture: text(msg, "picture")? })
+        Ok(AreaUpdate {
+            name,
+            icon: text(msg, "icon")?,
+            aliases,
+            picture: text(msg, "picture")?,
+            floor_id: floor_label_ws::floor_id(reg, msg)?,
+            labels: floor_label_ws::labels(reg, msg)?,
+        })
     }
 
     fn entity_update(&self, msg: &Map<String, Value>) -> Result<Value, WsError> {
@@ -119,6 +130,7 @@ impl RegistryExt {
             name: text(msg, "name")?,
             icon: text(msg, "icon")?,
             area_id: text(msg, "area_id")?,
+            labels: floor_label_ws::labels(reg, msg)?,
             disabled_by: by_user(msg, "disabled_by")?,
             hidden_by: by_user(msg, "hidden_by")?,
             new_entity_id: match msg.get("new_entity_id").and_then(Value::as_str) {
@@ -186,27 +198,28 @@ impl WsExtension for RegistryExt {
         let s = json!({"type": ["string", "null"]});
         vec![
             WsCommandSpec::new("config/area_registry/create", Need::RegistryWrite, "Create an area")
-                .params(obj(&["name"], json!({"name": {"type": "string"}, "icon": s, "aliases": {"type": "array"}, "picture": s}))),
-            WsCommandSpec::new("config/area_registry/update", Need::RegistryWrite, "Rename an area or change its icon, aliases or picture")
-                .params(obj(&["area_id"], json!({"area_id": {"type": "string"}, "name": {"type": "string"}, "icon": s, "aliases": {"type": "array"}, "picture": s}))),
+                .params(obj(&["name"], json!({"name": {"type": "string"}, "icon": s, "aliases": {"type": "array"}, "picture": s, "floor_id": s, "labels": {"type": "array"}}))),
+            WsCommandSpec::new("config/area_registry/update", Need::RegistryWrite, "Rename an area or change its icon, aliases, picture, floor or labels")
+                .params(obj(&["area_id"], json!({"area_id": {"type": "string"}, "name": {"type": "string"}, "icon": s, "aliases": {"type": "array"}, "picture": s, "floor_id": s, "labels": {"type": "array"}}))),
             WsCommandSpec::new("config/area_registry/delete", Need::RegistryWrite, "Delete an area; its devices and entities are left without one")
                 .params(obj(&["area_id"], json!({"area_id": {"type": "string"}}))),
-            WsCommandSpec::new("config/device_registry/update", Need::RegistryWrite, "Change a device's area or name, or disable it")
-                .params(obj(&["device_id"], json!({"device_id": {"type": "string"}, "area_id": s, "name_by_user": s, "disabled_by": s}))),
+            WsCommandSpec::new("config/device_registry/update", Need::RegistryWrite, "Change a device's area, name or labels, or disable it")
+                .params(obj(&["device_id"], json!({"device_id": {"type": "string"}, "area_id": s, "name_by_user": s, "disabled_by": s, "labels": {"type": "array"}}))),
             WsCommandSpec::new(
                 "config/entity_registry/update",
                 Need::RegistryWrite,
-                "Name an entity, change its icon, area or aliases, expose it to voice (options_domain conversation), assign vacuum rooms (options_domain vacuum), hide or disable it, or (helpers and entities nothing provides yet) change its id",
+                "Name an entity, change its icon, area, labels or aliases, expose it to voice (options_domain conversation), assign vacuum rooms (options_domain vacuum), hide or disable it, or (helpers and entities nothing provides yet) change its id",
             )
             .params(obj(
                 &["entity_id"],
-                json!({"entity_id": {"type": "string"}, "name": s, "icon": s, "area_id": s, "disabled_by": s, "hidden_by": s, "new_entity_id": {"type": "string"}, "aliases": {"type": "array"}, "options_domain": {"type": "string"}, "options": {"type": "object"}}),
+                json!({"entity_id": {"type": "string"}, "name": s, "icon": s, "area_id": s, "labels": {"type": "array"}, "disabled_by": s, "hidden_by": s, "new_entity_id": {"type": "string"}, "aliases": {"type": "array"}, "options_domain": {"type": "string"}, "options": {"type": "object"}}),
             )),
             WsCommandSpec::new("config/entity_registry/remove", Need::RegistryWrite, "Remove an entity that nothing provides any more")
                 .params(obj(&["entity_id"], json!({"entity_id": {"type": "string"}}))),
         ]
         .into_iter()
         .chain(crate::device_sources_ws::commands())
+        .chain(floor_label_ws::commands())
         .collect()
     }
 
@@ -215,7 +228,7 @@ impl WsExtension for RegistryExt {
         let reg = self.runewatt.registries.clone();
         let r: Result<Value, WsError> = match ty {
             "config/area_registry/create" => (|| {
-                let mut upd = Self::area_update(&msg)?;
+                let mut upd = self.area_update(&msg)?;
                 let name = upd.name.take().ok_or_else(|| WsError::invalid("name is required"))?;
                 let a = reg.areas.create(&name).map_err(reg_err)?;
                 Ok(json!(reg.areas.update(&a.area_id, upd).map_err(reg_err)?))
@@ -225,7 +238,7 @@ impl WsExtension for RegistryExt {
                     .get("area_id")
                     .and_then(Value::as_str)
                     .ok_or_else(|| WsError::invalid("area_id is required"))?;
-                Ok(json!(reg.areas.update(id, Self::area_update(&msg)?).map_err(reg_err)?))
+                Ok(json!(reg.areas.update(id, self.area_update(&msg)?).map_err(reg_err)?))
             })(),
             "config/area_registry/delete" => (|| {
                 let id = msg
@@ -244,13 +257,17 @@ impl WsExtension for RegistryExt {
                     area_id: text(&msg, "area_id")?,
                     name_by_user: text(&msg, "name_by_user")?,
                     disabled_by: by_user(&msg, "disabled_by")?,
+                    labels: floor_label_ws::labels(&reg, &msg)?,
                 };
                 self.area_exists(&upd.area_id)?;
                 Ok(json!(reg.devices.update(id, upd).map_err(reg_err)?))
             })(),
             "config/entity_registry/update" => self.entity_update(&msg),
             "config/entity_registry/remove" => self.entity_remove(&msg),
-            _ => crate::device_sources_ws::command(&reg, ty, &msg)?,
+            _ => match floor_label_ws::command(&reg, ty, &msg) {
+                Some(r) => r,
+                None => crate::device_sources_ws::command(&reg, ty, &msg)?,
+            },
         };
         Some(async move { r }.boxed())
     }

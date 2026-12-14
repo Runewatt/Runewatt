@@ -46,6 +46,8 @@ pub struct AreaUpdate {
     pub icon: Option<Option<String>>,
     pub aliases: Option<Vec<String>>,
     pub picture: Option<Option<String>>,
+    pub floor_id: Option<Option<String>>,
+    pub labels: Option<Vec<String>>,
 }
 
 pub struct AreaRegistry {
@@ -168,7 +170,7 @@ impl AreaRegistry {
         added
     }
 
-    /// Change an area's name, icon, aliases or picture.
+    /// Change an area's name, icon, aliases, picture, floor or labels.
     pub fn update(&self, area_id: &str, upd: AreaUpdate) -> Result<AreaEntry, RegistryError> {
         let mut areas = self.areas.write();
         if let Some(name) = &upd.name {
@@ -195,6 +197,12 @@ impl AreaRegistry {
         }
         if let Some(p) = upd.picture {
             a.picture = p;
+        }
+        if let Some(f) = upd.floor_id {
+            a.floor_id = f;
+        }
+        if let Some(l) = upd.labels {
+            a.labels = l;
         }
         a.modified_at = time::now();
         let a = a.clone();

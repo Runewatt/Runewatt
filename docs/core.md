@@ -64,6 +64,8 @@ server; not for share links; 100 keys of up to 64 KiB each), `call_service`
 `subscribe_entities` (initial `a`, then `a`/`c`/`r` diffs with `s/a/c/lc/lu`),
 `config/entity_registry/list|get|list_for_display|update|remove`,
 `config/device_registry/list|update`, `config/area_registry/list|create|update|delete`,
+`config/floor_registry/list|create|update|delete`, `config/label_registry/list|create|update|delete`
+(`floor_id` and `label_id` targets resolve like `area_id`),
 `config/auth/*` and `auth/long_lived_access_token` (accounts and tokens, docs/accounts.md),
 `person/*`, `render_template`, `subscribe_trigger`, `execute_script`,
 `persistent_notification/subscribe` and `persistent_notification/get` (docs/notifications.md),
@@ -77,9 +79,7 @@ Error codes used: `invalid_format`, `id_reuse`, `not_found`, `unknown_command`, 
 `/api/error_log` returns the server's recent log as text, admins only (docs/api.md#server-log).
 
 **Not yet**: `/api/history` (REST; the WS history command exists), `/api/logbook`,
-`/api/calendars`, server-side message coalescing, labels/floors registries
-(`floor_id` / `label_id` targets are refused with `service_validation_error` rather than
-silently matching nothing), config entries.
+`/api/calendars`, server-side message coalescing, config entries.
 
 **HA fidelity details.**
 - Area and device targets skip disabled, hidden and `entity_category` (config/diagnostic)

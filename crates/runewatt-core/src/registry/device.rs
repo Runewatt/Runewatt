@@ -136,6 +136,7 @@ pub struct DeviceUpdate {
     pub area_id: Option<Option<String>>,
     pub name_by_user: Option<Option<String>>,
     pub disabled_by: Option<Option<String>>,
+    pub labels: Option<Vec<String>>,
 }
 
 /// What an integration reports about a device (HA `DeviceInfo`).
@@ -493,6 +494,9 @@ impl DeviceRegistry {
         }
         if let Some(x) = upd.disabled_by {
             d.disabled_by = x;
+        }
+        if let Some(l) = upd.labels {
+            d.labels = l;
         }
         d.modified_at = time::now();
         let d = d.clone();

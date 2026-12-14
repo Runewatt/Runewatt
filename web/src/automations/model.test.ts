@@ -59,6 +59,12 @@ group('plain sentences', () => {
     expect(describeCondition({ condition: 'mode', mode: ['home', 'guests'] }, name)).toBe('The home is in home or guests mode')
     expect(describeCondition({ condition: 'and', conditions: [{}, {}] }, name)).toBe('All of 2 conditions hold')
     expect(describeAction({ action: 'light.turn_on', target: { entity_id: 'light.porch' } }, name)).toBe('Turn on (light) on Porch light')
+    expect(describeAction({ action: 'light.turn_on', target: { floor_id: 'upstairs' } }, name)).toBe('Turn on (light) on upstairs')
+    expect(describeAction({ action: 'light.turn_off', target: { entity_id: '', area_id: 'kitchen', label_id: ['cozy', 'kids'] } }, name)).toBe(
+      'Turn off (light) in kitchen and on what has cozy, kids',
+    )
+    expect(describeAction({ action: 'light.turn_on', target: { entity_id: 'light.porch', floor_id: 'up' } }, name)).toBe('Turn on (light) on Porch light and on up')
+    expect(describeAction({ action: 'light.turn_on', target: { entity_id: '' } }, name)).toBe('Turn on (light) on something')
     expect(describeAction({ action: 'select.select_option', target: { entity_id: 'select.home_mode' }, data: { option: 'night' } }, name)).toBe('Set the home mode to night')
     expect(describeAction({ set_mode: 'away' }, name)).toBe('Set the home mode to away')
     expect(describeAction({ delay: '00:01:30' }, name)).toBe('Wait 1 min 30 s')

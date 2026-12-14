@@ -87,6 +87,26 @@ export interface AreaRegistryEntry {
   floor_id?: string | null
   picture?: string | null
   aliases?: string[]
+  labels?: string[]
+}
+
+/** A floor from `config/floor_registry/list`: areas are on one. */
+export interface FloorRegistryEntry {
+  floor_id: string
+  name: string
+  icon?: string | null
+  aliases?: string[]
+  /** Its order, from the lowest floor up (0 is the ground floor). */
+  level?: number | null
+}
+
+/** A label from `config/label_registry/list`: entities, devices and areas can have any. */
+export interface LabelRegistryEntry {
+  label_id: string
+  name: string
+  icon?: string | null
+  color?: string | null
+  description?: string | null
 }
 
 /** Entry from `config/entity_registry/list_for_display` (abbreviated keys). */

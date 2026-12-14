@@ -3,9 +3,9 @@
 //! administrator's token, or the bridge's: `fetch_running` asks it for the same things over its
 //! WebSocket API), or with the server stopped (`runewatt import-ha <ha-config-dir>`).
 //!
-//! Phase 1 reads HA's areas, devices and entities from its `.storage` folder and adds them to
-//! Runewatt's registries, keeping their ids, names, icons, areas and the changes made to them in
-//! HA. Each imported entity also gets a placeholder state, from HA's own saved state where it
+//! Phase 1 reads HA's floors, labels, areas, devices and entities from its `.storage` folder and
+//! adds them to Runewatt's registries, keeping their ids, names, icons, floors, areas, labels and
+//! the changes made to them in HA. Each imported entity also gets a placeholder state, from HA's own saved state where it
 //! has one: the entity shows as `unavailable` with its name, icon and unit (as after a restart,
 //! `restore.rs`) until an integration or plugin that provides it starts. That one then takes the
 //! entry over (registration matches on domain, platform and unique id), so the entity keeps the
@@ -17,8 +17,8 @@
 //! still does; one with problems is kept as a draft to fix. Anything using `!secret` or
 //! `!include` is left out, with the reason.
 //!
-//! The HA folder is only read. Nothing already in Runewatt changes: an area with the same id or
-//! name, a device with the same id or a shared identifier, and an entity with the same entity id
+//! The HA folder is only read. Nothing already in Runewatt changes: a floor, label or area with
+//! the same id or name, a device with the same id or a shared identifier, and an entity with the same entity id
 //! or unique id are left out, and what was imported refers to the one already here. Running it
 //! again adds nothing new.
 
@@ -34,6 +34,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+mod floors;
+
 /// More than this many entries of one kind in an HA file is not a real setup.
 const MAX_ENTRIES: usize = 50_000;
 /// An HA file larger than this isn't read. A large home's biggest, `core.restore_state`, is
@@ -45,7 +47,7 @@ const MAX_TOTAL_BYTES: u64 = 256 << 20;
 /// Something from HA that wasn't brought over, and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Skipped {
-    /// `area`, `device`, `entity` or `file`.
+    /// `floor`, `label`, `area`, `device`, `entity` or `file`.
     pub kind: &'static str,
     /// The entry's id or name, or the file's name.
     pub what: String,
@@ -55,6 +57,8 @@ pub struct Skipped {
 /// What was read from an HA config folder.
 #[derive(Debug, Default)]
 pub struct Source {
+    pub floors: Vec<runewatt_core::registry::FloorEntry>,
+    pub labels: Vec<runewatt_core::registry::LabelEntry>,
     pub areas: Vec<AreaEntry>,
     pub devices: Vec<DeviceEntry>,
     pub entities: Vec<EntityEntry>,
@@ -103,6 +107,11 @@ pub(crate) fn summary(problems: &[runewatt_automation::Problem]) -> String {
 pub struct Report {
     /// How many of each HA had.
     pub found: (usize, usize, usize),
+    /// How many floors and labels HA had.
+    pub found_floors: usize,
+    pub found_labels: usize,
+    pub floors: Vec<String>,
+    pub labels: Vec<String>,
     pub areas: Vec<String>,
     pub devices: Vec<String>,
     pub entities: Vec<EntityId>,
@@ -134,7 +143,12 @@ impl Report {
     /// As the web app shows it.
     pub fn to_json(&self) -> Value {
         json!({
-            "found": {"areas": self.found.0, "devices": self.found.1, "entities": self.found.2},
+            "found": {
+                "areas": self.found.0, "devices": self.found.1, "entities": self.found.2,
+                "floors": self.found_floors, "labels": self.found_labels,
+            },
+            "floors": self.floors,
+            "labels": self.labels,
             "areas": self.areas,
             "devices": self.devices,
             "entities": self.entities.iter().map(ToString::to_string).collect::<Vec<_>>(),
@@ -194,6 +208,8 @@ pub fn read(ha_dir: &Path) -> Result<Source> {
             }
         }
     };
+    let floors = file("core.floor_registry", "floors", &mut src);
+    let labels = file("core.label_registry", "labels", &mut src);
     let areas = file("core.area_registry", "areas", &mut src);
     let devices = file("core.device_registry", "devices", &mut src);
     let entities = file("core.entity_registry", "entities", &mut src);
@@ -212,6 +228,7 @@ pub fn read(ha_dir: &Path) -> Result<Source> {
         Err(e) => src.skipped.push(Skipped { kind: "file", what: "energy".into(), why: format!("{e:#}") }),
     }
     let now = runewatt_core::time::isoformat(&chrono::Utc::now());
+    (src.floors, src.labels) = floors::read(floors, labels, &now, &mut src.skipped);
     for v in areas {
         let what = str_of(&v, "name").or_else(|| str_of(&v, "area_id")).unwrap_or_default();
         if let Some(a) = entry::<AreaEntry>(v, &now, "area", what, &mut src.skipped, |_| {}) {
@@ -546,6 +563,7 @@ pub fn import_into(runewatt: &Runewatt, src: Source) -> (Report, Vec<Value>) {
     let reg = &runewatt.registries;
     let mut report = Report { found: (src.areas.len(), src.devices.len(), src.entities.len()), ..Default::default() };
     report.skipped = src.skipped;
+    let ids = floors::import(runewatt, src.floors, src.labels, &mut report);
 
     // Areas: one with the same name as an area here is that area.
     let have_areas = reg.areas.list();
@@ -564,6 +582,9 @@ pub fn import_into(runewatt: &Runewatt, src: Source) -> (Report, Vec<Value>) {
             });
         } else {
             area_ids.insert(a.area_id.clone(), a.area_id.clone());
+            let mut a = a;
+            a.floor_id = ids.floor(a.floor_id.take());
+            a.labels = ids.labels(std::mem::take(&mut a.labels));
             areas.push(a);
         }
     }
@@ -601,6 +622,7 @@ pub fn import_into(runewatt: &Runewatt, src: Source) -> (Report, Vec<Value>) {
         .collect();
     for d in &mut devices {
         d.area_id = area(d.area_id.take());
+        d.labels = ids.labels(std::mem::take(&mut d.labels));
         d.parent_device_id = device(d.parent_device_id.take());
         d.via_device_id = d.parent_device_id.clone();
         // HA's config entries mean nothing here; the integration that provides it sets its own.
@@ -612,6 +634,7 @@ pub fn import_into(runewatt: &Runewatt, src: Source) -> (Report, Vec<Value>) {
     let mut entities = Vec::new();
     for mut e in src.entities {
         e.area_id = area(e.area_id.take());
+        e.labels = ids.labels(std::mem::take(&mut e.labels));
         e.device_id = device(e.device_id.take());
         e.config_entry_id = None;
         entities.push(e);
@@ -699,6 +722,7 @@ pub fn preview(ha_dir: &Path, config_dir: &Path) -> Result<Report> {
     let mem = Runewatt::new_in_memory();
     if config_dir.join(".storage").is_dir() {
         let here = Runewatt::load(config_dir).context("reading Runewatt's registries")?;
+        floors::copy(&here, &mem);
         mem.registries.areas.import(here.registries.areas.list());
         mem.registries.devices.import(here.registries.devices.list());
         mem.registries.entities.import(here.registries.entities.list());
@@ -842,13 +866,19 @@ pub fn apply(ha_dir: &Path, config_dir: &Path) -> Result<Report> {
 /// The files of HA's config folder an import reads (paths from the folder), and nothing else:
 /// the web app sends only these, never HA's database or secrets.
 pub fn wanted_files() -> Vec<String> {
-    let mut v: Vec<String> =
-        ["core.area_registry", "core.device_registry", "core.entity_registry", "core.restore_state"]
-            .iter()
-            .chain(crate::helpers::DOMAINS)
-            .chain(&["energy"])
-            .map(|f| format!(".storage/{f}"))
-            .collect();
+    let mut v: Vec<String> = [
+        "core.floor_registry",
+        "core.label_registry",
+        "core.area_registry",
+        "core.device_registry",
+        "core.entity_registry",
+        "core.restore_state",
+    ]
+    .iter()
+    .chain(crate::helpers::DOMAINS)
+    .chain(&["energy"])
+    .map(|f| format!(".storage/{f}"))
+    .collect();
     v.extend(["automations.yaml", "scripts.yaml", "scenes.yaml"].map(str::to_owned));
     v
 }
@@ -931,6 +961,7 @@ impl Live {
             self.runewatt.clone()
         } else {
             let mem = Runewatt::new_in_memory();
+            floors::copy(&self.runewatt, &mem);
             mem.registries.areas.import(self.runewatt.registries.areas.list());
             mem.registries.devices.import(self.runewatt.registries.devices.list());
             mem.registries.entities.import(self.runewatt.registries.entities.list());
@@ -1020,6 +1051,15 @@ pub async fn fetch_running(address: &str, token: &str) -> Result<Map<String, Val
         files.insert(path, Value::String(text));
         Ok(())
     };
+    // Older HA has no floors or labels: none, then.
+    for (ty, key, list) in [
+        ("config/floor_registry/list", "core.floor_registry", "floors"),
+        ("config/label_registry/list", "core.label_registry", "labels"),
+    ] {
+        if let Ok(Value::Array(a)) = call(json!({"type": ty})).await {
+            put(format!(".storage/{key}"), storage(key, json!({list: a})))?;
+        }
+    }
     put(".storage/core.area_registry".into(), storage("core.area_registry", json!({"areas": areas})))?;
     put(".storage/core.device_registry".into(), storage("core.device_registry", json!({"devices": devices})))?;
     put(".storage/core.entity_registry".into(), storage("core.entity_registry", json!({"entities": entities})))?;
@@ -1305,243 +1345,4 @@ fn save_states(config_dir: &Path, new: Vec<Value>) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn write(dir: &Path, key: &str, data: Value) {
-        let s = dir.join(".storage");
-        std::fs::create_dir_all(&s).unwrap();
-        let body = json!({"version": 1, "minor_version": 1, "key": key, "data": data});
-        std::fs::write(s.join(key), serde_json::to_vec_pretty(&body).unwrap()).unwrap();
-    }
-
-    /// A small HA setup in the shapes older and newer HA versions write.
-    fn ha(dir: &Path) {
-        write(
-            dir,
-            "core.area_registry",
-            json!({"areas": [
-                {"id": "kitchen", "area_id": "kitchen", "name": "Kitchen", "aliases": [], "icon": "mdi:stove"},
-                {"area_id": "living_room", "name": "Living Room", "created_at": "2025-01-01T00:00:00+00:00",
-                 "modified_at": "2025-01-01T00:00:00+00:00", "floor_id": "ground"},
-                {"area_id": 7, "name": "Broken"}
-            ]}),
-        );
-        write(
-            dir,
-            "core.device_registry",
-            json!({"devices": [
-                {"id": "dev1", "area_id": "kitchen", "config_entries": ["ce1"], "identifiers": [["hue", "abc"]],
-                 "connections": [], "manufacturer": "Signify", "model": "Bulb", "name": "Kitchen Light",
-                 "name_by_user": null, "via_device_id": "bridge", "disabled_by": null, "entry_type": null},
-                {"id": "bridge", "config_entries": ["ce1"], "identifiers": [["hue", "bridge"]], "name": "Hue Bridge"}
-            ], "deleted_devices": []}),
-        );
-        write(
-            dir,
-            "core.entity_registry",
-            json!({"entities": [
-                {"id": "e1", "entity_id": "light.kitchen", "platform": "hue", "unique_id": "abc-light",
-                 "device_id": "dev1", "has_entity_name": true, "original_name": null, "config_entry_id": "ce1"},
-                {"id": "e2", "entity_id": "sensor.kitchen_temperature", "platform": "hue", "unique_id": "abc-temp",
-                 "device_id": "dev1", "has_entity_name": true, "original_name": "Temperature",
-                 "unit_of_measurement": "°C", "original_device_class": "temperature", "area_id": "living_room"},
-                {"id": "e3", "entity_id": "input_boolean.guest_mode", "platform": "input_boolean",
-                 "unique_id": "guest_mode", "name": "Guest mode", "icon": "mdi:account"},
-                {"id": "e4", "entity_id": "switch.old", "platform": "zwave", "unique_id": "9",
-                 "disabled_by": "user"},
-                {"id": "e5", "entity_id": "not an entity id", "platform": "x", "unique_id": "1"}
-            ], "deleted_entities": []}),
-        );
-        write(
-            dir,
-            "core.restore_state",
-            json!([{"state": {"entity_id": "input_boolean.guest_mode", "state": "on",
-                     "attributes": {"friendly_name": "Guest mode", "icon": "mdi:account"},
-                     "last_changed": "2026-11-01T10:00:00+00:00", "last_updated": "2026-11-01T10:00:00+00:00",
-                     "context": {"id": "01J", "parent_id": null, "user_id": null}},
-                    "extra_data": null, "last_seen": "2026-11-27T10:00:00+00:00"}]),
-        );
-    }
-
-    #[test]
-    fn reads_older_and_newer_shapes_and_lists_what_it_cant() {
-        let tmp = tempfile::tempdir().unwrap();
-        ha(tmp.path());
-        let src = read(tmp.path()).unwrap();
-        assert_eq!(src.areas.len(), 2);
-        assert_eq!(src.devices.len(), 2);
-        assert_eq!(src.devices[0].parent_device_id.as_deref(), Some("bridge"));
-        assert_eq!(src.entities.len(), 4);
-        assert!(src.states.contains_key("input_boolean.guest_mode"));
-        let skipped: Vec<_> = src.skipped.iter().map(|s| (s.kind, s.what.as_str())).collect();
-        assert_eq!(skipped, [("area", "Broken"), ("entity", "not an entity id")]);
-    }
-
-    #[test]
-    fn no_storage_folder_is_an_error() {
-        let tmp = tempfile::tempdir().unwrap();
-        assert!(read(tmp.path()).is_err());
-        std::fs::create_dir(tmp.path().join(".storage")).unwrap();
-        assert!(read(tmp.path()).is_err(), "no registries at all");
-    }
-
-    #[test]
-    fn imports_with_placeholders_and_a_second_run_adds_nothing() {
-        let tmp = tempfile::tempdir().unwrap();
-        ha(tmp.path());
-        let rw = Runewatt::new_in_memory();
-        rw.registries.areas.get_or_create("living room").unwrap();
-        let (r, states) = import_into(&rw, read(tmp.path()).unwrap());
-        assert_eq!(r.found, (2, 2, 4));
-        assert_eq!(r.areas, ["kitchen"], "Living Room is already here");
-        assert_eq!(r.devices.len(), 2);
-        assert_eq!(r.entities.len(), 4);
-        assert_eq!(r.platforms.get("hue"), Some(&2));
-        // The sensor's area is the Living Room already here.
-        let here = rw.registries.areas.list().into_iter().find(|a| a.name == "living room").unwrap();
-        let temp = rw.registries.entities.get(&"sensor.kitchen_temperature".parse().unwrap()).unwrap();
-        assert_eq!(temp.area_id.as_deref(), Some(here.area_id.as_str()));
-        assert_eq!(temp.config_entry_id, None);
-        // Placeholders: not for the disabled switch; HA's own state for guest mode.
-        assert_eq!((r.states, r.states_from_ha), (3, 1));
-        let by_id: HashMap<&str, &Value> =
-            states.iter().map(|v| (v["state"]["entity_id"].as_str().unwrap(), &v["state"])).collect();
-        assert_eq!(by_id["input_boolean.guest_mode"]["state"], "on");
-        assert_eq!(by_id["light.kitchen"]["attributes"]["friendly_name"], "Kitchen Light");
-        let t = &by_id["sensor.kitchen_temperature"]["attributes"];
-        assert_eq!(t["friendly_name"], "Kitchen Light Temperature");
-        assert_eq!(t["unit_of_measurement"], "°C");
-        assert_eq!(t["device_class"], "temperature");
-
-        let (again, states) = import_into(&rw, read(tmp.path()).unwrap());
-        assert!(again.areas.is_empty() && again.devices.is_empty() && again.entities.is_empty());
-        assert!(states.is_empty());
-    }
-
-    #[test]
-    fn what_is_already_here_wins() {
-        let tmp = tempfile::tempdir().unwrap();
-        ha(tmp.path());
-        let rw = Runewatt::new_in_memory();
-        // A Hue light this server already has, under another id.
-        let dev = rw
-            .registries
-            .devices
-            .get_or_create(runewatt_core::registry::DeviceInfo {
-                identifiers: vec![("hue".into(), "abc".into())],
-                name: Some("Mine".into()),
-                ..Default::default()
-            })
-            .unwrap();
-        let (r, _) = import_into(&rw, read(tmp.path()).unwrap());
-        assert_eq!(r.devices, ["bridge"]);
-        let light = rw.registries.entities.get(&"light.kitchen".parse().unwrap()).unwrap();
-        assert_eq!(light.device_id.as_deref(), Some(dev.id.as_str()), "points at the device already here");
-    }
-
-    /// What the web app sends is held to a number of files and to sizes, with a clear refusal,
-    /// and files the import doesn't read aren't kept.
-    #[test]
-    fn uploads_are_held_to_a_count_and_sizes() {
-        let parse = |v: Value| serde_json::from_value::<ImportRequest>(v);
-        let many: Map<String, Value> = (0..=MAX_UPLOAD_FILES).map(|i| (format!("f{i}"), json!(""))).collect();
-        let e = parse(json!({"files": many})).err().unwrap();
-        assert!(e.to_string().contains("more than 256 files"), "{e}");
-        let r =
-            parse(json!({"files": {"automations.yaml": "[]", "secrets.yaml": "x: y", "junk": [[1]]}, "apply": true}))
-                .unwrap();
-        assert!(r.apply && r.from.is_none());
-        assert_eq!(r.files.0.keys().collect::<Vec<_>>(), ["automations.yaml"]);
-        assert!(parse(json!({"files": {"scenes.yaml": 1}})).is_err(), "a file is text");
-        assert!(matches!(parse(json!({"from": "bridge"})).unwrap().from, Some(FromHa::Bridge)));
-        let r = parse(json!({"from": {"url": "http://ha:8123", "token": "t", "other": {"deep": [1]}}})).unwrap();
-        assert!(matches!(r.from, Some(FromHa::Running { url, token }) if url == "http://ha:8123" && token == "t"));
-        assert!(parse(json!({"from": "elsewhere"})).is_err());
-        assert!(parse(json!({"files": null, "from": null})).unwrap().files.0.is_empty());
-
-        let mut total = 0;
-        let e = check_size("a", (MAX_FILE_BYTES + 1) as usize, &mut total).unwrap_err();
-        assert!(e.to_string().contains("more than the 128 MiB a file may be"), "{e}");
-        check_size("a", (MAX_FILE_BYTES - 1) as usize, &mut total).unwrap();
-        check_size("b", (MAX_FILE_BYTES - 1) as usize, &mut total).unwrap();
-        let e = check_size("c", 4, &mut total).unwrap_err();
-        assert!(e.to_string().contains("more than the 256 MiB an import takes"), "{e}");
-    }
-
-    /// Every value in every HA file, swapped one at a time for a value of the wrong type, and
-    /// every file cut short: the import reads what it can and never panics.
-    #[test]
-    fn damaged_files_never_stop_the_import() {
-        let tmp = tempfile::tempdir().unwrap();
-        ha(tmp.path());
-        let storage = tmp.path().join(".storage");
-        let swaps = [
-            Value::Null,
-            json!(0),
-            json!(-1),
-            json!(1e300),
-            json!(""),
-            json!("x".repeat(10_000)),
-            json!([]),
-            json!({}),
-            json!(true),
-            json!([["a"]]),
-        ];
-        let run = || {
-            if let Ok(src) = read(tmp.path()) {
-                import_into(&Runewatt::new_in_memory(), src);
-            }
-        };
-        let mut runs = 0;
-        for key in ["core.area_registry", "core.device_registry", "core.entity_registry", "core.restore_state"] {
-            let path = storage.join(key);
-            let original = std::fs::read(&path).unwrap();
-            let doc: Value = serde_json::from_slice(&original).unwrap();
-            let mut pointers = Vec::new();
-            let mut stack = vec![(String::new(), &doc)];
-            while let Some((at, v)) = stack.pop() {
-                match v {
-                    Value::Object(m) => stack.extend(m.iter().map(|(k, v)| (format!("{at}/{k}"), v))),
-                    Value::Array(a) => stack.extend(a.iter().enumerate().map(|(i, v)| (format!("{at}/{i}"), v))),
-                    _ => {}
-                }
-                pointers.push(at);
-            }
-            for at in &pointers {
-                for swap in &swaps {
-                    let mut d = doc.clone();
-                    *d.pointer_mut(at).unwrap() = swap.clone();
-                    std::fs::write(&path, serde_json::to_vec(&d).unwrap()).unwrap();
-                    run();
-                    runs += 1;
-                }
-            }
-            for cut in [0, 1, original.len() / 3, original.len() / 2, original.len() - 1] {
-                std::fs::write(&path, &original[..cut]).unwrap();
-                run();
-                runs += 1;
-            }
-            std::fs::write(&path, b"\xff\xfe not json").unwrap();
-            run();
-            std::fs::remove_file(&path).unwrap();
-            run();
-            std::fs::write(&path, &original).unwrap();
-        }
-        assert!(runs > 500, "{runs}");
-    }
-
-    #[test]
-    fn unreadable_saved_states_dont_stop_the_import() {
-        let tmp = tempfile::tempdir().unwrap();
-        let (ha_dir, config) = (tmp.path().join("ha"), tmp.path().join("config"));
-        ha(&ha_dir);
-        let storage = config.join(".storage");
-        std::fs::create_dir_all(&storage).unwrap();
-        std::fs::write(storage.join(restore::STORAGE_KEY), b"{ truncated").unwrap();
-        let r = apply(&ha_dir, &config).unwrap();
-        assert_eq!(r.states, 3);
-        let saved: Value = serde_json::from_slice(&std::fs::read(storage.join(restore::STORAGE_KEY)).unwrap()).unwrap();
-        assert_eq!(saved["data"].as_array().unwrap().len(), 3);
-    }
-}
+mod tests;

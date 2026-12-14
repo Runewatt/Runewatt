@@ -98,6 +98,12 @@ const CHANGE_KEY: Record<string, Key> = {
   'runewatt/areas/set_photo': 'audit.area_photo_set',
   'runewatt/areas/clear_photo': 'audit.area_photo_clear',
   'config/area_registry/delete': 'audit.area_delete',
+  'config/floor_registry/create': 'audit.floor_create',
+  'config/floor_registry/update': 'audit.floor_update',
+  'config/floor_registry/delete': 'audit.floor_delete',
+  'config/label_registry/create': 'audit.label_create',
+  'config/label_registry/update': 'audit.label_update',
+  'config/label_registry/delete': 'audit.label_delete',
   'runewatt/plugins/install': 'audit.plugin_install',
   'runewatt/plugins/uninstall': 'audit.plugin_uninstall',
   'runewatt/plugins/set_config': 'audit.plugin_config',
@@ -123,7 +129,7 @@ function changeTarget(e: ActivityEntry, nameOf: (entityId: string) => string): s
   const tg = e.target ?? {}
   const entity = tg.entity_id
   if (typeof entity === 'string') return nameOf(entity)
-  for (const k of ['dashboard.title', 'dashboard.id', 'title', 'name', 'client_name', 'plugin_id', 'ref', 'dashboard_id', 'area_id', 'device_id', 'token_id', 'user_id', 'id']) {
+  for (const k of ['dashboard.title', 'dashboard.id', 'title', 'name', 'client_name', 'plugin_id', 'ref', 'dashboard_id', 'area_id', 'floor_id', 'label_id', 'device_id', 'token_id', 'user_id', 'id']) {
     const v = tg[k]
     if (typeof v === 'string' && v) return v
   }

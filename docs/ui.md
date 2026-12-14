@@ -90,8 +90,15 @@ are never refreshed. The demo site asks for neither.
 `/auth/passkey/finish`, and trades the code at `/auth/token` like a password sign-in. Closing the
 browser's prompt isn't an error.
 
+**Floors and labels** (Settings › Areas, `src/ha/floorsLabels.ts`): areas are listed under
+their floors, lowest level first, with the areas on no floor last. Labels are made there or from
+the label menu (`LabelPicker.vue`) in an entity's settings and on a device's page. The automation
+and script editors offer areas, floors and labels as targets of an action; the scene editor adds
+the entities of an area, a floor or a label at once.
+
 Commands the UI uses: `get_config`, `get_services`, `subscribe_entities`, `call_service`,
-`config/area_registry/list`, `config/entity_registry/list_for_display` (optional — falls back to
+`config/area_registry/list`, `config/floor_registry/list` and `config/label_registry/list`
+(optional — older servers have neither), `config/entity_registry/list_for_display` (optional — falls back to
 grouping by domain), `history/history_during_period` (minimal_response), plus the `runewatt/plugins/*`
 namespace below.
 

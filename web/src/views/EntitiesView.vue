@@ -11,6 +11,7 @@ import { bulkCommands, range, runBulk, type BulkAction } from '@/utils/bulkEntit
 import { useAccounts } from '@/stores/accounts'
 import { useToasts } from '@/stores/toasts'
 import { markSeen } from '@/news'
+import DeviceLabels from '@/components/DeviceLabels.vue'
 import { sourceName } from '@/plugins/sourceName'
 import { useHass } from '@/stores/hass'
 import { usePlugins } from '@/stores/plugins'
@@ -280,6 +281,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', slash))
     <p v-if="area" class="sub">{{ t('ent.area', { name: areaLabel }) }} <button type="button" class="link" @click="router.replace({ query: { ...route.query, area: undefined } })">{{ t('ent.show_all') }}</button></p>
     <p v-if="device" class="sub">{{ deviceLabel }} <button type="button" class="link" @click="router.replace({ query: { ...route.query, device: undefined } })">{{ t('ent.show_all') }}</button></p>
     <DeviceSettings v-if="device" :device-id="device" />
+    <DeviceLabels v-if="device && hass.mode !== 'share'" :device-id="device" />
     <DeviceSources v-if="device" :device-id="device" />
     <div class="tools">
       <div class="searchrow">

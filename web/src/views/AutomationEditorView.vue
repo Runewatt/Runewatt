@@ -7,6 +7,7 @@ import InfiniteScroll from '@/components/InfiniteScroll.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
+import TargetDatalists from '@/components/automations/TargetDatalists.vue'
 import ScopeChip from '@/components/settings/ScopeChip.vue'
 import SectionEditor from '@/components/automations/SectionEditor.vue'
 import TraceView from '@/components/automations/TraceView.vue'
@@ -388,6 +389,7 @@ watch(() => route.params.id, load, { immediate: true })
     <datalist id="runewatt-entity-ids">
       <option v-for="e in hass.entityList" :key="e.entity_id" :value="e.entity_id">{{ e.attributes.friendly_name }}</option>
     </datalist>
+    <TargetDatalists />
 
     <RouterLink to="/automations" class="back"><Icon name="chevron" :size="16" class="flip" />{{ tr('nav.automations') }}</RouterLink>
     <h1 class="visually-hidden">{{ doc.alias || tr('rt.automation') }}</h1>

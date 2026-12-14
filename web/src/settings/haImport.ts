@@ -9,7 +9,7 @@ const HELPERS = ['input_boolean', 'input_button', 'input_number', 'input_select'
 
 /** The files read, by their path in HA's config folder. */
 export const WANTED: readonly string[] = [
-  ...['core.area_registry', 'core.device_registry', 'core.entity_registry', 'core.restore_state', ...HELPERS, 'energy'].map((f) => `.storage/${f}`),
+  ...['core.floor_registry', 'core.label_registry', 'core.area_registry', 'core.device_registry', 'core.entity_registry', 'core.restore_state', ...HELPERS, 'energy'].map((f) => `.storage/${f}`),
   'automations.yaml',
   'scripts.yaml',
   'scenes.yaml',
@@ -55,7 +55,10 @@ export function choose(picked: Picked[]): { send: Map<string, Picked>; tooBig: s
 
 /** What the server says came over, or would (`ha_import::Report::to_json`). */
 export interface ImportReport {
-  found: { areas: number; devices: number; entities: number }
+  /** Older servers leave out floors and labels. */
+  found: { areas: number; devices: number; entities: number; floors?: number; labels?: number }
+  floors?: string[]
+  labels?: string[]
   areas: string[]
   devices: string[]
   entities: string[]
@@ -80,6 +83,8 @@ export interface ImportReport {
 /** One line per kind of thing, for the summary. */
 export function summary(r: ImportReport): { label: string; n: number; of: number }[] {
   return [
+    { label: 'Floors', n: r.floors?.length ?? 0, of: r.found.floors ?? 0 },
+    { label: 'Labels', n: r.labels?.length ?? 0, of: r.found.labels ?? 0 },
     { label: 'Areas', n: r.areas.length, of: r.found.areas },
     { label: 'Devices', n: r.devices.length, of: r.found.devices },
     { label: 'Entities', n: r.entities.length, of: r.found.entities },

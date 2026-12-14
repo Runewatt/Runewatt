@@ -4,7 +4,7 @@ There are two ways to move over, and they can be combined:
 
 - **Bridge mode** ([ha-bridge.md](ha-bridge.md)) keeps Home Assistant running and mirrors its
   entities live, so you can switch gradually with nothing to lose.
-- **The importer** (below) copies Home Assistant's areas, devices, entities, helpers,
+- **The importer** (below) copies Home Assistant's floors, labels, areas, devices, entities, helpers,
   automations, scripts, scenes and energy settings into Runewatt, for when you want Runewatt to
   own them.
 
@@ -17,8 +17,8 @@ until you press **Bring it over**, and then it all appears at once, with no rest
 
 The browser sends Runewatt only the files the import reads:
 
-- `.storage/core.area_registry`, `core.device_registry`, `core.entity_registry` and
-  `core.restore_state`
+- `.storage/core.floor_registry`, `core.label_registry`, `core.area_registry`,
+  `core.device_registry`, `core.entity_registry` and `core.restore_state`
 - `.storage/` files for each kind of helper (`input_boolean`, `counter`, `timer` and the rest)
 - `automations.yaml`, `scripts.yaml` and `scenes.yaml`
 
@@ -143,8 +143,8 @@ with the same least-privilege permissions, and saved by "Home Assistant import".
   new.
 - **Config entries** (integration setups) aren't copied: Runewatt has none of Home Assistant's.
   The integration or plugin that takes an entity over sets its own.
-- **Floors and labels** aren't imported yet (Runewatt has no floor or label registry). An area's
-  floor is kept on the area for when it does.
+- **Floors and labels** come over, with the floors of areas and the labels of areas, devices and
+  entities. One with the same id or name as a floor or label here is that one.
 
 If you also use bridge mode, don't import the same entities: the bridge brings them live, and an
 imported placeholder holding an entity id makes the bridge's copy take `_2`.

@@ -34,6 +34,16 @@ describe('entity settings form', () => {
     expect(entityPatch(e, { ...f, entity_id: 'light.desk' })).toEqual({ new_entity_id: 'light.desk' })
   })
 
+  it('sends labels only when they change', () => {
+    const e = entry({ labels: ['cozy'] })
+    const f = formFor(e)
+    expect(f.labels).toEqual(['cozy'])
+    expect(entityPatch(e, f)).toBeNull()
+    expect(entityPatch(e, { ...f, labels: ['cozy', 'kids'] })).toEqual({ labels: ['cozy', 'kids'] })
+    expect(entityPatch(e, { ...f, labels: [] })).toEqual({ labels: [] })
+    expect(entityPatch(entry(), formFor(entry()))).toBeNull()
+  })
+
   it('says what voice sees, and sends aliases and the voice switch only when they change', () => {
     expect(voiceExposed(entry())).toBe(true)
     expect(voiceExposed(entry({ entity_id: 'lock.front' }))).toBe(false)

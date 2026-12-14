@@ -295,7 +295,8 @@ impl ServiceRegistry {
         }
     }
 
-    /// Expand `entity_id` / `device_id` / `area_id` in `data` into entity ids.
+    /// Expand `entity_id` / `device_id` / `area_id` / `floor_id` / `label_id` in `data` into
+    /// entity ids.
     pub fn resolve_targets(
         &self,
         domain: &str,
@@ -304,16 +305,10 @@ impl ServiceRegistry {
         if !TARGET_KEYS.iter().any(|k| data.contains_key(*k)) {
             return Ok(None);
         }
-        // Floors and labels have no registries yet: refuse instead of silently matching nothing.
-        for k in ["floor_id", "label_id"] {
-            if data.get(k).is_some_and(|v| !v.is_null()) {
-                return Err(ServiceError::Validation(format!("targeting by {k} is not supported yet")));
-            }
-        }
         let mut out = BTreeSet::new();
         let ents = &self.registries.entities;
-        // HA's async_extract_referenced_entity_ids: indirect references (device / area) skip
-        // disabled, hidden and config/diagnostic entities; explicit entity ids don't.
+        // HA's async_extract_referenced_entity_ids: indirect references (device, area, floor,
+        // label) skip disabled, hidden and config/diagnostic entities; explicit entity ids don't.
         let enabled = |e: &crate::registry::EntityEntry| {
             e.disabled_by.is_none() && e.hidden_by.is_none() && e.entity_category.is_none()
         };
@@ -336,20 +331,20 @@ impl ServiceRegistry {
                 self.registries.device_entities(&dev).iter().filter(|e| enabled(e)).map(|e| e.entity_id.clone()),
             );
         }
-        let areas = str_list(data.get("area_id"), "area_id")?;
+        let mut areas = str_list(data.get("area_id"), "area_id")?;
+        // A floor reaches what's in its areas.
+        areas.extend(self.registries.floor_areas(&str_list(data.get("floor_id"), "floor_id")?));
         if !areas.is_empty() {
             let devices = self.registries.devices.list();
             for e in ents.list().iter().filter(|e| enabled(e)) {
-                let area = e.area_id.clone().or_else(|| {
-                    e.device_id
-                        .as_ref()
-                        .and_then(|d| devices.iter().find(|x| &x.id == d))
-                        .and_then(|d| d.area_id.clone())
-                });
-                if area.is_some_and(|a| areas.contains(&a)) {
+                if self.registries.area_of(e, &devices).is_some_and(|a| areas.contains(&a)) {
                     out.insert(e.entity_id.clone());
                 }
             }
+        }
+        let labels = str_list(data.get("label_id"), "label_id")?;
+        if !labels.is_empty() {
+            out.extend(self.registries.label_entities(&labels, enabled));
         }
         Ok(Some(out.into_iter().collect()))
     }
@@ -454,7 +449,8 @@ mod tests {
     }
 
     /// Review F1/F3: indirect (area/device) references skip hidden and config/diagnostic
-    /// entities like HA does; explicit ids still reach them; floor/label targets are refused.
+    /// entities like HA does; explicit ids still reach them. Floors reach their areas' entities,
+    /// and labels the entities, devices and areas that have them.
     #[tokio::test]
     async fn indirect_targets_skip_hidden_and_categorized_entities() {
         use crate::registry::EntityUpdate;
@@ -492,11 +488,81 @@ mod tests {
         let mut d = Map::new();
         d.insert("entity_id".into(), json!([config.to_string(), hidden.to_string()]));
         assert_eq!(h.services.resolve_targets("switch", &d).unwrap().unwrap().len(), 2);
-        for k in ["floor_id", "label_id"] {
+
+        // Floors: the kitchen is on the ground floor.
+        use crate::registry::{AreaUpdate, DeviceUpdate, FloorUpdate, LabelUpdate};
+        let ground = h.registries.floors.create("Ground floor", FloorUpdate::default()).unwrap();
+        let target = |k: &str, v: Value| {
             let mut d = Map::new();
-            d.insert(k.into(), json!("ground"));
-            assert!(matches!(h.services.resolve_targets("switch", &d), Err(ServiceError::Validation(_))), "{k}");
+            d.insert(k.into(), v);
+            h.services.resolve_targets("switch", &d).unwrap().unwrap()
+        };
+        assert_eq!(target("floor_id", json!("ground_floor")), Vec::<EntityId>::new());
+        h.registries
+            .areas
+            .update(&area.area_id, AreaUpdate { floor_id: Some(Some(ground.floor_id.clone())), ..Default::default() })
+            .unwrap();
+        assert_eq!(target("floor_id", json!("ground_floor")), vec![normal.clone()]);
+        assert_eq!(target("floor_id", json!(["attic", "ground_floor"])), vec![normal.clone()]);
+
+        // Labels: on an entity (not the hidden one), on a device, and on an area.
+        let cozy = h.registries.labels.create("Cozy", LabelUpdate::default()).unwrap().label_id;
+        assert_eq!(target("label_id", json!(cozy)), Vec::<EntityId>::new());
+        let other = h
+            .registries
+            .entities
+            .get_or_create(EntityRegistration {
+                domain: "switch".into(),
+                platform: "demo".into(),
+                unique_id: "other".into(),
+                ..Default::default()
+            })
+            .unwrap()
+            .entity_id;
+        for e in [&other, &hidden] {
+            h.registries
+                .entities
+                .update(e, EntityUpdate { labels: Some(vec![cozy.clone()]), ..Default::default() })
+                .unwrap();
         }
+        assert_eq!(target("label_id", json!(cozy)), vec![other.clone()]);
+        let dev = h
+            .registries
+            .devices
+            .get_or_create(DeviceInfo { identifiers: vec![("demo".into(), "lamp".into())], ..Default::default() })
+            .unwrap();
+        let lamp = h
+            .registries
+            .entities
+            .get_or_create(EntityRegistration {
+                domain: "switch".into(),
+                platform: "demo".into(),
+                unique_id: "lamp".into(),
+                device_id: Some(dev.id.clone()),
+                ..Default::default()
+            })
+            .unwrap()
+            .entity_id;
+        h.registries
+            .devices
+            .update(&dev.id, DeviceUpdate { labels: Some(vec![cozy.clone()]), ..Default::default() })
+            .unwrap();
+        assert_eq!(target("label_id", json!(cozy)), vec![lamp.clone(), other.clone()]);
+        h.registries
+            .areas
+            .update(&area.area_id, AreaUpdate { labels: Some(vec![cozy.clone()]), ..Default::default() })
+            .unwrap();
+        assert_eq!(target("label_id", json!(cozy)), vec![lamp.clone(), other.clone(), normal.clone()]);
+
+        // Deleting them takes them off what had them.
+        h.registries.remove_label(&cozy).unwrap();
+        assert!(h.registries.entities.get(&other).unwrap().labels.is_empty());
+        assert!(h.registries.devices.get(&dev.id).unwrap().labels.is_empty());
+        assert!(h.registries.areas.get(&area.area_id).unwrap().labels.is_empty());
+        assert_eq!(target("label_id", json!(cozy)), Vec::<EntityId>::new());
+        h.registries.remove_floor(&ground.floor_id).unwrap();
+        assert_eq!(h.registries.areas.get(&area.area_id).unwrap().floor_id, None);
+        assert_eq!(target("floor_id", json!("ground_floor")), Vec::<EntityId>::new());
     }
 
     #[tokio::test]

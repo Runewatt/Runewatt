@@ -7,6 +7,8 @@ import {
   ERR_INVALID_AUTH,
   type AreaRegistryEntry,
   type EntityRegistryDisplay,
+  type FloorRegistryEntry,
+  type LabelRegistryEntry,
   type HassAttributes,
   type HassConfig,
   type HassEntities,
@@ -80,6 +82,8 @@ export const useHass = defineStore('hass', () => {
   const services = shallowRef<HassServices>({})
   const raw = shallowRef<HassEntities>({})
   const areas = ref<AreaRegistryEntry[]>([])
+  const floors = shallowRef<FloorRegistryEntry[]>([])
+  const labels = shallowRef<LabelRegistryEntry[]>([])
   const entityArea = shallowRef<Record<string, string>>({})
   /** Each entity's device, from the display registry (which members may read too). */
   const entityDevice = shallowRef<Record<string, string>>({})
@@ -229,7 +233,7 @@ export const useHass = defineStore('hass', () => {
     await loadRegistries()
     // Edits from anywhere (another tab, an app, an agent) show here too.
     if (mode.value !== 'share') {
-      for (const ev of ['area_registry_updated', 'entity_registry_updated', 'device_registry_updated']) {
+      for (const ev of ['area_registry_updated', 'entity_registry_updated', 'device_registry_updated', 'floor_registry_updated', 'label_registry_updated']) {
         try {
           unsubs.push(await c.subscribeEvents(() => registriesChanged(), ev))
         } catch {
@@ -250,15 +254,19 @@ export const useHass = defineStore('hass', () => {
     const c = conn.value
     if (!c) return
     try {
-      const [areaList, reg, deviceList, full] = await Promise.all([
+      const [areaList, reg, deviceList, full, floorList, labelList] = await Promise.all([
         c.sendMessagePromise<AreaRegistryEntry[]>({ type: 'config/area_registry/list' }),
         c.sendMessagePromise<EntityRegistryDisplay>({ type: 'config/entity_registry/list_for_display' }),
         // Like HA's frontend: an entity without its own area inherits its device's.
         c.sendMessagePromise<DeviceRegistryEntry[]>({ type: 'config/device_registry/list' }).catch(() => []),
         c.sendMessagePromise<EntityRegistryEntry[]>({ type: 'config/entity_registry/list' }).catch(() => []),
+        c.sendMessagePromise<FloorRegistryEntry[]>({ type: 'config/floor_registry/list' }).catch(() => []),
+        c.sendMessagePromise<LabelRegistryEntry[]>({ type: 'config/label_registry/list' }).catch(() => []),
       ])
       if (c !== conn.value) return
       areas.value = areaList
+      floors.value = floorList
+      labels.value = labelList
       devices.value = deviceList
       const deviceArea: Record<string, string> = {}
       for (const d of deviceList) if (d.area_id) deviceArea[d.id] = d.area_id
@@ -728,6 +736,8 @@ export const useHass = defineStore('hass', () => {
     raw.value = {}
     optimistic.value = {}
     areas.value = []
+    floors.value = []
+    labels.value = []
     entityArea.value = {}
     hiddenEntities.value = new Set()
     registry.value = []
@@ -808,7 +818,7 @@ export const useHass = defineStore('hass', () => {
     domain: string,
     service: string,
     data?: Record<string, unknown>,
-    target?: { entity_id?: string | string[]; area_id?: string | string[] },
+    target?: { entity_id?: string | string[]; area_id?: string | string[]; floor_id?: string | string[]; label_id?: string | string[] },
     opts?: { optimistic?: { entity_id: string; state: string; attributes?: HassAttributes }; quiet?: boolean },
   ) {
     const c = conn.value
@@ -1061,7 +1071,7 @@ export const useHass = defineStore('hass', () => {
   }
 
   return {
-    conn, mode, status, config, services, entities, entityList, areas, areaGroups, entityDevice, ready, share, shareError, shareEpoch,
+    conn, mode, status, config, services, entities, entityList, areas, floors, labels, areaGroups, entityDevice, ready, share, shareError, shareEpoch,
     registry, devices, loadRegistries, edit, stale, offline, keep, kept,
     areaName, connectDemo, connectLive, connectShare, resume, resumeShare, disconnect, logout, callService, converse, speak, talk, fetchHistory, httpSession,
     signIn, signInWithPasskey, signedOutWhy, signedInWithPassword, freshHttpSession, connectExternal,

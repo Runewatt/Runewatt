@@ -24,6 +24,8 @@ pub mod event_types {
     pub const ENTITY_REGISTRY_UPDATED: &str = "entity_registry_updated";
     pub const DEVICE_REGISTRY_UPDATED: &str = "device_registry_updated";
     pub const AREA_REGISTRY_UPDATED: &str = "area_registry_updated";
+    pub const FLOOR_REGISTRY_UPDATED: &str = "floor_registry_updated";
+    pub const LABEL_REGISTRY_UPDATED: &str = "label_registry_updated";
     /// Pseudo type meaning "all events" (HA `MATCH_ALL`).
     pub const MATCH_ALL: &str = "*";
 

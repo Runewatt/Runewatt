@@ -82,10 +82,7 @@ fn house() -> Runewatt {
     let kitchen = rw.registries.areas.create("Kitchen").unwrap();
     rw.registries
         .areas
-        .update(
-            &kitchen.area_id,
-            AreaUpdate { name: None, icon: None, aliases: Some(vec!["Galley".into()]), picture: None },
-        )
+        .update(&kitchen.area_id, AreaUpdate { aliases: Some(vec!["Galley".into()]), ..Default::default() })
         .unwrap();
     rw.registries.areas.create("Garage").unwrap();
     entity(&rw, "light.kitchen_ceiling", Some("kitchen"), "on", json!({"friendly_name": "Kitchen ceiling"}));

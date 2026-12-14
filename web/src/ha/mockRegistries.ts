@@ -1,8 +1,8 @@
-// Demo mode's registries and helpers: areas, entity settings (name, icon, area, hidden,
+// Demo mode's registries and helpers: areas, floors, labels, entity settings (name, icon, area, hidden,
 // disabled, a new id) and helpers, answering the same commands as a real server.
 
 import { DEMO_AREAS, DEMO_SEEDS } from './mockData'
-import type { AreaRegistryEntry, HassAttributes, HassEntity } from './types'
+import type { AreaRegistryEntry, FloorRegistryEntry, HassAttributes, HassEntity, LabelRegistryEntry } from './types'
 import { HELPER_DOMAINS, WEEK, findDevice, helperEntityDomain, isHelperDomain, type DeviceRegistryEntry, type EntityRegistryEntry, type HelperDomain, type HelperItem, type ScheduleBlock } from './registry'
 
 export class RegistryError extends Error {
@@ -85,15 +85,27 @@ const DEMO_DEVICE_ENTITIES: Record<string, { platform: string; device_id: string
   'remote.living_room_tv': { platform: 'sofabaton', device_id: 'living_room_tv', hidden_by: 'source' },
 }
 
+/** The demo's floors, and which areas are on each. */
+const DEMO_FLOORS: FloorRegistryEntry[] = [
+  { floor_id: 'ground_floor', name: 'Ground floor', icon: 'mdi:home-floor-0', aliases: [], level: 0 },
+  { floor_id: 'upstairs', name: 'Upstairs', icon: 'mdi:home-floor-1', aliases: [], level: 1 },
+]
+const DEMO_AREA_FLOORS: Record<string, string> = { living_room: 'ground_floor', kitchen: 'ground_floor', hallway: 'ground_floor', bedroom: 'upstairs', office: 'upstairs' }
+
 const text = (v: unknown): string | null | undefined => (v === undefined ? undefined : typeof v === 'string' && v.trim() ? v.trim() : null)
 const fail = (m: string): never => {
   throw new RegistryError('invalid_format', m)
 }
 
 export class RegistriesMock {
-  areas: AreaRegistryEntry[] = structuredClone(DEMO_AREAS).map((a) =>
-    DEMO_PHOTO_URLS[a.area_id] ? { ...a, picture: `photo:${demoPhotoId(a.area_id)}` } : a,
-  )
+  areas: AreaRegistryEntry[] = structuredClone(DEMO_AREAS).map((a) => ({
+    ...a,
+    floor_id: DEMO_AREA_FLOORS[a.area_id] ?? null,
+    labels: [],
+    ...(DEMO_PHOTO_URLS[a.area_id] ? { picture: `photo:${demoPhotoId(a.area_id)}` } : {}),
+  }))
+  floors: FloorRegistryEntry[] = structuredClone(DEMO_FLOORS)
+  labels: LabelRegistryEntry[] = []
   /** Photos uploaded in the demo, by photo id: base64 JPEGs. */
   private photos = new Map<string, string>()
   entries = new Map<string, EntityRegistryEntry>()
@@ -153,6 +165,15 @@ export class RegistriesMock {
       case 'config/area_registry/create': return this.areaCreate(msg)
       case 'config/area_registry/update': return this.areaUpdate(String(msg.area_id), msg)
       case 'config/area_registry/delete': return this.areaDelete(String(msg.area_id))
+      case 'config/floor_registry/list': return this.floors
+      case 'config/floor_registry/create': return this.floorCreate(msg)
+      case 'config/floor_registry/update': return this.floorUpdate(String(msg.floor_id), msg)
+      case 'config/floor_registry/delete': return this.floorDelete(String(msg.floor_id))
+      case 'config/label_registry/list': return this.labels
+      case 'config/label_registry/create': return this.labelCreate(msg)
+      case 'config/label_registry/update': return this.labelUpdate(String(msg.label_id), msg)
+      case 'config/label_registry/delete': return this.labelDelete(String(msg.label_id))
+      case 'config/device_registry/update': return this.deviceUpdate(String(msg.device_id), msg)
       case 'config/entity_registry/list': return [...this.entries.values()]
       case 'config/entity_registry/list_for_display': return this.listForDisplay()
       case 'config/entity_registry/get': return this.entry(String(msg.entity_id))
@@ -185,8 +206,10 @@ export class RegistriesMock {
     this.nameFree(name)
     let id = slug(name)
     for (let n = 2; this.areas.some((a) => a.area_id === id); n++) id = `${slug(name)}_${n}`
-    const a: AreaRegistryEntry = { area_id: id, name, icon: text(msg.icon) ?? null, aliases: (msg.aliases as string[]) ?? [], picture: null, floor_id: null }
+    const a: AreaRegistryEntry = { area_id: id, name, icon: text(msg.icon) ?? null, aliases: (msg.aliases as string[]) ?? [], picture: null, floor_id: null, labels: [] }
     this.areas.push(a)
+    if (msg.floor_id !== undefined) a.floor_id = this.floorOf(msg.floor_id)
+    if (msg.labels !== undefined) a.labels = this.labelsOf(msg.labels)
     this.host.fireEvent('area_registry_updated', { action: 'create', area_id: id })
     return a
   }
@@ -203,6 +226,8 @@ export class RegistriesMock {
     if (msg.icon !== undefined) a.icon = text(msg.icon) ?? null
     if (Array.isArray(msg.aliases)) a.aliases = msg.aliases as string[]
     if (msg.picture !== undefined) a.picture = text(msg.picture) ?? null
+    if (msg.floor_id !== undefined) a.floor_id = this.floorOf(msg.floor_id)
+    if (msg.labels !== undefined) a.labels = this.labelsOf(msg.labels)
     this.host.fireEvent('area_registry_updated', { action: 'update', area_id: id })
     return a
   }
@@ -250,6 +275,144 @@ export class RegistriesMock {
     return 'success'
   }
 
+  // ---- floors and labels ----
+  /** An area's `floor_id`: null, or a floor that exists. */
+  private floorOf(v: unknown): string | null {
+    if (v === null) return null
+    if (typeof v !== 'string' || !this.floors.some((f) => f.floor_id === v)) throw new RegistryError('not_found', `there's no floor "${String(v)}"`)
+    return v
+  }
+
+  /** A `labels` list: labels that exist, without repeats. */
+  private labelsOf(v: unknown): string[] {
+    if (!Array.isArray(v) || v.length > 100) return fail('labels must be a list of at most 100 label ids')
+    for (const l of v) if (typeof l !== 'string' || !this.labels.some((x) => x.label_id === l)) throw new RegistryError('not_found', `there's no label "${String(l)}"`)
+    return [...new Set(v as string[])]
+  }
+
+  private newId(name: string, taken: (id: string) => boolean) {
+    let id = slug(name)
+    for (let n = 2; taken(id); n++) id = `${slug(name)}_${n}`
+    return id
+  }
+
+  private level(v: unknown): number | null {
+    if (v === null) return null
+    if (typeof v !== 'number' || !Number.isInteger(v) || Math.abs(v) > 1000) return fail('level must be a whole number from -1000 to 1000')
+    return v
+  }
+
+  private floorCreate(msg: Record<string, unknown>) {
+    const name = text(msg.name)
+    if (!name) return fail('name is required')
+    if (this.floors.some((f) => f.name.toLowerCase() === name.toLowerCase())) fail(`floor "${name}" already exists`)
+    const f: FloorRegistryEntry = { floor_id: this.newId(name, (id) => this.floors.some((x) => x.floor_id === id)), name, icon: text(msg.icon) ?? null, aliases: [], level: null }
+    if (msg.level !== undefined) f.level = this.level(msg.level)
+    this.floors.push(f)
+    this.host.fireEvent('floor_registry_updated', { action: 'create', floor_id: f.floor_id })
+    return f
+  }
+
+  private floorUpdate(id: string, msg: Record<string, unknown>) {
+    const f = this.floors.find((x) => x.floor_id === id)
+    if (!f) throw new RegistryError('not_found', `floor ${id} not found`)
+    const level = msg.level === undefined ? undefined : this.level(msg.level)
+    if (msg.name !== undefined) {
+      const name = text(msg.name)
+      if (!name) return fail('name must not be empty')
+      if (this.floors.some((x) => x.floor_id !== id && x.name.toLowerCase() === name.toLowerCase())) fail(`floor "${name}" already exists`)
+      f.name = name
+    }
+    if (msg.icon !== undefined) f.icon = text(msg.icon) ?? null
+    if (Array.isArray(msg.aliases)) f.aliases = msg.aliases.map(String).map((a) => a.trim()).filter(Boolean)
+    if (level !== undefined) f.level = level
+    this.host.fireEvent('floor_registry_updated', { action: 'update', floor_id: id })
+    return f
+  }
+
+  private floorDelete(id: string) {
+    const i = this.floors.findIndex((x) => x.floor_id === id)
+    if (i < 0) throw new RegistryError('not_found', `floor ${id} not found`)
+    this.floors.splice(i, 1)
+    for (const a of this.areas) if (a.floor_id === id) a.floor_id = null
+    this.host.fireEvent('floor_registry_updated', { action: 'remove', floor_id: id })
+    this.host.fireEvent('area_registry_updated', { action: 'update' })
+    return 'success'
+  }
+
+  private labelCreate(msg: Record<string, unknown>) {
+    const name = text(msg.name)
+    if (!name) return fail('name is required')
+    if (this.labels.some((l) => l.name.toLowerCase() === name.toLowerCase())) fail(`label "${name}" already exists`)
+    const l: LabelRegistryEntry = {
+      label_id: this.newId(name, (id) => this.labels.some((x) => x.label_id === id)),
+      name,
+      icon: text(msg.icon) ?? null,
+      color: text(msg.color) ?? null,
+      description: text(msg.description) ?? null,
+    }
+    this.labels.push(l)
+    this.host.fireEvent('label_registry_updated', { action: 'create', label_id: l.label_id })
+    return l
+  }
+
+  private labelUpdate(id: string, msg: Record<string, unknown>) {
+    const l = this.labels.find((x) => x.label_id === id)
+    if (!l) throw new RegistryError('not_found', `label ${id} not found`)
+    if (msg.name !== undefined) {
+      const name = text(msg.name)
+      if (!name) return fail('name must not be empty')
+      if (this.labels.some((x) => x.label_id !== id && x.name.toLowerCase() === name.toLowerCase())) fail(`label "${name}" already exists`)
+      l.name = name
+    }
+    for (const k of ['icon', 'color', 'description'] as const) if (msg[k] !== undefined) l[k] = text(msg[k]) ?? null
+    this.host.fireEvent('label_registry_updated', { action: 'update', label_id: id })
+    return l
+  }
+
+  private labelDelete(id: string) {
+    const i = this.labels.findIndex((x) => x.label_id === id)
+    if (i < 0) throw new RegistryError('not_found', `label ${id} not found`)
+    this.labels.splice(i, 1)
+    const off = (ls: string[] | undefined) => ls?.filter((l) => l !== id)
+    for (const e of this.entries.values()) e.labels = off(e.labels)
+    for (const d of this.devices) d.labels = off(d.labels)
+    for (const a of this.areas) a.labels = off(a.labels)
+    this.host.fireEvent('label_registry_updated', { action: 'remove', label_id: id })
+    this.host.fireEvent('entity_registry_updated', { action: 'update' })
+    return 'success'
+  }
+
+  /**
+   * The entities an `area_id`, `floor_id` or `label_id` target reaches, as the server resolves
+   * them: what's in the areas (its own area, else its device's), and what has a label itself,
+   * on its device or on its area. Hidden and disabled entities aren't reached.
+   */
+  indirect(areas: string[], floors: string[], labels: string[]): string[] {
+    const inAreas = new Set([...areas, ...this.areas.filter((a) => a.floor_id && floors.includes(a.floor_id)).map((a) => a.area_id)])
+    const has = (ls: string[] | undefined) => !!ls?.some((l) => labels.includes(l))
+    const labeledAreas = new Set(this.areas.filter((a) => has(a.labels)).map((a) => a.area_id))
+    const out: string[] = []
+    for (const e of this.entries.values()) {
+      if (e.disabled_by || e.hidden_by) continue
+      const device = e.device_id ? findDevice(this.devices, e.device_id) : undefined
+      const area = e.area_id ?? device?.area_id ?? null
+      if ((area && (inAreas.has(area) || labeledAreas.has(area))) || has(e.labels) || has(device?.labels)) out.push(e.entity_id)
+    }
+    return out
+  }
+
+  private deviceUpdate(id: string, msg: Record<string, unknown>) {
+    const d = this.device(id)
+    const area = text(msg.area_id)
+    if (area && !this.areas.some((a) => a.area_id === area)) throw new RegistryError('not_found', `there's no area "${area}"`)
+    if (msg.labels !== undefined) d.labels = this.labelsOf(msg.labels)
+    if (area !== undefined) d.area_id = area
+    if (msg.name_by_user !== undefined) d.name_by_user = text(msg.name_by_user) ?? null
+    this.host.fireEvent('device_registry_updated', { action: 'update', device_id: d.id })
+    return d
+  }
+
   // ---- entities ----
   /** Show an entry's name and icon in its state, or the entity's own when they're cleared. */
   private applyLook(e: EntityRegistryEntry) {
@@ -290,6 +453,7 @@ export class RegistriesMock {
     }
     const disabled = by('disabled_by')
     const hidden = by('hidden_by')
+    if (msg.labels !== undefined) e.labels = this.labelsOf(msg.labels)
     if (msg.name !== undefined) e.name = text(msg.name) ?? null
     if (msg.icon !== undefined) e.icon = text(msg.icon) ?? null
     if (area !== undefined) e.area_id = area

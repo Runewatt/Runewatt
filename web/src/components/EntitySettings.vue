@@ -3,6 +3,7 @@ import IconPicker from '@/components/IconPicker.vue'
 import { computed, ref, watch } from 'vue'
 import Icon from './Icon.vue'
 import NewPip from './NewPip.vue'
+import LabelPicker from './LabelPicker.vue'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { useToasts } from '@/stores/toasts'
@@ -10,7 +11,7 @@ import { t } from '@/i18n'
 import { canChangeId, entityPatch, findDevice, formFor, validEntityId, VOICE_SENSITIVE, type EntityForm } from '@/ha/registry'
 import type { HassEntity } from '@/ha/types'
 
-/** An entity's own settings: its name, icon, area, whether dashboards and voice see it, its aliases, and (where it can) its id. */
+/** An entity's own settings: its name, icon, area, labels, whether dashboards and voice see it, its aliases, and (where it can) its id. */
 const props = defineProps<{ entity: HassEntity }>()
 const hass = useHass()
 const ui = useUi()
@@ -109,6 +110,10 @@ async function remove() {
           <option v-for="a in hass.areas" :key="a.area_id" :value="a.area_id">{{ a.name }}</option>
         </select>
       </label>
+      <div class="field" role="group" :aria-label="t('lb.labels')">
+        <span>{{ t('lb.labels') }}<NewPip id="floors-labels" /></span>
+        <LabelPicker v-model="form.labels" />
+      </div>
       <label v-if="idEditable" class="field">
         <span>{{ t('es.entity_id') }}</span>
         <input v-model="form.entity_id" class="input mono" spellcheck="false" autocomplete="off" data-testid="entity-id" />

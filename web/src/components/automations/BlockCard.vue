@@ -212,7 +212,7 @@ const otherProblems = computed(() => (showJson.value || timeAt.value ? props.pro
               class="input"
               :type="f.type === 'number' ? 'number' : 'text'"
               step="any"
-              :list="f.type === 'entities' ? 'runewatt-entity-ids' : undefined"
+              :list="f.type === 'entities' ? 'runewatt-entity-ids' : f.datalist"
               :placeholder="f.placeholderKey ? t(f.placeholderKey) : f.placeholder"
               :value="value(f)"
               :aria-invalid="problemsHere(f).some((p) => p.severity === 'error')"

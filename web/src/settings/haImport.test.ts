@@ -113,6 +113,12 @@ describe('sending', () => {
       ['Entities', 2, 2],
       ['Automations', 2, 3],
     ])
+    const withFloors = { ...report(), found: { ...report().found, floors: 2, labels: 1 }, floors: ['ground'], labels: [] }
+    expect(summary(withFloors).slice(0, 3).map((l) => [l.label, l.n, l.of])).toEqual([
+      ['Floors', 1, 2],
+      ['Labels', 0, 1],
+      ['Areas', 1, 1],
+    ])
     expect(summary({ ...report(), found_energy: 1, energy: 1 }).at(-1)).toEqual({ label: 'Energy settings', n: 1, of: 1 })
   })
 })

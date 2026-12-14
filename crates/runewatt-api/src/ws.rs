@@ -163,6 +163,8 @@ fn core_commands() -> Vec<WsCommandSpec> {
         WsCommandSpec::new("config/entity_registry/list_for_display", Need::Browse, "Compact entity registry for UIs"),
         WsCommandSpec::new("config/device_registry/list", Need::Browse, "Device registry"),
         WsCommandSpec::new("config/area_registry/list", Need::Browse, "Area registry"),
+        WsCommandSpec::new("config/floor_registry/list", Need::Browse, "Floor registry"),
+        WsCommandSpec::new("config/label_registry/list", Need::Browse, "Label registry"),
     ]
 }
 
@@ -632,6 +634,12 @@ impl Connection {
             }
             "config/area_registry/list" => {
                 self.out.send(result(id, area_registry_json(h, &scopes)));
+            }
+            "config/floor_registry/list" => {
+                self.out.send(result(id, floor_registry_json(h, &scopes)));
+            }
+            "config/label_registry/list" => {
+                self.out.send(result(id, label_registry_json(h, &scopes)));
             }
             other => {
                 // A core command declared in the table but not implemented here is a bug;
@@ -1179,6 +1187,20 @@ pub(crate) fn device_registry_json(h: &runewatt_core::Runewatt, scopes: &ScopeSe
 pub(crate) fn area_registry_json(h: &runewatt_core::Runewatt, scopes: &ScopeSet) -> Value {
     let visible = crate::event_filter::visible_area_ids(h, scopes);
     json!(h.registries.areas.list().into_iter().filter(|a| visible.contains(&a.area_id)).collect::<Vec<_>>())
+}
+
+/// Floors: all with `registry:read` (or for tokens that read every entity), otherwise only the
+/// floors of the areas the token may see.
+pub(crate) fn floor_registry_json(h: &runewatt_core::Runewatt, scopes: &ScopeSet) -> Value {
+    let visible = crate::event_filter::visible_floor_ids(h, scopes);
+    json!(h.registries.floors.list().into_iter().filter(|f| visible.contains(&f.floor_id)).collect::<Vec<_>>())
+}
+
+/// Labels: all with `registry:read` (or for tokens that read every entity), otherwise only the
+/// labels on readable entities, their devices and their areas.
+pub(crate) fn label_registry_json(h: &runewatt_core::Runewatt, scopes: &ScopeSet) -> Value {
+    let visible = crate::event_filter::visible_label_ids(h, scopes);
+    json!(h.registries.labels.list().into_iter().filter(|l| visible.contains(&l.label_id)).collect::<Vec<_>>())
 }
 
 /// HA's `config/entity_registry/list_for_display`: abbreviated keys, nulls omitted.

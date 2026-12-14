@@ -617,13 +617,15 @@ class MockServer {
     const ctx: HassContext = { id: rid(), parent_id: null, user_id: 'demo-user' }
     let ids = [...asArray(target?.entity_id), ...asArray(data.entity_id)]
     const areas = [...asArray(target?.area_id), ...asArray(data.area_id)]
-    if (areas.length) {
-      for (const e of this.registries.entries.values()) if (e.area_id && areas.includes(e.area_id) && this.entities.has(e.entity_id)) ids.push(e.entity_id)
-    }
+    const floors = [...asArray(target?.floor_id), ...asArray(data.floor_id)]
+    const labels = [...asArray(target?.label_id), ...asArray(data.label_id)]
+    ids.push(...this.registries.indirect(areas, floors, labels).filter((id) => this.entities.has(id)))
     ids = [...new Set(ids)]
-    const { entity_id: _e, area_id: _a, ...rest } = data
+    const { entity_id: _e, area_id: _a, floor_id: _f, label_id: _l, ...rest } = data
     void _e
     void _a
+    void _f
+    void _l
 
     if (domain === 'homeassistant') {
       for (const id of ids) {

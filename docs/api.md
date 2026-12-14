@@ -82,23 +82,40 @@ risky calls ask first ([MCP](#asking-first)).
 
 ## Registries
 
-Areas, devices and entities are edited with Home Assistant's WebSocket commands, with a token
-that has `registry:write`. The web app uses the same commands: **Settings → Areas**, and
-**Settings** in an entity's panel.
+Floors, labels, areas, devices and entities are edited with Home Assistant's WebSocket commands,
+with a token that has `registry:write`. The web app uses the same commands: **Settings → Areas**
+(floors and labels too), **Settings** in an entity's panel, and a device's labels on its page.
 
 | Command | Does |
 | --- | --- |
-| `config/area_registry/create` | Make an area: `name`, and `icon`, `aliases`, `picture` |
+| `config/floor_registry/create` | Make a floor: `name` (up to 255 characters), and `icon`, `aliases`, `level` (a whole number from -1000 to 1000, `0` the ground floor). Returns the floor with its `floor_id` |
+| `config/floor_registry/update` | `floor_id` and the fields to change |
+| `config/floor_registry/delete` | `floor_id`. Its areas are left on no floor |
+| `config/label_registry/create` | Make a label: `name`, and `icon`, `color`, `description`. Returns the label with its `label_id` |
+| `config/label_registry/update` | `label_id` and the fields to change |
+| `config/label_registry/delete` | `label_id`. It comes off every area, device and entity that has it |
+| `config/area_registry/create` | Make an area: `name`, and `icon`, `aliases`, `picture`, `floor_id`, `labels` |
 | `config/area_registry/update` | `area_id` and the fields to change |
 | `config/area_registry/delete` | `area_id`. Its devices and entities are left without an area |
-| `config/device_registry/update` | `device_id`, and `area_id`, `name_by_user`, `disabled_by` |
+| `config/device_registry/update` | `device_id`, and `area_id`, `name_by_user`, `disabled_by`, `labels` |
 | `runewatt/device/prefer_source` | `device_id` (or the id of a device joined into it, see `former_ids`), `platform` (or `null`): on a device several plugins provide, show only that plugin's entities (the others get `hidden_by: "source"`), or all again |
 | `runewatt/device/separate` | `device_id`, `platform`: that plugin's part becomes a device of its own (its old id when free), never joined back. Returns `{device, separated}` |
-| `config/entity_registry/update` | `entity_id`, and `name`, `icon`, `area_id`, `hidden_by`, `disabled_by`, `new_entity_id`. Returns `{"entity_entry": ...}` |
+| `config/entity_registry/update` | `entity_id`, and `name`, `icon`, `area_id`, `labels`, `hidden_by`, `disabled_by`, `new_entity_id`. Returns `{"entity_entry": ...}` |
 | `config/entity_registry/remove` | `entity_id`, for an entity that nothing provides any more |
 
 A field left out stays as it is; `null` clears it. `disabled_by` and `hidden_by` take `"user"`
-or `null`.
+or `null`. `floor_id` and each of `labels` (up to 100) must be a floor or label that exists;
+`labels` replaces the whole list.
+
+`config/floor_registry/list` and `config/label_registry/list` (also `GET
+/api/runewatt/registries/floors` and `/labels`) need only a token that can read something: one
+limited to some entities sees the floors of the areas it can see, and the labels on what it can
+read. An automation, script or scene gets labels through its entity's entry.
+
+A service call (or an automation, script or scene action) can target `floor_id` and `label_id` as
+well as `area_id` and `device_id`. A floor reaches the entities in its areas, and the devices in
+them; a label reaches the entities that have it, and those of the devices and areas that have it.
+As with areas, disabled, hidden, config and diagnostic entities are left out.
 
 A name or icon given to an entity shows in its state at once, and stays whenever whatever
 provides the entity writes its state again. Clearing it brings back the provider's own. A

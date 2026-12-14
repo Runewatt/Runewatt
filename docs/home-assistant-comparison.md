@@ -79,8 +79,9 @@ Assistant.
 | `/api/logbook`, `/api/calendars` | ✅ | ❌ |
 | `/api/error_log` | ✅ | ✅ Admins only, the recent log kept in memory with secrets removed (docs/api.md#server-log). Settings › Logs shows it live. |
 | `/api/camera_proxy` | ✅ | ✅ The same route, with a 5-minute token bound to the camera and the caller. |
-| Registry update commands (rename an entity, create an area) | ✅ | ✅ Areas, devices and entities, also from the web app (docs/api.md#registries). Entities a plugin provides keep their id. |
-| Floors, labels, config entries | ✅ | ❌ `floor_id`/`label_id` targets are refused rather than silently matching nothing. |
+| Registry update commands (rename an entity, create an area) | ✅ | ✅ Floors, labels, areas, devices and entities, also from the web app (docs/api.md#registries). Entities a plugin provides keep their id. |
+| Floors and labels | ✅ | ✅ The same commands; `floor_id` and `label_id` targets work in service calls, automations, scripts and scenes. No template functions for them (there are none for areas either). |
+| Config entries | ✅ | ❌ |
 | HA frontend commands (`config/*`, `lovelace/*`, `frontend/*`) | ✅ | Out of scope on purpose. Runewatt has its own web app. |
 
 ### Security, tokens and agents

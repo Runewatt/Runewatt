@@ -13,7 +13,9 @@
 //! | `call_service` | every entity the call *resolved to* readable (area/device/`all` expanded at fire time); target-less calls only for tokens that read every entity; secrets stripped |
 //! | `entity_registry_updated` | `registry:read`, or `entity_id` (and `old_entity_id`) readable |
 //! | `device_registry_updated` | `registry:read`, or the device has a readable entity |
-//! | `area/floor/label_registry_updated` | `registry:read`, or (areas) the area holds a readable entity |
+//! | `area_registry_updated` | `registry:read`, or the area holds a readable entity |
+//! | `floor_registry_updated` | `registry:read`, or the floor has such an area |
+//! | `label_registry_updated` | `registry:read`, or the label is on a readable entity, its device or its area |
 //! | HA's harmless "refetch" signals (`service_registered`, `core_config_updated`, …, `homeassistant_*`) | delivered |
 //! | anything else (plugin events, automations, …) | default deny: only for viewers that read every entity, or that subscribed to the type specifically (not with `*`); any `entity_id` in the data must still be readable |
 //!
@@ -107,7 +109,20 @@ pub fn filter_event(scopes: &dyn Viewer, runewatt: &Runewatt, ev: &Event) -> Opt
                     .and_then(Value::as_str)
                     .is_some_and(|a| visible_area_ids(runewatt, scopes).contains(a))
         }
-        "floor_registry_updated" | "label_registry_updated" => scopes.reads_registry(),
+        et::FLOOR_REGISTRY_UPDATED => {
+            scopes.reads_registry()
+                || data
+                    .get("floor_id")
+                    .and_then(Value::as_str)
+                    .is_some_and(|f| visible_floor_ids(runewatt, scopes).contains(f))
+        }
+        et::LABEL_REGISTRY_UPDATED => {
+            scopes.reads_registry()
+                || data
+                    .get("label_id")
+                    .and_then(Value::as_str)
+                    .is_some_and(|l| visible_label_ids(runewatt, scopes).contains(l))
+        }
         t if SIGNAL_EVENTS.contains(&t) => true,
         t => (scopes.reads_all_entities() || scopes.subscribed_specifically(t)) && generic_entity_refs_ok(scopes, data),
     };
@@ -207,6 +222,37 @@ pub fn visible_area_ids(h: &Runewatt, scopes: &dyn Viewer) -> HashSet<String> {
             })
         })
         .collect()
+}
+
+/// Floors this token may know about: all with `registry:read` or when it reads every entity,
+/// otherwise the floors of the areas it may know about.
+pub fn visible_floor_ids(h: &Runewatt, scopes: &dyn Viewer) -> HashSet<String> {
+    if scopes.reads_registry() || scopes.reads_all_entities() {
+        return h.registries.floors.list().into_iter().map(|f| f.floor_id).collect();
+    }
+    let areas = visible_area_ids(h, scopes);
+    h.registries.areas.list().into_iter().filter(|a| areas.contains(&a.area_id)).filter_map(|a| a.floor_id).collect()
+}
+
+/// Labels this token may know about: all with `registry:read` or when it reads every entity,
+/// otherwise those on a readable entity, on its device or on its area.
+pub fn visible_label_ids(h: &Runewatt, scopes: &dyn Viewer) -> HashSet<String> {
+    if scopes.reads_registry() || scopes.reads_all_entities() {
+        return h.registries.labels.list().into_iter().map(|l| l.label_id).collect();
+    }
+    let devices = h.registries.devices.list();
+    let areas = h.registries.areas.list();
+    let mut out = HashSet::new();
+    for e in h.registries.entities.list().into_iter().filter(|e| scopes.can_read_entity(e.entity_id.as_str())) {
+        if let Some(d) = e.device_id.as_ref().and_then(|d| devices.iter().find(|x| &x.id == d)) {
+            out.extend(d.labels.iter().cloned());
+        }
+        if let Some(a) = h.registries.area_of(&e, &devices).and_then(|a| areas.iter().find(|x| x.area_id == a)) {
+            out.extend(a.labels.iter().cloned());
+        }
+        out.extend(e.labels);
+    }
+    out
 }
 
 /// Remove [`SECRET_KEYS`] at any depth (replaced by nothing: the key disappears).

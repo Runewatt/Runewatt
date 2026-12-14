@@ -303,7 +303,7 @@ Each automation runs with **the least scopes it needs**, worked out from what it
 |---|---|
 | calls `light.turn_on` | `services:call:light.turn_on` |
 | reads or targets `light.porch` (trigger, condition, explicit target) | `states:read:light.porch` |
-| targets an area, a device or `entity_id: all` | `states:read:*` (which entities it reaches is only known when it runs) |
+| targets an area, a floor, a label, a device or `entity_id: all` | `states:read:*` (which entities it reaches is only known when it runs) |
 | fires `porch_lit` | `events:fire:porch_lit` |
 | listens for `doorbell` | `events:subscribe:doorbell` |
 

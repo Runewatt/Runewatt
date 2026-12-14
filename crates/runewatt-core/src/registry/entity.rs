@@ -94,6 +94,7 @@ pub struct EntityUpdate {
     /// One domain's options, replacing that domain's (HA's `options_domain` and `options`):
     /// `("conversation", {"should_expose": true})`.
     pub options: Option<(String, Map<String, Value>)>,
+    pub labels: Option<Vec<String>>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -480,6 +481,9 @@ impl EntityRegistry {
         }
         if let Some(v) = upd.aliases {
             e.aliases = v;
+        }
+        if let Some(v) = upd.labels {
+            e.labels = v;
         }
         if let Some((domain, opts)) = upd.options {
             e.options.insert(domain, Value::Object(opts));

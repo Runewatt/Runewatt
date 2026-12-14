@@ -19,6 +19,7 @@ export interface DeviceRegistryEntry {
   kept_apart?: string[]
   /** Ids of devices joined into this one; links and automations made with them still name it. */
   former_ids?: string[]
+  labels?: string[]
 }
 export const deviceName = (d: DeviceRegistryEntry) => d.name_by_user || d.name || d.model || d.id
 /** The device an id names now: its own, or the one a device with that id was joined into. */
@@ -43,6 +44,7 @@ export interface EntityRegistryEntry {
   original_device_class?: string | null
   /** Other names voice knows it by. */
   aliases?: string[]
+  labels?: string[]
   /** Options by domain: `conversation.should_expose` says whether voice sees it. */
   options?: Record<string, Record<string, unknown> | null>
 }
@@ -213,6 +215,8 @@ export interface EntityForm {
   /** Comma-separated. */
   aliases: string
   voice: boolean
+  /** Label ids. */
+  labels: string[]
 }
 
 export function formFor(e: EntityRegistryEntry, deviceClass?: string | null): EntityForm {
@@ -224,6 +228,7 @@ export function formFor(e: EntityRegistryEntry, deviceClass?: string | null): En
     entity_id: e.entity_id,
     aliases: (e.aliases ?? []).join(', '),
     voice: voiceExposed(e, deviceClass),
+    labels: [...(e.labels ?? [])],
   }
 }
 
@@ -237,6 +242,7 @@ export function entityPatch(e: EntityRegistryEntry, f: EntityForm, deviceClass?:
   if (f.shown !== !e.hidden_by) out.hidden_by = f.shown ? null : 'user'
   const aliases = aliasList(f.aliases)
   if (JSON.stringify(aliases) !== JSON.stringify(e.aliases ?? [])) out.aliases = aliases
+  if (JSON.stringify(f.labels) !== JSON.stringify(e.labels ?? [])) out.labels = [...f.labels]
   // Hiding an entity hides it from voice too; only a visible one's switch is its own.
   if (f.shown && !e.hidden_by && f.voice !== voiceExposed(e, deviceClass)) {
     out.options_domain = 'conversation'

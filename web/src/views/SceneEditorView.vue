@@ -12,6 +12,7 @@ import { VALID_ID, ago, pretty, slugify } from '@/automations/model'
 import type { SceneDoc, SceneSummary, SceneTarget } from '@/scenes/types'
 import { RESERVED_IDS, blankScene, canSet, describe, domainOf, entitiesOf, parseTarget, scenePathLabel, stateChoices, writeTarget, type Target } from '@/scenes/model'
 import { useScenes } from '@/stores/scenes'
+import { floorAreaIds, labelEntityIds, sortFloors } from '@/ha/floorsLabels'
 import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
 import { aroundLink, t as tr } from '@/i18n'
@@ -46,8 +47,19 @@ const warnings = computed(() => problems.value.filter((p) => p.severity === 'war
 const effectiveId = computed(() => (isNew.value ? id.value || slugify(String(doc.value.name ?? '')).replace(/^automation$/, 'scene') : id.value))
 const rows = computed(() => entitiesOf(doc.value))
 const settable = computed(() => hass.entityList.filter((e) => canSet(e.entity_id) && !(doc.value.entities ?? {})[e.entity_id]))
-const areasWithDevices = computed(() =>
-  hass.areas.filter((a) => (hass.areaGroups.groups.get(a.area_id) ?? []).some((e) => canSet(e.entity_id))),
+/** What a room, floor or label adds: the entities in it a scene can set. */
+const inArea = (areaId: string) => (hass.areaGroups.groups.get(areaId) ?? []).map((e) => e.entity_id).filter(canSet)
+const adderEntities = (key: string): string[] => {
+  const [kind, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)]
+  if (kind === 'area') return inArea(id)
+  if (kind === 'floor') return floorAreaIds(id, hass.areas).flatMap(inArea)
+  if (kind === 'label') return labelEntityIds(id, hass.registry, hass.devices, hass.areas).filter((e) => hass.entities[e] && canSet(e))
+  return []
+}
+const areasWithDevices = computed(() => hass.areas.filter((a) => inArea(a.area_id).length))
+const floorsWithDevices = computed(() => sortFloors(hass.floors).filter((f) => adderEntities(`floor:${f.floor_id}`).length))
+const labelsWithDevices = computed(() =>
+  [...hass.labels].sort((a, b) => a.name.localeCompare(b.name)).filter((l) => adderEntities(`label:${l.label_id}`).length),
 )
 
 function strip(c: SceneDoc): SceneDoc {
@@ -165,7 +177,7 @@ async function addOne() {
 async function addArea() {
   const a = addingArea.value
   if (!a) return
-  await add((hass.areaGroups.groups.get(a) ?? []).map((e) => e.entity_id).filter(canSet))
+  await add([...new Set(adderEntities(a))])
   addingArea.value = ''
 }
 
@@ -374,11 +386,19 @@ watch(() => route.params.id, load, { immediate: true })
                   <input id="scene-add" v-model="adding" class="input mono" list="runewatt-scene-entities" placeholder="light.living_room_lamp" data-testid="scene-add" />
                   <button type="submit" class="btn btn-small" :disabled="!adding.trim()"><Icon name="plus" :size="14" />{{ tr('ed.add') }}</button>
                 </form>
-                <form v-if="areasWithDevices.length" class="adder" @submit.prevent="addArea">
+                <form v-if="areasWithDevices.length || labelsWithDevices.length" class="adder" @submit.prevent="addArea">
                   <label class="visually-hidden" for="scene-area">{{ tr('se.add_room') }}</label>
-                  <select id="scene-area" v-model="addingArea" class="input">
+                  <select id="scene-area" v-model="addingArea" class="input" data-testid="scene-area">
                     <option value="">{{ tr('se.whole_room') }}</option>
-                    <option v-for="a in areasWithDevices" :key="a.area_id" :value="a.area_id">{{ a.name }}</option>
+                    <optgroup v-if="areasWithDevices.length" :label="tr('se.rooms')">
+                      <option v-for="a in areasWithDevices" :key="a.area_id" :value="`area:${a.area_id}`">{{ a.name }}</option>
+                    </optgroup>
+                    <optgroup v-if="floorsWithDevices.length" :label="tr('se.floors')">
+                      <option v-for="f in floorsWithDevices" :key="f.floor_id" :value="`floor:${f.floor_id}`">{{ f.name }}</option>
+                    </optgroup>
+                    <optgroup v-if="labelsWithDevices.length" :label="tr('se.labels')">
+                      <option v-for="l in labelsWithDevices" :key="l.label_id" :value="`label:${l.label_id}`">{{ l.name }}</option>
+                    </optgroup>
                   </select>
                   <button type="submit" class="btn btn-small" :disabled="!addingArea"><Icon name="plus" :size="14" />{{ tr('ed.add') }}</button>
                 </form>

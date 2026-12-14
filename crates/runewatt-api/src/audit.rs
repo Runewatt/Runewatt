@@ -100,6 +100,7 @@ const IDENTIFYING: &[&str] = &[
     "device_id",
     "area_id",
     "floor_id",
+    "label_id",
     "plugin_id",
     "dashboard_id",
     "theme_id",

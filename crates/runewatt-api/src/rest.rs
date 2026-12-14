@@ -157,6 +157,26 @@ pub fn registry_routes() -> Vec<RouteSpec> {
             "Areas (rooms)",
             || get(reg_areas),
         )
+        .response(arr.clone()),
+        RouteSpec::get(
+            "/api/runewatt/registries/floors",
+            "list_floor_registry",
+            "registries",
+            Need::Browse,
+            "Floors",
+            || get(reg_floors),
+        )
+        .describe("Floors of the visible areas, or all with registry:read.")
+        .response(arr.clone()),
+        RouteSpec::get(
+            "/api/runewatt/registries/labels",
+            "list_label_registry",
+            "registries",
+            Need::Browse,
+            "Labels",
+            || get(reg_labels),
+        )
+        .describe("Labels on readable entities, their devices and areas, or all with registry:read.")
         .response(arr),
     ]
 }
@@ -171,6 +191,14 @@ async fn reg_devices(Authed(p): Authed, State(s): State<AppState>) -> Json<Value
 
 async fn reg_areas(Authed(p): Authed, State(s): State<AppState>) -> Json<Value> {
     Json(crate::ws::area_registry_json(&s.runewatt, &p.scopes))
+}
+
+async fn reg_floors(Authed(p): Authed, State(s): State<AppState>) -> Json<Value> {
+    Json(crate::ws::floor_registry_json(&s.runewatt, &p.scopes))
+}
+
+async fn reg_labels(Authed(p): Authed, State(s): State<AppState>) -> Json<Value> {
+    Json(crate::ws::label_registry_json(&s.runewatt, &p.scopes))
 }
 
 /// Unknown `/api/...` paths still require a token (and answer 404).

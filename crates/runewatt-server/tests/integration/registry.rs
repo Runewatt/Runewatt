@@ -1,4 +1,5 @@
-//! Editing the registries over HA's WebSocket commands: areas, devices and entities. A name or
+//! Editing the registries over HA's WebSocket commands: areas, floors, labels, devices and
+//! entities. A name or
 //! icon given to an entity shows in its state whatever provides it, a disabled entity has no
 //! state, and an id changes only where what provides the entity follows it.
 
@@ -433,4 +434,77 @@ async fn vacuum_rooms_validate_permissions_maps_batches_and_persist() {
         restored.registries.entities.get(&two).unwrap().options["vacuum"]["last_seen_segments"],
         json!([{"id":"1","name":"Bedroom"}])
     );
+}
+
+/// Floors and labels: made, given to areas and entities, used as action targets, shown only as
+/// far as a token may see, and taken off what had them when deleted.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn floors_and_labels_group_and_target_things() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = start(tmp.path()).await;
+    let owner = s.initial_token.clone().unwrap();
+    let mut ws = Client::connect(&s, &owner).await;
+
+    let f = ws.ok(json!({"type": "config/floor_registry/create", "name": "Upstairs", "level": 1})).await;
+    assert_eq!((&f["floor_id"], &f["level"]), (&json!("upstairs"), &json!(1)));
+    assert_eq!(
+        ws.err(json!({"type": "config/floor_registry/create", "name": "Sky", "level": 5000})).await,
+        "invalid_format"
+    );
+    let l = ws.ok(json!({"type": "config/label_registry/create", "name": "Cozy", "color": "orange"})).await;
+    assert_eq!(l["label_id"], "cozy");
+    ws.ok(json!({"type": "config/area_registry/create", "name": "Bedroom", "floor_id": "upstairs"})).await;
+    ws.ok(json!({"type": "config/area_registry/create", "name": "Den"})).await;
+    let a = ws.ok(json!({"type": "config/area_registry/update", "area_id": "den", "labels": ["cozy"]})).await;
+    assert_eq!(a["labels"], json!(["cozy"]));
+    assert_eq!(
+        ws.err(json!({"type": "config/area_registry/update", "area_id": "den", "floor_id": "attic"})).await,
+        "not_found"
+    );
+    assert_eq!(
+        ws.err(json!({"type": "config/area_registry/update", "area_id": "den", "labels": ["nope"]})).await,
+        "not_found"
+    );
+    let e = ws
+        .ok(json!({"type": "config/entity_registry/update", "entity_id": LAMP, "area_id": "bedroom", "labels": ["cozy"]}))
+        .await;
+    assert_eq!(e["entity_entry"]["labels"], json!(["cozy"]));
+    assert_eq!(ws.ok(json!({"type": "config/floor_registry/list"})).await.as_array().unwrap().len(), 1);
+    assert_eq!(ws.ok(json!({"type": "config/label_registry/list"})).await[0]["name"], "Cozy");
+
+    // As action targets.
+    assert_eq!(call(&s, &owner, "light.turn_off", json!({"floor_id": "upstairs"})).await, 200);
+    assert_eq!(s.runewatt.states.get_str(LAMP).unwrap().state, "off");
+    assert_eq!(call(&s, &owner, "light.turn_on", json!({"label_id": "cozy"})).await, 200);
+    assert_eq!(s.runewatt.states.get_str(LAMP).unwrap().state, "on");
+
+    // A token sees the floors and labels of what it may read, and can't change them.
+    let owner_id = s.auth.users().into_iter().find(|u| u.is_owner).unwrap().id;
+    let lamp_only = ScopeSet::parse_all(&[format!("states:read:{LAMP}")]).unwrap();
+    let (_, lamp_token) = s.auth.create_token_with(&owner_id, "lamp", &lamp_only, TokenKind::User, None).unwrap();
+    let mut lws = Client::connect(&s, &lamp_token).await;
+    assert_eq!(lws.ok(json!({"type": "config/floor_registry/list"})).await[0]["floor_id"], "upstairs");
+    assert_eq!(lws.ok(json!({"type": "config/label_registry/list"})).await[0]["label_id"], "cozy");
+    lws.err(json!({"type": "config/label_registry/create", "name": "Mine"})).await;
+    lws.err(json!({"type": "config/floor_registry/delete", "floor_id": "upstairs"})).await;
+    let other = ScopeSet::parse_all(&["states:read:sensor.nothing_here".to_owned()]).unwrap();
+    let (_, other_token) = s.auth.create_token_with(&owner_id, "other", &other, TokenKind::User, None).unwrap();
+    let mut ows = Client::connect(&s, &other_token).await;
+    assert_eq!(ows.ok(json!({"type": "config/floor_registry/list"})).await, json!([]));
+    assert_eq!(ows.ok(json!({"type": "config/label_registry/list"})).await, json!([]));
+
+    // Deleting a label takes it off everything; a floor's areas are left without one.
+    ws.ok(json!({"type": "config/label_registry/delete", "label_id": "cozy"})).await;
+    assert!(s.runewatt.registries.entities.get(&LAMP.parse().unwrap()).unwrap().labels.is_empty());
+    assert!(s.runewatt.registries.areas.get("den").unwrap().labels.is_empty());
+    s.shutdown().await.unwrap();
+
+    // They're kept across a restart.
+    let s = start(tmp.path()).await;
+    assert_eq!(s.runewatt.registries.floors.get("upstairs").unwrap().level, Some(1));
+    assert_eq!(s.runewatt.registries.areas.get("bedroom").unwrap().floor_id.as_deref(), Some("upstairs"));
+    let mut ws = Client::connect(&s, &owner).await;
+    ws.ok(json!({"type": "config/floor_registry/delete", "floor_id": "upstairs"})).await;
+    assert_eq!(s.runewatt.registries.areas.get("bedroom").unwrap().floor_id, None);
+    s.shutdown().await.unwrap();
 }

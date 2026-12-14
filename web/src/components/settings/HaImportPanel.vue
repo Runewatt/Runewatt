@@ -39,6 +39,8 @@ const report = computed(() => done.value ?? preview.value)
 const lines = computed(() => (report.value ? summary(report.value) : []))
 /** `summary` labels are English ids (tests and `data-count` use them); what to show for each. */
 const LABEL: Record<string, Key> = {
+  Floors: 'fl.title',
+  Labels: 'lb.labels',
   Areas: 'settings.page.areas',
   Devices: 'pal.g_devices',
   Entities: 'nav.entities',

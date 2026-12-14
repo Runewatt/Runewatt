@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'floors-labels', date: '2026-12-14', where: '/settings/areas', crumb: ['Settings', 'Areas'],
+    title: 'Floors and labels',
+    body: 'Settings › Areas now has floors, which group your areas from the basement up, and labels, which you can give any entity or device, such as "Night lights". An action in an automation or script can reach everything on a floor or with a label, and the scene editor adds a whole floor or label at once. Give an entity its labels in its settings, and a device on its page. Bringing a Home Assistant setup over copies its floors and labels too.',
+  },
+  {
     id: 'entity-times', date: '2026-12-14', where: '/automations', crumb: ['Automations'],
     title: 'Time triggers that follow a helper or sensor',
     body: 'A time trigger can now go off at the time held by a date and time helper, or by a sensor that reports a moment such as a phone\'s next alarm, with an offset to go off a little before or after. A helper with only a time goes off every day; change it and the automation follows. Pick "The time in a helper or sensor" under At in a time trigger.',
