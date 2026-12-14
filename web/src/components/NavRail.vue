@@ -319,7 +319,7 @@ onBeforeUnmount(() => {
 [data-nav-frame='elbow'] .links .link.active,
 [data-nav-frame='elbow'] .foot .link.active {
   background: var(--selection-soft);
-  box-shadow: inset 6px 0 0 var(--ink);
+  box-shadow: inset 6px 0 0 var(--selection);
 }
 [data-nav-frame='elbow'] .link-icon,
 [data-nav-frame='elbow'] .link.active .link-icon,
@@ -329,6 +329,9 @@ onBeforeUnmount(() => {
   height: 24px;
   background: none;
   color: var(--ink);
+}
+[data-nav-frame='elbow'] .link.active .link-icon {
+  color: var(--selection);
 }
 [data-nav-frame='elbow'] .link-label {
   text-align: right;

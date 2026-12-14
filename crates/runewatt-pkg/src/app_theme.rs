@@ -14,8 +14,8 @@
 //!   and glass over each, muted text on cards and text on accent buttons all have floors;
 //! * `photos` says how area photos are framed (behind the text under a shade or tint, or a band
 //!   at the card's top); a shade or tint is never so light that text over a photo goes unread;
-//! * `nav` colors the navigation rail, its text and (optionally) its selected item, with the
-//!   same floors as the page; it may frame the rail with flat color `blocks`, each of which the
+//! * `nav` colors the navigation rail, its text and (optionally) its selected item and the text
+//!   on it, with the same floors as the page; it may frame the rail with flat color `blocks`, each of which the
 //!   nav text must read on too;
 //! * `widgets` picks the form of tile gauges, key rows, sliders, charts and title tags from
 //!   built-in lists, and `readout` colors inset readout windows, whose digits need 4.5:1;
@@ -408,10 +408,11 @@ pub fn validate_app_theme(input: &Value) -> Checked {
     if let Some(n) = o.get("nav")
         && let Some(n) = v.obj("nav", n)
     {
-        v.only("nav", n, &["bg", "ink", "selected", "frame", "blocks"]);
+        v.only("nav", n, &["bg", "ink", "selected", "selectedInk", "frame", "blocks"]);
         let bg = v.color("nav.bg", n.get("bg").unwrap_or(&Value::Null), false);
         let ink = v.color("nav.ink", n.get("ink").unwrap_or(&Value::Null), false);
         let selected = n.get("selected").map(|x| v.color("nav.selected", x, false));
+        let selected_ink = n.get("selectedInk").map(|x| v.color("nav.selectedInk", x, false));
         let frame = n.get("frame").map(|x| v.choice("nav.frame", x, NAV_FRAMES));
         let mut blocks = Vec::new();
         if let Some(b) = n.get("blocks") {
@@ -426,11 +427,14 @@ pub fn validate_app_theme(input: &Value) -> Checked {
                 _ => v.err("nav.blocks", format!("must be a list of 1 to {MAX_NAV_BLOCKS} colors")),
             }
         }
-        if let (Some(bg), Some(ink), None | Some(Some(_))) = (bg, ink, &selected) {
-            let selected = selected.flatten();
+        if let (Some(bg), Some(ink), None | Some(Some(_)), None | Some(Some(_))) = (bg, ink, &selected, &selected_ink) {
+            let (selected, selected_ink) = (selected.flatten(), selected_ink.flatten());
             let mut m = serde_json::json!({"bg": bg, "ink": ink});
             if let Some(s) = &selected {
                 m["selected"] = s.clone().into();
+            }
+            if let Some(s) = &selected_ink {
+                m["selectedInk"] = s.clone().into();
             }
             if let Some(Some(f)) = frame {
                 m["frame"] = f.into();
@@ -439,7 +443,7 @@ pub fn validate_app_theme(input: &Value) -> Checked {
                 m["blocks"] = blocks.iter().cloned().map(Value::from).collect::<Vec<_>>().into();
             }
             out.insert("nav".into(), m);
-            nav = Some((bg, ink, selected, blocks));
+            nav = Some((bg, ink, selected, selected_ink, blocks));
         }
     }
 
@@ -526,11 +530,14 @@ pub fn validate_app_theme(input: &Value) -> Checked {
                 floor(&mut v, "accent-ink", &on, &label, &mix_over(&accent, under, shade), 4.5);
             }
         }
-        if let Some((bg, ink, selected, blocks)) = &nav {
+        if let Some((bg, ink, selected, selected_ink, blocks)) = &nav {
             floor(&mut v, "nav.ink", ink, "nav.bg", bg, 4.5);
             floor(&mut v, "nav.ink muted", &mix_over(ink, bg, NAV_MUTED), "nav.bg", bg, 4.5);
             let selected = selected.clone().unwrap_or_else(|| mix_over(ink, bg, NAV_SELECTION));
-            floor(&mut v, "nav.ink", ink, "the selected nav item", &selected, 4.5);
+            match selected_ink {
+                Some(on) => floor(&mut v, "nav.selectedInk", on, "the selected nav item", &selected, 4.5),
+                None => floor(&mut v, "nav.ink", ink, "the selected nav item", &selected, 4.5),
+            }
             for (i, c) in blocks.iter().enumerate() {
                 floor(&mut v, "nav.ink", ink, &format!("nav.blocks[{i}]"), c, 4.5);
             }
@@ -623,6 +630,10 @@ mod tests {
             Box::new(|t| t["nav"] = json!({"bg": "#ffbc80", "ink": "#000000", "blocks": "#c2a2e7"})),
             Box::new(|t| t["nav"] = json!({"bg": "#ffbc80", "ink": "#000000", "blocks": ["#c2a2e7", "#000000"]})),
             Box::new(|t| t["nav"] = json!({"bg": "#ffbc80", "ink": "#000000", "blocks": vec!["#c2a2e7"; 7]})),
+            // Light ink on a bright selected block, or dark ink on a dark one, doesn't read.
+            Box::new(|t| t["nav"] = json!({"bg": "#0c111b", "ink": "#f1f5f4", "selected": "#e1ff47"})),
+            Box::new(|t| t["nav"] = json!({"bg": "#0c111b", "ink": "#f1f5f4", "selectedInk": "#101a0b"})),
+            Box::new(|t| t["nav"] = json!({"bg": "#0c111b", "ink": "#f1f5f4", "selectedInk": "black"})),
             Box::new(|t| t["texture"] = json!({"image": "https://example.com/x.png"})),
             Box::new(|t| t["texture"] = json!({"image": "assets/x.svg"})),
             Box::new(|t| t["texture"] = json!({"image": "assets/../x.png"})),
@@ -717,6 +728,10 @@ mod tests {
         let out = validate_app_theme(&t).unwrap();
         assert_eq!(out["nav"]["frame"], "elbow");
         assert_eq!(out["nav"]["blocks"], json!(["#c2a2e7", "#9aaee8"]));
+        // Dark text on a bright selected block.
+        t["nav"] = json!({"bg": "#0c111b", "ink": "#f1f5f4", "selected": "#E1FF47", "selectedInk": "#101A0B"});
+        let out = validate_app_theme(&t).unwrap();
+        assert_eq!(out["nav"]["selectedInk"], "#101a0b");
         // A deep accent's tint keeps its white ink readable over any photo.
         t["photos"] = json!({"layout": "cover", "overlay": "tint", "shade": 0.85});
         assert!(validate_app_theme(&t).is_ok());

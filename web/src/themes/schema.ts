@@ -310,12 +310,13 @@ export interface Theme {
   photos?: { layout?: PhotoLayout; frame?: PhotoFrame; height?: number; shade?: number; overlay?: PhotoOverlay; fallback?: PhotoFallback; reading?: PhotoReading }
   /**
    * The navigation rail's (and phone menu's) own background and text color, and optionally the
-   * selected item's fill (by default the ink at NAV_SELECTION over the background). `frame`
+   * selected item's fill (by default the ink at NAV_SELECTION over the background) and the text
+   * and icon on it (`selectedInk`, by default the nav ink), like dark text on a bright block. `frame`
    * says how the rail is drawn (see NAV_FRAMES); an `elbow` frame fills its links, in turn, with
    * the `blocks` colors (1 to MAX_NAV_BLOCKS, `bg` by default), and the nav ink must read on
    * each of them.
    */
-  nav?: { bg: string; ink: string; selected?: string; frame?: NavFrame; blocks?: string[] }
+  nav?: { bg: string; ink: string; selected?: string; selectedInk?: string; frame?: NavFrame; blocks?: string[] }
   /**
    * The form of tile widgets (see GAUGE_STYLES, KEY_STYLES, SLIDER_STYLES, CHART_STYLES and
    * TILE_TAGS); each defaults to its first choice.
@@ -681,16 +682,17 @@ export function validateTheme(input: unknown): ValidationResult {
     if (!isObj(nav)) errors.push(tr('ty.object_like', { key: '"nav"', example: '{"bg": "#434e3d", "ink": "#f6f5eb"}' }))
     else {
       for (const k of ['bg', 'ink'] as const) if (!isColor(nav[k])) errors.push(tr('ty.color', { key: `nav.${k}`, value: JSON.stringify(nav[k] ?? null).slice(0, 40) }))
-      if (nav.selected !== undefined && !isColor(nav.selected)) errors.push(tr('ty.color', { key: 'nav.selected', value: JSON.stringify(nav.selected).slice(0, 40) }))
+      for (const k of ['selected', 'selectedInk'] as const) if (nav[k] !== undefined && !isColor(nav[k])) errors.push(tr('ty.color', { key: `nav.${k}`, value: JSON.stringify(nav[k]).slice(0, 40) }))
       const okFrame = nav.frame === undefined || (NAV_FRAMES as readonly unknown[]).includes(nav.frame)
       if (!okFrame) errors.push(tr('ty.one_of', { key: 'nav.frame', list: NAV_FRAMES.join(', ') }))
       const blocks = nav.blocks
       const okBlocks = blocks === undefined || (Array.isArray(blocks) && blocks.length >= 1 && blocks.length <= MAX_NAV_BLOCKS && blocks.every(isColor))
       if (!okBlocks) errors.push(tr('ty.colors', { key: 'nav.blocks', max: MAX_NAV_BLOCKS }))
-      for (const k of Object.keys(nav)) if (!['bg', 'ink', 'selected', 'frame', 'blocks'].includes(k)) warnings.push(tr('ty.unknown_setting', { key: `nav.${k}` }))
-      if (isColor(nav.bg) && isColor(nav.ink) && (nav.selected === undefined || isColor(nav.selected)) && okFrame && okBlocks) {
+      for (const k of Object.keys(nav)) if (!['bg', 'ink', 'selected', 'selectedInk', 'frame', 'blocks'].includes(k)) warnings.push(tr('ty.unknown_setting', { key: `nav.${k}` }))
+      if (isColor(nav.bg) && isColor(nav.ink) && (nav.selected === undefined || isColor(nav.selected)) && (nav.selectedInk === undefined || isColor(nav.selectedInk)) && okFrame && okBlocks) {
         outNav = { bg: nav.bg.trim(), ink: nav.ink.trim() }
         if (isColor(nav.selected)) outNav.selected = nav.selected.trim()
+        if (isColor(nav.selectedInk)) outNav.selectedInk = nav.selectedInk.trim()
         if (nav.frame !== undefined) outNav.frame = nav.frame as NavFrame
         if (blocks !== undefined) outNav.blocks = (blocks as string[]).map((c) => c.trim())
       }
@@ -791,7 +793,7 @@ export function validateTheme(input: unknown): ValidationResult {
 /**
  * The (text, label, text color, background) pairs a photo tint, nav colors and readout windows add
  * to the contrast checks: accent ink over the tint laid on the darkest and lightest photo, nav
- * text, muted nav text and the selected item's text on the nav and on each nav block, and
+ * text, muted nav text and the selected item's text on its fill, nav text on each nav block, and
  * readout digits on their window. Colors we can't evaluate are left out.
  */
 export function photoNavPairs(t: Pick<Theme, 'photos' | 'nav' | 'readout'> & { tokens: Pick<Theme['tokens'], 'accent' | 'accent-ink'> }): [string, string, string, string][] {
@@ -809,7 +811,8 @@ export function photoNavPairs(t: Pick<Theme, 'photos' | 'nav' | 'readout'> & { t
     const muted = mixOver(ink, bg, NAV_MUTED)
     if (muted) out.push(['nav.ink muted', 'nav.bg', muted, bg])
     const selected = t.nav.selected ?? mixOver(ink, bg, NAV_SELECTION)
-    if (selected) out.push(['nav.ink', 'the selected nav item', ink, selected])
+    const on = t.nav.selectedInk
+    if (selected) out.push([on ? 'nav.selectedInk' : 'nav.ink', 'the selected nav item', on ?? ink, selected])
     for (const [i, c] of (t.nav.blocks ?? []).entries()) out.push(['nav.ink', `nav.blocks[${i}]`, ink, c])
   }
   if (t.readout) out.push(['readout.ink', 'readout.bg', t.readout.ink, t.readout.bg])

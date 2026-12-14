@@ -278,7 +278,7 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
   "glass": { "opacity": 0.55, "blur": 22 },
   // ---- optional: area photos and the nav ----
   "photos": { "layout": "top", "frame": "flush", "height": 150, "fallback": "tint", "reading": "badge" },
-  "nav": { "bg": "#434E3D", "ink": "#F6F5EB", "selected": "#5A6551" },  // selected: optional;
+  "nav": { "bg": "#434E3D", "ink": "#F6F5EB", "selected": "#5A6551" },  // selected, selectedInk: optional;
                                     //   "frame": "elbow" and "blocks": ["#9AAEE8", …] (1–6) draw it as a console frame
   "texture": { "image": "assets/plaster.png", "size": 240 }  // theme packs only (below)
 }
@@ -340,8 +340,9 @@ arrives (and offline) the page is drawn without it.
 
 **Nav colors.** `nav` gives the navigation rail and the phone menu their own `bg` and `ink`, like
 a dark rail beside a light page. Muted nav text is the ink at 74% over `bg`, the selected item a
-14% wash of it, or `selected` when given (a color, like a soft olive block on a dark rail); the
-ink, the muted ink and the ink on the selected item must reach 4.5:1. The
+14% wash of it, or `selected` when given (a color, like a soft olive block on a dark rail), with
+the nav ink on it, or `selectedInk` when given (dark text on a bright block); the ink, the muted
+ink and the text on the selected item must reach 4.5:1. The
 focus ring there is drawn in the nav ink. Without `nav` the rail keeps the page's colors.
 
 **Nav frame.** `nav.frame` is `none` (the default: a column in the nav colors) or `elbow`, a
@@ -350,7 +351,7 @@ of flat blocks, under a cap in `nav.bg` whose wide rounded top-left corner turns
 across the top of the page (segments of `nav.bg` and the block colors, with a rounded end and a
 rounded inner corner where it meets the rail); each link is a block with its icon at the top
 left and its label in caps, in the display face, at the bottom right; the selected one is filled
-with `nav.selected` and marked with a stripe of nav ink; and the foot (notifications, what's
+with `nav.selected` and marked with a stripe of its text color (`nav.selectedInk`, or the nav ink); and the foot (notifications, what's
 new, quick actions, Settings) is a trunk in `nav.bg` running to the bottom and rounding off. On
 phones the menu button sits in a block of `nav.bg` that turns into a bar along the bottom of the
 app bar, and the menu lists its pages as blocks on the page background. `nav.blocks` (1–6

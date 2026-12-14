@@ -434,6 +434,20 @@ describe('area photos and nav colors', () => {
     expect(validateTheme({ ...base(), nav: { ...nav, blocks: [] } }).ok).toBe(false)
     expect(validateTheme({ ...base(), nav: { ...nav, blocks: Array(7).fill('#c2a2e7') } }).ok).toBe(false)
   })
+
+  it('writes the selected nav item in nav.selectedInk, which must read on its fill', () => {
+    const r = validateTheme({ ...base(), nav: { bg: '#0c111b', ink: '#f1f5f4', selected: '#e1ff47', selectedInk: '#101a0b' } })
+    if (!r.ok) throw new Error(r.errors.join('; '))
+    const v = themeVars(r.theme)
+    expect([v['--nav-selection-soft'], v['--nav-selection'], v['--nav-ink']]).toEqual(['#e1ff47', '#101a0b', '#f1f5f4'])
+    expect(auditTheme(r.theme).some((row) => row.fg === 'nav.selectedInk' && row.bg === 'the selected nav item' && row.pass)).toBe(true)
+    // Light nav ink on the bright block fails; dark ink on the default dark wash fails too.
+    const bright = validateTheme({ ...base(), nav: { bg: '#0c111b', ink: '#f1f5f4', selected: '#e1ff47' } })
+    expect(!bright.ok && bright.errors[0]).toMatch(/selected nav item/)
+    const dark = validateTheme({ ...base(), nav: { bg: '#0c111b', ink: '#f1f5f4', selectedInk: '#101a0b' } })
+    expect(!dark.ok && dark.errors[0]).toMatch(/nav\.selectedInk/)
+    expect(validateTheme({ ...base(), nav: { bg: '#0c111b', ink: '#f1f5f4', selectedInk: 'black' } }).ok).toBe(false)
+  })
 })
 
 describe('pack textures', () => {

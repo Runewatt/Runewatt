@@ -562,7 +562,7 @@ function colorNavVars(n: Theme['nav'], v: Record<string, string>): Record<string
     '--nav-ink-muted': mix(n.ink, n.bg, NAV_MUTED),
     '--nav-hover': mix(n.ink, n.bg, NAV_SELECTION * 0.6),
     '--nav-line': mix(n.ink, n.bg, 0.16),
-    '--nav-selection': n.ink,
+    '--nav-selection': n.selectedInk ?? n.ink,
     '--nav-selection-soft': n.selected ?? mix(n.ink, n.bg, NAV_SELECTION),
     '--nav-focus': n.ink,
   }
