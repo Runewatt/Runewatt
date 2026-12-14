@@ -1477,13 +1477,19 @@ impl PluginSystem {
     /// catalog also has: the same plugin with the same manifest digest. The bundled copy was
     /// built by the same release as the one online, but it is packed before the release is
     /// attested, so it carries no bundle; the network catalog points at it (`attestation`).
-    /// Each digest is checked once; a download that fails is tried again next time.
+    /// Each digest is checked once; a download that fails is tried again next time. Installed
+    /// plugins are vouched for too, and one installed without its build checked (from the
+    /// bundled catalog before the check ran) keeps the result, so it shows as a verified build.
     async fn vouch(&self) {
         let catalogs = self.catalogs();
+        let read = |i: &Installer<'_>| i.lockfile();
+        let installed: Vec<LockEntry> =
+            self.with_installer(read).map(|l| l.plugins.into_values().collect()).unwrap_or_default();
         let local: BTreeSet<&str> = catalogs
             .iter()
             .filter(|c| c.base.is_some())
             .flat_map(|c| c.index.plugins.iter().flat_map(|p| p.versions.iter().map(|v| v.manifest_digest.as_str())))
+            .chain(installed.iter().map(|e| e.manifest_digest.as_str()))
             .collect();
         for c in catalogs.iter().filter(|c| c.signed && c.base.is_none() && c.github.is_none() && !c.community) {
             for p in &c.index.plugins {
@@ -1506,6 +1512,16 @@ impl PluginSystem {
                         .ok();
                     self.vouched.lock().insert(digest.to_owned(), info);
                 }
+            }
+        }
+        let from_github = github::load(&self.dir);
+        for entry in installed.iter().filter(|e| !from_github.contains_key(&e.id)) {
+            if self.stored_provenance(entry).0.is_some() {
+                continue;
+            }
+            let vouched = self.vouched.lock().get(&entry.manifest_digest).cloned().flatten();
+            if let Some(p) = vouched {
+                self.save_provenance(entry, Some(&p), true);
             }
         }
     }
