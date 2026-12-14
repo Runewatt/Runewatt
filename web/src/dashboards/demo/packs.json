@@ -1008,8 +1008,8 @@
  {
   "id": "runewatt.theme_cassette_futurism",
   "name": "Cassette Futurism",
-  "version": "0.3.0",
-  "description": "Flat civic-retro office looks for the whole app: Office (light) with manila and cream paper, a walnut rail, burnt orange and heavy labeled rules, and Terminal (dark) with amber phosphor text on near-black panels. Big Shoulders signage capitals over IBM Plex Sans Condensed, IBM Plex Mono captions and readouts, and square corners throughout.",
+  "version": "0.4.0",
+  "description": "Flat civic-retro office looks for the whole app: Office (light) with manila and cream paper, a walnut rail, burnt orange and heavy labeled rules, and Terminal (dark) with amber phosphor text on near-black panels. Big Shoulders signage capitals over IBM Plex Sans Condensed, IBM Plex Mono captions, amber readout windows, a ruled thermostat dial, square key banks, stepped level bars and bar charts.",
   "keywords": [
    "theme",
    "app theme",
@@ -1086,6 +1086,17 @@
      "case": "upper",
      "tracking": 0.1,
      "font": "numbers"
+    },
+    "widgets": {
+     "gauge": "ticks",
+     "keys": "bank",
+     "slider": "bar",
+     "chart": "bars",
+     "tag": "code"
+    },
+    "readout": {
+     "bg": "#1E150D",
+     "ink": "#F2AE4A"
     },
     "effects": {
      "glow": 0.3,
@@ -1169,6 +1180,17 @@
      "case": "upper",
      "tracking": 0.1,
      "font": "numbers"
+    },
+    "widgets": {
+     "gauge": "ticks",
+     "keys": "bank",
+     "slider": "bar",
+     "chart": "bars",
+     "tag": "code"
+    },
+    "readout": {
+     "bg": "#0A0705",
+     "ink": "#FFC66B"
     },
     "effects": {
      "glow": 0.4,

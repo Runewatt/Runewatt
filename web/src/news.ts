@@ -45,7 +45,7 @@ export const NEWS: NewThing[] = [
   {
     id: 'cassette-office', date: '2026-12-13', where: '/settings', crumb: ['Settings', 'Appearance'],
     title: 'Cassette Futurism goes flat',
-    body: 'Cassette Futurism trades its bevels and racing stripes for a flat, civic-retro office look. Office (light) lays manila and cream paper beside a walnut rail, with burnt orange and a heavy rule across each card; Terminal (dark) is amber phosphor on near-black panels. Both set headings in tall signage capitals, with stamped mono captions and readouts. Update the pack in Plugins, then pick it in Settings › Appearance.',
+    body: 'Cassette Futurism trades its bevels and racing stripes for a flat, civic-retro office look, and its controls change shape to match: the thermostat is a ruled dial with a pointer and a target notch, modes and media keys sit in joined banks of square keys, big numbers glow amber in dark readout windows, sliders become stepped level bars, sensor history is drawn as bars, and tiles carry small code tags. Office (light) lays manila and cream paper beside a walnut rail; Terminal (dark) is amber phosphor on near-black panels. Update the pack in Plugins, then pick it in Settings › Appearance.',
   },
   {
     id: 'plugin-needs-setup', date: '2026-12-13', where: '/plugins', crumb: ['Plugins', 'Installed'],

@@ -507,6 +507,13 @@ The polyglot case installs, but the re-encode strips its payload.
   - Both set headings in tall condensed capitals and small captions (field labels, a card's
     source, section notes, the greeting) in tracked mono capitals (`labels`), like stamped
     form labels. Selected tabs and chips take the selection color.
+  - Both reshape the controls (`widgets`): the thermostat is a ruled dial with numbered ticks,
+    a pointer and a target notch (`gauge: ticks`); its modes and stepper, tile keys and the
+    media card's transport sit in joined banks of square keys (`keys: bank`); sliders are
+    stepped level bars with a bar thumb (`slider: bar`); sensor history is drawn as bars
+    (`chart: bars`); and tiles carry small code tags (`tag: code`). Big numbers (the
+    thermostat's reading and target, sensor readings, the media counter) sit in a near-black
+    window in amber (`readout`), in both themes.
   - Its own fonts (about 145 KiB, latin subsets, all SIL OFL 1.1 with the license texts in
     `pkg/fonts/`): Big Shoulders for headings (weight and optical size axes, 57 KiB), IBM Plex
     Sans Condensed 400, 500 and 600 for text, and IBM Plex Mono 400 and 600 for numbers and

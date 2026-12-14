@@ -37,6 +37,8 @@
   "headings": { "case": "upper", "tracking": 0.04, "weight": 700, "icons": true },
   "weights": { "body": 400, "label": 600, "strong": 600 },
   "labels": { "case": "upper", "tracking": 0.1, "font": "numbers" },
+  "widgets": { "gauge": "ticks", "keys": "bank", "slider": "bar", "chart": "bars", "tag": "code" },
+  "readout": { "bg": "#0A0705", "ink": "#FFC66B" },
   "effects": { "glow": 0.4, "elevation": 0, "border": "rule", "corners": "round", "pills": "corners", "dots": "square", "shadow": "hard", "textGlow": 0.2, "scanlines": true, "focusRing": "solid", "selected": "selection", "lit": "fill", "iconStroke": 2 },
   "nav": { "bg": "#24170D", "ink": "#F4BC62", "selected": "#5A3214" }
 }
