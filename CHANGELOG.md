@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.9.8 (2026-12-13)
+## v0.9.8 (2026-12-14)
 
 - New Logbook page: what changed in your home and what caused it, live as it happens. A new History page charts any entities, areas or devices over a chosen window, and the entity view now shows 24 hours, 7 days or 30 days.
 - New alarm helper: make a home alarm from your own door, window and motion sensors, with a code, entry and exit delays, and a keypad panel. Codes are stored hashed, and repeated wrong codes lock the keypad for a while.
