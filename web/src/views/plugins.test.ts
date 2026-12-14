@@ -66,7 +66,8 @@ describe('plugin updates that need the owner', () => {
     expect(hueCard()).toBeTruthy()
     expect(document.querySelector('[data-testid="updates-banner"]')).toBeNull()
     await until(() => useAttention().updates.length === 1)
-    expect(useAttention().counts['/plugins']).toBe(2)
+    // Only the demo's three plugins waiting for setup and the stopped one still count.
+    expect(useAttention().counts['/plugins']).toBe(4)
   })
 
   it('opens the review from a link to the plugin, and lists only updates from the filter', async () => {

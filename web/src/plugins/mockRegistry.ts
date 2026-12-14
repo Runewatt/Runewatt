@@ -159,8 +159,43 @@ export function initialInstalled(): InstalledPlugin[] {
       config_schema: { type: 'object', required: ['account'], properties: { account: { type: 'string', title: 'Account number', description: 'From your Voltwise bill.' } } }, config: {},
       resources: { cpu_pct: 0, mem_bytes: 0, mem_limit_bytes: 16 * MB, restarts: 0 }, last_error: 'not set up yet: "account" is a required property' },
     { ...find('zigbee'), plugin_id: 'zigbee', status: 'crashed', grants: find('zigbee').capabilities.map((c) => c.id), entities: 14, resources: { cpu_pct: 0, mem_bytes: 0, mem_limit_bytes: 64 * MB, restarts: 3 }, last_error: 'serial: /dev/ttyUSB0 not found. Plug in the coordinator stick, then restart the plugin.' },
+    // The server wants a token: setup shows a code to enter at plex.tv/link (see DEMO_SIGN_IN).
+    { ...official('plex', 'Plex', '0.1.0', 'media', 'What each Plex app is playing, with remote control, and how much each library holds.'), plugin_id: 'runewatt.plex', status: 'running', needs_setup: true,
+      grants: ['lan:udp-multicast:239.0.0.250:32414', 'lan:http:{discovered}', 'network:http'], entities: 1,
+      setup: { instructions: 'Plex is found on the network by itself. If a server wants a token, a code appears here: open plex.tv/link on any phone or computer signed in to your Plex account, and enter the code. This page turns to Connected by itself. Or paste a token in the settings.',
+        status_entity: { domain: 'sensor', unique_id: 'connection' }, test_service: 'plex.test_connection',
+        actions: [{ service: 'plex.sign_in', title: 'Get a new code', description: 'Show a fresh code for plex.tv/link, if the last one ran out.' }] },
+      config_schema: { type: 'object', additionalProperties: false, properties: {
+        hosts: { type: 'array', items: { type: 'string' }, title: 'Addresses (optional; Plex is found on the network)', description: 'Like 192.168.1.5 (port 32400 is assumed) or plex.lan:32400.' },
+        discover: { type: 'boolean', default: true, title: 'Find Plex on the network' },
+        token: { type: 'string', format: 'password', title: 'Plex token (instead of signing in)', description: 'Only if you’d rather not sign in with a code. Leave empty if the server lets Runewatt’s address in without one.' },
+        poll_seconds: { type: 'integer', default: 5, minimum: 2, title: 'Poll every (seconds)' } } },
+      config: {}, config_secrets: { token: false }, resources: { cpu_pct: 0.1, mem_bytes: 2.4 * MB, mem_limit_bytes: 32 * MB, restarts: 0 } },
+    // Its account isn't entered yet: the plugin said so when it started.
+    { ...official('ecobee', 'ecobee', '0.1.2', 'climate', 'ecobee thermostats and their room sensors, through your ecobee account.'), plugin_id: 'runewatt.ecobee', status: 'retrying', needs_setup: true,
+      grants: ['network:http'], entities: 0,
+      config_schema: { type: 'object', additionalProperties: false, properties: {
+        username: { type: 'string', title: 'ecobee account e-mail' },
+        password: { type: 'string', format: 'password', title: 'Password' },
+        refresh_token: { type: 'string', format: 'password', title: 'Refresh token (instead of e-mail and password)' },
+        poll_seconds: { type: 'integer', default: 180, minimum: 60, title: 'Poll every (seconds)' } } },
+      config: {}, config_secrets: { password: false, refresh_token: false }, resources: { cpu_pct: 0, mem_bytes: 0, mem_limit_bytes: 32 * MB, restarts: 0 },
+      last_error: 'init failed: invalid: not set up yet: enter your ecobee account\'s email and password in the plugin\'s settings' },
   ]
 }
+
+/** An official plugin from this repository, for the demo's installed list. */
+function official(id: string, name: string, version: string, category: RegistryPlugin['category'], summary: string): RegistryPlugin {
+  return {
+    ref: `ghcr.io/runewatt/${id}:${version}`, id: `runewatt.${id}`, name, version, publisher: 'Runewatt', summary, category, size_bytes: 700_000, updated: '2026-12-13',
+    capabilities: [{ id: 'entities:write', justification: 'Each device becomes entities.' }],
+    provenance: { tier: 'verified', verified: true, signed: false, source_repo: 'github.com/Runewatt/Runewatt', workflow: '.github/workflows/plugins.yml', commit: '55b5136', transparency_log_index: 151_220_004, digest: sha(id) },
+  }
+}
+
+/** Demo mode's sign-in step: Plex's code, good for 15 minutes from when the demo starts. */
+export const DEMO_SIGN_IN = { plugin_id: 'runewatt.plex', url: 'https://plex.tv/link', code: 'A1B2', lasts_ms: 15 * 60_000,
+  detail: 'Plex at http://192.168.1.80:32400 wants you to sign in: open plex.tv/link and enter the code A1B2 within 15 minutes. Or paste a token in the settings.' }
 
 /** The latest release of every repository in demo mode. */
 export const MOCK_GITHUB_LATEST = '1.1.0'

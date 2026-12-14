@@ -7,9 +7,9 @@ import { DEMO_CONFIG, DEMO_NOTE, DEMO_SEEDS, DEMO_SERVICES, PLAYLIST } from './m
 import { RegistriesMock, RegistryError } from './mockRegistries'
 import type { HassAttributes, HassContext, HassEntity, SocketLike } from './types'
 import { inHomeUnits, nativeUnit, toNative, type TempUnit } from '@/utils/units'
-import { MOCK_GITHUB_LATEST, MOCK_REGISTRY, MOCK_UPDATES, initialInstalled, mockDiscovered, mockGithubPlugin, mockUpdateDiff, mockUpdateFor } from '@/plugins/mockRegistry'
+import { DEMO_SIGN_IN, MOCK_GITHUB_LATEST, MOCK_REGISTRY, MOCK_UPDATES, initialInstalled, mockDiscovered, mockGithubPlugin, mockUpdateDiff, mockUpdateFor } from '@/plugins/mockRegistry'
 import { mockInspect, mockNetwork } from '@/plugins/mockNetwork'
-import type { InstalledPlugin, RegistryPlugin } from '@/plugins/types'
+import type { InstalledPlugin, RegistryPlugin, SetupStatus } from '@/plugins/types'
 import { initialTokens, mockActivity, mockAudit, mockCreate, mockScopes } from '@/tokens/mockTokens'
 import { DashboardsMock } from '@/dashboards/mock'
 import { AutomationsMock } from '@/automations/mock'
@@ -90,6 +90,8 @@ class MockServer {
   history = new Map<string, { s: string; lu: number }[]>()
   sockets = new Set<MockSocket>()
   plugins: InstalledPlugin[] = initialInstalled()
+  /** When the demo's sign-in code runs out; "Get a new code" starts it again. */
+  signInUntil = Date.now() + DEMO_SIGN_IN.lasts_ms
   notes: Note[] = [{ ...DEMO_NOTE, created_at: new Date(Date.now() - 12 * 60_000).toISOString() }]
   /** Releases looked up with "Install from GitHub". */
   githubFound: RegistryPlugin[] = []
@@ -443,6 +445,15 @@ class MockServer {
           if (sub.kind === 'plugins') sock.push({ id, type: 'event', event: { plugin_id: p.plugin_id, status: p.status, needs_setup: !!p.needs_setup, resources: p.resources } })
     }
     this.pushAttention()
+  }
+
+  /** A plugin's setup step: demo Plex waits for its sign-in code, the others are connected. */
+  setupStatus(p: InstalledPlugin): SetupStatus {
+    if (p.plugin_id === DEMO_SIGN_IN.plugin_id && p.needs_setup) {
+      const left = Math.max(0, Math.round((this.signInUntil - Date.now()) / 1000))
+      return { state: 'needs_setup', runtime: 'running', detail: DEMO_SIGN_IN.detail, sign_in: { url: DEMO_SIGN_IN.url, code: DEMO_SIGN_IN.code, expires_in: left } }
+    }
+    return { state: p.status === 'running' ? 'connected' : 'installed', runtime: p.status }
   }
 
   /** Enabled plugins waiting for setup, and ones that stopped (runewatt/plugins/attention). */
@@ -963,6 +974,13 @@ class MockServer {
             this.pushAttention()
           }
           return ok(p)
+        }
+        case 'runewatt/plugins/setup_status':
+        case 'runewatt/plugins/setup_action': {
+          const p = this.plugins.find((x) => x.plugin_id === msg.plugin_id)
+          if (!p?.setup) return fail('not_found', 'Plugin not installed.')
+          if (msg.type === 'runewatt/plugins/setup_action' && msg.service === 'plex.sign_in') this.signInUntil = Date.now() + DEMO_SIGN_IN.lasts_ms
+          return ok(this.setupStatus(p))
         }
         case 'runewatt/plugins/worker':
           return ok(mockPluginProcess())

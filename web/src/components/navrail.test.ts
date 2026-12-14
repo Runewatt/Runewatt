@@ -56,9 +56,9 @@ describe('nav rail', () => {
     const count = () => el.querySelector('a[href="/plugins"] [data-testid="attention-count"]')
     expect(count()).toBeNull()
     await useHass().connectDemo()
-    // The demo house has one plugin waiting for setup, one that stopped and an update held for the owner's OK.
-    await until(() => count()?.querySelector('[aria-hidden="true"]')?.textContent === '3')
-    expect(el.querySelector('a[href="/plugins"]')!.textContent).toContain('3 need your attention')
+    // The demo house has three plugins waiting for setup, one that stopped and an update held for the owner's OK.
+    await until(() => count()?.querySelector('[aria-hidden="true"]')?.textContent === '5')
+    expect(el.querySelector('a[href="/plugins"]')!.textContent).toContain('5 need your attention')
     // Only Plugins has a count.
     expect(el.querySelectorAll('[data-testid="attention-count"]').length).toBe(1)
     useAttention().apply({ plugins: { setup: 120, broken: 0 } })
