@@ -1,0 +1,75 @@
+{
+  "id": "farmhouse-modern-night",
+  "name": "Farmhouse Modern Night",
+  "scheme": "dark",
+  "description": "Deep olive after dark, sage and brass, a soft serif over clean sans, room photos atop each card.",
+  "tokens": {
+    "bg": "#232922",
+    "surface": "#2E352C",
+    "surface-2": "#384034",
+    "surface-3": "#444C3F",
+    "ink": "#F1F0E6",
+    "ink-muted": "#B3BBA9",
+    "line": "#465040",
+    "accent": "#BCC9A8",
+    "accent-ink": "#253020",
+    "on": "#BCC9A8",
+    "warn": "#E0B160",
+    "danger": "#F08A78",
+    "glow": "#F2C27A",
+    "selection": "#BCC9A8",
+    "selection-ink": "#253020",
+    "link": "#C9D5B6",
+    "notice": "#D9B57E",
+    "notice-ink": "#2A2416",
+    "focus": "#BCC9A8",
+    "shadow": "#0E120D",
+    "state-light": "#E2B56C",
+    "state-heat": "#F0A07A",
+    "state-cool": "#8FC0D8",
+    "state-open": "#E0B160",
+    "state-locked": "#BCC9A8",
+    "state-alarm": "#F08A78",
+    "state-motion": "#C6A8E8"
+  },
+  "radius": {
+    "s": 6,
+    "m": 10,
+    "l": 14
+  },
+  "font": {
+    "display": "oldstyle",
+    "body": "system",
+    "faces": {
+      "display": "Cormorant Garamond",
+      "body": "DM Sans"
+    }
+  },
+  "headings": {
+    "weight": 500,
+    "tracking": 0
+  },
+  "effects": {
+    "glow": 0.8,
+    "elevation": 0,
+    "border": "line",
+    "pills": "corners",
+    "shadow": "soft",
+    "iconStroke": 1.5
+  },
+  "photos": {
+    "layout": "top",
+    "frame": "flush",
+    "height": 150,
+    "overlay": "shade",
+    "fallback": "texture"
+  },
+  "nav": {
+    "bg": "#1A1F19",
+    "ink": "#EFEEE3"
+  },
+  "texture": {
+    "image": "assets/plaster.png",
+    "size": 256
+  }
+}

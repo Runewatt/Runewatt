@@ -1464,6 +1464,196 @@
   "dir": "diner"
  },
  {
+  "id": "runewatt.theme_farmhouse_modern",
+  "name": "Farmhouse Modern",
+  "version": "0.1.0",
+  "description": "Calm, homey looks for the whole app: Farmhouse Modern (light) with warm plaster, cream cards, sage green and an olive navigation rail, and Night (dark) in deep olive with sage and brass. Cormorant Garamond headings over DM Sans text, soft corners, hairline edges, room photos across the top of each area card and a faint plaster texture.",
+  "keywords": [
+   "theme",
+   "app theme",
+   "light",
+   "dark",
+   "farmhouse",
+   "serif",
+   "photos",
+   "cozy"
+  ],
+  "themes": [],
+  "app_themes": [
+   {
+    "id": "farmhouse-modern",
+    "name": "Farmhouse Modern",
+    "scheme": "light",
+    "description": "Warm plaster, cream cards and sage, a soft serif over clean sans, room photos atop each card.",
+    "tokens": {
+     "bg": "#F4F2EB",
+     "surface": "#FDFCF8",
+     "surface-2": "#EFEEE6",
+     "surface-3": "#E2E2D6",
+     "ink": "#2F362E",
+     "ink-muted": "#5F655A",
+     "line": "#D9D8CB",
+     "accent": "#4A5743",
+     "accent-ink": "#FCFBF6",
+     "on": "#4A5743",
+     "warn": "#875A14",
+     "danger": "#A33A2E",
+     "glow": "#E3B062",
+     "selection": "#4A5743",
+     "selection-ink": "#FCFBF6",
+     "link": "#4A5743",
+     "notice": "#86663A",
+     "notice-ink": "#FFFFFF",
+     "focus": "#4A5743",
+     "shadow": "#3B3A2E",
+     "state-light": "#B08440",
+     "state-heat": "#A9562F",
+     "state-cool": "#3F6A80",
+     "state-open": "#875A14",
+     "state-locked": "#4A5743",
+     "state-alarm": "#A33A2E",
+     "state-motion": "#6E5390"
+    },
+    "radius": {
+     "s": 6,
+     "m": 10,
+     "l": 14
+    },
+    "font": {
+     "display": "oldstyle",
+     "body": "system",
+     "faces": {
+      "display": "Cormorant Garamond",
+      "body": "DM Sans"
+     }
+    },
+    "headings": {
+     "weight": 500,
+     "tracking": 0
+    },
+    "effects": {
+     "glow": 0.8,
+     "elevation": 0,
+     "border": "line",
+     "pills": "corners",
+     "shadow": "soft",
+     "iconStroke": 1.5
+    },
+    "photos": {
+     "layout": "top",
+     "frame": "flush",
+     "height": 150,
+     "overlay": "shade",
+     "fallback": "texture"
+    },
+    "nav": {
+     "bg": "#434E3D",
+     "ink": "#F5F4EA"
+    },
+    "texture": {
+     "image": "assets/plaster.png",
+     "size": 256
+    }
+   },
+   {
+    "id": "farmhouse-modern-night",
+    "name": "Farmhouse Modern Night",
+    "scheme": "dark",
+    "description": "Deep olive after dark, sage and brass, a soft serif over clean sans, room photos atop each card.",
+    "tokens": {
+     "bg": "#232922",
+     "surface": "#2E352C",
+     "surface-2": "#384034",
+     "surface-3": "#444C3F",
+     "ink": "#F1F0E6",
+     "ink-muted": "#B3BBA9",
+     "line": "#465040",
+     "accent": "#BCC9A8",
+     "accent-ink": "#253020",
+     "on": "#BCC9A8",
+     "warn": "#E0B160",
+     "danger": "#F08A78",
+     "glow": "#F2C27A",
+     "selection": "#BCC9A8",
+     "selection-ink": "#253020",
+     "link": "#C9D5B6",
+     "notice": "#D9B57E",
+     "notice-ink": "#2A2416",
+     "focus": "#BCC9A8",
+     "shadow": "#0E120D",
+     "state-light": "#E2B56C",
+     "state-heat": "#F0A07A",
+     "state-cool": "#8FC0D8",
+     "state-open": "#E0B160",
+     "state-locked": "#BCC9A8",
+     "state-alarm": "#F08A78",
+     "state-motion": "#C6A8E8"
+    },
+    "radius": {
+     "s": 6,
+     "m": 10,
+     "l": 14
+    },
+    "font": {
+     "display": "oldstyle",
+     "body": "system",
+     "faces": {
+      "display": "Cormorant Garamond",
+      "body": "DM Sans"
+     }
+    },
+    "headings": {
+     "weight": 500,
+     "tracking": 0
+    },
+    "effects": {
+     "glow": 0.8,
+     "elevation": 0,
+     "border": "line",
+     "pills": "corners",
+     "shadow": "soft",
+     "iconStroke": 1.5
+    },
+    "photos": {
+     "layout": "top",
+     "frame": "flush",
+     "height": 150,
+     "overlay": "shade",
+     "fallback": "texture"
+    },
+    "nav": {
+     "bg": "#1A1F19",
+     "ink": "#EFEEE3"
+    },
+    "texture": {
+     "image": "assets/plaster.png",
+     "size": 256
+    }
+   }
+  ],
+  "templates": [],
+  "images": [
+   "assets/plaster.png"
+  ],
+  "fonts": [
+   {
+    "family": "Cormorant Garamond",
+    "weight": "300 700",
+    "style": "normal",
+    "font_id": "d80df8ff5aecd299a61549f9e29ab1ed0b9b05f4ea71d50fe978e07d5240b235",
+    "file": "farmhouse-modern-cormorant-garamond-latin-wght.woff2"
+   },
+   {
+    "family": "DM Sans",
+    "weight": "100 1000",
+    "style": "normal",
+    "font_id": "9fea608a947e67020c33cad9a6fe3d60c54119dfb8cff87768a8117a15ed7543",
+    "file": "farmhouse-modern-dm-sans-latin-wght.woff2"
+   }
+  ],
+  "dir": "farmhouse-modern"
+ },
+ {
   "id": "runewatt.theme_letterpress",
   "name": "Letterpress",
   "version": "0.2.0",

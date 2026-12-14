@@ -95,7 +95,8 @@
     "swiss",
     "diner",
     "solarpunk",
-    "cassette-futurism"
+    "cassette-futurism",
+    "farmhouse-modern"
   ],
   "minimum_versions": {
     "runewatt.samsung_smartthings": "0.3.0",

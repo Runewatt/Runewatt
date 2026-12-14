@@ -1,0 +1,75 @@
+{
+  "id": "farmhouse-modern",
+  "name": "Farmhouse Modern",
+  "scheme": "light",
+  "description": "Warm plaster, cream cards and sage, a soft serif over clean sans, room photos atop each card.",
+  "tokens": {
+    "bg": "#F4F2EB",
+    "surface": "#FDFCF8",
+    "surface-2": "#EFEEE6",
+    "surface-3": "#E2E2D6",
+    "ink": "#2F362E",
+    "ink-muted": "#5F655A",
+    "line": "#D9D8CB",
+    "accent": "#4A5743",
+    "accent-ink": "#FCFBF6",
+    "on": "#4A5743",
+    "warn": "#875A14",
+    "danger": "#A33A2E",
+    "glow": "#E3B062",
+    "selection": "#4A5743",
+    "selection-ink": "#FCFBF6",
+    "link": "#4A5743",
+    "notice": "#86663A",
+    "notice-ink": "#FFFFFF",
+    "focus": "#4A5743",
+    "shadow": "#3B3A2E",
+    "state-light": "#B08440",
+    "state-heat": "#A9562F",
+    "state-cool": "#3F6A80",
+    "state-open": "#875A14",
+    "state-locked": "#4A5743",
+    "state-alarm": "#A33A2E",
+    "state-motion": "#6E5390"
+  },
+  "radius": {
+    "s": 6,
+    "m": 10,
+    "l": 14
+  },
+  "font": {
+    "display": "oldstyle",
+    "body": "system",
+    "faces": {
+      "display": "Cormorant Garamond",
+      "body": "DM Sans"
+    }
+  },
+  "headings": {
+    "weight": 500,
+    "tracking": 0
+  },
+  "effects": {
+    "glow": 0.8,
+    "elevation": 0,
+    "border": "line",
+    "pills": "corners",
+    "shadow": "soft",
+    "iconStroke": 1.5
+  },
+  "photos": {
+    "layout": "top",
+    "frame": "flush",
+    "height": 150,
+    "overlay": "shade",
+    "fallback": "texture"
+  },
+  "nav": {
+    "bg": "#434E3D",
+    "ink": "#F5F4EA"
+  },
+  "texture": {
+    "image": "assets/plaster.png",
+    "size": 256
+  }
+}

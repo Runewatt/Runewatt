@@ -1,0 +1,61 @@
+{
+  "manifest_version": 1,
+  "kind": "theme",
+  "id": "runewatt.theme_farmhouse_modern",
+  "name": "Farmhouse Modern",
+  "version": "0.1.0",
+  "api": "0.1.0",
+  "description": "Calm, homey looks for the whole app: Farmhouse Modern (light) with warm plaster, cream cards, sage green and an olive navigation rail, and Night (dark) in deep olive with sage and brass. Cormorant Garamond headings over DM Sans text, soft corners, hairline edges, room photos across the top of each area card and a faint plaster texture.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "repository": "https://github.com/Runewatt/Runewatt",
+  "keywords": [
+    "theme",
+    "app theme",
+    "light",
+    "dark",
+    "farmhouse",
+    "serif",
+    "photos",
+    "cozy"
+  ],
+  "app_themes": [
+    "app-themes/farmhouse-modern.json",
+    "app-themes/farmhouse-modern-night.json"
+  ],
+  "fonts": [
+    {
+      "family": "Cormorant Garamond",
+      "license": "OFL-1.1",
+      "license_file": "fonts/cormorant-garamond-ofl.txt",
+      "source": "https://github.com/CatharsisFonts/Cormorant (latin subset, weight axis, @fontsource-variable/cormorant-garamond 5.3.1)",
+      "files": [
+        {
+          "path": "fonts/cormorant-garamond-latin-wght.woff2",
+          "weight": [
+            300,
+            700
+          ]
+        }
+      ]
+    },
+    {
+      "family": "DM Sans",
+      "license": "OFL-1.1",
+      "license_file": "fonts/dm-sans-ofl.txt",
+      "source": "https://github.com/googlefonts/dm-fonts (latin subset, weight axis, @fontsource-variable/dm-sans 5.3.1)",
+      "files": [
+        {
+          "path": "fonts/dm-sans-latin-wght.woff2",
+          "weight": [
+            100,
+            1000
+          ]
+        }
+      ]
+    }
+  ],
+  "icon": "assets/icon.png"
+}

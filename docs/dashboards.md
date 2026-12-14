@@ -504,6 +504,22 @@ The polyglot case installs, but the re-encode strips its payload.
   - Buttons, chips and tabs take the beveled corners (`pills: corners`), and status lights,
     switch thumbs and icon buttons are square (`dots: square`).
   - Every pair the UI draws passes WCAG AA (`web/src/themes/packs.test.ts`).
+- **Farmhouse Modern** (`plugins/themes/farmhouse-modern`), a calm, homey look in two app
+  themes:
+  - *Farmhouse Modern* (light): warm plaster page, cream cards with hairline edges and no
+    shadow, sage-green accents and selection, and an olive navigation rail (`nav`).
+  - *Farmhouse Modern Night* (dark): deep olive page and rail, sage and brass accents.
+  - Both show each area's photo as a 150 px band across the top of its area card (`photos`:
+    `top`, `flush`), and an area without a photo shows the pack's texture instead (`fallback:
+    texture`). The texture (`assets/plaster.png`, 256 px, about 37 KiB) is a faint warm-gray
+    plaster that `plugins/themes/make-assets.py` generates; it tiles over the page in both themes.
+  - Its own fonts (about 73 KiB, latin subsets, weight axes, both SIL OFL 1.1 with the license
+    texts in `pkg/fonts/`): Cormorant Garamond for headings and numbers (37 KiB) and DM Sans for
+    text (36 KiB). Where they aren't loaded, the app's old-style serif and the system font stand
+    in.
+  - Soft corners (6, 10 and 14 px) with buttons, chips and tabs taking the small radius
+    (`pills: corners`), and thin icons (`iconStroke: 1.5`).
+  - Every pair the UI draws passes WCAG AA, including the nav rail's (`packs.test.ts`).
 
 One pack per style rather than a bundle: each look gets its own Browse card and preview, its own
 version, and a download of a few kilobytes, and a saved style maps to exactly one pack.

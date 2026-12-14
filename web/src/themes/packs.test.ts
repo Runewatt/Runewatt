@@ -10,8 +10,13 @@ import { themeVars } from './apply'
 const files = import.meta.glob('../../../plugins/themes/*/pkg/app-themes/*.json', { eager: true, import: 'default' })
 const manifests = import.meta.glob('../../../plugins/themes/*/pkg/runewatt-plugin.json', { eager: true, import: 'default' }) as Record<string, { id: string; name: string; app_themes?: string[] }>
 const packDir = (path: string) => path.split('/plugins/themes/')[1]!.split('/')[0]!
+// The server swaps a pack texture's path for the stored image's id when it installs the pack.
+const installed = (raw: unknown) => {
+  const t = raw as { texture?: { image?: string } }
+  return t.texture?.image?.startsWith('assets/') ? { ...t, texture: { ...t.texture, image: `asset:${'0'.repeat(64)}` } } : raw
+}
 const PACK_THEMES = Object.entries(files).map(([path, raw]) => {
-  const r = validateTheme(raw)
+  const r = validateTheme(installed(raw))
   if (!r.ok) throw new Error(`${path}: ${r.errors.join('; ')}`)
   return { dir: packDir(path), theme: r.theme }
 })

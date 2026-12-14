@@ -95,6 +95,34 @@ def icon_app_theme(path, theme):
         d.ellipse((76 + i * 11, 66, 84 + i * 11, 74), fill=c)
     img.save(path)
 
+def plaster(path, side=256, seed=7):
+    """A faint, seamless plaster texture: warm gray at a few percent alpha, so it darkens a light
+    page and lifts a dark one by about the same small amount (theme_pack.rs checks ink over it)."""
+    import random
+    rnd = random.Random(seed)
+    alpha = [[0.0] * side for _ in range(side)]
+    # Soft clouds: wrapped random grids, smoothly scaled up, several octaves.
+    for cells, weight in ((4, 0.45), (8, 0.3), (16, 0.17), (32, 0.08)):
+        grid = Image.new("L", (cells, cells))
+        grid.putdata([rnd.randrange(256) for _ in range(cells * cells)])
+        tiled = Image.new("L", (cells * 3, cells * 3))
+        for ty in range(3):
+            for tx in range(3):
+                tiled.paste(grid, (tx * cells, ty * cells))
+        big = tiled.resize((side * 3, side * 3), Image.BICUBIC).crop((side, side, side * 2, side * 2))
+        bp = big.load()
+        for y in range(side):
+            row = alpha[y]
+            for x in range(side):
+                row[x] += bp[x, y] / 255.0 * weight
+    img = Image.new("RGBA", (side, side))
+    px = img.load()
+    for y in range(side):
+        for x in range(side):
+            a = 0.015 + 0.065 * max(0.0, alpha[y][x] - 0.3) + rnd.random() * 0.02
+            px[x, y] = (128, 122, 108, int(a * 255))
+    img.save(path, optimize=True)
+
 def app_theme_icons():
     for name in sorted(os.listdir(here)):
         folder = os.path.join(here, name, "pkg", "app-themes")
@@ -106,5 +134,6 @@ def app_theme_icons():
 skyline(os.path.join(here, "neon-arcade/pkg/assets/skyline.jpg"))
 icon_arcade(os.path.join(here, "neon-arcade/pkg/assets/icon.png"))
 icon_linen(os.path.join(here, "linen/pkg/assets/icon.png"))
+plaster(os.path.join(here, "farmhouse-modern/pkg/assets/plaster.png"))
 app_theme_icons()
 print("assets written")
