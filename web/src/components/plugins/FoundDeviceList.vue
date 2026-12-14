@@ -8,6 +8,7 @@ import Sheet from '@/components/Sheet.vue'
 import { t } from '@/i18n'
 import { usePlugins } from '@/stores/plugins'
 import type { FoundDevice } from '@/plugins/types'
+import { vBusy } from '@/composables/busy'
 
 const props = defineProps<{ devices: FoundDevice[] }>()
 const plugins = usePlugins()
@@ -67,7 +68,7 @@ async function go() {
       </template>
       <div class="setup-actions">
         <button class="btn" type="button" @click="target = null">{{ t('gen.cancel') }}</button>
-        <button class="btn btn-primary" type="submit" :disabled="busy || (askPassword && !password)">{{ busy ? t('pv.setup_going') : t('pv.setup_go') }}</button>
+        <button v-busy="busy" class="btn btn-primary" type="submit" :disabled="askPassword && !password">{{ t('pv.setup_go') }}</button>
       </div>
     </form>
   </Sheet>

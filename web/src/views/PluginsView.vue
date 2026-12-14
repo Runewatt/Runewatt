@@ -27,10 +27,13 @@ import { capabilityInfo, riskOf } from '@/plugins/types'
 import { cap } from '@/utils/entity'
 import { aroundLink, locale, slotted, t, type Key } from '@/i18n'
 import { vRoving } from '@/composables/roving'
+import { useBusy, vBusy } from '@/composables/busy'
 import { useToasts } from '@/stores/toasts'
 
 const plugins = usePlugins()
 const hass = useHass()
+/** What's being done on the server for a button on this page, so the button shows it the moment it's pressed. */
+const busy = useBusy()
 const route = useRoute()
 // What's installed and the catalog to browse for more, each split into plugins and theme packs.
 // ?browse opens the catalog, and ?browse=theme opens it on theme packs (the dashboard theme picker links there).
@@ -129,8 +132,10 @@ function updateHint(p: InstalledPlugin): string {
 /** Open the install sheet with the real manifest (network listings are inspected first) and,
  *  for an upgrade, the consent diff. */
 async function openInstall(p: RegistryPlugin) {
-  const prepared = await plugins.prepare(p)
-  if (prepared) sheet.value = { plugin: prepared.plugin, mode: 'install', diff: prepared.diff }
+  await busy.run(`open:${p.id}`, async () => {
+    const prepared = await plugins.prepare(p)
+    if (prepared) sheet.value = { plugin: prepared.plugin, mode: 'install', diff: prepared.diff }
+  })
 }
 
 // Where plugins come from besides the catalog, in a sheet of their own: GitHub repositories
@@ -190,7 +195,7 @@ async function githubSignIn() {
   }
 }
 async function githubSignOut() {
-  const a = await plugins.githubSignOut()
+  const a = await busy.run('gh-sign-out', () => plugins.githubSignOut())
   if (a) account.value = a
 }
 
@@ -333,14 +338,22 @@ async function reviewFound(f: FoundPlugin) {
   await reviewId(f.plugin_id)
 }
 async function reviewId(id: string) {
-  let p = plugins.results.find((r) => r.id === id)
-  if (!p) {
-    q.value = ''
-    await plugins.search('')
-    p = plugins.results.find((r) => r.id === id)
-  }
-  if (p) await openInstall(p)
+  await busy.run(`open:${id}`, async () => {
+    let p = plugins.results.find((r) => r.id === id)
+    if (!p) {
+      q.value = ''
+      await plugins.search('')
+      p = plugins.results.find((r) => r.id === id)
+    }
+    if (p) {
+      const prepared = await plugins.prepare(p)
+      if (prepared) sheet.value = { plugin: prepared.plugin, mode: 'install', diff: prepared.diff }
+    }
+  })
 }
+/** Row actions, one at a time per plugin and action. */
+const setEnabled = (p: InstalledPlugin, on: boolean) => busy.run(`enable:${p.plugin_id}`, () => plugins.setEnabled(p, on))
+const uninstall = (p: InstalledPlugin) => busy.run(`remove:${p.plugin_id}`, () => plugins.uninstall(p))
 const mb = (b: number) => (b / 1024 / 1024).toLocaleString(locale.value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 const noneParts = computed(() => aroundLink(t('pv.none')))
 const tokenHint = computed(() => slotted(t('pv.gh_token_hint')))
@@ -349,7 +362,11 @@ const statusClass = (s: string) => (s === 'running' || s === 'active' ? 'pill-on
 const highRisk = (p: RegistryPlugin) =>
   p.capabilities.some((c) => riskOf(c) === 'high') || !!p.consent?.entity_domains.some((d) => d.sensitive)
 
-async function confirm(grants: string[]) {
+/** The sheet's Install, Update or Save: shown busy in the sheet until the server has done it. */
+function confirm(grants: string[]) {
+  return busy.run('confirm', () => approve(grants))
+}
+async function approve(grants: string[]) {
   if (!sheet.value) return
   const selected = sheet.value
   const { plugin, mode, diff, upgrade } = sheet.value
@@ -370,7 +387,8 @@ async function confirm(grants: string[]) {
 }
 
 async function saveConfig(config: Record<string, unknown>) {
-  if (sheet.value?.mode === 'edit') await plugins.setConfig(sheet.value.plugin as InstalledPlugin, config)
+  const s = sheet.value
+  if (s?.mode === 'edit') await busy.run('config', () => plugins.setConfig(s.plugin as InstalledPlugin, config))
 }
 </script>
 
@@ -397,7 +415,7 @@ async function saveConfig(config: Record<string, unknown>) {
           {{ t(plugins.catalog.plugins ? 'pv.stale_last' : 'pv.stale_unverified') }}
           <template v-if="plugins.catalog.problem"> ({{ plugins.catalog.problem }})</template>
         </p>
-        <button class="btn btn-small" type="button" @click="plugins.refreshCatalog()">{{ t('gen.try_again') }}</button>
+        <button v-busy="busy.is('catalog')" class="btn btn-small" type="button" @click="busy.run('catalog', plugins.refreshCatalog)">{{ t('gen.try_again') }}</button>
       </div>
       <div v-if="needsOk.length" class="upd-banner" role="status" data-testid="updates-banner">
         <Icon name="shield" :size="20" />
@@ -405,7 +423,7 @@ async function saveConfig(config: Record<string, unknown>) {
           <strong>{{ t('pv.upd_banner', { count: needsOk.length }) }}</strong>
           {{ t('pv.upd_banner_p', { count: needsOk.length }) }}
         </p>
-        <button class="btn btn-small btn-primary" type="button" data-testid="updates-banner-btn" :disabled="!!reviewing" @click="tab = 'installed'; showUpdates()">
+        <button class="btn btn-small btn-primary" type="button" data-testid="updates-banner-btn" v-busy="!!reviewing" @click="tab = 'installed'; showUpdates()">
           {{ t(needsOk.length === 1 ? 'pv.review_update' : 'pv.upd_show') }}
         </button>
       </div>
@@ -427,7 +445,7 @@ async function saveConfig(config: Record<string, unknown>) {
       </div>
 
       <section v-if="tab === 'network'" id="panel-network" role="tabpanel" aria-labelledby="tab-network">
-        <NetworkPanel v-model:q="q" @review="reviewId" />
+        <NetworkPanel v-model:q="q" :opening="(id: string) => busy.is(`open:${id}`)" @review="reviewId" />
       </section>
 
       <section v-show="tab === 'installed'" id="panel-installed" role="tabpanel" aria-labelledby="tab-installed">
@@ -541,10 +559,10 @@ async function saveConfig(config: Record<string, unknown>) {
                 class="btn btn-small btn-primary"
                 type="button"
                 data-testid="github-update-btn"
-                :disabled="updating === p.id"
+                v-busy="updating === p.id"
                 @click="updateFromGithub(p)"
               >
-                <Icon name="download" :size="16" />{{ updating === p.id ? t('atc.looking') : t('pv.update_to', { version: plugins.githubUpdates[p.id]!.latest }) }}
+                <Icon name="download" :size="16" />{{ t('pv.update_to', { version: plugins.githubUpdates[p.id]!.latest }) }}
               </button>
               <button
                 v-if="p.update && p.status !== 'invalid'"
@@ -552,16 +570,16 @@ async function saveConfig(config: Record<string, unknown>) {
                 :class="{ 'btn-primary': p.update.needs_ok }"
                 type="button"
                 data-testid="review-update"
-                :disabled="reviewing === p.plugin_id"
+                v-busy="reviewing === p.plugin_id"
                 @click="reviewUpdate(p)"
               >
-                <Icon name="download" :size="16" />{{ reviewing === p.plugin_id ? t('atc.looking') : p.update.needs_ok ? t('pv.review_update') : t('pv.update_to', { version: p.update.version }) }}
+                <Icon name="download" :size="16" />{{ p.update.needs_ok ? t('pv.review_update') : t('pv.update_to', { version: p.update.version }) }}
               </button>
-              <button v-if="p.status === 'invalid'" class="btn btn-small btn-primary" type="button" @click="plugins.uninstall(p)"><Icon name="trash" :size="16" />{{ t('ap.remove') }}</button>
-              <button v-else-if="(p.status === 'crashed' || p.status === 'retrying') && rowStatus(p) !== 'needs_setup'" class="btn btn-small" :class="{ 'btn-primary': p.status === 'crashed' }" type="button" @click="plugins.setEnabled(p, true)"><Icon name="restart" :size="16" />{{ t(p.status === 'retrying' ? 'pv.try_now' : 'pv.restart') }}</button>
-              <button v-else-if="p.status === 'disabled' || p.status === 'stopped'" class="btn btn-small" type="button" @click="plugins.setEnabled(p, true)"><Icon name="play" :size="14" filled />{{ t('pv.start') }}</button>
-              <button v-else class="btn btn-small" type="button" :disabled="p.status === 'starting'" @click="plugins.setEnabled(p, false)"><Icon name="stop" :size="14" />{{ t(isTheme(p) ? 'hh.turn_off' : 'sp.stop') }}</button>
-              <button v-if="p.status !== 'invalid'" class="btn btn-small remove" type="button" :aria-label="t('pv.remove_named', { name: p.name })" @click="plugins.uninstall(p)"><Icon name="trash" :size="16" /></button>
+              <button v-if="p.status === 'invalid'" v-busy="busy.is(`remove:${p.plugin_id}`)" class="btn btn-small btn-primary" type="button" @click="uninstall(p)"><Icon name="trash" :size="16" />{{ t('ap.remove') }}</button>
+              <button v-else-if="(p.status === 'crashed' || p.status === 'retrying') && rowStatus(p) !== 'needs_setup'" class="btn btn-small" :class="{ 'btn-primary': p.status === 'crashed' }" type="button" v-busy="busy.is(`enable:${p.plugin_id}`)" @click="setEnabled(p, true)"><Icon name="restart" :size="16" />{{ t(p.status === 'retrying' ? 'pv.try_now' : 'pv.restart') }}</button>
+              <button v-else-if="p.status === 'disabled' || p.status === 'stopped'" v-busy="busy.is(`enable:${p.plugin_id}`)" class="btn btn-small" type="button" @click="setEnabled(p, true)"><Icon name="play" :size="14" filled />{{ t('pv.start') }}</button>
+              <button v-else v-busy="busy.is(`enable:${p.plugin_id}`)" class="btn btn-small" type="button" :disabled="p.status === 'starting'" @click="setEnabled(p, false)"><Icon name="stop" :size="14" />{{ t(isTheme(p) ? 'hh.turn_off' : 'sp.stop') }}</button>
+              <button v-if="p.status !== 'invalid'" v-busy="busy.is(`remove:${p.plugin_id}`)" class="btn btn-small remove" type="button" :aria-label="t('pv.remove_named', { name: p.name })" @click="uninstall(p)"><Icon name="trash" :size="16" /></button>
             </div>
           </li>
           <template v-if="!listed.length && !plugins.loading">
@@ -591,8 +609,8 @@ async function saveConfig(config: Record<string, unknown>) {
         <section v-if="!onlyThemes && !q.trim() && plugins.discovered?.enabled" class="found" data-testid="found-nearby" aria-labelledby="found-h">
           <div class="found-head">
             <h2 id="found-h"><Icon name="search" :size="18" /> {{ t('pv.found_h') }}<NewPip :ids="['found-nearby', 'found-media']" /></h2>
-            <button class="btn btn-small" type="button" :disabled="plugins.discovering" @click="plugins.discover()">
-              <Icon name="restart" :size="16" />{{ plugins.discovering ? t('pv.found_looking') : t('pv.found_again') }}
+            <button v-busy="plugins.discovering" class="btn btn-small" type="button" @click="plugins.discover()">
+              <Icon name="restart" :size="16" />{{ t('pv.found_again') }}
             </button>
           </div>
           <p class="found-hint">{{ t('pv.found_hint') }}</p>
@@ -603,7 +621,7 @@ async function saveConfig(config: Record<string, unknown>) {
                 <span class="meta">{{ deviceList(f) }}</span>
                 <FoundDeviceList :devices="f.devices" />
               </div>
-              <button class="btn btn-small btn-primary" type="button" @click="reviewFound(f)">{{ t('pv.review') }}</button>
+              <button v-busy="busy.is(`open:${f.plugin_id}`)" class="btn btn-small btn-primary" type="button" @click="reviewFound(f)">{{ t('pv.review') }}</button>
             </li>
           </ul>
           <p v-else class="meta">{{ t(plugins.discovered.scanned_at ? 'pv.found_none' : 'pv.found_not_yet') }}</p>
@@ -631,7 +649,7 @@ async function saveConfig(config: Record<string, unknown>) {
               <span v-if="isTheme(p)" class="pill">{{ t('pv.no_perms') }}</span>
               <span v-else-if="highRisk(p)" class="pill pill-danger">{{ t('pv.sensitive') }}</span>
               <button v-if="installedIds.has(p.id)" class="btn btn-small" type="button" disabled><Icon name="check" :size="16" />{{ t('pv.is_installed') }}</button>
-              <button v-else class="btn btn-small btn-primary" type="button" @click="openInstall(p)">{{ t('pv.review') }}</button>
+              <button v-else v-busy="busy.is(`open:${p.id}`)" class="btn btn-small btn-primary" type="button" @click="openInstall(p)">{{ t('pv.review') }}</button>
             </div>
           </li>
           <li v-if="!shown.length" class="none">{{ t(onlyThemes ? 'pv.no_match_themes' : 'pv.no_match', { q }) }}</li>
@@ -658,12 +676,12 @@ async function saveConfig(config: Record<string, unknown>) {
             <p class="gh-hint">{{ t('pv.gh_hint') }}</p>
             <div class="gh-row">
               <input id="gh-repo" v-model="repo" class="gh-input" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="owner/repo" />
-              <button class="btn btn-small" type="submit" :disabled="!repo.trim() || looking">{{ looking ? t('atc.looking') : t('pv.look_up') }}</button>
+              <button v-busy="looking" class="btn btn-small" type="submit" :disabled="!repo.trim()">{{ t('pv.look_up') }}</button>
             </div>
             <div v-if="account" class="gh-acct" data-testid="github-account">
               <p v-if="account.signed_in" class="gh-signed">
                 <template v-for="(s, i) in signedIn" :key="i"><b v-if="s.slot === 'login'">{{ account.login }}</b><template v-else>{{ s.text }}</template></template><NewPip id="github-private" />
-                <button type="button" class="gh-link" @click="githubSignOut">{{ t('op.sign_out') }}</button>
+                <button v-busy="busy.is('gh-sign-out')" type="button" class="gh-link" @click="githubSignOut">{{ t('op.sign_out') }}</button>
               </p>
               <details v-else>
                 <summary>{{ t('pv.gh_private_q') }}<NewPip id="github-private" /></summary>
@@ -676,7 +694,7 @@ async function saveConfig(config: Record<string, unknown>) {
                 </p>
                 <div class="gh-row">
                   <input v-model="token" class="gh-input" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" :aria-label="t('pv.gh_token')" @keydown.enter.prevent="githubSignIn" />
-                  <button class="btn btn-small" type="button" :disabled="!token.trim() || signingIn" @click="githubSignIn">{{ signingIn ? t('ed.checking') : t('lg.sign_in') }}</button>
+                  <button v-busy="signingIn" class="btn btn-small" type="button" :disabled="!token.trim()" @click="githubSignIn">{{ t('lg.sign_in') }}</button>
                 </div>
               </details>
             </div>
@@ -691,6 +709,8 @@ async function saveConfig(config: Record<string, unknown>) {
       :mode="sheet?.mode ?? 'install'"
       :diff="sheet?.diff ?? null"
       :upgrade="sheet?.upgrade ?? null"
+      :busy="busy.is('confirm')"
+      :saving="busy.is('config')"
       @close="sheet = null"
       @later="putOff"
       @confirm="confirm"

@@ -4,6 +4,7 @@ import Sheet from '@/components/Sheet.vue'
 import Icon from '@/components/Icon.vue'
 import { useHass } from '@/stores/hass'
 import { locale, t } from '@/i18n'
+import { vBusy } from '@/composables/busy'
 
 interface LogLine { time: string; level: string; message: string }
 const props = defineProps<{ plugin: { id: string; name: string } | null }>()
@@ -146,7 +147,7 @@ onBeforeUnmount(() => { generation++; stopTimer() })
           <option value="info">{{ t('plog.info') }}</option><option value="debug">{{ t('plog.debug') }}</option><option value="trace">{{ t('plog.trace') }}</option>
         </select></label>
         <button type="button" class="btn btn-small" :aria-pressed="!live" @click="toggleLive">{{ live ? t('plog.pause') : t('plog.resume') }}</button>
-        <button type="button" class="btn btn-small" :disabled="busy" @click="refresh()">{{ t('pv.refresh') }}</button>
+        <button v-busy="busy" type="button" class="btn btn-small" @click="refresh()">{{ t('pv.refresh') }}</button>
         <button type="button" class="btn btn-small" :disabled="!filtered.length" @click="copy">{{ t('plog.copy') }}</button>
       </div>
       <p v-if="error" class="log-error" role="alert">{{ error }}</p>

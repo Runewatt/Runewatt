@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useHass } from '@/stores/hass'
 import Icon from '@/components/Icon.vue'
+import { vBusy } from '@/composables/busy'
 import { slotted, t } from '@/i18n'
 
 type Account = { registry: string; username: string }
@@ -15,11 +16,14 @@ const reveal = ref(false)
 const adding = ref(false)
 const loaded = ref(false)
 const busy = ref(false)
+/** The registry being removed, or '' while saving one: whose button shows the spinner. */
+const acting = ref<string | null>(null)
 const error = ref('')
 const notice = ref('')
 async function change(remove?: string) {
   if (!hass.conn || busy.value) return
   busy.value = true
+  acting.value = remove ?? ''
   error.value = ''
   notice.value = ''
   try {
@@ -34,6 +38,7 @@ async function change(remove?: string) {
     error.value = t('rg.save_failed')
   } finally {
     busy.value = false
+    acting.value = null
   }
 }
 onMounted(async () => {
@@ -53,7 +58,7 @@ onMounted(async () => {
     <ul v-if="accounts.length">
       <li v-for="a in accounts" :key="a.registry">
         <span><strong>{{ a.registry }}</strong> · {{ a.username }}</span>
-        <button type="button" class="btn btn-small" :disabled="busy" @click="change(a.registry)">{{ t('rg.remove') }}</button>
+        <button v-busy="acting === a.registry" type="button" class="btn btn-small" :disabled="busy && acting !== a.registry" @click="change(a.registry)">{{ t('rg.remove') }}</button>
       </li>
     </ul>
     <p v-else-if="loaded && !error" class="none">{{ t('rg.none') }}</p>
@@ -74,7 +79,7 @@ onMounted(async () => {
         >
       </p>
       <div class="row">
-        <button class="btn btn-small btn-primary" type="submit" :disabled="busy || !token || !username.trim()">{{ busy ? t('rg.saving') : t('rg.save') }}</button>
+        <button v-busy="acting === ''" class="btn btn-small btn-primary" type="submit" :disabled="(busy && acting !== '') || !token || !username.trim()">{{ t('rg.save') }}</button>
         <button class="btn btn-small" type="button" @click="adding = false; token = ''; reveal = false">{{ t('gen.cancel') }}</button>
       </div>
     </form>

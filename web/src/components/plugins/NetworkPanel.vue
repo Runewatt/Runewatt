@@ -15,8 +15,10 @@ import { usePlugins } from '@/stores/plugins'
 import { useNetwork } from '@/stores/network'
 import { KIND_ICON, consoleStatus, hostTitle, kindLabel, serviceLabels } from '@/plugins/network'
 import type { HostKind, NetworkHost } from '@/plugins/types'
+import { vBusy } from '@/composables/busy'
 
-const props = defineProps<{ q: string }>()
+/** `opening`: whether a plugin's review is being prepared, for its Add chip's spinner. */
+const props = defineProps<{ q: string; opening?: (pluginId: string) => boolean }>()
 const emit = defineEmits<{ review: [pluginId: string]; 'update:q': [query: string] }>()
 const network = useNetwork()
 const plugins = usePlugins()
@@ -71,8 +73,8 @@ function about(h: NetworkHost) {
   <section id="network-panel" tabindex="-1" class="net" data-testid="network-panel" aria-labelledby="net-h">
     <div class="net-head">
       <h2 id="net-h"><Icon name="mdi:lan" :size="18" /> {{ t('net.h') }}<NewPip id="network-device-icons" /></h2>
-      <button class="btn btn-small btn-primary" type="button" data-testid="network-scan" :disabled="network.scanning" @click="network.scan()">
-        <Icon name="restart" :size="16" />{{ network.scanning ? t('net.scanning') : t('net.scan') }}
+      <button v-busy="network.scanning" class="btn btn-small btn-primary" type="button" data-testid="network-scan" @click="network.scan()">
+        <Icon name="restart" :size="16" />{{ t('net.scan') }}
       </button>
     </div>
     <p class="net-hint">{{ t('net.hint') }}</p>
@@ -111,7 +113,7 @@ function about(h: NetworkHost) {
             <span v-for="s in serviceLabels(h)" :key="s" class="chip">{{ s }}</span>
             <template v-for="id in h.plugins ?? []" :key="id">
               <span v-if="installedIds.has(id)" class="chip chip-plugin" :title="t('net.plugin_on')"><Icon name="check" :size="13" />{{ pluginName(id) }}</span>
-              <button v-else type="button" class="chip chip-plugin chip-add" :title="t('net.plugin_add')" @click="emit('review', id)"><Icon name="plus" :size="13" />{{ pluginName(id) }}</button>
+              <button v-else v-busy="opening?.(id)" type="button" class="chip chip-plugin chip-add" :title="t('net.plugin_add')" @click="emit('review', id)"><Icon name="plus" :size="13" />{{ pluginName(id) }}</button>
             </template>
           </span>
         </div>

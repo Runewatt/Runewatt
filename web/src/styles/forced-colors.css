@@ -90,6 +90,17 @@
     background: GrayText !important;
   }
 
+  /* A busy control's spinner: its ring in the button text color, its label hidden in any case. */
+  .is-busy {
+    -webkit-text-fill-color: transparent !important;
+  }
+  .is-busy::before {
+    forced-color-adjust: none;
+    border-color: GrayText !important;
+    border-top-color: ButtonText !important;
+    border-right-color: ButtonText !important;
+  }
+
   /* Sliders: the filled part of the track was a gradient, which forced colors drops. */
   .range {
     forced-color-adjust: none;

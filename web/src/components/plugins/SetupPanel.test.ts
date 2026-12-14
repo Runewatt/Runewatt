@@ -46,7 +46,7 @@ it('keeps setup open through save, failed tests and pairing without sending hidd
   expect(el.textContent).toContain('Bridge refused the key.')
   const button = (text: string) => [...el.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === text)!
   button('Test connection').click(); await flush()
-  expect(button('Test connection').disabled).toBe(true)
+  expect(button('Test connection').getAttribute('aria-busy')).toBe('true')
   complete({ state: 'unavailable', runtime: 'running', action_error: 'Check the bridge address.' }); await flush()
   expect(el.querySelector('[role="alert"]')?.textContent).toBe('Check the bridge address.')
   button('Pair bridge').click(); await flush()

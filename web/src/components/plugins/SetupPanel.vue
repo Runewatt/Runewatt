@@ -8,6 +8,7 @@ import ConfigForm from './ConfigForm.vue'
 import SetupGuide from './SetupGuide.vue'
 import CopyButton from '@/components/settings/CopyButton.vue'
 import NewPip from '@/components/NewPip.vue'
+import { vBusy } from '@/composables/busy'
 import { qrMatrix, qrPath } from '@/utils/qr'
 
 const props = defineProps<{ plugin: InstalledPlugin; found?: string[] }>()
@@ -17,6 +18,8 @@ const status = ref<SetupStatus | null>(null)
 const error = ref('')
 const readError = ref('')
 const busy = ref(false)
+/** Which button's work is under way ('save', 'start' or a setup action's service), for its spinner. */
+const acting = ref('')
 // The settings as typed in the form, so a setup link can use an address before it's saved.
 const typed = ref<Record<string, unknown> | null>(null)
 let reading = false
@@ -94,6 +97,7 @@ async function action(service: string) {
   if (!canAct.value || !hass.conn) return
   const current = ++epoch
   busy.value = true
+  acting.value = service
   error.value = ''
   readError.value = ''
   status.value = null // Do not leave an old connected result visible while testing.
@@ -102,19 +106,20 @@ async function action(service: string) {
     if (current === epoch) { status.value = next; error.value = next.action_error ?? ''; receivedAt.value = now.value = Date.now() }
   } catch (e) {
     if (current === epoch) error.value = e instanceof Error ? e.message : String(e)
-  } finally { if (current === epoch) busy.value = false }
+  } finally { if (current === epoch) { busy.value = false; acting.value = '' } }
 }
 
 async function save(config: Record<string, unknown>) {
   if (busy.value) return
   const current = ++epoch
   busy.value = true
+  acting.value = 'save'
   status.value = null
   error.value = ''
   try {
     await plugins.setConfig(props.plugin, config)
   } finally {
-    if (current === epoch) { busy.value = false; await refresh() }
+    if (current === epoch) { busy.value = false; acting.value = ''; await refresh() }
   }
 }
 
@@ -122,12 +127,14 @@ async function start() {
   if (busy.value) return
   const current = ++epoch
   busy.value = true
-  error.value = ''; readError.value = ''; status.value = null
+  acting.value = 'start'
+  // The status stays until the new one comes, so Start stays in its place with its spinner.
+  error.value = ''; readError.value = ''
   try { await plugins.setEnabled(props.plugin, true) }
-  finally { if (current === epoch) { busy.value = false; await refresh() } }
+  finally { if (current === epoch) { busy.value = false; acting.value = ''; await refresh() } }
 }
 
-watch(() => props.plugin.plugin_id, () => { typed.value = null; epoch++; status.value = null; error.value = ''; readError.value = ''; busy.value = false; void refresh() }, { immediate: true })
+watch(() => props.plugin.plugin_id, () => { typed.value = null; epoch++; status.value = null; error.value = ''; readError.value = ''; busy.value = false; acting.value = ''; void refresh() }, { immediate: true })
 // Every 5 seconds; every 2 while a code or prompt is showing, so the panel turns to Connected
 // soon after the person signs in.
 let last = Date.now()
@@ -171,13 +178,13 @@ onBeforeUnmount(() => { epoch++; clearInterval(timer) })
     </div>
     <a v-if="authorization" :href="authorization.href" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" data-testid="setup-authorization">{{ t('setup.sign_in', { host: authorization.host }) }}</a>
     <p v-if="error || readError" class="error" role="alert">{{ error || readError }}</p>
-    <button v-if="status && ['disabled', 'stopped'].includes(status.runtime) && !plugin.revoked" type="button" class="btn btn-ghost" :disabled="busy" @click="start">{{ t('setup.start') }}</button>
+    <button v-if="status && ['disabled', 'stopped'].includes(status.runtime) && !plugin.revoked" type="button" v-busy="acting === 'start'" class="btn btn-ghost" :disabled="busy && acting !== 'start'" @click="start">{{ t('setup.start') }}</button>
     <ConfigForm v-if="plugin.config_schema?.properties && !plugin.config_hidden" :schema="plugin.config_schema" :value="plugin.config ?? {}"
-      :secrets="plugin.config_secrets" :found="found" :choices="status?.runtime === 'running' ? status.config_choices : undefined" :busy="busy" :setup="plugin.setup" @save="save" @draft="typed = $event" />
+      :secrets="plugin.config_secrets" :found="found" :choices="status?.runtime === 'running' ? status.config_choices : undefined" :busy="busy" :saving="acting === 'save'" :setup="plugin.setup" @save="save" @draft="typed = $event" />
     <div v-for="a in plugin.setup.actions ?? []" :key="a.service" class="setup-action">
-      <p>{{ a.description }}</p><button type="button" class="btn btn-ghost" :disabled="!canAct" @click="action(a.service)">{{ a.title }}</button>
+      <p>{{ a.description }}</p><button v-busy="acting === a.service" type="button" class="btn btn-ghost" :disabled="!canAct && acting !== a.service" @click="action(a.service)">{{ a.title }}</button>
     </div>
-    <button type="button" class="btn btn-primary" :disabled="!canAct" @click="action(plugin.setup.test_service)">{{ t('setup.test') }}</button>
+    <button v-busy="acting === plugin.setup.test_service" type="button" class="btn btn-primary" :disabled="!canAct && acting !== plugin.setup.test_service" @click="action(plugin.setup.test_service)">{{ t('setup.test') }}</button>
   </section>
 </template>
 

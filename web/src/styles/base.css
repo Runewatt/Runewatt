@@ -315,6 +315,51 @@ a {
   transform: scale(0.92);
 }
 
+/* ---- Busy controls ----
+   A control whose work is under way (composables/busy.ts `v-busy`): a spinner in its own text color takes the place
+   of its label, which stays in the layout (only see-through), so the control keeps its size. The spinner follows
+   each theme through the control's color; `--busy-ink` overrides it. Reduced motion: the ring shows, still. */
+:where(.is-busy) {
+  position: relative;
+}
+.is-busy {
+  cursor: progress;
+  -webkit-text-fill-color: transparent;
+}
+.is-busy > * {
+  visibility: hidden;
+}
+.is-busy:disabled,
+.btn.is-busy {
+  opacity: 1;
+  transform: none;
+}
+.is-busy::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  width: 1.15em;
+  height: 1.15em;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--busy-ink, currentColor) 25%, transparent);
+  border-top-color: var(--busy-ink, currentColor);
+  border-right-color: var(--busy-ink, currentColor);
+  animation: busy-spin 0.75s linear infinite;
+  pointer-events: none;
+}
+@keyframes busy-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .is-busy::before {
+    animation: none;
+  }
+}
+
 /* On touch screens, controls drawn smaller than a fingertip get an invisible hit area of at least 44 px around
    them, so they keep their look and taps still land. Position is set only where nothing else sets it. */
 @media (pointer: coarse) {

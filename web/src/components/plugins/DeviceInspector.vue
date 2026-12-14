@@ -14,6 +14,7 @@ import { t } from '@/i18n'
 import { useNetwork } from '@/stores/network'
 import { agentBrief, hostTitle, kindLabel, serviceLabel } from '@/plugins/network'
 import type { Inspection, NetworkHost } from '@/plugins/types'
+import { vBusy } from '@/composables/busy'
 
 const props = defineProps<{ host: NetworkHost | null }>()
 const emit = defineEmits<{ close: [] }>()
@@ -78,7 +79,7 @@ const brief = computed(() => (result.value ? agentBrief(result.value) : ''))
       <section aria-labelledby="ports-h">
         <div class="sec-head">
           <h3 id="ports-h">{{ t('net.ports') }}</h3>
-          <button class="btn btn-small" type="button" :disabled="looking" data-testid="inspect-again" @click="look()">
+          <button v-busy="looking" class="btn btn-small" type="button" data-testid="inspect-again" @click="!looking && look()">
             <Icon name="restart" :size="16" />{{ t('net.again') }}
           </button>
         </div>

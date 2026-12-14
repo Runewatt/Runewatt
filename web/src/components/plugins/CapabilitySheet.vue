@@ -13,6 +13,7 @@ import { usePlugins } from '@/stores/plugins'
 import { setupNote } from '@/plugins/errorText'
 import { capabilityInfo, diffRequest, grantKey, riskOf, trustTier, type ConsentDiff, type InstalledPlugin, type RegistryPlugin, type Risk } from '@/plugins/types'
 import { locale, t, type Key } from '@/i18n'
+import { vBusy } from '@/composables/busy'
 
 const props = defineProps<{
   plugin: RegistryPlugin | InstalledPlugin | null
@@ -21,6 +22,10 @@ const props = defineProps<{
   diff?: ConsentDiff | null
   /** Reviewing an update of an installed plugin: the version it replaces and the grants to start from. */
   upgrade?: { from: string; grants: string[] } | null
+  /** The confirm button's work (install, update, saving permissions) is under way on the server. */
+  busy?: boolean
+  /** The settings form's save is under way. */
+  saving?: boolean
 }>()
 const emit = defineEmits<{ close: []; confirm: [grants: string[]]; config: [config: Record<string, unknown>]; later: [] }>()
 
@@ -246,7 +251,7 @@ function inspectLimits() {
         <h3 id="cfg-h">{{ t('nav.settings') }}</h3>
         <ConfigForm :schema="plugin.config_schema" :value="'config' in plugin ? plugin.config ?? {} : {}"
           :secrets="'config_secrets' in plugin ? plugin.config_secrets : undefined" :found="foundAddresses"
-          @save="(c) => emit('config', c)" />
+          :saving="saving" @save="(c) => emit('config', c)" />
       </section>
 
     </div>
@@ -257,9 +262,9 @@ function inspectLimits() {
           <span>{{ ackText }}</span>
         </label>
         <div class="foot-actions">
-        <button v-if="upgrade" class="btn btn-ghost" type="button" data-testid="update-later" @click="emit('later')">{{ t('cps.not_now') }}</button>
+        <button v-if="upgrade" class="btn btn-ghost" type="button" data-testid="update-later" :disabled="busy" @click="emit('later')">{{ t('cps.not_now') }}</button>
         <button v-else class="btn btn-ghost" type="button" @click="emit('close')">{{ t(mode === 'edit' ? 'gen.done' : 'gen.cancel') }}</button>
-        <button class="btn btn-primary" type="button" data-testid="sheet-confirm" :disabled="needsAck && !acknowledged" @click="emit('confirm', [...granted])">
+        <button v-busy="busy" class="btn btn-primary" type="button" data-testid="sheet-confirm" :disabled="needsAck && !acknowledged" @click="emit('confirm', [...granted])">
           {{ mode === 'edit' ? t('cps.save') : upgrade && diff ? t('cps.approve_update') : diff || upgrade ? t('cps.update') : isTheme ? t('cps.install_pack') : t('cps.install') }}
         </button>
         </div>

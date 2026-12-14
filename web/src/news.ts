@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'busy-buttons', date: '2026-12-14', where: '/plugins', crumb: ['Plugins'],
+    title: 'Buttons show they are working',
+    body: 'A button that asks the server to do something now answers the moment you press it: a spinner takes the place of its label until the work is done, and pressing it again meanwhile does nothing. Approving a plugin or an update, installing, starting, stopping and removing plugins, saving settings, backups and the rest all work this way, so it\'s clear something is happening even when it takes a few seconds. With reduced motion on, the spinner shows without turning.',
+  },
+  {
     id: 'voice-try-plays', date: '2026-12-14', where: '/settings/voice', crumb: ['Settings', 'Voice'],
     title: 'Try it plays out loud, in the voice you pick',
     body: 'Try it in Settings › Voice now plays the sentence: the page\'s security rules had been blocking the audio without a word. A bar fills as it plays, with Stop while it does and Played when it ends, and a problem playing it says so. Pick any of the service\'s voices to hear it in. Push-to-talk had the same problem with the microphone, and works again too.',

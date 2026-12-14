@@ -60,7 +60,7 @@ it('ignores late responses and errors when switching plugins or closing and stop
   state.plugin = { id: 'runewatt.other', name: 'Other' }; await settle()
   rejectFirst(new Error('old failure')); await settle()
   expect(document.querySelector('[role="alert"]')).toBeNull()
-  expect(button('Refresh').disabled).toBe(true)
+  expect(button('Refresh').getAttribute('aria-busy')).toBe('true')
   state.plugin = null; await settle(); resolveSecond([line('private old output')]); await settle()
   mock.send.mockResolvedValue([line('current output')])
   state.plugin = { id: 'runewatt.mqtt', name: 'MQTT' }; await settle()

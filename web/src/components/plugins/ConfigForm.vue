@@ -6,6 +6,7 @@ import Icon from '../Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import { humanize, isAdvanced, orderedKeys } from './configFields'
 import SetupGuide from './SetupGuide.vue'
+import { vBusy } from '@/composables/busy'
 
 // A form generated from a plugin's config JSON Schema (flat: docs/plugins.md): text, numbers,
 // switches and choices; lists one per line; `multiline` text; and passwords, which are never
@@ -17,7 +18,7 @@ import SetupGuide from './SetupGuide.vue'
 // plugin's order, tuning ones (poll intervals, timeouts, `x-advanced`) last under a collapsed
 // "Advanced" toggle (configFields.ts). The settings a plugin's `setup.help_fields` names get a
 // "How to get this" disclosure with its setup steps and links (SetupGuide.vue).
-const props = defineProps<{ schema: JsonSchema; value: Record<string, unknown>; secrets?: Record<string, boolean>; found?: string[]; choices?: Record<string, ConfigChoice[]>; busy?: boolean; setup?: PluginSetup }>()
+const props = defineProps<{ schema: JsonSchema; value: Record<string, unknown>; secrets?: Record<string, boolean>; found?: string[]; choices?: Record<string, ConfigChoice[]>; busy?: boolean; saving?: boolean; setup?: PluginSetup }>()
 // `draft` reports the form as typed, so setup links can use an address before it is saved.
 const emit = defineEmits<{ save: [config: Record<string, unknown>]; draft: [config: Record<string, unknown>] }>()
 
@@ -256,7 +257,7 @@ function save() {
     </template>
     </template>
     <p v-if="stillNeeded.length" id="cfg-still-needed" class="help" data-testid="cfg-still-needed">{{ t('cf.still_needed', { fields: stillNeeded.join(', ') }) }}</p>
-    <button class="btn btn-primary" type="submit" :disabled="!valid || busy" :aria-describedby="stillNeeded.length ? 'cfg-still-needed' : undefined">{{ t('cf.save') }}</button>
+    <button v-busy="saving" class="btn btn-primary" type="submit" :disabled="!valid || (busy && !saving)" :aria-describedby="stillNeeded.length ? 'cfg-still-needed' : undefined">{{ t('cf.save') }}</button>
   </form>
 </template>
 

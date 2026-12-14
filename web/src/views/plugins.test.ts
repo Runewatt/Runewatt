@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createApp, type App } from 'vue'
+import { createApp, nextTick, type App } from 'vue'
 import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import PluginsView from './PluginsView.vue'
@@ -81,6 +81,62 @@ describe('plugin updates that need the owner', () => {
     const cards = [...el.querySelectorAll('.installed .inst')]
     expect(cards.length).toBe(1)
     expect(cards[0]!.querySelector('[data-testid="plugin-update"]')).not.toBeNull()
+  })
+
+  it('shows the approval working the moment it is pressed, ignores more presses, and gives the button back on failure', async () => {
+    const { sent } = await mountPage()
+    await until(() => !!hueCard())
+    hueCard()!.querySelector<HTMLButtonElement>('[data-testid="review-update"]')!.click()
+    await until(() => !!document.querySelector('[data-testid="update-diff"]'))
+    // The server takes its time with the install, then refuses it.
+    let refuse!: (e: Error) => void
+    const conn = useHass().conn!
+    const passOn = vi.mocked(conn.sendMessagePromise).getMockImplementation() as unknown as (msg: Record<string, unknown>) => Promise<unknown>
+    vi.spyOn(conn, 'sendMessagePromise').mockImplementation(((msg: Record<string, unknown>) => {
+      if (msg.type !== 'runewatt/plugins/install') return passOn(msg)
+      sent.push(msg)
+      return new Promise((_, reject) => (refuse = reject))
+    }) as typeof conn.sendMessagePromise)
+    const ack = document.querySelector<HTMLInputElement>('.foot .ack input'); if (ack) { ack.click(); await wait(20) }
+    const confirm = document.querySelector<HTMLButtonElement>('[data-testid="sheet-confirm"]')!
+    confirm.click()
+    await nextTick()
+    expect(confirm.getAttribute('aria-busy')).toBe('true')
+    expect(confirm.classList.contains('is-busy')).toBe(true)
+    // Not now can't put off an update that's being approved.
+    expect(document.querySelector<HTMLButtonElement>('[data-testid="update-later"]')!.disabled).toBe(true)
+    confirm.click()
+    confirm.click()
+    await wait(20)
+    expect(sent.filter((m) => m.type === 'runewatt/plugins/install')).toHaveLength(1)
+    refuse(new Error('The download failed.'))
+    await until(() => confirm.getAttribute('aria-busy') === null)
+    expect(confirm.classList.contains('is-busy')).toBe(false)
+    expect(document.querySelector('[data-testid="update-diff"]')).not.toBeNull()
+    expect(usePlugins().installed.find((p) => p.id === 'hue')?.version).not.toBe('1.5.0')
+  })
+
+  it('shows a row action working until the server answers', async () => {
+    await mountPage()
+    const card = [...document.querySelectorAll<HTMLElement>('.installed .inst')].find((c) => c.dataset.status === 'running')!
+    const stop = [...card.querySelectorAll<HTMLButtonElement>('.actions button')].find((b) => b.textContent?.trim() === 'Stop')!
+    let answer!: () => void
+    const conn = useHass().conn!
+    const passOn = vi.mocked(conn.sendMessagePromise).getMockImplementation() as unknown as (msg: Record<string, unknown>) => Promise<unknown>
+    let stops = 0
+    vi.spyOn(conn, 'sendMessagePromise').mockImplementation(((msg: Record<string, unknown>) => {
+      if (msg.type !== 'runewatt/plugins/set_enabled') return passOn(msg)
+      stops++
+      return new Promise<unknown>((resolve) => (answer = () => resolve(passOn(msg))))
+    }) as typeof conn.sendMessagePromise)
+    stop.click()
+    await nextTick()
+    expect(stop.getAttribute('aria-busy')).toBe('true')
+    stop.click()
+    expect(stops).toBe(1)
+    answer()
+    await until(() => card.dataset.status === 'disabled')
+    expect(card.querySelector('.is-busy')).toBeNull()
   })
 
   // Last: the demo house keeps the installed release for the rest of the file.
