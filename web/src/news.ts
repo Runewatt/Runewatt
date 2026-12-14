@@ -40,7 +40,7 @@ export const NEWS: NewThing[] = [
   {
     id: 'farmhouse-modern', date: '2026-12-13', where: '/plugins', crumb: ['Plugins', 'Browse', 'Themes'],
     title: 'Farmhouse Modern, a new theme pack',
-    body: 'A calm, homey look for the whole app: warm plaster, cream cards and sage green by day, deep olive with brass by night. Headings are set in Cormorant Garamond over DM Sans, corners are soft, the navigation rail turns olive, and each area card shows its room\'s photo across the top, with a faint plaster texture where a room has none. Install it from Plugins › Browse › Themes, then pick it in Settings › Appearance.',
+    body: 'A calm, homey look for the whole app: warm plaster, cream cards and sage green by day, deep olive with brass by night. Headings are set in Cormorant Garamond over DM Sans, corners are soft, the navigation rail turns olive, and each area card shows its room\'s photo across the top, with a faint plaster texture where a room has none. Text is light and quiet, selected tabs turn olive, and lights and heating glow in soft honey and terracotta. Install it from Plugins › Browse › Themes, then pick it in Settings › Appearance.',
   },
   {
     id: 'area-photos', date: '2026-12-13', where: '/settings/areas', crumb: ['Settings', 'Areas'],

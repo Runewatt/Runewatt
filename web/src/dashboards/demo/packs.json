@@ -1496,9 +1496,9 @@
      "accent": "#4A5743",
      "accent-ink": "#FCFBF6",
      "on": "#4A5743",
-     "warn": "#875A14",
+     "warn": "#8A6420",
      "danger": "#A33A2E",
-     "glow": "#E3B062",
+     "glow": "#D9B77E",
      "selection": "#4A5743",
      "selection-ink": "#FCFBF6",
      "link": "#4A5743",
@@ -1506,10 +1506,10 @@
      "notice-ink": "#FFFFFF",
      "focus": "#4A5743",
      "shadow": "#3B3A2E",
-     "state-light": "#B08440",
-     "state-heat": "#A9562F",
+     "state-light": "#C9A66B",
+     "state-heat": "#A65A42",
      "state-cool": "#3F6A80",
-     "state-open": "#875A14",
+     "state-open": "#8A6420",
      "state-locked": "#4A5743",
      "state-alarm": "#A33A2E",
      "state-motion": "#6E5390"
@@ -1529,15 +1529,22 @@
     },
     "headings": {
      "weight": 500,
-     "tracking": 0
+     "tracking": 0,
+     "icons": false
+    },
+    "weights": {
+     "body": 400,
+     "label": 500,
+     "strong": 500
     },
     "effects": {
-     "glow": 0.8,
+     "glow": 0.3,
      "elevation": 0,
      "border": "line",
      "pills": "corners",
      "shadow": "soft",
-     "iconStroke": 1.5
+     "iconStroke": 1.5,
+     "selected": "selection"
     },
     "photos": {
      "layout": "top",
@@ -1571,9 +1578,9 @@
      "accent": "#BCC9A8",
      "accent-ink": "#253020",
      "on": "#BCC9A8",
-     "warn": "#E0B160",
+     "warn": "#D8B46E",
      "danger": "#F08A78",
-     "glow": "#F2C27A",
+     "glow": "#E3C48C",
      "selection": "#BCC9A8",
      "selection-ink": "#253020",
      "link": "#C9D5B6",
@@ -1581,10 +1588,10 @@
      "notice-ink": "#2A2416",
      "focus": "#BCC9A8",
      "shadow": "#0E120D",
-     "state-light": "#E2B56C",
-     "state-heat": "#F0A07A",
+     "state-light": "#D8B97E",
+     "state-heat": "#D9937A",
      "state-cool": "#8FC0D8",
-     "state-open": "#E0B160",
+     "state-open": "#D8B46E",
      "state-locked": "#BCC9A8",
      "state-alarm": "#F08A78",
      "state-motion": "#C6A8E8"
@@ -1604,15 +1611,22 @@
     },
     "headings": {
      "weight": 500,
-     "tracking": 0
+     "tracking": 0,
+     "icons": false
+    },
+    "weights": {
+     "body": 400,
+     "label": 500,
+     "strong": 500
     },
     "effects": {
-     "glow": 0.8,
+     "glow": 0.3,
      "elevation": 0,
      "border": "line",
      "pills": "corners",
      "shadow": "soft",
-     "iconStroke": 1.5
+     "iconStroke": 1.5,
+     "selected": "selection"
     },
     "photos": {
      "layout": "top",

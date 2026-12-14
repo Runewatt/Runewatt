@@ -521,6 +521,10 @@ The polyglot case installs, but the re-encode strips its payload.
     in.
   - Soft corners (6, 10 and 14 px) with buttons, chips and tabs taking the small radius
     (`pills: corners`), and thin icons (`iconStroke: 1.5`).
+  - Quiet text: DM Sans at 400 for text and 500 for labels, buttons and navigation (`weights`),
+    plain serif section headings without icons (`headings.icons: false`), and selected tabs and
+    chips in olive (sage at night) instead of ink (`effects.selected: selection`).
+  - Muted warmth: lights on in honey, heat in terracotta, and a faint light glow (`glow: 0.3`).
   - Every pair the UI draws passes WCAG AA, including the nav rail's (`packs.test.ts`).
 
 One pack per style rather than a bundle: each look gets its own Browse card and preview, its own

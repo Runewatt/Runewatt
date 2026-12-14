@@ -123,11 +123,14 @@ def plaster(path, side=256, seed=7):
             px[x, y] = (128, 122, 108, int(a * 255))
     img.save(path, optimize=True)
 
+# Packs whose icon shows a theme other than the first by file name.
+ICON_THEME = {"farmhouse-modern": "farmhouse-modern.json"}
+
 def app_theme_icons():
     for name in sorted(os.listdir(here)):
         folder = os.path.join(here, name, "pkg", "app-themes")
         if os.path.isdir(folder):
-            first = sorted(os.listdir(folder))[0]
+            first = ICON_THEME.get(name) or sorted(os.listdir(folder))[0]
             theme = json.load(open(os.path.join(folder, first), encoding="utf-8"))
             icon_app_theme(os.path.join(here, name, "pkg", "assets", "icon.png"), theme)
 
