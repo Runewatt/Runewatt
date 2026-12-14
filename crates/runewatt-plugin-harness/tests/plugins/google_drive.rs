@@ -1,5 +1,6 @@
 use runewatt_harness::fakes::google_drive::{CLIENT_ID, CLIENT_SECRET, GoogleDrive, REFRESH_TOKEN, USER_CODE};
 use runewatt_harness::*;
+use std::time::Duration;
 
 const NAME: &str = "runewatt-20261130-030000.rwbackup";
 
@@ -23,14 +24,28 @@ fn config(extra: Value) -> Value {
     c
 }
 
-/// Signed in the way a person would: the first start names the code, they allow it, and the
-/// restart picks the sign-in up.
+/// The setup status entity's state.
+fn status(h: &Harness) -> String {
+    h.state(&h.find("sensor", "connection")).state.clone()
+}
+
+/// The code the setup panel shows.
+fn shown_code(h: &Harness) -> Value {
+    h.attr(&h.find("sensor", "connection"), "sign_in")
+}
+
+/// Signed in the way a person would: the setup panel shows the code, they allow it, and the
+/// plugin, asking every few seconds, picks the sign-in up without a restart.
 fn signed_in(d: &GoogleDrive, extra: Value) -> Harness {
     let mut h = harness(d, config(extra));
-    let err = h.init().unwrap_err();
-    assert!(err.contains(USER_CODE) && err.contains("google.com/device"), "{err}");
+    h.init().unwrap();
+    assert_eq!(status(&h), "needs_pairing");
+    let sign_in = shown_code(&h);
+    assert_eq!(sign_in["code"], USER_CODE);
+    assert_eq!(sign_in["url"], "https://www.google.com/device");
     d.allow_sign_in();
-    h.restart().unwrap();
+    h.advance(Duration::from_secs(5)).unwrap();
+    assert_eq!(status(&h), "connected");
     h
 }
 
@@ -114,17 +129,27 @@ fn uses_only_folders_it_made() {
 fn waits_for_the_sign_in_and_starts_over_when_the_code_runs_out() {
     let d = GoogleDrive::new();
     let mut h = harness(&d, config(json!({})));
-    assert!(h.init().unwrap_err().contains(USER_CODE));
-    let err = h.restart().unwrap_err();
-    assert!(err.contains(USER_CODE), "{err}");
-    assert_eq!(d.state().device_codes, 1);
-    d.expire_device_code();
-    assert!(h.restart().unwrap_err().contains(USER_CODE));
-    assert_eq!(d.state().device_codes, 2);
-    d.allow_sign_in();
+    h.init().unwrap();
+    assert_eq!(shown_code(&h)["code"], USER_CODE);
+    assert!(h.backup_list().unwrap_err().contains("isn't signed in yet"));
+    h.advance(Duration::from_secs(15)).unwrap();
+    assert_eq!(status(&h), "needs_pairing");
+    // A restart picks the same code up.
     h.restart().unwrap();
+    assert_eq!(shown_code(&h)["code"], USER_CODE);
+    assert_eq!(d.state().device_codes, 1);
+    // Run out: a new code, shown by itself.
+    d.expire_device_code();
+    h.advance(Duration::from_secs(5)).unwrap();
+    assert_eq!(d.state().device_codes, 2);
+    assert_eq!(shown_code(&h)["code"], USER_CODE);
+    d.allow_sign_in();
+    h.advance(Duration::from_secs(5)).unwrap();
+    assert_eq!(status(&h), "connected");
     h.backup_put(NAME, b"x").unwrap();
     assert_eq!(h.backup_list().unwrap(), [NAME]);
+    h.call("google_drive.test_connection", &[], json!({})).unwrap();
+    assert!(h.call("google_drive.sign_in", &[], json!({})).unwrap_err().contains("already signed in"));
 }
 
 #[test]

@@ -31,6 +31,8 @@ pub struct State {
     /// The device code waiting for a sign-in, and whether it has been allowed.
     device: Option<(String, bool)>,
     pub device_codes: u32,
+    /// Times the token endpoint was asked whether the code was entered.
+    pub device_polls: u32,
     /// The one refresh token that works now; each renewal replaces it.
     pub refresh_token: String,
     pub access_token: String,
@@ -68,6 +70,10 @@ impl OneDrive {
     /// The device code runs out (15 minutes pass).
     pub fn expire_device_code(&self) {
         self.0.lock().unwrap().device = None;
+    }
+    /// The person removes the app's access: the refresh token stops working.
+    pub fn revoke_refresh_token(&self) {
+        self.0.lock().unwrap().refresh_token = "revoked".into();
     }
     pub fn expire_access_token(&self) {
         self.0.lock().unwrap().access_token = "expired".into();
@@ -145,6 +151,9 @@ impl State {
         self.tenant = tenant.to_owned();
         if r.method != "POST" || r.form("client_id").as_deref() != Some(CLIENT_ID) {
             return oauth("invalid_client");
+        }
+        if r.form("grant_type").as_deref() == Some("urn:ietf:params:oauth:grant-type:device_code") {
+            self.device_polls += 1;
         }
         match (op, r.form("grant_type").as_deref()) {
             ("devicecode", _) => {

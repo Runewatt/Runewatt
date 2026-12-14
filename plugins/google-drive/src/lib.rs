@@ -1,9 +1,9 @@
 //! Google Drive for Runewatt's off-site backup copies (`runewatt:backup@0.1.0`, docs/backups.md).
 //!
 //! It signs in with your own Google OAuth client (type "TVs and Limited Input devices")
-//! through the device flow: the plugin's error names a short code and google.com/device, you
-//! enter it there, and the next start trades the waiting sign-in for a refresh token, kept in
-//! the plugin's storage. The client asks only for `drive.file`: it can see the files and
+//! through the device flow: the setup panel shows a short code and google.com/device, you
+//! enter it there, and the plugin, asking Google every few seconds, trades the waiting sign-in
+//! for a refresh token, kept in the plugin's storage. The client asks only for `drive.file`: it can see the files and
 //! folders it made itself, and nothing else in your Drive.
 //!
 //! Copies go in one folder the plugin makes (`Runewatt backups` unless set), found again by
@@ -14,13 +14,14 @@
 use runewatt_plugin_sdk::backup::{self, Step, Transfer};
 use runewatt_plugin_sdk::http::{Request, Response};
 use runewatt_plugin_sdk::prelude::*;
+use runewatt_plugin_sdk::services::ServiceDef;
+use runewatt_plugin_sdk::setup::device::{self, Flow};
 use runewatt_plugin_sdk::util::percent_encode;
 
 const OAUTH: &str = "https://oauth2.googleapis.com";
 const API: &str = "https://www.googleapis.com/drive/v3";
 const UPLOAD: &str = "https://www.googleapis.com/upload/drive/v3";
 const SCOPE: &str = "https://www.googleapis.com/auth/drive.file";
-const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 const FOLDER_TYPE: &str = "application/vnd.google-apps.folder";
 /// A part: four times the 256 KiB Google wants every part but the last to be a multiple of.
 const PART: u32 = backup::PART_MAX;
@@ -35,9 +36,15 @@ struct Drive {
     folder: Option<String>,
     /// The kept folder ID has been checked since this start.
     folder_checked: bool,
-    refresh_token: String,
+    /// None until signed in.
+    refresh_token: Option<String>,
     access_token: Option<String>,
+    /// The setup panel's status: connected, or waiting for the code to be entered.
+    status: Entity,
+    sign_in: Flow,
 }
+
+const NOT_SIGNED_IN: &str = "Google Drive isn't signed in yet: enter the code shown in the plugin's setup";
 
 fn text(c: &Value, key: &str) -> String {
     c[key].as_str().unwrap_or_default().trim().to_owned()
@@ -87,12 +94,15 @@ fn oauth_error(r: &Response) -> String {
 impl Drive {
     /// A new access token from the refresh token (Google keeps the same refresh token).
     fn renew(&mut self) -> Result<String> {
+        let Some(refresh_token) = self.refresh_token.clone() else {
+            return Err(Error::Host(HostError::Unavailable(NOT_SIGNED_IN.into())));
+        };
         let r = Request::post(format!("{OAUTH}/token"))
             .form(&[
                 ("grant_type", "refresh_token"),
                 ("client_id", &self.client_id),
                 ("client_secret", &self.client_secret),
-                ("refresh_token", &self.refresh_token),
+                ("refresh_token", &refresh_token),
             ])
             .send()?;
         if !r.ok() {
@@ -103,10 +113,17 @@ impl Drive {
                     r.status
                 ))));
             }
-            // Revoked, or expired (as happens after a week to clients still in testing).
+            // Revoked, or expired (as happens after a week to clients still in testing): sign
+            // in afresh, and don't take a given token that was turned down again.
             storage::delete("refresh_token")?;
+            storage::set("rejected", refresh_token.as_bytes())?;
+            self.refresh_token = None;
+            self.access_token = None;
+            if let Err(e) = self.sign_in.restart(&mut self.status) {
+                self.status.set("needs_pairing", json!({ "error": format!("Couldn't start a new sign-in: {e}") }))?;
+            }
             return Err(Error::Host(HostError::Denied(
-                "Google no longer accepts the sign-in: restart the plugin to sign in again".into(),
+                "Google no longer accepts the sign-in: sign in again with the code in the plugin's setup".into(),
             )));
         }
         let v: Value = r.json()?;
@@ -369,80 +386,20 @@ impl Drive {
     }
 }
 
-/// Ask Google for a new device code, keep it, and say where to enter it.
-fn start_sign_in(client_id: &str) -> Result<Error> {
-    let r = Request::post(format!("{OAUTH}/device/code")).form(&[("client_id", client_id), ("scope", SCOPE)]).send()?;
-    if !r.ok() {
-        return Ok(Error::invalid(format!(
-            "Google refused to start a sign-in (HTTP {} {}). Check the client ID, and that the client's type is \
-             TVs and Limited Input devices",
-            r.status,
-            oauth_error(&r)
-        )));
-    }
-    let v: Value = r.json()?;
-    let (Some(code), Some(user_code)) = (v["device_code"].as_str(), v["user_code"].as_str()) else {
-        return Err(Error::msg("Google sent no device code"));
-    };
-    let uri =
-        v["verification_url"].as_str().or(v["verification_uri"].as_str()).unwrap_or("https://www.google.com/device");
-    storage::set("device_code", code.as_bytes())?;
-    storage::set("device_prompt", format!("{uri}|{user_code}").as_bytes())?;
-    Ok(waiting(uri, user_code))
-}
-
-fn waiting(uri: &str, user_code: &str) -> Error {
-    Error::invalid(format!(
-        "sign in to Google Drive: open {uri}, enter the code {user_code} and allow it, then restart the plugin \
-         (within 30 minutes)"
-    ))
-}
-
-/// The refresh token: given, kept from an earlier sign-in, or from a device sign-in that has
-/// now been allowed. Until then, an error that says where to sign in.
-fn refresh_token(client_id: &str, client_secret: &str, c: &Value) -> Result<String> {
+/// The refresh token: given, or kept from an earlier sign-in. None until someone signs in.
+fn known_token(client_id: &str, c: &Value) -> Result<Option<String>> {
     // A sign-in belongs to the client it was made with, and so does the folder it made.
     if stored("owner")?.as_deref() != Some(client_id) {
-        for key in ["refresh_token", "device_code", "device_prompt", "folder"] {
+        for key in ["refresh_token", "device_code", "device_prompt", "folder", "sign_in", "rejected"] {
             storage::delete(key)?;
         }
         storage::set("owner", client_id.as_bytes())?;
     }
     let given = text(c, "refresh_token");
-    if !given.is_empty() {
-        return Ok(given);
+    if !given.is_empty() && stored("rejected")?.as_deref() != Some(given.as_str()) {
+        return Ok(Some(given));
     }
-    if let Some(t) = stored("refresh_token")? {
-        return Ok(t);
-    }
-    let Some(device_code) = stored("device_code")? else { return Err(start_sign_in(client_id)?) };
-    let r = Request::post(format!("{OAUTH}/token"))
-        .form(&[
-            ("grant_type", DEVICE_GRANT),
-            ("client_id", client_id),
-            ("client_secret", client_secret),
-            ("device_code", &device_code),
-        ])
-        .send()?;
-    if r.ok() {
-        let token =
-            r.json::<Value>()?["refresh_token"].as_str().map(str::to_owned).ok_or("Google sent no refresh token")?;
-        storage::set("refresh_token", token.as_bytes())?;
-        storage::delete("device_code")?;
-        storage::delete("device_prompt")?;
-        info!("signed in to Google Drive");
-        return Ok(token);
-    }
-    match oauth_error(&r).as_str() {
-        "authorization_pending" | "slow_down" => {
-            let prompt = stored("device_prompt")?.unwrap_or_default();
-            let (uri, user_code) = prompt.split_once('|').unwrap_or(("https://www.google.com/device", "?"));
-            Err(waiting(uri, user_code))
-        }
-        "invalid_client" => Err(Error::invalid("Google didn't accept the client ID and secret together")),
-        // Expired, declined or unknown: a new code.
-        _ => Err(start_sign_in(client_id)?),
-    }
+    stored("refresh_token")
 }
 
 impl Plugin for Drive {
@@ -462,13 +419,27 @@ impl Plugin for Drive {
             }
             f => f,
         };
-        let refresh_token = refresh_token(&client_id, &client_secret, &c)?;
+        let refresh_token = known_token(&client_id, &c)?;
         // The folder found or made before, if it had this name.
         let folder = stored("folder")?
             .and_then(|s| s.rsplit_once('|').map(|(n, id)| (n.to_owned(), id.to_owned())))
             .filter(|(n, _)| *n == folder_name)
             .map(|(_, id)| id);
-        Ok(Drive {
+        for (service, description) in [
+            ("sign_in", "Get a new code to sign in to Google with."),
+            ("test_connection", "Check that Google Drive answers and the folder can be read."),
+        ] {
+            ServiceDef::new("google_drive", service).description(description).register()?;
+        }
+        let status = Entity::register(
+            EntityDescription::new("sensor", "connection").name("Google Drive connection").diagnostic(),
+            if refresh_token.is_some() { "connected" } else { "needs_pairing" },
+            json!({}),
+        )?;
+        let sign_in = Flow::new("Google", &format!("{OAUTH}/device/code"), &format!("{OAUTH}/token"))
+            .start_with(&[("client_id", &client_id), ("scope", SCOPE)])
+            .poll_with(&[("client_id", &client_id), ("client_secret", &client_secret)]);
+        let mut me = Drive {
             client_id,
             client_secret,
             folder_name,
@@ -476,10 +447,55 @@ impl Plugin for Drive {
             folder_checked: false,
             refresh_token,
             access_token: None,
-        })
+            status,
+            sign_in,
+        };
+        if me.refresh_token.is_none() {
+            me.sign_in.begin(&mut me.status).map_err(|e| {
+                Error::invalid(format!(
+                    "Google refused to start a sign-in ({e}). Check the client ID, and that the client's type is \
+                     TVs and Limited Input devices"
+                ))
+            })?;
+        }
+        Ok(me)
+    }
+
+    fn on_timer(&mut self, timer: &str) -> Result<()> {
+        if timer != device::TIMER {
+            return Ok(());
+        }
+        let Some(tokens) = self.sign_in.on_timer(&mut self.status)? else { return Ok(()) };
+        let Some(token) = tokens["refresh_token"].as_str().filter(|t| !t.is_empty()) else {
+            self.status
+                .set("needs_pairing", json!({ "error": "Google sent no refresh token. Choose Get a new code." }))?;
+            return Ok(());
+        };
+        storage::set("refresh_token", token.as_bytes())?;
+        storage::delete("rejected")?;
+        self.refresh_token = Some(token.to_owned());
+        self.access_token = tokens["access_token"].as_str().map(str::to_owned);
+        self.status.set("connected", json!({}))?;
+        info!("signed in to Google Drive");
+        Ok(())
     }
 
     fn on_service_call(&mut self, call: ServiceCall) -> Result<Option<Value>> {
+        if call.is("google_drive", "sign_in") {
+            if self.refresh_token.is_some() {
+                return Err(Error::invalid("Google Drive is already signed in"));
+            }
+            self.sign_in.restart(&mut self.status)?;
+            return Ok(None);
+        }
+        if call.is("google_drive", "test_connection") {
+            if self.refresh_token.is_none() {
+                return Err(Error::invalid(NOT_SIGNED_IN));
+            }
+            self.step(Step::List)?;
+            self.status.set("connected", json!({}))?;
+            return Ok(None);
+        }
         match Step::from_call(&call) {
             Some(step) => self.step(step?).map(Some),
             None => Err(call.unsupported()),

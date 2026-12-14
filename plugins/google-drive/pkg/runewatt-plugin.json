@@ -13,6 +13,9 @@
   "domains": [
     "google_drive"
   ],
+  "entity_domains": [
+    "sensor"
+  ],
   "extensions": [
     "runewatt:backup@0.1.0"
   ],
@@ -63,6 +66,21 @@
         "format": "password"
       }
     }
+  },
+  "setup": {
+    "instructions": "Enter the client ID and secret of your Google OAuth client and save. A code appears here: open the address on any phone or computer, enter the code and allow access. This page turns to Connected by itself.",
+    "status_entity": {
+      "domain": "sensor",
+      "unique_id": "connection"
+    },
+    "test_service": "google_drive.test_connection",
+    "actions": [
+      {
+        "service": "google_drive.sign_in",
+        "title": "Get a new code",
+        "description": "Start the sign-in again with a fresh code, if the last one ran out."
+      }
+    ]
   },
   "keywords": [
     "cloud"

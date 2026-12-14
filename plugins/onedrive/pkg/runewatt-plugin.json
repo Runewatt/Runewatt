@@ -13,6 +13,9 @@
   "domains": [
     "onedrive"
   ],
+  "entity_domains": [
+    "sensor"
+  ],
   "extensions": [
     "runewatt:backup@0.1.0"
   ],
@@ -65,6 +68,21 @@
         "format": "password"
       }
     }
+  },
+  "setup": {
+    "instructions": "Enter the Application (client) ID of your Microsoft app and save. A code appears here: open the address on any phone or computer, enter the code and allow access. This page turns to Connected by itself.",
+    "status_entity": {
+      "domain": "sensor",
+      "unique_id": "connection"
+    },
+    "test_service": "onedrive.test_connection",
+    "actions": [
+      {
+        "service": "onedrive.sign_in",
+        "title": "Get a new code",
+        "description": "Start the sign-in again with a fresh code, if the last one ran out."
+      }
+    ]
   },
   "keywords": [
     "cloud"

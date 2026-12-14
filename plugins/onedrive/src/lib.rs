@@ -1,9 +1,9 @@
 //! OneDrive for Runewatt's off-site backup copies (`runewatt:backup@0.1.0`, docs/backups.md).
 //!
-//! It signs in with your own Microsoft app registration through the device code flow: the
-//! plugin's error names a short code and microsoft.com/devicelogin, you enter it there, and the
-//! next start trades the waiting sign-in for a refresh token, kept in the plugin's storage.
-//! Microsoft replaces the refresh token each time an access token is renewed, so the newest is
+//! It signs in with your own Microsoft app registration through the device code flow: the setup
+//! panel shows a short code and microsoft.com/devicelogin, you enter it there, and the plugin,
+//! asking Microsoft every few seconds, trades the waiting sign-in for a refresh token, kept in
+//! the plugin's storage. Microsoft replaces the refresh token each time an access token is renewed, so the newest is
 //! kept. The app asks only for `Files.ReadWrite.AppFolder`: it can reach its own folder under
 //! Apps in your OneDrive and nothing else.
 //!
@@ -16,12 +16,13 @@
 use runewatt_plugin_sdk::backup::{self, Step, Transfer};
 use runewatt_plugin_sdk::http::{Request, Response};
 use runewatt_plugin_sdk::prelude::*;
+use runewatt_plugin_sdk::services::ServiceDef;
+use runewatt_plugin_sdk::setup::device::{self, Flow};
 use runewatt_plugin_sdk::util::percent_encode;
 
 const LOGIN: &str = "https://login.microsoftonline.com";
 const GRAPH: &str = "https://graph.microsoft.com/v1.0";
 const SCOPE: &str = "Files.ReadWrite.AppFolder offline_access";
-const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 /// A part: three times the 320 KiB OneDrive wants every part but the last to be a multiple of,
 /// and under the most a plugin may send in one request.
 const PART: u32 = 3 * 320 * 1024;
@@ -33,9 +34,15 @@ struct OneDrive {
     tenant: String,
     /// Percent-encoded path segments under the app folder, each starting with `/`: "" or "/house".
     folder: String,
-    refresh_token: String,
+    /// None until signed in.
+    refresh_token: Option<String>,
     access_token: Option<String>,
+    /// The setup panel's status: connected, or waiting for the code to be entered.
+    status: Entity,
+    sign_in: Flow,
 }
+
+const NOT_SIGNED_IN: &str = "OneDrive isn't signed in yet: enter the code shown in the plugin's setup";
 
 fn text(c: &Value, key: &str) -> String {
     c[key].as_str().unwrap_or_default().trim().to_owned()
@@ -79,11 +86,14 @@ impl OneDrive {
 
     /// A new access token from the refresh token, keeping the replacement refresh token.
     fn renew(&mut self) -> Result<String> {
+        let Some(refresh_token) = self.refresh_token.clone() else {
+            return Err(Error::Host(HostError::Unavailable(NOT_SIGNED_IN.into())));
+        };
         let r = Request::post(format!("{LOGIN}/{}/oauth2/v2.0/token", self.tenant))
             .form(&[
                 ("grant_type", "refresh_token"),
                 ("client_id", &self.client_id),
-                ("refresh_token", &self.refresh_token),
+                ("refresh_token", &refresh_token),
                 ("scope", SCOPE),
             ])
             .send()?;
@@ -95,16 +105,21 @@ impl OneDrive {
                     r.status
                 ))));
             }
-            // Revoked or expired: the next start signs in afresh.
+            // Revoked or expired: sign in afresh.
             storage::delete("refresh_token")?;
+            self.refresh_token = None;
+            self.access_token = None;
+            if let Err(e) = self.sign_in.restart(&mut self.status) {
+                self.status.set("needs_pairing", json!({ "error": format!("Couldn't start a new sign-in: {e}") }))?;
+            }
             return Err(Error::Host(HostError::Denied(
-                "Microsoft no longer accepts the sign-in: restart the plugin to sign in again".into(),
+                "Microsoft no longer accepts the sign-in: sign in again with the code in the plugin's setup".into(),
             )));
         }
         let v: Value = r.json()?;
         let token = v["access_token"].as_str().map(str::to_owned).ok_or("Microsoft sent no access token")?;
         if let Some(next) = v["refresh_token"].as_str().filter(|t| !t.is_empty()) {
-            self.refresh_token = next.to_owned();
+            self.refresh_token = Some(next.to_owned());
             storage::set("refresh_token", next.as_bytes())?;
         }
         self.access_token = Some(token.clone());
@@ -289,43 +304,12 @@ impl OneDrive {
     }
 }
 
-/// Ask Microsoft for a new device code, keep it, and say where to enter it.
-fn start_sign_in(client_id: &str, tenant: &str) -> Result<Error> {
-    let r = Request::post(format!("{LOGIN}/{tenant}/oauth2/v2.0/devicecode"))
-        .form(&[("client_id", client_id), ("scope", SCOPE)])
-        .send()?;
-    if !r.ok() {
-        return Ok(Error::invalid(format!(
-            "Microsoft refused to start a sign-in (HTTP {} {}). Check the client ID, that the app allows public \
-             client flows, and the tenant",
-            r.status,
-            oauth_error(&r)
-        )));
-    }
-    let v: Value = r.json()?;
-    let (Some(code), Some(user_code)) = (v["device_code"].as_str(), v["user_code"].as_str()) else {
-        return Err(Error::msg("Microsoft sent no device code"));
-    };
-    let uri = v["verification_uri"].as_str().unwrap_or("https://microsoft.com/devicelogin");
-    storage::set("device_code", code.as_bytes())?;
-    storage::set("device_prompt", format!("{uri}|{user_code}").as_bytes())?;
-    Ok(waiting(uri, user_code))
-}
-
-fn waiting(uri: &str, user_code: &str) -> Error {
-    Error::invalid(format!(
-        "sign in to OneDrive: open {uri}, enter the code {user_code} and allow it, then restart the plugin \
-         (within 15 minutes)"
-    ))
-}
-
-/// The refresh token: given, kept from an earlier sign-in, or from a device sign-in that has
-/// now been allowed. Until then, an error that says where to sign in.
-fn refresh_token(client_id: &str, tenant: &str, c: &Value) -> Result<String> {
+/// The refresh token: given, or kept from an earlier sign-in. None until someone signs in.
+fn known_token(client_id: &str, tenant: &str, c: &Value) -> Result<Option<String>> {
     // A sign-in belongs to the app and tenant it was made with.
     let owner = format!("{client_id}|{tenant}");
     if stored("owner")?.as_deref() != Some(owner.as_str()) {
-        for key in ["refresh_token", "given", "device_code", "device_prompt"] {
+        for key in ["refresh_token", "given", "device_code", "device_prompt", "sign_in"] {
             storage::delete(key)?;
         }
         storage::set("owner", owner.as_bytes())?;
@@ -335,35 +319,9 @@ fn refresh_token(client_id: &str, tenant: &str, c: &Value) -> Result<String> {
     if !given.is_empty() && stored("given")?.as_deref() != Some(given.as_str()) {
         storage::set("given", given.as_bytes())?;
         storage::set("refresh_token", given.as_bytes())?;
-        return Ok(given);
+        return Ok(Some(given));
     }
-    if let Some(t) = stored("refresh_token")? {
-        return Ok(t);
-    }
-    let Some(device_code) = stored("device_code")? else { return Err(start_sign_in(client_id, tenant)?) };
-    let r = Request::post(format!("{LOGIN}/{tenant}/oauth2/v2.0/token"))
-        .form(&[("grant_type", DEVICE_GRANT), ("client_id", client_id), ("device_code", &device_code)])
-        .send()?;
-    if r.ok() {
-        let token = r.json::<Value>()?["refresh_token"]
-            .as_str()
-            .map(str::to_owned)
-            .ok_or("Microsoft sent no refresh token (is offline_access allowed?)")?;
-        storage::set("refresh_token", token.as_bytes())?;
-        storage::delete("device_code")?;
-        storage::delete("device_prompt")?;
-        info!("signed in to OneDrive");
-        return Ok(token);
-    }
-    match oauth_error(&r).as_str() {
-        "authorization_pending" | "slow_down" => {
-            let prompt = stored("device_prompt")?.unwrap_or_default();
-            let (uri, user_code) = prompt.split_once('|').unwrap_or(("https://microsoft.com/devicelogin", "?"));
-            Err(waiting(uri, user_code))
-        }
-        // Expired, declined or unknown: a new code.
-        _ => Err(start_sign_in(client_id, tenant)?),
-    }
+    stored("refresh_token")
 }
 
 /// A tenant as it goes in the sign-in address: `common`, `consumers`, `organizations`, a
@@ -394,11 +352,71 @@ impl Plugin for OneDrive {
             folder.push('/');
             folder.push_str(&percent_encode(seg));
         }
-        let refresh_token = refresh_token(&client_id, &tenant, &c)?;
-        Ok(OneDrive { client_id, tenant, folder, refresh_token, access_token: None })
+        let refresh_token = known_token(&client_id, &tenant, &c)?;
+        for (service, description) in [
+            ("sign_in", "Get a new code to sign in to Microsoft with."),
+            ("test_connection", "Check that OneDrive answers and the app folder can be read."),
+        ] {
+            ServiceDef::new("onedrive", service).description(description).register()?;
+        }
+        let status = Entity::register(
+            EntityDescription::new("sensor", "connection").name("OneDrive connection").diagnostic(),
+            if refresh_token.is_some() { "connected" } else { "needs_pairing" },
+            json!({}),
+        )?;
+        let devicecode = format!("{LOGIN}/{tenant}/oauth2/v2.0/devicecode");
+        let token = format!("{LOGIN}/{tenant}/oauth2/v2.0/token");
+        let sign_in = Flow::new("Microsoft", &devicecode, &token)
+            .start_with(&[("client_id", &client_id), ("scope", SCOPE)])
+            .poll_with(&[("client_id", &client_id)]);
+        let mut me = OneDrive { client_id, tenant, folder, refresh_token, access_token: None, status, sign_in };
+        if me.refresh_token.is_none() {
+            me.sign_in.begin(&mut me.status).map_err(|e| {
+                Error::invalid(format!(
+                    "Microsoft refused to start a sign-in ({e}). Check the client ID, that the app allows public \
+                     client flows, and the tenant"
+                ))
+            })?;
+        }
+        Ok(me)
+    }
+
+    fn on_timer(&mut self, timer: &str) -> Result<()> {
+        if timer != device::TIMER {
+            return Ok(());
+        }
+        let Some(tokens) = self.sign_in.on_timer(&mut self.status)? else { return Ok(()) };
+        let Some(token) = tokens["refresh_token"].as_str().filter(|t| !t.is_empty()) else {
+            self.status.set(
+                "needs_pairing",
+                json!({ "error": "Microsoft sent no refresh token: allow offline_access for the app, then choose Get a new code." }),
+            )?;
+            return Ok(());
+        };
+        storage::set("refresh_token", token.as_bytes())?;
+        self.refresh_token = Some(token.to_owned());
+        self.access_token = tokens["access_token"].as_str().map(str::to_owned);
+        self.status.set("connected", json!({}))?;
+        info!("signed in to OneDrive");
+        Ok(())
     }
 
     fn on_service_call(&mut self, call: ServiceCall) -> Result<Option<Value>> {
+        if call.is("onedrive", "sign_in") {
+            if self.refresh_token.is_some() {
+                return Err(Error::invalid("OneDrive is already signed in"));
+            }
+            self.sign_in.restart(&mut self.status)?;
+            return Ok(None);
+        }
+        if call.is("onedrive", "test_connection") {
+            if self.refresh_token.is_none() {
+                return Err(Error::invalid(NOT_SIGNED_IN));
+            }
+            self.list()?;
+            self.status.set("connected", json!({}))?;
+            return Ok(None);
+        }
         match Step::from_call(&call) {
             Some(step) => self.step(step?).map(Some),
             None => Err(call.unsupported()),

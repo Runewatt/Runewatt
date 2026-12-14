@@ -1,5 +1,6 @@
 use runewatt_harness::fakes::onedrive::{CLIENT_ID, CONTENT_HOST, OneDrive, USER_CODE};
 use runewatt_harness::*;
+use std::time::Duration;
 
 const NAME: &str = "runewatt-20261130-030000.rwbackup";
 
@@ -20,14 +21,32 @@ fn harness(d: &OneDrive, cfg: Value) -> Harness {
     try_harness(d, cfg).unwrap()
 }
 
-/// Signed in the way a person would: the first start names the code, they allow it, and the
-/// restart picks the sign-in up.
+/// The setup status entity's state.
+fn status(h: &Harness) -> String {
+    h.state(&h.find("sensor", "connection")).state.clone()
+}
+
+/// The code the setup panel shows.
+fn shown_code(h: &Harness) -> Value {
+    h.attr(&h.find("sensor", "connection"), "sign_in")
+}
+
+/// Signed in the way a person would: the setup panel shows the code, they allow it, and the
+/// plugin, asking every few seconds, picks the sign-in up without a restart.
 fn signed_in(d: &OneDrive, folder: &str) -> Harness {
     let mut h = harness(d, json!({ "client_id": CLIENT_ID, "folder": folder }));
-    let err = h.init().unwrap_err();
-    assert!(err.contains(USER_CODE) && err.contains("microsoft.com/devicelogin"), "{err}");
+    h.init().unwrap();
+    assert_eq!(status(&h), "needs_pairing");
+    let sign_in = shown_code(&h);
+    assert_eq!(sign_in["code"], USER_CODE);
+    assert_eq!(sign_in["url"], "https://microsoft.com/devicelogin");
+    assert!(sign_in["expires_at"].as_u64().is_some(), "{sign_in}");
+    let error = h.attr(&h.find("sensor", "connection"), "error");
+    assert!(error.as_str().unwrap().contains(USER_CODE), "older servers show the code in words: {error}");
     d.allow_sign_in();
-    h.restart().unwrap();
+    h.advance(Duration::from_secs(5)).unwrap();
+    assert_eq!(status(&h), "connected");
+    assert!(shown_code(&h).is_null());
     h
 }
 
@@ -101,19 +120,67 @@ fn an_expired_download_address_is_fetched_again() {
 fn waits_for_the_sign_in_and_starts_over_when_the_code_runs_out() {
     let d = OneDrive::new();
     let mut h = harness(&d, json!({ "client_id": CLIENT_ID, "tenant": "consumers" }));
-    assert!(h.init().unwrap_err().contains(USER_CODE));
-    // Not allowed yet: the same code, still waiting.
-    let err = h.restart().unwrap_err();
-    assert!(err.contains(USER_CODE), "{err}");
+    h.init().unwrap();
+    assert_eq!(shown_code(&h)["code"], USER_CODE);
+    assert!(h.backup_list().unwrap_err().contains("isn't signed in yet"));
+    // Not allowed yet: still waiting, asking at the interval Microsoft gave.
+    h.advance(Duration::from_secs(20)).unwrap();
+    assert_eq!(status(&h), "needs_pairing");
+    let polls = d.state().device_polls;
+    assert_eq!(polls, 4, "every 5 seconds");
+    // A restart picks the same code up.
+    h.restart().unwrap();
     assert_eq!(d.state().device_codes, 1);
     assert_eq!(d.state().tenant, "consumers");
-    // Run out: a new code.
+    // Run out: a new code, shown by itself.
     d.expire_device_code();
-    assert!(h.restart().unwrap_err().contains(USER_CODE));
+    h.advance(Duration::from_secs(5)).unwrap();
     assert_eq!(d.state().device_codes, 2);
+    assert_eq!(status(&h), "needs_pairing");
+    assert_eq!(shown_code(&h)["code"], USER_CODE);
     d.allow_sign_in();
-    h.restart().unwrap();
+    h.advance(Duration::from_secs(5)).unwrap();
+    assert_eq!(status(&h), "connected");
     h.backup_put(NAME, b"x").unwrap();
+    assert_eq!(h.backup_list().unwrap(), [NAME]);
+    h.call("onedrive.test_connection", &[], json!({})).unwrap();
+}
+
+#[test]
+fn stops_making_codes_nobody_enters_until_asked() {
+    let d = OneDrive::new();
+    let mut h = harness(&d, json!({ "client_id": CLIENT_ID }));
+    h.init().unwrap();
+    for _ in 0..4 {
+        d.expire_device_code();
+        h.advance(Duration::from_secs(5)).unwrap();
+    }
+    assert_eq!(d.state().device_codes, 4, "the first and three more");
+    assert_eq!(status(&h), "needs_pairing");
+    assert!(shown_code(&h).is_null());
+    let error = h.attr(&h.find("sensor", "connection"), "error");
+    assert!(error.as_str().unwrap().contains("Get a new code"), "{error}");
+    h.advance(Duration::from_secs(60)).unwrap();
+    assert_eq!(d.state().device_codes, 4);
+    h.call("onedrive.sign_in", &[], json!({})).unwrap();
+    assert_eq!(d.state().device_codes, 5);
+    assert_eq!(shown_code(&h)["code"], USER_CODE);
+}
+
+#[test]
+fn a_revoked_sign_in_shows_a_new_code() {
+    let d = OneDrive::new();
+    let mut h = signed_in(&d, "");
+    h.backup_put(NAME, b"x").unwrap();
+    d.revoke_refresh_token();
+    d.expire_access_token();
+    let err = h.backup_list().unwrap_err();
+    assert!(err.contains("sign in again"), "{err}");
+    assert_eq!(status(&h), "needs_pairing");
+    assert_eq!(shown_code(&h)["code"], USER_CODE);
+    d.allow_sign_in();
+    h.advance(Duration::from_secs(5)).unwrap();
+    assert_eq!(status(&h), "connected");
     assert_eq!(h.backup_list().unwrap(), [NAME]);
 }
 
@@ -145,4 +212,7 @@ fn checks_its_settings() {
     assert!(h.init().unwrap_err().contains(".."));
     let mut h = harness(&d, json!({ "client_id": "00000000-0000-0000-0000-000000000000" }));
     assert!(h.init().unwrap_err().contains("refused to start a sign-in"));
+    let mut h = harness(&d, json!({ "client_id": CLIENT_ID }));
+    h.init().unwrap();
+    assert!(h.call("onedrive.test_connection", &[], json!({})).unwrap_err().contains("isn't signed in yet"));
 }
