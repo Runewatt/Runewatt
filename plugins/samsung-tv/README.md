@@ -8,7 +8,7 @@ Samsung Tizen TVs (2016+) controlled locally: power (Wake-on-LAN on), volume, mu
 
 ## More than one TV
 
-The plugin looks for Samsung TVs on the network (SSDP, at start and every ten minutes, or every two while a TV it found before is missing) and adds each TV that answers its local API. TVs it can't find, such as ones on another subnet, go in `hosts`; `host` is optional now and keeps working as before. A TV found at a new address (a new DHCP lease) keeps its entity and pairing; a TV entered by address that also answers the search isn't added twice. Turn `discover` off to use only the addresses entered.
+The plugin looks for Samsung TVs on the network (SSDP, at start and every ten minutes, or every two while a TV it found before is missing) and adds each TV that answers its local API. Newer TVs, Frame TVs included, only answer the general root-device search, so the plugin asks that too and looks only at answers from Samsung's own software. A TV that's fully off (no network standby) or asleep on Wi-Fi may not answer until it's on. TVs it can't find, such as ones on another subnet, go in `hosts`; `host` is optional now and keeps working as before. A TV found at a new address (a new DHCP lease) keeps its entity and pairing; a TV entered by address that also answers the search isn't added twice. Turn `discover` off to use only the addresses entered.
 
 To turn a TV on, enter its MAC address in `macs`, written as the TV reports it (its entity's `mac_address` attribute); each address wakes the TV that reports it. `mac` stays the MAC for the `host` TV.
 

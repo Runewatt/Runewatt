@@ -281,6 +281,33 @@ fn finds_every_tv_and_pairs_each_on_its_own() {
 }
 
 #[test]
+fn finds_newer_tvs_that_answer_only_the_root_device_search() {
+    let living = Tv::new("on", Prompt::Accept).named("Living Room", MAC, Some(true));
+    let fireplace = Tv::new("on", Prompt::Accept).named("Fireplace", FIREPLACE_MAC, Some(true));
+    // Another UPnP device answers the root-device search too, and is never asked if it's a TV.
+    let other = SsdpResponse {
+        address: "192.168.1.80".into(),
+        location: "http://192.168.1.80:1400/xml/device_description.xml".into(),
+        search_target: "upnp:rootdevice".into(),
+        usn: "uuid:RINCON_1::upnp:rootdevice".into(),
+        server: Some("Linux UPnP/1.0 Sonos/80.1".into()),
+        headers: vec![],
+    };
+    let net = net(&living)
+        .http(FIREPLACE, fireplace.clone())
+        .tcp_with(FIREPLACE, 8002, fireplace.remote())
+        .ssdp(living.ssdp_root(HOST))
+        .ssdp(fireplace.ssdp_root(FIREPLACE))
+        .ssdp(other);
+    let mut h = Harness::new("samsung-tv").config(json!({ "frame_art": true })).net(net).build().unwrap();
+    h.init().unwrap();
+    assert_eq!(h.host().entities.values().filter(|e| e.domain == "media_player").count(), 2);
+    assert_eq!(h.find("media_player", &FIREPLACE_MAC.to_ascii_lowercase()), FIRE);
+    assert!(h.host().logs.iter().any(|(_, m)| m.contains("found the Samsung TV Fireplace at 192.168.1.71")));
+    assert!(!h.host().logs.iter().any(|(_, m)| m.contains("192.168.1.80")));
+}
+
+#[test]
 fn a_found_tv_that_moves_keeps_its_pairing() {
     let tv = Tv::new("on", Prompt::Accept).named("Fireplace", FIREPLACE_MAC, Some(true));
     let at = |ip: &str| FakeNet::new().http(ip, tv.clone()).tcp_with(ip, 8002, tv.remote()).ssdp(tv.ssdp(ip));

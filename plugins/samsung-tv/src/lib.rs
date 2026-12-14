@@ -8,14 +8,15 @@
 //!          keys: {"method":"ms.remote.control","params":{"Cmd":"Click","DataOfCmd":"KEY_VOLUP",...}}
 //!          apps: ms.channel.emit ed.installedApp.get / ed.apps.launch
 //! Power on: Wake-on-LAN (host-sent magic packet to the configured MAC).
-//! Finding: SSDP urn:samsung.com:device:RemoteControlReceiver:1, then the REST answer above.
+//! Finding: SSDP urn:samsung.com:device:RemoteControlReceiver:1, and upnp:rootdevice answers from
+//!          Samsung's UPnP stack (newer TVs, Frames included, answer only that), then the REST answer above.
 //!
 //! Every TV asks for its own "Allow" the first time Runewatt connects, so pairing, the token
 //! and the reason a TV can't be used are kept per TV and published on its entity
 //! (`connection`, `paired`, `connection_error`), with every TV's summary in `tvs` so a page
 //! about one TV can say what the others are waiting for.
 
-use runewatt_plugin_sdk::lan::{TcpConn, TlsExt, Trust, search_ssdp, tls, wake_on_lan};
+use runewatt_plugin_sdk::lan::{SsdpResponse, TcpConn, TlsExt, Trust, search_ssdp, tls, wake_on_lan};
 use runewatt_plugin_sdk::prelude::*;
 use runewatt_plugin_sdk::services::{ResponseSupport, ServiceDef};
 use runewatt_plugin_sdk::util::base64_encode;
@@ -33,10 +34,29 @@ const TURN_ON: u32 = 128;
 const INPUTS: &[(&str, &str)] =
     &[("TV", "KEY_TV"), ("HDMI1", "KEY_HDMI1"), ("HDMI2", "KEY_HDMI2"), ("HDMI3", "KEY_HDMI3"), ("HDMI4", "KEY_HDMI4")];
 const ST: &str = "urn:samsung.com:device:RemoteControlReceiver:1";
+/// Tizen TVs from about 2018 on (Frames included) don't answer `ST` at all, only the root-device
+/// search, as `Samsung-Linux/4.1, UPnP/1.0, Samsung_UPnP_SDK/1.0`.
+const ROOT_ST: &str = "upnp:rootdevice";
+/// At most this many addresses are asked whether they're a TV, per search.
+const MAX_CANDIDATES: usize = 32;
 /// Looks for TVs this often, or every tick of the timer while a TV found before is missing.
 const RESCAN_MS: u64 = 600_000;
 const DISCOVER_TIMER: &str = "discover";
 const REFUSED: &str = "allow it on the TV under Settings > General > External Device Manager > Device Connection Manager > Device List, then pair again";
+
+/// Add the addresses in `answers` worth asking whether they're a TV to `hosts`, once each and at
+/// most [`MAX_CANDIDATES`]. With `samsung_only`, only answers from Samsung's UPnP stack count (the
+/// root-device search reaches every UPnP device on the network).
+fn candidates(answers: Vec<SsdpResponse>, samsung_only: bool, hosts: &mut Vec<String>) {
+    for a in answers {
+        if samsung_only && !a.server.as_deref().is_some_and(|s| s.to_ascii_lowercase().contains("samsung")) {
+            continue;
+        }
+        if hosts.len() < MAX_CANDIDATES && !hosts.iter().any(|h| h.eq_ignore_ascii_case(&a.address)) {
+            hosts.push(a.address);
+        }
+    }
+}
 
 #[derive(Deserialize)]
 struct Cfg {
@@ -657,15 +677,15 @@ impl Samsung {
             return vec![];
         }
         self.last_scan = Some(timers::now_ms());
-        let answers = match search_ssdp(ST, Duration::from_secs(3)) {
-            Ok(a) => a,
-            Err(e) => {
-                debug!("looking for Samsung TVs: {e}");
-                return vec![];
+        let mut hosts = vec![];
+        for (st, samsung_only) in [(ST, false), (ROOT_ST, true)] {
+            match search_ssdp(st, Duration::from_secs(3)) {
+                Ok(answers) => candidates(answers, samsung_only, &mut hosts),
+                Err(e) => debug!("looking for Samsung TVs ({st}): {e}"),
             }
-        };
+        }
         let mut added = vec![];
-        for host in answers.into_iter().map(|a| a.address) {
+        for host in hosts {
             if self.tvs.iter().any(|t| t.host.eq_ignore_ascii_case(&host)) {
                 continue;
             }
@@ -937,6 +957,38 @@ export_plugin!(Samsung);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn root_device_answers_count_only_from_samsung() {
+        let answer = |address: &str, server: Option<&str>| SsdpResponse {
+            address: address.into(),
+            location: format!("http://{address}:9119/screen_sharing"),
+            search_target: ROOT_ST.into(),
+            usn: format!("uuid:{address}::upnp:rootdevice"),
+            server: server.map(String::from),
+            headers: vec![],
+        };
+        let mut hosts = vec![];
+        candidates(
+            vec![answer("192.168.0.17", Some("Samsung-Linux/4.1, UPnP/1.0, Samsung_UPnP_SDK/1.0"))],
+            false,
+            &mut hosts,
+        );
+        candidates(
+            vec![
+                answer("192.168.0.17", Some("Samsung-Linux/4.1, UPnP/1.0, Samsung_UPnP_SDK/1.0")),
+                answer("192.168.0.169", Some("Samsung-Linux/4.1, UPnP/1.0, Samsung_UPnP_SDK/1.0")),
+                answer("192.168.0.20", Some("Linux/5.10 UPnP/1.0 Sonos/80.1")),
+                answer("192.168.0.21", None),
+            ],
+            true,
+            &mut hosts,
+        );
+        assert_eq!(hosts, ["192.168.0.17", "192.168.0.169"]);
+        let many = (0..40).map(|i| answer(&format!("10.0.0.{i}"), Some("Samsung"))).collect();
+        candidates(many, true, &mut hosts);
+        assert_eq!(hosts.len(), MAX_CANDIDATES);
+    }
 
     #[test]
     fn reads_name_model_and_frame_support() {

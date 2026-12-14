@@ -75,6 +75,17 @@ impl Tv {
             headers: vec![],
         }
     }
+    /// What newer TVs (2020 Frames among them) answer instead: only the root-device search.
+    pub fn ssdp_root(&self, ip: &str) -> SsdpResponse {
+        SsdpResponse {
+            address: ip.into(),
+            location: format!("http://{ip}:9119/screen_sharing"),
+            search_target: "upnp:rootdevice".into(),
+            usn: format!("uuid:{}::upnp:rootdevice", self.state().mac.to_ascii_lowercase()),
+            server: Some("Samsung-Linux/4.1, UPnP/1.0, Samsung_UPnP_SDK/1.0".into()),
+            headers: vec![],
+        }
+    }
     pub fn state(&self) -> State {
         self.0.lock().unwrap().clone()
     }

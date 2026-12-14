@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.samsung_tv",
   "name": "Samsung TV (local)",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0"
@@ -39,6 +39,10 @@
     {
       "capability": "lan:discover:ssdp:urn:samsung.com:device:RemoteControlReceiver:1",
       "reason": "Finds the Samsung TVs on your local network, so each one can be paired."
+    },
+    {
+      "capability": "lan:discover:ssdp:upnp:rootdevice",
+      "reason": "Newer Samsung TVs, Frame TVs included, only answer this general search. Only answers from Samsung's own software are looked at, and each is asked on port 8001 whether it's a TV."
     },
     {
       "capability": "lan:http:{discovered}",
