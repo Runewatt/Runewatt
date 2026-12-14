@@ -115,8 +115,17 @@ onBeforeUnmount(() => {
   padding: 22px 0 var(--nav-bottom-clearance);
   scroll-padding-bottom: var(--nav-bottom-clearance);
   gap: 22px;
+  /* The rail's own colors (a theme's `nav`, themes/apply.ts navVars), the page's by default. */
+  --ink: var(--nav-ink);
+  --ink-muted: var(--nav-ink-muted);
+  --surface-2: var(--nav-hover);
+  --line: var(--nav-line);
+  --selection: var(--nav-selection);
+  --selection-soft: var(--nav-selection-soft);
+  --focus: var(--nav-focus);
+  color: var(--ink);
   border-right: 1px solid var(--line);
-  background: color-mix(in oklab, var(--bg) 70%, var(--surface));
+  background: var(--nav-bg);
   z-index: 20;
 }
 .mark {

@@ -11,8 +11,8 @@ import { areaPhotoUrl, hasPhoto } from '@/ha/areaPhotos'
 
 // A room at a glance. Entities come from the area registry plus any the card lists. The light
 // chip switches the room's lights on or off (lights only, never locks or covers). An area with a
-// photo shows it the way the theme says (`photos` in the app theme: behind the text with a shade,
-// or a band at the top); the CSS variables come from themes/apply.ts.
+// photo shows it the way the theme says (`photos` in the app theme: behind the text under a
+// shade, or a band at the top); the CSS variables come from themes/apply.ts (photoVars).
 const props = defineProps<{ card: Card }>()
 const hass = useHass()
 const areaId = computed(() => props.card.options?.area ?? '')
@@ -99,47 +99,61 @@ function toggleLights() {
     radial-gradient(120% 90% at 100% 0%, color-mix(in oklab, var(--state-light, var(--accent)) 26%, transparent), transparent 62%),
     var(--surface);
 }
-/* The photo: fills the card behind the text, or a band at its top, as the theme's variables say. */
+/*
+ * The photo, as the theme's variables say (themes/apply.ts, photoVars): behind the text under a
+ * shade (--photo-cover 1), or a band at the top (0), edge to edge or inset (--photo-inset) and
+ * arched (--photo-arch). The variables are plain values; padding, corners and colors come from
+ * this card's own scope, so a dashboard theme's cards frame the photo right too.
+ */
+.area {
+  --bleed: calc((1 - var(--photo-cover, 1)) * (1 - var(--photo-inset, 0)));
+  --round-s: calc((var(--photo-inset, 0) - var(--photo-arch, 0)) * var(--radius-s));
+}
 .area-photo {
   display: var(--photo-display, block);
   position: var(--photo-position, absolute);
   inset: 0;
   z-index: -1;
   flex: none;
-  width: var(--photo-w, 100%);
+  width: calc(100% + 2 * var(--card-pad, 14px) * var(--bleed));
   height: var(--photo-h, 100%);
-  margin: var(--photo-margin, 0);
-  border-radius: var(--photo-radius, 0);
+  margin: calc(-1 * var(--card-pad, 14px) * var(--bleed)) calc(-1 * var(--card-pad, 14px) * var(--bleed)) 0;
+  border-radius: calc(var(--photo-arch, 0) * 50% + var(--round-s)) calc(var(--photo-arch, 0) * 50% + var(--round-s))
+    calc(var(--photo-inset, 0) * var(--radius-s)) calc(var(--photo-inset, 0) * var(--radius-s)) /
+    calc(var(--photo-arch, 0) * 42% + var(--round-s)) calc(var(--photo-arch, 0) * 42% + var(--round-s))
+    calc(var(--photo-inset, 0) * var(--radius-s)) calc(var(--photo-inset, 0) * var(--radius-s));
   background: var(--surface-2);
   object-fit: cover;
 }
-/* An area without a photo: the theme can keep the band, tinted or textured, with its icon. */
+/* An area without a photo: a band can keep its place, tinted, with the area's icon. */
 .area-photo.fallback {
   display: var(--photo-fallback-display, none);
   place-items: center;
-  background: var(--photo-fallback-bg, color-mix(in oklab, var(--accent) 14%, var(--surface-2)));
+  background: color-mix(in oklab, var(--accent) 14%, var(--surface-2));
   color: color-mix(in oklab, var(--accent) 70%, var(--ink));
 }
+/* Over a photo behind the text: a shade (or the accent's tint) the theme keeps dark enough. */
 .area.photo::after {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: var(--photo-overlay, linear-gradient(180deg, rgb(0 0 0 / 0.62), rgb(0 0 0 / 0.4) 50%, rgb(0 0 0 / 0.62)));
+  background: var(--photo-overlay-color, #000);
+  opacity: calc(var(--photo-shade, 0.62) * var(--photo-cover, 1));
 }
 .area.photo {
-  color: var(--photo-ink, #fff);
+  color: color-mix(in srgb, var(--photo-ink, #fff) calc(var(--photo-cover, 1) * 100%), var(--ink));
 }
 .area.photo .reading {
-  color: var(--photo-ink-muted, rgb(255 255 255 / 0.86));
+  color: color-mix(in srgb, var(--photo-ink, #fff) calc(var(--photo-cover, 1) * 100%), var(--ink-muted));
 }
 .area.photo .chip,
 .area.photo .lights:not(.on) {
-  background: var(--photo-chip, rgb(0 0 0 / 0.4));
+  background: color-mix(in srgb, color-mix(in srgb, var(--photo-overlay-color, #000) 45%, transparent) calc(var(--photo-cover, 1) * 100%), var(--surface-2));
 }
 .area.photo .lights:not(.on) {
-  color: inherit;
+  color: color-mix(in srgb, var(--photo-ink, #fff) calc(var(--photo-cover, 1) * 100%), var(--ink-muted));
 }
 .head-tap {
   margin: -6px;

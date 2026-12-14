@@ -1,4 +1,4 @@
-import { contrastRatio, mixOver, readableInk, resolveTokens, type CornerShape, type FontChoice, type ShadowStyle, type Theme } from './schema'
+import { contrastRatio, mixOver, photoNavPairs, readableInk, resolveTokens, DEFAULT_PHOTO_SHADE, NAV_MUTED, NAV_SELECTION, type CornerShape, type FontChoice, type ShadowStyle, type Theme } from './schema'
 
 export const FONT_STACKS: Record<FontChoice, string> = {
   bricolage: "'Bricolage Grotesque Variable', 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif",
@@ -368,7 +368,79 @@ export function themeVars(theme: Theme, accentOverride?: string | null, opts: { 
   const tg = theme.effects?.textGlow ?? 0
   v['--text-glow'] = tg > 0 ? `0 0 ${Math.round(tg * 8)}px color-mix(in srgb, ${v['--accent']} ${Math.round(tg * 70)}%, transparent)` : 'none'
   v['--scanlines'] = theme.effects?.scanlines ? '1' : '0'
+  Object.assign(v, photoVars(theme.photos, v['--accent'], v['--accent-ink']))
+  Object.assign(v, navVars(theme, v))
   return v
+}
+
+/** `a` this much over `b`: a hex color when both can be evaluated, else the same mix in CSS. */
+function mix(a: string, b: string, amount: number): string {
+  return mixOver(a, b, amount) ?? `color-mix(in srgb, ${a} ${Math.round(amount * 100)}%, ${b})`
+}
+
+/**
+ * How area cards draw a photo (`photos`; dashboards/cards/AreaCard.vue reads these). Every value
+ * is plain (numbers, lengths, keywords, colors), never a var(): the card mixes them with its own
+ * scope's colors, padding and corners, so a dashboard theme's cards still frame the photo right.
+ * `--photo-cover` is 1 for a photo behind the text and 0 for a band; `--photo-inset` and
+ * `--photo-arch` are 1 for those frames.
+ */
+export function photoVars(photos: Theme['photos'], accent = '#000000', accentInk = '#ffffff'): Record<string, string> {
+  const p = photos ?? {}
+  const layout = p.layout ?? 'cover'
+  const cover = layout === 'cover'
+  const frame = p.frame ?? 'flush'
+  const shade = p.shade ?? DEFAULT_PHOTO_SHADE
+  // A tint whose text doesn't read with a picked accent falls back to the black shade.
+  const tinted =
+    p.overlay === 'tint' &&
+    photoNavPairs({ photos: p, tokens: { accent, 'accent-ink': accentInk } }).every(([, , ink, under]) => (contrastRatio(ink, under) ?? 0) >= 4.5)
+  return {
+    '--photo-display': layout === 'hidden' ? 'none' : 'block',
+    '--photo-cover': cover ? '1' : '0',
+    '--photo-position': cover ? 'absolute' : 'relative',
+    '--photo-h': cover ? '100%' : `${p.height ?? 132}px`,
+    '--photo-inset': !cover && frame !== 'flush' ? '1' : '0',
+    '--photo-arch': !cover && frame === 'arch' ? '1' : '0',
+    '--photo-shade': String(shade),
+    '--photo-overlay-color': tinted ? accent : '#000000',
+    '--photo-ink': tinted ? accentInk : '#ffffff',
+    '--photo-fallback-display': !cover && layout !== 'hidden' && (p.fallback ?? 'none') !== 'none' ? 'grid' : 'none',
+  }
+}
+
+/**
+ * The nav rail's and phone menu's colors (`nav`), always emitted so they can read them without a
+ * fallback. A theme without `nav` gets its page colors, which is how both always looked.
+ */
+export function navVars(theme: Theme, v: Record<string, string>): Record<string, string> {
+  const n = theme.nav
+  if (!n) {
+    return {
+      '--nav-bg': `color-mix(in oklab, ${v['--bg']} 70%, ${v['--surface']})`,
+      '--nav-menu-bg': v['--bg']!,
+      '--nav-surface': v['--surface']!,
+      '--nav-ink': v['--ink']!,
+      '--nav-ink-muted': v['--ink-muted']!,
+      '--nav-hover': v['--surface-2']!,
+      '--nav-line': v['--line']!,
+      '--nav-selection': v['--selection']!,
+      '--nav-selection-soft': v['--selection-soft']!,
+      '--nav-focus': v['--focus']!,
+    }
+  }
+  return {
+    '--nav-bg': n.bg,
+    '--nav-menu-bg': n.bg,
+    '--nav-surface': mix(n.ink, n.bg, NAV_SELECTION * 0.6),
+    '--nav-ink': n.ink,
+    '--nav-ink-muted': mix(n.ink, n.bg, NAV_MUTED),
+    '--nav-hover': mix(n.ink, n.bg, NAV_SELECTION * 0.6),
+    '--nav-line': mix(n.ink, n.bg, 0.16),
+    '--nav-selection': n.ink,
+    '--nav-selection-soft': mix(n.ink, n.bg, NAV_SELECTION),
+    '--nav-focus': n.ink,
+  }
 }
 
 /** Whether this device asks for less see-through UI (glass themes draw solid surfaces then). */

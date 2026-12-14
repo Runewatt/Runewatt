@@ -357,11 +357,12 @@ Appearance, in the same JSON the Appearance page imports and exports (docs/ui.md
 `runewatt-pkg::app_theme` checks them more strictly than an import:
 
 - unknown keys are errors, and colors are hex only (`#rgb` or `#rrggbb`, no alpha);
-- fonts, backdrop patterns, borders, corners, pills, dots, shadows, focus rings and heading cases
-  come from the UI's built-in lists (a unit test compares the lists with `web/src/themes/schema.ts`),
+- fonts, backdrop patterns, borders, corners, pills, dots, shadows, focus rings, heading cases
+  and photo layouts, frames, overlays and fallbacks come from the UI's built-in lists (a unit test compares the lists with `web/src/themes/schema.ts`),
   and a face in `font.faces` must be a family the pack's `fonts` declare;
 - ink must reach 4.5:1 on `bg`, `surface`, `surface-2`, every backdrop field and glass over
-  each; muted ink 3:1 on `surface`; `accent-ink` 3:1 on `accent`.
+  each; muted ink 3:1 on `surface`; `accent-ink` 3:1 on `accent`, and 4.5:1 over a photo tint
+  laid on black and on white; nav ink, muted nav ink and the selected nav item 4.5:1 on `nav.bg`.
 
 The browser validates them again with `validateTheme` before applying one. Installed packs' app
 themes come from `runewatt/dashboards/app_themes/list` and appear in Appearance next to the

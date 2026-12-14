@@ -11,6 +11,7 @@
 import type { DashboardTheme, ThemeOverride, CardStyle, Background, CardType } from './types'
 import { CARD_TYPES } from './types'
 import { num, t as tr, type Key } from '@/i18n'
+import { photoVars } from '@/themes/apply'
 
 export const PALETTE_KEYS = ['bg', 'surface', 'surface-2', 'surface-3', 'ink', 'ink-muted', 'line', 'accent', 'accent-ink', 'on', 'warn', 'danger', 'glow'] as const
 export const PALETTE_EXTRA_KEYS = ['focus', 'shadow', 'state-light', 'state-heat', 'state-cool', 'state-open', 'state-locked', 'state-alarm', 'state-motion'] as const
@@ -696,6 +697,8 @@ export function compileTheme(theme: DashboardTheme, assets: AssetResolver = () =
   v['--surface-filter'] = 'none'
   v['--card-blur'] = '0px'
   v['--text-glow'] = 'none'
+  // And how an app theme frames area photos: a dashboard theme's cards draw them the default way.
+  Object.assign(v, photoVars(undefined))
   const elev = theme.effects?.elevation ?? 1
   const mix = (pct: number) => `color-mix(in oklab, ${tok.shadow} ${Math.min(90, Math.round(pct * (dark ? 1.6 : 1)))}%, transparent)`
   v['--elev-1'] = elev === 0 ? 'none' : `0 1px 2px ${mix(6 * elev)}, 0 ${2 * elev}px ${8 * elev}px ${mix(5 * elev)}`

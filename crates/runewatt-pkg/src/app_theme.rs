@@ -11,7 +11,10 @@
 //!   built-in lists (a face in `font.faces` must be one of the pack's own fonts); numbers are range-checked; the backdrop is a named pattern drawn by the
 //!   app, never CSS or an image;
 //! * text must stay readable: ink on the page, cards, raised surfaces, every backdrop field
-//!   and glass over each, muted text on cards and text on accent buttons all have floors.
+//!   and glass over each, muted text on cards and text on accent buttons all have floors;
+//! * `photos` says how area photos are framed (behind the text under a shade or tint, or a band
+//!   at the card's top); a shade or tint is never so light that text over a photo goes unread;
+//! * `nav` colors the navigation rail and its text, with the same floors as the page.
 //!
 //! `tests::lists_match_the_web_schema` keeps the lists in step with the UI.
 
@@ -72,6 +75,23 @@ pub const DOT_SHAPES: &[&str] = &["round", "square"];
 pub const SHADOW_STYLES: &[&str] = &["soft", "hard", "long", "pressed", "gloss"];
 pub const FOCUS_RINGS: &[&str] = &["solid", "double", "dashed", "dotted"];
 pub const HEADING_CASES: &[&str] = &["normal", "upper", "small-caps"];
+/// Where an area's photo goes on its card: behind the text, a band at the top, or nowhere.
+pub const PHOTO_LAYOUTS: &[&str] = &["cover", "top", "hidden"];
+/// How a top band is framed: edge to edge, inset with rounded corners, or an arch.
+pub const PHOTO_FRAMES: &[&str] = &["flush", "inset", "arch"];
+/// What darkens a cover photo under the text: black, or the theme's accent.
+pub const PHOTO_OVERLAYS: &[&str] = &["shade", "tint"];
+/// What a top band shows for an area without a photo: nothing, or the area's icon on a tint.
+pub const PHOTO_FALLBACKS: &[&str] = &["none", "tint"];
+/// The shade over a cover photo when the theme gives none.
+pub const DEFAULT_PHOTO_SHADE: f64 = 0.62;
+/// Muted nav text is the nav ink this much over the nav background (`NAV_MUTED` in the UI).
+pub const NAV_MUTED: f64 = 0.74;
+/// The selected nav item is the nav ink this much over the nav background (`NAV_SELECTION`).
+pub const NAV_SELECTION: f64 = 0.14;
+/// The smallest shade over a cover photo: white text on black at this opacity over a white
+/// photo still reads at 4.5:1.
+pub const MIN_PHOTO_SHADE: f64 = 0.55;
 
 /// The backdrop colors that fill areas text can sit on (`backdropFields` in the UI): the rest
 /// only draw thin marks.
@@ -136,6 +156,8 @@ pub fn validate_app_theme(input: &Value) -> Checked {
             "headings",
             "backdrop",
             "glass",
+            "photos",
+            "nav",
         ],
     );
     let mut out = Map::new();
@@ -300,6 +322,36 @@ pub fn validate_app_theme(input: &Value) -> Checked {
         }
     }
 
+    let mut tint = None;
+    if let Some(p) = o.get("photos")
+        && let Some(p) = v.obj("photos", p)
+    {
+        v.only("photos", p, &["layout", "frame", "height", "shade", "overlay", "fallback"]);
+        let mut m = Map::new();
+        pick(&mut v, &mut m, p, "photos", "layout", PHOTO_LAYOUTS);
+        pick(&mut v, &mut m, p, "photos", "frame", PHOTO_FRAMES);
+        pick(&mut v, &mut m, p, "photos", "overlay", PHOTO_OVERLAYS);
+        pick(&mut v, &mut m, p, "photos", "fallback", PHOTO_FALLBACKS);
+        number(&mut v, &mut m, p, "photos", "height", 72.0, 240.0);
+        number(&mut v, &mut m, p, "photos", "shade", MIN_PHOTO_SHADE, 0.85);
+        if m.get("overlay").and_then(Value::as_str) == Some("tint") {
+            tint = Some(m.get("shade").and_then(Value::as_f64).unwrap_or(DEFAULT_PHOTO_SHADE));
+        }
+        out.insert("photos".into(), m.into());
+    }
+    let mut nav = None;
+    if let Some(n) = o.get("nav")
+        && let Some(n) = v.obj("nav", n)
+    {
+        v.only("nav", n, &["bg", "ink"]);
+        let bg = v.color("nav.bg", n.get("bg").unwrap_or(&Value::Null), false);
+        let ink = v.color("nav.ink", n.get("ink").unwrap_or(&Value::Null), false);
+        if let (Some(bg), Some(ink)) = (bg, ink) {
+            out.insert("nav".into(), serde_json::json!({"bg": bg, "ink": ink}));
+            nav = Some((bg, ink));
+        }
+    }
+
     if v.errors.is_empty() {
         let tok = |k: &str| tokens.get(k).and_then(Value::as_str).unwrap_or("#000000").to_owned();
         let floor = |v: &mut V, fg: &str, fg_c: &str, bg: &str, bg_c: &str, min: f64| {
@@ -328,6 +380,21 @@ pub fn validate_app_theme(input: &Value) -> Checked {
             {
                 floor(&mut v, "ink", &ink, &format!("glass over {label}"), &mix_over(&surface, &under, op), 4.5);
             }
+        }
+        // A tint lies over photos of any color: its text must read over the darkest and the
+        // lightest.
+        if let Some(shade) = tint {
+            let (accent, on) = (tok("accent"), tok("accent-ink"));
+            for under in ["#000000", "#ffffff"] {
+                let label = format!("the photo tint over {under}");
+                floor(&mut v, "accent-ink", &on, &label, &mix_over(&accent, under, shade), 4.5);
+            }
+        }
+        if let Some((bg, ink)) = &nav {
+            floor(&mut v, "nav.ink", ink, "nav.bg", bg, 4.5);
+            floor(&mut v, "nav.ink muted", &mix_over(ink, bg, NAV_MUTED), "nav.bg", bg, 4.5);
+            let selected = mix_over(ink, bg, NAV_SELECTION);
+            floor(&mut v, "nav.ink", ink, "the selected nav item", &selected, 4.5);
         }
     }
     if !v.errors.is_empty() {
@@ -396,6 +463,15 @@ mod tests {
             Box::new(|t| t["backdrop"] = json!({"pattern": "bands", "colors": ["#26221b"]})),
             Box::new(|t| t["backdrop"] = json!({"pattern": "mesh", "colors": []})),
             Box::new(|t| t["glass"] = json!({"opacity": 0.1, "blur": 4})),
+            Box::new(|t| t["photos"] = json!({"layout": "behind"})),
+            Box::new(|t| t["photos"] = json!({"shade": 0.3})),
+            Box::new(|t| t["photos"] = json!({"height": 600})),
+            Box::new(|t| t["photos"] = json!({"css": "x"})),
+            // A light accent's tint can't keep white text readable over a white photo.
+            Box::new(|t| t["photos"] = json!({"overlay": "tint", "shade": 0.55})),
+            Box::new(|t| t["nav"] = json!({"bg": "#434e3d"})),
+            Box::new(|t| t["nav"] = json!({"bg": "#434e3d", "ink": "#5a6650"})),
+            Box::new(|t| t["nav"] = json!({"bg": "rgb(0,0,0)", "ink": "#ffffff"})),
             Box::new(|t| t["id"] = "Bad Id".into()),
             Box::new(|t| t["description"] = "x".repeat(200).into()),
             Box::new(|t| t["description"] = json!("tab\there")),
@@ -408,6 +484,19 @@ mod tests {
         let mut big = base();
         big["description"] = "x".repeat(MAX_APP_THEME_BYTES).into();
         assert!(validate_app_theme(&big).is_err());
+    }
+
+    #[test]
+    fn photos_and_nav() {
+        let mut t = base();
+        t["photos"] = json!({"layout": "top", "frame": "arch", "height": 140, "fallback": "tint"});
+        t["nav"] = json!({"bg": "#434E3D", "ink": "#f6f5eb"});
+        let out = validate_app_theme(&t).unwrap();
+        assert_eq!(out["photos"]["frame"], "arch");
+        assert_eq!(out["nav"], json!({"bg": "#434e3d", "ink": "#f6f5eb"}));
+        // A deep accent's tint keeps its white ink readable over any photo.
+        t["photos"] = json!({"layout": "cover", "overlay": "tint", "shade": 0.85});
+        assert!(validate_app_theme(&t).is_ok());
     }
 
     #[test]
@@ -450,6 +539,19 @@ mod tests {
         assert_eq!(list("SHADOW_STYLES"), own(SHADOW_STYLES));
         assert_eq!(list("FOCUS_RINGS"), own(FOCUS_RINGS));
         assert_eq!(list("HEADING_CASES"), own(HEADING_CASES));
+        assert_eq!(list("PHOTO_LAYOUTS"), own(PHOTO_LAYOUTS));
+        assert_eq!(list("PHOTO_FRAMES"), own(PHOTO_FRAMES));
+        assert_eq!(list("PHOTO_OVERLAYS"), own(PHOTO_OVERLAYS));
+        assert_eq!(list("PHOTO_FALLBACKS"), own(PHOTO_FALLBACKS));
+        let number = |name: &str| -> f64 {
+            let start = src.find(&format!("export const {name} = ")).unwrap_or_else(|| panic!("{name} not found"));
+            let rest = &src[start + name.len() + 16..];
+            rest[..rest.find('\n').unwrap()].trim().parse().unwrap()
+        };
+        assert_eq!(number("DEFAULT_PHOTO_SHADE"), DEFAULT_PHOTO_SHADE);
+        assert_eq!(number("MIN_PHOTO_SHADE"), MIN_PHOTO_SHADE);
+        assert_eq!(number("NAV_MUTED"), NAV_MUTED);
+        assert_eq!(number("NAV_SELECTION"), NAV_SELECTION);
     }
 
     /// Every app theme shipped in the official packs passes.

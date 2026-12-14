@@ -340,3 +340,66 @@ describe('second-wave levers: rules, leaves, focus rings, icon weight, columns a
     expect(!pale.ok && pale.errors[0]).toMatch(/backdrop color #f0eeff/)
   })
 })
+
+describe('area photos and nav colors', () => {
+  const light = () => ({ ...base(), scheme: 'light', tokens: { ...BUILTIN_THEMES.find((t) => t.scheme === 'light')!.tokens } })
+
+  it('keeps photos behind the text under a shade, and the rail in the page colors, by default', () => {
+    const r = validateTheme(base())
+    if (!r.ok) throw new Error(r.errors.join('; '))
+    const v = themeVars(r.theme)
+    expect([v['--photo-display'], v['--photo-cover'], v['--photo-position'], v['--photo-h']]).toEqual(['block', '1', 'absolute', '100%'])
+    expect([v['--photo-shade'], v['--photo-overlay-color'], v['--photo-ink'], v['--photo-fallback-display']]).toEqual(['0.62', '#000000', '#ffffff', 'none'])
+    expect(v['--nav-ink']).toBe(v['--ink'])
+    expect(v['--nav-selection-soft']).toBe(v['--selection-soft'])
+    // Plain values only: the card mixes them with its own scope's colors and corners.
+    for (const [k, val] of Object.entries(v)) if (k.startsWith('--photo-') || k.startsWith('--nav-')) expect(val, k).not.toContain('var(')
+  })
+
+  it('compiles a top band, its frame and its fallback', () => {
+    const r = validateTheme({ ...light(), photos: { layout: 'top', frame: 'arch', height: 150, fallback: 'tint' } })
+    expect(r.ok, !r.ok ? r.errors.join('; ') : '').toBe(true)
+    if (!r.ok) return
+    const v = themeVars(r.theme)
+    expect([v['--photo-cover'], v['--photo-position'], v['--photo-h'], v['--photo-inset'], v['--photo-arch'], v['--photo-fallback-display']]).toEqual(['0', 'relative', '150px', '1', '1', 'grid'])
+    const hidden = validateTheme({ ...light(), photos: { layout: 'hidden', fallback: 'tint' } })
+    expect(hidden.ok && themeVars(hidden.theme)['--photo-display']).toBe('none')
+    expect(hidden.ok && themeVars(hidden.theme)['--photo-fallback-display']).toBe('none')
+  })
+
+  it('tints with the accent only while its ink reads over any photo', () => {
+    const deep = { ...light(), tokens: { ...light().tokens, accent: '#4c5944', 'accent-ink': '#fcfcf7' } }
+    const r = validateTheme({ ...deep, photos: { overlay: 'tint', shade: 0.85 } })
+    expect(r.ok, !r.ok ? r.errors.join('; ') : '').toBe(true)
+    if (!r.ok) return
+    expect([themeVars(r.theme)['--photo-overlay-color'], themeVars(r.theme)['--photo-ink']]).toEqual(['#4c5944', '#fcfcf7'])
+    // A picked pale accent falls back to the black shade.
+    expect(themeVars(r.theme, '#f0d060')['--photo-overlay-color']).toBe('#000000')
+    const pale = validateTheme({ ...deep, tokens: { ...deep.tokens, accent: '#c8d4b8', 'accent-ink': '#202020' }, photos: { overlay: 'tint', shade: 0.6 } })
+    expect(!pale.ok && pale.errors.join(' ')).toMatch(/photo tint over #/)
+  })
+
+  it('rejects bad photo settings with errors naming the field', () => {
+    const r = validateTheme({ ...base(), photos: { layout: 'behind', shade: 0.2, height: 900 } })
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(r.errors).toEqual([
+      'photos.layout must be one of cover, top, hidden.',
+      'photos.height must be a number of pixels from 72 to 240.',
+      'photos.shade must be a number from 0.55 to 0.85.',
+    ])
+  })
+
+  it('colors the nav and checks its text, muted text and selected item', () => {
+    const r = validateTheme({ ...light(), nav: { bg: '#434e3d', ink: '#f6f5eb' } })
+    expect(r.ok, !r.ok ? r.errors.join('; ') : '').toBe(true)
+    if (!r.ok) return
+    const v = themeVars(r.theme)
+    expect([v['--nav-bg'], v['--nav-menu-bg'], v['--nav-ink'], v['--nav-selection'], v['--nav-focus']]).toEqual(['#434e3d', '#434e3d', '#f6f5eb', '#f6f5eb', '#f6f5eb'])
+    expect(v['--nav-ink-muted']).toMatch(/^#[0-9a-f]{6}$/)
+    expect(auditTheme(r.theme).filter((row) => row.fg.startsWith('nav')).every((row) => row.pass)).toBe(true)
+    const dim = validateTheme({ ...light(), nav: { bg: '#434e3d', ink: '#7a8470' } })
+    expect(!dim.ok && dim.errors[0]).toMatch(/nav\.ink/)
+    expect(validateTheme({ ...light(), nav: { bg: 'var(--x)', ink: '#ffffff' } }).ok).toBe(false)
+  })
+})

@@ -146,6 +146,30 @@ export type FocusRing = (typeof FOCUS_RINGS)[number]
 export const HEADING_CASES = ['normal', 'upper', 'small-caps'] as const
 export type HeadingCase = (typeof HEADING_CASES)[number]
 
+/** Where an area's photo goes on its card: behind the text, a band at the top, or nowhere. */
+export const PHOTO_LAYOUTS = ['cover', 'top', 'hidden'] as const
+export type PhotoLayout = (typeof PHOTO_LAYOUTS)[number]
+
+/** How a top band is framed: edge to edge, inset with rounded corners, or an arch. */
+export const PHOTO_FRAMES = ['flush', 'inset', 'arch'] as const
+export type PhotoFrame = (typeof PHOTO_FRAMES)[number]
+
+/** What darkens a cover photo under the text: black, or the theme's accent. */
+export const PHOTO_OVERLAYS = ['shade', 'tint'] as const
+export type PhotoOverlay = (typeof PHOTO_OVERLAYS)[number]
+
+/** What a top band shows for an area without a photo: nothing, or the area's icon on a tint. */
+export const PHOTO_FALLBACKS = ['none', 'tint'] as const
+export type PhotoFallback = (typeof PHOTO_FALLBACKS)[number]
+
+/** The shade over a cover photo when the theme gives none, and the least it may be. */
+export const DEFAULT_PHOTO_SHADE = 0.62
+export const MIN_PHOTO_SHADE = 0.55
+/** Muted nav text: the nav ink this much over the nav background. */
+export const NAV_MUTED = 0.74
+/** The selected nav item: the nav ink this much over the nav background. */
+export const NAV_SELECTION = 0.14
+
 export interface Theme {
   id: string
   name: string
@@ -194,6 +218,14 @@ export interface Theme {
    * mixed over each backdrop color.
    */
   glass?: { opacity: number; blur: number }
+  /**
+   * How area photos sit on area cards. `layout` cover (behind the text, under a `shade` of black
+   * or a `tint` of the accent, 0.55–0.85), top (a band `height` px tall, 72–240, framed `flush`,
+   * `inset` or as an `arch`; `fallback` says what an area without a photo shows there) or hidden.
+   */
+  photos?: { layout?: PhotoLayout; frame?: PhotoFrame; height?: number; shade?: number; overlay?: PhotoOverlay; fallback?: PhotoFallback }
+  /** The navigation rail's (and phone menu's) own background and text color. */
+  nav?: { bg: string; ink: string }
 }
 
 /** Fill in any optional token the theme leaves out, derived from its core tokens. */
@@ -283,7 +315,7 @@ export function validateTheme(input: unknown): ValidationResult {
   const warnings: string[] = []
   if (!isObj(input)) return { ok: false, errors: [tr('ty.object')] }
 
-  const { id, name, scheme, tokens, radius, font, effects, description, backdrop, glass, headings } = input
+  const { id, name, scheme, tokens, radius, font, effects, description, backdrop, glass, headings, photos, nav } = input
   if (description !== undefined && (typeof description !== 'string' || description.length > 120))
     errors.push(tr('ty.text_max', { key: '"description"', max: 120 }))
   if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]{1,40}$/.test(id))
@@ -460,7 +492,47 @@ export function validateTheme(input: unknown): ValidationResult {
     }
   }
 
+  let outPhotos: Theme['photos']
+  if (photos !== undefined) {
+    if (!isObj(photos)) errors.push(tr('ty.object_like', { key: '"photos"', example: '{"layout": "top", "height": 140}' }))
+    else {
+      outPhotos = {}
+      const lists = { layout: PHOTO_LAYOUTS, frame: PHOTO_FRAMES, overlay: PHOTO_OVERLAYS, fallback: PHOTO_FALLBACKS } as const
+      for (const [k, list] of Object.entries(lists) as [keyof typeof lists, readonly string[]][]) {
+        const val = photos[k]
+        if (val === undefined) continue
+        if (!list.includes(val as string)) errors.push(tr('ty.one_of', { key: `photos.${k}`, list: list.join(', ') }))
+        else (outPhotos as Record<string, unknown>)[k] = val
+      }
+      const { height, shade } = photos
+      if (height !== undefined) {
+        if (typeof height !== 'number' || !(height >= 72 && height <= 240)) errors.push(tr('ty.pixels', { key: 'photos.height', min: 72, max: 240 }))
+        else outPhotos.height = height
+      }
+      if (shade !== undefined) {
+        if (typeof shade !== 'number' || !(shade >= MIN_PHOTO_SHADE && shade <= 0.85)) errors.push(tr('ty.number', { key: 'photos.shade', min: num(MIN_PHOTO_SHADE), max: num(0.85) }))
+        else outPhotos.shade = shade
+      }
+      for (const k of Object.keys(photos)) if (!['layout', 'frame', 'height', 'shade', 'overlay', 'fallback'].includes(k)) warnings.push(tr('ty.unknown_setting', { key: `photos.${k}` }))
+    }
+  }
+
+  let outNav: Theme['nav']
+  if (nav !== undefined) {
+    if (!isObj(nav)) errors.push(tr('ty.object_like', { key: '"nav"', example: '{"bg": "#434e3d", "ink": "#f6f5eb"}' }))
+    else {
+      for (const k of ['bg', 'ink'] as const) if (!isColor(nav[k])) errors.push(tr('ty.color', { key: `nav.${k}`, value: JSON.stringify(nav[k] ?? null).slice(0, 40) }))
+      for (const k of Object.keys(nav)) if (!['bg', 'ink'].includes(k)) warnings.push(tr('ty.unknown_setting', { key: `nav.${k}` }))
+      if (isColor(nav.bg) && isColor(nav.ink)) outNav = { bg: nav.bg.trim(), ink: nav.ink.trim() }
+    }
+  }
+
   if (errors.length === 0) {
+    // Text over photos and in the nav rail must read too.
+    for (const [fg, label, ink, under] of photoNavPairs({ tokens: outTokens, photos: outPhotos, nav: outNav })) {
+      const r = contrastRatio(ink, under)
+      if (r !== null && r < 4.5) errors.push(tr('ty.contrast', { fg, bg: label, ratio: num(r, 1), min: num(4.5) }))
+    }
     // Text sits on the backdrop and on glass over it: both must stay readable.
     for (const [label, fg, bg] of backdropPairs({ tokens: outTokens, backdrop: outBackdrop, glass: outGlass })) {
       const r = contrastRatio(fg, bg)
@@ -495,7 +567,34 @@ export function validateTheme(input: unknown): ValidationResult {
   if (outBackdrop) theme.backdrop = outBackdrop
   if (outGlass) theme.glass = outGlass
   if (outHeadings) theme.headings = outHeadings
+  if (outPhotos) theme.photos = outPhotos
+  if (outNav) theme.nav = outNav
   return { ok: true, theme, warnings }
+}
+
+/**
+ * The (text, label, text color, background) pairs a photo tint and nav colors add to the contrast
+ * checks: accent ink over the tint laid on the darkest and lightest photo, and nav text, muted
+ * nav text and the selected item's text on the nav. Colors we can't evaluate are left out.
+ */
+export function photoNavPairs(t: Pick<Theme, 'photos' | 'nav'> & { tokens: Pick<Theme['tokens'], 'accent' | 'accent-ink'> }): [string, string, string, string][] {
+  const out: [string, string, string, string][] = []
+  if (t.photos?.overlay === 'tint') {
+    const shade = t.photos.shade ?? DEFAULT_PHOTO_SHADE
+    for (const under of ['#000000', '#ffffff']) {
+      const tint = mixOver(t.tokens.accent, under, shade)
+      if (tint) out.push(['accent-ink', `the photo tint over ${under}`, t.tokens['accent-ink'], tint])
+    }
+  }
+  if (t.nav) {
+    const { bg, ink } = t.nav
+    out.push(['nav.ink', 'nav.bg', ink, bg])
+    const muted = mixOver(ink, bg, NAV_MUTED)
+    if (muted) out.push(['nav.ink muted', 'nav.bg', muted, bg])
+    const selected = mixOver(ink, bg, NAV_SELECTION)
+    if (selected) out.push(['nav.ink', 'the selected nav item', ink, selected])
+  }
+  return out
 }
 
 /** `a` laid over `b` at `opacity`, as hex (for checking glass); null for colors we can't evaluate. */
@@ -540,7 +639,8 @@ function backdropPairs(t: Pick<Theme, 'backdrop' | 'glass'> & { tokens: Pick<The
 }
 
 export interface AuditRow {
-  fg: AnyTokenKey
+  /** A token, or `nav.ink` for the nav rail's text. */
+  fg: string
   /** A token, or a backdrop label like `glass over backdrop.colors[0]`. */
   bg: string
   ratio: number | null
@@ -607,6 +707,11 @@ export function auditTheme(theme: Theme): AuditRow[] {
     add('notice', under, label, 3)
     add('link', under, label, 4.5)
     for (const k of ['on', 'danger', 'state-heat', 'state-cool', 'state-locked', 'state-alarm'] as const) add(k, under, label, 3)
+  }
+  // Text over a photo tint and in the nav rail (whose focus ring is drawn in the nav ink).
+  for (const [fg, label, ink, under] of photoNavPairs({ ...theme, tokens: t })) {
+    const ratio = contrastRatio(ink, under)
+    audit.push({ fg, bg: label, ratio, min: 4.5, pass: ratio === null ? false : ratio >= 4.5 })
   }
   return audit
 }

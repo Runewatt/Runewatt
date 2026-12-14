@@ -258,7 +258,10 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
   },
   // ---- optional (v0.3.57) ----
   "backdrop": { "pattern": "mesh", "colors": ["#3B1A70", "#0E4A6E"], "size": 32 },
-  "glass": { "opacity": 0.55, "blur": 22 }
+  "glass": { "opacity": 0.55, "blur": 22 },
+  // ---- optional: area photos and the nav ----
+  "photos": { "layout": "top", "frame": "flush", "height": 150, "fallback": "tint" },
+  "nav": { "bg": "#434E3D", "ink": "#F6F5EB" }
 }
 ```
 
@@ -293,6 +296,21 @@ and `blur` (0–32 px) blurs what's behind panels and tiles. Contrast is checked
 mixed over `bg` and over every backdrop color, so text stays readable wherever a panel sits. On
 devices set to reduce transparency (`prefers-reduced-transparency`), surfaces are drawn solid.
 
+**Area photos** (Settings › Areas, docs/api.md "Area photos") show on area cards the way `photos`
+says. `layout` is `cover` (the default: the photo fills the card behind the text, under a `shade`
+of black, 0.55–0.62–0.85, or with `"overlay": "tint"` the accent at that strength), `top` (a band
+`height` px tall, 72–240, 132 by default, at the top of the card, `frame`d `flush` to the edges,
+`inset` with rounded corners or as an `arch`) or `hidden`. A top band's `fallback` says what an
+area without a photo shows there: `none` (no band) or `tint` (the area's icon on a tint of the
+accent). The shade can't go below 0.55, where white text over a white photo still reads at 4.5:1;
+a tint must keep `accent-ink` at 4.5:1 over the tint laid on black and on white, and with a picked
+accent that doesn't, the card falls back to the shade.
+
+**Nav colors.** `nav` gives the navigation rail and the phone menu their own `bg` and `ink`, like
+a dark rail beside a light page. Muted nav text is the ink at 74% over `bg`, the selected item a
+14% wash of it; the ink, the muted ink and the ink on the selected item must reach 4.5:1. The
+focus ring there is drawn in the nav ink. Without `nav` the rail keeps the page's colors.
+
 **Corners, pills and dots.** Every `border-radius` drawn with `var(--radius-s|m|l)` takes the
 theme's corner shape; pills (`var(--radius-pill)`: buttons, chips, badges, tabs, search fields,
 switch and slider tracks) and dots (`var(--radius-dot)`: status lights, switch and slider thumbs,
@@ -324,9 +342,14 @@ switch knobs), `--surface-filter` and `--card-blur` (glass); `--text-glow`; `--s
 `--corner-shape` (one to four values, like `border-radius`), `--corner-cut` and `--corner-odd-cut`;
 `--radius-pill`, `--pill-shape`, `--pill-cut` and `--pill-odd-cut`; `--radius-dot` and `--dot-shape`; `--display-weight`, `--tracking`,
 `--title-transform` and `--title-caps` (headings); `--focus-style` and `--focus-w` (the focus ring);
-`--icon-stroke`.
+`--icon-stroke`; `--photo-display`, `--photo-cover`, `--photo-position`, `--photo-h`, `--photo-inset`,
+`--photo-arch`, `--photo-shade`, `--photo-overlay-color`, `--photo-ink` and `--photo-fallback-display`
+(area photos: plain values, which the area card mixes with its own scope's padding, corners and
+colors); `--nav-bg`, `--nav-menu-bg`, `--nav-surface`, `--nav-ink`, `--nav-ink-muted`, `--nav-hover`,
+`--nav-line`, `--nav-selection`, `--nav-selection-soft` and `--nav-focus` (the rail and phone menu
+set the page variables from these in their own scope).
 Panels that draw on `--surface` also set `backdrop-filter: var(--surface-filter)`. Themed dashboards
-reset the glass, glow, corner-shape, pill, dot and icon-stroke variables in their scope. Derived in CSS with `color-mix()`: `--ink-faint`, `--accent-soft`, `--on-soft`,
+reset the glass, glow, corner-shape, pill, dot, icon-stroke and photo variables in their scope. Derived in CSS with `color-mix()`: `--ink-faint`, `--accent-soft`, `--on-soft`,
 `--danger-soft`, `--warn-soft`.
 
 Where the state tokens are used: climate dial and sensor graphs (`state-heat`, `state-cool`), lock
@@ -345,7 +368,9 @@ Rules:
   surface-2; accent-ink on accent), 3:1 for controls and state colors on surface. With a backdrop
   or glass it adds ink, ink-muted and accent on each backdrop field and on glass over each, and
   state colors on glass. **Every built-in theme passes every row** (`themes.test.ts`).
-- `validateTheme()` refuses a backdrop or glass that leaves `ink` below 4.5:1.
+- `validateTheme()` refuses a backdrop or glass that leaves `ink` below 4.5:1, a photo tint that
+  leaves `accent-ink` below it, and nav colors whose text doesn't reach it (the audit has the same
+  rows).
 
 ### Built-in themes
 

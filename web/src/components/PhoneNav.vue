@@ -401,7 +401,16 @@ function onTouchEnd(e: TouchEvent) {
   display: flex;
   flex-direction: column;
   padding: calc(8px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom));
-  background: var(--bg);
+  /* The menu's own colors (a theme's `nav`, themes/apply.ts navVars), the page's by default. */
+  --ink: var(--nav-ink);
+  --ink-muted: var(--nav-ink-muted);
+  --surface: var(--nav-surface);
+  --surface-2: var(--nav-hover);
+  --line: var(--nav-line);
+  --selection: var(--nav-selection);
+  --selection-soft: var(--nav-selection-soft);
+  --focus: var(--nav-focus);
+  background: var(--nav-menu-bg);
   color: var(--ink);
   border-right: 1px solid var(--line);
   box-shadow: 20px 0 60px -20px rgba(0, 0, 0, 0.45);
