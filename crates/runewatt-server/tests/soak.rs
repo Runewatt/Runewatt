@@ -5,7 +5,8 @@
 //! RUNEWATT_SOAK_SECS=1800 cargo test --release -p runewatt-server --test soak -- --ignored --nocapture
 //! ```
 //!
-//! The run has three segments, with a restart between each one (same config dir). Each
+//! The run has three segments, with a restart between each one (same config dir), each on a
+//! runtime of its own that is dropped at the restart, as `main.rs` runs each generation. Each
 //! segment has state writes, service calls, automation runs, history reads, WebSocket clients
 //! that come and go (some drop mid-stream), and a stream of bad requests. The middle segment
 //! also damages `history.db` (in place) and `traces.db` (rewritten) while they're open.
@@ -32,9 +33,9 @@ const LAMP: &str = "light.living_room_lamp";
 /// Distinct entities the writers cycle through.
 const SENSORS: u64 = 300;
 
-async fn start(dir: &Path) -> Server {
+async fn start(dir: std::path::PathBuf) -> Server {
     runewatt_server::start(ServerOptions {
-        config_dir: dir.to_path_buf(),
+        config_dir: dir,
         bind: "127.0.0.1:0".parse().unwrap(),
         demo: true,
         plugins: PluginOptions { enabled: false, ..Default::default() },
@@ -115,17 +116,19 @@ fn open_fds() -> usize {
     std::fs::read_dir("/proc/self/fd").map_or(0, Iterator::count)
 }
 
-/// One line of memory figures for the log.
-fn memory_line() -> String {
+/// One line of memory figures for the log; `server` is the server's runtime while it runs.
+fn memory_line(server: Option<&tokio::runtime::Runtime>) -> String {
     let h = heap();
-    let tasks = tokio::runtime::Handle::current().metrics().num_alive_tasks();
+    let tasks = |rt: &tokio::runtime::Handle| rt.metrics().num_alive_tasks();
+    let server_tasks = server.map_or_else(|| "-".to_owned(), |rt| tasks(rt.handle()).to_string());
     format!(
-        "rss {} MiB, heap used {} MiB (mmapped {}), held free {} MiB; {} tasks, {} fds, {} threads",
+        "rss {} MiB, heap used {} MiB (mmapped {}), held free {} MiB; tasks: {} server, {} load; {} fds, {} threads",
         rss_mib(),
         h.used,
         h.mapped,
         h.free,
-        tasks,
+        server_tasks,
+        tasks(&tokio::runtime::Handle::current()),
         open_fds(),
         threads()
     )
@@ -453,7 +456,10 @@ async fn soak() {
     let mut last_start = chrono::Utc::now();
 
     for seg in 0..3 {
-        let server = start(dir.path()).await;
+        // The server's own runtime, as main.rs gives each generation: dropping it at the restart
+        // ends whatever the server left running. The load runs on the test's runtime.
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(4).enable_all().build().unwrap();
+        let server = rt.spawn(start(dir.path().to_owned())).await.unwrap();
         let token = token.get_or_insert_with(|| server.initial_token.clone().unwrap()).clone();
         put_automation(&server, &token).await;
         let counts = Arc::new(Counts::default());
@@ -486,7 +492,7 @@ async fn soak() {
             tokio::time::sleep(Duration::from_secs(1)).await;
             if started.elapsed().as_secs() / 60 > minute {
                 minute = started.elapsed().as_secs() / 60;
-                println!("SOAK segment {seg} minute {minute}: {}", memory_line());
+                println!("SOAK segment {seg} minute {minute}: {}", memory_line(Some(&rt)));
             }
             if seg == 1 && !damaged && started.elapsed() >= segment / 3 {
                 let h = damage(&dir.path().join("history.db"), true);
@@ -521,7 +527,7 @@ async fn soak() {
             threads(),
         );
         println!("SOAK {line}");
-        println!("SOAK segment {seg} end: {}", memory_line());
+        println!("SOAK segment {seg} end: {}", memory_line(Some(&rt)));
 
         assert_eq!(c.probe_failures.load(Relaxed), 0, "the health probe failed during segment {seg}");
         assert!(
@@ -533,12 +539,13 @@ async fn soak() {
         let allowed = if seg == 1 { 10 } else { 0 };
         assert!(c.failures.load(Relaxed) <= allowed, "{} requests failed in segment {seg}", c.failures.load(Relaxed));
         arena_stats();
-        server.shutdown().await.unwrap();
+        rt.spawn(server.shutdown()).await.unwrap().unwrap();
+        tokio::task::spawn_blocking(move || rt.shutdown_timeout(Duration::from_secs(5))).await.unwrap();
         drop(load);
         // What outlives the server: anything still in use here is held by something other
         // than a running server (a leak across restarts, or the load's own client state).
         tokio::time::sleep(Duration::from_secs(2)).await;
-        println!("SOAK segment {seg} after shutdown: {}", memory_line());
+        println!("SOAK segment {seg} after shutdown: {}", memory_line(None));
     }
     let before = rss_mib();
     println!("SOAK end: rss {before} MiB, {} MiB after returning freed memory to the system", trim());
