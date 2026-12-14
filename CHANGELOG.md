@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.26 (2026-12-14)
+
+- You can now add your own pictures to Image cards (choose a file, drag and drop, or paste); Runewatt re-encodes them safely, lists them under "Your pictures" beside theme-pack artwork, and lets you rename or remove them, saying first where a picture is still shown.
+
 ## v0.9.25 (2026-12-14)
 
 - Installing a plugin is quicker: its package is downloaded once for the review sheet, the plan and the install, instead of three times.
