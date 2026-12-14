@@ -76,5 +76,9 @@
     "image": "assets/window.webp",
     "fit": "cover",
     "veil": 0.82
+  },
+  "labels": {
+    "case": "upper",
+    "tracking": 0.08
   }
 }
