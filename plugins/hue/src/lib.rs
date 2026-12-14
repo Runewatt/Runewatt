@@ -23,8 +23,12 @@ mod stream;
 use runewatt_plugin_sdk::lan::{Trust, browse_mdns};
 use runewatt_plugin_sdk::prelude::*;
 use runewatt_plugin_sdk::services::{ResponseSupport, ServiceDef};
+use runewatt_plugin_sdk::setup;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+/// What to do before the bridge lets Runewatt in.
+const PAIR_PROMPT: &str = "Press the link button on the Hue Bridge, then run Pair bridge";
 
 const TRANSITION: u32 = 32;
 
@@ -137,7 +141,7 @@ impl Hue {
     }
 
     fn get<T: for<'de> Deserialize<'de>>(&self, path: &str) -> Result<Vec<T>> {
-        let key = self.key.as_deref().ok_or("Press the bridge's link button, then run Pair bridge")?;
+        let key = self.key.as_deref().ok_or(PAIR_PROMPT)?;
         let r = Request::get(self.url(path)).header("hue-application-key", key).send_lan(Trust::TrustOnFirstUse)?;
         self.check_status(r.status)?;
         let env: Envelope<T> = r.json()?;
@@ -348,7 +352,12 @@ impl Hue {
                 } else {
                     "unavailable"
                 };
-                self.status.set(state, json!({"error":error}))?;
+                let attributes = if state == "needs_pairing" && self.key.is_none() {
+                    setup::Prompt::new(PAIR_PROMPT).attributes()
+                } else {
+                    json!({"error":error})
+                };
+                self.status.set(state, attributes)?;
                 self.retry_at = timers::now_ms().saturating_add(30_000);
                 Err(e)
             }
@@ -592,7 +601,12 @@ impl Plugin for Hue {
         if timers::now_ms() < self.retry_at {
             return Ok(());
         }
-        self.refresh().map(|_| ())
+        match self.refresh() {
+            Ok(_) => Ok(()),
+            // Waiting for the person to set up or pair, as the status entity says: not a failure.
+            Err(_) if matches!(self.status.state(), Some("needs_setup" | "needs_pairing")) => Ok(()),
+            Err(e) => Err(e),
+        }
     }
 
     fn on_service_call(&mut self, call: ServiceCall) -> Result<Option<Value>> {

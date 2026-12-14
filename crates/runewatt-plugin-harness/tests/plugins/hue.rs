@@ -1386,7 +1386,17 @@ fn discovers_bridge_and_requires_link_button() {
     let mut h = Harness::new("hue").net(net(&b)).build().unwrap();
     h.init().unwrap();
     assert!(h.host().logs.iter().any(|(_, m)| m.contains("discovered Hue Bridge")));
-    assert_eq!(h.state(&h.find("sensor", "connection")).state, "needs_pairing");
+    let status = h.state(&h.find("sensor", "connection"));
+    assert_eq!(status.state, "needs_pairing");
+    assert!(
+        status.attributes["prompt"]["text"].as_str().unwrap().contains("link button"),
+        "the setup panel asks for it"
+    );
+    // Waiting to be paired isn't a failure: polling stays quiet until then.
+    let said = |h: &Harness| h.host().logs.iter().filter(|(_, m)| m.contains("Pair bridge")).count();
+    let before = said(&h);
+    h.advance(Duration::from_secs(120)).unwrap();
+    assert_eq!(said(&h), before, "{:?}", h.host().logs);
 
     let err = h.call("hue_bridge.pair", &[], json!({})).unwrap_err();
     assert!(err.contains("press the link button"), "{err}");
