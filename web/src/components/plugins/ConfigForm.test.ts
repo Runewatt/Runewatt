@@ -1,8 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick, reactive, type App } from 'vue'
 import { createPinia } from 'pinia'
 import ConfigForm from './ConfigForm.vue'
 import type { ConfigChoice, JsonSchema } from '@/plugins/types'
+
+vi.mock('@/components/NewPip.vue', () => ({ default: { render: () => null } }))
 
 let app: App | null = null
 afterEach(() => {
@@ -156,5 +158,40 @@ describe('ConfigForm', () => {
     await nextTick()
     expect(field(el, 'hosts').value).toBe('10.0.0.2' + String.fromCharCode(10) + '10.0.0.3')
     expect(el.querySelector('[data-testid="cfg-hosts-found"]')).toBeNull()
+  })
+
+  it('shows settings in the declared order with tuning under Advanced, and names untitled ones', async () => {
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    const ecobee: JsonSchema = { type: 'object', required: ['username'], properties: {
+      username: { type: 'string', title: 'ecobee account e-mail' },
+      password: { type: 'string', format: 'password' },
+      refresh_token: { type: 'string', format: 'password', title: 'Refresh token' },
+      poll_seconds: { type: 'integer', default: 180, minimum: 60 },
+    } }
+    const saved: Record<string, unknown>[] = []
+    app = createApp(ConfigForm, { schema: ecobee, value: {}, onSave: (c: Record<string, unknown>) => saved.push(c) })
+    app.use(createPinia()).mount(el)
+    await nextTick()
+    const labels = () => [...el.querySelectorAll('.lbl')].map((l) => l.textContent?.replace(' *', '').trim())
+    expect(labels()).toEqual(['ecobee account e-mail', 'Password', 'Refresh token'])
+    const toggle = el.querySelector<HTMLButtonElement>('[data-testid="cfg-advanced"]')!
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    toggle.click()
+    await nextTick()
+    expect(labels()).toEqual(['ecobee account e-mail', 'Password', 'Refresh token', 'Poll every (seconds)'])
+    type(el, 'username', 'me@example.com')
+    await submit(el)
+    expect(saved).toEqual([{ username: 'me@example.com', poll_seconds: 180 }])
+  })
+
+  it('opens Advanced when a setting in it has a problem', async () => {
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    app = createApp(ConfigForm, { schema, value: { poll_seconds: 1 } })
+    app.use(createPinia()).mount(el)
+    await nextTick()
+    expect(el.querySelector('[data-testid="cfg-advanced"]')!.getAttribute('aria-expanded')).toBe('true')
+    expect(el.querySelector('#cfg-poll_seconds-help')!.textContent).toBe('At least 2')
   })
 })

@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'plugin-settings-order', date: '2026-12-13', where: '/plugins', crumb: ['Plugins', 'Installed'],
+    title: 'Plugin settings in a sensible order',
+    body: 'A plugin\'s settings now come in the order the plugin lists them, such as your account before your password, with a plain name for each. How often to check and how long to wait sit under Advanced, closed until you need them.',
+  },
+  {
     id: 'update-review', date: '2026-12-13', where: '/plugins', crumb: ['Plugins', 'Installed'],
     title: 'Plugin updates that need your OK',
     body: 'When an official plugin\'s update asks for more than you approved, Runewatt holds it back instead of installing it by itself. Its card on the Plugins page now says the update needs your OK, with a banner and a count on Plugins to point it out, and Review update shows what it adds in plain words, each with its risk, before you approve and update. Not now keeps it on the card but stops the count. With automatic updates off, cards say when an update is available.',

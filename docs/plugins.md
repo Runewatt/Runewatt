@@ -642,6 +642,14 @@ signatures/<key-id>.json  zero or more detached signatures (not part of the dige
   `multiline`, `date`, `time`, `date-time`, `duration`, `email`, `hostname`, `ipv4`, `ipv6`,
   `uri`, `uuid` (not `regex`).
 
+**The form follows the schema.** Settings appear in the order `properties` lists them, so put
+what a person enters first (account, address) before passwords and tokens, and tuning last.
+Give each a `title` in plain words ("Poll every (seconds)"); an untitled one is labeled from its
+key. Optional numbers that tune how often or how long (`poll_seconds`, `timeout_ms`: a key with
+`poll`, `refresh`, `interval`, `timeout`, `retry` or a unit suffix, and a `default`) go under a
+collapsed **Advanced** group; `"x-advanced": true` puts any optional setting there and `false`
+keeps one out. Older servers refuse `x-advanced`, so official plugins rely on the rule.
+
 **Secrets are write-only.** A setting is a secret if it's `format: password`, or its `items`
 are, or its name has `password`, `passwd`, `secret`, `token`, `key` or `credential` in it
 (`encryption_keys`, `bindkeys`). The server never sends a secret back, admins included: it says

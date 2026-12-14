@@ -91,6 +91,8 @@ const PROP_KEYS: &[&str] = &[
     "minItems",
     "maxItems",
     "uniqueItems",
+    // Runewatt's own: show the setting under the form's collapsed "Advanced" group.
+    "x-advanced",
 ];
 const ITEM_KEYS: &[&str] = &[
     "type",
@@ -275,7 +277,7 @@ fn check_scalar_keywords(p: &Map<String, Value>, path: &str) -> Result<(), Strin
             return Err(format!("{path}.{k} must be a non-negative integer"));
         }
     }
-    for k in ["readOnly", "uniqueItems"] {
+    for k in ["readOnly", "uniqueItems", "x-advanced"] {
         if let Some(v) = p.get(k)
             && !v.is_boolean()
         {
@@ -434,5 +436,15 @@ mod tests {
         let e = check(&json!({"properties":{"x":{"type":"string","format":"regex"}}})).unwrap_err();
         assert!(e.contains("not supported"), "{e}");
         check(&json!({"properties":{"x":{"type":"string","format":"entity-id"}}})).unwrap();
+    }
+
+    #[test]
+    fn x_advanced_is_a_boolean_on_settings_only() {
+        check(&json!({"properties":{"port":{"type":"integer","x-advanced":true}}})).unwrap();
+        let e = check(&json!({"properties":{"port":{"type":"integer","x-advanced":"yes"}}})).unwrap_err();
+        assert!(e.contains("x-advanced must be a boolean"), "{e}");
+        let e = check(&json!({"properties":{"h":{"type":"array","items":{"type":"string","x-advanced":true}}}}))
+            .unwrap_err();
+        assert!(e.contains("x-advanced"), "{e}");
     }
 }

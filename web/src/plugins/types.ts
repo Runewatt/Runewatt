@@ -412,6 +412,8 @@ export interface JsonSchema {
   enum?: unknown[]
   /** Display labels for `enum` values, from the plugin's translations (docs/localization.md). */
   'x-enum-labels'?: Record<string, string>
+  /** Show this setting under the form's collapsed "Advanced" group (true) or never (false). */
+  'x-advanced'?: boolean
   minimum?: number
   maximum?: number
   format?: string

@@ -4,6 +4,7 @@ import { locale, t } from '@/i18n'
 import type { ConfigChoice, JsonSchema } from '@/plugins/types'
 import Icon from '../Icon.vue'
 import NewPip from '@/components/NewPip.vue'
+import { humanize, isAdvanced, orderedKeys } from './configFields'
 
 // A form generated from a plugin's config JSON Schema (flat: docs/plugins.md): text, numbers,
 // switches and choices; lists one per line; `multiline` text; and passwords, which are never
@@ -11,7 +12,9 @@ import NewPip from '@/components/NewPip.vue'
 // other fields the server treats as secrets (`secrets` names them all), lists of keys among
 // them. The server validates again before restarting the plugin, so this is a convenience, not
 // the check. `found` are addresses Runewatt heard this plugin's devices at: offered under an
-// address field (`host`, `*_host`, `hosts`, `*_hosts`) until one is in it.
+// address field (`host`, `*_host`, `hosts`, `*_hosts`) until one is in it. Fields come in the
+// plugin's order, tuning ones (poll intervals, timeouts, `x-advanced`) last under a collapsed
+// "Advanced" toggle (configFields.ts).
 const props = defineProps<{ schema: JsonSchema; value: Record<string, unknown>; secrets?: Record<string, boolean>; found?: string[]; choices?: Record<string, ConfigChoice[]>; busy?: boolean }>()
 const emit = defineEmits<{ save: [config: Record<string, unknown>] }>()
 
@@ -62,15 +65,21 @@ watch(
   { immediate: true, deep: true },
 )
 
-const fields = computed(() =>
-  Object.entries(props.schema.properties ?? {}).map(([key, p]) => ({
-    key,
-    p,
-    kind: kindOf(key, p),
-    secret: isSecret(key, p),
-    required: props.schema.required?.includes(key) ?? false,
-  })),
-)
+const fields = computed(() => {
+  const all = orderedKeys(props.schema).map((key) => {
+    const p = props.schema.properties![key]
+    const required = props.schema.required?.includes(key) ?? false
+    return { key, p, label: label(key, p), kind: kindOf(key, p), secret: isSecret(key, p), required, advanced: isAdvanced(key, p, required) }
+  })
+  // A form of only tuning settings has nothing to tuck them under.
+  if (all.every((f) => f.advanced)) for (const f of all) f.advanced = false
+  return [...all.filter((f) => !f.advanced), ...all.filter((f) => f.advanced)]
+})
+const firstAdvanced = computed(() => fields.value.find((f) => f.advanced)?.key)
+
+function label(key: string, p: JsonSchema): string {
+  return p.title?.trim() || humanize(key, (unit) => t(`cf.unit_${unit}`))
+}
 
 function problem(key: string, p: JsonSchema, kind: Kind, required: boolean): string | null {
   const v = draft.value[key]
@@ -91,6 +100,9 @@ function problem(key: string, p: JsonSchema, kind: Kind, required: boolean): str
 }
 const problems = computed(() => Object.fromEntries(fields.value.map((f) => [f.key, problem(f.key, f.p, f.kind, f.required)])))
 const valid = computed(() => Object.values(problems.value).every((x) => !x))
+const advancedOpen = ref(false)
+// A problem in a tucked-away setting opens the group, so it is never hidden.
+const showAdvanced = computed(() => advancedOpen.value || fields.value.some((f) => f.advanced && problems.value[f.key]))
 
 /** Found addresses not yet in an address field. */
 function offers(key: string, kind: Kind): string[] {
@@ -154,8 +166,15 @@ function save() {
 <template>
   <form class="cfg" @submit.prevent="save">
     <template v-for="f in fields" :key="f.key">
+    <div v-if="f.key === firstAdvanced" class="adv-row">
+      <button type="button" class="adv" :aria-expanded="showAdvanced" data-testid="cfg-advanced" @click="advancedOpen = !showAdvanced">
+        <Icon name="chevron" :size="16" class="chev" :class="{ open: showAdvanced }" />{{ t('cf.advanced') }}
+      </button>
+      <NewPip id="plugin-settings-order" />
+    </div>
+    <template v-if="!f.advanced || showAdvanced">
     <label class="field">
-      <span class="lbl">{{ f.p.title ?? f.key }}<span v-if="f.required" aria-hidden="true"> *</span></span>
+      <span class="lbl">{{ f.label }}<span v-if="f.required" aria-hidden="true"> *</span></span>
       <select data-1p-ignore v-if="f.kind === 'choice'" v-model="draft[f.key]" class="input">
         <option v-for="o in f.p.enum" :key="String(o)" :value="o">{{ f.p['x-enum-labels']?.[String(o)] ?? o }}</option>
       </select>
@@ -189,7 +208,7 @@ function save() {
       <span :id="`cfg-${f.key}-help`" class="help" :class="{ err: problems[f.key] }">{{ problems[f.key] ?? help(f.key, f.p, f.kind) }}</span>
     </label>
     <label v-if="choices(f.key, f.p).length" class="field">
-      <span class="help">{{ t('cf.choose_for', { field: f.p.title ?? f.key }) }}</span>
+      <span class="help">{{ t('cf.choose_for', { field: f.label }) }}</span>
       <select class="input" :data-testid="`cfg-${f.key}-choices`" :disabled="busy" value="" @change="choose(f.key, f.p, $event)">
         <option value="">{{ t('cf.choose_found') }}</option>
         <option v-for="c in choices(f.key, f.p)" :key="c.value" :value="c.value">{{ c.label }} — {{ c.value }}{{ c.description ? ` · ${c.description}` : '' }}</option>
@@ -202,6 +221,7 @@ function save() {
         <Icon name="plus" :size="14" />{{ a }}
       </button>
     </div>
+    </template>
     </template>
     <button class="btn btn-primary" type="submit" :disabled="!valid || busy">{{ t('cf.save') }}</button>
   </form>
@@ -267,6 +287,34 @@ textarea.input {
 }
 .chip:hover {
   border-color: var(--accent);
+}
+.adv-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.adv {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: var(--t-s);
+  font-weight: 700;
+  cursor: pointer;
+}
+.adv:hover {
+  color: inherit;
+}
+.chev {
+  transition: transform 0.15s;
+}
+.chev.open {
+  transform: rotate(90deg);
 }
 .help.err {
   color: var(--danger);
