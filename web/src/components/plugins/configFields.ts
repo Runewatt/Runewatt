@@ -12,9 +12,9 @@ import type { JsonSchema } from '@/plugins/types'
  */
 export function orderedKeys(schema: JsonSchema): string[] {
   const keys = Object.keys(schema.properties ?? {})
-  if (keys.length < 3 || !keys.every((k, i) => i === 0 || keys[i - 1] <= k)) return keys
+  if (keys.length < 3 || !keys.every((k, i) => i === 0 || keys[i - 1]! <= k)) return keys
   const required = new Set(schema.required ?? [])
-  const rank = (k: string) => (required.has(k) ? 0 : 10) + group(k, schema.properties![k])
+  const rank = (k: string) => (required.has(k) ? 0 : 10) + group(k, schema.properties![k]!)
   return keys.map((k, i) => ({ k, i, r: rank(k) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.k)
 }
 
@@ -60,11 +60,12 @@ export function humanize(key: string, unit: (u: string) => string = (u) => u): s
     .map((w) => w.toLowerCase())
   if (!words.length) return key
   let suffix = ''
-  const last = words[words.length - 1]
-  if (words.length > 1 && UNITS[last]) {
+  const last = words[words.length - 1]!
+  const named = UNITS[last]
+  if (words.length > 1 && named) {
     words.pop()
-    suffix = ` (${unit(UNITS[last])})`
-    if (words.length === 1 && EVERY.has(words[0])) words.push('every')
+    suffix = ` (${unit(named)})`
+    if (words.length === 1 && EVERY.has(words[0]!)) words.push('every')
   }
   const text = words.map((w) => (UPPER.has(w) ? w.toUpperCase() : w)).join(' ')
   return text.charAt(0).toUpperCase() + text.slice(1) + suffix

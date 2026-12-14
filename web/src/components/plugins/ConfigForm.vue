@@ -67,7 +67,7 @@ watch(
 
 const fields = computed(() => {
   const all = orderedKeys(props.schema).map((key) => {
-    const p = props.schema.properties![key]
+    const p = props.schema.properties![key]!
     const required = props.schema.required?.includes(key) ?? false
     return { key, p, label: label(key, p), kind: kindOf(key, p), secret: isSecret(key, p), required, advanced: isAdvanced(key, p, required) }
   })
@@ -77,8 +77,10 @@ const fields = computed(() => {
 })
 const firstAdvanced = computed(() => fields.value.find((f) => f.advanced)?.key)
 
+const UNIT_TEXT = { seconds: 'cf.unit_seconds', minutes: 'cf.unit_minutes', milliseconds: 'cf.unit_milliseconds', hours: 'cf.unit_hours' } as const
+
 function label(key: string, p: JsonSchema): string {
-  return p.title?.trim() || humanize(key, (unit) => t(`cf.unit_${unit}`))
+  return p.title?.trim() || humanize(key, (unit) => (unit in UNIT_TEXT ? t(UNIT_TEXT[unit as keyof typeof UNIT_TEXT]) : unit))
 }
 
 function problem(key: string, p: JsonSchema, kind: Kind, required: boolean): string | null {
