@@ -5,6 +5,7 @@ import { usePlugins } from '@/stores/plugins'
 import { t, type Key } from '@/i18n'
 import type { InstalledPlugin, SetupStatus } from '@/plugins/types'
 import ConfigForm from './ConfigForm.vue'
+import SetupGuide from './SetupGuide.vue'
 import CopyButton from '@/components/settings/CopyButton.vue'
 import NewPip from '@/components/NewPip.vue'
 import { qrMatrix, qrPath } from '@/utils/qr'
@@ -16,6 +17,8 @@ const status = ref<SetupStatus | null>(null)
 const error = ref('')
 const readError = ref('')
 const busy = ref(false)
+// The settings as typed in the form, so a setup link can use an address before it's saved.
+const typed = ref<Record<string, unknown> | null>(null)
 let reading = false
 let epoch = 0
 const labels: Record<SetupStatus['state'], Key> = {
@@ -124,7 +127,7 @@ async function start() {
   finally { if (current === epoch) { busy.value = false; await refresh() } }
 }
 
-watch(() => props.plugin.plugin_id, () => { epoch++; status.value = null; error.value = ''; readError.value = ''; busy.value = false; void refresh() }, { immediate: true })
+watch(() => props.plugin.plugin_id, () => { typed.value = null; epoch++; status.value = null; error.value = ''; readError.value = ''; busy.value = false; void refresh() }, { immediate: true })
 // Every 5 seconds; every 2 while a code or prompt is showing, so the panel turns to Connected
 // soon after the person signs in.
 let last = Date.now()
@@ -139,6 +142,7 @@ onBeforeUnmount(() => { epoch++; clearInterval(timer) })
   <section v-if="plugin.setup" class="setup-panel" aria-labelledby="setup-title" data-testid="plugin-setup">
     <header><h3 id="setup-title">{{ t('setup.connect_title') }}</h3><span class="setup-state" :class="{ connected: status?.state === 'connected' }" role="status">{{ busy ? t('setup.working') : label }}</span></header>
     <p>{{ plugin.setup.instructions }}</p>
+    <SetupGuide :setup="plugin.setup" :config="typed ?? plugin.config" :secrets="plugin.config_secrets" :schema="plugin.config_schema ?? undefined" />
     <p v-if="status?.state === 'installed'" class="hint">{{ t('setup.unverified') }}</p>
     <p v-if="status?.detail && !waiting" class="detail">{{ status.detail }}</p>
     <div v-if="signIn" class="sign-in" data-testid="setup-sign-in">
@@ -169,7 +173,7 @@ onBeforeUnmount(() => { epoch++; clearInterval(timer) })
     <p v-if="error || readError" class="error" role="alert">{{ error || readError }}</p>
     <button v-if="status && ['disabled', 'stopped'].includes(status.runtime) && !plugin.revoked" type="button" class="btn btn-ghost" :disabled="busy" @click="start">{{ t('setup.start') }}</button>
     <ConfigForm v-if="plugin.config_schema?.properties && !plugin.config_hidden" :schema="plugin.config_schema" :value="plugin.config ?? {}"
-      :secrets="plugin.config_secrets" :found="found" :choices="status?.runtime === 'running' ? status.config_choices : undefined" :busy="busy" @save="save" />
+      :secrets="plugin.config_secrets" :found="found" :choices="status?.runtime === 'running' ? status.config_choices : undefined" :busy="busy" :setup="plugin.setup" @save="save" @draft="typed = $event" />
     <div v-for="a in plugin.setup.actions ?? []" :key="a.service" class="setup-action">
       <p>{{ a.description }}</p><button type="button" class="btn btn-ghost" :disabled="!canAct" @click="action(a.service)">{{ a.title }}</button>
     </div>

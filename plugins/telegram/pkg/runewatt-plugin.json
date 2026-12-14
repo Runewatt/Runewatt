@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.telegram",
   "name": "Telegram",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "api": "0.2.0",
   "description": "Telegram bot notifications to people, groups and channels.",
   "authors": [
@@ -101,6 +101,15 @@
       "unique_id": "connection"
     },
     "test_service": "telegram.test_connection",
+    "steps": [
+      "In Telegram, open a chat with @BotFather and create a new bot.",
+      "Copy the token BotFather gives you into Bot token.",
+      "Start a chat with your bot, or add it to a group, then enter the numeric chat ID (groups are negative) or a public channel's @username in Default chat ID.",
+      "Save, then choose Test connection. It sends nothing; Send test notification does."
+    ],
+    "help_fields": [
+      "bot_token"
+    ],
     "actions": [
       {
         "service": "telegram.test_delivery",

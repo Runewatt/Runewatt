@@ -205,6 +205,31 @@ pub fn check(schema: &Value) -> Result<(), String> {
     Ok(())
 }
 
+/// Config property names that hold secrets: `format: "password"`, or named like a secret.
+pub fn secret_fields(m: &crate::Manifest) -> Vec<String> {
+    let Some(props) = m.config_schema.as_ref().and_then(|s| s.get("properties")).and_then(Value::as_object) else {
+        return vec![];
+    };
+    props
+        .iter()
+        .filter(|(k, p)| {
+            let k = k.to_ascii_lowercase();
+            // `key` too: lists of keys (ESPHome's per-device keys, BTHome's bindkeys) are
+            // secrets as much as one key is (v0.4 review).
+            holds_password(p)
+                || ["password", "passwd", "secret", "token", "key", "credential"].iter().any(|n| k.contains(n))
+        })
+        .map(|(k, _)| k.clone())
+        .collect()
+}
+
+/// Whether a config property is a password, or holds one: a list of them, or an object with one.
+pub fn holds_password(p: &Value) -> bool {
+    p.get("format").and_then(Value::as_str) == Some("password")
+        || p.get("items").is_some_and(holds_password)
+        || p.get("properties").and_then(Value::as_object).is_some_and(|o| o.values().any(holds_password))
+}
+
 /// The settings a (valid) schema declares, for the consent sheet.
 /// `config` with each top-level property's schema `default` filled in where the key is missing
 /// or null: what the plugin itself sees when it applies its defaults, so `{config.<key>}`

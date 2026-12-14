@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'setup-links', date: '2026-12-14', where: '/plugins', crumb: ['Plugins', 'Installed'],
+    title: 'Where to get the key, step by step',
+    body: 'A plugin that needs an API key or token now shows numbered steps for getting one, and a button to the page where you make it, with the address it opens next to it. Show QR code opens the same page on your phone. Settings that need a key have a How to get this link under them. UniFi Protect opens Protect on your own console, and UniFi, Pushover, LG ThinQ, Miele, Discord, Slack, Telegram and Gotify have steps too, among others.',
+  },
+  {
     id: 'email', date: '2026-12-14', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
     title: 'Email notifications',
     body: 'The new Email plugin sends notifications through your own mail server, on the internet or your local network. Enter the server, its encryption, your sign-in and the sender address, test the connection, then use email.send in automations with a subject, a message and up to 10 recipients.',

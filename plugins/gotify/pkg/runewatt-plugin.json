@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.gotify",
   "name": "Gotify",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": "0.2.0",
   "description": "Send notifications through your own Gotify server, on the internet or your local network.",
   "authors": [
@@ -120,6 +120,14 @@
       "unique_id": "connection"
     },
     "test_service": "gotify.test_connection",
+    "steps": [
+      "In Gotify, open Apps and create an application for Runewatt.",
+      "Copy its token, which starts with A, into Application token. A client token won't work.",
+      "Enter your Gotify server, save, then choose Test connection. Send a test notification to confirm delivery."
+    ],
+    "help_fields": [
+      "app_token"
+    ],
     "actions": [
       {
         "service": "gotify.test_delivery",

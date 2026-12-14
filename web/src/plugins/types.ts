@@ -389,7 +389,15 @@ export interface PluginSetup {
   status_entity: { domain: string; unique_id: string }
   test_service: string
   actions?: { service: string; title: string; description: string }[]
+  /** Short plain-text steps, shown numbered. */
+  steps?: string[]
+  /** Pages to open while setting up; `url` may have `{config.<field>}` as its whole host. */
+  links?: SetupLink[]
+  /** Settings that get a "How to get this" disclosure with the steps and links. */
+  help_fields?: string[]
 }
+
+export interface SetupLink { title: string; url: string; qr?: boolean }
 
 export interface SetupStatus {
   state: 'installed' | 'needs_setup' | 'needs_pairing' | 'connected' | 'unavailable'

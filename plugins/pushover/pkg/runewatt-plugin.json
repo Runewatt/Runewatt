@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.pushover",
   "name": "Pushover",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": "0.2.0",
   "description": "Send notifications to your phones and computers through Pushover, with priorities up to emergency alerts that repeat until acknowledged.",
   "authors": [
@@ -107,6 +107,23 @@
       "unique_id": "connection"
     },
     "test_service": "pushover.test_connection",
+    "steps": [
+      "Sign in at pushover.net with the button below. Your user key is at the top of the dashboard: paste it into User or group key.",
+      "Under Your Applications, choose Create an Application/API Token, name it Runewatt and create it.",
+      "Copy the application's 30-character API token into Application API token.",
+      "Save, then choose Test connection. It checks both with Pushover without sending a notification."
+    ],
+    "links": [
+      {
+        "title": "Open the Pushover dashboard",
+        "url": "https://pushover.net/",
+        "qr": true
+      }
+    ],
+    "help_fields": [
+      "app_token",
+      "user_key"
+    ],
     "actions": [
       {
         "service": "pushover.test_delivery",

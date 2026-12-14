@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { locale, t } from '@/i18n'
-import type { ConfigChoice, JsonSchema } from '@/plugins/types'
+import type { ConfigChoice, JsonSchema, PluginSetup } from '@/plugins/types'
 import Icon from '../Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import { humanize, isAdvanced, orderedKeys } from './configFields'
+import SetupGuide from './SetupGuide.vue'
 
 // A form generated from a plugin's config JSON Schema (flat: docs/plugins.md): text, numbers,
 // switches and choices; lists one per line; `multiline` text; and passwords, which are never
@@ -14,9 +15,11 @@ import { humanize, isAdvanced, orderedKeys } from './configFields'
 // the check. `found` are addresses Runewatt heard this plugin's devices at: offered under an
 // address field (`host`, `*_host`, `hosts`, `*_hosts`) until one is in it. Fields come in the
 // plugin's order, tuning ones (poll intervals, timeouts, `x-advanced`) last under a collapsed
-// "Advanced" toggle (configFields.ts).
-const props = defineProps<{ schema: JsonSchema; value: Record<string, unknown>; secrets?: Record<string, boolean>; found?: string[]; choices?: Record<string, ConfigChoice[]>; busy?: boolean }>()
-const emit = defineEmits<{ save: [config: Record<string, unknown>] }>()
+// "Advanced" toggle (configFields.ts). The settings a plugin's `setup.help_fields` names get a
+// "How to get this" disclosure with its setup steps and links (SetupGuide.vue).
+const props = defineProps<{ schema: JsonSchema; value: Record<string, unknown>; secrets?: Record<string, boolean>; found?: string[]; choices?: Record<string, ConfigChoice[]>; busy?: boolean; setup?: PluginSetup }>()
+// `draft` reports the form as typed, so setup links can use an address before it is saved.
+const emit = defineEmits<{ save: [config: Record<string, unknown>]; draft: [config: Record<string, unknown>] }>()
 
 type Kind = 'choice' | 'switch' | 'number' | 'text' | 'multiline' | 'secret' | 'lines'
 
@@ -64,6 +67,7 @@ watch(
   },
   { immediate: true, deep: true },
 )
+watch(draft, (d) => emit('draft', { ...d }), { immediate: true, deep: true })
 
 const fields = computed(() => {
   const all = orderedKeys(props.schema).map((key) => {
@@ -107,6 +111,8 @@ const valid = computed(() => Object.values(problems.value).every((x) => !x))
 const errors = computed(() => Object.fromEntries(fields.value.map((f) => [f.key, problems.value[f.key] === t('cf.required') ? null : problems.value[f.key]])))
 const stillNeeded = computed(() => fields.value.filter((f) => problems.value[f.key] === t('cf.required')).map((f) => f.label))
 const advancedOpen = ref(false)
+const helpFields = computed(() => new Set(props.setup?.help_fields ?? []))
+const helpOpen = ref<string | null>(null)
 // A problem in a tucked-away setting opens the group, so it is never hidden.
 const showAdvanced = computed(() => advancedOpen.value || fields.value.some((f) => f.advanced && problems.value[f.key]))
 
@@ -227,6 +233,12 @@ function save() {
       <span v-if="help(f.key, f.p, f.kind)" :id="`cfg-${f.key}-help`" class="help">{{ help(f.key, f.p, f.kind) }}</span>
       <span v-if="errors[f.key]" :id="`cfg-${f.key}-err`" class="help err">{{ errors[f.key] }}</span>
     </label>
+    <div v-if="setup && helpFields.has(f.key)" class="how" :data-testid="`cfg-${f.key}-how`">
+      <button type="button" class="adv" :aria-expanded="helpOpen === f.key" :aria-controls="`cfg-${f.key}-how-body`" @click="helpOpen = helpOpen === f.key ? null : f.key">
+        <Icon name="chevron" :size="16" class="chev" :class="{ open: helpOpen === f.key }" />{{ t('cf.how_to_get') }}
+      </button>
+      <SetupGuide v-if="helpOpen === f.key" :id="`cfg-${f.key}-how-body`" :setup="setup" :config="draft" :secrets="secrets" :schema="schema" compact />
+    </div>
     <label v-if="choices(f.key, f.p).length" class="field">
       <span class="help">{{ t('cf.choose_for', { field: f.label }) }}</span>
       <select class="input" :data-testid="`cfg-${f.key}-choices`" :disabled="busy" value="" @change="choose(f.key, f.p, $event)">
@@ -336,6 +348,16 @@ textarea.input {
 }
 .chev.open {
   transform: rotate(90deg);
+}
+.how {
+  display: grid;
+  gap: 6px;
+  margin-top: -6px;
+  min-width: 0;
+}
+.how .adv {
+  justify-self: start;
+  font-weight: 600;
 }
 .help.err {
   color: var(--danger);

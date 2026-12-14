@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.miele",
   "name": "Miele",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "api": "0.2.0",
   "extensions": ["runewatt:http-stream@0.1.0"],
   "description": "Monitor connected Miele appliances through the official cloud API: reported status, program, phase, remaining time, door and alerts.",
@@ -15,6 +15,22 @@
     "instructions": "Create your own client credentials at developer.miele.com and register a redirect URL you control. Enter those settings, choose the authorization provider for your account country, and save. Start sign-in, open the Miele link, and approve your appliances. Copy the full URL from the browser after it redirects, paste it into Callback URL, save, then Finish sign-in. The redirect page need not load; its address must match your registered redirect URL. The protected saved callback is ignored after completion; replace it when signing in again. Available device IDs appear after connection; leave Device IDs empty for all appliances.",
     "status_entity": {"domain":"sensor", "unique_id":"connection"},
     "test_service": "miele.test_connection",
+    "steps": [
+      "Open Miele's developer portal with the button below and create your own client ID and secret.",
+      "Register a redirect URL you control there. Don't use a third-party address, which would receive your authorization code.",
+      "Enter the client ID, the secret and that exact redirect URL below, choose the authorization provider for your account country, and save.",
+      "Choose Start sign-in and approve your appliances. Paste the full address from the browser into Callback URL, save, then choose Finish sign-in."
+    ],
+    "links": [
+      {
+        "title": "Open Miele's developer portal",
+        "url": "https://developer.miele.com/"
+      }
+    ],
+    "help_fields": [
+      "client_id",
+      "client_secret"
+    ],
     "actions": [
       {"service":"miele.authorize", "title":"Start sign-in", "description":"Generate a sign-in link valid for 10 minutes. Sign in and approve appliances on Miele's site."},
       {"service":"miele.finish", "title":"Finish sign-in", "description":"Exchange the Callback URL saved in Settings after checking its redirect address and sign-in state."}

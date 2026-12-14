@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.slack",
   "name": "Slack",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "api": "0.2.0",
   "description": "Send Slack notifications through your bot or an incoming webhook.",
   "authors": [
@@ -114,6 +114,16 @@
       "unique_id": "connection"
     },
     "test_service": "slack.test_connection",
+    "steps": [
+      "For a bot: create a Slack app with the chat:write bot scope, install it in your workspace and copy its Bot User OAuth Token into Bot token.",
+      "Invite the bot to the channel and paste the channel's ID (it starts with C or G) into Default conversation ID.",
+      "For a webhook: turn on Incoming Webhooks in your Slack app, add a webhook to your workspace, choose its channel and copy its hooks.slack.com/services address into Incoming webhook URL.",
+      "Choose the method under Send using, save, then choose Test connection. A webhook can only be checked by sending a test notification."
+    ],
+    "help_fields": [
+      "bot_token",
+      "webhook_url"
+    ],
     "actions": [
       {
         "service": "slack.test_delivery",

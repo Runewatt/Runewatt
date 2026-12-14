@@ -2549,30 +2549,9 @@ impl Caller {
     }
 }
 
-/// Config property names that hold secrets: `format: "password"`, or named like a secret.
-pub fn secret_fields(m: &Manifest) -> Vec<String> {
-    let Some(props) = m.config_schema.as_ref().and_then(|s| s.get("properties")).and_then(Value::as_object) else {
-        return vec![];
-    };
-    props
-        .iter()
-        .filter(|(k, p)| {
-            let k = k.to_ascii_lowercase();
-            // `key` too: lists of keys (ESPHome's per-device keys, BTHome's bindkeys) are
-            // secrets as much as one key is (v0.4 review).
-            holds_password(p)
-                || ["password", "passwd", "secret", "token", "key", "credential"].iter().any(|n| k.contains(n))
-        })
-        .map(|(k, _)| k.clone())
-        .collect()
-}
-
-/// Whether a config property is a password, or holds one: a list of them, or an object with one.
-fn holds_password(p: &Value) -> bool {
-    p.get("format").and_then(Value::as_str) == Some("password")
-        || p.get("items").is_some_and(holds_password)
-        || p.get("properties").and_then(Value::as_object).is_some_and(|o| o.values().any(holds_password))
-}
+#[cfg(test)]
+use runewatt_pkg::config_schema::holds_password;
+pub use runewatt_pkg::config_schema::secret_fields;
 
 /// Replace secret values with nothing; report which secrets are set.
 pub fn redact_config(mut config: Value, secrets: &[String]) -> (Value, Value) {

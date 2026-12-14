@@ -525,6 +525,15 @@ pub fn localize_manifest(m: &Manifest, cat: &Catalog, lang: &str) -> Manifest {
                 .text(lang, &["setup", "actions", &a.service, "description"], Some(&a.description), &[])
                 .unwrap_or_default();
         }
+        for (i, step) in s.steps.iter_mut().enumerate() {
+            *step = cat.text(lang, &["setup", "steps", &i.to_string()], Some(step), &[]).unwrap_or_default();
+        }
+        // Link addresses are never translated: only the button text.
+        for (i, link) in s.links.iter_mut().enumerate() {
+            link.title = cat
+                .text(lang, &["setup", "links", &i.to_string(), "title"], Some(&link.title), &[])
+                .unwrap_or_default();
+        }
     }
     for c in &mut out.capabilities {
         let reason = c.reason.clone();
@@ -610,6 +619,12 @@ fn page_texts(m: &Manifest) -> Vec<(String, String)> {
         for a in &s.actions {
             out.push((format!("setup.actions.{}.title", a.service), a.title.clone()));
             out.push((format!("setup.actions.{}.description", a.service), a.description.clone()));
+        }
+        for (i, step) in s.steps.iter().enumerate() {
+            out.push((format!("setup.steps.{i}"), step.clone()));
+        }
+        for (i, link) in s.links.iter().enumerate() {
+            out.push((format!("setup.links.{i}.title"), link.title.clone()));
         }
     }
     for p in &m.ui_pages {
@@ -820,6 +835,27 @@ fn check_file(m: &Manifest, v: &Value, strict: bool) -> std::result::Result<(), 
                                         _ => return Err(format!("unknown setup action field {field}")),
                                     };
                                     short_text(text, max, "setup action text")?;
+                                }
+                            }
+                        }
+                        "steps" => {
+                            for (i, text) in value.as_object().ok_or("setup.steps must be an object by step number")? {
+                                if !i.parse::<usize>().is_ok_and(|i| i < setup.steps.len()) {
+                                    return Err(format!("setup.steps.{i}: no such step"));
+                                }
+                                short_text(text, crate::setup::MAX_STEP_LEN, "setup step")?;
+                            }
+                        }
+                        "links" => {
+                            for (i, link) in value.as_object().ok_or("setup.links must be an object by link number")? {
+                                if !i.parse::<usize>().is_ok_and(|i| i < setup.links.len()) {
+                                    return Err(format!("setup.links.{i}: no such link"));
+                                }
+                                for (field, text) in link.as_object().ok_or("setup link must be an object")? {
+                                    if field != "title" {
+                                        return Err(format!("setup.links.{i}.{field}: only the title is translated"));
+                                    }
+                                    short_text(text, crate::setup::MAX_LINK_TITLE_LEN, "setup link title")?;
                                 }
                             }
                         }
@@ -1080,10 +1116,12 @@ mod tests {
         m.setup = Some(
             serde_json::from_value(json!({"instructions":"Set up the bridge.",
             "status_entity":{"domain":"sensor","unique_id":"connection"},"test_service":"demo.test_connection",
-            "actions":[{"service":"demo.pair","title":"Pair","description":"Press the button first."}]}))
+            "actions":[{"service":"demo.pair","title":"Pair","description":"Press the button first."}],
+            "steps":["Open the app.","Create a key."],"links":[{"title":"Open the bridge","url":"https://{config.host}/keys","qr":true}]}))
             .unwrap(),
         );
-        let fr = json!({"setup":{"instructions":"Configurer le pont.","actions":{"demo.pair":{"title":"Associer"}}}});
+        let fr = json!({"setup":{"instructions":"Configurer le pont.","actions":{"demo.pair":{"title":"Associer"}},
+            "steps":{"1":"Créez une clé."},"links":{"0":{"title":"Ouvrir le pont"}}}});
         check_file(&m, &fr, true).unwrap();
         let cat = Catalog::from_files(BTreeMap::from([("fr".into(), fr)]));
         let localized = localize_manifest(&m, &cat, "fr");
@@ -1092,6 +1130,13 @@ mod tests {
         assert_eq!(setup.actions[0].title, "Associer");
         assert_eq!(setup.actions[0].service, "demo.pair");
         assert_eq!(setup.status_entity.unique_id, "connection");
+        assert_eq!(setup.steps, ["Open the app.", "Créez une clé."]);
+        assert_eq!(setup.links[0].title, "Ouvrir le pont");
+        assert_eq!(setup.links[0].url, "https://{config.host}/keys", "addresses are never translated");
+        assert!(check_file(&m, &json!({"setup":{"steps":{"2":"Extra."}}}), true).is_err());
+        assert!(check_file(&m, &json!({"setup":{"steps":{"0":"Two\nlines."}}}), true).is_err());
+        assert!(check_file(&m, &json!({"setup":{"links":{"0":{"url":"https://evil.example/"}}}}), true).is_err());
+        assert!(check_file(&m, &json!({"setup":{"links":{"1":{"title":"No such link"}}}}), true).is_err());
         assert!(check_file(&m, &json!({"setup":{"actions":{"other.pair":{"title":"x"}}}}), true).is_err());
         assert!(check_file(&m, &json!({"setup":{"test_service":"other.pair"}}), true).is_err());
     }

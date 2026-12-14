@@ -314,6 +314,16 @@ workarounds later. 0.1 plugins keep running unchanged (N-1).
     in the workspace to the draft world. `runewatt-plugin-sdk-experimental` (`sdk/experimental`)
     is its own crate, version 0.0.x.
 
+18. **Setup guidance is signed data, not code.** A manifest's `setup` block can carry
+    numbered `steps`, `links` to where a key is made (with an optional QR code) and
+    `help_fields` that get a "How to get this" disclosure ([plugin-setup.md](plugin-setup.md#steps-and-links)).
+    Links can't carry data out: a fixed link is `https` to a host the plugin already declares
+    in `network.allow` (or the same registered name), and the only dynamic part allowed is
+    a whole host taken from a non-secret setting the plugin's own capabilities reach. So a
+    link names no party the person hasn't already agreed the plugin may talk to, and nothing
+    a plugin learns at run time, a secret above all, can get into a link or QR code. A link
+    to a page on another host has to go in the steps as text, where it isn't clickable.
+
 ## Rules for changing the API
 
 - **Additive and behavior-compatible?** Ship it inside the current version and add a

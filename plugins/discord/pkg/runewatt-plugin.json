@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.discord",
   "name": "Discord",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "api": "0.2.0",
   "description": "Send Discord notifications through a channel webhook or your bot.",
   "authors": [
@@ -113,6 +113,16 @@
       "unique_id": "connection"
     },
     "test_service": "discord.test_connection",
+    "steps": [
+      "For a webhook: in Discord, open the text channel's settings, then Integrations, then Webhooks. Create a webhook and copy its URL into Webhook URL.",
+      "For a bot: create an app in the Discord Developer Portal, copy its Bot token, and install the bot in your server with View Channel and Send Messages permissions.",
+      "With a bot, turn on Developer Mode in Discord, right-click the channel, copy its ID and paste it into Default channel ID.",
+      "Choose the method under Send using, save, then choose Test connection. It sends nothing; Send test notification does."
+    ],
+    "help_fields": [
+      "webhook_url",
+      "bot_token"
+    ],
     "actions": [
       {
         "service": "discord.test_delivery",

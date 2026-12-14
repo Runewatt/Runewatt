@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.samsung_smartthings",
   "name": "SmartThings",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "api": "0.2.0",
   "description": "SmartThings OAuth integration for supported lights, TVs, thermostats, locks and sensors, plus read-only washer, dryer, dishwasher and oven monitoring by reported component capabilities.",
   "authors": [
@@ -29,6 +29,21 @@
       "unique_id": "connection"
     },
     "test_service": "smartthings.test_connection",
+    "steps": [
+      "Register your own SmartThings API Access App, as SmartThings' guide below describes, with the r:devices:*, x:devices:* and r:locations:* scopes. The guide lists a paid Developer or Business plan and a public HTTPS callback among its prerequisites.",
+      "Give it a redirect URL you control, then enter its client ID, secret and exact redirect URL below and save.",
+      "Choose Start sign-in and approve access. Paste the complete redirected address into Callback URL, save, then choose Finish sign-in within ten minutes."
+    ],
+    "links": [
+      {
+        "title": "SmartThings app registration guide",
+        "url": "https://developer.smartthings.com/docs/service-integrations/app-setup"
+      }
+    ],
+    "help_fields": [
+      "client_id",
+      "client_secret"
+    ],
     "actions": [
       {
         "service": "smartthings.authorize",

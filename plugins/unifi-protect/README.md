@@ -12,7 +12,9 @@ gets its own address and key. When both run on one console, discovery suggests b
 ## Setup
 
 1. In UniFi Protect, open **Settings > Control Plane > Integrations** and create an API
-   key. A UniFi Network key or a cloud Site Manager key won't work.
+   key. A UniFi Network key or a cloud Site Manager key won't work. Once the address is
+   entered, the setup panel's **Open UniFi Protect** button (or its QR code, for a phone)
+   opens `https://<console>/protect/`, and **How to get this** under the key repeats the steps.
 2. Enter the address of the console that runs Protect, without `https://` or a path.
    That is often not your gateway. A console without Protect answers with its web page,
    and the connection sensor says so.

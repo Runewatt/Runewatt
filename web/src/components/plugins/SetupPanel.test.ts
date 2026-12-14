@@ -170,3 +170,31 @@ it('shows what to do at the device with time left', async () => {
   expect(prompt.textContent).toContain('0:30 left.')
   expect(el.querySelector('.detail')).toBeNull()
 })
+
+it('shows the setup steps and links under the instructions, filled from the saved settings', async () => {
+  const p: InstalledPlugin = { ...initialInstalled()[0]!, config: { host: '192.168.1.10' }, config_secrets: { api_key: true },
+    config_schema: { type: 'object', properties: { host: { type: 'string', title: 'Console address' }, api_key: { type: 'string', format: 'password' } } },
+    setup: {
+      instructions: 'Enter the console address and an API key.', status_entity: { domain: 'sensor', unique_id: 'connection' }, test_service: 'unifi_protect.test_connection',
+      steps: ['Open UniFi Protect.', 'Create an API key.'], links: [{ title: 'Open UniFi Protect', url: 'https://{config.host}/protect/', qr: true }], help_fields: ['api_key'],
+    } }
+  const el = document.createElement('div'); document.body.appendChild(el)
+  app = createApp(SetupPanel, { plugin: p }).use(createPinia())
+  await useHass().connectDemo()
+  const send = vi.spyOn(useHass().conn!, 'sendMessagePromise').mockResolvedValue({ state: 'needs_setup', runtime: 'running' } as never)
+  app.mount(el); await flush()
+  const guide = el.querySelector('[data-testid="plugin-setup"] > [data-testid="setup-guide"]')!
+  expect(guide.previousElementSibling?.textContent).toBe('Enter the console address and an API key.')
+  expect([...guide.querySelectorAll('li')].map(li => li.textContent?.trim())).toContain('Create an API key.')
+  expect(guide.querySelector<HTMLAnchorElement>('a')?.href).toBe('https://192.168.1.10/protect/')
+  expect(el.querySelector('[data-testid="cfg-api_key-how"]')).not.toBeNull()
+  // A new address works before it's saved (the key is still to come), and a bad one disables it.
+  const host = el.querySelector<HTMLInputElement>('[data-testid="cfg-host"]')!
+  host.value = 'nvr.local:8443'; host.dispatchEvent(new Event('input')); await flush()
+  expect(guide.querySelector<HTMLAnchorElement>('a')?.href).toBe('https://nvr.local:8443/protect/')
+  host.value = 'nvr.local/evil'; host.dispatchEvent(new Event('input')); await flush()
+  expect(guide.querySelector('a')).toBeNull()
+  expect(guide.textContent).toContain('Enter the Console address setting to use this link.')
+  // Showing links sends nothing to the server and fetches nothing.
+  expect(send.mock.calls.every(([m]) => m.type === 'runewatt/plugins/setup_status')).toBe(true)
+})

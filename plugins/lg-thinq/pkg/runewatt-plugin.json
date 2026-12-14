@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.lg-thinq",
   "name": "LG ThinQ",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "api": "0.2.0",
   "description": "Monitor LG washers, dryers, WashTower and WashCombo laundry through the official ThinQ Connect API.",
   "authors": ["Runewatt contributors"],
@@ -13,7 +13,23 @@
   "setup": {
     "instructions": "Add your laundry appliances to the LG ThinQ app first. At https://connect-pat.lgthinq.com/tokens, sign in with that same account and create a personal access token with permission to view all devices and all device statuses. Paste it below, choose your account's two-letter country code, and save. Test connection refreshes the device list; readings appear over the next few seconds. Device IDs are optional: leave them empty to include all supported laundry appliances. Updates are polled; ThinQ push notifications are not connected.",
     "status_entity": {"domain":"sensor","unique_id":"connection"},
-    "test_service": "lg_thinq.test_connection"
+    "test_service": "lg_thinq.test_connection",
+    "steps": [
+      "Add your laundry appliances to the LG ThinQ app first.",
+      "Open LG's personal access token page with the button below and sign in with the same account.",
+      "Create a token with Permission to view all devices and Permission to view all device statuses, and copy it.",
+      "Paste it into Personal access token below, choose your account's country and save. Test connection refreshes the device list."
+    ],
+    "links": [
+      {
+        "title": "Create an LG ThinQ token",
+        "url": "https://connect-pat.lgthinq.com/tokens",
+        "qr": true
+      }
+    ],
+    "help_fields": [
+      "token"
+    ]
   },
   "capabilities": [
     {"capability":"network:http","reason":"Reads your LG ThinQ laundry devices, model profiles and reported status using your personal access token."}

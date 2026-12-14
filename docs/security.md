@@ -150,6 +150,16 @@ something.
     hosts before a click, which they otherwise do on plain-HTTP pages. A plugin-supplied link
     (a sign-in address, release notes) is followed only when someone clicks it, and opens with
     no referrer. Sign-in links must be HTTPS and are dropped if they carry a configured secret.
+  - Setup links in a manifest ([plugin-setup.md](plugin-setup.md#steps-and-links)) are fixed
+    when the package is signed. A fixed one must be `https` to a host the plugin already
+    declares in `network.allow`, or another host of the same registered name (never a
+    neighbor on shared hosting), so a link brings in no party the person hasn't approved.
+    The only part filled in at run time is a whole host, from a non-secret setting the
+    plugin's capabilities already reach (`lan:http:{config.host}`); the browser checks it is
+    a plain host name or address before the link works. A secret can never go into a link or
+    its QR code. Links open in a new tab with `noopener noreferrer`, show their destination
+    host, and are followed only on a click or scan. QR codes are drawn in the page as SVG by
+    Runewatt's own encoder, never by a QR service, so the CSP needs no new source.
 - **Supply chain:**
   - Every file in a package is pinned by SHA-256, and the manifest digest is the package
     identity. Packages are signed with ed25519 and checked against a trust store scoped by

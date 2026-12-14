@@ -66,6 +66,66 @@ Translation files may provide `setup.instructions` and `setup.actions` keyed by 
 service name, with `title` and `description` text. Translation cannot change the status
 entity or service names. The setup section is for plugins, not theme packs.
 
+## Steps and links
+
+`setup` may also carry numbered steps, links to the pages where a key or token is made, and
+the settings that get a "How to get this" disclosure:
+
+```json
+{
+  "setup": {
+    "instructions": "Enter the console address and a Protect API key.",
+    "status_entity": { "domain": "sensor", "unique_id": "connection" },
+    "test_service": "unifi_protect.test_connection",
+    "steps": [
+      "Open UniFi Protect on the console with the button below, and sign in.",
+      "Open Settings, then Control Plane, then Integrations, and create an API key."
+    ],
+    "links": [
+      { "title": "Open UniFi Protect", "url": "https://{config.host}/protect/", "qr": true }
+    ],
+    "help_fields": ["api_key"]
+  }
+}
+```
+
+- **`steps`**: at most 8 plain-text steps of 1 to 300 characters, no line breaks. The panel
+  shows them as a numbered list under the instructions.
+- **`links`**: at most 4, each `{title, url, qr?}`. `title` is 1 to 80 characters of plain
+  text. `url` is up to 512 printable ASCII characters, with no credentials and no port of its
+  own. It is one of:
+  - **A fixed `https` address** on a host the plugin already talks to: one in its
+    `network.allow` list, one under a `*.` pattern there, or another host with the same
+    registered name (`pushover.net` for `api.pushover.net`). The registered name is the last
+    two labels, or three under a country's shared second level (`example.co.uk`); shared
+    hosting names (`github.io`, `amazonaws.com` and the like) only count as the exact host.
+    A plugin without `network:http` can't have fixed links. A page anywhere else can only
+    be named in a step's text, which is shown as plain text and never made into a link.
+  - **`https://{config.<field>}/path` or `http://{config.<field>}/path`**, where the
+    placeholder is the whole host and appears once. The field must be a string setting that
+    is not a secret (`format: "password"`, or named like `password`, `secret`, `token`, `key`
+    or `credential`), and one the plugin's own capabilities or `network.allow` name
+    (`lan:http:{config.host}`), so the link goes to the device or server it already reaches.
+    Plain `http` is allowed only here, for devices on the home network.
+
+  `qr: true` offers a **Show QR code** button, to open the page on a phone.
+- **`help_fields`**: up to 4 settings from `config_schema` that get a collapsed **How to get
+  this** disclosure under them, showing the same steps and links. It needs steps or links.
+
+The panel fills a placeholder from the settings as they stand in the form, saved or just
+typed, since a key and the address it's made on are usually entered together. The value must
+be a plain host name or IP address (IPv6 in brackets), optionally with a port: no scheme,
+path, query, `@`, spaces or trailing dot, and the browser's parsed address must name exactly
+that host. Until it does, the button shows disabled with "Enter the *setting* setting to use
+this link." Secrets never fill a link.
+
+Each link is a button that opens in a new tab with `rel="noopener noreferrer"` and no
+referrer, with its destination host (and port) next to it. Nothing is opened, fetched or
+looked up until someone clicks or scans: the QR code is drawn in the page by Runewatt's own
+encoder (`web/src/utils/qr.ts`) as an SVG, only when asked for, with alt text naming the
+host. Translation files may give `setup.steps.<n>` and `setup.links.<n>.title`; addresses are
+never translated. Older servers refuse packages that use these fields.
+
 ## Sign in with a code, and prompts at the device
 
 While its status entity reads `needs_pairing`, a plugin can ask the person to do something,
