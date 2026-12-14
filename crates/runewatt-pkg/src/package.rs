@@ -393,4 +393,73 @@ pub(crate) mod tests {
         files.insert("plugin.wasm".to_string(), vec![0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]);
         assert!(Package::build(manifest, files).is_err());
     }
+
+    /// The top-level keys of the first `"properties"` object after `"config_schema"`, in the
+    /// order the text has them, read without serde_json (whose map order depends on features).
+    fn declared_settings(text: &str) -> Vec<String> {
+        let Some(at) = text.find("\"config_schema\"") else { return vec![] };
+        let rest = &text[at..];
+        let open = rest.find("\"properties\"").and_then(|p| rest[p..].find('{').map(|b| p + b)).unwrap();
+        let (mut depth, mut keys, mut chars) = (0, vec![], rest[open..].char_indices().peekable());
+        while let Some((_, c)) = chars.next() {
+            match c {
+                '{' | '[' => depth += 1,
+                '}' | ']' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                '"' => {
+                    let mut s = String::new();
+                    while let Some((_, c)) = chars.next() {
+                        match c {
+                            '\\' => s.extend(chars.next().map(|(_, c)| c)),
+                            '"' => break,
+                            c => s.push(c),
+                        }
+                    }
+                    while chars.peek().is_some_and(|(_, c)| c.is_whitespace()) {
+                        chars.next();
+                    }
+                    if depth == 1 && chars.peek().is_some_and(|(_, c)| *c == ':') {
+                        keys.push(s);
+                    }
+                }
+                _ => {}
+            }
+        }
+        keys
+    }
+
+    /// `rwp pack` is built on its own (plugins/build.sh, the Dockerfile), so this crate must ask
+    /// for serde_json's `preserve_order` itself: without it every package's settings came out
+    /// sorted by name, and the settings form showed ecobee's password before its e-mail.
+    #[test]
+    fn packing_keeps_the_declared_order_of_settings() {
+        let plugins = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+        let list: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(plugins.join("release-plugins.json")).unwrap()).unwrap();
+        let mut checked = 0;
+        for name in list["integrations"].as_array().unwrap() {
+            let dir = plugins.join(name.as_str().unwrap()).join("pkg");
+            let text = std::fs::read_to_string(dir.join(MANIFEST_FILE)).unwrap();
+            let declared = declared_settings(&text);
+            if declared.len() < 2 {
+                continue;
+            }
+            let manifest: Manifest = serde_json::from_str(&text).unwrap();
+            let mut files = BTreeMap::new();
+            collect(&dir, &dir, &mut files).unwrap();
+            files.insert(manifest.entry.clone(), fake_component());
+            let packed = Package::build(manifest, files).unwrap().to_bytes().unwrap();
+            let back = Package::from_bytes(&packed, &Default::default()).unwrap();
+            let schema = back.manifest().config_schema.as_ref().unwrap();
+            let keys: Vec<&String> = schema["properties"].as_object().unwrap().keys().collect();
+            assert_eq!(keys, declared.iter().collect::<Vec<_>>(), "{name}: settings out of order after packing");
+            assert_eq!(declared_settings(std::str::from_utf8(back.manifest_bytes()).unwrap()), declared, "{name}");
+            checked += 1;
+        }
+        assert!(checked > 40, "{checked} manifests checked");
+    }
 }

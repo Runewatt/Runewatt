@@ -3067,6 +3067,30 @@ mod secret_tests {
         let nested = json!({ "type": "array", "items": { "type": "object", "properties": { "pin": { "type": "string", "format": "password" } } } });
         assert!(holds_password(&nested));
     }
+
+    /// What `runewatt/plugins/list` sends for a packed plugin: its settings in the order the
+    /// manifest declares them (the form follows it), each with a title.
+    #[test]
+    fn listed_settings_keep_their_declared_order_and_titles() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/ecobee/pkg");
+        let text = std::fs::read_to_string(dir.join("runewatt-plugin.json")).unwrap();
+        // Its settings as the file has them, found by their text rather than by a JSON map.
+        let mut positions: Vec<(usize, &str)> = ["poll_seconds", "refresh_token", "password", "username"]
+            .into_iter()
+            .map(|k| (text.find(&format!("\"{k}\": {{")).expect("ecobee's settings changed: update this test"), k))
+            .collect();
+        positions.sort();
+        let manifest = Manifest::from_slice(text.as_bytes()).unwrap();
+        // A valid, empty component: its header and one custom section.
+        let wasm = vec![0x00, 0x61, 0x73, 0x6d, 0x0d, 0x00, 0x01, 0x00, 0, 6, 1, b'x', 1, 2, 3, 4];
+        let files = std::collections::BTreeMap::from([(manifest.entry.clone(), wasm)]);
+        let packed = Package::build(manifest, files).unwrap().to_bytes().unwrap();
+        let pkg = Package::from_bytes(&packed, &Default::default()).unwrap();
+        let listed = registry_json(&pkg, "sha256:00", 0, &Default::default(), None, false, None, String::new(), "en");
+        let props = listed["config_schema"]["properties"].as_object().unwrap();
+        let keys: Vec<&str> = props.keys().map(String::as_str).collect();
+        assert_eq!(keys, positions.iter().map(|(_, k)| *k).collect::<Vec<_>>());
+    }
 }
 
 #[cfg(test)]
