@@ -34,3 +34,24 @@ it('keeps an imported MQTT level selected', () => {
   const { el } = mount({ trigger: 'mqtt', topic: 'home/#', qos: 2 })
   expect(el.querySelector<HTMLSelectElement>('select[aria-label="Delivery quality (QoS)"]')!.value).toBe('2')
 })
+
+it('edits a time trigger’s times, including one held by a helper', async () => {
+  const { block, el } = mount({ trigger: 'time', at: '07:00:00' })
+  const time = el.querySelector<HTMLInputElement>('[data-testid="time-at-time"]')!
+  expect(time.value).toBe('07:00')
+  time.value = '06:15'; time.dispatchEvent(new Event('change')); await nextTick()
+  expect(block.value.at).toBe('06:15:00')
+  el.querySelector<HTMLButtonElement>('[data-testid="time-at-add"]')!.click(); await nextTick()
+  expect(block.value.at).toEqual(['06:15:00', '07:00:00'])
+  const kind = el.querySelectorAll<HTMLSelectElement>('[data-testid="time-at-kind"]')[1]!
+  kind.value = 'entity'; kind.dispatchEvent(new Event('change')); await nextTick()
+  expect(block.value.at).toEqual(['06:15:00', ''])
+  // An automation that names one keeps it, and an offset moves it.
+  block.value = { trigger: 'time', at: ['06:15:00', 'input_datetime.wake'] }; await nextTick()
+  expect(el.querySelector<HTMLSelectElement>('[data-testid="time-at-entity"]')!.value).toBe('input_datetime.wake')
+  const offset = el.querySelector<HTMLInputElement>('[data-testid="time-at-offset"]')!
+  offset.value = '-00:10:00'; offset.dispatchEvent(new Event('change')); await nextTick()
+  expect(block.value.at).toEqual(['06:15:00', { entity_id: 'input_datetime.wake', offset: '-00:10:00' }])
+  el.querySelector<HTMLButtonElement>('button[aria-label="Remove time 1"]')!.click(); await nextTick()
+  expect(block.value.at).toEqual({ entity_id: 'input_datetime.wake', offset: '-00:10:00' })
+})

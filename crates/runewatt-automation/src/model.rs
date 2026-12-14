@@ -179,9 +179,11 @@ pub enum TriggerKind {
         below: Option<f64>,
         r#for: Option<Duration>,
     },
-    /// Local wall-clock times.
+    /// Local wall-clock times, and entities that hold a time (an input_datetime or a timestamp
+    /// sensor, see [`crate::time_at`]).
     Time {
         at: Vec<NaiveTime>,
+        entities: Vec<crate::time_at::TimeEntity>,
     },
     TimePattern {
         hours: Pattern,
@@ -1106,20 +1108,20 @@ fn parse_trigger(p: &mut P<'_>, v: &Value, path: &str, index: usize) -> Option<T
                     vec![]
                 }
             };
-            let mut at = Vec::new();
+            let (mut at, mut entities) = (Vec::new(), Vec::new());
             for (i, v) in raw.iter().enumerate() {
-                match time_of_day(v) {
-                    Ok(t) => at.push(t),
-                    Err(e) => p.err(
-                        &format!(
-                            "{path}/at{}",
-                            if m.get("at").is_some_and(Value::is_array) { format!("/{i}") } else { String::new() }
-                        ),
-                        format!("{e} (entity-valued times aren't supported yet)"),
-                    ),
+                let here = format!(
+                    "{path}/at{}",
+                    if m.get("at").is_some_and(Value::is_array) { format!("/{i}") } else { String::new() }
+                );
+                match (time_of_day(v), crate::time_at::parse(v)) {
+                    (Ok(t), _) => at.push(t),
+                    (_, Some(Ok(e))) => entities.push(e),
+                    (_, Some(Err(e))) => p.err(&here, e),
+                    (Err(e), None) => p.err(&here, format!("{e}, or an input_datetime or timestamp sensor")),
                 }
             }
-            TriggerKind::Time { at }
+            TriggerKind::Time { at, entities }
         }
         "time_pattern" => {
             p.unknown_keys(m, path, &k(&["hours", "minutes", "seconds"]));

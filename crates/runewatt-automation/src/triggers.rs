@@ -496,12 +496,17 @@ pub fn simulated(
             info.vars.insert("event".into(), Value::String(event.as_str().into()));
             info.vars.insert("calendar_event".into(), event_data.cloned().unwrap_or(Value::Object(Map::new())));
         }
-        TriggerKind::Time { at } => {
-            info.description = format!(
-                "time {} (simulated)",
-                at.first().map(|t| t.format("%H:%M:%S").to_string()).unwrap_or_default()
-            );
-        }
+        TriggerKind::Time { at, entities } => match (at.first(), entities.first()) {
+            (None, Some(e)) => {
+                info.entity_id = Some(e.entity_id.clone());
+                info.description = format!("time set in {} (simulated)", e.entity_id);
+                info.vars.insert("entity_id".into(), Value::String(e.entity_id.clone()));
+            }
+            (t, _) => {
+                info.description =
+                    format!("time {} (simulated)", t.map(|t| t.format("%H:%M:%S").to_string()).unwrap_or_default());
+            }
+        },
         TriggerKind::TimePattern { .. } => info.description = "time pattern (simulated)".into(),
         TriggerKind::Sun { event, offset } => {
             info.description = format!(

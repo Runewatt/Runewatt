@@ -35,6 +35,10 @@ group('plain sentences', () => {
     expect(describeTrigger({ trigger: 'numeric_state', entity_id: 'sensor.x', above: 20, below: 30 }, name)).toBe('When sensor.x goes above 20 and below 30')
     expect(describeTrigger({ trigger: 'sun', event: 'sunset', offset: -900 }, name)).toBe('At sunset (before by 15 min)')
     expect(describeTrigger({ trigger: 'time', at: ['07:00:00', '19:00:00'] }, name)).toBe('At 07:00:00 or 19:00:00')
+    expect(describeTrigger({ trigger: 'time', at: ['07:00:00', { entity_id: 'light.porch', offset: '-00:15:00' }] }, name)).toBe(
+      'At 07:00:00 or the time in Porch light (before by 15 min)',
+    )
+    expect(describeTrigger({ trigger: 'time', at: 'input_datetime.wake' }, name)).toBe('At the time in input_datetime.wake')
     expect(describeTrigger({ trigger: 'mode', from: 'home', to: 'away' }, name)).toBe('When the home mode changes from home to away')
     expect(describeTrigger({ trigger: 'webhook', webhook_id: 'hook-abcdefghijk' }, name)).toBe('When webhook hook-abc… is called')
     expect(describeTrigger({ trigger: 'state', entity_id: ['a.1', 'a.2', 'a.3', 'a.4', 'a.5'] }, name)).toBe('When a.1, a.2, a.3 and 2 more changes')

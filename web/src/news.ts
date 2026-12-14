@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'entity-times', date: '2026-12-14', where: '/automations', crumb: ['Automations'],
+    title: 'Time triggers that follow a helper or sensor',
+    body: 'A time trigger can now go off at the time held by a date and time helper, or by a sensor that reports a moment such as a phone\'s next alarm, with an offset to go off a little before or after. A helper with only a time goes off every day; change it and the automation follows. Pick "The time in a helper or sensor" under At in a time trigger.',
+  },
+  {
     id: 'edit-helpers', date: '2026-12-14', where: '/settings/helpers', crumb: ['Settings', 'Helpers'],
     title: 'Change a helper after making it',
     body: 'Each helper in Settings › Helpers now has a pencil that opens it to change its name, icon and settings: a number\'s range, step and slider or box, a dropdown\'s options, a timer\'s length, a schedule\'s times, what a helper starts as, and so on. Its entity id stays the same, so automations and dashboards keep working, and a value that no longer fits is brought into the new range or starts over.',

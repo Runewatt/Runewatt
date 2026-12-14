@@ -320,11 +320,12 @@ impl Engine {
                 let hits: Vec<TriggerInfo> = {
                     let house = &sim.house;
                     let cal = |e: &str| house.get(e).map(|s| s.attributes.clone()).into_iter().collect();
+                    let look = |e: &str| house.get(e).cloned();
                     auto.triggers
                         .iter()
                         .enumerate()
                         .filter_map(|(i, t)| {
-                            let (description, vars) = clock_hit(&t.kind, clock, to, &tz, lat, lon, &cal)?;
+                            let (description, vars) = clock_hit(&t.kind, clock, to, &tz, lat, lon, &cal, &look)?;
                             let mut info = triggers::info_for(t, i, description);
                             info.vars = vars;
                             Some(info)

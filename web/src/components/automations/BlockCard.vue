@@ -5,6 +5,7 @@ import { computed, ref, watch } from 'vue'
 import { describedBy, idPart } from '@/composables/describedBy'
 import Icon from '@/components/Icon.vue'
 import DeviceTriggerPicker from './DeviceTriggerPicker.vue'
+import TimeAtPicker from './TimeAtPicker.vue'
 import { t } from '@/i18n'
 import type { Block, Problem } from '@/automations/types'
 import {
@@ -140,7 +141,9 @@ const msgId = (f: FieldSpec, part: string) => `${uid}-${idPart(f.key)}-${part}`
 const fieldHelp = (f: FieldSpec) =>
   describedBy(fieldError.value[f.key] ? msgId(f, 'err') : f.help && msgId(f, 'help'), ...problemsHere(f).map((_, i) => msgId(f, `p${i}`)))
 const shownFieldKeys = computed(() => new Set(fields.value.map((f) => `${path.value}/${f.key.replace(/\./g, '/')}`)))
-const otherProblems = computed(() => (showJson.value ? props.problems : props.problems.filter((p) => !shownFieldKeys.value.has(p.path))))
+// A time trigger's times have a form of their own, which shows no problems itself.
+const timeAt = computed(() => props.section === 'triggers' && kind.value === 'time')
+const otherProblems = computed(() => (showJson.value || timeAt.value ? props.problems : props.problems.filter((p) => !shownFieldKeys.value.has(p.path))))
 </script>
 
 <template>
@@ -181,6 +184,7 @@ const otherProblems = computed(() => (showJson.value ? props.problems : props.pr
       </label>
 
       <DeviceTriggerPicker v-else-if="kind === 'device_event'" :block="block" :name="name" @update="emit('update', $event)" />
+      <TimeAtPicker v-else-if="timeAt" :block="block" :name="name" @update="emit('update', $event)" />
       <div v-else class="fields">
         <template v-for="f in fields" :key="f.key">
           <label v-if="f.type === 'bool'" class="check">

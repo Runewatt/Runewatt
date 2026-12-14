@@ -20,6 +20,7 @@ pub mod replay;
 pub mod sentence;
 pub mod sun;
 pub mod template;
+pub mod time_at;
 pub mod trace;
 pub mod triggers;
 pub mod validate;

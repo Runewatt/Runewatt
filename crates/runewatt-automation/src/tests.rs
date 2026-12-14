@@ -1700,3 +1700,84 @@ async fn time_patterns_and_time_templates_keep_their_moments() {
     let fired = e.status("tpl").unwrap().last_triggered.unwrap();
     assert!(fired - (t0() + chrono::Duration::minutes(2)) < chrono::Duration::milliseconds(50));
 }
+
+/// A time trigger that takes its moment from a date and time helper or a timestamp sensor fires
+/// right then, plans again when the entity changes, and fires nothing while it's unknown.
+#[tokio::test(start_paused = true)]
+async fn time_triggers_follow_the_entities_that_hold_their_time() {
+    let (h, _calls) = house();
+    // States get the real time as `last_changed`, so this clock starts from it.
+    let t0 = Utc.timestamp_opt(Utc::now().timestamp(), 0).unwrap();
+    let local = |s: i64| (t0 + chrono::Duration::seconds(s)).with_timezone(&chrono_tz::Europe::Amsterdam);
+    let start = tokio::time::Instant::now();
+    let e = Engine::new(h.clone(), Arc::new(AllowAll));
+    e.start_with_clock(Arc::new(move || t0 + chrono::Duration::from_std(tokio::time::Instant::now() - start).unwrap()));
+    set_attrs(
+        &h,
+        "input_datetime.wake",
+        &local(300).format("%H:%M:%S").to_string(),
+        json!({"has_date": false, "has_time": true}),
+    );
+    set_attrs(
+        &h,
+        "sensor.alarm",
+        &(t0 + chrono::Duration::seconds(1500)).to_rfc3339(),
+        json!({"device_class": "timestamp"}),
+    );
+    e.set(
+        auto(json!({"id": "wake", "mode": "parallel",
+            "triggers": [{"trigger": "time", "at": ["input_datetime.wake", {"entity_id": "sensor.alarm", "offset": "-00:05:00"}]}],
+            "actions": [{"event": "woke", "event_data": {"by": "{{ trigger.entity_id }}"}}]})),
+        true,
+    );
+    let mut woke = h.bus.subscribe(Some("woke"));
+    pass(299).await;
+    assert!(woke.try_recv().is_none(), "fired early");
+    pass(1).await;
+    tokio::task::yield_now().await;
+    let fired = e.status("wake").unwrap().last_triggered.expect("fired at the helper's time");
+    let late = fired - (t0 + chrono::Duration::seconds(300));
+    assert!(late >= chrono::Duration::zero() && late < chrono::Duration::milliseconds(50), "{late}");
+    assert_eq!(woke.recv().await.unwrap().data["by"], json!("input_datetime.wake"));
+    assert!(e.clock_looks() <= 14, "{} looks", e.clock_looks());
+
+    // Moved to later today: it fires then.
+    set_attrs(&h, "input_datetime.wake", &local(900).format("%H:%M:%S").to_string(), json!({"has_time": true}));
+    pass(599).await;
+    assert_eq!(e.traces("wake").unwrap().len(), 1);
+    pass(1).await;
+    tokio::task::yield_now().await;
+    until("the second run", || e.traces("wake").unwrap().len() == 2).await;
+
+    // The sensor's moment less five minutes; nothing while it's unknown.
+    while woke.try_recv().is_some() {}
+    pass(299).await;
+    assert_eq!(e.traces("wake").unwrap().len(), 2, "fired early");
+    pass(1).await;
+    tokio::task::yield_now().await;
+    assert_eq!(woke.recv().await.unwrap().data["by"], json!("sensor.alarm"));
+    set_attrs(&h, "sensor.alarm", "unknown", json!({"device_class": "timestamp"}));
+    set_attrs(&h, "input_datetime.wake", "unknown", json!({"has_time": true}));
+    pass(2 * 86_400).await;
+    assert_eq!(e.traces("wake").unwrap().len(), 3);
+}
+
+#[test]
+fn entity_times_parse_and_ask_to_read_their_entities() {
+    let a = auto(
+        json!({"id": "t", "triggers": [{"trigger": "time", "at": ["07:00", "input_datetime.wake", {"entity_id": "sensor.alarm", "offset": -60}]}],
+        "actions": [{"event": "up"}]}),
+    );
+    let r = crate::requirements(&a);
+    assert!(r.entities.contains("input_datetime.wake") && r.entities.contains("sensor.alarm"), "{:?}", r.entities);
+    for (at, msg) in [
+        (json!("light.kitchen"), "input_datetime"),
+        (json!({"entity_id": "sensor.alarm", "offset": "later"}), "offset"),
+        (json!("25:00"), "timestamp sensor"),
+    ] {
+        let (_, p) = parse(&json!({"triggers": [{"trigger": "time", "at": at}], "actions": [{"event": "up"}]}));
+        let e = p.iter().find(|p| p.severity == Severity::Error && p.path.starts_with("/triggers")).expect("an error");
+        assert_eq!(e.path, "/triggers/0/at");
+        assert!(e.message.contains(msg), "{}", e.message);
+    }
+}

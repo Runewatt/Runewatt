@@ -458,7 +458,14 @@ impl Engine {
         self.ticker.looks.load(std::sync::atomic::Ordering::Relaxed)
     }
 
-    /// Wake the clock task to plan again (automations changed, or the home's place did).
+    /// `entity_id`'s state, if automation `id` may read it (time triggers that take their
+    /// moment from an entity).
+    fn readable(&self, id: &str, entity_id: &str) -> Option<Arc<State>> {
+        self.hooks.can_read(id, entity_id).then(|| self.runewatt.states.get_str(entity_id)).flatten()
+    }
+
+    /// Wake the clock task to plan again (automations changed, the home's place did, or an
+    /// entity a time trigger takes its moment from).
     fn replan(&self) {
         self.ticker.notify.notify_one();
     }
@@ -482,7 +489,7 @@ impl Engine {
         let mut due: Option<DateTime<Utc>> = None;
         let mut look: Option<Cd> = None;
         let mut take = |at: DateTime<Utc>| due = Some(due.map_or(at, |d| d.min(at)));
-        for slot in inner.slots.values().filter(|s| s.enabled) {
+        for (id, slot) in inner.slots.iter().filter(|(_, s)| s.enabled) {
             for p in &slot.pending {
                 take(p.deadline);
             }
@@ -492,8 +499,9 @@ impl Engine {
                     take(at);
                 }
             }
+            let states = |e: &str| self.readable(id, e);
             for t in &slot.auto.triggers {
-                let (at, every) = clock_due(&t.kind, now, &tz, lat, lon);
+                let (at, every) = clock_due(&t.kind, now, &tz, lat, lon, &states);
                 if let Some(at) = at {
                     take(at);
                 }
@@ -966,9 +974,14 @@ impl Engine {
         {
             let mut inner = self.inner.lock();
             let mut soonest: Option<DateTime<Utc>> = None;
+            let mut moved = false;
             for (id, slot) in inner.slots.iter_mut().filter(|(_, s)| s.enabled) {
                 let auto = slot.auto.clone();
                 if let Some(ch) = &change {
+                    moved |= auto.triggers.iter().any(|t| {
+                        matches!(&t.kind, TriggerKind::Time { entities, .. }
+                            if entities.iter().any(|e| e.entity_id == ch.entity_id))
+                    });
                     slot.pending.retain(|p| {
                         p.entity_id != ch.entity_id
                             || triggers::still_holds(&auto.triggers[p.index], p.value.as_deref(), ch)
@@ -1011,6 +1024,10 @@ impl Engine {
             }
             if let Some(at) = soonest {
                 self.due_at(&inner, at);
+            }
+            // A time trigger's moment moved: plan the clock again.
+            if moved {
+                self.replan();
             }
         }
         for (id, info) in fires {
@@ -1107,10 +1124,11 @@ impl Engine {
                     }
                 }
                 let Some(last) = last else { continue };
+                let look = |e: &str| self.readable(id, e);
                 for (i, t) in slot.auto.triggers.iter().enumerate() {
                     let hits = match t.kind {
                         TriggerKind::Calendar { .. } => calendar_hits(&t.kind, last, now, &tz, &cal),
-                        _ => clock_hit(&t.kind, last, now, &tz, lat, lon, &cal).into_iter().collect(),
+                        _ => clock_hit(&t.kind, last, now, &tz, lat, lon, &cal, &look).into_iter().collect(),
                     };
                     for (description, vars) in hits {
                         let mut info = triggers::info_for(t, i, description);
@@ -2166,7 +2184,9 @@ fn calendar_event(a: &Map<String, Value>) -> Value {
 }
 
 /// Did a clock trigger (time, time_pattern, sun, calendar) go off between `last` (exclusive)
-/// and `now` (inclusive)? Returns what happened, and extra `trigger` variables.
+/// and `now` (inclusive)? Returns what happened, and extra `trigger` variables. `look` gives
+/// the states time triggers take their moments from.
+#[allow(clippy::too_many_arguments, reason = "the window, the place, and what calendars and entities hold")]
 pub(crate) fn clock_hit(
     kind: &TriggerKind,
     last: DateTime<Utc>,
@@ -2175,6 +2195,7 @@ pub(crate) fn clock_hit(
     lat: f64,
     lon: f64,
     cal: Calendars<'_>,
+    look: triggers::Look<'_>,
 ) -> Option<(String, Map<String, Value>)> {
     let today = now.with_timezone(tz).date_naive();
     let days: Vec<NaiveDate> = [today.pred_opt(), Some(today), today.succ_opt()].into_iter().flatten().collect();
@@ -2183,10 +2204,13 @@ pub(crate) fn clock_hit(
         return calendar_hits(kind, last, now, tz, cal).into_iter().next();
     }
     let hit = match kind {
-        TriggerKind::Time { at } => at
-            .iter()
-            .find(|a| days.iter().any(|d| local_at(tz, *d, **a).is_some_and(crossed)))
-            .map(|a| format!("it is {}", a.format("%H:%M:%S"))),
+        TriggerKind::Time { at, entities } => {
+            let fixed = at.iter().find(|a| days.iter().any(|d| local_at(tz, *d, **a).is_some_and(crossed)));
+            match fixed {
+                Some(a) => Some(format!("it is {}", a.format("%H:%M:%S"))),
+                None => return crate::time_at::hit(entities, look, last, now, tz),
+            }
+        }
         TriggerKind::TimePattern { hours, minutes, seconds } => {
             let from = (last.timestamp() + 1).max(now.timestamp() - 3600);
             (from..=now.timestamp())
@@ -2222,6 +2246,7 @@ fn clock_due(
     tz: &Tz,
     lat: f64,
     lon: f64,
+    look: triggers::Look<'_>,
 ) -> (Option<DateTime<Utc>>, Option<Cd>) {
     let days = || {
         let today = now.with_timezone(tz).date_naive();
@@ -2229,9 +2254,11 @@ fn clock_due(
         [today.pred_opt(), Some(today), tomorrow, tomorrow.and_then(|d| d.succ_opt())].into_iter().flatten()
     };
     let at = match kind {
-        TriggerKind::Time { at } => {
-            at.iter().filter_map(|a| days().filter_map(|d| local_at(tz, d, *a)).find(|x| *x > now)).min()
-        }
+        TriggerKind::Time { at, entities } => at
+            .iter()
+            .filter_map(|a| days().filter_map(|d| local_at(tz, d, *a)).find(|x| *x > now))
+            .chain(crate::time_at::due(entities, look, now, tz))
+            .min(),
         TriggerKind::TimePattern { hours, minutes, seconds } => (now.timestamp() + 1..=(now + CLOCK_LOOK).timestamp())
             .filter_map(|s| Utc.timestamp_opt(s, 0).single())
             .find(|s| {

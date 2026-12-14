@@ -5,6 +5,7 @@ import type { IconName } from '@/components/icons'
 import type { AutomationDoc, Block, Missing, Problem } from './types'
 import { locale, t, type Key } from '@/i18n'
 import { rtf } from '@/utils/time'
+import { atEntries } from './timeAt'
 
 export type Section = 'triggers' | 'conditions' | 'actions'
 
@@ -81,7 +82,7 @@ export const TRIGGER_KINDS: KindSpec[] = [
     ],
   },
   {
-    kind: 'time', label: 'ak.t.time', icon: 'clock', blank: () => ({ trigger: 'time', at: '07:00:00' }),
+    kind: 'time', label: 'ak.t.time', icon: 'clock', news: 'entity-times', blank: () => ({ trigger: 'time', at: '07:00:00' }),
     fields: [{ key: 'at', label: 'ak.f.at', type: 'list', placeholder: '07:00:00', help: 'ak.h.times' }],
   },
   {
@@ -471,7 +472,12 @@ export function describeTrigger(b: Block, name: NameOf): string {
       return say('as.t_state', { what: subject(b, name), from, to, for: dur })
     }
     case 'numeric_state': return say('as.t_numeric', { what: subject(b, name), range: range(b) || t('as.somewhere'), for: dur })
-    case 'time': return say('as.t_time', { times: orList(toList(b.at).split(', ').filter(Boolean)) || t('as.a_time') })
+    case 'time': {
+      const times = atEntries(b.at).map((e) =>
+        e.kind === 'time' ? e.time : say('as.time_in', { name: e.entity_id ? name(e.entity_id) : t('as.something'), offset: offsetPart(e.offset) }),
+      )
+      return say('as.t_time', { times: orList(times.filter(Boolean)) || t('as.a_time') })
+    }
     case 'time_pattern': {
       const p = [
         b.hours !== undefined ? t('as.tp_hours', { v: String(b.hours) }) : '',

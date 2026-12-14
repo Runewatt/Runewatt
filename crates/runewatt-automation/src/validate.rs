@@ -36,6 +36,7 @@ pub fn trigger_entities(k: &TriggerKind) -> Vec<String> {
         TriggerKind::State { entity_ids, .. } | TriggerKind::NumericState { entity_ids, .. } => entity_ids.clone(),
         TriggerKind::Zone { entity_ids, zone, .. } => entity_ids.iter().chain(std::iter::once(zone)).cloned().collect(),
         TriggerKind::Calendar { entity_id, .. } => vec![entity_id.clone()],
+        TriggerKind::Time { entities, .. } => entities.iter().map(|e| e.entity_id.clone()).collect(),
         _ => Vec::new(),
     }
 }
@@ -351,6 +352,19 @@ pub fn check(runewatt: &Runewatt, a: &Automation) -> Vec<Problem> {
     let list_path = |base: &str, v: Option<&Value>, i: usize| {
         if v.is_some_and(Value::is_array) { format!("{base}/entity_id/{i}") } else { format!("{base}/entity_id") }
     };
+    // A time trigger's `at` entry that names `id` (`"sensor.x"` or `{entity_id: sensor.x}`).
+    let at_path = |base: &str, v: Option<&Value>, id: &str| {
+        let names = |x: &Value| x.as_str().or_else(|| x.get("entity_id").and_then(Value::as_str)) == Some(id);
+        match v {
+            Some(Value::Array(xs)) => match xs.iter().position(names) {
+                Some(i) if xs[i].is_object() => format!("{base}/at/{i}/entity_id"),
+                Some(i) => format!("{base}/at/{i}"),
+                None => format!("{base}/at"),
+            },
+            Some(x) if x.is_object() => format!("{base}/at/entity_id"),
+            _ => format!("{base}/at"),
+        }
+    };
     for (ti, t) in a.triggers.iter().enumerate() {
         // Disabled triggers are skipped when parsing, so find this one's position by id.
         let ti = a.source["triggers"]
@@ -366,6 +380,15 @@ pub fn check(runewatt: &Runewatt, a: &Automation) -> Vec<Problem> {
                 entity(&mut out, zone, format!("{base}/zone"));
             }
             TriggerKind::Calendar { entity_id, .. } => entity(&mut out, entity_id, format!("{base}/entity_id")),
+            TriggerKind::Time { entities, .. } => {
+                for e in entities {
+                    entity(
+                        &mut out,
+                        &e.entity_id,
+                        at_path(&base, a.source.pointer(&format!("{base}/at")), &e.entity_id),
+                    );
+                }
+            }
             k => {
                 for (i, e) in trigger_entities(k).iter().enumerate() {
                     entity(&mut out, e, list_path(&base, a.source.pointer(&format!("{base}/entity_id")), i));
