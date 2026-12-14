@@ -66,9 +66,7 @@ const TAP_TYPES: &[&str] =
     &["button", "area", "statistic", "gauge", "image", "weather", "value-text", "markdown", "clock"];
 const ALARM_MODES: &[&str] = &["home", "away", "night", "vacation", "custom_bypass"];
 const NEEDS_ENTITY: &[&str] = &["tile", "toggle", "slider", "gauge", "image", "weather", "statistic", "alarm-panel"];
-const NEEDS_ENTITIES: &[&str] = &["chart", "list", "glance", "logbook", "map"];
-/// What a map card can show: people, their trackers, and zones.
-const MAP_DOMAINS: &[&str] = &["person", "device_tracker", "zone"];
+const NEEDS_ENTITIES: &[&str] = &["chart", "list", "glance", "logbook", "map", "calendar", "coming-up"];
 
 /// Option keys each card type accepts (the UI has the same table in model.ts).
 fn option_keys(ty: &str) -> &'static [&'static str] {
@@ -91,7 +89,7 @@ fn option_keys(ty: &str) -> &'static [&'static str] {
         "clock" => &["style", "seconds", "date", "time_zone"],
         "code" => &["card", "config"],
         "plugin" => &["plugin_id", "page_id"],
-        _ => &[],
+        _ => crate::dashboard_calendar::option_keys(ty),
     }
 }
 
@@ -724,11 +722,11 @@ fn card(v: &mut V, path: &str, val: &Value) -> Option<Value> {
         }
         m.insert("entities".into(), Value::Array(ents.clone()));
     }
-    if ty == "map" {
+    if let Some(allowed) = crate::dashboard_calendar::list_domains(&ty) {
         for (i, e) in ents.iter().enumerate() {
             let domain = e.as_str().and_then(|e| e.split('.').next()).unwrap_or("");
-            if !MAP_DOMAINS.contains(&domain) {
-                v.err(&format!("{path}.entities[{i}]"), format!("a map card can't show a {domain} entity"));
+            if !allowed.contains(&domain) {
+                v.err(&format!("{path}.entities[{i}]"), format!("a {ty} card can't show a {domain} entity"));
             }
         }
     }
@@ -933,6 +931,7 @@ fn card(v: &mut V, path: &str, val: &Value) -> Option<Value> {
                 }
             }
         }
+        "calendar" | "coming-up" => crate::dashboard_calendar::check_options(v, &op, &ty, opts, &mut om),
         "clock" => {
             choice(v, &mut om, "style", &["digital", "analog"]);
             flag(v, &mut om, "seconds");

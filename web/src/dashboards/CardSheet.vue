@@ -68,6 +68,12 @@ function pickType(t: CardType) {
   if (t === 'weather') c.options = { forecast: 'daily', days: 5 }
   // Everyone and every zone, to start with.
   if (t === 'map') c.entities = hass.entityList.map((e) => e.entity_id).filter((id) => ['person', 'zone'].includes(domainOf(id))).slice(0, 24)
+  // Every calendar, to start with.
+  if (t === 'calendar' || t === 'coming-up') {
+    c.entities = hass.entityList.map((e) => e.entity_id).filter((id) => domainOf(id) === 'calendar').slice(0, 24)
+    c.options = t === 'calendar' ? { view: 'week' } : { months: 6 }
+    markSeen('calendar-cards')
+  }
   draft.value = c
   step.value = 'form'
 }
@@ -92,6 +98,9 @@ const allowed = computed<string[] | null>(() => {
       return ['alarm_control_panel']
     case 'map':
       return MAP_DOMAINS
+    case 'calendar':
+    case 'coming-up':
+      return ['calendar']
     default:
       return null
   }
@@ -282,7 +291,7 @@ function save() {
       <div v-if="step === 'type'" class="types">
         <button v-for="t in CARD_TYPES" :key="t" class="type" type="button" @click="pickType(t)">
           <span class="ti"><Icon :name="CARD_INFO[t].icon" :size="22" /></span>
-          <span class="tn">{{ cardTitle(t) }}</span>
+          <span class="tn">{{ cardTitle(t) }}<NewPip v-if="t === 'calendar' || t === 'coming-up'" id="calendar-cards" /></span>
           <span class="tb">{{ cardBlurb(t) }}</span>
         </button>
       </div>

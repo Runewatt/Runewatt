@@ -70,6 +70,8 @@ export const OPTION_KEYS: Record<CardType, string[]> = {
   'alarm-panel': ['modes'],
   clock: ['style', 'seconds', 'date', 'time_zone'],
   map: [],
+  calendar: ['view', 'week_start', 'day_start', 'day_end', 'colors'],
+  'coming-up': ['days', 'months', 'long_hours', 'colors'],
   code: ['card', 'config'],
   plugin: ['plugin_id', 'page_id'],
 }
@@ -94,6 +96,8 @@ export const CARD_INFO: Record<CardType, { title: string; blurb: string; icon: I
   'alarm-panel': { title: 'Alarm panel', blurb: 'Arm and disarm, with a keypad when a code is set.', icon: 'shield', needs: 'entity' },
   clock: { title: 'Clock', blurb: 'The time and date here or in another time zone.', icon: 'clock', needs: 'none' },
   map: { title: 'Map', blurb: 'Where people and phones are, around your zones. No map service sees it.', icon: 'map', needs: 'entities' },
+  calendar: { title: 'Calendar', blurb: 'Month, week, day or list of your calendars, each in its own color.', icon: 'calendar', needs: 'entities' },
+  'coming-up': { title: 'Coming up', blurb: 'The week ahead, then the big things further out, with how far away they are.', icon: 'calendar', needs: 'entities' },
   code: { title: 'Code card', blurb: 'A card written in JavaScript, sandboxed, that sees only what it declares.', icon: 'code', needs: 'none' },
   plugin: { title: 'Plugin card', blurb: 'An interactive card provided by an installed plugin.', icon: 'package', needs: 'none' },
 }
@@ -525,6 +529,12 @@ function checkOptions(v: V, path: string, o: Card) {
   const bool = (k: string) => op[k] !== undefined && typeof op[k] !== 'boolean' && v.bad(`${path}.${k}`, 'vx.bool')
   const text = (k: string, max: number) => op[k] !== undefined && !(typeof op[k] === 'string' && (op[k] as string).length <= max) && v.bad(`${path}.${k}`, 'vx.text_max', { max })
   const icon = (k: string) => op[k] !== undefined && !validIconName(op[k]) && v.bad(`${path}.${k}`, 'vx.icon')
+  const colors = () => {
+    const c = op.colors
+    if (c === undefined) return
+    if (!Array.isArray(c) || c.length > MAX_CARD_ENTITIES) return v.bad(`${path}.colors`, 'dz.colors', { max: MAX_CARD_ENTITIES })
+    c.forEach((x, i) => (typeof x === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(x.trim())) || v.bad(`${path}.colors[${i}]`, 'dz.color'))
+  }
   switch (o.type) {
     case 'slider':
       choice('attribute', SLIDER_ATTRS)
@@ -597,6 +607,19 @@ function checkOptions(v: V, path: string, o: Card) {
         v.bad(`${path}.modes`, 'dz.some_of', { list: 'home, away, night, vacation, custom_bypass' })
       break
     }
+    case 'calendar':
+      choice('view', ['month', 'week', 'day', 'list'])
+      choice('week_start', ['sunday', 'monday', 'saturday'])
+      int('day_start', 0, 12)
+      int('day_end', 12, 24)
+      colors()
+      break
+    case 'coming-up':
+      int('days', 3, 14)
+      int('months', 1, 12)
+      int('long_hours', 1, 12)
+      colors()
+      break
     case 'clock':
       choice('style', ['digital', 'analog'])
       bool('seconds')
@@ -607,7 +630,9 @@ function checkOptions(v: V, path: string, o: Card) {
 }
 
 const NEEDS_ENTITY: CardType[] = ['tile', 'toggle', 'slider', 'gauge', 'image', 'weather', 'statistic', 'alarm-panel']
-const NEEDS_ENTITIES: CardType[] = ['chart', 'list', 'glance', 'logbook', 'map']
+const NEEDS_ENTITIES: CardType[] = ['chart', 'list', 'glance', 'logbook', 'map', 'calendar', 'coming-up']
+/** Domains a card's `entities` may be in (types not listed take any). */
+const LIST_DOMAINS: Partial<Record<CardType, string[]>> = { map: MAP_DOMAINS, calendar: ['calendar'], 'coming-up': ['calendar'] }
 /** Domains a card's `entity` may be in (types not listed take any). */
 const ENTITY_DOMAINS: Partial<Record<CardType, string[]>> = {
   toggle: TOGGLE_DOMAINS,
@@ -643,7 +668,8 @@ function checkCard(v: V, path: string, c: unknown, ids: Set<string>) {
   const ents = o.entities ?? []
   if (o.entities !== undefined && (!Array.isArray(o.entities) || o.entities.length > MAX_CARD_ENTITIES)) v.bad(`${path}.entities`, 'dz.entities', { max: MAX_CARD_ENTITIES })
   else ents.forEach((e, i) => validEntityId(e) || v.bad(`${path}.entities[${i}]`, 'vx.entity', { example: 'light.kitchen' }))
-  if (o.type === 'map') ents.forEach((e, i) => typeof e === 'string' && !MAP_DOMAINS.includes(domainOf(e)) && v.bad(`${path}.entities[${i}]`, 'dz.cant_show', { type: 'map', domain: domainOf(e) }))
+  const listDomains = LIST_DOMAINS[o.type]
+  if (listDomains) ents.forEach((e, i) => typeof e === 'string' && !listDomains.includes(domainOf(e)) && v.bad(`${path}.entities[${i}]`, 'dz.cant_show', { type: String(o.type), domain: domainOf(e) }))
   if (NEEDS_ENTITIES.includes(o.type) && !ents.length) v.bad(`${path}.entities`, 'dz.needs_entity', { type: String(o.type) })
   const maxEnts = MAX_ENTITIES[o.type]
   if (maxEnts !== undefined && ents.length > maxEnts) v.bad(`${path}.entities`, 'dz.too_many_entities', { type: String(o.type), max: maxEnts })
@@ -833,6 +859,8 @@ export function defaultSize(type: CardType, entity?: string): { w: number; h: nu
   if (type === 'logbook') return { w: 2, h: 2 }
   if (type === 'alarm-panel') return { w: 2, h: 3 }
   if (type === 'map' || type === 'code' || type === 'plugin') return { w: 2, h: 2 }
+  if (type === 'calendar') return { w: 3, h: 4 }
+  if (type === 'coming-up') return { w: 2, h: 4 }
   return { w: 1, h: 1 }
 }
 

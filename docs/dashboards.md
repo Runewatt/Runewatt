@@ -45,7 +45,7 @@ A dashboard is a JSON document (`format: 1`):
     docs/cameras.md). It can show a theme pack's artwork instead (`options.asset`, see
     [Pack artwork](#pack-artwork)), and `options.layout: hero` frames the picture with a caption
   - `glance`, `button`, `area`, `weather`, `markdown`, `logbook`, `statistic`, `alarm-panel`,
-    `clock`, `map`: see [Cards, taps and visibility](#cards-taps-and-visibility)
+    `clock`, `map`, `calendar`, `coming-up`: see [Cards, taps and visibility](#cards-taps-and-visibility)
   - `code`: a card written in JavaScript ([code cards](code-cards.md), a preview behind a
     setting)
 - **Layout:** a dashboard's `columns` (1–4) puts sections side by side on wide screens, and a
@@ -106,6 +106,8 @@ Every option below is checked by both validators, and `parity.json` keeps them i
 | `alarm-panel` | arm and disarm, with a keypad when the panel has a code | an `alarm_control_panel.*` | `modes`: home, away, night, vacation |
 | `clock` | digital or analog clock, here or in another zone | nothing | `style`, `seconds`, `date`, `time_zone` (IANA name) |
 | `map` | where people and phones are, around zones ([Map](#map)) | `entities`: `person.*`, `device_tracker.*`, `zone.*` | |
+| `calendar` | month, week, day or list of calendars ([Calendar cards](#calendar-cards)) | `entities`: `calendar.*` | `view`, `week_start` sunday/monday/saturday, `day_start` 0–12, `day_end` 12–24, `colors` |
+| `coming-up` | now and next, the week ahead, then the big things further out ([Calendar cards](#calendar-cards)) | `entities`: `calendar.*` | `days` 3–14, `months` 1–12, `long_hours` 1–12, `colors` |
 | `code` | a card written in JavaScript, sandboxed ([code cards](code-cards.md)) | `options.card`: a code card's id | `config`: an object (≤4 KiB as JSON) handed to the card |
 
 The older cards got options too:
@@ -174,6 +176,44 @@ allows images from the server only), and nothing on it links away.
 - A new map card starts with every person and zone. Pictures show only when the server serves
   them (`/api/image/…`); otherwise it's the person's initials.
 - `web/src/dashboards/map.ts` holds the geometry, tested in `map.test.ts`.
+
+### Calendar cards
+
+Both cards show calendar entities only, read with `runewatt/calendars/events`
+([calendars](calendars.md#websocket)): one request for all of a card's calendars and one
+bounded range, so they work for share links and kiosk tokens that can read those calendars and
+nothing more. Each calendar has a color, from `colors` (hex, by the order of `entities`) or a
+palette. Times follow the home's time zone (from its config, not the browser's), and 12- or
+24-hour clocks and the first day of the week follow the app's language with the browser's
+region; `week_start` overrides the latter. Tapping an event shows its title, when, length,
+location, description and calendar.
+
+- **`calendar`** switches between month, week, day and list views on the card (`view` is where
+  it starts), with previous, today and next. All-day and multi-day events are bars across the
+  days, timed ones sit at their time in the week and day views with overlaps side by side, and a
+  line marks the time now. Week and day views show `day_start` to `day_end` (7 to 22 unless set)
+  and stretch to fit events outside them. Events are placed by wall-clock time, so on a
+  daylight-saving day 9:00 still sits on the 9:00 line. The card reads the range its view
+  shows, again every five minutes, and soon after a calendar's state changes.
+- **`coming-up`** is for a screen on the wall. At the top, what's on now with how far through it
+  is and how long is left, and what's next with a countdown; then the next `days` days (7 unless
+  set) day by day, with their events and the free time between them. Below, the big things
+  further out, up to `months` months ahead (6 unless set), as tiles grouped by next week, later
+  this month, next month and then by month. Each says how far away it is ("In 12 days", "In 3
+  weeks", "In 2 months"), its dates and its length, and longer events get bigger tiles. The
+  further out, the bigger an event has to be to show:
+
+  | Starts in | Shows |
+  |---|---|
+  | the first `days` days | everything |
+  | up to 4 weeks | all-day and multi-day events, and ones of `long_hours` hours or more (3 unless set) |
+  | up to 3 months | all-day and multi-day events, and ones of about a day (20 hours) or more |
+  | further | events of 3 days or more |
+
+  The top refreshes every minute and its events every five; the long range is read once an
+  hour, or soon after a calendar's state changes.
+- The layout rules are pure functions in `web/src/dashboards/calendar/`, tested in
+  `time.test.ts`, `layout.test.ts`, `comingUp.test.ts` and `feed.test.ts`.
 
 ### Markdown
 
@@ -253,6 +293,7 @@ refused. Rust runs them in `shared_parity_cases`, and the web side in
 | picture-entity, picture-glance | `image` with badges |
 | clock | `clock` (digital, analog, time zones) |
 | map | `map`, drawn without tiles: zones to scale, people and trackers, no history trail |
+| calendar | `calendar` (month, week, day, list) and `coming-up` |
 | conditional, card `visibility` | `visible` on cards and sections |
 | vertical-, horizontal-stack, grid | sections with `columns`, card `w` and `h` |
 | sections view, max columns | dashboard `columns`, section `span` |
@@ -269,7 +310,7 @@ Left out on purpose:
 - **double-tap:** it slows down every single tap and does little that hold doesn't.
 - **user conditions:** visibility isn't access control, and token scopes already decide what each
   person can see.
-- **calendar, to-do, energy, plant:** there's no backend for them yet.
+- **to-do, energy, plant:** there are no cards for them yet.
 - **picture-elements:** free placement over an image may come later as its own card.
 
 ## Storage and commands

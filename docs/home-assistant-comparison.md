@@ -23,7 +23,7 @@ those in one click.
 | AI agents (MCP, OpenAPI) | ➕ | Every route declared once, with scopes. MCP agents can read, change and debug automations within a token's scopes; risky changes come back as a preview to confirm. HA's MCP server and Assist API act with the user's full rights. |
 | Automations | 🟡 | HA syntax, most triggers, conditions and actions, plus dry runs, replay over history and least-privilege scopes (➕). There are no blueprints or `mqtt` triggers. |
 | Scripts, scenes, helpers | 🟡 | Helpers: `input_boolean`, `input_number`, `input_select`, `input_text`, `input_datetime`, `input_button`, `counter`, `timer` and `schedule`, template sensors, groups and alarms, made on the web app's Helpers page or over HA's WebSocket commands. Scripts, with HA's syntax and services, on the web app's Scripts page or over the API. Scenes, with HA's syntax and services, on the web app's Scenes page or over the API. |
-| Dashboards | 🟡 | 20 card types with themes, tap actions and visibility rules, including a map drawn without tiles and sandboxed JavaScript code cards (a preview, off until turned on). No calendars, to-do lists, energy cards or picture-elements (energy has its own page). |
+| Dashboards | 🟡 | 22 card types with themes, tap actions and visibility rules, including a map drawn without tiles, calendars and sandboxed JavaScript code cards (a preview, off until turned on). No to-do lists, energy cards or picture-elements (energy has its own page). |
 | Cameras | 🟡 | Live RTSP video (WebRTC, then a WebSocket stream, then snapshots), a generic RTSP plugin and an ONVIF plugin (PTZ, presets, events). No audio, recording, MJPEG or HLS. **Not yet tried with a physical camera.** |
 | Integrations | ❌ | About 40 device plugins plus 4 backup destinations, most tried only against fakes. HA has more than 2,000, and added 38 in 2026.11 and 15 in 2026.12. Zigbee, Z-Wave and Matter go through bridges: Zigbee2MQTT and Z-Wave JS UI (which Runewatt can run for you) and the Matter Server. |
 | History | ✅ | State history and the activity log on disk (10 days by default), and long-term statistics kept for good (docs/statistics.md). |
@@ -128,12 +128,13 @@ Assistant.
 
 | Feature | HA | Runewatt |
 |---|---|---|
-| Card types | About 40 built in, plus thousands of custom cards | 🟡 20: tile, toggle, slider, gauge, chart, list, buttons, text, image/camera, glance, button, room, weather, note, logbook, statistic, alarm panel, clock, map, code. |
+| Card types | About 40 built in, plus thousands of custom cards | 🟡 22: tile, toggle, slider, gauge, chart, list, buttons, text, image/camera, glance, button, room, weather, note, logbook, statistic, alarm panel, clock, map, calendar, coming up, code. |
 | Tap/hold actions, visibility rules, badges, sections | ✅ | ✅ More-info, toggle, navigate, call; state, numeric, screen and time conditions. Badges and section visibility are edited as JSON only. |
 | Themes | YAML themes | ➕ Built-in themes, theme packs as signed plugins, per-dashboard themes, a contrast check (4.5:1). |
 | Custom cards (JS) | ✅ Run with the page's full rights | 🟡 Sandboxed code cards that see only the entities they're given (docs/code-cards.md). A preview, off until turned on in Settings. |
 | Map | ✅ On map tiles, with history trails | 🟡 Zones to scale with people and trackers, drawn without tiles so no map service sees where anyone is. No streets, no trails. |
-| Calendar, to-do, energy, picture-elements, iframe | ✅ | ❌ Some were left out on purpose; others wait for a backend. |
+| Calendar | ✅ | ✅ Month, week, day and list views, plus a coming-up card for a wall screen: now and next, the week ahead and the big things further out. |
+| To-do, energy, picture-elements, iframe | ✅ | ❌ Some were left out on purpose; others have no card yet. |
 | Tried against a live server | n/a | 🟡 The new cards were tried in demo mode only. The weather card subscribes with `weather/subscribe_forecast`, as Home Assistant's does: forecast attributes, or `weather.get_forecasts` when the entity has none. |
 
 ### Cameras
@@ -219,5 +220,5 @@ In order of how often a household would notice them:
 3. **Updates from the web app.**
 4. **Voice languages:** more conversation languages, and an optional language-model agent.
 5. **Cameras phase 2:** audio, MJPEG, and an NVR integration (Frigate) for recording and events.
-6. **Dashboard cards** for calendars, to-do lists and picture-elements, once their back ends exist.
+6. **Dashboard cards** for to-do lists and picture-elements.
 7. **Thread and native Zigbee:** plugins on the serial capability, which no plugin uses yet.

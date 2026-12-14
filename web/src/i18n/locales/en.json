@@ -524,6 +524,8 @@
   "ct.alarm-panel": "Alarm panel",
   "ct.clock": "Clock",
   "ct.map": "Map",
+  "ct.calendar": "Calendar",
+  "ct.coming-up": "Coming up",
   "ct.code": "Code card",
   "ctb.tile": "The rich tile for any device, chosen by type.",
   "ctb.toggle": "A big on/off switch for a light, plug or fan.",
@@ -544,6 +546,87 @@
   "ctb.alarm-panel": "Arm and disarm, with a keypad when a code is set.",
   "ctb.clock": "The time and date here or in another time zone.",
   "ctb.map": "Where people and phones are, around your zones. No map service sees it.",
+  "ctb.calendar": "Month, week, day or list of your calendars, each in its own color.",
+  "ctb.coming-up": "The week ahead, then the big things further out, with how far away they are.",
+  "cal.no_calendars": "Pick one or more calendars to show.",
+  "cal.previous": "Previous",
+  "cal.today": "Today",
+  "cal.next": "Next",
+  "cal.view": "View",
+  "cal.view_month": "Month",
+  "cal.view_week": "Week",
+  "cal.view_day": "Day",
+  "cal.view_list": "List",
+  "cal.failed": "Couldn't load events. Trying again soon.",
+  "cal.unavailable": "Not available right now: {names}",
+  "cal.calendars": "Calendars",
+  "cal.untitled": "(No title)",
+  "cal.more": {
+    "one": "+{count} more",
+    "other": "+{count} more"
+  },
+  "cal.all_day": "All day",
+  "cal.now_at": "Now, {time}",
+  "cal.today_is": "Today, {date}",
+  "cal.tomorrow_is": "Tomorrow, {date}",
+  "cal.day_of": "Day {n} of {count}",
+  "cal.continues": "Continues",
+  "cal.nothing": {
+    "one": "Nothing in the next day.",
+    "other": "Nothing in the next {count} days."
+  },
+  "cu.today": "Today",
+  "cu.tomorrow": "Tomorrow",
+  "cu.in_days": {
+    "one": "In {count} day",
+    "other": "In {count} days"
+  },
+  "cu.in_weeks": {
+    "one": "In {count} week",
+    "other": "In {count} weeks"
+  },
+  "cu.in_months": {
+    "one": "In {count} month",
+    "other": "In {count} months"
+  },
+  "cu.min": {
+    "one": "{count} min",
+    "other": "{count} min"
+  },
+  "cu.h": {
+    "one": "{count} h",
+    "other": "{count} h"
+  },
+  "cu.h_min": "{h} h {m} min",
+  "cu.now": "Now",
+  "cu.in": "In {time}",
+  "cu.days": {
+    "one": "{count} day",
+    "other": "{count} days"
+  },
+  "cu.band_next_week": "Next week",
+  "cu.band_this_month": "Later this month",
+  "cu.band_next_month": "Next month",
+  "cu.now_label": "Now",
+  "cu.next_label": "Next",
+  "cu.progress": "How far through it is",
+  "cu.left": "{time} left",
+  "cu.until": "until {time}",
+  "cu.also_now": {
+    "one": "{count} more thing on now",
+    "other": "{count} more things on now"
+  },
+  "cu.tomorrow_at": "Tomorrow at {time}",
+  "cu.day_at": "{day} at {time}",
+  "cu.clear": "Nothing on the calendar this week.",
+  "cu.week": "The week ahead",
+  "cu.free": "{time} free",
+  "cu.nothing_day": "Nothing planned",
+  "cu.further": "Further out",
+  "cu.nothing_further": {
+    "one": "Nothing big in the next month.",
+    "other": "Nothing big in the next {count} months."
+  },
   "ctb.code": "A card written in JavaScript, sandboxed, that sees only what it declares.",
   "dc.shown_when": "Shown when…",
   "dc.hidden_now": "Hidden now",
@@ -758,6 +841,26 @@
   "ce.add_number": "A number",
   "ce.add_screen": "Screen size",
   "ce.add_time": "Time of day",
+  "ce.cal_view": "Starting view",
+  "ce.week_start": "Week starts on",
+  "ce.week_start_auto": "Language default",
+  "ce.sunday": "Sunday",
+  "ce.monday": "Monday",
+  "ce.saturday": "Saturday",
+  "ce.day_from": "Hours from",
+  "ce.day_to": "Hours until",
+  "ce.day_hint": "Week and day views show these hours, and stretch to fit any event outside them.",
+  "ce.days_ahead": "Days shown one by one",
+  "ce.months_ahead": "Look ahead",
+  "ce.months": {
+    "one": "{count} month",
+    "other": "{count} months"
+  },
+  "ce.long_hours": "Big from this long",
+  "ce.far_hint": "The further out, the bigger an event has to be to show: within four weeks, whole-day events and ones at least this long; within three months, a day or more; after that, three days or more.",
+  "ce.cal_colors": "Calendar colors",
+  "ce.color_for": "Color for {name}",
+  "ce.reset_color": "Reset",
   "scr.phone": "phone",
   "scr.tablet": "tablet",
   "scr.desktop": "desktop",
@@ -3458,6 +3561,8 @@
   "dz.dup_card": "duplicate card id",
   "dz.dup_section": "duplicate section id",
   "dz.cant_show": "a {type} card can't show a {domain} entity",
+  "dz.colors": "must be a list of at most {max} colors",
+  "dz.color": "must be a hex color like #1a2b3c",
   "dz.needs_entity": "a {type} card needs at least one entity",
   "dz.too_many_entities": "a {type} card shows too many entities (at most {max})",
   "dz.own_controls": "a {type} card has its own controls (tap actions are for {list})",

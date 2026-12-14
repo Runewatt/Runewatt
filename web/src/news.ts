@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'calendar-cards', date: '2026-12-14', where: '/', crumb: ['Home', 'Edit', 'Add a card'],
+    title: 'Calendar and Coming up cards',
+    body: 'Two new dashboard cards show your calendars. Calendar has month, week, day and list views, puts every calendar in its own color, draws trips and all-day events as bars across the days and marks the time now; tap an event for its details. Coming up shows what\'s on now and next with a countdown, the week ahead with the free time between events, and the big things further out, like trips and weddings, as tiles that say how far away they are. Both suit a screen on the wall.',
+  },
+  {
     id: 'setup-links', date: '2026-12-14', where: '/plugins', crumb: ['Plugins', 'Installed'],
     title: 'Where to get the key, step by step',
     body: 'A plugin that needs an API key or token now shows numbered steps for getting one, and a button to the page where you make it, with the address it opens next to it. Show QR code opens the same page on your phone. Settings that need a key have a How to get this link under them. UniFi Protect opens Protect on your own console, and UniFi, Pushover, LG ThinQ, Miele, Discord, Slack, Telegram and Gotify have steps too, among others.',

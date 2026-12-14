@@ -24,6 +24,8 @@ import StatisticCard from './cards/StatisticCard.vue'
 import AlarmPanelCard from './cards/AlarmPanelCard.vue'
 import ClockCard from './cards/ClockCard.vue'
 import MapCard from './cards/MapCard.vue'
+import CalendarCard from './cards/CalendarCard.vue'
+import ComingUpCard from './cards/ComingUpCard.vue'
 import CodeCard from './cards/CodeCard.vue'
 import PluginCard from './cards/PluginCard.vue'
 import TapSurface from './TapSurface.vue'
@@ -61,6 +63,8 @@ const BY_TYPE: Record<Exclude<CardType, 'tile'>, Component> = {
   'alarm-panel': AlarmPanelCard,
   clock: ClockCard,
   map: MapCard,
+  calendar: CalendarCard,
+  'coming-up': ComingUpCard,
   code: CodeCard,
   plugin: PluginCard,
 }

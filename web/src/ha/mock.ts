@@ -4,6 +4,7 @@
 
 import { diffEntities } from './entities'
 import { DEMO_CONFIG, DEMO_NOTE, DEMO_SEEDS, DEMO_SERVICES, PLAYLIST } from './mockData'
+import { mockCalendarEvents } from './mockCalendar'
 import { RegistriesMock, RegistryError } from './mockRegistries'
 import type { HassAttributes, HassContext, HassEntity, SocketLike } from './types'
 import { inHomeUnits, nativeUnit, toNative, type TempUnit } from '@/utils/units'
@@ -862,6 +863,19 @@ class MockServer {
           sock.subs.set(msg.id, { kind: 'logbook', ids, until })
           ok()
           return sock.push({ id: msg.id, type: 'event', event: { events: list, start_time: start, end_time: until ?? Date.now() / 1000 } })
+        }
+        case 'runewatt/calendars/events': {
+          const ids = asArray(msg.entity_ids)
+          const start = Date.parse(String(msg.start))
+          const end = Date.parse(String(msg.end))
+          if (!ids.length || ids.length > 24 || !(start < end) || end - start > 366 * 86_400_000) return fail('invalid_format', 'Pick 1 to 24 calendars and a range of up to 366 days.')
+          const out: Record<string, { events: unknown[] }> = {}
+          for (const id of ids) {
+            const events = this.entities.has(id) ? mockCalendarEvents(id, start, end, Date.now(), this.config.time_zone) : null
+            if (!events) return fail('not_found', `Calendar ${id} not found`)
+            out[id] = { events }
+          }
+          return ok(out)
         }
         // ---- Runewatt plugin API (proposed) ----
         case 'runewatt/performance': {

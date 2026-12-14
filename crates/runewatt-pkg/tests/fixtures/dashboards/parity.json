@@ -337,6 +337,36 @@
      }
     }
    ]
+  },
+  {
+   "id": "cal1",
+   "type": "calendar",
+   "entities": [
+    "calendar.family",
+    "calendar.work"
+   ],
+   "options": {
+    "view": "month",
+    "week_start": "monday",
+    "day_start": 6,
+    "day_end": 22,
+    "colors": [
+     "#3b82f6",
+     "#e11d48"
+    ]
+   }
+  },
+  {
+   "id": "cal2",
+   "type": "coming-up",
+   "entities": [
+    "calendar.family"
+   ],
+   "options": {
+    "days": 7,
+    "months": 6,
+    "long_hours": 3
+   }
   }
  ],
  "reject_cards": [
@@ -1249,6 +1279,103 @@
       ]
      }
     ]
+   }
+  },
+  {
+   "why": "calendar needs calendars",
+   "card": {
+    "id": "r",
+    "type": "calendar"
+   }
+  },
+  {
+   "why": "calendar shows only calendars",
+   "card": {
+    "id": "r",
+    "type": "calendar",
+    "entities": [
+     "light.kitchen"
+    ]
+   }
+  },
+  {
+   "why": "calendar view",
+   "card": {
+    "id": "r",
+    "type": "calendar",
+    "entities": [
+     "calendar.family"
+    ],
+    "options": {
+     "view": "year"
+    }
+   }
+  },
+  {
+   "why": "calendar day end",
+   "card": {
+    "id": "r",
+    "type": "calendar",
+    "entities": [
+     "calendar.family"
+    ],
+    "options": {
+     "day_end": 25
+    }
+   }
+  },
+  {
+   "why": "calendar colors",
+   "card": {
+    "id": "r",
+    "type": "calendar",
+    "entities": [
+     "calendar.family"
+    ],
+    "options": {
+     "colors": [
+      "blue"
+     ]
+    }
+   }
+  },
+  {
+   "why": "coming-up horizon",
+   "card": {
+    "id": "r",
+    "type": "coming-up",
+    "entities": [
+     "calendar.family"
+    ],
+    "options": {
+     "months": 13
+    }
+   }
+  },
+  {
+   "why": "coming-up long block",
+   "card": {
+    "id": "r",
+    "type": "coming-up",
+    "entities": [
+     "calendar.family"
+    ],
+    "options": {
+     "long_hours": 0
+    }
+   }
+  },
+  {
+   "why": "coming-up options",
+   "card": {
+    "id": "r",
+    "type": "coming-up",
+    "entities": [
+     "calendar.family"
+    ],
+    "options": {
+     "view": "week"
+    }
    }
   }
  ],

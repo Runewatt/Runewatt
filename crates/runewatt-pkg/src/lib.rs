@@ -21,6 +21,7 @@ pub mod code_card;
 pub mod config_schema;
 pub mod consent;
 pub mod dashboard;
+mod dashboard_calendar;
 pub mod dashboard_theme;
 pub mod discovery;
 pub mod domains;

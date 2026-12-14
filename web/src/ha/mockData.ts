@@ -138,6 +138,10 @@ export const DEMO_SEEDS: Seed[] = [
   { entity_id: 'zone.home', state: '1', attributes: { friendly_name: 'Home', icon: 'mdi:home', latitude: 45.5, longitude: -73.57, radius: 100, passive: false, editable: false, persons: ['person.alex'] } },
   { entity_id: 'zone.work', state: '0', attributes: { friendly_name: 'Work', icon: 'mdi:briefcase', latitude: 45.5048, longitude: -73.5772, radius: 150, passive: false, editable: true, id: 'work', persons: [] } },
   { entity_id: 'device_tracker.pixel_8', state: 'not_home', attributes: { friendly_name: 'Pixel 8', source_type: 'gps', latitude: 45.5023, longitude: -73.5598, gps_accuracy: 25, battery_level: 64 } },
+  // Calendars, for the calendar cards (events come from mockCalendar.ts).
+  { entity_id: 'calendar.family', state: 'on', attributes: { friendly_name: 'Family', message: 'Homework time', all_day: false } },
+  { entity_id: 'calendar.work', state: 'off', attributes: { friendly_name: 'Work' } },
+  { entity_id: 'calendar.school', state: 'off', attributes: { friendly_name: 'School' } },
   { entity_id: 'scene.movie_night', state: '2026-11-24T21:14:00+00:00', attributes: { friendly_name: 'Movie night', icon: 'mdi:movie-open' } },
   { entity_id: 'scene.good_night', state: '2026-11-24T04:02:00+00:00', attributes: { friendly_name: 'Good night', icon: 'mdi:weather-night' } },
   { entity_id: 'scene.morning', state: '2026-11-24T12:30:00+00:00', attributes: { friendly_name: 'Morning', icon: 'mdi:weather-sunny' } },

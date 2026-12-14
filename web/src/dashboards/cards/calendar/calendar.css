@@ -1,0 +1,47 @@
+/* Shared by the calendar and coming-up cards. `--cal` is the event's calendar color; tints
+   are mixed with the card's surface so they read on light and dark themes alike. */
+.cal-ev {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  border-radius: calc(var(--radius-m) / 2.5);
+  color: var(--ink);
+  text-align: start;
+  overflow: hidden;
+  cursor: pointer;
+}
+.cal-ev:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.cal-fill {
+  background: color-mix(in srgb, var(--cal) 24%, var(--surface));
+  box-shadow: inset 3px 0 0 var(--cal);
+}
+.cal-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cal);
+}
+.cal-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cal-time {
+  flex: none;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.cal-past {
+  opacity: 0.55;
+}
+.cal-today-mark {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-radius: var(--radius-pill);
+}

@@ -7,6 +7,7 @@ import { domainOf, entityName } from '@/utils/entity'
 import type { AlarmMode, Card, CardAction, Condition, TapAction } from './types'
 import { ALARM_MODES, MAX_CONDITIONS, MAX_MARKDOWN_LEN, TAP_TOGGLE_DOMAINS, TAP_TYPES, describeConditions, isSensitiveService, parseTemplate } from './model'
 import { useDashboards } from './store'
+import CalendarExtras from './CalendarExtras.vue'
 import { common, slotted, t as tr, type Key } from '@/i18n'
 
 // Editor controls for the newer card options, tap/hold actions and visibility rules. The
@@ -214,6 +215,8 @@ function toggleScreen(c: Condition, s: 'phone' | 'tablet' | 'desktop') {
         </select>
       </label>
     </div>
+
+    <CalendarExtras v-if="card.type === 'calendar' || card.type === 'coming-up'" :card="card" />
 
     <template v-if="card.type === 'markdown'">
       <label class="field">

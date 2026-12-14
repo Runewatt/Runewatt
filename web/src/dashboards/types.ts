@@ -22,7 +22,7 @@ import type { PackFace } from '@/themes/packFonts'
 
 export const CARD_TYPES = [
   'tile', 'toggle', 'slider', 'gauge', 'chart', 'list', 'button-row', 'value-text', 'image',
-  'glance', 'button', 'area', 'weather', 'markdown', 'logbook', 'statistic', 'alarm-panel', 'clock', 'map', 'code', 'plugin',
+  'glance', 'button', 'area', 'weather', 'markdown', 'logbook', 'statistic', 'alarm-panel', 'clock', 'map', 'calendar', 'coming-up', 'code', 'plugin',
 ] as const
 export type CardType = (typeof CARD_TYPES)[number]
 
@@ -175,6 +175,7 @@ export interface CardOptions {
   area?: string
   /** weather */
   forecast?: 'daily' | 'hourly' | 'none'
+  /** weather: forecast days; coming-up: days in its week section (3 to 14) */
   days?: number
   /** markdown */
   text?: string
@@ -189,6 +190,16 @@ export interface CardOptions {
   seconds?: boolean
   date?: boolean
   time_zone?: string
+  /** calendar: the view it opens on, the week's first day (else the reader's locale's), the hours its time grid shows at least */
+  view?: 'month' | 'week' | 'day' | 'list'
+  week_start?: 'sunday' | 'monday' | 'saturday'
+  day_start?: number
+  day_end?: number
+  /** calendar, coming-up: a color per calendar, in the order of `entities` */
+  colors?: string[]
+  /** coming-up: how far ahead it looks, in months (1 to 12), and how long a block of time has to be to show a few weeks out */
+  months?: number
+  long_hours?: number
   /** code: the code card's id, and what it's handed (docs/code-cards.md) */
   card?: string
   config?: Record<string, unknown>

@@ -75,6 +75,8 @@ pub const CARD_TYPES: &[&str] = &[
     "alarm-panel",
     "clock",
     "map",
+    "calendar",
+    "coming-up",
     "code",
     "plugin",
 ];

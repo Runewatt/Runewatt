@@ -63,6 +63,13 @@ doesn't blank the rest. Any unreadable or missing calendar refuses the whole req
 `not_found`; past 4 MiB in all it answers `too_large`. Share links can use it for the calendars
 their dashboard shows, since those are the calendars they may read.
 
+## Dashboard cards
+
+Two dashboard cards show calendars: `calendar` (month, week, day and list views) and
+`coming-up` (now and next, the week ahead, and the big things further out). Both read through
+the WebSocket command above, a bounded range at a time, and cache answers for a few minutes
+across cards. [Dashboards](dashboards.md#calendar-cards) has their options and rules.
+
 ## Provider contract
 
 Return an object keyed by exactly the requested entity IDs, each containing an `events`
