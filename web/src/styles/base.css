@@ -354,8 +354,28 @@ a {
     transform: rotate(1turn);
   }
 }
+/* The same spinner on its own, for work that isn't one button's: a switch, a picker or a list that saves as it
+   changes. It keeps its space while hidden, so showing it (`.on`) moves nothing. */
+.busy-spinner {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+  box-sizing: border-box;
+  width: 1em;
+  height: 1em;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--busy-ink, currentColor) 25%, transparent);
+  border-top-color: var(--busy-ink, currentColor);
+  border-right-color: var(--busy-ink, currentColor);
+  animation: busy-spin 0.75s linear infinite;
+  visibility: hidden;
+}
+.busy-spinner.on {
+  visibility: visible;
+}
 @media (prefers-reduced-motion: reduce) {
-  .is-busy::before {
+  .is-busy::before,
+  .busy-spinner {
     animation: none;
   }
 }

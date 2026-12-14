@@ -92,6 +92,20 @@ export const useHass = defineStore('hass', () => {
   const registry = shallowRef<EntityRegistryEntry[]>([])
   const devices = shallowRef<DeviceRegistryEntry[]>([])
   const optimistic = shallowRef<Record<string, Optimistic>>({})
+  /** Entities with a service call on its way that shows no optimistic state: how many calls, by entity id. */
+  const inFlight = shallowRef<Record<string, number>>({})
+  /** Whether a call on `entityId` is waiting for the server (its tile shows it working). */
+  const pending = (entityId: string) => !!inFlight.value[entityId]
+  function track(ids: string[], step: 1 | -1) {
+    if (!ids.length) return
+    const next = { ...inFlight.value }
+    for (const id of ids) {
+      const n = (next[id] ?? 0) + step
+      if (n > 0) next[id] = n
+      else delete next[id]
+    }
+    inFlight.value = next
+  }
   const ready = ref(false)
   /** Share links: what the link shows and may do (null otherwise). */
   const share = ref<ShareInfo | null>(null)
@@ -853,6 +867,9 @@ export const useHass = defineStore('hass', () => {
         }
       }, 5100)
     }
+    // Without an optimistic state to show, the entity's tile shows the call is on its way until it's answered.
+    const waiting = ov ? [] : [...new Set(([] as unknown[]).concat(target?.entity_id ?? [], data?.entity_id ?? []).filter((x): x is string => typeof x === 'string'))]
+    track(waiting, 1)
     try {
       return await c.callService(domain, service, data, target)
     } catch (e) {
@@ -864,6 +881,8 @@ export const useHass = defineStore('hass', () => {
       const msg = e instanceof HassCommandError ? e.message : tr('gen.dropped')
       if (!opts?.quiet) toasts.push(msg, 'error')
       throw e
+    } finally {
+      track(waiting, -1)
     }
   }
 
@@ -1073,7 +1092,7 @@ export const useHass = defineStore('hass', () => {
   return {
     conn, mode, status, config, services, entities, entityList, areas, floors, labels, areaGroups, entityDevice, ready, share, shareError, shareEpoch,
     registry, devices, loadRegistries, edit, stale, offline, keep, kept,
-    areaName, connectDemo, connectLive, connectShare, resume, resumeShare, disconnect, logout, callService, converse, speak, talk, fetchHistory, httpSession,
+    areaName, pending, connectDemo, connectLive, connectShare, resume, resumeShare, disconnect, logout, callService, converse, speak, talk, fetchHistory, httpSession,
     signIn, signInWithPasskey, signedOutWhy, signedInWithPassword, freshHttpSession, connectExternal,
     domainOf,
   }

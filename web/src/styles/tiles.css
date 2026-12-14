@@ -267,9 +267,24 @@
   background: var(--surface-3);
 }
 
+/* A tile whose command is on its way to the server: a ring turns around its icon until the server answers (still,
+   under reduced motion), in the icon's own color so it follows the theme and the tile's state. */
 .tile.pending .tile-icon {
-  animation: pending 900ms ease-in-out infinite alternate;
+  position: relative;
 }
-@keyframes pending {
-  to { opacity: 0.45; }
+.tile.pending .tile-icon::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  border: 2px solid transparent;
+  border-top-color: var(--busy-ink, currentColor);
+  border-right-color: var(--busy-ink, currentColor);
+  animation: busy-spin 0.75s linear infinite;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tile.pending .tile-icon::after {
+    animation: none;
+  }
 }

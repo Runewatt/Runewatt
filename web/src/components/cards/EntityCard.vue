@@ -2,6 +2,7 @@
 import { computed, type Component } from 'vue'
 import type { HassEntity } from '@/ha/types'
 import { domainOf } from '@/utils/entity'
+import { useHass } from '@/stores/hass'
 import LightTile from './LightTile.vue'
 import SwitchTile from './SwitchTile.vue'
 import SensorTile from './SensorTile.vue'
@@ -42,8 +43,11 @@ const BY_DOMAIN: Record<string, Component> = {
 }
 
 const comp = computed(() => BY_DOMAIN[domainOf(props.entity.entity_id)] ?? GenericTile)
+const hass = useHass()
+/** A call on this entity is waiting for the server: the tile shows it's working (styles/tiles.css `.pending`). */
+const waiting = computed(() => hass.pending(props.entity.entity_id))
 </script>
 
 <template>
-  <component :is="comp" :entity="entity" :area-name="areaName" />
+  <component :is="comp" :entity="entity" :area-name="areaName" :class="{ pending: waiting }" :aria-busy="waiting || undefined" />
 </template>
