@@ -14,15 +14,18 @@
 //! `has_value`, `now()`, `utcnow()`, `today_at()`, `as_datetime`, `as_timestamp`, `as_local`,
 //! `iif`, `float` / `int` / `bool` with defaults, `is_number`, `from_json` / `tojson`,
 //! `regex_match` / `regex_search` / `regex_replace`, `timestamp_local` / `timestamp_utc` /
-//! `timestamp_custom`, and minijinja's built-in filters and tests. Datetimes compare with each
-//! other; for arithmetic use `as_timestamp(now()) - as_timestamp(x)` (seconds).
+//! `timestamp_custom`, the area, floor, label and device functions ([`registry`]), and
+//! minijinja's built-in filters and tests. Datetimes compare with each other; for arithmetic use
+//! `as_timestamp(now()) - as_timestamp(x)` (seconds).
+
+mod registry;
 
 use chrono::{DateTime, Datelike, NaiveDate, NaiveTime, TimeZone, Timelike, Utc};
 use chrono_tz::Tz;
 use minijinja::value::{Enumerator, Kwargs, Object, ObjectRepr};
 use minijinja::{AutoEscape, Environment, Error, ErrorKind, UndefinedBehavior, Value as MV};
 use parking_lot::Mutex;
-use runewatt_core::{State, StateMachine};
+use runewatt_core::{Registries, State, StateMachine};
 use serde_json::{Map, Value};
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap};
@@ -90,6 +93,8 @@ pub struct Reader {
     pub now: DateTime<Utc>,
     pub tz: Tz,
     seen: Mutex<Seen>,
+    /// Where area, floor, label and device lookups go; `None` finds nothing.
+    registry: Option<registry::View>,
 }
 
 impl fmt::Debug for Reader {
@@ -110,7 +115,15 @@ impl Reader {
         now: DateTime<Utc>,
         tz: Tz,
     ) -> Self {
-        Self { states, overrides, can_read, now, tz, seen: Mutex::new(Seen::default()) }
+        Self { states, overrides, can_read, now, tz, seen: Mutex::new(Seen::default()), registry: None }
+    }
+
+    /// Look areas, floors, labels and devices up in `registries`. `sees_all`: the reader may know
+    /// every one (`registry:read`, or it reads every entity); otherwise only those its readable
+    /// entities are on, in or have.
+    pub fn with_registries(mut self, registries: Registries, sees_all: bool) -> Self {
+        self.registry = Some(registry::View::new(registries, sees_all));
+        self
     }
 
     /// A reader with nothing in it (checking templates when saving).
@@ -615,6 +628,7 @@ fn build_env(r: &Arc<Reader>) -> Environment<'static> {
         let tz = if local.unwrap_or(true) { rr.tz } else { Tz::UTC };
         strftime(&t.with_timezone(&tz), &f.unwrap_or_else(|| "%Y-%m-%d %H:%M:%S".into()))
     });
+    registry::add(&mut env, r);
     env
 }
 
@@ -758,6 +772,8 @@ static RE_ATTR: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(r"\bstates\.([a-z_][a-z0-9_]*)(\.([a-z0-9_]+))?").expect("valid regex"));
 static RE_BARE: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(r"\bstates\b\s*([^.(\s]|$)").expect("valid regex"));
+static RE_REGISTRY: LazyLock<regex::Regex> =
+    LazyLock::new(|| regex::Regex::new(&format!(r"\b({})\s*\(", registry::FUNCTIONS.join("|"))).expect("valid regex"));
 static RE_QUOTED: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(r#"['"]([a-z_][a-z0-9_]*\.[a-z0-9_]+)['"]"#).expect("valid regex"));
 
@@ -785,6 +801,10 @@ pub fn references(src: &str) -> References {
     }
     if RE_BARE.is_match(src) {
         r.all = true;
+    }
+    // Which entities an area, floor, label or device reaches is only known when it runs.
+    if RE_REGISTRY.is_match(src) {
+        r.dynamic = true;
     }
     r
 }

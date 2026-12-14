@@ -190,6 +190,13 @@ type. A value that is only a template keeps its type: `"{{ 40 + 20 }}"` is the n
 - values: `float`, `int` and `bool` with defaults (`| float(0)`), `is_number`, `iif`,
   `from_json`, `tojson`, `regex_match`, `regex_search`, `regex_replace`, and minijinja's built-in
   filters and tests;
+- areas, floors, labels and devices: `areas()`, `area_id`, `area_name`, `area_entities`,
+  `area_devices`, `floors()`, `floor_id`, `floor_name`, `floor_areas`, `floor_entities`,
+  `labels()` (all, or those on an entity, device or area), `label_id`, `label_name`,
+  `label_areas`, `label_devices`, `label_entities`, `device_id`, `device_entities`,
+  `device_attr` and `is_device_attr`. They take a name or an id, and `area_*` and `floor_*`
+  lookups also take an entity or a device (`area_name('light.porch')`); something that isn't
+  there gives none, or an empty list;
 - variables: `trigger` (what started the run: `trigger.entity_id`, `trigger.to_state`,
   `trigger.json` for webhooks, …), `this` (the automation's own entity), the automation's
   `variables`, and `repeat` and `wait` where they apply.
@@ -212,8 +219,13 @@ Home Assistant ([api.md](api.md#templates)).
 **Permissions.** Every state a template reads goes through the automation's scopes: reading an
 entity it can't read is an error, and iterating a domain skips what it can't read. Entities
 named literally (`states('sensor.temp')`) become part of its least scopes. A template that
-iterates `states.light` needs `states:read:light.*`; one that iterates everything, or looks up an
-entity only known when it runs (`states(trigger.entity_id)`), needs `states:read:*`.
+iterates `states.light` needs `states:read:light.*`; one that iterates everything, looks up an
+entity only known when it runs (`states(trigger.entity_id)`), or uses an area, floor, label or
+device function, needs `states:read:*`. Those functions show only what the reader may know about,
+like the registry commands: the entities it can read, and the devices, areas, floors and labels
+they are on, in or have (all of them with `registry:read` or `states:read:*`). Naming an entity
+it can't read is an error, as with `states()`; any other thing it can't see looks like it isn't
+there. A dry run or a replay sees what its entities are in, as whoever started it.
 
 ## Webhooks
 

@@ -299,8 +299,10 @@ Assistant:
   answers with the result as text, or `400` with `{"message": "Error rendering template: ..."}`.
 
 Both read states with the token's permissions. Reading an entity the token can't read is an
-error, and iterating `states` skips what it can't read. Share links can't use either. Unlike
-Home Assistant, neither needs an admin.
+error, and iterating `states` skips what it can't read. The area, floor, label and device
+functions show only the devices, areas, floors and labels its readable entities are on, in or
+have, unless the token holds `registry:read` or reads every entity. Share links can't use either.
+Unlike Home Assistant, neither needs an admin.
 
 ## Running actions and following triggers
 

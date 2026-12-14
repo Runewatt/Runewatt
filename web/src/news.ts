@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'registry-templates', date: '2026-12-14', where: '/automations', crumb: ['Automations'],
+    title: 'Templates that know your areas, floors and labels',
+    body: 'Templates in automations and scripts can now ask about the home\'s layout: area_entities(\'Kitchen\') lists what\'s in a room, area_name(\'light.porch\') says where something is, and floor_areas, label_entities, device_attr and the rest work the way imported templates expect. Each one shows only what the automation may read.',
+  },
+  {
     id: 'gotify', date: '2026-12-14', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
     title: 'Gotify notifications',
     body: 'The new Gotify plugin sends notifications through your own Gotify server, on the internet or your local network. Enter the server and the token of an application you made for Runewatt, test the connection, then use gotify.send in automations with a title and a priority from 0 to 10.',

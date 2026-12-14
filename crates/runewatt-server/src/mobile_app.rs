@@ -821,6 +821,7 @@ impl MobileApps {
         let Some(m) = data.as_object() else { return invalid("data must be an object of templates") };
         let tz = self.runewatt.config.read().time_zone.parse().unwrap_or(chrono_tz::UTC);
         let scopes = p.scopes.clone();
+        let sees_registry = scopes.reads_registry() || scopes.reads_all_entities();
         let can_read: runewatt_automation::CanRead = Arc::new(move |id| scopes.can_read_entity(id));
         let mut out = Map::new();
         for (name, t) in m.iter().take(50) {
@@ -830,7 +831,8 @@ impl MobileApps {
             };
             let vars = t.get("variables").and_then(Value::as_object).cloned().unwrap_or_default();
             let reader =
-                Reader::new(Some(self.runewatt.states.clone()), HashMap::new(), can_read.clone(), Utc::now(), tz);
+                Reader::new(Some(self.runewatt.states.clone()), HashMap::new(), can_read.clone(), Utc::now(), tz)
+                    .with_registries(self.runewatt.registries.clone(), sees_registry);
             let r = Renderer::new(reader, &vars).eval(src);
             out.insert(name.clone(), r.unwrap_or_else(|e| json!({"error": e})));
         }

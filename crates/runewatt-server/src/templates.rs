@@ -47,6 +47,8 @@ struct Template {
     src: String,
     vars: Map<String, Value>,
     can_read: CanRead,
+    /// It may know every area, floor, label and device.
+    sees_registry: bool,
 }
 
 impl Template {
@@ -60,14 +62,16 @@ impl Template {
             Some(Value::Object(m)) => m.clone(),
             Some(_) => return Err("variables must be an object".into()),
         };
+        let sees_registry = scopes.reads_registry() || scopes.reads_all_entities();
         let can_read: CanRead = Arc::new(move |id| scopes.can_read_entity(id));
-        Ok(Self { runewatt, src: src.to_owned(), vars, can_read })
+        Ok(Self { runewatt, src: src.to_owned(), vars, can_read, sees_registry })
     }
 
     fn renderer(&self) -> Renderer {
         let tz = self.runewatt.config.read().time_zone.parse().unwrap_or(chrono_tz::UTC);
         let reader =
-            Reader::new(Some(self.runewatt.states.clone()), HashMap::new(), self.can_read.clone(), Utc::now(), tz);
+            Reader::new(Some(self.runewatt.states.clone()), HashMap::new(), self.can_read.clone(), Utc::now(), tz)
+                .with_registries(self.runewatt.registries.clone(), self.sees_registry);
         Renderer::new(reader, &self.vars)
     }
 

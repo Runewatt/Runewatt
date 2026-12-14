@@ -54,6 +54,11 @@ pub trait Hooks: Send + Sync + 'static {
     fn can_read(&self, _automation_id: &str, _entity_id: &str) -> bool {
         true
     }
+    /// May its templates know every area, floor, label and device, not only those the entities
+    /// it reads are in, on or have?
+    fn sees_registry(&self, _automation_id: &str) -> bool {
+        true
+    }
     /// The context every change a run makes carries. `parent` is the triggering event's context.
     fn run_context(&self, _automation: &Automation, parent: Option<&Context>) -> Context {
         Context { parent_id: parent.map(|p| p.id.clone()), ..Context::new() }
@@ -601,6 +606,12 @@ impl Engine {
         (c.time_zone.parse().unwrap_or(Tz::UTC), c.latitude, c.longitude)
     }
 
+    /// `r`, looking areas, floors, labels and devices up too. A simulated run (`dry`) reads for
+    /// whoever started it, so it knows only those its entities are in, on or have.
+    pub(crate) fn with_registries(&self, r: Reader, id: &str, dry: bool) -> Reader {
+        r.with_registries(self.runewatt.registries.clone(), !dry && self.hooks.sees_registry(id))
+    }
+
     /// What this automation's templates may read.
     pub fn can_read_for(&self, id: &str) -> CanRead {
         let hooks = self.hooks.clone();
@@ -846,10 +857,9 @@ impl Engine {
         vars.insert("this".into(), self.this(&auto.id));
         let overrides: HashMap<String, Arc<State>> =
             change.and_then(|ch| Some((ch.entity_id.clone(), Arc::new(ch.new.clone()?)))).into_iter().collect();
-        let r = Renderer::new(
-            Reader::new(Some(self.runewatt.states.clone()), overrides, self.can_read_for(&auto.id), self.now(), tz),
-            &vars,
-        );
+        let reader =
+            Reader::new(Some(self.runewatt.states.clone()), overrides, self.can_read_for(&auto.id), self.now(), tz);
+        let r = Renderer::new(self.with_registries(reader, &auto.id, false), &vars);
         let ok = r.truthy(value_template).unwrap_or_else(|e| {
             tracing::debug!(automation = auto.id, trigger = i, "template trigger: {e}");
             false
@@ -1313,10 +1323,9 @@ impl Engine {
     fn renderer(&self, run: &Run) -> Renderer {
         let (tz, ..) = self.place();
         let states = (!run.isolated).then(|| self.runewatt.states.clone());
-        Renderer::new(
-            Reader::new(states, run.overrides.clone(), run.can_read.clone(), run.now.unwrap_or_else(|| self.now()), tz),
-            &run.vars,
-        )
+        let reader =
+            Reader::new(states, run.overrides.clone(), run.can_read.clone(), run.now.unwrap_or_else(|| self.now()), tz);
+        Renderer::new(self.with_registries(reader, &run.auto_id, run.dry), &run.vars)
     }
 
     fn world<'a>(&'a self, run: &'a Run, tpl: Option<&'a Renderer>) -> World<'a> {

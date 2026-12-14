@@ -721,7 +721,8 @@ impl Helpers {
     fn render_template(&self, eid: &EntityId, item: &Item) -> String {
         let src = str_of(item, "state").unwrap_or_default();
         let reader =
-            Reader::new(Some(self.runewatt.states.clone()), HashMap::new(), allow_all(), Utc::now(), self.tz());
+            Reader::new(Some(self.runewatt.states.clone()), HashMap::new(), allow_all(), Utc::now(), self.tz())
+                .with_registries(self.runewatt.registries.clone(), true);
         let r = Renderer::new(reader, &Map::new());
         let out = if entity_domain("template", item) == "binary_sensor" {
             r.truthy(src).map(|on| if on { "on" } else { "off" }.to_owned())

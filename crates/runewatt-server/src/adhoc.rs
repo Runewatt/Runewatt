@@ -57,6 +57,10 @@ impl Hooks for AdHocHooks {
         self.grants.read().get(id).is_some_and(|g| g.scopes.can_read_entity(entity_id))
     }
 
+    fn sees_registry(&self, id: &str) -> bool {
+        self.grants.read().get(id).is_some_and(|g| g.scopes.reads_registry() || g.scopes.reads_all_entities())
+    }
+
     fn run_context(&self, a: &Automation, parent: Option<&Context>) -> Context {
         let mut ctx = match self.grants.read().get(&a.id) {
             Some(g) => self.activity.context(&g.principal),

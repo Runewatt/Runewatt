@@ -286,6 +286,10 @@ impl Hooks for ServerHooks {
         self.grants.read().get(id).is_some_and(|g| g.scopes.can_read_entity(entity_id))
     }
 
+    fn sees_registry(&self, id: &str) -> bool {
+        self.grants.read().get(id).is_some_and(|g| g.scopes.reads_registry() || g.scopes.reads_all_entities())
+    }
+
     fn run_context(&self, a: &Automation, parent: Option<&Context>) -> Context {
         let ctx = Context { parent_id: parent.map(|p| p.id.clone()), ..Context::new() };
         let (uid, uname) = self.grants.read().get(&a.id).map(|g| g.saved_by.clone()).unwrap_or_default();

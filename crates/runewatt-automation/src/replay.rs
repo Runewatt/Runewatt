@@ -114,7 +114,8 @@ impl Sim2<'_> {
         let (tz, ..) = self.engine.place();
         let mut vars = Map::new();
         vars.insert("this".into(), Value::Null);
-        let r = Renderer::new(Reader::new(None, self.house.clone(), self.can_read.clone(), now, tz), &vars);
+        let reader = Reader::new(None, self.house.clone(), self.can_read.clone(), now, tz);
+        let r = Renderer::new(self.engine.with_registries(reader, &self.auto.id, true), &vars);
         let ok = r.truthy(value_template).unwrap_or(false);
         (ok, r.seen())
     }
