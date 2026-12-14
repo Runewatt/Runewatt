@@ -65,6 +65,18 @@ fn prompt(value: &Value, now_ms: u64) -> Option<Value> {
     Some(result)
 }
 
+/// What a plugin waiting for setup said it needs, from its last error: the text after
+/// "not set up yet: ", as a sentence.
+fn not_set_up_reason(error: &str) -> Option<String> {
+    let marker = format!("{}: ", runewatt_plugin_host::NOT_SET_UP);
+    let at = error.find(&marker)?;
+    let rest = error[at + marker.len()..].trim();
+    let mut chars = rest.chars();
+    let first = chars.next()?;
+    let sentence = first.to_uppercase().chain(chars).collect::<String>();
+    Some(if sentence.ends_with(['.', '!', '?']) { sentence } else { format!("{sentence}.") })
+}
+
 fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
@@ -83,10 +95,13 @@ fn summary_at(runtime: &str, observation: Option<Value>, now_ms: u64) -> Value {
         .filter(|s| matches!(*s, "connected" | "needs_setup" | "needs_pairing" | "unavailable"))
         .unwrap_or("installed");
     let mut result = json!({"state":state,"runtime":runtime,"detail":observation["error"].as_str()});
-    if state == "needs_pairing" {
-        if let Some(url) = authorization_url(&observation["authorization_url"]) {
-            result["authorization_url"] = json!(url);
-        }
+    if state == "needs_pairing"
+        && let Some(url) = authorization_url(&observation["authorization_url"])
+    {
+        result["authorization_url"] = json!(url);
+    }
+    // A code to enter or a button to press: pairing, or the first setup step (Plex's PIN).
+    if matches!(state, "needs_pairing" | "needs_setup") {
         if let Some(s) = sign_in(&observation["sign_in"], now_ms) {
             result["sign_in"] = s;
         }
@@ -191,6 +206,14 @@ impl PluginSystem {
         let config = self.config_for(m);
         let choices = config_choices(runtime, observation.as_ref(), m, &config);
         let mut result = summary(runtime, observation);
+        // `init` said it waits for its owner (a token, an account): setup required, with its
+        // reason as what to do, rather than a failure.
+        if runtime != "running"
+            && let Some(reason) = last_error.as_deref().and_then(not_set_up_reason)
+        {
+            result["state"] = json!("needs_setup");
+            result["detail"] = json!(reason);
+        }
         if choices.as_object().is_some_and(|m| !m.is_empty()) {
             result["config_choices"] = choices;
         }
@@ -392,6 +415,17 @@ mod tests {
     }
 
     #[test]
+    fn init_saying_not_set_up_gives_its_reason() {
+        assert_eq!(
+            not_set_up_reason("init failed: invalid: not set up yet: sign in to Plex in the plugin's setup").as_deref(),
+            Some("Sign in to Plex in the plugin's setup.")
+        );
+        assert_eq!(not_set_up_reason("not set up yet: Enter the address!").as_deref(), Some("Enter the address!"));
+        assert_eq!(not_set_up_reason("init failed: unavailable: the hub didn't answer"), None);
+        assert_eq!(not_set_up_reason("not set up yet: "), None);
+    }
+
+    #[test]
     fn sign_in_codes_and_prompts_are_checked_and_count_down_by_the_server_clock() {
         let now = 1_800_000_000_000;
         let observation = |extra: Value| {
@@ -413,7 +447,9 @@ mod tests {
         // Run out: zero, not gone, so the panel can say a new code is on its way.
         let late = summary_at("running", observation(json!({"sign_in":good})), now + 10_000_000);
         assert_eq!(late["sign_in"]["expires_in"], 0);
-        // Only while pairing, and only on a running plugin.
+        // Only while pairing or setting up, and only on a running plugin.
+        let setting_up = json!({"state":"needs_setup","sign_in":good});
+        assert_eq!(summary_at("running", Some(setting_up), now)["sign_in"]["code"], "WXYZ-1234");
         let connected = json!({"state":"connected","sign_in":good});
         assert!(summary_at("running", Some(connected), now)["sign_in"].is_null());
         assert!(summary_at("stopped", observation(json!({"sign_in":good})), now)["sign_in"].is_null());

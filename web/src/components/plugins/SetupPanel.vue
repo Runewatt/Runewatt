@@ -51,10 +51,12 @@ const receivedAt = ref(Date.now())
 const left = (seconds: number | undefined) => seconds === undefined ? null : Math.max(0, Math.ceil(seconds - (now.value - receivedAt.value) / 1000))
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
+// A code or a button press is a pairing step, or the first step of setup.
+const pairing = computed(() => status.value?.runtime === 'running' && (status.value.state === 'needs_pairing' || status.value.state === 'needs_setup'))
 // The code, address and QR code change only when the server says so; the countdown each second.
 const signInShown = computed(() => {
   const s = status.value?.sign_in
-  if (status.value?.state !== 'needs_pairing' || status.value.runtime !== 'running' || !s?.code) return null
+  if (!pairing.value || !s?.code) return null
   const url = safeLink(s.url)
   if (!url) return null
   const complete = safeLink(s.url_complete)
@@ -68,7 +70,7 @@ const signInShown = computed(() => {
 const signIn = computed(() => signInShown.value && { ...signInShown.value, left: left(signInShown.value.expiresIn) })
 const prompt = computed(() => {
   const p = status.value?.prompt
-  if (status.value?.state !== 'needs_pairing' || status.value.runtime !== 'running' || !p?.text) return null
+  if (!pairing.value || !p?.text) return null
   return { text: p.text, left: left(p.expires_in) }
 })
 const waiting = computed(() => !!signIn.value || !!prompt.value)

@@ -5,6 +5,9 @@ use std::fmt;
 /// handlers. Hosts may add cases in later minor versions, so match with a `_` arm.
 pub use crate::bindings::runewatt::plugin::types::Error as HostError;
 
+/// How an [`Error::needs_setup`] begins; the host and the server look for it.
+pub const NOT_SET_UP: &str = "not set up yet";
+
 #[derive(Debug)]
 pub enum Error {
     /// A typed error: from a host call (denied, not-found, limit-exceeded, ...) or one of
@@ -25,6 +28,19 @@ impl Error {
     /// Bad input from the caller (service data, config).
     pub fn invalid(m: impl Into<String>) -> Self {
         Error::Host(HostError::Invalid(m.into()))
+    }
+    /// The plugin can't work until its owner sets something up: signs in, enters a token or
+    /// an account. Returned from `init`, Runewatt shows the plugin as waiting for setup (not
+    /// as failing), with `reason` as what to do, and starts it again when its settings change
+    /// (or after an hour), instead of retrying. Write `reason` as an instruction: "sign in to
+    /// Plex in the plugin's setup, or enter a token". An `invalid` error whose text starts
+    /// "not set up yet: ", so older hosts show the same text.
+    pub fn needs_setup(reason: impl Into<String>) -> Self {
+        Error::Host(HostError::Invalid(format!("{NOT_SET_UP}: {}", reason.into())))
+    }
+    /// True for an [`Error::needs_setup`].
+    pub fn is_needs_setup(&self) -> bool {
+        matches!(self, Error::Host(HostError::Invalid(m)) if m.starts_with(NOT_SET_UP) && m[NOT_SET_UP.len()..].starts_with(": "))
     }
     /// A request this plugin doesn't implement.
     pub fn unsupported(m: impl Into<String>) -> Self {
@@ -137,4 +153,18 @@ macro_rules! bail {
 #[macro_export]
 macro_rules! invalid {
     ($($t:tt)*) => { return Err($crate::Error::invalid(format!($($t)*))) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn needs_setup_is_an_invalid_error_the_host_recognizes() {
+        let e = Error::needs_setup("sign in to Plex in the plugin's setup");
+        assert!(e.is_needs_setup());
+        assert_eq!(e.to_string(), "invalid: not set up yet: sign in to Plex in the plugin's setup");
+        assert!(!Error::invalid("not set up yetx").is_needs_setup());
+        assert!(!Error::unavailable("not set up yet: no").is_needs_setup());
+    }
 }

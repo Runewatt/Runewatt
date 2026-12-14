@@ -116,6 +116,21 @@ impl From<crate::ipc::LoadError> for HostError {
 /// empty or the plugin said so from `init` (the server counts these as waiting for setup).
 pub const NOT_SET_UP: &str = "not set up yet";
 
+/// How long a plugin whose `init` said it isn't set up waits before trying again on its own.
+/// Saving its settings (or reloading it) tries again at once; this only catches a cause that
+/// went away by itself.
+pub const SETUP_RECHECK: Duration = Duration::from_secs(3600);
+
+/// Whether an error `init` returned says the plugin waits for its owner to set it up: an
+/// error whose message starts "not set up yet: " (the SDK's `Error::needs_setup`, an
+/// `invalid` error), after the host's "init failed: " and the error's kind. Such a plugin
+/// waits for its settings to change instead of retrying, and isn't logged as failing.
+pub fn waits_for_setup(err: &str) -> bool {
+    let e = err.strip_prefix("init failed: ").unwrap_or(err);
+    let e = ["invalid: ", "unavailable: ", "permission denied: "].iter().find_map(|k| e.strip_prefix(k)).unwrap_or(e);
+    e.strip_prefix(NOT_SET_UP).is_some_and(|rest| rest.starts_with(": "))
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum PluginStatus {
@@ -1638,8 +1653,14 @@ impl Actor {
             }
             match outcome {
                 Outcome::InitFailed(err) => {
+                    // Waiting for its owner (a token, an account): not a failure, and asking
+                    // again soon can't help. Saving its settings starts it again.
+                    let setup = waits_for_setup(&err);
                     if refused.as_ref() == Some(&err) {
                         tracing::debug!(plugin = %id, "plugin didn't start again: {err}");
+                    } else if setup {
+                        tracing::info!(plugin = %id, "plugin waits for setup: {err}");
+                        refused = Some(err.clone());
                     } else {
                         tracing::warn!(plugin = %id, "plugin didn't start: {err}; trying again (not a crash), quietly while the answer stays the same");
                         refused = Some(err.clone());
@@ -1647,8 +1668,11 @@ impl Actor {
                     self.shared.stats.mem_bytes.store(0, std::sync::atomic::Ordering::Relaxed);
                     bridge.plugin_stopped(&id, StopReason::Failed(err.clone())).await;
                     refusals += 1;
-                    let backoff =
-                        policy.restart_base.saturating_mul(1u32 << (refusals - 1).min(16)).min(policy.restart_max);
+                    let backoff = if setup {
+                        SETUP_RECHECK
+                    } else {
+                        policy.restart_base.saturating_mul(1u32 << (refusals - 1).min(16)).min(policy.restart_max)
+                    };
                     self.set(PluginStatus::Waiting {
                         attempt: refusals,
                         last_error: err,
@@ -1911,6 +1935,27 @@ impl Actor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn init_errors_that_say_not_set_up_wait_for_setup() {
+        for yes in [
+            "init failed: invalid: not set up yet: sign in to Plex in the plugin's setup",
+            "init failed: unavailable: not set up yet: enter the hub's address",
+            "init failed: permission denied: not set up yet: allow the account",
+            "not set up yet: \"host\" is a required property",
+        ] {
+            assert!(waits_for_setup(yes), "{yes}");
+        }
+        for no in [
+            "init failed: invalid: Plex at http://192.168.0.150:32400 wants a token",
+            "init failed: unavailable: request failed: the hub is not set up yet: try later",
+            "init failed: internal: not set up yet: a bug",
+            "init failed: invalid: not set up yet",
+            "init crashed: not set up yet: wasm trap",
+        ] {
+            assert!(!waits_for_setup(no), "{no}");
+        }
+    }
 
     fn v(s: &str) -> semver::Version {
         s.parse().unwrap()

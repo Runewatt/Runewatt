@@ -46,7 +46,8 @@ pub use bridge::{BridgeError, BridgeResult, HostBridge, PluginHandler, StopReaso
 pub use ipc::WorkerTier;
 pub use manager::{
     ApiVersion, BleRadioFactory, EXPERIMENTAL_API, HostError, LAN_READY_EVENT, LanNetworkFactory, NOT_SET_UP,
-    PluginInfo, PluginManager, PluginStatus, SUPPORTED_API, SerialFactory, StatsSnapshot, supported_api,
+    PluginInfo, PluginManager, PluginStatus, SETUP_RECHECK, SUPPORTED_API, SerialFactory, StatsSnapshot, supported_api,
+    waits_for_setup,
 };
 pub use policy::{EngineKind, Grants, HostPolicy};
 pub use runewatt_lan;

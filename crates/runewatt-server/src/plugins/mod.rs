@@ -717,8 +717,12 @@ impl PluginSystem {
                 && let Err(err) = me.load(id).await
             {
                 // A plugin installed but not set up yet (no address or key) is waiting, not broken.
-                let unset =
-                    err.chain().any(|e| matches!(e.downcast_ref(), Some(runewatt_plugin_host::HostError::Unset(_))));
+                // Required settings empty, or the plugin's `init` said it isn't set up.
+                let unset = err.chain().any(|e| match e.downcast_ref() {
+                    Some(runewatt_plugin_host::HostError::Unset(_)) => true,
+                    Some(runewatt_plugin_host::HostError::Start(m)) => runewatt_plugin_host::waits_for_setup(m),
+                    _ => false,
+                });
                 if unset {
                     tracing::info!(plugin = %id, "waiting for setup: {err:#}");
                 } else {
