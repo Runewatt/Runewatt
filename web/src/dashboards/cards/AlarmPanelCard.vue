@@ -76,7 +76,7 @@ function cancel() { pending.value = null; code.value = '' }
       </div>
     </div>
     <div v-if="needsCode" class="pad">
-      <input v-model="code" class="code" type="password" :inputmode="textCode ? 'text' : 'numeric'" :aria-label="t('al.enter_code')" :placeholder="t('al.enter_code')" maxlength="1024" autocomplete="off" :disabled="disabled" />
+      <input v-model="code" class="input code" type="password" :inputmode="textCode ? 'text' : 'numeric'" :aria-label="t('al.enter_code')" :placeholder="t('al.enter_code')" maxlength="1024" autocomplete="off" :disabled="disabled" />
       <div v-if="!textCode" class="keys">
         <button v-for="k in ['1', '2', '3', '4', '5', '6', '7', '8', '9']" :key="k" type="button" class="key" @click="press(k)">{{ k }}</button>
         <button type="button" class="key ghost" :aria-label="t('al.clear')" @click="code = ''"><Icon name="close" :size="16" /></button>
@@ -130,7 +130,7 @@ function cancel() { pending.value = null; code.value = '' }
 .st {
   color: var(--ink-muted);
   font-size: var(--t-s);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .pad {
   display: grid;
@@ -140,9 +140,13 @@ function cancel() { pending.value = null; code.value = '' }
 .code {
   width: min(100%, 260px);
   box-sizing: border-box;
-  min-height: 28px;
+  min-height: 42px;
+  text-align: center;
   font-size: var(--t-m);
   letter-spacing: 0.3em;
+}
+.code::placeholder {
+  letter-spacing: normal;
   color: var(--ink-muted);
 }
 .keys {
@@ -154,7 +158,7 @@ function cancel() { pending.value = null; code.value = '' }
   height: 44px;
   border-radius: var(--radius-s, 10px);
   background: var(--surface-2);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-m);
   display: grid;
   place-items: center;
@@ -182,7 +186,7 @@ function cancel() { pending.value = null; code.value = '' }
   padding: 0 14px;
   border-radius: var(--radius-pill);
   background: var(--surface-2);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-s);
 }
 .act.primary {
