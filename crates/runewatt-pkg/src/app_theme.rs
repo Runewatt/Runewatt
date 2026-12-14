@@ -87,6 +87,8 @@ pub const SELECTED_FILLS: &[&str] = &["ink", "selection"];
 /// How lit controls show a light that is on: filled with `state-light`, or a soft tint of it with
 /// the light color, deepened until it reads, as text.
 pub const LIT_STYLES: &[&str] = &["fill", "tint"];
+/// Colors card edges are drawn in (`EDGE_COLORS` in the UI).
+pub const EDGE_COLORS: &[&str] = &["line", "accent", "glow", "on"];
 /// How a thermostat draws its scale: a smooth arc with a knob, or a ruled dial with ticks.
 pub const GAUGE_STYLES: &[&str] = &["arc", "ticks"];
 /// Rows of keys on tiles: separate rounded keys, or a joined bank of square keys.
@@ -283,6 +285,7 @@ pub fn validate_app_theme(input: &Value) -> Checked {
             "outline",
             "elevation",
             "border",
+            "edge",
             "textGlow",
             "scanlines",
             "corners",
@@ -315,6 +318,7 @@ pub fn validate_app_theme(input: &Value) -> Checked {
         pick(&mut v, &mut m, e, "effects", "focusRing", FOCUS_RINGS);
         pick(&mut v, &mut m, e, "effects", "selected", SELECTED_FILLS);
         pick(&mut v, &mut m, e, "effects", "lit", LIT_STYLES);
+        pick(&mut v, &mut m, e, "effects", "edge", EDGE_COLORS);
         out.insert("effects".into(), m.into());
     }
     if let Some(h) = o.get("headings")
@@ -597,6 +601,8 @@ mod tests {
         );
         t["effects"]["corners"] = "chamfer".into();
         assert_eq!(validate_app_theme(&t).unwrap()["effects"]["corners"], "chamfer");
+        t["effects"]["edge"] = "glow".into();
+        assert_eq!(validate_app_theme(&t).unwrap()["effects"]["edge"], "glow");
     }
 
     #[test]
@@ -617,6 +623,7 @@ mod tests {
             Box::new(|t| t["effects"] = json!({"glow": 9})),
             Box::new(|t| t["effects"] = json!({"pills": "square"})),
             Box::new(|t| t["effects"] = json!({"dots": "corners"})),
+            Box::new(|t| t["effects"] = json!({"edge": "#ff00ff"})),
             Box::new(|t| t["backdrop"] = json!({"pattern": "image", "colors": ["#ffffff"]})),
             Box::new(|t| t["backdrop"] = json!({"pattern": "bands", "colors": ["#26221b"]})),
             Box::new(|t| t["backdrop"] = json!({"pattern": "mesh", "colors": []})),
@@ -796,6 +803,7 @@ mod tests {
         assert_eq!(list("HEADING_CASES"), own(HEADING_CASES));
         assert_eq!(list("SELECTED_FILLS"), own(SELECTED_FILLS));
         assert_eq!(list("LIT_STYLES"), own(LIT_STYLES));
+        assert_eq!(list("EDGE_COLORS"), own(EDGE_COLORS));
         assert_eq!(list("PHOTO_READINGS"), own(PHOTO_READINGS));
         assert_eq!(list("PHOTO_LAYOUTS"), own(PHOTO_LAYOUTS));
         assert_eq!(list("PHOTO_FRAMES"), own(PHOTO_FRAMES));

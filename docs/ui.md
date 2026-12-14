@@ -258,6 +258,7 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
     "border": "line",               // optional (v0.3.57): line | bevel (raised 3D edge) | brutal (thick lines in `line`, hard offset shadow)
                                     //   | double (double rule) | dashed (stitched) | engraved (grooved rule)
                                     //   | rule (a heavy rule in `line` across the top of cards, no other edge)
+    "edge": "line",                 // optional: the color those edges are drawn in: line | accent | glow | on
     "corners": "round",             // optional: round | bevel (cut) | notch (stepped) | scoop (inward curve) | squircle
                                     //   | leaf (top left and bottom right round, the others square)
                                     //   | chamfer (top right and bottom left cut, the others square);

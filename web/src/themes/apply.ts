@@ -293,19 +293,20 @@ export function pageArt(b: NonNullable<Theme['backdrop']>): { image: string; siz
   return { image: layers.map((l) => l[0]).join(', '), size: layers.map((l) => l[1]).join(', ') }
 }
 
-/** Card edges and shadows for a border style. */
+/** Card edges and shadows for a border style, in the theme's edge color. */
 function borderVars(theme: Theme): Record<string, string> {
+  const c = `var(--${theme.effects?.edge ?? 'line'})`
   const style = theme.effects?.border ?? (theme.effects?.outline ? 'line' : null)
-  if (style === 'double') return { '--outline-w': '4px', '--outline': '4px double var(--line)' }
-  if (style === 'dashed') return { '--outline-w': '2px', '--outline': '2px dashed var(--line)' }
-  if (style === 'engraved') return { '--outline-w': '3px', '--outline': '3px groove var(--line)' }
-  if (style === 'bevel') return { '--outline-w': '2px', '--outline': '3px outset var(--line)' }
+  if (style === 'double') return { '--outline-w': '4px', '--outline': `4px double ${c}` }
+  if (style === 'dashed') return { '--outline-w': '2px', '--outline': `2px dashed ${c}` }
+  if (style === 'engraved') return { '--outline-w': '3px', '--outline': `3px groove ${c}` }
+  if (style === 'bevel') return { '--outline-w': '2px', '--outline': `3px outset ${c}` }
   if (style === 'brutal') {
-    return { '--outline-w': '2.5px', '--outline': '2.5px solid var(--line)', '--elev-1': '4px 4px 0 var(--line)', '--elev-2': '7px 7px 0 var(--line)' }
+    return { '--outline-w': '2.5px', '--outline': `2.5px solid ${c}`, '--elev-1': `4px 4px 0 ${c}`, '--elev-2': `7px 7px 0 ${c}` }
   }
-  if (style === 'line') return { '--outline-w': '1.5px', '--outline': '1.5px solid var(--line)' }
+  if (style === 'line') return { '--outline-w': '1.5px', '--outline': `1.5px solid ${c}` }
   // `rule` is drawn as an inset shadow (themeVars), so the edge itself stays empty.
-  return { '--outline-w': '0px', '--outline': '0px solid var(--line)' }
+  return { '--outline-w': '0px', '--outline': `0px solid ${c}` }
 }
 
 /**
@@ -387,10 +388,10 @@ export function themeVars(theme: Theme, accentOverride?: string | null, opts: { 
   Object.assign(v, borderVars(theme))
   if (theme.effects?.border === 'rule') {
     // A heavy rule across the top of cards; what floats over them also gets a hairline edge.
-    const rule = 'inset 0 5px 0 var(--line)'
+    const rule = `inset 0 5px 0 var(--${theme.effects?.edge ?? 'line'})`
     const withRule = (shadow: string | undefined, extra = '') => [rule, extra, shadow && shadow !== 'none' ? shadow : ''].filter(Boolean).join(', ')
     v['--elev-1'] = withRule(v['--elev-1'])
-    v['--elev-2'] = withRule(v['--elev-2'], '0 0 0 1px var(--line)')
+    v['--elev-2'] = withRule(v['--elev-2'], `0 0 0 1px var(--${theme.effects?.edge ?? 'line'})`)
   }
   Object.assign(v, shapeVars(theme))
   const ring = theme.effects?.focusRing ?? 'solid'

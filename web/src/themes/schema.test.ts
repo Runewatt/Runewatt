@@ -313,6 +313,17 @@ describe('second-wave levers: rules, leaves, focus rings, icon weight, columns a
     expect(cut('bevel')['--corner-odd-cut']).toBe('0.6')
   })
 
+  it('draws card edges in the edge color, and in the hairline color by default', () => {
+    expect(vars({ effects: { border: 'line' } })['--outline']).toBe('1.5px solid var(--line)')
+    expect(vars({ effects: { border: 'line', edge: 'accent' } })['--outline']).toBe('1.5px solid var(--accent)')
+    const brutal = vars({ effects: { border: 'brutal', edge: 'on' } })
+    expect([brutal['--outline'], brutal['--elev-1']]).toEqual(['2.5px solid var(--on)', '4px 4px 0 var(--on)'])
+    expect(vars({ effects: { border: 'rule', edge: 'glow' } })['--elev-1']).toMatch(/^inset 0 5px 0 var\(--glow\)/)
+    expect(vars({ effects: { border: 'rule' } })['--elev-1']).toMatch(/^inset 0 5px 0 var\(--line\)/)
+    const bad = validateTheme({ ...base(), effects: { edge: '#ff00ff' } })
+    expect(!bad.ok && bad.errors[0]).toBe('effects.edge must be one of line, accent, glow, on.')
+  })
+
   it('rejects unknown pill and dot shapes with errors naming the field', () => {
     const r = validateTheme({ ...base(), effects: { pills: 'square', dots: 'diamond' } })
     expect(r.ok).toBe(false)

@@ -158,6 +158,13 @@ export const LIT_STYLES = ['fill', 'tint'] as const
 export type LitStyle = (typeof LIT_STYLES)[number]
 
 /**
+ * The color card edges are drawn in (`border`, including the top `rule`): the hairline color, or
+ * one of the theme's accent, glow or on colors for lit, neon edges.
+ */
+export const EDGE_COLORS = ['line', 'accent', 'glow', 'on'] as const
+export type EdgeColor = (typeof EDGE_COLORS)[number]
+
+/**
  * How a thermostat draws its scale (`widgets.gauge`): a smooth arc with a round knob, or a ruled
  * dial with tick marks, numbered majors, a pointer for the reading and a notch for the target.
  */
@@ -260,6 +267,8 @@ export interface Theme {
     elevation?: number
     /** How card edges are drawn (`line` is the outline above). */
     border?: BorderStyle
+    /** The color card edges are drawn in (see EDGE_COLORS); `line` by default. */
+    edge?: EdgeColor
     /** Text glows in the accent color, 0–1 (neon, CRT). */
     textGlow?: number
     /** Faint CRT scanlines over everything. */
@@ -521,6 +530,10 @@ export function validateTheme(input: unknown): ValidationResult {
       if (effects.border !== undefined) {
         if (!(BORDER_STYLES as readonly unknown[]).includes(effects.border)) errors.push(tr('ty.one_of', { key: 'effects.border', list: BORDER_STYLES.join(', ') }))
         else outEffects.border = effects.border as BorderStyle
+      }
+      if (effects.edge !== undefined) {
+        if (!(EDGE_COLORS as readonly unknown[]).includes(effects.edge)) errors.push(tr('ty.one_of', { key: 'effects.edge', list: EDGE_COLORS.join(', ') }))
+        else outEffects.edge = effects.edge as EdgeColor
       }
       if (effects.textGlow !== undefined) {
         if (typeof effects.textGlow !== 'number' || !(effects.textGlow >= 0 && effects.textGlow <= 1)) errors.push(tr('ty.number', { key: 'effects.textGlow', min: 0, max: 1 }))
