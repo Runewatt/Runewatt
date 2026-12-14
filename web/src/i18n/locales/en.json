@@ -627,6 +627,9 @@
   "cs.layout": "Layout",
   "cs.layout_photo": "Photo, edge to edge",
   "cs.layout_hero": "Hero, framed with a caption",
+  "cs.layout_theme": "As the theme draws them",
+  "cs.layout_chips": "Small buttons in a row",
+  "cs.layout_tiles": "Big tiles with a line under each",
   "cs.subtitle": "Line under the title",
   "cs.span": "Time span",
   "cs.hours": {
@@ -652,6 +655,7 @@
   "cs.config_hint": "Handed to the card as {code}, so one card can serve many rooms.",
   "cs.must_object": "Must be an object, like {\"room\": \"kitchen\"}.",
   "cs.button_label": "Button label",
+  "cs.button_subtitle": "Line under it on a big tile (optional)",
   "cs.service": "Service",
   "cs.targets": "Devices it acts on",
   "cs.ask": "Ask before running",

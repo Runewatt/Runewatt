@@ -634,7 +634,7 @@ describe('widget forms and readouts', () => {
   })
 
   it('compiles ticks, banked keys, bar sliders, step charts, tags and readouts', () => {
-    const widgets = { gauge: 'ticks', keys: 'bank', slider: 'bar', chart: 'steps', tag: 'code' }
+    const widgets = { gauge: 'ticks', keys: 'bank', slider: 'bar', chart: 'steps', tag: 'code', actions: 'tiles' }
     const r = validateTheme({ ...base(), widgets, readout: { bg: '#1a120b', ink: '#f4bc62' }, labels: { case: 'upper', font: 'numbers' } })
     if (!r.ok) throw new Error(r.errors.join('; '))
     expect(r.theme.widgets).toEqual(widgets)
@@ -647,7 +647,7 @@ describe('widget forms and readouts', () => {
   })
 
   it('refuses unknown forms and unreadable readouts', () => {
-    for (const bad of [{ widgets: { gauge: 'needle' } }, { widgets: { keys: 'pills' } }, { widgets: { slider: 'square' } }, { widgets: { chart: 'area' } }, { widgets: { tag: 'id' } }, { widgets: 'ticks' }, { readout: { bg: '#1a120b' } }, { readout: { bg: '#1a120b', ink: 'amber' } }])
+    for (const bad of [{ widgets: { gauge: 'needle' } }, { widgets: { keys: 'pills' } }, { widgets: { slider: 'square' } }, { widgets: { chart: 'area' } }, { widgets: { tag: 'id' } }, { widgets: { actions: 'cards' } }, { widgets: 'ticks' }, { readout: { bg: '#1a120b' } }, { readout: { bg: '#1a120b', ink: 'amber' } }])
       expect(validateTheme({ ...base(), ...bad }).ok, JSON.stringify(bad)).toBe(false)
     const dim = validateTheme({ ...base(), readout: { bg: '#1a120b', ink: '#3a2a1c' } })
     expect(!dim.ok && dim.errors[0]).toMatch(/readout\.ink/)

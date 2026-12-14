@@ -88,9 +88,13 @@
           "type": "button-row",
           "w": 6,
           "title": "Modes",
+          "options": {
+            "layout": "tiles"
+          },
           "actions": [
             {
               "label": "Home",
+              "subtitle": "Lights up, back online",
               "icon": "mdi:home-outline",
               "service": "scene.turn_on",
               "target": {
@@ -101,6 +105,7 @@
             },
             {
               "label": "Focus",
+              "subtitle": "Desk lamp, cool and bright",
               "icon": "mdi:target",
               "service": "light.turn_on",
               "target": {
@@ -119,6 +124,7 @@
             },
             {
               "label": "Night",
+              "subtitle": "Low light for the late shift",
               "icon": "mdi:weather-night",
               "service": "scene.turn_on",
               "target": {
@@ -129,6 +135,7 @@
             },
             {
               "label": "Away",
+              "subtitle": "Every light off while out",
               "icon": "mdi:exit-run",
               "service": "light.turn_off",
               "target": {

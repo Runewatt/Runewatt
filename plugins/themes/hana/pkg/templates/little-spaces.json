@@ -71,9 +71,13 @@
           "type": "button-row",
           "w": 6,
           "title": "Your routines",
+          "options": {
+            "layout": "tiles"
+          },
           "actions": [
             {
               "label": "Morning",
+              "subtitle": "Soft light to wake up to",
               "icon": "mdi:weather-sunset-up",
               "service": "scene.turn_on",
               "target": {
@@ -84,6 +88,7 @@
             },
             {
               "label": "At home",
+              "subtitle": "Warm lamps, easy evening",
               "icon": "mdi:home-heart",
               "service": "light.turn_on",
               "target": {
@@ -98,6 +103,7 @@
             },
             {
               "label": "Evening",
+              "subtitle": "Dim and cozy for a film",
               "icon": "mdi:weather-sunset-down",
               "service": "scene.turn_on",
               "target": {
@@ -108,6 +114,7 @@
             },
             {
               "label": "Goodnight",
+              "subtitle": "Lights down for the night",
               "icon": "mdi:weather-night",
               "service": "scene.turn_on",
               "target": {

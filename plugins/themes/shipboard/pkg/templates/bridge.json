@@ -69,9 +69,13 @@
           "type": "button-row",
           "w": 6,
           "title": "Conditions",
+          "options": {
+            "layout": "tiles"
+          },
           "actions": [
             {
               "label": "Day watch",
+              "subtitle": "Morning lights, all decks",
               "icon": "mdi:weather-sunny",
               "service": "scene.turn_on",
               "target": {
@@ -82,6 +86,7 @@
             },
             {
               "label": "Night watch",
+              "subtitle": "Dim the ship for the night",
               "icon": "mdi:weather-night",
               "service": "scene.turn_on",
               "target": {
@@ -92,6 +97,7 @@
             },
             {
               "label": "All dark",
+              "subtitle": "Every light off",
               "icon": "mdi:lightbulb-off-outline",
               "service": "light.turn_off",
               "target": {

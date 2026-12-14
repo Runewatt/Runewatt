@@ -1733,7 +1733,7 @@
  {
   "id": "runewatt.theme_hana",
   "name": "Hana",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "An anime slice-of-life look for the whole app and its dashboards: a quiet apartment at golden hour, with lavender ink, coral warmth and soft paper surfaces. Rounded Nunito type, cozy round corners and gentle shadows, and an original illustration of a sunlit living room glowing softly behind the page. Includes the Hana dashboard theme and a Little spaces home dashboard. Artwork: an original illustration generated for this pack (prompt: an original Japanese slice-of-life anime illustration of an inviting modern apartment living room at sunset; big balcony windows with low warm orange sunlight and a quiet periwinkle skyline; an original adult woman reading on a window seat, a small cat on the couch, houseplants, books and a soft cream sofa; clean cel-shaded shapes with painterly light, dark navy outlines, peach and coral sunlight, lavender shadows; no known characters, logos or text).",
   "keywords": [
    "theme",
@@ -2012,9 +2012,13 @@
         "type": "button-row",
         "w": 6,
         "title": "Your routines",
+        "options": {
+         "layout": "tiles"
+        },
         "actions": [
          {
           "label": "Morning",
+          "subtitle": "Soft light to wake up to",
           "icon": "mdi:weather-sunset-up",
           "service": "scene.turn_on",
           "target": {
@@ -2025,6 +2029,7 @@
          },
          {
           "label": "At home",
+          "subtitle": "Warm lamps, easy evening",
           "icon": "mdi:home-heart",
           "service": "light.turn_on",
           "target": {
@@ -2039,6 +2044,7 @@
          },
          {
           "label": "Evening",
+          "subtitle": "Dim and cozy for a film",
           "icon": "mdi:weather-sunset-down",
           "service": "scene.turn_on",
           "target": {
@@ -2049,6 +2055,7 @@
          },
          {
           "label": "Goodnight",
+          "subtitle": "Lights down for the night",
           "icon": "mdi:weather-night",
           "service": "scene.turn_on",
           "target": {
@@ -2387,7 +2394,7 @@
  {
   "id": "runewatt.theme_nightwire",
   "name": "Nightwire",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A cyberpunk look for the whole app and its dashboards: a rain-dark terminal with cyan instruments, acid-yellow controls and hot-pink edges. Antonio capitals over Space Grotesk text, panels cut at opposite corners, a faint cyan grid, and an original neon megacity illustration behind it all. Includes the Nightwire dashboard theme and an Afterhours home dashboard. Artwork: an original illustration generated for this pack (prompt: a cyberpunk megacity at night seen from a high, rain-soaked apartment balcony; stacked towers, cables and patched hardware; electric cyan and hot-magenta light with acid-yellow accents through smoky rain; the city massed to the right, the left kept dark for overlaid text; no people, text, logos or known characters).",
   "keywords": [
    "theme",
@@ -2630,7 +2637,8 @@
      "keys": "bank",
      "slider": "bar",
      "chart": "steps",
-     "tag": "code"
+     "tag": "code",
+     "actions": "tiles"
     },
     "readout": {
      "bg": "#0A0F18",
@@ -2729,9 +2737,13 @@
         "type": "button-row",
         "w": 6,
         "title": "Modes",
+        "options": {
+         "layout": "tiles"
+        },
         "actions": [
          {
           "label": "Home",
+          "subtitle": "Lights up, back online",
           "icon": "mdi:home-outline",
           "service": "scene.turn_on",
           "target": {
@@ -2742,6 +2754,7 @@
          },
          {
           "label": "Focus",
+          "subtitle": "Desk lamp, cool and bright",
           "icon": "mdi:target",
           "service": "light.turn_on",
           "target": {
@@ -2760,6 +2773,7 @@
          },
          {
           "label": "Night",
+          "subtitle": "Low light for the late shift",
           "icon": "mdi:weather-night",
           "service": "scene.turn_on",
           "target": {
@@ -2770,6 +2784,7 @@
          },
          {
           "label": "Away",
+          "subtitle": "Every light off while out",
           "icon": "mdi:exit-run",
           "service": "light.turn_off",
           "target": {
@@ -2864,7 +2879,7 @@
  {
   "id": "runewatt.theme_shipboard",
   "name": "Shipboard",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A sci-fi bridge console for the whole app: flat pastel panels in peach, amber, lavender and periwinkle on black, a navigation rail of color blocks joined by a rounded elbow to a bar across the top, tall condensed caps headings and numbers in Antonio over IBM Plex Mono text, big readings in periwinkle blocks, segmented sliders and bar charts, joined rows of keys, short codes on tile names, round pill buttons and no gradients or bevels. Includes a Bridge home dashboard with an original deck-plan picture drawn for this pack.",
   "keywords": [
    "theme",
@@ -2986,7 +3001,8 @@
      "keys": "bank",
      "slider": "bar",
      "chart": "bars",
-     "tag": "code"
+     "tag": "code",
+     "actions": "tiles"
     },
     "readout": {
      "bg": "#9AAEE8",
@@ -3066,9 +3082,13 @@
         "type": "button-row",
         "w": 6,
         "title": "Conditions",
+        "options": {
+         "layout": "tiles"
+        },
         "actions": [
          {
           "label": "Day watch",
+          "subtitle": "Morning lights, all decks",
           "icon": "mdi:weather-sunny",
           "service": "scene.turn_on",
           "target": {
@@ -3079,6 +3099,7 @@
          },
          {
           "label": "Night watch",
+          "subtitle": "Dim the ship for the night",
           "icon": "mdi:weather-night",
           "service": "scene.turn_on",
           "target": {
@@ -3089,6 +3110,7 @@
          },
          {
           "label": "All dark",
+          "subtitle": "Every light off",
           "icon": "mdi:lightbulb-off-outline",
           "service": "light.turn_off",
           "target": {

@@ -106,7 +106,8 @@
     "keys": "bank",
     "slider": "bar",
     "chart": "bars",
-    "tag": "code"
+    "tag": "code",
+    "actions": "tiles"
   },
   "readout": {
     "bg": "#9AAEE8",

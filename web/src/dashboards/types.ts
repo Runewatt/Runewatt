@@ -100,6 +100,8 @@ export interface ThemeOverride {
 
 export interface CardAction {
   label: string
+  /** A line under the label on big tiles (plain text, at most 40 characters). */
+  subtitle?: string
   icon?: string
   service: string
   target: { entity_id: string[] }
@@ -146,8 +148,11 @@ export interface CardOptions {
   camera_view?: 'auto' | 'live'
   /** image: artwork from an installed theme pack (`asset:<id>`; `assets/…` only in a pack's own template). */
   asset?: string
-  /** image: `photo` fills the card; `hero` frames the picture over its title and subtitle. */
-  layout?: 'photo' | 'hero'
+  /**
+   * image: `photo` fills the card; `hero` frames the picture over its title and subtitle.
+   * button-row: `chips` in a row or big `tiles` in a grid; unset, the theme picks.
+   */
+  layout?: 'photo' | 'hero' | 'chips' | 'tiles'
   /** image: a line under the title (at most 80 characters). */
   subtitle?: string
   /** chart: line | area | bar; clock: digital | analog */

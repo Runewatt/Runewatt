@@ -298,6 +298,45 @@
     "layout": "hero",
     "subtitle": "Front porch"
    }
+  },
+  {
+   "id": "tiles1",
+   "type": "button-row",
+   "options": {
+    "layout": "tiles"
+   },
+   "actions": [
+    {
+     "label": "Morning",
+     "icon": "sun",
+     "service": "scene.turn_on",
+     "target": {
+      "entity_id": [
+       "scene.morning"
+      ]
+     },
+     "subtitle": "Lights up, blinds open"
+    }
+   ]
+  },
+  {
+   "id": "tiles2",
+   "type": "button-row",
+   "options": {
+    "layout": "chips"
+   },
+   "actions": [
+    {
+     "label": "Morning",
+     "icon": "sun",
+     "service": "scene.turn_on",
+     "target": {
+      "entity_id": [
+       "scene.morning"
+      ]
+     }
+    }
+   ]
   }
  ],
  "reject_cards": [
@@ -1073,6 +1112,143 @@
     "options": {
      "subtitle": "Hi"
     }
+   }
+  },
+  {
+   "why": "button-row layout from another card type",
+   "card": {
+    "id": "rt1",
+    "type": "button-row",
+    "options": {
+     "layout": "hero"
+    },
+    "actions": [
+     {
+      "label": "Morning",
+      "icon": "sun",
+      "service": "scene.turn_on",
+      "target": {
+       "entity_id": [
+        "scene.morning"
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "unknown button-row layout",
+   "card": {
+    "id": "rt2",
+    "type": "button-row",
+    "options": {
+     "layout": "grid"
+    },
+    "actions": [
+     {
+      "label": "Morning",
+      "icon": "sun",
+      "service": "scene.turn_on",
+      "target": {
+       "entity_id": [
+        "scene.morning"
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "tiles layout on an image card",
+   "card": {
+    "id": "rt3",
+    "type": "image",
+    "entity": "camera.porch",
+    "options": {
+     "layout": "tiles"
+    }
+   }
+  },
+  {
+   "why": "action subtitle too long",
+   "card": {
+    "id": "rt4",
+    "type": "button-row",
+    "actions": [
+     {
+      "label": "Morning",
+      "icon": "sun",
+      "service": "scene.turn_on",
+      "target": {
+       "entity_id": [
+        "scene.morning"
+       ]
+      },
+      "subtitle": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     }
+    ]
+   }
+  },
+  {
+   "why": "action subtitle empty",
+   "card": {
+    "id": "rt5",
+    "type": "button-row",
+    "actions": [
+     {
+      "label": "Morning",
+      "icon": "sun",
+      "service": "scene.turn_on",
+      "target": {
+       "entity_id": [
+        "scene.morning"
+       ]
+      },
+      "subtitle": "  "
+     }
+    ]
+   }
+  },
+  {
+   "why": "action subtitle with a control character",
+   "card": {
+    "id": "rt6",
+    "type": "button-row",
+    "actions": [
+     {
+      "label": "Morning",
+      "icon": "sun",
+      "service": "scene.turn_on",
+      "target": {
+       "entity_id": [
+        "scene.morning"
+       ]
+      },
+      "subtitle": "a\u0007b"
+     }
+    ]
+   }
+  },
+  {
+   "why": "action subtitle not text",
+   "card": {
+    "id": "rt7",
+    "type": "button-row",
+    "actions": [
+     {
+      "label": "Morning",
+      "icon": "sun",
+      "service": "scene.turn_on",
+      "target": {
+       "entity_id": [
+        "scene.morning"
+       ]
+      },
+      "subtitle": [
+       "<b>hi</b>"
+      ]
+     }
+    ]
    }
   }
  ],

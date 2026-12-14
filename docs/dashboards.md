@@ -37,7 +37,8 @@ A dashboard is a JSON document (`format: 1`):
 - **Card types:**
   - `tile`: the rich device tile, picked by domain
   - `toggle`, `slider`, `gauge`, `chart` (up to 6 sensors), `list` (up to 24 entities)
-  - `button-row`: up to 8 actions
+  - `button-row`: up to 8 actions, as small chips in a row or big tiles in a grid
+    (`options.layout`, see below)
   - `value-text`: a safe template, see below
   - `image`: a camera, media art, a person or an `image` entity. For a camera,
     `options.camera_view` is `auto` (a snapshot every 10 s, the default) or `live` (the video;
@@ -108,6 +109,17 @@ The older cards got options too:
 - `image`: `entities` (≤6) shown as badges over the picture, like a picture-glance card.
   `layout` is `photo` (the default, edge to edge) or `hero` (the picture framed inside the card,
   with the title in the display face and a `subtitle` of up to 80 characters under it).
+- `button-row`: `layout` is `chips` (small buttons in a row) or `tiles` (big tiles in a grid, each
+  the action's icon over its label and its `subtitle`, for scenes and scripts). Unset, the theme
+  picks: an app theme's `widgets.actions`, else chips; a dashboard with its own theme draws chips.
+  Each action can carry a `subtitle`, plain text of 1–40 characters (no control characters), drawn
+  only on tiles. The card editor has Layout and a line under each button.
+
+```json
+{ "id": "scenes", "type": "button-row", "w": 6, "options": { "layout": "tiles" },
+  "actions": [ { "label": "Morning", "subtitle": "Soft light to wake up to", "icon": "mdi:weather-sunset-up",
+                 "service": "scene.turn_on", "target": { "entity_id": ["scene.morning"] } } ] }
+```
 
 ### Pack artwork
 
@@ -412,7 +424,8 @@ Appearance, in the same JSON the Appearance page imports and exports (docs/ui.md
   `headings.icons` and `headings.bar` are true or false, and `labels` take a heading case,
   tracking -0.05–0.3 em and a face slot (`display`, `body` or `numbers`);
 - `widgets` take `gauge` (`arc`, `ticks`), `keys` (`separate`, `bank`), `slider` (`round`, `bar`),
-  `chart` (`line`, `steps`, `bars`) and `tag` (`none`, `code`), and nothing else;
+  `chart` (`line`, `steps`, `bars`), `tag` (`none`, `code`) and `actions` (`chips`, `tiles`), and
+  nothing else;
 - a `texture` names a PNG, WebP or JPEG under `assets/` in the same pack, at most 512 px on a side
   and 256 KiB, or with `fit: cover` (artwork covering the page) at most 1920 px and 1 MiB. Each of
   its pixels is laid over `bg`, under the theme's `veil` of `bg` (0–0.95) and, for glass themes,
@@ -612,7 +625,8 @@ The polyglot case installs, but the re-encode strips its payload.
     a deck plan (`assets/deck-plan.webp`): a hull outline, rooms in flat pastel blocks and a ring of
     consoles in the bow.
   - A *Bridge* template: the deck plan as a hero card beside the clock, the thermostat with the
-    weather, condition buttons and room lights, drawn in the app theme (`app:shipboard`).
+    weather, condition buttons as big tiles and room lights, drawn in the app theme
+    (`app:shipboard`). Button rows draw as big tiles everywhere under it (`widgets.actions`).
   - Every pair the UI draws passes WCAG AA, including black nav text on each block
     (`packs.test.ts`).
 - **Nightwire** (`plugins/themes/nightwire`), a cyberpunk look for the whole app:
@@ -629,8 +643,8 @@ The polyglot case installs, but the re-encode strips its payload.
     in `pkg/fonts/`): Antonio for headings and numbers and Space Grotesk for text. The dashboard
     theme uses them too (`type.faces`), with the same chamfered corners, pills and square dots.
   - An *Afterhours* template: the city as a hero card (`layout: hero`) beside the clock,
-    thermostat with power draw, scene buttons and room lights, drawn in the app theme
-    (`app:nightwire`).
+    thermostat with power draw, scenes as big tiles and room lights, drawn in the app theme
+    (`app:nightwire`). Button rows draw as big tiles everywhere under it (`widgets.actions`).
 - **Hana** (`plugins/themes/hana`), an anime slice-of-life look for the whole app:
   - A light lavender-paper page, cream cards with hairline edges and soft lavender shadows,
     lavender ink and accent, coral for what is on and for notices, and a pale nav rail whose
@@ -645,8 +659,8 @@ The polyglot case installs, but the re-encode strips its payload.
     `pkg/fonts/`): Nunito for headings, text and numbers, in the dashboard theme too
     (`type.faces`).
   - A *Little spaces* template: the apartment as a hero card with a welcome caption beside the
-    clock, the thermostat with the weather, mood buttons and room lights, drawn in the app theme
-    (`app:hana`).
+    clock, the thermostat with the weather, routines as big tiles and room lights, drawn in the
+    app theme (`app:hana`).
 
 One pack per style rather than a bundle: each look gets its own Browse card and preview, its own
 version, and a download of a few kilobytes, and a saved style maps to exactly one pack.

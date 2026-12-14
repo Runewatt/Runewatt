@@ -167,6 +167,11 @@ function setService(a: CardAction, s: string) {
   a.service = s
   if (isSensitiveService(s)) a.confirm = true
 }
+/** A line under the label on big tiles; cleared rather than kept empty. */
+function setSubtitle(a: CardAction, text: string) {
+  if (text.trim()) a.subtitle = text
+  else delete a.subtitle
+}
 function setTargets(a: CardAction, ev: Event) {
   a.target.entity_id = [...(ev.target as HTMLSelectElement).selectedOptions].map((o) => o.value).slice(0, 24)
 }
@@ -453,10 +458,19 @@ function save() {
         </template>
 
         <template v-if="draft.type === 'button-row'">
+          <label class="field">
+            <span>{{ tr('cs.layout') }}<NewPip id="scene-tiles" /></span>
+            <select v-model="opt.layout" class="input" @change="markSeen('scene-tiles')">
+              <option :value="undefined">{{ tr('cs.layout_theme') }}</option>
+              <option value="chips">{{ tr('cs.layout_chips') }}</option>
+              <option value="tiles">{{ tr('cs.layout_tiles') }}</option>
+            </select>
+          </label>
           <div class="field">
             <span>{{ tr('ct.button-row') }}</span>
             <div v-for="(a, i) in draft.actions ?? []" :key="i" class="action">
               <input v-model="a.label" class="input" maxlength="40" :aria-label="tr('cs.button_label')" />
+              <input :value="a.subtitle ?? ''" class="input" maxlength="40" :aria-label="tr('cs.button_subtitle')" :placeholder="tr('cs.button_subtitle')" @input="setSubtitle(a, ($event.target as HTMLInputElement).value)" />
               <select :value="a.service" class="input" :aria-label="tr('cs.service')" @change="(e) => setService(a, (e.target as HTMLSelectElement).value)">
                 <option v-if="!services.includes(a.service)" :value="a.service">{{ a.service }}</option>
                 <option v-for="s in services" :key="s" :value="s">{{ s }}{{ isSensitiveService(s) ? ` ${tr('nd.asks_first')}` : '' }}</option>

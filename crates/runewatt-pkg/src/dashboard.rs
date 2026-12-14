@@ -28,6 +28,11 @@ pub const MAX_BADGES: usize = 8;
 pub const MAX_SUBTITLE_LEN: usize = 80;
 /// How an image card lays out its picture: `photo` fills the card, `hero` frames it with a caption.
 pub const IMAGE_LAYOUTS: &[&str] = &["photo", "hero"];
+/// How a button-row card draws its actions: small chips in a row, or big tiles (icon, label and
+/// subtitle) in a grid. Unset, the theme picks (`widgets.actions`), else chips.
+pub const ACTION_LAYOUTS: &[&str] = &["chips", "tiles"];
+/// An action's line under its label, shown on big tiles (`actions[].subtitle`).
+pub const MAX_ACTION_SUBTITLE_LEN: usize = 40;
 
 /// Services that act on security-relevant devices. A card action calling one must set
 /// `confirm: true`; templates shipped in packs that call them are flagged at consent.
@@ -74,6 +79,7 @@ fn option_keys(ty: &str) -> &'static [&'static str] {
         "list" => &["filter", "empty"],
         "value-text" => &["template", "size"],
         "image" => &["fit", "camera_view", "asset", "layout", "subtitle"],
+        "button-row" => &["layout"],
         "glance" => &["columns", "show_name", "show_state"],
         "button" => &["icon", "show_state"],
         "area" => &["area"],
@@ -315,10 +321,16 @@ fn entity(v: &mut V, path: &str, val: Option<&Value>, required: bool) -> Option<
 
 fn action(v: &mut V, path: &str, val: &Value) -> Option<Value> {
     let o = v.obj(path, val)?;
-    v.only(path, o, &["label", "icon", "service", "target", "data", "confirm"]);
+    v.only(path, o, &["label", "subtitle", "icon", "service", "target", "data", "confirm"]);
     let mut m = Map::new();
     if let Some(l) = v.text(&format!("{path}.label"), o.get("label").unwrap_or(&Value::Null), 1, 40) {
         m.insert("label".into(), l.into());
+    }
+    // Plain text under the label on a big tile; never markup.
+    if let Some(s) = o.get("subtitle")
+        && let Some(s) = v.text(&format!("{path}.subtitle"), s, 1, MAX_ACTION_SUBTITLE_LEN)
+    {
+        m.insert("subtitle".into(), s.into());
     }
     if let Some(i) = o.get("icon") {
         match i.as_str() {
@@ -978,6 +990,7 @@ fn card(v: &mut V, path: &str, val: &Value) -> Option<Value> {
             choice(v, &mut om, "layout", IMAGE_LAYOUTS);
             text(v, &mut om, "subtitle", MAX_SUBTITLE_LEN);
         }
+        "button-row" => choice(v, &mut om, "layout", ACTION_LAYOUTS),
         _ => {}
     }
     if !om.is_empty() {
@@ -1412,6 +1425,33 @@ mod tests {
             {"id": "hero", "type": "image", "options": {"layout": "hero"}},
         ]}]});
         assert!(validate_dashboard(&bare).unwrap_err().iter().any(|e| e.contains("entity")));
+    }
+
+    #[test]
+    fn button_rows_draw_big_tiles() {
+        let d = json!({"format": 1, "id": "t", "title": "T", "sections": [{"id": "s", "cards": [
+            {"id": "scenes", "type": "button-row", "options": {"layout": "tiles"}, "actions": [
+                {"label": "Morning", "subtitle": "Lights up, blinds open", "icon": "sun", "service": "scene.turn_on", "target": {"entity_id": "scene.morning"}},
+            ]},
+        ]}]});
+        let out = validate_dashboard(&d).unwrap();
+        let card = &out["sections"][0]["cards"][0];
+        assert_eq!(card["options"]["layout"], "tiles");
+        assert_eq!(card["actions"][0]["subtitle"], "Lights up, blinds open");
+        for (bad, why) in [
+            (json!({"layout": "hero"}), "layout"),
+            (json!({"layout": "grid"}), "layout"),
+            (json!({"subtitle": "x"}), "subtitle"),
+        ] {
+            let mut d = d.clone();
+            d["sections"][0]["cards"][0]["options"] = bad;
+            assert!(validate_dashboard(&d).unwrap_err().iter().any(|e| e.contains(why)));
+        }
+        for sub in [json!(""), json!("x".repeat(41)), json!("a\u{7}b"), json!(3)] {
+            let mut d = d.clone();
+            d["sections"][0]["cards"][0]["actions"][0]["subtitle"] = sub;
+            assert!(validate_dashboard(&d).is_err());
+        }
     }
 
     /// The same cases run in web/src/dashboards/lovelace.test.ts, so both validators agree.

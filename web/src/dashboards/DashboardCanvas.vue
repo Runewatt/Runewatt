@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { themeVars } from '@/themes/apply'
-import { computed } from 'vue'
+import { computed, provide } from 'vue'
 import { useThemeStore } from '@/stores/theme'
 import type { Card, Dashboard, DashboardTheme } from './types'
 import { compileTheme, fromAppTheme, type AssetResolver } from './theme'
 import DashSection from './DashSection.vue'
 import EntityBadges from './EntityBadges.vue'
+import { ACTION_LAYOUT, themeActionLayout } from './actionLayout'
 
 const props = defineProps<{
   dashboard: Dashboard
@@ -33,6 +34,8 @@ const scopeVars = computed(() => {
   }
   return vars
 })
+// Button rows that don't pick a layout follow the theme (an app theme's widgets.actions).
+provide(ACTION_LAYOUT, computed(() => themeActionLayout(fixedApp.value ?? app.active, !!props.theme)))
 const hasImage = computed(() => !!scopeVars.value['--dash-bg-image'])
 const dashCols = computed(() => Math.max(1, Math.min(4, props.dashboard.columns ?? 1)))
 defineExpose({ compiled })

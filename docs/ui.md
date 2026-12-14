@@ -267,10 +267,10 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
   "labels": { "case": "upper", "tracking": 0.12, "font": "numbers" }, // optional: small captions (field labels,
                                     //   a card's kind, section notes, the greeting): case and tracking as for
                                     //   headings, font display | body | numbers (body, as written, by default)
-  "widgets": { "gauge": "ticks", "keys": "bank", "slider": "bar", "chart": "bars", "tag": "code" },
+  "widgets": { "gauge": "ticks", "keys": "bank", "slider": "bar", "chart": "bars", "tag": "code", "actions": "tiles" },
                                     // optional: the shape of controls (below); each one defaults to today's look:
                                     //   gauge arc | ticks, keys separate | bank, slider round | bar,
-                                    //   chart line | steps | bars, tag none | code
+                                    //   chart line | steps | bars, tag none | code, actions chips | tiles
   "readout": { "bg": "#1E150D", "ink": "#F2AE4A" }, // optional: big numbers in an inset window, ink 4.5:1 on bg
   "effects": {
     "glow": 1.1,                    // light glow, 0–2
@@ -422,6 +422,10 @@ that want hardware-panel forms. Every key is optional and its first value is tod
   history as 24 bars, each the mean of its slot.
 - `tag: "code"` puts a small boxed code beside tile names, the domain's letter and two digits
   that stay the same for the entity ("L-05"); it is decoration and hidden from screen readers.
+- `actions: "tiles"` draws a dashboard's button-row cards as a grid of big tiles (the action's
+  icon in a tinted dot over its label and its subtitle) instead of chips in a row, unless a card
+  picks its own `options.layout` (docs/dashboards.md). It isn't a variable: the dashboard canvas
+  hands the choice to its cards, and a dashboard with its own theme draws chips.
 
 **Readouts.** `readout` sets big numbers (the thermostat's reading and target, sensor tile
 readings, the media card's times) in an inset window: `ink` on `bg` in the numbers face, like

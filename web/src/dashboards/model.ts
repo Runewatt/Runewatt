@@ -24,6 +24,11 @@ export const MAX_BADGES = 8
 export const MAX_SUBTITLE_LEN = 80
 /** `photo` fills the card with the picture; `hero` frames it over a caption. */
 export const IMAGE_LAYOUTS = ['photo', 'hero'] as const
+/** A button-row card's actions as small `chips` in a row or big `tiles` in a grid (unset: the theme's). */
+export const ACTION_LAYOUTS = ['chips', 'tiles'] as const
+export type ActionLayout = (typeof ACTION_LAYOUTS)[number]
+/** An action's line under its label on a big tile. */
+export const MAX_ACTION_SUBTITLE_LEN = 40
 export const MAX_DASHBOARD_BYTES = 256 * 1024
 
 export const SENSITIVE_SERVICES = new Set([
@@ -50,7 +55,7 @@ export const OPTION_KEYS: Record<CardType, string[]> = {
   gauge: ['min', 'max', 'unit', 'bands'],
   chart: ['hours', 'style'],
   list: ['filter', 'empty'],
-  'button-row': [],
+  'button-row': ['layout'],
   'value-text': ['template', 'size'],
   image: ['fit', 'camera_view', 'asset', 'layout', 'subtitle'],
   glance: ['columns', 'show_name', 'show_state'],
@@ -411,11 +416,16 @@ class V {
   }
 }
 
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]/
+
 function checkAction(v: V, path: string, a: unknown) {
   if (typeof a !== 'object' || !a || Array.isArray(a)) return v.bad(path, 'vx.object')
   const o = a as Record<string, unknown>
-  for (const k of Object.keys(o)) if (!['label', 'icon', 'service', 'target', 'data', 'confirm'].includes(k)) v.bad(path, 'vx.unknown_key', { key: JSON.stringify(k) })
+  for (const k of Object.keys(o)) if (!['label', 'subtitle', 'icon', 'service', 'target', 'data', 'confirm'].includes(k)) v.bad(path, 'vx.unknown_key', { key: JSON.stringify(k) })
   if (typeof o.label !== 'string' || !o.label.trim() || o.label.length > 40) v.bad(`${path}.label`, 'vx.text_len', { min: 1, max: 40 })
+  if (o.subtitle !== undefined && !(typeof o.subtitle === 'string' && o.subtitle.trim() && [...o.subtitle].length <= MAX_ACTION_SUBTITLE_LEN && !CONTROL.test(o.subtitle)))
+    v.bad(`${path}.subtitle`, 'vx.text_len', { min: 1, max: MAX_ACTION_SUBTITLE_LEN })
   if (!validService(o.service)) v.bad(`${path}.service`, 'dz.service', { example: 'light.turn_on' })
   const t = o.target as { entity_id?: unknown } | undefined
   const ids = t && Array.isArray(t.entity_id) ? t.entity_id : t?.entity_id !== undefined ? [t.entity_id] : []
@@ -538,6 +548,9 @@ function checkOptions(v: V, path: string, o: Card) {
       if (op.asset !== undefined && !validAssetRef(op.asset)) v.bad(`${path}.asset`, 'tz.asset', { dir: 'assets/…' })
       choice('layout', IMAGE_LAYOUTS)
       text('subtitle', MAX_SUBTITLE_LEN)
+      break
+    case 'button-row':
+      choice('layout', ACTION_LAYOUTS)
       break
     case 'glance':
       int('columns', 2, 8)

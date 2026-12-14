@@ -194,8 +194,15 @@ export type ChartStyle = (typeof CHART_STYLES)[number]
 export const TILE_TAGS = ['none', 'code'] as const
 export type TileTag = (typeof TILE_TAGS)[number]
 
+/**
+ * How a dashboard's button-row cards draw their actions unless a card picks (`widgets.actions`):
+ * small chips in a row, or big tiles with an icon, a title and a subtitle in a grid.
+ */
+export const ACTION_STYLES = ['chips', 'tiles'] as const
+export type ActionStyle = (typeof ACTION_STYLES)[number]
+
 /** The `widgets` settings and their choices; the first choice is the default. */
-export const WIDGET_CHOICES = [['gauge', GAUGE_STYLES], ['keys', KEY_STYLES], ['slider', SLIDER_STYLES], ['chart', CHART_STYLES], ['tag', TILE_TAGS]] as const
+export const WIDGET_CHOICES = [['gauge', GAUGE_STYLES], ['keys', KEY_STYLES], ['slider', SLIDER_STYLES], ['chart', CHART_STYLES], ['tag', TILE_TAGS], ['actions', ACTION_STYLES]] as const
 
 /** Text weights a theme can set (`weights`), with their allowed range (app_theme.rs). */
 export const WEIGHT_RANGES = [['body', 300, 500], ['label', 400, 700], ['strong', 500, 800]] as const
@@ -345,9 +352,9 @@ export interface Theme {
   nav?: { bg: string; ink: string; selected?: string; selectedInk?: string; frame?: NavFrame; blocks?: string[] }
   /**
    * The form of tile widgets (see GAUGE_STYLES, KEY_STYLES, SLIDER_STYLES, CHART_STYLES and
-   * TILE_TAGS); each defaults to its first choice.
+   * TILE_TAGS) and of dashboard button rows (ACTION_STYLES); each defaults to its first choice.
    */
-  widgets?: { gauge?: GaugeStyle; keys?: KeyStyle; slider?: SliderStyle; chart?: ChartStyle; tag?: TileTag }
+  widgets?: { gauge?: GaugeStyle; keys?: KeyStyle; slider?: SliderStyle; chart?: ChartStyle; tag?: TileTag; actions?: ActionStyle }
   /**
    * Big readings (a thermostat's temperature and target, sensor values, a player's times) sit in
    * an inset window of `bg` with `ink` digits in the numbers face. The ink must reach 4.5:1.
