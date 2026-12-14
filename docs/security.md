@@ -191,6 +191,26 @@ something.
   of their own, so it reaches no more trusted plugin either
   ([process-isolation.md](process-isolation.md)).
 
+## What the server reaches on the internet
+
+Runewatt runs without the internet, and the browser only ever talks to the Runewatt server
+(`connect-src 'self'`). What reaches out is the server, for one of these reasons, each of which
+can be turned off:
+
+| What | Where | When | Off |
+|---|---|---|---|
+| Plugin catalog, plugin and server updates | the catalog address (GitHub by default) | each catalog refresh, installs and updates | Settings › Plugins › Catalog |
+| Places and street maps | OpenStreetMap: `nominatim.openstreetmap.org` (searches and the address at the pin) and `tile.openstreetmap.org` (map tiles) | only while an admin uses Settings › Home › Pick on a map | Settings › Local network › Maps and places |
+| Radio packs | Runewatt's GitHub releases | when you install a Zigbee or Z-Wave pack | don't install one |
+| Notifications | the push service each browser or app registered | when a notification is sent | don't turn on notifications |
+| Off-site backup copies | the storage you set | after each backup | Settings › Backups › Off-site copies |
+| Plugins | the hosts in each plugin's `network.allow` | as the plugin works | the plugin's permissions |
+
+OpenStreetMap is sent what's searched for, the point that's pinned and the map area that's
+looked at, from the server's address, with `User-Agent: Runewatt/<version>
+(+https://github.com/Runewatt/Runewatt)` and nothing about the person. Lookups are limited to
+one a second, tiles to two at a time, and both are cached ([api.md](api.md#maps-and-places)).
+
 ## Plugin code: module caps and engines
 
 Measured on GitHub's cloud runners (`.github/workflows/measure.yml`, ubuntu-24.04, release

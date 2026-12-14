@@ -52,7 +52,8 @@ Everything in the config directory except:
 
 - `backup.key`, `initial_token` (the first-run token) and `.runewatt.lock`;
 - `backups/`, any other `.rwbackup` file, and earlier `*.before-restore-*` directories;
-- damaged copies (`*.corrupt-*`), temporary files, and the plugin catalog cache;
+- damaged copies (`*.corrupt-*`), temporary files, the plugin catalog cache and the map tile
+  cache (`map-tiles/`);
 - `history.db` and `traces.db`, unless you pass `--history`. Long-term statistics
   (`statistics.db`) are always in. They can be large, and the house
   works without them.

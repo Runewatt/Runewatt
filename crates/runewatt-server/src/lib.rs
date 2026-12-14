@@ -17,6 +17,7 @@ pub mod eink;
 pub mod energy;
 pub mod entity_services;
 pub mod floor_label_ws;
+pub mod geo;
 pub mod ha_bridge;
 pub mod ha_import;
 pub mod ha_yaml;
@@ -112,6 +113,9 @@ pub struct ServerOptions {
     pub updates: self_update::UpdateOptions,
     /// Code cards run on dashboards (docs/code-cards.md). Off until their independent review.
     pub code_cards: bool,
+    /// The location picker looks up places and shows street maps from OpenStreetMap, through
+    /// the server (`geo/`). On unless turned off in Settings › Local network.
+    pub online_maps: bool,
 }
 
 impl Default for ServerOptions {
@@ -135,6 +139,7 @@ impl Default for ServerOptions {
             mqtt: mqtt_broker::MqttOptions::default(),
             updates: self_update::UpdateOptions::default(),
             code_cards: false,
+            online_maps: true,
         }
     }
 }
@@ -487,6 +492,16 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
         helpers: helpers.clone(),
     }));
     extra_routes.extend(backups::routes(backups.clone()));
+    // Places and street maps for the location picker, from OpenStreetMap (`runewatt/geo/*`).
+    let geo = {
+        let settings = settings.clone();
+        geo::Geo::new(
+            geo::GeoOptions { tile_dir: Some(geo::tiles::cache_dir(&opts.config_dir)), ..Default::default() },
+            Arc::new(move || settings.online_maps()),
+        )
+    };
+    extra_routes.extend(geo::routes(geo.clone()));
+    state = state.with_extension(Arc::new(geo::GeoExt(geo)));
     // E-ink frames: TRMNL's device protocol and picture links (`runewatt/eink/*`).
     let frames = eink::Frames::load(Some(&opts.config_dir), Some(runewatt.clone()));
     extra_routes.extend(eink::routes(frames.clone()));

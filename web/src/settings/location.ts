@@ -41,15 +41,46 @@ export function currentPosition(geo: Geolocation | undefined = globalThis.naviga
           longitude: round(p.coords.longitude),
           elevation: p.coords.altitude == null ? null : Math.round(p.coords.altitude),
         }),
-      (e) =>
-        reject(
-          new Error(
-            t(e.code === 1 ? 'lp.denied' : 'lp.not_found'),
-          ),
-        ),
+      (e) => reject(Object.assign(new Error(t(e.code === 1 ? 'lp.denied' : 'lp.not_found')), { code: e.code })),
       { enableHighAccuracy: false, timeout: 20_000, maximumAge: 600_000 },
     )
   })
+}
+
+/** What [`locate`] needs from the browser (a test's stand-ins). */
+export interface LocateEnv {
+  /** `isSecureContext`: browsers share where they are only with HTTPS pages and localhost. */
+  secure?: boolean
+  geo?: Geolocation
+  permissions?: Pick<Permissions, 'query'>
+}
+
+function browserEnv(): LocateEnv {
+  const nav = globalThis.navigator as Navigator | undefined
+  return { secure: globalThis.isSecureContext, geo: nav?.geolocation, permissions: nav?.permissions }
+}
+
+/**
+ * Where this device is, for "Use where this device is": call it only from the button, so the
+ * browser asks when the person means it to. Explains what's in the way before asking: a plain
+ * http:// page (no browser shares a location with one), or a site permission set to never.
+ */
+export async function locate(env: LocateEnv = browserEnv()): Promise<Position> {
+  if (env.secure === false) throw new Error(t('lp.insecure'))
+  if (!env.geo) throw new Error(t('lp.no_geo'))
+  let state: PermissionState | undefined
+  try {
+    state = (await env.permissions?.query({ name: 'geolocation' }))?.state
+  } catch {
+    // Not every browser can say; asking still works.
+  }
+  try {
+    return await currentPosition(env.geo)
+  } catch (e) {
+    // Blocked before this press: the browser won't ask again until it's allowed in its site settings.
+    if (state === 'denied' && (e as { code?: number }).code === 1) throw new Error(t('lp.denied_settings'))
+    throw e
+  }
 }
 
 /** A time from `sun.sun` (UTC, ISO 8601) as a clock time in the home's time zone. */

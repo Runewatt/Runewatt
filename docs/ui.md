@@ -793,15 +793,33 @@ within their column when needed.
 Configuration fields opt out of 1Password's save/fill prompts. Account forms retain their
 username and password autocomplete hints.
 
-**Settings › Home › Pick on a map** uses Leaflet to render bundled Natural Earth country
-geometry. Country outlines and major-city search ship in the frontend build; opening,
-searching, panning and zooming the picker make no requests to third-party map services.
-This is a coarse world map, not a street map. For exact placement, paste coordinates or a
-map URL containing coordinates into the coordinates field (parsed locally, never fetched).
-Click to place a draft pin, drag to adjust, then **Save home location**. Keyboard users can
-pan using arrow keys and choose **Use map center**. Cancel preserves saved coordinates.
-Device geolocation is separate, opt-in, and may use the browser/OS location provider.
-The CSP does not allow external map tiles. Data provenance is in `web/src/maps/README.md`.
+**Settings › Home › Pick on a map** uses Leaflet. Searching shows the bundled major cities
+at once, then, after a pause in typing (or Enter) and with 3 or more characters, addresses and
+places from OpenStreetMap with their full address. Choosing one pins it and zooms to street
+level, and the pin's address shows under the map. The map is OpenStreetMap's street map
+(zoom 1–19), with "© OpenStreetMap contributors" linked in the corner. Both come through the
+Runewatt server ([api.md](api.md#maps-and-places)): the browser fetches tiles from
+`/api/map/tiles/…` with its token and shows them as `blob:` pictures, so the CSP stays
+same-origin. Pinching (two fingers, or a trackpad pinch) and Ctrl/⌘ + wheel always zoom; a
+plain wheel scrolls the page until the map has been clicked, touched or focused, and a hint
+over the map says to hold Ctrl/⌘. When online search can't be reached the picker says so and
+keeps the city list; when tiles don't load it goes back to the bundled Natural Earth country
+outlines (zoom 1–7).
+
+With Settings › Local network › Maps and places › Look up places and maps online turned off,
+and always in the demo, the picker is fully offline: country outlines and major-city search
+ship in the frontend build, and nothing is looked up. For exact placement, paste coordinates
+or a map URL containing coordinates into the coordinates field (parsed locally, never
+fetched). Click to place a draft pin, drag to adjust, then **Save home location**. Keyboard
+users can pan using arrow keys and choose **Use map center**. Cancel preserves saved
+coordinates. Data provenance is in `web/src/maps/README.md`.
+
+**Use where this device is** asks the browser only when it's pressed. Before asking it checks
+that the page is a secure context (browsers share a location only with HTTPS pages and
+localhost; on plain `http://` it says to open Runewatt over HTTPS or search or pin on the map)
+and reads the geolocation permission where the browser can say; when it's blocked, the message
+says how to allow it in the browser's site settings. Why it couldn't is a popup, not an error
+in the form. The browser or OS may use its own location provider.
 
 Settings has a side list of pages and a **Find a setting** box (press `/` to focus it). Typing
 shows every searchable page at once and hides each section that doesn't contain all the typed

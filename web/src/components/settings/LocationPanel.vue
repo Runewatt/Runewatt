@@ -5,13 +5,15 @@ import NewPip from '@/components/NewPip.vue'
 import { locale, slotted, t } from '@/i18n'
 import { useHass } from '@/stores/hass'
 import { useServerSettings } from '@/stores/settings'
+import { useToasts } from '@/stores/toasts'
 import { markSeen } from '@/news'
-import { browserTimeZone, currentPosition, homeTime, isDefaultHome } from '@/settings/location'
+import { browserTimeZone, homeTime, isDefaultHome, locate } from '@/settings/location'
 import { formatCoordinates, parseCoordinates } from '@/settings/coordinates'
 import { vBusy } from '@/composables/busy'
 
 const store = useServerSettings()
 const hass = useHass()
+const toasts = useToasts()
 const LocationPicker = defineAsyncComponent(() => import('./LocationPicker.vue'))
 const picking = ref(false)
 
@@ -20,6 +22,8 @@ const home = computed(() => {
   const p = parseCoordinates(String(value('coordinates') ?? ''))
   return p ? { latitude: p[0], longitude: p[1] } : null
 })
+/** Places and street maps from OpenStreetMap, through the server (Settings › Local network). */
+const online = computed(() => value('online_maps') === true && hass.mode === 'live')
 const timeZone = computed(() => value('time_zone') as string | undefined)
 const unset = computed(() => isDefaultHome(home.value))
 const browserTz = browserTimeZone()
@@ -42,6 +46,7 @@ async function saveMap(coordinates: string) {
       picking.value = false
       done.value = t('lp.saved_map')
       markSeen('home-map-picker')
+      markSeen('map-search')
       markSeen('intro-home')
     }
   } finally {
@@ -55,7 +60,7 @@ async function useHere() {
   busy.value = 'here'
   error.value = done.value = null
   try {
-    const p = await currentPosition()
+    const p = await locate()
     const changes: Record<string, number | string> = { coordinates: formatCoordinates(p.latitude, p.longitude) }
     if (p.elevation != null) changes.elevation = Math.max(-500, Math.min(9000, p.elevation))
     // A new home is usually also on the wrong time zone.
@@ -66,7 +71,8 @@ async function useHere() {
       picking.value = false
     }
   } catch (e) {
-    error.value = (e as Error).message
+    // Why the browser didn't say where it is: a note that goes away by itself, not a form error.
+    toasts.push((e as Error).message, 'error', undefined, 12_000)
   } finally {
     busy.value = null
   }
@@ -101,7 +107,7 @@ const sunLine = computed(() => slotted(t('lp.sun', { tz: timeZone.value ? t('lp.
       <button class="btn" type="button" :disabled="busy !== null" :aria-expanded="picking" data-testid="pick-on-map" @click="picking = !picking">
         <Icon name="map" :size="16" />{{ t('lp.pick_map') }}
       </button>
-      <NewPip id="home-map-picker" />
+      <NewPip id="map-search" />
       <button v-busy="busy === 'here'" class="btn" :class="{ 'btn-primary': unset }" type="button" :disabled="busy !== null && busy !== 'here'" data-testid="use-here" @click="useHere">
         <Icon name="home" :size="16" />{{ t('lp.use_here') }}
       </button>
@@ -109,8 +115,8 @@ const sunLine = computed(() => slotted(t('lp.sun', { tz: timeZone.value ? t('lp.
         <Icon name="clock" :size="16" />{{ t('lp.use_tz', { tz: browserTz ?? '' }) }}
       </button>
     </div>
-    <p v-if="!picking" class="hint">{{ t('lp.map_source') }}</p>
-    <LocationPicker v-if="picking" :home="unset ? null : home" :busy="busy !== null" :saving="busy === 'map'" @save="saveMap" @close="picking = false" />
+    <p v-if="!picking" class="hint">{{ online ? t('lp.map_source_online') : t('lp.map_source') }}</p>
+    <LocationPicker v-if="picking" :home="unset ? null : home" :busy="busy !== null" :saving="busy === 'map'" :online="online" @save="saveMap" @close="picking = false" />
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-else-if="done" class="done" role="status">{{ done }}</p>
     <p class="hint">{{ t('lp.hint') }}</p>

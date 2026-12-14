@@ -10,7 +10,7 @@
 //! restoring onto a new machine needs it.
 //!
 //! What's left out: the key, the first-run token, the lock, backups themselves, damaged copies
-//! (`.corrupt-`), temporary files, the plugin catalog cache and downloaded radio packs. History and automation runs
+//! (`.corrupt-`), temporary files, the plugin catalog cache, the map tile cache and downloaded radio packs. History and automation runs
 //! (`history.db`, `traces.db`) only with [`Options::history`]: they can be large, and the house
 //! works without them. SQLite databases are copied with `VACUUM INTO`, so a backup taken while
 //! the server runs is consistent.
@@ -298,6 +298,7 @@ fn excluded(rel: &Path, opts: &Options) -> bool {
             || name == BACKUP_DIR
             || name == STAGED_DIR
             || name == crate::self_update::UPDATES_DIR
+            || name == crate::geo::tiles::DIR
             || name.starts_with(".restore-staging-")
             || name.starts_with(WORK_DIR_PREFIX)
             || name.contains(".before-restore-")

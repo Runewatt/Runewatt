@@ -345,6 +345,35 @@ Full details in [cameras](cameras.md).
 A camera token is bound to one camera and to the API token that asked for it. Revoking that
 token ends its streams. Neither HTTP route is offered to MCP agents.
 
+## Maps and places
+
+The location picker (Settings › Home › Pick on a map) finds addresses and shows a street map
+through the server, which asks OpenStreetMap for the person, so the browser only ever talks to
+Runewatt. All three need `admin`, and all three refuse while Settings › Local network › Maps and
+places › Look up places and maps online is off (WebSocket `not_allowed`, HTTP 403).
+
+| Route or command | Returns |
+|---|---|
+| WS `runewatt/geo/search {query, limit?, language?}` | `[{name, detail, lat, lon, kind}]`: up to `limit` (1–10, default 6) places from Nominatim for a `query` of 3–200 characters, `detail` being the full address |
+| WS `runewatt/geo/reverse {lat, lon, language?}` | the place at a point as above, or `null` when there's no address there |
+| `GET /api/map/tiles/{z}/{x}/{y}.png` | a 256 px OpenStreetMap tile, `z` 0–19; anything off the grid is 404 |
+
+- **Politeness.** Every request carries `User-Agent: Runewatt/<version>
+  (+https://github.com/Runewatt/Runewatt)` and nothing about the person or the home.
+  Lookups go one a second for the whole server; a few callers wait up to 3 s for their turn,
+  and more are turned away (`lp.online_busy`). The web app waits for a pause in typing (or
+  Enter) and needs 3 characters. Answers are kept in memory for 6 hours (512 at most).
+- **Tiles** are fetched two at a time, at most 8 a second after a burst of 24; a request that
+  would wait more than 6 s gets 429 with `Retry-After`. They're kept on disk in
+  `<config>/map-tiles` up to about 50 MB, least recently used first out, for as long as the
+  tile server's `Cache-Control`/`Expires` allow (7 days when it doesn't say), then checked
+  again with `If-None-Match`/`If-Modified-Since`. A kept tile is served when the tile server
+  can't be reached. The folder isn't backed up. Nothing is fetched ahead of what's on screen.
+- **Failures.** A Nominatim error or timeout is `unknown_error` with the translation key
+  `lp.online_unreachable`; the picker says so and keeps its offline city list. Tiles that
+  don't load put the built-in world map back.
+- The tile route isn't offered to MCP agents.
+
 ## Declaring routes and commands (for contributors)
 
 - REST: `runewatt_api::routes::RouteSpec` — the router is built from the specs, an enforcement layer

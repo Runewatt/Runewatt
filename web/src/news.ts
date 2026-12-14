@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'map-search', date: '2026-12-14', where: '/settings/home', crumb: ['Settings', 'Home'],
+    title: 'Find your home by its address',
+    body: 'Pick on a map now searches addresses, streets and places on OpenStreetMap, under the built-in city list, and shows a street map you can zoom right in on. Pinch to zoom, or hold Ctrl (⌘ on a Mac) and scroll; once you click the map, the wheel zooms it too. The pin shows the address it’s on. Your Runewatt server does the looking up, so your browser only talks to Runewatt; turn it off under Settings › Local network › Maps and places to keep the picker offline.',
+  },
+  {
     id: 'busy-buttons', date: '2026-12-14', where: '/plugins', crumb: ['Plugins'],
     title: 'Buttons show they are working',
     body: 'A button that asks the server to do something now answers the moment you press it: a spinner takes the place of its label until the work is done, and pressing it again meanwhile does nothing. Approving a plugin or an update, installing, starting, stopping and removing plugins, saving settings, backups and the rest all work this way, so it\'s clear something is happening even when it takes a few seconds. Dashboard tiles and buttons show a ring while their command waits for the server. With reduced motion on, the spinner shows without turning.',
