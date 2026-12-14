@@ -402,17 +402,6 @@ export class RegistriesMock {
     return out
   }
 
-  private deviceUpdate(id: string, msg: Record<string, unknown>) {
-    const d = this.device(id)
-    const area = text(msg.area_id)
-    if (area && !this.areas.some((a) => a.area_id === area)) throw new RegistryError('not_found', `there's no area "${area}"`)
-    if (msg.labels !== undefined) d.labels = this.labelsOf(msg.labels)
-    if (area !== undefined) d.area_id = area
-    if (msg.name_by_user !== undefined) d.name_by_user = text(msg.name_by_user) ?? null
-    this.host.fireEvent('device_registry_updated', { action: 'update', device_id: d.id })
-    return d
-  }
-
   // ---- entities ----
   /** Show an entry's name and icon in its state, or the entity's own when they're cleared. */
   private applyLook(e: EntityRegistryEntry) {
@@ -512,6 +501,7 @@ export class RegistriesMock {
   /** A device's room and the name its owner gave it; entities without a room of their own follow its room. */
   private deviceUpdate(id: string, msg: Record<string, unknown>) {
     const d = this.device(id)
+    if (msg.labels !== undefined) d.labels = this.labelsOf(msg.labels)
     if (msg.name_by_user !== undefined) {
       const n = text(msg.name_by_user)
       if (n && n.length > 255) fail('name_by_user must be text of at most 255 characters')
