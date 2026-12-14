@@ -4,7 +4,7 @@
 //! no entities and owns no domains. It contains dashboard themes (`themes/*.json`), app themes
 //! for the whole UI (`app-themes/*.json`, see [`crate::app_theme`]), optional dashboard
 //! templates (`templates/*.json`), raster images (`assets/*.png|webp|jpg`) and fonts for its app
-//! themes (`fonts/*.woff2` with their license texts, see [`crate::pack_fonts`]). An app theme's
+//! and dashboard themes (`fonts/*.woff2` with their license texts, see [`crate::pack_fonts`]). An app theme's
 //! `texture` is one of those images, small and tiled over the page or artwork covering it: see
 //! [`check_texture`].
 //!
@@ -333,6 +333,7 @@ pub fn check_files(m: &Manifest, files: &BTreeMap<String, Vec<u8>>) -> Result<()
     for path in &m.themes {
         let t = json_file(files, path)?;
         let t = validate_theme(&t, Some(&names)).map_err(|e| Error::Package(format!("{path}: {}", e.join("; "))))?;
+        crate::pack_fonts::check_theme_faces(path, &t, &m.fonts)?;
         let id = t["id"].as_str().unwrap_or_default().to_owned();
         if !ids.insert(id.clone()) {
             return Err(Error::Package(format!("{path}: duplicate theme id {id}")));
@@ -430,7 +431,7 @@ pub struct ThemePackContent {
     pub images: BTreeMap<String, ProcessedImage>,
     /// The services the templates' card actions call: (service, sensitive).
     pub template_actions: Vec<(String, bool)>,
-    /// Font files for the app themes' `font.faces`.
+    /// Font files for the app themes' `font.faces` and the dashboard themes' `type.faces`.
     pub fonts: Vec<crate::pack_fonts::PackFont>,
     /// The pack's images other than its icon, as `(path, asset id)`: artwork image cards can show.
     pub artwork: Vec<(String, String)>,
@@ -460,6 +461,7 @@ impl ThemePackContent {
             let raw = json_file(files, path)?;
             let mut t =
                 validate_theme(&raw, Some(&names)).map_err(|e| Error::Package(format!("{path}: {}", e.join("; "))))?;
+            crate::pack_fonts::check_theme_faces(path, &t, &m.fonts)?;
             rewrite_assets(&mut t, &map);
             out.themes.push(t);
         }
@@ -585,6 +587,46 @@ mod tests {
         });
         let err = plugin.expect_err("a plugin with fonts").to_string();
         assert!(err.contains("fonts are only allowed in theme packs"), "{err}");
+    }
+
+    #[test]
+    fn dashboard_themes_use_their_packs_fonts_and_corner_shapes() {
+        let pkg = font_pack(|_, files| {
+            let mut t: Value = serde_json::from_slice(&files["themes/attack.json"]).unwrap();
+            t["type"]["faces"] = serde_json::json!({"display": "Panel Sans", "numbers": "Panel Sans"});
+            t["effects"] = serde_json::json!({"corners": "chamfer", "pills": "corners", "dots": "square"});
+            files.insert("themes/attack.json".into(), serde_json::to_vec(&t).unwrap());
+        })
+        .unwrap();
+        let c = ThemePackContent::extract(&pkg).unwrap();
+        let t = &c.themes[0];
+        assert_eq!(t["type"]["faces"], serde_json::json!({"display": "Panel Sans", "numbers": "Panel Sans"}));
+        assert_eq!(t["effects"]["corners"], "chamfer");
+        let faces = crate::pack_fonts::faces_for(t, &c.fonts);
+        assert_eq!(faces.len(), 1);
+        assert_eq!(faces[0]["font_id"].as_str(), Some(c.fonts[0].id.as_str()));
+        // Only families the pack declares, and only the app themes' shapes.
+        for (faces, effects, why) in [
+            (serde_json::json!({"body": "Ghost Sans"}), Value::Null, "don't declare"),
+            (serde_json::json!({"body": "url(x)"}), Value::Null, "type.faces.body"),
+            (serde_json::json!({"heading": "Panel Sans"}), Value::Null, "unknown key"),
+            (Value::Null, serde_json::json!({"corners": "wavy"}), "effects.corners"),
+        ] {
+            let err = font_pack(|_, files| {
+                let mut t: Value = serde_json::from_slice(&files["themes/attack.json"]).unwrap();
+                if !faces.is_null() {
+                    t["type"]["faces"] = faces.clone();
+                }
+                if !effects.is_null() {
+                    t["effects"] = effects.clone();
+                }
+                files.insert("themes/attack.json".into(), serde_json::to_vec(&t).unwrap());
+            })
+            .and_then(|p| ThemePackContent::extract(&p).map(|_| ()))
+            .expect_err(why)
+            .to_string();
+            assert!(err.contains(why), "{why}: {err}");
+        }
     }
 
     /// A pack whose app theme has a texture made of `px` (one RGBA color, `side` px square).
@@ -716,6 +758,8 @@ mod tests {
             ("font-outside-fonts-dir", "fonts/<name>.woff2"),
             ("font-unknown-license", "license must be one of"),
             ("app-theme-undeclared-face", "don't declare"),
+            ("dashboard-theme-undeclared-face", "type.faces names \"Ghost Sans\""),
+            ("dashboard-theme-face-css-injection", "type.faces.display: must be a font family"),
         ] {
             let err = crate::Package::pack_dir(attack_cases().join(case))
                 .and_then(|p| ThemePackContent::extract(&p).map(|_| ()))

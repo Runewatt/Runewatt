@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compileSectionOverride, compileTheme, safeValue, validAssetRef, validateDashboardTheme, validateOverride } from './theme'
+import { FONT_STACKS, compileSectionOverride, compileTheme, dashboardFaceFamily, dashboardFaces, safeValue, validAssetRef, validateDashboardTheme, validateOverride } from './theme'
 import type { DashboardTheme } from './types'
 
 // The same JSON vectors the Rust validator runs (crates/runewatt-pkg/src/dashboard_theme.rs).
@@ -120,5 +120,55 @@ describe('compiler', () => {
     expect(validAssetRef('assets/bg.png')).toBe(true)
     expect(validAssetRef('https://x/y.png')).toBe(false)
     expect(validAssetRef('assets/../x.png')).toBe(false)
+  })
+})
+
+describe("a pack's fonts and corner shapes", () => {
+  const withPack = (type: object, effects: object) => {
+    const base = valid()
+    const r = validateDashboardTheme({ ...base, type: { ...base.type, ...type }, effects: { ...base.effects, ...effects } }, packFiles)
+    if (!r.ok) throw new Error(r.errors.join('; '))
+    return r.value
+  }
+
+  it('puts the pack face before the built-in stack it falls back to', () => {
+    const t = withPack({ display: 'bricolage', body: 'hyperlegible', faces: { display: 'Panel Sans', body: 'Panel Text' } }, {})
+    expect(t.type?.faces).toEqual({ display: 'Panel Sans', body: 'Panel Text' })
+    const c = compileTheme(t)
+    const fam = dashboardFaceFamily(t.id, 'Panel Sans')
+    expect(fam).toBe(`Runewatt dashboard ${t.id} Panel Sans`)
+    expect(c.vars['--font-display']).toBe(`'${fam}', ${FONT_STACKS.bricolage}`)
+    expect(c.vars['--font-body']).toBe(`'${dashboardFaceFamily(t.id, 'Panel Text')}', ${FONT_STACKS.hyperlegible}`)
+    // Numbers follow the display face unless they name their own.
+    expect(c.vars['--font-num']).toBe(c.vars['--font-display'])
+    const n = compileTheme(withPack({ faces: { numbers: 'Panel Mono' } }, {}))
+    expect(n.vars['--font-num']).toBe(`'${dashboardFaceFamily(t.id, 'Panel Mono')}', ${n.vars['--font-display']}`)
+    expect(dashboardFaces(t)).toEqual(['Panel Sans', 'Panel Text'])
+    expect(dashboardFaces(valid())).toEqual([])
+  })
+
+  it('refuses a face that is not a plain family name, and never compiles one', () => {
+    for (const name of ["X'; } body { display: none", 'url(x)', '', 'Trailing ', 'a'.repeat(41), 7]) {
+      const r = validateDashboardTheme({ ...valid(), type: { faces: { display: name } } }, packFiles)
+      expect(r.ok).toBe(false)
+      const forced = compileTheme({ ...valid(), type: { faces: { display: name } } } as unknown as DashboardTheme)
+      expect(forced.vars['--font-display']).toBe(FONT_STACKS.bricolage)
+    }
+    expect(validateDashboardTheme({ ...valid(), type: { faces: { heading: 'Panel Sans' } } }, packFiles).ok).toBe(false)
+  })
+
+  it('draws the app themes\' corner shapes, round by default', () => {
+    const plain = compileTheme(valid()).vars
+    expect([plain['--corner-shape'], plain['--corner-cut'], plain['--radius-pill'], plain['--radius-dot']]).toEqual(['round', '0', '999px', '50%'])
+    const t = withPack({}, { corners: 'chamfer', pills: 'corners', dots: 'square' })
+    expect(t.effects).toMatchObject({ corners: 'chamfer', pills: 'corners', dots: 'square' })
+    const v = compileTheme(t).vars
+    expect(v['--corner-shape']).toBe('square bevel')
+    expect(v['--pill-shape']).toBe('square bevel')
+    expect(v['--radius-pill']).toBe(v['--radius-s'])
+    expect(v['--dot-shape']).toBe('square bevel')
+    for (const [k, bad] of [['corners', 'star'], ['pills', 'square'], ['dots', 'hex']] as const) {
+      expect(validateDashboardTheme({ ...valid(), effects: { [k]: bad } }, packFiles).ok).toBe(false)
+    }
   })
 })

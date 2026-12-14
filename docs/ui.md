@@ -189,6 +189,11 @@ rules that touch the rest of the UI:
   (`--radius-s` corners, a hairline in `line`) over a caption: the title in the display face at
   `--t-l` with the theme's title case, and a muted subtitle. The editor picks the picture from
   thumbnails of every installed pack image (docs/dashboards.md, "Pack artwork").
+- **A dashboard theme's own fonts and corners.** A dashboard theme from a theme pack can put the
+  pack's fonts before its built-in faces (`type.faces`), loaded under a family of its own the
+  way an app theme's are, and can draw the app themes' corner shapes, pills and square dots
+  (`effects.corners`, `pills`, `dots`). Left out, a dashboard theme's corners stay round over
+  any app theme.
 
 ### Modes
 

@@ -16,7 +16,8 @@ vi.mock('./hass', () => ({ useHass: () => hass }))
 vi.mock('./accounts', () => ({ useAccounts: () => accounts }))
 vi.mock('./toasts', () => ({ useToasts: () => ({ push }) }))
 vi.mock('./plugins', () => ({ usePlugins: () => ({ installed: [], refresh: vi.fn() }) }))
-vi.mock('@/dashboards/store', () => ({ useDashboards: () => ({ list: [] }) }))
+const dashboards = reactive({ list: [] as { theme?: string }[], themes: [] as unknown[], current: null as { theme?: string } | null })
+vi.mock('@/dashboards/store', () => ({ useDashboards: () => dashboards }))
 vi.mock('@/components/NewPip.vue', () => ({ default: defineComponent({ render: () => null }) }))
 
 const PACK = 'runewatt.theme_bauhaus'
@@ -76,6 +77,7 @@ beforeEach(() => {
   push.mockReset()
   Object.assign(hass, { conn: { sendMessagePromise: send }, ready: true, mode: 'live', offline: false })
   accounts.me = { is_admin: true }
+  Object.assign(dashboards, { list: [], themes: [], current: null })
   pinia = createPinia()
   setActivePinia(pinia)
 })
@@ -231,6 +233,36 @@ describe('fonts a theme pack carries', () => {
     await settle()
     expect(fontCalls()).toEqual([[{ type: 'runewatt/dashboards/font', font_id: 'c'.repeat(64) }]])
     expect(added.map((f) => f.family)).toEqual(['Runewatt bauhaus Panel Sans'])
+    vi.unstubAllGlobals()
+  })
+
+  it("loads a pack dashboard theme's faces when a dashboard uses it, under its own family", async () => {
+    const added: { family: string }[] = []
+    vi.stubGlobal(
+      'FontFace',
+      class {
+        constructor(public family: string) {}
+        load = () => Promise.resolve(this)
+      },
+    )
+    Object.defineProperty(document, 'fonts', { configurable: true, value: { add: (f: { family: string }) => added.push(f) } })
+    send.mockImplementation(async (m: { type: string; font_id?: string }) => {
+      if (m.type === 'runewatt/dashboards/font') return { font_id: m.font_id, content_type: 'font/woff2', data: btoa('wOF2') }
+      return []
+    })
+    const ref = `pack:${PACK}/poster`
+    const fonts = [{ family: 'Panel Sans', weight: '400', style: 'normal', font_id: 'd'.repeat(64) }]
+    dashboards.themes = [{ ref, source: 'pack', pack_id: PACK, pack_name: 'Bauhaus', theme: { id: 'poster', type: { faces: { display: 'Panel Sans' } } }, fonts }]
+    saveChoice('signal')
+    useThemePacks()
+    await settle()
+    const fontCalls = () => send.mock.calls.filter(([m]) => m.type === 'runewatt/dashboards/font')
+    // No dashboard uses it yet.
+    expect(fontCalls()).toEqual([])
+    dashboards.current = { theme: ref }
+    await settle()
+    expect(fontCalls()).toEqual([[{ type: 'runewatt/dashboards/font', font_id: 'd'.repeat(64) }]])
+    expect(added.map((f) => f.family)).toEqual(['Runewatt dashboard poster Panel Sans'])
     vi.unstubAllGlobals()
   })
 })

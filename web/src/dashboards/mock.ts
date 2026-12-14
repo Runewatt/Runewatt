@@ -5,9 +5,9 @@ import packsJson from './demo/packs.json'
 import showcaseJson from './demo/showcase.json'
 import skylineUrl from './demo/neon-arcade-skyline.jpg?url'
 import { validateDashboard, dashboardActions, slugify } from './model'
-import { validateDashboardTheme } from './theme'
+import { dashboardFaces, validateDashboardTheme } from './theme'
 import { validateTheme, type Theme } from '@/themes/schema'
-import { checkPackFaces, type PackFace } from '@/themes/packFonts'
+import { checkFaces, checkPackFaces, type PackFace } from '@/themes/packFonts'
 import type { ArtworkEntry, Dashboard, DashboardTheme, TemplateEntry, ThemeEntry } from './types'
 import type { InstalledPlugin, RegistryPlugin } from '@/plugins/types'
 
@@ -143,7 +143,12 @@ export class DashboardsMock {
 
   themeList(): ThemeEntry[] {
     const out: ThemeEntry[] = [...this.themes.values()].map((t) => ({ ref: `user:${t.id}`, source: 'user', theme: t }))
-    for (const p of this.packs()) for (const t of packThemes(p)) out.push({ ref: `pack:${p.id}/${t.id}`, source: 'pack', pack_id: p.id, pack_name: p.name, theme: t })
+    for (const p of this.packs()) {
+      for (const t of packThemes(p)) {
+        const fonts = checkFaces(p.fonts ?? [], dashboardFaces(t))
+        out.push({ ref: `pack:${p.id}/${t.id}`, source: 'pack', pack_id: p.id, pack_name: p.name, theme: t, ...(fonts.length ? { fonts } : {}) })
+      }
+    }
     return out
   }
 

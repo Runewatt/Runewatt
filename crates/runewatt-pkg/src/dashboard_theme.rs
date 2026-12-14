@@ -7,7 +7,8 @@
 //!
 //! * no CSS text, selectors, `url()`, `@import` or remote resources: colors are hex only,
 //!   lengths are bounded numbers, everything else is an enum;
-//! * fonts only from the built-in set;
+//! * fonts from the built-in set, or (`type.faces`) families the theme's own pack declares,
+//!   checked by [`crate::pack_fonts`] and served as bytes, never by URL;
 //! * images only from the theme pack's own assets (re-encoded at install, see
 //!   [`crate::theme_pack`]) or already-installed asset ids;
 //! * contrast and minimum type-size floors, so a theme can't hide text or warnings;
@@ -600,7 +601,11 @@ pub fn validate_theme(input: &Value, pack_files: Option<&[String]>) -> Checked {
     if let Some(t) = o.get("type")
         && let Some(to) = v.obj("type", t)
     {
-        v.only("type", to, &["display", "body", "scale", "display_weight", "body_weight", "tracking", "title_case"]);
+        v.only(
+            "type",
+            to,
+            &["display", "body", "faces", "scale", "display_weight", "body_weight", "tracking", "title_case"],
+        );
         let mut m = Map::new();
         for k in ["display", "body"] {
             if let Some(f) = to.get(k)
@@ -608,6 +613,27 @@ pub fn validate_theme(input: &Value, pack_files: Option<&[String]>) -> Checked {
             {
                 m.insert(k.into(), f.into());
             }
+        }
+        // A pack's own fonts, before the built-in face they fall back to. Which families the pack
+        // declares is checked with the pack (`crate::pack_fonts::check_theme_faces`).
+        if let Some(faces) = to.get("faces")
+            && let Some(faces) = v.obj("type.faces", faces)
+        {
+            v.only("type.faces", faces, crate::pack_fonts::FACE_SLOTS);
+            let mut out = Map::new();
+            for k in crate::pack_fonts::FACE_SLOTS {
+                match faces.get(*k) {
+                    None => {}
+                    Some(Value::String(name)) if crate::pack_fonts::valid_family(name) => {
+                        out.insert((*k).into(), name.clone().into());
+                    }
+                    Some(_) => v.err(
+                        &format!("type.faces.{k}"),
+                        "must be a font family the pack declares: letters, numbers, single spaces and dashes, up to 40 characters",
+                    ),
+                }
+            }
+            m.insert("faces".into(), Value::Object(out));
         }
         if let Some(s) = to.get("scale")
             && let Some(s) = v.num("type.scale", s, MIN_TYPE_SCALE, MAX_TYPE_SCALE)
@@ -663,8 +689,20 @@ pub fn validate_theme(input: &Value, pack_files: Option<&[String]>) -> Checked {
     if let Some(e) = o.get("effects")
         && let Some(eo) = v.obj("effects", e)
     {
-        v.only("effects", eo, &["glow", "outline", "elevation"]);
+        v.only("effects", eo, &["glow", "outline", "elevation", "corners", "pills", "dots"]);
         let mut m = Map::new();
+        // The app themes' corner shapes (`crate::app_theme`), sized by `radius`.
+        for (k, list) in [
+            ("corners", crate::app_theme::CORNER_SHAPES),
+            ("pills", crate::app_theme::PILL_SHAPES),
+            ("dots", crate::app_theme::DOT_SHAPES),
+        ] {
+            if let Some(c) = eo.get(k)
+                && let Some(c) = v.choice(&format!("effects.{k}"), c, list)
+            {
+                m.insert(k.into(), c.into());
+            }
+        }
         if let Some(g) = eo.get("glow")
             && let Some(g) = v.num("effects.glow", g, 0.0, 2.0)
         {

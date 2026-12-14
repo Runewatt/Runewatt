@@ -1776,6 +1776,11 @@
     "type": {
      "display": "system",
      "body": "system",
+     "faces": {
+      "display": "Nunito",
+      "body": "Nunito",
+      "numbers": "Nunito"
+     },
      "scale": 1.0,
      "display_weight": 500,
      "body_weight": 400,
@@ -2425,6 +2430,11 @@
     "type": {
      "display": "system",
      "body": "system",
+     "faces": {
+      "display": "Antonio",
+      "body": "Space Grotesk",
+      "numbers": "Antonio"
+     },
      "scale": 1.0,
      "display_weight": 700,
      "body_weight": 400,
@@ -2439,7 +2449,10 @@
     "effects": {
      "glow": 1.0,
      "outline": false,
-     "elevation": 1
+     "elevation": 1,
+     "corners": "chamfer",
+     "pills": "corners",
+     "dots": "square"
     },
     "cards": {
      "default": {

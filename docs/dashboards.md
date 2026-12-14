@@ -304,10 +304,12 @@ commands.
                "warn": "…", "danger": "…", "glow": "…", "focus?": "…", "shadow?": "…" },
   "states": { "light": "#d9922e", "heat": "…", "cool": "…", "open": "…", "locked": "…", "alarm": "…", "motion": "…" },
   "radius": { "s": 6, "m": 10, "l": 14 },
-  "type": { "display": "serif", "body": "hyperlegible", "scale": 1.0, "display_weight": 500,
-            "body_weight": 400, "tracking": -0.01, "title_case": "none" },
+  "type": { "display": "serif", "body": "hyperlegible", "faces?": { "display": "Nunito" },
+            "scale": 1.0, "display_weight": 500, "body_weight": 400, "tracking": -0.01,
+            "title_case": "none" },
   "spacing": { "density": "compact", "gap": 10, "padding": 14 },
-  "effects": { "glow": 0.4, "outline": false, "elevation": 0 },
+  "effects": { "glow": 0.4, "outline": false, "elevation": 0,
+               "corners?": "chamfer", "pills?": "corners", "dots?": "square" },
   "cards": { "default": { "radius": 10, "border": "#ddd5c8", "border_width": 1, "shadow": [] },
              "value-text": { "surface": "#f6f3ee", "ink": "#23201b" } },
   "background": { "kind": "solid", "color": "#f6f3ee" },
@@ -317,7 +319,16 @@ commands.
 
 - **Colors** are `#rgb`, `#rrggbb` or `#rrggbbaa`. Named colors, `rgb()`, `var()` and anything
   else are refused.
-- **Fonts** are built in only: `bricolage`, `hyperlegible`, `system`, `serif`.
+- **Fonts** are built in: `bricolage`, `hyperlegible`, `system`, `serif`. A theme in a theme pack
+  can also put the pack's own fonts first with `type.faces` (`display`, `body`, `numbers`; numbers
+  follow the display face when left out). Each names a family the pack's `fonts` declare (see
+  below), checked when the pack is built and installed; the built-in face stays behind it as the
+  fallback. A theme outside a pack may carry `type.faces`, but nothing loads them, so the
+  built-in faces show.
+- **Corner shapes** are the app themes' (docs/ui.md): `effects.corners` is round, bevel, notch,
+  scoop, squircle, leaf or chamfer, sized by `radius`; `effects.pills: corners` gives buttons,
+  chips and tabs the small radius and that shape; `effects.dots: square` squares status dots.
+  Left out, all three stay round, whatever the app theme draws.
 - **Choices** come from fixed lists:
   - density: compact, comfortable, spacious
   - icons: outline, filled, duotone
@@ -390,7 +401,8 @@ Appearance, in the same JSON the Appearance page imports and exports (docs/ui.md
 - unknown keys are errors, and colors are hex only (`#rgb` or `#rrggbb`, no alpha);
 - fonts, backdrop patterns, borders, corners, pills, dots, shadows, focus rings, selected fills,
   lit controls, heading cases, nav frames and photo layouts, frames, overlays, fallbacks and readings come from the UI's built-in lists (a unit test compares the lists with `web/src/themes/schema.ts`),
-  and a face in `font.faces` must be a family the pack's `fonts` declare;
+  and a face in `font.faces` (or a dashboard theme's `type.faces`) must be a family the pack's
+  `fonts` declare;
 - ink must reach 4.5:1 on `bg`, `surface`, `surface-2`, every backdrop field and glass over
   each; muted ink 3:1 on `surface`; `accent-ink` 3:1 on `accent`, and 4.5:1 over a photo tint
   laid on black and on white; nav ink, muted nav ink and the selected nav item 4.5:1 on `nav.bg`
@@ -459,8 +471,11 @@ choices are what shows wherever the face isn't loaded (docs/ui.md, "Pack fonts")
 
 The fonts are never parsed on the server. The browser's font sanitizer parses them when a theme that
 uses them shows: the bytes come over the WebSocket (`font`, by sha256 `font_id`) into a `FontFace`,
-so no font URL exists and CSP's `font-src` stays `'self' data:`. Fonts exist only for app themes;
-dashboard themes keep the built-in faces.
+so no font URL exists and CSP's `font-src` stays `'self' data:`. App themes name faces in
+`font.faces` and dashboard themes in `type.faces`, under the same rules; `themes/list` and
+`app_themes/list` list, with each pack theme, the faces it uses. A dashboard theme's faces load
+under a family of its own (`Runewatt dashboard <id> <family>`), so they never stand in for an app
+theme's.
 
 ### Image pipeline
 
@@ -608,7 +623,8 @@ The polyglot case installs, but the re-encode strips its payload.
     the page under a dark veil (`texture`: `fit: cover`, `veil: 0.8`); the dashboard theme shows
     it as an image background. The manifest's description credits it and condenses its prompt.
   - Its own fonts (about 48 KiB, latin subsets, weight axes, SIL OFL 1.1 with the license texts
-    in `pkg/fonts/`): Antonio for headings and numbers and Space Grotesk for text.
+    in `pkg/fonts/`): Antonio for headings and numbers and Space Grotesk for text. The dashboard
+    theme uses them too (`type.faces`), with the same chamfered corners, pills and square dots.
   - An *Afterhours* template: the city as a hero card (`layout: hero`) beside the clock,
     thermostat with power draw, scene buttons and room lights, drawn in the app theme
     (`app:nightwire`).
@@ -623,7 +639,8 @@ The polyglot case installs, but the re-encode strips its payload.
     dashboard theme shows it as an image background. The manifest's description credits it and
     condenses its prompt.
   - Its own font (about 38 KiB, latin subset, weight axis, SIL OFL 1.1 with the license text in
-    `pkg/fonts/`): Nunito for headings, text and numbers.
+    `pkg/fonts/`): Nunito for headings, text and numbers, in the dashboard theme too
+    (`type.faces`).
   - A *Little spaces* template: the apartment as a hero card with a welcome caption beside the
     clock, the thermostat with the weather, mood buttons and room lights, drawn in the app theme
     (`app:hana`).

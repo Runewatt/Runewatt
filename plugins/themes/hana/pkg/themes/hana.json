@@ -29,6 +29,11 @@
   "type": {
     "display": "system",
     "body": "system",
+    "faces": {
+      "display": "Nunito",
+      "body": "Nunito",
+      "numbers": "Nunito"
+    },
     "scale": 1.0,
     "display_weight": 500,
     "body_weight": 400,

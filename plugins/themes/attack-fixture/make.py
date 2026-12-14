@@ -106,4 +106,12 @@ font_case("font-family-css-injection", family="X'; } body { display:none } .x{",
 font_case("font-outside-fonts-dir", path="assets/panel.woff2")
 font_case("font-unknown-license", license="LicenseRef-Proprietary")
 font_case("app-theme-undeclared-face", face="Ghost Sans")
+# A dashboard theme names its pack's fonts in type.faces, under the same rules.
+def dashboard_face_case(name, face):
+    fonts = [{"family": "Panel Sans", "license": "OFL-1.1", "license_file": "fonts/ofl.txt", "files": [{"path": "fonts/panel.woff2", "weight": 400}]}]
+    case(name, lambda t: t.setdefault("type", {}).__setitem__("faces", {"display": face}),
+         mutate_manifest=lambda m: m.__setitem__("fonts", fonts), files={"fonts/ofl.txt": OFL, "fonts/panel.woff2": woff2_bytes()})
+
+dashboard_face_case("dashboard-theme-undeclared-face", "Ghost Sans")
+dashboard_face_case("dashboard-theme-face-css-injection", "X'; } body { display:none } .x{")
 print("cases:", sorted(os.listdir(cases_dir)))

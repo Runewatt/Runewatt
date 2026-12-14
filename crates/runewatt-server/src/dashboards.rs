@@ -243,10 +243,15 @@ impl DashboardSystem {
             match ThemePackContent::extract(pkg) {
                 Ok(c) => {
                     for t in c.themes {
-                        next.themes.push(json!({
+                        let mut entry = json!({
                             "ref": format!("pack:{}/{}", m.id, t["id"].as_str().unwrap_or_default()),
                             "source": "pack", "pack_id": m.id, "pack_name": m.name, "theme": t,
-                        }));
+                        });
+                        let faces = runewatt_pkg::pack_fonts::faces_for(&entry["theme"], &c.fonts);
+                        if !faces.is_empty() {
+                            entry["fonts"] = faces.into();
+                        }
+                        next.themes.push(entry);
                     }
                     for t in c.app_themes {
                         let mut entry = json!({"pack_id": m.id, "pack_name": m.name, "theme": t});
@@ -1100,7 +1105,7 @@ impl WsExtension for DashboardsExt {
                 .params(json!({"type": "object", "required": ["document"], "properties": {"document": OBJ()}})),
             WsCommandSpec::new("runewatt/dashboards/export", Need::DashboardsRead, "Export a dashboard with the user theme it uses")
                 .params(id_param(json!({}))),
-            WsCommandSpec::new("runewatt/dashboards/themes/list", Need::DashboardsRead, "User themes and themes from installed theme packs"),
+            WsCommandSpec::new("runewatt/dashboards/themes/list", Need::DashboardsRead, "User themes and themes from installed theme packs, with the pack fonts each uses"),
             WsCommandSpec::new("runewatt/dashboards/themes/save", Need::DashboardsWrite, "Create or update a user dashboard theme (validated)")
                 .params(json!({"type": "object", "required": ["theme"], "properties": {"theme": OBJ()}})),
             WsCommandSpec::new("runewatt/dashboards/themes/delete", Need::DashboardsWrite, "Delete a user dashboard theme")

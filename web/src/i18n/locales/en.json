@@ -3345,6 +3345,7 @@
   "tx.nested": "nested {mark}",
   "tx.too_many": "too many placeholders (at most {max})",
   "tx.filter": "unknown filter {value} (use {list})",
+  "tz.face": "must be a font family its theme pack declares: letters, numbers, single spaces and dashes, up to 40 characters",
   "tz.number": "must be a number from {min} to {max}",
   "tz.text": "must be text of {min} to {max} characters, without control characters",
   "tz.hex_alpha": "must be a hex color like {a} or {b}",

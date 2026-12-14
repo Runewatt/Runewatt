@@ -11,7 +11,8 @@
 import type { DashboardTheme, ThemeOverride, CardStyle, Background, CardType } from './types'
 import { CARD_TYPES } from './types'
 import { num, t as tr, type Key } from '@/i18n'
-import { litVars, photoVars, widgetVars } from '@/themes/apply'
+import { faceFamily, litVars, photoVars, shapeVars, widgetVars } from '@/themes/apply'
+import { CORNER_SHAPES, DOT_SHAPES, FACE_SLOTS, PILL_SHAPES, isFamilyName, type Theme } from '@/themes/schema'
 
 export const PALETTE_KEYS = ['bg', 'surface', 'surface-2', 'surface-3', 'ink', 'ink-muted', 'line', 'accent', 'accent-ink', 'on', 'warn', 'danger', 'glow'] as const
 export const PALETTE_EXTRA_KEYS = ['focus', 'shadow', 'state-light', 'state-heat', 'state-cool', 'state-open', 'state-locked', 'state-alarm', 'state-motion'] as const
@@ -355,12 +356,27 @@ export function validateDashboardTheme(input: unknown, packFiles: string[] | nul
   if (o.type !== undefined) {
     const to = v.obj('type', o.type)
     if (to) {
-      v.only('type', to, ['display', 'body', 'scale', 'display_weight', 'body_weight', 'tracking', 'title_case'])
+      v.only('type', to, ['display', 'body', 'faces', 'scale', 'display_weight', 'body_weight', 'tracking', 'title_case'])
       const m: Obj = {}
       for (const k of ['display', 'body']) {
         if (to[k] !== undefined) {
           const f = v.choice(`type.${k}`, to[k], FONT_CHOICES)
           if (f) m[k] = f
+        }
+      }
+      // A pack's own fonts, before the built-in face. Which families the pack declares is
+      // checked with the pack (runewatt-pkg pack_fonts.rs).
+      if (to.faces !== undefined) {
+        const fo = v.obj('type.faces', to.faces)
+        if (fo) {
+          v.only('type.faces', fo, FACE_SLOTS)
+          const faces: Obj = {}
+          for (const k of FACE_SLOTS) {
+            if (fo[k] === undefined) continue
+            if (isFamilyName(fo[k])) faces[k] = fo[k]
+            else v.bad(`type.faces.${k}`, 'tz.face')
+          }
+          m.faces = faces
         }
       }
       if (to.scale !== undefined) {
@@ -409,8 +425,15 @@ export function validateDashboardTheme(input: unknown, packFiles: string[] | nul
   if (o.effects !== undefined) {
     const eo = v.obj('effects', o.effects)
     if (eo) {
-      v.only('effects', eo, ['glow', 'outline', 'elevation'])
+      v.only('effects', eo, ['glow', 'outline', 'elevation', 'corners', 'pills', 'dots'])
       const m: Obj = {}
+      // The app themes' corner shapes (themes/schema.ts), sized by `radius`.
+      for (const [k, list] of [['corners', CORNER_SHAPES], ['pills', PILL_SHAPES], ['dots', DOT_SHAPES]] as const) {
+        if (eo[k] !== undefined) {
+          const c = v.choice(`effects.${k}`, eo[k], list as readonly string[])
+          if (c) m[k] = c
+        }
+      }
       if (eo.glow !== undefined) {
         const g = v.num('effects.glow', eo.glow, 0, 2)
         if (g !== null) m.glow = g
@@ -518,6 +541,19 @@ export function validateOverride(input: unknown, path = 'theme_overrides'): Chec
 }
 
 // ------------------------------------------------------------------ compiler
+
+/**
+ * The family name a dashboard theme's pack face is loaded under: its own, so it never meets an
+ * app theme's or a face on the device.
+ */
+export function dashboardFaceFamily(themeId: string, family: string): string {
+  return faceFamily(`dashboard ${themeId}`, family)
+}
+
+/** The pack families a dashboard theme names in `type.faces`. */
+export function dashboardFaces(theme: DashboardTheme | null | undefined): string[] {
+  return [...new Set(Object.values(theme?.type?.faces ?? {}).filter(isFamilyName))]
+}
 
 export const FONT_STACKS: Record<(typeof FONT_CHOICES)[number], string> = {
   bricolage: "'Bricolage Grotesque Variable', 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif",
@@ -671,9 +707,11 @@ export function compileTheme(theme: DashboardTheme, assets: AssetResolver = () =
   v['--radius-m'] = px(r.m ?? 16)
   v['--radius-l'] = px(r.l ?? 26)
   const t = theme.type ?? {}
-  v['--font-display'] = FONT_STACKS[t.display ?? 'bricolage']
-  v['--font-body'] = FONT_STACKS[t.body ?? 'hyperlegible']
-  v['--font-num'] = v['--font-display']
+  // A pack face goes before the built-in stack it falls back to (loaded by themes/packSync.ts).
+  const withFace = (face: unknown, stack: string) => (isFamilyName(face) && validThemeId(theme.id) ? `'${dashboardFaceFamily(theme.id, face)}', ${stack}` : stack)
+  v['--font-display'] = withFace(t.faces?.display, FONT_STACKS[t.display ?? 'bricolage'])
+  v['--font-body'] = withFace(t.faces?.body, FONT_STACKS[t.body ?? 'hyperlegible'])
+  v['--font-num'] = withFace(t.faces?.numbers, v['--font-display'])
   // None of these faces is drawn small, so numbers aren't scaled the way the app theme's may be.
   v['--num-size-adjust'] = 'none'
   const scale = Math.max(MIN_TYPE_SCALE, Math.min(MAX_TYPE_SCALE, dashOverride?.scale ?? t.scale ?? 1))
@@ -682,10 +720,12 @@ export function compileTheme(theme: DashboardTheme, assets: AssetResolver = () =
   v['--body-weight'] = String(Math.round(t.body_weight ?? 400))
   v['--tracking'] = `${Math.round((t.tracking ?? 0) * 1000) / 1000}em`
   v['--title-transform'] = t.title_case === 'upper' ? 'uppercase' : 'none'
-  // Undo an app theme's small caps, corner shapes, pills, dots and icon weight (themes/apply.ts), which this schema lacks.
+  // Undo an app theme's small caps and icon weight (themes/apply.ts), which this schema lacks.
   v['--title-caps'] = 'normal'
-  v['--corner-shape'] = 'round'
-  Object.assign(v, { '--corner-cut': '0', '--corner-odd-cut': '0', '--radius-pill': '999px', '--pill-shape': 'round', '--pill-cut': '0', '--pill-odd-cut': '0', '--radius-dot': '50%', '--dot-shape': 'round' })
+  // Corner shapes, pills and dots as an app theme draws them: round unless the theme says otherwise.
+  const fx = theme.effects ?? {}
+  const pick = <T extends string>(x: unknown, list: readonly T[]) => ((list as readonly unknown[]).includes(x) ? (x as T) : undefined)
+  Object.assign(v, shapeVars({ radius: { s: r.s ?? 8 }, effects: { corners: pick(fx.corners, CORNER_SHAPES), pills: pick(fx.pills, PILL_SHAPES), dots: pick(fx.dots, DOT_SHAPES) } } as Theme))
   v['--icon-stroke'] = '1.75'
   const density = theme.spacing?.density ?? 'comfortable'
   const dk = { compact: 0.8, comfortable: 1, spacious: 1.25 }[density]

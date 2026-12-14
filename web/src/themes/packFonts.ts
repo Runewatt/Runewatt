@@ -1,16 +1,18 @@
-// Fonts that theme packs carry for their app themes (`font.faces`, runewatt-pkg pack_fonts.rs).
+// Fonts that theme packs carry for their app themes (`font.faces`) and dashboard themes
+// (`type.faces`, runewatt-pkg pack_fonts.rs).
 //
 // The server lists, with each pack theme, the faces it uses ({family, weight, style, font_id});
 // the bytes come over the WebSocket (`runewatt/dashboards/font`), so nothing is fetched by URL
 // and CSP's font-src doesn't come into it. A face is loaded only when a theme that uses it is
-// showing, under a per-theme family name (apply.ts faceFamily) that the theme's font stacks put
+// showing, under a per-theme family name (apply.ts faceFamily, dashboards/theme.ts
+// dashboardFaceFamily) that the theme's font stacks put
 // before its built-in fallback. Bytes are kept in IndexedDB so the look holds at startup and
 // offline; anything that fails leaves the built-in face showing.
 import { idbDelete, idbGet, idbSet } from '@/utils/idb'
 import { faceFamily } from './apply'
 import { isFamilyName, type Theme } from './schema'
 
-/** One face of a pack font, as `runewatt/dashboards/app_themes/list` gives it. */
+/** One face of a pack font, as `runewatt/dashboards/app_themes/list` and `themes/list` give it. */
 export interface PackFace {
   family: string
   /** A CSS font-weight descriptor: `400`, or `100 900` for a variable font. */
@@ -27,8 +29,13 @@ const CACHE_INDEX = 'runewatt.fonts.v1'
 
 /** The faces a theme uses, as received or stored: malformed entries and unused families dropped. */
 export function checkPackFaces(list: unknown, theme: Theme): PackFace[] {
+  return checkFaces(list, Object.values(theme.font?.faces ?? {}))
+}
+
+/** The same, for the families any theme names (a dashboard theme's `type.faces`). */
+export function checkFaces(list: unknown, families: Iterable<string>): PackFace[] {
   if (!Array.isArray(list)) return []
-  const used = new Set(Object.values(theme.font?.faces ?? {}))
+  const used = new Set(families)
   return list.flatMap((x) => {
     if (!x || typeof x !== 'object') return []
     const { family, weight, style, font_id } = x as Record<string, unknown>
@@ -73,10 +80,17 @@ function updateIndex(change: (index: string[]) => string[]): Promise<void> {
  * failed is tried again on the next call (the server may be back).
  */
 export function loadPackFaces(theme: Theme, faces: PackFace[], fetchFont: FetchFont): Promise<boolean[]> {
+  return loadFaces(faces, Object.values(theme.font?.faces ?? {}), (family) => faceFamily(theme.id, family), fetchFont)
+}
+
+/**
+ * The same for any theme: the faces of `families` in `list`, each added under `familyOf(family)`.
+ */
+export function loadFaces(list: unknown, families: Iterable<string>, familyOf: (family: string) => string, fetchFont: FetchFont): Promise<boolean[]> {
   if (typeof FontFace === 'undefined' || typeof document === 'undefined' || !document.fonts) return Promise.resolve([])
   return Promise.all(
-    checkPackFaces(faces, theme).map((f) => {
-      const family = faceFamily(theme.id, f.family)
+    checkFaces(list, families).map((f) => {
+      const family = familyOf(f.family)
       const key = `${family}|${f.font_id}|${f.weight}|${f.style}`
       let done = loaded.get(key)
       if (!done) {

@@ -1,7 +1,8 @@
 // Fonts carried by theme packs: a theme's pack faces are loaded under a per-theme family that its
 // font stacks name first, and anything missing or failing leaves the built-in face showing.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { checkPackFaces, loadPackFaces, resetPackFaces, type PackFace } from './packFonts'
+import { checkFaces, checkPackFaces, loadFaces, loadPackFaces, resetPackFaces, type PackFace } from './packFonts'
+import { dashboardFaceFamily } from '@/dashboards/theme'
 import { FONT_STACKS, faceFamily, fontVars } from './apply'
 import { validateTheme, type Theme } from './schema'
 import { checkPackThemes } from '@/stores/theme'
@@ -116,6 +117,17 @@ describe('loading pack faces', () => {
     fail = false
     expect(await loadPackFaces(t, [face()], broken)).toEqual([true])
     expect(added).toHaveLength(1)
+  })
+
+  it("loads a dashboard theme's faces under the dashboard theme's own family", async () => {
+    const fetchFont = vi.fn(async () => new ArrayBuffer(8))
+    const list = [face(), face({ family: 'Unused', font_id: ID2 })]
+    expect(checkFaces(list, ['Panel Sans'])).toEqual([face()])
+    expect(await loadFaces(list, ['Panel Sans'], (f) => dashboardFaceFamily('panel', f), fetchFont)).toEqual([true])
+    expect((added[0] as unknown as FakeFontFace).family).toBe('Runewatt dashboard panel Panel Sans')
+    // The app theme of the same id keeps a separate family.
+    expect(await loadPackFaces(theme({ faces: { display: 'Panel Sans' } }), [face()], fetchFont)).toEqual([true])
+    expect(added.map((f) => (f as unknown as FakeFontFace).family)).toEqual(['Runewatt dashboard panel Panel Sans', 'Runewatt panel Panel Sans'])
   })
 
   it('does nothing where the browser has no FontFace', async () => {

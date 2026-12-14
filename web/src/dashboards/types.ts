@@ -17,6 +17,9 @@
 //   runewatt/dashboards/assets/list                  -> ArtworkEntry[]
 //   runewatt/dashboards/font {font_id}               -> {content_type, data (base64)}
 
+import type { CornerShape, DotShape, PillShape } from '@/themes/schema'
+import type { PackFace } from '@/themes/packFonts'
+
 export const CARD_TYPES = [
   'tile', 'toggle', 'slider', 'gauge', 'chart', 'list', 'button-row', 'value-text', 'image',
   'glance', 'button', 'area', 'weather', 'markdown', 'logbook', 'statistic', 'alarm-panel', 'clock', 'map', 'code', 'plugin',
@@ -62,6 +65,8 @@ export interface DashboardTheme {
   type?: {
     display?: 'bricolage' | 'hyperlegible' | 'system' | 'serif'
     body?: 'bricolage' | 'hyperlegible' | 'system' | 'serif'
+    /** Fonts the theme's own pack carries, before the built-in faces (theme packs only). */
+    faces?: { display?: string; body?: string; numbers?: string }
     scale?: number
     display_weight?: number
     body_weight?: number
@@ -69,7 +74,15 @@ export interface DashboardTheme {
     title_case?: 'none' | 'upper'
   }
   spacing?: { density?: 'compact' | 'comfortable' | 'spacious'; gap?: number; padding?: number }
-  effects?: { glow?: number; outline?: boolean; elevation?: number }
+  effects?: {
+    glow?: number
+    outline?: boolean
+    elevation?: number
+    /** The app themes' corner shapes (themes/schema.ts CORNER_SHAPES, PILL_SHAPES, DOT_SHAPES). */
+    corners?: CornerShape
+    pills?: PillShape
+    dots?: DotShape
+  }
   cards?: Partial<Record<'default' | CardType, CardStyle>>
   states?: Partial<Record<'light' | 'heat' | 'cool' | 'open' | 'locked' | 'alarm' | 'motion', string>>
   background?: Background
@@ -236,6 +249,8 @@ export interface ThemeEntry {
   pack_id?: string
   pack_name?: string
   theme: DashboardTheme
+  /** The pack fonts the theme's `type.faces` name (themes/packFonts.ts). */
+  fonts?: PackFace[]
 }
 
 export interface TemplateEntry {

@@ -10,7 +10,8 @@
 //! ```
 //!
 //! An app theme then names a family in `font.faces` (`display`, `body`, `numbers`), next to the
-//! built-in `font.display` and `font.body` choices it falls back to.
+//! built-in `font.display` and `font.body` choices it falls back to. A dashboard theme in the same
+//! pack does the same in `type.faces`, next to `type.display` and `type.body`.
 //!
 //! Fonts are parsed by the browser's font sanitizer, never by the server, so the checks here keep
 //! them few, small, licensed and honestly what they claim to be:
@@ -21,7 +22,7 @@
 //! * every family has a license from [`LICENSES`] and its text in the pack (`fonts/*.txt`);
 //! * paths are flat names under `fonts/`, each declared once, and nothing undeclared is shipped;
 //! * family names are plain (letters, digits, spaces and dashes), so they can't break out of a
-//!   CSS string, and an app theme can only name a family its pack declares.
+//!   CSS string, and a theme can only name a family its pack declares.
 
 use crate::error::{Error, Result};
 use serde::{Deserialize, Serialize};
@@ -276,22 +277,24 @@ pub fn check_files(fonts: &[FontFamily], files: &BTreeMap<String, Vec<u8>>) -> R
     Ok(())
 }
 
-/// The pack families an app theme names in `font.faces`.
+/// The pack families a theme names: an app theme's `font.faces` or a dashboard theme's `type.faces`.
 pub fn theme_faces(theme: &Value) -> Vec<&str> {
-    let Some(faces) = theme["font"]["faces"].as_object() else { return vec![] };
-    let mut out: Vec<&str> = faces.values().filter_map(Value::as_str).collect();
+    let mut out: Vec<&str> = [&theme["font"]["faces"], &theme["type"]["faces"]]
+        .into_iter()
+        .filter_map(Value::as_object)
+        .flat_map(|faces| faces.values().filter_map(Value::as_str))
+        .collect();
     out.sort_unstable();
     out.dedup();
     out
 }
 
-/// An app theme may only name families its pack declares.
+/// A theme may only name families its pack declares.
 pub fn check_theme_faces(path: &str, theme: &Value, fonts: &[FontFamily]) -> Result<()> {
+    let key = if theme["type"]["faces"].is_object() { "type.faces" } else { "font.faces" };
     for name in theme_faces(theme) {
         if !fonts.iter().any(|f| f.family == name) {
-            return Err(Error::Package(format!(
-                "{path}: font.faces names {name:?}, which the pack's fonts don't declare"
-            )));
+            return Err(Error::Package(format!("{path}: {key} names {name:?}, which the pack's fonts don't declare")));
         }
     }
     Ok(())
@@ -327,7 +330,7 @@ pub fn extract(fonts: &[FontFamily], files: &BTreeMap<String, Vec<u8>>) -> Resul
     Ok(out)
 }
 
-/// The faces an app theme uses, for the browser to load: `{family, weight, style, font_id}`.
+/// The faces a theme uses, for the browser to load: `{family, weight, style, font_id}`.
 pub fn faces_for(theme: &Value, fonts: &[PackFont]) -> Vec<Value> {
     let names = theme_faces(theme);
     fonts
