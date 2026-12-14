@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.9.5 (2026-12-13)
+
+- Cassette Futurism goes flat: a civic-retro office look with ruled dials, joined key banks, amber readout windows, stepped level bars, bar charts and small code tags on tiles.
+- Three new theme packs: Shipboard (a pastel console with a framed navigation rail), Nightwire (a cyberpunk terminal with cut-corner panels and a neon city behind the page) and Hana (a cozy anime slice-of-life look with a sunlit apartment behind the page).
+- Theme packs can now shape tile widgets (dials, key banks, bar sliders, step or bar charts, code tags), set readout windows and caption labels, frame the navigation rail in color blocks, cut panel corners, color card edges, and lay artwork over the whole page under a veil.
+- Browse lists plugins other people publish on GitHub, checked automatically every day, with their stars, downloads and release date, and flags forks, archived repositories and look-alike names. The made-up install counts are gone.
+
 ## v0.9.4 (2026-12-13)
 
 - Plugin updates that need your OK now show on the plugin's card, in a banner and on the Plugins badge, with a review that explains what the update adds and installs it once you approve. Not now stops the reminder until the next release.
