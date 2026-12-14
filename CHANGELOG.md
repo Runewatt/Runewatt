@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.9.7 (2026-12-13)
+
+- New X-Sense plugin for X-Sense Wi-Fi water leak detectors (the SWS54 kit): a leak sensor, battery, signal and online state for each detector, the base station's connection, and buttons to self-test a detector or silence its alarm.
+- Buttons cards can show scenes and scripts as big tiles with a short line under each. Shipboard, Nightwire and Hana use them.
+- Themes can set captions and tile codes in a monospaced face (Nightwire uses IBM Plex Mono), and rows of keys in a soft pill-shaped track (Hana does).
+- Themes can add a brand to the side rail, a subtitle under dashboard names, and a color for words you pick from a dashboard's name. Hana and Nightwire use them.
+- The dashboard theme editor now sets fonts for headings, text, numbers and captions, including a theme pack's own fonts, plus corner, button and status dot shapes.
+
 ## v0.9.6 (2026-12-13)
 
 - Image cards can show a theme pack's own artwork as a framed hero with a title and subtitle. Hana, Nightwire and Shipboard start their dashboards with one, and Shipboard adds a Bridge dashboard around a deck plan.
