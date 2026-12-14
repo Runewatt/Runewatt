@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.21 (2026-12-14)
+
+- Plugins run again with process isolation on: the plugin process's sandbox stopped them at their first memory allocation since 0.9.10.
+
 ## v0.9.20 (2026-12-14)
 
 - Voice settings: trying a sentence no longer moves the page. The last result stays, dimmed, until the next arrives, and the play button and its note keep one width whatever they say.
