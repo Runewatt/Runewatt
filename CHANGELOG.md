@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.9.28 (2026-12-14)
+
+- Samsung TV (local) 0.2.8 also finds TVs that only Runewatt's own network scan recognizes, such as Frame TVs that don't answer device searches; the update asks for one more permission.
+- Plugins can ask for the devices Runewatt's network scan matched to them (runewatt:scan, permission lan:discover:hosts): only their own discovery patterns, only private addresses.
+
 ## v0.9.27 (2026-12-14)
 
 - The bar over the dashboards no longer changes from one dashboard to the next: a dashboard's own theme no longer restyles the tabs, and the home dashboard's theme chooses tabs or a breadcrumb for every dashboard.
