@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.6 (2026-12-13)
+
+- Image cards can show a theme pack's own artwork as a framed hero with a title and subtitle. Hana, Nightwire and Shipboard start their dashboards with one, and Shipboard adds a Bridge dashboard around a deck plan.
+- Dashboard themes from theme packs can use the pack's own fonts and cut corners. Hana and Nightwire's dashboards now do.
+- Themes can give neighboring cards different edge colors. Shipboard and Nightwire now do.
+
 ## v0.9.5 (2026-12-13)
 
 - Cassette Futurism goes flat: a civic-retro office look with ruled dials, joined key banks, amber readout windows, stepped level bars, bar charts and small code tags on tiles.
