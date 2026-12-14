@@ -108,7 +108,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 68 | OpenWrt routers (who is home) | `openwrt` | **functional** (native unit tests) | LAN HTTPS (or HTTP) ubus JSON-RPC `/ubus`: rpcd `session login`, `iwinfo` or `hostapd.*` `get_clients`, `luci-rpc getDHCPLeases` | needs `runewatt:lan` |
 | 69 | FRITZ!Box routers (who is home, internet) | `fritzbox` | **functional** (native unit tests) | LAN HTTPS (49443) or HTTP (49000) TR-064 SOAP with digest auth: `Hosts` `X_AVM-DE_GetHostListPath` or `GetSpecificHostEntry`, `WANPPPConnection`/`WANIPConnection`, `WANCommonInterfaceConfig`, `WLANConfiguration`; SSDP `urn:dslforum-org:device:InternetGatewayDevice:1` | needs `runewatt:lan` |
 | 70 | Calendar feed (iCal) | `ics-calendar` | **functional** (23 unit + 6 harness tests) | internet HTTPS GET of the subscribed `.ics` address (`webcal://` read as HTTPS), conditional with `If-None-Match`/`If-Modified-Since`; optional LAN HTTP(S); RFC 5545 parsed and expanded locally | needs `runewatt:lan` (local feeds only), `runewatt:locale` |
-| 71 | Google Cast (Chromecast, Nest speakers, Cast TVs, groups) | `google-cast` | **functional** (unit + 9 harness tests) | LAN TLS 8009 (a group's own port) CASTV2: length-prefixed protobuf `CastMessage`, JSON payloads in the `tp.connection`, `tp.heartbeat`, `receiver` and `media` namespaces; Default Media Receiver `CC1AD845` for URLs; mDNS `_googlecast._tcp` | needs `runewatt:lan`; a trust mode for rotating self-signed certificates |
+| 71 | Google Cast (Chromecast, Nest speakers, Cast TVs, groups) | `google-cast` | **functional** (unit + 10 harness tests) | LAN TLS 8009 (a group's own port) CASTV2: length-prefixed protobuf `CastMessage`, JSON payloads in the `tp.connection`, `tp.heartbeat`, `receiver` and `media` namespaces; Default Media Receiver `CC1AD845` for URLs; mDNS `_googlecast._tcp` | needs `runewatt:lan` and `lan:tls:repin` (v0.9.29) for rotating self-signed certificates |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -2174,15 +2174,15 @@ needs none of them.
   devices before groups) and any more are visited in turn, one every 5 seconds and each about
   every 30 seconds; a command to one of those opens a short connection. A lost device is
   retried with a growing delay (5 s doubling to 5 min) and is unavailable meanwhile.
-- **Contract:** `lan:discover:mdns:_googlecast._tcp.local.`, `lan:tcp:{discovered}:{discovered}`
-  and `lan:tcp:{config.hosts}:8009`. TLS with `Trust::TrustOnFirstUse` and no host name check.
-  **Gap:** Cast devices replace their self-signed certificate every few days (their certificate
-  is valid for a few days at most), and trust on first use refuses the device after the first
-  change until its pin is cleared, with no way to clear it from the app. The plugin explains
-  this in the connection sensor and the log. The fix is a trust mode in the next `runewatt:lan`
-  version that accepts any certificate from a discovered device (Cast senders check the
-  device with a signed challenge in the `deviceauth` namespace instead), see
-  [standards.md](standards.md).
+- **Contract:** `lan:discover:mdns:_googlecast._tcp.local.`, `lan:tcp:{discovered}:{discovered}`,
+  `lan:tcp:{config.hosts}:8009`, and `lan:tls:repin:{discovered}` and
+  `lan:tls:repin:{config.hosts}` (v0.9.29). TLS with `Trust::TrustOnFirstUse` and no host name
+  check. Cast devices replace their self-signed certificate every few days (their certificate
+  is valid for a few days at most); with the repin grants the host moves the pin to the new
+  certificate and logs it, instead of refusing the device. When the user declines those grants
+  a device is refused after its first change, and the plugin explains that in the connection
+  sensor and the log. The device itself isn't authenticated (Cast senders check it with a
+  signed challenge in the `deviceauth` namespace), see [standards.md](standards.md).
 - **Verification:** native unit tests of the framing and protobuf (exact bytes of a
   `CONNECT`, multi-byte lengths, binary payloads, unknown fields, broken and oversized
   messages), of `RECEIVER_STATUS` and `MEDIA_STATUS` parsing, content types, mDNS records and

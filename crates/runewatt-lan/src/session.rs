@@ -417,12 +417,25 @@ impl LanSession {
             .collect()
     }
 
+    /// Whether a `lan:tls:repin:<target>` grant covers `host` (or its address `ip`): a
+    /// trust-on-first-use pin for it follows a certificate the device replaced.
+    fn may_repin(&self, host: &str, ip: IpAddr) -> bool {
+        let (config, ip) = (&self.cfg.config, ip.to_string());
+        self.has(|c| {
+            matches!(c, LanCapability::TlsRepin(t)
+                if t.matches(host, config, &self.discovered) || t.matches(&ip, config, &self.discovered))
+        })
+    }
+
     /// What the backend must check the server certificate against. A first use is refused
-    /// once the plugin holds [`policy::MAX_TLS_PINS`] pins: pins are never evicted.
-    fn pin_check(&mut self, trust: &Trust, target: &str) -> LanResult<PinCheck> {
+    /// once the plugin holds [`policy::MAX_TLS_PINS`] pins: pins are never evicted. With
+    /// `repin` (a `lan:tls:repin` grant for the host) a pinned target takes any certificate,
+    /// and [`Self::after_handshake`] moves the pin to it; other trust modes are unaffected.
+    fn pin_check(&mut self, trust: &Trust, target: &str, repin: bool) -> LanResult<PinCheck> {
         Ok(match trust {
             Trust::CertSha256(want) => PinCheck::Exact { target: target.to_string(), want: want.clone() },
             Trust::TrustOnFirstUse => match self.pins.get(target) {
+                Some(_) if repin => PinCheck::None,
                 Some(p) => PinCheck::Pinned { target: target.to_string(), pinned: p.clone() },
                 None if self.pins.len() >= policy::MAX_TLS_PINS => {
                     let msg = format!(
@@ -438,8 +451,9 @@ impl LanSession {
         })
     }
 
-    /// After a successful handshake: record a first-use pin.
-    fn after_handshake(&mut self, trust: &Trust, target: &str, seen: PeerFingerprint) {
+    /// After a successful handshake: record a first-use pin, or with `repin` move an existing
+    /// pin to the certificate the device presents now.
+    fn after_handshake(&mut self, trust: &Trust, target: &str, seen: PeerFingerprint, repin: bool) {
         match trust {
             Trust::CertSha256(_) if seen.is_none() => {
                 self.log(LogLevel::Warn, format!("cannot verify pin for {target} in this mode"));
@@ -449,11 +463,17 @@ impl LanSession {
                     self.log(LogLevel::Warn, format!("cannot pin {target} in this mode"));
                     return;
                 };
-                if !self.pins.contains_key(target) && self.pins.len() < policy::MAX_TLS_PINS {
-                    self.log(LogLevel::Info, format!("pinned {target} certificate {}...", &fp[..12.min(fp.len())]));
-                    self.pins.insert(target.to_string(), fp);
-                    self.dirty = true;
-                }
+                let short = &fp[..12.min(fp.len())];
+                let msg = match self.pins.get(target) {
+                    None if self.pins.len() < policy::MAX_TLS_PINS => format!("pinned {target} certificate {short}..."),
+                    Some(pinned) if repin && policy::norm_fp(pinned) != policy::norm_fp(&fp) => {
+                        format!("{target} presented a new certificate; re-pinned {short}...")
+                    }
+                    _ => return,
+                };
+                self.log(LogLevel::Info, msg);
+                self.pins.insert(target.to_string(), fp);
+                self.dirty = true;
             }
             _ => {}
         }
@@ -476,12 +496,13 @@ impl LanSession {
         }
         let target = format!("{host}:{port}");
         let https = scheme == "https";
-        let pin = if https { self.pin_check(&tls.trust, &target)? } else { PinCheck::None };
+        let repin = https && self.may_repin(&host, ip);
+        let pin = if https { self.pin_check(&tls.trust, &target, repin)? } else { PinCheck::None };
         let mut req = req.clone();
         req.timeout_ms = Some(req.timeout_ms.unwrap_or(self.cfg.max_io_timeout_ms).min(self.cfg.max_io_timeout_ms));
         let (resp, seen) = self.net.fetch(&req, Some(tls), Some(ip), &pin)?;
         if https {
-            self.after_handshake(&tls.trust, &target, seen);
+            self.after_handshake(&tls.trust, &target, seen, repin);
         }
         Ok(resp)
     }
@@ -530,13 +551,14 @@ impl LanSession {
         }
         let identity = self.keystore.identity(tls.and_then(|t| t.client_identity.as_deref()))?;
         let timeout = Duration::from_millis(connect_timeout_ms.clamp(100, self.cfg.max_io_timeout_ms) as u64);
+        let repin = tls.is_some() && self.may_repin(host, ip);
         let pin = match tls {
-            Some(t) => self.pin_check(&t.trust, &target)?,
+            Some(t) => self.pin_check(&t.trust, &target, repin)?,
             None => PinCheck::None,
         };
         let (stream, seen) = self.net.tcp_connect(host, ip, port, tls, identity.as_ref(), &pin, timeout)?;
         if let Some(t) = tls {
-            self.after_handshake(&t.trust, &target, seen);
+            self.after_handshake(&t.trust, &target, seen, repin);
         }
         self.io_log(format!("connect {host}:{port} ({ip}){}", if tls.is_some() { " tls" } else { "" }));
         self.open_conns += 1;
@@ -1397,6 +1419,87 @@ mod tests {
         let e = s.http_fetch(&get("https://192.168.1.20/"), &tofu()).unwrap_err();
         assert!(e.to_string().contains("certificate changed"), "{e}");
         assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), before);
+    }
+
+    /// With `lan:tls:repin` for the host, a trust-on-first-use pin follows a device that
+    /// replaced its certificate; without it, for another host or in another trust mode, the
+    /// connection is refused as before.
+    #[test]
+    fn repin_follows_a_replaced_certificate_only_with_the_grant() {
+        struct Quiet;
+        impl crate::fake::FakeTcpSession for Quiet {
+            fn on_data(&mut self, _data: &[u8]) -> Option<Vec<u8>> {
+                Some(vec![])
+            }
+        }
+        let (old, new) = ("aa".repeat(32), "bb".repeat(32));
+        let net = |fp: &str| {
+            FakeNet::new()
+                .http("192.168.1.20", |_r: &crate::fake::Req| Resp::text(200, "ok"))
+                .http("192.168.1.21", |_r: &crate::fake::Req| Resp::text(200, "ok"))
+                .tcp("192.168.1.30", 8009, || Box::new(Quiet))
+                .cert("192.168.1.20:443", fp)
+                .cert("192.168.1.21:443", fp)
+                .cert("192.168.1.30:8009", fp)
+        };
+        let caps = [
+            "lan:http:192.168.1.0/24",
+            "lan:tcp:{config.cast}:8009",
+            "lan:tls:repin:{config.host}",
+            "lan:tls:repin:{config.cast}",
+        ];
+        let cfg = json!({"host": "192.168.1.20", "cast": "192.168.1.30"});
+        let mut s = session(&caps, cfg.clone(), net(&old));
+        assert_eq!(s.http_fetch(&get("https://192.168.1.20/"), &tofu()).unwrap().status, 200);
+        assert_eq!(s.http_fetch(&get("https://192.168.1.21/"), &tofu()).unwrap().status, 200);
+        let h = s.tcp_connect("192.168.1.30", 8009, Some(&tofu()), 1000).unwrap();
+        s.tcp_close(h);
+        assert_eq!(s.pins["192.168.1.20:443"], old);
+        s.take_dirty();
+        s.take_logs();
+
+        // The devices come back with new certificates.
+        s.net = Box::new(net(&new));
+        assert_eq!(s.http_fetch(&get("https://192.168.1.20/"), &tofu()).unwrap().status, 200);
+        assert_eq!(s.pins["192.168.1.20:443"], new);
+        assert!(s.take_dirty());
+        let logs = s.take_logs();
+        assert!(
+            logs.iter().any(|(l, m)| *l == LogLevel::Info
+                && m == "192.168.1.20:443 presented a new certificate; re-pinned bbbbbbbbbbbb..."),
+            "{logs:?}"
+        );
+        // Again with the same certificate: nothing to re-pin.
+        assert_eq!(s.http_fetch(&get("https://192.168.1.20/"), &tofu()).unwrap().status, 200);
+        assert!(!s.take_dirty());
+        assert!(!s.take_logs().iter().any(|(_, m)| m.contains("re-pinned")));
+        // A raw TLS connection follows too.
+        s.tcp_connect("192.168.1.30", 8009, Some(&tofu()), 1000).unwrap();
+        assert_eq!(s.pins["192.168.1.30:8009"], new);
+        // No grant for this host: refused, pin kept.
+        let e = s.http_fetch(&get("https://192.168.1.21/"), &tofu()).unwrap_err();
+        assert!(e.to_string().contains("certificate changed"), "{e}");
+        assert_eq!(s.pins["192.168.1.21:443"], old);
+        // Never for an exact fingerprint.
+        let exact = TlsOptions { trust: Trust::CertSha256(old.clone()), ..tofu() };
+        assert!(matches!(s.http_fetch(&get("https://192.168.1.20/"), &exact), Err(LanError::Denied(_))));
+
+        // Without the grant the session refuses as before.
+        let mut s = session(&caps[..2], cfg.clone(), net(&old));
+        assert_eq!(s.http_fetch(&get("https://192.168.1.20/"), &tofu()).unwrap().status, 200);
+        s.net = Box::new(net(&new));
+        assert!(matches!(s.http_fetch(&get("https://192.168.1.20/"), &tofu()), Err(LanError::Denied(_))));
+        assert_eq!(s.pins["192.168.1.20:443"], old);
+
+        // The grant reaches no host on its own: the LAN rules and connection grants still apply.
+        let mut s = session(&["lan:tls:repin:192.168.1.0/24"], json!({}), net(&old));
+        assert!(matches!(s.http_fetch(&get("https://192.168.1.20/"), &tofu()), Err(LanError::Denied(_))));
+        let mut s = session(
+            &["lan:http:{config.host}", "lan:tls:repin:{config.host}"],
+            json!({"host": "127.0.0.1"}),
+            net(&old),
+        );
+        assert!(matches!(s.http_fetch(&get("https://127.0.0.1/"), &tofu()), Err(LanError::Denied(_))));
     }
 
     /// Past the pin cap a new target is refused with a log line, while pinned ones keep working

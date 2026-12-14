@@ -2,6 +2,8 @@ import { t, type Key } from '@/i18n'
 import { capabilityInfo, grantKey, riskOf, type CapabilityRequest } from './types'
 
 const connections = new Set(['lan:http', 'lan:tcp', 'lan:udp'])
+/** Not connections, but scoped to the same targets: labeled like them. */
+const targeted = new Set(['lan:tls:repin'])
 const discovery = new Set(['lan:discover:mdns', 'lan:discover:ssdp', 'lan:discover:hosts', 'net:mdns', 'lan:udp-broadcast', 'lan:udp-multicast'])
 const transport: Record<string, Key> = {
   'lan:http': 'perm.http', 'lan:tcp': 'perm.tcp', 'lan:udp': 'perm.udp',
@@ -27,7 +29,7 @@ export function permissionGroups(requests: CapabilityRequest[]) {
     const connection = connections.has(c.id)
     return {
       ...c, key: grantKey(c), risk: riskOf(c), info,
-      label: connection && c.scope?.length ? c.scope.map(targetLabel).join(', ')
+      label: (connection || targeted.has(c.id)) && c.scope?.length ? c.scope.map(targetLabel).join(', ')
         : transport[c.id] ? t(transport[c.id]!) : c.scope?.length ? c.scope.join(', ') : info.title,
       description: connection ? t(transport[c.id]!) : info.describe(c.scope),
     }

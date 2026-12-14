@@ -67,9 +67,8 @@ Google Cast follows: a media player for each Chromecast, Google TV, Nest speaker
 speaker group over CASTV2 (TLS to port 8009, framed protobuf with JSON payloads), playing URLs
 and spoken announcements through the Default Media Receiver, with native unit tests of the
 framing and status parsing and harness tests against a fake Cast device: 88 integrations and
-two themes. Real Cast devices remain untested, and devices replace their self-signed
-certificate every few days, which trust on first use refuses until `runewatt:lan` gains a
-trust mode for it.
+two themes. Real Cast devices remain untested. Devices replace their self-signed certificate
+every few days; the `lan:tls:repin` capability (v0.9.29) lets the host follow that.
 
 | Initially withheld integration | Audit evidence | Requirement to return / current status |
 |---|---|---|
@@ -126,7 +125,7 @@ providers share a test module; the preview module tests only status/contract beh
 | [fritzbox](../plugins/fritzbox/src/lib.rs) | [native unit tests](../plugins/fritzbox/src/tr064.rs) | Included; live FRITZ!Box verification outstanding |
 | [frigate](../plugins/frigate/src/lib.rs) | [frigate](../crates/runewatt-plugin-harness/tests/plugins/frigate.rs) | Included |
 | [fronius](../plugins/fronius/src/lib.rs) | [fronius](../crates/runewatt-plugin-harness/tests/plugins/fronius.rs) | Included |
-| [google-cast](../plugins/google-cast/src/lib.rs) | [google_cast](../crates/runewatt-plugin-harness/tests/plugins/google_cast.rs) | Included; live Cast device verification and a trust mode for rotating certificates outstanding |
+| [google-cast](../plugins/google-cast/src/lib.rs) | [google_cast](../crates/runewatt-plugin-harness/tests/plugins/google_cast.rs) | Included; live Cast device verification outstanding |
 | [google-drive](../plugins/google-drive/src/lib.rs) | [google_drive](../crates/runewatt-plugin-harness/tests/plugins/google_drive.rs) | Included |
 | [gotify](../plugins/gotify/src/lib.rs) | [gotify](../crates/runewatt-plugin-harness/tests/plugins/gotify.rs) | Included; live server verification outstanding |
 | [govee](../plugins/govee/src/lib.rs) | [govee](../crates/runewatt-plugin-harness/tests/plugins/govee.rs) | Included |

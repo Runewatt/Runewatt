@@ -48,3 +48,20 @@ it('puts the scan matches beside the other device searches, as a grant with no s
   expect(groups[0]!.rows[1]).toMatchObject({ label: "Devices Runewatt's scan found", risk: 'low' })
   expect(groups[0]!.rows[1]!.description).toBe("Sees the devices on your network that Runewatt's own scan matched to this plugin.")
 })
+
+it('labels the certificate repin grants by their targets and warns what they allow', () => {
+  const groups = permissionGroups([
+    request('lan:tcp', '{discovered}:{discovered}'),
+    request('lan:tls:repin', '{discovered}'),
+    request('lan:tls:repin', '{config.hosts}'),
+  ])
+  expect(groups.map(g => g.id)).toEqual(['lan-connect', 'lan:tls:repin'])
+  const repin = groups[1]!
+  expect(repin.title).toBe('Accept replaced device certificates')
+  expect(repin.rows.map(c => c.key)).toEqual(['lan:tls:repin:{discovered}', 'lan:tls:repin:{config.hosts}'])
+  expect(repin.rows.map(c => c.label)).toEqual(['Discovered devices', 'Addresses you enter (hosts)'])
+  expect(repin.sharedRisk).toBe('medium')
+  expect(repin.rows[0]!.description).toBe(
+    'Accepts a new certificate from devices it discovers when the device replaces its own, instead of refusing to connect. Another machine on your network could then pose as that device.',
+  )
+})

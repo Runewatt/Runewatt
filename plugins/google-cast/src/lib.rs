@@ -155,13 +155,14 @@ pub fn typed_host(h: &str) -> Result<Option<String>, String> {
 }
 
 /// The text for a failure to reach a device. A changed certificate is explained, since the
-/// host's own message talks about replacing the device.
+/// host's own message talks about replacing the device. With `lan:tls:repin` granted the host
+/// follows the new certificate itself, so this shows only when that permission was declined.
 pub fn describe(e: &Error) -> String {
     let s = e.to_string();
     if s.contains("certificate changed") {
         return "it presented a different TLS certificate than the one Runewatt trusted the first time, so the \
-                connection was refused. Cast devices replace their certificate every few days, which Runewatt's \
-                network access can't follow yet"
+                connection was refused. Cast devices replace their certificate every few days; allow this \
+                plugin's permission to accept a device's new certificate so Runewatt follows the change"
             .into();
     }
     s.strip_prefix("unavailable: ").unwrap_or(&s).to_string()
@@ -206,7 +207,8 @@ struct Link {
 
 impl Link {
     fn open(host: &str, port: u16) -> Result<Link> {
-        // Cast devices present a self-signed certificate; the first one seen is trusted.
+        // Cast devices present a self-signed certificate; the first one seen is trusted, and
+        // with `lan:tls:repin` the host moves the pin when the device replaces it.
         let conn = TcpConn::connect_tls(host, port, tls(Trust::TrustOnFirstUse).no_hostname(), CONNECT)?;
         let now = timers::now_ms();
         let mut l = Link { conn, frames: Frames::default(), next_id: 0, joined: None, heard_ms: now, pinged_ms: now };
@@ -875,6 +877,7 @@ mod tests {
                 .into(),
         ));
         assert!(describe(&pin).contains("replace their certificate every few days"));
+        assert!(describe(&pin).contains("accept a device's new certificate"));
         assert_eq!(describe(&Error::unavailable("connection refused")), "connection refused");
     }
 }

@@ -11,6 +11,7 @@
 //! | `lan:discover:mdns:<type>`    | `discovery.browse-mdns` for one service type (`_hue._tcp.local.`) |
 //! | `lan:discover:ssdp:<st>`      | `discovery.search-ssdp` for one search target |
 //! | `lan:discover:hosts`          | `matches.hosts`: the hosts the server's own scan matched to this plugin's manifest `discovery` patterns (`runewatt:scan@0.1.0`) |
+//! | `lan:tls:repin:<target>`      | a trust-on-first-use pin for `<target>` follows the device when it replaces its self-signed certificate |
 //! | `lan:wol:{config.<key>}`      | `wake.send-magic-packet` to the MAC in that config field |
 //! | `lan:listen:<name>`           | a host-owned listening socket (stable port per plugin and name) |
 //! | `lan:advertise:mdns:<type>`   | announce this plugin's own listeners under one service type |
@@ -27,6 +28,12 @@
 //! address, so it requires a `{discovered}` target.
 //! `{endpoint.<key>.<default>}` takes the port from the same configured `host[:port]`
 //! entry (or the explicit default); it requires a `{config.<key>}` target.
+//!
+//! `lan:tls:repin:<target>` changes no call: when a `trust-on-first-use` connection to a
+//! matching host presents a certificate other than the pinned one, the host replaces the pin
+//! and lets the connection go ahead instead of refusing it. It never touches `public-roots`,
+//! `ca-pem` or `cert-sha256` trust, and the LAN address rules apply as before. Hosts older
+//! than it reject the manifest, as they do any capability they don't know.
 //!
 //! The UDP grants belong to the separate `runewatt:udp@0.1.0` extension
 //! (wit/udp/v0.1.0), `lan:discover:hosts` to `runewatt:scan@0.1.0` (wit/scan/v0.1.0); the
@@ -143,6 +150,9 @@ pub enum LanCapability {
     /// The hosts the server's own network scan matched to this plugin's manifest
     /// `discovery` patterns (`runewatt:scan@0.1.0`). Takes no argument.
     DiscoverHosts,
+    /// A trust-on-first-use pin for a matching host is replaced when the device presents a
+    /// new certificate, instead of the connection being refused.
+    TlsRepin(LanTarget),
     /// Always a `LanTarget::Config`: the MAC the user typed.
     Wol(LanTarget),
     Listen(String),
@@ -359,6 +369,10 @@ impl LanCapability {
                     ));
                 }
             },
+            "tls" => match arg.strip_prefix("repin:") {
+                Some(t) => LanCapability::TlsRepin(LanTarget::parse(t)?),
+                None => return Err(format!("bad capability \"lan:{rest}\" (lan:tls:repin:<target>)")),
+            },
             "wol" => match LanTarget::parse(arg)? {
                 t @ LanTarget::Config(_) => LanCapability::Wol(t),
                 _ => return Err("lan:wol only accepts {config.<key>} (a MAC the user typed)".into()),
@@ -381,6 +395,7 @@ impl LanCapability {
             LanCapability::DiscoverMdns(_) => "lan:discover:mdns",
             LanCapability::DiscoverSsdp(_) => "lan:discover:ssdp",
             LanCapability::DiscoverHosts => "lan:discover:hosts",
+            LanCapability::TlsRepin(_) => "lan:tls:repin",
             LanCapability::Wol(_) => "lan:wol",
             LanCapability::Listen(_) => "lan:listen",
             LanCapability::AdvertiseMdns(_) => "lan:advertise:mdns",
@@ -418,6 +433,11 @@ impl LanCapability {
             LanCapability::DiscoverHosts => {
                 "See the devices on your local network that Runewatt's own scan matched to this plugin".into()
             }
+            LanCapability::TlsRepin(t) => format!(
+                "Accept a new self-signed certificate from {} when the device replaces its own, instead of \
+                 refusing to connect; another machine on your local network could then pose as that device",
+                t.describe()
+            ),
             LanCapability::Wol(LanTarget::Config(k)) => {
                 format!("Wake devices by the MAC addresses you enter in `{k}` (Wake-on-LAN)")
             }
@@ -438,8 +458,18 @@ impl LanCapability {
     pub fn risk(&self) -> crate::capability::Risk {
         use crate::capability::Risk;
         match self {
-            LanCapability::Http(t) | LanCapability::Tcp(t, _) | LanCapability::Udp(t, _) if t.is_wide() => Risk::High,
+            LanCapability::Http(t)
+            | LanCapability::Tcp(t, _)
+            | LanCapability::Udp(t, _)
+            | LanCapability::TlsRepin(t)
+                if t.is_wide() =>
+            {
+                Risk::High
+            }
             LanCapability::Http(_) | LanCapability::Tcp(..) | LanCapability::Udp(..) => Risk::Review,
+            // A machine that takes over a device's address is accepted in its place: what
+            // trust-on-first-use otherwise refuses.
+            LanCapability::TlsRepin(_) => Risk::Review,
             LanCapability::Listen(_) | LanCapability::AdvertiseMdns(_) => Risk::Review,
             LanCapability::DiscoverMdns(_)
             | LanCapability::DiscoverSsdp(_)
@@ -504,6 +534,7 @@ impl fmt::Display for LanCapability {
             LanCapability::DiscoverMdns(t) => write!(f, "lan:discover:mdns:{t}"),
             LanCapability::DiscoverSsdp(st) => write!(f, "lan:discover:ssdp:{st}"),
             LanCapability::DiscoverHosts => write!(f, "lan:discover:hosts"),
+            LanCapability::TlsRepin(t) => write!(f, "lan:tls:repin:{t}"),
             LanCapability::Wol(t) => write!(f, "lan:wol:{t}"),
             LanCapability::Listen(n) => write!(f, "lan:listen:{n}"),
             LanCapability::AdvertiseMdns(t) => write!(f, "lan:advertise:mdns:{t}"),
@@ -686,6 +717,9 @@ mod tests {
             "lan:discover:mdns:_hue._tcp.local.",
             "lan:discover:ssdp:urn:schemas-upnp-org:device:ZonePlayer:1",
             "lan:discover:hosts",
+            "lan:tls:repin:{discovered}",
+            "lan:tls:repin:{config.hosts}",
+            "lan:tls:repin:192.168.1.0/24",
             "lan:wol:{config.mac}",
             "lan:listen:hap",
             "lan:advertise:mdns:_hap._tcp.local.",
@@ -707,6 +741,11 @@ mod tests {
         assert_eq!(p("lan:discover:hosts").unwrap().extension(), SCAN_EXTENSION);
         assert_eq!(p("lan:discover:hosts").unwrap().kind(), "lan:discover:hosts");
         assert_eq!(p("lan:discover:hosts").unwrap().scope(), "");
+        let repin = p("lan:tls:repin:{config.hosts}").unwrap();
+        assert_eq!(repin, LanCapability::TlsRepin(LanTarget::Config("hosts".into())));
+        assert_eq!(repin.extension(), EXTENSION);
+        assert_eq!(repin.kind(), "lan:tls:repin");
+        assert_eq!(repin.scope(), "{config.hosts}");
         assert_eq!(
             p("lan:tcp:{config.host}:20554").unwrap(),
             LanCapability::Tcp(LanTarget::Config("host".into()), LanPort::Fixed(20554))
@@ -731,6 +770,12 @@ mod tests {
             "lan:discover:ssdp:",
             "lan:discover:hosts:extra",
             "lan:discover:host",
+            "lan:tls:repin",
+            "lan:tls:repin:",
+            "lan:tls:repin:example.com",
+            "lan:tls:repin:{config.}",
+            "lan:tls:pin:{discovered}",
+            "lan:tls:{discovered}",
             "lan:wol:{discovered}",
             "lan:wol:192.168.1.0/24",
             "lan:udp:{config.host}",
@@ -786,6 +831,9 @@ mod tests {
         assert_eq!(p("lan:tcp:{config.host}:20554").unwrap().risk(), Risk::Review);
         assert_eq!(p("lan:discover:mdns:_hue._tcp.local.").unwrap().risk(), Risk::Low);
         assert_eq!(p("lan:discover:hosts").unwrap().risk(), Risk::Low);
+        assert_eq!(p("lan:tls:repin:{discovered}").unwrap().risk(), Risk::Review);
+        assert_eq!(p("lan:tls:repin:{config.hosts}").unwrap().risk(), Risk::Review);
+        assert_eq!(p("lan:tls:repin:10.0.0.0/8").unwrap().risk(), Risk::High);
         assert_eq!(p("lan:udp:10.0.0.0/8:1").unwrap().risk(), Risk::High);
         assert_eq!(p("lan:udp:{discovered}:38899").unwrap().risk(), Risk::Review);
         assert_eq!(p("lan:udp-broadcast:38899").unwrap().risk(), Risk::Low);

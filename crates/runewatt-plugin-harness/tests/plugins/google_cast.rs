@@ -244,25 +244,51 @@ fn says_when_nothing_is_found() {
     assert_eq!(h.state(&tv_id(&h)).state, "playing");
 }
 
+/// Restarts the TV with a new certificate, as Cast devices do every few days, and gives the
+/// plugin time to reconnect.
+fn new_certificate(h: &mut Harness, tv: &Cast, target: &str) {
+    tv.state().offline = true;
+    h.advance(Duration::from_secs(2)).unwrap();
+    h.host_mut().lan.net = Box::new(tv_on(FakeNet::new(), tv).cert(target, &"bb".repeat(32)));
+    tv.state().offline = false;
+    h.advance(Duration::from_secs(400)).unwrap();
+}
+
 #[test]
-fn explains_a_changed_certificate() {
+fn follows_a_changed_certificate() {
     let tv = Cast::playing();
     let target = format!("{TV_IP}:8009");
     let mut h = started(tv_on(FakeNet::new(), &tv).cert(&target, &"aa".repeat(32)), json!({}));
     let lr = tv_id(&h);
     assert_eq!(h.state(&lr).state, "playing");
-    assert!(h.host().lan.pins.contains_key(&target));
+    assert_eq!(h.host().lan.pins[&target], "aa".repeat(32));
 
-    // The device restarts with a new certificate, as Cast devices do every few days.
-    tv.state().offline = true;
-    h.advance(Duration::from_secs(2)).unwrap();
-    h.host_mut().lan.net = Box::new(tv_on(FakeNet::new(), &tv).cert(&target, &"bb".repeat(32)));
-    tv.state().offline = false;
-    h.advance(Duration::from_secs(400)).unwrap();
+    // With lan:tls:repin the host moves the pin and the TV comes back.
+    new_certificate(&mut h, &tv, &target);
+    assert_eq!(h.state(&lr).state, "playing");
+    assert_eq!(h.state(&h.find("sensor", "connection")).state, "connected");
+    assert_eq!(h.host().lan.pins[&target], "bb".repeat(32));
+    let repinned = format!("{target} presented a new certificate; re-pinned bbbbbbbbbbbb...");
+    assert!(h.host().logs.iter().any(|(_, m)| m.contains(&repinned)), "{:?}", h.host().logs);
+}
+
+#[test]
+fn explains_a_changed_certificate_when_repinning_is_declined() {
+    let tv = Cast::playing();
+    let target = format!("{TV_IP}:8009");
+    let net = tv_on(FakeNet::new(), &tv).cert(&target, &"aa".repeat(32));
+    let mut h = Harness::new("google-cast").net(net).revoke("lan:tls:repin:{discovered}").build().unwrap();
+    h.init().unwrap();
+    let lr = tv_id(&h);
+    assert_eq!(h.state(&lr).state, "playing");
+
+    new_certificate(&mut h, &tv, &target);
     assert_eq!(h.state(&lr).state, "unavailable");
+    assert_eq!(h.host().lan.pins[&target], "aa".repeat(32));
     let conn = h.find("sensor", "connection");
     let why = h.attr(&conn, "error");
     assert!(why.as_str().unwrap().contains("different TLS certificate"), "{why}");
+    assert!(why.as_str().unwrap().contains("accept a device's new certificate"), "{why}");
 }
 
 #[test]

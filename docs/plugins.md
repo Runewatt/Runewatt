@@ -296,7 +296,16 @@ so LAN access is a separate, opt-in extension:
 trust-on-first-use`, plus optional `server-name`, `verify-hostname` (Lutron bridges and TVs
 present certificates that don't name their IP; chain and pin checks still apply) and
 `client-identity` (a keystore entry). Pins are checked by the host before any request
-bytes are sent, and survive restarts.
+bytes are sent, and survive restarts. A trust-on-first-use pin is permanent: a device that
+later presents another certificate is refused (`denied`, "certificate changed"). For devices
+that replace their self-signed certificate on their own (Google Cast does every few days), a
+plugin may also ask for `lan:tls:repin:<target>` (v0.9.29): with it the host replaces the pin
+for a matching host with the new certificate, logs `<target> presented a new certificate;
+re-pinned <fingerprint>...` at info level and lets the connection go ahead. It changes nothing
+for `public-roots`, `ca-pem` or `cert-sha256` trust, reaches no host the plugin's other grants
+and the LAN rules don't already allow, and is rated review: a machine on the LAN that takes
+over the device's address would be accepted in its place. Hosts before v0.9.29 cannot install
+packages requesting it.
 
 **Listeners and push.** A listener's port is chosen by the host (stable per plugin and
 name, from 21070 up, so paired clients find it again). While a plugin has a listener, the
@@ -413,6 +422,7 @@ was written and how each port was opened.
 | `lan:discover:mdns:<type>` | browse one service type (`_hue._tcp.local.`) | low |
 | `lan:discover:ssdp:<st>` | search one SSDP target | low |
 | `lan:discover:hosts` | `runewatt:scan`: the hosts Runewatt's own scan matched to the plugin's `discovery` patterns (no argument) | low |
+| `lan:tls:repin:<target>` | a trust-on-first-use pin for `<target>` follows a new certificate instead of refusing it (v0.9.29) | review; high for wide CIDRs |
 | `lan:wol:{config.<key>}` | magic packets to the MAC in that config field (one MAC, or a list of them) | low |
 | `lan:listen:<name>` | one host-owned listener | review |
 | `lan:advertise:mdns:<type>` | announce the plugin's own listeners under one type | review |
@@ -467,7 +477,7 @@ attacks each one with the `sandbox-probe` fixture.
 | Default gateway only through `{config.*}` (typed by the user), never via CIDR or `{discovered}` | attacking the router admin page |
 | Discovery returns only LAN addresses, only for the declared type | using mDNS/SSDP to map the network |
 | ≤ 8 open sockets, ≤ 30 connects/min, ≤ 32 *new* targets/hour, ≤ 6 discovery calls/min, ≤ 300 LAN HTTP/min, ≤ 4 WoL/min | scanning, socket floods |
-| Trust-on-first-use and `cert-sha256` pins enforced by the host, persisted, removed with the plugin; at most 1024 first-use pins per plugin, never evicted: past that a new, unpinned target is refused with a log line | a swapped device or man in the middle |
+| Trust-on-first-use and `cert-sha256` pins enforced by the host, persisted, removed with the plugin; at most 1024 first-use pins per plugin, never evicted: past that a new, unpinned target is refused with a log line. Only a `lan:tls:repin` grant for the host moves a first-use pin, logged at info level | a swapped device or man in the middle |
 | Every new (kind, address, port) audited and logged | silent lateral movement |
 | Listeners: host-chosen ports, LAN clients only (no loopback, public or metadata peers), ≤ 4 listeners, ≤ 16 inbound connections, ≤ 120 accepts/min, new clients audited | a backdoor to the internet or to local programs |
 | Announcements: only the plugin's own listener ports, only declared types, host-filled addresses, bounded TXT, ≤ 4 records, ≤ 20 updates/min; closing a listener withdraws them | spoofing other devices or services, mDNS floods |

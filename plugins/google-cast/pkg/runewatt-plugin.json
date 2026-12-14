@@ -6,7 +6,7 @@
   "api": "0.2.0",
   "extensions": ["runewatt:lan@0.1.0"],
   "setup": {
-    "instructions": "Cast devices are found on the network by themselves: Chromecasts, Google TV, Nest and Google Home speakers and displays, TVs and speakers with Chromecast built-in, and speaker groups. Nothing has to be turned on for them. Choose Test connection to look for them. If they are on another subnet or VLAN, or the network blocks mDNS, enter their addresses in Settings. The first connection to a device trusts its own certificate; Cast devices replace it every few days, and Runewatt can't follow that yet, so a device can stop answering until its pin is cleared.",
+    "instructions": "Cast devices are found on the network by themselves: Chromecasts, Google TV, Nest and Google Home speakers and displays, TVs and speakers with Chromecast built-in, and speaker groups. Nothing has to be turned on for them. Choose Test connection to look for them. If they are on another subnet or VLAN, or the network blocks mDNS, enter their addresses in Settings. The first connection to a device trusts its own certificate, and when the device replaces it, as Cast devices do every few days, Runewatt accepts the new one.",
     "status_entity": { "domain": "sensor", "unique_id": "connection" },
     "test_service": "google_cast.discover"
   },
@@ -29,6 +29,14 @@
     {
       "capability": "lan:tcp:{config.hosts}:8009",
       "reason": "Controls the Cast devices at the addresses you entered."
+    },
+    {
+      "capability": "lan:tls:repin:{discovered}",
+      "reason": "Cast devices replace their self-signed certificate every few days. This accepts the new one from a device it found, which would otherwise be refused and stop working. A machine on your network that took over a device's address would be accepted the same way."
+    },
+    {
+      "capability": "lan:tls:repin:{config.hosts}",
+      "reason": "The same for the Cast devices at the addresses you entered: their new certificate is accepted instead of refused."
     }
   ],
   "discovery": {

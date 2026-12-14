@@ -4,7 +4,7 @@ Google Cast devices on the local network: Chromecast, Google TV, Nest and Google
 
 - Package id: `runewatt.google-cast`
 - Domain: `google_cast`
-- Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
+- Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan)) and Runewatt v0.9.29 or later (`lan:tls:repin`)
 
 ## Setup
 
@@ -17,7 +17,7 @@ Nothing to set up on the devices: they are found on the network by mDNS (`_googl
 - **entities**: one media player per device (`cast-<id>`, the `id` from its mDNS record, or `cast-host-<address>` for an address typed in): `off` when no app runs (or only the ambient screen), `idle` when an app runs with nothing loaded, else `playing`, `paused` or `buffering`. Attributes: volume and mute, the app's name and id, and the media's title, artist, album, series, artwork, length and position. A `connection` diagnostic sensor says how many devices answer.
 - **play_media**: an http(s) URL. Starts the Default Media Receiver (`CC1AD845`) when another app (or none) runs, then `LOAD`s the URL. The content type is taken from `media_content_type` when it is a MIME type, else from the URL's extension, else from the kind (`music`, `video`, `image`). Optional `extra`: `title`, `thumb` (an image URL) and `stream_type` (`live`).
 - **connections**: the host allows a plugin 8 connections at once, so 7 devices stay connected; any more are visited in turn every 30 seconds or so, and a command to one of them opens a short connection. A device that stops answering is retried with a growing delay (5 seconds up to 5 minutes) and its player shows unavailable meanwhile.
-- **certificates**: Cast devices present a self-signed certificate, trusted the first time it is seen (`Trust::TrustOnFirstUse`, pinned per address and port). Cast devices replace that certificate every few days, and the `runewatt:lan@0.1.0` trust modes have no way to accept a rotating self-signed certificate yet, so a device refuses to connect once its certificate changes, until its pin is cleared. The player shows unavailable and the connection sensor explains why. See [docs/standards.md](../../docs/standards.md).
+- **certificates**: Cast devices present a self-signed certificate, trusted the first time it is seen (`Trust::TrustOnFirstUse`, pinned per address and port). Cast devices replace that certificate every few days, so the plugin asks for `lan:tls:repin:{discovered}` and `lan:tls:repin:{config.hosts}`: with them the host moves the pin to the new certificate (logged at info level) and the connection goes ahead. The cost: a machine on the network that took over a device's address would be accepted too. If those permissions are declined, a device is refused once its certificate changes, until its pin is cleared; the player shows unavailable and the connection sensor explains why.
 - **not yet**: turning on (Cast devices have no power-on command), next and previous track, queues, the device's own name for an address typed in, and authenticating the device (the sender doesn't check the device's Cast certificate chain).
 - **reference**: the CASTV2 protocol as documented by open-source Cast senders (the `cast_channel.proto` message definition, and the receiver and media namespaces described in the Google Cast developer documentation for Web Receivers and the Media Playback Messages reference).
 
