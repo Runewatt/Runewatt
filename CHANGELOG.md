@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.22 (2026-12-14)
+
+- UniFi Protect 0.2.0 signs in with a local account's username and password from UniFi Protect > People (an API key still works), with live events, snapshots and video streams over that session.
+
 ## v0.9.21 (2026-12-14)
 
 - Plugins run again with process isolation on: the plugin process's sandbox stopped them at their first memory allocation since 0.9.10.
