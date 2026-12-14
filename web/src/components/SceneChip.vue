@@ -5,25 +5,30 @@ import Icon from './Icon.vue'
 import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
 import { entityName } from '@/utils/entity'
+import { useBusy, vBusy } from '@/composables/busy'
 
 const props = defineProps<{ entity: HassEntity }>()
 const hass = useHass()
 const toasts = useToasts()
 const flash = ref(0)
+const busy = useBusy()
 
-async function activate() {
+function activate() {
+  if (busy.is()) return
   flash.value++
-  try {
-    await hass.callService('scene', 'turn_on', undefined, { entity_id: props.entity.entity_id })
-    toasts.push(`${entityName(props.entity)} is on`, 'success')
-  } catch {
-    /* error toast already shown */
-  }
+  void busy.run(async () => {
+    try {
+      await hass.callService('scene', 'turn_on', undefined, { entity_id: props.entity.entity_id })
+      toasts.push(`${entityName(props.entity)} is on`, 'success')
+    } catch {
+      /* error toast already shown */
+    }
+  })
 }
 </script>
 
 <template>
-  <button class="scene" type="button" @click="activate">
+  <button v-busy="busy.is()" class="scene" type="button" @click="activate">
     <span :key="flash" class="burst" :class="{ go: flash > 0 }" aria-hidden="true"></span>
     <Icon name="sparkle" :size="18" />
     <span>{{ entityName(entity) }}</span>

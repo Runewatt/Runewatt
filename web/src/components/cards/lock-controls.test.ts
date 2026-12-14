@@ -52,10 +52,11 @@ describe('lock controls', () => {
     let reject!: (error: Error) => void
     state.callService.mockReturnValue(new Promise((_, fail) => { reject = fail }))
     await setCode(el, '0123'); button(el, 'Unlock').click(); await flush()
-    button(el, 'Unlock').click(); expect(state.callService).toHaveBeenCalledTimes(1)
+    expect(button(el, 'Unlock').getAttribute('aria-busy')).toBe('true'); expect(button(el, 'Lock').disabled).toBe(true)
+    button(el, 'Unlock').click(); button(el, 'Lock').click(); expect(state.callService).toHaveBeenCalledTimes(1)
     expect(el.querySelector('input')!.value).toBe('')
     reject(new Error('timeout')); await flush()
-    expect(el.querySelector('fieldset')!.disabled).toBe(false)
+    expect(button(el, 'Unlock').getAttribute('aria-busy')).toBeNull(); expect(button(el, 'Lock').disabled).toBe(false)
     vi.advanceTimersByTime(10000); expect(state.callService).toHaveBeenCalledTimes(1)
   })
   it('clears draft codes when switching locks or their code requirements', async () => {

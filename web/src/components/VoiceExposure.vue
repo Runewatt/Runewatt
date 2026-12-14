@@ -75,7 +75,13 @@ const found = computed(() => {
 })
 const rows = computed(() => found.value?.rows ?? using.value.map(rowOf).sort(byPlace))
 
-async function expose(r: Row, on: boolean) {
+async function expose(r: Row, box: HTMLInputElement) {
+  // One change at a time; the switch shows the new choice at once and a spinner beside it until it's saved.
+  if (busy.value) {
+    box.checked = r.on
+    return
+  }
+  const on = box.checked
   busy.value = r.id
   markSeen('voice-exposure')
   try {
@@ -113,9 +119,10 @@ async function expose(r: Row, on: boolean) {
           </span>
           <span v-if="r.asks && r.on" class="badge">{{ t('ve.asks') }}</span>
           <label class="switch">
-            <input type="checkbox" role="switch" :checked="r.on" :disabled="busy === r.id" :aria-label="t('ve.can_use', { name: r.name })" @change="expose(r, ($event.target as HTMLInputElement).checked)" />
+            <input type="checkbox" role="switch" :checked="r.on" :aria-busy="busy === r.id || undefined" :aria-label="t('ve.can_use', { name: r.name })" @change="expose(r, $event.target as HTMLInputElement)" />
             <span class="track" aria-hidden="true"><span class="thumb"></span></span>
           </label>
+          <span class="busy-spinner" :class="{ on: busy === r.id }" aria-hidden="true" />
         </li>
       </ul>
       <p v-if="found?.more" class="hint">{{ t('ve.more', { count: found.more }) }}</p>

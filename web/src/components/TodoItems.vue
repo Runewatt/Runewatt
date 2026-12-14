@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import type { HassEntity } from '@/ha/types'
 import { useHass } from '@/stores/hass'
 import { locale, t } from '@/i18n'
+import { vBusy } from '@/composables/busy'
 
 interface Item { uid: string; summary: string; status: 'needs_action' | 'completed'; due?: string | null; description?: string; revision?: string }
 const props = defineProps<{ entity: HassEntity }>()
@@ -10,6 +11,8 @@ const hass = useHass()
 const items = ref<Item[] | null>(null)
 const failed = ref(false)
 const busy = ref(false)
+/** The control that started the change in `busy`: it shows a spinner until the list is read again; the others wait. */
+const acting = ref('')
 const loading = ref(false)
 const uncertain = ref(false)
 const showCompleted = ref(true)
@@ -22,7 +25,10 @@ watch(editor, async value => {
 })
 const visible = computed(() => items.value?.filter(i => showCompleted.value || i.status !== 'completed') ?? [])
 const can = (flag: number) => (Number(props.entity.attributes.supported_features ?? 0) & flag) !== 0 && hass.mode !== 'share'
-const ready = computed(() => !!hass.conn && !hass.stale && !['unavailable', 'unknown'].includes(props.entity.state) && items.value !== null && !failed.value && !loading.value && !busy.value)
+const usable = computed(() => !!hass.conn && !hass.stale && !['unavailable', 'unknown'].includes(props.entity.state) && items.value !== null && !failed.value)
+const ready = computed(() => usable.value && !loading.value && !busy.value)
+const held = (key: string) => busy.value && acting.value === key
+const waits = (key: string) => (busy.value || loading.value) && !held(key)
 let generation = 0
 let received = 0
 let refreshRead: (() => Promise<void>) | undefined
@@ -65,11 +71,12 @@ function open(item: Item | null) {
   editor.value = { original: item ? { ...item } : null, title: item?.summary ?? '', description: item?.description ?? '', dueKind: !item?.due ? 'none' : item.due.length === 10 ? 'date' : 'datetime', due: item?.due ?? '' }
 }
 const revision = (item: Item) => props.entity.attributes.supports_revision === true && item.revision ? { expected_revision: item.revision } : {}
-async function change(service: string, data: Record<string, unknown>, closeEditor = false) {
+async function change(key: string, service: string, data: Record<string, unknown>, closeEditor = false) {
   if (!ready.value) return
   const current = generation
   const id = props.entity.entity_id
   const refresh = refreshRead
+  acting.value = key
   busy.value = true
   uncertain.value = false
   try {
@@ -79,7 +86,9 @@ async function change(service: string, data: Record<string, unknown>, closeEdito
     // The server may already have applied a change. Keep drafts and never resend it.
     if (current === generation) uncertain.value = true
   } finally {
-    if (current === generation) { busy.value = false; await refresh?.() }
+    // Busy until the list shows the change, so the pressed control doesn't come back early.
+    if (current === generation) await refresh?.()
+    if (current === generation) busy.value = false
   }
 }
 function save() {
@@ -95,7 +104,7 @@ function save() {
     else data.due_date = due
   }
   if (original && Object.keys(data).every(key => ['item', 'expected_revision'].includes(key))) { editor.value = null; return }
-  void change(original ? 'update_item' : 'add_item', data, true)
+  void change('save', original ? 'update_item' : 'add_item', data, true)
 }
 function dueLabel(due: string) {
   const date = new Date(due)
@@ -108,7 +117,7 @@ function dueLabel(due: string) {
   <section class="tasks" :aria-label="t('todo.title')" :aria-busy="busy || loading">
     <div class="tools">
       <label><input v-model="showCompleted" type="checkbox" />{{ t('todo.show_completed') }}</label>
-      <button type="button" :disabled="loading || busy || !hass.conn" @click="refreshRead?.()">{{ t('todo.refresh') }}</button>
+      <button v-busy="loading && !busy" type="button" :disabled="busy || !hass.conn" @click="refreshRead?.()">{{ t('todo.refresh') }}</button>
       <button v-if="can(1)" type="button" :disabled="!ready" @click="open(null)">{{ t('todo.add') }}</button>
     </div>
     <p v-if="uncertain" role="alert">{{ t('todo.unconfirmed') }}</p>
@@ -117,23 +126,23 @@ function dueLabel(due: string) {
     <p v-else-if="!visible.length">{{ t('todo.empty') }}</p>
     <ul>
       <li v-for="item in visible" :key="item.uid" :data-task="item.uid">
-        <button class="check" type="button" role="checkbox" :aria-checked="item.status === 'completed'" :aria-label="t('todo.complete', { name: item.summary })" :disabled="!ready || !can(4)" @click="change('update_item', { item: item.uid, status: item.status === 'completed' ? 'needs_action' : 'completed', ...revision(item) })">{{ item.status === 'completed' ? '✓' : '○' }}</button>
+        <button class="check" type="button" role="checkbox" :aria-checked="item.status === 'completed'" :aria-label="t('todo.complete', { name: item.summary })"  v-busy="held(`check:${item.uid}`)" :disabled="!usable || !can(4) || waits(`check:${item.uid}`)" @click="change(`check:${item.uid}`, 'update_item', { item: item.uid, status: item.status === 'completed' ? 'needs_action' : 'completed', ...revision(item) })">{{ item.status === 'completed' ? '✓' : '○' }}</button>
         <div class="task-text"><span :class="{ completed: item.status === 'completed' }">{{ item.summary }}</span><small v-if="item.due">{{ t('todo.due', { date: dueLabel(item.due) }) }}</small><p v-if="item.description">{{ item.description }}</p></div>
         <button v-if="can(4) || can(2)" type="button" :disabled="!ready" :aria-label="t('todo.edit_named', { name: item.summary })" @click="open(item)">{{ t('todo.edit') }}</button>
       </li>
     </ul>
     <form v-if="editor" ref="editorForm" class="editor" @submit.prevent="save">
       <h3>{{ editor.original ? t('todo.edit') : t('todo.add') }}</h3>
-      <label>{{ t('todo.name') }}<input v-model="editor.title" required maxlength="1024" :disabled="busy || (!!editor.original && !can(4))" /></label>
-      <label v-if="can(64)">{{ t('todo.description') }}<textarea v-model="editor.description" rows="3" maxlength="8192" :disabled="busy" /></label>
+      <label>{{ t('todo.name') }}<input v-model="editor.title" required maxlength="1024" :disabled="!!editor.original && !can(4)" :readonly="busy" /></label>
+      <label v-if="can(64)">{{ t('todo.description') }}<textarea v-model="editor.description" rows="3" maxlength="8192" :readonly="busy" /></label>
       <template v-if="can(16) || can(32)">
         <label>{{ t('todo.due_kind') }}<select v-model="editor.dueKind" :disabled="busy" @change="editor.due = ''"><option value="none">{{ t('todo.no_due') }}</option><option v-if="can(16)" value="date">{{ t('todo.date') }}</option><option v-if="can(32)" value="datetime">{{ t('todo.datetime') }}</option></select></label>
-        <label v-if="editor.dueKind !== 'none'">{{ editor.dueKind === 'date' ? t('todo.date') : t('todo.datetime') }}<input v-model="editor.due" :type="editor.dueKind === 'date' ? 'date' : 'text'" required :disabled="busy" :placeholder="editor.dueKind === 'datetime' ? '2026-12-25T09:00:00-05:00' : undefined" /><small v-if="editor.dueKind === 'datetime'">{{ t('todo.offset') }}</small></label>
+        <label v-if="editor.dueKind !== 'none'">{{ editor.dueKind === 'date' ? t('todo.date') : t('todo.datetime') }}<input v-model="editor.due" :type="editor.dueKind === 'date' ? 'date' : 'text'" required :readonly="busy" :placeholder="editor.dueKind === 'datetime' ? '2026-12-25T09:00:00-05:00' : undefined" /><small v-if="editor.dueKind === 'datetime'">{{ t('todo.offset') }}</small></label>
       </template>
       <div class="tools">
-        <button v-if="editor.original ? can(4) : can(1)" type="submit" :disabled="!ready || !editor.title.trim()">{{ t('todo.save') }}</button>
+        <button v-if="editor.original ? can(4) : can(1)" v-busy="held('save')" type="submit" :disabled="!usable || !editor.title.trim() || waits('save')">{{ t('todo.save') }}</button>
         <button type="button" :disabled="busy" @click="editor = null">{{ t('todo.cancel') }}</button>
-        <button v-if="editor.original && can(2)" class="remove" type="button" :disabled="!ready" @click="change('remove_item', { item: editor.original.uid, ...revision(editor.original) }, true)">{{ t('todo.delete') }}</button>
+        <button v-if="editor.original && can(2)" v-busy="held('remove')" class="remove" type="button" :disabled="!usable || waits('remove')" @click="change('remove', 'remove_item', { item: editor.original.uid, ...revision(editor.original) }, true)">{{ t('todo.delete') }}</button>
       </div>
     </form>
   </section>

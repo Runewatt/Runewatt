@@ -29,7 +29,7 @@ async function save(labels: string[]) {
 <template>
   <section v-if="device" class="device-labels" data-testid="device-labels" :aria-label="t('lb.device_labels')">
     <span class="title">{{ t('lb.labels') }}<NewPip id="floors-labels" /></span>
-    <LabelPicker :model-value="device.labels ?? []" :disabled="busy" @update:model-value="save" />
+    <LabelPicker :model-value="device.labels ?? []" :busy="busy" @update:model-value="save" />
   </section>
 </template>
 

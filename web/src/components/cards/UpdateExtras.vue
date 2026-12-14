@@ -3,10 +3,14 @@ import { computed, ref, watch } from 'vue'
 import type { HassEntity } from '@/ha/types'
 import { useHass } from '@/stores/hass'
 import { t } from '@/i18n'
+import { useBusy, vBusy } from '@/composables/busy'
 const props = defineProps<{ entity: HassEntity }>()
-const hass = useHass(), busy = ref(false)
+const hass = useHass()
+// One request at a time: the pressed button shows it's working; the others wait.
+const busy = useBusy()
+const other = (key: string) => busy.any.value && !busy.is(key)
 const attrs = computed(() => props.entity.attributes)
-const disabled = computed(() => busy.value || !!hass.stale || ['unknown', 'unavailable'].includes(props.entity.state) || attrs.value.in_progress === true)
+const disabled = computed(() => !!hass.stale || ['unknown', 'unavailable'].includes(props.entity.state) || attrs.value.in_progress === true)
 const installable = computed(() => !!(Number(attrs.value.supported_features) & 1))
 const available = computed(() => props.entity.state === 'on' || typeof attrs.value.skipped_version === 'string')
 const progress = computed(() => typeof attrs.value.update_percentage === 'number' && Number.isFinite(attrs.value.update_percentage) && attrs.value.update_percentage >= 0 && attrs.value.update_percentage <= 100 ? attrs.value.update_percentage : undefined)
@@ -17,13 +21,13 @@ const releaseUrl = computed(() => {
 // A successful request is not an installation report. Avoid duplicate clicks while waiting.
 const sent = ref(false)
 watch(() => [props.entity.entity_id, attrs.value.installed_version, attrs.value.latest_version, attrs.value.in_progress, attrs.value.update_percentage], () => { sent.value = false })
-async function send(service: 'install' | 'skip' | 'clear_skipped') {
-  if (disabled.value || (service === 'install' && (!installable.value || !available.value || sent.value))) return
-  busy.value = true
+function send(service: 'install' | 'skip' | 'clear_skipped') {
+  if (disabled.value || busy.any.value || (service === 'install' && (!installable.value || !available.value || sent.value))) return
   const id = props.entity.entity_id, installed = attrs.value.installed_version, latest = attrs.value.latest_version
-  try { await hass.callService('update', service, {}, { entity_id: id }); if (service === 'install' && props.entity.entity_id === id && attrs.value.in_progress !== true && attrs.value.installed_version === installed && attrs.value.latest_version === latest) sent.value = true }
-  catch { /* Failures stay in the store; never retry an installation automatically. */ }
-  finally { busy.value = false }
+  void busy.run(service, async () => {
+    try { await hass.callService('update', service, {}, { entity_id: id }); if (service === 'install' && props.entity.entity_id === id && attrs.value.in_progress !== true && attrs.value.installed_version === installed && attrs.value.latest_version === latest) sent.value = true }
+    catch { /* Failures stay in the store; never retry an installation automatically. */ }
+  })
 }
 </script>
 <template>
@@ -41,9 +45,9 @@ async function send(service: 'install' | 'skip' | 'clear_skipped') {
     <a v-if="releaseUrl" :href="releaseUrl" target="_blank" rel="noopener noreferrer">{{ t('device_update.release_notes') }}</a>
     <p v-if="attrs.mqtt_update_error" class="muted">{{ attrs.mqtt_update_error }}</p>
     <div class="actions">
-      <button v-if="installable && available" class="btn" type="button" data-action="install" :disabled="disabled || sent" @click="send('install')">{{ t('device_update.install') }}</button>
-      <button v-if="available && !attrs.skipped_version" class="btn" type="button" data-action="skip" :disabled="disabled" @click="send('skip')">{{ t('device_update.skip') }}</button>
-      <button v-if="attrs.skipped_version" class="btn" type="button" data-action="clear_skipped" :disabled="disabled" @click="send('clear_skipped')">{{ t('device_update.show') }}</button>
+      <button v-if="installable && available" class="btn" type="button" data-action="install"  v-busy="busy.is('install')" :disabled="disabled || sent || other('install')" @click="send('install')">{{ t('device_update.install') }}</button>
+      <button v-if="available && !attrs.skipped_version" class="btn" type="button" data-action="skip"  v-busy="busy.is('skip')" :disabled="disabled || other('skip')" @click="send('skip')">{{ t('device_update.skip') }}</button>
+      <button v-if="attrs.skipped_version" class="btn" type="button" data-action="clear_skipped"  v-busy="busy.is('clear_skipped')" :disabled="disabled || other('clear_skipped')" @click="send('clear_skipped')">{{ t('device_update.show') }}</button>
     </div>
   </section>
 </template>

@@ -8,6 +8,7 @@ import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { useToasts } from '@/stores/toasts'
 import { t } from '@/i18n'
+import { useBusy, vBusy } from '@/composables/busy'
 import { canChangeId, entityPatch, findDevice, formFor, validEntityId, VOICE_SENSITIVE, type EntityForm } from '@/ha/registry'
 import type { HassEntity } from '@/ha/types'
 
@@ -44,50 +45,53 @@ const idError = computed(() =>
     ? t('es.id_rule', { domain: domain.value })
     : '',
 )
-const saving = ref(false)
+const busy = useBusy()
 
-async function save() {
+function save() {
   const p = patch.value
   if (!p || !entry.value || idError.value) return
-  saving.value = true
-  try {
-    await hass.edit({ type: 'config/entity_registry/update', entity_id: entry.value.entity_id, ...p })
-    if (typeof p.new_entity_id === 'string') ui.openEntity(p.new_entity_id)
-    toasts.push(t('ed.saved'), 'success')
-  } catch {
-    /* toasted */
-  } finally {
-    saving.value = false
-  }
+  const id = entry.value.entity_id
+  void busy.run('save', async () => {
+    try {
+      await hass.edit({ type: 'config/entity_registry/update', entity_id: id, ...p })
+      if (typeof p.new_entity_id === 'string') ui.openEntity(p.new_entity_id)
+      toasts.push(t('ed.saved'), 'success')
+    } catch {
+      /* toasted */
+    }
+  })
 }
-
 function reset() {
   if (entry.value) form.value = formFor(entry.value, deviceClass.value)
 }
 
-async function disable() {
+function disable() {
   const e = entry.value
-  if (!e) return
+  if (!e || busy.is('disable')) return
   const name = String(props.entity.attributes.friendly_name ?? e.entity_id)
   if (!confirm(t('es.disable_confirm', { name }))) return
-  try {
-    await hass.edit({ type: 'config/entity_registry/update', entity_id: e.entity_id, disabled_by: 'user' })
-    ui.closeEntity()
-    toasts.push(t('es.disabled', { name }), 'success')
-  } catch {
-    /* toasted */
-  }
+  void busy.run('disable', async () => {
+    try {
+      await hass.edit({ type: 'config/entity_registry/update', entity_id: e.entity_id, disabled_by: 'user' })
+      ui.closeEntity()
+      toasts.push(t('es.disabled', { name }), 'success')
+    } catch {
+      /* toasted */
+    }
+  })
 }
 
-async function remove() {
+function remove() {
   const e = entry.value
-  if (!e || !confirm(t('es.remove_confirm', { id: e.entity_id }))) return
-  try {
-    await hass.edit({ type: 'config/entity_registry/remove', entity_id: e.entity_id })
-    ui.closeEntity()
-  } catch {
-    /* toasted */
-  }
+  if (!e || busy.is('remove') || !confirm(t('es.remove_confirm', { id: e.entity_id }))) return
+  void busy.run('remove', async () => {
+    try {
+      await hass.edit({ type: 'config/entity_registry/remove', entity_id: e.entity_id })
+      ui.closeEntity()
+    } catch {
+      /* toasted */
+    }
+  })
 }
 </script>
 
@@ -138,13 +142,13 @@ async function remove() {
       </label>
       <p class="hint">{{ t('es.hint') }}</p>
       <div class="row">
-        <button type="submit" class="btn btn-primary btn-small" :disabled="!patch || !!idError || saving" data-testid="entity-save">
-          {{ saving ? t('eg.saving') : t('gen.save') }}
+        <button v-busy="busy.is('save')" type="submit" class="btn btn-primary btn-small" :disabled="!patch || !!idError" data-testid="entity-save">
+          {{ t('gen.save') }}
         </button>
         <button v-if="patch" type="button" class="btn btn-ghost btn-small" @click="reset">{{ t('es.undo') }}</button>
         <span class="grow"></span>
-        <button v-if="restored" type="button" class="btn btn-danger btn-small" @click="remove"><Icon name="trash" :size="16" />{{ t('ap.remove') }}</button>
-        <button type="button" class="btn btn-danger btn-small" data-testid="entity-disable" @click="disable">{{ t('es.disable') }}</button>
+        <button v-if="restored" v-busy="busy.is('remove')" type="button" class="btn btn-danger btn-small" @click="remove"><Icon name="trash" :size="16" />{{ t('ap.remove') }}</button>
+        <button v-busy="busy.is('disable')" type="button" class="btn btn-danger btn-small" data-testid="entity-disable" @click="disable">{{ t('es.disable') }}</button>
       </div>
     </form>
   </section>

@@ -3,13 +3,16 @@ import { computed, ref, watch } from 'vue'
 import type { HassEntity } from '@/ha/types'
 import { useHass } from '@/stores/hass'
 import { t } from '@/i18n'
+import { useBusy, vBusy } from '@/composables/busy'
 import { stateWord } from '@/utils/entity'
 
 const props = defineProps<{ entity: HassEntity }>()
 const hass = useHass()
-const busy = ref(false)
+// One command at a time: the pressed control shows it's working; the others wait.
+const busy = useBusy()
+const other = (key: string) => busy.any.value && !busy.is(key)
 const a = computed(() => props.entity.attributes)
-const disabled = computed(() => busy.value || props.entity.state === 'unavailable' || !!hass.stale)
+const disabled = computed(() => props.entity.state === 'unavailable' || !!hass.stale)
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const features = computed(() => Number(a.value.supported_features) || 0)
 const unit = computed(() => typeof a.value.temperature_unit === 'string' ? a.value.temperature_unit : '')
@@ -25,19 +28,20 @@ const mode = computed(() => typeof a.value.operation_mode === 'string' ? a.value
   : modes.value.includes(props.entity.state) ? props.entity.state : '')
 function reset() { temperature.value = finite(a.value.temperature) ? a.value.temperature : '' }
 watch([() => props.entity.entity_id, () => props.entity.state, () => a.value.temperature, min, max, unit, features], reset, { immediate: true })
-async function send(service: string, data?: Record<string, unknown>) {
-  if (disabled.value) return
+function send(service: string, data?: Record<string, unknown>) {
+  if (disabled.value || busy.any.value) return
   const id = props.entity.entity_id
-  busy.value = true
-  try { await hass.callService('water_heater', service, data, { entity_id: id }) }
-  catch { /* The store presents the error; device commands are not retried automatically. */ }
-  finally { busy.value = false; if (props.entity.entity_id === id) reset() }
+  void busy.run(service, async () => {
+    try { await hass.callService('water_heater', service, data, { entity_id: id }) }
+    catch { /* The store presents the error; device commands are not retried automatically. */ }
+    finally { if (props.entity.entity_id === id) reset() }
+  })
 }
-function setTemperature() { if (valid.value) void send('set_temperature', { temperature: temperature.value }) }
+function setTemperature() { if (valid.value) send('set_temperature', { temperature: temperature.value }) }
 function setMode(event: Event) {
   const el = event.target as HTMLSelectElement, selected = el.value
   el.value = mode.value
-  if (modes.value.includes(selected)) void send('set_operation_mode', { operation_mode: selected })
+  if (modes.value.includes(selected)) send('set_operation_mode', { operation_mode: selected })
 }
 </script>
 
@@ -50,18 +54,21 @@ function setMode(event: Event) {
     </div>
     <form v-if="features & 1" class="row" @submit.prevent="setTemperature">
       <label>{{ t('water_heater.target') }} {{ unit }}<input v-model.number="temperature" type="number" :min="min" :max="max" step="any" :placeholder="t('bc.unknown')" /></label>
-      <button class="btn" type="submit" :disabled="!valid">{{ t('water_heater.set_temperature') }}</button>
+      <button v-busy="busy.is('set_temperature')" class="btn" type="submit" :disabled="!valid || other('set_temperature')">{{ t('water_heater.set_temperature') }}</button>
     </form>
     <label v-if="modes.length" class="row">
       <span>{{ t('humidifier.mode') }}</span>
-      <select :value="mode" @change="setMode">
-        <option value="" disabled>{{ t('bc.unknown') }}</option>
-        <option v-for="option in modes" :key="option" :value="option">{{ stateWord(option) }}</option>
-      </select>
+      <span class="pick">
+        <select :value="mode" :disabled="other('set_operation_mode')" :aria-busy="busy.is('set_operation_mode') || undefined" @change="setMode">
+          <option value="" disabled>{{ t('bc.unknown') }}</option>
+          <option v-for="option in modes" :key="option" :value="option">{{ stateWord(option) }}</option>
+        </select>
+        <span class="busy-spinner" :class="{ on: busy.is('set_operation_mode') }" aria-hidden="true" />
+      </span>
     </label>
     <div v-if="features & 8" class="row power">
-      <button class="btn" type="button" @click="send('turn_on')">{{ stateWord('on') }}</button>
-      <button class="btn" type="button" @click="send('turn_off')">{{ stateWord('off') }}</button>
+      <button v-busy="busy.is('turn_on')" class="btn" type="button" :disabled="other('turn_on')" @click="send('turn_on')">{{ stateWord('on') }}</button>
+      <button v-busy="busy.is('turn_off')" class="btn" type="button" :disabled="other('turn_off')" @click="send('turn_off')">{{ stateWord('off') }}</button>
     </div>
   </fieldset>
 </template>
@@ -72,5 +79,6 @@ function setMode(event: Event) {
 .row label { display: grid; gap: 5px; min-width: 0; }
 input { width: 8em; min-width: 0; max-width: 100%; }
 select { flex: 1; min-width: 0; max-width: 100%; }
+.pick { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
 .power { justify-content: start; }
 </style>

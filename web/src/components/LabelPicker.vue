@@ -6,7 +6,8 @@ import Icon from './Icon.vue'
 import { t } from '@/i18n'
 import { useHass } from '@/stores/hass'
 
-const props = defineProps<{ modelValue: string[]; disabled?: boolean }>()
+// `busy`: the owner is saving a change; a spinner shows by the menu and more changes wait for it.
+const props = defineProps<{ modelValue: string[]; disabled?: boolean; busy?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [labels: string[]] }>()
 const hass = useHass()
 const NEW = '\u0000new'
@@ -14,24 +15,31 @@ const NEW = '\u0000new'
 const byId = computed(() => new Map(hass.labels.map((l) => [l.label_id, l])))
 const others = computed(() => [...hass.labels].filter((l) => !props.modelValue.includes(l.label_id)).sort((a, b) => a.name.localeCompare(b.name)))
 const picked = ref('')
+/** Making a new label, until the server answers. */
+const creating = ref(false)
+const working = computed(() => !!props.busy || creating.value)
 
 async function choose(id: string) {
   picked.value = ''
+  if (working.value) return
   if (id === NEW) {
     const name = window.prompt(t('lb.new_q'))?.trim()
     if (!name) return
+    creating.value = true
     try {
       const made = await hass.edit<{ label_id: string }>({ type: 'config/label_registry/create', name })
       emit('update:modelValue', [...props.modelValue, made.label_id])
     } catch {
       /* toasted */
+    } finally {
+      creating.value = false
     }
     return
   }
   if (id) emit('update:modelValue', [...props.modelValue, id])
 }
 
-const drop = (id: string) => emit('update:modelValue', props.modelValue.filter((l) => l !== id))
+const drop = (id: string) => !working.value && emit('update:modelValue', props.modelValue.filter((l) => l !== id))
 </script>
 
 <template>
@@ -40,16 +48,17 @@ const drop = (id: string) => emit('update:modelValue', props.modelValue.filter((
       <li v-for="id in modelValue" :key="id" class="chip" :data-label="id">
         <span class="dot" :style="byId.get(id)?.color ? { background: byId.get(id)!.color! } : undefined" aria-hidden="true"></span>
         <span class="name">{{ byId.get(id)?.name ?? id }}</span>
-        <button type="button" class="x" :disabled="disabled" :aria-label="t('lb.take_off', { name: byId.get(id)?.name ?? id })" @click="drop(id)">
+        <button type="button" class="x" :disabled="disabled || working" :aria-label="t('lb.take_off', { name: byId.get(id)?.name ?? id })" @click="drop(id)">
           <Icon name="close" :size="12" />
         </button>
       </li>
     </ul>
-    <select v-model="picked" class="input add" :disabled="disabled" :aria-label="t('lb.add')" data-testid="label-add" @change="choose(picked)">
+    <select v-model="picked" class="input add" :disabled="disabled" :aria-busy="working || undefined" :aria-label="t('lb.add')" data-testid="label-add" @change="choose(picked)">
       <option value="">{{ t('lb.add') }}</option>
       <option v-for="l in others" :key="l.label_id" :value="l.label_id">{{ l.name }}</option>
       <option :value="NEW">{{ t('lb.new') }}</option>
     </select>
+    <span class="busy-spinner" :class="{ on: working }" aria-hidden="true" />
   </div>
 </template>
 

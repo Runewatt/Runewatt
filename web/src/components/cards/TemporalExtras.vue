@@ -4,16 +4,18 @@ import type { HassEntity } from '@/ha/types'
 import { useHass } from '@/stores/hass'
 import { localDateTime, validOffset } from '@/utils/temporal'
 import { t } from '@/i18n'
+import { useBusy, vBusy } from '@/composables/busy'
 const props = defineProps<{ entity: HassEntity }>()
 const hass = useHass(), errorId = useId()
-const busy = ref(false), dirty = ref(false), draft = ref(''), offset = ref('')
+const busy = useBusy()
+const dirty = ref(false), draft = ref(''), offset = ref('')
 const form = ref<HTMLFormElement>()
 const exact = ref(false)
 const microseconds = computed(() => /\.[0-9]{4,}/.test(draft.value))
 const inputType = computed(() => exact.value ? 'text' : domain.value === 'datetime' ? 'datetime-local' : domain.value)
 const domain = computed(() => props.entity.entity_id.split('.')[0] ?? '')
 const zone = computed(() => hass.config?.time_zone || 'UTC')
-const disabled = computed(() => busy.value || !!hass.stale || props.entity.state === 'unavailable')
+const disabled = computed(() => !!hass.stale || props.entity.state === 'unavailable')
 const valid = computed(() => !!draft.value && validOffset(offset.value))
 const label = computed(() => t(domain.value === 'date' ? 'temporal.date' : domain.value === 'time' ? 'temporal.time' : 'temporal.datetime'))
 function reset() {
@@ -23,8 +25,8 @@ function reset() {
 }
 watch([() => props.entity.entity_id, zone], reset, { immediate: true })
 watch(() => props.entity.state, () => { if (!dirty.value) reset() })
-async function save() {
-  if (disabled.value || !valid.value || !form.value?.checkValidity() || !['date', 'time', 'datetime'].includes(domain.value)) return
+function save() {
+  if (disabled.value || busy.is() || !valid.value || !form.value?.checkValidity() || !['date', 'time', 'datetime'].includes(domain.value)) return
   const id = props.entity.entity_id
   let value = draft.value
   // A service without an offset is interpreted in the home zone by the server.
@@ -33,10 +35,11 @@ async function save() {
     if (value.length === 16) value += ':00'
     value += offset.value
   }
-  busy.value = true
-  try { await hass.callService(domain.value, 'set_value', { [domain.value]: value }, { entity_id: id }); if (props.entity.entity_id === id) reset() }
-  catch { /* Store displays errors; leave the draft available to correct. */ }
-  finally { busy.value = false }
+  const d = domain.value
+  void busy.run(async () => {
+    try { await hass.callService(d, 'set_value', { [d]: value }, { entity_id: id }); if (props.entity.entity_id === id) reset() }
+    catch { /* Store displays errors; leave the draft available to correct. */ }
+  })
 }
 </script>
 
@@ -54,7 +57,7 @@ async function save() {
         <p class="muted">{{ t('temporal.offset_help') }}</p>
         <p v-if="!validOffset(offset)" :id="errorId" role="alert">{{ t('temporal.invalid_offset') }}</p>
       </details>
-      <button class="btn" type="submit" :disabled="!valid">{{ t('temporal.set') }}</button>
+      <button v-busy="busy.is()" class="btn" type="submit" :disabled="!valid">{{ t('temporal.set') }}</button>
     </fieldset>
   </form>
 </template>

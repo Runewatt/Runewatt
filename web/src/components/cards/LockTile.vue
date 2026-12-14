@@ -16,7 +16,8 @@ const ui = useUi()
 const name = computed(() => entityName(props.entity, props.areaName))
 const locked = computed(() => props.entity.state === 'locked')
 const pending = ref(false)
-const busy = computed(() => pending.value || ['locking', 'unlocking', 'opening', 'unavailable'].includes(props.entity.state) || !!hass.stale)
+const moving = computed(() => ['locking', 'unlocking', 'opening'].includes(props.entity.state))
+const busy = computed(() => pending.value || moving.value || props.entity.state === 'unavailable' || !!hass.stale)
 
 // Unlocking a door is consequential: require a second tap within 3 seconds.
 const arming = ref(false)
@@ -56,8 +57,8 @@ const label = computed(() => {
 </script>
 
 <template>
-  <article class="tile lock" :class="{ alert: !locked && !busy, arming, pending: busy }" :style="arming ? appVars : undefined" :data-app-theme="arming ? '' : undefined">
-    <button class="tile-main" type="button" :disabled="busy" @click="press">
+  <article class="tile lock" :class="{ alert: !locked && !busy, arming, pending: pending || moving }" :style="arming ? appVars : undefined" :data-app-theme="arming ? '' : undefined">
+    <button class="tile-main" type="button" :disabled="busy && !pending" :aria-busy="pending || undefined" @click="press">
       <span class="tile-icon"><Icon :name="locked || entity.state === 'locking' ? 'lock' : 'unlock'" :size="22" /></span>
       <span class="tile-text">
         <span class="tile-name">{{ name }}</span>

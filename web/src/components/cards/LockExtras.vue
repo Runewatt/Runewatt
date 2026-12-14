@@ -3,23 +3,27 @@ import { computed, ref, watch } from 'vue'
 import type { HassEntity } from '@/ha/types'
 import { useHass } from '@/stores/hass'
 import { t } from '@/i18n'
+import { useBusy, vBusy } from '@/composables/busy'
 
 const props = defineProps<{ entity: HassEntity }>()
 const hass = useHass()
-const busy = ref(false), code = ref('')
+const code = ref('')
+// One command at a time: the pressed button shows it's working; the others wait.
+const busy = useBusy()
+const other = (key: string) => busy.any.value && !busy.is(key)
 const hasCode = computed(() => typeof props.entity.attributes.code_format === 'string')
 const canOpen = computed(() => (Number(props.entity.attributes.supported_features) & 1) !== 0)
-const disabled = computed(() => busy.value || !!hass.stale || ['unavailable', 'locking', 'unlocking', 'opening'].includes(props.entity.state))
+const disabled = computed(() => !!hass.stale || ['unavailable', 'locking', 'unlocking', 'opening'].includes(props.entity.state))
 watch([() => props.entity.entity_id, () => props.entity.attributes.code_format], () => { code.value = '' })
-async function send(service: 'lock' | 'unlock' | 'open') {
-  if (disabled.value || (service === 'open' && !canOpen.value)) return
+function send(service: 'lock' | 'unlock' | 'open') {
+  if (disabled.value || busy.any.value || (service === 'open' && !canOpen.value)) return
   const id = props.entity.entity_id
   const data = code.value ? { code: code.value } : undefined
   code.value = ''
-  busy.value = true
-  try { await hass.callService('lock', service, data, { entity_id: id }) }
-  catch { /* The store shows the error. Never repeat a lock command automatically. */ }
-  finally { busy.value = false }
+  void busy.run(service, async () => {
+    try { await hass.callService('lock', service, data, { entity_id: id }) }
+    catch { /* The store shows the error. Never repeat a lock command automatically. */ }
+  })
 }
 </script>
 
@@ -32,9 +36,9 @@ async function send(service: 'lock' | 'unlock' | 'open') {
       <label class="code">{{ t('lock.code') }}<input v-model="code" type="password" autocomplete="off" maxlength="1024" /></label>
     </details>
     <div class="actions">
-      <button class="btn" type="button" @click="send('lock')">{{ t('lock.lock') }}</button>
-      <button class="btn" type="button" @click="send('unlock')">{{ t('lock.unlock') }}</button>
-      <button v-if="canOpen" class="btn" type="button" @click="send('open')">{{ t('lock.open') }}</button>
+      <button v-busy="busy.is('lock')" class="btn" type="button" :disabled="other('lock')" @click="send('lock')">{{ t('lock.lock') }}</button>
+      <button v-busy="busy.is('unlock')" class="btn" type="button" :disabled="other('unlock')" @click="send('unlock')">{{ t('lock.unlock') }}</button>
+      <button v-if="canOpen" v-busy="busy.is('open')" class="btn" type="button" :disabled="other('open')" @click="send('open')">{{ t('lock.open') }}</button>
     </div>
   </fieldset>
 </template>

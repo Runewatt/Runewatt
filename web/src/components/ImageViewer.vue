@@ -4,6 +4,7 @@ import type { HassEntity } from '@/ha/types'
 import { useHass } from '@/stores/hass'
 import { entityName } from '@/utils/entity'
 import { t } from '@/i18n'
+import { vBusy } from '@/composables/busy'
 const props = defineProps<{ entity: HassEntity }>()
 const hass = useHass(), picture = ref(''), busy = ref(false), problem = ref('')
 const ready = computed(() => !!hass.conn && !hass.stale && props.entity.state !== 'unavailable' && !!props.entity.attributes.has_image)
@@ -45,7 +46,7 @@ onBeforeUnmount(() => { stopped = true; generation++; if (timer) clearTimeout(ti
     <p v-else-if="!ready">{{ t('image.waiting') }}</p>
     <p v-if="problem" role="alert">{{ problem }}</p>
     <p v-else-if="entity.attributes.image_error" role="alert">{{ entity.attributes.image_error }}</p>
-    <button class="btn" type="button" :disabled="!ready || busy" @click.stop="read">{{ t('image.refresh') }}</button>
+    <button v-busy="busy" class="btn" type="button" :disabled="!ready" @click.stop="read">{{ t('image.refresh') }}</button>
   </section>
 </template>
 <style scoped>

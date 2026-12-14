@@ -54,7 +54,8 @@ it('resets drafts on navigation and keeps reports authoritative after failed pen
   expect(el.querySelector('input')!.value).toBe('')
   let reject!: (error: Error) => void
   state.callService.mockReturnValue(new Promise((_, fail) => { reject = fail }))
-  submit(el); await flush(); expect(el.querySelector('fieldset')!.disabled).toBe(true)
+  submit(el); await flush(); expect(el.querySelector('.on')!.getAttribute('aria-busy')).toBe('true')
+  expect(el.querySelector<HTMLButtonElement>('.off')!.disabled).toBe(true)
   submit(el); await flush(); expect(state.callService).toHaveBeenCalledTimes(1)
   props.entity.attributes.duration = 3; props.entity.attributes.tone = 1; props.entity.state = 'on'; await flush()
   reject(new Error('lost reply')); await flush()

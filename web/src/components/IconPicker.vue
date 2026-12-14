@@ -75,6 +75,8 @@ async function upload(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   if (!file) return
+  // One upload at a time; the spinner by the file field shows it's on its way.
+  if (busy.value) { input.value = ''; return }
   busy.value = true; error.value = ''
   try {
     if (file.size > 500_000) throw Error(t('ip.too_big'))
@@ -122,7 +124,7 @@ function sample() {
         <label class="field"><span>{{ t('ip.namespace') }}</span><input v-model="importNamespace" class="input" :placeholder="t('ip.namespace_ph')" maxlength="48" spellcheck="false" /></label>
         <p>{{ t('ip.format') }}</p>
         <button type="button" class="btn btn-small" @click="sample">{{ t('ip.example') }}</button>
-        <label class="field"><span>{{ busy ? t('ip.uploading') : t('ip.choose_file') }}</span><input type="file" accept=".json,application/json" :disabled="busy" @change="upload" /></label>
+        <label class="field"><span>{{ t('ip.choose_file') }} <span class="busy-spinner" :class="{ on: busy }" aria-hidden="true" /></span><input type="file" accept=".json,application/json" :aria-busy="busy || undefined" @change="upload" /></label>
       </section>
     </div>
   </Sheet>

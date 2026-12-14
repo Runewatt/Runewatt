@@ -3,14 +3,17 @@ import { computed, ref, watch } from 'vue'
 import type { HassEntity } from '@/ha/types'
 import { useHass } from '@/stores/hass'
 import { t } from '@/i18n'
+import { useBusy, vBusy } from '@/composables/busy'
 import { stateWord } from '@/utils/entity'
 
 const props = defineProps<{ entity: HassEntity }>()
 const hass = useHass()
-const busy = ref(false)
+// One request at a time: the pressed button shows it's working; the other waits.
+const busy = useBusy()
+const other = (key: string) => busy.any.value && !busy.is(key)
 const a = computed(() => props.entity.attributes)
 const features = computed(() => Number(a.value.supported_features) || 0)
-const disabled = computed(() => busy.value || props.entity.state === 'unavailable' || !!hass.stale)
+const disabled = computed(() => props.entity.state === 'unavailable' || !!hass.stale)
 const tones = computed(() => Array.isArray(a.value.available_tones)
   ? a.value.available_tones.filter((v): v is string | number => typeof v === 'string' || (typeof v === 'number' && Number.isSafeInteger(v))) : [])
 const tone = ref(''), duration = ref<number | string>(''), volume = ref<number | string>('')
@@ -25,8 +28,8 @@ function reset() {
   volume.value = finite(a.value.volume_level) ? Math.round(a.value.volume_level * 10000) / 100 : ''
 }
 watch([() => props.entity.entity_id, () => props.entity.state, () => a.value.tone, () => a.value.duration, () => a.value.volume_level, tones, features], reset, { immediate: true })
-async function send(service: 'turn_on' | 'turn_off') {
-  if (disabled.value || !(features.value & (service === 'turn_on' ? 1 : 2))) return
+function send(service: 'turn_on' | 'turn_off') {
+  if (disabled.value || busy.any.value || !(features.value & (service === 'turn_on' ? 1 : 2))) return
   const data: Record<string, unknown> = {}
   if (service === 'turn_on') {
     if (!valid.value) return
@@ -35,10 +38,11 @@ async function send(service: 'turn_on' | 'turn_off') {
     if ((features.value & 8) && finite(volume.value)) data.volume_level = volume.value / 100
   }
   const id = props.entity.entity_id
-  busy.value = true
-  try { await hass.callService('siren', service, data, { entity_id: id }) }
-  catch { /* The store presents errors; a siren command must not retry automatically. */ }
-  finally { busy.value = false; if (props.entity.entity_id === id) reset() }
+  void busy.run(service, async () => {
+    try { await hass.callService('siren', service, data, { entity_id: id }) }
+    catch { /* The store presents errors; a siren command must not retry automatically. */ }
+    finally { if (props.entity.entity_id === id) reset() }
+  })
 }
 </script>
 
@@ -56,9 +60,9 @@ async function send(service: 'turn_on' | 'turn_off') {
         <label v-if="features & 16">{{ t('siren.duration') }}<input v-model.number="duration" name="duration" type="number" min="0" step="1" :placeholder="t('siren.device_default')" /></label>
         <label v-if="features & 8">{{ t('siren.volume') }}<input v-model.number="volume" name="volume" type="number" min="0" max="100" step="any" :placeholder="t('siren.device_default')" /></label>
       </div>
-      <button class="btn on" type="submit" :disabled="!valid">{{ stateWord('on') }}</button>
+      <button v-busy="busy.is('turn_on')" class="btn on" type="submit" :disabled="!valid || other('turn_on')">{{ stateWord('on') }}</button>
     </form>
-    <button v-if="features & 2" class="btn off" type="button" @click="send('turn_off')">{{ stateWord('off') }}</button>
+    <button v-if="features & 2" v-busy="busy.is('turn_off')" class="btn off" type="button" :disabled="other('turn_off')" @click="send('turn_off')">{{ stateWord('off') }}</button>
   </fieldset>
 </template>
 

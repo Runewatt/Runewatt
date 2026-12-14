@@ -63,7 +63,7 @@ it('renders every segment immediately, resets navigation and guards pending or o
   expect(el.querySelectorAll('select')).toHaveLength(64)
   let reject!: (e: Error) => void
   store.edit.mockReturnValue(new Promise((_, fail) => { reject = fail }))
-  submit(el); await flush(); expect(el.querySelector('fieldset')!.disabled).toBe(true)
+  submit(el); await flush(); expect(el.querySelector('form button')!.getAttribute('aria-busy')).toBe('true')
   submit(el); await flush(); expect(store.edit).toHaveBeenCalledTimes(1)
   reject(new Error('map changed')); await flush()
   store.stale = true; await flush(); submit(el); await flush(); expect(store.edit).toHaveBeenCalledTimes(1)

@@ -2,7 +2,7 @@
 // "Comes from": the plugins that provide a device several plugins found (joined by the MAC at
 // its address, see docs/ui.md). The owner can show only one plugin's entities (the others are
 // hidden, not removed), show all again, or separate a plugin's part into a device of its own.
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import NewPip from '@/components/NewPip.vue'
 import { markSeen } from '@/news'
 import { sourceName } from '@/plugins/sourceName'
@@ -10,12 +10,15 @@ import { useHass } from '@/stores/hass'
 import { usePlugins } from '@/stores/plugins'
 import { useToasts } from '@/stores/toasts'
 import { t } from '@/i18n'
+import { useBusy, vBusy } from '@/composables/busy'
 
 const props = defineProps<{ deviceId: string }>()
 const hass = useHass()
 const plugins = usePlugins()
 const toasts = useToasts()
-const busy = ref(false)
+// One change at a time: the pressed button shows it's working; the others wait.
+const busy = useBusy()
+const other = (key: string) => busy.any.value && !busy.is(key)
 
 const device = computed(() => hass.devices.find((d) => d.id === props.deviceId))
 /** Each platform with its entities on the device: the ones the device carries identifiers of first. */
@@ -33,23 +36,22 @@ const sources = computed(() => {
 })
 const preferred = computed(() => device.value?.preferred_source ?? null)
 
-async function send(msg: Record<string, unknown> & { type: string }) {
-  if (busy.value) return
-  busy.value = true
+async function send(key: string, msg: Record<string, unknown> & { type: string }) {
+  if (busy.any.value) return false
   markSeen('device-sources')
-  try {
-    await hass.edit(msg)
-    return true
-  } catch {
-    return false
-  } finally {
-    busy.value = false
-  }
+  return !!(await busy.run(key, async () => {
+    try {
+      await hass.edit(msg)
+      return true
+    } catch {
+      return false
+    }
+  }))
 }
-const prefer = (platform: string | null) => send({ type: 'runewatt/device/prefer_source', device_id: props.deviceId, platform })
+const prefer = (platform: string | null) => send(`prefer:${platform ?? ''}`, { type: 'runewatt/device/prefer_source', device_id: props.deviceId, platform })
 async function separate(platform: string, name: string) {
-  if (!confirm(t('ent.source_separate_q', { name }))) return
-  if (await send({ type: 'runewatt/device/separate', device_id: props.deviceId, platform })) toasts.push(t('ent.source_separated', { name }))
+  if (busy.any.value || !confirm(t('ent.source_separate_q', { name }))) return
+  if (await send(`separate:${platform}`, { type: 'runewatt/device/separate', device_id: props.deviceId, platform })) toasts.push(t('ent.source_separated', { name }))
 }
 </script>
 
@@ -63,11 +65,11 @@ async function separate(platform: string, name: string) {
           <span class="name">{{ s.name }}</span>
           <span class="count">{{ t('ent.source_count', { count: s.count }) }}<template v-if="preferred"> · {{ preferred === s.platform ? t('ent.source_shown') : t('ent.source_hidden') }}</template></span>
         </span>
-        <button v-if="preferred !== s.platform" type="button" class="btn btn-small" :disabled="busy" @click="prefer(s.platform)">{{ t('ent.source_only') }}</button>
-        <button v-if="s.separable" type="button" class="btn btn-small" :disabled="busy" @click="separate(s.platform, s.name)">{{ t('ent.source_separate') }}</button>
+        <button v-if="preferred !== s.platform" v-busy="busy.is(`prefer:${s.platform}`)" type="button" class="btn btn-small" :disabled="other(`prefer:${s.platform}`)" @click="prefer(s.platform)">{{ t('ent.source_only') }}</button>
+        <button v-if="s.separable" v-busy="busy.is(`separate:${s.platform}`)" type="button" class="btn btn-small" :disabled="other(`separate:${s.platform}`)" @click="separate(s.platform, s.name)">{{ t('ent.source_separate') }}</button>
       </li>
     </ul>
-    <button v-if="preferred" type="button" class="link" :disabled="busy" @click="prefer(null)">{{ t('ent.source_all') }}</button>
+    <button v-if="preferred" v-busy="busy.is('prefer:')" type="button" class="link" :disabled="other('prefer:')" @click="prefer(null)">{{ t('ent.source_all') }}</button>
   </section>
 </template>
 

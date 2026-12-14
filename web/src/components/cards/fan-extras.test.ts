@@ -56,10 +56,10 @@ describe('fan detail controls', () => {
     let fail!: (e: Error) => void
     state.callService.mockReturnValue(new Promise((_, reject) => { fail = reject }))
     button(el, 'Forward').click(); await flush()
-    expect(el.querySelector('fieldset')!.disabled).toBe(true)
-    button(el, 'Forward').click(); expect(state.callService).toHaveBeenCalledTimes(1)
+    expect(button(el, 'Forward').getAttribute('aria-busy')).toBe('true'); expect(button(el, 'Reverse').disabled).toBe(true)
+    button(el, 'Forward').click(); button(el, 'Reverse').click(); expect(state.callService).toHaveBeenCalledTimes(1)
     fail(new Error('lost reply')); await flush()
-    expect(el.querySelector('fieldset')!.disabled).toBe(false)
+    expect(button(el, 'Forward').getAttribute('aria-busy')).toBeNull(); expect(button(el, 'Reverse').disabled).toBe(false)
     expect(state.callService).toHaveBeenCalledTimes(1)
   })
   it('lays out all known presets at once', async () => {

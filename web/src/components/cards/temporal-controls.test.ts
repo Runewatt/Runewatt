@@ -63,7 +63,7 @@ it('blocks invalid, pending and unavailable actions and resets navigation drafts
   input(el, '2027-02-29', 'date'); submit(el); await flush(); expect(store.callService).not.toHaveBeenCalled()
   let reject!: (error: Error) => void
   store.callService.mockReturnValue(new Promise((_, fail) => { reject = fail }))
-  input(el, '2028-02-29', 'date'); submit(el); await flush(); expect(el.querySelector('fieldset')!.disabled).toBe(true)
+  input(el, '2028-02-29', 'date'); submit(el); await flush(); expect(el.querySelector('button')!.getAttribute('aria-busy')).toBe('true')
   submit(el); await flush(); expect(store.callService).toHaveBeenCalledTimes(1)
   reject(new Error('lost reply')); await flush(); expect(el.querySelector('input')!.value).toBe('2028-02-29')
   store.stale = true; await flush(); submit(el); await flush(); expect(store.callService).toHaveBeenCalledTimes(1)

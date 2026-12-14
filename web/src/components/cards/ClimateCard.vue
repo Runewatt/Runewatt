@@ -7,6 +7,7 @@ import { useUi } from '@/stores/ui'
 import { entityName, stateWord, tileCode } from '@/utils/entity'
 import { num, t } from '@/i18n'
 import { vRoving } from '@/composables/roving'
+import { vBusy } from '@/composables/busy'
 
 const props = defineProps<{ entity: HassEntity; areaName?: string }>()
 const hass = useHass()
@@ -27,8 +28,11 @@ const features = computed(() => Number(a.value.supported_features) || 0)
 const rangeMode = computed(() => !!(features.value & 2) && (!(features.value & 1) || mode.value === 'heat_cool' || (a.value.temperature == null && (a.value.target_temp_low != null || a.value.target_temp_high != null))))
 const canAdjust = computed(() => !!(features.value & 1) && !rangeMode.value)
 const unavailable = computed(() => props.entity.state === 'unavailable' || !!hass.stale)
-const busy = ref(false)
-const disabled = computed(() => unavailable.value || busy.value)
+// The mode being set, until the device answers: that button shows it's working and the other controls wait.
+// A new target temperature shows at once (pendingTarget) and the tile shows its call is on its way, so the stepper
+// stays usable while one is sent.
+const modeBusy = ref<string | null>(null)
+const disabled = computed(() => unavailable.value || modeBusy.value !== null)
 const pendingTarget = ref<number | null>(null)
 const target = computed(() => pendingTarget.value ?? finite(a.value.temperature))
 const startingTarget = computed(() => Number.isFinite(target.value) ? target.value : min.value)
@@ -41,7 +45,7 @@ function cancelSend() {
   if (resetT) clearTimeout(resetT)
   sendT = resetT = null
   pendingTarget.value = null
-  busy.value = false
+  modeBusy.value = null
   dragging.value = false
   generation++
 }
@@ -59,12 +63,10 @@ function setTarget(v: number) {
     sendT = null
     const val = pendingTarget.value
     if (token !== generation || val === null || disabled.value) return
-    busy.value = true
     try { await hass.callService('climate', 'set_temperature', { temperature: val }, { entity_id: id }) }
     catch { if (token === generation) pendingTarget.value = null }
     finally {
       if (token === generation) {
-        busy.value = false
         resetT = setTimeout(() => { if (pendingTarget.value === val) pendingTarget.value = null }, 4000)
       }
     }
@@ -74,10 +76,10 @@ async function setMode(m: string) {
   if (disabled.value || !modes.value.includes(m)) return
   cancelSend()
   const token = generation
-  busy.value = true
+  modeBusy.value = m
   try { await hass.callService('climate', 'set_hvac_mode', { hvac_mode: m }, { entity_id: props.entity.entity_id }) }
   catch { /* The store displays the error; never retry HVAC commands automatically. */ }
-  finally { if (token === generation) busy.value = false }
+  finally { if (token === generation) modeBusy.value = null }
 }
 
 // ---- dial geometry ----
@@ -254,7 +256,8 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
           type="button"
           role="radio"
           class="mode"
-          :disabled="disabled"
+          v-busy="modeBusy === m"
+          :disabled="unavailable || (modeBusy !== null && modeBusy !== m)"
           :aria-checked="m === mode"
           :data-off="m === 'off' ? '' : undefined"
           @click="setMode(m)"

@@ -50,7 +50,7 @@ onBeforeUnmount(() => {
 
 <template>
   <article class="tile press" :class="{ active: done, pending: busy }">
-    <button class="tile-main" type="button" :disabled="off" @click="press">
+    <button class="tile-main" type="button" :disabled="off" :aria-busy="busy || undefined" @click="press">
       <span class="tile-icon"><Icon :name="done ? 'check' : iconFor(entity)" :size="22" /></span>
       <span class="tile-text">
         <span class="tile-name">{{ name }}</span>

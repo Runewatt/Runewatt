@@ -10,6 +10,7 @@ import { useHass } from '@/stores/hass'
 import { useAccounts } from '@/stores/accounts'
 import { useToasts } from '@/stores/toasts'
 import { t } from '@/i18n'
+import { vBusy } from '@/composables/busy'
 
 const props = defineProps<{ deviceId: string }>()
 const hass = useHass()
@@ -77,8 +78,8 @@ async function save() {
         {{ t('dev.area_hint', { count: follow }) }}<template v-if="ownArea"> {{ t('dev.own_area', { count: ownArea }) }}</template>
       </p>
       <div class="row">
-        <button type="submit" class="btn btn-primary btn-small" :disabled="!patch || saving" data-testid="device-save">
-          {{ saving ? t('eg.saving') : t('gen.save') }}
+        <button v-busy="saving" type="submit" class="btn btn-primary btn-small" :disabled="!patch" data-testid="device-save">
+          {{ t('gen.save') }}
         </button>
         <button v-if="patch" type="button" class="btn btn-ghost btn-small" @click="reset">{{ t('es.undo') }}</button>
       </div>

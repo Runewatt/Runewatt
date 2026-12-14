@@ -3,13 +3,14 @@ import { computed, ref, watch } from 'vue'
 import type { HassEntity } from '@/ha/types'
 import { useHass } from '@/stores/hass'
 import { t } from '@/i18n'
+import { vBusy } from '@/composables/busy'
 const props = defineProps<{ entity: HassEntity }>()
 const hass = useHass(), busy = ref(false), message = ref('')
-const disabled = computed(() => busy.value || !!hass.stale || props.entity.state === 'unavailable')
+const disabled = computed(() => !!hass.stale || props.entity.state === 'unavailable')
 const valid = computed(() => !!message.value.trim() && new TextEncoder().encode(message.value).length <= 16384)
 watch(() => props.entity.entity_id, () => { message.value = '' })
 async function send() {
-  if (disabled.value || !valid.value) return
+  if (disabled.value || busy.value || !valid.value) return
   const id = props.entity.entity_id
   busy.value = true
   try { await hass.callService('notify', 'send_message', { message: message.value }, { entity_id: id }); if (props.entity.entity_id === id) message.value = '' }
@@ -19,8 +20,8 @@ async function send() {
 </script>
 <template>
   <form class="notify-controls" @submit.prevent="send">
-    <label>{{ t('mqtt_actions.message') }}<textarea v-model="message" rows="4" maxlength="16384" :disabled="disabled" /></label>
-    <button class="btn" type="submit" :disabled="disabled || !valid">{{ t('mqtt_actions.send') }}</button>
+    <label>{{ t('mqtt_actions.message') }}<textarea v-model="message" rows="4" maxlength="16384" :disabled="disabled || busy" /></label>
+    <button v-busy="busy" class="btn" type="submit" :disabled="disabled || !valid">{{ t('mqtt_actions.send') }}</button>
   </form>
 </template>
 <style scoped>

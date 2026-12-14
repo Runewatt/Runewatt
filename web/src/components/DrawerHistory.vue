@@ -109,9 +109,9 @@ const shown = computed(() => props.numeric || bars.value.length > 0 || loading.v
 </script>
 
 <template>
-  <section v-if="shown" class="block dh" data-testid="drawer-history">
+  <section v-if="shown" class="block dh" data-testid="drawer-history" :aria-busy="loading || undefined">
     <div class="dh-head">
-      <h3>{{ t('dr.history') }}<NewPip id="drawer-history" /></h3>
+      <h3>{{ t('dr.history') }}<NewPip id="drawer-history" /> <span class="busy-spinner" :class="{ on: loading }" aria-hidden="true" /></h3>
       <div class="spans" role="radiogroup" v-roving :aria-label="t('dr.history_window')">
         <button
           v-for="s in SPANS"

@@ -44,10 +44,11 @@ it('blocks overlapping and unavailable actions and does not retry a failed reque
   const { el, props } = await mount()
   let reject!: (error: Error) => void
   state.callService.mockReturnValue(new Promise((_, fail) => { reject = fail }))
-  el.querySelector<HTMLButtonElement>('.actions button')!.click(); await flush()
-  expect(el.querySelector('fieldset')!.disabled).toBe(true)
-  submit(el); await flush(); expect(state.callService).toHaveBeenCalledTimes(1)
-  reject(new Error('lost reply')); await flush(); expect(el.querySelector('fieldset')!.disabled).toBe(false)
+  const first = el.querySelector<HTMLButtonElement>('.actions button')!
+  first.click(); await flush()
+  expect(first.getAttribute('aria-busy')).toBe('true')
+  first.click(); submit(el); await flush(); expect(state.callService).toHaveBeenCalledTimes(1)
+  reject(new Error('lost reply')); await flush(); expect(first.getAttribute('aria-busy')).toBeNull()
   props.entity.state = 'unavailable'; await flush(); submit(el); await flush()
   expect(state.callService).toHaveBeenCalledTimes(1)
 })

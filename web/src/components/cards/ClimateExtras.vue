@@ -4,13 +4,16 @@ import type { HassEntity } from '@/ha/types'
 import { useHass } from '@/stores/hass'
 import { t } from '@/i18n'
 import { stateWord } from '@/utils/entity'
+import { useBusy, vBusy } from '@/composables/busy'
 
 const props = defineProps<{ entity: HassEntity }>()
 const hass = useHass()
-const busy = ref(false)
+// One command at a time: the pressed control shows it's working; the others wait.
+const busy = useBusy()
+const other = (key: string) => busy.any.value && !busy.is(key)
 const a = computed(() => props.entity.attributes)
 const features = computed(() => Number(a.value.supported_features) || 0)
-const disabled = computed(() => busy.value || props.entity.state === 'unavailable' || !!hass.stale)
+const disabled = computed(() => props.entity.state === 'unavailable' || !!hass.stale)
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const min = computed(() => finite(a.value.min_temp) ? a.value.min_temp : 7)
 const max = computed(() => finite(a.value.max_temp) ? a.value.max_temp : 35)
@@ -37,12 +40,13 @@ function reset() {
   humidity.value = finite(a.value.humidity) ? a.value.humidity : ''
 }
 watch([() => props.entity.entity_id, () => a.value.target_temp_low, () => a.value.target_temp_high, () => a.value.humidity], reset, { immediate: true })
-async function send(service: string, data?: Record<string, unknown>) {
-  if (disabled.value) return
-  busy.value = true
-  try { await hass.callService('climate', service, data, { entity_id: props.entity.entity_id }) }
-  catch { /* The store displays errors; do not automatically repeat HVAC commands. */ }
-  finally { busy.value = false; reset() }
+function send(key: string, service: string, data?: Record<string, unknown>) {
+  if (disabled.value || busy.any.value) return
+  void busy.run(key, async () => {
+    try { await hass.callService('climate', service, data, { entity_id: props.entity.entity_id }) }
+    catch { /* The store displays errors; do not automatically repeat HVAC commands. */ }
+    finally { reset() }
+  })
 }
 function select(key: string, event: Event) {
   const el = event.target as HTMLSelectElement, value = el.value
@@ -50,10 +54,10 @@ function select(key: string, event: Event) {
   if (!option?.values.includes(value)) return
   // The device report remains authoritative while the request is in flight.
   el.value = String(a.value[key] ?? '')
-  void send(`set_${key}`, { [key]: value })
+  send(key, `set_${key}`, { [key]: value })
 }
-function setRange() { if (validRange.value) void send('set_temperature', { ...(canLow.value ? { target_temp_low: low.value } : {}), ...(canHigh.value ? { target_temp_high: high.value } : {}) }) }
-function setHumidity() { if (validHumidity.value) void send('set_humidity', { humidity: humidity.value }) }
+function setRange() { if (validRange.value) send('range', 'set_temperature', { ...(canLow.value ? { target_temp_low: low.value } : {}), ...(canHigh.value ? { target_temp_high: high.value } : {}) }) }
+function setHumidity() { if (validHumidity.value) send('humidity', 'set_humidity', { humidity: humidity.value }) }
 </script>
 
 <template>
@@ -61,23 +65,26 @@ function setHumidity() { if (validHumidity.value) void send('set_humidity', { hu
     <legend class="sr-only">{{ t('climate.controls') }}</legend>
     <label v-for="option in options" :key="option.key" class="option-row">
       <span>{{ t(option.label) }}</span>
-      <select :value="String(a[option.key] ?? '')" @change="select(option.key, $event)">
-        <option value="" disabled>{{ t('bc.unknown') }}</option>
-        <option v-for="value in option.values" :key="value" :value="value">{{ stateWord(value) }}</option>
-      </select>
+      <span class="pick">
+        <select :value="String(a[option.key] ?? '')" :disabled="other(option.key)" :aria-busy="busy.is(option.key) || undefined" @change="select(option.key, $event)">
+          <option value="" disabled>{{ t('bc.unknown') }}</option>
+          <option v-for="value in option.values" :key="value" :value="value">{{ stateWord(value) }}</option>
+        </select>
+        <span class="busy-spinner" :class="{ on: busy.is(option.key) }" aria-hidden="true" />
+      </span>
     </label>
     <form v-if="features & 2" class="range-form" @submit.prevent="setRange">
       <label v-if="canLow">{{ t('climate.low_target') }} ({{ unit }})<input v-model.number="low" type="number" :min="min" :max="max" :step="step" :placeholder="t('bc.unknown')" /></label>
       <label v-if="canHigh">{{ t('climate.high_target') }} ({{ unit }})<input v-model.number="high" type="number" :min="min" :max="max" :step="step" :placeholder="t('bc.unknown')" /></label>
-      <button class="btn" type="submit" :disabled="!validRange">{{ t('climate.set_range') }}</button>
+      <button v-busy="busy.is('range')" class="btn" type="submit" :disabled="!validRange || other('range')">{{ t('climate.set_range') }}</button>
     </form>
     <form v-if="features & 4" class="option-row" @submit.prevent="setHumidity">
       <label>{{ t('climate.humidity') }} (%)<input v-model.number="humidity" type="number" :min="minHumidity" :max="maxHumidity" step="any" :placeholder="t('bc.unknown')" /></label>
-      <button class="btn" type="submit" :disabled="!validHumidity">{{ t('climate.set_humidity') }}</button>
+      <button v-busy="busy.is('humidity')" class="btn" type="submit" :disabled="!validHumidity || other('humidity')">{{ t('climate.set_humidity') }}</button>
     </form>
     <div v-if="powerOnly" class="power-actions">
-      <button v-if="features & 256" class="btn" type="button" @click="send('turn_on')">{{ stateWord('on') }}</button>
-      <button v-if="features & 128" class="btn" type="button" @click="send('turn_off')">{{ stateWord('off') }}</button>
+      <button v-if="features & 256" v-busy="busy.is('turn_on')" class="btn" type="button" :disabled="other('turn_on')" @click="send('turn_on', 'turn_on')">{{ stateWord('on') }}</button>
+      <button v-if="features & 128" v-busy="busy.is('turn_off')" class="btn" type="button" :disabled="other('turn_off')" @click="send('turn_off', 'turn_off')">{{ stateWord('off') }}</button>
     </div>
   </fieldset>
 </template>
@@ -87,6 +94,7 @@ function setHumidity() { if (validHumidity.value) void send('set_humidity', { hu
 .option-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .option-row label, .range-form label { display: grid; gap: 5px; min-width: 0; }
 select { min-width: 0; max-width: 100%; flex: 1; }
+.pick { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
 input { width: 8em; max-width: 100%; min-width: 0; }
 .range-form, .power-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
 </style>

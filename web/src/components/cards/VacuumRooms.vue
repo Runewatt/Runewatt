@@ -3,9 +3,13 @@ import { computed, ref, watch } from 'vue'
 import type { HassEntity } from '@/ha/types'
 import { useHass } from '@/stores/hass'
 import { t } from '@/i18n'
+import { useBusy, vBusy } from '@/composables/busy'
 const props = defineProps<{ entity: HassEntity }>()
 const hass = useHass()
-const busy = ref(false), selected = ref<string[]>([]), draft = ref<Record<string, string>>({})
+// One request at a time: the pressed button shows it's working; the other waits.
+const busy = useBusy()
+const other = (key: string) => busy.any.value && !busy.is(key)
+const selected = ref<string[]>([]), draft = ref<Record<string, string>>({})
 const options = computed(() => hass.registry.find(e => e.entity_id === props.entity.entity_id)?.options?.vacuum)
 const segments = computed(() => {
   const map = props.entity.attributes.segments
@@ -24,7 +28,7 @@ const reviewed = computed(() => {
     && Object.keys(savedMap.value).every(id => hass.areas.some(a => a.area_id === id))
 })
 const rooms = computed(() => hass.areas.filter(a => Array.isArray(savedMap.value[a.area_id]) && (savedMap.value[a.area_id] as unknown[]).length))
-const disabled = computed(() => busy.value || !!hass.stale || ['unknown', 'unavailable'].includes(props.entity.state) || !segments.value.length)
+const disabled = computed(() => !!hass.stale || ['unknown', 'unavailable'].includes(props.entity.state) || !segments.value.length)
 watch([() => props.entity.entity_id, () => JSON.stringify(snapshot.value), () => JSON.stringify(options.value),
   () => hass.areas.map(a => a.area_id).join('\0')], () => {
   selected.value = []
@@ -34,24 +38,27 @@ watch([() => props.entity.entity_id, () => JSON.stringify(snapshot.value), () =>
       ? Object.entries(savedMap.value).find(([area, ids]) => hass.areas.some(a => a.area_id === area) && Array.isArray(ids) && ids.includes(id))?.[0] ?? '' : '',
   ]))
 }, { immediate: true })
-async function save() {
-  if (disabled.value) return
+function save() {
+  if (disabled.value || busy.any.value) return
   const area_mapping: Record<string, string[]> = {}
   for (const [segment, area] of Object.entries(draft.value)) {
     if (area) (area_mapping[area] ??= []).push(segment)
   }
-  busy.value = true
-  try { await hass.edit({ type: 'config/entity_registry/update', entity_id: props.entity.entity_id,
-    options_domain: 'vacuum', options: { area_mapping, last_seen_segments: snapshot.value } }) }
-  catch { /* The store displays the error. */ }
-  finally { busy.value = false }
+  const id = props.entity.entity_id, last_seen_segments = snapshot.value
+  void busy.run('save', async () => {
+    try { await hass.edit({ type: 'config/entity_registry/update', entity_id: id,
+      options_domain: 'vacuum', options: { area_mapping, last_seen_segments } }) }
+    catch { /* The store displays the error. */ }
+  })
 }
-async function clean() {
-  if (disabled.value || !reviewed.value || !selected.value.length) return
-  busy.value = true
-  try { await hass.callService('vacuum', 'clean_area', { cleaning_area_id: [...selected.value] }, { entity_id: props.entity.entity_id }) }
-  catch { /* Do not retry movement commands after an uncertain reply. */ }
-  finally { busy.value = false; selected.value = [] }
+function clean() {
+  if (disabled.value || busy.any.value || !reviewed.value || !selected.value.length) return
+  const rooms = [...selected.value], id = props.entity.entity_id
+  void busy.run('clean', async () => {
+    try { await hass.callService('vacuum', 'clean_area', { cleaning_area_id: rooms }, { entity_id: id }) }
+    catch { /* Do not retry movement commands after an uncertain reply. */ }
+    finally { selected.value = [] }
+  })
 }
 </script>
 
@@ -65,7 +72,7 @@ async function clean() {
         <label v-for="room in rooms" :key="room.area_id" class="choice">
           <input v-model="selected" type="checkbox" :value="room.area_id" />{{ room.name }}
         </label>
-        <button class="btn" type="button" data-clean-rooms :disabled="!selected.length" @click="clean">{{ t('vacuum.clean_rooms') }}</button>
+        <button v-busy="busy.is('clean')" class="btn" type="button" data-clean-rooms :disabled="!selected.length || other('clean')" @click="clean">{{ t('vacuum.clean_rooms') }}</button>
       </div>
       <details :open="!reviewed">
         <summary>{{ t('vacuum.assign_rooms') }}</summary>
@@ -77,7 +84,7 @@ async function clean() {
               <option v-for="room in hass.areas" :key="room.area_id" :value="room.area_id">{{ room.name }}</option>
             </select>
           </label>
-          <button class="btn" type="submit">{{ t('vacuum.save_rooms') }}</button>
+          <button v-busy="busy.is('save')" class="btn" type="submit" :disabled="other('save')">{{ t('vacuum.save_rooms') }}</button>
         </form>
       </details>
     </template>
