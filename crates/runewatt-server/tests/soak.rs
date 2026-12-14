@@ -11,12 +11,14 @@
 //! that come and go (some drop mid-stream), and a stream of bad requests. The middle segment
 //! also damages `history.db` (in place) and `traces.db` (rewritten) while they're open.
 //!
-//! What must hold: a health probe never fails or times out; no handler or loop panics; memory
-//! stops growing; history still reaches the disk after the damage; the files check clean.
+//! What must hold: a health probe never fails or times out; no handler or loop panics; the live
+//! heap stops growing; history still reaches the disk after the damage; the files check clean.
 //!
-//! The server runs inside the test process, so rss is the server plus the load. Each minute,
-//! and after each shutdown, the log has rss next to what the allocator says is in use: live
-//! data that levels off under a climbing rss is the allocator keeping freed memory, not a leak.
+//! The server runs inside the test process, so rss is the server plus the load. The live heap
+//! (bytes allocated and not yet freed, counted at the global allocator) is what's checked: rss
+//! also holds freed memory the allocator keeps for reuse, which glibc's malloc does in large
+//! amounts under this load (a single thread arena holding 160 MiB with 3 MiB in use), so rss is
+//! logged for information only. Each minute, and after each shutdown, the log has both.
 
 use futures::{SinkExt, StreamExt};
 use runewatt_server::plugins::PluginOptions;
@@ -25,6 +27,84 @@ use serde_json::json;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+
+/// Counts live heap bytes at the global allocator, so the figure means the same whichever
+/// allocator is underneath. The count is spread over cache lines by thread, so counting doesn't
+/// make every allocation in the process contend for one.
+#[allow(unsafe_code, reason = "a global allocator that passes every call through and counts bytes")]
+mod live {
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::sync::atomic::{AtomicIsize, Ordering::Relaxed};
+
+    /// The allocator underneath.
+    static INNER: System = System;
+
+    const STRIPES: usize = 64;
+
+    #[repr(align(128))]
+    struct Stripe(AtomicIsize);
+
+    static COUNTS: [Stripe; STRIPES] = [const { Stripe(AtomicIsize::new(0)) }; STRIPES];
+
+    fn stripe() -> &'static AtomicIsize {
+        // A const thread-local without a destructor: reading its address never allocates or
+        // fails, even while a thread is being torn down.
+        thread_local! { static MARK: u8 = const { 0 }; }
+        let at = MARK.with(|m| std::ptr::from_ref(m) as usize);
+        &COUNTS[(at.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 58) % STRIPES].0
+    }
+
+    pub struct Counting;
+
+    // SAFETY: every call goes to INNER unchanged; the counting touches no allocator state.
+    unsafe impl GlobalAlloc for Counting {
+        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+            // SAFETY: the caller's contract, passed on.
+            let p = unsafe { INNER.alloc(layout) };
+            if !p.is_null() {
+                stripe().fetch_add(layout.size() as isize, Relaxed);
+            }
+            p
+        }
+
+        unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+            // SAFETY: the caller's contract, passed on.
+            let p = unsafe { INNER.alloc_zeroed(layout) };
+            if !p.is_null() {
+                stripe().fetch_add(layout.size() as isize, Relaxed);
+            }
+            p
+        }
+
+        unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+            // SAFETY: the caller's contract, passed on.
+            unsafe { INNER.dealloc(ptr, layout) };
+            stripe().fetch_sub(layout.size() as isize, Relaxed);
+        }
+
+        unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+            // SAFETY: the caller's contract, passed on.
+            let p = unsafe { INNER.realloc(ptr, layout, new_size) };
+            if !p.is_null() {
+                stripe().fetch_add(new_size as isize - layout.size() as isize, Relaxed);
+            }
+            p
+        }
+    }
+
+    /// Bytes allocated and not yet freed, across the process.
+    pub fn bytes() -> u64 {
+        COUNTS.iter().map(|s| s.0.load(Relaxed)).sum::<isize>().max(0) as u64
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: live::Counting = live::Counting;
+
+/// The live heap, in MiB.
+fn live_mib() -> u64 {
+    live::bytes() >> 20
+}
 use std::time::{Duration, Instant};
 use tokio::io::AsyncWriteExt;
 use tokio_tungstenite::tungstenite::Message;
@@ -57,14 +137,13 @@ fn rss_mib() -> u64 {
         .map_or(0, |kb| kb / 1024)
 }
 
-/// What the allocator holds, in MiB: `used` is live allocations (arena chunks plus big mmapped
-/// blocks), `free` is freed memory it keeps for reuse instead of returning to the system. When
-/// `used` levels off and rss keeps climbing, the growth is the allocator holding on, not a leak.
+/// What glibc's malloc holds, in MiB: `used` is in allocations (arena chunks plus big mmapped
+/// blocks), `free` is freed memory it keeps for reuse instead of returning to the system. Zero
+/// where the allocator isn't glibc's.
 #[derive(Clone, Copy, Debug, Default)]
 struct Heap {
     used: u64,
     free: u64,
-    mapped: u64,
 }
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
@@ -76,7 +155,7 @@ mod glibc {
         // SAFETY: mallinfo2 only reads the allocator's own counters (glibc 2.33+).
         let m = unsafe { libc::mallinfo2() };
         let mib = |b: usize| (b >> 20) as u64;
-        Heap { used: mib(m.uordblks + m.hblkhd), free: mib(m.fordblks), mapped: mib(m.hblkhd) }
+        Heap { used: mib(m.uordblks + m.hblkhd), free: mib(m.fordblks) }
     }
 
     pub fn trim() {
@@ -122,10 +201,10 @@ fn memory_line(server: Option<&tokio::runtime::Runtime>) -> String {
     let tasks = |rt: &tokio::runtime::Handle| rt.metrics().num_alive_tasks();
     let server_tasks = server.map_or_else(|| "-".to_owned(), |rt| tasks(rt.handle()).to_string());
     format!(
-        "rss {} MiB, heap used {} MiB (mmapped {}), held free {} MiB; tasks: {} server, {} load; {} fds, {} threads",
+        "rss {} MiB, live heap {} MiB; glibc in use {} MiB, held free {} MiB; tasks: {} server, {} load; {} fds, {} threads",
         rss_mib(),
+        live_mib(),
         h.used,
-        h.mapped,
         h.free,
         server_tasks,
         tasks(&tokio::runtime::Handle::current()),
@@ -451,7 +530,9 @@ async fn soak() {
     let dir = tempfile::tempdir().unwrap();
     let panics_before = runewatt_core::guard::panics();
     let mut token = None;
-    let mut rss = Vec::new();
+    // Live heap at each segment's end (load stopped) and after each shutdown.
+    let mut ends = Vec::new();
+    let mut afters = Vec::new();
 
     let mut last_start = chrono::Utc::now();
 
@@ -508,11 +589,11 @@ async fn soak() {
                 .expect("a load task hung")
                 .expect("a load task panicked");
         }
-        rss.push(rss_mib());
+        ends.push(live_mib());
         let c = &counts;
         let line = format!(
             "segment {seg}: {} writes, {} calls, {} reads, {} ws sessions / {} messages, {} bad requests; \
-             {} failures; probe {} ok of {}, slowest {} ms; rss {} MiB, {} threads",
+             {} failures; probe {} ok of {}, slowest {} ms; live heap {} MiB, rss {} MiB, {} threads",
             c.writes.load(Relaxed),
             c.calls.load(Relaxed),
             c.reads.load(Relaxed),
@@ -523,7 +604,8 @@ async fn soak() {
             c.probes.load(Relaxed) - c.probe_failures.load(Relaxed),
             c.probes.load(Relaxed),
             c.probe_max_ms.load(Relaxed),
-            rss.last().unwrap(),
+            ends.last().unwrap(),
+            rss_mib(),
             threads(),
         );
         println!("SOAK {line}");
@@ -545,6 +627,7 @@ async fn soak() {
         // What outlives the server: anything still in use here is held by something other
         // than a running server (a leak across restarts, or the load's own client state).
         tokio::time::sleep(Duration::from_secs(2)).await;
+        afters.push(live_mib());
         println!("SOAK segment {seg} after shutdown: {}", memory_line(None));
     }
     let before = rss_mib();
@@ -561,9 +644,19 @@ async fn soak() {
     assert_eq!(check, "ok", "history.db is damaged after the run");
     assert!(rows > 0, "history stopped reaching the disk");
     assert!(aside >= 1, "the damage was never noticed");
-    // Memory is bounded: past the first segment (caches warm), it must level off.
-    if rss[0] > 0 {
-        let growth = rss[2].saturating_sub(rss[0]);
-        assert!(growth < 256, "memory grew {growth} MiB between the first and last segment ({rss:?})");
-    }
+    // Memory is bounded: past the first segment (caches warm), the live heap levels off, and a
+    // stopped server leaves nothing behind. Seen on cloud runs: a live heap of about 100 MiB at
+    // each segment's end, and 86-88 MiB after each shutdown while all three servers shared one
+    // runtime (about 1 MiB more per restart). The bounds leave room for noise, not for a leak.
+    let grew = |v: &[u64]| v[2].saturating_sub(v[0]);
+    assert!(
+        grew(&ends) < 64,
+        "the live heap grew {} MiB from the first segment's end to the last ({ends:?})",
+        grew(&ends)
+    );
+    assert!(
+        grew(&afters) < 32,
+        "stopped servers left {} MiB more live heap behind by the last restart ({afters:?})",
+        grew(&afters)
+    );
 }
