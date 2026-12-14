@@ -22,6 +22,9 @@ pub struct Station {
     pub region: String,
     /// Online according to the account's device list.
     pub online: Option<bool>,
+    /// The house's MQTT server for live updates (see `push::mqtt_host`).
+    #[serde(default)]
+    pub mqtt: String,
     pub sensors: Vec<Sensor>,
 }
 
@@ -102,6 +105,7 @@ pub fn stations(house: &str, region: &str, data: &Value) -> Vec<Station> {
                 house: house.to_string(),
                 region: region.to_string(),
                 online: flag(s, &["onLine", "online"]),
+                mqtt: String::new(),
                 sensors,
             })
         })

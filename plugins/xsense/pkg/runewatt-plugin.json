@@ -2,8 +2,9 @@
   "manifest_version": 1,
   "id": "runewatt.xsense",
   "name": "X-Sense",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api": "0.2.0",
+  "extensions": ["runewatt:websocket@0.1.0"],
   "description": "X-Sense Wi-Fi water leak detectors (SWS51 sensors on an SBS50 base station, sold as the SWS54 kit) through the X-Sense cloud: a moisture sensor, battery, signal and online state for each leak sensor, the base station's connection, and buttons to self-test a sensor or silence its alarm.",
   "authors": ["Runewatt contributors"],
   "license": "MIT-0",
@@ -12,7 +13,7 @@
   "domains": ["xsense"],
   "entity_domains": ["binary_sensor", "button", "sensor"],
   "capabilities": [
-    {"capability": "network:http", "reason": "Signs in to your X-Sense account (through X-Sense's Amazon Cognito sign-in), reads your base stations and leak sensors from the X-Sense cloud, and sends self-test and silence requests when you press those buttons."}
+    {"capability": "network:http", "reason": "Signs in to your X-Sense account (through X-Sense's Amazon Cognito sign-in), reads your base stations and leak sensors from the X-Sense cloud, keeps a connection to it open so a leak shows within seconds, and sends self-test and silence requests when you press those buttons."}
   ],
   "network": {"allow": ["*.x-sense-iot.com", "cognito-idp.us-east-1.amazonaws.com"]},
   "translations": {"en": "translations/en.json"},
@@ -21,11 +22,11 @@
     "properties": {
       "email": {"type": "string", "title": "X-Sense account email", "maxLength": 254, "description": "The email you sign in to the X-Sense app with. A second X-Sense account that your main account shares its devices with is best: signing in here can sign the X-Sense app out on your phone."},
       "password": {"type": "string", "title": "@common.config.password", "format": "password", "maxLength": 256, "description": "The password for that X-Sense account."},
-      "poll_seconds": {"type": "integer", "title": "Refresh every (seconds)", "default": 30, "minimum": 15, "maximum": 3600, "description": "How often the base station's latest readings are read. The X-Sense cloud doesn't push to this plugin, so a leak shows within this time."}
+      "poll_seconds": {"type": "integer", "title": "Refresh every (seconds)", "default": 30, "minimum": 15, "maximum": 3600, "description": "Changes are pushed from the X-Sense cloud as they happen, and everything is read again every 5 minutes. This is how often the readings are read instead while the push connection can't be used, so a leak then shows within this time."}
     }
   },
   "setup": {
-    "instructions": "Set up the base station and leak sensors in the X-Sense app first. Then enter the email and password of an X-Sense account that can see them and save. A second account that your main account shares the devices with is best, since signing in here can sign the X-Sense app out on your phone. Test connection signs in and reads the base stations and sensors again. Readings are polled from the X-Sense cloud, so a leak shows within the refresh interval; the base station still sounds its own alarm and the X-Sense app still notifies you.",
+    "instructions": "Set up the base station and leak sensors in the X-Sense app first. Then enter the email and password of an X-Sense account that can see them and save. A second account that your main account shares the devices with is best, since signing in here can sign the X-Sense app out on your phone. Test connection signs in and reads the base stations and sensors again. Changes are pushed from the X-Sense cloud, so a leak shows within seconds; if that connection can't be made, readings are polled at the refresh interval instead. The base station still sounds its own alarm and the X-Sense app still notifies you.",
     "status_entity": {"domain": "sensor", "unique_id": "connection"},
     "test_service": "xsense.test_connection"
   },

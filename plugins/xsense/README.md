@@ -39,17 +39,22 @@ Unique ids are serial numbers, so renaming a sensor or the base station in the X
 never makes a new entity. While a sensor or its base station is offline, its readings are
 unavailable rather than a stale "dry".
 
-## Updates: polled, not pushed
+## Updates: pushed, with polling as a fallback
 
-The plugin reads the base station's latest report from the X-Sense cloud every 30 seconds
-by default (**Refresh every**, 15 seconds to an hour), so a leak shows within that time.
-The base station still sounds its own alarm, and the X-Sense app still notifies you, at
-once. The station and sensor list is read every five minutes, which is how sensors added
-later appear, and how a base station going offline is noticed. After a failure the next try
+The plugin keeps a connection to the X-Sense cloud open and gets each base station report
+as the station sends it, so a leak shows within a second or two. Everything is also read
+again every five minutes and right after each reconnect, in case a change was missed. The
+station and sensor list is read every five minutes too, which is how sensors added later
+appear, and how a base station going offline is noticed. The base station still sounds its
+own alarm, and the X-Sense app still notifies you, at once.
+
+If the connection can't be made or drops, the plugin polls the base station's report every
+30 seconds by default (**Refresh every**, 15 seconds to an hour), so a leak then shows
+within that time, and tries to connect again after 15 seconds, then twice as long each
+time, up to 10 minutes. The `connection` sensor's attributes say which is in use:
+`updates` is `push` or `polling`, `poll_seconds` is how often everything is read right now,
+and `push_error` says why the connection isn't up. After a cloud failure the next read
 waits twice the interval, then four times, up to 15 minutes.
-
-X-Sense's own app gets changes pushed over MQTT on a WebSocket to AWS IoT. Runewatt
-plugins can't open internet WebSockets, so this plugin polls the same data instead.
 
 ## Network permission
 
@@ -59,7 +64,9 @@ plugins can't open internet WebSockets, so this plugin polls the same data inste
 - `{region}.x-sense-iot.com` is the AWS IoT device-shadow host for the region the account's
   house is in (for example `us-east-1`); X-Sense names it per house, so the plugin can't
   know it in advance. The wildcard covers only X-Sense's own domain, and the region name is
-  checked to be a plain AWS region before it is used in a host name.
+  checked to be a plain AWS region before it is used in a host name. The same host takes
+  the live-update connection. A house's `mqttServer` is used instead only if it is also
+  under `x-sense-iot.com`, so no other host is needed.
 - `cognito-idp.us-east-1.amazonaws.com` is the Amazon Cognito sign-in service X-Sense uses.
   Manifest host patterns can't put a wildcard in the middle of a name, and allowing all of
   `*.amazonaws.com` would be far too broad, so only the region X-Sense signs in from today
@@ -142,6 +149,26 @@ token, content type `application/x-amz-json-1.0`). Refused keys are fetched agai
   - silence: shadow `2nd_appwater`, `shadow` `appWater`, `time` as UTC `yyyyMMddHHmmss`,
     plus `silenceTime` `""` and `setType` `"0"`.
 
+### Live updates
+
+The app gets shadow changes pushed over MQTT 3.1.1 on a WebSocket to AWS IoT, and so does
+the plugin:
+
+- The URL is `wss://{mqttServer or mqttRegion host}/mqtt`, presigned with SigV4 in the
+  query string: service `iotdata`, the house's region, `X-Amz-SignedHeaders=host`, the
+  SHA-256 of an empty payload, and the session token appended after the signature
+  (`X-Amz-Security-Token`), as AWS IoT expects. The WebSocket subprotocol is `mqtt`.
+- `CONNECT` with a clean session, a random client id, keep-alive 60 seconds, the user name
+  `?SDK=iOS&Version=2.26.5` and an empty password.
+- `SUBSCRIBE` at QoS 1 to `$aws/things/SBS50{sn}/shadow/name/+/update` (a station's report
+  arrives as a partial `state.reported` on `2nd_mainpage`, merged into the last full one)
+  and `$aws/events/presence/+/SBS50{sn}` (the station connecting or disconnecting, which
+  triggers a fresh read of the station list). QoS 1 messages are acknowledged.
+- A `PINGREQ` after 45 quiet seconds; no answer in 20 seconds counts as a dropped
+  connection. One connection per host carries every station there.
+- The presigned URL is only good while the temporary keys from `101003` are, so the plugin
+  fetches new keys and reconnects five minutes before they end, and at least once a day.
+
 The shadow is written by the base station, so it can't say when the station itself went
 offline; the station list's `onLine` can, and the plugin treats the station as offline if
 either says so.
@@ -156,6 +183,9 @@ been tried with a real X-Sense account and kit. Worth checking on first real use
   form the app has been seen sending, then signs in again if both are refused);
 - the self-test and silence commands on current firmware;
 - how quickly `onLine` in the station list follows a base station losing power.
+- the live-update connection: the house's `mqttServer` value, that AWS IoT accepts the
+  presigned URL with the `iotdata` service name, and which shadow a leak arrives on (any
+  shadow update other than the station report triggers a read two seconds later).
 
 Other X-Sense devices that pair with the same base station (smoke, CO and heat alarms) are
 not shown yet.

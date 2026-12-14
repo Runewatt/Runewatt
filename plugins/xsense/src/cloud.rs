@@ -452,6 +452,20 @@ impl Cloud {
         unreachable!()
     }
 
+    /// A presigned MQTT WebSocket URL for `host` in `region`, and when its keys end. `renew`
+    /// fetches new temporary keys first (before they end, or after the server refused them).
+    pub fn mqtt_url(&mut self, host: &str, region: &str, renew: bool) -> Result<(String, u64)> {
+        if !valid_region(region) {
+            bail!("X-Sense named an unexpected device region {region:?}");
+        }
+        if renew {
+            self.aws = None;
+        }
+        let aws = self.aws()?;
+        let creds = Credentials { access_key: &aws.key, secret_key: &aws.secret, session_token: &aws.token };
+        Ok((sigv4::presign_mqtt(host, region, &creds, &time::utc(timers::now_ms())), aws.expires_at_ms))
+    }
+
     /// A named shadow's `state.reported`, or None if the shadow doesn't exist.
     pub fn reported(&mut self, region: &str, thing: &str, name: &str) -> Result<Option<Value>> {
         Ok(self

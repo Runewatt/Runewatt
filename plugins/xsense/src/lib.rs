@@ -1,8 +1,11 @@
 //! X-Sense Wi-Fi water leak detectors (SWS51 sensors on an SBS50 base station) through the
 //! X-Sense cloud. The base station has no local API, so this plugin signs in with the X-Sense
-//! account and reads the station's device shadow on a timer. See README.md.
+//! account, reads the station's device shadow, and gets changes pushed over MQTT on a
+//! WebSocket, polling as a fallback. See README.md.
 
 mod cloud;
+mod mqtt;
+mod push;
 mod shadow;
 mod sigv4;
 mod srp;
@@ -20,6 +23,10 @@ use std::collections::BTreeMap;
 const MANUFACTURER: &str = "X-Sense";
 /// How often the account's station and sensor list is read again, to find sensors added later.
 const INVENTORY_MS: u64 = 5 * 60_000;
+/// How often everything is read again while changes are pushed, in case one was missed.
+const REFRESH_MS: u64 = 5 * 60_000;
+/// How soon a push on a shadow this plugin doesn't read prompts a read of the station.
+const PROMPTED_READ_MS: u64 = 2_000;
 /// The longest wait between attempts after failures.
 const MAX_BACKOFF_MS: u64 = 15 * 60_000;
 const SIGNAL_LEVELS: [&str; 4] = ["no_signal", "weak", "moderate", "good"];
@@ -83,6 +90,13 @@ struct XSense {
     next_inventory: u64,
     failures: u32,
     blocked: Option<String>,
+    push: push::Push,
+    /// The base stations (things) the push connection subscribed to.
+    push_things: Vec<String>,
+    /// Fetch new device keys before the next push connection (the last ones were refused).
+    stale_keys: bool,
+    /// Each station's last full report (by serial number), which pushed changes update.
+    reports: BTreeMap<String, Value>,
 }
 
 fn station_device(s: &Station) -> DeviceInfo {
@@ -109,8 +123,9 @@ impl XSense {
             state,
             json!({
                 "error": error,
-                "updates": "polling",
-                "poll_seconds": self.cfg.poll_ms() / 1000,
+                "updates": if self.push.live() { "push" } else { "polling" },
+                "push_error": self.push.error,
+                "poll_seconds": self.interval() / 1000,
                 "base_stations": self.stations.len(),
                 "leak_sensors": sensors,
                 "retry_at": if self.failures > 0 { Some(self.next_poll) } else { None },
@@ -128,9 +143,16 @@ impl XSense {
         Ok(())
     }
 
+    /// How long until the stations are read again: the configured interval, or a slow
+    /// refresh while changes are pushed.
+    fn interval(&self) -> u64 {
+        if self.push.live() { REFRESH_MS.max(self.cfg.poll_ms()) } else { self.cfg.poll_ms() }
+    }
+
     fn block(&mut self, reason: &str) -> Result<()> {
         warn!("X-Sense needs setup: {reason}");
         self.blocked = Some(reason.to_string());
+        self.stop_push();
         self.all_unavailable()?;
         self.status("needs_setup", reason)
     }
@@ -223,7 +245,9 @@ impl XSense {
                 .or_else(|| shadow::text(&h, "houseRegion"))
                 .unwrap_or_else(|| cloud::COGNITO_REGION.into());
             let data = self.cloud.call("103007", &[("houseId", json!(id)), ("utctimestamp", json!("0"))])?;
-            found.extend(shadow::stations(&id, &region, &data));
+            let mqtt = push::mqtt_host(shadow::text(&h, "mqttServer").as_deref(), &region);
+            found
+                .extend(shadow::stations(&id, &region, &data).into_iter().map(|s| Station { mqtt: mqtt.clone(), ..s }));
         }
         let before: usize = self.stations.iter().map(|s| s.sensors.len()).sum();
         let after: usize = found.iter().map(|s| s.sensors.len()).sum();
@@ -245,17 +269,23 @@ impl XSense {
             None => self.cloud.reported(&s.region, &thing, "mainpage")?,
         };
         let reported = reported.unwrap_or_else(|| json!({}));
+        self.reports.insert(s.sn.clone(), reported.clone());
+        self.apply(s, &reported)
+    }
+
+    /// Show a station's report: its own state and each sensor's.
+    fn apply(&mut self, s: &Station, reported: &Value) -> Result<()> {
         // The shadow is written by the station, so it can't say when the station went offline;
         // the account's device list can. Offline if either says so.
-        let online = shadow::flag(&reported, &["onLine", "online"]) != Some(false) && s.online != Some(false);
+        let online = shadow::flag(reported, &["onLine", "online"]) != Some(false) && s.online != Some(false);
         self.set(&format!("{}-connectivity", s.sn), if online { "on" } else { "off" }, json!({}))?;
-        match shadow::num(&reported, &["wifiRSSI", "wifiRssi"]) {
+        match shadow::num(reported, &["wifiRSSI", "wifiRssi"]) {
             Some(rssi) if online => self.set(&format!("{}-wifi_signal", s.sn), &rssi.to_string(), json!({}))?,
             _ => self.unavailable(&format!("{}-wifi_signal", s.sn))?,
         }
         for d in &s.sensors {
             let sn = &d.sn;
-            let Some(child) = shadow::child(&reported, sn) else {
+            let Some(child) = shadow::child(reported, sn) else {
                 // Paired, but the station hasn't reported it yet.
                 for key in ["leak", "battery", "connectivity", "signal"] {
                     self.unavailable(&format!("{sn}-{key}"))?;
@@ -312,7 +342,7 @@ impl XSense {
         match self.poll() {
             Ok(()) => {
                 self.failures = 0;
-                self.next_poll = now + self.cfg.poll_ms();
+                self.next_poll = now + self.interval();
                 let error = if self.stations.is_empty() {
                     "No X-Sense base station was found in this account. Add it in the X-Sense app, or share it with this account."
                 } else {
@@ -339,6 +369,108 @@ impl XSense {
                 Err(e)
             }
         }
+    }
+
+    /// Connect for pushed changes if it's time: after a successful read, never while
+    /// waiting for setup or during an outage (polling backs off then).
+    fn maybe_push(&mut self) {
+        if self.blocked.is_some() || self.failures > 0 || self.stations.is_empty() {
+            return;
+        }
+        let things: Vec<String> = self.stations.iter().map(Station::thing).collect();
+        if self.push.active() && things != self.push_things {
+            info!("X-Sense base stations changed; reconnecting for live updates");
+            self.connect_push(false);
+        } else if !self.push.active() && timers::now_ms() >= self.push.retry_at {
+            self.connect_push(false);
+        }
+    }
+
+    fn connect_push(&mut self, renew: bool) {
+        let mut renew = renew || std::mem::take(&mut self.stale_keys);
+        let mut targets = Vec::new();
+        let mut keys_end = u64::MAX;
+        let result = (|| -> Result<()> {
+            for s in &self.stations {
+                let host = if s.mqtt.is_empty() { push::mqtt_host(None, &s.region) } else { s.mqtt.clone() };
+                let (url, end) = self.cloud.mqtt_url(&host, &s.region, std::mem::take(&mut renew))?;
+                keys_end = keys_end.min(end);
+                targets.push(push::Target { host, url, thing: s.thing() });
+            }
+            self.push.open(&targets, keys_end)
+        })();
+        match result {
+            Ok(()) => {
+                self.push_things = targets.into_iter().map(|t| t.thing).collect();
+                if let Err(e) = timers::every("push", Duration::from_secs(1)) {
+                    warn!("X-Sense live updates can't start: {e}");
+                    self.stop_push();
+                }
+            }
+            Err(e) => {
+                let why = e.to_string();
+                // A refused signature means the device keys ended early: fetch new ones next time.
+                self.stale_keys = why.contains("HTTP 401") || why.contains("HTTP 403");
+                warn!("X-Sense live updates unavailable, polling instead: {why}");
+                self.push.failed(why);
+                let _ = timers::cancel("push");
+                self.after_push_lost();
+            }
+        }
+    }
+
+    fn stop_push(&mut self) {
+        self.push.close();
+        let _ = timers::cancel("push");
+    }
+
+    /// Back to polling at the configured interval until pushes are back.
+    fn after_push_lost(&mut self) {
+        let now = timers::now_ms();
+        self.next_poll = self.next_poll.min(now + self.cfg.poll_ms());
+        if self.blocked.is_none() && self.failures == 0 {
+            let _ = self.status("connected", "");
+        }
+    }
+
+    /// Handle what the push connection delivered.
+    fn pump(&mut self) -> Result<()> {
+        for update in self.push.pump() {
+            match update {
+                push::Update::Ready => {
+                    info!("X-Sense live updates connected");
+                    // Catch anything that changed while there was no connection. A failure
+                    // shows on the connection status, and polling retries it.
+                    let _ = self.step(true);
+                }
+                push::Update::Report { thing, shadow, reported } => {
+                    let Some(s) = self.stations.iter().find(|s| s.thing() == thing).cloned() else { continue };
+                    if shadow == "2nd_mainpage" || shadow == "mainpage" {
+                        let full = self.reports.entry(s.sn.clone()).or_insert_with(|| json!({}));
+                        push::merge(full, &reported);
+                        let full = full.clone();
+                        self.apply(&s, &full)?;
+                    } else {
+                        // Something else changed on the station: read its report soon.
+                        let now = timers::now_ms();
+                        self.next_poll = self.next_poll.min(now + PROMPTED_READ_MS);
+                    }
+                }
+                push::Update::Presence { thing } => {
+                    debug!("X-Sense base station {thing} connected or disconnected");
+                    // The account's device list says whether it is online now.
+                    self.next_inventory = 0;
+                    self.next_poll = timers::now_ms();
+                }
+                push::Update::Renew => self.connect_push(true),
+                push::Update::Lost(why) => {
+                    warn!("X-Sense live updates lost, polling until they are back: {why}");
+                    let _ = timers::cancel("push");
+                    self.after_push_lost();
+                }
+            }
+        }
+        Ok(())
     }
 
     fn press(&mut self, action: Action, sn: &str) -> Result<()> {
@@ -408,6 +540,10 @@ impl Plugin for XSense {
             next_inventory: 0,
             failures: 0,
             blocked: None,
+            push: push::Push::default(),
+            push_things: Vec::new(),
+            stale_keys: false,
+            reports: BTreeMap::new(),
         };
         me.register()?;
         // If X-Sense can't be reached right now, keep running and retry with backoff.
@@ -418,12 +554,17 @@ impl Plugin for XSense {
             return Err(e);
         }
         timers::every("tick", Duration::from_secs(5))?;
+        me.maybe_push();
         Ok(me)
     }
 
-    fn on_timer(&mut self, _: &str) -> Result<()> {
+    fn on_timer(&mut self, name: &str) -> Result<()> {
+        if name == "push" {
+            return self.pump();
+        }
         // Failures are already on the connection status; the next tick backs off.
         let _ = self.step(false);
+        self.maybe_push();
         Ok(())
     }
 
@@ -433,7 +574,9 @@ impl Plugin for XSense {
                 self.blocked = None;
                 self.failures = 0;
                 self.next_inventory = 0;
+                self.push.reset();
                 self.step(true)?;
+                self.maybe_push();
                 Ok(None)
             }
             ("button", "press") => {

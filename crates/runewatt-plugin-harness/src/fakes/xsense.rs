@@ -5,6 +5,9 @@
 //!
 //! Register the one fake for all three hosts:
 //! `FakeNet::new().http(API_HOST, x.clone()).http(COGNITO_HOST, x.clone()).http(IOT_HOST, x.clone())`.
+//! Live updates (MQTT over a WebSocket) are in [`push`]: `h.host_mut().websockets = x.websockets()`.
+
+pub mod push;
 
 use hkdf::Hkdf;
 use hmac::{Hmac, Mac};
@@ -82,6 +85,10 @@ pub struct State {
     pub refused: Vec<(String, String)>,
     /// Desired-state updates sent to shadows: (shadow name, desired).
     pub desired: Vec<(String, Value)>,
+    /// When the temporary AWS keys end, as `101003` reports it.
+    pub aws_expiration: String,
+    /// The live-update endpoint.
+    pub push: push::Broker,
 }
 
 #[derive(Clone)]
@@ -209,6 +216,8 @@ impl XSense {
             shadow_reads: 0,
             refused: vec![],
             desired: vec![],
+            aws_expiration: "2099-01-01 00:00:00+0000".into(),
+            push: push::Broker::default(),
         })))
     }
 
@@ -421,7 +430,7 @@ impl XSense {
                 s.aws_fetches += 1;
                 ok(json!({
                     "accessKeyId": s.aws.key, "secretAccessKey": s.aws.secret, "sessionToken": s.aws.token,
-                    "expiration": "2099-01-01 00:00:00+0000",
+                    "expiration": s.aws_expiration,
                 }))
             }
             "102007" => ok(json!([{

@@ -48,7 +48,10 @@ fn signs_in_with_srp_and_reads_the_kit() {
     let conn = h.find("sensor", "connection");
     assert_eq!(h.state(&conn).state, "connected");
     assert_eq!(h.attr(&conn, "leak_sensors"), json!(3));
+    // This test has no live-update endpoint, so the plugin polls and says why.
     assert_eq!(h.attr(&conn, "updates"), json!("polling"));
+    assert_eq!(h.attr(&conn, "poll_seconds"), json!(30));
+    assert!(h.attr(&conn, "push_error").as_str().unwrap().contains("WebSocket"), "{:?}", h.attr(&conn, "push_error"));
     // Only the X-Sense hosts the manifest allows were used.
     assert!(h.host().http_log.iter().all(|e| e.url.starts_with("https://api.x-sense-iot.com/")
         || e.url.starts_with("https://cognito-idp.us-east-1.amazonaws.com/")
@@ -245,4 +248,135 @@ fn cloud_outage_backs_off_then_recovers() {
     assert_eq!(state(&h, "sensor", "connection"), "connected");
     assert_eq!(state(&h, "binary_sensor", &format!("{}-leak", SENSORS[0])), "off");
     assert_eq!(x.state().sign_ins, 1, "an outage doesn't cost a new sign-in");
+}
+
+/// Started with the live-update endpoint, connected and subscribed.
+fn pushed(x: &XSense) -> Harness {
+    let mut h = harness(x, creds());
+    h.host_mut().websockets = x.websockets();
+    h.init().unwrap();
+    h.advance(Duration::from_secs(2)).unwrap();
+    assert_eq!(h.attr(&h.find("sensor", "connection"), "updates"), json!("push"));
+    h
+}
+
+fn updates(h: &Harness) -> (Value, Value, String) {
+    let conn = h.find("sensor", "connection");
+    let error = h.attr(&conn, "push_error").as_str().unwrap_or("").to_string();
+    (h.attr(&conn, "updates"), h.attr(&conn, "poll_seconds"), error)
+}
+
+#[test]
+fn a_pushed_leak_shows_within_a_second() {
+    let x = XSense::new();
+    let mut h = pushed(&x);
+    assert_eq!(updates(&h), (json!("push"), json!(300), String::new()));
+    {
+        let s = x.state();
+        assert!(s.push.refused.is_empty(), "the presigned URL checks out: {:?}", s.push.refused);
+        assert_eq!(s.push.connects.len(), 1);
+        assert_eq!(s.push.clients[0].1, "?SDK=iOS&Version=2.26.5");
+        let topics: Vec<String> = s.push.subscriptions.iter().map(|(t, _)| t.clone()).collect();
+        assert_eq!(
+            topics,
+            [
+                format!("$aws/things/SBS50{STATION_SN}/shadow/name/+/update"),
+                format!("$aws/events/presence/+/SBS50{STATION_SN}"),
+            ]
+        );
+        assert!(s.push.subscriptions.iter().all(|(_, qos)| *qos == 1));
+        assert_eq!(s.shadow_reads, 2, "read at start, and again once connected");
+    }
+    assert!(
+        h.host().websockets.links.iter().all(|l| l.request().url.starts_with("wss://us-east-1.x-sense-iot.com/mqtt?"))
+    );
+
+    let reads = x.state().shadow_reads;
+    let sn = SENSORS[1];
+    assert_eq!(x.push_alarm(sn, 1), 1);
+    h.advance(Duration::from_secs(1)).unwrap();
+    let leak = h.find("binary_sensor", &format!("{sn}-leak"));
+    assert_eq!(h.state(&leak).state, "on");
+    // The push carried only the alarm; everything else stays as last read.
+    assert_eq!(state(&h, "sensor", &format!("{sn}-battery")), "100");
+    assert_eq!(state(&h, "binary_sensor", &format!("{}-leak", SENSORS[0])), "off");
+    assert_eq!(x.state().shadow_reads, reads, "no read was needed");
+    assert_eq!(x.state().push.pubacks.len(), 1, "QoS 1 messages are acknowledged");
+    x.push_alarm(sn, 0);
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(h.state(&leak).state, "off");
+
+    // Kept alive with pings; everything is read again every five minutes, not every 30 s.
+    h.advance(Duration::from_secs(4 * 60)).unwrap();
+    assert!(x.state().push.pings >= 4, "{} pings", x.state().push.pings);
+    assert_eq!(x.state().shadow_reads, reads);
+    h.advance(Duration::from_secs(65)).unwrap();
+    assert_eq!(x.state().shadow_reads, reads + 1);
+    assert_eq!(x.push_sessions(), 1);
+    assert!(h.timer_errors.is_empty(), "{:?}", h.timer_errors);
+}
+
+#[test]
+fn a_dropped_push_connection_falls_back_to_polling_and_reconnects() {
+    let x = XSense::new();
+    let mut h = pushed(&x);
+    x.drop_push();
+    x.state().push.down = true;
+    h.advance(Duration::from_secs(1)).unwrap();
+    let (mode, every, error) = updates(&h);
+    assert_eq!((mode, every), (json!("polling"), json!(30)));
+    assert!(error.contains("1006"), "{error}");
+    assert_eq!(state(&h, "sensor", "connection"), "connected");
+
+    // Polling at the configured interval still shows a leak.
+    x.sensor(SENSORS[0], |d| d.alarm = 1);
+    h.advance(Duration::from_secs(35)).unwrap();
+    assert_eq!(state(&h, "binary_sensor", &format!("{}-leak", SENSORS[0])), "on");
+    assert!(updates(&h).2.contains("503"), "the failed reconnect says why: {}", updates(&h).2);
+
+    // Back after a backed-off retry, with a read to catch up on what was missed.
+    x.state().push.down = false;
+    x.sensor(SENSORS[0], |d| d.alarm = 0);
+    h.advance(Duration::from_secs(2 * 60)).unwrap();
+    assert_eq!(updates(&h), (json!("push"), json!(300), String::new()));
+    assert_eq!(x.state().push.connects.len(), 2);
+    assert_eq!(x.push_sessions(), 1);
+    assert_eq!(state(&h, "binary_sensor", &format!("{}-leak", SENSORS[0])), "off");
+    assert_eq!(x.push_alarm(SENSORS[2], 1), 1);
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(state(&h, "binary_sensor", &format!("{}-leak", SENSORS[2])), "on");
+    assert!(h.timer_errors.is_empty(), "{:?}", h.timer_errors);
+}
+
+#[test]
+fn ending_device_keys_lead_to_a_new_presigned_connection() {
+    let x = XSense::new();
+    let mut h = harness(&x, creds());
+    h.host_mut().websockets = x.websockets();
+    x.aws_keys_end_at(h.host().now() + 20 * 60_000);
+    h.init().unwrap();
+    h.advance(Duration::from_secs(2)).unwrap();
+    assert_eq!(updates(&h).0, json!("push"));
+    let fetches = x.state().aws_fetches;
+
+    // X-Sense hands out new keys; the plugin reconnects with them before the old ones end.
+    h.advance(Duration::from_secs(13 * 60)).unwrap();
+    x.rotate_aws_keys();
+    x.aws_keys_end_at(h.host().now() + 60 * 60_000);
+    h.advance(Duration::from_secs(3 * 60)).unwrap();
+    {
+        let s = x.state();
+        assert!(s.push.refused.is_empty(), "{:?}", s.push.refused);
+        assert_eq!(s.push.connects.len(), 2);
+        let credential = |url: &str| url.split('&').find(|p| p.starts_with("X-Amz-Credential=")).unwrap().to_string();
+        assert_ne!(credential(&s.push.connects[0]), credential(&s.push.connects[1]));
+        assert!(s.aws_fetches > fetches);
+        assert_eq!(s.push.disconnects, 1, "the old connection was closed politely");
+    }
+    assert_eq!(x.push_sessions(), 1);
+    assert_eq!(updates(&h).0, json!("push"));
+    assert_eq!(x.push_alarm(SENSORS[2], 1), 1);
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(state(&h, "binary_sensor", &format!("{}-leak", SENSORS[2])), "on");
+    assert!(h.timer_errors.is_empty(), "{:?}", h.timer_errors);
 }

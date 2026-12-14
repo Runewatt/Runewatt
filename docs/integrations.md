@@ -102,7 +102,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 64 | Twinkly lights | `twinkly` | **functional** (5 tests) | LAN HTTP `/xled/v1/*` (challenge sign-in, `X-Auth-Token`), discovery broadcast UDP 5555 | needs `runewatt:lan`, `runewatt:udp` |
 | 65 | Server management controllers (Redfish) | `redfish` | **functional** (14 tests) | LAN HTTPS Redfish (`/redfish/v1`), SessionService or Basic login, SSDP `urn:dmtf-org:service:redfish-rest:1` | needs `runewatt:lan` |
 | 66 | Night sky forecast | `night-sky` | **functional** (7 tests) | internet HTTPS: Open-Meteo `/v1/forecast` (hourly cloud layers), meteoblue packages `basic-1h,clouds-1h,seeing-1h` (own key), 7Timer! ASTRO; darkness and Moon computed locally | **core contract only** |
-| 67 | X-Sense water leak detectors | `xsense` | **functional** (10 tests) | internet HTTPS: X-Sense app API (`api.x-sense-iot.com/app`, MD5-signed), Amazon Cognito `USER_SRP_AUTH` and refresh, AWS IoT named shadows (`2nd_mainpage`) with SigV4; polled | **core contract only** |
+| 67 | X-Sense water leak detectors | `xsense` | **functional** (13 tests) | internet HTTPS: X-Sense app API (`api.x-sense-iot.com/app`, MD5-signed), Amazon Cognito `USER_SRP_AUTH` and refresh, AWS IoT named shadows (`2nd_mainpage`) with SigV4; pushed over MQTT on a presigned WebSocket, polled as a fallback | **core contract only** |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -2003,10 +2003,14 @@ needs none of them.
   and a fresh sign-in only when that is refused. Readings come from the station's AWS IoT
   named shadow `2nd_mainpage` (`mainpage` on older firmware) on
   `{region}.x-sense-iot.com`, signed with SigV4 for `iotdata`.
-- **Updates:** polled every 30 seconds by default (15 s to an hour); the device list every
-  five minutes, which also finds sensors added later. Push (MQTT over WebSocket to AWS IoT)
-  needs an internet WebSocket the sandbox doesn't offer. Failures back off from twice the
-  interval to 15 minutes.
+- **Updates:** pushed: MQTT 3.1.1 over a WebSocket (`runewatt:websocket`) to
+  `wss://{region}.x-sense-iot.com/mqtt`, presigned with SigV4 and subscribed at QoS 1 to
+  the station's shadow updates and presence events, so a leak shows within a second or
+  two. The plugin reconnects with new keys before the temporary AWS keys end. Everything
+  is read again every five minutes and after each reconnect; the device list every five
+  minutes, which also finds sensors added later. Without the connection it polls every 30
+  seconds by default (15 s to an hour) and retries the connection from 15 s, doubling, up
+  to 10 minutes. Failures back off from twice the interval to 15 minutes.
 - **Entities:** per SWS51 a `moisture` binary sensor (attributes `silenced`, `end_of_life`),
   battery (0–3 bars as 0, 33, 67, 100 %), connectivity and signal to the base station;
   buttons for self-test and silence alarm (desired state on `2nd_selftest_{sn}` and
@@ -2015,13 +2019,17 @@ needs none of them.
 - **Why:** a leak sensor is only useful if the home can act on it: shut a valve, turn on
   lights, notify everyone.
 - **Contract:** `network:http` to `*.x-sense-iot.com` (the app API and the per-region IoT
-  host the account names) and `cognito-idp.us-east-1.amazonaws.com`.
+  host the account names, for HTTPS and the live-update WebSocket) and
+  `cognito-idp.us-east-1.amazonaws.com`, plus the `runewatt:websocket@0.1.0` extension.
 - **Verification:** unit tests of shadow parsing, MD5 request signing, JWT claims and time
   formats; harness tests against a fake cloud that checks the SRP proof against a password
   verifier, every app API signature and every SigV4 signature (sign-in, a wet sensor and
   silence, self-test, offline sensor and station, wrong password and unknown account,
   password changed later, token refresh and rotated AWS keys, restart, a sensor added
-  later, shadow lists, outage backoff). **Not yet tried with a real X-Sense account or
+  later, shadow lists, outage backoff, a pushed leak, a dropped push connection falling
+  back to polling and reconnecting, and reconnecting with new keys before they end; the
+  fake broker checks every presigned URL). MQTT packet encoding and decoding and SigV4
+  presigning (against AWS's published example) have native unit tests. **Not yet tried with a real X-Sense account or
   kit.** Not yet: other X-Sense devices on the same base station (smoke, CO, heat alarms).
 
 ---
