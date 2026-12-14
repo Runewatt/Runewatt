@@ -63,6 +63,8 @@
   "settings.group.browser": "此瀏覽器",
   "settings.group.home": "家庭",
   "settings.group.access": "存取",
+  "settings.group.devices": "裝置和外掛程式",
+  "settings.group.system": "系統",
   "settings.page.appearance": "外觀",
   "settings.page.device": "此裝置",
   "settings.page.areas": "區域",

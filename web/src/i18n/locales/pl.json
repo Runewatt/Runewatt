@@ -66,6 +66,8 @@
   "settings.group.browser": "Ta przeglądarka",
   "settings.group.home": "Dom",
   "settings.group.access": "Dostęp",
+  "settings.group.devices": "Urządzenia i wtyczki",
+  "settings.group.system": "System",
   "settings.page.appearance": "Wygląd",
   "settings.page.device": "To urządzenie",
   "settings.page.areas": "Obszary",

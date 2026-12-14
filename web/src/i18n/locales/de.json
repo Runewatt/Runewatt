@@ -64,6 +64,8 @@
   "settings.group.browser": "Dieser Browser",
   "settings.group.home": "Zuhause",
   "settings.group.access": "Zugang",
+  "settings.group.devices": "Geräte und Plugins",
+  "settings.group.system": "System",
   "settings.page.appearance": "Darstellung",
   "settings.page.device": "Dieses Gerät",
   "settings.page.areas": "Bereiche",

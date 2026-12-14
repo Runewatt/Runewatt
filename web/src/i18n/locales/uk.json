@@ -66,6 +66,8 @@
   "settings.group.browser": "Цей браузер",
   "settings.group.home": "Дім",
   "settings.group.access": "Доступ",
+  "settings.group.devices": "Пристрої та плагіни",
+  "settings.group.system": "Система",
   "settings.page.appearance": "Вигляд",
   "settings.page.device": "Цей пристрій",
   "settings.page.areas": "Зони",

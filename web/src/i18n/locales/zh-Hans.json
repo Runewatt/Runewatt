@@ -63,6 +63,8 @@
   "settings.group.browser": "此浏览器",
   "settings.group.home": "家庭",
   "settings.group.access": "访问",
+  "settings.group.devices": "设备和插件",
+  "settings.group.system": "系统",
   "settings.page.appearance": "外观",
   "settings.page.device": "此设备",
   "settings.page.areas": "区域",

@@ -63,6 +63,8 @@
   "settings.group.browser": "이 브라우저",
   "settings.group.home": "집",
   "settings.group.access": "접근",
+  "settings.group.devices": "기기 및 플러그인",
+  "settings.group.system": "시스템",
   "settings.page.appearance": "모양",
   "settings.page.device": "이 기기",
   "settings.page.areas": "영역",

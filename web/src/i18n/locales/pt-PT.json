@@ -65,6 +65,8 @@
   "settings.group.browser": "Este navegador",
   "settings.group.home": "Casa",
   "settings.group.access": "Acesso",
+  "settings.group.devices": "Dispositivos e plugins",
+  "settings.group.system": "Sistema",
   "settings.page.appearance": "Aspeto",
   "settings.page.device": "Este dispositivo",
   "settings.page.areas": "Áreas",

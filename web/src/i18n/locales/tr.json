@@ -64,6 +64,8 @@
   "settings.group.browser": "Bu tarayıcı",
   "settings.group.home": "Ev",
   "settings.group.access": "Erişim",
+  "settings.group.devices": "Cihazlar ve eklentiler",
+  "settings.group.system": "Sistem",
   "settings.page.appearance": "Görünüm",
   "settings.page.device": "Bu cihaz",
   "settings.page.areas": "Alanlar",

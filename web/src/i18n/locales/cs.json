@@ -66,6 +66,8 @@
   "settings.group.browser": "Tento prohlížeč",
   "settings.group.home": "Domov",
   "settings.group.access": "Přístup",
+  "settings.group.devices": "Zařízení a pluginy",
+  "settings.group.system": "Systém",
   "settings.page.appearance": "Vzhled",
   "settings.page.device": "Toto zařízení",
   "settings.page.areas": "Oblasti",

@@ -64,6 +64,8 @@
   "settings.group.browser": "Denne nettleseren",
   "settings.group.home": "Hjem",
   "settings.group.access": "Tilgang",
+  "settings.group.devices": "Enheter og utvidelser",
+  "settings.group.system": "System",
   "settings.page.appearance": "Utseende",
   "settings.page.device": "Denne enheten",
   "settings.page.areas": "Områder",

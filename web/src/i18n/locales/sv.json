@@ -64,6 +64,8 @@
   "settings.group.browser": "Den här webbläsaren",
   "settings.group.home": "Hem",
   "settings.group.access": "Åtkomst",
+  "settings.group.devices": "Enheter och tillägg",
+  "settings.group.system": "System",
   "settings.page.appearance": "Utseende",
   "settings.page.device": "Den här enheten",
   "settings.page.areas": "Områden",

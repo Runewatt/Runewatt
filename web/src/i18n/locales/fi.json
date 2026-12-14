@@ -64,6 +64,8 @@
   "settings.group.browser": "Tämä selain",
   "settings.group.home": "Koti",
   "settings.group.access": "Käyttöoikeudet",
+  "settings.group.devices": "Laitteet ja laajennukset",
+  "settings.group.system": "Järjestelmä",
   "settings.page.appearance": "Ulkoasu",
   "settings.page.device": "Tämä laite",
   "settings.page.areas": "Alueet",

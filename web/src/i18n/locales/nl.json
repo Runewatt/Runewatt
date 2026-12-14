@@ -64,6 +64,8 @@
   "settings.group.browser": "Deze browser",
   "settings.group.home": "Huis",
   "settings.group.access": "Toegang",
+  "settings.group.devices": "Apparaten en plug-ins",
+  "settings.group.system": "Systeem",
   "settings.page.appearance": "Weergave",
   "settings.page.device": "Dit apparaat",
   "settings.page.areas": "Ruimtes",

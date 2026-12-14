@@ -63,6 +63,8 @@
   "settings.group.browser": "このブラウザ",
   "settings.group.home": "ホーム",
   "settings.group.access": "アクセス",
+  "settings.group.devices": "デバイスとプラグイン",
+  "settings.group.system": "システム",
   "settings.page.appearance": "外観",
   "settings.page.device": "このデバイス",
   "settings.page.areas": "エリア",
