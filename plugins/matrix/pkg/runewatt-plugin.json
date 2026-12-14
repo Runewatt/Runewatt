@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.matrix",
   "name": "Matrix",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "api": "0.2.0",
   "description": "Send text notifications to Matrix rooms, including encrypted rooms with a dedicated device and verified recipient fingerprints.",
   "authors": [

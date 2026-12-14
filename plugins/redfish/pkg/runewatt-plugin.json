@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.redfish",
   "name": "Server management (Redfish)",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": "0.2.0",
   "setup": {
     "instructions": "Enter the address of each server's management controller (BMC) and a BMC user. An Operator user can use the power buttons; a ReadOnly user only sees readings. The first connection trusts the BMC's certificate and refuses a different one later; to pin it yourself, enter its SHA-256 fingerprint. Test connection logs in and lists the servers without changing anything.",

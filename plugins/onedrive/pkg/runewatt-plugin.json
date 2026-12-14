@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.onedrive",
   "name": "OneDrive",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api": "0.2.0",
   "description": "Keeps copies of your backups in OneDrive, in the folder of a Microsoft app of your own under Apps. Backups are encrypted before they leave, and the backup key never goes with them.",
   "authors": [

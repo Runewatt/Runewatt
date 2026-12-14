@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.sftp",
   "name": "SFTP",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": "0.2.0",
   "description": "Keeps copies of your backups on a NAS or another machine on your network, over SFTP (SSH). Backups are encrypted before they leave, and the backup key never goes with them.",
   "authors": [

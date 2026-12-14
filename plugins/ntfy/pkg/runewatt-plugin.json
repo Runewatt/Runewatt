@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.ntfy",
   "name": "ntfy",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "api": "0.2.0",
   "description": "Send notifications to ntfy.sh or your own ntfy server.",
   "authors": [

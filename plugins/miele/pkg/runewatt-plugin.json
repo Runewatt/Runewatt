@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.miele",
   "name": "Miele",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "api": "0.2.0",
   "extensions": ["runewatt:http-stream@0.1.0"],
   "description": "Monitor connected Miele appliances through the official cloud API: reported status, program, phase, remaining time, door and alerts.",

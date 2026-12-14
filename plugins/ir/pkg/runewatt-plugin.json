@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.ir",
   "name": "IR Blasters",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0",

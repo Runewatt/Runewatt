@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.google_drive",
   "name": "Google Drive",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api": "0.2.0",
   "description": "Keeps copies of your backups in Google Drive, in a folder it makes, signed in with a Google OAuth client of your own that can see only what it made. Backups are encrypted before they leave, and the backup key never goes with them.",
   "authors": [

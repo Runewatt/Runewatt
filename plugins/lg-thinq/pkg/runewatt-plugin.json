@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.lg-thinq",
   "name": "LG ThinQ",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": "0.2.0",
   "description": "Monitor LG washers, dryers, WashTower and WashCombo laundry through the official ThinQ Connect API.",
   "authors": ["Runewatt contributors"],

@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.samsung_smartthings",
   "name": "SmartThings",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "api": "0.2.0",
   "description": "SmartThings OAuth integration for supported lights, TVs, thermostats, locks and sensors, plus read-only washer, dryer, dishwasher and oven monitoring by reported component capabilities.",
   "authors": [

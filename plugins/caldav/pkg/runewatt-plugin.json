@@ -1,5 +1,5 @@
 {
-  "manifest_version":1, "id":"runewatt.caldav", "name":"CalDAV", "version":"0.1.0", "api":"0.2.0",
+  "manifest_version":1, "id":"runewatt.caldav", "name":"CalDAV", "version":"0.1.1", "api":"0.2.0",
   "description":"Read calendars from a CalDAV account, including recurring events, and use their events in automations.",
   "authors":["Runewatt contributors"], "license":"MIT-0", "entry":"plugin.wasm",
   "domains":["caldav"], "entity_domains":["calendar","sensor"], "extensions":["runewatt:lan@0.1.0","runewatt:locale@0.1.0"],

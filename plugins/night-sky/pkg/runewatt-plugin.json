@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.night-sky",
   "name": "Night sky forecast",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": "0.2.0",
   "description": "Is tonight good for stargazing or astrophotography, and when? Scores tonight and the next six nights from cloud layers, the Moon, transparency, dew, wind and seeing, finds the best dark window, and works out darkness and Moon times locally. Uses Open-Meteo (free, no key) or your meteoblue key, with optional 7Timer! seeing.",
   "authors": ["Runewatt contributors"],

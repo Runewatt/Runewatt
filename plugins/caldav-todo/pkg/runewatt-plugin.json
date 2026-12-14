@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.caldav-todo",
   "name": "CalDAV Tasks",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": "0.2.0",
   "description": "Read, create, edit and complete tasks in CalDAV lists, with conditional writes that detect concurrent changes.",
   "authors": [
