@@ -1,0 +1,195 @@
+{
+  "format": 1,
+  "id": "afterhours",
+  "title": "Afterhours",
+  "icon": "mdi:city-variant-outline",
+  "theme": "app:nightwire",
+  "sections": [
+    {
+      "id": "headline",
+      "title": "Residential systems / afterhours",
+      "icon": "mdi:access-point-network",
+      "span": 2,
+      "columns": 6,
+      "cards": [
+        {
+          "id": "welcome",
+          "type": "markdown",
+          "w": 4,
+          "options": {
+            "text": "# HOME. REWIRED.\nYour space. Your system. Every zone on one line.\n\n**SYSTEM ONLINE**"
+          }
+        },
+        {
+          "id": "clock",
+          "type": "clock",
+          "w": 2,
+          "options": {
+            "style": "digital",
+            "date": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "thermal",
+      "title": "Thermal regulator",
+      "icon": "mdi:thermostat",
+      "columns": 6,
+      "cards": [
+        {
+          "id": "climate",
+          "type": "tile",
+          "entity": "climate.living_room",
+          "w": 4,
+          "h": 2
+        },
+        {
+          "id": "power",
+          "type": "gauge",
+          "entity": "sensor.home_power",
+          "w": 2,
+          "options": {
+            "min": 0,
+            "max": 3000,
+            "unit": "W",
+            "bands": [
+              {
+                "from": 0,
+                "color": "#37f0ec"
+              },
+              {
+                "from": 1500,
+                "color": "#e1ff47"
+              },
+              {
+                "from": 2500,
+                "color": "#ff58b7"
+              }
+            ]
+          },
+          "h": 2
+        }
+      ]
+    },
+    {
+      "id": "scenes",
+      "title": "Quick scenes",
+      "icon": "mdi:flash-outline",
+      "columns": 6,
+      "cards": [
+        {
+          "id": "modes",
+          "type": "button-row",
+          "w": 6,
+          "title": "Modes",
+          "actions": [
+            {
+              "label": "Home",
+              "icon": "mdi:home-outline",
+              "service": "scene.turn_on",
+              "target": {
+                "entity_id": [
+                  "scene.morning"
+                ]
+              }
+            },
+            {
+              "label": "Focus",
+              "icon": "mdi:target",
+              "service": "light.turn_on",
+              "target": {
+                "entity_id": [
+                  "light.office_desk"
+                ]
+              },
+              "data": {
+                "rgb_color": [
+                  55,
+                  240,
+                  236
+                ],
+                "brightness_pct": 90
+              }
+            },
+            {
+              "label": "Night",
+              "icon": "mdi:weather-night",
+              "service": "scene.turn_on",
+              "target": {
+                "entity_id": [
+                  "scene.good_night"
+                ]
+              }
+            },
+            {
+              "label": "Away",
+              "icon": "mdi:exit-run",
+              "service": "light.turn_off",
+              "target": {
+                "entity_id": [
+                  "light.living_room_ceiling",
+                  "light.living_room_lamp",
+                  "light.kitchen_pendants",
+                  "light.hallway",
+                  "light.office_desk"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "readout",
+          "type": "value-text",
+          "w": 6,
+          "options": {
+            "template": "INDOOR {{ state(sensor.living_room_temperature) | round(1) }}° / HUMIDITY {{ state(sensor.living_room_humidity) | round(0) }}% / OUTSIDE {{ state(sensor.outdoor_temperature) | round(1) }}°",
+            "size": "s"
+          }
+        }
+      ]
+    },
+    {
+      "id": "rooms",
+      "title": "Room control",
+      "icon": "mdi:floor-plan",
+      "span": 2,
+      "columns": 6,
+      "cards": [
+        {
+          "id": "living",
+          "type": "slider",
+          "w": 2,
+          "title": "Living room",
+          "entity": "light.living_room_ceiling",
+          "options": {
+            "attribute": "brightness"
+          }
+        },
+        {
+          "id": "kitchen",
+          "type": "toggle",
+          "title": "Kitchen",
+          "entity": "light.kitchen_pendants"
+        },
+        {
+          "id": "bedroom",
+          "type": "toggle",
+          "title": "Bedroom",
+          "entity": "light.bedroom_bedside"
+        },
+        {
+          "id": "entry",
+          "type": "toggle",
+          "title": "Entry",
+          "entity": "light.hallway"
+        },
+        {
+          "id": "lock",
+          "type": "tile",
+          "entity": "lock.front_door"
+        }
+      ]
+    }
+  ]
+}

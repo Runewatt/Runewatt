@@ -1,0 +1,115 @@
+{
+  "format": 1,
+  "id": "nightwire",
+  "name": "Nightwire",
+  "scheme": "dark",
+  "description": "Cyberpunk terminal over a rain-dark neon city: cyan edges, acid-yellow scenes, pink heat.",
+  "palette": {
+    "bg": "#070a12",
+    "surface": "#0e1521",
+    "surface-2": "#162030",
+    "surface-3": "#1f2a3d",
+    "ink": "#f1f5f4",
+    "ink-muted": "#a1adbf",
+    "line": "#30374e",
+    "accent": "#37f0ec",
+    "accent-ink": "#0a1e24",
+    "on": "#e1ff47",
+    "warn": "#ffc857",
+    "danger": "#ff5a7a",
+    "glow": "#ff58b7",
+    "focus": "#e1ff47",
+    "shadow": "#000000"
+  },
+  "radius": {
+    "s": 2,
+    "m": 4,
+    "l": 6
+  },
+  "type": {
+    "display": "system",
+    "body": "system",
+    "scale": 1.0,
+    "display_weight": 700,
+    "body_weight": 400,
+    "tracking": 0.06,
+    "title_case": "upper"
+  },
+  "spacing": {
+    "density": "comfortable",
+    "gap": 16,
+    "padding": 20
+  },
+  "effects": {
+    "glow": 1.0,
+    "outline": false,
+    "elevation": 1
+  },
+  "cards": {
+    "default": {
+      "radius": 4,
+      "surface": "#0e1521",
+      "border": "#37f0ec55",
+      "border_width": 1,
+      "blur": 6,
+      "shadow": [
+        {
+          "x": 4,
+          "y": 4,
+          "blur": 0,
+          "spread": 0,
+          "color": "#000000"
+        }
+      ]
+    },
+    "tile": {
+      "surface": "#10202b",
+      "border": "#4b7e91"
+    },
+    "button-row": {
+      "surface": "#e1ff47",
+      "ink": "#101a0b",
+      "ink_muted": "#33410f",
+      "border": "#e1ff47"
+    },
+    "value-text": {
+      "surface": "#1d1530",
+      "border": "#ff58b7",
+      "border_width": 2
+    },
+    "markdown": {
+      "surface": "#070a12",
+      "border_width": 0,
+      "radius": 0,
+      "shadow": []
+    },
+    "clock": {
+      "surface": "#090d16",
+      "border": "#ff58b7",
+      "border_width": 1,
+      "radius": 0
+    },
+    "gauge": {
+      "surface": "#0b1119"
+    }
+  },
+  "states": {
+    "light": "#e1ff47",
+    "heat": "#ff58b7",
+    "cool": "#37f0ec",
+    "open": "#ffc857",
+    "locked": "#37f0ec",
+    "alarm": "#ff5a7a",
+    "motion": "#b0a0ff"
+  },
+  "background": {
+    "kind": "image",
+    "asset": "assets/city.webp",
+    "fit": "cover",
+    "dim": 0.62
+  },
+  "icons": "outline",
+  "motion": "lively",
+  "family": "Nightwire",
+  "variant": "Afterhours"
+}

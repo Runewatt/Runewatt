@@ -563,6 +563,19 @@ The polyglot case installs, but the re-encode strips its payload.
   - Its icon is drawn by `plugins/themes/make-assets.py` instead of the usual swatches.
   - Every pair the UI draws passes WCAG AA, including black nav text on each block
     (`packs.test.ts`).
+- **Nightwire** (`plugins/themes/nightwire`), a cyberpunk look for the whole app:
+  - A rain-dark page with cyan instruments (`accent`), acid-yellow controls, selection and nav
+    item (`on`, `selection`, `nav.selected` with `nav.selectedInk`), and a hot-pink rule across
+    the top of every card (`border: rule`, `edge: glow`).
+  - Panels cut at the top-right and bottom-left corners (`corners: chamfer`), with buttons, chips
+    and dots taking the same cuts, hard offset shadows and a faint cyan grid.
+  - An original neon megacity illustration (`assets/city.webp`, 1672×941, about 320 KiB) covers
+    the page under a dark veil (`texture`: `fit: cover`, `veil: 0.8`); the dashboard theme shows
+    it as an image background. The manifest's description credits it and condenses its prompt.
+  - Its own fonts (about 48 KiB, latin subsets, weight axes, SIL OFL 1.1 with the license texts
+    in `pkg/fonts/`): Antonio for headings and numbers and Space Grotesk for text.
+  - An *Afterhours* template: headline and clock, thermostat with power draw, scene buttons and
+    room lights, drawn in the app theme (`app:nightwire`).
 
 One pack per style rather than a bundle: each look gets its own Browse card and preview, its own
 version, and a download of a few kilobytes, and a saved style maps to exactly one pack.

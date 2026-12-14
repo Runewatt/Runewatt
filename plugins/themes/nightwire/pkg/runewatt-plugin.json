@@ -1,0 +1,65 @@
+{
+  "manifest_version": 1,
+  "kind": "theme",
+  "id": "runewatt.theme_nightwire",
+  "name": "Nightwire",
+  "version": "0.1.0",
+  "api": "0.1.0",
+  "description": "A cyberpunk look for the whole app and its dashboards: a rain-dark terminal with cyan instruments, acid-yellow controls and hot-pink edges. Antonio capitals over Space Grotesk text, panels cut at opposite corners, a faint cyan grid, and an original neon megacity illustration behind it all. Includes the Nightwire dashboard theme and an Afterhours home dashboard. Artwork: an original illustration generated for this pack (prompt: a cyberpunk megacity at night seen from a high, rain-soaked apartment balcony; stacked towers, cables and patched hardware; electric cyan and hot-magenta light with acid-yellow accents through smoky rain; the city massed to the right, the left kept dark for overlaid text; no people, text, logos or known characters).",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "repository": "https://github.com/Runewatt/Runewatt",
+  "keywords": [
+    "theme",
+    "app theme",
+    "dark",
+    "cyberpunk",
+    "neon",
+    "terminal",
+    "artwork"
+  ],
+  "themes": [
+    "themes/nightwire.json"
+  ],
+  "app_themes": [
+    "app-themes/nightwire.json"
+  ],
+  "templates": [
+    "templates/afterhours.json"
+  ],
+  "fonts": [
+    {
+      "family": "Antonio",
+      "license": "OFL-1.1",
+      "license_file": "fonts/antonio-ofl.txt",
+      "source": "https://github.com/googlefonts/antonioFont (latin subset, weight axis, @fontsource-variable/antonio 5.3.1)",
+      "files": [
+        {
+          "path": "fonts/antonio-latin-wght.woff2",
+          "weight": [
+            100,
+            700
+          ]
+        }
+      ]
+    },
+    {
+      "family": "Space Grotesk",
+      "license": "OFL-1.1",
+      "license_file": "fonts/space-grotesk-ofl.txt",
+      "source": "https://github.com/floriankarsten/space-grotesk (latin subset, weight axis, @fontsource-variable/space-grotesk 5.3.1)",
+      "files": [
+        {
+          "path": "fonts/space-grotesk-latin-wght.woff2",
+          "weight": [
+            300,
+            700
+          ]
+        }
+      ]
+    }
+  ],
+  "icon": "assets/icon.png"
+}

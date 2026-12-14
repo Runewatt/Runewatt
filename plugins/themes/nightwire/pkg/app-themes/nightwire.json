@@ -1,0 +1,92 @@
+{
+  "id": "nightwire",
+  "name": "Nightwire",
+  "scheme": "dark",
+  "description": "Rain-dark cyberpunk terminal: cyan instruments, acid-yellow controls, cut-corner panels over a neon city.",
+  "tokens": {
+    "bg": "#070A12",
+    "surface": "#0E1521",
+    "surface-2": "#162030",
+    "surface-3": "#1F2A3D",
+    "ink": "#F1F5F4",
+    "ink-muted": "#A1ADBF",
+    "line": "#30374E",
+    "accent": "#37F0EC",
+    "accent-ink": "#0A1E24",
+    "on": "#E1FF47",
+    "warn": "#FFC857",
+    "danger": "#FF5A7A",
+    "glow": "#FF58B7",
+    "selection": "#E1FF47",
+    "selection-ink": "#101A0B",
+    "link": "#37F0EC",
+    "notice": "#FF58B7",
+    "notice-ink": "#1A0614",
+    "focus": "#E1FF47",
+    "shadow": "#000000",
+    "state-light": "#E1FF47",
+    "state-heat": "#FF58B7",
+    "state-cool": "#37F0EC",
+    "state-open": "#FFC857",
+    "state-locked": "#37F0EC",
+    "state-alarm": "#FF5A7A",
+    "state-motion": "#B0A0FF"
+  },
+  "radius": {
+    "s": 6,
+    "m": 12,
+    "l": 18
+  },
+  "font": {
+    "display": "condensed",
+    "body": "grotesk",
+    "faces": {
+      "display": "Antonio",
+      "body": "Space Grotesk",
+      "numbers": "Antonio"
+    }
+  },
+  "headings": {
+    "case": "upper",
+    "weight": 700,
+    "tracking": 0.02,
+    "icons": false
+  },
+  "weights": {
+    "body": 400,
+    "label": 500,
+    "strong": 600
+  },
+  "effects": {
+    "glow": 0.8,
+    "elevation": 1,
+    "border": "rule",
+    "edge": "glow",
+    "corners": "chamfer",
+    "pills": "corners",
+    "dots": "square",
+    "shadow": "hard",
+    "textGlow": 0.2,
+    "iconStroke": 1.75,
+    "selected": "selection",
+    "lit": "fill"
+  },
+  "backdrop": {
+    "pattern": "grid",
+    "colors": [
+      "#0C1A22"
+    ],
+    "size": 44
+  },
+  "nav": {
+    "bg": "#0A0E18",
+    "ink": "#F1F5F4",
+    "selected": "#E1FF47",
+    "selectedInk": "#101A0B"
+  },
+  "texture": {
+    "image": "assets/city.webp",
+    "fit": "cover",
+    "veil": 0.8
+  }
+}

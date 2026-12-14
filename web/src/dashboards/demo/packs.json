@@ -1994,6 +1994,449 @@
   "dir": "millennium"
  },
  {
+  "id": "runewatt.theme_nightwire",
+  "name": "Nightwire",
+  "version": "0.1.0",
+  "description": "A cyberpunk look for the whole app and its dashboards: a rain-dark terminal with cyan instruments, acid-yellow controls and hot-pink edges. Antonio capitals over Space Grotesk text, panels cut at opposite corners, a faint cyan grid, and an original neon megacity illustration behind it all. Includes the Nightwire dashboard theme and an Afterhours home dashboard. Artwork: an original illustration generated for this pack (prompt: a cyberpunk megacity at night seen from a high, rain-soaked apartment balcony; stacked towers, cables and patched hardware; electric cyan and hot-magenta light with acid-yellow accents through smoky rain; the city massed to the right, the left kept dark for overlaid text; no people, text, logos or known characters).",
+  "keywords": [
+   "theme",
+   "app theme",
+   "dark",
+   "cyberpunk",
+   "neon",
+   "terminal",
+   "artwork"
+  ],
+  "themes": [
+   {
+    "format": 1,
+    "id": "nightwire",
+    "name": "Nightwire",
+    "scheme": "dark",
+    "description": "Cyberpunk terminal over a rain-dark neon city: cyan edges, acid-yellow scenes, pink heat.",
+    "palette": {
+     "bg": "#070a12",
+     "surface": "#0e1521",
+     "surface-2": "#162030",
+     "surface-3": "#1f2a3d",
+     "ink": "#f1f5f4",
+     "ink-muted": "#a1adbf",
+     "line": "#30374e",
+     "accent": "#37f0ec",
+     "accent-ink": "#0a1e24",
+     "on": "#e1ff47",
+     "warn": "#ffc857",
+     "danger": "#ff5a7a",
+     "glow": "#ff58b7",
+     "focus": "#e1ff47",
+     "shadow": "#000000"
+    },
+    "radius": {
+     "s": 2,
+     "m": 4,
+     "l": 6
+    },
+    "type": {
+     "display": "system",
+     "body": "system",
+     "scale": 1.0,
+     "display_weight": 700,
+     "body_weight": 400,
+     "tracking": 0.06,
+     "title_case": "upper"
+    },
+    "spacing": {
+     "density": "comfortable",
+     "gap": 16,
+     "padding": 20
+    },
+    "effects": {
+     "glow": 1.0,
+     "outline": false,
+     "elevation": 1
+    },
+    "cards": {
+     "default": {
+      "radius": 4,
+      "surface": "#0e1521",
+      "border": "#37f0ec55",
+      "border_width": 1,
+      "blur": 6,
+      "shadow": [
+       {
+        "x": 4,
+        "y": 4,
+        "blur": 0,
+        "spread": 0,
+        "color": "#000000"
+       }
+      ]
+     },
+     "tile": {
+      "surface": "#10202b",
+      "border": "#4b7e91"
+     },
+     "button-row": {
+      "surface": "#e1ff47",
+      "ink": "#101a0b",
+      "ink_muted": "#33410f",
+      "border": "#e1ff47"
+     },
+     "value-text": {
+      "surface": "#1d1530",
+      "border": "#ff58b7",
+      "border_width": 2
+     },
+     "markdown": {
+      "surface": "#070a12",
+      "border_width": 0,
+      "radius": 0,
+      "shadow": []
+     },
+     "clock": {
+      "surface": "#090d16",
+      "border": "#ff58b7",
+      "border_width": 1,
+      "radius": 0
+     },
+     "gauge": {
+      "surface": "#0b1119"
+     }
+    },
+    "states": {
+     "light": "#e1ff47",
+     "heat": "#ff58b7",
+     "cool": "#37f0ec",
+     "open": "#ffc857",
+     "locked": "#37f0ec",
+     "alarm": "#ff5a7a",
+     "motion": "#b0a0ff"
+    },
+    "background": {
+     "kind": "image",
+     "asset": "assets/city.webp",
+     "fit": "cover",
+     "dim": 0.62
+    },
+    "icons": "outline",
+    "motion": "lively",
+    "family": "Nightwire",
+    "variant": "Afterhours"
+   }
+  ],
+  "app_themes": [
+   {
+    "id": "nightwire",
+    "name": "Nightwire",
+    "scheme": "dark",
+    "description": "Rain-dark cyberpunk terminal: cyan instruments, acid-yellow controls, cut-corner panels over a neon city.",
+    "tokens": {
+     "bg": "#070A12",
+     "surface": "#0E1521",
+     "surface-2": "#162030",
+     "surface-3": "#1F2A3D",
+     "ink": "#F1F5F4",
+     "ink-muted": "#A1ADBF",
+     "line": "#30374E",
+     "accent": "#37F0EC",
+     "accent-ink": "#0A1E24",
+     "on": "#E1FF47",
+     "warn": "#FFC857",
+     "danger": "#FF5A7A",
+     "glow": "#FF58B7",
+     "selection": "#E1FF47",
+     "selection-ink": "#101A0B",
+     "link": "#37F0EC",
+     "notice": "#FF58B7",
+     "notice-ink": "#1A0614",
+     "focus": "#E1FF47",
+     "shadow": "#000000",
+     "state-light": "#E1FF47",
+     "state-heat": "#FF58B7",
+     "state-cool": "#37F0EC",
+     "state-open": "#FFC857",
+     "state-locked": "#37F0EC",
+     "state-alarm": "#FF5A7A",
+     "state-motion": "#B0A0FF"
+    },
+    "radius": {
+     "s": 6,
+     "m": 12,
+     "l": 18
+    },
+    "font": {
+     "display": "condensed",
+     "body": "grotesk",
+     "faces": {
+      "display": "Antonio",
+      "body": "Space Grotesk",
+      "numbers": "Antonio"
+     }
+    },
+    "headings": {
+     "case": "upper",
+     "weight": 700,
+     "tracking": 0.02,
+     "icons": false
+    },
+    "weights": {
+     "body": 400,
+     "label": 500,
+     "strong": 600
+    },
+    "effects": {
+     "glow": 0.8,
+     "elevation": 1,
+     "border": "rule",
+     "edge": "glow",
+     "corners": "chamfer",
+     "pills": "corners",
+     "dots": "square",
+     "shadow": "hard",
+     "textGlow": 0.2,
+     "iconStroke": 1.75,
+     "selected": "selection",
+     "lit": "fill"
+    },
+    "backdrop": {
+     "pattern": "grid",
+     "colors": [
+      "#0C1A22"
+     ],
+     "size": 44
+    },
+    "nav": {
+     "bg": "#0A0E18",
+     "ink": "#F1F5F4",
+     "selected": "#E1FF47",
+     "selectedInk": "#101A0B"
+    },
+    "texture": {
+     "image": "assets/city.webp",
+     "fit": "cover",
+     "veil": 0.8
+    }
+   }
+  ],
+  "templates": [
+   {
+    "format": 1,
+    "id": "afterhours",
+    "title": "Afterhours",
+    "icon": "mdi:city-variant-outline",
+    "theme": "app:nightwire",
+    "sections": [
+     {
+      "id": "headline",
+      "title": "Residential systems / afterhours",
+      "icon": "mdi:access-point-network",
+      "span": 2,
+      "columns": 6,
+      "cards": [
+       {
+        "id": "welcome",
+        "type": "markdown",
+        "w": 4,
+        "options": {
+         "text": "# HOME. REWIRED.\nYour space. Your system. Every zone on one line.\n\n**SYSTEM ONLINE**"
+        }
+       },
+       {
+        "id": "clock",
+        "type": "clock",
+        "w": 2,
+        "options": {
+         "style": "digital",
+         "date": true
+        }
+       }
+      ]
+     },
+     {
+      "id": "thermal",
+      "title": "Thermal regulator",
+      "icon": "mdi:thermostat",
+      "columns": 6,
+      "cards": [
+       {
+        "id": "climate",
+        "type": "tile",
+        "entity": "climate.living_room",
+        "w": 4,
+        "h": 2
+       },
+       {
+        "id": "power",
+        "type": "gauge",
+        "entity": "sensor.home_power",
+        "w": 2,
+        "options": {
+         "min": 0,
+         "max": 3000,
+         "unit": "W",
+         "bands": [
+          {
+           "from": 0,
+           "color": "#37f0ec"
+          },
+          {
+           "from": 1500,
+           "color": "#e1ff47"
+          },
+          {
+           "from": 2500,
+           "color": "#ff58b7"
+          }
+         ]
+        },
+        "h": 2
+       }
+      ]
+     },
+     {
+      "id": "scenes",
+      "title": "Quick scenes",
+      "icon": "mdi:flash-outline",
+      "columns": 6,
+      "cards": [
+       {
+        "id": "modes",
+        "type": "button-row",
+        "w": 6,
+        "title": "Modes",
+        "actions": [
+         {
+          "label": "Home",
+          "icon": "mdi:home-outline",
+          "service": "scene.turn_on",
+          "target": {
+           "entity_id": [
+            "scene.morning"
+           ]
+          }
+         },
+         {
+          "label": "Focus",
+          "icon": "mdi:target",
+          "service": "light.turn_on",
+          "target": {
+           "entity_id": [
+            "light.office_desk"
+           ]
+          },
+          "data": {
+           "rgb_color": [
+            55,
+            240,
+            236
+           ],
+           "brightness_pct": 90
+          }
+         },
+         {
+          "label": "Night",
+          "icon": "mdi:weather-night",
+          "service": "scene.turn_on",
+          "target": {
+           "entity_id": [
+            "scene.good_night"
+           ]
+          }
+         },
+         {
+          "label": "Away",
+          "icon": "mdi:exit-run",
+          "service": "light.turn_off",
+          "target": {
+           "entity_id": [
+            "light.living_room_ceiling",
+            "light.living_room_lamp",
+            "light.kitchen_pendants",
+            "light.hallway",
+            "light.office_desk"
+           ]
+          }
+         }
+        ]
+       },
+       {
+        "id": "readout",
+        "type": "value-text",
+        "w": 6,
+        "options": {
+         "template": "INDOOR {{ state(sensor.living_room_temperature) | round(1) }}\u00b0 / HUMIDITY {{ state(sensor.living_room_humidity) | round(0) }}% / OUTSIDE {{ state(sensor.outdoor_temperature) | round(1) }}\u00b0",
+         "size": "s"
+        }
+       }
+      ]
+     },
+     {
+      "id": "rooms",
+      "title": "Room control",
+      "icon": "mdi:floor-plan",
+      "span": 2,
+      "columns": 6,
+      "cards": [
+       {
+        "id": "living",
+        "type": "slider",
+        "w": 2,
+        "title": "Living room",
+        "entity": "light.living_room_ceiling",
+        "options": {
+         "attribute": "brightness"
+        }
+       },
+       {
+        "id": "kitchen",
+        "type": "toggle",
+        "title": "Kitchen",
+        "entity": "light.kitchen_pendants"
+       },
+       {
+        "id": "bedroom",
+        "type": "toggle",
+        "title": "Bedroom",
+        "entity": "light.bedroom_bedside"
+       },
+       {
+        "id": "entry",
+        "type": "toggle",
+        "title": "Entry",
+        "entity": "light.hallway"
+       },
+       {
+        "id": "lock",
+        "type": "tile",
+        "entity": "lock.front_door"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "images": [
+   "assets/city.webp"
+  ],
+  "fonts": [
+   {
+    "family": "Antonio",
+    "weight": "100 700",
+    "style": "normal",
+    "font_id": "82661feca9e5b933308629a630caa991566250273379a213b6af257fbdfaa71a",
+    "file": "nightwire-antonio-latin-wght.woff2"
+   },
+   {
+    "family": "Space Grotesk",
+    "weight": "300 700",
+    "style": "normal",
+    "font_id": "0640890476fc1198ab4de571fb658de443c4d85b66466ec09534a8737ab1ce9d",
+    "file": "nightwire-space-grotesk-latin-wght.woff2"
+   }
+  ],
+  "dir": "nightwire"
+ },
+ {
   "id": "runewatt.theme_shipboard",
   "name": "Shipboard",
   "version": "0.1.0",

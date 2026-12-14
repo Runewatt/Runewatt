@@ -97,7 +97,8 @@
     "solarpunk",
     "cassette-futurism",
     "farmhouse-modern",
-    "shipboard"
+    "shipboard",
+    "nightwire"
   ],
   "minimum_versions": {
     "runewatt.samsung_smartthings": "0.3.0",
