@@ -54,6 +54,12 @@ function type(sel: string, value: string) {
   input.dispatchEvent(new Event('input'))
 }
 const q = (sel: string) => document.querySelector(sel)
+// The label showing in a control that stacks all of its labels (.swap), the others hidden.
+const shown = (sel: string) => {
+  const el = q(sel)
+  const swap = el?.classList.contains('swap') ? el : el?.querySelector('.swap')
+  return [...(swap?.children ?? [])].find((c) => !c.classList.contains('off'))?.textContent?.trim()
+}
 
 describe('the voice page', () => {
   it('adds a service by its address, and then tries speech', async () => {
@@ -114,15 +120,15 @@ describe('the voice page', () => {
     expect(send).toHaveBeenCalledWith({ type: 'runewatt/voice/services/try', text: 'The kitchen lights are on.', voice: 'en_GB-alba-medium' })
     expect(players).toHaveLength(1)
     expect(q('[data-testid="voice-stop"]'), 'a Stop button while it plays').not.toBeNull()
-    expect(q('[data-testid="voice-play-state"]')?.textContent).toBe('Playing…')
+    expect(shown('[data-testid="voice-play-state"]')).toBe('Playing…')
     players[0]!.currentTime = 0.9
     players[0]!.fire('timeupdate')
     await settle()
     expect(q('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('50')
     players[0]!.fire('ended')
     await settle()
-    expect(q('[data-testid="voice-play-state"]')?.textContent).toBe('Played')
-    expect(q('[data-testid="voice-play"]')?.textContent).toContain('Play again (1.8 s)')
+    expect(shown('[data-testid="voice-play-state"]')).toBe('Played')
+    expect(shown('[data-testid="voice-play"]')).toBe('Play again (1.8 s)')
     vi.unstubAllGlobals()
   })
 

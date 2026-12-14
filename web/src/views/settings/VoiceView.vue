@@ -158,7 +158,7 @@ async function tryIt() {
   if (!sentence.value.trim() || trying.value) return
   trying.value = true
   stop()
-  tried.value = null
+  // The last result stays (dimmed) until the new one arrives, so nothing below it moves.
   try {
     const r = await send<Tried>({
       type: 'runewatt/voice/services/try',
@@ -391,15 +391,25 @@ onBeforeUnmount(() => {
           </label>
           <button v-busy="trying" type="submit" class="btn btn-primary" :disabled="!sentence.trim() && !trying" data-testid="voice-try"><Icon name="speaker" :size="18" />{{ tr('vo.try') }}</button>
         </form>
-        <div v-if="tried" class="tried" role="status" data-testid="voice-tried">
-          <span v-if="tried.heard !== null"><b>{{ tr('vo.heard') }}</b> {{ tried.heard ? tr('vo.quoted', { text: tried.heard }) : tr('vo.nothing') }}</span>
+        <!-- Laid out before the first try and kept through each one, with every label it can show stacked in one
+             place (.swap), so trying, playing and finishing never move anything on the page. -->
+        <div class="tried" :class="{ unset: !tried, stale: trying }" role="status" :aria-busy="trying" data-testid="voice-tried">
+          <span v-if="listeners.length" :class="{ off: tried?.heard == null }"><b>{{ tr('vo.heard') }}</b> {{ tried?.heard ? tr('vo.quoted', { text: tried.heard }) : tr('vo.nothing') }}</span>
           <div class="player">
-            <button v-if="playing" type="button" class="btn btn-small" data-testid="voice-stop" @click="stop"><Icon name="stop" :size="16" />{{ tr('vo.stop') }}</button>
-            <button v-else type="button" class="btn btn-small" data-testid="voice-play" @click="play"><Icon name="play" :size="16" />{{ played ? tr('vo.play_again', { seconds: num(tried.seconds, 1) }) : tr('vo.play', { seconds: num(tried.seconds, 1) }) }}</button>
+            <button type="button" class="btn btn-small" :disabled="!tried || trying" :data-testid="playing ? 'voice-stop' : 'voice-play'" @click="playing ? stop() : play()">
+              <span class="swap">
+                <span :class="{ off: !playing }"><Icon name="stop" :size="16" />{{ tr('vo.stop') }}</span>
+                <span :class="{ off: playing || played }"><Icon name="play" :size="16" />{{ tr('vo.play', { seconds: num(tried?.seconds ?? 0, 1) }) }}</span>
+                <span :class="{ off: playing || !played }"><Icon name="play" :size="16" />{{ tr('vo.play_again', { seconds: num(tried?.seconds ?? 0, 1) }) }}</span>
+              </span>
+            </button>
             <div class="meter" role="progressbar" :aria-label="tr('vo.playback')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(progress * 100)">
               <span :class="{ on: playing }" :style="{ width: `${progress * 100}%` }"></span>
             </div>
-            <span class="hint" data-testid="voice-play-state">{{ playing ? tr('vo.playing') : played ? tr('vo.played') : '' }}</span>
+            <span class="hint swap" data-testid="voice-play-state">
+              <span :class="{ off: !playing }">{{ tr('vo.playing') }}</span>
+              <span :class="{ off: playing || !played }">{{ tr('vo.played') }}</span>
+            </span>
           </div>
         </div>
       </section>
@@ -650,6 +660,27 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+  transition: opacity 0.15s;
+}
+/* Room kept for the result before there is one. */
+.tried.unset {
+  visibility: hidden;
+}
+.tried.stale {
+  opacity: 0.5;
+}
+/* Every label a control can show, in one grid cell: it is as wide as the widest, whichever shows. */
+.swap {
+  display: inline-grid;
+}
+.swap > * {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+}
+.off {
+  visibility: hidden;
 }
 .player {
   display: flex;
