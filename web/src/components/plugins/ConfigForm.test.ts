@@ -192,7 +192,7 @@ describe('ConfigForm', () => {
     app.use(createPinia()).mount(el)
     await nextTick()
     expect(el.querySelector('[data-testid="cfg-advanced"]')!.getAttribute('aria-expanded')).toBe('true')
-    expect(el.querySelector('#cfg-poll_seconds-help')!.textContent).toBe('At least 2')
+    expect(el.querySelector('#cfg-poll_seconds-err')!.textContent).toBe('At least 2')
   })
 
   it('shows on/off settings as a labeled switch with its help underneath', async () => {
@@ -219,5 +219,25 @@ describe('ConfigForm', () => {
     input.click()
     await submit(el)
     expect(saved).toEqual([{ turn_on_streams: false }])
+  })
+
+  it('keeps a required setting\'s help in view while it is empty, and names it by Save', async () => {
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    const protect: JsonSchema = { type: 'object', required: ['api_key'], properties: {
+      api_key: { type: 'string', format: 'password', title: 'Protect API key', description: 'Create one in Settings > Integrations.' },
+    } }
+    app = createApp(ConfigForm, { schema: protect, value: {} })
+    app.use(createPinia()).mount(el)
+    await nextTick()
+    expect(el.querySelector('#cfg-api_key-help')!.textContent).toBe('Create one in Settings > Integrations.')
+    expect(el.querySelector('#cfg-api_key-err')).toBeNull()
+    expect(field(el, 'api_key').getAttribute('aria-invalid')).toBe('false')
+    expect(el.querySelector('[data-testid="cfg-still-needed"]')!.textContent).toBe('Still needed before saving: Protect API key')
+    expect(el.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true)
+    type(el, 'api_key', 'k3y')
+    await nextTick()
+    expect(el.querySelector('[data-testid="cfg-still-needed"]')).toBeNull()
+    expect(el.querySelector('#cfg-api_key-help')!.textContent).toBe('Create one in Settings > Integrations.')
   })
 })

@@ -102,6 +102,10 @@ function problem(key: string, p: JsonSchema, kind: Kind, required: boolean): str
 }
 const problems = computed(() => Object.fromEntries(fields.value.map((f) => [f.key, problem(f.key, f.p, f.kind, f.required)])))
 const valid = computed(() => Object.values(problems.value).every((x) => !x))
+// An empty required setting isn't an error to shout under the field: its help (how to get
+// the value) stays, and the Save button says what's still needed.
+const errors = computed(() => Object.fromEntries(fields.value.map((f) => [f.key, problems.value[f.key] === t('cf.required') ? null : problems.value[f.key]])))
+const stillNeeded = computed(() => fields.value.filter((f) => problems.value[f.key] === t('cf.required')).map((f) => f.label))
 const advancedOpen = ref(false)
 // A problem in a tucked-away setting opens the group, so it is never hidden.
 const showAdvanced = computed(() => advancedOpen.value || fields.value.some((f) => f.advanced && problems.value[f.key]))
@@ -135,6 +139,11 @@ function choose(key: string, p: JsonSchema, event: Event) {
 
 function selectedChoice(key: string, p: JsonSchema): ConfigChoice | undefined {
   return kindOf(key, p) === 'text' ? choices(key, p).find(c => c.value === draft.value[key]) : undefined
+}
+
+function describedBy(key: string, p: JsonSchema, kind: Kind): string | undefined {
+  const ids = [help(key, p, kind) ? `cfg-${key}-help` : '', errors.value[key] ? `cfg-${key}-err` : ''].filter(Boolean)
+  return ids.length ? ids.join(' ') : undefined
 }
 
 function help(key: string, p: JsonSchema, kind: Kind): string {
@@ -177,11 +186,12 @@ function save() {
     <template v-if="!f.advanced || showAdvanced">
     <div v-if="f.kind === 'switch'" class="field">
       <label class="switch">
-        <input data-1p-ignore v-model="draft[f.key]" type="checkbox" role="switch" :data-testid="`cfg-${f.key}`" :aria-describedby="`cfg-${f.key}-help`" />
+        <input data-1p-ignore v-model="draft[f.key]" type="checkbox" role="switch" :data-testid="`cfg-${f.key}`" :aria-describedby="describedBy(f.key, f.p, f.kind)" />
         <span class="track" aria-hidden="true"><span class="thumb"></span></span>
         <span class="lbl">{{ f.label }}</span>
       </label>
-      <span :id="`cfg-${f.key}-help`" class="help" :class="{ err: problems[f.key] }">{{ problems[f.key] ?? help(f.key, f.p, f.kind) }}</span>
+      <span v-if="help(f.key, f.p, f.kind)" :id="`cfg-${f.key}-help`" class="help">{{ help(f.key, f.p, f.kind) }}</span>
+      <span v-if="errors[f.key]" :id="`cfg-${f.key}-err`" class="help err">{{ errors[f.key] }}</span>
     </div>
     <label v-else class="field">
       <span class="lbl">{{ f.label }}<span v-if="f.required" aria-hidden="true"> *</span></span>
@@ -197,8 +207,8 @@ function save() {
         autocomplete="off"
         :placeholder="f.secret && secrets?.[f.key] ? '••••••••' : undefined"
         :data-testid="`cfg-${f.key}`"
-        :aria-invalid="!!problems[f.key]"
-        :aria-describedby="`cfg-${f.key}-help`"
+        :aria-invalid="!!errors[f.key]"
+        :aria-describedby="describedBy(f.key, f.p, f.kind)"
       ></textarea>
       <input data-1p-ignore
         v-else
@@ -211,10 +221,11 @@ function save() {
         :max="f.p.maximum"
         :step="f.p.type === 'integer' ? 1 : 'any'"
         :data-testid="`cfg-${f.key}`"
-        :aria-invalid="!!problems[f.key]"
-        :aria-describedby="`cfg-${f.key}-help`"
+        :aria-invalid="!!errors[f.key]"
+        :aria-describedby="describedBy(f.key, f.p, f.kind)"
       />
-      <span :id="`cfg-${f.key}-help`" class="help" :class="{ err: problems[f.key] }">{{ problems[f.key] ?? help(f.key, f.p, f.kind) }}</span>
+      <span v-if="help(f.key, f.p, f.kind)" :id="`cfg-${f.key}-help`" class="help">{{ help(f.key, f.p, f.kind) }}</span>
+      <span v-if="errors[f.key]" :id="`cfg-${f.key}-err`" class="help err">{{ errors[f.key] }}</span>
     </label>
     <label v-if="choices(f.key, f.p).length" class="field">
       <span class="help">{{ t('cf.choose_for', { field: f.label }) }}</span>
@@ -232,7 +243,8 @@ function save() {
     </div>
     </template>
     </template>
-    <button class="btn btn-primary" type="submit" :disabled="!valid || busy">{{ t('cf.save') }}</button>
+    <p v-if="stillNeeded.length" id="cfg-still-needed" class="help" data-testid="cfg-still-needed">{{ t('cf.still_needed', { fields: stillNeeded.join(', ') }) }}</p>
+    <button class="btn btn-primary" type="submit" :disabled="!valid || busy" :aria-describedby="stillNeeded.length ? 'cfg-still-needed' : undefined">{{ t('cf.save') }}</button>
   </form>
 </template>
 

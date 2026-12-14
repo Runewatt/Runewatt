@@ -1997,6 +1997,7 @@
   "ps.released": "released {when}",
   "ps.as_of": "as of {date}",
   "cf.required": "Required",
+  "cf.still_needed": "Still needed before saving: {fields}",
   "cf.nan": "Must be a number",
   "cf.whole": "Must be a whole number",
   "cf.min": "At least {n}",
