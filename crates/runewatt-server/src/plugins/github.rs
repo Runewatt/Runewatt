@@ -88,6 +88,27 @@ pub fn release_url(api: &str, r: &RepoRef) -> String {
     }
 }
 
+/// The parts of GitHub's repository object shown before an install: whether it's a fork (and
+/// of what) and whether its owner archived it.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct RepoInfo {
+    #[serde(default)]
+    pub fork: bool,
+    #[serde(default)]
+    pub parent: Option<Parent>,
+    #[serde(default)]
+    pub archived: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Parent {
+    pub full_name: String,
+}
+
+pub fn repo_url(api: &str, repo: &str) -> String {
+    format!("{api}/repos/{repo}")
+}
+
 /// The parts of GitHub's release object used here.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Release {
@@ -240,7 +261,8 @@ pub fn check_pin(before: Option<&Record>, repo: &str, workflow: Option<&str>) ->
     // verified build or not (v0.4 review).
     if !same_repo && b.workflow.is_none() {
         return Err(format!(
-            "This plugin came from github.com/{}; this release is from github.com/{repo}.              Remove the plugin first if you mean to switch.",
+            "This plugin came from github.com/{}; this release is from github.com/{repo}. \
+             Remove the plugin first if you mean to switch.",
             b.repo
         ));
     }
@@ -386,7 +408,8 @@ mod tests {
         let unpinned = Record { repo: "a/b".into(), workflow: None, tag: "v1".into() };
         assert!(check_pin(Some(&unpinned), "A/b", None).is_ok());
         assert!(check_pin(Some(&unpinned), "a/b", Some(wf)).is_ok(), "a verified build may come later");
-        assert!(check_pin(Some(&unpinned), "c/d", None).unwrap_err().contains("came from github.com/a/b"));
+        let moved = check_pin(Some(&unpinned), "c/d", None).unwrap_err();
+        assert!(moved.ends_with("from github.com/c/d. Remove the plugin first if you mean to switch."), "{moved}");
         assert!(check_pin(Some(&unpinned), "c/d", Some(wf)).is_err());
         let pinned = Record { repo: "A/B".into(), workflow: Some(wf.into()), tag: "v1".into() };
         assert!(check_pin(Some(&pinned), "a/b", Some(wf)).is_ok());

@@ -47,6 +47,12 @@ pub fn earlier_release_keys(trust: &Path) -> anyhow::Result<Vec<String>> {
         .collect())
 }
 
+/// The community catalog: plugins from other people's GitHub repositories, found and checked by
+/// a daily job (scripts/community-index.py) and signed with the same index key under its own
+/// name. Listed apart from Runewatt's own catalog, which wins for any id both list.
+pub const COMMUNITY_NAME: &str = "runewatt-community";
+pub const COMMUNITY_URL: &str = "https://runewatt.github.io/Runewatt/catalog/community.json";
+
 pub fn register(dir: &Path) -> anyhow::Result<RemoteIndex> {
     for (bytes, target) in [(INDEX, index_trust_dir(dir)), (PUBLISHER, trust_dir(dir))] {
         let key: TrustedKey = serde_json::from_str(bytes)?;

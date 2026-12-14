@@ -576,6 +576,24 @@
       "saved": false
     },
     {
+      "key": "community_catalog_url",
+      "page": "plugins",
+      "section": "Catalog",
+      "label": "Community catalog address",
+      "help": "Plugins other people publish on GitHub, found and checked every day by Runewatt's own GitHub workflow, with no one reviewing them. Each is built by the repository it names, which install checks. Empty: no community catalog.",
+      "unit": null,
+      "kind": {
+        "type": "text",
+        "min_len": 0,
+        "max_len": 512,
+        "format": "url"
+      },
+      "applies": "restart",
+      "value": "",
+      "default": "",
+      "saved": false
+    },
+    {
       "key": "catalog_refresh_hours",
       "page": "plugins",
       "section": "Catalog",

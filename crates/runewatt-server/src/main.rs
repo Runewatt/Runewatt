@@ -55,6 +55,11 @@ struct Cli {
     #[arg(long = "plugin-catalog-name")]
     plugin_catalog_name: Option<String>,
 
+    /// Community plugin catalog: URL of a signed `community.json`. Defaults to Runewatt's own
+    /// (found on GitHub every day, checked by machine, not reviewed); an empty value turns it off.
+    #[arg(long = "plugin-community-catalog-url")]
+    plugin_community_catalog_url: Option<String>,
+
     /// Fetch the catalog and packages through HTTP(S)_PROXY. Off by default: through a proxy
     /// Runewatt can't enforce its public-address policy (the proxy resolves names).
     #[arg(long = "plugin-catalog-use-proxy")]
@@ -556,6 +561,10 @@ fn trust_cmd(dir: &std::path::Path, action: TrustCmd) -> Result<()> {
 }
 
 async fn serve(cli: Cli) -> Result<()> {
+    let bundled_dir = cli.bundled_plugins.clone().or_else(|| {
+        let dir = std::env::current_exe().ok()?.parent()?.join("plugins");
+        dir.join("index.json").is_file().then_some(dir)
+    });
     let opts = ServerOptions {
         config_dir: cli.config_dir.clone(),
         bind: cli.bind,
@@ -566,15 +575,17 @@ async fn serve(cli: Cli) -> Result<()> {
             enabled: !cli.no_plugins,
             isolation: cli.plugin_isolation,
             indexes: cli.plugin_indexes,
-            bundled_dir: cli.bundled_plugins.or_else(|| {
-                let dir = std::env::current_exe().ok()?.parent()?.join("plugins");
-                dir.join("index.json").is_file().then_some(dir)
-            }),
+            bundled_dir: bundled_dir.clone(),
             allow_unsigned: cli.allow_unsigned,
             remote_index: cli
                 .plugin_catalog_url
                 .zip(cli.plugin_catalog_name)
                 .map(|(url, name)| runewatt_server::plugins::RemoteIndex { name, url }),
+            // With Runewatt's own plugin bundle, Runewatt's own community catalog (as the
+            // official catalog defaults to Runewatt's own).
+            community_index: cli
+                .plugin_community_catalog_url
+                .or_else(|| bundled_dir.is_some().then(|| runewatt_server::plugins::COMMUNITY_URL.to_string())),
             net: runewatt_pkg::net::NetConfig {
                 use_env_proxy: cli.plugin_catalog_use_proxy,
                 ..runewatt_server::plugins::PluginOptions::default().net

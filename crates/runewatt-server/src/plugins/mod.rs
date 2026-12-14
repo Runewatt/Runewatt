@@ -26,6 +26,7 @@ pub mod http;
 pub mod inspect;
 pub mod inventory;
 mod official;
+pub use official::COMMUNITY_URL;
 pub mod probes;
 pub mod registry;
 mod setup;
@@ -78,6 +79,10 @@ pub struct PluginOptions {
     pub stats_interval: Duration,
     /// Network catalog: a signed `index.json` fetched over https (see docs/distribution.md).
     pub remote_index: Option<RemoteIndex>,
+    /// The community catalog's address (docs/distribution.md): `None` is Runewatt's own
+    /// (official::COMMUNITY_URL) wherever the official catalog is on by default, an empty
+    /// string turns it off. Its plugins install like releases from GitHub.
+    pub community_index: Option<String>,
     /// How often the network catalog is refreshed (and revocations applied).
     pub catalog_refresh: Duration,
     /// Downloader settings for network catalogs and packages (https / OCI).
@@ -134,6 +139,7 @@ impl Default for PluginOptions {
             policy: HostPolicy::default(),
             stats_interval: Duration::from_secs(2),
             remote_index: None,
+            community_index: None,
             catalog_refresh: Duration::from_secs(24 * 3600),
             // The catalog fetcher ignores HTTP(S)_PROXY by default: through a proxy the
             // public-address policy can't be enforced (gate L-7). Opt in explicitly.
@@ -183,6 +189,20 @@ struct Catalog {
     signed: bool,
     /// `owner/repo` for a release looked up on GitHub (installs without a trusted key).
     github: Option<String>,
+    /// The community catalog. [`PluginSystem::resolve`] turns its entries into releases of the
+    /// repository each names (`github`), so they install, verify and update like those.
+    community: bool,
+}
+
+impl Catalog {
+    /// The community catalog's entry for `id`, as a release from the repository it names. The
+    /// catalog pinned the build to that repository's workflow, so install checks it.
+    fn community_release(mut self, id: &str) -> Option<Catalog> {
+        self.index.plugins.retain(|p| p.id == id);
+        let repo = self.index.plugins.first()?.source.as_ref()?.repo.clone();
+        self.github = Some(repo);
+        Some(self)
+    }
 }
 
 fn resolve_catalogs(
@@ -204,13 +224,30 @@ fn resolve_catalogs(
     best
 }
 
-/// Network catalog state, for the UI's "stale catalog" banner.
+/// Network catalog state (one for the official catalog, one for the community one), for the UI's
+/// "stale catalog" banner.
 #[derive(Default, Clone)]
 struct RemoteState {
     index: Option<runewatt_pkg::index::VerifiedIndex>,
     fresh: bool,
     last_attempt: Option<u64>,
     problem: Option<String>,
+}
+
+/// One network catalog's state, for the UI's "stale catalog" banner.
+fn remote_status(r: Option<&RemoteIndex>, st: &RemoteState) -> Value {
+    json!({
+        "configured": r.is_some(),
+        "name": r.map(|r| r.name.clone()),
+        "fresh": st.fresh,
+        "stale": r.is_some() && (!st.fresh || st.index.is_none()),
+        "signer": st.index.as_ref().and_then(|v| v.signer.clone()),
+        "generated_at": st.index.as_ref().and_then(|v| v.index.generated_at),
+        "expires_at": st.index.as_ref().and_then(|v| v.index.expires_at),
+        "plugins": st.index.as_ref().map(|v| v.index.plugins.len()).unwrap_or(0),
+        "last_attempt": st.last_attempt,
+        "problem": st.problem,
+    })
 }
 
 /// Contract versions this server installs and loads. Draft (experimental) versions unless
@@ -554,6 +591,9 @@ pub struct PluginSystem {
     setup_entities: Mutex<HashMap<String, (String, String)>>,
     net: runewatt_pkg::net::NetFetcher,
     remote: Mutex<RemoteState>,
+    /// The community catalog, when it's on.
+    community_index: Option<RemoteIndex>,
+    community: Mutex<RemoteState>,
     /// Enabled theme packs that passed verification (they have no wasm instance).
     theme_packs: Mutex<BTreeSet<String>>,
     /// The verified theme packs, and the state of the store they were verified against.
@@ -621,6 +661,9 @@ impl PluginSystem {
             if opts.remote_index.is_none() {
                 opts.remote_index = Some(official);
             }
+            if opts.community_index.is_none() {
+                opts.community_index = Some(COMMUNITY_URL.into());
+            }
             let index = bundle.join("index.json");
             if !opts.indexes.contains(&index) {
                 opts.indexes.push(index);
@@ -658,6 +701,11 @@ impl PluginSystem {
         let (stats_tx, _) = broadcast::channel(256);
         let discovery = discovery::Scanner::new(opts.discovery, opts.mqtt_retained.clone());
         let opts_auto_update = opts.auto_update;
+        let community_index = opts
+            .community_index
+            .clone()
+            .filter(|url| !url.is_empty())
+            .map(|url| RemoteIndex { name: official::COMMUNITY_NAME.into(), url });
         let me = Arc::new(Self {
             dir,
             opts,
@@ -671,6 +719,8 @@ impl PluginSystem {
             setup_entities: Mutex::new(HashMap::new()),
             net,
             remote: Mutex::new(RemoteState::default()),
+            community_index,
+            community: Mutex::new(RemoteState::default()),
             theme_packs: Mutex::new(Default::default()),
             theme_cache: Mutex::new(None),
             theme_verifications: std::sync::atomic::AtomicU64::new(0),
@@ -730,7 +780,7 @@ impl PluginSystem {
                 }
             }
         }
-        if me.opts.remote_index.is_some() {
+        if me.opts.remote_index.is_some() || me.community_index.is_some() {
             // Start from the cached copy right away; refresh in the background.
             me.load_cached_catalog();
             let weak = Arc::downgrade(&me);
@@ -1072,51 +1122,68 @@ impl PluginSystem {
         })
     }
 
+    /// The network catalogs that are on, each with its state: the official one, then the
+    /// community one.
+    fn remotes(&self) -> Vec<(RemoteIndex, &Mutex<RemoteState>, bool)> {
+        let official = self.opts.remote_index.iter().map(|r| (r.clone(), &self.remote, false));
+        official.chain(self.community_index.iter().map(|r| (r.clone(), &self.community, true))).collect()
+    }
+
     fn load_cached_catalog(&self) {
-        let Some(r) = &self.opts.remote_index else { return };
-        let cache = runewatt_pkg::IndexCache::new(self.dir.join("index-cache"), r.name.clone());
-        match cache.last_good(&self.index_trust(), unix_now(), runewatt_pkg::IndexPolicy::STRICT) {
-            Ok(Some(v)) => self.remote.lock().index = Some(v),
-            Ok(None) => {}
-            Err(e) => self.remote.lock().problem = Some(e.to_string()),
+        for (r, slot, _) in self.remotes() {
+            let cache = runewatt_pkg::IndexCache::new(self.dir.join("index-cache"), r.name.clone());
+            match cache.last_good(&self.index_trust(), unix_now(), runewatt_pkg::IndexPolicy::STRICT) {
+                Ok(Some(v)) => slot.lock().index = Some(v),
+                Ok(None) => {}
+                Err(e) => slot.lock().problem = Some(e.to_string()),
+            }
         }
     }
 
-    /// Fetch the network catalog, verify it, fall back to the last good copy if needed, and
-    /// apply its revocation list (revoked plugins are disabled and stopped).
+    /// Fetch the network catalogs, verify them, fall back to the last good copy if needed, and
+    /// apply their revocation lists (revoked plugins are disabled and stopped). The community
+    /// catalog can't revoke Runewatt's own plugins.
     pub async fn refresh_catalog(&self) -> Result<Value, WsError> {
-        let Some(r) = self.opts.remote_index.clone() else {
+        let remotes = self.remotes();
+        if remotes.is_empty() {
             return Err(WsError::new("not_supported", "No network catalog is configured."));
-        };
+        }
         // Serialize with install/set_* so the lockfile isn't written concurrently (gate L-5).
         let _g = self.ops.lock().await;
-        let fetched = async {
-            let idx = self.net.fetch_https(&r.url, 16 << 20).await.map_err(|e| e.to_string())?;
-            let sig = self.net.fetch_https(&format!("{}.sig", r.url), 1 << 16).await.ok();
-            Ok::<_, String>((idx, sig))
-        }
-        .await;
-        let cache = runewatt_pkg::IndexCache::new(self.dir.join("index-cache"), r.name.clone());
-        let now = unix_now();
-        let outcome = cache.refresh(fetched, &self.index_trust(), now, runewatt_pkg::IndexPolicy::STRICT);
-        let revoked = {
-            let mut st = self.remote.lock();
+        let mut revoked = vec![];
+        for (r, slot, community) in remotes {
+            let fetched = async {
+                let idx = self.net.fetch_https(&r.url, 16 << 20).await.map_err(|e| e.to_string())?;
+                let sig = self.net.fetch_https(&format!("{}.sig", r.url), 1 << 16).await.ok();
+                Ok::<_, String>((idx, sig))
+            }
+            .await;
+            let cache = runewatt_pkg::IndexCache::new(self.dir.join("index-cache"), r.name.clone());
+            let now = unix_now();
+            let outcome = cache.refresh(fetched, &self.index_trust(), now, runewatt_pkg::IndexPolicy::STRICT);
+            let mut st = slot.lock();
             st.last_attempt = Some(now);
             match outcome {
                 Ok(o) => {
                     st.fresh = o.fresh;
                     st.problem = o.fallback_reason.clone();
                     st.index = Some(o.index.clone());
-                    self.with_installer(|i| i.apply_revocations(&o.index.index)).unwrap_or_default()
+                    let hits = if community {
+                        let mut idx = o.index.index.clone();
+                        idx.revoked.retain(|r| !runewatt_pkg::official_ids::reserved(&r.id));
+                        self.with_installer(|i| i.apply_revocations(&idx))
+                    } else {
+                        self.with_installer(|i| i.apply_revocations(&o.index.index))
+                    };
+                    revoked.extend(hits.unwrap_or_default());
                 }
                 Err(e) => {
                     st.fresh = false;
                     st.problem = Some(e.to_string());
                     st.index = None;
-                    vec![]
                 }
             }
-        };
+        }
         for (id, reason) in &revoked {
             tracing::warn!(plugin = %id, %reason, "plugin revoked by the catalog; stopping it");
             self.unload(id).await;
@@ -1139,7 +1206,9 @@ impl PluginSystem {
     /// `sweep` (someone asked) also asks every host around whether it runs Tasmota.
     pub async fn discover(&self, sweep: bool) {
         let patterns = || {
-            let catalogs = self.catalogs();
+            // Not the community catalog's: a plugin someone published suggests itself for
+            // devices only once installed.
+            let catalogs: Vec<Catalog> = self.catalogs().into_iter().filter(|c| !c.community).collect();
             let mut p = discovery::patterns(catalogs.iter().map(|c| &c.index));
             let installed = self.installed_ids();
             // An installed plugin no catalog lists (from a file, or withheld from the catalogs
@@ -1289,19 +1358,9 @@ impl PluginSystem {
     }
 
     pub fn catalog_status(&self) -> Value {
-        let st = self.remote.lock().clone();
-        json!({
-            "configured": self.opts.remote_index.is_some(),
-            "name": self.opts.remote_index.as_ref().map(|r| r.name.clone()),
-            "fresh": st.fresh,
-            "stale": self.opts.remote_index.is_some() && (!st.fresh || st.index.is_none()),
-            "signer": st.index.as_ref().and_then(|v| v.signer.clone()),
-            "generated_at": st.index.as_ref().and_then(|v| v.index.generated_at),
-            "expires_at": st.index.as_ref().and_then(|v| v.index.expires_at),
-            "plugins": st.index.as_ref().map(|v| v.index.plugins.len()).unwrap_or(0),
-            "last_attempt": st.last_attempt,
-            "problem": st.problem,
-        })
+        let mut out = remote_status(self.opts.remote_index.as_ref(), &self.remote.lock());
+        out["community"] = remote_status(self.community_index.as_ref(), &self.community.lock());
+        out
     }
 
     /// All catalogs: local `--plugin-index` files / `plugins/index.json` (dev, unsigned
@@ -1323,11 +1382,18 @@ impl PluginSystem {
                     index: idx,
                     signed: false,
                     github: None,
+                    community: false,
                 })
             })
             .collect();
         if let Some(v) = self.remote.lock().index.clone() {
-            out.push(Catalog { base: None, signed: v.signer.is_some(), index: v.index, github: None });
+            out.push(Catalog {
+                base: None,
+                signed: v.signer.is_some(),
+                index: v.index,
+                github: None,
+                community: false,
+            });
         }
         // An older online catalog may coexist with the current offline bundle during release
         // publication. Do not offer the previous identity as a second install.
@@ -1337,6 +1403,18 @@ impl PluginSystem {
                 let new = runewatt_pkg::official_ids::canonical(&p.id);
                 new == p.id || !ids.contains(new)
             });
+        }
+        // The community catalog never lists Runewatt's own ids, nor one another catalog lists:
+        // that catalog's plugin wins, whatever version each has.
+        if let Some(v) = self.community.lock().index.clone() {
+            let mut index = v.index;
+            index.plugins.retain(|p| {
+                !runewatt_pkg::official_ids::reserved(&p.id)
+                    && !ids.contains(&p.id)
+                    && p.source.is_some()
+                    && p.provenance.is_some()
+            });
+            out.push(Catalog { base: None, signed: false, index, github: None, community: true });
         }
         out
     }
@@ -1361,9 +1439,14 @@ impl PluginSystem {
         };
         let catalogs = self.catalogs();
         let api = supported_api(self.manager.policy().experimental_async);
-        resolve_catalogs(catalogs.clone(), id, &req, &api)
+        let (c, v, id) = resolve_catalogs(catalogs.clone(), id, &req, &api)
             .or_else(|| resolve_catalogs(catalogs, runewatt_pkg::official_ids::canonical(id), &req, &api))
-            .ok_or_else(|| WsError::not_found(format!("No package {r} in the configured catalogs.")))
+            .ok_or_else(|| WsError::not_found(format!("No package {r} in the configured catalogs.")))?;
+        if !c.community {
+            return Ok((c, v, id));
+        }
+        let c = c.community_release(&id).ok_or_else(|| WsError::not_found(format!("No package {r}.")))?;
+        Ok((c, v, id))
     }
 
     /// Download a source: local catalogs read files; network sources go through `NetFetcher`
@@ -1400,7 +1483,7 @@ impl PluginSystem {
             .filter(|c| c.base.is_some())
             .flat_map(|c| c.index.plugins.iter().flat_map(|p| p.versions.iter().map(|v| v.manifest_digest.as_str())))
             .collect();
-        for c in catalogs.iter().filter(|c| c.signed && c.base.is_none() && c.github.is_none()) {
+        for c in catalogs.iter().filter(|c| c.signed && c.base.is_none() && c.github.is_none() && !c.community) {
             for p in &c.index.plugins {
                 let Some(policy) = &p.provenance else { continue };
                 for v in &p.versions {
@@ -1494,8 +1577,11 @@ impl PluginSystem {
             updated,
             &self.shown_language(),
         );
-        if let Some(repo) = &c.github {
+        if let Some(repo) = c.github.as_ref().filter(|_| !c.community) {
             out["ref"] = json!(format!("{}{repo}@{}", github::REF_PREFIX, v.version));
+        }
+        if let Some(p) = c.index.plugin(id) {
+            listing_facts(&mut out, p, &catalog_names(&self.catalogs()));
         }
         Ok(out)
     }
@@ -1543,6 +1629,29 @@ impl PluginSystem {
         let m = pkg.manifest();
         github::check_pin(github::load(&self.dir).get(&m.id), &r.repo, prov.as_ref().map(|p| p.workflow.as_str()))
             .map_err(|e| WsError::new("provenance", e))?;
+        // Runewatt's own ids come only from Runewatt, whatever repository builds them.
+        if runewatt_pkg::official_ids::reserved(&m.id) {
+            let ver: Verification = self.with_installer(|i| i.verifier.verify(&pkg)).map_err(pkg_err)?;
+            let ours = ver.trusted_signers.iter().filter_map(|s| auto_update::signer_key_id(s));
+            if !ours.into_iter().any(|k| self.first_party.contains(k)) {
+                return Err(WsError::new(
+                    "provenance",
+                    format!("{} is the id of one of Runewatt's own plugins; only Runewatt publishes it.", m.id),
+                ));
+            }
+        }
+        // Shown before consent: a fork says whose, an archived repository gets no more fixes.
+        // Best effort: without it the release still installs.
+        let info: github::RepoInfo = match self
+            .github_get(&github::repo_url(api, &r.repo), 1 << 20, "application/vnd.github+json", auth.as_ref())
+            .await
+        {
+            Ok(raw) => serde_json::from_slice(&raw).unwrap_or_default(),
+            Err(e) => {
+                tracing::debug!(repo = %r.repo, "repository details: {}", e.message);
+                github::RepoInfo::default()
+            }
+        };
         let downloads = self.dir.join(github::DOWNLOADS_DIR);
         prune_downloads(&downloads);
         let file = format!("{}.rwp", sha.trim_start_matches("sha256:"));
@@ -1575,14 +1684,30 @@ impl PluginSystem {
                     attestation: None,
                     discovery: m.discovery.clone(),
                 }],
+                ..Default::default()
             }],
             revoked: vec![],
         };
-        let c = Catalog { base: Some(downloads), index, signed: false, github: Some(r.repo.clone()) };
+        let c = Catalog { base: Some(downloads), index, signed: false, github: Some(r.repo.clone()), community: false };
         let (id, v) = (m.id.clone(), c.index.plugins[0].versions[0].clone());
         self.github.lock().insert(r.repo.to_ascii_lowercase(), c.clone());
         let mut out = self.catalog_entry(&c, &id, &v).await?;
         out["github"] = json!({"repo": r.repo, "tag": rel.tag_name, "file": asset.name});
+        let mut source = json!({"repo": r.repo});
+        if let Some(parent) = info.parent.filter(|_| info.fork) {
+            source["fork_of"] = json!(parent.full_name);
+        }
+        if info.archived {
+            source["archived"] = json!(true);
+        }
+        out["source"] = source;
+        // Another plugin of that id in a catalog: this one would take its place.
+        let canonical = runewatt_pkg::official_ids::canonical(&id);
+        if let Some((name, p)) = self.catalogs().iter().find_map(|c| {
+            c.index.plugins.iter().find(|p| p.id == id || p.id == canonical).map(|p| (c.index.name.clone(), p.clone()))
+        }) {
+            out["same_id_as"] = json!({"id": p.id, "name": p.name, "catalog": name});
+        }
         Ok(out)
     }
 
@@ -1705,7 +1830,9 @@ impl PluginSystem {
     pub async fn search(&self, query: &str) -> Vec<Value> {
         let mut out: Vec<Value> = Vec::new();
         let mut versions = HashMap::<String, semver::Version>::new();
-        for c in self.catalogs() {
+        let catalogs = self.catalogs();
+        let names = catalog_names(&catalogs);
+        for c in catalogs {
             for p in c.index.search(query) {
                 let Ok((_, v)) = c.index.resolve(
                     &p.id,
@@ -1725,7 +1852,7 @@ impl PluginSystem {
                         Err(e) => tracing::warn!(plugin = %p.id, "catalog entry: {}", e.message),
                     }
                 } else {
-                    out.push(listing_json(p, v, c.signed));
+                    out.push(listing_json(p, v, &c, &names));
                 }
             }
         }
@@ -2016,6 +2143,10 @@ impl PluginSystem {
         let pkg = Package::from_bytes(&bytes, &PackageLimits::default()).map_err(pkg_err)?;
         caller.authorize(pkg.manifest(), grants)?;
         let (prov, listed) = self.provenance_listed(&c, &id, &v, &pkg, &sha256_digest(&bytes)).await?;
+        if let Some(repo) = c.github.as_ref().filter(|_| c.community) {
+            github::check_pin(github::load(&self.dir).get(&id), repo, prov.as_ref().map(|p| p.workflow.as_str()))
+                .map_err(|e| WsError::new("provenance", e))?;
+        }
         let source = match &c.github {
             // Remember where it came from, not the download that's about to be deleted.
             Some(repo) => runewatt_pkg::Source::Https { url: format!("https://github.com/{repo}") },
@@ -2280,15 +2411,29 @@ impl PluginSystem {
 /// A network-catalog search result built from index metadata only (nothing downloaded yet).
 /// Capabilities are the catalog's *claim*; the real manifest is checked at install. A signed
 /// catalog that pins the build workflow lists it as Verified: install refuses the package unless
-/// its Sigstore bundle verifies against that pin, before anything of it runs.
-fn listing_json(p: &runewatt_pkg::IndexPlugin, v: &IndexVersion, signed_index: bool) -> Value {
+/// its Sigstore bundle verifies against that pin, before anything of it runs. The community
+/// catalog's plugins are built by the repositories it names, which install checks the same way.
+fn listing_json(
+    p: &runewatt_pkg::IndexPlugin,
+    v: &IndexVersion,
+    c: &Catalog,
+    names: &HashMap<String, String>,
+) -> Value {
     let caps: Vec<Value> = v.capabilities.iter().map(|c| capability_request(c, "", &[])).collect();
-    let pinned = p.provenance.as_ref().filter(|_| signed_index);
+    let pinned = p.provenance.as_ref().filter(|_| c.signed || c.community);
+    let repo = p.source.as_ref().map(|s| s.repo.as_str()).filter(|_| c.community);
+    let tier = match (pinned, repo) {
+        (Some(_), Some(_)) => "repo",
+        (Some(_), None) => "verified",
+        _ if c.signed => "community",
+        _ => "sideloaded",
+    };
     let mut provenance = json!({
-        "tier": if pinned.is_some() { "verified" } else if signed_index { "community" } else { "sideloaded" },
-        "label": match pinned {
-            Some(pin) => format!("Verified build from github.com/{} (checked at install)", pin.repository),
-            None => "Community listing (not verified)".into(),
+        "tier": tier,
+        "label": match (pinned, repo) {
+            (Some(_), Some(repo)) => format!("Built by github.com/{repo} (checked at install)"),
+            (Some(pin), None) => format!("Verified build from github.com/{} (checked at install)", pin.repository),
+            _ => "Community listing (not verified)".into(),
         },
         "verified": false,
         "signed": false,
@@ -2299,12 +2444,18 @@ fn listing_json(p: &runewatt_pkg::IndexPlugin, v: &IndexVersion, signed_index: b
         provenance["source_repo"] = json!(format!("github.com/{}", pin.repository));
         provenance["workflow"] = json!(pin.workflow);
     }
-    json!({
+    if let Some(repo) = repo {
+        provenance["github_repo"] = json!(format!("github.com/{repo}"));
+    }
+    let mut out = json!({
         "ref": format!("{}@{}", p.id, v.version),
         "id": p.id,
         "name": p.name,
         "version": v.version.to_string(),
-        "publisher": "Catalog listing",
+        "publisher": match repo {
+            Some(repo) => format!("github.com/{}", repo.split('/').next().unwrap_or(repo)),
+            None => "Catalog listing".into(),
+        },
         "summary": p.description,
         "category": if p.keywords.iter().any(|k| k.eq_ignore_ascii_case("theme")) { "theme" } else { category_words(&p.keywords) },
         "tags": p.keywords,
@@ -2314,7 +2465,33 @@ fn listing_json(p: &runewatt_pkg::IndexPlugin, v: &IndexVersion, signed_index: b
         "size_bytes": 0,
         "updated": "",
         "listing_only": true,
-    })
+    });
+    listing_facts(&mut out, p, names);
+    out
+}
+
+/// Plugin names by id, across catalogs, to name the plugins `similar_to` points at.
+fn catalog_names(catalogs: &[Catalog]) -> HashMap<String, String> {
+    catalogs.iter().flat_map(|c| c.index.plugins.iter().map(|p| (p.id.clone(), p.name.clone()))).collect()
+}
+
+/// What a catalog says about where a plugin comes from and how it's doing, for its card and
+/// sheet: `source` (repository, fork, archived), `stats` (public numbers from GitHub and release
+/// dates, as of a day) and `similar_to` (plugins its name or id looks like, with their names).
+fn listing_facts(out: &mut Value, p: &runewatt_pkg::IndexPlugin, names: &HashMap<String, String>) {
+    if let Some(source) = &p.source {
+        out["source"] = json!(source);
+    }
+    if let Some(stats) = &p.stats {
+        out["stats"] = json!(stats);
+    }
+    if !p.similar_to.is_empty() {
+        out["similar_to"] = p
+            .similar_to
+            .iter()
+            .map(|id| json!({"id": id, "name": names.get(id).cloned().unwrap_or_else(|| id.clone())}))
+            .collect();
+    }
 }
 
 /// Who is asking a plugin-management question.
@@ -3189,7 +3366,100 @@ mod catalog_resolution_tests {
             }]
         }))
         .unwrap();
-        Catalog { base: None, index, signed: true, github: None }
+        Catalog { base: None, index, signed: true, github: None, community: false }
+    }
+
+    #[tokio::test]
+    async fn community_catalog_lists_only_ids_no_one_else_has_and_installs_as_releases_of_their_repository() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let root = tempfile::tempdir().unwrap();
+        let rw = Runewatt::new_in_memory();
+        let (system, task) = PluginSystem::start(
+            &rw,
+            EntityServiceRouter::new(rw.clone()),
+            root.path(),
+            PluginOptions { discovery: false, ..Default::default() },
+        )
+        .await
+        .unwrap();
+        let version = |id: &str| {
+            json!({"version": "1.0.0", "api": "0.1.0", "source": {"type": "https", "url": format!("https://github.com/x/y/releases/download/v1/{id}.rwp")},
+                   "package_sha256": format!("sha256:{}", "0".repeat(64)), "manifest_digest": format!("sha256:{}", "1".repeat(64))})
+        };
+        let listed = |id: &str, repo: &str, extra: Value| {
+            let mut p = json!({"id": id, "name": id, "versions": [version(id)],
+                "provenance": {"repository": repo, "workflow": ".github/workflows/release.yml", "refs": ["refs/tags/*"]},
+                "source": {"repo": repo, "repo_id": 7}});
+            p.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            p
+        };
+        let index = |name: &str, plugins: Vec<Value>| -> Index {
+            serde_json::from_value(json!({"index_version": 1, "name": name, "plugins": plugins})).unwrap()
+        };
+        *system.remote.lock() = RemoteState {
+            index: Some(runewatt_pkg::index::VerifiedIndex {
+                index: index(
+                    "runewatt-online",
+                    vec![json!({"id": "com.shared.blinds", "name": "Official blinds", "versions": [version("a")]})],
+                ),
+                signer: Some(format!("runewatt-index ({})", official::index_key_id().unwrap())),
+                digest: String::new(),
+            }),
+            fresh: true,
+            ..Default::default()
+        };
+        *system.community.lock() = RemoteState {
+            index: Some(runewatt_pkg::index::VerifiedIndex {
+                index: index(
+                    official::COMMUNITY_NAME,
+                    vec![
+                        listed(
+                            "io.github.ann.blinds",
+                            "ann/blinds",
+                            json!({"stats": {"stars": 12, "as_of": "2026-12-13"}, "similar_to": ["com.shared.blinds"]}),
+                        ),
+                        listed("com.shared.blinds", "eve/blinds", json!({})),
+                        listed("runewatt.hue", "eve/hue", json!({})),
+                        listed("dev.runewatt.examples.awair", "eve/awair", json!({})),
+                        json!({"id": "io.github.bob.unpinned", "name": "Unpinned", "versions": [version("b")], "source": {"repo": "bob/x", "repo_id": 8}}),
+                    ],
+                ),
+                signer: Some(format!("runewatt-index ({})", official::index_key_id().unwrap())),
+                digest: String::new(),
+            }),
+            fresh: true,
+            ..Default::default()
+        };
+        let community: Vec<String> = system
+            .catalogs()
+            .into_iter()
+            .filter(|c| c.community)
+            .flat_map(|c| c.index.plugins.into_iter().map(|p| p.id))
+            .collect();
+        assert_eq!(community, ["io.github.ann.blinds"]);
+        // The official catalog's plugin, not the community one of the same id.
+        let (c, _, _) = system.resolve("com.shared.blinds").unwrap();
+        assert!(!c.community && c.github.is_none());
+        // A community plugin installs as a release of its repository: no trusted key needed,
+        // the pinned build checked, recorded for updates only with consent.
+        let (c, _, id) = system.resolve("io.github.ann.blinds").unwrap();
+        assert_eq!((c.community, c.github.as_deref(), id.as_str()), (true, Some("ann/blinds"), "io.github.ann.blinds"));
+        assert!(c.index.plugin(&id).unwrap().provenance.is_some());
+        assert!(system.official_catalogs().iter().all(|c| !c.community));
+        let found = system.search("blinds").await;
+        let ann = found.iter().find(|p| p["id"] == "io.github.ann.blinds").unwrap();
+        assert_eq!(ann["provenance"]["tier"], "repo");
+        assert_eq!(ann["provenance"]["label"], "Built by github.com/ann/blinds (checked at install)");
+        assert_eq!(ann["publisher"], "github.com/ann");
+        assert_eq!(ann["source"]["repo"], "ann/blinds");
+        assert_eq!(ann["stats"]["stars"], 12);
+        assert_eq!(ann["similar_to"], json!([{"id": "com.shared.blinds", "name": "Official blinds"}]));
+        let official = found.iter().find(|p| p["id"] == "com.shared.blinds").unwrap();
+        assert_eq!(official["name"], "Official blinds");
+        assert!(official.get("stats").is_none());
+        assert_eq!(system.catalog_status()["community"]["configured"], false);
+        system.shutdown().await;
+        task.abort();
     }
 
     #[test]

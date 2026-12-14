@@ -1333,6 +1333,9 @@ async fn fake_github(rwp: Vec<u8>) -> String {
                 let path = req.split_whitespace().nth(1).unwrap_or("").to_string();
                 let (status, body) = match path.as_str() {
                     "/repos/alice/thermo/releases/latest" => ("200 OK", release),
+                    "/repos/alice/thermo" => {
+                        ("200 OK", br#"{"fork":true,"parent":{"full_name":"bob/thermo"},"archived":true}"#.to_vec())
+                    }
                     "/alice/thermo/releases/download/v0.1.0/thermo.rwp" => ("200 OK", rwp),
                     _ => ("404 Not Found", b"{}".to_vec()),
                 };
@@ -1380,6 +1383,9 @@ async fn installs_a_plugin_from_a_github_release() {
     // No build attestation in this package: shown as unverified, with where it came from.
     assert_eq!(p["provenance"]["tier"], "sideloaded");
     assert_eq!(p["provenance"]["github_repo"], "github.com/alice/thermo");
+    // What the repository says of itself, shown before consent.
+    assert_eq!(p["source"], json!({"repo": "alice/thermo", "fork_of": "bob/thermo", "archived": true}));
+    assert!(p.get("same_id_as").is_none(), "{p}");
 
     let plan = c.ok(json!({"type": "runewatt/plugins/plan", "ref": p["ref"]})).await;
     assert_eq!(plan["kind"]["kind"], "fresh");

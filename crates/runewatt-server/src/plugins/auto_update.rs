@@ -81,7 +81,7 @@ impl PluginSystem {
     /// A catalog check: fetch the network catalog, let plugins vouch again, and update official
     /// plugins when that's on. Once every `catalog_refresh_hours`, and from Check now.
     pub async fn check_catalog(&self) {
-        if self.opts.remote_index.is_some()
+        if (self.opts.remote_index.is_some() || self.community_index.is_some())
             && let Err(e) = self.refresh_catalog().await
         {
             tracing::warn!("catalog refresh: {}", e.message);
@@ -170,7 +170,7 @@ impl PluginSystem {
 
     /// The catalogs official plugins update from: the bundle this release shipped with, and
     /// the network catalog when Runewatt's own index key signed it.
-    fn official_catalogs(&self) -> Vec<super::Catalog> {
+    pub(super) fn official_catalogs(&self) -> Vec<super::Catalog> {
         let bundled = self.opts.bundled_dir.as_deref();
         let official_index = super::official::index_key_id().ok();
         let remote_official = {
@@ -183,7 +183,7 @@ impl PluginSystem {
         };
         self.catalogs()
             .into_iter()
-            .filter(|c| c.github.is_none())
+            .filter(|c| c.github.is_none() && !c.community)
             .filter(|c| match &c.base {
                 Some(base) => bundled.is_some_and(|b| b == base),
                 None => remote_official,

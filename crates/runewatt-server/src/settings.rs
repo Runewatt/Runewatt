@@ -91,6 +91,7 @@ const REFUSALS: &[(&str, &str)] = &[
     ("catalog_url", "Give the catalog an address, or clear its name"),
     ("catalog_https", "The catalog address must start with https://"),
     ("catalog_name", "Give the catalog a name (its signing key is scoped to it)"),
+    ("community_catalog_https", "The community catalog address must start with https://"),
 ];
 
 impl Refusal {
@@ -673,6 +674,10 @@ fn build_specs() -> Vec<Spec> {
             |o| json!(o.plugins.remote_index.as_ref().map(|r| r.name.clone()).unwrap_or_default()),
             |o, v| o.plugins.remote_index.get_or_insert_with(|| RemoteIndex { name: String::new(), url: String::new() }).name = text(v))
             .at("plugins", "Catalog").help("Its signature must come from a key in plugins/index-trust/ scoped index:<name>."),
+        Spec::server("community_catalog_url", "Community catalog address", Kind::Text { min_len: 0, max_len: 512, format: Some("url") },
+            |o| json!(o.plugins.community_index.clone().unwrap_or_default()),
+            |o, v| o.plugins.community_index = Some(text(v)))
+            .at("plugins", "Catalog").help("Plugins other people publish on GitHub, found and checked every day by Runewatt's own GitHub workflow, with no one reviewing them. Each is built by the repository it names, which install checks. Empty: no community catalog."),
         Spec::server("catalog_refresh_hours", "Refresh every", int_k(1, 168),
             |o| json!(o.plugins.catalog_refresh.as_secs() / 3600), |o, v| o.plugins.catalog_refresh = Duration::from_secs(uint(v) * 3600))
             .at("plugins", "Catalog").unit("h").help("How often the catalog is fetched again, which also checks for updates and applies revocations. Settings › Server › Updates › Check now fetches it right away."),
@@ -1186,6 +1191,11 @@ fn validate(o: &ServerOptions) -> Result<(), Refusal> {
         if r.name.is_empty() {
             return Err(Refusal::new("catalog_name"));
         }
+    }
+    if let Some(url) = o.plugins.community_index.as_deref().filter(|u| !u.is_empty())
+        && !url.starts_with("https://")
+    {
+        return Err(Refusal::new("community_catalog_https"));
     }
     Ok(())
 }

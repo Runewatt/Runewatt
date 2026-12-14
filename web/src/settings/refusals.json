@@ -2,6 +2,7 @@
   "catalog_https": "The catalog address must start with https://",
   "catalog_name": "Give the catalog a name (its signing key is scoped to it)",
   "catalog_url": "Give the catalog an address, or clear its name",
+  "community_catalog_https": "The community catalog address must start with https://",
   "control": "control characters aren't allowed",
   "coordinates": "paste coordinates such as 52.37313, 4.89031, or a link from a map",
   "country": "two letters, such as NL",
