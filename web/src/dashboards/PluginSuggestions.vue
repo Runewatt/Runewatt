@@ -9,6 +9,7 @@ import type { Dashboard } from './types'
 import DashboardCanvas from './DashboardCanvas.vue'
 import Sheet from '@/components/Sheet.vue'
 import { t } from '@/i18n'
+import { vBusy } from '@/composables/busy'
 const emit = defineEmits<{ created: [id: string] }>()
 const hass = useHass()
 const plugins = usePlugins()
@@ -57,7 +58,7 @@ async function accept() {
       <div v-if="preview" class="review">
         <div class="sheet-header"><div><h2 id="suggestion-title">{{ preview.dashboard.title }}</h2><p>{{ t('ps.suggested_by', { plugin: preview.name }) }}</p></div><button class="btn btn-small" type="button" @click="preview = null">{{ t('ps.close') }}</button></div>
         <div inert class="canvas"><DashboardCanvas :dashboard="preview.dashboard" :theme="null" preview /></div>
-        <footer><p>{{ t('ps.footer') }}</p><button class="btn btn-primary" type="button" :disabled="busy" @click="accept">{{ t('ps.add') }}</button></footer>
+        <footer><p>{{ t('ps.footer') }}</p><button class="btn btn-primary" type="button" v-busy="busy" @click="accept">{{ t('ps.add') }}</button></footer>
       </div>
     </Sheet>
   </section>

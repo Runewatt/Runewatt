@@ -6,7 +6,8 @@ import type { HassEntities, HassEntity } from '@/ha/types'
 const fakeHass = reactive({
   entities: {} as HassEntities,
   mode: 'normal',
-  callService: vi.fn(() => Promise.resolve()),
+  callService: vi.fn((..._args: unknown[]) => Promise.resolve()),
+  pending: (_id: string) => false,
 })
 vi.mock('@/stores/hass', () => ({ useHass: () => fakeHass }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
@@ -87,5 +88,32 @@ describe('a tappable card, for screen readers', () => {
     expect(describedBy(el, hit)).toBe('Show details')
     hit.click()
     expect(useUi().drawerEntity).toBe('camera.porch')
+  })
+
+  it('shows a call on its way at once and ignores more taps until the server answers', async () => {
+    fakeHass.entities = {}
+    let answer!: () => void
+    fakeHass.callService.mockImplementationOnce(() => new Promise<void>((r) => (answer = r)))
+    const card: Card = {
+      id: 'c',
+      type: 'button',
+      title: 'Gate',
+      tap_action: { action: 'call', call: { label: 'Open', service: 'cover.open_cover', target: { entity_id: ['cover.gate'] } } },
+    }
+    const el = await mount(card, () => h('span', 'Gate'))
+    const b = el.querySelector<HTMLElement>('[role="button"]')!
+    const calls = fakeHass.callService.mock.calls.length
+    b.click()
+    await nextTick()
+    expect(b.getAttribute('aria-busy')).toBe('true')
+    expect(el.querySelector('.tap-busy')!.classList.contains('on')).toBe(true)
+    b.click()
+    b.click()
+    expect(fakeHass.callService.mock.calls.length).toBe(calls + 1)
+    answer()
+    await new Promise((r) => setTimeout(r))
+    await nextTick()
+    expect(b.hasAttribute('aria-busy')).toBe(false)
+    expect(el.querySelector('.tap-busy')!.classList.contains('on')).toBe(false)
   })
 })

@@ -7,6 +7,7 @@ import { useUi } from '@/stores/ui'
 import { useNow } from '@/composables/useNow'
 import { cap, domainOf, entityName, formatNumber } from '@/utils/entity'
 import { locale, t } from '@/i18n'
+import { vBusy } from '@/composables/busy'
 
 const hass = useHass()
 const ui = useUi()
@@ -123,9 +124,11 @@ const litColor = computed(() => {
   return `rgb(${avg.join(' ')})`
 })
 
+// Until the server answers for the lights, the phrase shows it and a second press does nothing.
+const switching = computed(() => lightsOn.value.some((l) => hass.pending(l.entity_id)))
 function allLightsOff() {
   const ids = lightsOn.value.map((l) => l.entity_id)
-  if (ids.length) hass.callService('light', 'turn_off', undefined, { entity_id: ids }).catch(() => {})
+  if (ids.length && !switching.value) hass.callService('light', 'turn_off', undefined, { entity_id: ids }).catch(() => {})
 }
 </script>
 
@@ -137,7 +140,7 @@ function allLightsOff() {
           <span class="sentence">
             <template v-for="(p, pi) in glued(sentence)" :key="pi">
               <span v-if="p.action === 'lights'" class="glue"
-                ><button class="phrase lights" type="button" @click="allLightsOff" :aria-label="t('hh.turn_all_off', { what: p.text })">
+                ><button class="phrase lights" type="button" v-busy="switching" @click="allLightsOff" :aria-label="t('hh.turn_all_off', { what: p.text })">
                   {{ p.text }}<span class="hint" aria-hidden="true">{{ t('hh.turn_off') }}</span></button
                 >{{ p.tail }}</span
               >

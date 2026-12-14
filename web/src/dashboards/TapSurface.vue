@@ -10,6 +10,7 @@ import { cardTitle, defaultTap } from './model'
 import { useDashboards } from './store'
 import { t as tr } from '@/i18n'
 import ConfirmActionSheet from './ConfirmActionSheet.vue'
+import { useBusy } from '@/composables/busy'
 
 // Wraps a card that takes tap_action / hold_action. Hold is a 500 ms press (or the context-menu
 // key / Shift+Enter on a keyboard). Service calls confirm first when the action says so; the
@@ -76,14 +77,25 @@ function look() {
 onMounted(look)
 onUpdated(look)
 
-async function call(a: CardAction) {
+// A call on its way: the card shows a spinner in its corner and ignores more taps that would call it again. The
+// card's own entity counts too (a scene or script run, or a command from anywhere else, until the server answers).
+const calling = useBusy()
+const waiting = computed(() => calling.any.value || (!!props.card.entity && hass.pending(props.card.entity)))
+function call(a: CardAction) {
   const [domain, service] = a.service.split('.') as [string, string]
-  try {
-    await hass.callService(domain, service, a.data, { entity_id: a.target.entity_id })
-    toasts.push(tr('tap.done', { action: a.label }), 'success')
-  } catch {
-    /* toast shown by the store */
-  }
+  return calling.run(async () => {
+    try {
+      await hass.callService(domain, service, a.data, { entity_id: a.target.entity_id })
+      toasts.push(tr('tap.done', { action: a.label }), 'success')
+    } catch {
+      /* toast shown by the store */
+    }
+  })
+}
+/** A confirmed call keeps its sheet up, its button working, until the server answers. */
+async function confirmed(a: CardAction) {
+  await call(a)
+  if (pending.value === a) pending.value = null
 }
 
 function run(t: TapAction) {
@@ -99,7 +111,9 @@ function run(t: TapAction) {
       if (!id) break
       const d = domainOf(id)
       const on = hass.entities[id]?.state === 'on'
-      if (d === 'scene' || d === 'script') hass.callService(d, 'turn_on', undefined, { entity_id: id }).catch(() => {})
+      if (d === 'scene' || d === 'script') {
+        if (!hass.pending(id)) hass.callService(d, 'turn_on', undefined, { entity_id: id }).catch(() => {})
+      }
       else hass.callService(d, 'toggle', undefined, { entity_id: id }, { optimistic: { entity_id: id, state: on ? 'off' : 'on' } }).catch(() => {})
       break
     }
@@ -109,6 +123,7 @@ function run(t: TapAction) {
       void router.push(t.dashboard === 'home' ? '/' : `/d/${t.dashboard}`)
       break
     case 'call':
+      if (calling.any.value) break
       if (t.call.confirm) pending.value = t.call
       else void call(t.call)
       break
@@ -166,6 +181,7 @@ onBeforeUnmount(clear)
     :tabindex="nested ? undefined : 0"
     :aria-describedby="nested ? undefined : hintId"
     :aria-pressed="nested ? undefined : pressed"
+    :aria-busy="waiting || undefined"
     @pointerdown="down"
     @pointerup="up"
     @pointerleave="up"
@@ -186,7 +202,8 @@ onBeforeUnmount(clear)
       @keydown="key"
     ></button>
     <span :id="hintId" class="visually-hidden" aria-hidden="true">{{ hint }}</span>
-    <ConfirmActionSheet :action="pending" @close="pending = null" @confirm="(a) => ((pending = null), call(a))" />
+    <span class="busy-spinner tap-busy" :class="{ on: waiting }" aria-hidden="true"></span>
+    <ConfirmActionSheet :action="pending" :busy="calling.any.value" @close="pending = null" @confirm="confirmed" />
   </div>
   <slot v-else />
 </template>
@@ -233,5 +250,15 @@ onBeforeUnmount(clear)
 }
 .tap > .visually-hidden {
   flex: none;
+}
+/* Over the card's corner, out of the flow, so the card keeps its layout while a call is on its way. */
+.tap > .tap-busy {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  flex: none;
+  min-width: 0;
+  font-size: 16px;
+  pointer-events: none;
 }
 </style>

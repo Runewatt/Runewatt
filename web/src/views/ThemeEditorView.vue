@@ -17,6 +17,7 @@ import { DENSITY, ICON_STYLES, MOTION, STATE_KEYS, contrast, fromAppTheme, norma
 import { cardTitle } from '@/dashboards/model'
 import { aroundLink, locale, t as tr, type Key } from '@/i18n'
 import { vRoving } from '@/composables/roving'
+import { useBusy, vBusy } from '@/composables/busy'
 
 const hass = useHass()
 const app = useThemeStore()
@@ -178,21 +179,29 @@ const packImages = computed(() => {
 })
 
 // ---------- save / import / export ----------
-async function save() {
-  if (!draft.value || errors.value.length) return
-  const saved = await store.saveTheme(draft.value)
-  if (saved) {
-    const entry = store.themes.find((t) => t.ref === `user:${saved.id}`)
-    if (entry) select(entry)
-  }
+// Save, delete and apply show they're working on the button pressed until the server answers.
+const busy = useBusy()
+function save() {
+  const d = draft.value
+  if (!d || errors.value.length) return
+  return busy.run('save', async () => {
+    const saved = await store.saveTheme(d)
+    if (saved) {
+      const entry = store.themes.find((t) => t.ref === `user:${saved.id}`)
+      if (entry) select(entry)
+    }
+  })
 }
-async function remove() {
-  if (!source.value || source.value.source !== 'user') return
-  if (await store.deleteTheme(source.value.theme.id)) {
-    const first = store.themes[0]
-    if (first) select(first)
-    else startFromApp()
-  }
+function remove() {
+  const s = source.value
+  if (!s || s.source !== 'user') return
+  return busy.run('remove', async () => {
+    if (await store.deleteTheme(s.theme.id)) {
+      const first = store.themes[0]
+      if (first) select(first)
+      else startFromApp()
+    }
+  })
 }
 function exportTheme() {
   if (!draft.value) return
@@ -221,12 +230,16 @@ async function importTheme(ev: Event) {
   fromPack.value = facesPack(r.value, packs.fontLists())
   toasts.push(tr('te.loaded', { name: r.value.name }), 'success')
 }
-async function apply() {
-  if (!source.value || !applyTo.value) return
-  await store.open(applyTo.value)
-  store.beginEdit()
-  store.setTheme(source.value.ref)
-  if (await store.saveDraft()) toasts.push(tr('te.applied', { name: source.value.theme.name }), 'success')
+function apply() {
+  const s = source.value
+  const to = applyTo.value
+  if (!s || !to) return
+  return busy.run('apply', async () => {
+    await store.open(to)
+    store.beginEdit()
+    store.setTheme(s.ref)
+    if (await store.saveDraft()) toasts.push(tr('te.applied', { name: s.theme.name }), 'success')
+  })
 }
 
 // ---------- preview ----------
@@ -439,9 +452,9 @@ const imageFor = (t: ThemeEntry) => (t.theme.background?.kind === 'image' ? stor
           <ul><li v-for="e in errors.slice(0, 4)" :key="e">{{ e }}</li></ul>
         </div>
         <div class="foot">
-          <button v-if="!readonly" class="btn btn-primary" type="button" :disabled="errors.length > 0" @click="save">{{ tr('te.save') }}</button>
+          <button v-if="!readonly" class="btn btn-primary" type="button" :disabled="errors.length > 0" v-busy="busy.is('save')" @click="save">{{ tr('te.save') }}</button>
           <button class="btn btn-ghost btn-small" type="button" @click="exportTheme"><Icon name="download" :size="15" /> {{ tr('ap.export_short') }}</button>
-          <button v-if="source?.source === 'user'" class="btn btn-ghost btn-small danger" type="button" @click="remove"><Icon name="trash" :size="15" /> {{ tr('gen.delete') }}</button>
+          <button v-if="source?.source === 'user'" class="btn btn-ghost btn-small danger" type="button" v-busy="busy.is('remove')" @click="remove"><Icon name="trash" :size="15" /> {{ tr('gen.delete') }}</button>
         </div>
         <div v-if="source" class="apply">
           <label class="field grow"><span>{{ tr('te.use_on') }}</span>
@@ -449,7 +462,7 @@ const imageFor = (t: ThemeEntry) => (t.theme.background?.kind === 'image' ? stor
               <option v-for="d in store.list" :key="d.dashboard_id" :value="d.dashboard_id">{{ d.title }}</option>
             </select>
           </label>
-          <button class="btn btn-small" type="button" @click="apply">{{ tr('te.apply') }}</button>
+          <button class="btn btn-small" type="button" v-busy="busy.is('apply')" @click="apply">{{ tr('te.apply') }}</button>
         </div>
       </aside>
 

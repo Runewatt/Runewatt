@@ -8,6 +8,7 @@ import { domainOf, formatNumber, stateWord } from '@/utils/entity'
 import { t } from '@/i18n'
 import TapSurface from '../TapSurface.vue'
 import { areaPhotoUrl, hasPhoto } from '@/ha/areaPhotos'
+import { vBusy } from '@/composables/busy'
 
 // A room at a glance. Entities come from the area registry plus any the card lists. The light
 // chip switches the room's lights on or off (lights only, never locks or covers). An area with a
@@ -47,9 +48,11 @@ const deviceCount = computed(() => {
   return new Set(members.value.map((e) => deviceOf.get(e.entity_id) ?? e.entity_id)).size
 })
 
+// Until the server answers for the room's lights, the chip shows it and a second press does nothing.
+const switching = computed(() => lights.value.some((e) => hass.pending(e.entity_id)))
 function toggleLights() {
   const ids = lights.value.map((e) => e.entity_id)
-  if (!ids.length) return
+  if (!ids.length || switching.value) return
   hass.callService('light', lit.value.length ? 'turn_off' : 'turn_on', undefined, { entity_id: ids }).catch(() => {})
 }
 </script>
@@ -91,6 +94,7 @@ function toggleLights() {
         :class="{ on: lit.length > 0 }"
         type="button"
         :aria-pressed="lit.length > 0"
+        v-busy="switching"
         :aria-label="lit.length ? t('ra.turn_off', { count: lit.length, name }) : t('ra.turn_on', { name })"
         @click="toggleLights"
       >

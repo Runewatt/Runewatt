@@ -9,6 +9,7 @@ import { HassCommandError } from '@/ha/client'
 import { entityName } from '@/utils/entity'
 import { t, type Key } from '@/i18n'
 import ConfirmActionSheet from '../ConfirmActionSheet.vue'
+import { vBusy } from '@/composables/busy'
 import CardMissing from './CardMissing.vue'
 
 // Arming and disarming are always sensitive: every press goes through the app-themed
@@ -26,11 +27,14 @@ const needsCode = computed(() => !!e.value?.attributes.code_format)
 const textCode = computed(() => e.value?.attributes.code_format === 'text')
 const code = ref('')
 const pending = ref<CardAction | null>(null)
-const busy = ref(false)
+// The command on its way (its service), from the confirmation until the server answers: its button and the
+// confirmation's show it, and no other command starts meanwhile.
+const acting = ref<string | null>(null)
+const busy = computed(() => acting.value !== null)
 /** An arm refused because something is open: what the server said, and the arm to try anyway. */
 const refused = ref<{ message: string; service: string; label: string } | null>(null)
 const now = useNow(1000)
-const disabled = computed(() => busy.value || !!hass.stale || e.value?.state === 'unavailable' || e.value?.state === 'disarming')
+const disabled = computed(() => !!hass.stale || e.value?.state === 'unavailable' || e.value?.state === 'disarming')
 watch(() => [props.card.entity, props.card.options?.modes?.join(','), e.value?.attributes.code_format, e.value?.attributes.supported_features, e.value?.attributes.code_arm_required, e.value?.attributes.code_disarm_required, e.value?.state], () => { code.value = ''; pending.value = null; refused.value = null })
 const armed = computed(() => !!e.value && e.value.state.startsWith('armed'))
 const STATE: Record<string, Key> = {
@@ -66,7 +70,7 @@ const trippedBy = computed(() => {
 })
 
 function ask(service: string, label: string, force = false) {
-  if (!e.value || disabled.value) return
+  if (!e.value || disabled.value || busy.value) return
   refused.value = null
   const data = { ...(needsCode.value && code.value ? { code: code.value } : {}), ...(force ? { force: true } : {}) }
   pending.value = {
@@ -78,11 +82,10 @@ function ask(service: string, label: string, force = false) {
   }
 }
 async function run(a: CardAction) {
-  if (!e.value || disabled.value || a.target.entity_id?.[0] !== e.value.entity_id || a !== pending.value) return
-  pending.value = null
+  if (!e.value || disabled.value || busy.value || a.target.entity_id?.[0] !== e.value.entity_id || a !== pending.value) return
   code.value = ''
-  busy.value = true
   const [domain, service] = a.service.split('.') as [string, string]
+  acting.value = a.data?.force ? `${service}:force` : service
   // An arm that something open stops is answered here, not in a toast.
   const arming = service.startsWith('alarm_arm_') && !a.data?.force
   try {
@@ -95,10 +98,11 @@ async function run(a: CardAction) {
     else if (arming && !hass.stale) toasts.push(message || t('gen.dropped'), 'error')
   } finally {
     code.value = ''
-    busy.value = false
+    acting.value = null
+    if (pending.value === a) pending.value = null
   }
 }
-const press = (k: string) => !disabled.value && code.value.length < 1024 && (code.value += k)
+const press = (k: string) => !disabled.value && !busy.value && code.value.length < 1024 && (code.value += k)
 function cancel() { pending.value = null; code.value = '' }
 </script>
 
@@ -116,10 +120,10 @@ function cancel() { pending.value = null; code.value = '' }
     </div>
     <div v-if="refused" class="refused" role="alert" data-testid="alarm-refused">
       <p>{{ refused.message }}</p>
-      <button type="button" class="act" :disabled="disabled" @click="ask(refused.service, t('al.anyway', { action: refused.label }), true)">{{ t('al.anyway', { action: refused.label }) }}</button>
+      <button type="button" class="act" :disabled="disabled" v-busy="acting === `${refused.service}:force`" @click="ask(refused.service, t('al.anyway', { action: refused.label }), true)">{{ t('al.anyway', { action: refused.label }) }}</button>
     </div>
     <div v-if="needsCode" class="pad">
-      <input v-model="code" class="input code" type="password" :inputmode="textCode ? 'text' : 'numeric'" :aria-label="t('al.enter_code')" :placeholder="t('al.enter_code')" maxlength="1024" autocomplete="off" :disabled="disabled" />
+      <input v-model="code" class="input code" type="password" :inputmode="textCode ? 'text' : 'numeric'" :aria-label="t('al.enter_code')" :placeholder="t('al.enter_code')" maxlength="1024" autocomplete="off" :disabled="disabled || busy" />
       <div v-if="!textCode" class="keys">
         <button v-for="k in ['1', '2', '3', '4', '5', '6', '7', '8', '9']" :key="k" type="button" class="key" @click="press(k)">{{ k }}</button>
         <button type="button" class="key ghost" :aria-label="t('al.clear')" @click="code = ''"><Icon name="close" :size="16" /></button>
@@ -129,13 +133,13 @@ function cancel() { pending.value = null; code.value = '' }
     </div>
     <div class="acts">
       <template v-if="armed || ['triggered', 'pending', 'arming', 'disarming', 'unknown'].includes(e.state)">
-        <button type="button" class="act primary" :disabled="disabled" @click="ask('alarm_disarm', t('al.disarm'))"><Icon name="unlock" :size="16" /> {{ t('al.disarm') }}</button>
+        <button type="button" class="act primary" :disabled="disabled" v-busy="acting === 'alarm_disarm'" @click="ask('alarm_disarm', t('al.disarm'))"><Icon name="unlock" :size="16" /> {{ t('al.disarm') }}</button>
       </template>
       <template v-else>
-        <button v-for="m in modes" :key="m" type="button" class="act" :disabled="disabled" @click="ask(`alarm_arm_${m}`, modeLabel(m))"><Icon name="shield" :size="16" /> {{ modeLabel(m) }}</button>
+        <button v-for="m in modes" :key="m" type="button" class="act" :disabled="disabled" v-busy="acting === `alarm_arm_${m}`" @click="ask(`alarm_arm_${m}`, modeLabel(m))"><Icon name="shield" :size="16" /> {{ modeLabel(m) }}</button>
       </template>
     </div>
-    <ConfirmActionSheet :action="pending" @close="cancel" @confirm="run" />
+    <ConfirmActionSheet :action="pending" :busy="busy" @close="cancel" @confirm="run" />
   </div>
 </template>
 

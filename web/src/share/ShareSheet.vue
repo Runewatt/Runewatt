@@ -10,6 +10,7 @@ import { useDashboards } from '@/dashboards/store'
 import { ICONS, type IconName } from '@/components/icons'
 import { relative } from '@/utils/time'
 import { t as tr, type Key } from '@/i18n'
+import { useBusy, vBusy } from '@/composables/busy'
 import { buildShareUrl, MAX_SHARED_DASHBOARDS, sharedDashboards, shareScope } from './link'
 
 // Share dashboards by link: no sign-in, only the dashboards picked, revocable.
@@ -50,12 +51,13 @@ function toggle(id: string) {
   if (!on && picked.value.length >= MAX_SHARED_DASHBOARDS) return
   picked.value = on ? picked.value.filter((x) => x !== id) : [...picked.value, id]
 }
-const busy = ref(false)
+// Making a link, or turning one off, shows on the button pressed until the server answers.
+const busy = useBusy()
 const created = ref<{ url: string; name: string } | null>(null)
 const confirming = ref<string | null>(null)
 
 const pinOk = computed(() => pin.value === '' || /^\d{4,8}$/.test(pin.value))
-const canCreate = computed(() => name.value.trim().length > 0 && pinOk.value && ordered.value.length > 0 && !busy.value)
+const canCreate = computed(() => name.value.trim().length > 0 && pinOk.value && ordered.value.length > 0)
 const links = computed(() =>
   tokens.list
     .filter((t) => t.kind === 'share' && sharedDashboards(t.scopes).some((d) => d.dashboardId === props.dashboardId))
@@ -86,15 +88,15 @@ function onPin(e: Event) {
 
 async function create() {
   if (!canCreate.value) return
-  busy.value = true
-  const res = await tokens.create({
-    name: name.value.trim(),
-    kind: 'share',
-    scopes: ordered.value.map((id) => shareScope(id, control.value)),
-    expires_in_days: days.value,
-    ...(control.value && pin.value ? { pin: pin.value } : {}),
-  })
-  busy.value = false
+  const res = await busy.run('create', () =>
+    tokens.create({
+      name: name.value.trim(),
+      kind: 'share',
+      scopes: ordered.value.map((id) => shareScope(id, control.value)),
+      expires_in_days: days.value,
+      ...(control.value && pin.value ? { pin: pin.value } : {}),
+    }),
+  )
   if (!res) return
   const server = hass.httpSession()?.baseUrl ?? null
   created.value = { url: buildShareUrl(location.origin, res.token, server), name: res.record.name }
@@ -105,8 +107,10 @@ async function nativeShare() {
   await navigator.share({ title: props.title, text: tr('ss.native_text', { title: props.title }), url: created.value.url }).catch(() => {})
 }
 
-async function turnOff(id: string) {
-  if (await tokens.revoke(id)) confirming.value = null
+function turnOff(id: string) {
+  return busy.run(`off:${id}`, async () => {
+    if (await tokens.revoke(id)) confirming.value = null
+  })
 }
 
 function describe(t: { scopes: string[]; pin?: boolean }): string {
@@ -191,7 +195,7 @@ function describe(t: { scopes: string[]; pin?: boolean }): string {
             <option v-for="e in EXPIRY" :key="e.days" :value="e.days">{{ tr(e.label) }}</option>
           </select>
         </label>
-        <button class="btn btn-primary" type="submit" :disabled="!canCreate"><Icon name="link" :size="18" /> {{ tr('ss.create') }}</button>
+        <button class="btn btn-primary" type="submit" :disabled="!canCreate" v-busy="busy.is('create')"><Icon name="link" :size="18" /> {{ tr('ss.create') }}</button>
       </form>
 
       <section v-if="!generated" class="links" aria-labelledby="links-title">
@@ -206,7 +210,7 @@ function describe(t: { scopes: string[]; pin?: boolean }): string {
             </div>
             <template v-if="confirming === t.id">
               <button class="btn btn-small btn-ghost" type="button" @click="confirming = null">{{ tr('ss.keep') }}</button>
-              <button class="btn btn-small btn-danger" type="button" @click="turnOff(t.id)">{{ tr('ss.turn_off') }}</button>
+              <button class="btn btn-small btn-danger" type="button" v-busy="busy.is(`off:${t.id}`)" @click="turnOff(t.id)">{{ tr('ss.turn_off') }}</button>
             </template>
             <button v-else class="btn btn-small" type="button" :aria-label="tr('ss.turn_off_for', { name: t.name })" @click="confirming = t.id">{{ tr('ss.turn_off') }}</button>
           </li>

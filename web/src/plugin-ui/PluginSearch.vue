@@ -7,6 +7,7 @@ import type { PluginUi } from '../../../sdk/ui'
 import type { UiComponent } from './types'
 import { replySummary, searchItems, type SearchItem } from './validation'
 import { t } from '@/i18n'
+import { vBusy } from '@/composables/busy'
 const props = defineProps<{ definition: Extract<UiComponent, { type: 'search' }>; api: PluginUi }>()
 const query = ref(''), items = ref<SearchItem[] | null>(null), busy = ref(false), message = ref(''), acting = ref('')
 /** The last answer for each result, by id. */
@@ -47,7 +48,7 @@ async function act(item: SearchItem, action: { label: string; service: string })
     <h2>{{ definition.label }}</h2>
     <form class="bar" role="search" @submit.prevent="search">
       <input v-model="query" class="input" type="search" maxlength="256" autocomplete="off" :aria-label="definition.label" :disabled="busy" />
-      <button class="btn btn-primary" :disabled="busy">{{ busy ? t('pu.searching') : t('pu.search') }}</button>
+      <button class="btn btn-primary" v-busy="busy">{{ t('pu.search') }}</button>
     </form>
     <p class="status" role="status">{{ message }}</p>
     <p v-if="items && !items.length" class="none">{{ t('pu.no_results') }}</p>
@@ -66,8 +67,7 @@ async function act(item: SearchItem, action: { label: string; service: string })
             type="button"
             class="btn btn-small"
             :class="{ 'btn-primary': i === definition.actions.length - 1 }"
-            :disabled="!!acting"
-            :aria-busy="acting === key(item, action.service)"
+            v-busy="acting === key(item, action.service)"
             @click="act(item, action)"
           >{{ action.label }}</button>
         </div>

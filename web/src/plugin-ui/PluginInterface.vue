@@ -9,6 +9,7 @@ import { validPage } from './validation'
 import Gallery from './Gallery.vue'
 import ActionForm from './ActionForm.vue'
 import PluginSearch from './PluginSearch.vue'
+import { useBusy, vBusy } from '@/composables/busy'
 const props = withDefaults(defineProps<{pluginId:string;pageId:string;entityId?:string|null;placement?:'page'|'entity'|'card'}>(), {placement:'page'})
 const hass=useHass(), router=useRouter(), bundle=ref<PageBundle>(), error=ref(''), generation=ref(0)
 let active=true, inflight=0, heartbeat:ReturnType<typeof setTimeout>|undefined
@@ -47,9 +48,11 @@ async function load(){
   try {const result=await command('open') as PageBundle;if(!validPage(result.page)) throw new Error(t('pu.invalid'));bundle.value=result;heartbeat=setTimeout(()=>void check(epoch),5000)}
   catch(e){if(epoch===generation.value) error.value=why(e)}
 }
-async function button(service:string,data:Record<string,unknown>,label:string){
-  if(!confirm(t('pu.confirm',{label,service}))) return
-  try{await api.call(service,data)}catch(e){error.value=why(e)}
+// A page's button shows its call on its way until the plugin answers; a press on it meanwhile does nothing.
+const busy=useBusy()
+async function button(index:number,service:string,data:Record<string,unknown>,label:string){
+  if(busy.is(index) || !confirm(t('pu.confirm',{label,service}))) return
+  await busy.run(index,async()=>{try{await api.call(service,data)}catch(e){error.value=why(e)}})
 }
 onMounted(()=>void load())
 onBeforeUnmount(()=>{active=false;generation.value++;clearTimeout(heartbeat)})
@@ -61,7 +64,7 @@ watch(()=>[props.pluginId,props.pageId,props.entityId,props.placement,hass.conn,
     <p class="provider">{{t('pu.provided_by',{plugin:bundle.page.plugin_name})}}</p>
     <template v-for="(component,index) in bundle.page.components" :key="`${generation}:${index}`">
       <p v-if="component.type==='text'" class="text">{{component.text}}</p>
-      <button v-else-if="component.type==='button'" class="btn" @click="button(component.service,component.data,component.label)">{{component.label}}</button>
+      <button v-else-if="component.type==='button'" class="btn" v-busy="busy.is(index)" @click="button(index,component.service,component.data,component.label)">{{component.label}}</button>
       <ActionForm v-else-if="component.type==='form'" :definition="component" :api="api" />
       <Gallery v-else-if="component.type==='gallery'" :definition="component" :api="api" />
       <PluginSearch v-else-if="component.type==='search'" :definition="component" :api="api" />

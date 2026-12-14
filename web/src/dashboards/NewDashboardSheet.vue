@@ -7,12 +7,14 @@ import Icon from '@/components/Icon.vue'
 import type { TemplateEntry } from './types'
 import { useDashboards } from './store'
 import { t as tr } from '@/i18n'
+import { useBusy, vBusy } from '@/composables/busy'
 
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ close: []; created: [id: string] }>()
 const store = useDashboards()
 const title = ref('')
-const busy = ref(false)
+// One dashboard is made at a time: the pressed control shows it's working, the others wait for it.
+const busy = useBusy()
 const fileInput = ref<HTMLInputElement | null>(null)
 watch(
   () => props.open,
@@ -24,25 +26,28 @@ watch(
   },
 )
 
-async function blank() {
+function make(key: string, work: () => Promise<{ id: string } | null>) {
+  if (busy.any.value) return
+  void busy.run(key, async () => {
+    const d = await work()
+    if (d) emit('created', d.id)
+  })
+}
+const tplKey = (t: TemplateEntry) => `tpl:${t.pack_id}/${t.template_id}`
+function blank() {
   if (!title.value.trim()) return
-  busy.value = true
-  const d = await store.create(title.value.trim())
-  busy.value = false
-  if (d) emit('created', d.id)
+  make('blank', () => store.create(title.value.trim()))
 }
-async function fromTemplate(t: TemplateEntry) {
-  busy.value = true
-  const d = await store.adopt(t, title.value.trim() || undefined)
-  busy.value = false
-  if (d) emit('created', d.id)
+function fromTemplate(t: TemplateEntry) {
+  make(tplKey(t), () => store.adopt(t, title.value.trim() || undefined))
 }
-async function onFile(ev: Event) {
-  const f = (ev.target as HTMLInputElement).files?.[0]
+function onFile(ev: Event) {
+  const input = ev.target as HTMLInputElement
+  const f = input.files?.[0]
+  input.value = ''
   if (!f) return
   if (f.size > 512 * 1024) return
-  const d = await store.importDoc(await f.text())
-  if (d) emit('created', d.id)
+  make('import', async () => store.importDoc(await f.text()))
 }
 </script>
 
@@ -58,7 +63,7 @@ async function onFile(ev: Event) {
           <span>{{ tr('nd.name') }}</span>
           <input v-model="title" class="input" maxlength="60" :placeholder="tr('nd.placeholder')" data-autofocus />
         </label>
-        <button class="btn btn-primary" type="submit" :disabled="!title.trim() || busy">{{ tr('nd.create') }}</button>
+        <button class="btn btn-primary" type="submit" :disabled="!title.trim()" v-busy="busy.is('blank')">{{ tr('nd.create') }}</button>
       </form>
       <PluginSuggestions v-if="open" @created="emit('created', $event)" />
       <h3>{{ tr('nd.from_template') }}</h3>
@@ -68,7 +73,7 @@ async function onFile(ev: Event) {
       </p>
       <ul class="tpls">
         <li v-for="t in store.templates" :key="`${t.pack_id}/${t.template_id}`">
-          <button class="tpl" type="button" :disabled="busy" @click="fromTemplate(t)">
+          <button class="tpl" type="button" v-busy="busy.is(tplKey(t))" @click="fromTemplate(t)">
             <span class="tn">{{ t.title }}</span>
             <span class="tp">{{ tr('nd.from', { pack: t.pack_name }) }} · {{ tr('nd.cards', { count: t.dashboard.sections.reduce((n, s) => n + s.cards.length, 0) }) }}</span>
             <span v-if="t.actions.length" class="ta">
@@ -81,7 +86,7 @@ async function onFile(ev: Event) {
       <h3>{{ tr('nd.import') }}</h3>
       <p class="muted">{{ tr('nd.import_sub') }}</p>
       <input ref="fileInput" class="visually-hidden" type="file" accept="application/json,.json" @change="onFile" />
-      <button class="btn btn-small" type="button" @click="fileInput?.click()"><Icon name="upload" :size="16" /> {{ tr('nd.choose') }}</button>
+      <button class="btn btn-small" type="button" v-busy="busy.is('import')" @click="fileInput?.click()"><Icon name="upload" :size="16" /> {{ tr('nd.choose') }}</button>
     </div>
   </Sheet>
 </template>

@@ -9,6 +9,7 @@ import { useHass } from '@/stores/hass'
 import { useNow } from '@/composables/useNow'
 import { muteTargets } from './homeCards'
 import { vRoving } from '@/composables/roving'
+import { vBusy } from '@/composables/busy'
 import { locale, t } from '@/i18n'
 
 const props = defineProps<{ tabs: { dashboard_id: string; title: string; to: string }[]; current: string; title: string; canAdd: boolean }>()
@@ -87,7 +88,8 @@ function focusOut(e: FocusEvent) {
     <button
       type="button"
       class="mute"
-      :disabled="!mute.ids.length || muting"
+      :disabled="!mute.ids.length"
+      v-busy="muting"
       :aria-pressed="mute.muted"
       :aria-label="muteLabel"
       :title="mute.muted ? t('bar.unmute', { count: mute.ids.length }) : muteLabel"

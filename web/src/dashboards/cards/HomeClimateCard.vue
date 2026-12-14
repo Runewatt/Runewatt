@@ -6,6 +6,7 @@ import { useHass } from '@/stores/hass'
 import { comfortOf, comfortRange, indoorClimate } from '../homeCards'
 import { formatNumber, stateWord } from '@/utils/entity'
 import { t } from '@/i18n'
+import { useBusy, vBusy } from '@/composables/busy'
 
 // A thermostat (target and modes), or how warm the home is from its sensors, with a word for
 // how comfortable that is. A card of sensors only has nothing to press.
@@ -57,13 +58,18 @@ const modes = computed(() => {
   return list.sort((x, y) => MODE_ORDER.indexOf(x) - MODE_ORDER.indexOf(y)).slice(0, 5)
 })
 const modeLabel = (m: string) => (m === 'heat_cool' ? t('hc.mode_auto') : stateWord(m))
-async function setMode(m: string) {
-  if (!props.card.entity || m === thermostat.value?.state) return
-  try {
-    await hass.callService('climate', 'set_hvac_mode', { hvac_mode: m }, { entity_id: props.card.entity })
-  } catch {
-    /* the store shows a toast */
-  }
+// The mode pressed shows it's on its way until the server answers; no other mode starts meanwhile.
+const busy = useBusy()
+function setMode(m: string) {
+  const id = props.card.entity
+  if (!id || m === thermostat.value?.state || busy.any.value) return
+  void busy.run(m, async () => {
+    try {
+      await hass.callService('climate', 'set_hvac_mode', { hvac_mode: m }, { entity_id: id })
+    } catch {
+      /* the store shows a toast */
+    }
+  })
 }
 
 const big = computed(() => (thermostat.value && !off.value && target.value !== null ? target.value : room.value))
@@ -99,7 +105,7 @@ const uid = `hc-${Math.random().toString(36).slice(2, 8)}`
           <button class="round" type="button" :disabled="off || target === null || target >= max" :aria-label="t('hc.raise')" @click="nudge(1)"><Icon name="plus" :size="20" /></button>
         </div>
         <div v-if="modes.length" class="modes" role="group" :aria-label="t('hc.mode')">
-          <button v-for="m in modes" :key="m" type="button" :aria-pressed="thermostat.state === m" :class="{ on: thermostat.state === m }" @click="setMode(m)">{{ modeLabel(m) }}</button>
+          <button v-for="m in modes" :key="m" type="button" :aria-pressed="thermostat.state === m" :class="{ on: thermostat.state === m }" v-busy="busy.is(m)" @click="setMode(m)">{{ modeLabel(m) }}</button>
         </div>
       </div>
       <ul v-else-if="indoor.temps.length > 1" class="rooms">

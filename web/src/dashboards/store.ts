@@ -392,7 +392,8 @@ export const useDashboards = defineStore('dashboards', () => {
   }
 
   async function saveDraft(): Promise<boolean> {
-    if (!draft.value) return false
+    // A save on its way already (a second press, or Ctrl+S meanwhile) is the one that counts.
+    if (!draft.value || saving.value) return false
     const r = validateDashboard(draft.value)
     if (!r.ok) {
       toasts.push(r.errors[0] ?? tr('ds.dash_invalid'), 'error')

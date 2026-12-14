@@ -6,6 +6,7 @@ import { useHass } from '@/stores/hass'
 import { useNow } from '@/composables/useNow'
 import { moodTiles, type MoodTile } from '../homeCards'
 import { t } from '@/i18n'
+import { vBusy } from '@/composables/busy'
 
 // A tile per home mode (a select's options) or per scene and script; the one in use is marked.
 const props = defineProps<{ card: Card }>()
@@ -33,7 +34,7 @@ async function choose(tile: MoodTile) {
   <div class="dcard mood" role="group" :aria-label="card.title || t('ct.mood')">
     <span v-if="card.title" class="dcard-title">{{ card.title }}</span>
     <div v-if="!missing" class="grid">
-      <button v-for="tile in tiles" :key="tile.key" type="button" class="mtile" :class="{ on: tile.active, busy: busy === tile.key }" :aria-pressed="tile.active" @click="choose(tile)">
+      <button v-for="tile in tiles" :key="tile.key" type="button" class="mtile" :class="{ on: tile.active }" v-busy="busy === tile.key" :aria-pressed="tile.active" @click="choose(tile)">
         <span class="sym"><Icon :name="tile.icon" :size="22" /></span>
         <span class="label">{{ tile.label }}</span>
         <span v-if="tile.active" class="dot" aria-hidden="true"></span>
@@ -81,9 +82,6 @@ async function choose(tile: MoodTile) {
 }
 .mtile:active {
   transform: scale(0.98);
-}
-.mtile.busy {
-  opacity: 0.7;
 }
 .sym {
   display: grid;

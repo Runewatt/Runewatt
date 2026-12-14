@@ -28,6 +28,7 @@ import { usePhone } from '@/composables/usePhone'
 import type { Card } from '@/dashboards/types'
 import { t } from '@/i18n'
 import { vRoving } from '@/composables/roving'
+import { useBusy, vBusy } from '@/composables/busy'
 
 const route = useRoute()
 const router = useRouter()
@@ -35,6 +36,8 @@ const hass = useHass()
 const store = useDashboards()
 const ui = useUi()
 const phone = usePhone()
+// The menu's and the delete sheet's server work: the pressed item shows it, and stays up until it's done.
+const busy = useBusy()
 
 // A share link shows only the dashboards it was made for: the first at /share, others by id.
 const shared = computed(() => (hass.mode === 'share' ? hass.share : null))
@@ -184,14 +187,16 @@ function openTheme() {
   void store.refreshThemes()
   themeSheet.value = true
 }
-async function duplicate() {
-  menuOpen.value = false
-  const d = await store.duplicate(id.value)
-  if (d) void router.push(`/d/${d.id}`)
+function duplicate() {
+  return busy.run('duplicate', async () => {
+    const d = await store.duplicate(id.value)
+    menuOpen.value = false
+    if (d) void router.push(`/d/${d.id}`)
+  })
 }
 async function exportIt() {
+  const doc = await busy.run('export', () => store.exportDoc(id.value))
   menuOpen.value = false
-  const doc = await store.exportDoc(id.value)
   if (!doc) return
   const url = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' }))
   const a = document.createElement('a')
@@ -200,13 +205,15 @@ async function exportIt() {
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
-async function removeIt() {
-  confirmDelete.value = false
-  const ok = await store.remove(id.value)
-  if (ok) {
-    if (id.value === 'home') await load()
-    else void router.push('/')
-  }
+function removeIt() {
+  return busy.run('remove', async () => {
+    const ok = await store.remove(id.value)
+    confirmDelete.value = false
+    if (ok) {
+      if (id.value === 'home') await load()
+      else void router.push('/')
+    }
+  })
 }
 function created(newId: string) {
   newSheet.value = false
@@ -288,8 +295,8 @@ function setTitleMark(ev: Event) {
                     <button v-if="phone || crumbs" role="menuitem" type="button" @click="(menuOpen = false), openTheme()"><Icon name="brush" :size="16" /> {{ t('db.theme') }}</button>
                     <button v-if="crumbs && !phone" role="menuitem" type="button" @click="(menuOpen = false), (newSheet = true)"><Icon name="sparkle" :size="16" /> {{ t('db.suggestions') }}</button>
                     <button role="menuitem" type="button" @click="(menuOpen = false), (shareSheet = true)"><Icon name="link" :size="16" /> {{ t('db.share') }}</button>
-                    <button role="menuitem" type="button" @click="duplicate"><Icon name="copy" :size="16" /> {{ t('db.duplicate') }}</button>
-                    <button role="menuitem" type="button" :disabled="dash.generated" @click="exportIt"><Icon name="download" :size="16" /> {{ t('db.export') }}</button>
+                    <button role="menuitem" type="button" v-busy="busy.is('duplicate')" @click="duplicate"><Icon name="copy" :size="16" /> {{ t('db.duplicate') }}</button>
+                    <button role="menuitem" type="button" :disabled="dash.generated" v-busy="busy.is('export')" @click="exportIt"><Icon name="download" :size="16" /> {{ t('db.export') }}</button>
                     <button v-if="!dash.generated" role="menuitem" type="button" class="danger" @click="(menuOpen = false), (confirmDelete = true)">
                       <Icon :name="isHome ? 'restart' : 'trash'" :size="16" /> {{ isHome ? t('db.reset_auto') : t('gen.delete') }}
                     </button>
@@ -370,7 +377,7 @@ function setTitleMark(ev: Event) {
         <button v-else class="btn btn-small btn-ghost" type="button" @click="openTheme"><Icon name="brush" :size="16" /> {{ t('db.theme') }}</button>
         <span v-if="phone" class="grow" aria-hidden="true"></span>
         <button class="btn btn-small btn-ghost" type="button" @click="store.cancelEdit()">{{ t('gen.cancel') }}</button>
-        <button class="btn btn-small btn-primary" type="button" :disabled="store.saving" @click="store.saveDraft()">{{ store.dirty ? t('gen.save') : t('gen.done') }}</button>
+        <button class="btn btn-small btn-primary" type="button" v-busy="store.saving" @click="store.saveDraft()">{{ store.dirty ? t('gen.save') : t('gen.done') }}</button>
       </div>
     </Transition>
 
@@ -384,7 +391,7 @@ function setTitleMark(ev: Event) {
         <p>{{ isHome ? t('db.reset_body') : t('db.delete_body') }}</p>
         <div class="row">
           <button class="btn btn-ghost" type="button" data-autofocus @click="confirmDelete = false">{{ t('gen.cancel') }}</button>
-          <button class="btn btn-danger" type="button" @click="removeIt">{{ isHome ? t('gen.reset') : t('gen.delete') }}</button>
+          <button class="btn btn-danger" type="button" v-busy="busy.is('remove')" @click="removeIt">{{ isHome ? t('gen.reset') : t('gen.delete') }}</button>
         </div>
       </div>
     </Sheet>

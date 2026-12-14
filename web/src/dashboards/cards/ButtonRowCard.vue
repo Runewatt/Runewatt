@@ -9,6 +9,7 @@ import ConfirmActionSheet from '../ConfirmActionSheet.vue'
 import { isSensitiveAction } from '../model'
 import { useActionLayout } from '../actionLayout'
 import { t } from '@/i18n'
+import { useBusy, vBusy } from '@/composables/busy'
 
 const props = defineProps<{ card: Card }>()
 // Small chips in a row, or big tiles (icon, title, subtitle) in a grid: the card's choice, else the theme's.
@@ -16,7 +17,9 @@ const layout = useActionLayout(() => props.card)
 const hass = useHass()
 const toasts = useToasts()
 const pending = ref<CardAction | null>(null)
-const busy = ref<number | null>(null)
+let pendingIndex = -1
+// Each button shows its call on its way, and a press on it meanwhile does nothing.
+const busy = useBusy()
 const iconOf = (a: CardAction): IconName => (a.icon && (a.icon in ICONS || a.icon.includes(':')) ? (a.icon as IconName) : 'sparkle')
 
 // The server refuses to save a sensitive action without `confirm`, but don't rely on the stored
@@ -24,23 +27,29 @@ const iconOf = (a: CardAction): IconName => (a.icon && (a.icon in ICONS || a.ico
 const asks = (a: CardAction) => a.confirm || isSensitiveAction(a.service, a.target.entity_id)
 
 async function run(a: CardAction, i: number) {
+  if (busy.is(i)) return
   if (asks(a)) {
     pending.value = a
+    pendingIndex = i
     return
   }
   await call(a, i)
 }
-async function call(a: CardAction, i = -1) {
+function call(a: CardAction, i: number) {
   const [domain, service] = a.service.split('.') as [string, string]
-  busy.value = i
-  try {
-    await hass.callService(domain, service, a.data, { entity_id: a.target.entity_id })
-    toasts.push(t('al.done', { action: a.label }), 'success')
-  } catch {
-    /* toast shown by the store */
-  } finally {
-    busy.value = null
-  }
+  return busy.run(i, async () => {
+    try {
+      await hass.callService(domain, service, a.data, { entity_id: a.target.entity_id })
+      toasts.push(t('al.done', { action: a.label }), 'success')
+    } catch {
+      /* toast shown by the store */
+    }
+  })
+}
+/** A confirmed call keeps its sheet up, its button working, until the server answers. */
+async function confirmed(a: CardAction) {
+  await call(a, pendingIndex)
+  if (pending.value === a) pending.value = null
 }
 </script>
 
@@ -48,7 +57,7 @@ async function call(a: CardAction, i = -1) {
   <div class="dcard buttons" :class="layout">
     <span v-if="card.title" class="dcard-title">{{ card.title }}</span>
     <div v-if="layout === 'tiles'" class="grid">
-      <button v-for="(a, i) in card.actions ?? []" :key="i" class="big" :class="{ busy: busy === i }" type="button" @click="run(a, i)">
+      <button v-for="(a, i) in card.actions ?? []" :key="i" class="big" v-busy="busy.is(i)" type="button" @click="run(a, i)">
         <span class="sym"><Icon :name="iconOf(a)" :size="20" /></span>
         <span class="words">
           <strong>{{ a.label }}</strong>
@@ -58,13 +67,13 @@ async function call(a: CardAction, i = -1) {
       </button>
     </div>
     <div v-else class="row">
-      <button v-for="(a, i) in card.actions ?? []" :key="i" class="act" :class="{ busy: busy === i }" type="button" @click="run(a, i)">
+      <button v-for="(a, i) in card.actions ?? []" :key="i" class="act" v-busy="busy.is(i)" type="button" @click="run(a, i)">
         <Icon :name="iconOf(a)" :size="18" />
         <span>{{ a.label }}</span>
         <Icon v-if="asks(a)" name="shield" :size="14" class="conf" :label="t('dt.asks_confirm')" />
       </button>
     </div>
-    <ConfirmActionSheet :action="pending" @close="pending = null" @confirm="(a) => (pending = null, call(a))" />
+    <ConfirmActionSheet :action="pending" :busy="busy.is(pendingIndex)" @close="pending = null" @confirm="confirmed" />
   </div>
 </template>
 
@@ -94,10 +103,6 @@ async function call(a: CardAction, i = -1) {
 }
 .act:active {
   transform: scale(0.96);
-}
-.act.busy,
-.big.busy {
-  opacity: 0.6;
 }
 /* Big tiles: a grid of scene and script keys, each an icon over a title and a subtitle. */
 .grid {

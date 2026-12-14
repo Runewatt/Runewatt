@@ -7,11 +7,13 @@ import { useHass } from '@/stores/hass'
 import { entityName } from '@/utils/entity'
 import { isSensitiveService } from './model'
 import { slotted, t } from '@/i18n'
+import { vBusy } from '@/composables/busy'
 
 // Confirmation for a dashboard action marked `confirm` (required for unlock, disarm, open...).
 // Rendered through <Sheet>, i.e. teleported out of the dashboard and pinned to the APP theme,
 // so a dashboard theme can't restyle what the owner is agreeing to.
-const props = defineProps<{ action: CardAction | null }>()
+// `busy`: the confirmed call is on its way; the button shows it until the server answers.
+const props = defineProps<{ action: CardAction | null; busy?: boolean }>()
 const emit = defineEmits<{ close: []; confirm: [action: CardAction] }>()
 const hass = useHass()
 const targets = computed(() => (props.action?.target.entity_id ?? []).map((id) => (hass.entities[id] ? entityName(hass.entities[id]!) : id)))
@@ -33,7 +35,7 @@ const sensitive = computed(() => (props.action ? isSensitiveService(props.action
       </p>
       <div class="actions">
         <button class="btn btn-ghost" type="button" data-autofocus @click="emit('close')">{{ t('gen.cancel') }}</button>
-        <button class="btn" :class="sensitive ? 'btn-danger' : 'btn-primary'" type="button" @click="emit('confirm', action)">{{ action.label }}</button>
+        <button class="btn" :class="sensitive ? 'btn-danger' : 'btn-primary'" type="button" v-busy="busy" @click="emit('confirm', action)">{{ action.label }}</button>
       </div>
     </div>
   </Sheet>
