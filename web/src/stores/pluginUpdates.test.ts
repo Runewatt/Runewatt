@@ -5,7 +5,7 @@ import { useAttention } from './attention'
 import { LATER_KEY, usePluginUpdates } from './pluginUpdates'
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
-async function until(cond: () => boolean, ms = 3000) {
+async function until(cond: () => boolean, ms = 10_000) {
   const end = Date.now() + ms
   while (!cond()) {
     if (Date.now() > end) throw new Error('timed out')

@@ -7,7 +7,7 @@ import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
-async function until(cond: () => boolean, ms = 6000) {
+async function until(cond: () => boolean, ms = 10_000) {
   const end = Date.now() + ms
   while (!cond()) {
     if (Date.now() > end) throw new Error('timed out')

@@ -98,6 +98,9 @@ async function create() {
       if (kind.value === 'alarm') markSeen('alarm-helper')
     }
     for (const k of Object.keys(fields)) delete fields[k]
+    // The save is done: the form is free again before the list reloads (a registry change may
+    // already have shown the new helper, and a press meanwhile must not be dropped).
+    creating.value = false
     await load()
   } catch {
     /* toasted */

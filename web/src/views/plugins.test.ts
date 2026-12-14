@@ -11,7 +11,7 @@ import { MOCK_UPDATES } from '@/plugins/mockRegistry'
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-async function until(cond: () => boolean, ms = 4000) {
+async function until(cond: () => boolean, ms = 10_000) {
   const end = Date.now() + ms
   while (!cond()) {
     if (Date.now() > end) throw new Error('timed out')

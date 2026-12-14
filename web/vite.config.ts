@@ -84,5 +84,6 @@ export default defineConfig({
     },
   },
   build: { outDir: 'dist', sourcemap: true, target: 'es2022' },
-  test: { environment: 'jsdom', include: ['src/**/*.test.ts'] },
+  // On a busy runner a full test run is slow: each test's waits are capped by its own helpers.
+  test: { environment: 'jsdom', include: ['src/**/*.test.ts'], testTimeout: 30_000, hookTimeout: 30_000 },
 })

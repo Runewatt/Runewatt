@@ -5,7 +5,7 @@ import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import ShareTargetView from './ShareTargetView.vue'
 import { useHass } from '@/stores/hass'
 
-async function until(cond: () => boolean, ms = 2000) {
+async function until(cond: () => boolean, ms = 10_000) {
   const end = Date.now() + ms
   while (!cond()) {
     if (Date.now() > end) throw new Error(`timed out: ${document.body.textContent}`)

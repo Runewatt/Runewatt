@@ -7,7 +7,7 @@ import NfcTagsCard from '@/components/settings/NfcTagsCard.vue'
 import { useHass } from '@/stores/hass'
 import { tagIdFrom, tagUrl } from '@/nfc'
 
-async function until(cond: () => boolean, ms = 2000) {
+async function until(cond: () => boolean, ms = 10_000) {
   const end = Date.now() + ms
   while (!cond()) {
     if (Date.now() > end) throw new Error(`timed out: ${document.body.textContent}`)

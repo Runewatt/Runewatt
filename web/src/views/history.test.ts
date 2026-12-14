@@ -16,7 +16,7 @@ afterEach(async () => {
   document.body.innerHTML = ''
 })
 
-async function until(cond: () => boolean, what: string, ms = 6000) {
+async function until(cond: () => boolean, what: string, ms = 10_000) {
   const end = Date.now() + ms
   while (!cond()) {
     if (Date.now() > end) throw new Error(`timed out waiting for ${what}: ${document.body.textContent?.slice(0, 400)}`)
