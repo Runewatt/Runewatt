@@ -55,7 +55,7 @@ legend { max-width: 100%; padding-inline: 5px; font-size: var(--t-m); font-weigh
 .perm + .perm { border-top: 1px solid var(--line); }
 .perm-row { display: flex; gap: 10px; }
 .perm-row.optional { cursor: pointer; }
-.check { flex: none; width: 20px; height: 20px; margin-top: 2px; accent-color: var(--accent); }
+.check { flex: none; width: 20px; height: 20px; margin-top: 2px; }
 .perm-body { min-width: 0; display: grid; gap: 3px; }
 .perm-title { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-weight: calc(var(--weight-label) + 50); overflow-wrap: anywhere; }
 .perm-desc { color: var(--ink-muted); font-size: var(--t-s); overflow-wrap: anywhere; }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BUILTIN_THEMES, DEFAULT_DARK, DEFAULT_LIGHT } from './builtin'
-import { auditTheme, contrastRatio, readableInk, resolveTokens, validateTheme, EXTRA_TOKEN_KEYS, TOKEN_KEYS } from './schema'
+import { auditTheme, readableInk, resolveTokens, validateTheme, EXTRA_TOKEN_KEYS, TOKEN_KEYS } from './schema'
 import { themeVars } from './apply'
 import { migrate, resolveActive } from '@/stores/theme'
 import { MOVED_THEMES } from './moved'
@@ -34,29 +34,14 @@ describe('built-in themes', () => {
 })
 
 describe('optional tokens', () => {
-  it('keeps selection colors tied to each palette even with a saved blue accent override', () => {
+  it('draws every palette in its own colors: there is no picked accent any more', () => {
     for (const theme of BUILTIN_THEMES) {
-      const vars = themeVars(theme, '#2747D6')
-      // A picked accent is kept where it reads, and moved toward the ink where it doesn't.
-      // (It must read on the page as well as on cards: Webring-style tiles are darker than their cards.)
-      if (theme.scheme === 'light' && Math.min(contrastRatio('#2747D6', theme.tokens.surface) ?? 0, contrastRatio('#2747D6', theme.tokens.bg) ?? 0) >= 4.5) expect(vars['--accent']).toBe('#2747D6')
-      expect(Math.min(contrastRatio(vars['--accent']!, theme.tokens.surface) ?? 21, contrastRatio(vars['--accent']!, theme.tokens.bg) ?? 21), theme.id).toBeGreaterThanOrEqual(4.5)
+      const vars = themeVars(theme)
+      expect(vars['--accent'], theme.id).toBe(theme.tokens.accent)
+      expect(vars['--on'], theme.id).toBe(theme.tokens.on)
       expect(vars['--selection']).toBe(theme.tokens.selection)
       expect(vars['--selection-ink']).toBe(theme.tokens['selection-ink'])
-      expect(vars['--selection-soft']).toContain(theme.tokens.selection!)
     }
-    const phosphor = BUILTIN_THEMES.find((t) => t.id === 'phosphor')!
-    expect(themeVars(phosphor, '#2747D6')['--selection']).toBe('#86FF93')
-  })
-
-  it('lightens a dark picked accent on a dark gray theme rather than drawing cobalt on charcoal', () => {
-    const graphite = BUILTIN_THEMES.find((t) => t.id === 'nocturne-graphite')!
-    const vars = themeVars(graphite, '#2747D6')
-    expect(vars['--accent']).not.toBe('#2747D6')
-    expect(vars['--on']).toBe(vars['--accent'])
-    expect(contrastRatio(vars['--accent']!, graphite.tokens.surface)).toBeGreaterThanOrEqual(4.5)
-    // Its links are the ink, not a tint of the blue.
-    expect(vars['--link']).toBe(graphite.tokens.ink)
   })
 
   it('derives readable selection colors for older and imported themes', () => {

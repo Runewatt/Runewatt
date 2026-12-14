@@ -100,8 +100,8 @@ const nextWhen = computed(() => {
   display: block;
   height: 8px;
   margin: 4px 0 2px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--ink) 12%, transparent);
+  border-radius: var(--bar-radius);
+  background: var(--gauge-track);
   overflow: hidden;
 }
 .fill {

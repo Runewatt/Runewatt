@@ -29,6 +29,28 @@
   --state-locked: #7fd8a8;
   --state-alarm: #ff7a8a;
   --state-motion: #c5a3ff;
+  /* Form controls and gauges (a theme's control tokens and `controls`, themes/apply.ts controlVars). */
+  --control-on: var(--on);
+  --control-on-ink: var(--accent-ink);
+  --control-off: var(--surface-3);
+  --control-knob: var(--ink);
+  --control-edge: color-mix(in srgb, var(--ink) 34%, var(--line));
+  --gauge-track: var(--surface-3);
+  --gauge-fill: var(--accent);
+  --gauge-needle: var(--ink);
+  --gauge-tick: var(--ink-muted);
+  --scrollbar: color-mix(in srgb, var(--ink-muted) 50%, var(--line));
+  --switch-on-bg: var(--control-on);
+  --switch-on-knob: var(--control-on-ink);
+  --switch-on-edge: var(--control-on);
+  --check-bg: var(--control-on);
+  --check-mark: var(--control-on-ink);
+  --control-edge-w: 0px;
+  --box-edge-w: 1.5px;
+  --control-glow: 0 0 transparent;
+  --knob-glow: none;
+  --gauge-cap: round;
+  --bar-radius: 999px;
   --elev-1: 0 1px 2px color-mix(in oklab, var(--shadow) 10%, transparent), 0 2px 8px color-mix(in oklab, var(--shadow) 8%, transparent);
   --elev-2: 0 2px 4px color-mix(in oklab, var(--shadow) 13%, transparent), 0 10px 28px color-mix(in oklab, var(--shadow) 16%, transparent);
   --glow-k: 1;
@@ -438,7 +460,7 @@ textarea.input {
 
 /* ---- Range slider ---- */
 .range {
-  --fill: var(--accent);
+  --fill: var(--control-on);
   --pct: 50%;
   appearance: none;
   -webkit-appearance: none;
@@ -451,12 +473,14 @@ textarea.input {
   height: var(--range-track, 6px);
   border-radius: var(--range-track-radius, var(--radius-pill));
   /* A theme's bar sliders (themes/apply.ts widgetVars) cut the track into steps. */
-  background: var(--range-marks, none), linear-gradient(to right, var(--fill) var(--pct), var(--surface-3) var(--pct));
+  background: var(--range-marks, none), linear-gradient(to right, var(--fill) var(--pct), var(--control-off) var(--pct));
+  box-shadow: inset 0 0 0 var(--control-edge-w) var(--control-edge);
 }
 .range::-moz-range-track {
   height: var(--range-track, 6px);
   border-radius: var(--range-track-radius, var(--radius-pill));
-  background: var(--range-marks, none), linear-gradient(to right, var(--fill) var(--pct), var(--surface-3) var(--pct));
+  background: var(--range-marks, none), linear-gradient(to right, var(--fill) var(--pct), var(--control-off) var(--pct));
+  box-shadow: inset 0 0 0 var(--control-edge-w) var(--control-edge);
 }
 .range::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -464,16 +488,18 @@ textarea.input {
   height: var(--thumb-h, 18px);
   margin-top: calc((var(--range-track, 6px) - var(--thumb-h, 18px)) / 2);
   border-radius: var(--thumb-radius, var(--radius-dot));
-  background: var(--ink);
+  background: var(--control-knob);
   border: 3px solid var(--fill);
+  box-shadow: var(--knob-glow);
   transition: transform 140ms var(--ease-spring);
 }
 .range::-moz-range-thumb {
   width: calc(var(--thumb-w, 20px) - 6px);
   height: calc(var(--thumb-h, 20px) - 6px);
   border-radius: var(--thumb-radius, var(--radius-dot));
-  background: var(--ink);
+  background: var(--control-knob);
   border: 3px solid var(--fill);
+  box-shadow: var(--knob-glow);
 }
 .range:active::-webkit-slider-thumb {
   transform: scale(1.25);
@@ -482,7 +508,91 @@ textarea.input {
   outline: none;
 }
 .range:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 3px var(--bg), 0 0 0 5.5px var(--accent);
+  box-shadow: 0 0 0 3px var(--bg), 0 0 0 5.5px var(--focus);
+}
+.range:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 3px var(--bg), 0 0 0 5.5px var(--focus);
+}
+
+/* ---- Check boxes and radio buttons ----
+ * Drawn from the theme (control tokens, `controls`) rather than left to the browser, whose own
+ * colors don't follow it. :where() keeps these easy to size and place per component; switches
+ * (role="switch") are hidden inputs under a drawn track and aren't touched. */
+:where(input[type='checkbox']:not([role='switch']), input[type='radio']) {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  display: inline-grid;
+  place-content: center;
+  width: max(1.15em, 16px);
+  height: max(1.15em, 16px);
+  margin: 0;
+  vertical-align: -0.2em;
+  background: var(--control-off);
+  box-shadow: inset 0 0 0 var(--box-edge-w) var(--control-edge);
+  cursor: pointer;
+  transition: background-color 140ms, box-shadow 140ms;
+}
+:where(input[type='checkbox']:not([role='switch'])) {
+  border-radius: min(var(--radius-s), 5px);
+}
+:where(input[type='radio']) {
+  border-radius: var(--radius-dot);
+}
+:where(input[type='checkbox']:not([role='switch']), input[type='radio'])::before {
+  content: '';
+  width: max(0.62em, 9px);
+  height: max(0.62em, 9px);
+  background: var(--check-mark);
+  transform: scale(0);
+  transition: transform 140ms var(--ease-spring);
+}
+:where(input[type='checkbox']:not([role='switch']))::before {
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+}
+:where(input[type='checkbox']:not([role='switch'])):indeterminate::before {
+  clip-path: inset(38% 4%);
+  transform: scale(1);
+}
+:where(input[type='radio'])::before {
+  border-radius: var(--radius-dot);
+  width: max(0.5em, 7px);
+  height: max(0.5em, 7px);
+}
+:where(input[type='checkbox']:not([role='switch']), input[type='radio']):is(:checked, :indeterminate) {
+  background: var(--check-bg);
+  box-shadow: inset 0 0 0 var(--box-edge-w) var(--switch-on-edge), var(--control-glow);
+}
+:where(input[type='checkbox']:not([role='switch']), input[type='radio']):checked::before {
+  transform: scale(1);
+}
+:where(input[type='checkbox']:not([role='switch']), input[type='radio']):disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---- Progress bars ---- */
+:where(progress) {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 8px;
+  border: 0;
+  border-radius: var(--bar-radius);
+  overflow: hidden;
+  background: var(--gauge-track);
+  color: var(--gauge-fill);
+}
+:where(progress)::-webkit-progress-bar {
+  background: var(--gauge-track);
+  border-radius: var(--bar-radius);
+}
+:where(progress)::-webkit-progress-value {
+  background: var(--gauge-fill);
+  border-radius: var(--bar-radius);
+}
+:where(progress)::-moz-progress-bar {
+  background: var(--gauge-fill);
+  border-radius: var(--bar-radius);
 }
 
 /* ---- Pills ---- */
@@ -548,4 +658,4 @@ textarea.input {
 }
 
 /* Reserve viewport scrollbar width when switching between short and long pages. */
-html { scrollbar-gutter: stable; }
+html { scrollbar-gutter: stable; scrollbar-color: var(--scrollbar) transparent; }

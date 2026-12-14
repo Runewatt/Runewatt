@@ -36,7 +36,9 @@ interface Persisted {
   mode: string
   light: string
   dark: string
-  accent: string | null
+  /** Up to v0.9.11 a picked accent color that replaced the theme's own. It's gone (palettes
+   *  choose the color now): a stored one is ignored and dropped on load. */
+  accent?: unknown
   custom: Theme[]
 }
 
@@ -123,7 +125,6 @@ export const useThemeStore = defineStore('theme', () => {
   const mode = ref<ThemeMode>(start.mode)
   const lightId = ref(start.light)
   const darkId = ref(start.dark)
-  const accent = ref<string | null>(saved.accent ?? null)
 
   const mq = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null
   const systemDark = ref(mq?.matches ?? true)
@@ -174,14 +175,13 @@ export const useThemeStore = defineStore('theme', () => {
    *  them for the showing theme and dashboards' pinned ones). */
   const textures = ref<Record<string, string>>({})
   const textureUrl = computed(() => textures.value[active.value.id] ?? null)
-  watch([active, accent], ([t, a]) => withTransition(() => applyTheme(t, a, undefined, textureUrl.value)), { immediate: true })
-  watch(textureUrl, (url) => applyTheme(active.value, accent.value, undefined, url))
+  watch(active, (t) => withTransition(() => applyTheme(t, undefined, textureUrl.value)), { immediate: true })
+  watch(textureUrl, (url) => applyTheme(active.value, undefined, url))
 
-  watch(
-    [mode, lightId, darkId, accent, custom],
-    () => saveJSON(KEY, { mode: mode.value, light: lightId.value, dark: darkId.value, accent: accent.value, custom: custom.value }),
-    { deep: true },
-  )
+  const save = () => saveJSON(KEY, { mode: mode.value, light: lightId.value, dark: darkId.value, custom: custom.value })
+  watch([mode, lightId, darkId, custom], save, { deep: true })
+  // Settings saved before the accent picker went keep their old color: drop it.
+  if ('accent' in saved) save()
 
   /** The installed packs' app themes, fresh from the server. A pack theme that was here and is
    *  gone now (its pack removed or turned off) gives its slot back to the default; a moved style
@@ -239,7 +239,7 @@ export const useThemeStore = defineStore('theme', () => {
   }
 
   return {
-    mode, lightId, darkId, accent, custom, packThemes, textures, textureUrl, themes, lightThemes, darkThemes, active, scheme, systemDark, missing, sharedThemes, sharedTheme,
+    mode, lightId, darkId, custom, packThemes, textures, textureUrl, themes, lightThemes, darkThemes, active, scheme, systemDark, missing, sharedThemes, sharedTheme,
     setMode, choose, importTheme, removeCustom, exportTheme, byId, packOf, setPackThemes,
     isBuiltin: (id: string) => BUILTIN_THEMES.some((b) => b.id === id),
     /** A theme's description, translated for the built-in ones. */

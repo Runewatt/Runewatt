@@ -95,7 +95,7 @@ export function entityColor(entity: HassEntity | undefined): string | null {
 
 /**
  * The meter's color: the theme's warn or danger color for a bad reading, else the color band the
- * value is in, else the card's own color (a hex, or the entity's), else the theme's accent.
+ * value is in, else the card's own color (a hex, or the entity's), else the theme's gauge-fill.
  * `custom` says the color is the user's, which may be as dark as the card (black ink).
  */
 export function meterColor(value: number, o: CardOptions | undefined, entity?: HassEntity): { color: string; severity: Severity; custom: boolean } {
@@ -107,7 +107,7 @@ export function meterColor(value: number, o: CardOptions | undefined, entity?: H
   if (band) return { color: band, severity, custom: true }
   const own = o?.color === ENTITY_COLOR ? entityColor(entity) : normalizeHex(o?.color, false)
   if (own) return { color: own, severity, custom: true }
-  return { color: 'var(--accent)', severity, custom: false }
+  return { color: 'var(--gauge-fill)', severity, custom: false }
 }
 
 /** Angles in degrees (0 at the top, clockwise) of `n` ticks evenly across the meter's sweep. */

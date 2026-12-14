@@ -79,7 +79,8 @@ function toggle() {
   width: 52px;
   height: 30px;
   border-radius: var(--radius-pill);
-  background: var(--surface-3);
+  background: var(--control-off);
+  box-shadow: inset 0 0 0 var(--control-edge-w, 0px) var(--control-edge);
   padding: 3px;
   transition: background-color 200ms;
 }
@@ -88,15 +89,17 @@ function toggle() {
   width: 24px;
   height: 24px;
   border-radius: var(--radius-dot);
-  background: var(--ink-muted);
+  background: var(--control-knob);
   transition: transform calc(220ms * var(--motion-k, 1)) var(--ease-spring), background-color 200ms;
 }
 .on .switch {
-  background: var(--on);
+  background: var(--switch-on-bg);
+  box-shadow: inset 0 0 0 var(--control-edge-w, 0px) var(--switch-on-edge), var(--control-glow, 0 0 transparent);
 }
 .on .thumb {
   transform: translateX(22px);
-  background: var(--surface-solid);
+  background: var(--switch-on-knob);
+  box-shadow: var(--knob-glow, none);
 }
 .text {
   display: grid;

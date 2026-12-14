@@ -417,7 +417,6 @@ h3 {
 .check {
   width: 20px;
   height: 20px;
-  accent-color: var(--accent);
 }
 .risk-tag {
   font-size: var(--t-xs);

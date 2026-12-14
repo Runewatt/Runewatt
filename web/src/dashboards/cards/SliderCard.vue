@@ -87,7 +87,7 @@ function commit() {
       :max="range.max"
       :step="range.step"
       :value="local"
-      :style="{ '--pct': `${pct}%`, '--fill': attr === 'brightness' ? 'var(--state-light)' : 'var(--accent)' }"
+      :style="{ '--pct': `${pct}%`, '--fill': attr === 'brightness' ? 'var(--state-light)' : 'var(--control-on)' }"
       :aria-label="`${card.title || entityName(e)} ${attr}`"
       @input="(ev) => ((dragging = true), (local = Number((ev.target as HTMLInputElement).value)))"
       @change="commit"

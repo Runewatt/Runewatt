@@ -2495,8 +2495,8 @@
  {
   "id": "runewatt.theme_nightwire",
   "name": "Nightwire",
-  "version": "0.5.0",
-  "description": "A cyberpunk look for the whole app and its dashboards: a rain-dark terminal with cyan instruments, acid-yellow controls and hot-pink edges. Antonio capitals over Space Grotesk text with IBM Plex Mono captions, panels cut at alternating corners, section headings ruled in hot pink, hero pictures framed like a heads-up display, LED segment gauges that warn in amber and red, a faint cyan grid, a NIGHTWIRE brand on the rail with cyan headline words, and an original neon megacity illustration behind it all. Includes the Nightwire dashboard theme and an Afterhours home dashboard. Artwork: an original illustration generated for this pack (prompt: a cyberpunk megacity at night seen from a high, rain-soaked apartment balcony; stacked towers, cables and patched hardware; electric cyan and hot-magenta light with acid-yellow accents through smoky rain; the city massed to the right, the left kept dark for overlaid text; no people, text, logos or known characters).",
+  "version": "0.6.0",
+  "description": "A cyberpunk look for the whole app and its dashboards: a rain-dark terminal with cyan instruments and glowing cyan controls, acid-yellow picks and hot-pink edges, plus an Ultraviolet palette in violet and hot pink. Antonio capitals over Space Grotesk text with IBM Plex Mono captions, panels cut at alternating corners, section headings ruled in hot pink, hero pictures framed like a heads-up display, LED segment gauges that warn in amber and red, a faint cyan grid, a NIGHTWIRE brand on the rail with cyan headline words, and an original neon megacity illustration behind it all. Includes the Nightwire dashboard theme and an Afterhours home dashboard. Artwork: an original illustration generated for this pack (prompt: a cyberpunk megacity at night seen from a high, rain-soaked apartment balcony; stacked towers, cables and patched hardware; electric cyan and hot-magenta light with acid-yellow accents through smoky rain; the city massed to the right, the left kept dark for overlaid text; no people, text, logos or known characters).",
   "keywords": [
    "theme",
    "app theme",
@@ -2643,7 +2643,7 @@
     "id": "nightwire",
     "name": "Nightwire",
     "scheme": "dark",
-    "description": "Rain-dark cyberpunk terminal: cyan instruments, acid-yellow controls, cut-corner panels over a neon city.",
+    "description": "Rain-dark cyberpunk terminal: cyan instruments and controls, acid-yellow picks, cut-corner panels over a neon city.",
     "tokens": {
      "bg": "#070A12",
      "surface": "#0E1521",
@@ -2671,7 +2671,17 @@
      "state-open": "#FFC857",
      "state-locked": "#37F0EC",
      "state-alarm": "#FF5A7A",
-     "state-motion": "#B0A0FF"
+     "state-motion": "#B0A0FF",
+     "control-on": "#37F0EC",
+     "control-on-ink": "#0A1E24",
+     "control-off": "#121B2A",
+     "control-knob": "#A1ADBF",
+     "control-edge": "#3E5A70",
+     "gauge-track": "#162433",
+     "gauge-fill": "#37F0EC",
+     "gauge-needle": "#E1FF47",
+     "gauge-tick": "#5F7A90",
+     "scrollbar": "#2A5A66"
     },
     "radius": {
      "s": 6,
@@ -2720,6 +2730,12 @@
      "selected": "selection",
      "lit": "fill"
     },
+    "controls": {
+     "fill": "tint",
+     "glow": 0.8,
+     "edge": 1.5,
+     "caps": "square"
+    },
     "backdrop": {
      "pattern": "grid",
      "colors": [
@@ -2756,6 +2772,147 @@
     "readout": {
      "bg": "#0A0F18",
      "ink": "#E1FF47"
+    },
+    "text": {
+     "brand": "NIGHTWIRE",
+     "subtitle": "All systems live after dark",
+     "mark": "accent"
+    }
+   },
+   {
+    "id": "nightwire-ultraviolet",
+    "name": "Ultraviolet",
+    "family": "nightwire",
+    "scheme": "dark",
+    "description": "Nightwire after midnight: violet instruments, hot-pink controls and cyan picks over the same neon city.",
+    "tokens": {
+     "bg": "#0A0614",
+     "surface": "#130C22",
+     "surface-2": "#1C132F",
+     "surface-3": "#271B3E",
+     "ink": "#F5F0FB",
+     "ink-muted": "#B5A8CB",
+     "line": "#3B2E57",
+     "accent": "#C58BFF",
+     "accent-ink": "#1A0B2A",
+     "on": "#FF58B7",
+     "warn": "#FFC857",
+     "danger": "#FF5A7A",
+     "glow": "#37F0EC",
+     "selection": "#37F0EC",
+     "selection-ink": "#06181C",
+     "link": "#C58BFF",
+     "notice": "#37F0EC",
+     "notice-ink": "#06181C",
+     "focus": "#37F0EC",
+     "shadow": "#000000",
+     "state-light": "#FFD84A",
+     "state-heat": "#FF58B7",
+     "state-cool": "#37F0EC",
+     "state-open": "#FFC857",
+     "state-locked": "#C58BFF",
+     "state-alarm": "#FF5A7A",
+     "state-motion": "#8FD3FF",
+     "control-on": "#FF58B7",
+     "control-on-ink": "#1A0614",
+     "control-off": "#1A1130",
+     "control-knob": "#B5A8CB",
+     "control-edge": "#5A3F7E",
+     "gauge-track": "#211735",
+     "gauge-fill": "#C58BFF",
+     "gauge-needle": "#37F0EC",
+     "gauge-tick": "#7A6A98",
+     "scrollbar": "#5A3F7E"
+    },
+    "radius": {
+     "s": 6,
+     "m": 12,
+     "l": 18
+    },
+    "font": {
+     "display": "condensed",
+     "body": "grotesk",
+     "mono": "mono",
+     "faces": {
+      "display": "Antonio",
+      "body": "Space Grotesk",
+      "numbers": "Antonio",
+      "mono": "IBM Plex Mono"
+     }
+    },
+    "headings": {
+     "case": "upper",
+     "weight": 700,
+     "tracking": 0.02,
+     "icons": false,
+     "rule": true
+    },
+    "weights": {
+     "body": 400,
+     "label": 500,
+     "strong": 600
+    },
+    "effects": {
+     "glow": 0.8,
+     "elevation": 1,
+     "border": "rule",
+     "edge": "glow",
+     "edges": [
+      "glow",
+      "accent",
+      "on"
+     ],
+     "corners": "staggered",
+     "pills": "corners",
+     "dots": "square",
+     "shadow": "hard",
+     "textGlow": 0.2,
+     "iconStroke": 1.75,
+     "selected": "selection",
+     "lit": "fill"
+    },
+    "controls": {
+     "fill": "tint",
+     "glow": 0.8,
+     "edge": 1.5,
+     "caps": "square"
+    },
+    "backdrop": {
+     "pattern": "grid",
+     "colors": [
+      "#180C26"
+     ],
+     "size": 44
+    },
+    "nav": {
+     "bg": "#0D0819",
+     "ink": "#F5F0FB",
+     "selected": "#37F0EC",
+     "selectedInk": "#06181C"
+    },
+    "texture": {
+     "image": "assets/city.webp",
+     "fit": "cover",
+     "veil": 0.9
+    },
+    "labels": {
+     "case": "upper",
+     "tracking": 0.12,
+     "font": "mono"
+    },
+    "widgets": {
+     "gauge": "ticks",
+     "keys": "bank",
+     "slider": "bar",
+     "chart": "steps",
+     "tag": "code",
+     "actions": "tiles",
+     "meter": "segments",
+     "picture": "hud"
+    },
+    "readout": {
+     "bg": "#0D0819",
+     "ink": "#37F0EC"
     },
     "text": {
      "brand": "NIGHTWIRE",

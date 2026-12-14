@@ -15,6 +15,14 @@
     outline: 2px solid Highlight !important;
   }
 
+  /* Check boxes, radio buttons and progress bars are drawn from theme colors (base.css): give them back to the
+     system, which draws them in the contrast theme's colors. */
+  input[type='checkbox']:not([role='switch']),
+  input[type='radio'],
+  progress {
+    appearance: auto !important;
+  }
+
   /* Surfaces: a card's edge was its background against the page. */
   .tile,
   .dcard,

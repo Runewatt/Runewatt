@@ -9,5 +9,5 @@ import { themeVars } from './apply'
 
 export function useAppThemeVars() {
   const t = useThemeStore()
-  return computed<Record<string, string>>(() => ({ ...themeVars(t.active, t.accent), 'color-scheme': t.active.scheme }))
+  return computed<Record<string, string>>(() => ({ ...themeVars(t.active), 'color-scheme': t.active.scheme }))
 }

@@ -94,7 +94,7 @@ function send(v: number, quiet: boolean) {
       :step="step"
       :disabled="disabled"
       :value="pct"
-      :style="{ '--pct': `${pct}%`, '--fill': on ? 'var(--on)' : 'var(--surface-3)' }"
+      :style="{ '--pct': `${pct}%`, '--fill': on ? 'var(--control-on)' : 'var(--control-off)' }"
       :aria-label="t('dt.fan_speed', { name })"
       :aria-valuetext="on && entity.attributes.percentage == null ? stateWord('unknown') : `${Math.round(pct)}%`"
       @input="onInput"

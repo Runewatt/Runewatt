@@ -285,13 +285,15 @@ async function done() {
   width: 46px;
   height: 28px;
   border-radius: var(--radius-pill);
-  background: var(--surface-3);
+  background: var(--control-off);
+  box-shadow: inset 0 0 0 var(--control-edge-w, 0px) var(--control-edge);
   position: relative;
   flex: none;
   transition: background-color 200ms;
 }
 .switch[aria-checked='true'] {
-  background: var(--on);
+  background: var(--switch-on-bg);
+  box-shadow: inset 0 0 0 var(--control-edge-w, 0px) var(--switch-on-edge), var(--control-glow, 0 0 transparent);
 }
 .switch[disabled] {
   opacity: 0.4;
@@ -303,8 +305,8 @@ async function done() {
   width: 22px;
   height: 22px;
   border-radius: var(--radius-dot);
-  background: var(--ink);
-  color: var(--surface-3);
+  background: var(--control-knob);
+  color: var(--control-off);
   display: grid;
   place-items: center;
   font-size: 14px;
@@ -312,8 +314,9 @@ async function done() {
 }
 .switch[aria-checked='true'] .knob {
   transform: translateX(18px);
-  background: var(--accent-ink);
-  color: var(--on);
+  background: var(--switch-on-knob);
+  color: var(--control-on);
+  box-shadow: var(--knob-glow, none);
 }
 .none {
   padding: 22px;

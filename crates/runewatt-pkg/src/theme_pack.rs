@@ -354,6 +354,8 @@ pub fn check_files(m: &Manifest, files: &BTreeMap<String, Vec<u8>>) -> Result<()
         }
     }
     let mut app_ids = std::collections::BTreeSet::new();
+    let mut schemes = BTreeMap::new();
+    let mut families = Vec::new();
     for path in &m.app_themes {
         let t = app_theme_file(files, path)?;
         crate::pack_fonts::check_theme_faces(path, &t, &m.fonts)?;
@@ -361,6 +363,22 @@ pub fn check_files(m: &Manifest, files: &BTreeMap<String, Vec<u8>>) -> Result<()
         let id = t["id"].as_str().unwrap_or_default().to_owned();
         if !app_ids.insert(id.clone()) {
             return Err(Error::Package(format!("{path}: duplicate app theme id {id}")));
+        }
+        let scheme = t["scheme"].as_str().unwrap_or_default().to_owned();
+        if let Some(f) = t["family"].as_str() {
+            families.push((path, id.clone(), scheme.clone(), f.to_owned()));
+        }
+        schemes.insert(id, (scheme, t["family"].is_string()));
+    }
+    // A palette names another app theme of this pack, in its scheme, that is no palette itself.
+    for (path, id, scheme, family) in families {
+        match schemes.get(&family) {
+            Some((s, false)) if *s == scheme && family != id => {}
+            _ => {
+                return Err(Error::Package(format!(
+                    "{path}: family {family} is not another {scheme} app theme of this pack that heads its own family"
+                )));
+            }
         }
     }
     for path in &m.templates {
@@ -599,6 +617,31 @@ mod tests {
         assert!(with_twin("attack-night", "dark").is_ok());
         assert!(with_twin("attack-night", "light").is_err(), "the twin must be dark");
         assert!(with_twin("somewhere-else", "dark").is_err(), "the twin must be in the pack");
+    }
+
+    #[test]
+    fn a_palette_names_an_app_theme_of_the_pack_in_its_scheme() {
+        fn with_family(id: &str, family: &str, scheme: Option<&str>) -> Result<crate::Package> {
+            let (id, family, scheme) = (id.to_owned(), family.to_owned(), scheme.map(str::to_owned));
+            font_pack(move |m, files| {
+                let mut t: Value = serde_json::from_slice(&files["app-themes/attack.json"]).unwrap();
+                t["id"] = id.clone().into();
+                t["family"] = family.clone().into();
+                if let Some(s) = &scheme {
+                    t["scheme"] = s.clone().into();
+                }
+                files.insert("app-themes/palette.json".into(), serde_json::to_vec(&t).unwrap());
+                m["app_themes"].as_array_mut().unwrap().push("app-themes/palette.json".into());
+            })
+        }
+        let head = ThemePackContent::extract(&font_pack(|_, _| {}).unwrap()).unwrap().app_themes[0].clone();
+        let head_id = head["id"].as_str().unwrap();
+        let other = if head["scheme"] == "dark" { "light" } else { "dark" };
+        let pkg = with_family("attack-alt", head_id, None).unwrap();
+        assert_eq!(ThemePackContent::extract(&pkg).unwrap().app_themes[1]["family"], head_id);
+        assert!(with_family("attack-alt", "somewhere-else", None).is_err(), "the family must be in the pack");
+        assert!(with_family("attack-alt", "attack-alt", None).is_err(), "not its own family");
+        assert!(with_family("attack-alt", head_id, Some(other)).is_err(), "the family must be in its scheme");
     }
 
     #[test]

@@ -256,6 +256,8 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
   "name": "Midnight garden",        // required, 1–48 chars
   "scheme": "dark",                 // required, "light" | "dark": which slot it can fill
   "description": "…",               // optional, ≤120 chars, shown in the picker
+  "family": "nightwire",            // optional, theme packs: another app theme of the same pack and scheme
+                                    //   whose style this is a palette of (below)
   "tokens": {
     // ---- core (required) ----
     "bg": "#141B2D",                // page background
@@ -272,7 +274,7 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
     "danger": "#FF8A9A",
     "glow": "#FFD48A",              // legacy bulb color; also the default for state-light
     // ---- optional (v0.3); derived from core tokens when omitted ----
-    "selection": "#7FE0C2",         // selected controls/navigation; unaffected by accent override (default: accent)
+    "selection": "#7FE0C2",         // selected controls/navigation (default: accent)
     "selection-ink": "#0E2A22",     // text/checkmarks on selection (default: readable ink)
     "focus": "#AFBDFF",             // keyboard focus ring            (default: accent)
     "shadow": "#07081A",            // elevation shadow tint          (default: black in dark, ink in light)
@@ -282,7 +284,28 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
     "state-open": "#F2B45A",        // open / unlocked                (default: warn)
     "state-locked": "#7FD8A8",      // locked / closed / secured      (default: on)
     "state-alarm": "#FF7A8A",       // alarms, smoke, leaks           (default: danger)
-    "state-motion": "#C5A3FF"       // motion and occupancy           (default: on)
+    "state-motion": "#C5A3FF",      // motion and occupancy           (default: on)
+    // ---- optional: form controls and gauges; derived from the palette when omitted ----
+    "control-on": "#7FE0C2",        // a switch, check box, radio or slider that is on (default: on;
+                                    //   3:1 on surface, enforced)
+    "control-on-ink": "#0E2A22",    // knob and check mark on control-on (default: accent-ink or
+                                    //   selection-ink when on is that color, else bg or ink, whichever
+                                    //   reads; 3:1, enforced)
+    "control-off": "#2F3D63",       // the track or box of one that is off (default: surface-3)
+    "control-knob": "#EEF1FA",      // the knob of one that is off      (default: ink)
+    "control-edge": "#5A6688",      // control outlines, with controls.edge (default: line toward ink)
+    "gauge-track": "#2F3D63",       // the unfilled part of gauges, meters and progress bars (default: surface-3)
+    "gauge-fill": "#7FE0C2",        // their filled part (default: accent; 3:1 on surface, enforced)
+    "gauge-needle": "#EEF1FA",      // needles, knob dots and set points (default: ink)
+    "gauge-tick": "#A9B3CC",        // scale ticks and numbers          (default: ink-muted)
+    "scrollbar": "#58627E"          // scrollbar thumbs                 (default: ink-muted toward line)
+  },
+  "controls": {                     // optional (v0.9.12): how switches, check boxes, radios, sliders and gauges look
+    "fill": "solid",                //   solid (the on color fills them, knob and check in control-on-ink)
+                                    //   | tint (a dark tint of the on color, with the knob and check lit in it)
+    "glow": 0,                      //   0–1: on controls glow in their color
+    "edge": 0,                      //   0–3 px: an outline in control-edge (control-on once on)
+    "caps": "round"                 //   round | square: the ends of gauge arcs and of progress and meter bars
   },
   "radius":  { "s": 10, "m": 18, "l": 28 },                       // optional, px 0–48
   "font":    { "display": "bricolage", "body": "hyperlegible" },  // optional: bricolage | hyperlegible | system | serif | mono | rounded | comic
@@ -388,8 +411,8 @@ of black, 0.55–0.62–0.85, or with `"overlay": "tint"` the accent at that str
 `inset` with rounded corners or as an `arch`) or `hidden`. A top band's `fallback` says what an
 area without a photo shows there: `none` (no band) or `tint` (the area's icon on a tint of the
 accent). The shade can't go below 0.55, where white text over a white photo still reads at 4.5:1;
-a tint must keep `accent-ink` at 4.5:1 over the tint laid on black and on white, and with a picked
-accent that doesn't, the card falls back to the shade. `"fallback": "texture"` puts the theme's
+a tint must keep `accent-ink` at 4.5:1 over the tint laid on black and on white (a tint that
+doesn't, from a dashboard theme's palette, falls back to the shade). `"fallback": "texture"` puts the theme's
 texture on the raised surface instead (and a tint until the texture has loaded). A top band's
 `reading` is `line` (the default: the temperature and humidity on the line under the name) or
 `badge` (the temperature on a small frosted badge at the band's top left, and the line counting
@@ -584,8 +607,8 @@ Rules:
   `;`, `{}`) is rejected, for optional tokens too, so a theme cannot inject CSS.
 - Contrast is checked for hex/rgb values; other forms get a warning that the check was skipped.
 - Unknown token keys are ignored with a warning. Stored custom themes are re-validated on load.
-- The accent override replaces `accent` (and `on`/`focus` when the theme sets them equal to it) and
-  picks a readable `accent-ink`.
+- There is no user accent override: a theme's colors are its own, and a different color scheme
+  in the same look is a palette (built-in palettes, or a pack's app themes joined by `family`).
 - `auditTheme()` runs the full WCAG AA audit: 4.5:1 for text (ink and ink-muted on bg, surface and
   surface-2; accent-ink on accent), 3:1 for controls and state colors on surface. With a backdrop
   or glass it adds ink, ink-muted and accent on each backdrop field and on glass over each, and
@@ -1145,6 +1168,11 @@ saved choice of one is kept, and until its pack is here:
 - Appearance says which style moved and what's showing instead, with **Install** (an admin), or
   *ask an admin*, *turned off in Plugins*, or *no catalog offers it*, as the case may be;
 - with the server out of reach nothing is tried; the stand-in shows until it's back.
+
+A pack's app theme with `family` set is a palette of another app theme in that pack (one of the
+same scheme with no `family` of its own): it shows as a swatch on that style's card, like the
+built-in palettes, instead of a card of its own. Nightwire's *Ultraviolet* is one. The pack check
+refuses a `family` that names anything else, and the web app shows such a theme as its own style.
 
 A pack theme that was here and goes away (its pack removed or turned off) gives its slot back to
 the default theme, and isn't installed again. Imports can't use a built-in, pack or moved id.

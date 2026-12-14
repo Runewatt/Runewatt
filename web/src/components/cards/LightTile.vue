@@ -86,7 +86,7 @@ function send(v: number, quiet: boolean) {
       max="100"
       step="1"
       :value="pct"
-      :style="{ '--pct': `${pct}%`, '--fill': on ? (color ?? 'var(--glow)') : 'var(--surface-3)' }"
+      :style="{ '--pct': `${pct}%`, '--fill': on ? (color ?? 'var(--glow)') : 'var(--control-off)' }"
       :aria-label="t('dt.brightness', { name })"
       :aria-valuetext="`${pct}%`"
       @input="onInput"

@@ -304,18 +304,18 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
   display: var(--gauge-ticks, none);
 }
 .mark {
-  stroke: var(--line);
+  stroke: var(--gauge-track);
   stroke-width: 1.5;
 }
 .mark.major {
-  stroke: var(--ink-muted);
+  stroke: var(--gauge-tick);
   stroke-width: 2.5;
 }
 .mark.lit {
   stroke: var(--tone);
 }
 .mark-num {
-  fill: var(--ink-muted);
+  fill: var(--gauge-tick);
   stroke: none;
   font-family: var(--font-num);
   font-size: 14px;
@@ -324,16 +324,16 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
   dominant-baseline: central;
 }
 .needle {
-  stroke: var(--ink);
+  stroke: var(--gauge-needle);
   stroke-width: 3.5;
 }
 .notch {
   fill: var(--tone);
-  stroke: var(--ink);
+  stroke: var(--gauge-needle);
   stroke-width: 1.5;
 }
 .dial.off .notch {
-  fill: var(--surface-3);
+  fill: var(--gauge-track);
 }
 .knob:focus-visible .notch {
   stroke: var(--focus);
@@ -341,21 +341,21 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
 }
 .track {
   fill: none;
-  stroke: var(--surface-3);
+  stroke: var(--gauge-track);
   stroke-width: 12;
-  stroke-linecap: round;
+  stroke-linecap: var(--gauge-cap, round);
 }
 /* Through .dial: a dashboard gives the card itself the class "fill". */
 .dial .fill {
   fill: none;
   stroke: var(--tone);
   stroke-width: 12;
-  stroke-linecap: round;
+  stroke-linecap: var(--gauge-cap, round);
   transition: stroke 400ms;
   filter: drop-shadow(0 0 calc(6px * var(--glow-k)) color-mix(in oklab, var(--tone) 60%, transparent));
 }
 .tick {
-  stroke: var(--ink);
+  stroke: var(--gauge-needle);
   stroke-width: 3;
   stroke-linecap: round;
 }
@@ -368,13 +368,13 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
   transition: r 200ms var(--ease-spring);
 }
 .knob-dot {
-  fill: var(--ink);
+  fill: var(--gauge-needle);
   stroke: var(--tone);
   stroke-width: 3;
 }
 .knob:focus-visible .knob-halo {
   fill: none;
-  stroke: var(--accent);
+  stroke: var(--focus);
   stroke-width: 2.5;
 }
 .dragging .knob-halo {

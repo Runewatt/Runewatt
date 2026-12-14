@@ -1,0 +1,141 @@
+{
+  "id": "nightwire-ultraviolet",
+  "name": "Ultraviolet",
+  "family": "nightwire",
+  "scheme": "dark",
+  "description": "Nightwire after midnight: violet instruments, hot-pink controls and cyan picks over the same neon city.",
+  "tokens": {
+    "bg": "#0A0614",
+    "surface": "#130C22",
+    "surface-2": "#1C132F",
+    "surface-3": "#271B3E",
+    "ink": "#F5F0FB",
+    "ink-muted": "#B5A8CB",
+    "line": "#3B2E57",
+    "accent": "#C58BFF",
+    "accent-ink": "#1A0B2A",
+    "on": "#FF58B7",
+    "warn": "#FFC857",
+    "danger": "#FF5A7A",
+    "glow": "#37F0EC",
+    "selection": "#37F0EC",
+    "selection-ink": "#06181C",
+    "link": "#C58BFF",
+    "notice": "#37F0EC",
+    "notice-ink": "#06181C",
+    "focus": "#37F0EC",
+    "shadow": "#000000",
+    "state-light": "#FFD84A",
+    "state-heat": "#FF58B7",
+    "state-cool": "#37F0EC",
+    "state-open": "#FFC857",
+    "state-locked": "#C58BFF",
+    "state-alarm": "#FF5A7A",
+    "state-motion": "#8FD3FF",
+    "control-on": "#FF58B7",
+    "control-on-ink": "#1A0614",
+    "control-off": "#1A1130",
+    "control-knob": "#B5A8CB",
+    "control-edge": "#5A3F7E",
+    "gauge-track": "#211735",
+    "gauge-fill": "#C58BFF",
+    "gauge-needle": "#37F0EC",
+    "gauge-tick": "#7A6A98",
+    "scrollbar": "#5A3F7E"
+  },
+  "radius": {
+    "s": 6,
+    "m": 12,
+    "l": 18
+  },
+  "font": {
+    "display": "condensed",
+    "body": "grotesk",
+    "mono": "mono",
+    "faces": {
+      "display": "Antonio",
+      "body": "Space Grotesk",
+      "numbers": "Antonio",
+      "mono": "IBM Plex Mono"
+    }
+  },
+  "headings": {
+    "case": "upper",
+    "weight": 700,
+    "tracking": 0.02,
+    "icons": false,
+    "rule": true
+  },
+  "weights": {
+    "body": 400,
+    "label": 500,
+    "strong": 600
+  },
+  "effects": {
+    "glow": 0.8,
+    "elevation": 1,
+    "border": "rule",
+    "edge": "glow",
+    "edges": [
+      "glow",
+      "accent",
+      "on"
+    ],
+    "corners": "staggered",
+    "pills": "corners",
+    "dots": "square",
+    "shadow": "hard",
+    "textGlow": 0.2,
+    "iconStroke": 1.75,
+    "selected": "selection",
+    "lit": "fill"
+  },
+  "controls": {
+    "fill": "tint",
+    "glow": 0.8,
+    "edge": 1.5,
+    "caps": "square"
+  },
+  "backdrop": {
+    "pattern": "grid",
+    "colors": [
+      "#180C26"
+    ],
+    "size": 44
+  },
+  "nav": {
+    "bg": "#0D0819",
+    "ink": "#F5F0FB",
+    "selected": "#37F0EC",
+    "selectedInk": "#06181C"
+  },
+  "texture": {
+    "image": "assets/city.webp",
+    "fit": "cover",
+    "veil": 0.9
+  },
+  "labels": {
+    "case": "upper",
+    "tracking": 0.12,
+    "font": "mono"
+  },
+  "widgets": {
+    "gauge": "ticks",
+    "keys": "bank",
+    "slider": "bar",
+    "chart": "steps",
+    "tag": "code",
+    "actions": "tiles",
+    "meter": "segments",
+    "picture": "hud"
+  },
+  "readout": {
+    "bg": "#0D0819",
+    "ink": "#37F0EC"
+  },
+  "text": {
+    "brand": "NIGHTWIRE",
+    "subtitle": "All systems live after dark",
+    "mark": "accent"
+  }
+}

@@ -370,7 +370,6 @@ textarea.mono {
 .check input {
   width: 20px;
   height: 20px;
-  accent-color: var(--accent);
 }
 .help {
   color: var(--ink-muted);

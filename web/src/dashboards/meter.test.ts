@@ -99,9 +99,9 @@ describe('meter color', () => {
     expect(meterColor(50, { color: '#FF00FF' }).color).toBe('#ff00ff')
     expect(meterColor(50, { color: 'entity' }, ink('50', { color: '#00FFFF' }))).toEqual({ color: '#00ffff', severity: 'ok', custom: true })
     // An entity without a color, or with a list of colors, falls back to the accent.
-    expect(meterColor(50, { color: 'entity' }, ink('50')).color).toBe('var(--accent)')
-    expect(meterColor(50, { color: 'entity' }, ink('50', { color: '#00FFFF#FF00FF' })).color).toBe('var(--accent)')
-    expect(meterColor(50, undefined)).toEqual({ color: 'var(--accent)', severity: 'ok', custom: false })
+    expect(meterColor(50, { color: 'entity' }, ink('50')).color).toBe('var(--gauge-fill)')
+    expect(meterColor(50, { color: 'entity' }, ink('50', { color: '#00FFFF#FF00FF' })).color).toBe('var(--gauge-fill)')
+    expect(meterColor(50, undefined)).toEqual({ color: 'var(--gauge-fill)', severity: 'ok', custom: false })
     expect(entityColor(ink('1', { color: '#000000' }))).toBe('#000000')
     expect(entityColor(undefined)).toBeNull()
   })

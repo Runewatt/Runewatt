@@ -2,7 +2,7 @@
   "id": "nightwire",
   "name": "Nightwire",
   "scheme": "dark",
-  "description": "Rain-dark cyberpunk terminal: cyan instruments, acid-yellow controls, cut-corner panels over a neon city.",
+  "description": "Rain-dark cyberpunk terminal: cyan instruments and controls, acid-yellow picks, cut-corner panels over a neon city.",
   "tokens": {
     "bg": "#070A12",
     "surface": "#0E1521",
@@ -30,7 +30,17 @@
     "state-open": "#FFC857",
     "state-locked": "#37F0EC",
     "state-alarm": "#FF5A7A",
-    "state-motion": "#B0A0FF"
+    "state-motion": "#B0A0FF",
+    "control-on": "#37F0EC",
+    "control-on-ink": "#0A1E24",
+    "control-off": "#121B2A",
+    "control-knob": "#A1ADBF",
+    "control-edge": "#3E5A70",
+    "gauge-track": "#162433",
+    "gauge-fill": "#37F0EC",
+    "gauge-needle": "#E1FF47",
+    "gauge-tick": "#5F7A90",
+    "scrollbar": "#2A5A66"
   },
   "radius": {
     "s": 6,
@@ -78,6 +88,12 @@
     "iconStroke": 1.75,
     "selected": "selection",
     "lit": "fill"
+  },
+  "controls": {
+    "fill": "tint",
+    "glow": 0.8,
+    "edge": 1.5,
+    "caps": "square"
   },
   "backdrop": {
     "pattern": "grid",

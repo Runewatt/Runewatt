@@ -228,7 +228,6 @@ const remove = (d: PushDevice) => act(`remove:${d.id}`, () => notes.remove(d), t
 .toggle input {
   width: 18px;
   height: 18px;
-  accent-color: var(--accent);
 }
 .card {
   display: grid;

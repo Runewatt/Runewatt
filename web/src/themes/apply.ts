@@ -411,20 +411,39 @@ export function shapeVars(theme: Theme): Record<string, string> {
 }
 
 /**
- * A picked accent, readable on this theme: it's text too (links, category names, the Signed
- * badge), so one that doesn't reach 4.5:1 on the surfaces is moved toward the theme's ink in
- * small steps, keeping its hue. The same cobalt reads as itself on a light theme and as a
- * lighter cobalt on a dark one.
+ * How switches, boxes, radios, sliders, gauges and progress bars draw (`controls` and the control
+ * tokens, resolved): literal colors only, so a dashboard's scope can re-declare them.
+ * - `--switch-on-bg`, `--switch-on-knob`, `--switch-on-edge`: a switch that is on (and a ticked
+ *   box: `--check-bg`, `--check-mark`). Solid fills with control-on under control-on-ink; a tint
+ *   lays a little control-on over control-off and draws the knob, tick and outline in control-on.
+ * - `--control-edge-w`, `--box-edge-w`: outline widths of tracks, and of boxes and radios.
+ * - `--control-glow`, `--knob-glow`: a halo of control-on around on controls and their knobs.
+ * - `--gauge-cap`, `--bar-radius`: round or square ends of gauge arcs and bars.
  */
-export function readableAccent(accent: string, tokens: { bg: string; surface: string; ink: string }): string {
-  const ok = (c: string) => Math.min(contrastRatio(c, tokens.surface) ?? 21, contrastRatio(c, tokens.bg) ?? 21) >= 4.5
-  if (ok(accent)) return accent
-  for (let i = 1; i <= 10; i++) {
-    const c = mixOver(tokens.ink, accent, i / 10)
-    if (!c) break
-    if (ok(c)) return c
+export function controlVars(controls: Theme['controls'], tokens: Record<string, string>): Record<string, string> {
+  const c = controls ?? {}
+  const on = tokens['control-on']!
+  const off = tokens['control-off']!
+  const tint = c.fill === 'tint'
+  const onBg = tint ? mix(on, off, 0.24) : on
+  const onInk = tint ? on : tokens['control-on-ink']!
+  const glow = c.glow ?? 0
+  const halo = (r: number, pct: number) => `0 0 ${Math.round(r * glow * 10) / 10}px color-mix(in srgb, ${on} ${Math.round(pct * glow)}%, transparent)`
+  const edge = c.edge ?? 0
+  const square = c.caps === 'square'
+  return {
+    '--switch-on-bg': onBg,
+    '--switch-on-knob': onInk,
+    '--switch-on-edge': on,
+    '--check-bg': onBg,
+    '--check-mark': onInk,
+    '--control-edge-w': `${edge}px`,
+    '--box-edge-w': `${Math.max(1.5, edge)}px`,
+    '--control-glow': glow > 0 ? halo(12, 75) : '0 0 transparent',
+    '--knob-glow': glow > 0 ? halo(8, 90) : 'none',
+    '--gauge-cap': square ? 'butt' : 'round',
+    '--bar-radius': square ? '0px' : '999px',
   }
-  return tokens.ink
 }
 
 /** A texture URL the page may use: only a blob: URL made here from served bytes, never one from a theme. */
@@ -438,19 +457,12 @@ export function textureCss(url: string | null | undefined): string | null {
  * previews. `glass: false` draws glass themes with solid surfaces (reduced transparency).
  * `texture` is the blob: URL of the theme's texture, once fetched (themes/packSync.ts).
  */
-export function themeVars(theme: Theme, accentOverride?: string | null, opts: { glass?: boolean; texture?: string | null } = {}): Record<string, string> {
+export function themeVars(theme: Theme, opts: { glass?: boolean; texture?: string | null } = {}): Record<string, string> {
   const v: Record<string, string> = {}
   const tokens = resolveTokens(theme)
   for (const [k, val] of Object.entries(tokens)) v[`--${k}`] = val
   v['--surface-solid'] = tokens.surface
   v['--selection-soft'] = `color-mix(in oklab, ${tokens.selection} 18%, transparent)`
-  if (accentOverride) {
-    const accent = readableAccent(accentOverride, tokens)
-    v['--accent'] = accent
-    v['--accent-ink'] = readableInk(accent)
-    if (theme.tokens.on === theme.tokens.accent) v['--on'] = accent
-    if ((theme.tokens.focus ?? theme.tokens.accent) === theme.tokens.accent) v['--focus'] = accent
-  }
   // A dashboard headline's marked span (themes/text.ts): the theme's mark token, else accent, as
   // long as it reads on the page (a mark the theme names but we can't measure is trusted, as
   // validateTheme warned); otherwise it takes the headline's own color.
@@ -499,6 +511,7 @@ export function themeVars(theme: Theme, accentOverride?: string | null, opts: { 
   v['--label-caps'] = lab.case === 'small-caps' ? 'small-caps' : 'normal'
   v['--label-tracking'] = `${lab.tracking ?? 0}em`
   Object.assign(v, widgetVars(theme, v))
+  Object.assign(v, controlVars(theme.controls, tokens))
 
   const art = theme.backdrop ? pageArt(theme.backdrop) : null
   v['--page-art'] = art?.image ?? 'none'
@@ -575,7 +588,7 @@ export function photoVars(photos: Theme['photos'], accent = '#000000', accentInk
   const cover = layout === 'cover'
   const frame = p.frame ?? 'flush'
   const shade = p.shade ?? DEFAULT_PHOTO_SHADE
-  // A tint whose text doesn't read with a picked accent falls back to the black shade.
+  // A tint whose text doesn't read on it (a dashboard palette's accent) falls back to the black shade.
   const tinted =
     p.overlay === 'tint' &&
     photoNavPairs({ photos: p, tokens: { accent, 'accent-ink': accentInk } }).every(([, , ink, under]) => (contrastRatio(ink, under) ?? 0) >= 4.5)
@@ -653,9 +666,9 @@ function prefersSolid(): boolean {
 }
 
 /** Write a theme's tokens to CSS custom properties on <html>. */
-export function applyTheme(theme: Theme, accentOverride?: string | null, root: HTMLElement = document.documentElement, texture: string | null = null) {
+export function applyTheme(theme: Theme, root: HTMLElement = document.documentElement, texture: string | null = null) {
   const s = root.style
-  for (const [k, val] of Object.entries(themeVars(theme, accentOverride, { glass: !prefersSolid(), texture }))) s.setProperty(k, val)
+  for (const [k, val] of Object.entries(themeVars(theme, { glass: !prefersSolid(), texture }))) s.setProperty(k, val)
   s.setProperty('color-scheme', theme.scheme)
   root.dataset.scheme = theme.scheme
   root.dataset.theme = theme.id

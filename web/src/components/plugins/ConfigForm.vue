@@ -394,8 +394,9 @@ textarea.input {
   width: 46px;
   height: 28px;
   border-radius: var(--radius-pill);
-  background: var(--surface-3);
-  transition: background-color 160ms;
+  background: var(--control-off);
+  box-shadow: inset 0 0 0 var(--control-edge-w, 0px) var(--control-edge);
+  transition: background-color 160ms, box-shadow 160ms;
 }
 .thumb {
   position: absolute;
@@ -404,18 +405,21 @@ textarea.input {
   width: 22px;
   height: 22px;
   border-radius: var(--radius-dot);
-  background: var(--ink);
+  background: var(--control-knob);
   transition: transform 180ms var(--ease-spring);
 }
 .switch input:checked + .track {
-  background: var(--accent);
+  background: var(--switch-on-bg);
+  box-shadow: inset 0 0 0 var(--control-edge-w, 0px) var(--switch-on-edge), var(--control-glow, 0 0 transparent);
 }
 .switch input:checked + .track .thumb {
   transform: translateX(18px);
-  background: var(--accent-ink);
+  background: var(--switch-on-knob);
+  box-shadow: var(--knob-glow, none);
 }
 .switch input:focus-visible + .track {
-  box-shadow: 0 0 0 3px var(--bg), 0 0 0 5.5px var(--accent);
+  outline: var(--focus-w, 2.5px) var(--focus-style, solid) var(--focus);
+  outline-offset: 3px;
 }
 @media (prefers-reduced-motion: reduce) {
   .track,

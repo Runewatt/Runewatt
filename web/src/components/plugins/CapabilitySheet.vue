@@ -509,7 +509,6 @@ h3 {
   width: 20px;
   height: 20px;
   margin-top: 2px;
-  accent-color: var(--accent);
   flex: none;
 }
 .ack {

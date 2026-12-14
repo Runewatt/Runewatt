@@ -50,7 +50,6 @@ const MODES: { id: ThemeMode; label: Key; icon: IconName }[] = [
   { id: 'system', label: 'ap.match', icon: 'monitor' },
   { id: 'dark', label: 'ap.dark', icon: 'moon' },
 ]
-const ACCENTS = ['#2747D6', '#8EA2FF', '#0B6E85', '#2E6A3A', '#C43D27', '#FF4FA3', '#A06CFF', '#D9B26F']
 
 const modeHint = computed(() => {
   if (theme.mode === 'system') return t(theme.systemDark ? 'ap.hint_system_dark' : 'ap.hint_system_light', { theme: theme.active.name })
@@ -166,7 +165,7 @@ const sample = JSON.stringify(
     <div class="slots">
       <section v-for="s in slots" :key="s.scheme" class="slot" :class="{ showing: theme.scheme === s.scheme }" :aria-labelledby="`slot-${s.scheme}`">
         <header class="slot-head">
-          <h2 :id="`slot-${s.scheme}`">{{ s.title }}<NewPip v-if="s.scheme === 'light'" :ids="['theme-styles-2', 'theme-styles', 'themes-art']" /><NewPip id="theme-palettes" /></h2>
+          <h2 :id="`slot-${s.scheme}`">{{ s.title }}<NewPip v-if="s.scheme === 'light'" :ids="['theme-controls', 'theme-styles-2', 'theme-styles', 'themes-art']" /><NewPip id="theme-palettes" /></h2>
           <span class="pill pill-accent" :class="{ active: theme.scheme === s.scheme }">{{ t('ap.showing') }}</span>
         </header>
         <p class="hint">{{ s.sub }} {{ t('ap.style_hint') }}</p>
@@ -194,30 +193,6 @@ const sample = JSON.stringify(
       </section>
     </div>
     <p class="hint more-themes">{{ t('ap.more_themes') }} <RouterLink to="/plugins?browse=theme">{{ t('ap.more_themes_link') }}</RouterLink><NewPip :ids="['hana', 'nightwire', 'shipboard', 'farmhouse-modern', 'theme-fonts-shapes', 'cassette-futurism', 'theme-packs-styles']" /></p>
-
-    <section class="accent" aria-labelledby="accent-h">
-      <div>
-        <h2 id="accent-h">{{ t('ap.accent') }}</h2>
-        <p class="hint">{{ t('ap.accent_hint') }}</p>
-      </div>
-      <div class="accents" role="radiogroup" v-roving :aria-label="t('ap.accent')">
-        <button type="button" role="radio" class="acc none" :aria-checked="!theme.accent" @click="theme.accent = null">{{ t('ap.theme_default') }}</button>
-        <button
-          v-for="c in ACCENTS"
-          :key="c"
-          type="button"
-          role="radio"
-          class="acc"
-          :aria-checked="theme.accent === c"
-          :aria-label="t('ap.accent_named', { color: c })"
-          :style="{ background: c }"
-          @click="theme.accent = c"
-        ></button>
-        <label class="acc custom" :title="t('ap.pick_any')">
-          <input type="color" :value="theme.accent ?? '#2747d6'" :aria-label="t('ap.custom_accent')" @input="theme.accent = ($event.target as HTMLInputElement).value" />
-        </label>
-      </div>
-    </section>
 
     <section class="language" aria-labelledby="lang-h">
       <h2 id="lang-h">{{ t('language.title') }}<NewPip id="web-language" /></h2>
@@ -470,56 +445,6 @@ h2 {
 .mode-block > .hint { min-height: 4.5em; }
 .slot-head .pill { visibility: hidden; }
 .slot-head .pill.active { visibility: visible; }
-
-/* Accent */
-.accent {
-  display: grid;
-  gap: 14px;
-}
-.accents {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
-}
-.acc {
-  width: 38px;
-  height: 38px;
-  border-radius: var(--radius-dot);
-  border: 3px solid var(--bg);
-  box-shadow: 0 0 0 2px transparent;
-  transition:
-    box-shadow 160ms,
-    transform 180ms var(--ease-spring);
-}
-.acc:hover {
-  transform: scale(1.08);
-}
-.acc[aria-checked='true'] {
-  box-shadow: 0 0 0 2.5px var(--ink);
-}
-.acc.none {
-  width: auto;
-  padding: 0 16px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--control-line);
-  background: var(--surface-2);
-  font-size: var(--t-s);
-  font-weight: var(--weight-strong);
-}
-.acc.custom {
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  cursor: pointer;
-  background: conic-gradient(#e5484d, #f5a524, #46a758, #12a5c4, #3e63dd, #8e4ec6, #e5484d);
-}
-.acc.custom input {
-  opacity: 0;
-  width: 100%;
-  height: 100%;
-  cursor: pointer;
-}
 
 /* Import / export */
 .language {

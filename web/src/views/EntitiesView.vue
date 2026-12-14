@@ -413,7 +413,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', slash))
   width: 20px;
   height: 20px;
   flex: none;
-  accent-color: var(--accent);
 }
 .disabled {
   margin-top: 24px;

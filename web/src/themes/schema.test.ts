@@ -104,7 +104,7 @@ describe('backdrops, glass and border styles', () => {
 
   it('draws glass themes solid when the device asks for less transparency', () => {
     const glassy = BUILTIN_THEMES.find((t) => t.glass)!
-    const v = themeVars(glassy, null, { glass: false })
+    const v = themeVars(glassy, { glass: false })
     expect(v['--surface']).toBe(glassy.tokens.surface)
     expect(v['--surface-filter']).toBe('none')
   })
@@ -362,7 +362,7 @@ describe('second-wave levers: rules, leaves, focus rings, icon weight, columns a
     const glass = validateTheme({ ...base(), glass: { opacity: 0.7, blur: 12 }, effects: { border: 'rule', edges: ['accent', 'glow'], elevation: 0 } })
     if (!glass.ok) throw new Error(glass.errors.join('; '))
     expect(themeVars(glass.theme)['--edge-elev-1']).toMatch(/^inset 0 0 0 1px color-mix\(.*\), inset 0 5px 0 var\(--accent\)$/)
-    expect(themeVars(glass.theme, null, { glass: false })['--edge-elev-1']).toBe('inset 0 5px 0 var(--accent)')
+    expect(themeVars(glass.theme, { glass: false })['--edge-elev-1']).toBe('inset 0 5px 0 var(--accent)')
   })
 
   it('refuses an edge list that is too short, too long or not edge colors', () => {
@@ -449,8 +449,6 @@ describe('area photos and nav colors', () => {
     expect(r.ok, !r.ok ? r.errors.join('; ') : '').toBe(true)
     if (!r.ok) return
     expect([themeVars(r.theme)['--photo-overlay-color'], themeVars(r.theme)['--photo-ink']]).toEqual(['#4c5944', '#fcfcf7'])
-    // A picked pale accent falls back to the black shade.
-    expect(themeVars(r.theme, '#f0d060')['--photo-overlay-color']).toBe('#000000')
     const pale = validateTheme({ ...deep, tokens: { ...deep.tokens, accent: '#c8d4b8', 'accent-ink': '#202020' }, photos: { overlay: 'tint', shade: 0.6 } })
     expect(!pale.ok && pale.errors.join(' ')).toMatch(/photo tint over #/)
   })
@@ -535,20 +533,20 @@ describe('pack textures', () => {
     const before = themeVars(r.theme)
     expect(before['--page-art']).not.toContain('url(')
     expect([before['--photo-fallback-image'], before['--photo-fallback-tint']]).toEqual(['none', '1'])
-    const v = themeVars(r.theme, null, { texture: 'blob:http://localhost/1234-abcd' })
+    const v = themeVars(r.theme, { texture: 'blob:http://localhost/1234-abcd' })
     expect(v['--page-art']).toMatch(/^url\("blob:http:\/\/localhost\/1234-abcd"\), radial-gradient/)
     expect(v['--page-art-size']?.startsWith('200px, ')).toBe(true)
     expect([v['--photo-fallback-image'], v['--photo-fallback-tint']]).toEqual(['url("blob:http://localhost/1234-abcd")', '0'])
     // Only a blob: URL made here is ever drawn.
     for (const bad of ['https://evil.example/x.png', 'blob:x") , url(https://evil.example/y', 'data:image/png;base64,AAAA'])
-      expect(themeVars(r.theme, null, { texture: bad })['--page-art']).not.toContain('url(')
+      expect(themeVars(r.theme, { texture: bad })['--page-art']).not.toContain('url(')
   })
 
   it('lays cover artwork under the backdrop, centered, beneath a veil of the page color', () => {
     const r = validateTheme({ ...base(), texture: { image: id, fit: 'cover', veil: 0.6 }, backdrop: { pattern: 'grid', colors: ['#1c1f2b'] }, photos: { layout: 'top', fallback: 'texture' } })
     if (!r.ok) throw new Error(r.errors.join('; '))
     expect(r.theme.texture).toEqual({ image: id, fit: 'cover', veil: 0.6 })
-    const v = themeVars(r.theme, null, { texture: 'blob:http://localhost/1234-abcd' })
+    const v = themeVars(r.theme, { texture: 'blob:http://localhost/1234-abcd' })
     const veil = `linear-gradient(color-mix(in srgb, ${r.theme.tokens.bg} 60%, transparent), color-mix(in srgb, ${r.theme.tokens.bg} 60%, transparent))`
     expect(v['--page-art']).toMatch(new RegExp(`^linear-gradient\\(.*, ${veil.replace(/[()]/g, '\\$&')}, url\\("blob:http://localhost/1234-abcd"\\)$`))
     expect(v['--page-art-size']?.endsWith(', auto, cover')).toBe(true)
@@ -557,10 +555,10 @@ describe('pack textures', () => {
     // Without a backdrop it's the veil over the image; a tiled texture keeps its old layers.
     const alone = validateTheme({ ...base(), texture: { image: id, fit: 'cover', veil: 0.6 } })
     if (!alone.ok) throw new Error(alone.errors.join('; '))
-    expect(themeVars(alone.theme, null, { texture: 'blob:http://localhost/1' })['--page-art-size']).toBe('auto, cover')
+    expect(themeVars(alone.theme, { texture: 'blob:http://localhost/1' })['--page-art-size']).toBe('auto, cover')
     const tiled = validateTheme({ ...base(), texture: { image: id } })
     if (!tiled.ok) throw new Error(tiled.errors.join('; '))
-    const t = themeVars(tiled.theme, null, { texture: 'blob:http://localhost/1' })
+    const t = themeVars(tiled.theme, { texture: 'blob:http://localhost/1' })
     expect([t['--page-art'], t['--page-art-size'], t['--page-art-position']]).toEqual(['url("blob:http://localhost/1")', '256px', '0 0'])
   })
 

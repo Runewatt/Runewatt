@@ -53,7 +53,7 @@ const settle = async () => {
     await new Promise((r) => setTimeout(r, 0))
   }
 }
-const saveChoice = (light: string) => localStorage.setItem('runewatt.theme.v1', JSON.stringify({ mode: 'light', light, dark: 'dusk', accent: null, custom: [] }))
+const saveChoice = (light: string) => localStorage.setItem('runewatt.theme.v1', JSON.stringify({ mode: 'light', light, dark: 'dusk', custom: [] }))
 const installs = () => send.mock.calls.filter(([m]) => m.type === 'runewatt/plugins/install').map(([m]) => m)
 
 function fakeStorage(): Storage {

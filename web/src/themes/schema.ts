@@ -27,7 +27,7 @@ export type TokenKey = (typeof TOKEN_KEYS)[number]
  * (see `resolveTokens`), so every theme written for v0.1/v0.2 keeps validating and rendering.
  */
 export const EXTRA_TOKEN_KEYS = [
-  'selection', // selected controls and navigation, independent of an accent override
+  'selection', // selected controls and navigation
   'selection-ink', // text and checkmarks on selection fills
   'link', // readable inline links, independent of button accents
   'notice', // first steps and new-feature indicators
@@ -44,7 +44,40 @@ export const EXTRA_TOKEN_KEYS = [
 ] as const
 
 export type ExtraTokenKey = (typeof EXTRA_TOKEN_KEYS)[number]
-export type AnyTokenKey = TokenKey | ExtraTokenKey
+
+/**
+ * Optional colors for form controls and gauges, so a theme can draw them in its own colors rather
+ * than the generic ones. Each defaults to a palette token (`resolveTokens`), so themes that leave
+ * them out look as they did.
+ */
+export const CONTROL_TOKEN_KEYS = [
+  'control-on', // the fill of a switch that is on, a ticked box, a chosen radio, a slider's filled part (default: on)
+  'control-on-ink', // the knob and tick drawn on control-on (default: readable on it)
+  'control-off', // the track of a switch that is off, an empty box, a slider's empty part (default: surface-3)
+  'control-knob', // a switch's knob while off, a slider's thumb (default: ink)
+  'control-edge', // the outline of tracks, boxes and radios (default: ink over line)
+  'gauge-track', // the unlit part of gauges, meters and progress bars (default: surface-3)
+  'gauge-fill', // a gauge's lit part and progress bars, unless a band or severity colors it (default: accent)
+  'gauge-needle', // a dial's needle, pointer and knob (default: ink)
+  'gauge-tick', // a dial's numbered major marks (default: ink-muted)
+  'scrollbar', // the scrollbar thumb (default: ink-muted over line)
+] as const
+export type ControlTokenKey = (typeof CONTROL_TOKEN_KEYS)[number]
+export type AnyTokenKey = TokenKey | ExtraTokenKey | ControlTokenKey
+
+/**
+ * How on controls are filled (`controls.fill`): solidly with `control-on` (the knob or tick in
+ * `control-on-ink`), or as a tint of it with the knob, tick and outline in `control-on` itself,
+ * like a lit tube on a dark panel.
+ */
+export const CONTROL_FILLS = ['solid', 'tint'] as const
+export type ControlFill = (typeof CONTROL_FILLS)[number]
+
+/** The ends of gauge arcs, meter bars, progress bars and slider tracks (`controls.caps`). */
+export const CAP_STYLES = ['round', 'square'] as const
+export type CapStyle = (typeof CAP_STYLES)[number]
+/** The widest outline `controls.edge` may give tracks, boxes and radios, in px. */
+export const MAX_CONTROL_EDGE = 3
 
 /**
  * Typefaces a theme can name. The later ones are self-hosted faces for period styles: `deco` (a
@@ -292,9 +325,22 @@ export interface Theme {
   id: string
   name: string
   scheme: 'light' | 'dark'
-  tokens: Record<TokenKey, string> & Partial<Record<ExtraTokenKey, string>>
+  tokens: Record<TokenKey, string> & Partial<Record<ExtraTokenKey | ControlTokenKey, string>>
   /** One line about the theme's character, shown in the picker. */
   description?: string
+  /**
+   * The id of the theme this one is a palette of (same scheme): the picker shows it as a swatch
+   * under that theme's card instead of a card of its own. Theme packs use it to ship one look in
+   * several color schemes.
+   */
+  family?: string
+  /**
+   * How form controls and gauges are drawn: `fill` (see CONTROL_FILLS, `solid` by default), a
+   * `glow` of `control-on` around on controls and slider thumbs (0–1, 0 by default), the `edge`
+   * outline width of tracks, boxes and radios (0–MAX_CONTROL_EDGE px; 0 by default, boxes and
+   * radios keep at least 1.5) and the `caps` of gauge arcs and bars (see CAP_STYLES, `round`).
+   */
+  controls?: { fill?: ControlFill; glow?: number; edge?: number; caps?: CapStyle }
   radius?: { s?: number; m?: number; l?: number }
   /** `mono` (optional) sets eyebrows, captions and code tags; without it they keep the other faces. */
   font?: { display?: FontChoice; body?: FontChoice; mono?: FontChoice; faces?: Partial<Record<FaceSlot, string>> }
@@ -412,7 +458,7 @@ export interface Theme {
 export function resolveTokens(theme: Theme): Record<AnyTokenKey, string> {
   const t = theme.tokens
   const dark = theme.scheme === 'dark'
-  return {
+  const base = {
     ...t,
     selection: t.selection ?? t.accent,
     'selection-ink': t['selection-ink'] ?? (t.selection ? readableInk(t.selection) : t['accent-ink']),
@@ -428,6 +474,27 @@ export function resolveTokens(theme: Theme): Record<AnyTokenKey, string> {
     'state-locked': t['state-locked'] ?? t.on,
     'state-alarm': t['state-alarm'] ?? t.danger,
     'state-motion': t['state-motion'] ?? t.on,
+  }
+  return { ...base, ...controlTokens(base) }
+}
+
+/** The control and gauge colors (CONTROL_TOKEN_KEYS) a palette gives or implies. */
+export function controlTokens(t: Partial<Record<AnyTokenKey, string>> & Record<TokenKey, string>): Record<ControlTokenKey, string> {
+  const on = t['control-on'] ?? t.on
+  // The ink the theme already pairs with this color, else whichever of its page and ink reads better on it.
+  const best = [t.bg, t.ink].map((c) => [c, contrastRatio(c, on)] as const).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0))[0]!
+  const onInk = on === t.accent ? t['accent-ink'] : on === t.selection && t['selection-ink'] ? t['selection-ink'] : best[1] === null ? readableInk(on) : best[0]
+  return {
+    'control-on': on,
+    'control-on-ink': t['control-on-ink'] ?? onInk,
+    'control-off': t['control-off'] ?? t['surface-3'],
+    'control-knob': t['control-knob'] ?? t.ink,
+    'control-edge': t['control-edge'] ?? mixOver(t.ink, t.line, 0.34) ?? t.line,
+    'gauge-track': t['gauge-track'] ?? t['surface-3'],
+    'gauge-fill': t['gauge-fill'] ?? t.accent,
+    'gauge-needle': t['gauge-needle'] ?? t.ink,
+    'gauge-tick': t['gauge-tick'] ?? t['ink-muted'],
+    scrollbar: t.scrollbar ?? mixOver(t['ink-muted'], t.line, 0.5) ?? t['ink-muted'],
   }
 }
 
@@ -495,7 +562,7 @@ export function validateTheme(input: unknown): ValidationResult {
   const warnings: string[] = []
   if (!isObj(input)) return { ok: false, errors: [tr('ty.object')] }
 
-  const { id, name, scheme, tokens, radius, font, effects, description, backdrop, glass, headings, weights, labels, photos, nav, texture, widgets, readout, text } = input
+  const { id, name, scheme, tokens, radius, font, effects, description, backdrop, glass, headings, weights, labels, photos, nav, texture, widgets, readout, text, family, controls } = input
   if (description !== undefined && (typeof description !== 'string' || description.length > 120))
     errors.push(tr('ty.text_max', { key: '"description"', max: 120 }))
   if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]{1,40}$/.test(id))
@@ -512,14 +579,42 @@ export function validateTheme(input: unknown): ValidationResult {
       else if (!isColor(v)) errors.push(tr('ty.color', { key: `tokens.${key}`, value: JSON.stringify(v).slice(0, 40) }))
       else outTokens[key] = v.trim()
     }
-    for (const key of EXTRA_TOKEN_KEYS) {
+    for (const key of [...EXTRA_TOKEN_KEYS, ...CONTROL_TOKEN_KEYS]) {
       const v = tokens[key]
       if (v === undefined) continue
       if (!isColor(v)) errors.push(tr('ty.color', { key: `tokens.${key}`, value: JSON.stringify(v).slice(0, 40) }))
       else (outTokens as Record<string, string>)[key] = v.trim()
     }
-    const known = [...TOKEN_KEYS, ...EXTRA_TOKEN_KEYS] as readonly string[]
+    const known = [...TOKEN_KEYS, ...EXTRA_TOKEN_KEYS, ...CONTROL_TOKEN_KEYS] as readonly string[]
     for (const key of Object.keys(tokens)) if (!known.includes(key)) warnings.push(tr('ty.unknown_token', { key: `tokens.${key}` }))
+  }
+
+  if (family !== undefined && (typeof family !== 'string' || !/^[a-z0-9][a-z0-9-]{1,40}$/.test(family)))
+    errors.push(tr('ty.id', { key: '"family"', example: '"midnight-garden"' }))
+
+  let outControls: Theme['controls']
+  if (controls !== undefined) {
+    if (!isObj(controls)) errors.push(tr('ty.object_like', { key: '"controls"', example: '{"fill": "tint", "glow": 0.6, "edge": 1.5, "caps": "square"}' }))
+    else {
+      outControls = {}
+      if (controls.fill !== undefined) {
+        if (!(CONTROL_FILLS as readonly unknown[]).includes(controls.fill)) errors.push(tr('ty.one_of', { key: 'controls.fill', list: CONTROL_FILLS.join(', ') }))
+        else outControls.fill = controls.fill as ControlFill
+      }
+      if (controls.caps !== undefined) {
+        if (!(CAP_STYLES as readonly unknown[]).includes(controls.caps)) errors.push(tr('ty.one_of', { key: 'controls.caps', list: CAP_STYLES.join(', ') }))
+        else outControls.caps = controls.caps as CapStyle
+      }
+      if (controls.glow !== undefined) {
+        if (typeof controls.glow !== 'number' || !(controls.glow >= 0 && controls.glow <= 1)) errors.push(tr('ty.number', { key: 'controls.glow', min: 0, max: 1 }))
+        else outControls.glow = controls.glow
+      }
+      if (controls.edge !== undefined) {
+        if (typeof controls.edge !== 'number' || !(controls.edge >= 0 && controls.edge <= MAX_CONTROL_EDGE)) errors.push(tr('ty.pixels', { key: 'controls.edge', min: 0, max: MAX_CONTROL_EDGE }))
+        else outControls.edge = controls.edge
+      }
+      for (const k of Object.keys(controls)) if (!['fill', 'glow', 'edge', 'caps'].includes(k)) warnings.push(tr('ty.unknown_setting', { key: `controls.${k}` }))
+    }
   }
 
   let outRadius: Theme['radius']
@@ -897,6 +992,8 @@ export function validateTheme(input: unknown): ValidationResult {
   if (errors.length) return { ok: false, errors }
   const theme: Theme = { id: id as string, name: (name as string).trim(), scheme: scheme as Theme['scheme'], tokens: outTokens }
   if (typeof description === 'string' && description.trim()) theme.description = description.trim()
+  if (typeof family === 'string' && family !== theme.id) theme.family = family
+  if (outControls) theme.controls = outControls
   if (outRadius) theme.radius = outRadius
   if (outFont) theme.font = outFont
   if (outEffects) theme.effects = outEffects
@@ -1020,6 +1117,9 @@ export function auditTheme(theme: Theme): AuditRow[] {
     ['accent', 'surface', 3],
     ['accent', 'bg', 3],
     ['on', 'surface', 3],
+    ['control-on', 'surface', 3],
+    ['control-on-ink', 'control-on', 3],
+    ['gauge-fill', 'surface', 3],
     ['focus', 'bg', 3],
     ['warn', 'surface', 3],
     ['danger', 'surface', 3],

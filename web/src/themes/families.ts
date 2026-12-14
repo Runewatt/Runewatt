@@ -49,11 +49,17 @@ export interface ThemeFamily {
   palettes: Theme[]
 }
 
+/**
+ * Themes grouped into styles, each with its palettes: the built-in ones by the lists above, a
+ * theme pack's by their `family` (another theme of the same scheme that heads its own family;
+ * a palette whose family isn't here stands alone).
+ */
 export function themeFamilies(themes: Theme[]): ThemeFamily[] {
   const families = new Map<string, ThemeFamily>()
+  const heads = new Map(themes.filter((t) => !t.family).map((t) => [t.id, t.scheme]))
   for (const theme of themes) {
     const id = CLASSIC_PALETTES.includes(theme.id) ? `classic-${theme.scheme}`
-      : PALETTE_FAMILIES[theme.id] ?? theme.id
+      : PALETTE_FAMILIES[theme.id] ?? (theme.family && heads.get(theme.family) === theme.scheme ? theme.family : theme.id)
     const family = families.get(id) ?? { id, palettes: [] }
     // The style's own palette leads, even when a variant appears earlier in the catalog.
     if (theme.id === id) family.palettes.unshift(theme)

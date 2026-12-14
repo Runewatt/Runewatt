@@ -780,10 +780,15 @@ The polyglot case installs, but the re-encode strips its payload.
   - Every pair the UI draws passes WCAG AA, including black nav text on each block
     (`packs.test.ts`).
 - **Nightwire** (`plugins/themes/nightwire`), a cyberpunk look for the whole app:
-  - A rain-dark page with cyan instruments (`accent`), acid-yellow controls, selection and nav
-    item (`on`, `selection`, `nav.selected` with `nav.selectedInk`), and a rule across the top of
+  - A rain-dark page with cyan instruments (`accent`), acid-yellow selection, nav item and lit
+    tiles (`on`, `selection`, `nav.selected` with `nav.selectedInk`), and a rule across the top of
     every card that goes hot pink, cyan, then acid yellow from one card to the next
     (`border: rule`, `edges: [glow, accent, on]`; `edge: glow` for everything else outlined).
+  - Switches, check boxes, radios and sliders lit in cyan on a dark cyan tint, outlined and
+    glowing (`control-on`, `control-edge`; `controls`: `fill: tint`, `glow: 0.8`, `edge: 1.5`),
+    with square-ended gauges and bars (`caps: square`), a yellow needle and a cyan scrollbar.
+  - A second palette, *Ultraviolet* (`app-themes/nightwire-ultraviolet.json`, `family:
+    nightwire`): violet instruments, hot-pink controls and cyan picks over the same city.
   - Panels cut at two opposite corners that alternate from one card to the next
     (`corners: staggered`), with buttons, chips and dots taking the same cuts, hard offset shadows
     and a faint cyan grid.

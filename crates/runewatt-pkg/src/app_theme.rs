@@ -50,6 +50,25 @@ pub const EXTRA_TOKEN_KEYS: &[&str] = &[
     "state-alarm",
     "state-motion",
 ];
+/// Optional colors for form controls and gauges (`CONTROL_TOKEN_KEYS` in the UI).
+pub const CONTROL_TOKEN_KEYS: &[&str] = &[
+    "control-on",
+    "control-on-ink",
+    "control-off",
+    "control-knob",
+    "control-edge",
+    "gauge-track",
+    "gauge-fill",
+    "gauge-needle",
+    "gauge-tick",
+    "scrollbar",
+];
+/// How on controls are filled: solidly, or as a tint with the knob and tick in `control-on`.
+pub const CONTROL_FILLS: &[&str] = &["solid", "tint"];
+/// The ends of gauge arcs, meter bars, progress bars and slider tracks.
+pub const CAP_STYLES: &[&str] = &["round", "square"];
+/// The widest outline `controls.edge` may give tracks, boxes and radios, in px.
+pub const MAX_CONTROL_EDGE: f64 = 3.0;
 /// Self-hosted typefaces the UI ships. A pack's own fonts go in `font.faces`, with one of these
 /// as the fallback.
 pub const FONT_CHOICES: &[&str] = &[
@@ -217,6 +236,8 @@ pub fn validate_app_theme(input: &Value) -> Checked {
             "widgets",
             "readout",
             "text",
+            "family",
+            "controls",
         ],
     );
     let mut out = Map::new();
@@ -232,6 +253,15 @@ pub fn validate_app_theme(input: &Value) -> Checked {
     if let Some(s) = v.choice("scheme", o.get("scheme").unwrap_or(&Value::Null), &["light", "dark"]) {
         out.insert("scheme".into(), s.into());
     }
+    // A palette of another app theme in the same pack (checked with the pack, `crate::theme_pack`).
+    if let Some(f) = o.get("family") {
+        match f.as_str() {
+            Some(f) if valid_theme_id(f) => {
+                out.insert("family".into(), f.into());
+            }
+            _ => v.err("family", "must be the id of another app theme in the pack"),
+        }
+    }
     if let Some(d) = o.get("description")
         && let Some(d) = v.text("description", d, 0, 120)
         && !d.is_empty()
@@ -241,7 +271,8 @@ pub fn validate_app_theme(input: &Value) -> Checked {
 
     let mut tokens = Map::new();
     if let Some(t) = v.obj("tokens", o.get("tokens").unwrap_or(&Value::Null)) {
-        let allowed: Vec<&str> = PALETTE_KEYS.iter().chain(EXTRA_TOKEN_KEYS).copied().collect();
+        let allowed: Vec<&str> =
+            PALETTE_KEYS.iter().chain(EXTRA_TOKEN_KEYS).chain(CONTROL_TOKEN_KEYS).copied().collect();
         v.only("tokens", t, &allowed);
         for key in &allowed {
             match t.get(*key) {
@@ -489,6 +520,17 @@ pub fn validate_app_theme(input: &Value) -> Checked {
         }
     }
 
+    if let Some(c) = o.get("controls")
+        && let Some(c) = v.obj("controls", c)
+    {
+        v.only("controls", c, &["fill", "glow", "edge", "caps"]);
+        let mut m = Map::new();
+        pick(&mut v, &mut m, c, "controls", "fill", CONTROL_FILLS);
+        pick(&mut v, &mut m, c, "controls", "caps", CAP_STYLES);
+        number(&mut v, &mut m, c, "controls", "glow", 0.0, 1.0);
+        number(&mut v, &mut m, c, "controls", "edge", 0.0, MAX_CONTROL_EDGE);
+        out.insert("controls".into(), m.into());
+    }
     if let Some(w) = o.get("widgets")
         && let Some(w) = v.obj("widgets", w)
     {
@@ -563,6 +605,18 @@ pub fn validate_app_theme(input: &Value) -> Checked {
             ("accent-ink", "accent", 3.0),
         ] {
             floor(&mut v, fg, &tok(fg), bg, &tok(bg), min);
+        }
+        // Controls drawn in their own colors stay visible on cards, and so do their knobs and ticks.
+        let control_on = tokens.get("control-on").and_then(Value::as_str).map(str::to_owned);
+        if let Some(c) = &control_on {
+            floor(&mut v, "control-on", c, "surface", &tok("surface"), 3.0);
+        }
+        if let Some(k) = tokens.get("control-on-ink").and_then(Value::as_str) {
+            let on = control_on.clone().unwrap_or_else(|| tok("on"));
+            floor(&mut v, "control-on-ink", k, "control-on", &on, 3.0);
+        }
+        if let Some(c) = tokens.get("gauge-fill").and_then(Value::as_str) {
+            floor(&mut v, "gauge-fill", c, "surface", &tok("surface"), 3.0);
         }
         let ink = tok("ink");
         for c in &fields {
@@ -783,6 +837,42 @@ mod tests {
     }
 
     #[test]
+    fn control_colors_looks_and_palette_family() {
+        let mut t = base();
+        t["family"] = "putty-base".into();
+        t["tokens"]["control-on"] = "#2F6B2A".into();
+        t["tokens"]["control-on-ink"] = "#ffffff".into();
+        t["tokens"]["gauge-fill"] = "#a2430c".into();
+        t["tokens"]["scrollbar"] = "#b9ad92".into();
+        t["controls"] = json!({"fill": "tint", "glow": 0.6, "edge": 1.5, "caps": "square"});
+        let out = validate_app_theme(&t).unwrap();
+        assert_eq!(out["family"], "putty-base");
+        assert_eq!(out["tokens"]["control-on"], "#2f6b2a");
+        assert_eq!(out["controls"], json!({"fill": "tint", "glow": 0.6, "edge": 1.5, "caps": "square"}));
+        type Change = Box<dyn Fn(&mut Value)>;
+        let bad: Vec<Change> = vec![
+            Box::new(|t| t["controls"] = json!({"fill": "neon"})),
+            Box::new(|t| t["controls"] = json!({"caps": "butt"})),
+            Box::new(|t| t["controls"] = json!({"glow": 2})),
+            Box::new(|t| t["controls"] = json!({"edge": 4})),
+            Box::new(|t| t["controls"] = json!({"shape": "round"})),
+            Box::new(|t| t["controls"] = json!("tint")),
+            Box::new(|t| t["family"] = "Not An Id".into()),
+            Box::new(|t| t["family"] = json!(3)),
+            Box::new(|t| t["tokens"]["control-on"] = "rgb(0,0,0)".into()),
+            // A pale control on a pale card, and a knob that doesn't show on its fill.
+            Box::new(|t| t["tokens"]["control-on"] = "#ece5d3".into()),
+            Box::new(|t| t["tokens"]["control-on-ink"] = "#2f6b2a".into()),
+            Box::new(|t| t["tokens"]["gauge-fill"] = "#f6f1e4".into()),
+        ];
+        for (i, f) in bad.iter().enumerate() {
+            let mut x = base();
+            f(&mut x);
+            assert!(validate_app_theme(&x).is_err(), "case {i} should be refused");
+        }
+    }
+
+    #[test]
     fn caption_labels() {
         let mut t = base();
         t["labels"] = json!({"case": "upper", "tracking": 0.12, "font": "numbers"});
@@ -912,6 +1002,9 @@ mod tests {
         let own = |l: &[&str]| l.iter().map(ToString::to_string).collect::<Vec<_>>();
         assert_eq!(list("TOKEN_KEYS"), own(PALETTE_KEYS));
         assert_eq!(list("EXTRA_TOKEN_KEYS"), own(EXTRA_TOKEN_KEYS));
+        assert_eq!(list("CONTROL_TOKEN_KEYS"), own(CONTROL_TOKEN_KEYS));
+        assert_eq!(list("CONTROL_FILLS"), own(CONTROL_FILLS));
+        assert_eq!(list("CAP_STYLES"), own(CAP_STYLES));
         assert_eq!(list("FONT_CHOICES"), own(FONT_CHOICES));
         assert_eq!(list("BACKDROP_PATTERNS"), own(BACKDROP_PATTERNS));
         assert_eq!(list("BORDER_STYLES"), own(BORDER_STYLES));
@@ -950,6 +1043,7 @@ mod tests {
         assert_eq!(number("NAV_SELECTION"), NAV_SELECTION);
         assert_eq!(number("MAX_NAV_BLOCKS"), MAX_NAV_BLOCKS as f64);
         assert_eq!(number("MAX_EDGE_CYCLE"), MAX_EDGE_CYCLE as f64);
+        assert_eq!(number("MAX_CONTROL_EDGE"), MAX_CONTROL_EDGE);
         assert_eq!(number("MAX_TEXTURE_VEIL"), MAX_TEXTURE_VEIL);
         assert_eq!(number("MAX_BRAND_LEN"), crate::theme_text::MAX_BRAND_LEN as f64);
         assert_eq!(number("MAX_SUBTITLE_LEN"), crate::theme_text::MAX_SUBTITLE_LEN as f64);

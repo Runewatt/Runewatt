@@ -323,14 +323,14 @@ const shownPosition = computed(() => seeking.value ?? position.value)
 .progress {
   margin-top: auto;
   height: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-3);
+  border-radius: var(--bar-radius);
+  background: var(--gauge-track);
   overflow: hidden;
 }
 .progress span {
   display: block;
   height: 100%;
-  background: var(--ink);
+  background: var(--gauge-fill);
   border-radius: inherit;
   transition: width 500ms linear;
 }

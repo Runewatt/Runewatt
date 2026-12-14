@@ -77,7 +77,7 @@ def page_for(browser, w, h, mode, scale=2):
     page = ctx.new_page()
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.clock.set_fixed_time(datetime(2026, 11, 26, 10, 0))  # the same picture every run
-    state = {"mode": mode, "light": "porcelain", "dark": "dusk", "accent": None, "custom": []}
+    state = {"mode": mode, "light": "porcelain", "dark": "dusk", "custom": []}
     page.add_init_script(f"localStorage.setItem('runewatt.theme.v1', {json.dumps(json.dumps(state))});")
     page.add_init_script(HIDE_STRIP)
     return ctx, page

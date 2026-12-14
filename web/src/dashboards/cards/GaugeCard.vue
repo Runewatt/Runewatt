@@ -65,8 +65,8 @@ const lit = computed(() => litCells(frac.value, METER_CELLS))
       <span v-if="tag" class="sev" aria-hidden="true">{{ tag }}</span>
     </div>
     <svg v-if="style === 'arc'" viewBox="0 0 140 120" class="dial" aria-hidden="true">
-      <circle cx="70" cy="70" :r="R" fill="none" stroke="var(--surface-3)" stroke-width="12" stroke-linecap="round" :stroke-dasharray="`${ARC} ${C}`" transform="rotate(150 70 70)" />
-      <circle cx="70" cy="70" :r="R" fill="none" stroke="var(--meter)" stroke-width="12" stroke-linecap="round" :stroke-dasharray="`${ARC * frac} ${C}`" transform="rotate(150 70 70)" class="fill" />
+      <circle cx="70" cy="70" :r="R" fill="none" stroke-width="12" :stroke-dasharray="`${ARC} ${C}`" transform="rotate(150 70 70)" class="track" />
+      <circle cx="70" cy="70" :r="R" fill="none" stroke="var(--meter)" stroke-width="12" :stroke-dasharray="`${ARC * frac} ${C}`" transform="rotate(150 70 70)" class="fill" />
       <text x="70" y="74" text-anchor="middle" class="num">{{ shown }}</text>
       <text x="70" y="94" text-anchor="middle" class="unit">{{ unit }}</text>
     </svg>
@@ -146,8 +146,16 @@ const lit = computed(() => litCells(frac.value, METER_CELLS))
   font-size: 11px;
   fill: var(--ink-muted);
 }
+/* Track, ends and unlit marks in the theme's gauge colors (themes/apply.ts controlVars). */
+.dial .track {
+  stroke: var(--gauge-track);
+}
+.dial .track,
+.dial .fill {
+  stroke-linecap: var(--gauge-cap, round);
+}
 .tick {
-  stroke: var(--surface-3);
+  stroke: var(--gauge-track);
   stroke-width: 3;
   stroke-linecap: butt;
   transition: stroke calc(300ms * var(--motion-k, 1));
@@ -205,7 +213,7 @@ const lit = computed(() => litCells(frac.value, METER_CELLS))
 .cells i {
   flex: 1;
   min-width: 2px;
-  background: var(--surface-3);
+  background: var(--gauge-track);
   transition:
     background calc(300ms * var(--motion-k, 1)),
     box-shadow calc(300ms * var(--motion-k, 1));
@@ -220,7 +228,7 @@ const lit = computed(() => litCells(frac.value, METER_CELLS))
 }
 .bar {
   height: 6px;
-  background: var(--surface-3);
+  background: var(--gauge-track);
 }
 .bar i {
   display: block;
