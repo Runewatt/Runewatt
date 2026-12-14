@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.9.8 (2026-12-13)
+
+- New Logbook page: what changed in your home and what caused it, live as it happens. A new History page charts any entities, areas or devices over a chosen window, and the entity view now shows 24 hours, 7 days or 30 days.
+- New alarm helper: make a home alarm from your own door, window and motion sensors, with a code, entry and exit delays, and a keypad panel. Codes are stored hashed, and repeated wrong codes lock the keypad for a while.
+- Deleting an automation, script or scene can now be undone, and Recently deleted keeps it for 30 days. Duplicate makes a copy in one click.
+- Automations, scripts and scenes can be edited as YAML, with mistakes shown by line and column. They warn when they target an area, device, floor or label that doesn't exist.
+- Floors group your areas, and labels tag entities and devices. Automations, scripts and scenes can target either, and templates can look them up.
+- Zones beyond home (work, school) in Settings › Zones. Time triggers can take their moment from a date and time helper or a timestamp sensor.
+- Settings › Logs shows the server's recent messages live, with secrets removed. Settings › Health shows whether the server is well, and admins can restart Runewatt from there.
+- The entities page can select several entities and change them together. Devices can be renamed and moved to another area from their page, and helpers can be changed after they're made.
+- Quick actions (Ctrl+K) now finds automations, scripts, dashboards, areas, devices, helpers, plugins and every settings page.
+- New plugins: Pushover, Gotify and Email (through your own mail server) for notifications, and OpenWrt and FRITZ!Box to tell who is home from your Wi-Fi (FRITZ!Box also shows internet status and can switch guest Wi-Fi).
+- Samsung TV (local) now finds newer TVs, Frame TVs included, that it missed before. The update asks for one more network-search permission.
+- X-Sense leak sensors now update within seconds over a live connection, with polling as a fallback. Plugins can keep WebSocket connections open to the internet hosts they're allowed to reach.
+- On/off plugin settings are now switches with their name beside them, and UniFi Protect explains its stream setting more clearly.
+- A plugin setting's help, such as where to get an API key, now stays visible while the setting is empty, and Save says which settings are still needed.
+- New Calendar and Coming up dashboard cards. Calendar shows a month, week, day or list of your calendars, each in its own color. Coming up shows what's on now and next, the week ahead, then the big things further out (trips, all-day and multi-day plans), and the further away a day is, the bigger an event has to be to show.
+- New Calendar feed (iCal) plugin: subscribe to any calendar's .ics or webcal address, with repeating events, exceptions and time zones handled. The address is kept secret.
+- Plugin setup can now show numbered steps, a button to open the page where you get a key, and a QR code to open it on your phone. UniFi, UniFi Protect, Pushover, LG ThinQ, Miele and others use it, and a "How to get this" link sits under the key field.
+- Dashboards can open with a welcome header, and two new cards: Climate (a thermostat's target and modes, or your indoor sensors together, with a comfort word) and Mood (a tile per home mode or scene). The Hana theme 0.4 uses them, with a breadcrumb top bar, a picture card instead of a background, and a dark twin, Hana night.
+- Gauge cards can draw ticks, LED segments or a bar, warn in amber and red when a reading runs low or high, and take a device's own color. The Nightwire theme 0.5 uses LED segments, a HUD frame over its picture, ruled section headings and staggered cut corners.
+- Everything added lately, from History, Logbook and Zones to floors, labels and the calendar cards, is now translated into all 20 of the app's other languages.
+- Fixed: a request could occasionally be refused when one device had many connections open to Runewatt; it now waits its turn.
+
 ## v0.9.7 (2026-12-13)
 
 - New X-Sense plugin for X-Sense Wi-Fi water leak detectors (the SWS54 kit): a leak sensor, battery, signal and online state for each detector, the base station's connection, and buttons to self-test a detector or silence its alarm.
