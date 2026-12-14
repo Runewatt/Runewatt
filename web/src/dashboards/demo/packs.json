@@ -2395,7 +2395,7 @@
   "id": "runewatt.theme_nightwire",
   "name": "Nightwire",
   "version": "0.3.0",
-  "description": "A cyberpunk look for the whole app and its dashboards: a rain-dark terminal with cyan instruments, acid-yellow controls and hot-pink edges. Antonio capitals over Space Grotesk text, panels cut at opposite corners, a faint cyan grid, and an original neon megacity illustration behind it all. Includes the Nightwire dashboard theme and an Afterhours home dashboard. Artwork: an original illustration generated for this pack (prompt: a cyberpunk megacity at night seen from a high, rain-soaked apartment balcony; stacked towers, cables and patched hardware; electric cyan and hot-magenta light with acid-yellow accents through smoky rain; the city massed to the right, the left kept dark for overlaid text; no people, text, logos or known characters).",
+  "description": "A cyberpunk look for the whole app and its dashboards: a rain-dark terminal with cyan instruments, acid-yellow controls and hot-pink edges. Antonio capitals over Space Grotesk text with IBM Plex Mono captions, panels cut at opposite corners, a faint cyan grid, and an original neon megacity illustration behind it all. Includes the Nightwire dashboard theme and an Afterhours home dashboard. Artwork: an original illustration generated for this pack (prompt: a cyberpunk megacity at night seen from a high, rain-soaked apartment balcony; stacked towers, cables and patched hardware; electric cyan and hot-magenta light with acid-yellow accents through smoky rain; the city massed to the right, the left kept dark for overlaid text; no people, text, logos or known characters).",
   "keywords": [
    "theme",
    "app theme",
@@ -2437,10 +2437,12 @@
     "type": {
      "display": "system",
      "body": "system",
+     "mono": "mono",
      "faces": {
       "display": "Antonio",
       "body": "Space Grotesk",
-      "numbers": "Antonio"
+      "numbers": "Antonio",
+      "mono": "IBM Plex Mono"
      },
      "scale": 1.0,
      "display_weight": 700,
@@ -2573,10 +2575,12 @@
     "font": {
      "display": "condensed",
      "body": "grotesk",
+     "mono": "mono",
      "faces": {
       "display": "Antonio",
       "body": "Space Grotesk",
-      "numbers": "Antonio"
+      "numbers": "Antonio",
+      "mono": "IBM Plex Mono"
      }
     },
     "headings": {
@@ -2630,7 +2634,7 @@
     "labels": {
      "case": "upper",
      "tracking": 0.12,
-     "font": "body"
+     "font": "mono"
     },
     "widgets": {
      "gauge": "ticks",
@@ -2872,6 +2876,20 @@
     "style": "normal",
     "font_id": "0640890476fc1198ab4de571fb658de443c4d85b66466ec09534a8737ab1ce9d",
     "file": "nightwire-space-grotesk-latin-wght.woff2"
+   },
+   {
+    "family": "IBM Plex Mono",
+    "weight": "400",
+    "style": "normal",
+    "font_id": "7ced53420784c93cecccb7c27237594f0e41e5a7990581565f0aef8eda9e9d2f",
+    "file": "nightwire-ibm-plex-mono-latin-400.woff2"
+   },
+   {
+    "family": "IBM Plex Mono",
+    "weight": "500",
+    "style": "normal",
+    "font_id": "6e618344335cc436ffd25deba4f4cb5a60ca6c3a4832e67f236ca43922f74eea",
+    "file": "nightwire-ibm-plex-mono-latin-500.woff2"
    }
   ],
   "dir": "nightwire"

@@ -92,8 +92,8 @@ def woff2_bytes(n=2000, magic=b"wOF2"):
     return bytes(b)
 
 OFL = "SIL Open Font License, Version 1.1 (stand-in text for the fixture)\n"
-def font_case(name, family="Panel Sans", license="OFL-1.1", path="fonts/panel.woff2", data=None, extra=None, face="Panel Sans"):
-    t = copy.deepcopy(app_theme); t["font"] = {"display": "wide", "faces": {"display": face}}
+def font_case(name, family="Panel Sans", license="OFL-1.1", path="fonts/panel.woff2", data=None, extra=None, face="Panel Sans", slot="display"):
+    t = copy.deepcopy(app_theme); t["font"] = {"display": "wide", "faces": {slot: face}}
     fonts = [{"family": family, "license": license, "license_file": "fonts/ofl.txt", "files": [{"path": path, "weight": 400}]}]
     files = {"app-themes/attack.json": json.dumps(t, indent=1), "fonts/ofl.txt": OFL, path: data if data is not None else woff2_bytes()}
     files.update(extra or {})
@@ -106,12 +106,16 @@ font_case("font-family-css-injection", family="X'; } body { display:none } .x{",
 font_case("font-outside-fonts-dir", path="assets/panel.woff2")
 font_case("font-unknown-license", license="LicenseRef-Proprietary")
 font_case("app-theme-undeclared-face", face="Ghost Sans")
+# The mono face (eyebrows, captions, code tags) is a pack face like the others.
+font_case("app-theme-undeclared-mono-face", face="Ghost Mono", slot="mono")
 # A dashboard theme names its pack's fonts in type.faces, under the same rules.
-def dashboard_face_case(name, face):
+def dashboard_face_case(name, face, slot="display"):
     fonts = [{"family": "Panel Sans", "license": "OFL-1.1", "license_file": "fonts/ofl.txt", "files": [{"path": "fonts/panel.woff2", "weight": 400}]}]
-    case(name, lambda t: t.setdefault("type", {}).__setitem__("faces", {"display": face}),
+    case(name, lambda t: t.setdefault("type", {}).__setitem__("faces", {slot: face}),
          mutate_manifest=lambda m: m.__setitem__("fonts", fonts), files={"fonts/ofl.txt": OFL, "fonts/panel.woff2": woff2_bytes()})
 
 dashboard_face_case("dashboard-theme-undeclared-face", "Ghost Sans")
 dashboard_face_case("dashboard-theme-face-css-injection", "X'; } body { display:none } .x{")
+dashboard_face_case("dashboard-theme-undeclared-mono-face", "Ghost Mono", slot="mono")
+dashboard_face_case("dashboard-theme-mono-face-css-injection", "X'; } body { display:none } .x{", slot="mono")
 print("cases:", sorted(os.listdir(cases_dir)))

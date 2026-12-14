@@ -147,6 +147,20 @@ describe("a pack's fonts and corner shapes", () => {
     expect(dashboardFaces(valid())).toEqual([])
   })
 
+  it('sets captions in a mono face only when the theme names one', () => {
+    const plain = compileTheme(valid()).vars
+    expect(plain['--font-mono']).toBe('initial')
+    expect(plain['--label-font']).toBe(plain['--font-body'])
+    const builtIn = compileTheme(withPack({ mono: 'mono' }, {})).vars
+    expect(builtIn['--font-mono']).toBe(FONT_STACKS.mono)
+    expect(builtIn['--label-font']).toBe(FONT_STACKS.mono)
+    const t = withPack({ faces: { mono: 'Panel Mono' } }, {})
+    const v = compileTheme(t).vars
+    expect(v['--font-mono']).toBe(`'${dashboardFaceFamily(t.id, 'Panel Mono')}', ${FONT_STACKS.mono}`)
+    expect(v['--label-font']).toBe(v['--font-mono'])
+    expect(validateDashboardTheme({ ...valid(), type: { mono: 'courier' } }, packFiles).ok).toBe(false)
+  })
+
   it('refuses a face that is not a plain family name, and never compiles one', () => {
     for (const name of ["X'; } body { display: none", 'url(x)', '', 'Trailing ', 'a'.repeat(41), 7]) {
       const r = validateDashboardTheme({ ...valid(), type: { faces: { display: name } } }, packFiles)

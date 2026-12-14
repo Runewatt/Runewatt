@@ -62,11 +62,12 @@ export type FontChoice = (typeof FONT_CHOICES)[number]
 
 /**
  * Where a theme from a theme pack can use one of the pack's own fonts (`font.faces`): headings,
- * body text and numbers (which follow `display` when unset). The built-in `font.display` and
- * `font.body` are the fallback where the face isn't loaded: a theme exported without its pack, or
+ * body text, numbers (which follow `display` when unset) and `mono`, for eyebrows, captions and
+ * code tags (which keep the other faces when unset). The built-in `font.display`, `font.body` and
+ * `font.mono` are the fallback where the face isn't loaded: a theme exported without its pack, or
  * before the face arrives.
  */
-export const FACE_SLOTS = ['display', 'body', 'numbers'] as const
+export const FACE_SLOTS = ['display', 'body', 'numbers', 'mono'] as const
 export type FaceSlot = (typeof FACE_SLOTS)[number]
 
 /** A font family name that's safe in CSS (`valid_family` in runewatt-pkg). */
@@ -267,7 +268,8 @@ export interface Theme {
   /** One line about the theme's character, shown in the picker. */
   description?: string
   radius?: { s?: number; m?: number; l?: number }
-  font?: { display?: FontChoice; body?: FontChoice; faces?: Partial<Record<FaceSlot, string>> }
+  /** `mono` (optional) sets eyebrows, captions and code tags; without it they keep the other faces. */
+  font?: { display?: FontChoice; body?: FontChoice; mono?: FontChoice; faces?: Partial<Record<FaceSlot, string>> }
   effects?: {
     /** Multiplier for the light glow effect, 0 disables. */
     glow?: number
@@ -322,8 +324,8 @@ export interface Theme {
   /**
    * How small captions are set: the line over a field, a card's kind or source, a section's note
    * and the hero's greeting. `case` and `tracking` (letter spacing in em, -0.05 to 0.3) work as
-   * they do for headings; `font` is which of the theme's faces they use (see FACE_SLOTS, `body`
-   * by default).
+   * they do for headings; `font` is which of the theme's faces they use (see FACE_SLOTS; the
+   * `mono` face when the theme has one, else `body`, by default).
    */
   labels?: { case?: HeadingCase; tracking?: number; font?: FaceSlot }
   /** A pattern behind everything, in the theme's own colors. */
@@ -503,7 +505,7 @@ export function validateTheme(input: unknown): ValidationResult {
     if (!isObj(font)) errors.push(tr('ty.object_key', { key: '"font"' }))
     else {
       outFont = {}
-      for (const k of ['display', 'body'] as const) {
+      for (const k of ['display', 'body', 'mono'] as const) {
         const v = font[k]
         if (v === undefined) continue
         if (!(FONT_CHOICES as readonly unknown[]).includes(v)) errors.push(tr('ty.one_of', { key: `font.${k}`, list: FONT_CHOICES.join(', ') }))

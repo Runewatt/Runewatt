@@ -225,7 +225,8 @@
   padding: 3px 5px 2px;
   border: 1.5px solid var(--line);
   border-radius: var(--radius-s);
-  font-family: var(--label-font, var(--font-body));
+  /* The theme's mono face when it has one, else the captions'. */
+  font-family: var(--font-mono, var(--label-font, var(--font-body)));
   font-size: var(--t-xs);
   font-weight: var(--weight-strong);
   letter-spacing: var(--label-tracking, normal);

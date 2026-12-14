@@ -5,7 +5,7 @@
   "name": "Nightwire",
   "version": "0.3.0",
   "api": "0.1.0",
-  "description": "A cyberpunk look for the whole app and its dashboards: a rain-dark terminal with cyan instruments, acid-yellow controls and hot-pink edges. Antonio capitals over Space Grotesk text, panels cut at opposite corners, a faint cyan grid, and an original neon megacity illustration behind it all. Includes the Nightwire dashboard theme and an Afterhours home dashboard. Artwork: an original illustration generated for this pack (prompt: a cyberpunk megacity at night seen from a high, rain-soaked apartment balcony; stacked towers, cables and patched hardware; electric cyan and hot-magenta light with acid-yellow accents through smoky rain; the city massed to the right, the left kept dark for overlaid text; no people, text, logos or known characters).",
+  "description": "A cyberpunk look for the whole app and its dashboards: a rain-dark terminal with cyan instruments, acid-yellow controls and hot-pink edges. Antonio capitals over Space Grotesk text with IBM Plex Mono captions, panels cut at opposite corners, a faint cyan grid, and an original neon megacity illustration behind it all. Includes the Nightwire dashboard theme and an Afterhours home dashboard. Artwork: an original illustration generated for this pack (prompt: a cyberpunk megacity at night seen from a high, rain-soaked apartment balcony; stacked towers, cables and patched hardware; electric cyan and hot-magenta light with acid-yellow accents through smoky rain; the city massed to the right, the left kept dark for overlaid text; no people, text, logos or known characters).",
   "authors": [
     "Runewatt contributors"
   ],
@@ -57,6 +57,22 @@
             300,
             700
           ]
+        }
+      ]
+    },
+    {
+      "family": "IBM Plex Mono",
+      "license": "OFL-1.1",
+      "license_file": "fonts/ibm-plex-mono-ofl.txt",
+      "source": "https://github.com/IBM/plex (Google Fonts build, latin subset, @fontsource/ibm-plex-mono 5.3.2)",
+      "files": [
+        {
+          "path": "fonts/ibm-plex-mono-latin-400.woff2",
+          "weight": 400
+        },
+        {
+          "path": "fonts/ibm-plex-mono-latin-500.woff2",
+          "weight": 500
         }
       ]
     }

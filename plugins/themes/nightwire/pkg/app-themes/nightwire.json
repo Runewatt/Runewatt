@@ -40,10 +40,12 @@
   "font": {
     "display": "condensed",
     "body": "grotesk",
+    "mono": "mono",
     "faces": {
       "display": "Antonio",
       "body": "Space Grotesk",
-      "numbers": "Antonio"
+      "numbers": "Antonio",
+      "mono": "IBM Plex Mono"
     }
   },
   "headings": {
@@ -97,7 +99,7 @@
   "labels": {
     "case": "upper",
     "tracking": 0.12,
-    "font": "body"
+    "font": "mono"
   },
   "widgets": {
     "gauge": "ticks",

@@ -51,7 +51,7 @@ pub const PALETTE_EXTRA_KEYS: &[&str] = &[
 /// Per-domain state colors (`states.<key>` overrides `palette.state-<key>`).
 pub const STATE_KEYS: &[&str] = &["light", "heat", "cool", "open", "locked", "alarm", "motion"];
 /// Built-in font choices (no font files from themes).
-pub const FONT_CHOICES: &[&str] = &["bricolage", "hyperlegible", "system", "serif"];
+pub const FONT_CHOICES: &[&str] = &["bricolage", "hyperlegible", "system", "serif", "mono"];
 /// Declarative card types (also the keys of `cards`, plus `default`).
 pub const CARD_TYPES: &[&str] = &[
     "tile",
@@ -604,10 +604,11 @@ pub fn validate_theme(input: &Value, pack_files: Option<&[String]>) -> Checked {
         v.only(
             "type",
             to,
-            &["display", "body", "faces", "scale", "display_weight", "body_weight", "tracking", "title_case"],
+            &["display", "body", "mono", "faces", "scale", "display_weight", "body_weight", "tracking", "title_case"],
         );
         let mut m = Map::new();
-        for k in ["display", "body"] {
+        // `mono` is optional: captions and eyebrows keep the body face without it.
+        for k in ["display", "body", "mono"] {
             if let Some(f) = to.get(k)
                 && let Some(f) = v.choice(&format!("type.{k}"), f, FONT_CHOICES)
             {

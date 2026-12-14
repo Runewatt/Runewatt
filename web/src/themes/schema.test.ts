@@ -616,7 +616,7 @@ describe('caption labels', () => {
   })
 
   it('refuses unknown cases, faces and spacing out of range', () => {
-    for (const bad of [{ labels: { case: 'lower' } }, { labels: { tracking: 0.5 } }, { labels: { font: 'mono' } }, { labels: 'upper' }])
+    for (const bad of [{ labels: { case: 'lower' } }, { labels: { tracking: 0.5 } }, { labels: { font: 'code' } }, { labels: 'upper' }])
       expect(validateTheme({ ...base(), ...bad }).ok, JSON.stringify(bad)).toBe(false)
     const r = validateTheme({ ...base(), labels: { size: 12 } })
     expect(r.ok && r.warnings.length).toBe(1)

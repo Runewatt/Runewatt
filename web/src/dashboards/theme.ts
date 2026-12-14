@@ -17,7 +17,7 @@ import { CORNER_SHAPES, DOT_SHAPES, FACE_SLOTS, PILL_SHAPES, isFamilyName, type 
 export const PALETTE_KEYS = ['bg', 'surface', 'surface-2', 'surface-3', 'ink', 'ink-muted', 'line', 'accent', 'accent-ink', 'on', 'warn', 'danger', 'glow'] as const
 export const PALETTE_EXTRA_KEYS = ['focus', 'shadow', 'state-light', 'state-heat', 'state-cool', 'state-open', 'state-locked', 'state-alarm', 'state-motion'] as const
 export const STATE_KEYS = ['light', 'heat', 'cool', 'open', 'locked', 'alarm', 'motion'] as const
-export const FONT_CHOICES = ['bricolage', 'hyperlegible', 'system', 'serif'] as const
+export const FONT_CHOICES = ['bricolage', 'hyperlegible', 'system', 'serif', 'mono'] as const
 export const ICON_STYLES = ['outline', 'filled', 'duotone'] as const
 export const MOTION = ['none', 'subtle', 'lively'] as const
 export const DENSITY = ['compact', 'comfortable', 'spacious'] as const
@@ -356,9 +356,9 @@ export function validateDashboardTheme(input: unknown, packFiles: string[] | nul
   if (o.type !== undefined) {
     const to = v.obj('type', o.type)
     if (to) {
-      v.only('type', to, ['display', 'body', 'faces', 'scale', 'display_weight', 'body_weight', 'tracking', 'title_case'])
+      v.only('type', to, ['display', 'body', 'mono', 'faces', 'scale', 'display_weight', 'body_weight', 'tracking', 'title_case'])
       const m: Obj = {}
-      for (const k of ['display', 'body']) {
+      for (const k of ['display', 'body', 'mono']) {
         if (to[k] !== undefined) {
           const f = v.choice(`type.${k}`, to[k], FONT_CHOICES)
           if (f) m[k] = f
@@ -560,6 +560,7 @@ export const FONT_STACKS: Record<(typeof FONT_CHOICES)[number], string> = {
   hyperlegible: "'Atkinson Hyperlegible', ui-sans-serif, system-ui, sans-serif",
   system: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
   serif: "ui-serif, 'Iowan Old Style', 'Palatino Linotype', Georgia, serif",
+  mono: "ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace",
 }
 
 /**
@@ -712,6 +713,9 @@ export function compileTheme(theme: DashboardTheme, assets: AssetResolver = () =
   v['--font-display'] = withFace(t.faces?.display, FONT_STACKS[t.display ?? 'bricolage'])
   v['--font-body'] = withFace(t.faces?.body, FONT_STACKS[t.body ?? 'hyperlegible'])
   v['--font-num'] = withFace(t.faces?.numbers, v['--font-display'])
+  // A mono face, only when the theme names one: it then sets captions, eyebrows and code tags.
+  const mono = t.mono !== undefined || isFamilyName(t.faces?.mono)
+  v['--font-mono'] = mono ? withFace(t.faces?.mono, FONT_STACKS[t.mono ?? 'mono']) : 'initial'
   // None of these faces is drawn small, so numbers aren't scaled the way the app theme's may be.
   v['--num-size-adjust'] = 'none'
   const scale = Math.max(MIN_TYPE_SCALE, Math.min(MAX_TYPE_SCALE, dashOverride?.scale ?? t.scale ?? 1))
@@ -744,8 +748,8 @@ export function compileTheme(theme: DashboardTheme, assets: AssetResolver = () =
   // Its text weights, heading icons, selected and lit fills too; body text takes the dashboard's own weight.
   Object.assign(v, { '--weight-body': v['--body-weight'], '--weight-label': '600', '--weight-strong': '700', '--heading-icon': 'inline-flex', '--heading-bar': 'none', '--chosen': tok.ink!, '--chosen-ink': tok.bg! })
   Object.assign(v, litVars(undefined, tok))
-  // And its small-caption treatment: captions take the dashboard's body face, as written.
-  Object.assign(v, { '--label-font': v['--font-body'], '--label-transform': 'none', '--label-caps': 'normal', '--label-tracking': '0em' })
+  // And its small-caption treatment: captions take the dashboard's mono face, else its body face.
+  Object.assign(v, { '--label-font': mono ? v['--font-mono'] : v['--font-body'], '--label-transform': 'none', '--label-caps': 'normal', '--label-tracking': '0em' })
   // And its widget forms and readout windows: a dashboard theme's tiles keep the usual ones.
   Object.assign(v, widgetVars(undefined, v))
   const elev = theme.effects?.elevation ?? 1

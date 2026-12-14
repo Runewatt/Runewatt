@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { checkFaces, checkPackFaces, loadFaces, loadPackFaces, resetPackFaces, type PackFace } from './packFonts'
 import { dashboardFaceFamily } from '@/dashboards/theme'
-import { FONT_STACKS, faceFamily, fontVars } from './apply'
+import { FONT_STACKS, faceFamily, fontVars, themeVars } from './apply'
 import { validateTheme, type Theme } from './schema'
 import { checkPackThemes } from '@/stores/theme'
 
@@ -49,6 +49,25 @@ describe('pack faces in a theme', () => {
     const plain = fontVars(theme({ display: 'pixel' }))
     expect([plain['--font-num'], plain['--num-size-adjust']]).toEqual([FONT_STACKS.pixel, 'cap-height 0.8'])
     expect(faceFamily('panel', 'Panel Sans')).toBe('Runewatt panel Panel Sans')
+  })
+
+  it('sets captions in a mono face only when the theme names one', () => {
+    // No mono face: the variable is cleared, so code tags fall back to the caption face.
+    expect(fontVars(theme({ display: 'wide' }))['--font-mono']).toBe('initial')
+    expect(themeVars(theme({ body: 'grotesk' }))['--label-font']).toBe(FONT_STACKS.grotesk)
+    // A built-in mono choice, or a pack face before the plain mono stack.
+    expect(fontVars(theme({ mono: 'typewriter' }))['--font-mono']).toBe(FONT_STACKS.typewriter)
+    const v = themeVars(theme({ body: 'grotesk', faces: { mono: 'Panel Mono' } }))
+    expect(v['--font-mono']).toBe(`'Runewatt panel Panel Mono', ${FONT_STACKS.mono}`)
+    // Captions take it unless labels.font picks another face.
+    expect(v['--label-font']).toBe(v['--font-mono'])
+    const r = validateTheme({ id: 'panel', name: 'Panel', scheme: 'light', tokens, font: { mono: 'mono' }, labels: { font: 'body' } })
+    expect(r.ok && themeVars(r.theme)['--label-font']).toBe(FONT_STACKS.hyperlegible)
+    // labels.font "mono" without a mono face keeps the body face.
+    const none = validateTheme({ id: 'panel', name: 'Panel', scheme: 'light', tokens, labels: { font: 'mono' } })
+    expect(none.ok && themeVars(none.theme)['--label-font']).toBe(FONT_STACKS.hyperlegible)
+    expect(validateTheme({ id: 'panel', name: 'Panel', scheme: 'light', tokens, font: { mono: 'courier' } }).ok).toBe(false)
+    expect(theme({ faces: { mono: 'Panel Mono' } }).font).toEqual({ faces: { mono: 'Panel Mono' } })
   })
 
   it('keeps only well-formed faces the theme uses', () => {

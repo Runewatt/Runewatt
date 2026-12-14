@@ -9,9 +9,10 @@
 //!             "files": [{ "path": "fonts/michroma-latin-400.woff2", "weight": 400 }] }]
 //! ```
 //!
-//! An app theme then names a family in `font.faces` (`display`, `body`, `numbers`), next to the
-//! built-in `font.display` and `font.body` choices it falls back to. A dashboard theme in the same
-//! pack does the same in `type.faces`, next to `type.display` and `type.body`.
+//! An app theme then names a family in `font.faces` (`display`, `body`, `numbers`, `mono`), next to
+//! the built-in `font.display`, `font.body` and `font.mono` choices it falls back to. A dashboard
+//! theme in the same pack does the same in `type.faces`, next to `type.display`, `type.body` and
+//! `type.mono`.
 //!
 //! Fonts are parsed by the browser's font sanitizer, never by the server, so the checks here keep
 //! them few, small, licensed and honestly what they claim to be:
@@ -38,8 +39,9 @@ pub const MAX_LICENSE_BYTES: usize = 64 << 10;
 pub const MAX_SFNT_BYTES: u32 = 8 << 20;
 /// Licenses a pack font may carry (SPDX ids): all let the font be bundled and served.
 pub const LICENSES: &[&str] = &["OFL-1.1", "Apache-2.0", "MIT", "MIT-0", "CC0-1.0", "Ubuntu-font-1.0"];
-/// Where an app theme can use a pack face (`font.faces`).
-pub const FACE_SLOTS: &[&str] = &["display", "body", "numbers"];
+/// Where a theme can use a pack face (`font.faces`, `type.faces`). `mono` sets eyebrows,
+/// captions and code tags, which keep the theme's other faces when it has none.
+pub const FACE_SLOTS: &[&str] = &["display", "body", "numbers", "mono"];
 
 /// One typeface family in a theme pack's manifest.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -482,6 +484,9 @@ mod tests {
     fn themes_name_only_declared_families() {
         let theme = json!({"font": {"faces": {"body": "Other Sans"}}});
         assert!(check_theme_faces("t.json", &theme, &good()).is_err());
+        // A mono face is checked the same way, in app and dashboard themes.
+        assert!(check_theme_faces("t.json", &json!({"font": {"faces": {"mono": "Other Mono"}}}), &good()).is_err());
+        assert!(check_theme_faces("t.json", &json!({"type": {"faces": {"mono": "Other Mono"}}}), &good()).is_err());
         assert!(check_theme_faces("t.json", &json!({"font": {"display": "wide"}}), &[]).is_ok());
     }
 }

@@ -63,10 +63,12 @@ export interface DashboardTheme {
   palette: Record<string, string>
   radius?: { s?: number; m?: number; l?: number }
   type?: {
-    display?: 'bricolage' | 'hyperlegible' | 'system' | 'serif'
-    body?: 'bricolage' | 'hyperlegible' | 'system' | 'serif'
+    display?: 'bricolage' | 'hyperlegible' | 'system' | 'serif' | 'mono'
+    body?: 'bricolage' | 'hyperlegible' | 'system' | 'serif' | 'mono'
+    /** Captions, eyebrows and code tags; unset, they take the body face. */
+    mono?: 'bricolage' | 'hyperlegible' | 'system' | 'serif' | 'mono'
     /** Fonts the theme's own pack carries, before the built-in faces (theme packs only). */
-    faces?: { display?: string; body?: string; numbers?: string }
+    faces?: { display?: string; body?: string; numbers?: string; mono?: string }
     scale?: number
     display_weight?: number
     body_weight?: number

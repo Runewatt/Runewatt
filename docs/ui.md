@@ -205,6 +205,11 @@ rules that touch the rest of the UI:
   way an app theme's are, and can draw the app themes' corner shapes, pills and square dots
   (`effects.corners`, `pills`, `dots`). Left out, a dashboard theme's corners stay round over
   any app theme.
+- **A mono face.** App themes may name a `mono` face (`font.mono`, a built-in choice, and
+  `font.faces.mono`, a pack font) and dashboard themes the same (`type.mono`, `type.faces.mono`).
+  It compiles to `--font-mono` and sets captions and eyebrows unless `labels.font` picks another
+  face, and the code tags on tiles. A theme without one sets `--font-mono` to `initial`, so
+  everything falls back to the caption face and then the body face as before.
 
 ### Modes
 
@@ -255,8 +260,9 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
   "font":    { "display": "bricolage", "body": "hyperlegible" },  // optional: bricolage | hyperlegible | system | serif | mono | rounded | comic
                                     //   | deco | slab | pixel | typewriter | condensed | geometric | oldstyle | wide
                                     //   | grotesk (tight neo-grotesk) | script (sign-painter script, for headings) | humanist;
-                                    //   themes from a theme pack may add "faces": { "display", "body", "numbers" },
-                                    //   naming fonts the pack carries (below), with display and body as the fallback
+                                    //   "mono" (same choices) names a face for captions and code tags;
+                                    //   themes from a theme pack may add "faces": { "display", "body", "numbers", "mono" },
+                                    //   naming fonts the pack carries (below), with display, body and mono as the fallback
   "headings": { "case": "upper", "tracking": 0.1, "weight": 500 }, // optional: case normal | upper | small-caps,
                                     //   tracking -0.05–0.3 em, weight 300–900 (page headings and card titles),
                                     //   "icons": false drops the icon in front of dashboard section headings,
@@ -266,7 +272,8 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
                                     //   tabs, navigation, values) 500–800; these are the defaults
   "labels": { "case": "upper", "tracking": 0.12, "font": "numbers" }, // optional: small captions (field labels,
                                     //   a card's kind, section notes, the greeting): case and tracking as for
-                                    //   headings, font display | body | numbers (body, as written, by default)
+                                    //   headings, font display | body | numbers | mono (the mono face when the
+                                    //   theme names one, else body, by default)
   "widgets": { "gauge": "ticks", "keys": "bank", "slider": "bar", "chart": "bars", "tag": "code", "actions": "tiles" },
                                     // optional: the shape of controls (below); each one defaults to today's look:
                                     //   gauge arc | ticks, keys separate | bank, slider round | bar,
@@ -402,11 +409,13 @@ accent color across the rest of the line (`--heading-bar`, `none` or `block`).
 
 **Caption labels.** `labels` sets the small captions over and beside things: field labels, a media
 card's source, a dashboard section's note and the home greeting. They can take the theme's
-display, body or numbers face, all capitals or small capitals, and letter spacing, for themes
+display, body, numbers or mono face, all capitals or small capitals, and letter spacing, for themes
 whose captions read like stamped or printed form labels. Components write
 `font-family: var(--label-font, var(--font-body))`, `text-transform: var(--label-transform, none)`,
 `font-variant-caps: var(--label-caps, normal)` and `letter-spacing: var(--label-tracking, normal)`.
-Settings keeps its own steady captions, and a dashboard with its own theme puts the defaults back.
+A theme with a mono face (`font.mono` or `font.faces.mono`) sets its captions in it unless
+`labels.font` names another face; `labels.font: "mono"` without one keeps the body face. Code tags
+on tiles write `var(--font-mono, var(--label-font, var(--font-body)))`. Settings keeps its own steady captions, and a dashboard with its own theme puts the defaults back.
 
 **Widget forms.** `widgets` changes the shape of controls rather than their colors, for themes
 that want hardware-panel forms. Every key is optional and its first value is today's look:
@@ -463,9 +472,11 @@ and are kept in IndexedDB for startup and offline. The font stacks put that fami
 built-in `display` or `body` choice, so a theme exported without its pack, a browser without
 `FontFace`, or a face that fails to load shows the built-in face. Numbers (`.num`, tile states,
 times, gauge and statistic values) use `--font-num`: the `numbers` face, else the display stack.
+`--font-mono` is the `mono` face before the built-in `mono` choice (or `font.mono`'s), and
+`initial` when the theme names neither.
 
 Compiled variables: every token becomes `--<token>`; plus `--radius-s/m/l`, `--font-display`,
-`--font-body`, `--font-num`, `--glow-k`, `--outline-w`, `--outline`, `--elev-1`, `--elev-2` (shadow stacks tinted
+`--font-body`, `--font-num`, `--font-mono`, `--glow-k`, `--outline-w`, `--outline`, `--elev-1`, `--elev-2` (shadow stacks tinted
 by `--shadow`, or hard ones for `brutal`; `rule` adds its top rule here) and `--elev-k`;
 `--edge-outline-1` to `--edge-outline-12` and `--edge-elev-1` to `--edge-elev-12` (per-card
 edges, below); `--page-art` and `--page-art-size` (the

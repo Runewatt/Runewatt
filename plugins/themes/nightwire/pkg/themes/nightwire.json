@@ -29,10 +29,12 @@
   "type": {
     "display": "system",
     "body": "system",
+    "mono": "mono",
     "faces": {
       "display": "Antonio",
       "body": "Space Grotesk",
-      "numbers": "Antonio"
+      "numbers": "Antonio",
+      "mono": "IBM Plex Mono"
     },
     "scale": 1.0,
     "display_weight": 700,

@@ -258,9 +258,10 @@ pub fn validate_app_theme(input: &Value) -> Checked {
     if let Some(f) = o.get("font")
         && let Some(f) = v.obj("font", f)
     {
-        v.only("font", f, &["display", "body", "faces"]);
+        v.only("font", f, &["display", "body", "mono", "faces"]);
         let mut m = Map::new();
-        for k in ["display", "body"] {
+        // `mono` is optional: eyebrows, captions and code tags keep the other faces without it.
+        for k in ["display", "body", "mono"] {
             pick(&mut v, &mut m, f, "font", k, FONT_CHOICES);
         }
         // Faces the pack carries (`crate::pack_fonts`): which ones it declares is checked with
@@ -609,11 +610,11 @@ mod tests {
         t["tokens"]["bg"] = "#E9E2D0".into();
         t["effects"] = json!({"border": "bevel", "corners": "bevel", "pills": "corners", "dots": "square", "scanlines": false, "iconStroke": 2.25});
         t["backdrop"] = json!({"pattern": "bands", "colors": ["#f3d9b5", "#ead2ab"], "size": 14});
-        t["font"] = json!({"display": "wide", "faces": {"display": "Panel Sans", "numbers": "Panel Sans 2"}});
+        t["font"] = json!({"display": "wide", "mono": "typewriter", "faces": {"display": "Panel Sans", "numbers": "Panel Sans 2", "mono": "Panel Mono"}});
         let out = validate_app_theme(&t).unwrap();
         assert_eq!(
             out["font"],
-            json!({"display": "wide", "faces": {"display": "Panel Sans", "numbers": "Panel Sans 2"}})
+            json!({"display": "wide", "mono": "typewriter", "faces": {"display": "Panel Sans", "numbers": "Panel Sans 2", "mono": "Panel Mono"}})
         );
         assert_eq!(out["tokens"]["bg"], "#e9e2d0");
         assert_eq!(out["backdrop"]["pattern"], "bands");
@@ -656,6 +657,10 @@ mod tests {
             Box::new(|t| t["font"] = json!({"faces": {"heading": "Panel Sans"}})),
             Box::new(|t| t["font"] = json!({"faces": {"body": 4}})),
             Box::new(|t| t["font"] = json!({"faces": "Panel Sans"})),
+            Box::new(|t| t["font"] = json!({"mono": "courier"})),
+            Box::new(|t| t["font"] = json!({"mono": "'Courier'; src: url(https://example.com/x)"})),
+            Box::new(|t| t["font"] = json!({"faces": {"mono": "Panel Mono; color: red"}})),
+            Box::new(|t| t["font"] = json!({"faces": {"code": "Panel Mono"}})),
             Box::new(|t| t["effects"] = json!({"glow": 9})),
             Box::new(|t| t["effects"] = json!({"pills": "square"})),
             Box::new(|t| t["effects"] = json!({"dots": "corners"})),
@@ -696,7 +701,7 @@ mod tests {
             Box::new(|t| t["weights"] = json!({"bold": 600})),
             Box::new(|t| t["labels"] = json!({"case": "lower"})),
             Box::new(|t| t["labels"] = json!({"tracking": 0.5})),
-            Box::new(|t| t["labels"] = json!({"font": "mono"})),
+            Box::new(|t| t["labels"] = json!({"font": "code"})),
             Box::new(|t| t["labels"] = json!({"size": 12})),
             Box::new(|t| t["labels"] = json!("upper")),
             Box::new(|t| t["widgets"] = json!({"gauge": "needle"})),
@@ -749,6 +754,8 @@ mod tests {
         t["labels"] = json!({"case": "upper", "tracking": 0.12, "font": "numbers"});
         let out = validate_app_theme(&t).unwrap();
         assert_eq!(out["labels"], json!({"case": "upper", "tracking": 0.12, "font": "numbers"}));
+        t["labels"]["font"] = "mono".into();
+        assert_eq!(validate_app_theme(&t).unwrap()["labels"]["font"], "mono");
     }
 
     #[test]

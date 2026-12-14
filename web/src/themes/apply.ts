@@ -40,16 +40,23 @@ export function faceFamily(themeId: string, family: string): string {
   return `Runewatt ${themeId} ${family}`
 }
 
-/** `--font-display`, `--font-body`, `--font-num` (numbers) and `--num-size-adjust`. */
+/**
+ * `--font-display`, `--font-body`, `--font-num` (numbers), `--font-mono` (eyebrows, captions and
+ * code tags; `initial` when the theme has no mono face, so they keep their own) and
+ * `--num-size-adjust`.
+ */
 export function fontVars(theme: Theme): Record<string, string> {
   const choice = theme.font?.display ?? 'bricolage'
   const faces = theme.font?.faces ?? {}
   const withFace = (face: string | undefined, stack: string) => (face ? `'${faceFamily(theme.id, face)}', ${stack}` : stack)
   const display = withFace(faces.display, FONT_STACKS[choice])
+  const body = withFace(faces.body, FONT_STACKS[theme.font?.body ?? 'hyperlegible'])
+  const mono = theme.font?.mono || faces.mono ? withFace(faces.mono, FONT_STACKS[theme.font?.mono ?? 'mono']) : 'initial'
   return {
     '--font-display': display,
-    '--font-body': withFace(faces.body, FONT_STACKS[theme.font?.body ?? 'hyperlegible']),
+    '--font-body': body,
     '--font-num': withFace(faces.numbers, display),
+    '--font-mono': mono,
     // A pack face is drawn at its own size: the size-up is for the built-in pixel face.
     '--num-size-adjust': (faces.numbers ?? faces.display) ? 'none' : (SMALL_FACES[choice] ?? 'none'),
   }
@@ -464,7 +471,10 @@ export function themeVars(theme: Theme, accentOverride?: string | null, opts: { 
   v['--weight-strong'] = String(theme.weights?.strong ?? 700)
   // Small captions (field labels, a card's kind, section notes): which face, case and spacing.
   const lab = theme.labels ?? {}
-  v['--label-font'] = v[lab.font === 'numbers' ? '--font-num' : lab.font === 'display' ? '--font-display' : '--font-body']!
+  // The mono face when the theme has one (and labels don't pick another), else the body face.
+  const mono = v['--font-mono'] !== 'initial'
+  const slot = lab.font ?? (mono ? 'mono' : 'body')
+  v['--label-font'] = v[slot === 'numbers' ? '--font-num' : slot === 'display' ? '--font-display' : slot === 'mono' && mono ? '--font-mono' : '--font-body']!
   v['--label-transform'] = lab.case === 'upper' ? 'uppercase' : 'none'
   v['--label-caps'] = lab.case === 'small-caps' ? 'small-caps' : 'normal'
   v['--label-tracking'] = `${lab.tracking ?? 0}em`

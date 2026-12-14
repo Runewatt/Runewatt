@@ -316,7 +316,7 @@ commands.
                "warn": "…", "danger": "…", "glow": "…", "focus?": "…", "shadow?": "…" },
   "states": { "light": "#d9922e", "heat": "…", "cool": "…", "open": "…", "locked": "…", "alarm": "…", "motion": "…" },
   "radius": { "s": 6, "m": 10, "l": 14 },
-  "type": { "display": "serif", "body": "hyperlegible", "faces?": { "display": "Nunito" },
+  "type": { "display": "serif", "body": "hyperlegible", "mono?": "mono", "faces?": { "display": "Nunito" },
             "scale": 1.0, "display_weight": 500, "body_weight": 400, "tracking": -0.01,
             "title_case": "none" },
   "spacing": { "density": "compact", "gap": 10, "padding": 14 },
@@ -331,9 +331,12 @@ commands.
 
 - **Colors** are `#rgb`, `#rrggbb` or `#rrggbbaa`. Named colors, `rgb()`, `var()` and anything
   else are refused.
-- **Fonts** are built in: `bricolage`, `hyperlegible`, `system`, `serif`. A theme in a theme pack
-  can also put the pack's own fonts first with `type.faces` (`display`, `body`, `numbers`; numbers
-  follow the display face when left out). Each names a family the pack's `fonts` declare (see
+- **Fonts** are built in: `bricolage`, `hyperlegible`, `system`, `serif`, `mono`. `type.mono`
+  optionally names a face for captions, eyebrows and code tags; left out (with no `faces.mono`),
+  they take the body face. A theme in a theme pack
+  can also put the pack's own fonts first with `type.faces` (`display`, `body`, `numbers`, `mono`;
+  numbers follow the display face when left out, and a mono face falls back to the built-in `mono`
+  stack). Each names a family the pack's `fonts` declare (see
   below), checked when the pack is built and installed; the built-in face stays behind it as the
   fallback. A theme outside a pack may carry `type.faces`, but nothing loads them, so the
   built-in faces show.
@@ -422,7 +425,7 @@ Appearance, in the same JSON the Appearance page imports and exports (docs/ui.md
   selected item its own fill; nav ink on each of the 1–6 `nav.blocks`); `readout.ink` 4.5:1 on `readout.bg`;
 - text `weights` stay in range (body 300–500, label 400–700, strong 500–800),
   `headings.icons` and `headings.bar` are true or false, and `labels` take a heading case,
-  tracking -0.05–0.3 em and a face slot (`display`, `body` or `numbers`);
+  tracking -0.05–0.3 em and a face slot (`display`, `body`, `numbers` or `mono`);
 - `widgets` take `gauge` (`arc`, `ticks`), `keys` (`separate`, `bank`), `slider` (`round`, `bar`),
   `chart` (`line`, `steps`, `bars`), `tag` (`none`, `code`) and `actions` (`chips`, `tiles`), and
   nothing else;
@@ -464,8 +467,8 @@ A pack's app themes can use typefaces the pack carries. The manifest declares ea
 
 `weight` is a number or a `[low, high]` range for a variable font, and `style` is `normal` (the
 default) or `italic`. An app theme then sets `"font": {"display": "wide", "faces": {"display":
-"Michroma"}}`: `faces` has `display`, `body` and `numbers`, and the built-in `display` and `body`
-choices are what shows wherever the face isn't loaded (docs/ui.md, "Pack fonts").
+"Michroma"}}`: `faces` has `display`, `body`, `numbers` and `mono`, and the built-in `display`,
+`body` and `mono` choices are what shows wherever the face isn't loaded (docs/ui.md, "Pack fonts").
 
 `runewatt-pkg::pack_fonts` checks them on every package parse:
 
@@ -526,7 +529,7 @@ Every image is decoded and re-encoded by Runewatt before anything sees it
 | A tap or hold that quietly unlocks the door | Tap and hold calls are ordinary actions: the same `confirm` rule, listed at consent. Alarm-panel arm and disarm always confirm. `data` can't carry `entity_id`, `device_id` or `area_id`, so it can't widen the target. |
 | A narrow token reading more than its scope through a dashboard | `get` and `export` filter cards by `can_read_entity`, and `save` needs full read access. |
 
-`plugins/themes/attack-fixture/` holds 16 hostile packs, built by `make.py`. They're tested in
+`plugins/themes/attack-fixture/` holds 32 hostile packs, built by `make.py`. They're tested in
 `crates/runewatt-pkg/tests/theme_packs.rs` both through the packer and as hand-crafted zips with
 correct digests. Each one is refused:
 
@@ -537,6 +540,8 @@ correct digests. Each one is refused:
 - wasm in the pack, capabilities in the pack
 - an unconfirmed unlock template
 - unreadable text, tiny text
+- pack font faces the manifest doesn't declare (display, body or mono, in app and dashboard
+  themes), and a face name carrying CSS
 
 The polyglot case installs, but the re-encode strips its payload.
 
@@ -639,9 +644,10 @@ The polyglot case installs, but the re-encode strips its payload.
   - An original neon megacity illustration (`assets/city.webp`, 1672×941, about 320 KiB) covers
     the page under a dark veil (`texture`: `fit: cover`, `veil: 0.8`); the dashboard theme shows
     it as an image background. The manifest's description credits it and condenses its prompt.
-  - Its own fonts (about 48 KiB, latin subsets, weight axes, SIL OFL 1.1 with the license texts
-    in `pkg/fonts/`): Antonio for headings and numbers and Space Grotesk for text. The dashboard
-    theme uses them too (`type.faces`), with the same chamfered corners, pills and square dots.
+  - Its own fonts (about 77 KiB, latin subsets, SIL OFL 1.1 with the license texts in
+    `pkg/fonts/`): Antonio for headings and numbers, Space Grotesk for text, and IBM Plex Mono
+    400 and 500 for captions and code tags (the `mono` face). The dashboard theme uses them too
+    (`type.faces`), with the same chamfered corners, pills and square dots.
   - An *Afterhours* template: the city as a hero card (`layout: hero`) beside the clock,
     thermostat with power draw, scenes as big tiles and room lights, drawn in the app theme
     (`app:nightwire`). Button rows draw as big tiles everywhere under it (`widgets.actions`).
