@@ -116,7 +116,7 @@ describe('finding a place for the home', () => {
     el.querySelector('form[role="search"]')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     await until(() => !!el.querySelector('.lookup-failed'))
     expect(searches()).toHaveLength(1)
-    expect(el.querySelector('.lookup-failed')!.textContent).toContain('turned off in Settings › Local network')
+    expect(el.querySelector('.lookup-failed')!.textContent).toContain('turned off in Settings › Home')
     await wait(SEARCH_PAUSE_MS + 100)
     expect(searches(), 'the pause doesn’t ask again').toHaveLength(1)
   })
