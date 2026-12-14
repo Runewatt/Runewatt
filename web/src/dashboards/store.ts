@@ -8,7 +8,7 @@ import { generateHome, newId, slugify, validateDashboard } from './model'
 import { useThemeStore } from '@/stores/theme'
 import { validateDashboardTheme, fromAppTheme } from './theme'
 import { t as tr } from '@/i18n'
-import type { AssetPayload, Card, Dashboard, DashboardExport, DashboardSummary, DashboardTheme, Section, TemplateEntry, ThemeEntry } from './types'
+import type { ArtworkEntry, AssetPayload, Card, Dashboard, DashboardExport, DashboardSummary, DashboardTheme, Section, TemplateEntry, ThemeEntry } from './types'
 
 const unsupported = (e: unknown) => e instanceof HassCommandError && e.code === 'unknown_command'
 const msgOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -148,7 +148,8 @@ export const useDashboards = defineStore('dashboards', () => {
       }
       const next = await send<Dashboard>({ type: 'runewatt/dashboards/get', dashboard_id: id })
       if (next.theme && !next.theme.startsWith('app:') && !themeFor(next)) await refreshThemes()
-      const refs = JSON.stringify([themeFor(next), next.theme_overrides]).match(/asset:[0-9a-f]{64}/g) ?? []
+      // The theme's background and the image cards' artwork, fetched before the dashboard shows.
+      const refs = JSON.stringify([themeFor(next), next.theme_overrides, next.sections]).match(/asset:[0-9a-f]{64}/g) ?? []
       for (const ref of new Set(refs)) resolveAsset(ref)
       await Promise.all(refs.map((ref) => pendingAssets.get(ref.slice(6))))
       if (sequence !== openSequence) return
@@ -205,6 +206,16 @@ export const useDashboards = defineStore('dashboards', () => {
       pendingAssets.set(id, pending)
     }
     return null
+  }
+
+  /** Images from installed theme packs that an image card can show. */
+  async function listArtwork(): Promise<ArtworkEntry[]> {
+    try {
+      return await send<ArtworkEntry[]>({ type: 'runewatt/dashboards/assets/list' })
+    } catch (e) {
+      if (!unsupported(e)) toasts.push(msgOf(e), 'error')
+      return []
+    }
   }
 
   async function saveTheme(t: DashboardTheme): Promise<DashboardTheme | null> {
@@ -510,7 +521,7 @@ export const useDashboards = defineStore('dashboards', () => {
     supported, list, stored, current, themes, templates, loading, editing, draft, dirty, saving, generatedHome,
     canUndo: computed(() => undoStack.value.length > 0),
     canRedo: computed(() => redoStack.value.length > 0),
-    refreshList, refreshThemes, open, themeFor, resolveAsset, saveTheme, deleteTheme,
+    refreshList, refreshThemes, open, themeFor, resolveAsset, listArtwork, saveTheme, deleteTheme,
     beginEdit, cancelEdit, mutate, undo, redo, addSection, updateSection, moveSection, removeSection,
     upsertCard, removeCard, moveCard, stepCard, resizeCard, setTheme, saveDraft,
     create, saveNew, duplicate, remove, adopt, exportDoc, importDoc,

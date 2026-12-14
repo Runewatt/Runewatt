@@ -350,7 +350,8 @@ pub fn check_files(m: &Manifest, files: &BTreeMap<String, Vec<u8>>) -> Result<()
     }
     for path in &m.templates {
         let d = json_file(files, path)?;
-        validate_dashboard(&d).map_err(|e| Error::Package(format!("{path}: {}", e.join("; "))))?;
+        let d = validate_dashboard(&d).map_err(|e| Error::Package(format!("{path}: {}", e.join("; "))))?;
+        check_template_assets(path, &d, &names)?;
     }
     for (path, bytes) in files {
         if path.starts_with("assets/") {
@@ -358,6 +359,21 @@ pub fn check_files(m: &Manifest, files: &BTreeMap<String, Vec<u8>>) -> Result<()
         }
     }
     crate::pack_fonts::check_files(&m.fonts, files)
+}
+
+/// A template's image cards show only the pack's own images, named by their file (`assets/…`).
+fn check_template_assets(path: &str, d: &Value, names: &[String]) -> Result<()> {
+    for a in crate::dashboard::card_assets(d) {
+        if !a.starts_with("assets/") {
+            return Err(Error::Package(format!(
+                "{path}: an image card in a template shows the pack's own images (assets/…), not {a}"
+            )));
+        }
+        if !names.contains(&a) {
+            return Err(Error::Package(format!("{path}: {a} is not in the theme pack")));
+        }
+    }
+    Ok(())
 }
 
 /// What a theme pack contains, for listings and the consent sheet. Cheap: no image decoding.
@@ -416,6 +432,8 @@ pub struct ThemePackContent {
     pub template_actions: Vec<(String, bool)>,
     /// Font files for the app themes' `font.faces`.
     pub fonts: Vec<crate::pack_fonts::PackFont>,
+    /// The pack's images other than its icon, as `(path, asset id)`: artwork image cards can show.
+    pub artwork: Vec<(String, String)>,
 }
 
 impl ThemePackContent {
@@ -432,6 +450,9 @@ impl ThemePackContent {
             if path.starts_with("assets/") {
                 let img = process_image(path, bytes)?;
                 map.insert(path.clone(), img.id.clone());
+                if m.icon.as_deref() != Some(path.as_str()) {
+                    out.artwork.push((path.clone(), img.id.clone()));
+                }
                 out.images.insert(img.id.clone(), img);
             }
         }
@@ -457,7 +478,9 @@ impl ThemePackContent {
         out.fonts = crate::pack_fonts::extract(&m.fonts, files)?;
         for path in &m.templates {
             let raw = json_file(files, path)?;
-            let d = validate_dashboard(&raw).map_err(|e| Error::Package(format!("{path}: {}", e.join("; "))))?;
+            let mut d = validate_dashboard(&raw).map_err(|e| Error::Package(format!("{path}: {}", e.join("; "))))?;
+            check_template_assets(path, &d, &names)?;
+            crate::dashboard::rewrite_card_assets(&mut d, &map);
             for a in crate::dashboard::dashboard_actions(&d) {
                 if !out.template_actions.contains(&a) {
                     out.template_actions.push(a);
@@ -618,6 +641,44 @@ mod tests {
         assert_eq!(c.app_themes[0]["texture"]["fit"], "cover");
         assert!(c.app_themes[0]["texture"]["image"].as_str().unwrap().starts_with("asset:"));
         assert!(art(MAX_ARTWORK_DIM + 1, 0.85).expect_err("too big").to_string().contains("at most 1920px"));
+    }
+
+    /// A pack whose template has an image card showing `asset`, with a picture at assets/window.png.
+    fn artwork_pack(asset: &str) -> Result<crate::Package> {
+        let asset = asset.to_owned();
+        font_pack(move |m, files| {
+            let d = serde_json::json!({"format": 1, "id": "spaces", "title": "Spaces", "sections": [{"id": "s", "cards": [
+                {"id": "hero", "type": "image", "w": 4, "h": 3, "title": "Home", "options": {"asset": asset, "layout": "hero", "subtitle": "Golden hour"}},
+            ]}]});
+            files.insert("templates/spaces.json".into(), serde_json::to_vec(&d).unwrap());
+            files.insert("assets/window.png".into(), png(32, 20, false));
+            files.insert("assets/icon.png".into(), png(8, 8, false));
+            m["templates"] = serde_json::json!(["templates/spaces.json"]);
+            m["icon"] = "assets/icon.png".into();
+            m["files"] = serde_json::json!({});
+        })
+    }
+
+    #[test]
+    fn templates_show_their_packs_artwork_by_asset_id() {
+        let c = ThemePackContent::extract(&artwork_pack("assets/window.png").unwrap()).unwrap();
+        let shown = c.templates[0].pointer("/sections/0/cards/0/options/asset").and_then(Value::as_str).unwrap();
+        let id = shown.strip_prefix("asset:").expect("rewritten to the re-encoded image's id");
+        assert!(c.images.contains_key(id));
+        // The artwork list names it, and leaves the pack's icon out.
+        assert_eq!(c.artwork, vec![("assets/window.png".to_owned(), id.to_owned())]);
+        // Not in the pack, a URL, or an id from somewhere else: refused when built and when read.
+        for (asset, reason) in [
+            ("assets/door.png", "not in the theme pack"),
+            ("https://evil.example/x.png", "URLs are never allowed"),
+            (&format!("asset:{}", "a".repeat(64)), "the pack's own images"),
+        ] {
+            let err = match artwork_pack(asset) {
+                Err(e) => e.to_string(),
+                Ok(p) => ThemePackContent::extract(&p).map(|_| ()).expect_err(asset).to_string(),
+            };
+            assert!(err.contains(reason), "{asset}: {err}");
+        }
     }
 
     /// The official packs that carry fonts build, and every face their app themes name is served.

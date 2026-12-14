@@ -7,7 +7,7 @@ import type { IconName } from '@/components/icons'
 import { locale, t, type Key } from '@/i18n'
 import { domainOf, entityName, formatNumber } from '@/utils/entity'
 import { CARD_TYPES, type Card, type CardAction, type CardType, type Condition, type Dashboard, type Section, type TapAction } from './types'
-import { validateOverride, type Checked } from './theme'
+import { validAssetRef, validateOverride, type Checked } from './theme'
 import { MAP_DOMAINS } from './map'
 
 export const MAX_SECTIONS = 20
@@ -20,6 +20,10 @@ export const MAX_TEMPLATE_PLACEHOLDERS = 20
 export const MAX_MARKDOWN_LEN = 2000
 export const MAX_CONDITIONS = 6
 export const MAX_BADGES = 8
+/** An image card's caption under its title. */
+export const MAX_SUBTITLE_LEN = 80
+/** `photo` fills the card with the picture; `hero` frames it over a caption. */
+export const IMAGE_LAYOUTS = ['photo', 'hero'] as const
 export const MAX_DASHBOARD_BYTES = 256 * 1024
 
 export const SENSITIVE_SERVICES = new Set([
@@ -48,7 +52,7 @@ export const OPTION_KEYS: Record<CardType, string[]> = {
   list: ['filter', 'empty'],
   'button-row': [],
   'value-text': ['template', 'size'],
-  image: ['fit', 'camera_view'],
+  image: ['fit', 'camera_view', 'asset', 'layout', 'subtitle'],
   glance: ['columns', 'show_name', 'show_state'],
   button: ['icon', 'show_state'],
   area: ['area'],
@@ -530,6 +534,10 @@ function checkOptions(v: V, path: string, o: Card) {
     case 'image':
       choice('fit', ['cover', 'contain'])
       choice('camera_view', ['auto', 'live'])
+      // Theme-pack artwork: an installed `asset:<id>`, or `assets/…` in a pack's own template. Never a URL.
+      if (op.asset !== undefined && !validAssetRef(op.asset)) v.bad(`${path}.asset`, 'tz.asset', { dir: 'assets/…' })
+      choice('layout', IMAGE_LAYOUTS)
+      text('subtitle', MAX_SUBTITLE_LEN)
       break
     case 'glance':
       int('columns', 2, 8)
@@ -609,7 +617,8 @@ function checkCard(v: V, path: string, c: unknown, ids: Set<string>) {
   if (o.h !== undefined && !(Number.isInteger(o.h) && o.h >= 1 && o.h <= 6)) v.bad(`${path}.h`, 'vx.whole', { min: 1, max: 6 })
   if (o.title !== undefined && (typeof o.title !== 'string' || o.title.length > 60)) v.bad(`${path}.title`, 'vx.text_len', { min: 0, max: 60 })
   if (o.entity === undefined) {
-    if (NEEDS_ENTITY.includes(o.type)) v.bad(`${path}.entity`, 'vx.required')
+    // An image card showing theme-pack artwork needs no device.
+    if (NEEDS_ENTITY.includes(o.type) && !(o.type === 'image' && isObj(o.options) && o.options.asset !== undefined)) v.bad(`${path}.entity`, 'vx.required')
   } else if (!validEntityId(o.entity)) v.bad(`${path}.entity`, 'vx.entity', { example: 'light.kitchen' })
   else {
     const d = domainOf(o.entity)

@@ -14,6 +14,7 @@
 //   runewatt/dashboards/templates/list               -> TemplateEntry[]
 //   runewatt/dashboards/templates/adopt {pack_id, template_id, title?} -> Dashboard
 //   runewatt/dashboards/asset {asset_id}             -> {content_type, data (base64), width, height}
+//   runewatt/dashboards/assets/list                  -> ArtworkEntry[]
 //   runewatt/dashboards/font {font_id}               -> {content_type, data (base64)}
 
 export const CARD_TYPES = [
@@ -130,6 +131,12 @@ export interface CardOptions {
   fit?: 'cover' | 'contain'
   /** image, for a camera: a refreshing snapshot (auto) or the live video. */
   camera_view?: 'auto' | 'live'
+  /** image: artwork from an installed theme pack (`asset:<id>`; `assets/…` only in a pack's own template). */
+  asset?: string
+  /** image: `photo` fills the card; `hero` frames the picture over its title and subtitle. */
+  layout?: 'photo' | 'hero'
+  /** image: a line under the title (at most 80 characters). */
+  subtitle?: string
   /** chart: line | area | bar; clock: digital | analog */
   style?: 'line' | 'area' | 'bar' | 'digital' | 'analog'
   /** list: show only these rows. */
@@ -245,6 +252,17 @@ export interface DashboardExport {
   kind: 'runewatt-dashboard-export'
   dashboard: Dashboard
   themes: DashboardTheme[]
+}
+
+/** An image an installed theme pack carries, for image cards to show. */
+export interface ArtworkEntry {
+  asset_id: string
+  pack_id: string
+  pack_name: string
+  /** Its file in the pack (`assets/…`). */
+  path: string
+  width: number
+  height: number
 }
 
 export interface AssetPayload {

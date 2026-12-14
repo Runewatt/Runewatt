@@ -1733,7 +1733,7 @@
  {
   "id": "runewatt.theme_hana",
   "name": "Hana",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "An anime slice-of-life look for the whole app and its dashboards: a quiet apartment at golden hour, with lavender ink, coral warmth and soft paper surfaces. Rounded Nunito type, cozy round corners and gentle shadows, and an original illustration of a sunlit living room glowing softly behind the page. Includes the Hana dashboard theme and a Little spaces home dashboard. Artwork: an original illustration generated for this pack (prompt: an original Japanese slice-of-life anime illustration of an inviting modern apartment living room at sunset; big balcony windows with low warm orange sunlight and a quiet periwinkle skyline; an original adult woman reading on a window seat, a small cat on the couch, houseplants, books and a soft cream sofa; clean cel-shaded shapes with painterly light, dark navy outlines, peach and coral sunlight, lavender shadows; no known characters, logos or text).",
   "keywords": [
    "theme",
@@ -1950,10 +1950,14 @@
       "cards": [
        {
         "id": "hello",
-        "type": "markdown",
+        "type": "image",
         "w": 4,
+        "h": 3,
+        "title": "Welcome home.",
         "options": {
-         "text": "# Welcome home.\nA familiar place. A softer pace. Everything just as you like it."
+         "asset": "assets/window.webp",
+         "layout": "hero",
+         "subtitle": "A familiar place. A softer pace. Everything just as you like it."
         }
        },
        {
@@ -1963,7 +1967,8 @@
         "options": {
          "style": "digital",
          "date": true
-        }
+        },
+        "h": 3
        }
       ]
      },
@@ -2377,7 +2382,7 @@
  {
   "id": "runewatt.theme_nightwire",
   "name": "Nightwire",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A cyberpunk look for the whole app and its dashboards: a rain-dark terminal with cyan instruments, acid-yellow controls and hot-pink edges. Antonio capitals over Space Grotesk text, panels cut at opposite corners, a faint cyan grid, and an original neon megacity illustration behind it all. Includes the Nightwire dashboard theme and an Afterhours home dashboard. Artwork: an original illustration generated for this pack (prompt: a cyberpunk megacity at night seen from a high, rain-soaked apartment balcony; stacked towers, cables and patched hardware; electric cyan and hot-magenta light with acid-yellow accents through smoky rain; the city massed to the right, the left kept dark for overlaid text; no people, text, logos or known characters).",
   "keywords": [
    "theme",
@@ -2632,10 +2637,14 @@
       "cards": [
        {
         "id": "welcome",
-        "type": "markdown",
+        "type": "image",
         "w": 4,
+        "h": 3,
+        "title": "Home. Rewired.",
         "options": {
-         "text": "# HOME. REWIRED.\nYour space. Your system. Every zone on one line.\n\n**SYSTEM ONLINE**"
+         "asset": "assets/city.webp",
+         "layout": "hero",
+         "subtitle": "Your space. Your system. Every zone on one line."
         }
        },
        {
@@ -2645,7 +2654,8 @@
         "options": {
          "style": "digital",
          "date": true
-        }
+        },
+        "h": 3
        }
       ]
      },
@@ -2836,8 +2846,8 @@
  {
   "id": "runewatt.theme_shipboard",
   "name": "Shipboard",
-  "version": "0.1.0",
-  "description": "A sci-fi bridge console for the whole app: flat pastel panels in peach, amber, lavender and periwinkle on black, a navigation rail of color blocks joined by a rounded elbow to a bar across the top, tall condensed caps headings and numbers in Antonio over IBM Plex Mono text, big readings in periwinkle blocks, segmented sliders and bar charts, joined rows of keys, short codes on tile names, round pill buttons and no gradients or bevels.",
+  "version": "0.2.0",
+  "description": "A sci-fi bridge console for the whole app: flat pastel panels in peach, amber, lavender and periwinkle on black, a navigation rail of color blocks joined by a rounded elbow to a bar across the top, tall condensed caps headings and numbers in Antonio over IBM Plex Mono text, big readings in periwinkle blocks, segmented sliders and bar charts, joined rows of keys, short codes on tile names, round pill buttons and no gradients or bevels. Includes a Bridge home dashboard with an original deck-plan picture drawn for this pack.",
   "keywords": [
    "theme",
    "app theme",
@@ -2961,8 +2971,174 @@
     }
    }
   ],
-  "templates": [],
-  "images": [],
+  "templates": [
+   {
+    "format": 1,
+    "id": "bridge",
+    "title": "Bridge",
+    "icon": "mdi:console",
+    "theme": "app:shipboard",
+    "sections": [
+     {
+      "id": "decks",
+      "title": "Deck plan",
+      "icon": "mdi:floor-plan",
+      "span": 2,
+      "columns": 6,
+      "cards": [
+       {
+        "id": "plan",
+        "type": "image",
+        "w": 4,
+        "h": 3,
+        "title": "All decks",
+        "options": {
+         "asset": "assets/deck-plan.webp",
+         "layout": "hero",
+         "subtitle": "Every room, every system, one console."
+        }
+       },
+       {
+        "id": "clock",
+        "type": "clock",
+        "w": 2,
+        "h": 3,
+        "options": {
+         "style": "digital",
+         "date": true
+        }
+       }
+      ]
+     },
+     {
+      "id": "environment",
+      "title": "Environment",
+      "icon": "mdi:thermostat",
+      "columns": 6,
+      "cards": [
+       {
+        "id": "climate",
+        "type": "tile",
+        "entity": "climate.living_room",
+        "w": 4,
+        "h": 2
+       },
+       {
+        "id": "weather",
+        "type": "weather",
+        "entity": "weather.home",
+        "w": 2,
+        "h": 2
+       }
+      ]
+     },
+     {
+      "id": "conditions",
+      "title": "Conditions",
+      "icon": "mdi:flash-outline",
+      "columns": 6,
+      "cards": [
+       {
+        "id": "modes",
+        "type": "button-row",
+        "w": 6,
+        "title": "Conditions",
+        "actions": [
+         {
+          "label": "Day watch",
+          "icon": "mdi:weather-sunny",
+          "service": "scene.turn_on",
+          "target": {
+           "entity_id": [
+            "scene.morning"
+           ]
+          }
+         },
+         {
+          "label": "Night watch",
+          "icon": "mdi:weather-night",
+          "service": "scene.turn_on",
+          "target": {
+           "entity_id": [
+            "scene.good_night"
+           ]
+          }
+         },
+         {
+          "label": "All dark",
+          "icon": "mdi:lightbulb-off-outline",
+          "service": "light.turn_off",
+          "target": {
+           "entity_id": [
+            "light.living_room_ceiling",
+            "light.living_room_lamp",
+            "light.kitchen_pendants",
+            "light.hallway",
+            "light.office_desk"
+           ]
+          }
+         }
+        ]
+       },
+       {
+        "id": "readout",
+        "type": "value-text",
+        "w": 6,
+        "options": {
+         "template": "INDOOR {{ state(sensor.living_room_temperature) | round(1) }}\u00b0 / HUMIDITY {{ state(sensor.living_room_humidity) | round(0) }}% / OUTSIDE {{ state(sensor.outdoor_temperature) | round(1) }}\u00b0",
+         "size": "s"
+        }
+       }
+      ]
+     },
+     {
+      "id": "rooms",
+      "title": "Rooms",
+      "icon": "mdi:door",
+      "span": 2,
+      "columns": 6,
+      "cards": [
+       {
+        "id": "living",
+        "type": "slider",
+        "w": 2,
+        "title": "Living room",
+        "entity": "light.living_room_ceiling",
+        "options": {
+         "attribute": "brightness"
+        }
+       },
+       {
+        "id": "kitchen",
+        "type": "toggle",
+        "title": "Kitchen",
+        "entity": "light.kitchen_pendants"
+       },
+       {
+        "id": "bedroom",
+        "type": "toggle",
+        "title": "Bedroom",
+        "entity": "light.bedroom_bedside"
+       },
+       {
+        "id": "entry",
+        "type": "toggle",
+        "title": "Entry",
+        "entity": "light.hallway"
+       },
+       {
+        "id": "lock",
+        "type": "tile",
+        "entity": "lock.front_door"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "images": [
+   "assets/deck-plan.webp"
+  ],
   "fonts": [
    {
     "family": "Antonio",

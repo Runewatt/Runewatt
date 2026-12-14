@@ -184,6 +184,11 @@ rules that touch the rest of the UI:
 - **Cards are built on the same tokens as app tiles,** so an app tile and a dashboard card look the
   same under the same palette. Per-card-type styles (`cards.<type>`) and the override cascade
   (dashboard, then section, then card) only change values, never structure.
+- **Pack artwork on cards.** An image card can show an installed theme pack's picture
+  (`options.asset`), as a photo edge to edge or, with `layout: hero`, framed inside the card
+  (`--radius-s` corners, a hairline in `line`) over a caption: the title in the display face at
+  `--t-l` with the theme's title case, and a muted subtitle. The editor picks the picture from
+  thumbnails of every installed pack image (docs/dashboards.md, "Pack artwork").
 
 ### Modes
 

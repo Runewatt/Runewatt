@@ -14,10 +14,14 @@
       "cards": [
         {
           "id": "welcome",
-          "type": "markdown",
+          "type": "image",
           "w": 4,
+          "h": 3,
+          "title": "Home. Rewired.",
           "options": {
-            "text": "# HOME. REWIRED.\nYour space. Your system. Every zone on one line.\n\n**SYSTEM ONLINE**"
+            "asset": "assets/city.webp",
+            "layout": "hero",
+            "subtitle": "Your space. Your system. Every zone on one line."
           }
         },
         {
@@ -27,7 +31,8 @@
           "options": {
             "style": "digital",
             "date": true
-          }
+          },
+          "h": 3
         }
       ]
     },

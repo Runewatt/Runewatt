@@ -43,6 +43,8 @@ struct PackCache {
     app_themes: Vec<Value>,
     templates: Vec<Value>,
     images: HashMap<String, ProcessedImage>,
+    /// The packs' images other than their icons, for image cards: `{asset_id, pack_id, pack_name, path, width, height}`.
+    artwork: Vec<Value>,
     /// font id (sha256 of the WOFF2) → bytes, for app themes' `font.faces`.
     fonts: HashMap<String, Vec<u8>>,
 }
@@ -264,6 +266,14 @@ impl DashboardSystem {
                             "actions": actions, "dashboard": d,
                         }));
                     }
+                    for (path, id) in &c.artwork {
+                        if let Some(img) = c.images.get(id) {
+                            next.artwork.push(json!({
+                                "asset_id": id, "pack_id": m.id, "pack_name": m.name, "path": path,
+                                "width": img.width, "height": img.height,
+                            }));
+                        }
+                    }
                     next.images.extend(c.images);
                     next.fonts.extend(c.fonts.into_iter().map(|f| (f.id, f.bytes)));
                 }
@@ -294,6 +304,12 @@ impl DashboardSystem {
     pub fn template_list(&self) -> Vec<Value> {
         self.refresh_packs();
         self.packs.lock().templates.clone()
+    }
+
+    /// Images from installed theme packs that an image card can show (not the packs' icons).
+    pub fn artwork_list(&self) -> Vec<Value> {
+        self.refresh_packs();
+        self.packs.lock().artwork.clone()
     }
 
     pub fn asset(&self, id: &str) -> Result<Value, WsError> {
@@ -410,9 +426,20 @@ impl DashboardSystem {
     }
 
     pub fn save(&self, input: &Value, ed: impl Into<Editor>) -> Result<Value, WsError> {
+        self.save_keeping(input, ed, None)
+    }
+
+    /// Save, letting image cards keep the artwork `kept` already showed (a copy of a dashboard
+    /// whose pack was uninstalled since). Without it, the artwork the stored version shows.
+    fn save_keeping(&self, input: &Value, ed: impl Into<Editor>, kept: Option<&Value>) -> Result<Value, WsError> {
         let ed: Editor = ed.into();
         let d = validate_dashboard(input).map_err(invalid)?;
         self.check_theme_ref(&d)?;
+        let before = match kept {
+            Some(k) => Some(k.clone()),
+            None => d["id"].as_str().and_then(|id| self.dashboards.read().get(id).cloned()),
+        };
+        self.check_card_assets(&d, before.as_ref())?;
         // A token that can't read every entity can't save a dashboard over one it was only
         // shown a filtered view of (it would silently drop the owner's cards).
         Self::require_full_view(&ed.scopes)?;
@@ -491,11 +518,11 @@ impl DashboardSystem {
         let title = title
             .map(str::to_owned)
             .unwrap_or_else(|| format!("{} copy", src["title"].as_str().unwrap_or("Dashboard")));
-        let mut d = src;
+        let mut d = src.clone();
         d.as_object_mut().map(|o| o.remove("generated"));
         d["id"] = json!(self.unique_id(&title));
         d["title"] = json!(title.chars().take(60).collect::<String>());
-        self.save(&d, ed)
+        self.save_keeping(&d, ed, Some(&src))
     }
 
     /// Import an exported dashboard (and any user themes it carries) under a fresh id.
@@ -578,6 +605,29 @@ impl DashboardSystem {
             .expect("config dir")
             .save(&list)
             .map_err(|e| err("unknown_error", e.to_string()))
+    }
+
+    /// An image card shows only artwork from an installed theme pack, by asset id. Artwork the
+    /// dashboard already showed stays, so uninstalling a pack doesn't stop it being edited (the
+    /// card shows its placeholder until the pack is back).
+    fn check_card_assets(&self, d: &Value, before: Option<&Value>) -> Result<(), WsError> {
+        let had = before.map(runewatt_pkg::dashboard::card_assets).unwrap_or_default();
+        let new: Vec<String> =
+            runewatt_pkg::dashboard::card_assets(d).into_iter().filter(|a| !had.contains(a)).collect();
+        if new.is_empty() {
+            return Ok(());
+        }
+        self.refresh_packs();
+        let cache = self.packs.lock();
+        for a in new {
+            let installed = a.strip_prefix("asset:").is_some_and(|id| cache.images.contains_key(id));
+            if !installed {
+                return Err(WsError::invalid(format!(
+                    "an image card shows {a}, which is not an installed theme-pack image"
+                )));
+            }
+        }
+        Ok(())
     }
 
     /// A user theme may reference an image only by the id of an installed pack asset.
@@ -1063,6 +1113,8 @@ impl WsExtension for DashboardsExt {
                     "properties": {"pack_id": {"type": "string"}, "template_id": {"type": "string"}, "title": {"type": "string"}}})),
             WsCommandSpec::new("runewatt/dashboards/asset", Need::DashboardsRead, "A re-encoded theme-pack image by asset id (base64)")
                 .params(json!({"type": "object", "required": ["asset_id"], "properties": {"asset_id": {"type": "string"}}})),
+            WsCommandSpec::new("runewatt/dashboards/assets/list", Need::DashboardsRead, "Images from installed theme packs that image cards can show (not the packs' icons)")
+                .result(json!({"type": "array", "items": OBJ()})),
             WsCommandSpec::new("runewatt/dashboards/font", Need::DashboardsRead, "A theme-pack font (WOFF2) by font id (base64)")
                 .params(json!({"type": "object", "required": ["font_id"], "properties": {"font_id": {"type": "string"}}})),
             WsCommandSpec::new("runewatt/dashboards/run_action", Need::ServicesCall, "Run a stored dashboard action as the caller (targets re-checked; sensitive or less-trusted actions need confirmed: true)")
@@ -1128,6 +1180,7 @@ impl WsExtension for DashboardsExt {
                         "asset" => {
                             sys.asset(req.str("asset_id").ok_or_else(|| WsError::invalid("asset_id is required"))?)
                         }
+                        "assets/list" => Ok(Value::from(sys.artwork_list())),
                         "font" => sys.font(req.str("font_id").ok_or_else(|| WsError::invalid("font_id is required"))?),
                         _ => Err(WsError::new("unknown_command", "Unknown command.")),
                     }
@@ -1303,6 +1356,30 @@ mod tests {
         t["background"]["asset"] = json!(format!("asset:{}", "a".repeat(64)));
         assert!(sys.save_theme(&t, &admin).is_err(), "asset ids must be installed images");
         assert!(sys.asset("../../etc/passwd").is_err());
+    }
+
+    #[test]
+    fn image_cards_show_only_installed_artwork() {
+        let dir = tempfile::tempdir().unwrap();
+        let sys = DashboardSystem::load(dir.path(), None);
+        let admin = ScopeSet::admin();
+        let with = |asset: &str| {
+            let mut d = dash("art");
+            d["sections"][0]["cards"] =
+                json!([{"id": "hero", "type": "image", "options": {"asset": asset, "layout": "hero"}}]);
+            d
+        };
+        // A pack path is only for a pack's own template, and an id must be an installed image.
+        assert!(sys.save(&with("assets/window.webp"), &admin).is_err());
+        let id = format!("asset:{}", "a".repeat(64));
+        let e = sys.save(&with(&id), &admin).unwrap_err();
+        assert!(e.message.contains("not an installed theme-pack image"), "{}", e.message);
+        assert!(sys.artwork_list().is_empty());
+        // Artwork a dashboard already shows stays when its pack goes (here: was never there),
+        // so the dashboard can still be edited and copied.
+        sys.dashboards.write().insert("art".into(), validate_dashboard(&with(&id)).unwrap());
+        sys.save(&with(&id), &admin).unwrap();
+        sys.duplicate("art", Some("Art copy"), &admin).unwrap();
     }
 
     /// A dashboard, the themes or the metadata whose file can't be read at start (here a folder

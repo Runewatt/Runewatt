@@ -262,6 +262,42 @@
    "options": {
     "card": "clock_2"
    }
+  },
+  {
+   "id": "hero1",
+   "type": "image",
+   "w": 4,
+   "h": 3,
+   "title": "Little spaces",
+   "options": {
+    "asset": "asset:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "layout": "hero",
+    "subtitle": "Golden hour at home"
+   }
+  },
+  {
+   "id": "hero2",
+   "type": "image",
+   "options": {
+    "asset": "asset:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "fit": "contain"
+   },
+   "entities": [
+    "light.kitchen"
+   ],
+   "tap_action": {
+    "action": "navigate",
+    "dashboard": "rooms"
+   }
+  },
+  {
+   "id": "hero3",
+   "type": "image",
+   "entity": "camera.porch",
+   "options": {
+    "layout": "hero",
+    "subtitle": "Front porch"
+   }
   }
  ],
  "reject_cards": [
@@ -954,6 +990,88 @@
     },
     "tap_action": {
      "action": "toggle"
+    }
+   }
+  },
+  {
+   "why": "image artwork from a URL",
+   "card": {
+    "id": "r1",
+    "type": "image",
+    "options": {
+     "asset": "https://evil.example/x.png"
+    }
+   }
+  },
+  {
+   "why": "image artwork outside the pack",
+   "card": {
+    "id": "r2",
+    "type": "image",
+    "options": {
+     "asset": "assets/../x.png"
+    }
+   }
+  },
+  {
+   "why": "image artwork that isn't a raster file",
+   "card": {
+    "id": "r3",
+    "type": "image",
+    "options": {
+     "asset": "assets/x.svg"
+    }
+   }
+  },
+  {
+   "why": "image artwork id that isn't a sha256",
+   "card": {
+    "id": "r4",
+    "type": "image",
+    "options": {
+     "asset": "asset:ABC"
+    }
+   }
+  },
+  {
+   "why": "image layout outside the list",
+   "card": {
+    "id": "r5",
+    "type": "image",
+    "options": {
+     "asset": "asset:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+     "layout": "banner"
+    }
+   }
+  },
+  {
+   "why": "image subtitle over 80 characters",
+   "card": {
+    "id": "r6",
+    "type": "image",
+    "options": {
+     "asset": "asset:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+     "subtitle": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   }
+  },
+  {
+   "why": "image with neither a device nor artwork",
+   "card": {
+    "id": "r7",
+    "type": "image",
+    "options": {
+     "layout": "hero"
+    }
+   }
+  },
+  {
+   "why": "subtitle on a card other than image",
+   "card": {
+    "id": "r8",
+    "type": "button",
+    "options": {
+     "subtitle": "Hi"
     }
    }
   }

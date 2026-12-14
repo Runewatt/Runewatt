@@ -86,6 +86,13 @@ fn app_theme_packs_build_and_extract() {
         assert!(back.manifest().capabilities.is_empty(), "{name}: theme packs need no permissions");
         let summary = runewatt_pkg::theme_pack::summary(&back).unwrap();
         assert_eq!(summary.app_themes.len(), c.app_themes.len(), "{name}");
+        // Template image cards end up naming the pack's own re-encoded artwork.
+        for t in &c.templates {
+            for a in runewatt_pkg::dashboard::card_assets(t) {
+                let id = a.strip_prefix("asset:").unwrap_or_else(|| panic!("{name}: {a} was not rewritten"));
+                assert!(c.artwork.iter().any(|(_, x)| x == id), "{name}: {a} is not the pack's artwork");
+            }
+        }
         seen += 1;
     }
     assert!(seen >= 15, "expected the app-theme packs in {}", themes_dir().display());

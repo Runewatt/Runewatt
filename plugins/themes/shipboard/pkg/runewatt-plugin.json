@@ -3,9 +3,9 @@
   "kind": "theme",
   "id": "runewatt.theme_shipboard",
   "name": "Shipboard",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api": "0.1.0",
-  "description": "A sci-fi bridge console for the whole app: flat pastel panels in peach, amber, lavender and periwinkle on black, a navigation rail of color blocks joined by a rounded elbow to a bar across the top, tall condensed caps headings and numbers in Antonio over IBM Plex Mono text, big readings in periwinkle blocks, segmented sliders and bar charts, joined rows of keys, short codes on tile names, round pill buttons and no gradients or bevels.",
+  "description": "A sci-fi bridge console for the whole app: flat pastel panels in peach, amber, lavender and periwinkle on black, a navigation rail of color blocks joined by a rounded elbow to a bar across the top, tall condensed caps headings and numbers in Antonio over IBM Plex Mono text, big readings in periwinkle blocks, segmented sliders and bar charts, joined rows of keys, short codes on tile names, round pill buttons and no gradients or bevels. Includes a Bridge home dashboard with an original deck-plan picture drawn for this pack.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -23,6 +23,9 @@
   ],
   "app_themes": [
     "app-themes/shipboard.json"
+  ],
+  "templates": [
+    "templates/bridge.json"
   ],
   "fonts": [
     {

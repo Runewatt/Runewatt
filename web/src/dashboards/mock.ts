@@ -8,7 +8,7 @@ import { validateDashboard, dashboardActions, slugify } from './model'
 import { validateDashboardTheme } from './theme'
 import { validateTheme, type Theme } from '@/themes/schema'
 import { checkPackFaces, type PackFace } from '@/themes/packFonts'
-import type { Dashboard, DashboardTheme, TemplateEntry, ThemeEntry } from './types'
+import type { ArtworkEntry, Dashboard, DashboardTheme, TemplateEntry, ThemeEntry } from './types'
 import type { InstalledPlugin, RegistryPlugin } from '@/plugins/types'
 
 interface DemoPack {
@@ -67,6 +67,20 @@ function packThemes(p: DemoPack): DashboardTheme[] {
     if (t.background?.kind === 'image' && t.background.asset.startsWith('assets/')) t.background.asset = `asset:${demoAssetId(p.id, t.background.asset)}`
     return [t]
   })
+}
+
+/** A pack's templates, with their image cards' `assets/…` pointed at asset ids as the server does. */
+function packTemplates(p: DemoPack): Dashboard[] {
+  return (p.templates as Dashboard[]).map((raw) => {
+    const d = structuredClone(raw)
+    for (const s of d.sections) for (const c of s.cards) if (c.options?.asset?.startsWith('assets/')) c.options.asset = `asset:${demoAssetId(p.id, c.options.asset)}`
+    return d
+  })
+}
+
+/** Every image card's artwork in a dashboard. */
+function cardAssets(d: Dashboard | undefined): string[] {
+  return (d?.sections ?? []).flatMap((s) => s.cards.flatMap((c) => (c.options?.asset ? [c.options.asset] : [])))
 }
 
 function packAppThemes(p: DemoPack): Theme[] {
@@ -144,7 +158,7 @@ export class DashboardsMock {
 
   templateList(): TemplateEntry[] {
     return this.packs().flatMap((p) =>
-      (p.templates as Dashboard[]).map((d) => ({ pack_id: p.id, pack_name: p.name, template_id: d.id, title: d.title, actions: dashboardActions(d), dashboard: d })),
+      packTemplates(p).map((d) => ({ pack_id: p.id, pack_name: p.name, template_id: d.id, title: d.title, actions: dashboardActions(d), dashboard: d })),
     )
   }
 
@@ -154,11 +168,21 @@ export class DashboardsMock {
     for (let n = 2; ; n++) if (!this.dashboards.has(`${base}-${n}`)) return `${base}-${n}`
   }
 
-  private save(d: Dashboard): Dashboard {
+  /** Images from the installed packs that image cards can show (not the packs' icons). */
+  artworkList(): ArtworkEntry[] {
+    return this.packs().flatMap((p) => p.images.map((path) => ({ asset_id: demoAssetId(p.id, path), pack_id: p.id, pack_name: p.name, path, width: 1600, height: 1000 })))
+  }
+
+  private save(d: Dashboard, kept?: Dashboard): Dashboard {
     const { generated, ...rest } = d
     void generated
     const r = validateDashboard(rest)
     if (!r.ok) throw new MockError('invalid_format', r.errors.slice(0, 8).join('; '))
+    // Image cards show installed pack artwork only, keeping what the dashboard already showed.
+    const had = cardAssets(kept ?? this.dashboards.get(rest.id))
+    const installed = new Set(this.artworkList().map((a) => `asset:${a.asset_id}`))
+    const stray = cardAssets(rest as Dashboard).find((a) => !had.includes(a) && !installed.has(a))
+    if (stray) throw new MockError('invalid_format', `an image card shows ${stray}, which is not an installed theme-pack image`)
     if (rest.theme?.startsWith('user:') && !this.themes.has(rest.theme.slice(5))) throw new MockError('invalid_format', `no user theme ${rest.theme.slice(5)}`)
     if (!this.dashboards.has(rest.id) && this.dashboards.size >= 50) throw new MockError('not_allowed', 'at most 50 dashboards')
     const copy = structuredClone(rest) as Dashboard
@@ -197,7 +221,7 @@ export class DashboardsMock {
         const src = this.dashboards.get(id())
         if (!src) throw new MockError('not_found', `no dashboard ${id()}`)
         const title = typeof msg.title === 'string' ? msg.title : `${src.title} copy`
-        return this.save({ ...structuredClone(src), id: this.uniqueId(title), title })
+        return this.save({ ...structuredClone(src), id: this.uniqueId(title), title }, src)
       }
       case 'export': {
         const d = this.dashboards.get(id())
@@ -236,6 +260,8 @@ export class DashboardsMock {
         return this.templateList()
       case 'app_themes/list':
         return this.appThemeList()
+      case 'assets/list':
+        return this.artworkList()
       case 'templates/adopt': {
         const t = this.templateList().find((x) => x.pack_id === msg.pack_id && x.template_id === msg.template_id)
         if (!t) throw new MockError('not_found', 'no such template')

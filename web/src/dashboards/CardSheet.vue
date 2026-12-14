@@ -8,6 +8,10 @@ import { CARD_TYPES, type Card, type CardAction, type CardType } from './types'
 import { CARD_INFO, cardBlurb, cardTitle, GAUGE_DOMAINS, IMAGE_DOMAINS, TOGGLE_DOMAINS, defaultSize, isSensitiveService, parseTemplate, renderTemplate, validateDashboard } from './model'
 import { contrast, normalizeHex } from './theme'
 import CardExtras from './CardExtras.vue'
+import NewPip from '@/components/NewPip.vue'
+import { markSeen } from '@/news'
+import { useDashboards } from './store'
+import type { ArtworkEntry } from './types'
 import { MAP_DOMAINS } from './map'
 import type { CodeCard } from '@/codecards/model'
 import { pageKey, type PluginPage } from '@/plugin-ui/types'
@@ -102,9 +106,11 @@ const candidates = computed(() => {
 const needs = computed(() => (draft.value ? CARD_INFO[draft.value.type].needs : 'entity'))
 // Buttons work without a device (navigate, call) but can show and toggle one.
 const picksOne = computed(() => needs.value === 'entity' || draft.value?.type === 'button')
+// An image card showing theme-pack artwork needs no device either.
+const deviceOptional = computed(() => needs.value === 'none' || (draft.value?.type === 'image' && !!draft.value.options?.asset))
 function pickOne(id: string) {
   const d = draft.value!
-  if (d.type === 'button' && d.entity === id) delete d.entity
+  if (deviceOptional.value && d.entity === id) delete d.entity
   else Object.assign(d, { entity: id }, defaultSize(d.type, id))
 }
 
@@ -118,6 +124,25 @@ function toggleEntity(id: string) {
 
 // ---- options ----
 const opt = computed(() => (draft.value!.options ??= {}))
+
+// ---- image cards: artwork from installed theme packs ----
+const dashboards = useDashboards()
+const artwork = ref<ArtworkEntry[] | null>(null)
+async function loadArtwork() {
+  if (!artwork.value) artwork.value = await dashboards.listArtwork()
+}
+const artRef = (a: ArtworkEntry) => `asset:${a.asset_id}`
+/** A thumbnail: the blob: URL of the re-encoded image, once it has come. */
+const thumb = (a: ArtworkEntry) => dashboards.resolveAsset(artRef(a))
+function setArtwork(a: ArtworkEntry | null) {
+  const o = opt.value
+  if (a) o.asset = artRef(a)
+  else {
+    delete o.asset
+    delete o.layout
+    delete o.subtitle
+  }
+}
 const templateError = computed(() => {
   const t = draft.value?.options?.template
   if (draft.value?.type !== 'value-text' || t === undefined) return ''
@@ -190,6 +215,7 @@ watch(
   () => draft.value?.type,
   (t) => {
     if (t === 'code') void loadCodeCards()
+    if (t === 'image') void loadArtwork()
     if (t === 'plugin') void loadPluginPages()
   },
   { immediate: true },
@@ -234,6 +260,7 @@ function save() {
   if (!draft.value || errors.value.length) return
   const c = draft.value
   if (c.title === '') delete c.title
+  if (c.options?.subtitle === '') delete c.options.subtitle
   if (c.options && !Object.keys(c.options).length) delete c.options
   emit('save', c)
 }
@@ -262,7 +289,7 @@ function save() {
         </label>
 
         <div v-if="picksOne || needs === 'entities'" class="field">
-          <span>{{ picksOne ? (needs === 'none' ? tr('cs.device_opt') : tr('cs.device')) : tr('cs.devices', { count: draft.entities?.length ?? 0 }) }}</span>
+          <span>{{ picksOne ? (deviceOptional ? tr('cs.device_opt') : tr('cs.device')) : tr('cs.devices', { count: draft.entities?.length ?? 0 }) }}</span>
           <input v-model="query" class="input" type="search" :placeholder="tr('cs.search')" :aria-label="tr('cs.search_label')" />
           <ul class="picker" role="listbox" :aria-multiselectable="!picksOne">
             <li v-for="e in candidates" :key="e.entity_id">
@@ -319,7 +346,46 @@ function save() {
           </div>
         </template>
 
-        <label v-if="draft.type === 'image' && draft.entity && domainOf(draft.entity) === 'camera'" class="field">
+        <template v-if="draft.type === 'image'">
+          <div class="field">
+            <span id="cs-art-label">{{ tr('cs.picture') }}<NewPip id="pack-artwork-cards" /></span>
+            <div class="art" role="radiogroup" v-roving.manual aria-labelledby="cs-art-label">
+              <button type="button" role="radio" class="art-pick" :class="{ picked: !opt.asset }" :aria-checked="!opt.asset" @click="setArtwork(null)">
+                <span class="art-thumb none-thumb"><Icon name="image" :size="22" /></span>
+                <span class="art-name">{{ tr('cs.device_picture') }}</span>
+              </button>
+              <button
+                v-for="a in artwork ?? []"
+                :key="a.asset_id"
+                type="button"
+                role="radio"
+                class="art-pick"
+                :class="{ picked: opt.asset === artRef(a) }"
+                :aria-checked="opt.asset === artRef(a)"
+                @click="setArtwork(a), markSeen('pack-artwork-cards')"
+              >
+                <span class="art-thumb"><img v-if="thumb(a)" :src="thumb(a)!" alt="" /></span>
+                <span class="art-name">{{ a.pack_name }}</span>
+              </button>
+            </div>
+            <p v-if="artwork && !artwork.length" class="hint">{{ tr('cs.no_artwork') }}</p>
+          </div>
+          <div class="row2">
+            <label class="field">
+              <span>{{ tr('cs.layout') }}</span>
+              <select v-model="opt.layout" class="input">
+                <option :value="undefined">{{ tr('cs.layout_photo') }}</option>
+                <option value="hero">{{ tr('cs.layout_hero') }}</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>{{ tr('cs.subtitle') }}</span>
+              <input v-model="opt.subtitle" class="input" maxlength="80" :placeholder="tr('cs.optional')" />
+            </label>
+          </div>
+        </template>
+
+        <label v-if="draft.type === 'image' && !opt.asset && draft.entity && domainOf(draft.entity) === 'camera'" class="field">
           <span>{{ tr('cs.camera') }}</span>
           <select v-model="opt.camera_view" class="input">
             <option :value="undefined">{{ tr('cs.snapshot') }}</option>
@@ -537,6 +603,47 @@ h2 {
 }
 .picker button.picked {
   background: var(--accent-soft);
+}
+.art {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 8px;
+}
+.art-pick {
+  display: grid;
+  gap: 6px;
+  padding: 6px;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--line);
+  text-align: left;
+}
+.art-pick:hover {
+  background: var(--surface-2);
+}
+.art-pick.picked {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.art-thumb {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: calc(var(--radius-s) - 2px);
+  background: var(--surface-2);
+  color: var(--ink-muted);
+}
+.art-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.art-name {
+  font-size: var(--t-xs);
+  font-weight: var(--weight-strong);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .pn {
   font-weight: var(--weight-strong);

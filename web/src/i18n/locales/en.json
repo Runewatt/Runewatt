@@ -526,7 +526,7 @@
   "ctb.list": "Several devices in one compact card.",
   "ctb.button-row": "One-tap actions that call services.",
   "ctb.value-text": "A sentence with live values in it.",
-  "ctb.image": "Live camera video, a snapshot or album art, with device badges on top.",
+  "ctb.image": "Live camera video, a snapshot, album art or a theme pack’s artwork, with device badges on top.",
   "ctb.glance": "Many devices at a glance: icon, name and state.",
   "ctb.button": "One big button: toggle, open a dashboard or run an action.",
   "ctb.area": "A room at a glance: climate, lights on, doors and motion.",
@@ -621,6 +621,13 @@
   "cs.camera": "Camera",
   "cs.snapshot": "A snapshot every few seconds",
   "cs.live": "Live video",
+  "cs.picture": "Picture",
+  "cs.device_picture": "The device’s picture",
+  "cs.no_artwork": "Install a theme pack with artwork, such as Hana, to show its pictures here.",
+  "cs.layout": "Layout",
+  "cs.layout_photo": "Photo, edge to edge",
+  "cs.layout_hero": "Hero, framed with a caption",
+  "cs.subtitle": "Line under the title",
   "cs.span": "Time span",
   "cs.hours": {
     "one": "{count} hour",
@@ -4059,6 +4066,7 @@
   "tp.app_themes": "App themes and palettes",
   "dt.target_temp": "{name} target temperature",
   "img.no_picture": "{name} has no picture right now",
+  "img.no_artwork": "This theme-pack picture isn’t installed",
   "ip.count": {
     "one": "{n} icon",
     "other": "{n} icons"

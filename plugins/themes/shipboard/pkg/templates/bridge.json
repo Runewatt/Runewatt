@@ -1,0 +1,163 @@
+{
+  "format": 1,
+  "id": "bridge",
+  "title": "Bridge",
+  "icon": "mdi:console",
+  "theme": "app:shipboard",
+  "sections": [
+    {
+      "id": "decks",
+      "title": "Deck plan",
+      "icon": "mdi:floor-plan",
+      "span": 2,
+      "columns": 6,
+      "cards": [
+        {
+          "id": "plan",
+          "type": "image",
+          "w": 4,
+          "h": 3,
+          "title": "All decks",
+          "options": {
+            "asset": "assets/deck-plan.webp",
+            "layout": "hero",
+            "subtitle": "Every room, every system, one console."
+          }
+        },
+        {
+          "id": "clock",
+          "type": "clock",
+          "w": 2,
+          "h": 3,
+          "options": {
+            "style": "digital",
+            "date": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "environment",
+      "title": "Environment",
+      "icon": "mdi:thermostat",
+      "columns": 6,
+      "cards": [
+        {
+          "id": "climate",
+          "type": "tile",
+          "entity": "climate.living_room",
+          "w": 4,
+          "h": 2
+        },
+        {
+          "id": "weather",
+          "type": "weather",
+          "entity": "weather.home",
+          "w": 2,
+          "h": 2
+        }
+      ]
+    },
+    {
+      "id": "conditions",
+      "title": "Conditions",
+      "icon": "mdi:flash-outline",
+      "columns": 6,
+      "cards": [
+        {
+          "id": "modes",
+          "type": "button-row",
+          "w": 6,
+          "title": "Conditions",
+          "actions": [
+            {
+              "label": "Day watch",
+              "icon": "mdi:weather-sunny",
+              "service": "scene.turn_on",
+              "target": {
+                "entity_id": [
+                  "scene.morning"
+                ]
+              }
+            },
+            {
+              "label": "Night watch",
+              "icon": "mdi:weather-night",
+              "service": "scene.turn_on",
+              "target": {
+                "entity_id": [
+                  "scene.good_night"
+                ]
+              }
+            },
+            {
+              "label": "All dark",
+              "icon": "mdi:lightbulb-off-outline",
+              "service": "light.turn_off",
+              "target": {
+                "entity_id": [
+                  "light.living_room_ceiling",
+                  "light.living_room_lamp",
+                  "light.kitchen_pendants",
+                  "light.hallway",
+                  "light.office_desk"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "readout",
+          "type": "value-text",
+          "w": 6,
+          "options": {
+            "template": "INDOOR {{ state(sensor.living_room_temperature) | round(1) }}° / HUMIDITY {{ state(sensor.living_room_humidity) | round(0) }}% / OUTSIDE {{ state(sensor.outdoor_temperature) | round(1) }}°",
+            "size": "s"
+          }
+        }
+      ]
+    },
+    {
+      "id": "rooms",
+      "title": "Rooms",
+      "icon": "mdi:door",
+      "span": 2,
+      "columns": 6,
+      "cards": [
+        {
+          "id": "living",
+          "type": "slider",
+          "w": 2,
+          "title": "Living room",
+          "entity": "light.living_room_ceiling",
+          "options": {
+            "attribute": "brightness"
+          }
+        },
+        {
+          "id": "kitchen",
+          "type": "toggle",
+          "title": "Kitchen",
+          "entity": "light.kitchen_pendants"
+        },
+        {
+          "id": "bedroom",
+          "type": "toggle",
+          "title": "Bedroom",
+          "entity": "light.bedroom_bedside"
+        },
+        {
+          "id": "entry",
+          "type": "toggle",
+          "title": "Entry",
+          "entity": "light.hallway"
+        },
+        {
+          "id": "lock",
+          "type": "tile",
+          "entity": "lock.front_door"
+        }
+      ]
+    }
+  ]
+}

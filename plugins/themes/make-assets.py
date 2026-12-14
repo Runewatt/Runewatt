@@ -145,6 +145,54 @@ def icon_shipboard(path):
     d.rounded_rectangle(box(52, 108, 120, 114), 3 * s, fill=lavender)
     img.resize((128, 128), Image.LANCZOS).save(path)
 
+def deck_plan(path, w=1600, h=900):
+    """A deck plan in the console's pastels on black: a hull outline, rooms in flat blocks, one corridor."""
+    s = 2
+    peach, amber, lavender, blue, rose, mint = (255, 188, 128), (255, 158, 89), (194, 162, 231), (154, 174, 232), (223, 155, 185), (163, 212, 188)
+    grid, dim = (23, 20, 31), (58, 50, 71)
+    img = Image.new("RGB", (w * s, h * s), (0, 0, 0))
+    d = ImageDraw.Draw(img)
+    P = lambda *v: tuple(int(x * s) for x in v)
+    for x in range(0, w, 40):
+        d.line(P(x, 0, x, h), fill=grid, width=s)
+    for y in range(0, h, 40):
+        d.line(P(0, y, w, y), fill=grid, width=s)
+    # The hull: square at the stern (left), tapering to a rounded bow (right).
+    top, bot, mid = 180, 720, 450
+    hull = [(160, top), (1180, top), (1440, 330), (1480, mid), (1440, 570), (1180, bot), (160, bot), (120, 640), (120, 260)]
+    d.polygon([P(*q) for q in hull], fill=(12, 11, 18))
+    d.line([P(*q) for q in hull + hull[:1]], fill=blue, width=6 * s, joint="curve")
+    # Engines at the stern.
+    for y0 in (230, 610):
+        d.rounded_rectangle(P(40, y0 - 40, 116, y0 + 40), 18 * s, fill=amber)
+    # The corridor down the middle, with a rounded end before the bow.
+    d.rounded_rectangle(P(170, mid - 26, 1300, mid + 26), 26 * s, fill=(36, 31, 46))
+    # Rooms above and below the corridor: (x0, x1, color or None for an outlined room).
+    rooms = [(170, 380, lavender), (390, 560, None), (570, 820, peach), (830, 990, None), (1000, 1160, blue)]
+    for i, (x0, x1, c) in enumerate(rooms):
+        for y0, y1 in ((top + 20, mid - 40), (mid + 40, bot - 20)):
+            fill = c if (y0 < mid) == (i % 2 == 0) else None
+            box = P(x0, y0, x1, y1)
+            if fill:
+                d.rounded_rectangle(box, 10 * s, fill=fill)
+            else:
+                d.rounded_rectangle(box, 10 * s, outline=lavender if c is None else dim, width=4 * s)
+            # A door onto the corridor.
+            cx = (x0 + x1) // 2
+            dy = y1 if y0 < mid else y0
+            d.rounded_rectangle(P(cx - 22, dy - 6, cx + 22, dy + 6), 6 * s, fill=rose)
+    # The bridge in the bow: a rounded block with a ring of consoles.
+    d.ellipse(P(1220, mid - 110, 1440, mid + 110), outline=amber, width=6 * s)
+    d.ellipse(P(1290, mid - 40, 1370, mid + 40), fill=peach)
+    for k in range(8):
+        a = k * math.pi / 4
+        cx, cy = 1330 + 82 * math.cos(a), mid + 82 * math.sin(a)
+        d.ellipse(P(cx - 9, cy - 9, cx + 9, cy + 9), fill=mint)
+    # A few lit fittings in the rooms.
+    for x, y, c in ((260, 260, amber), (700, 640, lavender), (1080, 260, mint), (470, 640, peach), (900, 260, rose)):
+        d.ellipse(P(x - 12, y - 12, x + 12, y + 12), fill=c)
+    img.resize((w, h), Image.LANCZOS).save(path, "WEBP", quality=90, method=6)
+
 # Packs whose icon shows a theme other than the first by file name.
 ICON_THEME = {"farmhouse-modern": "farmhouse-modern.json"}
 # Packs with an icon of their own rather than a swatch of their theme.
@@ -160,9 +208,14 @@ def app_theme_icons():
             theme = json.load(open(os.path.join(folder, first), encoding="utf-8"))
             icon_app_theme(os.path.join(here, name, "pkg", "assets", "icon.png"), theme)
 
-skyline(os.path.join(here, "neon-arcade/pkg/assets/skyline.jpg"))
-icon_arcade(os.path.join(here, "neon-arcade/pkg/assets/icon.png"))
-icon_linen(os.path.join(here, "linen/pkg/assets/icon.png"))
-plaster(os.path.join(here, "farmhouse-modern/pkg/assets/plaster.png"))
-app_theme_icons()
-print("assets written")
+def main():
+    skyline(os.path.join(here, "neon-arcade/pkg/assets/skyline.jpg"))
+    icon_arcade(os.path.join(here, "neon-arcade/pkg/assets/icon.png"))
+    icon_linen(os.path.join(here, "linen/pkg/assets/icon.png"))
+    plaster(os.path.join(here, "farmhouse-modern/pkg/assets/plaster.png"))
+    deck_plan(os.path.join(here, "shipboard/pkg/assets/deck-plan.webp"))
+    app_theme_icons()
+    print("assets written")
+
+if __name__ == "__main__":
+    main()

@@ -14,10 +14,14 @@
       "cards": [
         {
           "id": "hello",
-          "type": "markdown",
+          "type": "image",
           "w": 4,
+          "h": 3,
+          "title": "Welcome home.",
           "options": {
-            "text": "# Welcome home.\nA familiar place. A softer pace. Everything just as you like it."
+            "asset": "assets/window.webp",
+            "layout": "hero",
+            "subtitle": "A familiar place. A softer pace. Everything just as you like it."
           }
         },
         {
@@ -27,7 +31,8 @@
           "options": {
             "style": "digital",
             "date": true
-          }
+          },
+          "h": 3
         }
       ]
     },

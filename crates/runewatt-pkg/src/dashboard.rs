@@ -9,7 +9,7 @@
 //! The UI has a mirror of these rules (`web/src/dashboards/model.ts`); the server validates
 //! every save, import and template with this module.
 
-use crate::dashboard_theme::{CARD_TYPES, V, truncate, validate_override};
+use crate::dashboard_theme::{CARD_TYPES, V, truncate, valid_asset_ref, validate_override};
 use serde_json::{Map, Value};
 
 pub const DASHBOARD_FORMAT: u64 = 1;
@@ -24,6 +24,10 @@ pub const MAX_TEMPLATE_PLACEHOLDERS: usize = 20;
 pub const MAX_MARKDOWN_LEN: usize = 2000;
 pub const MAX_CONDITIONS: usize = 6;
 pub const MAX_BADGES: usize = 8;
+/// An image card's caption under its title (`options.subtitle`).
+pub const MAX_SUBTITLE_LEN: usize = 80;
+/// How an image card lays out its picture: `photo` fills the card, `hero` frames it with a caption.
+pub const IMAGE_LAYOUTS: &[&str] = &["photo", "hero"];
 
 /// Services that act on security-relevant devices. A card action calling one must set
 /// `confirm: true`; templates shipped in packs that call them are flagged at consent.
@@ -69,7 +73,7 @@ fn option_keys(ty: &str) -> &'static [&'static str] {
         "chart" => &["hours", "style"],
         "list" => &["filter", "empty"],
         "value-text" => &["template", "size"],
-        "image" => &["fit", "camera_view"],
+        "image" => &["fit", "camera_view", "asset", "layout", "subtitle"],
         "glance" => &["columns", "show_name", "show_state"],
         "button" => &["icon", "show_state"],
         "area" => &["area"],
@@ -682,7 +686,9 @@ fn card(v: &mut V, path: &str, val: &Value) -> Option<Value> {
     {
         m.insert("title".into(), t.into());
     }
-    let ent = entity(v, &format!("{path}.entity"), o.get("entity"), NEEDS_ENTITY.contains(&ty.as_str()));
+    // An image card showing theme-pack artwork (`options.asset`) needs no device.
+    let artwork = ty == "image" && o.get("options").and_then(|x| x.get("asset")).is_some();
+    let ent = entity(v, &format!("{path}.entity"), o.get("entity"), NEEDS_ENTITY.contains(&ty.as_str()) && !artwork);
     if let Some(e) = &ent {
         let domain = e.split('.').next().unwrap_or("");
         if entity_domains(&ty).is_some_and(|allowed| !allowed.contains(&domain)) {
@@ -956,6 +962,21 @@ fn card(v: &mut V, path: &str, val: &Value) -> Option<Value> {
             {
                 om.insert("camera_view".into(), c.into());
             }
+            // Artwork from an installed theme pack, by the id of its re-encoded image. A pack's own
+            // template names a file of the pack (`assets/…`), rewritten to its id when installed.
+            if let Some(a) = opts.get("asset") {
+                match a.as_str() {
+                    Some(s) if valid_asset_ref(s) => {
+                        om.insert("asset".into(), s.into());
+                    }
+                    _ => v.err(
+                        &format!("{op}.asset"),
+                        "must be an installed theme-pack image (asset:<id>), or in a pack's template a PNG, WebP or JPEG inside the pack (assets/…); URLs are never allowed",
+                    ),
+                }
+            }
+            choice(v, &mut om, "layout", IMAGE_LAYOUTS);
+            text(v, &mut om, "subtitle", MAX_SUBTITLE_LEN);
         }
         _ => {}
     }
@@ -1178,6 +1199,34 @@ pub fn alarm_services(card: &Value) -> Vec<String> {
     out
 }
 
+/// Every image reference in a dashboard's cards (`options.asset`), in order, deduplicated.
+pub fn card_assets(d: &Value) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for s in d.get("sections").and_then(Value::as_array).into_iter().flatten() {
+        for c in s.get("cards").and_then(Value::as_array).into_iter().flatten() {
+            if let Some(a) = c.pointer("/options/asset").and_then(Value::as_str)
+                && !out.iter().any(|x| x == a)
+            {
+                out.push(a.to_owned());
+            }
+        }
+    }
+    out
+}
+
+/// Point a pack template's `assets/…` card images at the re-encoded images' `asset:<id>`s.
+pub fn rewrite_card_assets(d: &mut Value, map: &std::collections::BTreeMap<String, String>) {
+    for s in d.get_mut("sections").and_then(Value::as_array_mut).into_iter().flatten() {
+        for c in s.get_mut("cards").and_then(Value::as_array_mut).into_iter().flatten() {
+            if let Some(a) = c.pointer_mut("/options/asset")
+                && let Some(id) = a.as_str().and_then(|s| map.get(s))
+            {
+                *a = Value::String(format!("asset:{id}"));
+            }
+        }
+    }
+}
+
 /// Every service a dashboard's cards can call, for the consent sheet of a template shipped in
 /// a pack: button-row actions, tap/hold calls and alarm panels. `(service, sensitive)`,
 /// deduplicated.
@@ -1342,6 +1391,27 @@ mod tests {
         assert!(validate_dashboard(&d).is_err());
         let huge = json!({"format": 1, "id": "huge", "title": "x".repeat(300_000), "sections": []});
         assert!(validate_dashboard(&huge).is_err());
+    }
+
+    #[test]
+    fn image_cards_show_pack_artwork() {
+        let id = "b".repeat(64);
+        let d = json!({"format": 1, "id": "art", "title": "Art", "sections": [{"id": "s", "cards": [
+            {"id": "hero", "type": "image", "title": "Home", "options": {"asset": "assets/window.webp", "layout": "hero", "subtitle": "Golden hour"}},
+            {"id": "again", "type": "image", "options": {"asset": "assets/window.webp"}},
+            {"id": "cam", "type": "image", "entity": "camera.porch"},
+        ]}]});
+        let mut d = validate_dashboard(&d).unwrap();
+        assert_eq!(d["sections"][0]["cards"][0]["options"]["layout"], "hero");
+        assert_eq!(card_assets(&d), vec!["assets/window.webp".to_owned()]);
+        let map = std::collections::BTreeMap::from([("assets/window.webp".to_owned(), id.clone())]);
+        rewrite_card_assets(&mut d, &map);
+        assert_eq!(card_assets(&d), vec![format!("asset:{id}")]);
+        // Without artwork an image card still needs a device.
+        let bare = json!({"format": 1, "id": "art", "title": "Art", "sections": [{"id": "s", "cards": [
+            {"id": "hero", "type": "image", "options": {"layout": "hero"}},
+        ]}]});
+        assert!(validate_dashboard(&bare).unwrap_err().iter().any(|e| e.contains("entity")));
     }
 
     /// The same cases run in web/src/dashboards/lovelace.test.ts, so both validators agree.

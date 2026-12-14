@@ -41,7 +41,8 @@ A dashboard is a JSON document (`format: 1`):
   - `value-text`: a safe template, see below
   - `image`: a camera, media art, a person or an `image` entity. For a camera,
     `options.camera_view` is `auto` (a snapshot every 10 s, the default) or `live` (the video;
-    docs/cameras.md)
+    docs/cameras.md). It can show a theme pack's artwork instead (`options.asset`, see
+    [Pack artwork](#pack-artwork)), and `options.layout: hero` frames the picture with a caption
   - `glance`, `button`, `area`, `weather`, `markdown`, `logbook`, `statistic`, `alarm-panel`,
     `clock`, `map`: see [Cards, taps and visibility](#cards-taps-and-visibility)
   - `code`: a card written in JavaScript ([code cards](code-cards.md), a preview behind a
@@ -105,6 +106,35 @@ The older cards got options too:
   Lovelace's entity-filter card.
 - `chart`: `style` line, area or bar. Bars are hourly averages. A screen reader hears each line's latest reading, low and high, and can read the averages as a table.
 - `image`: `entities` (≤6) shown as badges over the picture, like a picture-glance card.
+  `layout` is `photo` (the default, edge to edge) or `hero` (the picture framed inside the card,
+  with the title in the display face and a `subtitle` of up to 80 characters under it).
+
+### Pack artwork
+
+An image card can show artwork from an installed theme pack instead of a device's picture:
+`options.asset` is `asset:<id>`, the id Runewatt gave the pack image when it re-encoded it
+(64 lowercase hex). Such a card needs no `entity`. It stays pure data:
+
+- `asset` never takes a URL, a path outside a pack or an SVG. Both validators refuse anything but
+  `asset:<64 hex>`, and inside a pack's own template `assets/<file>` (PNG, WebP or JPEG).
+- In a template the card names the pack's own file (`"asset": "assets/window.webp"`). Installing
+  checks that the file is in the pack, and reading the pack rewrites it to that image's
+  `asset:<id>`, as for theme backgrounds.
+- `save` refuses an `asset:` id that isn't an image of an installed pack, unless the stored copy
+  (or, for `duplicate`, the source) already showed it, so a dashboard whose pack was removed can
+  still be edited. The card then says the picture isn't installed.
+- The browser shows only the `blob:` URL it made from the bytes `asset` returned. There's no new
+  CSP allowance and no remote fetch.
+
+The card editor lists every installed pack image except pack icons (`assets/list`) as thumbnails
+under Picture, with Layout and a subtitle beside them. Hana, Nightwire and Shipboard start their
+templates with a hero card:
+
+```json
+{ "id": "hello", "type": "image", "w": 4, "h": 3, "title": "Welcome home.",
+  "options": { "asset": "assets/window.webp", "layout": "hero",
+               "subtitle": "A familiar place. A softer pace." } }
+```
 
 Options are typed per card type. An option a type doesn't take is refused, not ignored.
 
@@ -249,6 +279,7 @@ the scope it needs, and the dispatcher refuses it if the token doesn't have that
 | `templates/list` | `dashboards:read` | – |
 | `app_themes/list` | `dashboards:read` | – (app themes from installed theme packs: `{pack_id, pack_name, theme, fonts?}`, where `fonts` lists the pack faces the theme uses: `{family, weight, style, font_id}`) |
 | `templates/adopt` | `dashboards:write` | `pack_id`, `template_id`, `title?` |
+| `assets/list` | `dashboards:read` | – (installed pack images an image card can show, pack icons left out: `{asset_id, pack_id, pack_name, path, width, height}`) |
 | `asset` | `dashboards:read` | `asset_id` (a re-encoded pack image, base64 + content type) |
 | `font` | `dashboards:read` | `font_id` (a pack font, WOFF2 as base64) |
 | `subscribe` | `dashboards:read` | – (events when a dashboard is saved or deleted) |
@@ -560,7 +591,11 @@ The polyglot case installs, but the re-encode strips its payload.
     Oswald and the system monospace stand in.
   - Caps headings without icons, each followed by a pastel bar (`headings.bar`), round pills
     for buttons, chips and tabs, and selected tabs and chips in lavender.
-  - Its icon is drawn by `plugins/themes/make-assets.py` instead of the usual swatches.
+  - Its icon is drawn by `plugins/themes/make-assets.py` instead of the usual swatches, and so is
+    a deck plan (`assets/deck-plan.webp`): a hull outline, rooms in flat pastel blocks and a ring of
+    consoles in the bow.
+  - A *Bridge* template: the deck plan as a hero card beside the clock, the thermostat with the
+    weather, condition buttons and room lights, drawn in the app theme (`app:shipboard`).
   - Every pair the UI draws passes WCAG AA, including black nav text on each block
     (`packs.test.ts`).
 - **Nightwire** (`plugins/themes/nightwire`), a cyberpunk look for the whole app:
@@ -574,8 +609,9 @@ The polyglot case installs, but the re-encode strips its payload.
     it as an image background. The manifest's description credits it and condenses its prompt.
   - Its own fonts (about 48 KiB, latin subsets, weight axes, SIL OFL 1.1 with the license texts
     in `pkg/fonts/`): Antonio for headings and numbers and Space Grotesk for text.
-  - An *Afterhours* template: headline and clock, thermostat with power draw, scene buttons and
-    room lights, drawn in the app theme (`app:nightwire`).
+  - An *Afterhours* template: the city as a hero card (`layout: hero`) beside the clock,
+    thermostat with power draw, scene buttons and room lights, drawn in the app theme
+    (`app:nightwire`).
 - **Hana** (`plugins/themes/hana`), an anime slice-of-life look for the whole app:
   - A light lavender-paper page, cream cards with hairline edges and soft lavender shadows,
     lavender ink and accent, coral for what is on and for notices, and a pale nav rail whose
@@ -588,8 +624,9 @@ The polyglot case installs, but the re-encode strips its payload.
     condenses its prompt.
   - Its own font (about 38 KiB, latin subset, weight axis, SIL OFL 1.1 with the license text in
     `pkg/fonts/`): Nunito for headings, text and numbers.
-  - A *Little spaces* template: welcome and clock, the thermostat with the weather, mood buttons
-    and room lights, drawn in the app theme (`app:hana`).
+  - A *Little spaces* template: the apartment as a hero card with a welcome caption beside the
+    clock, the thermostat with the weather, mood buttons and room lights, drawn in the app theme
+    (`app:hana`).
 
 One pack per style rather than a bundle: each look gets its own Browse card and preview, its own
 version, and a download of a few kilobytes, and a saved style maps to exactly one pack.
