@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.17 (2026-12-14)
+
+- Pick on a map now finds addresses and places through OpenStreetMap, shows a street map you can pinch or Ctrl/⌘-scroll to zoom right in on, and explains in a popup why this device's location couldn't be used. The server does the looking up, and Settings › Home › Maps and places turns it off.
+
 ## v0.9.16 (2026-12-14)
 
 - Buttons that ask the server to do something now show a spinner the moment they're pressed and ignore repeat presses until the work is done: plugin approvals first, and everywhere else in the app too. Tiles waiting on a command show a ring around their icon.
