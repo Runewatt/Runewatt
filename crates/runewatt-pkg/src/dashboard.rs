@@ -9,6 +9,7 @@
 //! The UI has a mirror of these rules (`web/src/dashboards/model.ts`); the server validates
 //! every save, import and template with this module.
 
+use crate::dashboard_home as home;
 use crate::dashboard_theme::{CARD_TYPES, V, truncate, valid_asset_ref, validate_override};
 use serde_json::{Map, Value};
 
@@ -27,7 +28,7 @@ pub const MAX_BADGES: usize = 8;
 /// An image card's caption under its title (`options.subtitle`).
 pub const MAX_SUBTITLE_LEN: usize = 80;
 /// How an image card lays out its picture: `photo` fills the card, `hero` frames it with a caption.
-pub const IMAGE_LAYOUTS: &[&str] = &["photo", "hero"];
+pub const IMAGE_LAYOUTS: &[&str] = &["photo", "hero", "poster"];
 /// How a button-row card draws its actions: small chips in a row, or big tiles (icon, label and
 /// subtitle) in a grid. Unset, the theme picks (`widgets.actions`), else chips.
 pub const ACTION_LAYOUTS: &[&str] = &["chips", "tiles"];
@@ -76,7 +77,9 @@ fn option_keys(ty: &str) -> &'static [&'static str] {
         "chart" => &["hours", "style"],
         "list" => &["filter", "empty"],
         "value-text" => &["template", "size"],
-        "image" => &["fit", "camera_view", "asset", "layout", "subtitle"],
+        "image" => &["fit", "camera_view", "asset", "layout", "subtitle", "chip", "chip_icon"],
+        "climate" => &["combine", "comfort_low", "comfort_high"],
+        "mood" => &["labels", "icons", "show"],
         "button-row" => &["layout"],
         "glance" => &["columns", "show_name", "show_state"],
         "button" => &["icon", "show_state"],
@@ -101,6 +104,8 @@ fn entity_domains(ty: &str) -> Option<&'static [&'static str]> {
         "gauge" | "statistic" => Some(GAUGE_DOMAINS),
         "weather" => Some(&["weather"]),
         "alarm-panel" => Some(&["alarm_control_panel"]),
+        "climate" => Some(&["climate"]),
+        "mood" => Some(home::MOOD_SELECT_DOMAINS),
         _ => None,
     }
 }
@@ -108,6 +113,8 @@ fn entity_domains(ty: &str) -> Option<&'static [&'static str]> {
 fn max_entities(ty: &str) -> usize {
     match ty {
         "chart" | "image" => 6,
+        "climate" => home::MAX_CLIMATE_SENSORS,
+        "mood" => home::MAX_MOOD_OPTIONS,
         _ => MAX_CARD_ENTITIES,
     }
 }
@@ -730,6 +737,11 @@ fn card(v: &mut V, path: &str, val: &Value) -> Option<Value> {
             }
         }
     }
+    match ty.as_str() {
+        "climate" => home::check_climate(v, path, ent.as_deref(), &ents),
+        "mood" => home::check_mood(v, path, ent.as_deref(), &ents),
+        _ => {}
+    }
     if NEEDS_ENTITIES.contains(&ty.as_str()) && ents.is_empty() {
         v.err(&format!("{path}.entities"), format!("a {ty} card needs at least one entity"));
     }
@@ -988,7 +1000,20 @@ fn card(v: &mut V, path: &str, val: &Value) -> Option<Value> {
             }
             choice(v, &mut om, "layout", IMAGE_LAYOUTS);
             text(v, &mut om, "subtitle", MAX_SUBTITLE_LEN);
+            // A frosted chip over a poster: plain text and an icon.
+            if let Some(c) = opts.get("chip")
+                && let Some(c) = crate::theme_text::text_field(v, &format!("{op}.chip"), c, home::MAX_CHIP_LEN)
+            {
+                om.insert("chip".into(), c.into());
+            }
+            if let Some(i) = opts.get("chip_icon")
+                && let Some(i) = icon_name(v, &format!("{op}.chip_icon"), i)
+            {
+                om.insert("chip_icon".into(), i.into());
+            }
         }
+        "climate" => home::climate_options(v, &op, opts, &mut om),
+        "mood" => home::mood_options(v, &op, opts, &mut om),
         "button-row" => choice(v, &mut om, "layout", ACTION_LAYOUTS),
         _ => {}
     }
@@ -1053,7 +1078,19 @@ pub fn validate_dashboard(input: &Value) -> Result<Value, Vec<String>> {
     v.only(
         "dashboard",
         o,
-        &["format", "id", "title", "title_mark", "icon", "theme", "theme_overrides", "columns", "badges", "sections"],
+        &[
+            "format",
+            "id",
+            "title",
+            "title_mark",
+            "hero",
+            "icon",
+            "theme",
+            "theme_overrides",
+            "columns",
+            "badges",
+            "sections",
+        ],
     );
     let mut out = Map::new();
     match crate::dashboard_theme::whole_number(o.get("format").unwrap_or(&Value::Null)).map(|n| n as u64) {
@@ -1077,6 +1114,11 @@ pub fn validate_dashboard(input: &Value) -> Result<Value, Vec<String>> {
         && let Some(m) = crate::theme_text::text_field(&mut v, "title_mark", m, crate::theme_text::MAX_TITLE_MARK_LEN)
     {
         out.insert("title_mark".into(), m.into());
+    }
+    if let Some(h) = o.get("hero")
+        && let Some(h) = home::hero(&mut v, h)
+    {
+        out.insert("hero".into(), h);
     }
     if let Some(i) = o.get("icon") {
         match i.as_str() {
@@ -1276,10 +1318,11 @@ pub fn dashboard_actions(d: &Value) -> Vec<(String, bool)> {
                     add(svc, is_sensitive_action(svc, &targets));
                 }
             }
-            if c.get("type").and_then(Value::as_str) == Some("alarm-panel") {
-                for svc in alarm_services(c) {
-                    add(&svc, true);
-                }
+            match c.get("type").and_then(Value::as_str) {
+                Some("alarm-panel") => alarm_services(c).iter().for_each(|svc| add(svc, true)),
+                Some("mood") => home::mood_services(c).iter().for_each(|svc| add(svc, false)),
+                Some("climate") => home::climate_services(c).iter().for_each(|svc| add(svc, false)),
+                _ => {}
             }
         }
     }
@@ -1287,282 +1330,5 @@ pub fn dashboard_actions(d: &Value) -> Vec<(String, bool)> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    fn base() -> Value {
-        json!({
-            "format": 1, "id": "home", "title": "Home",
-            "sections": [{"id": "living", "title": "Living room", "cards": [
-                {"id": "c1", "type": "tile", "entity": "light.ceiling"},
-                {"id": "c2", "type": "value-text", "w": 2, "options": {"template": "It is {{ state(sensor.temp) | round(1) }}° in {{ name(sensor.temp) | lower }}"}},
-                {"id": "c3", "type": "button-row", "actions": [{"label": "All off", "service": "light.turn_off", "target": {"entity_id": ["light.ceiling"]}}]},
-            ]}]
-        })
-    }
-
-    #[test]
-    fn valid_dashboard() {
-        let d = validate_dashboard(&base()).unwrap();
-        assert_eq!(d["sections"][0]["cards"][0]["w"], 1);
-        assert_eq!(dashboard_actions(&d), vec![("light.turn_off".to_string(), false)]);
-    }
-
-    #[test]
-    fn rejects() {
-        let cases: Vec<(&str, Value)> = vec![
-            ("/sections/0/cards/0/type", json!("iframe")),
-            ("/sections/0/cards/0/entity", json!("not an id")),
-            ("/sections/0/cards/1/options/template", json!("{{ states.sensor.temp }}")),
-            ("/sections/0/cards/1/options/template", json!("{{ state(sensor.temp) | safe }}")),
-            ("/sections/0/cards/1/options/template", json!("{% for x in y %}")),
-            ("/sections/0/cards/1/options/template", json!("{{ state(sensor.temp) ")),
-            ("/sections/0/cards/2/actions/0/service", json!("lock.unlock")),
-            ("/sections/0/cards/2/actions/0/target", json!({"entity_id": "all"})),
-            ("/sections/0/cards/2/actions/0/target", json!({"area_id": ["kitchen"]})),
-            ("/sections/0/cards/2/actions/0/data", json!({"x": {"nested": true}})),
-            ("/sections/0/cards/0/w", json!(13)),
-            ("/theme", json!("https://evil.example/theme.json")),
-            ("/sections/0/cards/0/html", json!("<script>")),
-        ];
-        for (ptr, val) in cases {
-            let mut d = base();
-            let (parent, key) = ptr.rsplit_once('/').unwrap();
-            let target = if parent.is_empty() { &mut d } else { d.pointer_mut(parent).unwrap() };
-            target.as_object_mut().unwrap().insert(key.to_string(), val.clone());
-            assert!(validate_dashboard(&d).is_err(), "{ptr} = {val} should be rejected");
-        }
-    }
-
-    /// v0.3 review L5: the server and the UI must agree on what's blank and what's a whole
-    /// number, or the owner can save something the UI then refuses to re-save (or the reverse).
-    #[test]
-    fn agrees_with_the_ui_validator() {
-        for (ptr, val) in [
-            ("/title", json!("\u{feff}")),
-            ("/title", json!(" \u{feff} ")),
-            ("/sections/0/cards/2/actions/0/label", json!("\u{feff}")),
-        ] {
-            let mut d = base();
-            *d.pointer_mut(ptr).unwrap() = val.clone();
-            assert!(validate_dashboard(&d).is_err(), "{ptr} = {val:?} should be blank");
-        }
-        let mut d = base();
-        d["title"] = json!("\u{feff}Home\u{feff}");
-        d["sections"][0]["cards"][1]["w"] = serde_json::from_str("2.0").unwrap();
-        d["format"] = serde_json::from_str("1e0").unwrap();
-        let d = validate_dashboard(&d).unwrap();
-        assert_eq!(d["title"], "Home");
-        assert_eq!(d["sections"][0]["cards"][1]["w"], 2);
-        let mut d = base();
-        d["sections"][0]["cards"][1]["w"] = json!(2.5);
-        assert!(validate_dashboard(&d).is_err());
-    }
-
-    #[test]
-    fn sensitive_actions_need_confirm() {
-        let mut d = base();
-        d["sections"][0]["cards"][2]["actions"][0] = json!({"label": "Unlock", "service": "lock.unlock", "target": {"entity_id": ["lock.front_door"]}, "confirm": true});
-        let ok = validate_dashboard(&d).unwrap();
-        assert_eq!(dashboard_actions(&ok), vec![("lock.unlock".to_string(), true)]);
-    }
-
-    /// v0.3 review M4: `data` can't widen the call, and sensitivity is by domain.
-    #[test]
-    fn action_data_cannot_carry_targets_and_sensitivity_is_by_domain() {
-        for key in TARGET_KEYS {
-            let mut d = base();
-            d["sections"][0]["cards"][2]["actions"][0] = json!({
-                "label": "Lights", "service": "light.turn_on",
-                "target": {"entity_id": ["light.ceiling"]}, "data": {*key: "garage"}
-            });
-            let e = validate_dashboard(&d).unwrap_err();
-            assert!(e.iter().any(|m| m.contains(&format!("data.{key}"))), "{key}: {e:?}");
-        }
-        // Equivalents the old service denylist missed now need confirm: true.
-        for (svc, target) in [
-            ("cover.set_cover_position", "cover.garage_door"),
-            ("valve.set_valve_position", "valve.main"),
-            ("button.press", "button.garage_opener"),
-            ("homeassistant.turn_on", "lock.front_door"),
-            ("switch.turn_on", "lock.front_door"),
-        ] {
-            let mut d = base();
-            d["sections"][0]["cards"][2]["actions"][0] =
-                json!({"label": "Go", "service": svc, "target": {"entity_id": [target]}, "data": {"position": 100}});
-            assert!(validate_dashboard(&d).is_err(), "{svc} on {target} must need confirm");
-            d["sections"][0]["cards"][2]["actions"][0]["confirm"] = json!(true);
-            validate_dashboard(&d).unwrap_or_else(|e| panic!("{svc}: {e:?}"));
-        }
-        // Making things safer needs no confirmation.
-        let mut d = base();
-        d["sections"][0]["cards"][2]["actions"][0] =
-            json!({"label": "Lock", "service": "lock.lock", "target": {"entity_id": ["lock.front_door"]}});
-        validate_dashboard(&d).unwrap();
-    }
-
-    #[test]
-    fn caps() {
-        let cards: Vec<Value> =
-            (0..61).map(|i| json!({"id": format!("c{i}"), "type": "tile", "entity": "light.x"})).collect();
-        let d = json!({"format": 1, "id": "big", "title": "Big", "sections": [{"id": "s", "cards": cards}]});
-        assert!(validate_dashboard(&d).is_err());
-        let huge = json!({"format": 1, "id": "huge", "title": "x".repeat(300_000), "sections": []});
-        assert!(validate_dashboard(&huge).is_err());
-    }
-
-    #[test]
-    fn image_cards_show_pack_artwork() {
-        let id = "b".repeat(64);
-        let d = json!({"format": 1, "id": "art", "title": "Art", "sections": [{"id": "s", "cards": [
-            {"id": "hero", "type": "image", "title": "Home", "options": {"asset": "assets/window.webp", "layout": "hero", "subtitle": "Golden hour"}},
-            {"id": "again", "type": "image", "options": {"asset": "assets/window.webp"}},
-            {"id": "cam", "type": "image", "entity": "camera.porch"},
-        ]}]});
-        let mut d = validate_dashboard(&d).unwrap();
-        assert_eq!(d["sections"][0]["cards"][0]["options"]["layout"], "hero");
-        assert_eq!(card_assets(&d), vec!["assets/window.webp".to_owned()]);
-        let map = std::collections::BTreeMap::from([("assets/window.webp".to_owned(), id.clone())]);
-        rewrite_card_assets(&mut d, &map);
-        assert_eq!(card_assets(&d), vec![format!("asset:{id}")]);
-        // Without artwork an image card still needs a device.
-        let bare = json!({"format": 1, "id": "art", "title": "Art", "sections": [{"id": "s", "cards": [
-            {"id": "hero", "type": "image", "options": {"layout": "hero"}},
-        ]}]});
-        assert!(validate_dashboard(&bare).unwrap_err().iter().any(|e| e.contains("entity")));
-    }
-
-    #[test]
-    fn button_rows_draw_big_tiles() {
-        let d = json!({"format": 1, "id": "t", "title": "T", "sections": [{"id": "s", "cards": [
-            {"id": "scenes", "type": "button-row", "options": {"layout": "tiles"}, "actions": [
-                {"label": "Morning", "subtitle": "Lights up, blinds open", "icon": "sun", "service": "scene.turn_on", "target": {"entity_id": "scene.morning"}},
-            ]},
-        ]}]});
-        let out = validate_dashboard(&d).unwrap();
-        let card = &out["sections"][0]["cards"][0];
-        assert_eq!(card["options"]["layout"], "tiles");
-        assert_eq!(card["actions"][0]["subtitle"], "Lights up, blinds open");
-        for (bad, why) in [
-            (json!({"layout": "hero"}), "layout"),
-            (json!({"layout": "grid"}), "layout"),
-            (json!({"subtitle": "x"}), "subtitle"),
-        ] {
-            let mut d = d.clone();
-            d["sections"][0]["cards"][0]["options"] = bad;
-            assert!(validate_dashboard(&d).unwrap_err().iter().any(|e| e.contains(why)));
-        }
-        for sub in [json!(""), json!("x".repeat(41)), json!("a\u{7}b"), json!(3)] {
-            let mut d = d.clone();
-            d["sections"][0]["cards"][0]["actions"][0]["subtitle"] = sub;
-            assert!(validate_dashboard(&d).is_err());
-        }
-    }
-
-    /// The same cases run in web/src/dashboards/lovelace.test.ts, so both validators agree.
-    #[test]
-    fn shared_parity_cases() {
-        let doc: Value = serde_json::from_str(include_str!("../tests/fixtures/dashboards/parity.json")).unwrap();
-        let wrap = |cards: Value| json!({"format": 1, "id": "p", "title": "Parity", "sections": [{"id": "s", "cards": cards}]});
-        validate_dashboard(&wrap(doc["accept_cards"].clone())).unwrap_or_else(|e| panic!("accept_cards: {e:#?}"));
-        let mut d = json!({"format": 1, "id": "p", "title": "P", "sections": doc["accept_sections"].clone()});
-        for (k, x) in doc["accept_dashboard"].as_object().unwrap() {
-            d[k] = x.clone();
-        }
-        validate_dashboard(&d).unwrap_or_else(|e| panic!("accept_sections/accept_dashboard: {e:#?}"));
-        for c in doc["reject_cards"].as_array().unwrap() {
-            assert!(validate_dashboard(&wrap(json!([c["card"]]))).is_err(), "should refuse: {}", c["why"]);
-        }
-        for c in doc["reject_sections"].as_array().unwrap() {
-            let d = json!({"format": 1, "id": "p", "title": "P", "sections": [c["section"]]});
-            assert!(validate_dashboard(&d).is_err(), "should refuse: {}", c["why"]);
-        }
-        for c in doc["reject_dashboards"].as_array().unwrap() {
-            let mut d = wrap(json!([]));
-            for (k, x) in c["fields"].as_object().unwrap() {
-                d[k] = x.clone();
-            }
-            assert!(validate_dashboard(&d).is_err(), "should refuse: {}", c["why"]);
-        }
-    }
-
-    /// JSON equality where 400 and 400.0 are the same number.
-    fn same(a: Option<&Value>, b: Option<&Value>) -> bool {
-        match (a, b) {
-            (Some(Value::Number(x)), Some(Value::Number(y))) => x.as_f64() == y.as_f64(),
-            (Some(Value::Array(x)), Some(Value::Array(y))) => {
-                x.len() == y.len() && x.iter().zip(y).all(|(p, q)| same(Some(p), Some(q)))
-            }
-            (Some(Value::Object(x)), Some(Value::Object(y))) => {
-                x.len() == y.len() && x.iter().all(|(k, p)| same(Some(p), y.get(k)))
-            }
-            (x, y) => x == y,
-        }
-    }
-
-    /// The web demo's showcase dashboards and themes pass the server's rules too.
-    #[test]
-    fn web_showcase_is_valid() {
-        let doc: Value = serde_json::from_str(include_str!("../../../web/src/dashboards/demo/showcase.json")).unwrap();
-        for t in doc["themes"].as_array().unwrap() {
-            crate::dashboard_theme::validate_theme(t, None).unwrap_or_else(|e| panic!("theme {}: {e:#?}", t["id"]));
-        }
-        for d in doc["dashboards"].as_array().unwrap() {
-            let ok = validate_dashboard(d).unwrap_or_else(|e| panic!("dashboard {}: {e:#?}", d["id"]));
-            // Normalizing keeps every card and section field the UI relies on.
-            for (s, so) in d["sections"].as_array().unwrap().iter().zip(ok["sections"].as_array().unwrap()) {
-                for k in ["span", "icon", "badges", "visible"] {
-                    assert!(same(s.get(k), so.get(k)), "{} section {} {k}", d["id"], s["id"]);
-                }
-                for (c, co) in s["cards"].as_array().unwrap().iter().zip(so["cards"].as_array().unwrap()) {
-                    for k in ["tap_action", "hold_action", "visible", "options", "entities"] {
-                        assert!(
-                            same(c.get(k), co.get(k)),
-                            "{} card {} {k}: {:?} vs {:?}",
-                            d["id"],
-                            c["id"],
-                            c.get(k),
-                            co.get(k)
-                        );
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn alarm_panels_and_tap_calls_are_listed_for_consent() {
-        let d = json!({"format": 1, "id": "d", "title": "D", "sections": [{"id": "s", "cards": [
-            {"id": "a", "type": "alarm-panel", "entity": "alarm_control_panel.home", "options": {"modes": ["night", "custom_bypass", "vacation"]}},
-            {"id": "b", "type": "button", "hold_action": {"action": "call", "call": {"label": "Open", "service": "switch.turn_on", "target": {"entity_id": ["lock.front_door"]}, "confirm": true}}},
-        ]}]});
-        let ok = validate_dashboard(&d).unwrap();
-        assert_eq!(
-            dashboard_actions(&ok),
-            vec![
-                ("alarm_control_panel.alarm_arm_night".to_string(), true),
-                ("alarm_control_panel.alarm_arm_custom_bypass".to_string(), true),
-                ("alarm_control_panel.alarm_arm_vacation".to_string(), true),
-                ("alarm_control_panel.alarm_disarm".to_string(), true),
-                ("switch.turn_on".to_string(), true),
-            ]
-        );
-    }
-
-    #[test]
-    fn templates() {
-        assert_eq!(check_template("plain text").unwrap(), Vec::<String>::new());
-        assert_eq!(check_template("{{ attr(light.a, brightness) }}").unwrap(), vec!["light.a"]);
-        for bad in [
-            "{{ }}",
-            "{{ state(x) }}",
-            "}} oops",
-            "{{ state(light.a) | round(9) }}",
-            "{{ state(light.a) | e }}",
-            "{{ {{ }} }}",
-        ] {
-            assert!(check_template(bad).is_err(), "{bad}");
-        }
-    }
-}
+#[path = "dashboard_tests.rs"]
+mod tests;

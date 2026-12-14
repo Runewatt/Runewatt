@@ -30,22 +30,27 @@ const src = computed(() => (art.value ? artSrc.value : safePicture(e.value?.attr
 // A camera plays here: a refreshing snapshot, or the live video with camera_view: live.
 const camera = computed(() => !art.value && !!props.card.entity && domainOf(props.card.entity) === 'camera' && !!e.value)
 const hero = computed(() => props.card.options?.layout === 'hero')
+// Poster: the picture fills the card, its captions over a shade at the foot, a frosted chip on top.
+const poster = computed(() => props.card.options?.layout === 'poster')
+const chip = computed(() => (poster.value ? (props.card.options?.chip ?? '') : ''))
+const chipIcon = computed(() => props.card.options?.chip_icon ?? 'heart')
 const subtitle = computed(() => props.card.options?.subtitle ?? '')
 const caption = computed(() => props.card.title || (e.value ? entityName(e.value) : art.value ? '' : props.card.entity ?? ''))
 const missing = computed(() => (art.value ? t('img.no_artwork') : e.value ? t('img.no_picture', { name: entityName(e.value) }) : t('cm.unavailable', { name: props.card.entity ?? '' })))
 </script>
 
 <template>
-  <div class="dcard image" :class="{ hero }">
+  <div class="dcard image" :class="{ hero, poster }">
     <div class="frame">
       <CameraPlayer v-if="camera" class="player" :entity-id="card.entity!" :live="card.options?.camera_view === 'live'" :fit="card.options?.fit ?? 'cover'" />
       <!-- A hero's caption names the picture, so the image itself is decoration there. -->
-      <img v-else-if="src" :src="src" :alt="hero && caption ? '' : caption" :style="{ objectFit: card.options?.fit ?? 'cover' }" />
+      <img v-else-if="src" :src="src" :alt="(hero || poster) && caption ? '' : caption" :style="{ objectFit: card.options?.fit ?? 'cover' }" />
       <div v-else class="ph">
         <Icon name="image" :size="28" />
         <span>{{ missing }}</span>
       </div>
     </div>
+    <span v-if="chip" class="chip"><Icon :name="chipIcon" :size="16" />{{ chip }}</span>
     <div v-if="caption || subtitle || badges.length" class="foot">
       <span v-if="caption || subtitle" class="cap">
         <span v-if="caption" class="ct">{{ caption }}</span>
@@ -70,6 +75,55 @@ const missing = computed(() => (art.value ? t('img.no_artwork') : e.value ? t('i
 
 <style src="./card.css"></style>
 <style scoped>
+/* Poster: the picture edge to edge, the subtitle and a big title over a shade at its foot. */
+.poster .foot {
+  margin: auto 0 0;
+  padding: 64px calc(var(--card-pad, 14px) + 14px) calc(var(--card-pad, 14px) + 10px);
+  align-items: flex-end;
+  background: linear-gradient(to top, rgb(24 18 34 / 0.62), rgb(24 18 34 / 0.28) 55%, transparent);
+}
+.poster .cap {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 4px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: #fff;
+  text-shadow: 0 1px 12px rgb(0 0 0 / 0.35);
+}
+.poster .ct {
+  font-family: var(--font-display);
+  font-weight: var(--display-weight, 650);
+  font-size: clamp(1.5rem, 3.2vw, 2.25rem);
+  letter-spacing: calc(var(--tracking, 0em) - 0.02em);
+  line-height: 1.1;
+  white-space: normal;
+}
+.poster .cs {
+  color: rgb(255 255 255 / 0.88);
+  font-size: var(--t-s);
+}
+.chip {
+  position: absolute;
+  top: calc(var(--card-pad, 14px) + 6px);
+  inset-inline-start: calc(var(--card-pad, 14px) + 6px);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 40px);
+  padding: 9px 16px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--surface) 72%, transparent);
+  backdrop-filter: blur(10px) saturate(1.2);
+  -webkit-backdrop-filter: blur(10px) saturate(1.2);
+  border: 1px solid color-mix(in oklab, var(--surface) 60%, transparent);
+  color: var(--ink);
+  font-size: var(--t-s);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .image {
   padding: 0;
 }

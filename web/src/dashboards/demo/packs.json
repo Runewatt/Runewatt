@@ -1733,8 +1733,8 @@
  {
   "id": "runewatt.theme_hana",
   "name": "Hana",
-  "version": "0.3.0",
-  "description": "An anime slice-of-life look for the whole app and its dashboards: a quiet apartment at golden hour, with lavender ink, coral warmth and soft paper surfaces. Rounded Nunito type, cozy round corners, gentle shadows, keys set in soft pill-shaped tracks, a hana home brand on the rail with a Japanese welcome-home subtitle under each headline, and an original illustration of a sunlit living room glowing softly behind the page. Includes the Hana dashboard theme and a Little spaces home dashboard. Artwork: an original illustration generated for this pack (prompt: an original Japanese slice-of-life anime illustration of an inviting modern apartment living room at sunset; big balcony windows with low warm orange sunlight and a quiet periwinkle skyline; an original adult woman reading on a window seat, a small cat on the couch, houseplants, books and a soft cream sofa; clean cel-shaded shapes with painterly light, dark navy outlines, peach and coral sunlight, lavender shadows; no known characters, logos or text).",
+  "version": "0.4.0",
+  "description": "An anime slice-of-life look for the whole app and its dashboards: a quiet apartment at golden hour, with lavender ink, coral warmth and soft paper surfaces. Rounded Nunito type, cozy round corners, gentle shadows, keys set in soft pill-shaped tracks, a hana home brand on the rail with a Japanese welcome-home subtitle under each headline, a quiet breadcrumb bar on dashboards, and an original illustration of a sunlit living room glowing softly behind the app and framed as a picture card on the Little spaces dashboard. Includes the Hana dashboard theme with its Hana night twin for dark mode, and a Little spaces home dashboard with a welcome header, a picture card, home climate and set-the-mood tiles. Artwork: an original illustration generated for this pack (prompt: an original Japanese slice-of-life anime illustration of an inviting modern apartment living room at sunset; big balcony windows with low warm orange sunlight and a quiet periwinkle skyline; an original adult woman reading on a window seat, a small cat on the couch, houseplants, books and a soft cream sofa; clean cel-shaded shapes with painterly light, dark navy outlines, peach and coral sunlight, lavender shadows; no known characters, logos or text).",
   "keywords": [
    "theme",
    "app theme",
@@ -1750,15 +1750,15 @@
     "id": "hana",
     "name": "Hana",
     "scheme": "light",
-    "description": "Anime slice-of-life calm: paper cards, lavender ink and coral warmth over a sunlit apartment.",
+    "description": "Anime slice-of-life calm: paper cards, lavender ink and coral warmth on a soft, quiet page.",
     "palette": {
-     "bg": "#f7f5f8",
+     "bg": "#fbf9fb",
      "surface": "#fffefd",
      "surface-2": "#f3f0f6",
      "surface-3": "#ebe6f3",
      "ink": "#373448",
      "ink-muted": "#6a6578",
-     "line": "#e1dce8",
+     "line": "#e7e2ec",
      "accent": "#6e68a0",
      "accent-ink": "#ffffff",
      "on": "#c9645c",
@@ -1769,9 +1769,9 @@
      "shadow": "#6b5a80"
     },
     "radius": {
-     "s": 10,
-     "m": 16,
-     "l": 22
+     "s": 12,
+     "m": 18,
+     "l": 24
     },
     "type": {
      "display": "system",
@@ -1782,15 +1782,15 @@
       "numbers": "Nunito"
      },
      "scale": 1.0,
-     "display_weight": 500,
+     "display_weight": 600,
      "body_weight": 400,
      "tracking": -0.01,
      "title_case": "none"
     },
     "spacing": {
      "density": "comfortable",
-     "gap": 16,
-     "padding": 20
+     "gap": 18,
+     "padding": 22
     },
     "effects": {
      "glow": 0.6,
@@ -1799,17 +1799,17 @@
     },
     "cards": {
      "default": {
-      "radius": 20,
+      "radius": 24,
       "surface": "#fffefd",
-      "border": "#e9e4ef",
+      "border": "#ece7f1",
       "border_width": 1,
       "shadow": [
        {
         "x": 0,
-        "y": 8,
-        "blur": 24,
-        "spread": -6,
-        "color": "#6b5a8033"
+        "y": 10,
+        "blur": 30,
+        "spread": -12,
+        "color": "#6b5a802e"
        }
       ]
      },
@@ -1829,6 +1829,16 @@
       "surface": "#fffefd",
       "border_width": 0,
       "shadow": []
+     },
+     "climate": {
+      "surface": "#f0ecf6",
+      "border": "#e2dbee",
+      "ink": "#373448",
+      "ink_muted": "#615c70"
+     },
+     "mood": {
+      "surface": "#fffefd",
+      "border": "#ece7f1"
      }
     },
     "states": {
@@ -1841,10 +1851,8 @@
      "motion": "#9a86c8"
     },
     "background": {
-     "kind": "image",
-     "asset": "assets/window.webp",
-     "fit": "cover",
-     "dim": 0.72
+     "kind": "solid",
+     "color": "#fbf9fb"
     },
     "icons": "outline",
     "motion": "subtle",
@@ -1853,7 +1861,128 @@
     "text": {
      "subtitle": "\u304a\u304b\u3048\u308a\u306a\u3055\u3044",
      "mark": "on"
-    }
+    },
+    "bar": "breadcrumb",
+    "dark": "hana-night"
+   },
+   {
+    "format": 1,
+    "id": "hana-night",
+    "name": "Hana night",
+    "scheme": "dark",
+    "description": "Hana after dark: deep lavender rooms, warm lamp light and coral glow.",
+    "palette": {
+     "bg": "#1c1a26",
+     "surface": "#262333",
+     "surface-2": "#2e2a3d",
+     "surface-3": "#383349",
+     "ink": "#f1eef7",
+     "ink-muted": "#b8b2c8",
+     "line": "#3a3550",
+     "accent": "#b7b0e6",
+     "accent-ink": "#1c1a26",
+     "on": "#f0a59a",
+     "warn": "#f2b86a",
+     "danger": "#ff8f97",
+     "glow": "#f3b07f",
+     "focus": "#c9c3f0",
+     "shadow": "#000000"
+    },
+    "radius": {
+     "s": 12,
+     "m": 18,
+     "l": 24
+    },
+    "type": {
+     "display": "system",
+     "body": "system",
+     "faces": {
+      "display": "Nunito",
+      "body": "Nunito",
+      "numbers": "Nunito"
+     },
+     "scale": 1.0,
+     "display_weight": 600,
+     "body_weight": 400,
+     "tracking": -0.01,
+     "title_case": "none"
+    },
+    "spacing": {
+     "density": "comfortable",
+     "gap": 18,
+     "padding": 22
+    },
+    "effects": {
+     "glow": 0.6,
+     "outline": false,
+     "elevation": 1
+    },
+    "cards": {
+     "default": {
+      "radius": 24,
+      "surface": "#262333",
+      "border": "#353049",
+      "border_width": 1,
+      "shadow": [
+       {
+        "x": 0,
+        "y": 12,
+        "blur": 32,
+        "spread": -12,
+        "color": "#00000066"
+       }
+      ]
+     },
+     "tile": {
+      "surface": "#2b2839",
+      "border": "#3a3550"
+     },
+     "button-row": {
+      "surface": "#2f2630",
+      "border": "#47363c"
+     },
+     "clock": {
+      "surface": "#2b2839",
+      "border": "#3a3550"
+     },
+     "markdown": {
+      "surface": "#262333",
+      "border_width": 0,
+      "shadow": []
+     },
+     "climate": {
+      "surface": "#2e2a40",
+      "border": "#403a58",
+      "ink": "#f1eef7",
+      "ink_muted": "#bdb6d0"
+     },
+     "mood": {
+      "surface": "#262333",
+      "border": "#353049"
+     }
+    },
+    "states": {
+     "light": "#f6c28f",
+     "heat": "#f08a82",
+     "cool": "#8fb0dc",
+     "open": "#e0a85a",
+     "locked": "#9cc09c",
+     "alarm": "#ff8f97",
+     "motion": "#bba8ec"
+    },
+    "background": {
+     "kind": "solid",
+     "color": "#1c1a26"
+    },
+    "icons": "outline",
+    "motion": "subtle",
+    "family": "Hana",
+    "variant": "Little spaces at night",
+    "text": {
+     "subtitle": "\u304a\u304b\u3048\u308a\u306a\u3055\u3044",
+     "mark": "on"
+    },
+    "bar": "breadcrumb"
    }
   ],
   "app_themes": [
@@ -1958,11 +2087,13 @@
     "title_mark": "spaces",
     "icon": "mdi:flower-outline",
     "theme": "app:hana",
+    "hero": {
+     "eyebrow": "Your own little world",
+     "tagline": "A familiar place. A softer pace. Everything just as you like it."
+    },
     "sections": [
      {
       "id": "welcome",
-      "title": "Your own little world",
-      "icon": "mdi:heart-outline",
       "span": 2,
       "columns": 6,
       "cards": [
@@ -1971,113 +2102,71 @@
         "type": "image",
         "w": 4,
         "h": 3,
-        "title": "Welcome home.",
+        "title": "Life looks lovely from here.",
         "options": {
          "asset": "assets/window.webp",
-         "layout": "hero",
-         "subtitle": "A familiar place. A softer pace. Everything just as you like it."
+         "layout": "poster",
+         "subtitle": "\u305f\u3060\u3044\u307e \u00b7 I'm home.",
+         "chip": "A place to call yours",
+         "chip_icon": "heart"
         }
        },
        {
-        "id": "clock",
-        "type": "clock",
+        "id": "climate",
+        "type": "climate",
         "w": 2,
-        "options": {
-         "style": "digital",
-         "date": true
-        },
-        "h": 3
-       }
-      ]
-     },
-     {
-      "id": "climate",
-      "title": "Home climate",
-      "icon": "mdi:thermometer",
-      "span": 2,
-      "columns": 6,
-      "cards": [
-       {
-        "id": "thermostat",
-        "type": "tile",
-        "entity": "climate.living_room",
-        "w": 4,
-        "h": 2
-       },
-       {
-        "id": "weather",
-        "type": "weather",
-        "entity": "weather.home",
-        "w": 2,
-        "h": 2
+        "h": 3,
+        "title": "Home climate",
+        "entity": "climate.living_room"
        }
       ]
      },
      {
       "id": "mood",
       "title": "Set the mood",
-      "icon": "mdi:weather-sunset",
       "span": 2,
       "columns": 6,
       "cards": [
        {
         "id": "moods",
-        "type": "button-row",
+        "type": "mood",
         "w": 6,
-        "title": "Your routines",
+        "h": 1,
+        "entity": "select.home_mode",
         "options": {
-         "layout": "tiles"
-        },
-        "actions": [
-         {
-          "label": "Morning",
-          "subtitle": "Soft light to wake up to",
-          "icon": "mdi:weather-sunset-up",
-          "service": "scene.turn_on",
-          "target": {
-           "entity_id": [
-            "scene.morning"
-           ]
-          }
-         },
-         {
-          "label": "At home",
-          "subtitle": "Warm lamps, easy evening",
-          "icon": "mdi:home-heart",
-          "service": "light.turn_on",
-          "target": {
-           "entity_id": [
-            "light.living_room_lamp",
-            "light.kitchen_pendants"
-           ]
-          },
-          "data": {
-           "brightness_pct": 70
-          }
-         },
-         {
-          "label": "Evening",
-          "subtitle": "Dim and cozy for a film",
-          "icon": "mdi:weather-sunset-down",
-          "service": "scene.turn_on",
-          "target": {
-           "entity_id": [
-            "scene.movie_night"
-           ]
-          }
-         },
-         {
-          "label": "Goodnight",
-          "subtitle": "Lights down for the night",
-          "icon": "mdi:weather-night",
-          "service": "scene.turn_on",
-          "target": {
-           "entity_id": [
-            "scene.good_night"
-           ]
-          }
-         }
-        ]
+         "show": [
+          "home",
+          "away",
+          "night",
+          "guests"
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "id": "today",
+      "title": "Today",
+      "icon": "mdi:weather-partly-cloudy",
+      "span": 2,
+      "columns": 6,
+      "cards": [
+       {
+        "id": "clock",
+        "type": "clock",
+        "w": 2,
+        "h": 2,
+        "options": {
+         "style": "digital",
+         "date": true
+        }
+       },
+       {
+        "id": "weather",
+        "type": "weather",
+        "w": 4,
+        "h": 2,
+        "entity": "weather.home"
        }
       ]
      },

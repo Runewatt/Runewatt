@@ -13,7 +13,7 @@ function mockWith(ids: string[]) {
   return { m, installed }
 }
 
-const heroOf = (d: Dashboard) => d.sections.flatMap((s) => s.cards).find((c) => c.type === 'image' && c.options?.layout === 'hero')
+const heroOf = (d: Dashboard) => d.sections.flatMap((s) => s.cards).find((c) => c.type === 'image' && (c.options?.layout === 'hero' || c.options?.layout === 'poster'))
 
 const board = (asset: string): Dashboard => ({
   format: 1, id: 'art', title: 'Art',

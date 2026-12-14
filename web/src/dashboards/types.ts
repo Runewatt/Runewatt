@@ -23,6 +23,7 @@ import type { PackFace } from '@/themes/packFonts'
 export const CARD_TYPES = [
   'tile', 'toggle', 'slider', 'gauge', 'chart', 'list', 'button-row', 'value-text', 'image',
   'glance', 'button', 'area', 'weather', 'markdown', 'logbook', 'statistic', 'alarm-panel', 'clock', 'map', 'calendar', 'coming-up', 'code', 'plugin',
+  'climate', 'mood',
 ] as const
 export type CardType = (typeof CARD_TYPES)[number]
 
@@ -92,6 +93,10 @@ export interface DashboardTheme {
   background?: Background
   icons?: 'outline' | 'filled' | 'duotone'
   motion?: 'none' | 'subtle' | 'lively'
+  /** The bar over the dashboard: its tabs (default), or a breadcrumb with the home's status. */
+  bar?: 'tabs' | 'breadcrumb'
+  /** A light theme's twin in the same pack, shown while the app is in dark mode (its id). */
+  dark?: string
 }
 
 /** Section/card-level override: a subset of a theme, cascading theme → section → card. */
@@ -156,9 +161,21 @@ export interface CardOptions {
    * image: `photo` fills the card; `hero` frames the picture over its title and subtitle.
    * button-row: `chips` in a row or big `tiles` in a grid; unset, the theme picks.
    */
-  layout?: 'photo' | 'hero' | 'chips' | 'tiles'
+  layout?: 'photo' | 'hero' | 'poster' | 'chips' | 'tiles'
   /** image: a line under the title (at most 80 characters). */
   subtitle?: string
+  /** image, as a poster: a frosted chip in its corner (plain text) and its icon. */
+  chip?: string
+  chip_icon?: string
+  /** climate, from sensors: their average (default) or the first one's reading. */
+  combine?: 'average' | 'first'
+  /** climate: the comfortable range, in the sensors' unit (unset: 68–76 °F or 20–24.5 °C). */
+  comfort_low?: number
+  comfort_high?: number
+  /** mood: names and icons by option (or scene id), and the options to show, in order. */
+  labels?: Record<string, string>
+  icons?: Record<string, string>
+  show?: string[]
   /** chart: line | area | bar; clock: digital | analog */
   style?: 'line' | 'area' | 'bar' | 'digital' | 'analog'
   /** list: show only these rows. */
@@ -243,6 +260,8 @@ export interface Dashboard {
   title: string
   /** The span of the title a theme colors (themes/text.ts); marks nothing if the title lacks it. */
   title_mark?: string
+  /** A welcome header in place of the title: a line over the greeting and a tagline under it. */
+  hero?: { eyebrow?: string; tagline?: string }
   icon?: string
   /** `pack:<package id>/<theme id>` or `user:<theme id>`; absent = follow the app theme. */
   theme?: string | null

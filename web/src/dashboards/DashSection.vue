@@ -150,6 +150,7 @@ function rename(ev: Event) {
     <div
       ref="grid"
       class="grid"
+      :class="{ short: section.cards.length > 0 && section.cards.every((c) => c.type === 'mood') }"
       :style="{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }"
       @dragover="onDragOver"
       @dragleave="dropAt = null"
@@ -294,6 +295,10 @@ function rename(ev: Event) {
   gap: var(--dash-gap, 12px);
   grid-auto-rows: minmax(136px, auto);
   grid-auto-flow: dense;
+}
+/* A row of mood tiles needs no more than their own height. */
+.grid.short {
+  grid-auto-rows: minmax(84px, auto);
 }
 .editing .grid {
   padding: 10px;

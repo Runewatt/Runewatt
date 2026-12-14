@@ -3,9 +3,9 @@
   "kind": "theme",
   "id": "runewatt.theme_hana",
   "name": "Hana",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "api": "0.1.0",
-  "description": "An anime slice-of-life look for the whole app and its dashboards: a quiet apartment at golden hour, with lavender ink, coral warmth and soft paper surfaces. Rounded Nunito type, cozy round corners, gentle shadows, keys set in soft pill-shaped tracks, a hana home brand on the rail with a Japanese welcome-home subtitle under each headline, and an original illustration of a sunlit living room glowing softly behind the page. Includes the Hana dashboard theme and a Little spaces home dashboard. Artwork: an original illustration generated for this pack (prompt: an original Japanese slice-of-life anime illustration of an inviting modern apartment living room at sunset; big balcony windows with low warm orange sunlight and a quiet periwinkle skyline; an original adult woman reading on a window seat, a small cat on the couch, houseplants, books and a soft cream sofa; clean cel-shaded shapes with painterly light, dark navy outlines, peach and coral sunlight, lavender shadows; no known characters, logos or text).",
+  "description": "An anime slice-of-life look for the whole app and its dashboards: a quiet apartment at golden hour, with lavender ink, coral warmth and soft paper surfaces. Rounded Nunito type, cozy round corners, gentle shadows, keys set in soft pill-shaped tracks, a hana home brand on the rail with a Japanese welcome-home subtitle under each headline, a quiet breadcrumb bar on dashboards, and an original illustration of a sunlit living room glowing softly behind the app and framed as a picture card on the Little spaces dashboard. Includes the Hana dashboard theme with its Hana night twin for dark mode, and a Little spaces home dashboard with a welcome header, a picture card, home climate and set-the-mood tiles. Artwork: an original illustration generated for this pack (prompt: an original Japanese slice-of-life anime illustration of an inviting modern apartment living room at sunset; big balcony windows with low warm orange sunlight and a quiet periwinkle skyline; an original adult woman reading on a window seat, a small cat on the couch, houseplants, books and a soft cream sofa; clean cel-shaded shapes with painterly light, dark navy outlines, peach and coral sunlight, lavender shadows; no known characters, logos or text).",
   "authors": [
     "Runewatt contributors"
   ],
@@ -21,7 +21,8 @@
     "artwork"
   ],
   "themes": [
-    "themes/hana.json"
+    "themes/hana.json",
+    "themes/hana-night.json"
   ],
   "app_themes": [
     "app-themes/hana.json"

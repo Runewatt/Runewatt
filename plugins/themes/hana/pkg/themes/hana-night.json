@@ -1,0 +1,119 @@
+{
+  "format": 1,
+  "id": "hana-night",
+  "name": "Hana night",
+  "scheme": "dark",
+  "description": "Hana after dark: deep lavender rooms, warm lamp light and coral glow.",
+  "palette": {
+    "bg": "#1c1a26",
+    "surface": "#262333",
+    "surface-2": "#2e2a3d",
+    "surface-3": "#383349",
+    "ink": "#f1eef7",
+    "ink-muted": "#b8b2c8",
+    "line": "#3a3550",
+    "accent": "#b7b0e6",
+    "accent-ink": "#1c1a26",
+    "on": "#f0a59a",
+    "warn": "#f2b86a",
+    "danger": "#ff8f97",
+    "glow": "#f3b07f",
+    "focus": "#c9c3f0",
+    "shadow": "#000000"
+  },
+  "radius": {
+    "s": 12,
+    "m": 18,
+    "l": 24
+  },
+  "type": {
+    "display": "system",
+    "body": "system",
+    "faces": {
+      "display": "Nunito",
+      "body": "Nunito",
+      "numbers": "Nunito"
+    },
+    "scale": 1.0,
+    "display_weight": 600,
+    "body_weight": 400,
+    "tracking": -0.01,
+    "title_case": "none"
+  },
+  "spacing": {
+    "density": "comfortable",
+    "gap": 18,
+    "padding": 22
+  },
+  "effects": {
+    "glow": 0.6,
+    "outline": false,
+    "elevation": 1
+  },
+  "cards": {
+    "default": {
+      "radius": 24,
+      "surface": "#262333",
+      "border": "#353049",
+      "border_width": 1,
+      "shadow": [
+        {
+          "x": 0,
+          "y": 12,
+          "blur": 32,
+          "spread": -12,
+          "color": "#00000066"
+        }
+      ]
+    },
+    "tile": {
+      "surface": "#2b2839",
+      "border": "#3a3550"
+    },
+    "button-row": {
+      "surface": "#2f2630",
+      "border": "#47363c"
+    },
+    "clock": {
+      "surface": "#2b2839",
+      "border": "#3a3550"
+    },
+    "markdown": {
+      "surface": "#262333",
+      "border_width": 0,
+      "shadow": []
+    },
+    "climate": {
+      "surface": "#2e2a40",
+      "border": "#403a58",
+      "ink": "#f1eef7",
+      "ink_muted": "#bdb6d0"
+    },
+    "mood": {
+      "surface": "#262333",
+      "border": "#353049"
+    }
+  },
+  "states": {
+    "light": "#f6c28f",
+    "heat": "#f08a82",
+    "cool": "#8fb0dc",
+    "open": "#e0a85a",
+    "locked": "#9cc09c",
+    "alarm": "#ff8f97",
+    "motion": "#bba8ec"
+  },
+  "background": {
+    "kind": "solid",
+    "color": "#1c1a26"
+  },
+  "icons": "outline",
+  "motion": "subtle",
+  "family": "Hana",
+  "variant": "Little spaces at night",
+  "text": {
+    "subtitle": "おかえりなさい",
+    "mark": "on"
+  },
+  "bar": "breadcrumb"
+}

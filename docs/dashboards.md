@@ -44,6 +44,8 @@ A dashboard is a JSON document (`format: 1`):
     `options.camera_view` is `auto` (a snapshot every 10 s, the default) or `live` (the video;
     docs/cameras.md). It can show a theme pack's artwork instead (`options.asset`, see
     [Pack artwork](#pack-artwork)), and `options.layout: hero` frames the picture with a caption
+    (`poster` lays the caption over the picture, see below)
+  - `climate`, `mood`: home cards, see [Home cards](#home-cards)
   - `glance`, `button`, `area`, `weather`, `markdown`, `logbook`, `statistic`, `alarm-panel`,
     `clock`, `map`, `calendar`, `coming-up`: see [Cards, taps and visibility](#cards-taps-and-visibility)
   - `code`: a card written in JavaScript ([code cards](code-cards.md), a preview behind a
@@ -51,6 +53,11 @@ A dashboard is a JSON document (`format: 1`):
 - **Layout:** a dashboard's `columns` (1–4) puts sections side by side on wide screens, and a
   section's `span` (1–4) lets it take more than one of them. The view drops to 3, 2 and then 1
   column as the window narrows (1560, 1180 and 820 px), so phones always get one column.
+- **Welcome header:** a dashboard's `hero` (`{"eyebrow", "tagline"}`, both optional plain text
+  of up to 40 and 120 characters on one line) replaces the headline with a welcome: the eyebrow
+  (else the theme's subtitle) in small capitals, "Welcome home, Sam." with the viewer's first
+  name in the theme's mark color, and the tagline under it. Each person sees their own name; a
+  share link greets without one. The editor's Welcome header box turns it on.
 - **Headline mark:** a dashboard's `title_mark` names words from its title for the theme to
   color (theme `text.mark`, docs/ui.md), such as `"title_mark": "spaces"` in *Little spaces*.
   It is plain text of up to 60 characters on one line (no spaces at either end, nothing hidden
@@ -108,6 +115,8 @@ Every option below is checked by both validators, and `parity.json` keeps them i
 | `map` | where people and phones are, around zones ([Map](#map)) | `entities`: `person.*`, `device_tracker.*`, `zone.*` | |
 | `calendar` | month, week, day or list of calendars ([Calendar cards](#calendar-cards)) | `entities`: `calendar.*` | `view`, `week_start` sunday/monday/saturday, `day_start` 0–12, `day_end` 12–24, `colors` |
 | `coming-up` | now and next, the week ahead, then the big things further out ([Calendar cards](#calendar-cards)) | `entities`: `calendar.*` | `days` 3–14, `months` 1–12, `long_hours` 1–12, `colors` |
+| `climate` | a big room temperature with a comfort word; a thermostat's target and modes, or indoor sensors together ([Home cards](#home-cards)) | a `climate.*` `entity`, or temperature and humidity `sensor.*` `entities` (≤6) | `combine` average/first, `comfort_low`, `comfort_high` |
+| `mood` | a tile per home mode or scene, the one in use marked ([Home cards](#home-cards)) | a `select.*`/`input_select.*` `entity`, or `scene.*`/`script.*` `entities` (≤12) | `show`, `labels`, `icons` |
 | `code` | a card written in JavaScript, sandboxed ([code cards](code-cards.md)) | `options.card`: a code card's id | `config`: an object (≤4 KiB as JSON) handed to the card |
 
 The older cards got options too:
@@ -116,8 +125,11 @@ The older cards got options too:
   Lovelace's entity-filter card.
 - `chart`: `style` line, area or bar. Bars are hourly averages. A screen reader hears each line's latest reading, low and high, and can read the averages as a table.
 - `image`: `entities` (≤6) shown as badges over the picture, like a picture-glance card.
-  `layout` is `photo` (the default, edge to edge) or `hero` (the picture framed inside the card,
-  with the title in the display face and a `subtitle` of up to 80 characters under it).
+  `layout` is `photo` (the default, edge to edge), `hero` (the picture framed inside the card,
+  with the title in the display face and a `subtitle` of up to 80 characters under it) or
+  `poster` (edge to edge, the subtitle and a big title in white over a shade at its foot). A
+  poster can carry a frosted `chip` at its top (plain text, up to 40 characters) with a
+  `chip_icon` (a heart when left out).
 - `button-row`: `layout` is `chips` (small buttons in a row) or `tiles` (big tiles in a grid, each
   the action's icon over its label and its `subtitle`, for scenes and scripts). Unset, the theme
   picks: an app theme's `widgets.actions`, else chips; a dashboard with its own theme draws chips.
@@ -129,6 +141,38 @@ The older cards got options too:
   "actions": [ { "label": "Morning", "subtitle": "Soft light to wake up to", "icon": "mdi:weather-sunset-up",
                  "service": "scene.turn_on", "target": { "entity_id": ["scene.morning"] } } ] }
 ```
+
+### Home cards
+
+Two cards for the top of a home page, used by Hana's *Little spaces*:
+
+- **`climate`** shows the room's temperature in large type with a word for it: "Just right."
+  inside the comfort range, else "A bit cool." or "A bit warm." The range is `comfort_low` to
+  `comfort_high` (−50 to 150, low below high), else 68–76 °F or 20–24.5 °C.
+  - With a thermostat (`entity: climate.*`) it reads the thermostat, with − and + buttons for its
+    target (sent once you stop pressing, within its limits and step) and up to five of its modes
+    as pressed-or-not buttons. Its footer shows the room's reading and humidity.
+  - With sensors only (`entities`, up to 6 `sensor.*`), it says Indoors and shows their average
+    (`combine: average`, the default) or the first one's reading (`first`), each sensor's reading
+    when there are several, and the humidity sensors' average. There are no controls, since
+    nothing can be set. Temperatures in a unit other than the first sensor's are left out.
+- **`mood`** draws a tile per option of a home-mode select (`entity`), or per scene or script
+  (`entities`). A tap calls `select_option` or `turn_on`. The tile in use is marked with the
+  theme's `on` color and a dot, and pressed for screen readers: the select's current option, the
+  scene turned on most recently in the last six hours, or a script while it runs. `show` lists
+  which options appear (1–12), `labels` and `icons` rename and re-icon them by option or entity
+  id (plain text up to 40 characters, icon names). Unset, known modes get names ("At home",
+  "Goodnight") and icons from their words.
+
+```json
+{ "id": "climate", "type": "climate", "w": 2, "h": 3,
+  "entities": ["sensor.den_temperature", "sensor.loft_temperature", "sensor.den_humidity"] }
+{ "id": "mood", "type": "mood", "w": 6, "entity": "select.home_mode",
+  "options": { "show": ["home", "away", "night"], "labels": { "night": "Lights out" } } }
+```
+
+Both validators check the shapes (`crates/runewatt-pkg/src/dashboard_home.rs`, `web/src/dashboards/model.ts`), and both
+list the services the cards call for consent. A section of mood cards alone gets shorter rows.
 
 ### Pack artwork
 
@@ -417,6 +461,14 @@ commands.
   - `gradient`: linear or radial, angle, 2–6 stops
   - `image`: `asset` must name a raster file inside the same theme pack, with `fit` and `dim`
 - **Card styles** can be set per card type. Card types not listed use `default`.
+- **Bar** (optional): `bar: breadcrumb` swaps the dashboard tabs for a quiet top bar: the home's
+  name, then the dashboard's title opening a menu of the others, and on the right the
+  connection, the date and a round button that mutes whatever is playing (players that can be
+  muted). A line runs under it, and Theme and Suggestions move into the more menu. Left out, it's
+  `tabs`.
+- **Dark twin** (optional): a light theme in a pack can name a dark theme of the same pack in
+  `dark`. When the app is in dark mode, a dashboard using the light theme shows the twin. The
+  pack is refused if the twin isn't a dark theme in it.
 - **Contrast floors** (WCAG ratio) are enforced at validation, not just warned about:
   - ink on bg and on surface: 4.5
   - muted ink on surface: 3
@@ -722,15 +774,18 @@ The polyglot case installs, but the re-encode strips its payload.
     (`iconStroke: 1.5`), and thermostat modes, steppers and tile keys in soft pill tracks with the
     selected mode raised in cream (`keys: rounded`).
   - An original illustration of a sunlit apartment living room (`assets/window.webp`, about
-    295 KiB) covers the page under a pale veil (`texture`: `fit: cover`, `veil: 0.82`); the
-    dashboard theme shows it as an image background. The manifest's description credits it and
-    condenses its prompt.
+    295 KiB) covers the app's pages under a pale veil (`texture`: `fit: cover`, `veil: 0.82`).
+    Since 0.4 the dashboard theme keeps a soft solid page and shows the picture in a poster card
+    instead. The manifest's description credits it and condenses its prompt.
+  - Since 0.4 the Hana dashboard theme draws the breadcrumb bar (`bar: breadcrumb`), a pale
+    lavender climate card, rounder 24 px cards with softer shadows, and names *Hana night*
+    (`themes/hana-night.json`: deep lavender with coral) as its dark twin.
   - Its own font (about 38 KiB, latin subset, weight axis, SIL OFL 1.1 with the license text in
     `pkg/fonts/`): Nunito for headings, text and numbers, in the dashboard theme too
     (`type.faces`).
-  - A *Little spaces* template: the apartment as a hero card with a welcome caption beside the
-    clock, the thermostat with the weather, routines as big tiles and room lights, drawn in the
-    app theme (`app:hana`).
+  - A *Little spaces* template: a welcome header, the apartment as a poster card beside the
+    climate card, home modes as mood tiles, the clock with the weather, and room lights, drawn in
+    the app theme (`app:hana`).
   - Theme text: a hana home brand on the rail, a kana welcome home (おかえりなさい) under each
     headline, and marked headline words in coral (`mark: on`), in *Little spaces*
     (`title_mark: spaces`).

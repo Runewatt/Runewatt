@@ -24,8 +24,8 @@ export const MAX_CONDITIONS = 6
 export const MAX_BADGES = 8
 /** An image card's caption under its title. */
 export const MAX_SUBTITLE_LEN = 80
-/** `photo` fills the card with the picture; `hero` frames it over a caption. */
-export const IMAGE_LAYOUTS = ['photo', 'hero'] as const
+/** `photo` fills the card with the picture; `hero` frames it over a caption; `poster` lays the captions over it. */
+export const IMAGE_LAYOUTS = ['photo', 'hero', 'poster'] as const
 /** A button-row card's actions as small `chips` in a row or big `tiles` in a grid (unset: the theme's). */
 export const ACTION_LAYOUTS = ['chips', 'tiles'] as const
 export type ActionLayout = (typeof ACTION_LAYOUTS)[number]
@@ -59,7 +59,7 @@ export const OPTION_KEYS: Record<CardType, string[]> = {
   list: ['filter', 'empty'],
   'button-row': ['layout'],
   'value-text': ['template', 'size'],
-  image: ['fit', 'camera_view', 'asset', 'layout', 'subtitle'],
+  image: ['fit', 'camera_view', 'asset', 'layout', 'subtitle', 'chip', 'chip_icon'],
   glance: ['columns', 'show_name', 'show_state'],
   button: ['icon', 'show_state'],
   area: ['area'],
@@ -74,6 +74,8 @@ export const OPTION_KEYS: Record<CardType, string[]> = {
   'coming-up': ['days', 'months', 'long_hours', 'colors'],
   code: ['card', 'config'],
   plugin: ['plugin_id', 'page_id'],
+  climate: ['combine', 'comfort_low', 'comfort_high'],
+  mood: ['labels', 'icons', 'show'],
 }
 
 export const CARD_INFO: Record<CardType, { title: string; blurb: string; icon: IconName; needs: 'entity' | 'entities' | 'actions' | 'template' | 'none' }> = {
@@ -100,6 +102,8 @@ export const CARD_INFO: Record<CardType, { title: string; blurb: string; icon: I
   'coming-up': { title: 'Coming up', blurb: 'The week ahead, then the big things further out, with how far away they are.', icon: 'calendar', needs: 'entities' },
   code: { title: 'Code card', blurb: 'A card written in JavaScript, sandboxed, that sees only what it declares.', icon: 'code', needs: 'none' },
   plugin: { title: 'Plugin card', blurb: 'An interactive card provided by an installed plugin.', icon: 'package', needs: 'none' },
+  climate: { title: 'Home climate', blurb: 'A thermostat, or how warm the home is from its sensors.', icon: 'thermometer', needs: 'none' },
+  mood: { title: 'Mood', blurb: 'A tile per home mode or scene; the one in use is marked.', icon: 'sparkle', needs: 'none' },
 }
 
 /** A card type's name in the app's language ("Device tile"). */
@@ -560,7 +564,37 @@ function checkOptions(v: V, path: string, o: Card) {
       if (op.asset !== undefined && !validAssetRef(op.asset)) v.bad(`${path}.asset`, 'tz.asset', { dir: 'assets/…' })
       choice('layout', IMAGE_LAYOUTS)
       text('subtitle', MAX_SUBTITLE_LEN)
+      if (op.chip !== undefined && !isPlainText(op.chip, MAX_CHIP_LEN)) v.bad(`${path}.chip`, 'tz.plain_text', { max: MAX_CHIP_LEN })
+      icon('chip_icon')
       break
+    case 'climate': {
+      choice('combine', ['average', 'first'])
+      const n = (k: string) => op[k] !== undefined && !(typeof op[k] === 'number' && Number.isFinite(op[k]) && (op[k] as number) >= -50 && (op[k] as number) <= 150) && v.bad(`${path}.${k}`, 'vx.number_range', { min: -50, max: 150 })
+      n('comfort_low')
+      n('comfort_high')
+      if (typeof op.comfort_low === 'number' && typeof op.comfort_high === 'number' && op.comfort_low >= op.comfort_high) v.bad(`${path}.comfort_high`, 'dz.comfort_range')
+      break
+    }
+    case 'mood': {
+      const name = (s: unknown) => isPlainText(s, MAX_OPTION_LEN)
+      for (const k of ['labels', 'icons'] as const) {
+        const m = op[k]
+        if (m === undefined) continue
+        if (!isObj(m) || Object.keys(m).length > MAX_MOOD_OPTIONS) {
+          v.bad(`${path}.${k}`, 'dz.mood_names', { max: MAX_MOOD_OPTIONS })
+          continue
+        }
+        for (const [key, val] of Object.entries(m)) {
+          if (!name(key)) v.bad(`${path}.${k}`, 'dz.mood_names', { max: MAX_MOOD_OPTIONS })
+          else if (k === 'labels' ? !isPlainText(val, MAX_MOOD_LABEL_LEN) : !validIconName(val))
+            k === 'labels' ? v.bad(`${path}.${k}.${key}`, 'tz.plain_text', { max: MAX_MOOD_LABEL_LEN }) : v.bad(`${path}.${k}.${key}`, 'vx.icon')
+        }
+      }
+      const sh = op.show
+      if (sh !== undefined && !(Array.isArray(sh) && sh.length >= 1 && sh.length <= MAX_MOOD_OPTIONS && sh.every(name) && new Set(sh).size === sh.length))
+        v.bad(`${path}.show`, 'dz.mood_show', { max: MAX_MOOD_OPTIONS })
+      break
+    }
     case 'button-row':
       choice('layout', ACTION_LAYOUTS)
       break
@@ -629,6 +663,17 @@ function checkOptions(v: V, path: string, o: Card) {
   }
 }
 
+/** The climate card's sensors; the mood card's options, labels and tiles. */
+export const MAX_CHIP_LEN = 40
+export const MAX_CLIMATE_SENSORS = 6
+export const MAX_MOOD_OPTIONS = 12
+export const MAX_MOOD_LABEL_LEN = 40
+export const MAX_OPTION_LEN = 64
+export const MAX_EYEBROW_LEN = 40
+export const MAX_TAGLINE_LEN = 120
+export const MOOD_SELECT_DOMAINS = ['select', 'input_select']
+export const MOOD_ENTITY_DOMAINS = ['scene', 'script']
+
 const NEEDS_ENTITY: CardType[] = ['tile', 'toggle', 'slider', 'gauge', 'image', 'weather', 'statistic', 'alarm-panel']
 const NEEDS_ENTITIES: CardType[] = ['chart', 'list', 'glance', 'logbook', 'map', 'calendar', 'coming-up']
 /** Domains a card's `entities` may be in (types not listed take any). */
@@ -641,8 +686,10 @@ const ENTITY_DOMAINS: Partial<Record<CardType, string[]>> = {
   statistic: GAUGE_DOMAINS,
   weather: ['weather'],
   'alarm-panel': ['alarm_control_panel'],
+  climate: ['climate'],
+  mood: MOOD_SELECT_DOMAINS,
 }
-const MAX_ENTITIES: Partial<Record<CardType, number>> = { chart: 6, image: 6 }
+const MAX_ENTITIES: Partial<Record<CardType, number>> = { chart: 6, image: 6, climate: MAX_CLIMATE_SENSORS, mood: MAX_MOOD_OPTIONS }
 
 function checkCard(v: V, path: string, c: unknown, ids: Set<string>) {
   if (typeof c !== 'object' || !c || Array.isArray(c)) return v.bad(path, 'vx.object')
@@ -670,6 +717,15 @@ function checkCard(v: V, path: string, c: unknown, ids: Set<string>) {
   else ents.forEach((e, i) => validEntityId(e) || v.bad(`${path}.entities[${i}]`, 'vx.entity', { example: 'light.kitchen' }))
   const listDomains = LIST_DOMAINS[o.type]
   if (listDomains) ents.forEach((e, i) => typeof e === 'string' && !listDomains.includes(domainOf(e)) && v.bad(`${path}.entities[${i}]`, 'dz.cant_show', { type: String(o.type), domain: domainOf(e) }))
+  if (o.type === 'climate') {
+    if (o.entity === undefined && !ents.length) v.bad(`${path}.entities`, 'dz.climate_needs')
+    ents.forEach((e, i) => typeof e === 'string' && domainOf(e) !== 'sensor' && v.bad(`${path}.entities[${i}]`, 'dz.cant_show', { type: 'climate', domain: domainOf(e) }))
+  }
+  if (o.type === 'mood') {
+    if (o.entity === undefined && !ents.length) v.bad(`${path}.entity`, 'dz.mood_needs')
+    else if (o.entity !== undefined && ents.length) v.bad(`${path}.entities`, 'dz.mood_both')
+    ents.forEach((e, i) => typeof e === 'string' && !MOOD_ENTITY_DOMAINS.includes(domainOf(e)) && v.bad(`${path}.entities[${i}]`, 'dz.cant_show', { type: 'mood', domain: domainOf(e) }))
+  }
   if (NEEDS_ENTITIES.includes(o.type) && !ents.length) v.bad(`${path}.entities`, 'dz.needs_entity', { type: String(o.type) })
   const maxEnts = MAX_ENTITIES[o.type]
   if (maxEnts !== undefined && ents.length > maxEnts) v.bad(`${path}.entities`, 'dz.too_many_entities', { type: String(o.type), max: maxEnts })
@@ -725,13 +781,22 @@ export function validateDashboard(d: unknown): Checked<Dashboard> {
   if (size > MAX_DASHBOARD_BYTES) return { ok: false, errors: [`dashboard: ${t('vx.too_big', { size: MAX_DASHBOARD_BYTES >> 10 })}`] }
   if (typeof d !== 'object' || !d || Array.isArray(d)) return { ok: false, errors: [`dashboard: ${t('vx.object')}`] }
   const o = d as Dashboard & Record<string, unknown>
-  for (const k of Object.keys(o)) if (!['format', 'id', 'title', 'title_mark', 'icon', 'theme', 'theme_overrides', 'columns', 'badges', 'sections', 'generated'].includes(k)) v.bad('dashboard', 'vx.unknown_key', { key: JSON.stringify(k) })
+  for (const k of Object.keys(o)) if (!['format', 'id', 'title', 'title_mark', 'hero', 'icon', 'theme', 'theme_overrides', 'columns', 'badges', 'sections', 'generated'].includes(k)) v.bad('dashboard', 'vx.unknown_key', { key: JSON.stringify(k) })
   if (o.columns !== undefined && !(Number.isInteger(o.columns) && o.columns >= 1 && o.columns <= 4)) v.bad('columns', 'vx.whole', { min: 1, max: 4 })
   if (o.badges !== undefined) checkBadges(v, 'badges', o.badges)
   if (o.format !== 1) v.bad('format', 'vx.must_be', { value: 1 })
   if (!slug(o.id, 40)) v.bad('id', 'vx.id')
   if (typeof o.title !== 'string' || !o.title.trim() || o.title.length > 60) v.bad('title', 'vx.text_len', { min: 1, max: 60 })
   if (o.title_mark !== undefined && !isPlainText(o.title_mark, MAX_TITLE_MARK_LEN)) v.bad('title_mark', 'tz.plain_text', { max: MAX_TITLE_MARK_LEN })
+  if (o.hero !== undefined) {
+    if (!isObj(o.hero)) v.bad('hero', 'vx.object')
+    else
+      for (const [k, val] of Object.entries(o.hero)) {
+        const max = k === 'eyebrow' ? MAX_EYEBROW_LEN : k === 'tagline' ? MAX_TAGLINE_LEN : 0
+        if (!max) v.bad('hero', 'vx.unknown_key', { key: JSON.stringify(k) })
+        else if (!isPlainText(val, max)) v.bad(`hero.${k}`, 'tz.plain_text', { max })
+      }
+  }
   if (o.theme !== undefined && o.theme !== null && !validThemeRef(o.theme)) v.bad('theme', 'dz.theme')
   if (o.theme_overrides !== undefined) {
     const r = validateOverride(o.theme_overrides)
@@ -771,6 +836,15 @@ export function alarmServices(c: Card): string[] {
   return [...(c.options?.modes ?? ['home', 'away']).map((m) => `alarm_control_panel.alarm_arm_${m}`), 'alarm_control_panel.alarm_disarm']
 }
 
+/** Services a mood card (choose an option, turn on a scene) or a thermostat climate card calls. None is sensitive. */
+export function homeCardServices(c: Card): string[] {
+  if (c.type === 'climate') return c.entity ? ['climate.set_temperature', 'climate.set_hvac_mode'] : []
+  if (c.type !== 'mood') return []
+  const out = c.entity ? [`${domainOf(c.entity)}.select_option`] : []
+  for (const e of c.entities ?? []) if (!out.includes(`${domainOf(e)}.turn_on`)) out.push(`${domainOf(e)}.turn_on`)
+  return out
+}
+
 /** The service-call actions a card carries: button-row actions and tap/hold calls. */
 export function cardCalls(c: Card): CardAction[] {
   const out = [...(c.actions ?? [])]
@@ -785,6 +859,7 @@ export function dashboardActions(d: Dashboard): { service: string; sensitive: bo
     for (const c of s.cards) {
       for (const a of cardCalls(c)) out.set(a.service, (out.get(a.service) ?? false) || isSensitiveAction(a.service, a.target.entity_id))
       if (c.type === 'alarm-panel') for (const svc of alarmServices(c)) out.set(svc, true)
+      for (const svc of homeCardServices(c)) out.set(svc, out.get(svc) ?? false)
     }
   return [...out].map(([service, sensitive]) => ({ service, sensitive }))
 }
@@ -861,6 +936,8 @@ export function defaultSize(type: CardType, entity?: string): { w: number; h: nu
   if (type === 'map' || type === 'code' || type === 'plugin') return { w: 2, h: 2 }
   if (type === 'calendar') return { w: 3, h: 4 }
   if (type === 'coming-up') return { w: 2, h: 4 }
+  if (type === 'climate') return { w: 2, h: 3 }
+  if (type === 'mood') return { w: 6, h: 1 }
   return { w: 1, h: 1 }
 }
 

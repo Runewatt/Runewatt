@@ -308,7 +308,7 @@ export function validateDashboardTheme(input: unknown, packFiles: string[] | nul
   if (size > MAX_THEME_BYTES) return { ok: false, errors: [`theme: ${tr('vx.too_big', { size: MAX_THEME_BYTES >> 10 })}`] }
   const o = v.obj('theme', input)
   if (!o) return { ok: false, errors: v.errors }
-  v.only('theme', o, ['format', 'id', 'name', 'description', 'family', 'variant', 'scheme', 'palette', 'radius', 'type', 'spacing', 'effects', 'cards', 'states', 'background', 'icons', 'motion', 'text'])
+  v.only('theme', o, ['format', 'id', 'name', 'description', 'family', 'variant', 'scheme', 'palette', 'radius', 'type', 'spacing', 'effects', 'cards', 'states', 'background', 'icons', 'motion', 'text', 'bar', 'dark'])
   const out: Obj = {}
   if (o.format === 1) out.format = 1
   else v.bad('format', 'vx.must_be', { value: 1 })
@@ -325,6 +325,16 @@ export function validateDashboardTheme(input: unknown, packFiles: string[] | nul
   }
   const scheme = v.choice('scheme', o.scheme, ['light', 'dark'] as const)
   if (scheme) out.scheme = scheme
+  if (o.bar !== undefined) {
+    const b = v.choice('bar', o.bar, ['tabs', 'breadcrumb'] as const)
+    if (b) out.bar = b
+  }
+  // A light theme's twin for dark mode: another theme of the same pack, by id.
+  if (o.dark !== undefined) {
+    if (!validThemeId(o.dark) || o.dark === o.id) v.bad('dark', 'tz.dark_twin')
+    else if (scheme === 'dark') v.bad('dark', 'tz.dark_only_light')
+    else out.dark = o.dark
+  }
 
   const palette: Record<string, string> = {}
   if (o.palette === undefined) v.bad('palette', 'vx.required')

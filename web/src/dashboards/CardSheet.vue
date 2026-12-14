@@ -8,6 +8,8 @@ import { CARD_TYPES, type Card, type CardAction, type CardType } from './types'
 import { CARD_INFO, cardBlurb, cardTitle, GAUGE_DOMAINS, IMAGE_DOMAINS, TOGGLE_DOMAINS, defaultSize, isSensitiveService, parseTemplate, renderTemplate, validateDashboard } from './model'
 import { contrast, normalizeHex } from './theme'
 import CardExtras from './CardExtras.vue'
+import HomeCardFields from './HomeCardFields.vue'
+import { MAX_CHIP_LEN } from './model'
 import NewPip from '@/components/NewPip.vue'
 import { markSeen } from '@/news'
 import { useDashboards } from './store'
@@ -66,6 +68,11 @@ function pickType(t: CardType) {
   if (t === 'logbook') c.options = { hours: 24, limit: 12 }
   if (t === 'alarm-panel') c.options = { modes: ['home', 'away'] }
   if (t === 'weather') c.options = { forecast: 'daily', days: 5 }
+  // A home-mode select if there is one; else the scenes are picked by hand.
+  if (t === 'mood') {
+    const sel = hass.entityList.find((e) => e.entity_id === 'select.home_mode') ?? hass.entityList.find((e) => ['select', 'input_select'].includes(domainOf(e.entity_id)))
+    if (sel) c.entity = sel.entity_id
+  }
   // Everyone and every zone, to start with.
   if (t === 'map') c.entities = hass.entityList.map((e) => e.entity_id).filter((id) => ['person', 'zone'].includes(domainOf(id))).slice(0, 24)
   // Every calendar, to start with.
@@ -151,6 +158,12 @@ function setArtwork(a: ArtworkEntry | null) {
     delete o.layout
     delete o.subtitle
   }
+}
+/** A poster's chip; cleared rather than kept empty. */
+function setChip(text: string) {
+  const o = opt.value
+  if (text.trim()) o.chip = text.trim()
+  else delete o.chip
 }
 const templateError = computed(() => {
   const t = draft.value?.options?.template
@@ -291,7 +304,7 @@ function save() {
       <div v-if="step === 'type'" class="types">
         <button v-for="t in CARD_TYPES" :key="t" class="type" type="button" @click="pickType(t)">
           <span class="ti"><Icon :name="CARD_INFO[t].icon" :size="22" /></span>
-          <span class="tn">{{ cardTitle(t) }}<NewPip v-if="t === 'calendar' || t === 'coming-up'" id="calendar-cards" /></span>
+          <span class="tn">{{ cardTitle(t) }}<NewPip v-if="t === 'calendar' || t === 'coming-up'" id="calendar-cards" /><NewPip v-if="t === 'climate' || t === 'mood'" id="home-cards" /></span>
           <span class="tb">{{ cardBlurb(t) }}</span>
         </button>
       </div>
@@ -390,6 +403,7 @@ function save() {
               <select v-model="opt.layout" class="input">
                 <option :value="undefined">{{ tr('cs.layout_photo') }}</option>
                 <option value="hero">{{ tr('cs.layout_hero') }}</option>
+                <option value="poster">{{ tr('cs.layout_poster') }}</option>
               </select>
             </label>
             <label class="field">
@@ -397,6 +411,10 @@ function save() {
               <input v-model="opt.subtitle" class="input" maxlength="80" :placeholder="tr('cs.optional')" />
             </label>
           </div>
+          <label v-if="opt.layout === 'poster'" class="field">
+            <span>{{ tr('cs.chip') }}</span>
+            <input :value="opt.chip ?? ''" class="input" :maxlength="MAX_CHIP_LEN" :placeholder="tr('cs.optional')" @change="(e) => setChip((e.target as HTMLInputElement).value)" />
+          </label>
         </template>
 
         <label v-if="draft.type === 'image' && !opt.asset && draft.entity && domainOf(draft.entity) === 'camera'" class="field">
@@ -498,6 +516,8 @@ function save() {
             <button class="btn btn-small" type="button" :disabled="(draft.actions?.length ?? 0) >= 8" @click="addAction"><Icon name="plus" :size="15" /> {{ tr('cs.add_button') }}</button>
           </div>
         </template>
+
+        <HomeCardFields v-if="draft.type === 'climate' || draft.type === 'mood'" :card="draft" />
 
         <CardExtras :card="draft" />
 

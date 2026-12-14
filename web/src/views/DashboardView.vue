@@ -7,6 +7,9 @@ import { ICONS, type IconName } from '@/components/icons'
 import { useHass } from '@/stores/hass'
 import DashboardCanvas from '@/dashboards/DashboardCanvas.vue'
 import HomeHero from '@/dashboards/HomeHero.vue'
+import WelcomeHero from '@/dashboards/WelcomeHero.vue'
+import CrumbBar from '@/dashboards/CrumbBar.vue'
+import { MAX_EYEBROW_LEN, MAX_TAGLINE_LEN } from '@/dashboards/model'
 import HomeDevices from '@/dashboards/HomeDevices.vue'
 import ThemeSubtitle from '@/dashboards/ThemeSubtitle.vue'
 import NewPip from '@/components/NewPip.vue'
@@ -57,6 +60,8 @@ const tabs = computed(() => {
 const dash = computed(() => store.current)
 const theme = computed(() => store.themeFor(dash.value))
 const isHome = computed(() => dash.value?.id === 'home')
+// A theme may ask for a breadcrumb with the home's status in place of the tabs (phones keep their app bar).
+const crumbs = computed(() => theme.value?.bar === 'breadcrumb')
 // Offline, a dashboard is the copy last opened here: nothing to edit, nothing to save it to.
 const canEdit = computed(() => store.supported === true && !shared.value && !hass.offline)
 const missing = ref(false)
@@ -216,6 +221,28 @@ function rename(ev: Event) {
     if (d.title_mark && !v.includes(d.title_mark)) delete d.title_mark
   })
 }
+// The welcome header's two lines; an empty line is let go, and so is a header with neither.
+function setHero(key: 'eyebrow' | 'tagline', ev: Event) {
+  markSeen('home-cards')
+  const el = ev.target as HTMLInputElement
+  const v = el.value.trim()
+  const max = key === 'eyebrow' ? MAX_EYEBROW_LEN : MAX_TAGLINE_LEN
+  if (v && !isPlainText(v, max)) return void (el.value = dash.value?.hero?.[key] ?? '')
+  store.mutate((d) => {
+    const h = { ...(d.hero ?? {}) }
+    if (v) h[key] = v
+    else delete h[key]
+    d.hero = h
+  })
+}
+function toggleHero(ev: Event) {
+  markSeen('home-cards')
+  const on = (ev.target as HTMLInputElement).checked
+  store.mutate((d) => {
+    if (on) d.hero = d.hero ?? {}
+    else delete d.hero
+  })
+}
 // The headline around its marked span, which the theme colors (theme `text.mark`).
 const titleParts = computed(() => (dash.value ? splitTitle(dash.value.title, dash.value.title_mark) : null))
 function setTitleMark(ev: Event) {
@@ -232,8 +259,9 @@ function setTitleMark(ev: Event) {
   <div class="view">
     <DashboardCanvas v-if="dash" :dashboard="dash" :theme="theme" :editing="store.editing" :resolve-asset="store.resolveAsset" @edit-card="(section, card) => (cardSheet = { section, card })">
       <template #before>
-        <nav class="bar" :aria-label="t('nav.dashboards')">
-          <div v-if="tabs.length" class="tabs">
+        <nav class="bar" :class="{ crumbbar: crumbs }" :aria-label="t('nav.dashboards')">
+          <CrumbBar v-if="crumbs" :tabs="tabs" :current="id" :title="dash.title" :can-add="canEdit && !store.editing" @add="newSheet = true" />
+          <div v-else-if="tabs.length" class="tabs">
             <RouterLink
               v-for="d in tabs"
               :key="d.dashboard_id"
@@ -249,15 +277,16 @@ function setTitleMark(ev: Event) {
           </div>
           <Teleport to="#appbar-actions" defer :disabled="!phone || !!shared">
             <div v-if="canEdit && !store.editing" class="acts">
-              <button v-if="!phone" class="btn btn-small btn-ghost" type="button" @click="newSheet = true">{{ t('db.suggestions') }}</button>
-              <button v-if="!phone" class="btn btn-small btn-ghost" type="button" @click="openTheme"><Icon name="brush" :size="16" /> {{ t('db.theme') }}</button>
-              <button v-if="phone" class="icon-btn" type="button" :aria-label="t('db.edit_dash')" @click="store.beginEdit()"><Icon name="edit" :size="20" /></button>
+              <button v-if="!phone && !crumbs" class="btn btn-small btn-ghost" type="button" @click="newSheet = true">{{ t('db.suggestions') }}</button>
+              <button v-if="!phone && !crumbs" class="btn btn-small btn-ghost" type="button" @click="openTheme"><Icon name="brush" :size="16" /> {{ t('db.theme') }}</button>
+              <button v-if="phone || crumbs" class="icon-btn" type="button" :aria-label="t('db.edit_dash')" @click="store.beginEdit()"><Icon name="edit" :size="20" /></button>
               <button v-else class="btn btn-small" type="button" @click="store.beginEdit()"><Icon name="edit" :size="16" /> {{ t('db.edit') }}</button>
               <div ref="menuWrap" class="menu-wrap" @focusout="onMenuFocusOut">
                 <button ref="menuButton" class="icon-btn" type="button" :aria-label="t('db.more')" aria-haspopup="menu" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen"><Icon name="more" /></button>
                 <template v-if="menuOpen">
                   <div class="menu" role="menu" v-roving @keydown.esc="closeMenu">
-                    <button v-if="phone" role="menuitem" type="button" @click="(menuOpen = false), openTheme()"><Icon name="brush" :size="16" /> {{ t('db.theme') }}</button>
+                    <button v-if="phone || crumbs" role="menuitem" type="button" @click="(menuOpen = false), openTheme()"><Icon name="brush" :size="16" /> {{ t('db.theme') }}</button>
+                    <button v-if="crumbs && !phone" role="menuitem" type="button" @click="(menuOpen = false), (newSheet = true)"><Icon name="sparkle" :size="16" /> {{ t('db.suggestions') }}</button>
                     <button role="menuitem" type="button" @click="(menuOpen = false), (shareSheet = true)"><Icon name="link" :size="16" /> {{ t('db.share') }}</button>
                     <button role="menuitem" type="button" @click="duplicate"><Icon name="copy" :size="16" /> {{ t('db.duplicate') }}</button>
                     <button role="menuitem" type="button" :disabled="dash.generated" @click="exportIt"><Icon name="download" :size="16" /> {{ t('db.export') }}</button>
@@ -275,7 +304,8 @@ function setTitleMark(ev: Event) {
           {{ sharedControl ? t('db.shared_control') : t('db.shared_view') }}
           <template v-if="shared.expires_at"> · {{ t('db.ends', { when: relative(shared.expires_at, '') }) }}</template>
         </p>
-        <HomeHero v-if="isHome && !store.editing && !shared" />
+        <WelcomeHero v-if="dash.hero && !store.editing" :dashboard="dash" />
+        <HomeHero v-else-if="isHome && !store.editing && !shared" />
         <div v-else class="title-row">
           <input v-if="store.editing" class="title-input" :value="dash.title" :aria-label="t('db.name')" maxlength="60" @change="rename" />
           <h1 v-else class="dtitle">
@@ -287,6 +317,13 @@ function setTitleMark(ev: Event) {
             <span>{{ t('db.title_mark') }}<NewPip id="theme-text" /></span>
             <input type="text" :value="dash.title_mark ?? ''" :placeholder="t('db.title_mark_hint')" :maxlength="MAX_TITLE_MARK_LEN" @change="setTitleMark" />
           </label>
+          <div v-if="store.editing" class="mark-field hero-fields">
+            <label class="check"><input type="checkbox" :checked="!!dash.hero" @change="toggleHero" /> {{ t('db.hero') }}<NewPip id="home-cards" /></label>
+            <template v-if="dash.hero">
+              <input type="text" :value="dash.hero.eyebrow ?? ''" :aria-label="t('db.hero_eyebrow')" :placeholder="t('db.hero_eyebrow')" :maxlength="MAX_EYEBROW_LEN" @change="(e) => setHero('eyebrow', e)" />
+              <input type="text" :value="dash.hero.tagline ?? ''" :aria-label="t('db.hero_tagline')" :placeholder="t('db.hero_tagline')" :maxlength="MAX_TAGLINE_LEN" @change="(e) => setHero('tagline', e)" />
+            </template>
+          </div>
         </div>
         <p v-if="store.editing && dash.id === 'home' && store.stored?.generated" class="note">
           {{ t('db.auto_note', { reset: t('db.reset_auto') }) }}
@@ -483,7 +520,25 @@ function setTitleMark(ev: Event) {
   font-size: var(--t-s);
   color: var(--ink-muted);
 }
-.mark-field input {
+.hero-fields .check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.hero-fields input[type='checkbox'] {
+  flex: none;
+}
+.bar.crumbbar {
+  flex-wrap: nowrap;
+  gap: 24px;
+  padding-bottom: 22px;
+  margin-bottom: 36px;
+  border-bottom: 1px solid var(--line);
+}
+.crumbbar .acts {
+  flex: none;
+}
+.mark-field input:not([type='checkbox']) {
   flex: 1 1 14rem;
   max-width: 24rem;
   padding: 6px 10px;

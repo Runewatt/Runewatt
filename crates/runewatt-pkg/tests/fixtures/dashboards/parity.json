@@ -367,6 +367,72 @@
     "months": 6,
     "long_hours": 3
    }
+  },
+  {
+   "id": "poster1",
+   "type": "image",
+   "w": 4,
+   "h": 3,
+   "title": "Life looks lovely from here.",
+   "options": {
+    "asset": "asset:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "layout": "poster",
+    "subtitle": "I'm home.",
+    "chip": "A place to call yours",
+    "chip_icon": "heart"
+   }
+  },
+  {
+   "id": "clim1",
+   "type": "climate",
+   "w": 2,
+   "h": 3,
+   "entities": [
+    "sensor.office_temperature",
+    "sensor.office_humidity"
+   ],
+   "options": {
+    "combine": "average",
+    "comfort_low": 68,
+    "comfort_high": 76
+   }
+  },
+  {
+   "id": "clim2",
+   "type": "climate",
+   "entity": "climate.living_room",
+   "entities": [
+    "sensor.office_humidity"
+   ]
+  },
+  {
+   "id": "mood1",
+   "type": "mood",
+   "w": 6,
+   "entity": "select.home_mode",
+   "options": {
+    "labels": {
+     "home": "At home",
+     "night": "Goodnight"
+    },
+    "icons": {
+     "night": "moon",
+     "guests": "mdi:account-group"
+    },
+    "show": [
+     "home",
+     "night",
+     "guests"
+    ]
+   }
+  },
+  {
+   "id": "mood2",
+   "type": "mood",
+   "entities": [
+    "scene.movie_night",
+    "script.good_morning"
+   ]
   }
  ],
  "reject_cards": [
@@ -1377,6 +1443,258 @@
      "view": "week"
     }
    }
+  },
+  {
+   "why": "climate card with nothing to read",
+   "card": {
+    "id": "rc1",
+    "type": "climate"
+   }
+  },
+  {
+   "why": "climate card on a light",
+   "card": {
+    "id": "rc2",
+    "type": "climate",
+    "entity": "light.kitchen"
+   }
+  },
+  {
+   "why": "climate card reading a switch",
+   "card": {
+    "id": "rc3",
+    "type": "climate",
+    "entities": [
+     "switch.fan"
+    ]
+   }
+  },
+  {
+   "why": "climate card with seven sensors",
+   "card": {
+    "id": "rc4",
+    "type": "climate",
+    "entities": [
+     "sensor.t0",
+     "sensor.t1",
+     "sensor.t2",
+     "sensor.t3",
+     "sensor.t4",
+     "sensor.t5",
+     "sensor.t6"
+    ]
+   }
+  },
+  {
+   "why": "climate comfort range upside down",
+   "card": {
+    "id": "rc5",
+    "type": "climate",
+    "entities": [
+     "sensor.t"
+    ],
+    "options": {
+     "comfort_low": 80,
+     "comfort_high": 70
+    }
+   }
+  },
+  {
+   "why": "climate comfort out of range",
+   "card": {
+    "id": "rc6",
+    "type": "climate",
+    "entities": [
+     "sensor.t"
+    ],
+    "options": {
+     "comfort_low": -500
+    }
+   }
+  },
+  {
+   "why": "climate combine unknown",
+   "card": {
+    "id": "rc7",
+    "type": "climate",
+    "entities": [
+     "sensor.t"
+    ],
+    "options": {
+     "combine": "median"
+    }
+   }
+  },
+  {
+   "why": "mood card with nothing to choose",
+   "card": {
+    "id": "rm1",
+    "type": "mood"
+   }
+  },
+  {
+   "why": "mood card on a light",
+   "card": {
+    "id": "rm2",
+    "type": "mood",
+    "entity": "light.kitchen"
+   }
+  },
+  {
+   "why": "mood card with a select and scenes",
+   "card": {
+    "id": "rm3",
+    "type": "mood",
+    "entity": "select.home_mode",
+    "entities": [
+     "scene.a"
+    ]
+   }
+  },
+  {
+   "why": "mood card turning on a lock",
+   "card": {
+    "id": "rm4",
+    "type": "mood",
+    "entities": [
+     "lock.front_door"
+    ]
+   }
+  },
+  {
+   "why": "mood label with a hidden character",
+   "card": {
+    "id": "rm5",
+    "type": "mood",
+    "entity": "select.home_mode",
+    "options": {
+     "labels": {
+      "home": "At\u202ehome"
+     }
+    }
+   }
+  },
+  {
+   "why": "mood label too long",
+   "card": {
+    "id": "rm6",
+    "type": "mood",
+    "entity": "select.home_mode",
+    "options": {
+     "labels": {
+      "home": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     }
+    }
+   }
+  },
+  {
+   "why": "mood icon not an icon",
+   "card": {
+    "id": "rm7",
+    "type": "mood",
+    "entity": "select.home_mode",
+    "options": {
+     "icons": {
+      "home": "<svg>"
+     }
+    }
+   }
+  },
+  {
+   "why": "mood show twice",
+   "card": {
+    "id": "rm8",
+    "type": "mood",
+    "entity": "select.home_mode",
+    "options": {
+     "show": [
+      "home",
+      "home"
+     ]
+    }
+   }
+  },
+  {
+   "why": "mood show empty",
+   "card": {
+    "id": "rm9",
+    "type": "mood",
+    "entity": "select.home_mode",
+    "options": {
+     "show": []
+    }
+   }
+  },
+  {
+   "why": "mood labels not an object",
+   "card": {
+    "id": "rm10",
+    "type": "mood",
+    "entity": "select.home_mode",
+    "options": {
+     "labels": [
+      "home"
+     ]
+    }
+   }
+  },
+  {
+   "why": "mood takes no tap action",
+   "card": {
+    "id": "rm11",
+    "type": "mood",
+    "entity": "select.home_mode",
+    "tap_action": {
+     "action": "none"
+    }
+   }
+  },
+  {
+   "why": "poster chip on two lines",
+   "card": {
+    "id": "rp1",
+    "type": "image",
+    "options": {
+     "asset": "asset:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "layout": "poster",
+     "chip": "a\nb"
+    }
+   }
+  },
+  {
+   "why": "poster chip too long",
+   "card": {
+    "id": "rp2",
+    "type": "image",
+    "options": {
+     "asset": "asset:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "layout": "poster",
+     "chip": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   }
+  },
+  {
+   "why": "poster chip icon not an icon",
+   "card": {
+    "id": "rp3",
+    "type": "image",
+    "options": {
+     "asset": "asset:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "layout": "poster",
+     "chip_icon": "Heart!"
+    }
+   }
+  },
+  {
+   "why": "chip on a gauge",
+   "card": {
+    "id": "rp4",
+    "type": "gauge",
+    "entity": "sensor.t",
+    "options": {
+     "chip": "hi"
+    }
+   }
   }
  ],
  "accept_sections": [
@@ -1471,7 +1789,11 @@
   "badges": [
    "light.kitchen",
    "sensor.t"
-  ]
+  ],
+  "hero": {
+   "eyebrow": "Your own little world",
+   "tagline": "A familiar place. A softer pace."
+  }
  },
  "reject_dashboards": [
   {
@@ -1522,6 +1844,44 @@
    "why": "dashboard badges",
    "fields": {
     "badges": "sensor.t"
+   }
+  },
+  {
+   "why": "hero eyebrow too long",
+   "fields": {
+    "hero": {
+     "eyebrow": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   }
+  },
+  {
+   "why": "hero tagline with a hidden character",
+   "fields": {
+    "hero": {
+     "tagline": "a\u2066b"
+    }
+   }
+  },
+  {
+   "why": "hero unknown key",
+   "fields": {
+    "hero": {
+     "greeting": "Hi"
+    }
+   }
+  },
+  {
+   "why": "hero not an object",
+   "fields": {
+    "hero": "Welcome"
+   }
+  },
+  {
+   "why": "hero tagline with a space at the end",
+   "fields": {
+    "hero": {
+     "tagline": "Home "
+    }
    }
   }
  ]

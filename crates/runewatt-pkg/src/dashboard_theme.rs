@@ -79,7 +79,11 @@ pub const CARD_TYPES: &[&str] = &[
     "coming-up",
     "code",
     "plugin",
+    "climate",
+    "mood",
 ];
+/// The bar over a dashboard: its tabs, or a breadcrumb with the home's status (`bar`).
+pub const BARS: &[&str] = &["tabs", "breadcrumb"];
 pub const ICON_STYLES: &[&str] = &["outline", "filled", "duotone"];
 pub const MOTION: &[&str] = &["none", "subtle", "lively"];
 pub const DENSITY: &[&str] = &["compact", "comfortable", "spacious"];
@@ -543,6 +547,8 @@ pub fn validate_theme(input: &Value, pack_files: Option<&[String]>) -> Checked {
             "icons",
             "motion",
             "text",
+            "bar",
+            "dark",
         ],
     );
     let mut out = Map::new();
@@ -573,8 +579,27 @@ pub fn validate_theme(input: &Value, pack_files: Option<&[String]>) -> Checked {
     {
         out.insert("description".into(), d.into());
     }
-    if let Some(s) = v.choice("scheme", o.get("scheme").unwrap_or(&Value::Null), &["light", "dark"]) {
-        out.insert("scheme".into(), s.into());
+    let scheme = v.choice("scheme", o.get("scheme").unwrap_or(&Value::Null), &["light", "dark"]);
+    if let Some(s) = &scheme {
+        out.insert("scheme".into(), s.clone().into());
+    }
+    if let Some(b) = o.get("bar")
+        && let Some(b) = v.choice("bar", b, BARS)
+    {
+        out.insert("bar".into(), b.into());
+    }
+    // A light theme's twin for dark mode: another theme of the same pack, by id.
+    if let Some(d) = o.get("dark") {
+        match d.as_str() {
+            Some(id) if valid_theme_id(id) && Some(id) != o.get("id").and_then(Value::as_str) => {
+                if scheme.as_deref() == Some("dark") {
+                    v.err("dark", "only a light theme names a dark twin");
+                } else {
+                    out.insert("dark".into(), id.into());
+                }
+            }
+            _ => v.err("dark", "must be the id of another theme in the same pack"),
+        }
     }
 
     let mut palette = Map::new();

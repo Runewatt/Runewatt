@@ -5,11 +5,13 @@
   "title_mark": "spaces",
   "icon": "mdi:flower-outline",
   "theme": "app:hana",
+  "hero": {
+    "eyebrow": "Your own little world",
+    "tagline": "A familiar place. A softer pace. Everything just as you like it."
+  },
   "sections": [
     {
       "id": "welcome",
-      "title": "Your own little world",
-      "icon": "mdi:heart-outline",
       "span": 2,
       "columns": 6,
       "cards": [
@@ -18,113 +20,71 @@
           "type": "image",
           "w": 4,
           "h": 3,
-          "title": "Welcome home.",
+          "title": "Life looks lovely from here.",
           "options": {
             "asset": "assets/window.webp",
-            "layout": "hero",
-            "subtitle": "A familiar place. A softer pace. Everything just as you like it."
+            "layout": "poster",
+            "subtitle": "ただいま · I'm home.",
+            "chip": "A place to call yours",
+            "chip_icon": "heart"
           }
         },
         {
-          "id": "clock",
-          "type": "clock",
+          "id": "climate",
+          "type": "climate",
           "w": 2,
-          "options": {
-            "style": "digital",
-            "date": true
-          },
-          "h": 3
-        }
-      ]
-    },
-    {
-      "id": "climate",
-      "title": "Home climate",
-      "icon": "mdi:thermometer",
-      "span": 2,
-      "columns": 6,
-      "cards": [
-        {
-          "id": "thermostat",
-          "type": "tile",
-          "entity": "climate.living_room",
-          "w": 4,
-          "h": 2
-        },
-        {
-          "id": "weather",
-          "type": "weather",
-          "entity": "weather.home",
-          "w": 2,
-          "h": 2
+          "h": 3,
+          "title": "Home climate",
+          "entity": "climate.living_room"
         }
       ]
     },
     {
       "id": "mood",
       "title": "Set the mood",
-      "icon": "mdi:weather-sunset",
       "span": 2,
       "columns": 6,
       "cards": [
         {
           "id": "moods",
-          "type": "button-row",
+          "type": "mood",
           "w": 6,
-          "title": "Your routines",
+          "h": 1,
+          "entity": "select.home_mode",
           "options": {
-            "layout": "tiles"
-          },
-          "actions": [
-            {
-              "label": "Morning",
-              "subtitle": "Soft light to wake up to",
-              "icon": "mdi:weather-sunset-up",
-              "service": "scene.turn_on",
-              "target": {
-                "entity_id": [
-                  "scene.morning"
-                ]
-              }
-            },
-            {
-              "label": "At home",
-              "subtitle": "Warm lamps, easy evening",
-              "icon": "mdi:home-heart",
-              "service": "light.turn_on",
-              "target": {
-                "entity_id": [
-                  "light.living_room_lamp",
-                  "light.kitchen_pendants"
-                ]
-              },
-              "data": {
-                "brightness_pct": 70
-              }
-            },
-            {
-              "label": "Evening",
-              "subtitle": "Dim and cozy for a film",
-              "icon": "mdi:weather-sunset-down",
-              "service": "scene.turn_on",
-              "target": {
-                "entity_id": [
-                  "scene.movie_night"
-                ]
-              }
-            },
-            {
-              "label": "Goodnight",
-              "subtitle": "Lights down for the night",
-              "icon": "mdi:weather-night",
-              "service": "scene.turn_on",
-              "target": {
-                "entity_id": [
-                  "scene.good_night"
-                ]
-              }
-            }
-          ]
+            "show": [
+              "home",
+              "away",
+              "night",
+              "guests"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "today",
+      "title": "Today",
+      "icon": "mdi:weather-partly-cloudy",
+      "span": 2,
+      "columns": 6,
+      "cards": [
+        {
+          "id": "clock",
+          "type": "clock",
+          "w": 2,
+          "h": 2,
+          "options": {
+            "style": "digital",
+            "date": true
+          }
+        },
+        {
+          "id": "weather",
+          "type": "weather",
+          "w": 4,
+          "h": 2,
+          "entity": "weather.home"
         }
       ]
     },

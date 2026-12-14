@@ -771,6 +771,49 @@
      ]
     },
     {
+     "id": "home",
+     "title": "At home",
+     "icon": "home",
+     "columns": 6,
+     "cards": [
+      {
+       "id": "thermostat",
+       "type": "climate",
+       "w": 2,
+       "h": 3,
+       "entity": "climate.living_room"
+      },
+      {
+       "id": "indoors",
+       "type": "climate",
+       "w": 2,
+       "h": 3,
+       "title": "Indoors",
+       "entities": [
+        "sensor.living_room_temperature",
+        "sensor.bedroom_temperature",
+        "sensor.office_temperature",
+        "sensor.living_room_humidity"
+       ]
+      },
+      {
+       "id": "mode",
+       "type": "mood",
+       "w": 2,
+       "h": 3,
+       "entity": "select.home_mode",
+       "options": {
+        "show": [
+         "home",
+         "away",
+         "night",
+         "guests"
+        ]
+       }
+      }
+     ]
+    },
+    {
      "id": "glance",
      "title": "Around the house",
      "icon": "eye",

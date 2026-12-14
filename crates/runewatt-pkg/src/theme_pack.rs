@@ -330,6 +330,8 @@ pub fn validate_manifest(m: &Manifest) -> std::result::Result<(), String> {
 pub fn check_files(m: &Manifest, files: &BTreeMap<String, Vec<u8>>) -> Result<()> {
     let names: Vec<String> = files.keys().cloned().collect();
     let mut ids = std::collections::BTreeSet::new();
+    let mut dark = std::collections::BTreeSet::new();
+    let mut twins = Vec::new();
     for path in &m.themes {
         let t = json_file(files, path)?;
         let t = validate_theme(&t, Some(&names)).map_err(|e| Error::Package(format!("{path}: {}", e.join("; "))))?;
@@ -337,6 +339,18 @@ pub fn check_files(m: &Manifest, files: &BTreeMap<String, Vec<u8>>) -> Result<()
         let id = t["id"].as_str().unwrap_or_default().to_owned();
         if !ids.insert(id.clone()) {
             return Err(Error::Package(format!("{path}: duplicate theme id {id}")));
+        }
+        if t["scheme"] == "dark" {
+            dark.insert(id);
+        }
+        if let Some(twin) = t["dark"].as_str() {
+            twins.push((path, twin.to_owned()));
+        }
+    }
+    // A light theme's dark twin must be a dark theme of this same pack.
+    for (path, twin) in twins {
+        if !dark.contains(&twin) {
+            return Err(Error::Package(format!("{path}: dark twin {twin} is not a dark theme in this pack")));
         }
     }
     let mut app_ids = std::collections::BTreeSet::new();
@@ -565,6 +579,26 @@ mod tests {
         change(&mut m, &mut files);
         let manifest: Manifest = serde_json::from_value(m).map_err(|e| Error::Manifest(e.to_string()))?;
         crate::Package::build(manifest, files)
+    }
+
+    #[test]
+    fn a_dark_twin_must_be_a_dark_theme_of_the_pack() {
+        fn with_twin(twin: &str, scheme: &str) -> Result<crate::Package> {
+            let (twin, scheme) = (twin.to_owned(), scheme.to_owned());
+            font_pack(move |m, files| {
+                let mut t: Value = serde_json::from_slice(&files["themes/attack.json"]).unwrap();
+                t["dark"] = twin.into();
+                files.insert("themes/attack.json".into(), serde_json::to_vec(&t).unwrap());
+                t.as_object_mut().unwrap().remove("dark");
+                t["id"] = "attack-night".into();
+                t["scheme"] = scheme.into();
+                files.insert("themes/night.json".into(), serde_json::to_vec(&t).unwrap());
+                m["themes"].as_array_mut().unwrap().push("themes/night.json".into());
+            })
+        }
+        assert!(with_twin("attack-night", "dark").is_ok());
+        assert!(with_twin("attack-night", "light").is_err(), "the twin must be dark");
+        assert!(with_twin("somewhere-else", "dark").is_err(), "the twin must be in the pack");
     }
 
     #[test]

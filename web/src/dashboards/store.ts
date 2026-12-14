@@ -176,7 +176,10 @@ export const useDashboards = defineStore('dashboards', () => {
       const app = useThemeStore().sharedTheme(d.theme.slice(4))
       return app ? fromAppTheme(app) : null
     }
-    return themes.value.find((t) => officialThemeRef(t.ref) === officialThemeRef(d.theme!))?.theme ?? null
+    const entry = themes.value.find((t) => officialThemeRef(t.ref) === officialThemeRef(d.theme!))
+    // A light pack theme may name its twin for dark mode (`dark`): shown while the app is dark.
+    const twin = entry?.theme.dark && useThemeStore().scheme === 'dark' ? themes.value.find((t) => t.source === 'pack' && t.pack_id === entry.pack_id && t.theme.id === entry.theme.dark && t.theme.scheme === 'dark') : undefined
+    return (twin ?? entry)?.theme ?? null
   }
 
   /** `asset:<id>` → a blob URL Runewatt created from bytes the server re-encoded (or null while loading). */
