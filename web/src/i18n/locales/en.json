@@ -1016,6 +1016,8 @@
   },
   "aue.m_device": "device {id}",
   "aue.m_area": "area {id}",
+  "aue.m_floor": "floor {id}",
+  "aue.m_label": "label {id}",
   "aue.m_action": "action {id}",
   "aue.m_more": "{count} more",
   "aue.editing_pending_b": "You’re editing the draft",

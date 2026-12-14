@@ -811,6 +811,8 @@ export function missingItems(m: Missing | null | undefined): string[] {
     ...(m.devices ?? []).map((id) => t('aue.m_device', { id })),
     ...(m.device_triggers ?? []).map((id) => t('aue.m_device_trigger', { id })),
     ...(m.areas ?? []).map((id) => t('aue.m_area', { id })),
+    ...(m.floors ?? []).map((id) => t('aue.m_floor', { id })),
+    ...(m.labels ?? []).map((id) => t('aue.m_label', { id })),
     ...(m.services ?? []).map((id) => t('aue.m_action', { id })),
   ]
 }

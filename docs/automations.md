@@ -270,6 +270,9 @@ document and a severity.
   digits and `_`, up to 64), `max` outside 1–100, nesting deeper than 16.
 - **Warnings** are saved but worth a look:
   - an entity that doesn't exist (yet), with "Did you mean light.porch?" when one is close;
+  - an `area_id`, `device_id`, `floor_id` or `label_id` target that doesn't exist (yet), with the
+    id suggested when the target gives a name instead ("area Kitchen doesn't exist (yet). Did you
+    mean kitchen?"); templated ones are only known when it runs;
   - a service that doesn't exist (yet), for example from a plugin that is stopped;
   - a field the service doesn't take;
   - an action for one domain targeting another domain's entity (`light.turn_on` on `switch.fan`);
@@ -377,7 +380,7 @@ Automations are stored in `.storage/runewatt.automations`, and the home mode in
 ### Needs attention
 
 `missing` (in the list and in `GET …/{id}`) names what the live version uses that the house
-doesn't have any more: `entities`, `devices`, `areas` and `services`. It is worked out each time,
+doesn't have any more: `entities`, `devices`, `areas`, `floors`, `labels` and `services`. It is worked out each time,
 so it clears when a plugin that was stopped comes back, and it is `null` when nothing is missing.
 The automation keeps running; a call that reaches nothing does nothing, and one to a missing
 service fails in the trace.
@@ -554,8 +557,8 @@ and when it last ran, and the home-mode switcher.
   and replay over the last 24 hours, 3 days or 7 days, each run expandable into its trace),
   **Runs** (newest first, with "Load more" going back as far as runs are kept) and **Versions**
   (compare with the editor's version, or restore).
-- An automation whose entities, devices, areas or actions have gone is marked **Needs attention**
-  in the list, and the editor says what is missing.
+- An automation whose entities, devices, areas, floors, labels or actions have gone is marked
+  **Needs attention** in the list, and the editor says what is missing.
 
 The demo house (no server) has sample automations, one agent proposal and a home mode, with a
 much simpler engine.

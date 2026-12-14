@@ -80,6 +80,7 @@ group('plain sentences', () => {
     expect(describeAction({ device_id: 'd1', entity_id: 'light.porch', type: 'turn_off' }, name)).toBe('Turn off Porch light')
     expect(describeAction({ parallel: [{}, {}] }, name)).toBe('Do 2 things at once')
     expect(missingText({ entities: ['light.old'], services: ['hue.x'] })).toBe('light.old and action hue.x are gone')
+    expect(missingText({ floors: ['attic'], labels: ['cozy'] })).toBe('floor attic and label cozy are gone')
     expect(missingText(null)).toBe('')
   })
 

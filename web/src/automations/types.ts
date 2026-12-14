@@ -43,6 +43,8 @@ export interface Missing {
   entities?: string[]
   devices?: string[]
   areas?: string[]
+  floors?: string[]
+  labels?: string[]
   services?: string[]
 }
 

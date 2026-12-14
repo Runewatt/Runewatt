@@ -84,20 +84,45 @@ pub fn device_blocks(a: &Automation) -> Vec<(String, String, String)> {
     out
 }
 
-/// Device ids a service call targets directly (`target.device_id`).
-fn target_devices(a: &Automation) -> Vec<String> {
+/// What a service call can target by id besides entities, and what each is called.
+const TARGET_KINDS: [(&str, &str); 4] =
+    [("area_id", "area"), ("device_id", "device"), ("floor_id", "floor"), ("label_id", "label")];
+
+/// The areas, devices, floors and labels service calls target by id (in `target` or `data`):
+/// (path, kind, id). Templated ones are only known when it runs.
+fn target_ids(a: &Automation) -> Vec<(String, &'static str, String)> {
     let mut out = Vec::new();
-    walk_actions(&a.actions, "/actions", &mut |act, _| {
-        if let ActionKind::Service(s) = &act.kind {
-            let m = s.merged();
-            out.extend(crate::model::strings(m.get("device_id")).into_iter().filter(|d| !template::is_template(d)));
+    walk_actions(&a.actions, "/actions", &mut |act, p| {
+        let ActionKind::Service(s) = &act.kind else { return };
+        for (key, kind) in TARGET_KINDS {
+            // `target` wins over `data`, as when they're merged for the call.
+            let Some((where_, v)) =
+                s.target.get(key).map(|v| ("target", v)).or_else(|| s.data.get(key).map(|v| ("data", v)))
+            else {
+                continue;
+            };
+            let base = format!("{p}/{where_}/{key}");
+            match v {
+                Value::Array(xs) => {
+                    for (i, x) in xs.iter().enumerate() {
+                        if let Some(id) =
+                            x.as_str().map(str::trim).filter(|x| !x.is_empty() && !template::is_template(x))
+                        {
+                            out.push((format!("{base}/{i}"), kind, id.to_owned()));
+                        }
+                    }
+                }
+                Value::String(x) if template::is_template(x) => {}
+                v => out.extend(crate::model::strings(Some(v)).into_iter().map(|id| (base.clone(), kind, id))),
+            }
         }
     });
     out
 }
 
 /// What a saved automation names that the house doesn't have (any more): entities, devices,
-/// areas and actions. A live automation with any of these is shown as needing attention.
+/// areas, floors, labels and actions. A live automation with any of these is shown as needing
+/// attention.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Missing {
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -109,6 +134,10 @@ pub struct Missing {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub areas: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub floors: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub services: Vec<String>,
 }
 
@@ -118,6 +147,8 @@ impl Missing {
             && self.devices.is_empty()
             && self.device_triggers.is_empty()
             && self.areas.is_empty()
+            && self.floors.is_empty()
+            && self.labels.is_empty()
             && self.services.is_empty()
     }
 }
@@ -127,6 +158,8 @@ pub struct Known {
     pub entities: BTreeSet<String>,
     pub devices: BTreeSet<String>,
     pub areas: BTreeSet<String>,
+    pub floors: BTreeSet<String>,
+    pub labels: BTreeSet<String>,
 }
 
 impl Known {
@@ -148,6 +181,19 @@ impl Known {
                 .flat_map(|d| d.former_ids.into_iter().chain([d.id]))
                 .collect(),
             areas: runewatt.registries.areas.list().into_iter().map(|a| a.area_id).collect(),
+            floors: runewatt.registries.floors.list().into_iter().map(|f| f.floor_id).collect(),
+            labels: runewatt.registries.labels.list().into_iter().map(|l| l.label_id).collect(),
+        }
+    }
+
+    /// Whether the house has the area, device, floor or label `id` (`kind` as in `TARGET_KINDS`).
+    fn has(&self, kind: &str, id: &str) -> bool {
+        match kind {
+            "area" => self.areas.contains(id),
+            "device" => self.devices.contains(id),
+            "floor" => self.floors.contains(id),
+            "label" => self.labels.contains(id),
+            _ => true,
         }
     }
 }
@@ -159,7 +205,25 @@ pub fn missing(runewatt: &Runewatt, known: &Known, a: &Automation) -> Missing {
         ..Default::default()
     };
     let mut devices: BTreeSet<String> = device_blocks(a).into_iter().map(|(_, d, _)| d).collect();
-    devices.extend(target_devices(a));
+    let mut gone: [BTreeSet<String>; 3] = Default::default();
+    for (_, kind, id) in target_ids(a) {
+        match kind {
+            "device" => {
+                devices.insert(id);
+            }
+            _ if known.has(kind, &id) => {}
+            "area" => {
+                gone[0].insert(id);
+            }
+            "floor" => {
+                gone[1].insert(id);
+            }
+            _ => {
+                gone[2].insert(id);
+            }
+        }
+    }
+    let [areas, floors, labels] = gone;
     m.devices = devices.into_iter().filter(|d| !known.devices.contains(d)).collect();
     m.device_triggers = device_event_blocks(a)
         .into_iter()
@@ -169,15 +233,9 @@ pub fn missing(runewatt: &Runewatt, known: &Known, a: &Automation) -> Missing {
                 .then(|| format!("{device}: {} {}", definition.subtype, definition.trigger_type))
         })
         .collect();
-    let mut areas = BTreeSet::new();
-    walk_actions(&a.actions, "/actions", &mut |act, _| {
-        if let ActionKind::Service(s) = &act.kind {
-            areas.extend(
-                crate::model::strings(s.merged().get("area_id")).into_iter().filter(|x| !template::is_template(x)),
-            );
-        }
-    });
-    m.areas = areas.into_iter().filter(|x| !known.areas.contains(x)).collect();
+    m.areas = areas.into_iter().collect();
+    m.floors = floors.into_iter().collect();
+    m.labels = labels.into_iter().collect();
     m.services = r
         .services
         .into_iter()
@@ -303,6 +361,25 @@ fn scene_requirements(data: &serde_json::Map<String, Value>, r: &mut Requirement
     }
 }
 
+/// The id of the area, device, floor or label called `name` (ignoring case), for when a target
+/// names one instead of giving its id.
+fn named(runewatt: &Runewatt, kind: &str, name: &str) -> Option<String> {
+    let r = &runewatt.registries;
+    let same = |n: &str| n.trim().eq_ignore_ascii_case(name.trim());
+    match kind {
+        "area" => r.areas.list().into_iter().find(|a| same(&a.name)).map(|a| a.area_id),
+        "floor" => r.floors.list().into_iter().find(|f| same(&f.name)).map(|f| f.floor_id),
+        "label" => r.labels.list().into_iter().find(|l| same(&l.name)).map(|l| l.label_id),
+        "device" => r
+            .devices
+            .list()
+            .into_iter()
+            .find(|d| d.name_by_user.as_deref().or(d.name.as_deref()).is_some_and(same))
+            .map(|d| d.id),
+        _ => None,
+    }
+}
+
 fn levenshtein(a: &str, b: &str) -> usize {
     let b: Vec<char> = b.chars().collect();
     let mut prev: Vec<usize> = (0..=b.len()).collect();
@@ -330,17 +407,13 @@ pub fn closest<'a>(id: &str, known: impl Iterator<Item = &'a str>) -> Option<&'a
         .map(|(_, k)| k)
 }
 
-/// Problems that need the live house: unknown entities and services, missing required fields,
-/// fields a service doesn't take, a domain mismatch between action and target.
+/// Problems that need the live house: unknown entities, devices, areas, floors, labels and
+/// services, missing required fields, fields a service doesn't take, a domain mismatch between
+/// action and target.
 pub fn check(runewatt: &Runewatt, a: &Automation) -> Vec<Problem> {
     let mut out = Vec::new();
-    let known: BTreeSet<String> = runewatt
-        .states
-        .entity_ids()
-        .into_iter()
-        .map(|e| e.to_string())
-        .chain(runewatt.registries.entities.list().into_iter().map(|e| e.entity_id.to_string()))
-        .collect();
+    let house = Known::of(runewatt);
+    let known = &house.entities;
     let entity = |out: &mut Vec<Problem>, id: &str, path: String| {
         if known.contains(id) {
             return;
@@ -449,6 +522,12 @@ pub fn check(runewatt: &Runewatt, a: &Automation) -> Vec<Problem> {
             entity(&mut out, &e, path.clone());
         }
     }
+    for (path, kind, id) in target_ids(a) {
+        if !house.has(kind, &id) {
+            let hint = named(runewatt, kind, &id).map(|c| format!(" Did you mean {c}?")).unwrap_or_default();
+            out.push(Problem::warning(path, format!("{kind} {id} doesn't exist (yet).{hint}")));
+        }
+    }
     walk_actions(&a.actions, "/actions", &mut |act, p| {
         let ActionKind::Service(s) = &act.kind else { return };
         let name = format!("{}.{}", s.domain, s.service);
@@ -544,6 +623,58 @@ mod tests {
         assert!(msg("/actions/2/data").contains("needs message"));
         assert!(msg("/actions/3/action").contains("nothing provides vacuum actions"));
         assert!(msg("/conditions/0/entity_id").is_empty());
+    }
+
+    #[test]
+    fn flags_areas_devices_floors_and_labels_that_dont_exist() {
+        let h = house();
+        let kitchen = h.registries.areas.create("Kitchen").unwrap().area_id;
+        let ground = h.registries.floors.create("Ground floor", Default::default()).unwrap().floor_id;
+        let cozy = h.registries.labels.create("Cozy", Default::default()).unwrap().label_id;
+        let (a, p) = parse(&json!({
+            "id": "x", "alias": "x",
+            "triggers": [{"trigger": "state", "entity_id": "light.porch"}],
+            "actions": [
+                {"action": "light.turn_on", "target": {
+                    "area_id": [kitchen, "Garage", "{{ trigger.to_state.state }}"],
+                    "floor_id": ground, "label_id": "cozy_old", "device_id": "dev_gone",
+                }},
+                {"action": "light.turn_on", "target": {"floor_id": "Ground floor", "label_id": [cozy]}},
+                {"action": "light.turn_on", "data": {"area_id": "kitchen_old, Kitchen"}},
+            ]
+        }));
+        assert!(p.is_empty(), "{p:?}");
+        let a = a.unwrap();
+        let problems = check(&h, &a);
+        let msg = |path: &str| {
+            problems.iter().filter(|p| p.path == path).map(|p| p.message.clone()).collect::<Vec<_>>().join(" | ")
+        };
+        assert!(problems.iter().all(|p| p.severity == crate::model::Severity::Warning), "{problems:#?}");
+        assert!(msg("/actions/0/target/area_id/0").is_empty(), "{problems:#?}");
+        assert_eq!(msg("/actions/0/target/area_id/1"), "area Garage doesn't exist (yet).");
+        assert!(msg("/actions/0/target/area_id/2").is_empty(), "templates are only known when it runs");
+        assert!(msg("/actions/0/target/floor_id").is_empty());
+        assert_eq!(msg("/actions/0/target/label_id"), "label cozy_old doesn't exist (yet).");
+        assert_eq!(msg("/actions/0/target/device_id"), "device dev_gone doesn't exist (yet).");
+        // A name where the id goes gets the id suggested.
+        assert_eq!(
+            msg("/actions/1/target/floor_id"),
+            format!("floor Ground floor doesn't exist (yet). Did you mean {ground}?")
+        );
+        assert!(msg("/actions/1/target/label_id/0").is_empty());
+        assert_eq!(
+            msg("/actions/2/data/area_id"),
+            format!(
+                "area kitchen_old doesn't exist (yet). | area Kitchen doesn't exist (yet). Did you mean {kitchen}?"
+            )
+        );
+
+        let m = missing(&h, &Known::of(&h), &a);
+        assert_eq!(m.areas, ["Garage", "Kitchen", "kitchen_old"]);
+        assert_eq!(m.floors, ["Ground floor"]);
+        assert_eq!(m.labels, ["cozy_old"]);
+        assert_eq!(m.devices, ["dev_gone"]);
+        assert!(!m.is_empty());
     }
 
     #[test]
