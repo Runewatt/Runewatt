@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, reactive, type App } from 'vue'
 import type { HassEntity } from '@/ha/types'
+import { HassCommandError } from '@/ha/client'
 import type { Card } from '../types'
 import AlarmPanelCard from './AlarmPanelCard.vue'
 
@@ -36,7 +37,7 @@ describe('alarm panel controls', () => {
     await setCode(el, '012345678901'); button(el, 'Arm away')!.click(); await flush()
     expect(state.callService).not.toHaveBeenCalled()
     el.querySelector<HTMLButtonElement>('[data-confirm]')!.click(); await flush()
-    expect(state.callService).toHaveBeenCalledWith('alarm_control_panel', 'alarm_arm_away', { code: '012345678901' }, { entity_id: ['alarm_control_panel.home'] })
+    expect(state.callService).toHaveBeenCalledWith('alarm_control_panel', 'alarm_arm_away', { code: '012345678901' }, { entity_id: ['alarm_control_panel.home'] }, { quiet: true })
     expect(el.querySelector('input')!.value).toBe('')
     expect(state.entities['alarm_control_panel.home']!.state).toBe('disarmed')
   })
@@ -48,7 +49,7 @@ describe('alarm panel controls', () => {
     expect(el.querySelector('.keys')).toBeNull()
     await setCode(el, 'open sesame'); button(el, 'Arm custom bypass')!.click(); await flush()
     el.querySelector<HTMLButtonElement>('[data-confirm]')!.click(); await flush()
-    expect(state.callService).toHaveBeenCalledWith('alarm_control_panel', 'alarm_arm_custom_bypass', { code: 'open sesame' }, { entity_id: ['alarm_control_panel.home'] })
+    expect(state.callService).toHaveBeenCalledWith('alarm_control_panel', 'alarm_arm_custom_bypass', { code: 'open sesame' }, { entity_id: ['alarm_control_panel.home'] }, { quiet: true })
   })
   it('cancels pending actions and clears codes on target, state or capability changes', async () => {
     const { el, props } = await mount()
@@ -84,5 +85,37 @@ describe('alarm panel controls', () => {
     expect(state.callService).toHaveBeenCalledTimes(1)
     state.entities['alarm_control_panel.home']!.state = 'unknown'; await flush()
     expect(button(el, 'Disarm')).toBeDefined()
+  })
+  it('counts down to the next state and says what set it off', async () => {
+    state.entities['alarm_control_panel.home']!.state = 'arming'
+    state.entities['alarm_control_panel.home']!.attributes = { supported_features: 11, code_format: null, next_state: 'armed_away', ends_at: new Date(Date.now() + 41_500).toISOString() }
+    const { el } = await mount()
+    const timer = el.querySelector('[role="timer"]')!
+    expect(timer.textContent).toBe('Armed away in 0:42')
+    Object.assign(state.entities['alarm_control_panel.home']!, { state: 'pending' })
+    state.entities['alarm_control_panel.home']!.attributes = { supported_features: 11, next_state: 'triggered', ends_at: new Date(Date.now() + 74_500).toISOString(), tripped_by: 'binary_sensor.front_door' }
+    state.entities['binary_sensor.front_door'] = { ...entity(), entity_id: 'binary_sensor.front_door', state: 'on', attributes: { friendly_name: 'Front door' } }
+    await flush()
+    expect(el.querySelector('[role="timer"]')!.textContent).toBe('Goes off in 1:15 unless disarmed')
+    expect(el.textContent).toContain('Set off by Front door')
+    state.entities['alarm_control_panel.home']!.state = 'armed_away'; await flush()
+    expect(el.querySelector('[role="timer"]')).toBeNull()
+  })
+  it('names what is open when arming is refused, and arms anyway only when asked', async () => {
+    state.entities['alarm_control_panel.home']!.attributes = { supported_features: 3, code_format: null }
+    const message = "alarm_control_panel.home: can't arm while Front door is open. Close it first, or arm anyway (force: true) to leave it out until it closes"
+    state.callService.mockRejectedValueOnce(new HassCommandError({ code: 'invalid_format', message }))
+    const { el } = await mount()
+    button(el, 'Arm away')!.click(); await flush()
+    el.querySelector<HTMLButtonElement>('[data-confirm]')!.click(); await flush()
+    expect(state.callService).toHaveBeenLastCalledWith('alarm_control_panel', 'alarm_arm_away', undefined, { entity_id: ['alarm_control_panel.home'] }, { quiet: true })
+    const alert = el.querySelector('[role="alert"]')!
+    expect(alert.textContent).toContain("can't arm while Front door is open")
+    expect(alert.textContent).not.toContain('force: true')
+    expect(state.push).not.toHaveBeenCalled()
+    button(el, 'Arm away anyway')!.click(); await flush()
+    el.querySelector<HTMLButtonElement>('[data-confirm]')!.click(); await flush()
+    expect(state.callService).toHaveBeenLastCalledWith('alarm_control_panel', 'alarm_arm_away', { force: true }, { entity_id: ['alarm_control_panel.home'] })
+    expect(el.querySelector('[role="alert"]')).toBeNull()
   })
 })

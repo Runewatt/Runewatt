@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'alarm-helper', date: '2026-12-14', where: '/settings/helpers', crumb: ['Settings', 'Helpers'],
+    title: 'A home alarm from your own sensors',
+    body: 'Settings › Helpers can now make an alarm: pick the door, window and motion sensors each mode watches (away, home, night, vacation), how long you have to leave and to get in, and how long it goes off. Give it a code to disarm it, kept only as a salted hash, and a run of wrong codes locks it for a while. Its panel shows a keypad and a countdown, says which sensor is open if you try to arm with one, and offers to arm anyway. It stays armed through a restart, and an automation that runs when it goes off can sound a siren or send a notification.',
+  },
+  {
     id: 'fritzbox', date: '2026-12-14', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
     title: 'Who is home, from your FRITZ!Box',
     body: 'The new FRITZ!Box plugin tells who is home from the phones connected to your FRITZ!Box, with no app on the phones. Pick the phones from the devices the box sees, and add each tracker to its person in Settings › Accounts › Who\'s home. It also shows whether the internet is up, your external IP address and the line speeds, and can add a switch for the guest Wi-Fi.',

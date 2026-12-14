@@ -4,13 +4,17 @@ import Icon from '@/components/Icon.vue'
 import type { AlarmMode, Card, CardAction } from '../types'
 import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
+import { useNow } from '@/composables/useNow'
+import { HassCommandError } from '@/ha/client'
 import { entityName } from '@/utils/entity'
 import { t, type Key } from '@/i18n'
 import ConfirmActionSheet from '../ConfirmActionSheet.vue'
 import CardMissing from './CardMissing.vue'
 
 // Arming and disarming are always sensitive: every press goes through the app-themed
-// confirmation sheet. The keypad shows when the panel reports a code format.
+// confirmation sheet. The keypad shows when the panel reports a code format. A panel that says
+// when it moves on (`ends_at`: an exit or entry delay, or how long it stays triggered) shows a
+// countdown, and one that won't arm because a sensor is open offers to arm anyway (`force`).
 const props = defineProps<{ card: Card }>()
 const hass = useHass()
 const toasts = useToasts()
@@ -23,8 +27,11 @@ const textCode = computed(() => e.value?.attributes.code_format === 'text')
 const code = ref('')
 const pending = ref<CardAction | null>(null)
 const busy = ref(false)
+/** An arm refused because something is open: what the server said, and the arm to try anyway. */
+const refused = ref<{ message: string; service: string; label: string } | null>(null)
+const now = useNow(1000)
 const disabled = computed(() => busy.value || !!hass.stale || e.value?.state === 'unavailable' || e.value?.state === 'disarming')
-watch(() => [props.card.entity, props.card.options?.modes?.join(','), e.value?.attributes.code_format, e.value?.attributes.supported_features, e.value?.attributes.code_arm_required, e.value?.attributes.code_disarm_required, e.value?.state], () => { code.value = ''; pending.value = null })
+watch(() => [props.card.entity, props.card.options?.modes?.join(','), e.value?.attributes.code_format, e.value?.attributes.supported_features, e.value?.attributes.code_arm_required, e.value?.attributes.code_disarm_required, e.value?.state], () => { code.value = ''; pending.value = null; refused.value = null })
 const armed = computed(() => !!e.value && e.value.state.startsWith('armed'))
 const STATE: Record<string, Key> = {
   disarmed: 'al.disarmed', armed_home: 'al.armed_home', armed_away: 'al.armed_away', armed_night: 'al.armed_night', armed_vacation: 'al.armed_vacation',
@@ -35,13 +42,38 @@ const MODE_KEY: Record<AlarmMode, Key> = { home: 'al.arm_home', away: 'al.arm_aw
 const modeLabel = (m: AlarmMode) => t(MODE_KEY[m])
 const stateLabel = (s: string) => (STATE[s] ? t(STATE[s]) : s)
 
-function ask(service: string, label: string) {
+/** Seconds until the panel moves on by itself, while it counts down. */
+const left = computed(() => {
+  const at = e.value?.attributes.ends_at
+  if (typeof at !== 'string' || !['arming', 'pending', 'triggered'].includes(e.value?.state ?? '')) return null
+  const ms = Date.parse(at)
+  return Number.isFinite(ms) ? Math.max(0, Math.ceil((ms - now.value) / 1000)) : null
+})
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+const countdown = computed(() => {
+  if (left.value === null || !e.value) return ''
+  const next = String(e.value.attributes.next_state ?? '')
+  const time = clock(left.value)
+  if (e.value.state === 'pending') return t('al.goes_off_in', { time })
+  if (e.value.state === 'triggered') return next === 'disarmed' ? t('al.disarms_in', { time }) : t('al.stops_in', { time })
+  return t('al.armed_in', { state: stateLabel(next), time })
+})
+/** The sensor that set it off, by name. */
+const trippedBy = computed(() => {
+  const id = e.value?.attributes.tripped_by
+  if (typeof id !== 'string' || !['pending', 'triggered'].includes(e.value?.state ?? '')) return ''
+  return hass.entities[id] ? entityName(hass.entities[id]!) : id
+})
+
+function ask(service: string, label: string, force = false) {
   if (!e.value || disabled.value) return
+  refused.value = null
+  const data = { ...(needsCode.value && code.value ? { code: code.value } : {}), ...(force ? { force: true } : {}) }
   pending.value = {
     label,
     service: `alarm_control_panel.${service}`,
     target: { entity_id: [e.value.entity_id] },
-    ...(needsCode.value && code.value ? { data: { code: code.value } } : {}),
+    ...(Object.keys(data).length ? { data } : {}),
     confirm: true,
   }
 }
@@ -51,11 +83,16 @@ async function run(a: CardAction) {
   code.value = ''
   busy.value = true
   const [domain, service] = a.service.split('.') as [string, string]
+  // An arm that something open stops is answered here, not in a toast.
+  const arming = service.startsWith('alarm_arm_') && !a.data?.force
   try {
-    await hass.callService(domain, service, a.data, { entity_id: a.target.entity_id })
+    const target = { entity_id: a.target.entity_id }
+    await (arming ? hass.callService(domain, service, a.data, target, { quiet: true }) : hass.callService(domain, service, a.data, target))
     toasts.push(t('al.done', { action: a.label }), 'success')
-  } catch {
-    /* toast shown by the store */
+  } catch (err) {
+    const message = err instanceof HassCommandError ? err.message : ''
+    if (arming && message.includes('force: true')) refused.value = { message: message.replace(/^\S+: /, '').replace(/ \(force: true\)/, ''), service, label: a.label }
+    else if (arming && !hass.stale) toasts.push(message || t('gen.dropped'), 'error')
   } finally {
     code.value = ''
     busy.value = false
@@ -73,7 +110,13 @@ function cancel() { pending.value = null; code.value = '' }
       <div>
         <span class="dcard-name">{{ card.title || entityName(e) }}</span>
         <span class="st">{{ stateLabel(e.state) }}</span>
+        <span v-if="countdown" class="when" role="timer" data-testid="alarm-countdown">{{ countdown }}</span>
+        <span v-if="trippedBy" class="when">{{ t('al.set_off_by', { name: trippedBy }) }}</span>
       </div>
+    </div>
+    <div v-if="refused" class="refused" role="alert" data-testid="alarm-refused">
+      <p>{{ refused.message }}</p>
+      <button type="button" class="act" :disabled="disabled" @click="ask(refused.service, t('al.anyway', { action: refused.label }), true)">{{ t('al.anyway', { action: refused.label }) }}</button>
     </div>
     <div v-if="needsCode" class="pad">
       <input v-model="code" class="input code" type="password" :inputmode="textCode ? 'text' : 'numeric'" :aria-label="t('al.enter_code')" :placeholder="t('al.enter_code')" maxlength="1024" autocomplete="off" :disabled="disabled" />
@@ -131,6 +174,22 @@ function cancel() { pending.value = null; code.value = '' }
   color: var(--ink-muted);
   font-size: var(--t-s);
   font-weight: var(--weight-strong);
+}
+.when {
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+  font-variant-numeric: tabular-nums;
+}
+.refused {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-m);
+  background: color-mix(in oklab, var(--state-alarm, var(--danger)) 12%, var(--surface));
+}
+.refused p {
+  margin: 0;
+  font-size: var(--t-s);
 }
 .pad {
   display: grid;

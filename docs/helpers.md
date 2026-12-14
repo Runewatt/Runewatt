@@ -1,7 +1,7 @@
 # Helpers
 
 Helpers are entities that hold a value you set: a "guest mode" switch, a target temperature, a
-list of scenes, an alarm time, a counter, a timer, heating hours, all the downstairs lights. Automations, dashboards and agents use them like any other entity.
+list of scenes, an alarm time, a counter, a timer, heating hours, all the downstairs lights, a home alarm. Automations, dashboards and agents use them like any other entity.
 They work as in Home Assistant, with the same services, attributes and storage.
 
 | Kind | State | Services |
@@ -17,6 +17,7 @@ They work as in Home Assistant, with the same services, attributes and storage.
 | `schedule` | `on` during its times for the day, `off` between them | `get_schedule` (answers with each one's week) |
 | `template` | a `sensor.*` with what its template works out, or a `binary_sensor.*` that's `on` or `off` | none |
 | `group` | an entity like its members (`light.*`, `switch.*`, `fan.*`, `binary_sensor.*` or `sensor.*`) showing them together | a light, switch or fan group's services go to its members |
+| `alarm` | an `alarm_control_panel.*`: `disarmed`, `arming`, `armed_home` and the other modes, `pending`, `triggered` ([Alarm](alarm.md)) | `alarm_arm_<mode>` (`code`, `force`), `alarm_disarm` (`code`), `alarm_trigger` |
 
 A value that doesn't fit (a number out of range, an option that isn't listed, text that's too
 long) is refused with an error, and the helper keeps its value. `input_select.set_options`
@@ -104,6 +105,7 @@ Settings, with their defaults:
 | `group` | `group_type` (required: `light`, `switch`, `fan`, `binary_sensor` or `sensor`; can't change later), `entities` (required, 1 to 500 of that kind), `all` (false; not for `sensor`), and for `sensor`: `aggregate` (`mean`), `ignore_non_numeric` (false), `unit_of_measurement`, `device_class`, `state_class` |
 | `template` | `state` (required, the template), `template_type` (`sensor` or `binary_sensor`; can't change later), `unit_of_measurement`, `device_class`, `state_class` (`measurement`, `total` or `total_increasing`; not for `binary_sensor`) |
 | `schedule` | `monday` to `sunday`: each a list of `{from, to, data}` (`07:00:00`; `to` up to `24:00:00`), none overlapping; up to 100 a day |
+| `alarm` | `code`, `code_arm_required` (true), `disarm_after_trigger` (false), `trigger_again` (true), `trigger_time` (120), `modes` (required; each with `arming_time`, `delay_time`, `trigger_time`, `sensors`): see [Alarm](alarm.md) |
 
 `<kind>/update` checks the settings as `<kind>/create` does, and keeps the helper's id and
 entity id. Its value stays if it still fits the new settings. If not:

@@ -72,7 +72,7 @@ export function aliasList(text: string): string[] {
 }
 
 /** The kinds of helper, in the order the Helpers page shows them. */
-export const HELPER_DOMAINS = ['input_boolean', 'input_number', 'input_select', 'input_text', 'input_datetime', 'input_button', 'counter', 'timer', 'schedule', 'template', 'group'] as const
+export const HELPER_DOMAINS = ['input_boolean', 'input_number', 'input_select', 'input_text', 'input_datetime', 'input_button', 'counter', 'timer', 'schedule', 'template', 'group', 'alarm'] as const
 export type HelperDomain = (typeof HELPER_DOMAINS)[number]
 
 /** Each kind's name and one-line description, in the reader's language (`hp.l_<kind>`, `hp.b_<kind>`). */
@@ -110,9 +110,56 @@ export const GROUP_AGGREGATES = [
 ] as const satisfies readonly (readonly [string, Key])[]
 const groupType = (t: unknown): string | undefined => GROUP_TYPES.find(([g]) => g === t)?.[0]
 
+/** An alarm's modes, as the server names them, with the key of how the form names each. */
+export const ALARM_MODES = [
+  ['away', 'al.mode_away'],
+  ['home', 'al.mode_home'],
+  ['night', 'al.mode_night'],
+  ['vacation', 'al.mode_vacation'],
+  ['custom_bypass', 'al.mode_custom_bypass'],
+] as const satisfies readonly (readonly [string, Key])[]
+/** An alarm mode's times in seconds as the form names them (`away_arming`), with the server's names and limits. */
+const ALARM_TIMES = [
+  ['arming', 'arming_time', 'al.f_arming', 3600],
+  ['delay', 'delay_time', 'al.f_delay', 3600],
+  ['trigger', 'trigger_time', 'al.f_trigger', 86400],
+] as const satisfies readonly (readonly [string, string, Key, number])[]
+/** The shortest and longest alarm code, as the server takes them. */
+export const ALARM_CODE = { min: 4, max: 64 } as const
+
+/** An alarm's settings from the form's text fields, into `out`; or what's wrong with them. */
+function alarmFields(f: Record<string, string>, out: Record<string, unknown>): string | null {
+  const code = f.code ?? ''
+  if (code) {
+    if ([...code].length < ALARM_CODE.min || [...code].length > ALARM_CODE.max || code.trim() !== code) return t('al.e_code', ALARM_CODE)
+    out.code = code
+  } else if (f.remove_code === 'true') out.remove_code = true
+  out.code_arm_required = f.code_arm_required !== 'false'
+  out.disarm_after_trigger = f.disarm_after_trigger === 'true'
+  out.trigger_again = f.trigger_again !== 'false'
+  const modes: Record<string, unknown> = {}
+  for (const [m, label] of ALARM_MODES) {
+    if (f[`${m}_on`] !== 'true') continue
+    const mode: Record<string, unknown> = {}
+    for (const [k, key, what, max] of ALARM_TIMES) {
+      const v = (f[`${m}_${k}`] ?? '').trim()
+      if (v === '') continue
+      const n = Number(v)
+      if (!/^\d+$/.test(v) || n > max) return t('al.e_seconds', { what: `${t(label)}: ${t(what)}`, max })
+      mode[key] = n
+    }
+    mode.sensors = [...new Set((f[`${m}_sensors`] ?? '').split('\n').map((s) => s.trim()).filter(Boolean))]
+    modes[m] = mode
+  }
+  if (!Object.keys(modes).length) return t('al.e_mode')
+  out.modes = modes
+  return null
+}
+
 /** The domain a helper's entity is in: its kind's, except a template sensor's (`sensor` or `binary_sensor`). */
 export function helperEntityDomain(domain: HelperDomain, item: Record<string, unknown>): string {
   if (domain === 'group') return groupType(item.group_type) ?? 'binary_sensor'
+  if (domain === 'alarm') return 'alarm_control_panel'
   if (domain !== 'template') return domain
   return item.template_type === 'binary_sensor' ? 'binary_sensor' : 'sensor'
 }
@@ -201,7 +248,8 @@ export function canChangeId(entry: EntityRegistryEntry, restored: boolean): bool
   const own =
     entry.platform === domain ||
     (entry.platform === 'template' && (domain === 'sensor' || domain === 'binary_sensor')) ||
-    (entry.platform === 'group' && groupType(domain) !== undefined)
+    (entry.platform === 'group' && groupType(domain) !== undefined) ||
+    (entry.platform === 'alarm' && domain === 'alarm_control_panel')
   return (isHelperDomain(entry.platform) && own) || restored
 }
 
@@ -351,6 +399,9 @@ export function helperFields(domain: HelperDomain, f: Record<string, string>): R
       }
       if (!err && WEEK.every(([d]) => !(out[d] as ScheduleBlock[]).length)) err = t('hp.e_times')
       break
+    case 'alarm':
+      err = alarmFields(f, out)
+      break
     case 'timer': {
       const d = (f.duration ?? '').trim()
       if (d && !/^(\d+:)?\d{1,2}:\d{2}$|^\d+$/.test(d)) err = t('hp.e_duration')
@@ -375,6 +426,8 @@ const EDITABLE: Record<HelperDomain, readonly string[]> = {
   schedule: [],
   template: ['unit_of_measurement'],
   group: ['all', 'aggregate', 'ignore_non_numeric', 'unit_of_measurement'],
+  // Each of its settings is always sent; the code only when a new one is typed.
+  alarm: [],
 }
 
 /** A helper's settings as the form's text fields, to edit it (the reverse of {@link helperFields}). */
@@ -430,6 +483,22 @@ export function helperForm(domain: HelperDomain, item: HelperItem): Record<strin
     case 'schedule':
       for (const [day] of WEEK) f[day] = dayText(item[day] as ScheduleBlock[] | undefined)
       break
+    case 'alarm': {
+      // The code itself never comes back: only whether there is one.
+      if (item.code_format) f.has_code = String(item.code_format)
+      flag('code_arm_required', false)
+      flag('disarm_after_trigger')
+      flag('trigger_again', false)
+      const modes = (item.modes ?? {}) as Record<string, Record<string, unknown> | undefined>
+      for (const [m] of ALARM_MODES) {
+        const mode = modes[m]
+        if (!mode) continue
+        f[`${m}_on`] = 'true'
+        for (const [k, key] of ALARM_TIMES) if (typeof mode[key] === 'number') f[`${m}_${k}`] = String(mode[key])
+        f[`${m}_sensors`] = ((mode.sensors as string[] | undefined) ?? []).join('\n')
+      }
+      break
+    }
   }
   return f
 }

@@ -214,7 +214,12 @@ fn describe(domain: &str, service: &str) -> ServiceDescription {
         ("fan", "oscillate") => json!({"oscillating":{"required":true,"selector":{"boolean":{}}}}),
         ("fan", "set_preset_mode") => json!({"preset_mode":{"required":true,"selector":{"text":{}}}}),
         ("lock", "lock" | "unlock" | "open") => json!({"code":field(json!({"text":{"type":"password"}}))}),
-        ("alarm_control_panel", _) => json!({"code":field(json!({"text":{"type":"password"}}))}),
+        // The code is write-only: it reaches the alarm, never the `call_service` event.
+        ("alarm_control_panel", s) if s.starts_with("alarm_arm_") => json!({
+            "code": {"writeOnly": true, "selector": {"text": {"type": "password"}}},
+            "force": {"description": "Arm even with a sensor open, leaving it out until it closes", "selector": {"boolean": {}}},
+        }),
+        ("alarm_control_panel", _) => json!({"code": {"writeOnly": true, "selector": {"text": {"type": "password"}}}}),
         ("climate", "set_temperature") => json!({
             "temperature": field(json!({"number": {"min": 0, "max": 250, "step": 0.1}})),
             "target_temp_high": field(json!({"number": {"min": 0, "max": 250, "step": 0.1}})),

@@ -4263,6 +4263,7 @@ name = "runewatt-server"
 version = "0.9.7"
 dependencies = [
  "anyhow",
+ "argon2",
  "async-trait",
  "axum",
  "base64 0.22.1",

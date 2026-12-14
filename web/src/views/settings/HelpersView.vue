@@ -11,6 +11,8 @@ import { markSeen } from '@/news'
 import { locale, slotted, t as tr } from '@/i18n'
 import { vRoving } from '@/composables/roving'
 import {
+  ALARM_CODE,
+  ALARM_MODES,
   GROUP_AGGREGATES,
   GROUP_TYPES,
   HELPER_DOMAINS,
@@ -39,8 +41,8 @@ async function load() {
   if (!c) return
   try {
     // A server older than a kind (schedules came in v0.3.64, template sensors in v0.3.65, groups
-    // in v0.3.67) has none of it.
-    const late: string[] = ['schedule', 'template', 'group']
+    // in v0.3.67, alarms later) has none of it.
+    const late: string[] = ['schedule', 'template', 'group', 'alarm']
     const all = await Promise.all(
       HELPER_DOMAINS.map((d) => c.sendMessagePromise<HelperItem[]>({ type: `${d}/list` }).catch((e: unknown) => (late.includes(d) ? [] : Promise.reject(e)))),
     )
@@ -67,6 +69,7 @@ watch(kind, (k) => {
   for (const f of Object.keys(fields)) if (f !== 'name' && f !== 'icon') delete fields[f]
   if (k === 'template') fields.template_type = 'sensor'
   if (k === 'group') Object.assign(fields, { group_type: 'light', aggregate: 'mean' })
+  if (k === 'alarm') Object.assign(fields, { away_on: 'true', home_on: 'true' })
   problem.value = ''
 })
 
@@ -88,6 +91,7 @@ async function create() {
     } else {
       await hass.edit({ type: `${kind.value}/create`, ...f })
       toasts.push(tr('hp.made_x', { name: String(f.name) }), 'success')
+      if (kind.value === 'alarm') markSeen('alarm-helper')
     }
     for (const k of Object.keys(fields)) delete fields[k]
     await load()
@@ -136,6 +140,24 @@ watch(
     if (!editing.value) fields.entities = ''
   },
 )
+
+/** What an alarm's modes can watch: on-off sensors, and any other entity one already watches. */
+const sensorCandidates = computed(() => {
+  const ids = new Set(Object.keys(hass.entities).filter((id) => id.startsWith('binary_sensor.')))
+  for (const [m] of ALARM_MODES) for (const id of (fields[`${m}_sensors`] ?? '').split('\n')) if (id) ids.add(id)
+  return [...ids]
+    .map((id) => ({ id, name: String(hass.entities[id]?.attributes.friendly_name ?? id) }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+})
+const watches = (mode: string, id: string) => (fields[`${mode}_sensors`] ?? '').split('\n').includes(id)
+function watchSensor(mode: string, id: string, on: boolean) {
+  const s = new Set((fields[`${mode}_sensors`] ?? '').split('\n').filter(Boolean))
+  if (on) s.add(id)
+  else s.delete(id)
+  fields[`${mode}_sensors`] = [...s].join('\n')
+}
+/** A checkbox's text field: `value` when checked, `''` (the default) when not. */
+const checkbox = (k: string, value: string) => (ev: Event) => (fields[k] = (ev.target as HTMLInputElement).checked === (value === 'true') ? value : '')
 
 /** Copy Monday's times to Tuesday through Friday. */
 function sameAsMonday() {
@@ -221,7 +243,7 @@ const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*
             :data-kind="d"
             @click="kind = d"
           >
-            <strong>{{ HELPER_LABELS[d].label }}<NewPip v-if="d === 'schedule'" id="schedules" /><NewPip v-if="d === 'template'" id="template-sensors" /><NewPip v-if="d === 'group'" id="groups" /></strong>
+            <strong>{{ HELPER_LABELS[d].label }}<NewPip v-if="d === 'schedule'" id="schedules" /><NewPip v-if="d === 'template'" id="template-sensors" /><NewPip v-if="d === 'group'" id="groups" /><NewPip v-if="d === 'alarm'" id="alarm-helper" /></strong>
             <span>{{ HELPER_LABELS[d].blurb }}</span>
           </button>
         </div>
@@ -383,6 +405,60 @@ const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*
               <button type="button" class="btn btn-small" :disabled="!fields.monday" @click="sameAsMonday">{{ tr('hp.same_monday') }}</button>
             </div>
           </template>
+          <template v-else-if="kind === 'alarm'">
+            <label class="field">
+              <span>{{ editing && fields.has_code ? tr('al.f_new_code') : tr('al.f_code') }}</span>
+              <input
+                v-model="fields.code"
+                class="input"
+                type="password"
+                autocomplete="new-password"
+                :maxlength="ALARM_CODE.max"
+                :placeholder="editing && fields.has_code ? tr('al.ph_keep_code') : tr('al.ph_no_code')"
+                data-testid="alarm-code"
+              />
+            </label>
+            <label v-if="editing && fields.has_code" class="check">
+              <input type="checkbox" :checked="fields.remove_code === 'true'" data-testid="alarm-remove-code" @change="checkbox('remove_code', 'true')($event)" />
+              {{ tr('al.remove_code') }}
+            </label>
+            <label class="check wide">
+              <input type="checkbox" :checked="fields.code_arm_required !== 'false'" @change="checkbox('code_arm_required', 'false')($event)" />
+              {{ tr('al.code_to_arm') }}
+            </label>
+            <p class="hint wide">{{ tr('al.code_hint', ALARM_CODE) }}</p>
+            <fieldset v-for="[m, label] in ALARM_MODES" :key="m" class="field wide mode" :data-testid="`alarm-mode-${m}`">
+              <legend>
+                <label class="check">
+                  <input type="checkbox" :checked="fields[`${m}_on`] === 'true'" @change="checkbox(`${m}_on`, 'true')($event)" />
+                  {{ tr(label) }}
+                </label>
+              </legend>
+              <template v-if="fields[`${m}_on`] === 'true'">
+                <div class="times">
+                  <label class="field"><span>{{ tr('al.f_arming') }}</span><input v-model="fields[`${m}_arming`]" class="input" inputmode="numeric" placeholder="60" /></label>
+                  <label class="field"><span>{{ tr('al.f_delay') }}</span><input v-model="fields[`${m}_delay`]" class="input" inputmode="numeric" placeholder="60" /></label>
+                  <label class="field"><span>{{ tr('al.f_trigger') }}</span><input v-model="fields[`${m}_trigger`]" class="input" inputmode="numeric" placeholder="120" /></label>
+                </div>
+                <div class="members" role="group" :aria-label="tr('al.watches', { mode: tr(label) })">
+                  <p v-if="!sensorCandidates.length" class="hint">{{ tr('al.no_sensors') }}</p>
+                  <label v-for="c in sensorCandidates" :key="c.id" class="check">
+                    <input type="checkbox" :checked="watches(m, c.id)" @change="watchSensor(m, c.id, ($event.target as HTMLInputElement).checked)" />
+                    {{ c.name }} <code class="eid">{{ c.id }}</code>
+                  </label>
+                </div>
+              </template>
+            </fieldset>
+            <label class="check wide">
+              <input type="checkbox" :checked="fields.disarm_after_trigger === 'true'" @change="checkbox('disarm_after_trigger', 'true')($event)" />
+              {{ tr('al.disarm_after') }}
+            </label>
+            <label class="check wide">
+              <input type="checkbox" :checked="fields.trigger_again !== 'false'" @change="checkbox('trigger_again', 'false')($event)" />
+              {{ tr('al.trigger_again') }}
+            </label>
+            <p class="hint wide">{{ tr('al.alarm_hint') }}</p>
+          </template>
           <template v-else-if="kind === 'counter'">
             <label class="field"><span>{{ tr('hp.f_start') }}</span><input v-model="fields.initial" class="input" inputmode="numeric" placeholder="0" /></label>
             <label class="field"><span>{{ tr('hp.f_step') }}</span><input v-model="fields.step" class="input" inputmode="numeric" placeholder="1" /></label>
@@ -507,6 +583,28 @@ const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*
 }
 .members legend {
   padding: 0 4px;
+}
+.mode {
+  display: grid;
+  gap: 10px;
+  border: var(--outline);
+  border-radius: var(--radius-m);
+  padding: 8px 12px 12px;
+  margin: 0;
+}
+.mode legend {
+  padding: 0 4px;
+  font-weight: var(--weight-strong);
+}
+.times {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+  gap: 10px;
+}
+.mode .members {
+  display: grid;
+  gap: 6px;
+  max-height: 200px;
 }
 .options.code {
   font-family: ui-monospace, 'SF Mono', Menlo, monospace;

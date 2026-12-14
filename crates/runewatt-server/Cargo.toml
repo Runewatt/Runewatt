@@ -42,6 +42,8 @@ hmac = "0.12"
 sha2 = "0.10"
 tar = "0.4"
 rand = "0.8"
+# Alarm helper codes, hashed as account passwords are (helpers/alarm_code.rs).
+argon2 = "0.5"
 hex = "0.4"
 # Backups: a zip of the config directory, encrypted (backup.rs).
 chacha20poly1305 = "0.10"

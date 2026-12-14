@@ -32,7 +32,14 @@
 //! helpers work: on if any member is on (or only if all are, with `all`), or for sensors their
 //! lowest, highest, mean, ... A light, switch or fan group passes its services to its members.
 //! A group can hold groups, but never itself, however deep.
+//!
+//! An alarm (kind `alarm`) is an `alarm_control_panel.*` that watches the home's own sensors,
+//! with exit and entry delays and an optional code (`alarm.rs`, `alarm_code.rs`,
+//! `alarm_run.rs`; docs/alarm.md).
 
+mod alarm;
+mod alarm_code;
+mod alarm_run;
 mod refit;
 
 use crate::entity_services::EntityServiceRouter;
@@ -66,6 +73,7 @@ pub const DOMAINS: &[&str] = &[
     "schedule",
     "template",
     "group",
+    "alarm",
 ];
 
 /// What a group can be a group of.
@@ -111,6 +119,8 @@ pub struct Helpers {
     schedules_changed: Arc<tokio::sync::Notify>,
     /// What each template sensor read when last worked out, and when, by its id.
     templates: Mutex<HashMap<String, Rendered>>,
+    /// Held while an alarm code is checked, so codes are checked one at a time.
+    alarm_gate: tokio::sync::Mutex<()>,
 }
 
 struct Rendered {
@@ -127,6 +137,7 @@ fn entity_domain<'a>(domain: &'a str, item: &Item) -> &'a str {
             let t = str_of(item, "group_type").unwrap_or_default();
             GROUP_TYPES.iter().copied().find(|g| *g == t).unwrap_or("binary_sensor")
         }
+        "alarm" => "alarm_control_panel",
         d => d,
     }
 }
@@ -225,6 +236,12 @@ struct Inner {
     timers: HashMap<String, Run>,
     /// The task that finishes each running timer.
     timer_tasks: HashMap<String, tokio::task::AbortHandle>,
+    /// Each alarm's state, by alarm id (none: disarmed).
+    alarms: HashMap<String, alarm::Run>,
+    /// The task that moves each alarm on when its countdown ends.
+    alarm_tasks: HashMap<String, tokio::task::AbortHandle>,
+    /// Wrong codes given for each alarm, by alarm id (kept in memory only).
+    alarm_codes: HashMap<String, alarm_code::Attempts>,
     /// Kinds whose stored file couldn't be read (a disk or permissions error): nothing is saved
     /// over it, since what's in it isn't known.
     unreadable: HashSet<&'static str>,
@@ -259,7 +276,10 @@ pub fn setup(runewatt: &Runewatt, router: &Arc<EntityServiceRouter>, config_dir:
         renames: Mutex::new(()),
         schedules_changed: Arc::new(tokio::sync::Notify::new()),
         templates: Mutex::new(HashMap::new()),
+        alarm_gate: tokio::sync::Mutex::new(()),
     });
+    // Each alarm as it was, so it's shown that way from the start.
+    h.inner.lock().alarms = alarm_run::load_runs(config_dir);
     let saved = config_dir.map(restore::saved).unwrap_or_default();
     let mut count = 0;
     for &domain in DOMAINS {
@@ -299,6 +319,7 @@ pub fn setup(runewatt: &Runewatt, router: &Arc<EntityServiceRouter>, config_dir:
         tracing::info!(helpers = count, "helpers loaded");
         runewatt.add_component("input_boolean");
     }
+    h.resume_alarms();
     h
 }
 
@@ -374,7 +395,6 @@ impl Helpers {
             return;
         }
         let weak = Arc::downgrade(self);
-        let group = domain == "group";
         self.router.claim(
             eid.clone(),
             domain,
@@ -382,7 +402,11 @@ impl Helpers {
                 let weak: Weak<Helpers> = weak.clone();
                 Box::pin(async move {
                     let h = weak.upgrade().ok_or_else(|| ServiceError::Failed("shutting down".into()))?;
-                    if group { h.group_call(call).await } else { h.handle(call) }
+                    match domain {
+                        "group" => h.group_call(call).await,
+                        "alarm" => h.alarm_call(call).await,
+                        _ => h.handle(call),
+                    }
                 })
             }),
         );
@@ -456,6 +480,12 @@ impl Helpers {
             }
             "template" => {
                 copy(&mut a, &["unit_of_measurement", "device_class", "state_class"]);
+            }
+            "alarm" => {
+                let id = item_id(item);
+                let run = inner.alarms.get(id).cloned().unwrap_or_default();
+                let locked = Self::alarm_locked(inner, id);
+                a.extend(alarm::attributes(&alarm::Settings::of(item), &run, locked));
             }
             "group" => {
                 a.insert("entity_id".into(), json!(members(item).collect::<Vec<_>>()));
@@ -535,6 +565,9 @@ impl Helpers {
             self.render_template(eid, item)
         } else if domain == "group" {
             self.group_state(item, &mut extra)
+        } else if domain == "alarm" {
+            // Always what the alarm's state machine says, whatever it was set to.
+            inner.alarms.get(item_id(item)).map_or("disarmed", alarm::Run::state).to_owned()
         } else {
             value
         };
@@ -794,6 +827,7 @@ impl Helpers {
                     ev = sub.recv() => {
                         let Some(ev) = ev else { return };
                         let Some(h) = weak.upgrade() else { return };
+                        runewatt_core::guard::guard("following alarm sensors", || h.alarm_sensor(&ev.data));
                         let Some(e) = ev.data["entity_id"].as_str() else { continue };
                         let groups = h.groups_of(e);
                         if !groups.is_empty() {
@@ -1051,7 +1085,8 @@ impl Helpers {
     // ------------------------------------------------------------------------- managing
 
     fn list(&self, domain: &str) -> Value {
-        json!(self.inner.lock().items.get(domain).cloned().unwrap_or_default())
+        let items = self.inner.lock().items.get(domain).cloned().unwrap_or_default();
+        json!(items.into_iter().map(shown).collect::<Vec<_>>())
     }
 
     /// Each helper of this kind, as stored.
@@ -1114,11 +1149,16 @@ impl Helpers {
             self.set_up(domain, &item).ok_or_else(|| WsError::new("unknown_error", "couldn't create the entity"))?;
         self.publish(&eid, domain, &item, start_value(domain, &item, None), Some(ctx));
         self.schedules_changed.notify_one();
-        Ok(Value::Object(item))
+        Ok(Value::Object(shown(item)))
     }
 
     fn update(&self, domain: &'static str, id: &str, fields: Item, ctx: Context) -> Result<Value, WsError> {
         let _edit = self.edits.lock();
+        if domain == "alarm"
+            && let Some(state) = self.alarm_busy(id)
+        {
+            return Err(WsError::invalid(format!("the alarm is {state}: disarm it before changing it")));
+        }
         let mut items = self.inner.lock().items.get(domain).cloned().unwrap_or_default();
         let at = items
             .iter()
@@ -1168,11 +1208,16 @@ impl Helpers {
             self.publish(&eid, domain, &item, value, Some(ctx));
         }
         self.schedules_changed.notify_one();
-        Ok(Value::Object(item))
+        Ok(Value::Object(shown(item)))
     }
 
     fn delete(&self, domain: &'static str, id: &str, ctx: Context) -> Result<(), WsError> {
         let _edit = self.edits.lock();
+        if domain == "alarm"
+            && let Some(state) = self.alarm_busy(id)
+        {
+            return Err(WsError::invalid(format!("the alarm is {state}: disarm it before deleting it")));
+        }
         let mut items = self.inner.lock().items.get(domain).cloned().unwrap_or_default();
         let before = items.len();
         items.retain(|i| i.get("id").and_then(Value::as_str) != Some(id));
@@ -1191,6 +1236,9 @@ impl Helpers {
             if domain == "timer" {
                 stop_timer(&mut inner, id);
                 inner.timers.remove(id);
+            }
+            if domain == "alarm" {
+                self.alarm_gone(&mut inner, id);
             }
             eid
         };
@@ -1565,6 +1613,7 @@ fn start_value(domain: &str, item: &Item, last: Option<&str>) -> String {
         }
         "input_button" => last.unwrap_or("unknown").to_owned(),
         "timer" => "idle".into(),
+        "alarm" => "disarmed".into(),
         // Worked out from the time (or its template) when shown.
         "schedule" => "off".into(),
         "template" | "group" => "unknown".into(),
@@ -1607,6 +1656,7 @@ fn valid_value(domain: &str, item: &Item, v: &str) -> bool {
         "input_button" => DateTime::parse_from_rfc3339(v).is_ok(),
         "input_datetime" => parse_dt(item, v).is_some(),
         "timer" => matches!(v, "idle" | "active" | "paused"),
+        "alarm" => v == "disarmed" || v == "arming" || v == "pending" || v == "triggered" || v.starts_with("armed_"),
         "schedule" => v == "on" || v == "off",
         "template" | "group" => true,
         _ => false,
@@ -1885,6 +1935,7 @@ fn normalize(domain: &str, mut m: Item) -> Result<Item, String> {
                 m.insert(day.into(), Value::Array(blocks));
             }
         }
+        "alarm" => alarm::normalize(&mut m)?,
         _ => return Err(format!("{domain} isn't a kind of helper")),
     }
     let id_ok = match m.get("id") {
@@ -2015,6 +2066,12 @@ fn local_iso(t: &DateTime<Tz>) -> String {
     t.to_rfc3339_opts(chrono::SecondsFormat::Secs, false)
 }
 
+/// A helper as `<kind>/list`, `/create` and `/update` give it: never an alarm's code hash.
+fn shown(mut item: Item) -> Item {
+    item.remove("code_hash");
+    item
+}
+
 fn item_id(item: &Item) -> &str {
     item.get("id").and_then(Value::as_str).unwrap_or_default()
 }
@@ -2103,8 +2160,20 @@ impl WsExtension for HelpersExt {
         let need_id = move || id.clone().ok_or_else(|| WsError::invalid(format!("{id_key} is required")));
         Some(match action {
             "list" => async move { Ok(h.list(domain)) }.boxed(),
-            "create" => async move { h.create(domain, fields, ctx) }.boxed(),
-            "update" => async move { h.update(domain, &need_id()?, fields, ctx) }.boxed(),
+            "create" => async move {
+                if domain == "alarm" {
+                    alarm_code::take_code(&mut fields).await.map_err(WsError::invalid)?;
+                }
+                h.create(domain, fields, ctx)
+            }
+            .boxed(),
+            "update" => async move {
+                if domain == "alarm" {
+                    alarm_code::take_code(&mut fields).await.map_err(WsError::invalid)?;
+                }
+                h.update(domain, &need_id()?, fields, ctx)
+            }
+            .boxed(),
             "delete" => async move { h.delete(domain, &need_id()?, ctx).map(|()| Value::Null) }.boxed(),
             _ => return None,
         })

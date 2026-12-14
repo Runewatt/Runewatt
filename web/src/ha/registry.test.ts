@@ -313,3 +313,52 @@ describe('editing a helper', () => {
     expect(helperPatch('group', g, { ...f, all: '' })).toEqual({ name: 'Down', group_type: 'light', entities: ['light.a', 'light.b'], all: null })
   })
 })
+
+describe('alarms', () => {
+  it('reads the form into modes, sends a code only when one is typed, and never shows one back', async () => {
+    const { helperEntityDomain, helperForm, helperPatch } = await import('./registry')
+    expect(helperFields('alarm', { name: 'House' })).toMatch(/mode/)
+    expect(helperFields('alarm', { name: 'House', away_on: 'true', code: '123' })).toMatch(/4 to 64/)
+    expect(helperFields('alarm', { name: 'House', away_on: 'true', away_delay: '1.5' })).toMatch(/Away: Time to disarm.*0 to 3600/)
+    expect(helperFields('alarm', { name: 'House', away_on: 'true', away_trigger: '90000' })).toMatch(/86400/)
+    const made = helperFields('alarm', {
+      name: 'House', code: '0042', away_on: 'true', away_arming: '30', away_delay: '0',
+      away_sensors: 'binary_sensor.door\nbinary_sensor.hall\nbinary_sensor.door', night_on: '', night_arming: '5', code_arm_required: 'false',
+    })
+    expect(made).toEqual({
+      name: 'House', code: '0042', code_arm_required: false, disarm_after_trigger: false, trigger_again: true,
+      modes: { away: { arming_time: 30, delay_time: 0, sensors: ['binary_sensor.door', 'binary_sensor.hall'] } },
+    })
+    expect(helperEntityDomain('alarm', {})).toBe('alarm_control_panel')
+    expect(helperEntityId('alarm', { id: 'house', name: 'House' }, [])).toBe('alarm_control_panel.house')
+    expect(canChangeId({ entity_id: 'alarm_control_panel.house', platform: 'alarm', unique_id: 'house' } as EntityRegistryEntry, false)).toBe(true)
+
+    // As the server lists it: only whether there's a code, never the code or its hash.
+    const item: HelperItem = {
+      id: 'house', name: 'House', code_format: 'number', code_arm_required: false, disarm_after_trigger: true, trigger_again: true, trigger_time: 120,
+      modes: { away: { arming_time: 30, delay_time: 0, trigger_time: 120, sensors: ['binary_sensor.door'] } },
+    }
+    const f = helperForm('alarm', item)
+    expect(f).toEqual({
+      name: 'House', has_code: 'number', code_arm_required: 'false', disarm_after_trigger: 'true',
+      away_on: 'true', away_arming: '30', away_delay: '0', away_trigger: '120', away_sensors: 'binary_sensor.door',
+    })
+    const kept = helperPatch('alarm', item, f) as Record<string, unknown>
+    expect(kept).not.toHaveProperty('code')
+    expect(kept).not.toHaveProperty('remove_code')
+    expect(kept.modes).toEqual({ away: { arming_time: 30, delay_time: 0, trigger_time: 120, sensors: ['binary_sensor.door'] } })
+    expect(helperPatch('alarm', item, { ...f, remove_code: 'true' })).toMatchObject({ remove_code: true })
+    expect(helperPatch('alarm', item, { ...f, code: 'open sesame', remove_code: 'true' })).toMatchObject({ code: 'open sesame' })
+  })
+
+  it('the demo makes an alarm panel and keeps no code', async () => {
+    const conn = new HassConnection({ url: 'demo://', token: 'demo', socketFactory: mockSocketFactory, pingInterval: 0 })
+    await conn.connect()
+    const made = await conn.sendMessagePromise<HelperItem>({ type: 'alarm/create', name: 'House', code: '2468', modes: { away: { sensors: [] }, night: {} } })
+    expect(made).not.toHaveProperty('code')
+    expect(made.code_format).toBe('number')
+    const listed = await conn.sendMessagePromise<HelperItem[]>({ type: 'alarm/list' })
+    expect(JSON.stringify(listed)).not.toContain('2468')
+    conn.close()
+  })
+})

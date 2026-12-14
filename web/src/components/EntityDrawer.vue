@@ -21,6 +21,7 @@ import TemporalExtras from './cards/TemporalExtras.vue'
 import SceneExtras from './cards/SceneExtras.vue'
 import NotifyExtras from './cards/NotifyExtras.vue'
 import LockExtras from './cards/LockExtras.vue'
+import AlarmPanelCard from '@/dashboards/cards/AlarmPanelCard.vue'
 import CameraPlayer from './CameraPlayer.vue'
 import EntitySettings from './EntitySettings.vue'
 import GroupMembers from './GroupMembers.vue'
@@ -126,6 +127,11 @@ async function copyId() {
 
       <div v-if="showCard" class="control">
         <LockExtras v-if="domainOf(entity.entity_id) === 'lock'" :key="entity.entity_id" :entity="entity" />
+        <AlarmPanelCard
+          v-else-if="domainOf(entity.entity_id) === 'alarm_control_panel'"
+          :key="entity.entity_id"
+          :card="{ id: 'drawer', type: 'alarm-panel', entity: entity.entity_id, options: { modes: ['away', 'home', 'night', 'vacation', 'custom_bypass'] } }"
+        />
         <EntityCard v-else :entity="entity" :area-name="area" />
         <MediaExtras v-if="isMedia" :entity="entity" />
         <FanExtras v-else-if="isFan" :entity="entity" />

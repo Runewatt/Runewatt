@@ -628,6 +628,15 @@ export class RegistriesMock {
       case 'counter':
         Object.assign(attrs, { initial: item.initial, step: item.step, minimum: item.minimum ?? null, maximum: item.maximum ?? null })
         return [String(item.initial), attrs]
+      case 'alarm': {
+        // The panel's modes as feature bits (trigger is 8), and whether it has a code.
+        const bits: Record<string, number> = { home: 1, away: 2, night: 4, custom_bypass: 16, vacation: 32 }
+        const modes = Object.keys((item.modes ?? {}) as Record<string, unknown>)
+        const code = item.code_format ?? null
+        Object.assign(attrs, { code_format: code, code_arm_required: !!code && item.code_arm_required !== false, changed_by: null })
+        attrs.supported_features = modes.reduce((f, m) => f | (bits[m] ?? 0), 8)
+        return ['disarmed', attrs]
+      }
     }
   }
 
@@ -750,6 +759,15 @@ export class RegistriesMock {
         if (n.template_type !== 'sensor' && n.template_type !== 'binary_sensor') fail('template_type must be sensor or binary_sensor')
         if (!String(n.state ?? '').trim()) fail('state is required: a template')
         break
+      case 'alarm': {
+        // The demo keeps no code at all, only whether there is one.
+        if (typeof n.code === 'string' && n.code) n.code_format = /^\d+$/.test(n.code) ? 'number' : 'text'
+        else if (n.remove_code === true) n.code_format = null
+        delete n.code
+        delete n.remove_code
+        if (!n.modes || !Object.keys(n.modes as object).length) fail('modes is required: at least one of home, away, night, vacation and custom_bypass')
+        break
+      }
       case 'counter':
         n.initial ??= 0
         n.step ??= 1
