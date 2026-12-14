@@ -902,6 +902,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "gotify"
+version = "0.1.0"
+dependencies = [
+ "runewatt-plugin-sdk",
+ "url",
+]
+
+[[package]]
 name = "govee"
 version = "0.1.0"
 dependencies = [

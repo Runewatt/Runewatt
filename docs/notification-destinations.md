@@ -1,8 +1,8 @@
-# Telegram, Discord, Slack, Matrix, ntfy and Pushover notifications
+# Telegram, Discord, Slack, Matrix, ntfy, Pushover and Gotify notifications
 
-Install the destination you want from **Plugins**. All six official plugins are in the
+Install the destination you want from **Plugins**. All seven official plugins are in the
 bundled catalog, under `runewatt.telegram`, `runewatt.discord`, `runewatt.slack`,
-`runewatt.matrix`, `runewatt.ntfy` and `runewatt.pushover`. They send messages using your account or bot; no Runewatt relay account
+`runewatt.matrix`, `runewatt.ntfy`, `runewatt.pushover` and `runewatt.gotify`. They send messages using your account or bot; no Runewatt relay account
 is involved. Existing Runewatt push and companion-app notifications work separately.
 
 After saving settings, use **Test connection** in the setup panel. This sends no message.
@@ -23,6 +23,7 @@ Connection checks have specific limits:
 | Matrix | Account identity, joined membership and an unencrypted room |
 | ntfy | Server health only; publishing permission and delivery need a test message |
 | Pushover | App token and user or group key, plus the user's active device count |
+| Gotify | Server and database health only; the application token and delivery need a test message |
 
 A successful connection check does not prove message delivery. Setup status records the
 last explicit check, resets after settings reload, and is not continuous monitoring.
@@ -37,6 +38,7 @@ tests never add permissions or retry messages automatically.
 | Matrix | Homeserver URL, account access token and internal room ID | `matrix.send` | matrix.org, custom internet or local homeservers; only unencrypted rooms |
 | ntfy | Server URL, topic and optional access token | `ntfy.send` | ntfy.sh and self-hosted servers; text, title and priority; no attachments |
 | Pushover | Application API token and user or group key | `pushover.send` | Text, title, priority -2 to 2 (emergency repeats), sound, devices and a link; no attachments or HTML |
+| Gotify | Server URL and application token | `gotify.send` | Self-hosted internet or local servers; text, title and priority 0–10; no extras or images |
 
 ## Telegram
 
@@ -150,6 +152,19 @@ every `retry` seconds (30 or more, default 60) until acknowledged or `expire` se
 pass (10800 at most, default 3600) and returns the Pushover `receipt`. Setup and
 supported behavior: [Pushover README](../plugins/pushover/README.md).
 
+## Gotify
+
+Enter your Gotify server's URL and the token of an application created for Runewatt
+(application tokens start with `A`; client tokens are refused by the server). For a LAN
+server, enable **Server is on my local network** and grant local access; internet
+servers need the internet permission and HTTPS. The token is sent in a header, never
+in the URL.
+
+`gotify.send` accepts `message`, optional `title` and `priority` (0–10; left out, the
+application's default applies). Messages are limited to 4096 UTF-8 bytes and titles to
+200 characters. The server must answer with the stored message's id before delivery is
+reported accepted. Setup and supported behavior: [Gotify README](../plugins/gotify/README.md).
+
 ## Automation example
 
 ```yaml
@@ -159,7 +174,7 @@ data:
   message: The garage door has been open for 10 minutes.
 ```
 
-Use `discord.send`, `slack.send`, `matrix.send`, `ntfy.send` or `pushover.send` with the same fields. For Telegram,
+Use `discord.send`, `slack.send`, `matrix.send`, `ntfy.send`, `pushover.send` or `gotify.send` with the same fields. For Telegram,
 Matrix, and Discord/Slack **bot** delivery, an optional `destination` string overrides the configured default
 chat, conversation or room ID. It must be reachable by the configured account; no
 credentials or server URLs are accepted in action data.
@@ -189,4 +204,5 @@ Setup references: [Telegram getMe](https://core.telegram.org/bots/api#getme) and
 [Slack auth.test](https://docs.slack.dev/reference/methods/auth.test/),
 [Matrix account identity](https://spec.matrix.org/latest/client-server-api/#get_matrixclientv3accountwhoami),
 [ntfy health checks](https://docs.ntfy.sh/config/#health-checks)
-and [Pushover user validation](https://pushover.net/api#validate).
+[Pushover user validation](https://pushover.net/api#validate)
+and the [Gotify REST API](https://gotify.net/api-docs).

@@ -45,6 +45,9 @@ app API's request signatures, SigV4 and every presigned WebSocket URL:
 Pushover follows: notifications through the Pushover message API with priorities, emergency
 retry limits, sounds, devices and links, validated before sending, with five tests against a
 fake Pushover API: 82 integrations and two themes. A live Pushover account remains untested.
+Gotify follows: notifications to a self-hosted internet or local Gotify server, with the
+token in a header, a public health check and seven tests against fake servers:
+83 integrations and two themes. A live Gotify server remains untested.
 
 | Initially withheld integration | Audit evidence | Requirement to return / current status |
 |---|---|---|
@@ -100,6 +103,7 @@ providers share a test module; the preview module tests only status/contract beh
 | [frigate](../plugins/frigate/src/lib.rs) | [frigate](../crates/runewatt-plugin-harness/tests/plugins/frigate.rs) | Included |
 | [fronius](../plugins/fronius/src/lib.rs) | [fronius](../crates/runewatt-plugin-harness/tests/plugins/fronius.rs) | Included |
 | [google-drive](../plugins/google-drive/src/lib.rs) | [google_drive](../crates/runewatt-plugin-harness/tests/plugins/google_drive.rs) | Included |
+| [gotify](../plugins/gotify/src/lib.rs) | [gotify](../crates/runewatt-plugin-harness/tests/plugins/gotify.rs) | Included; live server verification outstanding |
 | [govee](../plugins/govee/src/lib.rs) | [govee](../crates/runewatt-plugin-harness/tests/plugins/govee.rs) | Included |
 | [heos](../plugins/heos/src/lib.rs) | [heos](../crates/runewatt-plugin-harness/tests/plugins/heos.rs) | Included |
 | [homekit](../plugins/homekit/src/lib.rs) | [homekit](../crates/runewatt-plugin-harness/tests/plugins/homekit.rs) | Included |

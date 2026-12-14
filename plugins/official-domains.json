@@ -21,6 +21,7 @@
   "frigate": "runewatt.frigate",
   "fronius": "runewatt.fronius",
   "google_drive": "runewatt.google_drive",
+  "gotify": "runewatt.gotify",
   "govee_lights": "runewatt.govee",
   "hap_controller": "runewatt.homekit",
   "heos": "runewatt.heos",

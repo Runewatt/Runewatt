@@ -489,6 +489,9 @@ References: [maintained xTool integration](https://github.com/thecodingdad/ha-xt
 - [x] Pushover: app token and user/group key, `pushover.send` with title, priority -2..2
   (emergency retry/expire limits), sound, devices and links, connection check through
   user validation and a test message (fake-API tests pass; live-account checks outstanding).
+- [x] Gotify: internet (HTTPS) or local (HTTP/HTTPS) servers with base paths, application
+  token in a header, `gotify.send` with title and priority 0–10, a health check and a test
+  message (fake-server tests pass; live-server checks outstanding).
 - [ ] Verify the existing destinations with live accounts when available. Add attachments,
   multiple named destinations and other features only with explicit supported behavior.
 - [x] Matrix: custom internet and local homeservers, with exact server permissions,

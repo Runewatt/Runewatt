@@ -24,6 +24,7 @@ mod esphome;
 mod frigate;
 mod fronius;
 mod google_drive;
+mod gotify;
 mod govee;
 mod hello;
 mod heos;

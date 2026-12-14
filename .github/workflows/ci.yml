@@ -91,6 +91,9 @@ jobs:
       # Pushover form fields, priority limits and reply checks.
       - name: Pushover unit tests (native)
         run: cargo test --manifest-path plugins/Cargo.toml -p pushover --lib --target x86_64-unknown-linux-gnu --locked
+      # Gotify settings, message fields and reply checks.
+      - name: Gotify unit tests (native)
+        run: cargo test --manifest-path plugins/Cargo.toml -p gotify --lib --target x86_64-unknown-linux-gnu --locked
       - name: SDK unit tests (native)
         run: cd sdk && cargo test --lib --locked
       - name: Build the example plugins

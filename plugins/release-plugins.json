@@ -6,6 +6,7 @@
     "matrix",
     "ntfy",
     "pushover",
+    "gotify",
     "caldav",
     "caldav-todo",
     "adguard",

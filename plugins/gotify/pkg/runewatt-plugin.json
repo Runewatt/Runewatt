@@ -1,0 +1,131 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.gotify",
+  "name": "Gotify",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "description": "Send notifications through your own Gotify server, on the internet or your local network.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "icon": "assets/icon.svg",
+  "domains": [
+    "gotify"
+  ],
+  "entity_domains": [
+    "sensor"
+  ],
+  "capabilities": [
+    {
+      "capability": "network:http",
+      "reason": "Sends notifications to the internet Gotify server you enter.",
+      "optional": true
+    },
+    {
+      "capability": "lan:http:{config.server}",
+      "reason": "Sends notifications to your local Gotify server when you enable the local-server setting.",
+      "optional": true
+    }
+  ],
+  "network": {
+    "allow": [
+      "{config.server}"
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "server",
+      "app_token"
+    ],
+    "properties": {
+      "server": {
+        "type": "string",
+        "title": "Server URL",
+        "maxLength": 2048,
+        "description": "Your Gotify server, such as https://gotify.example.com. Include its port or base path if needed."
+      },
+      "local": {
+        "type": "boolean",
+        "title": "Server is on my local network",
+        "default": false,
+        "description": "Use the local-network permission for a server on your LAN. Local servers may use HTTP or HTTPS with a trusted certificate."
+      },
+      "app_token": {
+        "type": "string",
+        "title": "Application token",
+        "format": "password",
+        "maxLength": 128,
+        "description": "In Gotify, open Apps, create an application for Runewatt and copy its token (it starts with A). A client token won't work."
+      }
+    }
+  },
+  "ui_pages": [
+    {
+      "id": "send",
+      "title": "Gotify notifications",
+      "icon": "mdi:message-text",
+      "placements": [
+        "page"
+      ],
+      "services": [
+        "gotify.send"
+      ],
+      "components": [
+        {
+          "type": "text",
+          "text": "Send a test through the Gotify application in settings. You can also use gotify.send in automations and scripts, with a priority from 0 to 10."
+        },
+        {
+          "type": "form",
+          "label": "Send notification",
+          "service": "gotify.send",
+          "fields": [
+            {
+              "name": "title",
+              "label": "Title (optional)",
+              "kind": "text"
+            },
+            {
+              "name": "message",
+              "label": "Message",
+              "kind": "text"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "keywords": [
+    "Gotify",
+    "notifications",
+    "push",
+    "self-hosted",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 64
+  },
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "setup": {
+    "instructions": "Enter your Gotify server and the token of an application you created for Runewatt, then test the connection. The health check does not check the token. Send a test notification to confirm delivery.",
+    "status_entity": {
+      "domain": "sensor",
+      "unique_id": "connection"
+    },
+    "test_service": "gotify.test_connection",
+    "actions": [
+      {
+        "service": "gotify.test_delivery",
+        "title": "Send test notification",
+        "description": "Sends one message saying \"Runewatt test notification.\" through the application in settings. Not retried automatically."
+      }
+    ]
+  }
+}

@@ -96,6 +96,7 @@
     "runewatt.frigate",
     "runewatt.fronius",
     "runewatt.google_drive",
+    "runewatt.gotify",
     "runewatt.govee",
     "runewatt.heos",
     "runewatt.homekit",
