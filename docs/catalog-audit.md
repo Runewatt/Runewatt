@@ -55,6 +55,10 @@ remains untested. FRITZ!Box follows: who is home from the box's host table, the 
 connection and an optional guest Wi-Fi switch over TR-064 (digest auth, SOAP), with native unit
 tests over answers in FRITZ!OS 7's formats: 85 integrations and two themes. A real FRITZ!Box
 remains untested.
+Email follows: plain-text email through an internet or local SMTP server, sent by the host
+over `runewatt:smtp` (TLS required except for a LAN relay without a login), with six tests
+against a fake mail server: 86 integrations and two themes. Live mail providers remain
+untested.
 
 | Initially withheld integration | Audit evidence | Requirement to return / current status |
 |---|---|---|
@@ -106,6 +110,7 @@ providers share a test module; the preview module tests only status/contract beh
 | [ecobee](../plugins/ecobee/src/lib.rs) | [ecobee](../crates/runewatt-plugin-harness/tests/plugins/ecobee.rs) | Included |
 | [ecowitt](../plugins/ecowitt/src/lib.rs) | [ecowitt](../crates/runewatt-plugin-harness/tests/plugins/ecowitt.rs) | Included |
 | [elgato](../plugins/elgato/src/lib.rs) | [elgato](../crates/runewatt-plugin-harness/tests/plugins/elgato.rs) | Included |
+| [email](../plugins/email/src/lib.rs) | [email](../crates/runewatt-plugin-harness/tests/plugins/email.rs) | Included; live mail provider verification outstanding |
 | [esphome](../plugins/esphome/src/lib.rs) | [esphome](../crates/runewatt-plugin-harness/tests/plugins/esphome.rs) | Included |
 | [fritzbox](../plugins/fritzbox/src/lib.rs) | [native unit tests](../plugins/fritzbox/src/tr064.rs) | Included; live FRITZ!Box verification outstanding |
 | [frigate](../plugins/frigate/src/lib.rs) | [frigate](../crates/runewatt-plugin-harness/tests/plugins/frigate.rs) | Included |

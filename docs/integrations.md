@@ -1,6 +1,6 @@
 # Integrations roadmap
 
-**Current catalog:** 85 integrations and two themes are offered normally. Alexa remains
+**Current catalog:** 86 integrations and two themes are offered normally. Alexa remains
 a status-only preview; Lutron is withheld because its release pairing credential cannot
 work with hardware. UniFi has been restored with real controller requests and protocol tests;
 UniFi Protect adds cameras, detections and doorbell triggers as a separate plugin.
@@ -18,7 +18,8 @@ offer bots or webhooks; ntfy supports hosted, custom internet and local servers.
 Tested with fake provider APIs;
 live-account verification is outstanding. Matrix supports matrix.org and custom internet/local
 homeservers, with unencrypted rooms only. Pushover (priorities up to emergency alerts,
-sounds, devices and links) and self-hosted Gotify plugins followed. See [notification destinations](notification-destinations.md).
+sounds, devices and links), self-hosted Gotify and email (SMTP to internet or local mail
+servers) plugins followed. See [notification destinations](notification-destinations.md).
 
 Every device on the list, with how it talks, what Runewatt contract it needs,
 and where the prototype stands. Status as of 2026-11-29.

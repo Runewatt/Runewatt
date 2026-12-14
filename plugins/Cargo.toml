@@ -7,7 +7,7 @@ members = [
     "caldav", "caldav-common", "caldav-todo",
     "router-presence", "openwrt", "fritzbox",
     "open-meteo",
-    "notification-common", "telegram", "discord", "slack", "matrix", "ntfy", "pushover", "gotify",
+    "notification-common", "telegram", "discord", "slack", "matrix", "ntfy", "pushover", "gotify", "email",
     # SDK examples and security fixtures
     "virtual-thermostat", "malicious-test", "attack-fixture", "gate-fixture", "backup-fixture", "hello", "sandbox-probe",
     "udp-ipv6-probe", "websocket-probe",

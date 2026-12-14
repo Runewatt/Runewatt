@@ -17,6 +17,7 @@
   "ecobee_cloud": "runewatt.ecobee",
   "ecowitt": "runewatt.ecowitt",
   "elgato": "runewatt.elgato",
+  "email": "runewatt.email",
   "esphome_native": "runewatt.esphome",
   "frigate": "runewatt.frigate",
   "fritzbox": "runewatt.fritzbox",

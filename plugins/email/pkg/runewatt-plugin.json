@@ -1,0 +1,173 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.email",
+  "name": "Email",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "description": "Send email notifications through your own mail server, on the internet or your local network.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "icon": "assets/icon.svg",
+  "domains": [
+    "email"
+  ],
+  "entity_domains": [
+    "sensor"
+  ],
+  "capabilities": [
+    {
+      "capability": "network:http",
+      "reason": "Sends email through the internet mail server you enter, always encrypted.",
+      "optional": true
+    },
+    {
+      "capability": "lan:tcp:{config.host}:{config.port}",
+      "reason": "Sends email through a mail server on your local network, at the address and port you enter.",
+      "optional": true
+    }
+  ],
+  "network": {
+    "allow": [
+      "{config.host}"
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "host",
+      "from"
+    ],
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "Mail server",
+        "maxLength": 253,
+        "description": "The SMTP server's host name or address, such as smtp.example.com, or 192.168.1.20 for a server on your local network."
+      },
+      "port": {
+        "type": "integer",
+        "title": "Port",
+        "default": 587,
+        "minimum": 1,
+        "maximum": 65535,
+        "description": "Usually 587 for STARTTLS, 465 for TLS and 25 for a local relay."
+      },
+      "security": {
+        "type": "string",
+        "title": "Encryption",
+        "enum": [
+          "starttls",
+          "tls",
+          "none"
+        ],
+        "default": "starttls",
+        "description": "starttls or tls encrypt the connection and check the server's certificate. none is only for a relay on your local network, without a username or password."
+      },
+      "username": {
+        "type": "string",
+        "title": "Username (optional)",
+        "maxLength": 256,
+        "description": "Often your email address. Leave empty for a relay that needs no sign-in."
+      },
+      "password": {
+        "type": "string",
+        "title": "Password",
+        "format": "password",
+        "maxLength": 256,
+        "description": "Many providers want an app password here rather than your account password. Sent only over an encrypted connection."
+      },
+      "from": {
+        "type": "string",
+        "title": "Sender address",
+        "maxLength": 254,
+        "description": "The address mail comes from, such as runewatt@example.com. Your server may only allow your own address."
+      },
+      "from_name": {
+        "type": "string",
+        "title": "Sender name (optional)",
+        "maxLength": 64,
+        "description": "Shown as who the mail is from, such as Runewatt."
+      },
+      "to": {
+        "type": "array",
+        "title": "Default recipients",
+        "maxItems": 10,
+        "items": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "description": "Email addresses, one per line, used when an action names none and for the test email."
+      }
+    }
+  },
+  "ui_pages": [
+    {
+      "id": "send",
+      "title": "Email",
+      "icon": "mdi:email-outline",
+      "placements": [
+        "page"
+      ],
+      "services": [
+        "email.send"
+      ],
+      "components": [
+        {
+          "type": "text",
+          "text": "Send an email to the default recipients in settings. In automations and scripts, email.send can also name up to 10 recipients in to."
+        },
+        {
+          "type": "form",
+          "label": "Send email",
+          "service": "email.send",
+          "fields": [
+            {
+              "name": "subject",
+              "label": "Subject (optional)",
+              "kind": "text"
+            },
+            {
+              "name": "message",
+              "label": "Message",
+              "kind": "text"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "keywords": [
+    "email",
+    "SMTP",
+    "mail",
+    "notifications",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 64
+  },
+  "extensions": [
+    "runewatt:smtp@0.1.0",
+    "runewatt:lan@0.1.0"
+  ],
+  "setup": {
+    "instructions": "Enter your mail server, its port and encryption, the username and password if it needs them, and the sender address. Add default recipients, then test the connection and send a test email.",
+    "status_entity": {
+      "domain": "sensor",
+      "unique_id": "connection"
+    },
+    "test_service": "email.test_connection",
+    "actions": [
+      {
+        "service": "email.test_delivery",
+        "title": "Send test email",
+        "description": "Sends one email titled \"Runewatt test email\" to the default recipients. Not retried automatically."
+      }
+    ]
+  }
+}

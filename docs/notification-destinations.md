@@ -1,8 +1,8 @@
-# Telegram, Discord, Slack, Matrix, ntfy, Pushover and Gotify notifications
+# Telegram, Discord, Slack, Matrix, ntfy, Pushover, Gotify and email notifications
 
-Install the destination you want from **Plugins**. All seven official plugins are in the
+Install the destination you want from **Plugins**. All eight official plugins are in the
 bundled catalog, under `runewatt.telegram`, `runewatt.discord`, `runewatt.slack`,
-`runewatt.matrix`, `runewatt.ntfy`, `runewatt.pushover` and `runewatt.gotify`. They send messages using your account or bot; no Runewatt relay account
+`runewatt.matrix`, `runewatt.ntfy`, `runewatt.pushover`, `runewatt.gotify` and `runewatt.email`. They send messages using your account or bot; no Runewatt relay account
 is involved. Existing Runewatt push and companion-app notifications work separately.
 
 After saving settings, use **Test connection** in the setup panel. This sends no message.
@@ -24,6 +24,7 @@ Connection checks have specific limits:
 | ntfy | Server health only; publishing permission and delivery need a test message |
 | Pushover | App token and user or group key, plus the user's active device count |
 | Gotify | Server and database health only; the application token and delivery need a test message |
+| Email | Connection, encryption and sign-in; the sender and recipients need a test email |
 
 A successful connection check does not prove message delivery. Setup status records the
 last explicit check, resets after settings reload, and is not continuous monitoring.
@@ -39,6 +40,7 @@ tests never add permissions or retry messages automatically.
 | ntfy | Server URL, topic and optional access token | `ntfy.send` | ntfy.sh and self-hosted servers; text, title and priority; no attachments |
 | Pushover | Application API token and user or group key | `pushover.send` | Text, title, priority -2 to 2 (emergency repeats), sound, devices and a link; no attachments or HTML |
 | Gotify | Server URL and application token | `gotify.send` | Self-hosted internet or local servers; text, title and priority 0–10; no extras or images |
+| Email | Mail server, port, encryption, optional login, sender and default recipients | `email.send` | Internet or local SMTP servers; plain text with a subject to up to 10 recipients; no attachments or HTML |
 
 ## Telegram
 
@@ -165,6 +167,21 @@ application's default applies). Messages are limited to 4096 UTF-8 bytes and tit
 200 characters. The server must answer with the stored message's id before delivery is
 reported accepted. Setup and supported behavior: [Gotify README](../plugins/gotify/README.md).
 
+## Email
+
+Enter your mail server, its port and encryption (`starttls`, usually port 587, or `tls`,
+usually 465), the username and password if it needs them (often an app password), the
+sender address and up to 10 default recipients. Internet servers need the internet
+permission and are always encrypted, with the certificate checked against the server
+name. `none` is only for a relay on your local network, needs the local-network permission
+for its address and port, and never sends a password.
+
+`email.send` accepts `message`, an optional `subject` and an optional `to` list that
+replaces the default recipients. Runewatt, not the plugin, speaks SMTP and writes the
+message, so line breaks in the subject or addresses are refused rather than sent. If the
+server refuses any recipient, no one gets the message. Each plugin sends at most 60 emails
+an hour. Setup and supported behavior: [Email README](../plugins/email/README.md).
+
 ## Automation example
 
 ```yaml
@@ -174,7 +191,7 @@ data:
   message: The garage door has been open for 10 minutes.
 ```
 
-Use `discord.send`, `slack.send`, `matrix.send`, `ntfy.send`, `pushover.send` or `gotify.send` with the same fields. For Telegram,
+Use `discord.send`, `slack.send`, `matrix.send`, `ntfy.send`, `pushover.send` or `gotify.send` with the same fields (`email.send` takes `subject` instead of `title`). For Telegram,
 Matrix, and Discord/Slack **bot** delivery, an optional `destination` string overrides the configured default
 chat, conversation or room ID. It must be reachable by the configured account; no
 credentials or server URLs are accepted in action data.
@@ -205,4 +222,5 @@ Setup references: [Telegram getMe](https://core.telegram.org/bots/api#getme) and
 [Matrix account identity](https://spec.matrix.org/latest/client-server-api/#get_matrixclientv3accountwhoami),
 [ntfy health checks](https://docs.ntfy.sh/config/#health-checks)
 [Pushover user validation](https://pushover.net/api#validate)
-and the [Gotify REST API](https://gotify.net/api-docs).
+the [Gotify REST API](https://gotify.net/api-docs)
+and SMTP submission with [STARTTLS](https://www.rfc-editor.org/rfc/rfc3207).

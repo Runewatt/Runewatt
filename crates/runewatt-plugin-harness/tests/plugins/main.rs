@@ -20,6 +20,7 @@ mod dropbox;
 mod ecobee;
 mod ecowitt;
 mod elgato;
+mod email;
 mod esphome;
 mod frigate;
 mod fronius;

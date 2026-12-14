@@ -1177,3 +1177,127 @@ async fn production_websocket_probe(memory_worker: bool, engine: runewatt_plugin
     let error = mgr.load(&undeclared, &caps, json!({})).await.unwrap_err();
     assert!(error.to_string().contains("runewatt:websocket@0.1.0"), "{error}");
 }
+
+/// `runewatt:smtp` through the production bindings, host checks and IPC codec, on both
+/// engines, in-process and behind the plugin worker protocol, with the real email plugin.
+/// The bridge's mail server greets but offers no STARTTLS, so the session must stop before
+/// the password; TLS sessions and the network rules are the host's and runewatt-server's
+/// unit tests.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn email_reaches_smtp_through_the_production_host() {
+    production_email(false, runewatt_plugin_host::EngineKind::Cranelift).await;
+    production_email(false, runewatt_plugin_host::EngineKind::Pulley).await;
+}
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn email_reaches_smtp_through_the_in_memory_worker() {
+    production_email(true, test_policy().engine).await;
+}
+
+/// A mail server that answers each command line with the next reply, then hangs up.
+struct ScriptedSmtp {
+    pending: Vec<u8>,
+    replies: std::collections::VecDeque<&'static str>,
+    heard: Arc<std::sync::Mutex<Vec<u8>>>,
+}
+impl std::io::Read for ScriptedSmtp {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = buf.len().min(self.pending.len());
+        buf[..n].copy_from_slice(&self.pending[..n]);
+        self.pending.drain(..n);
+        Ok(n)
+    }
+}
+impl std::io::Write for ScriptedSmtp {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.heard.lock().unwrap().extend_from_slice(buf);
+        if buf.ends_with(b"\r\n")
+            && let Some(reply) = self.replies.pop_front()
+        {
+            self.pending.extend_from_slice(reply.as_bytes());
+        }
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+impl runewatt_plugin_host::bridge::SmtpStream for ScriptedSmtp {
+    fn set_timeout(&mut self, _: Option<Duration>) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+async fn production_email(memory_worker: bool, engine: runewatt_plugin_host::EngineKind) {
+    use runewatt_plugin_host::bridge::SmtpStream;
+    const ID: &str = "runewatt.email";
+    const PASSWORD: &str = "app-password-1";
+    let manifest = runewatt_pkg::Manifest::from_slice(
+        &std::fs::read(plugins_dir().join("email/pkg/runewatt-plugin.json")).unwrap(),
+    )
+    .unwrap();
+    let wasm = std::fs::read(plugins_dir().join("target/wasm32-wasip2/release/email.wasm"))
+        .expect("build the email plugin first (plugins/build.sh)");
+    let pkg = Package::build(manifest, std::collections::BTreeMap::from([("plugin.wasm".into(), wasm)])).unwrap();
+    let bridge = MemoryBridge::new();
+    let heard = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let ears = heard.clone();
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let tls = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_root_certificates(rustls::RootCertStore::empty())
+        .with_no_client_auth();
+    bridge.set_smtp(
+        Arc::new(move |_: &str, _: u16| -> runewatt_plugin_host::bridge::BridgeResult<Box<dyn SmtpStream>> {
+            Ok(Box::new(ScriptedSmtp {
+                pending: b"220 mail.example.com ESMTP\r\n".to_vec(),
+                replies: ["250-mail.example.com\r\n250 AUTH PLAIN LOGIN\r\n", "221 bye\r\n"].into(),
+                heard: ears.clone(),
+            }))
+        }),
+        Arc::new(tls),
+    );
+    let policy = HostPolicy { engine, ..test_policy() };
+    let mgr = if memory_worker {
+        PluginManager::new(bridge.clone(), policy).unwrap().with_in_memory_worker()
+    } else {
+        manager(bridge.clone(), policy)
+    };
+    let config = json!({"host":"smtp.example.com", "port":587, "security":"starttls", "username":"me@example.com",
+        "password":PASSWORD, "from":"me@example.com", "to":["you@example.org"]});
+    let caps = vec!["network:http".to_string()];
+    mgr.load(&pkg, &caps, config.clone()).await.unwrap();
+    let status = || {
+        let id =
+            bridge.entity_ids().into_iter().find(|e| e.starts_with("sensor.") && e.contains("connection")).unwrap();
+        bridge.state(&id).unwrap()
+    };
+    let error = bridge.call(call("email", "test_connection", json!({}), &[], true)).await.unwrap_err();
+    assert!(error.to_string().contains("STARTTLS"), "{error}");
+    assert_eq!(bridge.smtp_connects(), vec![(ID.to_string(), "smtp.example.com".to_string(), 587)]);
+    let heard = String::from_utf8(heard.lock().unwrap().clone()).unwrap();
+    assert!(heard.starts_with("EHLO "), "{heard}");
+    assert!(!heard.contains("AUTH") && !heard.contains("MAIL FROM"), "nothing past EHLO without TLS: {heard}");
+    assert_eq!(status().state, "needs_setup");
+    // A message that fails the plugin's and host's checks never connects.
+    let bad = json!({"message":"x", "subject":"a\r\nBcc: x@example.net"});
+    assert!(bridge.call(call("email", "send", bad, &[], true)).await.is_err());
+    assert_eq!(bridge.smtp_connects().len(), 1);
+    mgr.unload(ID).await.unwrap();
+    // Without the network:http approval nothing connects.
+    mgr.load(&pkg, &[], config.clone()).await.unwrap();
+    let error = bridge.call(call("email", "test_connection", json!({}), &[], true)).await.unwrap_err();
+    assert!(matches!(error, BridgeError::Denied(_) | BridgeError::Invalid(_)), "{error}");
+    assert_eq!(bridge.smtp_connects().len(), 1);
+    mgr.unload(ID).await.unwrap();
+
+    // The import needs the extension declared.
+    let dir = tempfile::tempdir().unwrap();
+    let mut manifest = serde_json::to_value(pkg.manifest()).unwrap();
+    manifest["extensions"] = json!(["runewatt:lan@0.1.0"]);
+    std::fs::write(dir.path().join("runewatt-plugin.json"), serde_json::to_vec(&manifest).unwrap()).unwrap();
+    std::fs::write(dir.path().join("plugin.wasm"), pkg.wasm()).unwrap();
+    let undeclared = Package::pack_dir(dir.path()).unwrap();
+    let error = mgr.load(&undeclared, &caps, config).await.unwrap_err();
+    assert!(error.to_string().contains("runewatt:smtp@0.1.0"), "{error}");
+}
