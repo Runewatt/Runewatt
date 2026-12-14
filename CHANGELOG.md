@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.11 (2026-12-14)
+
+- History over its size limit now loses only its oldest entries until it fits, instead of whole days at once, and a restart no longer briefly uses hundreds of megabytes doing it.
+
 ## v0.9.10 (2026-12-14)
 
 - The server uses less memory and keeps up with more under sustained load: it now uses the mimalloc allocator, which hands freed memory back to the system.
