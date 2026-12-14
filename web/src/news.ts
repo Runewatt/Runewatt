@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'voice-try-plays', date: '2026-12-14', where: '/settings/voice', crumb: ['Settings', 'Voice'],
+    title: 'Try it plays out loud, in the voice you pick',
+    body: 'Try it in Settings › Voice now plays the sentence: the page\'s security rules had been blocking the audio without a word. A bar fills as it plays, with Stop while it does and Played when it ends, and a problem playing it says so. Pick any of the service\'s voices to hear it in. Push-to-talk had the same problem with the microphone, and works again too.',
+  },
+  {
     id: 'hud-pictures', date: '2026-12-14', where: '/plugins', crumb: ['Plugins', 'Browse', 'Themes'],
     title: 'Heads-up pictures, ruled headings and staggered corners',
     body: 'A theme can now frame the picture at the top of a dashboard like a heads-up display, with a fine grid, a dark veil and corner brackets; rule each section heading with a hairline and a short colored stub; and cut its cards at corners that alternate from one card to the next. Nightwire now does all three, colors its headline words cyan and darkens the city behind the page a little more. Update the pack from Plugins to see it.',

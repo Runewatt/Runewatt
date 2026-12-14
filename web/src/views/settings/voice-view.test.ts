@@ -82,6 +82,49 @@ describe('the voice page', () => {
     vi.unstubAllGlobals()
   })
 
+  it('shows the tried sentence playing, then done, and says it with a chosen voice', async () => {
+    const two = {
+      ...piper,
+      info: { ...piper.info, tts: [{ name: 'piper', voices: [{ name: 'en_US-lessac-medium', languages: ['en_US'] }, { name: 'en_GB-alba-medium', languages: ['en_GB'] }] }] },
+    }
+    send.mockImplementation(async (m: { type: string; text?: string }) => {
+      if (m.type === 'runewatt/voice/services/list') return [two]
+      if (m.type === 'runewatt/voice/services/try') return { said: m.text, heard: null, seconds: 1.8, wav: 'UklGRg==' }
+      throw new Error(m.type)
+    })
+    const players: { fire(ev: string): void; currentTime: number; duration: number }[] = []
+    vi.stubGlobal('Audio', class {
+      currentTime = 0
+      duration = 1.8
+      handlers: Record<string, () => void> = {}
+      constructor() { players.push(this) }
+      addEventListener(ev: string, f: () => void) { this.handlers[ev] = f }
+      fire(ev: string) { this.handlers[ev]?.() }
+      play = () => Promise.resolve()
+      pause() {}
+    })
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:said', revokeObjectURL: () => {} }))
+    await mount()
+    const pick = q('[data-testid="voice-try-voice"]') as HTMLSelectElement
+    pick.value = 'en_GB-alba-medium'
+    pick.dispatchEvent(new Event('change'))
+    ;(q('[data-testid="voice-try"]') as HTMLButtonElement).click()
+    await settle()
+    expect(send).toHaveBeenCalledWith({ type: 'runewatt/voice/services/try', text: 'The kitchen lights are on.', voice: 'en_GB-alba-medium' })
+    expect(players).toHaveLength(1)
+    expect(q('[data-testid="voice-stop"]'), 'a Stop button while it plays').not.toBeNull()
+    expect(q('[data-testid="voice-play-state"]')?.textContent).toBe('Playing…')
+    players[0]!.currentTime = 0.9
+    players[0]!.fire('timeupdate')
+    await settle()
+    expect(q('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('50')
+    players[0]!.fire('ended')
+    await settle()
+    expect(q('[data-testid="voice-play-state"]')?.textContent).toBe('Played')
+    expect(q('[data-testid="voice-play"]')?.textContent).toContain('Play again (1.8 s)')
+    vi.unstubAllGlobals()
+  })
+
   it('says when there are none, and that the demo has none', async () => {
     send.mockResolvedValue([])
     await mount()

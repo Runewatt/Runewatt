@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import VoiceExposure from '@/components/VoiceExposure.vue'
@@ -133,13 +133,23 @@ const listeners = computed(() => services.value.filter(listens))
 const sentence = ref(tr('vo.sentence_default'))
 const tts = ref('')
 const asr = ref('')
+const voice = ref('')
 const trying = ref(false)
 const tried = ref<Tried | null>(null)
+// The tried sentence's audio: playing, how far along (0..1), and whether it played to the end.
+const playing = ref(false)
+const progress = ref(0)
+const played = ref(false)
 let player: HTMLAudioElement | null = null
+let audioUrl = ''
+const speaker = computed(() => speakers.value.find((s) => s.id === tts.value) ?? speakers.value[0])
+const speakerVoices = computed(() => (speaker.value?.info.tts ?? []).flatMap((p) => (p.voices ?? []).map((v) => v.name)))
+watch(tts, () => (voice.value = ''))
 
 async function tryIt() {
   if (!sentence.value.trim() || trying.value) return
   trying.value = true
+  stop()
   tried.value = null
   try {
     const r = await send<Tried>({
@@ -147,8 +157,11 @@ async function tryIt() {
       text: sentence.value.trim(),
       ...(tts.value ? { tts: tts.value } : {}),
       ...(asr.value ? { asr: asr.value } : {}),
+      ...(voice.value ? { voice: voice.value } : {}),
     })
     tried.value = r
+    if (audioUrl) URL.revokeObjectURL(audioUrl)
+    audioUrl = URL.createObjectURL(new Blob([Uint8Array.from(atob(r.wav), (c) => c.charCodeAt(0))], { type: 'audio/wav' }))
     play()
   } catch (e) {
     toasts.push(why(e), 'error')
@@ -223,11 +236,38 @@ async function removePipeline(p: Pipeline) {
 const usualPorts = computed(() => tr('vo.usual', { list: USUAL_PORTS.map((u) => `${u.port} ${u.what}`).join(', ') }))
 
 function play() {
-  if (!tried.value) return
-  player?.pause()
-  player = new Audio(`data:audio/wav;base64,${tried.value.wav}`)
-  void player.play().catch(() => {})
+  if (!audioUrl) return
+  stop()
+  const a = new Audio(audioUrl)
+  player = a
+  played.value = false
+  progress.value = 0
+  playing.value = true
+  a.addEventListener('timeupdate', () => {
+    if (player === a && a.duration > 0) progress.value = Math.min(1, a.currentTime / a.duration)
+  })
+  a.addEventListener('ended', () => {
+    if (player !== a) return
+    playing.value = false
+    played.value = true
+    progress.value = 1
+  })
+  a.play().catch((e: unknown) => {
+    if (player !== a) return
+    playing.value = false
+    // A browser that won't play without a tap says NotAllowedError: the Play button is that tap.
+    if ((e as Error)?.name !== 'NotAllowedError') toasts.push(tr('vo.cant_play', { why: (e as Error)?.message || String(e) }), 'error')
+  })
 }
+function stop() {
+  player?.pause()
+  player = null
+  playing.value = false
+}
+onBeforeUnmount(() => {
+  stop()
+  if (audioUrl) URL.revokeObjectURL(audioUrl)
+})
 </script>
 
 <template>
@@ -308,7 +348,7 @@ function play() {
 
       <section v-if="speakers.length" class="card" :aria-label="tr('vo.try_aria')">
         <h2>{{ tr('vo.try_title') }}</h2>
-        <p class="hint">{{ listeners.length ? tr('vo.try_hint') : 'Hear a spoken answer. Speech recognition can be added separately.' }}</p>
+        <p class="hint">{{ listeners.length ? tr('vo.try_hint') : tr('vo.try_hint_tts') }}</p>
         <form class="add" @submit.prevent="tryIt">
           <label class="field grow">
             <span>{{ tr('vo.sentence') }}</span>
@@ -319,6 +359,13 @@ function play() {
             <select v-model="tts" class="input">
               <option value="">{{ speakers[0]!.name }}</option>
               <option v-for="s in speakers.slice(1)" :key="s.id" :value="s.id">{{ s.name }}</option>
+            </select>
+          </label>
+          <label v-if="speakerVoices.length > 1" class="field">
+            <span>{{ tr('vo.voice') }}</span>
+            <select v-model="voice" class="input" data-testid="voice-try-voice">
+              <option value="">{{ tr('vo.default_voice') }}</option>
+              <option v-for="v in speakerVoices" :key="v" :value="v">{{ v }}</option>
             </select>
           </label>
           <label v-if="listeners.length > 1" class="field">
@@ -332,7 +379,14 @@ function play() {
         </form>
         <div v-if="tried" class="tried" role="status" data-testid="voice-tried">
           <span v-if="tried.heard !== null"><b>{{ tr('vo.heard') }}</b> {{ tried.heard ? tr('vo.quoted', { text: tried.heard }) : tr('vo.nothing') }}</span>
-          <button type="button" class="btn btn-small" @click="play"><Icon name="play" :size="16" />{{ tr('vo.play_again', { seconds: num(tried.seconds, 1) }) }}</button>
+          <div class="player">
+            <button v-if="playing" type="button" class="btn btn-small" data-testid="voice-stop" @click="stop"><Icon name="stop" :size="16" />{{ tr('vo.stop') }}</button>
+            <button v-else type="button" class="btn btn-small" data-testid="voice-play" @click="play"><Icon name="play" :size="16" />{{ played ? tr('vo.play_again', { seconds: num(tried.seconds, 1) }) : tr('vo.play', { seconds: num(tried.seconds, 1) }) }}</button>
+            <div class="meter" role="progressbar" :aria-label="tr('vo.playback')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(progress * 100)">
+              <span :class="{ on: playing }" :style="{ width: `${progress * 100}%` }"></span>
+            </div>
+            <span class="hint" data-testid="voice-play-state">{{ playing ? tr('vo.playing') : played ? tr('vo.played') : '' }}</span>
+          </div>
         </div>
       </section>
       <section v-else-if="loaded && services.length" class="card" :aria-label="tr('vo.try_aria')">
@@ -581,5 +635,40 @@ function play() {
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+}
+.player {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 240px;
+}
+.meter {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border);
+  overflow: hidden;
+}
+.meter span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.25s linear;
+}
+.meter span.on {
+  animation: pulse 1.2s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.6;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .meter span,
+  .meter span.on {
+    transition: none;
+    animation: none;
+  }
 }
 </style>

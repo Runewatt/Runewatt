@@ -220,18 +220,22 @@ async fn services_are_added_checked_tried_and_removed() {
     assert!(checked.problem.is_none());
 
     // Piper's 200 bytes at 22 kHz are 72 samples at 16 kHz.
-    let tried = all.try_speech("hello there", None, None).await.unwrap();
+    let tried = all.try_speech("hello there", None, None, None).await.unwrap();
     assert_eq!(tried["heard"], json!("heard 144 bytes"));
     let wav =
         base64::Engine::decode(&base64::engine::general_purpose::STANDARD, tried["wav"].as_str().unwrap()).unwrap();
     assert_eq!(wav::decode(&wav).unwrap().samples.len(), 200);
-    assert!(all.try_speech("", None, None).await.is_err());
+    assert!(all.try_speech("", None, None, None).await.is_err());
+    // One of the service's own voices, by name; nothing else.
+    let tried = all.try_speech("hello there", None, None, Some("en_US-lessac-medium")).await.unwrap();
+    assert_eq!(tried["voice"], json!("en_US-lessac-medium"));
+    assert!(all.try_speech("hello there", None, None, Some("someone-else")).await.is_err());
 
     all.remove(&s.id).unwrap();
     assert!(all.items().is_empty());
     assert!(rw.states.get_str("stt.faster_whisper_piper").is_none(), "and its entities go");
     assert!(rw.registries.entities.list().iter().all(|e| e.platform != "wyoming"));
-    assert!(all.try_speech("hello", None, None).await.is_err(), "nothing to say it with");
+    assert!(all.try_speech("hello", None, None, None).await.is_err(), "nothing to say it with");
 }
 
 #[test]
@@ -298,7 +302,7 @@ async fn real_services_hear_what_they_say() {
         let (host, port) = addr.rsplit_once(':').unwrap();
         all.add(host, port.parse().unwrap(), None).await.unwrap();
     }
-    let tried = all.try_speech("Is the garage door open?", None, None).await.unwrap();
+    let tried = all.try_speech("Is the garage door open?", None, None, None).await.unwrap();
     println!("VOICE tried {}", tried["heard"]);
     assert!(tried["heard"].as_str().unwrap().to_lowercase().contains("garage"), "{tried}");
 }

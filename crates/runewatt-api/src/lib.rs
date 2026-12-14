@@ -128,7 +128,7 @@ impl Default for ApiOptions {
 }
 
 const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
-img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; \
+img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'; \
 object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'";
 
 /// Build the full router. Serve it with
@@ -201,8 +201,9 @@ pub fn router_with(mut state: AppState, opts: &ApiOptions, extra: Vec<RouteSpec>
         // note) could then carry data out in its host name with nobody clicking it.
         .layer(h("x-dns-prefetch-control", "off"))
         .layer(h("cross-origin-opener-policy", "same-origin"))
-        // The camera for this page only, where the browser still asks: scanning a device's QR code.
-        .layer(h("permissions-policy", "camera=(self), microphone=(), geolocation=()"))
+        // For this page only, and the browser still asks each time: the camera to scan a device's
+        // QR code, the microphone for push-to-talk, and where this device is for the home's location.
+        .layer(h("permissions-policy", "camera=(self), microphone=(self), geolocation=(self)"))
         .layer(h("content-security-policy", CSP));
 
     // Allowed: the origins set for other web apps, and every address the home itself answers at

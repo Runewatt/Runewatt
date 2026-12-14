@@ -1,5 +1,6 @@
 // Push-to-talk (docs/voice.md, step 7): the microphone, heard as 16-bit mono PCM at the
 // browser's own rate. Runewatt hears it at 16 kHz and decides when the command has ended.
+import chunkerUrl from './chunker.worklet.js?url&no-inline'
 
 /** Samples per frame sent: about a fiftieth of a second at 48 kHz. */
 export const FRAME_SAMPLES = 1024
@@ -46,23 +47,6 @@ export interface Mic {
 }
 export type OpenMic = (onAudio: (pcm: Uint8Array) => void) => Promise<Mic>
 
-// Gathers the microphone into frames off the main thread.
-const CHUNKER = `class Chunker extends AudioWorkletProcessor {
-  constructor() { super(); this.buf = new Float32Array(${FRAME_SAMPLES}); this.n = 0 }
-  process(inputs) {
-    const ch = inputs[0] && inputs[0][0]
-    if (ch) for (let i = 0; i < ch.length; i++) {
-      this.buf[this.n++] = ch[i]
-      if (this.n === this.buf.length) {
-        this.port.postMessage(this.buf)
-        this.buf = new Float32Array(${FRAME_SAMPLES})
-        this.n = 0
-      }
-    }
-    return true
-  }
-}
-registerProcessor('runewatt-chunker', Chunker)`
 
 /** Open the microphone (the browser asks the first time); throws when it can't. */
 export const openMic: OpenMic = async (onAudio) => {
@@ -70,19 +54,16 @@ export const openMic: OpenMic = async (onAudio) => {
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   })
   const ctx = new AudioContext()
-  const url = URL.createObjectURL(new Blob([CHUNKER], { type: 'application/javascript' }))
   try {
-    await ctx.audioWorklet.addModule(url)
+    await ctx.audioWorklet.addModule(chunkerUrl)
   } catch (e) {
     stream.getTracks().forEach((t) => t.stop())
     void ctx.close()
     throw e
-  } finally {
-    URL.revokeObjectURL(url)
   }
   const step = Math.ceil(ctx.sampleRate / MAX_RATE)
   const source = ctx.createMediaStreamSource(stream)
-  const node = new AudioWorkletNode(ctx, 'runewatt-chunker')
+  const node = new AudioWorkletNode(ctx, 'runewatt-chunker', { processorOptions: { frame: FRAME_SAMPLES } })
   node.port.onmessage = (e: MessageEvent<Float32Array>) => onAudio(pcm16(e.data, step))
   source.connect(node)
   // Its output is silence; joined to the speakers so every browser keeps it running.

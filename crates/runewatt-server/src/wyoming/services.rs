@@ -472,8 +472,15 @@ impl Services {
     }
 
     /// Say `text` with a text-to-speech service and hear it back with a speech-to-text one:
-    /// the first of each, unless named. Returns what was heard, and the audio as a WAV.
-    pub async fn try_speech(&self, text: &str, tts: Option<&str>, asr: Option<&str>) -> Result<Value, WsError> {
+    /// the first of each, unless named, in the service's own voice unless one of its voices is
+    /// named. Returns what was heard, and the audio as a WAV.
+    pub async fn try_speech(
+        &self,
+        text: &str,
+        tts: Option<&str>,
+        asr: Option<&str>,
+        voice: Option<&str>,
+    ) -> Result<Value, WsError> {
         let text = text.trim();
         if text.is_empty() || text.chars().count() > MAX_TRY {
             return Err(WsError::invalid(format!("say something, up to {MAX_TRY} characters")));
@@ -502,8 +509,15 @@ impl Services {
         } else {
             None
         };
+        let voice = match voice.filter(|v| !v.is_empty()) {
+            Some(v) if speaker.info.tts.iter().flat_map(|p| &p.voices).any(|x| x.name == v) => {
+                Voice { name: Some(v.to_owned()), ..Voice::default() }
+            }
+            Some(_) => return Err(WsError::invalid(format!("{} has no such voice", speaker.name))),
+            None => Voice::default(),
+        };
         let failed = |s: &Service, e: super::Error| WsError::new("unavailable", format!("{}: {e}", s.name));
-        let said = self.synthesize(&speaker, text, &Voice::default()).await.map_err(|e| failed(&speaker, e))?;
+        let said = self.synthesize(&speaker, text, &voice).await.map_err(|e| failed(&speaker, e))?;
         let heard_from =
             to_16k_mono(&said).ok_or_else(|| WsError::invalid("that voice's audio format isn't one Runewatt reads"))?;
         let heard = if let Some(listener) = &listener {
@@ -515,6 +529,7 @@ impl Services {
             "said": text,
             "heard": heard,
             "tts": speaker.id,
+            "voice": voice.name,
             "asr": listener.map(|s| s.id),
             "seconds": said.duration().as_secs_f64(),
             "wav": base64::engine::general_purpose::STANDARD.encode(wav::encode(&said)),
@@ -604,7 +619,10 @@ impl WsExtension for ServicesExt {
             )
             .params(json!({
                 "type": "object", "required": ["text"],
-                "properties": {"text": {"type": "string"}, "tts": {"type": "string"}, "asr": {"type": "string"}},
+                "properties": {
+                    "text": {"type": "string"}, "tts": {"type": "string"}, "asr": {"type": "string"},
+                    "voice": {"type": "string"},
+                },
             })),
         ]
     }
@@ -634,7 +652,7 @@ impl WsExtension for ServicesExt {
             "runewatt/voice/services/discover" => Some(Box::pin(async move { Ok(json!(me.discover().await)) })),
             "runewatt/voice/services/try" => Some(Box::pin(async move {
                 let text = req.str("text").ok_or_else(|| WsError::invalid("text is required"))?;
-                me.try_speech(text, req.str("tts"), req.str("asr")).await
+                me.try_speech(text, req.str("tts"), req.str("asr"), req.str("voice")).await
             })),
             _ => None,
         }
