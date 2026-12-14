@@ -86,6 +86,7 @@ mod virtual_thermostat;
 mod webos;
 mod wiz;
 mod wled;
+mod xsense;
 mod xtool;
 mod yeelight;
 mod zwave_js;

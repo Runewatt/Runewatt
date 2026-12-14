@@ -171,6 +171,7 @@
     "runewatt.webos",
     "runewatt.wiz",
     "runewatt.wled",
+    "runewatt.xsense",
     "runewatt.yeelight",
     "runewatt.zwave_js"
   ]

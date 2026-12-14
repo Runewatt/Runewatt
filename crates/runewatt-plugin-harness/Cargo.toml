@@ -41,6 +41,7 @@ num-bigint = "0.4"
 snow = "0.9"
 aes = "0.8"
 aes-gcm = "0.10"
+md-5 = "0.10"
 
 [dev-dependencies]
 vodozemac = { version = "=0.12.0", default-features = false, features = ["precomputed-tables"] }

@@ -1,0 +1,27 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "leak": { "name": "Water leak" },
+      "online": { "name": "Online" },
+      "station_online": { "name": "Online" }
+    },
+    "sensor": {
+      "connection": { "name": "Connection" },
+      "battery": { "name": "Battery" },
+      "wifi_signal": { "name": "Wi-Fi signal" },
+      "signal": {
+        "name": "Signal to base station",
+        "state": {
+          "no_signal": "No signal",
+          "weak": "Weak",
+          "moderate": "Moderate",
+          "good": "Good"
+        }
+      }
+    },
+    "button": {
+      "test": { "name": "Self-test" },
+      "silence": { "name": "Silence alarm" }
+    }
+  }
+}

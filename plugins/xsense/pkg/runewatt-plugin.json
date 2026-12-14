@@ -1,0 +1,34 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.xsense",
+  "name": "X-Sense",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "description": "X-Sense Wi-Fi water leak detectors (SWS51 sensors on an SBS50 base station, sold as the SWS54 kit) through the X-Sense cloud: a moisture sensor, battery, signal and online state for each leak sensor, the base station's connection, and buttons to self-test a sensor or silence its alarm.",
+  "authors": ["Runewatt contributors"],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "icon": "assets/icon.svg",
+  "domains": ["xsense"],
+  "entity_domains": ["binary_sensor", "button", "sensor"],
+  "capabilities": [
+    {"capability": "network:http", "reason": "Signs in to your X-Sense account (through X-Sense's Amazon Cognito sign-in), reads your base stations and leak sensors from the X-Sense cloud, and sends self-test and silence requests when you press those buttons."}
+  ],
+  "network": {"allow": ["*.x-sense-iot.com", "cognito-idp.us-east-1.amazonaws.com"]},
+  "translations": {"en": "translations/en.json"},
+  "config_schema": {
+    "type": "object", "additionalProperties": false,
+    "properties": {
+      "email": {"type": "string", "title": "X-Sense account email", "maxLength": 254, "description": "The email you sign in to the X-Sense app with. A second X-Sense account that your main account shares its devices with is best: signing in here can sign the X-Sense app out on your phone."},
+      "password": {"type": "string", "title": "@common.config.password", "format": "password", "maxLength": 256, "description": "The password for that X-Sense account."},
+      "poll_seconds": {"type": "integer", "title": "Refresh every (seconds)", "default": 30, "minimum": 15, "maximum": 3600, "description": "How often the base station's latest readings are read. The X-Sense cloud doesn't push to this plugin, so a leak shows within this time."}
+    }
+  },
+  "setup": {
+    "instructions": "Set up the base station and leak sensors in the X-Sense app first. Then enter the email and password of an X-Sense account that can see them and save. A second account that your main account shares the devices with is best, since signing in here can sign the X-Sense app out on your phone. Test connection signs in and reads the base stations and sensors again. Readings are polled from the X-Sense cloud, so a leak shows within the refresh interval; the base station still sounds its own alarm and the X-Sense app still notifies you.",
+    "status_entity": {"domain": "sensor", "unique_id": "connection"},
+    "test_service": "xsense.test_connection"
+  },
+  "keywords": ["X-Sense", "water", "leak", "flood", "moisture", "SWS51", "SBS50", "SWS54", "cloud"],
+  "limits": {"memory_mb": 32, "storage_kb": 256}
+}

@@ -80,6 +80,7 @@
   "webos": "runewatt.webos",
   "wiz_lights": "runewatt.wiz",
   "wled_lights": "runewatt.wled",
+  "xsense": "runewatt.xsense",
   "xtool": "runewatt.xtool",
   "yeelight_lights": "runewatt.yeelight",
   "zwave_js_server": "runewatt.zwave_js"

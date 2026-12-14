@@ -1,6 +1,6 @@
 # Integrations roadmap
 
-**Current catalog:** 80 integrations and two themes are offered normally. Alexa remains
+**Current catalog:** 81 integrations and two themes are offered normally. Alexa remains
 a status-only preview; Lutron is withheld because its release pairing credential cannot
 work with hardware. UniFi has been restored with real controller requests and protocol tests;
 UniFi Protect adds cameras, detections and doorbell triggers as a separate plugin.
@@ -102,6 +102,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 64 | Twinkly lights | `twinkly` | **functional** (5 tests) | LAN HTTP `/xled/v1/*` (challenge sign-in, `X-Auth-Token`), discovery broadcast UDP 5555 | needs `runewatt:lan`, `runewatt:udp` |
 | 65 | Server management controllers (Redfish) | `redfish` | **functional** (14 tests) | LAN HTTPS Redfish (`/redfish/v1`), SessionService or Basic login, SSDP `urn:dmtf-org:service:redfish-rest:1` | needs `runewatt:lan` |
 | 66 | Night sky forecast | `night-sky` | **functional** (7 tests) | internet HTTPS: Open-Meteo `/v1/forecast` (hourly cloud layers), meteoblue packages `basic-1h,clouds-1h,seeing-1h` (own key), 7Timer! ASTRO; darkness and Moon computed locally | **core contract only** |
+| 67 | X-Sense water leak detectors | `xsense` | **functional** (10 tests) | internet HTTPS: X-Sense app API (`api.x-sense-iot.com/app`, MD5-signed), Amazon Cognito `USER_SRP_AUTH` and refresh, AWS IoT named shadows (`2nd_mainpage`) with SigV4; polled | **core contract only** |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1991,6 +1992,37 @@ needs none of them.
   with and without seeing, a refused key kept out of errors and storage, no permission,
   backoff). **Not yet tried with a real meteoblue key.** Not yet: per-target visibility
   (galaxies, planets), light pollution maps.
+
+## 67. X-Sense water leak detectors (`xsense`): functional
+
+- **Transport:** internet HTTPS only; the SBS50 base station has no local API. The X-Sense
+  app API (`POST https://api.x-sense-iot.com/app`, a `bizCode` per request, values signed
+  with MD5 and the app client secret) hands out the Cognito app client, the houses, the
+  stations and their sensors, and temporary AWS keys. Sign-in is Amazon Cognito
+  `USER_SRP_AUTH` (SRP-6a, 3072-bit group) in us-east-1, renewed with `REFRESH_TOKEN_AUTH`
+  and a fresh sign-in only when that is refused. Readings come from the station's AWS IoT
+  named shadow `2nd_mainpage` (`mainpage` on older firmware) on
+  `{region}.x-sense-iot.com`, signed with SigV4 for `iotdata`.
+- **Updates:** polled every 30 seconds by default (15 s to an hour); the device list every
+  five minutes, which also finds sensors added later. Push (MQTT over WebSocket to AWS IoT)
+  needs an internet WebSocket the sandbox doesn't offer. Failures back off from twice the
+  interval to 15 minutes.
+- **Entities:** per SWS51 a `moisture` binary sensor (attributes `silenced`, `end_of_life`),
+  battery (0–3 bars as 0, 33, 67, 100 %), connectivity and signal to the base station;
+  buttons for self-test and silence alarm (desired state on `2nd_selftest_{sn}` and
+  `2nd_appwater`). Per base station connectivity and Wi-Fi signal. Unique ids are serial
+  numbers, so renames in the X-Sense app keep them. A `connection` status sensor.
+- **Why:** a leak sensor is only useful if the home can act on it: shut a valve, turn on
+  lights, notify everyone.
+- **Contract:** `network:http` to `*.x-sense-iot.com` (the app API and the per-region IoT
+  host the account names) and `cognito-idp.us-east-1.amazonaws.com`.
+- **Verification:** unit tests of shadow parsing, MD5 request signing, JWT claims and time
+  formats; harness tests against a fake cloud that checks the SRP proof against a password
+  verifier, every app API signature and every SigV4 signature (sign-in, a wet sensor and
+  silence, self-test, offline sensor and station, wrong password and unknown account,
+  password changed later, token refresh and rotated AWS keys, restart, a sensor added
+  later, shadow lists, outage backoff). **Not yet tried with a real X-Sense account or
+  kit.** Not yet: other X-Sense devices on the same base station (smoke, CO, heat alarms).
 
 ---
 

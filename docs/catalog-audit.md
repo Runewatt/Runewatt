@@ -37,6 +37,10 @@ Night sky forecast follows: darkness and Moon computed locally, clouds from Open
 the owner's meteoblue key, optional 7Timer! seeing, and a per-night observing score, with
 astronomy checked against published values and seven tests against fake providers:
 80 integrations and two themes. A real meteoblue key remains untested.
+X-Sense follows: SWS51 water leak detectors on an SBS50 base station through the X-Sense
+cloud (Cognito SRP sign-in, then signed AWS IoT shadow reads), with ten tests against a fake
+cloud that checks the SRP proof, the app API's request signatures and SigV4:
+81 integrations and two themes. A real X-Sense account and kit remain untested.
 
 | Initially withheld integration | Audit evidence | Requirement to return / current status |
 |---|---|---|
@@ -153,5 +157,6 @@ providers share a test module; the preview module tests only status/contract beh
 | [webos](../plugins/webos/src/lib.rs) | [webos](../crates/runewatt-plugin-harness/tests/plugins/webos.rs) | Included |
 | [wiz](../plugins/wiz/src/lib.rs) | [wiz](../crates/runewatt-plugin-harness/tests/plugins/wiz.rs) | Included |
 | [wled](../plugins/wled/src/lib.rs) | [wled](../crates/runewatt-plugin-harness/tests/plugins/wled.rs) | Included |
+| [xsense](../plugins/xsense/src/lib.rs) | [xsense](../crates/runewatt-plugin-harness/tests/plugins/xsense.rs) | Included; live account/device verification outstanding |
 | [yeelight](../plugins/yeelight/src/lib.rs) | [yeelight](../crates/runewatt-plugin-harness/tests/plugins/yeelight.rs) | Included |
 | [zwave-js](../plugins/zwave-js/src/lib.rs) | [zwave_js](../crates/runewatt-plugin-harness/tests/plugins/zwave_js.rs) | Included |
