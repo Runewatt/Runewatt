@@ -1617,11 +1617,6 @@
   "pv.gh_keeps": "Runewatt lo guarda en este servidor, solo lo usa para leer versiones de GitHub y lo deja fuera de las copias de seguridad.",
   "pv.gh_token": "Token de GitHub",
   "pv.theme": "Tema",
-  "pv.homes": {
-    "one": "{n} hogar",
-    "many": "{n} hogares",
-    "other": "{n} hogares"
-  },
   "pv.perms_requested": {
     "one": "{count} permiso solicitado",
     "many": "{count} permisos solicitados",

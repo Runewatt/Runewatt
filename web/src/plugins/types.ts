@@ -349,9 +349,39 @@ export interface RegistryPlugin {
   listing_only?: boolean
   /** Looked up on, or installed from, GitHub: the repository and release tag. */
   github?: { repo: string; tag: string; file?: string }
+  /** The GitHub repository a community-catalog plugin (or a GitHub lookup) comes from. */
+  source?: PluginSource
+  /** Public numbers from GitHub and release dates, as of a day (community catalog: all of
+   * them; our own catalog: only the release date). */
+  stats?: PluginStats
+  /** Plugins whose name or id this one looks like (the catalog flags look-alikes). */
+  similar_to?: { id: string; name: string }[]
+  /** Another catalog's plugin with this id: installing this one would take its place. */
+  same_id_as?: { id: string; name: string; catalog?: string }
   size_bytes: number
-  installs?: number
   updated: string
+}
+
+export interface PluginSource {
+  /** `owner/repo` */
+  repo: string
+  repo_id?: number
+  /** `owner/repo` this repository is a fork of. */
+  fork_of?: string
+  /** The owner archived the repository: read-only, no more fixes. */
+  archived?: boolean
+}
+
+export interface PluginStats {
+  stars?: number
+  forks?: number
+  /** Downloads of the release files: every fetch counts, not installs. */
+  downloads?: number
+  /** ISO time of the newest release. */
+  latest_release_at?: string
+  pushed_at?: string
+  /** The day (YYYY-MM-DD) these numbers were read. */
+  as_of: string
 }
 
 export interface PluginSetup {

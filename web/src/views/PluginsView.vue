@@ -13,6 +13,7 @@ import { useNetwork } from '@/stores/network'
 import { networkRows } from '@/plugins/networkGroups'
 import { filterNetworkHosts } from '@/plugins/networkSearch'
 import ProvenanceBlock from '@/components/plugins/ProvenanceBlock.vue'
+import PluginStatsLine from '@/components/plugins/PluginStatsLine.vue'
 import PluginVersion from '@/components/plugins/PluginVersion.vue'
 import PluginLogs from '@/components/plugins/PluginLogs.vue'
 import Sheet from '@/components/Sheet.vue'
@@ -613,7 +614,7 @@ async function saveConfig(config: Record<string, unknown>) {
             </div>
             <div v-if="tagsFor(p, true).length" class="caps"><button v-for="tag in tagsFor(p, true)" :key="tag" type="button" class="pill" @click="searchTag(tag, p)">{{ cap(tag) }}</button></div>
             <p class="psum">{{ p.summary }}</p>
-            <p v-if="p.installs" class="meta">{{ t('pv.homes', { count: p.installs, n: p.installs.toLocaleString(locale) }) }}</p>
+            <PluginStatsLine :stats="p.stats" />
             <ThemePackPreview v-if="isTheme(p)" :themes="p.theme_pack?.themes ?? []" :source="p" />
             <div v-else class="caps" :aria-label="t('pv.perms_requested', { count: p.capabilities.length })">
               <span v-for="c in capsFor(p)" :key="c.capability ?? c.id" class="cap-chip" :data-risk="riskOf(c)">{{ capabilityInfo(c.id).title }}</span>

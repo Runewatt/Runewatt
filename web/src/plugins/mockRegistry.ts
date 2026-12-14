@@ -15,12 +15,16 @@ const sha = (seed: string) => {
   return `sha256:${out}`
 }
 
+/** A day `days` before today, for demo stats that stay as fresh as the demo. */
+const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString()
+const today = () => daysAgo(0).slice(0, 10)
+
 export const MOCK_REGISTRY: RegistryPlugin[] = [
   {
     ref: 'ghcr.io/lumen-labs/runewatt-hue:1.4.0', id: 'hue', name: 'Philips Hue', version: '1.4.0', publisher: 'lumen-labs',
     summary: 'Hue lights, rooms, scenes and sensors, with live updates and button or dial actions for automations.',
     dashboard_suggestion: { title: 'Lighting', icon: 'mdi:lightbulb-group', sections: [{ title: 'Your lights', icon: 'mdi:lightbulb-group', domains: ['light'] }] },
-    category: 'lights', size_bytes: 1_840_000, installs: 41_200, updated: '2026-11-12',
+    category: 'lights', size_bytes: 1_840_000, updated: '2026-11-12',
     capabilities: [
       { id: 'entities:write', justification: 'Each Hue light, room and scene becomes an entity.' },
       { id: 'net:mdns', scope: ['_hue._tcp'], justification: 'Finds your Hue Bridge automatically.' },
@@ -33,7 +37,7 @@ export const MOCK_REGISTRY: RegistryPlugin[] = [
   {
     ref: 'ghcr.io/runewatt-community/open-meteo:0.9.2', id: 'open_meteo', name: 'Open-Meteo weather', version: '0.9.2', publisher: 'Runewatt community',
     summary: 'Free hourly forecasts and current conditions for your home’s location. No account needed.',
-    category: 'weather', size_bytes: 610_000, installs: 18_900, updated: '2026-10-30',
+    category: 'weather', size_bytes: 610_000, updated: '2026-10-30',
     capabilities: [
       { id: 'entities:write', justification: 'Creates a weather entity and a few sensors.' },
       { id: 'network:http', scope: ['api.open-meteo.com'], justification: 'Downloads the forecast.' },
@@ -45,7 +49,7 @@ export const MOCK_REGISTRY: RegistryPlugin[] = [
   {
     ref: 'ghcr.io/voltwise/runewatt-energy:2.1.0', id: 'energy_tariffs', name: 'Energy tariffs', version: '2.1.0', publisher: 'Catalog listing',
     summary: 'Time-of-use electricity prices and a cost sensor for your whole-home power meter.',
-    category: 'energy', size_bytes: 920_000, installs: 6_310, updated: '2026-11-03',
+    category: 'energy', size_bytes: 920_000, updated: '2026-11-03',
     capabilities: [
       { id: 'entities:write', justification: 'Adds price and cost sensors.' },
       { id: 'entities:read', scope: ['sensor.home_power'], justification: 'Reads your power meter to calculate cost.' },
@@ -54,23 +58,53 @@ export const MOCK_REGISTRY: RegistryPlugin[] = [
     ],
     provenance: { tier: 'community', verified: false, signed: false, claimed_author: 'Voltwise Energy Ltd', claimed_repo: 'github.com/voltwise/runewatt-energy', digest: sha('energy') },
   },
+  // Community catalog plugins (demo data: made-up repositories under demo-* owners). Built by the
+  // repository each names, with the public numbers the daily crawl read from GitHub.
   {
-    ref: 'ghcr.io/nightjar/away-mode:0.3.1', id: 'away_mode', name: 'Away mode', version: '0.3.1', publisher: 'nightjar',
+    ref: 'io.github.demo-nightjar.away-mode@0.3.1', id: 'io.github.demo-nightjar.away-mode', name: 'Away mode', version: '0.3.1', publisher: 'github.com/demo-nightjar',
     summary: 'Makes the house look lived-in while you travel by replaying last week’s lighting pattern.',
-    category: 'security', size_bytes: 380_000, installs: 2_150, updated: '2026-09-18',
+    category: 'security', size_bytes: 380_000, updated: '2026-09-18',
     capabilities: [
       { id: 'entities:read', scope: ['light.*'], justification: 'Learns when your lights are normally on.' },
       { id: 'services:call', scope: ['light.turn_on', 'light.turn_off'], justification: 'Switches lights while you are away.' },
       { id: 'events:subscribe', scope: ['state_changed'], justification: 'Records the lighting pattern.' },
       { id: 'timers', justification: 'Schedules the replay.' },
     ],
-    provenance: { tier: 'signed', verified: false, signed: true, signer: 'nightjar', claimed_author: 'nightjar', claimed_repo: 'github.com/nightjar/away-mode', digest: sha('away') },
+    provenance: { tier: 'repo', label: 'Built by github.com/demo-nightjar/away-mode (checked at install)', verified: false, signed: false, source_repo: 'github.com/demo-nightjar/away-mode', github_repo: 'github.com/demo-nightjar/away-mode', workflow: '.github/workflows/release.yml', claimed_repo: 'github.com/demo-nightjar/away-mode', digest: sha('away') },
+    source: { repo: 'demo-nightjar/away-mode', repo_id: 901_000_101 },
+    stats: { stars: 1_240, forks: 37, downloads: 8_620, latest_release_at: daysAgo(3), pushed_at: daysAgo(2), as_of: today() },
     consent: { domains: ['away_mode'], entity_domains: [{ domain: 'switch', sensitive: false }], network_allow: [], allow_insecure_http: false, memory_mb: 16, storage_kb: 256 },
+  },
+  {
+    ref: 'io.github.demo-tidewater.pool-pump@1.2.0', id: 'io.github.demo-tidewater.pool-pump', name: 'Pool pump scheduler', version: '1.2.0', publisher: 'github.com/demo-tidewater',
+    summary: 'Runs the pool pump when power is cheapest, long enough to turn the water over each day.',
+    category: 'energy', size_bytes: 290_000, updated: '2026-12-01',
+    capabilities: [
+      { id: 'entities:read', scope: ['sensor.electricity_price'], justification: 'Reads the price forecast.' },
+      { id: 'services:call', scope: ['switch.turn_on', 'switch.turn_off'], justification: 'Switches the pump.' },
+      { id: 'timers', justification: 'Plans the day’s runs.' },
+    ],
+    provenance: { tier: 'repo', label: 'Built by github.com/demo-tidewater/pool-pump (checked at install)', verified: false, signed: false, source_repo: 'github.com/demo-tidewater/pool-pump', github_repo: 'github.com/demo-tidewater/pool-pump', workflow: '.github/workflows/release.yml', digest: sha('pool') },
+    source: { repo: 'demo-tidewater/pool-pump', repo_id: 901_000_202, fork_of: 'demo-sam/pool-pump' },
+    stats: { stars: 18, forks: 2, downloads: 412, latest_release_at: daysAgo(12), pushed_at: daysAgo(12), as_of: today() },
+  },
+  {
+    ref: 'io.github.demo-lampwright.hue-lights@0.1.0', id: 'io.github.demo-lampwright.hue-lights', name: 'Philips Hue', version: '0.1.0', publisher: 'github.com/demo-lampwright',
+    summary: 'Hue lights over the bridge’s local API.',
+    category: 'lights', size_bytes: 510_000, updated: '2026-07-14',
+    capabilities: [
+      { id: 'entities:write', justification: 'Each Hue light becomes an entity.' },
+      { id: 'net:lan', scope: ['Hue Bridge (port 443)'], justification: 'Talks to the bridge.' },
+    ],
+    provenance: { tier: 'repo', label: 'Built by github.com/demo-lampwright/hue-lights (checked at install)', verified: false, signed: false, source_repo: 'github.com/demo-lampwright/hue-lights', github_repo: 'github.com/demo-lampwright/hue-lights', workflow: '.github/workflows/release.yml', digest: sha('lampwright') },
+    source: { repo: 'demo-lampwright/hue-lights', repo_id: 901_000_303, archived: true },
+    stats: { stars: 3, downloads: 41, latest_release_at: daysAgo(152), pushed_at: daysAgo(150), as_of: today() },
+    similar_to: [{ id: 'hue', name: 'Philips Hue' }],
   },
   {
     ref: 'ghcr.io/zz-tinker/everything-bridge:0.0.7', id: 'everything_bridge', name: 'Everything bridge', version: '0.0.7', publisher: 'Unverified publisher',
     summary: 'Mirrors every entity to an MQTT broker of your choice.',
-    category: 'utility', size_bytes: 2_400_000, installs: 310, updated: '2026-08-02',
+    category: 'utility', size_bytes: 2_400_000, updated: '2026-08-02',
     capabilities: [
       { id: 'entities:read', justification: 'Mirrors everything.' },
       { id: 'services:call', justification: 'Lets MQTT commands control the house.' },
@@ -81,7 +115,7 @@ export const MOCK_REGISTRY: RegistryPlugin[] = [
   {
     ref: 'ghcr.io/runewatt-community/zigbee-serial:1.0.0', id: 'zigbee', name: 'Zigbee coordinator', version: '1.0.0', publisher: 'runewatt-community',
     summary: 'Pair Zigbee sensors, bulbs and switches through a USB coordinator stick.',
-    category: 'utility', size_bytes: 3_100_000, installs: 22_800, updated: '2026-11-20',
+    category: 'utility', size_bytes: 3_100_000, updated: '2026-11-20',
     capabilities: [
       { id: 'entities:write', justification: 'Each paired device becomes entities.' },
       { id: 'dev:serial', scope: ['usb:10c4:ea60'], justification: 'Talks to the coordinator stick.' },
@@ -215,6 +249,7 @@ export function mockGithubPlugin(owner: string, name: string, version = MOCK_GIT
     provenance: { tier: 'repo', verified: false, signed: false, source_repo: `github.com/${repo}`, github_repo: `github.com/${repo}`, workflow: '.github/workflows/release.yml', commit: '4f2c9e1', transparency_log_index: 151_004_277, digest: sha(`${repo}@${version}`) },
     consent: { domains: [name.replace(/\W/g, '_')], entity_domains: [{ domain: 'switch', sensitive: false }], network_allow: [], allow_insecure_http: false, memory_mb: 16, storage_kb: 64 },
     github: { repo, tag: `v${version}`, file: `${name}-${version}.rwp` },
+    source: { repo },
   }
 }
 

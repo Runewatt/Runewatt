@@ -1617,11 +1617,6 @@
   "pv.gh_keeps": "O Runewatt o guarda neste servidor, só o usa para ler versões do GitHub e o deixa fora dos backups.",
   "pv.gh_token": "Token do GitHub",
   "pv.theme": "Tema",
-  "pv.homes": {
-    "one": "{n} casa",
-    "many": "{n} casas",
-    "other": "{n} casas"
-  },
   "pv.perms_requested": {
     "one": "{count} permissão solicitada",
     "many": "{count} permissões solicitadas",

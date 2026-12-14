@@ -1628,10 +1628,6 @@
   "pv.gh_keeps": "Runewatt keeps it on this server, only uses it to read releases from GitHub, and leaves it out of backups.",
   "pv.gh_token": "GitHub token",
   "pv.theme": "Theme",
-  "pv.homes": {
-    "one": "{n} home",
-    "other": "{n} homes"
-  },
   "pv.perms_requested": {
     "one": "{count} permission requested",
     "other": "{count} permissions requested"
@@ -1921,6 +1917,24 @@
   "pb.unk_d": "It isn't signed by a key you trust, so there's no link back to its publisher or source code. The sandbox still applies, but only install it if you trust where it came from.",
   "pb.claims": "Claims to be from:",
   "pb.not_verified": "(not verified)",
+  "pb.fork_of": "Fork of {repo}",
+  "pb.archived": "Archived: its owner made the repository read-only, so it gets no more fixes.",
+  "pb.similar": "Its name looks like {names}. Check it's the plugin you meant.",
+  "pb.same_id": "Uses the same id as {name}, a plugin in your catalogs, so only one of the two can be installed. Check this is the one you want.",
+  "ps.aria": "Public numbers from GitHub",
+  "ps.stars": "★ {n}",
+  "ps.stars_t": "Stars on GitHub",
+  "ps.forks": {
+    "one": "{n} fork",
+    "other": "{n} forks"
+  },
+  "ps.downloads": {
+    "one": "{n} download",
+    "other": "{n} downloads"
+  },
+  "ps.downloads_t": "Every download of a release file counts, not only installs",
+  "ps.released": "released {when}",
+  "ps.as_of": "as of {date}",
   "cf.required": "Required",
   "cf.nan": "Must be a number",
   "cf.whole": "Must be a whole number",
@@ -2129,6 +2143,8 @@
   "sset.catalog_url.help": "A signed index.json to browse and install plugins from (https). Empty: no network catalog.",
   "sset.catalog_name": "Catalog name",
   "sset.catalog_name.help": "Its signature must come from a key in plugins/index-trust/ scoped index:<name>.",
+  "sset.community_catalog_url": "Community catalog address",
+  "sset.community_catalog_url.help": "Plugins other people publish on GitHub, found and checked every day by Runewatt's own GitHub workflow, with no one reviewing them. Each is built by the repository it names, which install checks. Empty: no community catalog.",
   "sset.catalog_refresh_hours": "Refresh every",
   "sset.catalog_refresh_hours.help": "How often the catalog is fetched again, which also checks for updates and applies revocations. Settings › Server › Updates › Check now fetches it right away.",
   "sset.catalog_use_proxy": "Use the system proxy",
@@ -2256,6 +2272,7 @@
   "srv.err.catalog_https": "The catalog address must start with https://",
   "srv.err.catalog_name": "Give the catalog a name (its signing key is scoped to it)",
   "srv.err.catalog_url": "Give the catalog an address, or clear its name",
+  "srv.err.community_catalog_https": "The community catalog address must start with https://",
   "srv.err.control": "control characters aren't allowed",
   "srv.err.coordinates": "paste coordinates such as 52.37313, 4.89031, or a link from a map",
   "srv.err.country": "two letters, such as NL",

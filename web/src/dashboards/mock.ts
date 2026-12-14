@@ -107,7 +107,6 @@ export function demoPackRegistry(): RegistryPlugin[] {
       },
       provenance: { tier: 'signed', verified: false, signed: true, signer: 'Runewatt (demo)', claimed_author: 'Runewatt contributors', digest: demoAssetId(p.id, 'pkg') },
       size_bytes: p.dir === 'neon-arcade' ? 238_000 : p.dir === 'linen' ? 14_000 : 6_000,
-      installs: p.dir === 'neon-arcade' ? 3_420 : p.dir === 'linen' ? 8_910 : 1_200 + (p.name.length * 397) % 2_400,
       updated: '2026-11-25',
     } as RegistryPlugin
   })

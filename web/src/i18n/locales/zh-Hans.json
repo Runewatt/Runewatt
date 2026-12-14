@@ -1515,9 +1515,6 @@
   "pv.gh_keeps": "Runewatt 将其保存在此服务器上，只用它从 GitHub 读取发布，并且不放入备份。",
   "pv.gh_token": "GitHub 令牌",
   "pv.theme": "主题",
-  "pv.homes": {
-    "other": "{n} 户家庭"
-  },
   "pv.perms_requested": {
     "other": "请求 {count} 项权限"
   },

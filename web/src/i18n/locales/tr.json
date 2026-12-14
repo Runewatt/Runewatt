@@ -1566,10 +1566,6 @@
   "pv.gh_keeps": "Runewatt onu bu sunucuda tutar, yalnızca GitHub’dan sürüm okumak için kullanır ve yedeklerin dışında bırakır.",
   "pv.gh_token": "GitHub belirteci",
   "pv.theme": "Tema",
-  "pv.homes": {
-    "one": "{n} ev",
-    "other": "{n} ev"
-  },
   "pv.perms_requested": {
     "one": "{count} izin isteniyor",
     "other": "{count} izin isteniyor"

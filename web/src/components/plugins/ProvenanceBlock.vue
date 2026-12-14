@@ -3,12 +3,22 @@ import { computed } from 'vue'
 import Icon from '../Icon.vue'
 import NewPip from '../NewPip.vue'
 import { locale, slotted, t, type Key } from '@/i18n'
-import { trustTier, type Provenance, type TrustTier } from '@/plugins/types'
+import { trustTier, type PluginSource, type Provenance, type TrustTier } from '@/plugins/types'
 
 // Trust is shown by *tier* (runewatt-pkg TrustTier). The publisher shown is the key that signed
 // the package; what the manifest says about its author and repository is labeled "claimed",
 // because whoever packs the plugin writes those fields (v0.1 review L4).
-const props = defineProps<{ provenance: Provenance; compact?: boolean }>()
+// Below it, in the full block, what the repository says of itself (a fork, archived) and what
+// the catalog noticed (a name like another plugin's, an id another plugin uses).
+const props = defineProps<{
+  provenance: Provenance
+  compact?: boolean
+  source?: PluginSource | null
+  similarTo?: { id: string; name: string }[] | null
+  sameIdAs?: { id: string; name: string } | null
+}>()
+const similarNames = computed(() => (props.similarTo ?? []).map((p) => p.name || p.id).join(', '))
+const facts = computed(() => !!(props.source?.fork_of || props.source?.archived || similarNames.value || props.sameIdAs))
 const short = (d: string) => d.replace('sha256:', '').slice(0, 12)
 const tier = computed(() => trustTier(props.provenance))
 const logIndex = computed(() => props.provenance.transparency_log_index ?? props.provenance.log_index)
@@ -94,6 +104,12 @@ const workflow = computed(() => props.provenance.workflow ?? t(tier.value === 'v
         <p class="pd">{{ t('pb.unk_d') }}</p>
       </template>
       <p v-if="claimed && tier !== 'verified'" class="claimed"><span class="ck">{{ t('pb.claims') }}</span> {{ claimed }} <span class="cn">{{ t('pb.not_verified') }}</span></p>
+      <ul v-if="facts" class="facts" data-testid="provenance-facts">
+        <li v-if="source?.fork_of" class="fact"><Icon name="copy" :size="14" />{{ t('pb.fork_of', { repo: source.fork_of }) }}</li>
+        <li v-if="source?.archived" class="fact warn"><Icon name="alert" :size="14" />{{ t('pb.archived') }}</li>
+        <li v-if="similarNames" class="fact warn" data-testid="similar-to"><Icon name="alert" :size="14" />{{ t('pb.similar', { names: similarNames }) }}</li>
+        <li v-if="sameIdAs" class="fact warn" data-testid="same-id"><Icon name="alert" :size="14" />{{ t('pb.same_id', { name: sameIdAs.name || sameIdAs.id }) }}</li>
+      </ul>
     </div>
   </div>
 </template>
@@ -158,6 +174,28 @@ const workflow = computed(() => props.provenance.workflow ?? t(tier.value === 'v
 .build-details { min-width: 0; font-size: var(--t-xs); color: var(--ink-muted); }
 .build-details summary { cursor: pointer; }
 .build-details .pd { margin-top: 6px; overflow-wrap: anywhere; }
+.facts {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--t-s);
+}
+.fact {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.fact :deep(svg) {
+  flex: none;
+  align-self: center;
+}
+.fact.warn {
+  color: color-mix(in oklab, var(--warn, var(--danger)) 70%, var(--ink));
+  font-weight: var(--weight-strong);
+}
 .claimed {
   font-size: var(--t-xs);
   color: var(--ink-muted);

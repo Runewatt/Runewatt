@@ -1567,10 +1567,6 @@
   "pv.gh_keeps": "Runewatt holder det på denne serveren, bruker det bare til å lese utgivelser fra GitHub og holder det utenfor sikkerhetskopier.",
   "pv.gh_token": "GitHub-token",
   "pv.theme": "Tema",
-  "pv.homes": {
-    "one": "{n} hjem",
-    "other": "{n} hjem"
-  },
   "pv.perms_requested": {
     "one": "{count} tillatelse forespurt",
     "other": "{count} tillatelser forespurt"

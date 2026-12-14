@@ -1515,9 +1515,6 @@
   "pv.gh_keeps": "Runewatt はこれをこのサーバーに保管し、GitHub からリリースを読むためだけに使い、バックアップには含めません。",
   "pv.gh_token": "GitHub トークン",
   "pv.theme": "テーマ",
-  "pv.homes": {
-    "other": "{n} 世帯"
-  },
   "pv.perms_requested": {
     "other": "{count} 個の権限を要求"
   },

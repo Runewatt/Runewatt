@@ -4,6 +4,7 @@ import Sheet from '../Sheet.vue'
 import Icon from '../Icon.vue'
 import ProvenanceBlock from './ProvenanceBlock.vue'
 import PluginVersion from './PluginVersion.vue'
+import PluginStatsLine from './PluginStatsLine.vue'
 import PermissionChoices from './PermissionChoices.vue'
 import ConfigForm from './ConfigForm.vue'
 import SetupPanel from './SetupPanel.vue'
@@ -131,7 +132,8 @@ function inspectLimits() {
 
       <SetupPanel v-if="mode === 'edit' && 'plugin_id' in plugin && plugin.setup" :key="plugin.plugin_id" :plugin="plugin" :found="foundAddresses" />
 
-      <ProvenanceBlock :provenance="plugin.provenance" />
+      <ProvenanceBlock :provenance="plugin.provenance" :source="plugin.source" :similar-to="plugin.similar_to" :same-id-as="plugin.same_id_as" />
+      <div v-if="plugin.stats" class="stats-row"><PluginStatsLine :stats="plugin.stats" /><NewPip v-if="plugin.source" id="community-plugins" /></div>
 
       <section v-if="diff" class="diff" aria-labelledby="diff-h" data-testid="update-diff">
         <h3 id="diff-h">{{ t('cps.diff_h') }}</h3>
@@ -473,6 +475,12 @@ function inspectLimits() {
 }
 .summary {
   font-size: var(--t-m);
+}
+.stats-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: -6px;
 }
 h3 {
   font-size: var(--t-m);

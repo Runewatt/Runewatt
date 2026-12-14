@@ -1567,10 +1567,6 @@
   "pv.gh_keeps": "Runewatt bewahrt es auf diesem Server auf, nutzt es nur, um Releases von GitHub zu lesen, und lässt es aus Backups heraus.",
   "pv.gh_token": "GitHub-Token",
   "pv.theme": "Theme",
-  "pv.homes": {
-    "one": "{n} Zuhause",
-    "other": "{n} Zuhause"
-  },
   "pv.perms_requested": {
     "one": "{count} Berechtigung angefragt",
     "other": "{count} Berechtigungen angefragt"
