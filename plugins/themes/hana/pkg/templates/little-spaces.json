@@ -1,0 +1,162 @@
+{
+  "format": 1,
+  "id": "little-spaces",
+  "title": "Little spaces",
+  "icon": "mdi:flower-outline",
+  "theme": "app:hana",
+  "sections": [
+    {
+      "id": "welcome",
+      "title": "Your own little world",
+      "icon": "mdi:heart-outline",
+      "span": 2,
+      "columns": 6,
+      "cards": [
+        {
+          "id": "hello",
+          "type": "markdown",
+          "w": 4,
+          "options": {
+            "text": "# Welcome home.\nA familiar place. A softer pace. Everything just as you like it."
+          }
+        },
+        {
+          "id": "clock",
+          "type": "clock",
+          "w": 2,
+          "options": {
+            "style": "digital",
+            "date": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "climate",
+      "title": "Home climate",
+      "icon": "mdi:thermometer",
+      "span": 2,
+      "columns": 6,
+      "cards": [
+        {
+          "id": "thermostat",
+          "type": "tile",
+          "entity": "climate.living_room",
+          "w": 4,
+          "h": 2
+        },
+        {
+          "id": "weather",
+          "type": "weather",
+          "entity": "weather.home",
+          "w": 2,
+          "h": 2
+        }
+      ]
+    },
+    {
+      "id": "mood",
+      "title": "Set the mood",
+      "icon": "mdi:weather-sunset",
+      "span": 2,
+      "columns": 6,
+      "cards": [
+        {
+          "id": "moods",
+          "type": "button-row",
+          "w": 6,
+          "title": "Your routines",
+          "actions": [
+            {
+              "label": "Morning",
+              "icon": "mdi:weather-sunset-up",
+              "service": "scene.turn_on",
+              "target": {
+                "entity_id": [
+                  "scene.morning"
+                ]
+              }
+            },
+            {
+              "label": "At home",
+              "icon": "mdi:home-heart",
+              "service": "light.turn_on",
+              "target": {
+                "entity_id": [
+                  "light.living_room_lamp",
+                  "light.kitchen_pendants"
+                ]
+              },
+              "data": {
+                "brightness_pct": 70
+              }
+            },
+            {
+              "label": "Evening",
+              "icon": "mdi:weather-sunset-down",
+              "service": "scene.turn_on",
+              "target": {
+                "entity_id": [
+                  "scene.movie_night"
+                ]
+              }
+            },
+            {
+              "label": "Goodnight",
+              "icon": "mdi:weather-night",
+              "service": "scene.turn_on",
+              "target": {
+                "entity_id": [
+                  "scene.good_night"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "spaces",
+      "title": "Little spaces, big comfort",
+      "icon": "mdi:sofa-outline",
+      "span": 2,
+      "columns": 6,
+      "cards": [
+        {
+          "id": "living",
+          "type": "toggle",
+          "title": "Living room",
+          "entity": "light.living_room_lamp"
+        },
+        {
+          "id": "kitchen",
+          "type": "toggle",
+          "title": "Kitchen",
+          "entity": "light.kitchen_pendants"
+        },
+        {
+          "id": "bedroom",
+          "type": "toggle",
+          "title": "Bedroom",
+          "entity": "light.bedroom_bedside"
+        },
+        {
+          "id": "balcony",
+          "type": "toggle",
+          "title": "Balcony",
+          "entity": "light.porch"
+        },
+        {
+          "id": "lamp",
+          "type": "slider",
+          "w": 2,
+          "title": "Reading light",
+          "entity": "light.living_room_ceiling",
+          "options": {
+            "attribute": "brightness"
+          }
+        }
+      ]
+    }
+  ]
+}

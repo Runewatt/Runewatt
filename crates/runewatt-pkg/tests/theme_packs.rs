@@ -88,7 +88,7 @@ fn app_theme_packs_build_and_extract() {
         assert_eq!(summary.app_themes.len(), c.app_themes.len(), "{name}");
         seen += 1;
     }
-    assert!(seen >= 14, "expected the app-theme packs in {}", themes_dir().display());
+    assert!(seen >= 15, "expected the app-theme packs in {}", themes_dir().display());
 }
 
 #[test]

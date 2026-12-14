@@ -98,7 +98,8 @@
     "cassette-futurism",
     "farmhouse-modern",
     "shipboard",
-    "nightwire"
+    "nightwire",
+    "hana"
   ],
   "minimum_versions": {
     "runewatt.samsung_smartthings": "0.3.0",

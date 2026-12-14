@@ -1,0 +1,101 @@
+{
+  "format": 1,
+  "id": "hana",
+  "name": "Hana",
+  "scheme": "light",
+  "description": "Anime slice-of-life calm: paper cards, lavender ink and coral warmth over a sunlit apartment.",
+  "palette": {
+    "bg": "#f7f5f8",
+    "surface": "#fffefd",
+    "surface-2": "#f3f0f6",
+    "surface-3": "#ebe6f3",
+    "ink": "#373448",
+    "ink-muted": "#6a6578",
+    "line": "#e1dce8",
+    "accent": "#6e68a0",
+    "accent-ink": "#ffffff",
+    "on": "#c9645c",
+    "warn": "#a8661c",
+    "danger": "#b8404a",
+    "glow": "#e89a6a",
+    "focus": "#7974a6",
+    "shadow": "#6b5a80"
+  },
+  "radius": {
+    "s": 10,
+    "m": 16,
+    "l": 22
+  },
+  "type": {
+    "display": "system",
+    "body": "system",
+    "scale": 1.0,
+    "display_weight": 500,
+    "body_weight": 400,
+    "tracking": -0.01,
+    "title_case": "none"
+  },
+  "spacing": {
+    "density": "comfortable",
+    "gap": 16,
+    "padding": 20
+  },
+  "effects": {
+    "glow": 0.6,
+    "outline": false,
+    "elevation": 1
+  },
+  "cards": {
+    "default": {
+      "radius": 20,
+      "surface": "#fffefd",
+      "border": "#e9e4ef",
+      "border_width": 1,
+      "shadow": [
+        {
+          "x": 0,
+          "y": 8,
+          "blur": 24,
+          "spread": -6,
+          "color": "#6b5a8033"
+        }
+      ]
+    },
+    "tile": {
+      "surface": "#f6f3fa",
+      "border": "#e5def0"
+    },
+    "button-row": {
+      "surface": "#fff6f1",
+      "border": "#f2d9cf"
+    },
+    "clock": {
+      "surface": "#f3f0f6",
+      "border": "#e5def0"
+    },
+    "markdown": {
+      "surface": "#fffefd",
+      "border_width": 0,
+      "shadow": []
+    }
+  },
+  "states": {
+    "light": "#f2b47e",
+    "heat": "#d87069",
+    "cool": "#6a8ab4",
+    "open": "#b87a2c",
+    "locked": "#6f8a6f",
+    "alarm": "#b8404a",
+    "motion": "#9a86c8"
+  },
+  "background": {
+    "kind": "image",
+    "asset": "assets/window.webp",
+    "fit": "cover",
+    "dim": 0.72
+  },
+  "icons": "outline",
+  "motion": "subtle",
+  "family": "Hana",
+  "variant": "Little spaces"
+}

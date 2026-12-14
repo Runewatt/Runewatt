@@ -576,6 +576,20 @@ The polyglot case installs, but the re-encode strips its payload.
     in `pkg/fonts/`): Antonio for headings and numbers and Space Grotesk for text.
   - An *Afterhours* template: headline and clock, thermostat with power draw, scene buttons and
     room lights, drawn in the app theme (`app:nightwire`).
+- **Hana** (`plugins/themes/hana`), an anime slice-of-life look for the whole app:
+  - A light lavender-paper page, cream cards with hairline edges and soft lavender shadows,
+    lavender ink and accent, coral for what is on and for notices, and a pale nav rail whose
+    selected item is a lavender wash (`nav.selected` with `nav.selectedInk`).
+  - Round corners (10, 16 and 22 px), lights shown as a soft tint (`lit: tint`) and thin icons
+    (`iconStroke: 1.5`).
+  - An original illustration of a sunlit apartment living room (`assets/window.webp`, about
+    295 KiB) covers the page under a pale veil (`texture`: `fit: cover`, `veil: 0.82`); the
+    dashboard theme shows it as an image background. The manifest's description credits it and
+    condenses its prompt.
+  - Its own font (about 38 KiB, latin subset, weight axis, SIL OFL 1.1 with the license text in
+    `pkg/fonts/`): Nunito for headings, text and numbers.
+  - A *Little spaces* template: welcome and clock, the thermostat with the weather, mood buttons
+    and room lights, drawn in the app theme (`app:hana`).
 
 One pack per style rather than a bundle: each look gets its own Browse card and preview, its own
 version, and a download of a few kilobytes, and a saved style maps to exactly one pack.

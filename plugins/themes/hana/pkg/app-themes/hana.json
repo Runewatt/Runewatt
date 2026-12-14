@@ -1,0 +1,80 @@
+{
+  "id": "hana",
+  "name": "Hana",
+  "scheme": "light",
+  "description": "Cozy anime slice-of-life: lavender ink, coral warmth, soft paper and a sunlit apartment.",
+  "tokens": {
+    "bg": "#F7F5F8",
+    "surface": "#FFFEFD",
+    "surface-2": "#F3F0F6",
+    "surface-3": "#EBE6F3",
+    "ink": "#373448",
+    "ink-muted": "#6A6578",
+    "line": "#E1DCE8",
+    "accent": "#6E68A0",
+    "accent-ink": "#FFFFFF",
+    "on": "#C9645C",
+    "warn": "#A8661C",
+    "danger": "#B8404A",
+    "glow": "#E89A6A",
+    "selection": "#6E68A0",
+    "selection-ink": "#FFFFFF",
+    "link": "#5F5990",
+    "notice": "#D87069",
+    "notice-ink": "#3A1816",
+    "focus": "#7974A6",
+    "shadow": "#6B5A80",
+    "state-light": "#F2B47E",
+    "state-heat": "#D87069",
+    "state-cool": "#6A8AB4",
+    "state-open": "#B87A2C",
+    "state-locked": "#6F8A6F",
+    "state-alarm": "#B8404A",
+    "state-motion": "#9A86C8"
+  },
+  "radius": {
+    "s": 10,
+    "m": 16,
+    "l": 22
+  },
+  "font": {
+    "display": "rounded",
+    "body": "rounded",
+    "faces": {
+      "display": "Nunito",
+      "body": "Nunito",
+      "numbers": "Nunito"
+    }
+  },
+  "headings": {
+    "case": "normal",
+    "weight": 500,
+    "tracking": -0.02
+  },
+  "weights": {
+    "body": 400,
+    "label": 600,
+    "strong": 700
+  },
+  "effects": {
+    "glow": 0.6,
+    "elevation": 1,
+    "border": "line",
+    "corners": "round",
+    "shadow": "soft",
+    "iconStroke": 1.5,
+    "selected": "selection",
+    "lit": "tint"
+  },
+  "nav": {
+    "bg": "#FCFAFC",
+    "ink": "#373448",
+    "selected": "#EBE6F3",
+    "selectedInk": "#4A4468"
+  },
+  "texture": {
+    "image": "assets/window.webp",
+    "fit": "cover",
+    "veil": 0.82
+  }
+}

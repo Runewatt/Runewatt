@@ -1731,6 +1731,383 @@
   "dir": "farmhouse-modern"
  },
  {
+  "id": "runewatt.theme_hana",
+  "name": "Hana",
+  "version": "0.1.0",
+  "description": "An anime slice-of-life look for the whole app and its dashboards: a quiet apartment at golden hour, with lavender ink, coral warmth and soft paper surfaces. Rounded Nunito type, cozy round corners and gentle shadows, and an original illustration of a sunlit living room glowing softly behind the page. Includes the Hana dashboard theme and a Little spaces home dashboard. Artwork: an original illustration generated for this pack (prompt: an original Japanese slice-of-life anime illustration of an inviting modern apartment living room at sunset; big balcony windows with low warm orange sunlight and a quiet periwinkle skyline; an original adult woman reading on a window seat, a small cat on the couch, houseplants, books and a soft cream sofa; clean cel-shaded shapes with painterly light, dark navy outlines, peach and coral sunlight, lavender shadows; no known characters, logos or text).",
+  "keywords": [
+   "theme",
+   "app theme",
+   "light",
+   "anime",
+   "cozy",
+   "pastel",
+   "artwork"
+  ],
+  "themes": [
+   {
+    "format": 1,
+    "id": "hana",
+    "name": "Hana",
+    "scheme": "light",
+    "description": "Anime slice-of-life calm: paper cards, lavender ink and coral warmth over a sunlit apartment.",
+    "palette": {
+     "bg": "#f7f5f8",
+     "surface": "#fffefd",
+     "surface-2": "#f3f0f6",
+     "surface-3": "#ebe6f3",
+     "ink": "#373448",
+     "ink-muted": "#6a6578",
+     "line": "#e1dce8",
+     "accent": "#6e68a0",
+     "accent-ink": "#ffffff",
+     "on": "#c9645c",
+     "warn": "#a8661c",
+     "danger": "#b8404a",
+     "glow": "#e89a6a",
+     "focus": "#7974a6",
+     "shadow": "#6b5a80"
+    },
+    "radius": {
+     "s": 10,
+     "m": 16,
+     "l": 22
+    },
+    "type": {
+     "display": "system",
+     "body": "system",
+     "scale": 1.0,
+     "display_weight": 500,
+     "body_weight": 400,
+     "tracking": -0.01,
+     "title_case": "none"
+    },
+    "spacing": {
+     "density": "comfortable",
+     "gap": 16,
+     "padding": 20
+    },
+    "effects": {
+     "glow": 0.6,
+     "outline": false,
+     "elevation": 1
+    },
+    "cards": {
+     "default": {
+      "radius": 20,
+      "surface": "#fffefd",
+      "border": "#e9e4ef",
+      "border_width": 1,
+      "shadow": [
+       {
+        "x": 0,
+        "y": 8,
+        "blur": 24,
+        "spread": -6,
+        "color": "#6b5a8033"
+       }
+      ]
+     },
+     "tile": {
+      "surface": "#f6f3fa",
+      "border": "#e5def0"
+     },
+     "button-row": {
+      "surface": "#fff6f1",
+      "border": "#f2d9cf"
+     },
+     "clock": {
+      "surface": "#f3f0f6",
+      "border": "#e5def0"
+     },
+     "markdown": {
+      "surface": "#fffefd",
+      "border_width": 0,
+      "shadow": []
+     }
+    },
+    "states": {
+     "light": "#f2b47e",
+     "heat": "#d87069",
+     "cool": "#6a8ab4",
+     "open": "#b87a2c",
+     "locked": "#6f8a6f",
+     "alarm": "#b8404a",
+     "motion": "#9a86c8"
+    },
+    "background": {
+     "kind": "image",
+     "asset": "assets/window.webp",
+     "fit": "cover",
+     "dim": 0.72
+    },
+    "icons": "outline",
+    "motion": "subtle",
+    "family": "Hana",
+    "variant": "Little spaces"
+   }
+  ],
+  "app_themes": [
+   {
+    "id": "hana",
+    "name": "Hana",
+    "scheme": "light",
+    "description": "Cozy anime slice-of-life: lavender ink, coral warmth, soft paper and a sunlit apartment.",
+    "tokens": {
+     "bg": "#F7F5F8",
+     "surface": "#FFFEFD",
+     "surface-2": "#F3F0F6",
+     "surface-3": "#EBE6F3",
+     "ink": "#373448",
+     "ink-muted": "#6A6578",
+     "line": "#E1DCE8",
+     "accent": "#6E68A0",
+     "accent-ink": "#FFFFFF",
+     "on": "#C9645C",
+     "warn": "#A8661C",
+     "danger": "#B8404A",
+     "glow": "#E89A6A",
+     "selection": "#6E68A0",
+     "selection-ink": "#FFFFFF",
+     "link": "#5F5990",
+     "notice": "#D87069",
+     "notice-ink": "#3A1816",
+     "focus": "#7974A6",
+     "shadow": "#6B5A80",
+     "state-light": "#F2B47E",
+     "state-heat": "#D87069",
+     "state-cool": "#6A8AB4",
+     "state-open": "#B87A2C",
+     "state-locked": "#6F8A6F",
+     "state-alarm": "#B8404A",
+     "state-motion": "#9A86C8"
+    },
+    "radius": {
+     "s": 10,
+     "m": 16,
+     "l": 22
+    },
+    "font": {
+     "display": "rounded",
+     "body": "rounded",
+     "faces": {
+      "display": "Nunito",
+      "body": "Nunito",
+      "numbers": "Nunito"
+     }
+    },
+    "headings": {
+     "case": "normal",
+     "weight": 500,
+     "tracking": -0.02
+    },
+    "weights": {
+     "body": 400,
+     "label": 600,
+     "strong": 700
+    },
+    "effects": {
+     "glow": 0.6,
+     "elevation": 1,
+     "border": "line",
+     "corners": "round",
+     "shadow": "soft",
+     "iconStroke": 1.5,
+     "selected": "selection",
+     "lit": "tint"
+    },
+    "nav": {
+     "bg": "#FCFAFC",
+     "ink": "#373448",
+     "selected": "#EBE6F3",
+     "selectedInk": "#4A4468"
+    },
+    "texture": {
+     "image": "assets/window.webp",
+     "fit": "cover",
+     "veil": 0.82
+    }
+   }
+  ],
+  "templates": [
+   {
+    "format": 1,
+    "id": "little-spaces",
+    "title": "Little spaces",
+    "icon": "mdi:flower-outline",
+    "theme": "app:hana",
+    "sections": [
+     {
+      "id": "welcome",
+      "title": "Your own little world",
+      "icon": "mdi:heart-outline",
+      "span": 2,
+      "columns": 6,
+      "cards": [
+       {
+        "id": "hello",
+        "type": "markdown",
+        "w": 4,
+        "options": {
+         "text": "# Welcome home.\nA familiar place. A softer pace. Everything just as you like it."
+        }
+       },
+       {
+        "id": "clock",
+        "type": "clock",
+        "w": 2,
+        "options": {
+         "style": "digital",
+         "date": true
+        }
+       }
+      ]
+     },
+     {
+      "id": "climate",
+      "title": "Home climate",
+      "icon": "mdi:thermometer",
+      "span": 2,
+      "columns": 6,
+      "cards": [
+       {
+        "id": "thermostat",
+        "type": "tile",
+        "entity": "climate.living_room",
+        "w": 4,
+        "h": 2
+       },
+       {
+        "id": "weather",
+        "type": "weather",
+        "entity": "weather.home",
+        "w": 2,
+        "h": 2
+       }
+      ]
+     },
+     {
+      "id": "mood",
+      "title": "Set the mood",
+      "icon": "mdi:weather-sunset",
+      "span": 2,
+      "columns": 6,
+      "cards": [
+       {
+        "id": "moods",
+        "type": "button-row",
+        "w": 6,
+        "title": "Your routines",
+        "actions": [
+         {
+          "label": "Morning",
+          "icon": "mdi:weather-sunset-up",
+          "service": "scene.turn_on",
+          "target": {
+           "entity_id": [
+            "scene.morning"
+           ]
+          }
+         },
+         {
+          "label": "At home",
+          "icon": "mdi:home-heart",
+          "service": "light.turn_on",
+          "target": {
+           "entity_id": [
+            "light.living_room_lamp",
+            "light.kitchen_pendants"
+           ]
+          },
+          "data": {
+           "brightness_pct": 70
+          }
+         },
+         {
+          "label": "Evening",
+          "icon": "mdi:weather-sunset-down",
+          "service": "scene.turn_on",
+          "target": {
+           "entity_id": [
+            "scene.movie_night"
+           ]
+          }
+         },
+         {
+          "label": "Goodnight",
+          "icon": "mdi:weather-night",
+          "service": "scene.turn_on",
+          "target": {
+           "entity_id": [
+            "scene.good_night"
+           ]
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "spaces",
+      "title": "Little spaces, big comfort",
+      "icon": "mdi:sofa-outline",
+      "span": 2,
+      "columns": 6,
+      "cards": [
+       {
+        "id": "living",
+        "type": "toggle",
+        "title": "Living room",
+        "entity": "light.living_room_lamp"
+       },
+       {
+        "id": "kitchen",
+        "type": "toggle",
+        "title": "Kitchen",
+        "entity": "light.kitchen_pendants"
+       },
+       {
+        "id": "bedroom",
+        "type": "toggle",
+        "title": "Bedroom",
+        "entity": "light.bedroom_bedside"
+       },
+       {
+        "id": "balcony",
+        "type": "toggle",
+        "title": "Balcony",
+        "entity": "light.porch"
+       },
+       {
+        "id": "lamp",
+        "type": "slider",
+        "w": 2,
+        "title": "Reading light",
+        "entity": "light.living_room_ceiling",
+        "options": {
+         "attribute": "brightness"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "images": [
+   "assets/window.webp"
+  ],
+  "fonts": [
+   {
+    "family": "Nunito",
+    "weight": "200 1000",
+    "style": "normal",
+    "font_id": "ba344451eab25b217a165363b1982048a5e5830a0daf36577973955a04cac793",
+    "file": "hana-nunito-latin-wght.woff2"
+   }
+  ],
+  "dir": "hana"
+ },
+ {
   "id": "runewatt.theme_letterpress",
   "name": "Letterpress",
   "version": "0.2.0",
