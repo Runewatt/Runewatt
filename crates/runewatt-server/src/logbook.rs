@@ -504,6 +504,12 @@ impl WsExtension for LogbookExt {
                         ev = changes.recv() => {
                             let Some(ev) = ev else { return };
                             let Some(c) = live_change(&ev, &q, &viewer.scopes) else { continue };
+                            // The call behind a change is published first, but on its own channel,
+                            // and `select!` takes whichever is ready: note every call already
+                            // queued, so the change isn't shown before its cause is known.
+                            while let Some(call) = calls_sub.try_recv() {
+                                recent.note(&call, &viewer.scopes);
+                            }
                             let mut cause = Cause::default();
                             if !share {
                                 let ctx = &ev.context;
