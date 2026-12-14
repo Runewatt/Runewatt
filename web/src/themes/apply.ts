@@ -426,14 +426,23 @@ export function themeVars(theme: Theme, accentOverride?: string | null, opts: { 
   const art = theme.backdrop ? pageArt(theme.backdrop) : null
   v['--page-art'] = art?.image ?? 'none'
   v['--page-art-size'] = art?.size ?? 'auto'
-  // The texture tiles over the backdrop (or alone over `bg`).
+  v['--page-art-position'] = '0 0'
+  // A tiled texture lies over the backdrop (or alone over `bg`); cover artwork lies under it,
+  // centered. Either way a veil of `bg` sits right over the image.
   const texture = theme.texture ? textureCss(opts.texture) : null
-  const textureSize = `${theme.texture?.size ?? 256}px`
+  const cover = theme.texture?.fit === 'cover'
+  const textureSize = cover ? 'cover' : `${theme.texture?.size ?? 256}px`
   if (texture) {
-    v['--page-art'] = art ? `${texture}, ${art.image}` : texture
-    v['--page-art-size'] = art ? `${textureSize}, ${art.size}` : textureSize
+    const wash = theme.texture?.veil ? `color-mix(in srgb, ${tokens.bg} ${Math.round(theme.texture.veil * 100)}%, transparent)` : null
+    const veil = wash ? `linear-gradient(${wash}, ${wash})` : null
+    const image: [string, string, string][] = [...(veil ? [[veil, 'auto', '0 0'] as [string, string, string]] : []), [texture, textureSize, cover ? 'center' : '0 0']]
+    const layers: [string, string, string][] = art ? (cover ? [[art.image, art.size, '0 0'], ...image] : [...image, [art.image, art.size, '0 0']]) : image
+    v['--page-art'] = layers.map((l) => l[0]).join(', ')
+    v['--page-art-size'] = layers.map((l) => l[1]).join(', ')
+    v['--page-art-position'] = layers.map((l) => l[2]).join(', ')
   }
   v['--page-texture-size'] = textureSize
+  v['--page-texture-position'] = cover ? 'center' : '0 0'
 
   const glass = theme.glass && opts.glass !== false ? theme.glass : null
   if (glass) {

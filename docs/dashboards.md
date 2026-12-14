@@ -363,17 +363,18 @@ Appearance, in the same JSON the Appearance page imports and exports (docs/ui.md
 - ink must reach 4.5:1 on `bg`, `surface`, `surface-2`, every backdrop field and glass over
   each; muted ink 3:1 on `surface`; `accent-ink` 3:1 on `accent`, and 4.5:1 over a photo tint
   laid on black and on white; nav ink, muted nav ink and the selected nav item 4.5:1 on `nav.bg`
-  (nav ink on `nav.selected` too, when a theme gives the selected item its own fill, and on each
-  of the 1–6 `nav.blocks`); `readout.ink` 4.5:1 on `readout.bg`;
+  (nav ink, or `nav.selectedInk` when given, on `nav.selected` too, when a theme gives the
+  selected item its own fill; nav ink on each of the 1–6 `nav.blocks`); `readout.ink` 4.5:1 on `readout.bg`;
 - text `weights` stay in range (body 300–500, label 400–700, strong 500–800),
   `headings.icons` and `headings.bar` are true or false, and `labels` take a heading case,
   tracking -0.05–0.3 em and a face slot (`display`, `body` or `numbers`);
 - `widgets` take `gauge` (`arc`, `ticks`), `keys` (`separate`, `bank`), `slider` (`round`, `bar`),
   `chart` (`line`, `steps`, `bars`) and `tag` (`none`, `code`), and nothing else;
 - a `texture` names a PNG, WebP or JPEG under `assets/` in the same pack, at most 512 px on a side
-  and 256 KiB. Each of its pixels is laid over `bg` (and under the glass surface, for glass
-  themes): ink must reach 3:1 on every one and 4.5:1 on all but the darkest 1%. When the pack is
-  read the reference becomes the re-encoded image's `asset:<id>`.
+  and 256 KiB, or with `fit: cover` (artwork covering the page) at most 1920 px and 1 MiB. Each of
+  its pixels is laid over `bg`, under the theme's `veil` of `bg` (0–0.95) and, for glass themes,
+  under the glass surface: ink must reach 3:1 on every one and 4.5:1 on all but the worst 1%. When
+  the pack is read the reference becomes the re-encoded image's `asset:<id>`.
 
 The browser validates them again with `validateTheme` before applying one. Installed packs' app
 themes come from `runewatt/dashboards/app_themes/list` and appear in Appearance next to the

@@ -93,7 +93,7 @@ defineExpose({ compiled })
   pointer-events: none;
   background: var(--dash-bg);
 }
-.bg.app { background-color: var(--bg); background-image: var(--page-art); background-size: var(--page-art-size); }
+.bg.app { background-color: var(--bg); background-image: var(--page-art); background-size: var(--page-art-size); background-position: var(--page-art-position, 0 0); }
 .preview .bg {
   position: absolute;
   inset: 0;

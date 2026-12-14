@@ -30,9 +30,9 @@ interface DemoPack {
 export const DEMO_PACKS = packsJson as DemoPack[]
 
 const IMAGE_URLS: Record<string, string> = { 'runewatt.theme_neon_arcade/assets/skyline.jpg': skylineUrl }
-/** Demo copies of other pack images (app theme textures), by file name: `<pack dir>-<file>`. */
+/** Demo copies of other pack images (app theme textures and artwork), by file name: `<pack dir>-<file>`. */
 const PNG_URLS: Record<string, string> = Object.fromEntries(
-  Object.entries(import.meta.glob<string>('./demo/*.png', { query: '?url', import: 'default', eager: true })).map(([k, v]) => [k.slice('./demo/'.length), v]),
+  Object.entries(import.meta.glob<string>('./demo/*.{png,webp}', { query: '?url', import: 'default', eager: true })).map(([k, v]) => [k.slice('./demo/'.length), v]),
 )
 /** Demo copies of pack fonts, by file name (fetched only when a theme that uses one shows). */
 const FONT_URLS: Record<string, string> = Object.fromEntries(
@@ -254,7 +254,7 @@ export class DashboardsMock {
             const buf = new Uint8Array(await (await fetch(url)).arrayBuffer())
             let bin = ''
             for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000))
-            return { asset_id: aid, content_type: path.endsWith('.png') ? 'image/png' : 'image/jpeg', width: 1600, height: 1000, data: btoa(bin) }
+            return { asset_id: aid, content_type: path.endsWith('.png') ? 'image/png' : path.endsWith('.webp') ? 'image/webp' : 'image/jpeg', width: 1600, height: 1000, data: btoa(bin) }
           }
         throw new MockError('not_found', 'no such asset')
       }

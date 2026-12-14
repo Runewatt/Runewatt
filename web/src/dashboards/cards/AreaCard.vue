@@ -147,6 +147,7 @@ function toggleLights() {
   background-color: color-mix(in oklab, var(--accent) calc(var(--photo-fallback-tint, 1) * 14%), var(--surface-2));
   background-image: var(--photo-fallback-image, none);
   background-size: var(--page-texture-size, 256px);
+  background-position: var(--page-texture-position, 0 0);
   color: color-mix(in oklab, var(--accent) 70%, var(--ink));
 }
 /* Over a photo behind the text: a shade (or the accent's tint) the theme keeps dark enough. */

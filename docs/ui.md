@@ -280,7 +280,7 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
   "photos": { "layout": "top", "frame": "flush", "height": 150, "fallback": "tint", "reading": "badge" },
   "nav": { "bg": "#434E3D", "ink": "#F6F5EB", "selected": "#5A6551" },  // selected, selectedInk: optional;
                                     //   "frame": "elbow" and "blocks": ["#9AAEE8", …] (1–6) draw it as a console frame
-  "texture": { "image": "assets/plaster.png", "size": 240 }  // theme packs only (below)
+  "texture": { "image": "assets/plaster.png", "size": 240 }  // theme packs only (below); also fit: tile | cover, veil: 0–0.95
 }
 ```
 
@@ -332,7 +332,10 @@ the area's devices, entities on one device counted once, with the humidity).
 **Textures.** A theme from a theme pack can tile one of the pack's own images over the page:
 `texture.image` names it (`assets/…`, PNG, WebP or JPEG, at most 512 px on a side and 256 KiB)
 and `size` (16–512 px, 256 by default) is how wide a tile is drawn. Draw the grain or weave into
-the image with alpha; it lies over `bg` and any backdrop. The pack checks it when it's installed
+the image with alpha; it lies over `bg` and any backdrop. With `"fit": "cover"` the image is
+artwork instead (at most 1920 px and 1 MiB): it covers the window, centered and fixed, under any
+backdrop pattern, and `veil` (0–0.95) lays `bg` over it at that opacity so a busy picture can sit
+quietly behind the text (a veil works over a tiled texture too). The pack checks it when it's installed
 (docs/dashboards.md, "App themes"); the server then serves it re-encoded, as `asset:<id>`, like a
 dashboard background, and `themes/packSync.ts` fetches it into a `blob:` URL only for themes from
 an installed pack, so an imported theme can't borrow an image that was never checked. Until it
@@ -436,7 +439,8 @@ times, gauge and statistic values) use `--font-num`: the `numbers` face, else th
 Compiled variables: every token becomes `--<token>`; plus `--radius-s/m/l`, `--font-display`,
 `--font-body`, `--font-num`, `--glow-k`, `--outline-w`, `--outline`, `--elev-1`, `--elev-2` (shadow stacks tinted
 by `--shadow`, or hard ones for `brutal`; `rule` adds its top rule here) and `--elev-k`; `--page-art` and `--page-art-size` (the
-backdrop with the texture over it, drawn by `body::before`) and `--page-texture-size`; `--surface-solid` (the surface color even under glass, for
+backdrop with the texture over it, drawn by `body::before`), `--page-art-position`,
+`--page-texture-size` and `--page-texture-position`; `--surface-solid` (the surface color even under glass, for
 switch knobs), `--surface-filter` and `--card-blur` (glass); `--text-glow`; `--scanlines` (0 or 1);
 `--corner-shape` (one to four values, like `border-radius`), `--corner-cut` and `--corner-odd-cut`;
 `--radius-pill`, `--pill-shape`, `--pill-cut` and `--pill-odd-cut`; `--radius-dot` and `--dot-shape`; `--display-weight`, `--tracking`,

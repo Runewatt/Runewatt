@@ -19,8 +19,9 @@
 //!   nav text must read on too;
 //! * `widgets` picks the form of tile gauges, key rows, sliders, charts and title tags from
 //!   built-in lists, and `readout` colors inset readout windows, whose digits need 4.5:1;
-//! * `texture` lays one of the pack's own images (`assets/…`) over the page, tiled; the pack
-//!   checks its size and that ink stays readable over it (`crate::theme_pack`).
+//! * `texture` lays one of the pack's own images (`assets/…`) behind the page, tiled or as
+//!   artwork covering the window, under an optional veil of `bg`; the pack checks its size and
+//!   that ink stays readable over it (`crate::theme_pack`).
 //!
 //! `tests::lists_match_the_web_schema` keeps the lists in step with the UI.
 
@@ -110,6 +111,10 @@ pub const PHOTO_FALLBACKS: &[&str] = &["none", "tint", "texture"];
 pub const PHOTO_READINGS: &[&str] = &["line", "badge"];
 /// The shade over a cover photo when the theme gives none.
 pub const DEFAULT_PHOTO_SHADE: f64 = 0.62;
+/// How a texture lies behind the page: tiled, or covering the window as artwork.
+pub const TEXTURE_FITS: &[&str] = &["tile", "cover"];
+/// The most of `bg` a texture's veil lays over it (`MAX_TEXTURE_VEIL` in the UI).
+pub const MAX_TEXTURE_VEIL: f64 = 0.95;
 /// Muted nav text is the nav ink this much over the nav background (`NAV_MUTED` in the UI).
 pub const NAV_MUTED: f64 = 0.74;
 /// The selected nav item is the nav ink this much over the nav background (`NAV_SELECTION`).
@@ -476,7 +481,7 @@ pub fn validate_app_theme(input: &Value) -> Checked {
     if let Some(x) = o.get("texture")
         && let Some(x) = v.obj("texture", x)
     {
-        v.only("texture", x, &["image", "size"]);
+        v.only("texture", x, &["image", "size", "fit", "veil"]);
         let mut m = Map::new();
         match x.get("image").and_then(Value::as_str) {
             Some(s) if valid_asset_ref(s) => {
@@ -486,6 +491,8 @@ pub fn validate_app_theme(input: &Value) -> Checked {
             _ => v.err("texture.image", "must be a PNG, WebP or JPEG under assets/ in the pack"),
         }
         number(&mut v, &mut m, x, "texture", "size", 16.0, 512.0);
+        pick(&mut v, &mut m, x, "texture", "fit", TEXTURE_FITS);
+        number(&mut v, &mut m, x, "texture", "veil", 0.0, MAX_TEXTURE_VEIL);
         out.insert("texture".into(), m.into());
     }
     if !textured && out.get("photos").and_then(|p| p.get("fallback")).and_then(Value::as_str) == Some("texture") {
@@ -638,6 +645,8 @@ mod tests {
             Box::new(|t| t["texture"] = json!({"image": "assets/x.svg"})),
             Box::new(|t| t["texture"] = json!({"image": "assets/../x.png"})),
             Box::new(|t| t["texture"] = json!({"image": "assets/x.png", "size": 4})),
+            Box::new(|t| t["texture"] = json!({"image": "assets/x.png", "fit": "stretch"})),
+            Box::new(|t| t["texture"] = json!({"image": "assets/x.png", "fit": "cover", "veil": 1})),
             Box::new(|t| t["photos"] = json!({"layout": "top", "fallback": "texture"})),
             Box::new(|t| t["weights"] = json!({"body": 200})),
             Box::new(|t| t["weights"] = json!({"strong": 900})),
@@ -738,6 +747,11 @@ mod tests {
         t["photos"] = json!({"layout": "top", "fallback": "texture"});
         t["texture"] = json!({"image": "assets/plaster.png", "size": 240});
         assert_eq!(validate_app_theme(&t).unwrap()["texture"], json!({"image": "assets/plaster.png", "size": 240.0}));
+        t["texture"] = json!({"image": "assets/city.webp", "fit": "cover", "veil": 0.7});
+        assert_eq!(
+            validate_app_theme(&t).unwrap()["texture"],
+            json!({"image": "assets/city.webp", "fit": "cover", "veil": 0.7})
+        );
     }
 
     #[test]
@@ -793,6 +807,7 @@ mod tests {
         assert_eq!(list("SLIDER_STYLES"), own(SLIDER_STYLES));
         assert_eq!(list("CHART_STYLES"), own(CHART_STYLES));
         assert_eq!(list("TILE_TAGS"), own(TILE_TAGS));
+        assert_eq!(list("TEXTURE_FITS"), own(TEXTURE_FITS));
         let number = |name: &str| -> f64 {
             let start = src.find(&format!("export const {name} = ")).unwrap_or_else(|| panic!("{name} not found"));
             let rest = &src[start + name.len() + 16..];
@@ -803,6 +818,7 @@ mod tests {
         assert_eq!(number("NAV_MUTED"), NAV_MUTED);
         assert_eq!(number("NAV_SELECTION"), NAV_SELECTION);
         assert_eq!(number("MAX_NAV_BLOCKS"), MAX_NAV_BLOCKS as f64);
+        assert_eq!(number("MAX_TEXTURE_VEIL"), MAX_TEXTURE_VEIL);
     }
 
     /// Every app theme shipped in the official packs passes.

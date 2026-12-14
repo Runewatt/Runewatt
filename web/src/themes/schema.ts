@@ -220,6 +220,14 @@ export type PhotoReading = (typeof PHOTO_READINGS)[number]
 /** The shade over a cover photo when the theme gives none, and the least it may be. */
 export const DEFAULT_PHOTO_SHADE = 0.62
 export const MIN_PHOTO_SHADE = 0.55
+/**
+ * How a pack image lies behind the page: tiled at `size` px (a texture), or covering the window
+ * as artwork, centered and fixed.
+ */
+export const TEXTURE_FITS = ['tile', 'cover'] as const
+export type TextureFit = (typeof TEXTURE_FITS)[number]
+/** The most of `bg` a texture's veil lays over it (1 would hide it). */
+export const MAX_TEXTURE_VEIL = 0.95
 /** Muted nav text: the nav ink this much over the nav background. */
 export const NAV_MUTED = 0.74
 /** The selected nav item: the nav ink this much over the nav background. */
@@ -328,11 +336,13 @@ export interface Theme {
    */
   readout?: { bg: string; ink: string }
   /**
-   * A small image from the theme's pack tiled over the page, `size` px wide (16–512). Served by
-   * the server as `asset:<id>` after it checked that ink reads over it, so it's drawn only for
+   * An image from the theme's pack behind the page: a small one tiled `size` px wide (16–512), or
+   * artwork covering the window (`fit: "cover"`). `veil` (0–MAX_TEXTURE_VEIL) lays `bg` over it at
+   * that opacity, so busy artwork can sit quietly behind the text. Served by the server as
+   * `asset:<id>` after it checked that ink reads over it (veil included), so it's drawn only for
    * themes from an installed pack (themes/packSync.ts).
    */
-  texture?: { image: string; size?: number }
+  texture?: { image: string; size?: number; fit?: TextureFit; veil?: number }
 }
 
 /** Fill in any optional token the theme leaves out, derived from its core tokens. */
@@ -703,13 +713,22 @@ export function validateTheme(input: unknown): ValidationResult {
   if (texture !== undefined) {
     if (!isObj(texture)) errors.push(tr('ty.object_like', { key: '"texture"', example: '{"image": "asset:…", "size": 240}' }))
     else {
-      const { image, size } = texture
+      const { image, size, fit, veil } = texture
       const okImage = typeof image === 'string' && /^asset:[0-9a-f]{64}$/.test(image)
       if (!okImage) errors.push(tr('ty.texture', { key: 'texture.image' }))
       const okSize = size === undefined || (typeof size === 'number' && size >= 16 && size <= 512)
       if (!okSize) errors.push(tr('ty.pixels', { key: 'texture.size', min: 16, max: 512 }))
-      for (const k of Object.keys(texture)) if (!['image', 'size'].includes(k)) warnings.push(tr('ty.unknown_setting', { key: `texture.${k}` }))
-      if (okImage && okSize) outTexture = size === undefined ? { image } : { image, size: size as number }
+      const okFit = fit === undefined || (TEXTURE_FITS as readonly unknown[]).includes(fit)
+      if (!okFit) errors.push(tr('ty.one_of', { key: 'texture.fit', list: TEXTURE_FITS.join(', ') }))
+      const okVeil = veil === undefined || (typeof veil === 'number' && veil >= 0 && veil <= MAX_TEXTURE_VEIL)
+      if (!okVeil) errors.push(tr('ty.number', { key: 'texture.veil', min: 0, max: MAX_TEXTURE_VEIL }))
+      for (const k of Object.keys(texture)) if (!['image', 'size', 'fit', 'veil'].includes(k)) warnings.push(tr('ty.unknown_setting', { key: `texture.${k}` }))
+      if (okImage && okSize && okFit && okVeil) {
+        outTexture = { image }
+        if (size !== undefined) outTexture.size = size as number
+        if (fit !== undefined) outTexture.fit = fit as TextureFit
+        if (veil !== undefined) outTexture.veil = veil as number
+      }
     }
   }
   let outWidgets: Theme['widgets']

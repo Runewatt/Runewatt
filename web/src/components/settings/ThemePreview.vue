@@ -45,6 +45,7 @@ const vars = computed(() => themeVars(props.theme))
   background-color: var(--bg);
   background-image: var(--page-art);
   background-size: var(--page-art-size);
+  background-position: var(--page-art-position, 0 0);
   color: var(--ink);
   text-shadow: var(--text-glow);
   border-radius: calc(var(--radius-m) * 0.7);

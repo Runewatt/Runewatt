@@ -471,8 +471,28 @@ describe('pack textures', () => {
       expect(themeVars(r.theme, null, { texture: bad })['--page-art']).not.toContain('url(')
   })
 
+  it('lays cover artwork under the backdrop, centered, beneath a veil of the page color', () => {
+    const r = validateTheme({ ...base(), texture: { image: id, fit: 'cover', veil: 0.6 }, backdrop: { pattern: 'grid', colors: ['#1c1f2b'] }, photos: { layout: 'top', fallback: 'texture' } })
+    if (!r.ok) throw new Error(r.errors.join('; '))
+    expect(r.theme.texture).toEqual({ image: id, fit: 'cover', veil: 0.6 })
+    const v = themeVars(r.theme, null, { texture: 'blob:http://localhost/1234-abcd' })
+    const veil = `linear-gradient(color-mix(in srgb, ${r.theme.tokens.bg} 60%, transparent), color-mix(in srgb, ${r.theme.tokens.bg} 60%, transparent))`
+    expect(v['--page-art']).toMatch(new RegExp(`^linear-gradient\\(.*, ${veil.replace(/[()]/g, '\\$&')}, url\\("blob:http://localhost/1234-abcd"\\)$`))
+    expect(v['--page-art-size']?.endsWith(', auto, cover')).toBe(true)
+    expect(v['--page-art-position']?.endsWith(', 0 0, center')).toBe(true)
+    expect([v['--page-texture-size'], v['--page-texture-position']]).toEqual(['cover', 'center'])
+    // Without a backdrop it's the veil over the image; a tiled texture keeps its old layers.
+    const alone = validateTheme({ ...base(), texture: { image: id, fit: 'cover', veil: 0.6 } })
+    if (!alone.ok) throw new Error(alone.errors.join('; '))
+    expect(themeVars(alone.theme, null, { texture: 'blob:http://localhost/1' })['--page-art-size']).toBe('auto, cover')
+    const tiled = validateTheme({ ...base(), texture: { image: id } })
+    if (!tiled.ok) throw new Error(tiled.errors.join('; '))
+    const t = themeVars(tiled.theme, null, { texture: 'blob:http://localhost/1' })
+    expect([t['--page-art'], t['--page-art-size'], t['--page-art-position']]).toEqual(['url("blob:http://localhost/1")', '256px', '0 0'])
+  })
+
   it('refuses a texture that isn’t a served image, and a texture band without one', () => {
-    for (const texture of [{ image: 'assets/plaster.png' }, { image: 'https://example.com/x.png' }, { image: id, size: 2 }, 'plaster'])
+    for (const texture of [{ image: 'assets/plaster.png' }, { image: 'https://example.com/x.png' }, { image: id, size: 2 }, 'plaster', { image: id, fit: 'stretch' }, { image: id, veil: 1 }])
       expect(validateTheme({ ...base(), texture }).ok, JSON.stringify(texture)).toBe(false)
     const r = validateTheme({ ...base(), photos: { layout: 'top', fallback: 'texture' } })
     expect(!r.ok && r.errors[0]).toMatch(/photos\.fallback/)

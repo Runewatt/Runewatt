@@ -61,6 +61,7 @@
   --surface-filter: none;
   --page-art: none;
   --page-art-size: auto;
+  --page-art-position: 0 0;
   --text-glow: none;
   --scanlines: 0;
   /* Corners drawn with the theme's radii take this shape (corner-shapes.ts); pills and dots have
@@ -138,6 +139,7 @@ body::before {
   background-color: var(--bg);
   background-image: var(--page-art);
   background-size: var(--page-art-size);
+  background-position: var(--page-art-position);
 }
 
 /* CRT scanlines, for themes that ask for them. */
