@@ -6,13 +6,13 @@ can trust what arrives. Three layers:
 | Layer | Holds | Trusted for |
 |---|---|---|
 | **OCI registry** (ghcr.io) | the bytes, content-addressed | nothing (every byte is digest-checked) |
-| **Signed index** (`index.json` + `.sig`) | discovery, review status, the pinned build identity, revocations | listing, pins, revocations: never integrity |
+| **Signed index** (`index.json` + `.sig`) | discovery, the pinned build identity, revocations | listing, pins, revocations: never integrity |
 | **Sigstore provenance** (embedded in the `.rwp`) | proof that the pinned GitHub workflow built this exact package | the *Verified build* badge |
 
 For catalog installs, Runewatt servers download one small signed file and pull
 packages by digest. They never call the GitHub API, so there are no per-user rate
-limits (the HACS failure mode). Only Install from GitHub (docs/plugins.md) asks
-GitHub's API for releases.
+limits. Only Install from GitHub (docs/plugins.md) asks GitHub's API for releases; community
+catalog packages download straight from their repositories' release files.
 
 ---
 
@@ -60,8 +60,9 @@ alongside the demo hourly, after a release workflow completes, and on manual dis
 `scripts/publish-catalog.py` reads the latest stable release archive, checks GitHub's asset
 digest, signs its bundled packages, and adds hash-named `.rwp` assets to that release without
 overwriting existing assets. It signs a seven-day index pointing to those immutable URLs.
-Packages are not rebuilt by the indexer. New plugin versions need a published server release;
-arbitrary third-party repositories are not automatically trusted or crawled.
+Packages are not rebuilt by the indexer. New first-party plugin versions need a published
+server release. Each one carries `stats.latest_release_at` (when that version first appeared in
+a release, kept in `official-dates.json` on the `catalog-data` branch) and no other numbers.
 
 **First-party plugins are Verified (v0.6.13).** The release build (`docker.yml`, called from
 `release.yml` on `main`) attests every bundled package's manifest digest with
@@ -91,45 +92,65 @@ The official index also names the latest release's server update archives (`serv
 then url, sha256 and size for each platform), from GitHub's digest of each asset. Servers set to
 update themselves follow it only from the `runewatt-index` key ([docker.md](docker.md#updating)).
 
-The separate-index templates below are for a curated third-party catalog; they are not needed
-to host the official first-party catalog. No database or always-running index service is used.
+### Community catalog
 
-The index repository (`.github/index-repo/` holds its workflows and script) contains:
+Plugins other people publish are listed in a second signed index,
+`https://runewatt.github.io/Runewatt/catalog/community.json` (index name `runewatt-community`),
+built by the same Pages workflow once a day (04:43 UTC, or on manual dispatch with **crawl**
+checked). Nobody reviews anything and nothing runs on our own machines: GitHub Search finds the
+plugins, GitHub Releases holds the packages, GitHub's build attestations prove where they came
+from, Actions does the checking and Pages serves the result. There is no database and no
+telemetry; the only state is the `catalog-data` branch, which the workflow commits to.
 
-```text
-listings/<plugin-id>.json   reviewed listing: image + pinned provenance
-revoked.json                yanked releases
-crawl/*.json                unreviewed entries from the topic crawl
-trust/                      public key(s) for verifying the built index
-```
+To be listed, a plugin repository needs:
 
-```json
-{
-  "id": "io.github.alice.thermo",
-  "image": "ghcr.io/alice/thermo",
-  "provenance": { "repository": "alice/thermo", "workflow": ".github/workflows/release.yml" },
-  "category": "climate",
-  "maintainers": ["alice"]
-}
-```
+1. to be public, with the `runewatt-plugin` topic;
+2. a latest release (not a draft or prerelease) with exactly one `.rwp` asset of at most 64 MiB,
+   which is what the release workflow template publishes;
+3. a GitHub build attestation embedded in that package (`rwp attach-provenance`), made on a
+   GitHub-hosted runner by a workflow of **that** repository, for **that release's tag**. The
+   attestation names the repository by its numeric id, which must be the id GitHub reports for
+   the repository today, so a renamed or recreated repository cannot borrow an old build.
 
-Listing is **one PR per plugin, ever**. `build-index.yml` runs hourly. For every
-version tag of every listed image it:
+`scripts/community-index.py` does the crawl. For each repository the search returns it downloads
+the release's package (only when the asset changed since the last run), checks GitHub's digest,
+runs `rwp verify-provenance --repo`, and makes an index entry with `rwp index entry`. Then it
+applies the id rules:
 
-1. resolves the tag to a digest, then `rwp fetch` pulls the package **by digest**;
-2. checks the package id equals the listing id;
-3. `rwp verify-provenance` checks the embedded bundle against the **pinned**
-   repository and workflow, with tag refs only;
-4. runs `gh attestation verify` as a second opinion;
-5. `rwp index build` writes all passing versions plus pins and revocations,
-   `expires_at` 7 days out; `rwp index sign` signs it with the index key (a
-   repository secret); both files are published to GitHub Pages.
+| Rule | As built |
+|---|---|
+| One repository per id | The first repository listed with an id holds it, by repository id, in `ids.json`. Holders are never pruned, so a rename or transfer keeps the id, and a new repository under a deleted one's name does not get it. |
+| Runewatt's ids | `runewatt.*`, `dev.runewatt.*`, every id in the official catalog and every old id in the official migration table are never accepted. |
+| Owner namespaces | An `io.github.<owner>.…` id is accepted only from that GitHub account (`-` and `_` match). |
+| Forks | Listed only with at least one commit of their own (GitHub's compare of the fork's default branch with the parent's) and an id of their own, not the parent's. The entry says what it's a fork of. |
+| Look-alikes | An id or name within one edit (two for names of ten letters or more) of an earlier plugin's, after folding case, accents, look-alike letters and punctuation, is listed with `similar_to` naming the earlier plugin. Earlier means Runewatt's own plugins first, then by the day each id was first held; the original is never the one flagged. |
 
-A release that fails any check never reaches the index, and the job logs why.
-`topic-crawl.yml` runs nightly. It searches the `runewatt-plugin` topic (server
-side, within the Search API's 30 requests/min), collects `entry.json` from each
-repo's latest release, and opens a PR adding them to `crawl/` as **Community**
-entries (no provenance pin).
+`rwp index build` itself refuses to merge entries for one id from two repositories
+(`Index::add_release` compares `source.repo_id`). Every entry carries `source` (repository,
+repository id, `fork_of`, `archived`) and `stats` (stars, forks, downloads of the package
+assets, latest release and last push times, and the day they were read), all as GitHub reports
+them. The workflow signs the index with `INDEX_SIGNING_KEY` under the `index:runewatt-community`
+scope (`packaging/catalog/index/runewatt-index.pub.json`) and checks the signature before
+publishing.
+
+It fails closed. A release that fails a check is left out and the reason goes to the run's log
+and step summary (and `log.txt` on `catalog-data`). If an earlier release of the same repository
+passed, that one stays listed. If GitHub errors or the rate limit runs out, what was checked
+before stays and the rest waits for the next day. If the whole crawl step fails, the previous
+`community.json` is published again until it expires seven days later.
+
+Revocations go in `packaging/catalog/community-revoked.json`, the same format as `revoked.json`.
+An id revoked without a version is dropped from the index; servers disable installed copies of
+any revoked release at their next catalog refresh. A community index cannot revoke Runewatt's
+own ids.
+
+On a server, the community catalog is read next to the official one (`community_catalog_url`,
+Settings › Plugins › Catalog, on by default in release builds; empty turns it off). The official
+catalog always wins for its ids, and community entries for Runewatt's ids, or entries without a
+source repository and a provenance pin, are ignored. A community plugin installs as a release of
+its repository (the same checks as Install from GitHub, including the pin to that repository),
+shows the **Built on GitHub** tier with its stats and any fork, archived or look-alike notes, and
+never updates by itself.
 
 ## 3. Index → your home
 
@@ -151,9 +172,9 @@ install: fetch by digest → package_sha256 + manifest_digest + id + version
 | Tier | Condition | Badge text |
 |---|---|---|
 | **Verified** | listed in a signed index with a provenance pin, *and* the package's Sigstore bundle verified against that pin | "Verified build from github.com/alice/thermo at 1a2b3c4 (refs/tags/v1.2.0)" |
-| **Built on GitHub** (`repo`) | installed from a GitHub repository an admin typed, and the package's Sigstore bundle names a workflow of that repository, from a tag (docs/plugins.md, "Install from GitHub") | "Built by github.com/alice/thermo (.github/workflows/release.yml)" |
+| **Built on GitHub** (`repo`) | installed from a GitHub repository an admin typed or from the community catalog, and the package's Sigstore bundle names a workflow of that repository, from a tag (docs/plugins.md, "Install from GitHub") | "Built by github.com/alice/thermo (.github/workflows/release.yml)" |
 | **Signed** | valid ed25519 signature from a key in your trust store whose scope covers the plugin id | "Signed by <key name>" |
-| **Community** | listed in a signed index, no pin and no trusted signature (crawl results) | "Community listing (not verified)" |
+| **Community** | listed in a signed index, no pin and no trusted signature | "Community listing (not verified)" |
 | **Sideloaded** | a file or URL you supplied, or a GitHub release without an attestation | "Sideloaded (unverified)" |
 
 `TrustTier::assess` and `TrustTier::label` compute these. UIs must not show the

@@ -1019,9 +1019,13 @@ sheet lists the plugins already installed from GitHub, each linking to its repos
 2. checks the build attestation inside the package, if it has one, against that repository:
    built by a GitHub Actions workflow in it, from a tag, recorded in Sigstore's public log.
    A package whose attestation names another repository is refused;
-3. shows the usual consent sheet. An attested package is **Built by github.com/owner/repo**;
-   one without an attestation is **From github.com/owner/repo, not verified**, and must be
-   acknowledged as such;
+3. asks GitHub about the repository once (`GET /repos/owner/repo`) and shows the usual
+   consent sheet. An attested package is **Built by github.com/owner/repo**; one without an
+   attestation is **From github.com/owner/repo, not verified**, and must be acknowledged as
+   such. The sheet also says when the repository is a fork (and of what) or archived, and
+   when a catalog plugin already has the same id, which this one would take the place of. A
+   package with one of Runewatt's own ids (`runewatt.*`, or an id a first-party plugin had
+   before) is refused unless one of Runewatt's own keys signed it;
 4. installs it with the capabilities you approve. No trusted key or dev mode is needed:
    typing the repository is the trust decision, and only admins can make it.
 
@@ -1061,6 +1065,28 @@ Packages made by the template's release workflow, or by
 Cloud), so a private repository's release installs as not verified (the template skips the
 step there).
 
+### Getting listed
+
+Plugins don't need anyone's approval to show up in **Plugins › Browse**. Once a day Runewatt's
+own GitHub workflow searches for public repositories with the **`runewatt-plugin`** topic and
+lists, in the community catalog, those whose latest release passes its checks
+([distribution.md](distribution.md#community-catalog)). To be listed:
+
+- add the `runewatt-plugin` topic to the repository;
+- publish releases with the template's release workflow (or
+  `.github/workflow-templates/runewatt-plugin-publish.yml`): exactly one `.rwp` per release,
+  with its build attestation embedded, built on a GitHub-hosted runner from the release's tag;
+- use an id of your own. `io.github.<your account>.<name>` is always yours. The first
+  repository listed with an id keeps it, by repository id, through renames and transfers; ids
+  starting `runewatt.` and the ids of Runewatt's own plugins are never accepted;
+- a fork needs at least one commit of its own and an id other than its parent's.
+
+The listing shows the repository's stars, forks, package downloads and latest release date,
+as GitHub reports them, and notes a fork, an archived repository, or a name or id that looks
+like one listed before it. Listed plugins install exactly as Install from GitHub does and
+never update by themselves. Why a repository was left out is in the log of the workflow's
+latest crawl (the "Demo and plugin catalog" run's step summary).
+
 ### Private repositories
 
 Under **Install from GitHub**, **In a private repository?** takes a GitHub token. Make a
@@ -1090,8 +1116,8 @@ as `inspect` does, with a `ref` of `github:owner/repo@version` for `plan` and `i
 
 ## Registry & discovery
 
-An **index** is a JSON document (served from a git repo / GitHub Pages, like a
-Homebrew tap or HACS' default list) that *points to* immutable packages:
+An **index** is a JSON document (served from GitHub Pages or any static host) that
+*points to* immutable packages:
 
 ```jsonc
 {
@@ -1107,10 +1133,18 @@ Homebrew tap or HACS' default list) that *points to* immutable packages:
       "manifest_digest": "sha256:…",      // package identity
       "capabilities": ["events:subscribe:state_changed"],   // consent before download
       "yanked": false
-    }]
+    }],
+    // Optional, set by the community crawl (distribution.md, "Community catalog"):
+    "source": { "repo": "alice/virtual-thermostat", "repo_id": 123456789, "fork_of": "bob/thermostat", "archived": false },
+    "stats": { "stars": 12, "forks": 1, "downloads": 340, "latest_release_at": "2026-12-01T10:00:00Z",
+               "pushed_at": "2026-12-02T08:00:00Z", "as_of": "2026-12-13" },
+    "similar_to": ["io.github.carol.thermostat"]
   }]
 }
 ```
+
+First-party entries carry only `stats.latest_release_at` and `stats.as_of`. `rwp index build`
+refuses to merge entries for one id whose `source.repo_id` differ.
 
 - Sources: `oci` (must be **digest-pinned**), `https` (e.g. a GitHub release
   asset), `file` (dev / air-gapped).
