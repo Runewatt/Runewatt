@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'update-review', date: '2026-12-13', where: '/plugins', crumb: ['Plugins', 'Installed'],
+    title: 'Plugin updates that need your OK',
+    body: 'When an official plugin\'s update asks for more than you approved, Runewatt holds it back instead of installing it by itself. Its card on the Plugins page now says the update needs your OK, with a banner and a count on Plugins to point it out, and Review update shows what it adds in plain words, each with its risk, before you approve and update. Not now keeps it on the card but stops the count. With automatic updates off, cards say when an update is available.',
+  },
+  {
     id: 'farmhouse-modern', date: '2026-12-13', where: '/plugins', crumb: ['Plugins', 'Browse', 'Themes'],
     title: 'Farmhouse Modern, a new theme pack',
     body: 'A calm, homey look for the whole app: warm plaster, cream cards and sage green by day, deep olive with brass by night. Headings are set in Cormorant Garamond over DM Sans, corners are soft, the navigation rail turns olive, and each area card shows its room\'s photo across the top, with a faint plaster texture where a room has none. Text is light and quiet, selected tabs turn olive, and lights and heating glow in soft honey and terracotta. Install it from Plugins › Browse › Themes, then pick it in Settings › Appearance.',

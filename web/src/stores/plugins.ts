@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
 import { HassCommandError } from '@/ha/client'
 import { officialPluginId } from '@/plugins/identity'
+import { grantKey } from '@/plugins/types'
 import type { CatalogStatus, ConsentDiff, Discovered, GithubAccount, GithubUpdate, InstallPlan, InstalledPlugin, PluginProcess, PluginStatsEvent, RegistryPlugin } from '@/plugins/types'
 import { useHass } from './hass'
 import { useToasts } from './toasts'
@@ -108,6 +109,33 @@ export const usePlugins = defineStore('plugins', () => {
     }
   }
 
+  /**
+   * An installed plugin's update from Runewatt's own catalogs, for the consent sheet: the new release's real manifest,
+   * the diff when it asks for more than was approved, and the grants to start from (what was approved and is still
+   * asked for, everything it newly asks for, and whatever it can't run without).
+   */
+  async function prepareUpdate(p: InstalledPlugin): Promise<{ plugin: RegistryPlugin; diff: ConsentDiff | null; grants: string[] } | null> {
+    const u = p.update
+    if (!u) return null
+    try {
+      const full = await send<RegistryPlugin>({ type: 'runewatt/plugins/inspect', ref: u.ref })
+      let plan: InstallPlan | null = null
+      try {
+        plan = await send<InstallPlan>({ type: 'runewatt/plugins/plan', ref: u.ref })
+      } catch (e) {
+        if (!(e instanceof HassCommandError && e.code === 'unknown_command')) throw e
+      }
+      const diff = plan ? (plan.needs_consent ? plan.diff : null) : (u.changes ?? null)
+      const had = new Set(p.grants)
+      const added = new Set(diff?.new_capabilities.map((c) => c.capability) ?? [])
+      const grants = full.capabilities.map((c) => grantKey(c)).filter((k, i) => had.has(k) || added.has(k) || !full.capabilities[i]!.optional)
+      return { plugin: { ...full, consent: plan?.consent ?? full.consent }, diff, grants }
+    } catch (e) {
+      toasts.push(e instanceof Error ? e.message : String(e), 'error')
+      return null
+    }
+  }
+
   /** Look up a GitHub repository's latest release (or the release a link names). */
   async function fromGithub(source: string): Promise<RegistryPlugin | null> {
     try {
@@ -145,7 +173,7 @@ export const usePlugins = defineStore('plugins', () => {
     }
   }
 
-  async function install(p: RegistryPlugin, grants: string[], acceptChanges = false) {
+  async function install(p: RegistryPlugin, grants: string[], acceptChanges = false, update = false) {
     try {
       const inst = await send<InstalledPlugin>({
         type: 'runewatt/plugins/install',
@@ -156,7 +184,7 @@ export const usePlugins = defineStore('plugins', () => {
         expected_sha256: p.provenance?.digest || undefined,
       })
       installed.value = [...installed.value.filter((x) => officialPluginId(x.plugin_id) !== officialPluginId(inst.plugin_id)), inst]
-      toasts.push(t('ok.installed', { name: p.name }), 'success')
+      toasts.push(update ? t('ok.updated', { name: p.name, version: p.version }) : t('ok.installed', { name: p.name }), 'success')
       setTimeout(refresh, 2500)
       return true
     } catch (e) {
@@ -265,5 +293,5 @@ export const usePlugins = defineStore('plugins', () => {
     },
   )
 
-  return { installed, results, supported, loading, catalog, process, refreshProcess, githubUpdates, discovered, discovering, discover, setupDevice, refresh, search, prepare, fromGithub, githubAccount, githubSignIn, githubSignOut, install, uninstall, setEnabled, setGrants, setConfig, refreshCatalog }
+  return { installed, results, supported, loading, catalog, process, refreshProcess, githubUpdates, discovered, discovering, discover, setupDevice, refresh, search, prepare, prepareUpdate, fromGithub, githubAccount, githubSignIn, githubSignOut, install, uninstall, setEnabled, setGrants, setConfig, refreshCatalog }
 })

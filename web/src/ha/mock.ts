@@ -7,7 +7,7 @@ import { DEMO_CONFIG, DEMO_NOTE, DEMO_SEEDS, DEMO_SERVICES, PLAYLIST } from './m
 import { RegistriesMock, RegistryError } from './mockRegistries'
 import type { HassAttributes, HassContext, HassEntity, SocketLike } from './types'
 import { inHomeUnits, nativeUnit, toNative, type TempUnit } from '@/utils/units'
-import { MOCK_GITHUB_LATEST, MOCK_REGISTRY, initialInstalled, mockDiscovered, mockGithubPlugin } from '@/plugins/mockRegistry'
+import { MOCK_GITHUB_LATEST, MOCK_REGISTRY, MOCK_UPDATES, initialInstalled, mockDiscovered, mockGithubPlugin, mockUpdateDiff, mockUpdateFor } from '@/plugins/mockRegistry'
 import { mockInspect, mockNetwork } from '@/plugins/mockNetwork'
 import type { InstalledPlugin, RegistryPlugin } from '@/plugins/types'
 import { initialTokens, mockActivity, mockAudit, mockCreate, mockScopes } from '@/tokens/mockTokens'
@@ -450,7 +450,20 @@ class MockServer {
     const on = this.plugins.filter((p) => p.status !== 'disabled')
     const setup = on.filter((p) => p.needs_setup).length
     const broken = on.filter((p) => !p.needs_setup && (p.status === 'crashed' || p.status === 'invalid')).length
-    return { plugins: { setup, broken } }
+    const updates = this.plugins.flatMap((p) => {
+      const u = mockUpdateFor(p)
+      return u?.needs_ok ? [{ id: p.plugin_id, version: u.version }] : []
+    })
+    return { plugins: { setup, broken, updates } }
+  }
+
+  /** What the demo's last catalog check did with each plugin that has a newer release (the Updates panel). */
+  private pluginCheck() {
+    const plugins = this.plugins.flatMap((p) => {
+      const u = mockUpdateFor(p)
+      return u ? [{ id: p.id, from: p.version, to: u.version, outcome: 'review', reason: u.reason }] : []
+    })
+    return { at: this.updatesChecked, plugins }
   }
 
   private pushAttention() {
@@ -820,7 +833,7 @@ class MockServer {
               container_memory_limit: 1073741824, host_memory: 4294967296, host_memory_total: 8589934592, cpu_capacity: 2 }
           }).filter(s => after > last || s.seq > after) })
         }
-        case 'runewatt/plugins/list': return ok(this.plugins)
+        case 'runewatt/plugins/list': return ok(this.plugins.map((p) => ({ ...p, update: mockUpdateFor(p) })))
         case 'runewatt/plugins/search': {
           const q = String(msg.query ?? '').toLowerCase()
           return ok(MOCK_REGISTRY.filter((p) => !q || `${p.id} ${p.name} ${p.summary} ${p.publisher} ${p.category}`.toLowerCase().includes(q)))
@@ -864,14 +877,17 @@ class MockServer {
           return ok(out)
         }
         case 'runewatt/plugins/inspect': {
-          const p = [...MOCK_REGISTRY, ...this.githubFound].find((r) => r.ref === msg.ref)
+          const p = [...MOCK_REGISTRY, ...MOCK_UPDATES, ...this.githubFound].find((r) => r.ref === msg.ref)
           return p ? ok(p) : fail('not_found', `No package at ${String(msg.ref)}.`)
         }
         case 'runewatt/plugins/install': {
-          const p = [...MOCK_REGISTRY, ...this.githubFound].find((r) => r.ref === msg.ref)
+          const p = [...MOCK_REGISTRY, ...MOCK_UPDATES, ...this.githubFound].find((r) => r.ref === msg.ref)
           if (!p) return fail('not_found', `No package at ${String(msg.ref)}.`)
           const before = this.plugins.find((i) => i.id === p.id)
           if (before && before.version === p.version) return fail('already_installed', `${p.name} is already installed.`)
+          // An update that asks for more than was approved installs only once the sheet showed what changed.
+          if (before && MOCK_UPDATES.includes(p) && !msg.accept_changes && mockUpdateDiff(p, before).summary.length)
+            return fail('needs_consent', `${p.name} ${p.version} asks for more than you approved; review what changed first.`)
           // A newer version: the old one makes way.
           if (before) this.plugins = this.plugins.filter((i) => i.id !== p.id)
           const grants = asArray(msg.grants)
@@ -882,11 +898,13 @@ class MockServer {
             this.plugins = [...this.plugins, pack]
             return ok(pack)
           }
-          const inst: InstalledPlugin = { ...p, plugin_id: p.id, status: 'starting', grants, entities: 0, resources: { cpu_pct: 0, mem_bytes: 0, mem_limit_bytes: 32 * 1024 * 1024, restarts: 0 } }
+          const inst: InstalledPlugin = { ...p, plugin_id: p.id, status: 'starting', grants, entities: before?.entities ?? 0, resources: { cpu_pct: 0, mem_bytes: 0, mem_limit_bytes: 32 * 1024 * 1024, restarts: 0 } }
+          if (before?.config_schema) Object.assign(inst, { config_schema: before.config_schema, config: before.config })
           this.plugins = [...this.plugins, inst]
+          this.pushAttention()
           setTimeout(() => {
             inst.status = 'running'
-            inst.entities = 3
+            inst.entities = before?.entities ?? 3
             inst.resources = { ...inst.resources, cpu_pct: 0.3, mem_bytes: 3_400_000 }
           }, 2200)
           return ok(inst)
@@ -923,8 +941,13 @@ class MockServer {
           return ok(p)
         }
         case 'runewatt/plugins/plan': {
-          const p = [...MOCK_REGISTRY, ...this.githubFound].find((r) => r.ref === msg.ref)
+          const p = [...MOCK_REGISTRY, ...MOCK_UPDATES, ...this.githubFound].find((r) => r.ref === msg.ref)
           if (!p) return fail('not_found', `No package at ${String(msg.ref)}.`)
+          const before = this.plugins.find((i) => i.id === p.id)
+          if (before && MOCK_UPDATES.includes(p)) {
+            const diff = mockUpdateDiff(p, before)
+            return ok({ kind: { kind: 'upgrade', from: before.version }, needs_consent: diff.summary.length > 0, diff, consent: p.consent ?? null })
+          }
           return ok({ kind: { kind: 'fresh' }, needs_consent: true, diff: null, consent: p.consent ?? null })
         }
         case 'runewatt/plugins/set_config': {
@@ -995,8 +1018,8 @@ class MockServer {
         case 'runewatt/settings/get': return ok(this.settings.view())
         case 'runewatt/updates/check':
           this.updatesChecked = Math.floor(Date.now() / 1000)
-          return ok(this.settings.updates(this.config.runewatt_version ?? '0.0.0', this.updatesChecked))
-        case 'runewatt/updates/status': return ok(this.settings.updates(this.config.runewatt_version ?? '0.0.0', this.updatesChecked))
+          return ok({ ...this.settings.updates(this.config.runewatt_version ?? '0.0.0', this.updatesChecked), plugins: this.pluginCheck() })
+        case 'runewatt/updates/status': return ok({ ...this.settings.updates(this.config.runewatt_version ?? '0.0.0', this.updatesChecked), plugins: this.pluginCheck() })
         case 'runewatt/settings/update': {
           const changes = msg.changes
           if (!changes || typeof changes !== 'object' || Array.isArray(changes)) return fail('invalid_format', 'changes must be an object')

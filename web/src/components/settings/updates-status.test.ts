@@ -85,6 +85,7 @@ describe('the Updates status', () => {
       { id: 'runewatt.hue', from: '0.7.0', to: '0.7.1', outcome: 'updated' as const },
       { id: 'runewatt.samsung_tv', from: '0.2.4', to: '0.2.5', outcome: 'review' as const, reason: 'it asks for new capability lan:wol (Medium)' },
       { id: 'runewatt.sonos', from: '0.1.0', to: '0.1.2', outcome: 'failed' as const, reason: 'the download failed' },
+      { id: 'runewatt.awair', from: '1.0.0', to: '1.1.0', outcome: 'available' as const },
     ] }
     const { el } = await mount({ ...base, plugins })
     await until(() => !!el.querySelector('[data-testid="plugin-outcomes"]'))
@@ -92,7 +93,10 @@ describe('the Updates status', () => {
     expect(items[0]).toMatch(/ updated from 0\.7\.0 to 0\.7\.1\.$/)
     expect(items[1]).toMatch(/ 0\.2\.5 waits for your review: it asks for new capability lan:wol \(Medium\)\.\s*Review it$/)
     expect(items[2]).toMatch(/ 0\.1\.2 didn't update: the download failed\.$/)
-    expect(el.querySelector<HTMLAnchorElement>('[data-testid="plugin-outcomes"] a')!.getAttribute('href')).toBe('/plugins')
+    expect(items[3]).toMatch(/ 1\.1\.0 is ready to install; automatic plugin updates are off\.\s*Update it$/)
+    // Each link opens that plugin's update on the Plugins page.
+    const links = [...el.querySelectorAll<HTMLAnchorElement>('[data-testid="plugin-outcomes"] a')].map((a) => a.getAttribute('href'))
+    expect(links).toEqual(['/plugins?update=runewatt.samsung_tv', '/plugins?update=runewatt.awair'])
   })
 
   it('sets when Runewatt updates itself and whether plugins do, in one place', async () => {

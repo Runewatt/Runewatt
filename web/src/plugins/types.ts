@@ -1,7 +1,9 @@
 // Proposed Runewatt plugin management API (served over the same WebSocket as HA's API,
 // under the `runewatt/` command namespace so real HA clients ignore it).
 //
-//   runewatt/plugins/list                      -> InstalledPlugin[]
+//   runewatt/plugins/list                      -> InstalledPlugin[]  (with `update` when Runewatt's own
+//     catalogs have a newer release: PluginUpdate; Review update = inspect + plan its `ref`, then
+//     install it with accept_changes when the plan's diff needs consent)
 //   runewatt/plugins/search  {query?}          -> RegistryPlugin[]
 //   runewatt/plugins/inspect {ref}             -> RegistryPlugin          (full manifest + requested capabilities)
 //   runewatt/plugins/install {ref, grants[]}   -> InstalledPlugin
@@ -24,7 +26,8 @@
 //   runewatt/plugins/catalog_status / refresh_catalog -> CatalogStatus
 //   runewatt/plugins/worker                    -> PluginProcess  (the separate plugin process)
 //   runewatt/plugins/subscribe                 -> events: PluginStatsEvent  (every ~2s)
-//   runewatt/plugins/attention                 -> events: {plugins: {setup, broken}} now and on change
+//   runewatt/plugins/attention                 -> events: {plugins: {setup, broken, updates?: [{id, version}]}}
+//     now and on change (`updates`: releases held for the owner's OK)
 
 import { locale, t, type Key } from '@/i18n'
 
@@ -69,7 +72,8 @@ export interface Consent {
 }
 
 export interface ConsentDiff {
-  new_capabilities: { capability: string; risk: 'low' | 'review' | 'high'; justification: string }[]
+  /** `id` and `scope` as on a CapabilityRequest, so it can be said in words (newer servers). */
+  new_capabilities: { capability: string; risk: 'low' | 'review' | 'high'; justification: string; id?: string; scope?: string[] }[]
   removed_capabilities: string[]
   network_allow_added: string[]
   insecure_http_enabled: boolean
@@ -427,6 +431,28 @@ export interface GithubUpdate {
   latest: string
 }
 
+/**
+ * Why a newer release from Runewatt's own catalogs didn't install by itself:
+ * `review` it asks for more than was approved; `not_official` it isn't signed by Runewatt's own keys;
+ * `auto_update_off` it asks for nothing new, but automatic updates are off; `failed` the last try failed;
+ * `pending` the next check installs it.
+ */
+export type UpdateHeld = 'review' | 'not_official' | 'auto_update_off' | 'failed' | 'pending'
+
+/** A newer release an installed plugin can take (`update` on runewatt/plugins/list). */
+export interface PluginUpdate {
+  /** What to inspect, plan and install (`id@version`). */
+  ref: string
+  version: string
+  held: UpdateHeld
+  /** The owner has to approve it (review, not_official): counted on the navigation. */
+  needs_ok: boolean
+  /** The server's own words for why it waits (English). */
+  reason?: string
+  /** What it asks for beyond what was approved, when that's why it waits. */
+  changes?: ConsentDiff
+}
+
 export interface InstalledPlugin extends RegistryPlugin {
   plugin_id: string
   status: PluginStatus
@@ -445,6 +471,8 @@ export interface InstalledPlugin extends RegistryPlugin {
   warnings?: string[]
   /** Waiting for its owner: settings it requires are empty, or its setup says to set it up or pair it. */
   needs_setup?: boolean
+  /** A newer release from Runewatt's own catalogs (absent when it's up to date, or on older servers). */
+  update?: PluginUpdate
 }
 
 export interface PluginStatsEvent {
@@ -562,6 +590,22 @@ export function riskOf(c: CapabilityRequest): Risk {
   if (c.id === 'events:subscribe' && !unscoped && c.scope!.every((s) => FILTERED_EVENTS.includes(s))) return 'low'
   if (unscoped && info.risk === 'medium' && ['network:http', 'entities:read'].includes(c.id)) return 'high'
   return info.risk
+}
+
+/** A capability an update newly asks for, as a request the consent sheet can say in words.
+ *  Older servers send only its string: the kind is the longest one the table knows that starts it. */
+export function diffRequest(c: ConsentDiff['new_capabilities'][number]): CapabilityRequest {
+  let id = c.id
+  let scope = c.scope
+  if (!id) {
+    const kind = Object.keys(CAPABILITY_INFO)
+      .filter((k) => c.capability === k || c.capability.startsWith(`${k}:`))
+      .sort((a, b) => b.length - a.length)[0]
+    id = kind ?? c.capability
+    const rest = kind ? c.capability.slice(kind.length + 1) : ''
+    scope = rest && rest !== '*' ? [rest] : []
+  }
+  return { id, capability: c.capability, scope, justification: c.justification, risk: c.risk }
 }
 
 export function capabilityInfo(id: string): CapabilityInfo {

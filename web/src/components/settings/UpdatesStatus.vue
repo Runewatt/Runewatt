@@ -51,8 +51,11 @@ const nameOf = (id: string) => plugins.installed.find((p) => p.id === id)?.name 
 function outcomeText(o: PluginOutcome): string {
   const vars = { name: nameOf(o.id), from: o.from, to: o.to, reason: o.reason ?? '' }
   if (o.outcome === 'updated') return t('upd.plugin_updated', vars)
+  if (o.outcome === 'available') return t('upd.plugin_available', vars)
   return t(o.outcome === 'review' ? 'upd.plugin_review' : 'upd.plugin_failed', vars)
 }
+/** The plugin's card on the Plugins page, with its update open for review. */
+const reviewLink = (o: PluginOutcome) => ({ path: '/plugins', query: { update: o.id } })
 </script>
 
 <template>
@@ -116,7 +119,9 @@ function outcomeText(o: PluginOutcome): string {
     <ul v-if="outcomes.length" class="outcomes" data-testid="plugin-outcomes">
       <li v-for="o in outcomes" :key="o.id" :class="o.outcome">
         {{ outcomeText(o) }}
-        <RouterLink v-if="o.outcome === 'review'" to="/plugins">{{ t('upd.plugin_review_link') }}</RouterLink>
+        <RouterLink v-if="o.outcome === 'review' || o.outcome === 'available'" :to="reviewLink(o)" data-testid="review-link">{{
+          t(o.outcome === 'review' ? 'upd.plugin_review_link' : 'upd.plugin_update_link')
+        }}</RouterLink>
       </li>
     </ul>
 

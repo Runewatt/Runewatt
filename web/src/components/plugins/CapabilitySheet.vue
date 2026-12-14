@@ -8,16 +8,18 @@ import PermissionChoices from './PermissionChoices.vue'
 import ConfigForm from './ConfigForm.vue'
 import SetupPanel from './SetupPanel.vue'
 import { usePlugins } from '@/stores/plugins'
-import { grantKey, riskOf, trustTier, type ConsentDiff, type InstalledPlugin, type RegistryPlugin } from '@/plugins/types'
-import { locale, t } from '@/i18n'
+import { capabilityInfo, diffRequest, grantKey, riskOf, trustTier, type ConsentDiff, type InstalledPlugin, type RegistryPlugin, type Risk } from '@/plugins/types'
+import { locale, t, type Key } from '@/i18n'
 
 const props = defineProps<{
   plugin: RegistryPlugin | InstalledPlugin | null
   mode: 'install' | 'edit'
   /** For an upgrade that widens what was approved: what changed (shown first, must be acknowledged). */
   diff?: ConsentDiff | null
+  /** Reviewing an update of an installed plugin: the version it replaces and the grants to start from. */
+  upgrade?: { from: string; grants: string[] } | null
 }>()
-const emit = defineEmits<{ close: []; confirm: [grants: string[]]; config: [config: Record<string, unknown>] }>()
+const emit = defineEmits<{ close: []; confirm: [grants: string[]]; config: [config: Record<string, unknown>]; later: [] }>()
 
 const granted = ref<Set<string>>(new Set())
 const acknowledged = ref(false)
@@ -25,14 +27,26 @@ const packageDetails = ref<HTMLDetailsElement | null>(null)
 const resourceLimits = ref<HTMLElement | null>(null)
 
 watch(
-  () => props.plugin,
-  (p) => {
+  () => [props.plugin, props.upgrade] as const,
+  ([p, upgrade]) => {
     acknowledged.value = false
     if (!p) return
-    granted.value = new Set('grants' in p ? p.grants : p.capabilities.map(grantKey))
+    granted.value = new Set(upgrade ? upgrade.grants : 'grants' in p ? p.grants : p.capabilities.map(grantKey))
   },
   { immediate: true },
 )
+
+const RISK_LABEL: Record<Risk, Key> = { low: 'cps.r_low', medium: 'cps.r_medium', high: 'cps.r_high' }
+/** What an update newly asks for, in words, each with its risk. */
+const newCaps = computed(() =>
+  (props.diff?.new_capabilities ?? []).map((c) => {
+    const req = diffRequest(c)
+    const info = capabilityInfo(req.id)
+    return { key: c.capability, title: info.title, text: info.describe(req.scope), risk: riskOf(req), why: c.justification }
+  }),
+)
+/** The rest of what changed (hosts, plain HTTP, entity types, limits, signer), as the server says it. */
+const otherChanges = computed(() => (props.diff?.summary ?? []).filter((line) => !newCaps.value.length || !line.startsWith('new capability ')))
 
 const caps = computed(() => (props.plugin?.capabilities ?? []).map(c => ({ ...c, key: grantKey(c), risk: riskOf(c) })))
 const consent = computed(() => props.plugin?.consent)
@@ -95,7 +109,8 @@ function inspectLimits() {
       <div class="top">
         <div>
           <div class="title-row">
-            <h2 id="cap-title">{{ t(mode === 'install' ? 'cps.install_q' : plugin.setup ? 'setup.manage' : 'cps.perms_of', { name: plugin.name }) }}</h2>
+            <h2 v-if="upgrade" id="cap-title">{{ t('cps.update_q', { name: plugin.name, from: upgrade.from, to: plugin.version }) }}</h2>
+            <h2 v-else id="cap-title">{{ t(mode === 'install' ? 'cps.install_q' : plugin.setup ? 'setup.manage' : 'cps.perms_of', { name: plugin.name }) }}</h2>
             <PluginVersion :version="plugin.version" />
           </div>
         </div>
@@ -108,10 +123,17 @@ function inspectLimits() {
 
       <ProvenanceBlock :provenance="plugin.provenance" />
 
-      <section v-if="diff" class="diff" aria-labelledby="diff-h">
+      <section v-if="diff" class="diff" aria-labelledby="diff-h" data-testid="update-diff">
         <h3 id="diff-h">{{ t('cps.diff_h') }}</h3>
-        <ul>
-          <li v-for="line in diff.summary" :key="line">{{ line }}</li>
+        <ul v-if="newCaps.length" class="diff-caps">
+          <li v-for="c in newCaps" :key="c.key" :data-risk="c.risk" :data-grant="c.key">
+            <span class="dc-title">{{ c.title }} <span class="risk" :class="c.risk">{{ t(RISK_LABEL[c.risk]) }}</span></span>
+            <span class="dc-text">{{ c.text }}</span>
+            <span v-if="c.why" class="dc-why">{{ t('cps.diff_why', { why: c.why }) }}</span>
+          </li>
+        </ul>
+        <ul v-if="otherChanges.length" class="diff-other">
+          <li v-for="line in otherChanges" :key="line">{{ line }}</li>
         </ul>
       </section>
 
@@ -223,9 +245,10 @@ function inspectLimits() {
           <span>{{ ackText }}</span>
         </label>
         <div class="foot-actions">
-        <button class="btn btn-ghost" type="button" @click="emit('close')">{{ t(mode === 'edit' ? 'gen.done' : 'gen.cancel') }}</button>
-        <button class="btn btn-primary" type="button" :disabled="needsAck && !acknowledged" @click="emit('confirm', [...granted])">
-          {{ mode === 'edit' ? t('cps.save') : diff ? t('cps.update') : isTheme ? t('cps.install_pack') : t('cps.install') }}
+        <button v-if="upgrade" class="btn btn-ghost" type="button" data-testid="update-later" @click="emit('later')">{{ t('cps.not_now') }}</button>
+        <button v-else class="btn btn-ghost" type="button" @click="emit('close')">{{ t(mode === 'edit' ? 'gen.done' : 'gen.cancel') }}</button>
+        <button class="btn btn-primary" type="button" data-testid="sheet-confirm" :disabled="needsAck && !acknowledged" @click="emit('confirm', [...granted])">
+          {{ mode === 'edit' ? t('cps.save') : upgrade && diff ? t('cps.approve_update') : diff || upgrade ? t('cps.update') : isTheme ? t('cps.install_pack') : t('cps.install') }}
         </button>
         </div>
       </footer>
@@ -324,6 +347,45 @@ function inspectLimits() {
   margin: 0;
   padding-left: 18px;
   font-size: var(--t-s);
+}
+.diff .diff-caps {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.diff-caps li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: var(--radius-s);
+  background: color-mix(in oklab, var(--surface) 70%, transparent);
+}
+.dc-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-weight: 650;
+  font-size: var(--t-m);
+}
+.dc-text,
+.dc-why {
+  overflow-wrap: anywhere;
+}
+.dc-why {
+  color: var(--ink-muted);
+}
+.risk {
+  font-size: var(--t-xs);
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+.risk.medium {
+  color: var(--warn);
+}
+.risk.high {
+  color: var(--danger);
 }
 .note {
   display: flex;

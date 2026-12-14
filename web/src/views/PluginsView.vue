@@ -19,6 +19,7 @@ import Sheet from '@/components/Sheet.vue'
 import ThemePackPreview from '@/components/plugins/ThemePackPreview.vue'
 import RegistryAccounts from '@/components/plugins/RegistryAccounts.vue'
 import { usePlugins } from '@/stores/plugins'
+import { usePluginUpdates } from '@/stores/pluginUpdates'
 import { useHass } from '@/stores/hass'
 import type { ConsentDiff, FoundPlugin, GithubAccount, InstalledPlugin, PluginStatus, RegistryPlugin, WorkerStatus, WorkerTier } from '@/plugins/types'
 import { capabilityInfo, riskOf } from '@/plugins/types'
@@ -50,7 +51,10 @@ const matches = (p: RegistryPlugin) => {
 }
 const installedPlugins = computed(() => plugins.installed.filter((p) => !isTheme(p) && matches(p)))
 const installedThemes = computed(() => plugins.installed.filter((p) => isTheme(p) && matches(p)))
-const listed = computed(() => onlyThemes.value ? installedThemes.value : installedPlugins.value)
+/** Installed plugins and theme packs with an update from Runewatt's catalogs; the Updates chip lists only them. */
+const withUpdates = computed(() => plugins.installed.filter((p) => p.update && matches(p)))
+const onlyUpdates = ref(false)
+const listed = computed(() => onlyUpdates.value ? withUpdates.value : onlyThemes.value ? installedThemes.value : installedPlugins.value)
 const catalogMatches = computed(() => plugins.results.filter(matches))
 const catalogPlugins = computed(() => catalogMatches.value.filter((p) => !isTheme(p)))
 const catalogThemes = computed(() => catalogMatches.value.filter(isTheme))
@@ -68,7 +72,58 @@ const capsFor = (p: RegistryPlugin) => [...new Map(p.capabilities.map((c) => [ca
 const tagsFor = (p: RegistryPlugin, catalog = false) =>
   [...new Set(p.tags ?? [p.category])].filter((x) => x !== 'utility' && x !== 'theme' && !(catalog && x === p.category)).slice(0, 6)
 
-const sheet = ref<{ plugin: RegistryPlugin | InstalledPlugin; mode: 'install' | 'edit'; diff?: ConsentDiff | null } | null>(null)
+const sheet = ref<{
+  plugin: RegistryPlugin | InstalledPlugin
+  mode: 'install' | 'edit'
+  diff?: ConsentDiff | null
+  /** Reviewing an installed plugin's update: which one, the version it replaces and the grants to start from. */
+  upgrade?: { pluginId: string; from: string; grants: string[] }
+} | null>(null)
+
+// An update from Runewatt's own catalogs: held for the owner's OK when it asks for more than was approved (or isn't
+// Runewatt's own), or just available when automatic updates are off. Review update opens the consent sheet on what
+// changed; Not now keeps it on the card but stops counting it on the navigation.
+const later = usePluginUpdates()
+const reviewing = ref('')
+/** Updates that need the owner's OK and haven't been put off: the banner's count. */
+const needsOk = computed(() => plugins.installed.filter((p) => p.update?.needs_ok && !later.putOffNow(p.plugin_id, p.update.version)))
+async function reviewUpdate(p: InstalledPlugin) {
+  if (!p.update || reviewing.value) return
+  reviewing.value = p.plugin_id
+  try {
+    const prepared = await plugins.prepareUpdate(p)
+    if (prepared) sheet.value = { plugin: prepared.plugin, mode: 'install', diff: prepared.diff, upgrade: { pluginId: p.plugin_id, from: p.version, grants: prepared.grants } }
+  } finally {
+    reviewing.value = ''
+  }
+}
+function putOff() {
+  const up = sheet.value?.upgrade
+  if (up && sheet.value) {
+    later.putOff(up.pluginId, sheet.value.plugin.version)
+    useToasts().push(t('pv.upd_later', { name: sheet.value.plugin.name }))
+  }
+  sheet.value = null
+}
+/** The banner's button: the one update, or the list of them. */
+function showUpdates() {
+  if (needsOk.value.length === 1) void reviewUpdate(needsOk.value[0]!)
+  else {
+    q.value = ''
+    onlyUpdates.value = true
+  }
+}
+const UPDATE_HINT: Record<NonNullable<InstalledPlugin['update']>['held'], Key> = {
+  review: 'pv.upd_h_review',
+  not_official: 'pv.upd_h_not_official',
+  auto_update_off: 'pv.upd_h_off',
+  failed: 'pv.upd_h_failed',
+  pending: 'pv.upd_h_pending',
+}
+function updateHint(p: InstalledPlugin): string {
+  const u = p.update!
+  return t(UPDATE_HINT[u.held] ?? 'pv.upd_h_off', { reason: u.reason ?? '' })
+}
 
 /** Open the install sheet with the real manifest (network listings are inspected first) and,
  *  for an upgrade, the consent diff. */
@@ -146,7 +201,19 @@ async function revealRoute() {
   tab.value = route.query.network !== undefined ? 'network' : route.query.browse !== undefined || route.query.plugin ? 'browse' : 'installed'
   kind.value = route.query.browse === 'theme' ? 'themes' : 'plugins'
   q.value = ''
+  onlyUpdates.value = false
   sheet.value = null
+  // ?update=<id> (from the Updates panel): review that plugin's update.
+  const upd = route.query.update
+  if (typeof upd === 'string') {
+    if (!ready) return
+    const p = plugins.installed.find((x) => officialPluginId(x.plugin_id) === officialPluginId(upd))
+    if (p?.update) {
+      kind.value = isTheme(p) ? 'themes' : 'plugins'
+      await reviewUpdate(p)
+    } else onlyUpdates.value = true
+    return
+  }
   const id = route.query.plugin
   if (!ready || typeof id !== 'string') return
   const installed = plugins.installed.find(p => officialPluginId(p.id) === officialPluginId(id))
@@ -173,7 +240,7 @@ async function refreshPage() {
   await plugins.search('')
   if (!alive || epoch !== loadEpoch) return
   ready = true
-  if (route.query.plugin) await revealRoute()
+  if (route.query.plugin || route.query.update) await revealRoute()
   account.value = await plugins.githubAccount()
 }
 onMounted(refreshPage)
@@ -276,12 +343,12 @@ const highRisk = (p: RegistryPlugin) =>
 async function confirm(grants: string[]) {
   if (!sheet.value) return
   const selected = sheet.value
-  const { plugin, mode, diff } = sheet.value
+  const { plugin, mode, diff, upgrade } = sheet.value
   if (mode === 'install') {
-    if (await plugins.install(plugin, grants, !!diff)) {
+    if (await plugins.install(plugin, grants, !!diff, !!upgrade)) {
       if (sheet.value !== selected) return
       const installed = plugins.installed.find(p => officialPluginId(p.id) === officialPluginId(plugin.id))
-      sheet.value = installed && !isTheme(plugin) && (installed.setup || installed.config_schema?.properties)
+      sheet.value = installed && !upgrade && !isTheme(plugin) && (installed.setup || installed.config_schema?.properties)
         ? { plugin: installed, mode: 'edit' } : null
       tab.value = 'installed'
       kind.value = isTheme(plugin) ? 'themes' : 'plugins'
@@ -323,6 +390,16 @@ async function saveConfig(config: Record<string, unknown>) {
         </p>
         <button class="btn btn-small" type="button" @click="plugins.refreshCatalog()">{{ t('gen.try_again') }}</button>
       </div>
+      <div v-if="needsOk.length" class="upd-banner" role="status" data-testid="updates-banner">
+        <Icon name="shield" :size="20" />
+        <p>
+          <strong>{{ t('pv.upd_banner', { count: needsOk.length }) }}</strong>
+          {{ t('pv.upd_banner_p', { count: needsOk.length }) }}
+        </p>
+        <button class="btn btn-small btn-primary" type="button" data-testid="updates-banner-btn" :disabled="!!reviewing" @click="tab = 'installed'; showUpdates()">
+          {{ t(needsOk.length === 1 ? 'pv.review_update' : 'pv.upd_show') }}
+        </button>
+      </div>
       <div class="bar-row">
         <div class="tabs" role="tablist" v-roving :aria-label="t('nav.plugins')">
           <button role="tab" type="button" class="tab" :aria-selected="tab === 'installed'" aria-controls="panel-installed" id="tab-installed" @click="tab = 'installed'">
@@ -347,11 +424,12 @@ async function saveConfig(config: Record<string, unknown>) {
       <section v-show="tab === 'installed'" id="panel-installed" role="tabpanel" aria-labelledby="tab-installed">
         <div class="browse-row">
           <div class="filters" role="group" :aria-label="t('pv.installed')">
-            <button type="button" class="fchip" data-testid="installed-plugins" :aria-pressed="kind === 'plugins'" @click="kind = 'plugins'"><Icon name="package" :size="15" />{{ t('nav.plugins') }} <span class="count">{{ installedPlugins.length }}</span></button>
-            <button type="button" class="fchip" data-testid="installed-themes" :aria-pressed="kind === 'themes'" @click="kind = 'themes'"><Icon name="brush" :size="15" />{{ t('pv.themes') }} <span class="count">{{ installedThemes.length }}</span><NewPip id="installed-kinds" /></button>
+            <button type="button" class="fchip" data-testid="installed-plugins" :aria-pressed="kind === 'plugins' && !onlyUpdates" @click="kind = 'plugins'; onlyUpdates = false"><Icon name="package" :size="15" />{{ t('nav.plugins') }} <span class="count">{{ installedPlugins.length }}</span></button>
+            <button type="button" class="fchip" data-testid="installed-themes" :aria-pressed="kind === 'themes' && !onlyUpdates" @click="kind = 'themes'; onlyUpdates = false"><Icon name="brush" :size="15" />{{ t('pv.themes') }} <span class="count">{{ installedThemes.length }}</span><NewPip id="installed-kinds" /></button>
+            <button v-if="withUpdates.length || onlyUpdates" type="button" class="fchip" data-testid="installed-updates" :aria-pressed="onlyUpdates" @click="onlyUpdates = !onlyUpdates"><Icon name="download" :size="15" />{{ t('pv.updates') }} <span class="count">{{ withUpdates.length }}</span></button>
           </div>
         </div>
-        <details v-if="proc?.enabled && !onlyThemes" class="process" data-testid="plugin-process" :open="procTrouble || undefined">
+        <details v-if="proc?.enabled && !onlyThemes && !onlyUpdates" class="process" data-testid="plugin-process" :open="procTrouble || undefined">
           <summary>
             <Icon name="shield" :size="20" />
             <span class="process-sum">
@@ -419,6 +497,13 @@ async function saveConfig(config: Record<string, unknown>) {
                   t('pv.gh_update', { latest: plugins.githubUpdates[p.id]!.latest, repo: plugins.githubUpdates[p.id]!.repo, installed: plugins.githubUpdates[p.id]!.installed })
                 }}<NewPip id="github-updates" />
               </p>
+              <p v-if="p.update" class="upd-note" :class="{ ask: p.update.needs_ok }" data-testid="plugin-update" :data-held="p.update.held">
+                <Icon :name="p.update.needs_ok ? 'shield' : 'download'" :size="16" />
+                <span>
+                  <strong>{{ t(p.update.needs_ok ? 'pv.upd_needs_ok' : 'pv.upd_available', { version: p.update.version }) }}</strong>
+                  {{ updateHint(p) }}<NewPip id="update-review" />
+                </span>
+              </p>
               <p v-if="rowStatus(p) === 'needs_setup'" class="err warn" role="status"><Icon name="sliders" :size="16" />{{ setupHint(p) }}</p>
               <p v-else-if="(p.status === 'crashed' || p.status === 'invalid') && p.last_error" class="err" role="alert"><Icon name="alert" :size="16" />{{ errorText(p.last_error, true) }}</p>
               <p v-else-if="p.status === 'retrying'" class="err warn" role="status"><Icon name="clock" :size="16" />{{ t('pv.retrying', { error: errorText(p.last_error ?? '') }) }}<NewPip id="plugin-retrying" /></p>
@@ -452,6 +537,17 @@ async function saveConfig(config: Record<string, unknown>) {
               >
                 <Icon name="download" :size="16" />{{ updating === p.id ? t('atc.looking') : t('pv.update_to', { version: plugins.githubUpdates[p.id]!.latest }) }}
               </button>
+              <button
+                v-if="p.update && p.status !== 'invalid'"
+                class="btn btn-small"
+                :class="{ 'btn-primary': p.update.needs_ok }"
+                type="button"
+                data-testid="review-update"
+                :disabled="reviewing === p.plugin_id"
+                @click="reviewUpdate(p)"
+              >
+                <Icon name="download" :size="16" />{{ reviewing === p.plugin_id ? t('atc.looking') : p.update.needs_ok ? t('pv.review_update') : t('pv.update_to', { version: p.update.version }) }}
+              </button>
               <button v-if="p.status === 'invalid'" class="btn btn-small btn-primary" type="button" @click="plugins.uninstall(p)"><Icon name="trash" :size="16" />{{ t('ap.remove') }}</button>
               <button v-else-if="(p.status === 'crashed' || p.status === 'retrying') && rowStatus(p) !== 'needs_setup'" class="btn btn-small" :class="{ 'btn-primary': p.status === 'crashed' }" type="button" @click="plugins.setEnabled(p, true)"><Icon name="restart" :size="16" />{{ t(p.status === 'retrying' ? 'pv.try_now' : 'pv.restart') }}</button>
               <button v-else-if="p.status === 'disabled' || p.status === 'stopped'" class="btn btn-small" type="button" @click="plugins.setEnabled(p, true)"><Icon name="play" :size="14" filled />{{ t('pv.start') }}</button>
@@ -461,6 +557,7 @@ async function saveConfig(config: Record<string, unknown>) {
           </li>
           <template v-if="!listed.length && !plugins.loading">
             <li v-if="q.trim()" class="none">{{ t('pv.no_match_installed', { q: q.trim() }) }}</li>
+            <li v-else-if="onlyUpdates" class="none">{{ t('pv.upd_none') }}</li>
             <li v-else-if="onlyThemes" class="none">
               {{ t('pv.no_themes') }} <button class="link" type="button" @click="kind = 'themes'; tab = 'browse'">{{ t('pv.browse_themes') }}</button>
             </li>
@@ -584,7 +681,9 @@ async function saveConfig(config: Record<string, unknown>) {
       :plugin="sheet?.plugin ?? null"
       :mode="sheet?.mode ?? 'install'"
       :diff="sheet?.diff ?? null"
+      :upgrade="sheet?.upgrade ?? null"
       @close="sheet = null"
+      @later="putOff"
       @confirm="confirm"
       @config="saveConfig"
     />
@@ -595,6 +694,41 @@ async function saveConfig(config: Record<string, unknown>) {
 .entity-count { background: var(--selection-soft); color: color-mix(in oklab, var(--selection) 70%, var(--ink)); }
 .entity-count strong { font-size: var(--t-l); }
 
+.upd-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-m);
+  background: var(--warn-soft);
+}
+.upd-banner p {
+  flex: 1 1 220px;
+  min-width: 0;
+  font-size: var(--t-s);
+}
+.upd-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  font-size: var(--t-s);
+}
+.upd-note :deep(svg) {
+  flex: none;
+  margin-top: 2px;
+}
+.upd-note.ask {
+  background: var(--warn-soft);
+}
+.upd-note.ask :deep(svg) {
+  color: var(--warn);
+}
 .upd {
   display: flex;
   align-items: center;
@@ -1186,6 +1320,7 @@ async function saveConfig(config: Record<string, unknown>) {
 
 .filters {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 .fchip {

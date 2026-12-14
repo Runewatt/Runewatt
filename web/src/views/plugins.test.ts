@@ -5,6 +5,9 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import PluginsView from './PluginsView.vue'
 import { useHass } from '@/stores/hass'
 import { usePlugins } from '@/stores/plugins'
+import { useAttention } from '@/stores/attention'
+import { usePluginUpdates } from '@/stores/pluginUpdates'
+import { MOCK_UPDATES } from '@/plugins/mockRegistry'
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -22,6 +25,93 @@ afterEach(() => {
   app = null
   document.body.innerHTML = ''
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+/** The Plugins page on the demo house, recording what it sends. */
+async function mountPage(path = '/plugins') {
+  const kept = new Map<string, string>()
+  vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) })
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/plugins', component: PluginsView }] })
+  const el = document.createElement('div'); document.body.append(el)
+  app = createApp({ template: '<RouterView />' }).use(createPinia()).use(router)
+  app.directive('roving', {})
+  const hass = useHass()
+  await hass.connectDemo()
+  const conn = hass.conn!
+  const real = conn.sendMessagePromise.bind(conn)
+  const sent: Record<string, unknown>[] = []
+  vi.spyOn(conn, 'sendMessagePromise').mockImplementation(((msg: Record<string, unknown>) => {
+    sent.push(msg)
+    return real(msg as never)
+  }) as typeof conn.sendMessagePromise)
+  await router.push(path); app.mount(el)
+  await until(() => usePlugins().installed.length > 0)
+  return { el, router, sent }
+}
+
+const hueUpdate = MOCK_UPDATES.find((u) => u.id === 'hue')!
+const hueCard = () => [...document.querySelectorAll<HTMLElement>('.installed .inst')].find((c) => c.querySelector('[data-testid="plugin-update"]'))
+
+describe('plugin updates that need the owner', () => {
+  it('keeps the update on the card after Not now, but stops asking', async () => {
+    const { sent } = await mountPage()
+    await until(() => !!hueCard())
+    hueCard()!.querySelector<HTMLButtonElement>('[data-testid="review-update"]')!.click()
+    await until(() => !!document.querySelector('[data-testid="update-later"]'))
+    document.querySelector<HTMLButtonElement>('[data-testid="update-later"]')!.click()
+    await until(() => !document.querySelector('[data-testid="update-diff"]'))
+    expect(sent.some((m) => m.type === 'runewatt/plugins/install')).toBe(false)
+    expect(usePluginUpdates().putOffNow('hue', '1.5.0')).toBe(true)
+    expect(hueCard()).toBeTruthy()
+    expect(document.querySelector('[data-testid="updates-banner"]')).toBeNull()
+    await until(() => useAttention().updates.length === 1)
+    expect(useAttention().counts['/plugins']).toBe(2)
+  })
+
+  it('opens the review from a link to the plugin, and lists only updates from the filter', async () => {
+    const { el, router } = await mountPage('/plugins?update=hue')
+    await until(() => !!document.querySelector('[data-testid="update-diff"]'))
+    expect(document.body.textContent).toContain('to 1.5.0?')
+    await router.push('/plugins')
+    await until(() => !document.querySelector('[data-testid="update-diff"]'))
+    el.querySelector<HTMLButtonElement>('[data-testid="installed-updates"]')!.click()
+    await wait(30)
+    const cards = [...el.querySelectorAll('.installed .inst')]
+    expect(cards.length).toBe(1)
+    expect(cards[0]!.querySelector('[data-testid="plugin-update"]')).not.toBeNull()
+  })
+
+  // Last: the demo house keeps the installed release for the rest of the file.
+  it('says so on the card and in a banner, and approving installs the release with the changes accepted', async () => {
+    const { sent } = await mountPage()
+    await until(() => !!hueCard())
+    const note = hueCard()!.querySelector('[data-testid="plugin-update"]')!
+    expect(note.getAttribute('data-held')).toBe('review')
+    expect(note.textContent).toContain('Update 1.5.0 needs your OK.')
+    expect(document.querySelector('[data-testid="updates-banner"]')?.textContent).toContain('1 plugin update needs your OK')
+    const review = hueCard()!.querySelector<HTMLButtonElement>('[data-testid="review-update"]')!
+    expect(review.textContent).toContain('Review update')
+    expect(review.classList.contains('btn-primary')).toBe(true)
+    review.click()
+    await until(() => !!document.querySelector('[data-testid="update-diff"]'))
+    // Each new capability in plain words, with how much it lets the plugin do.
+    const caps = [...document.querySelectorAll<HTMLElement>('[data-testid="update-diff"] .diff-caps li')]
+    expect(caps.length).toBe(3)
+    expect(caps.map((c) => c.dataset.risk)).toContain('medium')
+    expect(caps.every((c) => !c.textContent?.includes('lan:'))).toBe(true)
+    const confirm = document.querySelector<HTMLButtonElement>('[data-testid="sheet-confirm"]')!
+    expect(confirm.textContent).toContain('Approve and update')
+    const ack = document.querySelector<HTMLInputElement>('.foot .ack input'); if (ack) { ack.click(); await wait(20) }
+    confirm.click()
+    await until(() => sent.some((m) => m.type === 'runewatt/plugins/install'))
+    const install = sent.find((m) => m.type === 'runewatt/plugins/install')!
+    expect(install).toMatchObject({ ref: hueUpdate.ref, accept_changes: true, expected_sha256: hueUpdate.provenance?.digest })
+    // The card now shows the new release, with nothing left to review.
+    await until(() => !hueCard() && usePlugins().installed.some((p) => p.id === 'hue' && p.version === '1.5.0'))
+    expect(document.querySelector('[data-testid="updates-banner"]')).toBeNull()
+    await until(() => useAttention().updates.length === 0)
+  })
 })
 
 describe('plugins page', () => {

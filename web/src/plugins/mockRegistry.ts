@@ -1,4 +1,4 @@
-import type { Discovered, FoundPlugin, InstalledPlugin, RegistryPlugin } from './types'
+import type { ConsentDiff, Discovered, FoundPlugin, InstalledPlugin, PluginUpdate, RegistryPlugin } from './types'
 import { demoPackRegistry } from '@/dashboards/mock'
 
 // Demo-mode catalog. Trust tiers are shown the way the real server reports them: "Verified
@@ -94,6 +94,50 @@ export const MOCK_REGISTRY: RegistryPlugin[] = [
   // Theme packs (appearance only): the official packs from plugins/themes.
   ...demoPackRegistry(),
 ]
+
+/** Newer releases in the demo's catalog than the ones installed. Philips Hue 1.5.0 adds Hue Sync boxes, and asks
+ *  for more than was approved, so it waits for the owner's OK as the real server holds such an update. */
+export const MOCK_UPDATES: RegistryPlugin[] = (() => {
+  const hue = MOCK_REGISTRY.find((p) => p.id === 'hue')!
+  return [{
+    ...hue, ref: 'ghcr.io/lumen-labs/runewatt-hue:1.5.0', version: '1.5.0', updated: '2026-12-11', size_bytes: 1_910_000,
+    summary: 'Hue lights, rooms, scenes and sensors, with live updates and button or dial actions for automations. Now with Hue Sync boxes.',
+    capabilities: [
+      ...hue.capabilities,
+      { id: 'lan:discover:ssdp', capability: 'lan:discover:ssdp:hue-sync', scope: ['Hue Sync'], risk: 'low', justification: 'Finds your Hue Sync box.' },
+      { id: 'lan:http', capability: 'lan:http:{config.sync_box}', scope: ['{config.sync_box}'], risk: 'review', justification: 'Switches the Sync box between video, music and game modes.' },
+      { id: 'lan:wol', capability: 'lan:wol:{config.sync_box_mac}', scope: ['{config.sync_box_mac}'], risk: 'low', justification: 'Wakes the Sync box from standby.' },
+    ],
+    provenance: { ...hue.provenance, commit: '5d81e07', transparency_log_index: 152_330_118, digest: sha('hue@1.5.0') },
+    consent: { ...hue.consent!, entity_domains: [...hue.consent!.entity_domains, { domain: 'select', sensitive: false }] },
+  }]
+})()
+
+/** What an update in MOCK_UPDATES asks for beyond the installed release, as `runewatt/plugins/plan` says it. */
+export function mockUpdateDiff(next: RegistryPlugin, installed: RegistryPlugin): ConsentDiff {
+  const had = new Set(installed.capabilities.map((c) => c.capability ?? c.id))
+  const added = next.capabilities.filter((c) => !had.has(c.capability ?? c.id))
+  const word = { low: 'Low', review: 'Review', high: 'High' } as const
+  const oldDomains = new Set(installed.consent?.entity_domains.map((d) => d.domain))
+  const domains = (next.consent?.entity_domains ?? []).filter((d) => !oldDomains.has(d.domain)).map((d) => d.domain)
+  const new_capabilities = added.map((c) => ({ capability: c.capability ?? c.id, risk: c.risk ?? 'review', justification: c.justification, id: c.id, scope: c.scope ?? [] }))
+  return {
+    new_capabilities, removed_capabilities: [], network_allow_added: [], insecure_http_enabled: false, domains_added: [],
+    entity_domains_added: domains, sensitive_entity_domains_added: [],
+    summary: [...new_capabilities.map((c) => `new capability ${c.capability} (${word[c.risk]})`), ...(domains.length ? [`may create entities in ${domains.join(', ')}`] : [])],
+    max_risk: new_capabilities.some((c) => c.risk === 'high') ? 'high' : 'review',
+  }
+}
+
+const newer = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true }) > 0
+
+/** The newer release in the demo's catalog an installed plugin can take (`update` on runewatt/plugins/list). */
+export function mockUpdateFor(p: InstalledPlugin): PluginUpdate | undefined {
+  const next = MOCK_UPDATES.find((u) => u.id === p.id)
+  if (!next || !newer(next.version, p.version)) return undefined
+  const changes = mockUpdateDiff(next, p)
+  return { ref: next.ref, version: next.version, held: 'review', needs_ok: true, reason: `it asks for ${changes.summary.join('; ')}`, changes }
+}
 
 const MB = 1024 * 1024
 
