@@ -22,6 +22,7 @@
   "frigate": "runewatt.frigate",
   "fritzbox": "runewatt.fritzbox",
   "fronius": "runewatt.fronius",
+  "google_cast": "runewatt.google-cast",
   "google_drive": "runewatt.google_drive",
   "gotify": "runewatt.gotify",
   "govee_lights": "runewatt.govee",

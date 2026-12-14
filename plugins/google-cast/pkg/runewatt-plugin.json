@@ -1,0 +1,67 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.google-cast",
+  "name": "Google Cast",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": ["runewatt:lan@0.1.0"],
+  "setup": {
+    "instructions": "Cast devices are found on the network by themselves: Chromecasts, Google TV, Nest and Google Home speakers and displays, TVs and speakers with Chromecast built-in, and speaker groups. Nothing has to be turned on for them. Choose Test connection to look for them. If they are on another subnet or VLAN, or the network blocks mDNS, enter their addresses in Settings. The first connection to a device trusts its own certificate; Cast devices replace it every few days, and Runewatt can't follow that yet, so a device can stop answering until its pin is cleared.",
+    "status_entity": { "domain": "sensor", "unique_id": "connection" },
+    "test_service": "google_cast.discover"
+  },
+  "description": "Google Cast devices on your local network: Chromecast, Google TV, Nest and Google Home speakers, TVs and speakers with Chromecast built-in, and speaker groups. A media player for each, with what is playing (title, artist, artwork, position), the app running, volume and mute. Play, pause, stop, seek and turn off, and play a URL on it, which makes it a speaker for Runewatt's spoken announcements. Finds the devices on the network by themselves, or uses the addresses you enter.",
+  "authors": ["Runewatt contributors"],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "icon": "assets/icon.svg",
+  "domains": ["google_cast"],
+  "entity_domains": ["media_player", "sensor"],
+  "capabilities": [
+    {
+      "capability": "lan:discover:mdns:_googlecast._tcp.local.",
+      "reason": "Finds the Cast devices and speaker groups on your local network."
+    },
+    {
+      "capability": "lan:tcp:{discovered}:{discovered}",
+      "reason": "Controls the Cast devices it found, on the port each one announces (8009, or a speaker group's own)."
+    },
+    {
+      "capability": "lan:tcp:{config.hosts}:8009",
+      "reason": "Controls the Cast devices at the addresses you entered."
+    }
+  ],
+  "discovery": {
+    "mdns": [{ "type": "_googlecast._tcp.local." }]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": { "type": "string", "maxLength": 253 },
+        "maxItems": 64,
+        "title": "Device addresses (optional; devices are found on the network)",
+        "description": "The IP address or host name of each Cast device to use, like 192.168.1.40. Only needed when discovery can't see it."
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true,
+        "title": "Find Cast devices on the network"
+      },
+      "groups": {
+        "type": "boolean",
+        "default": true,
+        "title": "Include speaker groups",
+        "description": "Adds a media player for each speaker group set up in the Google Home app."
+      }
+    }
+  },
+  "translations": { "en": "translations/en.json" },
+  "keywords": ["Google Cast", "Chromecast", "Google TV", "Nest", "Google Home", "media", "speaker", "TTS", "local network"],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
+  }
+}

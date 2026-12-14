@@ -919,6 +919,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "google-cast"
+version = "0.1.0"
+dependencies = [
+ "runewatt-plugin-sdk",
+ "serde",
+]
+
+[[package]]
 name = "google-drive"
 version = "0.1.0"
 dependencies = [

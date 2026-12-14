@@ -1,0 +1,15 @@
+{
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Connection",
+        "state": {
+          "connecting": "Connecting",
+          "connected": "Connected",
+          "needs_setup": "Needs setup",
+          "unavailable": "Unavailable"
+        }
+      }
+    }
+  }
+}

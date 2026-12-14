@@ -100,6 +100,9 @@ jobs:
       # TR-064: device description, SOAP answers and faults, digest auth and the host list.
       - name: FRITZ!Box unit tests (native)
         run: cargo test --manifest-path plugins/Cargo.toml -p fritzbox --lib --target x86_64-unknown-linux-gnu --locked
+      # CASTV2 framing and CastMessage protobuf, receiver and media status, addresses.
+      - name: Google Cast unit tests (native)
+        run: cargo test --manifest-path plugins/Cargo.toml -p google-cast --lib --target x86_64-unknown-linux-gnu --locked
       # Email settings, recipients and message fields.
       - name: Email unit tests (native)
         run: cargo test --manifest-path plugins/Cargo.toml -p email --lib --target x86_64-unknown-linux-gnu --locked

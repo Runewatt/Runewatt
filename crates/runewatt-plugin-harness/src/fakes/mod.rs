@@ -18,6 +18,7 @@ pub mod elgato;
 pub mod esphome;
 pub mod frigate;
 pub mod fronius;
+pub mod google_cast;
 pub mod google_drive;
 pub mod govee;
 pub mod heos;

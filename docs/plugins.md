@@ -895,7 +895,7 @@ Tasmota devices have **Use Runewatt's broker**, which asks to confirm (naming th
 device uses now, and asking for its web password when it has one) and sets it up.
 
 **The bundled plugins (v0.6.3).** These describe their devices: Hue, ESPHome, Shelly, WLED,
-Nanoleaf, HomeKit, Awair, Lutron, PowerView and MQTT by mDNS; Sonos, HEOS, MusicCast, Roku,
+Nanoleaf, HomeKit, Awair, Lutron, PowerView, MQTT and Google Cast by mDNS; Sonos, HEOS, MusicCast, Roku,
 webOS, Bravia and Samsung TV by SSDP; BTHome, SwitchBot and the Bluetooth sensors plugin by
 Bluetooth (the last with exactly the advertisements its grants let it hear). Plugins that talk to
 a cloud or a server you run don't have one, except Z-Wave JS, which looks for Z-Wave JS Server's

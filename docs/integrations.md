@@ -1,6 +1,6 @@
 # Integrations roadmap
 
-**Current catalog:** 87 integrations and two themes are offered normally. Alexa remains
+**Current catalog:** 88 integrations and two themes are offered normally. Alexa remains
 a status-only preview; Lutron is withheld because its release pairing credential cannot
 work with hardware. UniFi has been restored with real controller requests and protocol tests;
 UniFi Protect adds cameras, detections and doorbell triggers as a separate plugin.
@@ -108,6 +108,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 68 | OpenWrt routers (who is home) | `openwrt` | **functional** (native unit tests) | LAN HTTPS (or HTTP) ubus JSON-RPC `/ubus`: rpcd `session login`, `iwinfo` or `hostapd.*` `get_clients`, `luci-rpc getDHCPLeases` | needs `runewatt:lan` |
 | 69 | FRITZ!Box routers (who is home, internet) | `fritzbox` | **functional** (native unit tests) | LAN HTTPS (49443) or HTTP (49000) TR-064 SOAP with digest auth: `Hosts` `X_AVM-DE_GetHostListPath` or `GetSpecificHostEntry`, `WANPPPConnection`/`WANIPConnection`, `WANCommonInterfaceConfig`, `WLANConfiguration`; SSDP `urn:dslforum-org:device:InternetGatewayDevice:1` | needs `runewatt:lan` |
 | 70 | Calendar feed (iCal) | `ics-calendar` | **functional** (23 unit + 6 harness tests) | internet HTTPS GET of the subscribed `.ics` address (`webcal://` read as HTTPS), conditional with `If-None-Match`/`If-Modified-Since`; optional LAN HTTP(S); RFC 5545 parsed and expanded locally | needs `runewatt:lan` (local feeds only), `runewatt:locale` |
+| 71 | Google Cast (Chromecast, Nest speakers, Cast TVs, groups) | `google-cast` | **functional** (unit + 9 harness tests) | LAN TLS 8009 (a group's own port) CASTV2: length-prefixed protobuf `CastMessage`, JSON payloads in the `tp.connection`, `tp.heartbeat`, `receiver` and `media` namespaces; Default Media Receiver `CC1AD845` for URLs; mDNS `_googlecast._tcp` | needs `runewatt:lan`; a trust mode for rotating self-signed certificates |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -2143,6 +2144,53 @@ needs none of them.
   pages and foreign redirects, secrets kept out of everything visible, local feeds without
   internet permission, and the production host admitting each listed host). **Not yet tried
   with real hosted calendar feeds.**
+
+## 71. Google Cast (`google-cast`): functional
+
+- **Transport:** CASTV2: TLS to port 8009, or the port a speaker group announces. Every
+  message is a 4-byte big-endian length and a protobuf `CastMessage` (protocol version,
+  source and destination ids, namespace, payload type, UTF-8 JSON or binary payload), encoded
+  and decoded by hand in `plugins/google-cast/src/proto.rs` (64 KiB at most). The sender is
+  `sender-0`; the device is `receiver-0`, and a running app is its `transportId`.
+- **Session:** `CONNECT` to `receiver-0` and `GET_STATUS`; when the app running speaks the
+  media namespace, `CONNECT` to its transport and its own `GET_STATUS`. From then on the device
+  pushes `RECEIVER_STATUS` and the app `MEDIA_STATUS` whenever anything changes, so nothing is
+  polled. The sender answers `PING` with `PONG`, pings every 5 seconds, and counts 20 seconds of
+  silence as a lost connection.
+- **Entities:** a `media_player` per device (`cast-<id>` from the mDNS `id` TXT key, or
+  `cast-host-<address>` when typed in), `tv` or `speaker` from the `ca` capability bits (groups
+  are speakers): `off` with no app or only the idle screen (Backdrop `E8C28D3C`), `idle` with
+  an app and nothing loaded, else `playing`, `paused` or `buffering`. Volume and mute, app name
+  and id, title, artist, album, series, artwork, length and position (with its time, so the
+  card counts on; none for live streams). A `connection` status sensor.
+- **Services:** `turn_off` (receiver `STOP`), `media_play`/`pause`/`play_pause`/`stop`/`seek`
+  (media namespace with the `mediaSessionId`), `volume_set`/`up`/`down`/`mute` (receiver
+  `SET_VOLUME`; refused for `fixed` volume), `play_media` with an http(s) URL: `LAUNCH` of the
+  Default Media Receiver `CC1AD845` when it isn't running, then `LOAD` with the content type
+  from `media_content_type` (a MIME type), the URL's extension or the kind. `extra.title`,
+  `extra.thumb` and `extra.stream_type` are passed on. That is the path `tts.speak` takes (a
+  `.wav` from `/api/tts_proxy`). `google_cast.discover` looks again.
+- **Connections:** the host allows a plugin 8 connections, so 7 devices stay connected (single
+  devices before groups) and any more are visited in turn, one every 5 seconds and each about
+  every 30 seconds; a command to one of those opens a short connection. A lost device is
+  retried with a growing delay (5 s doubling to 5 min) and is unavailable meanwhile.
+- **Contract:** `lan:discover:mdns:_googlecast._tcp.local.`, `lan:tcp:{discovered}:{discovered}`
+  and `lan:tcp:{config.hosts}:8009`. TLS with `Trust::TrustOnFirstUse` and no host name check.
+  **Gap:** Cast devices replace their self-signed certificate every few days (their certificate
+  is valid for a few days at most), and trust on first use refuses the device after the first
+  change until its pin is cleared, with no way to clear it from the app. The plugin explains
+  this in the connection sensor and the log. The fix is a trust mode in the next `runewatt:lan`
+  version that accepts any certificate from a discovered device (Cast senders check the
+  device with a signed challenge in the `deviceauth` namespace instead), see
+  [standards.md](standards.md).
+- **Verification:** native unit tests of the framing and protobuf (exact bytes of a
+  `CONNECT`, multi-byte lengths, binary payloads, unknown fields, broken and oversized
+  messages), of `RECEIVER_STATUS` and `MEDIA_STATUS` parsing, content types, mDNS records and
+  addresses; harness tests against a fake Cast device (which refuses plain TCP and ignores
+  messages without a virtual connection): discovery, pushed changes, the heartbeat, volume,
+  playback, turning off, URL and TTS playback, refused loads, outages, typed addresses, a
+  changed certificate, speaker groups and more devices than connections. **Not yet tried with
+  a real Cast device.** Not yet: device authentication, next and previous track, queues.
 
 ---
 

@@ -274,6 +274,27 @@ fn demo(name: &str) -> Result<(Value, FakeNet)> {
             let n = sys.register(FakeNet::new(), "192.168.1.80").ssdp(fakes::heos::Heos::ssdp("192.168.1.80"));
             (json!({ "username": "me@example.com", "password": "secret&=pw" }), n)
         }
+        "google-cast" => {
+            use fakes::google_cast::Cast;
+            let (tv, speaker) = (Cast::playing(), Cast::new());
+            let n = tv.register(FakeNet::new(), "192.168.1.50", 8009).mdns(Cast::mdns(
+                "192.168.1.50",
+                8009,
+                "4f1c2a9e7b3d",
+                "Living Room TV",
+                "Chromecast",
+                4101,
+            ));
+            let n = speaker.register(n, "192.168.1.51", 8009).mdns(Cast::mdns(
+                "192.168.1.51",
+                8009,
+                "77aa01bc23de",
+                "Kitchen speaker",
+                "Google Nest Mini",
+                2052,
+            ));
+            (json!({}), n)
+        }
         "webos" => {
             use fakes::webos::{Prompt, Tv};
             let tv = Tv::new("192.168.1.75", "OLED65C1PUB", "a8:23:fe:12:34:56", Prompt::Accept);
