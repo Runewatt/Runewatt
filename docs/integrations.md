@@ -1,6 +1,6 @@
 # Integrations roadmap
 
-**Current catalog:** 83 integrations and two themes are offered normally. Alexa remains
+**Current catalog:** 85 integrations and two themes are offered normally. Alexa remains
 a status-only preview; Lutron is withheld because its release pairing credential cannot
 work with hardware. UniFi has been restored with real controller requests and protocol tests;
 UniFi Protect adds cameras, detections and doorbell triggers as a separate plugin.
