@@ -66,6 +66,8 @@ async fn pin(url: &Url) -> Result<SocketAddr, String> {
 /// The picture at `url`, as it came (not yet decoded).
 pub async fn fetch(url: &Url) -> Result<Vec<u8>, String> {
     let at = pin(url).await?;
+    // reqwest wants a TLS provider before it builds a client (start-up installs it; tests don't).
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let mut b = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .no_proxy()
