@@ -63,12 +63,10 @@ fn local_servers_and_base_paths_work_and_reconfiguration_replaces_the_destinatio
 #[test]
 fn gotify_rejects_invalid_config_and_message_data_before_network_access() {
     for config in [
-        json!({"app_token":TOKEN}),
         json!({"server":"http://push.example.com", "app_token":TOKEN}),
         json!({"server":"https://user:pass@push.example.com", "app_token":TOKEN}),
         json!({"server":"https://push.example.com/?token=x", "app_token":TOKEN}),
         json!({"server":"https://push.example.com", "app_token":"bad\nheader"}),
-        json!({"server":"https://push.example.com"}),
     ] {
         let (mut h, requests) = harness(config, |_| panic!("invalid config sent a request"));
         h.init().unwrap();
@@ -76,6 +74,13 @@ fn gotify_rejects_invalid_config_and_message_data_before_network_access() {
         assert!(h.call("gotify.test_connection", &[], json!({})).is_err());
         assert!(h.call("gotify.send", &[], json!({"message":"x"})).is_err());
         assert!(requests.lock().unwrap().is_empty());
+    }
+    // A missing setting never reaches the plugin: the host turns the settings down first.
+    for (config, field) in
+        [(json!({"app_token":TOKEN}), "server"), (json!({"server":"https://push.example.com"}), "app_token")]
+    {
+        let missing = Harness::new("gotify").config(config).net(FakeNet::new()).build();
+        assert!(missing.is_err_and(|e| e.to_string().contains(&format!("\"{field}\" is a required property"))));
     }
     let (mut h, requests) = harness(internet(), |_| panic!("invalid message sent a request"));
     h.init().unwrap();

@@ -68,7 +68,6 @@ fn pushover_refuses_bad_settings_and_fields_before_any_request() {
     for config in [
         json!({"app_token":"short", "user_key":USER}),
         json!({"app_token":TOKEN, "user_key":"uQiRzpo4DXghDmr9QzzfQu27cmV\nsG"}),
-        json!({"app_token":TOKEN}),
     ] {
         let (mut h, requests) = harness(config, |_| panic!("invalid settings sent a request"));
         h.init().unwrap();
@@ -77,6 +76,9 @@ fn pushover_refuses_bad_settings_and_fields_before_any_request() {
         assert!(h.call("pushover.send", &[], json!({"message":"x"})).is_err());
         assert!(requests.lock().unwrap().is_empty());
     }
+    // A missing key never reaches the plugin: the host turns the settings down first.
+    let missing = Harness::new("pushover").config(json!({"app_token":TOKEN})).net(FakeNet::new()).build();
+    assert!(missing.is_err_and(|e| e.to_string().contains("\"user_key\" is a required property")));
     let (mut h, requests) = harness(config(), |_| panic!("invalid message sent a request"));
     h.init().unwrap();
     for data in [
