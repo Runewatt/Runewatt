@@ -23,6 +23,7 @@ changing it, are in [docs/plugin-api.md](../docs/plugin-api.md).
 | `websocket/v0.1.0/` | `runewatt:websocket@0.1.0` | current optional extension: outbound WebSockets (text and binary) to allowed internet hosts under the existing `network:http` grant ([docs/plugin-api.md](../docs/plugin-api.md)) |
 | `experimental/v0.3.0-draft/` | `runewatt:plugin@0.3.0-draft` | experimental async (WASI 0.3); **not frozen**, changes without notice |
 | `lan/experimental/v0.2.0-draft/` | `runewatt:lan@0.2.0-draft` | async LAN for draft plugins; reuses 0.1's types; **not frozen** |
+| `smtp/experimental/v0.1.0-draft/` | `runewatt:smtp@0.1.0-draft` | email sent by the host for plugins; **not frozen and not linked yet** ([docs/plugin-api.md](../docs/plugin-api.md)) |
 
 The stable worlds are WASI-0.2 compatible (no `async` functions, `stream` or `future`
 types), so guests in any language with p2 tooling can target them. The draft is the

@@ -24,6 +24,7 @@ hold before it is frozen are in [wasi-0.3-plan.md](wasi-0.3-plan.md).
 | `runewatt:websocket@0.1.0` | current extension | outbound internet WebSockets: text and binary messages both ways (`xsense`) |
 | `runewatt:plugin@0.3.0-draft` | experimental, changes without notice | async implementations (`sdk/experimental`, `plugins/async-hello`) |
 | `runewatt:lan@0.2.0-draft` | experimental, changes without notice | async LAN for draft plugins (`plugins/async-lan`) |
+| `runewatt:smtp@0.1.0-draft` | draft, **not linked yet**; plugins can't declare it | email; the host core is in `crates/runewatt-plugin-host/src/smtp` |
 
 Every extension is import-only and self-contained, so it combines with any core version and
 versions on its own. [wit/README.md](../wit/README.md) lists each one's capabilities.
@@ -107,6 +108,40 @@ plugin drains its sockets from a timer. Dropping a socket closes it; reconfigura
 restart, disable and uninstall close every socket, in process and in a separate plugin
 process alike (the sockets live in the server, never in the plugin process). A plugin must
 reconnect deliberately, with backoff, and re-read state after a reconnect.
+
+The SMTP draft (`wit/smtp/experimental/v0.1.0-draft`) is how plugins will send email. The
+host, not the plugin, speaks SMTP: a plugin passes the server settings (host, port, security,
+optional username and password) and one message's parts (sender, optional sender name, 1–10
+recipients, subject, plain-text body), and learns whether the server took it. The host core
+(`runewatt_plugin_host::smtp`) is written and tested; the transport, host call, SDK wrapper and
+harness fake that link it are not, so the draft is not in `KNOWN_EXTENSIONS` yet. What it
+guarantees, whatever the plugin does:
+
+- **Headers are the host's.** `smtp::prepare` writes Date, Message-ID, From, To, Subject and
+  the MIME headers itself. Addresses must be plain ASCII `local@domain.tld` (dot-atom local
+  part, DNS labels; no quotes, brackets, comments or IP literals), so no address can carry
+  a command or a header. Subjects (200 characters) and sender names (64) refuse every control
+  character, CR and LF included, and are sent as RFC 2047 encoded words when not plain ASCII.
+  The body (64 KiB) is base64 `text/plain; charset=utf-8`, so no line of it can end the DATA
+  phase; lines are dot-stuffed anyway. At most 10 recipients (duplicates sent once), 128 KiB
+  encoded, and `Auto-Submitted: auto-generated`.
+- **TLS is required unless the admin chose otherwise for a LAN server.** Implicit TLS (465)
+  handshakes before the greeting; STARTTLS (587) is required when chosen and the session
+  stops if the server doesn't offer it (no downgrade). Bytes that arrive between the
+  STARTTLS reply and the handshake stop the session (no response injection). The
+  certificate must match the configured host name. Plain sessions are only for LAN servers
+  and never carry a password: a login without TLS is refused before connecting.
+- **All or nothing.** If any recipient is refused, the host sends RSET and QUIT, so no one
+  gets the message. The server's SIZE limit is checked before MAIL FROM.
+- **Errors are safe to show.** They carry reply codes and fixed text, never the server's
+  words, the password or the message; refused credentials, permanent refusals, "try later"
+  replies and unconfirmed delivery (the connection dropped after the final dot) are told
+  apart. `Login`'s `Debug` redacts the password.
+
+When it is linked, internet servers will be reached under `network:http` with the host in
+`network.allow` (public addresses only, resolved and pinned by the host, as for WebSockets),
+LAN servers under a `lan:tcp:<target>:<port>` grant through the LAN session's checks and
+audit, with a per-plugin message budget. No new permission kind is planned.
 
 The host accepts stable APIs 0.1 and 0.2 and the exact async contract `0.3.0-draft` by default. There is no async setting: the manifest selects the contract, and component linking verifies that the plugin actually implements it. Stable plugins keep their separate synchronous engine. Other prereleases are rejected; a mismatched component fails to load rather than falling back. Embedders can still restrict supported contracts through host policy.
 

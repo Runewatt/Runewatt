@@ -34,6 +34,7 @@ pub mod memcost;
 pub mod policy;
 mod runtime;
 mod serial_v0_1;
+pub mod smtp;
 pub mod testing;
 mod udp_ipv6;
 mod udp_v0_1;

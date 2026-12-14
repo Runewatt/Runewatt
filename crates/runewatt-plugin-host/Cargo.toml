@@ -34,6 +34,8 @@ postcard = { version = "1", default-features = false, features = ["use-std"] }
 hmac = "0.12"
 sha2 = "0.10"
 rand = "0.8"
+# Email for plugins (src/smtp): TLS for implicit TLS and STARTTLS. Same build as runewatt-lan's.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 # The plugin worker: its socket, its process, and the calls that set up the child
 # (docs/process-isolation.md). Linux only.
@@ -42,6 +44,9 @@ tokio = { version = "1", features = ["net", "process"] }
 libc = "0.2"
 
 [dev-dependencies]
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
+# Checks that the SMTP draft WIT parses (src/smtp/tests.rs).
+wit-parser = "0.263"
 tempfile = "3.27.0"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
