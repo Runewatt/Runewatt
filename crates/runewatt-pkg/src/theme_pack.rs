@@ -4,7 +4,8 @@
 //! no entities and owns no domains. It contains dashboard themes (`themes/*.json`), app themes
 //! for the whole UI (`app-themes/*.json`, see [`crate::app_theme`]), optional dashboard
 //! templates (`templates/*.json`), raster images (`assets/*.png|webp|jpg`) and fonts for its app
-//! themes (`fonts/*.woff2` with their license texts, see [`crate::pack_fonts`]).
+//! themes (`fonts/*.woff2` with their license texts, see [`crate::pack_fonts`]). An app theme's
+//! `texture` is one of those images, small and tiled over the page: see [`check_texture`].
 //!
 //! Images are the riskiest part (image decoders have a long CVE history), so:
 //! * only PNG, WebP and JPEG are accepted, sniffed by magic bytes and required to match the
@@ -33,6 +34,10 @@ pub const MAX_IMAGE_DIM: u32 = 4096;
 pub const OUTPUT_LONG_EDGE: u32 = 1920;
 pub const MAX_OUTPUT_BYTES: usize = 3 << 20;
 const MAX_DECODE_ALLOC: u64 = 96 << 20;
+/// An app theme's texture is a small tile: at most this many pixels on a side…
+pub const MAX_TEXTURE_DIM: u32 = 512;
+/// …and this many bytes.
+pub const MAX_TEXTURE_BYTES: usize = 256 << 10;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImageKind {
@@ -163,6 +168,65 @@ fn app_theme_file(files: &BTreeMap<String, Vec<u8>>, path: &str) -> Result<Value
     validate_app_theme(&json_file(files, path)?).map_err(|e| Error::Package(format!("{path}: {}", e.join("; "))))
 }
 
+/// An app theme's texture (`texture.image`): an image in this pack, small, and light enough
+/// that ink stays readable on the page over it. Each pixel is laid over `bg` (and, for glass
+/// themes, under the surface at the glass opacity too); ink must reach 3:1 on every one and
+/// 4.5:1 on all but the darkest 1%, so a few specks of grain don't count against it but a
+/// pattern text could sit on does.
+pub fn check_texture(path: &str, theme: &Value, files: &BTreeMap<String, Vec<u8>>) -> Result<()> {
+    let Some(image) = theme.pointer("/texture/image").and_then(Value::as_str) else { return Ok(()) };
+    let bad = |msg: String| Error::Package(format!("{path}: texture.image {msg}"));
+    if !image.starts_with("assets/") {
+        return Err(bad("must name an image under assets/ in this pack".into()));
+    }
+    let bytes = files.get(image).ok_or_else(|| bad(format!("{image} is not in the pack")))?;
+    if bytes.len() > MAX_TEXTURE_BYTES {
+        return Err(Error::Limit(format!("{path}: textures are limited to {} KiB", MAX_TEXTURE_BYTES >> 10)));
+    }
+    let (w, h) = check_image_header(image, bytes)?;
+    if w > MAX_TEXTURE_DIM || h > MAX_TEXTURE_DIM {
+        return Err(Error::Limit(format!("{path}: a texture is at most {MAX_TEXTURE_DIM}px on a side ({w}x{h})")));
+    }
+    let mut r = image::ImageReader::with_format(Cursor::new(bytes), sniff(image, bytes)?.format());
+    r.limits(limits());
+    let px = r.decode().map_err(|e| bad(format!("can't be decoded: {e}")))?.to_rgba8();
+    let hex = |k: &str| theme.pointer(&format!("/tokens/{k}")).and_then(Value::as_str).unwrap_or("#000000");
+    let rgb = |h: &str| {
+        let n = u32::from_str_radix(h.get(1..7).unwrap_or("000000"), 16).unwrap_or(0);
+        [((n >> 16) & 255) as f64, ((n >> 8) & 255) as f64, (n & 255) as f64]
+    };
+    let (bg, surface) = (rgb(hex("bg")), rgb(hex("surface")));
+    let ink = crate::dashboard_theme::luminance(rgb(hex("ink")));
+    let glass = theme.pointer("/glass/opacity").and_then(Value::as_f64);
+    let ratio = |c: [f64; 3]| {
+        let l = crate::dashboard_theme::luminance(c);
+        (ink.max(l) + 0.05) / (ink.min(l) + 0.05)
+    };
+    let (mut worst, mut under) = (f64::INFINITY, 0usize);
+    let mut seen = std::collections::HashMap::new();
+    for p in px.pixels() {
+        let r = *seen.entry(p.0).or_insert_with(|| {
+            let a = f64::from(p.0[3]) / 255.0;
+            let over: [f64; 3] = std::array::from_fn(|i| f64::from(p.0[i]) * a + bg[i] * (1.0 - a));
+            let mut r = ratio(over);
+            if let Some(op) = glass {
+                r = r.min(ratio(std::array::from_fn(|i| surface[i] * op + over[i] * (1.0 - op))));
+            }
+            r
+        });
+        worst = worst.min(r);
+        under += usize::from(r < 4.5);
+    }
+    let total = px.pixels().len().max(1);
+    if worst < 3.0 || under * 100 > total {
+        return Err(bad(format!(
+            "makes ink hard to read: {:.1}% of it leaves ink below 4.5:1 on the page, the worst {worst:.1}:1 (at most 1%, and 3:1 everywhere)",
+            under as f64 * 100.0 / total as f64
+        )));
+    }
+    Ok(())
+}
+
 /// Manifest-level rules for theme packs (called from `Manifest::validate`).
 pub fn validate_manifest(m: &Manifest) -> std::result::Result<(), String> {
     if !m.domains.is_empty() {
@@ -264,6 +328,7 @@ pub fn check_files(m: &Manifest, files: &BTreeMap<String, Vec<u8>>) -> Result<()
     for path in &m.app_themes {
         let t = app_theme_file(files, path)?;
         crate::pack_fonts::check_theme_faces(path, &t, &m.fonts)?;
+        check_texture(path, &t, files)?;
         let id = t["id"].as_str().unwrap_or_default().to_owned();
         if !app_ids.insert(id.clone()) {
             return Err(Error::Package(format!("{path}: duplicate app theme id {id}")));
@@ -364,8 +429,15 @@ impl ThemePackContent {
             out.themes.push(t);
         }
         for path in &m.app_themes {
-            let t = app_theme_file(files, path)?;
+            let mut t = app_theme_file(files, path)?;
             crate::pack_fonts::check_theme_faces(path, &t, &m.fonts)?;
+            check_texture(path, &t, files)?;
+            // Served like any pack image, by the id of its re-encoded bytes.
+            if let Some(image) = t.pointer_mut("/texture/image")
+                && let Some(id) = image.as_str().and_then(|s| map.get(s))
+            {
+                *image = Value::String(format!("asset:{id}"));
+            }
             out.app_themes.push(t);
         }
         out.fonts = crate::pack_fonts::extract(&m.fonts, files)?;
@@ -476,6 +548,43 @@ mod tests {
         });
         let err = plugin.expect_err("a plugin with fonts").to_string();
         assert!(err.contains("fonts are only allowed in theme packs"), "{err}");
+    }
+
+    /// A pack whose app theme has a texture made of `px` (one RGBA color, `side` px square).
+    fn textured_pack(side: u32, px: [u8; 4], image: &str) -> Result<crate::Package> {
+        font_pack(|m, files| {
+            let mut t: Value = serde_json::from_slice(&files["app-themes/attack.json"]).unwrap();
+            t["texture"] = serde_json::json!({"image": image, "size": 128});
+            files.insert("app-themes/attack.json".into(), serde_json::to_vec(&t).unwrap());
+            let mut out = Vec::new();
+            image::RgbaImage::from_pixel(side, side, image::Rgba(px))
+                .write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png)
+                .unwrap();
+            files.insert("assets/plaster.png".into(), out);
+            m["files"] = serde_json::json!({});
+        })
+    }
+
+    #[test]
+    fn textures_are_small_pack_images_ink_reads_over() {
+        // A faint wash of ink: kept, and served by its asset id.
+        let pkg = textured_pack(64, [36, 32, 26, 18], "assets/plaster.png").unwrap();
+        let c = ThemePackContent::extract(&pkg).unwrap();
+        let image = c.app_themes[0]["texture"]["image"].as_str().unwrap();
+        assert!(c.images.contains_key(image.strip_prefix("asset:").unwrap()), "{image}");
+        // Too dark to read ink over, too big, not in the pack or another pack's: refused, on
+        // install (the package doesn't build) and again when its content is read.
+        let refused = |side: u32, px: [u8; 4], image: &str| -> String {
+            match textured_pack(side, px, image) {
+                Err(e) => e.to_string(),
+                Ok(p) => ThemePackContent::extract(&p).expect_err(image).to_string(),
+            }
+        };
+        let faint = [36, 32, 26, 18];
+        assert!(refused(64, [60, 50, 40, 255], "assets/plaster.png").contains("hard to read"));
+        assert!(refused(MAX_TEXTURE_DIM + 1, faint, "assets/plaster.png").contains("at most 512px"));
+        assert!(refused(64, faint, "assets/other.png").contains("not in the pack"));
+        assert!(refused(64, faint, &format!("asset:{}", "a".repeat(64))).contains("under assets/ in this pack"));
     }
 
     /// The official packs that carry fonts build, and every face their app themes name is served.

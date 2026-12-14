@@ -362,7 +362,11 @@ Appearance, in the same JSON the Appearance page imports and exports (docs/ui.md
   and a face in `font.faces` must be a family the pack's `fonts` declare;
 - ink must reach 4.5:1 on `bg`, `surface`, `surface-2`, every backdrop field and glass over
   each; muted ink 3:1 on `surface`; `accent-ink` 3:1 on `accent`, and 4.5:1 over a photo tint
-  laid on black and on white; nav ink, muted nav ink and the selected nav item 4.5:1 on `nav.bg`.
+  laid on black and on white; nav ink, muted nav ink and the selected nav item 4.5:1 on `nav.bg`;
+- a `texture` names a PNG, WebP or JPEG under `assets/` in the same pack, at most 512 px on a side
+  and 256 KiB. Each of its pixels is laid over `bg` (and under the glass surface, for glass
+  themes): ink must reach 3:1 on every one and 4.5:1 on all but the darkest 1%. When the pack is
+  read the reference becomes the re-encoded image's `asset:<id>`.
 
 The browser validates them again with `validateTheme` before applying one. Installed packs' app
 themes come from `runewatt/dashboards/app_themes/list` and appear in Appearance next to the

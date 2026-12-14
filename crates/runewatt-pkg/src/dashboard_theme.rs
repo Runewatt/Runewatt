@@ -233,7 +233,7 @@ fn rgb(hex: &str) -> [f64; 3] {
     [((n >> 16) & 255) as f64, ((n >> 8) & 255) as f64, (n & 255) as f64]
 }
 
-fn luminance(c: [f64; 3]) -> f64 {
+pub(crate) fn luminance(c: [f64; 3]) -> f64 {
     let ch = |v: f64| {
         let s = v / 255.0;
         if s <= 0.03928 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }

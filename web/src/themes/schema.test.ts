@@ -403,3 +403,32 @@ describe('area photos and nav colors', () => {
     expect(validateTheme({ ...light(), nav: { bg: 'var(--x)', ink: '#ffffff' } }).ok).toBe(false)
   })
 })
+
+describe('pack textures', () => {
+  const id = `asset:${'ab'.repeat(32)}`
+
+  it('accepts a served texture and tiles it over the backdrop once it is fetched', () => {
+    const r = validateTheme({ ...base(), texture: { image: id, size: 200 }, backdrop: { pattern: 'mesh', colors: ['#1c1f2b'] }, photos: { layout: 'top', fallback: 'texture' } })
+    expect(r.ok, !r.ok ? r.errors.join('; ') : '').toBe(true)
+    if (!r.ok) return
+    expect(r.theme.texture).toEqual({ image: id, size: 200 })
+    // Not fetched yet: no texture, and the band is tinted.
+    const before = themeVars(r.theme)
+    expect(before['--page-art']).not.toContain('url(')
+    expect([before['--photo-fallback-image'], before['--photo-fallback-tint']]).toEqual(['none', '1'])
+    const v = themeVars(r.theme, null, { texture: 'blob:http://localhost/1234-abcd' })
+    expect(v['--page-art']).toMatch(/^url\("blob:http:\/\/localhost\/1234-abcd"\), radial-gradient/)
+    expect(v['--page-art-size']?.startsWith('200px, ')).toBe(true)
+    expect([v['--photo-fallback-image'], v['--photo-fallback-tint']]).toEqual(['url("blob:http://localhost/1234-abcd")', '0'])
+    // Only a blob: URL made here is ever drawn.
+    for (const bad of ['https://evil.example/x.png', 'blob:x") , url(https://evil.example/y', 'data:image/png;base64,AAAA'])
+      expect(themeVars(r.theme, null, { texture: bad })['--page-art']).not.toContain('url(')
+  })
+
+  it('refuses a texture that isn’t a served image, and a texture band without one', () => {
+    for (const texture of [{ image: 'assets/plaster.png' }, { image: 'https://example.com/x.png' }, { image: id, size: 2 }, 'plaster'])
+      expect(validateTheme({ ...base(), texture }).ok, JSON.stringify(texture)).toBe(false)
+    const r = validateTheme({ ...base(), photos: { layout: 'top', fallback: 'texture' } })
+    expect(!r.ok && r.errors[0]).toMatch(/photos\.fallback/)
+  })
+})

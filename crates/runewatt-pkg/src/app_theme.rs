@@ -14,11 +14,13 @@
 //!   and glass over each, muted text on cards and text on accent buttons all have floors;
 //! * `photos` says how area photos are framed (behind the text under a shade or tint, or a band
 //!   at the card's top); a shade or tint is never so light that text over a photo goes unread;
-//! * `nav` colors the navigation rail and its text, with the same floors as the page.
+//! * `nav` colors the navigation rail and its text, with the same floors as the page;
+//! * `texture` lays one of the pack's own images (`assets/…`) over the page, tiled; the pack
+//!   checks its size and that ink stays readable over it (`crate::theme_pack`).
 //!
 //! `tests::lists_match_the_web_schema` keeps the lists in step with the UI.
 
-use crate::dashboard_theme::{Checked, PALETTE_KEYS, V, contrast, valid_theme_id};
+use crate::dashboard_theme::{Checked, PALETTE_KEYS, V, contrast, valid_asset_ref, valid_theme_id};
 use serde_json::{Map, Value};
 
 pub const MAX_APP_THEME_BYTES: usize = 16 * 1024;
@@ -81,8 +83,9 @@ pub const PHOTO_LAYOUTS: &[&str] = &["cover", "top", "hidden"];
 pub const PHOTO_FRAMES: &[&str] = &["flush", "inset", "arch"];
 /// What darkens a cover photo under the text: black, or the theme's accent.
 pub const PHOTO_OVERLAYS: &[&str] = &["shade", "tint"];
-/// What a top band shows for an area without a photo: nothing, or the area's icon on a tint.
-pub const PHOTO_FALLBACKS: &[&str] = &["none", "tint"];
+/// What a top band shows for an area without a photo: nothing, or the area's icon on a tint or
+/// on the theme's texture.
+pub const PHOTO_FALLBACKS: &[&str] = &["none", "tint", "texture"];
 /// The shade over a cover photo when the theme gives none.
 pub const DEFAULT_PHOTO_SHADE: f64 = 0.62;
 /// Muted nav text is the nav ink this much over the nav background (`NAV_MUTED` in the UI).
@@ -158,6 +161,7 @@ pub fn validate_app_theme(input: &Value) -> Checked {
             "glass",
             "photos",
             "nav",
+            "texture",
         ],
     );
     let mut out = Map::new();
@@ -352,6 +356,26 @@ pub fn validate_app_theme(input: &Value) -> Checked {
         }
     }
 
+    let mut textured = false;
+    if let Some(x) = o.get("texture")
+        && let Some(x) = v.obj("texture", x)
+    {
+        v.only("texture", x, &["image", "size"]);
+        let mut m = Map::new();
+        match x.get("image").and_then(Value::as_str) {
+            Some(s) if valid_asset_ref(s) => {
+                m.insert("image".into(), s.into());
+                textured = true;
+            }
+            _ => v.err("texture.image", "must be a PNG, WebP or JPEG under assets/ in the pack"),
+        }
+        number(&mut v, &mut m, x, "texture", "size", 16.0, 512.0);
+        out.insert("texture".into(), m.into());
+    }
+    if !textured && out.get("photos").and_then(|p| p.get("fallback")).and_then(Value::as_str) == Some("texture") {
+        v.err("photos.fallback", "texture needs the theme's texture");
+    }
+
     if v.errors.is_empty() {
         let tok = |k: &str| tokens.get(k).and_then(Value::as_str).unwrap_or("#000000").to_owned();
         let floor = |v: &mut V, fg: &str, fg_c: &str, bg: &str, bg_c: &str, min: f64| {
@@ -472,6 +496,11 @@ mod tests {
             Box::new(|t| t["nav"] = json!({"bg": "#434e3d"})),
             Box::new(|t| t["nav"] = json!({"bg": "#434e3d", "ink": "#5a6650"})),
             Box::new(|t| t["nav"] = json!({"bg": "rgb(0,0,0)", "ink": "#ffffff"})),
+            Box::new(|t| t["texture"] = json!({"image": "https://example.com/x.png"})),
+            Box::new(|t| t["texture"] = json!({"image": "assets/x.svg"})),
+            Box::new(|t| t["texture"] = json!({"image": "assets/../x.png"})),
+            Box::new(|t| t["texture"] = json!({"image": "assets/x.png", "size": 4})),
+            Box::new(|t| t["photos"] = json!({"layout": "top", "fallback": "texture"})),
             Box::new(|t| t["id"] = "Bad Id".into()),
             Box::new(|t| t["description"] = "x".repeat(200).into()),
             Box::new(|t| t["description"] = json!("tab\there")),
@@ -497,6 +526,9 @@ mod tests {
         // A deep accent's tint keeps its white ink readable over any photo.
         t["photos"] = json!({"layout": "cover", "overlay": "tint", "shade": 0.85});
         assert!(validate_app_theme(&t).is_ok());
+        t["photos"] = json!({"layout": "top", "fallback": "texture"});
+        t["texture"] = json!({"image": "assets/plaster.png", "size": 240});
+        assert_eq!(validate_app_theme(&t).unwrap()["texture"], json!({"image": "assets/plaster.png", "size": 240.0}));
     }
 
     #[test]

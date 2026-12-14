@@ -261,7 +261,8 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
   "glass": { "opacity": 0.55, "blur": 22 },
   // ---- optional: area photos and the nav ----
   "photos": { "layout": "top", "frame": "flush", "height": 150, "fallback": "tint" },
-  "nav": { "bg": "#434E3D", "ink": "#F6F5EB" }
+  "nav": { "bg": "#434E3D", "ink": "#F6F5EB" },
+  "texture": { "image": "assets/plaster.png", "size": 240 }  // theme packs only (below)
 }
 ```
 
@@ -304,7 +305,17 @@ of black, 0.55–0.62–0.85, or with `"overlay": "tint"` the accent at that str
 area without a photo shows there: `none` (no band) or `tint` (the area's icon on a tint of the
 accent). The shade can't go below 0.55, where white text over a white photo still reads at 4.5:1;
 a tint must keep `accent-ink` at 4.5:1 over the tint laid on black and on white, and with a picked
-accent that doesn't, the card falls back to the shade.
+accent that doesn't, the card falls back to the shade. `"fallback": "texture"` puts the theme's
+texture on the raised surface instead (and a tint until the texture has loaded).
+
+**Textures.** A theme from a theme pack can tile one of the pack's own images over the page:
+`texture.image` names it (`assets/…`, PNG, WebP or JPEG, at most 512 px on a side and 256 KiB)
+and `size` (16–512 px, 256 by default) is how wide a tile is drawn. Draw the grain or weave into
+the image with alpha; it lies over `bg` and any backdrop. The pack checks it when it's installed
+(docs/dashboards.md, "App themes"); the server then serves it re-encoded, as `asset:<id>`, like a
+dashboard background, and `themes/packSync.ts` fetches it into a `blob:` URL only for themes from
+an installed pack, so an imported theme can't borrow an image that was never checked. Until it
+arrives (and offline) the page is drawn without it.
 
 **Nav colors.** `nav` gives the navigation rail and the phone menu their own `bg` and `ink`, like
 a dark rail beside a light page. Muted nav text is the ink at 74% over `bg`, the selected item a
@@ -337,13 +348,14 @@ times, gauge and statistic values) use `--font-num`: the `numbers` face, else th
 Compiled variables: every token becomes `--<token>`; plus `--radius-s/m/l`, `--font-display`,
 `--font-body`, `--font-num`, `--glow-k`, `--outline-w`, `--outline`, `--elev-1`, `--elev-2` (shadow stacks tinted
 by `--shadow`, or hard ones for `brutal`; `rule` adds its top rule here) and `--elev-k`; `--page-art` and `--page-art-size` (the
-backdrop, drawn by `body::before`); `--surface-solid` (the surface color even under glass, for
+backdrop with the texture over it, drawn by `body::before`) and `--page-texture-size`; `--surface-solid` (the surface color even under glass, for
 switch knobs), `--surface-filter` and `--card-blur` (glass); `--text-glow`; `--scanlines` (0 or 1);
 `--corner-shape` (one to four values, like `border-radius`), `--corner-cut` and `--corner-odd-cut`;
 `--radius-pill`, `--pill-shape`, `--pill-cut` and `--pill-odd-cut`; `--radius-dot` and `--dot-shape`; `--display-weight`, `--tracking`,
 `--title-transform` and `--title-caps` (headings); `--focus-style` and `--focus-w` (the focus ring);
 `--icon-stroke`; `--photo-display`, `--photo-cover`, `--photo-position`, `--photo-h`, `--photo-inset`,
-`--photo-arch`, `--photo-shade`, `--photo-overlay-color`, `--photo-ink` and `--photo-fallback-display`
+`--photo-arch`, `--photo-shade`, `--photo-overlay-color`, `--photo-ink`, `--photo-fallback-display`,
+`--photo-fallback-tint` and `--photo-fallback-image`
 (area photos: plain values, which the area card mixes with its own scope's padding, corners and
 colors); `--nav-bg`, `--nav-menu-bg`, `--nav-surface`, `--nav-ink`, `--nav-ink-muted`, `--nav-hover`,
 `--nav-line`, `--nav-selection`, `--nav-selection-soft` and `--nav-focus` (the rail and phone menu

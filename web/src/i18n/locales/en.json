@@ -3317,6 +3317,8 @@
   "ty.object_key": "{key} must be an object.",
   "ty.one_of": "{key} must be one of {list}.",
   "ty.face": "{key} must be a font family name: letters, numbers, single spaces and dashes, up to 40 characters.",
+  "ty.texture": "{key} must be an image from the theme's pack.",
+  "ty.needs_texture": "{key} can only be \"texture\" in a theme with a texture.",
   "ty.number": "{key} must be a number from {min} to {max}.",
   "ty.bool": "{key} must be true or false.",
   "ty.colors": "{key} must be 1 to {max} colors (hex, rgb(), hsl() or oklch()).",

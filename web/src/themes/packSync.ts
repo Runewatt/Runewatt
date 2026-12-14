@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref, watch } from 'vue'
+import { ref, toRaw, watch, watchEffect } from 'vue'
 import { HassCommandError } from '@/ha/client'
 import { t } from '@/i18n'
 import { officialPluginId } from '@/plugins/identity'
@@ -12,6 +12,7 @@ import { useDashboards } from '@/dashboards/store'
 import { useToasts } from '@/stores/toasts'
 import { movedTheme } from './moved'
 import { loadPackFaces, pruneFontCache } from './packFonts'
+import type { Theme } from './schema'
 
 /** Where a moved style's pack stands while the saved choice shows its stand-in.
  *  installing: on its way. admin: only an admin can install it. off: installed but turned off.
@@ -167,5 +168,25 @@ export const useThemePacks = defineStore('theme-packs', () => {
     { immediate: true },
   )
 
-  return { status, refresh, install, loadFonts }
+  /**
+   * A theme's texture as a blob: URL, fetched like any pack image (null until it arrives, and
+   * offline). Only themes from an installed pack get one: the server checked that ink reads over
+   * it, and an imported theme can't borrow another image that way.
+   */
+  function textureFor(th: Theme | undefined): string | null {
+    const image = th?.texture?.image
+    if (!image || toRaw(theme.packOf(th.id)?.theme) !== toRaw(th)) return null
+    return dashboards.resolveAsset(image)
+  }
+  watchEffect(() => {
+    const ids = new Set([theme.active.id, ...dashboards.list.flatMap((d) => (d.theme?.startsWith('app:') ? [d.theme.slice(4)] : []))])
+    const out: Record<string, string> = {}
+    for (const id of ids) {
+      const url = textureFor(theme.byId(id))
+      if (url) out[id] = url
+    }
+    theme.textures = out
+  })
+
+  return { status, refresh, install, loadFonts, textureFor }
 })

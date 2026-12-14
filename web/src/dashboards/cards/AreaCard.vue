@@ -125,11 +125,13 @@ function toggleLights() {
   background: var(--surface-2);
   object-fit: cover;
 }
-/* An area without a photo: a band can keep its place, tinted, with the area's icon. */
+/* An area without a photo: a band can keep its place, tinted or textured, with the area's icon. */
 .area-photo.fallback {
   display: var(--photo-fallback-display, none);
   place-items: center;
-  background: color-mix(in oklab, var(--accent) 14%, var(--surface-2));
+  background-color: color-mix(in oklab, var(--accent) calc(var(--photo-fallback-tint, 1) * 14%), var(--surface-2));
+  background-image: var(--photo-fallback-image, none);
+  background-size: var(--page-texture-size, 256px);
   color: color-mix(in oklab, var(--accent) 70%, var(--ink));
 }
 /* Over a photo behind the text: a shade (or the accent's tint) the theme keeps dark enough. */

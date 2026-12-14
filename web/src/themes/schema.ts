@@ -158,8 +158,8 @@ export type PhotoFrame = (typeof PHOTO_FRAMES)[number]
 export const PHOTO_OVERLAYS = ['shade', 'tint'] as const
 export type PhotoOverlay = (typeof PHOTO_OVERLAYS)[number]
 
-/** What a top band shows for an area without a photo: nothing, or the area's icon on a tint. */
-export const PHOTO_FALLBACKS = ['none', 'tint'] as const
+/** What a top band shows for an area without a photo: nothing, or the area's icon on a tint or on the theme's texture. */
+export const PHOTO_FALLBACKS = ['none', 'tint', 'texture'] as const
 export type PhotoFallback = (typeof PHOTO_FALLBACKS)[number]
 
 /** The shade over a cover photo when the theme gives none, and the least it may be. */
@@ -226,6 +226,12 @@ export interface Theme {
   photos?: { layout?: PhotoLayout; frame?: PhotoFrame; height?: number; shade?: number; overlay?: PhotoOverlay; fallback?: PhotoFallback }
   /** The navigation rail's (and phone menu's) own background and text color. */
   nav?: { bg: string; ink: string }
+  /**
+   * A small image from the theme's pack tiled over the page, `size` px wide (16–512). Served by
+   * the server as `asset:<id>` after it checked that ink reads over it, so it's drawn only for
+   * themes from an installed pack (themes/packSync.ts).
+   */
+  texture?: { image: string; size?: number }
 }
 
 /** Fill in any optional token the theme leaves out, derived from its core tokens. */
@@ -315,7 +321,7 @@ export function validateTheme(input: unknown): ValidationResult {
   const warnings: string[] = []
   if (!isObj(input)) return { ok: false, errors: [tr('ty.object')] }
 
-  const { id, name, scheme, tokens, radius, font, effects, description, backdrop, glass, headings, photos, nav } = input
+  const { id, name, scheme, tokens, radius, font, effects, description, backdrop, glass, headings, photos, nav, texture } = input
   if (description !== undefined && (typeof description !== 'string' || description.length > 120))
     errors.push(tr('ty.text_max', { key: '"description"', max: 120 }))
   if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]{1,40}$/.test(id))
@@ -527,6 +533,21 @@ export function validateTheme(input: unknown): ValidationResult {
     }
   }
 
+  let outTexture: Theme['texture']
+  if (texture !== undefined) {
+    if (!isObj(texture)) errors.push(tr('ty.object_like', { key: '"texture"', example: '{"image": "asset:…", "size": 240}' }))
+    else {
+      const { image, size } = texture
+      const okImage = typeof image === 'string' && /^asset:[0-9a-f]{64}$/.test(image)
+      if (!okImage) errors.push(tr('ty.texture', { key: 'texture.image' }))
+      const okSize = size === undefined || (typeof size === 'number' && size >= 16 && size <= 512)
+      if (!okSize) errors.push(tr('ty.pixels', { key: 'texture.size', min: 16, max: 512 }))
+      for (const k of Object.keys(texture)) if (!['image', 'size'].includes(k)) warnings.push(tr('ty.unknown_setting', { key: `texture.${k}` }))
+      if (okImage && okSize) outTexture = size === undefined ? { image } : { image, size: size as number }
+    }
+  }
+  if (outPhotos?.fallback === 'texture' && !outTexture && texture === undefined) errors.push(tr('ty.needs_texture', { key: 'photos.fallback' }))
+
   if (errors.length === 0) {
     // Text over photos and in the nav rail must read too.
     for (const [fg, label, ink, under] of photoNavPairs({ tokens: outTokens, photos: outPhotos, nav: outNav })) {
@@ -569,6 +590,7 @@ export function validateTheme(input: unknown): ValidationResult {
   if (outHeadings) theme.headings = outHeadings
   if (outPhotos) theme.photos = outPhotos
   if (outNav) theme.nav = outNav
+  if (outTexture) theme.texture = outTexture
   return { ok: true, theme, warnings }
 }
 

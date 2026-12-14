@@ -170,7 +170,12 @@ export const useThemeStore = defineStore('theme', () => {
     } else fn()
   }
 
-  watch([active, accent], ([t, a]) => withTransition(() => applyTheme(t, a)), { immediate: true })
+  /** Pack themes' textures as blob: URLs by theme id, once fetched (themes/packSync.ts keeps
+   *  them for the showing theme and dashboards' pinned ones). */
+  const textures = ref<Record<string, string>>({})
+  const textureUrl = computed(() => textures.value[active.value.id] ?? null)
+  watch([active, accent], ([t, a]) => withTransition(() => applyTheme(t, a, undefined, textureUrl.value)), { immediate: true })
+  watch(textureUrl, (url) => applyTheme(active.value, accent.value, undefined, url))
 
   watch(
     [mode, lightId, darkId, accent, custom],
@@ -234,7 +239,7 @@ export const useThemeStore = defineStore('theme', () => {
   }
 
   return {
-    mode, lightId, darkId, accent, custom, packThemes, themes, lightThemes, darkThemes, active, scheme, systemDark, missing, sharedThemes, sharedTheme,
+    mode, lightId, darkId, accent, custom, packThemes, textures, textureUrl, themes, lightThemes, darkThemes, active, scheme, systemDark, missing, sharedThemes, sharedTheme,
     setMode, choose, importTheme, removeCustom, exportTheme, byId, packOf, setPackThemes,
     isBuiltin: (id: string) => BUILTIN_THEMES.some((b) => b.id === id),
     /** A theme's description, translated for the built-in ones. */

@@ -30,6 +30,10 @@ interface DemoPack {
 export const DEMO_PACKS = packsJson as DemoPack[]
 
 const IMAGE_URLS: Record<string, string> = { 'runewatt.theme_neon_arcade/assets/skyline.jpg': skylineUrl }
+/** Demo copies of other pack images (app theme textures), by file name: `<pack dir>-<file>`. */
+const PNG_URLS: Record<string, string> = Object.fromEntries(
+  Object.entries(import.meta.glob<string>('./demo/*.png', { query: '?url', import: 'default', eager: true })).map(([k, v]) => [k.slice('./demo/'.length), v]),
+)
 /** Demo copies of pack fonts, by file name (fetched only when a theme that uses one shows). */
 const FONT_URLS: Record<string, string> = Object.fromEntries(
   Object.entries(import.meta.glob<string>('./demo/*.woff2', { query: '?url', import: 'default', eager: true })).map(([k, v]) => [k.slice('./demo/'.length), v]),
@@ -67,7 +71,11 @@ function packThemes(p: DemoPack): DashboardTheme[] {
 
 function packAppThemes(p: DemoPack): Theme[] {
   return p.app_themes.flatMap((raw) => {
-    const r = validateTheme(raw)
+    // The server serves a texture by its asset id, as it does a dashboard background.
+    const t = structuredClone(raw) as { texture?: { image?: unknown } }
+    const image = t.texture?.image
+    if (typeof image === 'string' && image.startsWith('assets/')) t.texture!.image = `asset:${demoAssetId(p.id, image)}`
+    const r = validateTheme(t)
     return r.ok ? [r.theme] : []
   })
 }
@@ -241,12 +249,12 @@ export class DashboardsMock {
         for (const p of this.packs())
           for (const path of p.images) {
             if (demoAssetId(p.id, path) !== aid) continue
-            const url = IMAGE_URLS[`${p.id}/${path}`]
+            const url = IMAGE_URLS[`${p.id}/${path}`] ?? PNG_URLS[`${p.dir}-${path.slice('assets/'.length)}`]
             if (!url) break
             const buf = new Uint8Array(await (await fetch(url)).arrayBuffer())
             let bin = ''
             for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000))
-            return { asset_id: aid, content_type: 'image/jpeg', width: 1600, height: 1000, data: btoa(bin) }
+            return { asset_id: aid, content_type: path.endsWith('.png') ? 'image/png' : 'image/jpeg', width: 1600, height: 1000, data: btoa(bin) }
           }
         throw new MockError('not_found', 'no such asset')
       }

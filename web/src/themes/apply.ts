@@ -300,12 +300,18 @@ export function readableAccent(accent: string, tokens: { bg: string; surface: st
   return tokens.ink
 }
 
+/** A texture URL the page may use: only a blob: URL made here from served bytes, never one from a theme. */
+export function textureCss(url: string | null | undefined): string | null {
+  return url && /^blob:[^\s"'()\\]+$/.test(url) ? `url("${url}")` : null
+}
+
 /**
  * The CSS custom properties a theme compiles to. Pure data in, plain values out: no selectors and
  * no CSS text from the theme ever reach the page. Used for <html> (the app theme) and for theme
  * previews. `glass: false` draws glass themes with solid surfaces (reduced transparency).
+ * `texture` is the blob: URL of the theme's texture, once fetched (themes/packSync.ts).
  */
-export function themeVars(theme: Theme, accentOverride?: string | null, opts: { glass?: boolean } = {}): Record<string, string> {
+export function themeVars(theme: Theme, accentOverride?: string | null, opts: { glass?: boolean; texture?: string | null } = {}): Record<string, string> {
   const v: Record<string, string> = {}
   const tokens = resolveTokens(theme)
   for (const [k, val] of Object.entries(tokens)) v[`--${k}`] = val
@@ -348,6 +354,14 @@ export function themeVars(theme: Theme, accentOverride?: string | null, opts: { 
   const art = theme.backdrop ? pageArt(theme.backdrop) : null
   v['--page-art'] = art?.image ?? 'none'
   v['--page-art-size'] = art?.size ?? 'auto'
+  // The texture tiles over the backdrop (or alone over `bg`).
+  const texture = theme.texture ? textureCss(opts.texture) : null
+  const textureSize = `${theme.texture?.size ?? 256}px`
+  if (texture) {
+    v['--page-art'] = art ? `${texture}, ${art.image}` : texture
+    v['--page-art-size'] = art ? `${textureSize}, ${art.size}` : textureSize
+  }
+  v['--page-texture-size'] = textureSize
 
   const glass = theme.glass && opts.glass !== false ? theme.glass : null
   if (glass) {
@@ -368,7 +382,7 @@ export function themeVars(theme: Theme, accentOverride?: string | null, opts: { 
   const tg = theme.effects?.textGlow ?? 0
   v['--text-glow'] = tg > 0 ? `0 0 ${Math.round(tg * 8)}px color-mix(in srgb, ${v['--accent']} ${Math.round(tg * 70)}%, transparent)` : 'none'
   v['--scanlines'] = theme.effects?.scanlines ? '1' : '0'
-  Object.assign(v, photoVars(theme.photos, v['--accent'], v['--accent-ink']))
+  Object.assign(v, photoVars(theme.photos, v['--accent'], v['--accent-ink'], texture))
   Object.assign(v, navVars(theme, v))
   return v
 }
@@ -385,7 +399,7 @@ function mix(a: string, b: string, amount: number): string {
  * `--photo-cover` is 1 for a photo behind the text and 0 for a band; `--photo-inset` and
  * `--photo-arch` are 1 for those frames.
  */
-export function photoVars(photos: Theme['photos'], accent = '#000000', accentInk = '#ffffff'): Record<string, string> {
+export function photoVars(photos: Theme['photos'], accent = '#000000', accentInk = '#ffffff', texture: string | null = null): Record<string, string> {
   const p = photos ?? {}
   const layout = p.layout ?? 'cover'
   const cover = layout === 'cover'
@@ -406,6 +420,9 @@ export function photoVars(photos: Theme['photos'], accent = '#000000', accentInk
     '--photo-overlay-color': tinted ? accent : '#000000',
     '--photo-ink': tinted ? accentInk : '#ffffff',
     '--photo-fallback-display': !cover && layout !== 'hidden' && (p.fallback ?? 'none') !== 'none' ? 'grid' : 'none',
+    // The texture band is the page's texture on the raised surface; without one it's tinted.
+    '--photo-fallback-tint': p.fallback === 'texture' && texture ? '0' : '1',
+    '--photo-fallback-image': p.fallback === 'texture' && texture ? texture : 'none',
   }
 }
 
@@ -449,9 +466,9 @@ function prefersSolid(): boolean {
 }
 
 /** Write a theme's tokens to CSS custom properties on <html>. */
-export function applyTheme(theme: Theme, accentOverride?: string | null, root: HTMLElement = document.documentElement) {
+export function applyTheme(theme: Theme, accentOverride?: string | null, root: HTMLElement = document.documentElement, texture: string | null = null) {
   const s = root.style
-  for (const [k, val] of Object.entries(themeVars(theme, accentOverride, { glass: !prefersSolid() }))) s.setProperty(k, val)
+  for (const [k, val] of Object.entries(themeVars(theme, accentOverride, { glass: !prefersSolid(), texture }))) s.setProperty(k, val)
   s.setProperty('color-scheme', theme.scheme)
   root.dataset.scheme = theme.scheme
   root.dataset.theme = theme.id

@@ -24,7 +24,7 @@ const base = computed<DashboardTheme | null>(() => props.theme ?? fromAppTheme(a
 const compiled = computed(() => (base.value ? compileTheme(base.value, props.resolveAsset ?? (() => null), props.dashboard.theme_overrides) : null))
 /** Variables for the scope: none when following the app theme without overrides (just inherit). */
 const scopeVars = computed(() => {
-  const vars = { ...(props.theme || props.dashboard.theme_overrides ? (compiled.value?.vars ?? {}) : {}), ...(fixedApp.value ? themeVars(fixedApp.value) : {}) }
+  const vars = { ...(props.theme || props.dashboard.theme_overrides ? (compiled.value?.vars ?? {}) : {}), ...(fixedApp.value ? themeVars(fixedApp.value, null, { texture: app.textures[fixedApp.value.id] }) : {}) }
   if (fixedApp.value && props.dashboard.theme_overrides?.palette) {
     for (const key of Object.keys(props.dashboard.theme_overrides.palette)) {
       const value = compiled.value?.vars[`--${key}`]
