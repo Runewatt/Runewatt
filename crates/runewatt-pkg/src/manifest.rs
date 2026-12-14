@@ -137,6 +137,7 @@ pub const KNOWN_EXTENSIONS: &[&str] = &[
     crate::lan::UDP_EXTENSION,
     crate::lan::UDP_DISCOVERY_EXTENSION,
     crate::lan::UDP_IPV6_EXTENSION,
+    crate::lan::SCAN_EXTENSION,
     crate::ble::EXTENSION,
     crate::serial::EXTENSION,
     crate::capability::BACKUP_EXTENSION,

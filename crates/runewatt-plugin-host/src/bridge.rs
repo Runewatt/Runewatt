@@ -416,6 +416,14 @@ pub trait HostBridge: Send + Sync + 'static {
 
     async fn remove_entity(&self, plugin_id: &str, entity_id: &str) -> BridgeResult<()>;
 
+    /// `runewatt:scan`: the LAN hosts the server's most recent network scan (and mDNS browse)
+    /// matched to this plugin's own manifest `discovery` patterns. Must be cheap: answered
+    /// from what the server already knows, never by scanning. The plugin host checks the
+    /// grant and keeps LAN addresses only.
+    async fn scan_matches(&self, _plugin_id: &str) -> BridgeResult<Vec<runewatt_lan::ScanMatch>> {
+        Ok(vec![])
+    }
+
     /// Remove own registry entries absent from a complete inventory, including entries
     /// from earlier server sessions. Validate all kept IDs before removing anything.
     async fn reconcile_inventory(&self, _plugin_id: &str, _keep: &[String]) -> BridgeResult<()> {

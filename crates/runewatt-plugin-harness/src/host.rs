@@ -138,6 +138,9 @@ pub struct HostState {
     pub websockets: crate::websocket::FakeWebSockets,
     /// The fake mail server behind `runewatt:smtp`; see [`crate::smtp::FakeSmtp`].
     pub smtp: crate::smtp::FakeSmtp,
+    /// What the server's own network scan matched to this plugin's manifest patterns, as
+    /// `runewatt:scan` hands it over (the session still checks the grant and the addresses).
+    pub scan_matches: Vec<runewatt_lan::ScanMatch>,
     pub echo_logs: bool,
     pub real_clock: bool,
     pub clock_ms: u64,
@@ -332,6 +335,7 @@ impl HostState {
             http_streams: Default::default(),
             websockets: Default::default(),
             smtp: Default::default(),
+            scan_matches: Vec::new(),
         }
     }
 
@@ -448,6 +452,23 @@ impl host_api::Host for HostState {
     }
     fn capabilities(&mut self) -> Vec<String> {
         self.grants.capabilities.iter().map(ToString::to_string).collect()
+    }
+}
+
+impl crate::bindings::runewatt::scan::matches::Host for HostState {
+    fn hosts(&mut self) -> Result<Vec<crate::bindings::runewatt::scan::matches::MatchedHost>, String> {
+        let found = self.lan.scan_matches(self.scan_matches.clone()).map_err(|e| e.to_string())?;
+        Ok(found
+            .into_iter()
+            .map(|m| crate::bindings::runewatt::scan::matches::MatchedHost {
+                address: m.address,
+                name: m.name,
+                hostname: m.hostname,
+                maker: m.maker,
+                model: m.model,
+                via: m.via,
+            })
+            .collect())
     }
 }
 

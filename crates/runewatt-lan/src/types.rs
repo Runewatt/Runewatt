@@ -118,6 +118,19 @@ pub struct SsdpResponse {
     pub headers: Vec<(String, String)>,
 }
 
+/// `runewatt:scan/matches.host`: a LAN host the server's own network scan matched to a
+/// plugin's manifest `discovery` patterns.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScanMatch {
+    pub address: String,
+    pub name: Option<String>,
+    pub hostname: Option<String>,
+    pub maker: Option<String>,
+    pub model: Option<String>,
+    /// `"host"` (a `discovery.host` pattern) or `"mdns"` (an mDNS service).
+    pub via: String,
+}
+
 /// `runewatt:lan/keystore.key-algorithm`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum KeyAlgorithm {

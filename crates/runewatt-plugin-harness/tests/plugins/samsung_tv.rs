@@ -225,6 +225,8 @@ fn certificate_is_pinned_on_first_use() {
 const FIREPLACE: &str = "192.168.1.71";
 const FIREPLACE_MAC: &str = "5C:C1:D7:9B:22:66";
 const FIRE: &str = "media_player.fireplace";
+/// A Samsung device on the network that is not a TV (a phone, say).
+const PHONE: &str = "192.168.1.90";
 
 #[test]
 fn finds_every_tv_and_pairs_each_on_its_own() {
@@ -305,6 +307,43 @@ fn finds_newer_tvs_that_answer_only_the_root_device_search() {
     assert_eq!(h.find("media_player", &FIREPLACE_MAC.to_ascii_lowercase()), FIRE);
     assert!(h.host().logs.iter().any(|(_, m)| m.contains("found the Samsung TV Fireplace at 192.168.1.71")));
     assert!(!h.host().logs.iter().any(|(_, m)| m.contains("192.168.1.80")));
+}
+
+/// A TV that answers neither search is still found when Runewatt's own network scan matched it
+/// to the plugin; a Samsung device there that isn't a TV is reported once, not every scan.
+#[test]
+fn finds_tvs_that_only_runewatts_scan_knows() {
+    let living = Tv::new("on", Prompt::Accept).named("Living Room", MAC, Some(true));
+    let fireplace = Tv::new("on", Prompt::Accept).named("Fireplace", FIREPLACE_MAC, Some(true));
+    // The Fireplace TV answers no SSDP at all.
+    let net = net(&living)
+        .http(FIREPLACE, fireplace.clone())
+        .tcp_with(FIREPLACE, 8002, fireplace.remote())
+        .ssdp(living.ssdp_root(HOST));
+    let mut h = Harness::new("samsung-tv").config(json!({ "frame_art": true })).net(net).build().unwrap();
+    // Matched by the scan: the Fireplace TV, the Living Room TV again (found once), a Samsung
+    // device that isn't a TV, and a public address the host never hands over.
+    h.host_mut().scan_matches =
+        vec![Tv::scan_match(FIREPLACE), Tv::scan_match(HOST), Tv::scan_match(PHONE), Tv::scan_match("8.8.8.8")];
+    h.init().unwrap();
+    assert_eq!(h.host().entities.values().filter(|e| e.domain == "media_player").count(), 2);
+    assert_eq!(h.find("media_player", &FIREPLACE_MAC.to_ascii_lowercase()), FIRE);
+    assert!(h.host().logs.iter().any(|(_, m)| m.contains("found the Samsung TV Fireplace at 192.168.1.71")));
+    assert!(!h.host().logs.iter().any(|(_, m)| m.contains("8.8.8.8")));
+    let missed = |h: &Harness| {
+        h.host()
+            .logs
+            .iter()
+            .filter(|(l, m)| format!("{l:?}") == "Info" && m.contains(PHONE) && m.contains("couldn't add it as a TV"))
+            .count()
+    };
+    assert_eq!(missed(&h), 1, "{:?}", h.host().logs);
+    // The next scans ask again, but say so only in debug logs.
+    h.advance(Duration::from_secs(11 * 60)).unwrap();
+    h.advance(Duration::from_secs(11 * 60)).unwrap();
+    assert_eq!(missed(&h), 1, "{:?}", h.host().logs);
+    assert!(h.host().logs.iter().any(|(l, m)| format!("{l:?}") == "Debug" && m.contains(PHONE)));
+    assert_eq!(h.host().entities.values().filter(|e| e.domain == "media_player").count(), 2);
 }
 
 #[test]

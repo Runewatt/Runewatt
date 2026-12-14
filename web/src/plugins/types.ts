@@ -575,6 +575,7 @@ const CAPABILITY_INFO: Record<string, CapabilityDef> = {
   'lan:tcp': { title: 'cap.t_lan_connect', describe: (s) => t('cap.lan_tcp', { target: lanTarget(s) }), risk: 'medium' },
   'lan:discover:mdns': { title: 'cap.t_discover', describe: scoped('cap.discover_some', 'cap.discover_all'), risk: 'low' },
   'lan:discover:ssdp': { title: 'cap.t_discover', describe: scoped('cap.discover_some', 'cap.discover_all'), risk: 'low' },
+  'lan:discover:hosts': { title: 'cap.t_discover', describe: () => t('cap.discover_hosts'), risk: 'low' },
   'lan:wol': { title: 'cap.t_wol', describe: () => t('cap.wol'), risk: 'low' },
   'lan:listen': { title: 'cap.t_listen', describe: () => t('cap.listen'), risk: 'medium' },
   'lan:advertise:mdns': { title: 'cap.t_advertise', describe: scoped('cap.advertise_some', 'cap.advertise_all'), risk: 'medium' },

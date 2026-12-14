@@ -33,6 +33,7 @@ pub mod manager;
 pub mod memcost;
 pub mod policy;
 mod runtime;
+mod scan_v0_1;
 mod serial_v0_1;
 pub mod smtp;
 mod smtp_v0_1;

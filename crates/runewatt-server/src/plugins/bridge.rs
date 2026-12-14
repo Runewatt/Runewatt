@@ -101,7 +101,14 @@ pub struct PluginPolicy {
     /// bridge repeats. `None` (tests that set only part of a policy) skips those checks; the
     /// plugin manager always sets it before a plugin loads.
     pub grants: Option<Arc<runewatt_plugin_host::Grants>>,
+    /// The installed manifest's own `discovery` patterns, set only when `lan:discover:hosts`
+    /// was granted: what `runewatt:scan` matches the server's last scans against.
+    pub discovery: Option<Arc<runewatt_pkg::discovery::Discovery>>,
 }
+
+/// Matches the server's last scans against one plugin's patterns, from memory (the
+/// discovery scanner's; see [`CoreBridge::set_scan_matcher`]).
+pub type ScanMatcher = Arc<dyn Fn(&runewatt_pkg::discovery::Discovery) -> Vec<runewatt_lan::ScanMatch> + Send + Sync>;
 
 impl PluginPolicy {
     pub fn can_read(&self, entity_id: &str) -> bool {
@@ -191,6 +198,8 @@ pub struct CoreBridge {
     pub backup_transfers: Arc<super::backup_store::Transfers>,
     /// This machine's neighbor table, for the MACs behind plugins' device addresses.
     pub neighbors: device_merge::Neighbors,
+    /// What the discovery scanner matched, for `runewatt:scan`.
+    scan_matcher: RwLock<Option<ScanMatcher>>,
 }
 
 fn bad(e: impl std::fmt::Display) -> BridgeError {
@@ -341,10 +350,16 @@ impl CoreBridge {
             smtp,
             backup_transfers: Arc::default(),
             neighbors: Default::default(),
+            scan_matcher: RwLock::new(None),
         }))
     }
 
     /// Set (before loading) what the bridge enforces for a plugin.
+    /// Answer plugins' `runewatt:scan` calls with `matcher` (without one they get nothing).
+    pub fn set_scan_matcher(&self, matcher: ScanMatcher) {
+        *self.scan_matcher.write() = Some(matcher);
+    }
+
     pub fn set_policy(&self, plugin_id: &str, policy: PluginPolicy) {
         self.policies.write().insert(plugin_id.to_owned(), policy);
         self.reproject_locations(Some(plugin_id));
@@ -1098,6 +1113,15 @@ impl HostBridge for CoreBridge {
     async fn set_state(&self, plugin_id: &str, entity_id: &str, update: StateUpdate) -> BridgeResult<()> {
         let (id, meta) = self.owned(plugin_id, entity_id)?;
         self.write(plugin_id, id, &meta, update)
+    }
+
+    async fn scan_matches(&self, plugin_id: &str) -> BridgeResult<Vec<runewatt_lan::ScanMatch>> {
+        // Only with `lan:discover:hosts` granted, and only the plugin's own patterns.
+        let Some(d) = self.policies.read().get(plugin_id).and_then(|p| p.discovery.clone()) else {
+            return Err(BridgeError::Denied("lan:discover:hosts".into()));
+        };
+        let matcher = self.scan_matcher.read().clone();
+        Ok(matcher.map(|m| m(&d)).unwrap_or_default())
     }
 
     async fn reconcile_inventory(&self, plugin_id: &str, keep: &[String]) -> BridgeResult<()> {
@@ -1911,6 +1935,37 @@ mod tests {
         assert_eq!(one[0]["message"], "10");
         assert_eq!(bridge.logs("two")[0]["message"].as_str().unwrap().len(), 4096);
         assert_eq!(bridge.logs("missing"), json!([]));
+    }
+
+    /// `runewatt:scan`: each plugin gets what the scanner matched to its own patterns, and a
+    /// plugin without `lan:discover:hosts` (no patterns in its policy) gets nothing.
+    #[tokio::test]
+    async fn scan_matches_follow_each_plugins_own_patterns() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let rw = Runewatt::new_in_memory();
+        let tmp = tempfile::tempdir().unwrap();
+        let bridge = CoreBridge::new(rw.clone(), EntityServiceRouter::new(rw.clone()), tmp.path().into()).unwrap();
+        let hit = |address: &str| runewatt_lan::ScanMatch {
+            address: address.into(),
+            via: "host".into(),
+            ..Default::default()
+        };
+        // Before the scanner is wired up there is simply nothing.
+        let samsung: runewatt_pkg::discovery::Discovery =
+            serde_json::from_value(json!({"host": [{"maker": "Samsung*"}]})).unwrap();
+        bridge.set_policy("tv", PluginPolicy { discovery: Some(Arc::new(samsung)), ..Default::default() });
+        assert!(bridge.scan_matches("tv").await.unwrap().is_empty());
+        bridge.set_scan_matcher(Arc::new(move |d| {
+            if d.host.iter().any(|m| m.maker.as_deref() == Some("Samsung*")) {
+                vec![hit("192.168.0.169")]
+            } else {
+                vec![]
+            }
+        }));
+        assert_eq!(bridge.scan_matches("tv").await.unwrap(), vec![hit("192.168.0.169")]);
+        bridge.set_policy("other", PluginPolicy::default());
+        denied(bridge.scan_matches("other").await);
+        denied(bridge.scan_matches("unknown").await);
     }
 
     /// The bridge repeats the plugin host's checks (defense in depth, and the ground work for

@@ -38,3 +38,13 @@ it('preserves ports, protocols, multiple scopes, required grants and mixed serve
   expect(other[0]!.rows[0]!.scope).toEqual(['light.*', 'sensor.*'])
   expect(other[1]!.sharedRisk).toBe('high')
 })
+
+it('puts the scan matches beside the other device searches, as a grant with no scope', () => {
+  const hosts: CapabilityRequest = { id: 'lan:discover:hosts', capability: 'lan:discover:hosts', scope: [], justification: 'Finds TVs.', optional: true }
+  const groups = permissionGroups([request('lan:discover:ssdp', 'upnp:rootdevice'), hosts])
+  expect(groups).toHaveLength(1)
+  expect(groups[0]!.id).toBe('lan-discovery')
+  expect(groups[0]!.rows.map(c => c.key)).toEqual(['lan:discover:ssdp:upnp:rootdevice', 'lan:discover:hosts'])
+  expect(groups[0]!.rows[1]).toMatchObject({ label: "Devices Runewatt's scan found", risk: 'low' })
+  expect(groups[0]!.rows[1]!.description).toBe("Sees the devices on your network that Runewatt's own scan matched to this plugin.")
+})

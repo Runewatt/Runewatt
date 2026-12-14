@@ -1,6 +1,6 @@
 //! Simulated Samsung Tizen TV: REST on :8001, WebSocket remote on :8002.
 
-use runewatt_lan::{ConnInfo, FakeHttp, FakeTcpSession, Req, Resp, SsdpResponse};
+use runewatt_lan::{ConnInfo, FakeHttp, FakeTcpSession, Req, Resp, ScanMatch, SsdpResponse};
 use serde_json::{Value, json};
 use sha1::{Digest, Sha1};
 use std::sync::{Arc, Mutex};
@@ -84,6 +84,18 @@ impl Tv {
             usn: format!("uuid:{}::upnp:rootdevice", self.state().mac.to_ascii_lowercase()),
             server: Some("Samsung-Linux/4.1, UPnP/1.0, Samsung_UPnP_SDK/1.0".into()),
             headers: vec![],
+        }
+    }
+    /// How Runewatt's own network scan knows a TV that answers no search (some Frame TVs):
+    /// by the maker of its network card and its host name (`runewatt:scan`).
+    pub fn scan_match(ip: &str) -> ScanMatch {
+        ScanMatch {
+            address: ip.into(),
+            name: None,
+            hostname: Some("Samsung.local".into()),
+            maker: Some("Samsung Electronics Co.,Ltd".into()),
+            model: None,
+            via: "host".into(),
         }
     }
     pub fn state(&self) -> State {

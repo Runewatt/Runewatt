@@ -287,7 +287,7 @@ pub fn default_config(m: &Manifest) -> Value {
 pub fn capability_request(cap: &str, reason: &str, network_allow: &[String]) -> Value {
     let (id, scope): (&str, Vec<String>) = match cap.parse::<Capability>() {
         Ok(Capability::NetworkHttp) => ("network:http", network_allow.to_vec()),
-        Ok(Capability::Lan(l)) => (l.kind(), vec![l.scope()]),
+        Ok(Capability::Lan(l)) => (l.kind(), Some(l.scope()).filter(|s| !s.is_empty()).into_iter().collect()),
         Ok(Capability::Ble(b)) => {
             let s = b.to_string();
             (b.kind(), vec![s[b.kind().len() + 1..].to_string()])
@@ -608,7 +608,7 @@ pub struct PluginSystem {
     /// and when GitHub was asked.
     github_latest: Mutex<HashMap<String, (Instant, Option<String>)>>,
     /// Devices heard on the network that catalog plugins are for.
-    discovery: discovery::Scanner,
+    discovery: Arc<discovery::Scanner>,
     /// Build provenance for the bundled copies, by manifest digest, that a signed network
     /// catalog vouches for ([`PluginSystem::vouch`]); None where the bundle didn't verify.
     vouched: Mutex<HashMap<String, Option<ProvenanceInfo>>>,
@@ -705,7 +705,10 @@ impl PluginSystem {
             manager = manager.with_reserved_serial_ports(r.clone());
         }
         let (stats_tx, _) = broadcast::channel(256);
-        let discovery = discovery::Scanner::new(opts.discovery, opts.mqtt_retained.clone());
+        let discovery = Arc::new(discovery::Scanner::new(opts.discovery, opts.mqtt_retained.clone()));
+        // Plugins with `lan:discover:hosts` read what the scanner matched to their own patterns.
+        let scanner = Arc::downgrade(&discovery);
+        bridge.set_scan_matcher(Arc::new(move |d| scanner.upgrade().map(|s| s.scan_matches(d)).unwrap_or_default()));
         let opts_auto_update = opts.auto_update;
         let community_index = opts
             .community_index
@@ -2655,6 +2658,11 @@ pub fn bridge_policy_with_config(m: &Manifest, approved: &[String], host: &HostP
                 _ => None,
             })
             .collect(),
+        discovery: g
+            .lan()
+            .contains(&runewatt_pkg::lan::LanCapability::DiscoverHosts)
+            .then(|| m.discovery.clone().filter(|d| !d.is_empty() && d.validate().is_ok()).map(Arc::new))
+            .flatten(),
         grants: Some(Arc::new(g)),
     }
 }
@@ -3252,6 +3260,23 @@ mod secret_tests {
                 .allow
                 .is_empty()
         );
+    }
+
+    /// `runewatt:scan` reads a plugin's own installed patterns, and only with `lan:discover:hosts`.
+    #[test]
+    fn scan_matches_use_the_plugins_own_patterns_only_when_granted() {
+        let m = manifest("samsung-tv");
+        let host = HostPolicy::default();
+        let all: Vec<String> = m.capabilities.iter().map(|c| c.capability.clone()).collect();
+        assert!(all.iter().any(|c| c == "lan:discover:hosts"));
+        let d = bridge_policy(&m, &all, &host).discovery.expect("granted");
+        assert_eq!(Some(&*d), m.discovery.as_ref());
+        let without: Vec<String> = all.iter().filter(|c| *c != "lan:discover:hosts").cloned().collect();
+        assert!(bridge_policy(&m, &without, &host).discovery.is_none());
+        // On the consent sheet it is a grant with no argument.
+        let r = capability_request("lan:discover:hosts", "Finds TVs", &[]);
+        assert_eq!(r["id"], "lan:discover:hosts");
+        assert_eq!(r["scope"], json!([]));
     }
 
     fn manifest(dir: &str) -> Manifest {

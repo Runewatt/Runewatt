@@ -1,0 +1,34 @@
+// Optional, import-only extension. Frozen once released.
+package runewatt:scan@0.1.0;
+
+interface matches {
+    /// A LAN host the server's own network scan matched to this plugin's manifest
+    /// `discovery` patterns.
+    record matched-host {
+        /// IPv4 or IPv6 address, as text. It joins `{discovered}` like an mDNS or SSDP
+        /// answer, so `lan:*:{discovered}` grants reach it.
+        address: string,
+        /// Name the device announced (mDNS instance or friendly name), when known.
+        name: option<string>,
+        /// DNS, mDNS or NetBIOS host name, when known.
+        hostname: option<string>,
+        /// Hardware maker from the MAC address, when known.
+        maker: option<string>,
+        /// Model the device reported, when known.
+        model: option<string>,
+        /// What matched: "host" for a `discovery.host` pattern, "mdns" for an mDNS service.
+        via: string,
+    }
+
+    /// Hosts from the server's most recent network scan and mDNS browse that match this
+    /// plugin's own manifest `discovery` patterns (never another plugin's), at most 32,
+    /// LAN addresses only. Reads what the server already knows: no packets are sent and
+    /// no discovery budget is spent. Empty until the server's first scan finishes.
+    /// Requires manifest extension "runewatt:scan@0.1.0" and capability
+    /// "lan:discover:hosts".
+    hosts: func() -> result<list<matched-host>, string>;
+}
+
+world imports {
+    import matches;
+}

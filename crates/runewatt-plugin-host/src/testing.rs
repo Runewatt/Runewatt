@@ -40,6 +40,8 @@ pub struct MemoryBridge {
     smtp: Mutex<Option<SmtpFactory>>,
     smtp_tls: Mutex<Option<Arc<rustls::ClientConfig>>>,
     smtp_connects: Mutex<Vec<(String, String, u16)>>,
+    scan_matches: Mutex<HashMap<String, Vec<runewatt_lan::ScanMatch>>>,
+    scan_reads: std::sync::atomic::AtomicUsize,
 }
 
 /// Connects the [`MemoryBridge`]'s mail servers (see [`MemoryBridge::set_smtp`]): given the
@@ -196,6 +198,16 @@ impl MemoryBridge {
     pub fn set_smtp(&self, factory: SmtpFactory, tls: Arc<rustls::ClientConfig>) {
         *self.smtp.lock().unwrap() = Some(factory);
         *self.smtp_tls.lock().unwrap() = Some(tls);
+    }
+
+    /// What the server's last scan matched to `plugin_id` (`runewatt:scan`).
+    pub fn set_scan_matches(&self, plugin_id: &str, found: Vec<runewatt_lan::ScanMatch>) {
+        self.scan_matches.lock().unwrap().insert(plugin_id.to_owned(), found);
+    }
+
+    /// How many times plugins asked for their scan matches.
+    pub fn scan_reads(&self) -> usize {
+        self.scan_reads.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Every internet mail server connect that reached the bridge: (plugin, host, port).
@@ -437,6 +449,11 @@ impl HostBridge for MemoryBridge {
         }
         self.write_state(entity_id, StateUpdate { state: update.state, attributes: attrs }, Some(plugin_id));
         Ok(())
+    }
+
+    async fn scan_matches(&self, plugin_id: &str) -> BridgeResult<Vec<runewatt_lan::ScanMatch>> {
+        self.scan_reads.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Ok(self.scan_matches.lock().unwrap().get(plugin_id).cloned().unwrap_or_default())
     }
 
     async fn reconcile_inventory(&self, plugin_id: &str, keep: &[String]) -> BridgeResult<()> {

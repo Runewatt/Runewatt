@@ -210,6 +210,9 @@ pub(crate) enum HostCall {
         server: crate::smtp::Server,
         mail: Option<crate::smtp::Mail>,
     },
+    /// `runewatt:scan`: the hosts the server's last scan matched to this plugin's manifest.
+    /// Answered with `Lan(LanReply::ScanMatches)`.
+    ScanMatches,
 }
 
 /// An opened WebSocket: its handle and the subprotocol the server chose.
@@ -414,6 +417,10 @@ impl Link {
 
     pub(crate) async fn inventory_reconcile(&self, keep: Vec<String>) -> BridgeResult<()> {
         self.call(HostCall::InventoryReconcile { keep }).await.into_unit()
+    }
+
+    pub(crate) async fn scan_matches(&self) -> BridgeResult<Vec<runewatt_lan::ScanMatch>> {
+        self.call(HostCall::ScanMatches).await.into_lan()?.into_scan_matches()
     }
 
     pub(crate) async fn entity_register(
@@ -690,6 +697,7 @@ mod tests {
                     body: "Water under the sink".into(),
                 }),
             },
+            C::ScanMatches,
         ]
     }
 
@@ -736,9 +744,10 @@ mod tests {
             C::WebSocketReceive { .. } => 37,
             C::WebSocketClose { .. } => 38,
             C::Smtp { .. } => 39,
+            C::ScanMatches => 40,
         }
     }
-    const CALLS: usize = 40;
+    const CALLS: usize = 41;
 
     /// One of every reply, in declaration order (checked against `shape`).
     fn every_reply() -> Vec<HostReply> {

@@ -10,6 +10,7 @@
 //! | `lan:tcp:<target>:<port>`     | `tcp.connection.connect` to `<target>:<port>` |
 //! | `lan:discover:mdns:<type>`    | `discovery.browse-mdns` for one service type (`_hue._tcp.local.`) |
 //! | `lan:discover:ssdp:<st>`      | `discovery.search-ssdp` for one search target |
+//! | `lan:discover:hosts`          | `matches.hosts`: the hosts the server's own scan matched to this plugin's manifest `discovery` patterns (`runewatt:scan@0.1.0`) |
 //! | `lan:wol:{config.<key>}`      | `wake.send-magic-packet` to the MAC in that config field |
 //! | `lan:listen:<name>`           | a host-owned listening socket (stable port per plugin and name) |
 //! | `lan:advertise:mdns:<type>`   | announce this plugin's own listeners under one service type |
@@ -28,7 +29,8 @@
 //! entry (or the explicit default); it requires a `{config.<key>}` target.
 //!
 //! The UDP grants belong to the separate `runewatt:udp@0.1.0` extension
-//! (wit/udp/v0.1.0); the others to `runewatt:lan@0.1.0`. [`LanCapability::extension`] says which.
+//! (wit/udp/v0.1.0), `lan:discover:hosts` to `runewatt:scan@0.1.0` (wit/scan/v0.1.0); the
+//! others to `runewatt:lan@0.1.0`. [`LanCapability::extension`] says which.
 
 use serde_json::Value;
 use std::fmt;
@@ -47,6 +49,10 @@ pub const UDP_DISCOVERY_EXTENSION: &str = "runewatt:udp@0.2.0";
 pub const UDP_DISCOVERY_WIT_INTERFACE: &str = "runewatt:udp/discovery@0.2.0";
 pub const UDP_IPV6_EXTENSION: &str = "runewatt:udp@0.3.0";
 pub const UDP_IPV6_WIT_INTERFACE: &str = "runewatt:udp/ipv6@0.3.0";
+/// The extension a manifest lists to use `lan:discover:hosts` (wit/scan/v0.1.0).
+pub const SCAN_EXTENSION: &str = "runewatt:scan@0.1.0";
+/// Its WIT package name (`runewatt:scan/matches@0.1.0`).
+pub const SCAN_WIT_PACKAGE: &str = "runewatt:scan";
 
 /// Parse an IPv6 authority without resolving names or discarding its numeric zone.
 /// Bare IPv6 (including `%scope`) uses `default`; an explicit port needs brackets.
@@ -134,6 +140,9 @@ pub enum LanCapability {
     Tcp(LanTarget, LanPort),
     DiscoverMdns(String),
     DiscoverSsdp(String),
+    /// The hosts the server's own network scan matched to this plugin's manifest
+    /// `discovery` patterns (`runewatt:scan@0.1.0`). Takes no argument.
+    DiscoverHosts,
     /// Always a `LanTarget::Config`: the MAC the user typed.
     Wol(LanTarget),
     Listen(String),
@@ -340,12 +349,13 @@ impl LanCapability {
                 Ok(LanPort::Fixed(p)) if p >= 1024 => LanCapability::UdpBind(p),
                 _ => return Err("lan:udp-bind needs a port number of 1024 or above".into()),
             },
+            "discover" if arg == "hosts" => LanCapability::DiscoverHosts,
             "discover" => match arg.split_once(':') {
                 Some(("mdns", t)) if valid_service_type(t) => LanCapability::DiscoverMdns(t.into()),
                 Some(("ssdp", st)) if valid_ssdp_target(st) => LanCapability::DiscoverSsdp(st.into()),
                 _ => {
                     return Err(format!(
-                        "bad discovery capability \"lan:{rest}\" (lan:discover:mdns:_name._tcp.local. or lan:discover:ssdp:<st>)"
+                        "bad discovery capability \"lan:{rest}\" (lan:discover:mdns:_name._tcp.local., lan:discover:ssdp:<st> or lan:discover:hosts)"
                     ));
                 }
             },
@@ -370,6 +380,7 @@ impl LanCapability {
             LanCapability::Tcp(..) => "lan:tcp",
             LanCapability::DiscoverMdns(_) => "lan:discover:mdns",
             LanCapability::DiscoverSsdp(_) => "lan:discover:ssdp",
+            LanCapability::DiscoverHosts => "lan:discover:hosts",
             LanCapability::Wol(_) => "lan:wol",
             LanCapability::Listen(_) => "lan:listen",
             LanCapability::AdvertiseMdns(_) => "lan:advertise:mdns",
@@ -387,14 +398,15 @@ impl LanCapability {
             | LanCapability::UdpBroadcast(_)
             | LanCapability::UdpMulticast(..)
             | LanCapability::UdpBind(_) => UDP_EXTENSION,
+            LanCapability::DiscoverHosts => SCAN_EXTENSION,
             _ => EXTENSION,
         }
     }
 
-    /// The argument after the kind, e.g. `{config.host}:20554`.
+    /// The argument after the kind, e.g. `{config.host}:20554`; empty for `lan:discover:hosts`.
     pub fn scope(&self) -> String {
         let s = self.to_string();
-        s[self.kind().len() + 1..].to_string()
+        s.get(self.kind().len() + 1..).unwrap_or_default().to_string()
     }
 
     pub fn describe(&self) -> String {
@@ -403,6 +415,9 @@ impl LanCapability {
             LanCapability::Tcp(t, p) => format!("Open network connections to {} on {}", t.describe(), p.describe()),
             LanCapability::DiscoverMdns(t) => format!("Find `{t}` devices on your local network"),
             LanCapability::DiscoverSsdp(st) => format!("Find `{st}` devices on your local network"),
+            LanCapability::DiscoverHosts => {
+                "See the devices on your local network that Runewatt's own scan matched to this plugin".into()
+            }
             LanCapability::Wol(LanTarget::Config(k)) => {
                 format!("Wake devices by the MAC addresses you enter in `{k}` (Wake-on-LAN)")
             }
@@ -428,6 +443,7 @@ impl LanCapability {
             LanCapability::Listen(_) | LanCapability::AdvertiseMdns(_) => Risk::Review,
             LanCapability::DiscoverMdns(_)
             | LanCapability::DiscoverSsdp(_)
+            | LanCapability::DiscoverHosts
             | LanCapability::Wol(_)
             | LanCapability::UdpBroadcast(_)
             | LanCapability::UdpMulticast(..)
@@ -487,6 +503,7 @@ impl fmt::Display for LanCapability {
             LanCapability::Tcp(t, p) => write!(f, "lan:tcp:{t}:{p}"),
             LanCapability::DiscoverMdns(t) => write!(f, "lan:discover:mdns:{t}"),
             LanCapability::DiscoverSsdp(st) => write!(f, "lan:discover:ssdp:{st}"),
+            LanCapability::DiscoverHosts => write!(f, "lan:discover:hosts"),
             LanCapability::Wol(t) => write!(f, "lan:wol:{t}"),
             LanCapability::Listen(n) => write!(f, "lan:listen:{n}"),
             LanCapability::AdvertiseMdns(t) => write!(f, "lan:advertise:mdns:{t}"),
@@ -668,6 +685,7 @@ mod tests {
             "lan:tcp:{discovered}:{discovered}",
             "lan:discover:mdns:_hue._tcp.local.",
             "lan:discover:ssdp:urn:schemas-upnp-org:device:ZonePlayer:1",
+            "lan:discover:hosts",
             "lan:wol:{config.mac}",
             "lan:listen:hap",
             "lan:advertise:mdns:_hap._tcp.local.",
@@ -685,6 +703,10 @@ mod tests {
         assert_eq!(p("lan:udp-broadcast:38899").unwrap(), LanCapability::UdpBroadcast(38899));
         assert_eq!(p("lan:udp:{discovered}:38899").unwrap().extension(), UDP_EXTENSION);
         assert_eq!(p("lan:tcp:{discovered}:80").unwrap().extension(), EXTENSION);
+        assert_eq!(p("lan:discover:hosts").unwrap(), LanCapability::DiscoverHosts);
+        assert_eq!(p("lan:discover:hosts").unwrap().extension(), SCAN_EXTENSION);
+        assert_eq!(p("lan:discover:hosts").unwrap().kind(), "lan:discover:hosts");
+        assert_eq!(p("lan:discover:hosts").unwrap().scope(), "");
         assert_eq!(
             p("lan:tcp:{config.host}:20554").unwrap(),
             LanCapability::Tcp(LanTarget::Config("host".into()), LanPort::Fixed(20554))
@@ -707,6 +729,8 @@ mod tests {
             "lan:advertise:_hap._tcp.local.",
             "lan:discover:mdns:hue",
             "lan:discover:ssdp:",
+            "lan:discover:hosts:extra",
+            "lan:discover:host",
             "lan:wol:{discovered}",
             "lan:wol:192.168.1.0/24",
             "lan:udp:{config.host}",
@@ -761,6 +785,7 @@ mod tests {
         assert_eq!(p("lan:http:192.168.1.0/24").unwrap().risk(), Risk::Review);
         assert_eq!(p("lan:tcp:{config.host}:20554").unwrap().risk(), Risk::Review);
         assert_eq!(p("lan:discover:mdns:_hue._tcp.local.").unwrap().risk(), Risk::Low);
+        assert_eq!(p("lan:discover:hosts").unwrap().risk(), Risk::Low);
         assert_eq!(p("lan:udp:10.0.0.0/8:1").unwrap().risk(), Risk::High);
         assert_eq!(p("lan:udp:{discovered}:38899").unwrap().risk(), Risk::Review);
         assert_eq!(p("lan:udp-broadcast:38899").unwrap().risk(), Risk::Low);

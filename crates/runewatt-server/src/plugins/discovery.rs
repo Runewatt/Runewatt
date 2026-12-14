@@ -268,21 +268,8 @@ pub fn host_matches(patterns: &[Pattern], hosts: &[super::inventory::Host]) -> V
     for p in patterns.iter().filter(|p| !p.discovery.host.is_empty() || !p.discovery.mdns.is_empty()) {
         let mut devices: Vec<Device> = hosts
             .iter()
-            // This machine, and containers' and VPNs' own networks, aren't devices.
-            .filter(|h| h.kind != "this" && h.network.is_none())
             .filter_map(|h| {
-                let (name, maker, model) = (h.hostname.as_deref(), h.maker.as_deref(), h.model.as_deref());
-                let shown = h.name.as_deref().or(h.hostname.as_deref()).or(h.model.as_deref()).unwrap_or(&h.address);
-                let (via, shown) = if p.discovery.host.iter().any(|m| m.matches(name, maker, model)) {
-                    ("host", shown)
-                } else {
-                    let s = h.services.iter().find(|s| {
-                        let ty = format!("{}.local.", s.kind);
-                        s.via == "mdns"
-                            && p.discovery.mdns.iter().any(|m| m.matches(&ty, s.name.as_deref().unwrap_or_default()))
-                    })?;
-                    ("mdns", s.name.as_deref().unwrap_or(shown))
-                };
+                let (via, shown) = host_match(&p.discovery, h)?;
                 Some(Device {
                     via,
                     label: label(shown),
@@ -303,6 +290,72 @@ pub fn host_matches(patterns: &[Pattern], hosts: &[super::inventory::Host]) -> V
             });
         }
     }
+    out
+}
+
+/// How the network scan's host `h` matches one plugin's patterns: `host` (its name, maker or
+/// model) or `mdns` (a service it announced), and what to call it.
+fn host_match<'a>(d: &Discovery, h: &'a super::inventory::Host) -> Option<(&'static str, &'a str)> {
+    // This machine, and containers' and VPNs' own networks, aren't devices.
+    if h.kind == "this" || h.network.is_some() {
+        return None;
+    }
+    let (name, maker, model) = (h.hostname.as_deref(), h.maker.as_deref(), h.model.as_deref());
+    let shown = h.name.as_deref().or(h.hostname.as_deref()).or(h.model.as_deref()).unwrap_or(&h.address);
+    if d.host.iter().any(|m| m.matches(name, maker, model)) {
+        return Some(("host", shown));
+    }
+    let s = h.services.iter().find(|s| {
+        let ty = format!("{}.local.", s.kind);
+        s.via == "mdns" && d.mdns.iter().any(|m| m.matches(&ty, s.name.as_deref().unwrap_or_default()))
+    })?;
+    Some(("mdns", s.name.as_deref().unwrap_or(shown)))
+}
+
+/// What one plugin's own patterns `d` match among the last network scan's `hosts` and the last
+/// discovery scan's `mdns` answers, for the plugin itself (`runewatt:scan`): one entry per
+/// address, at most [`MAX_DEVICES`]. Read from memory, so it's cheap to ask often.
+pub fn scan_matches(
+    d: &Discovery,
+    hosts: &[super::inventory::Host],
+    mdns: &[MdnsService],
+) -> Vec<runewatt_lan::ScanMatch> {
+    let text = |s: Option<&str>| s.map(label).filter(|s| !s.is_empty());
+    let mut out: Vec<runewatt_lan::ScanMatch> = Vec::new();
+    if !d.host.is_empty() || !d.mdns.is_empty() {
+        for h in hosts {
+            let Some((via, _)) = host_match(d, h) else { continue };
+            if !out.iter().any(|m| m.address == h.address) {
+                out.push(runewatt_lan::ScanMatch {
+                    address: h.address.clone(),
+                    name: text(h.name.as_deref()),
+                    hostname: text(h.hostname.as_deref()),
+                    maker: text(h.maker.as_deref()),
+                    model: text(h.model.as_deref()),
+                    via: via.into(),
+                });
+            }
+        }
+    }
+    // The discovery scan's own browse, for a device the network scan hasn't listed (yet).
+    for s in mdns {
+        let name = instance(s);
+        let Some(address) = s.addresses.first() else { continue };
+        if !d.mdns.iter().any(|m| m.matches(&s.service_type, name)) || out.iter().any(|m| &m.address == address) {
+            continue;
+        }
+        let h = hosts.iter().find(|h| &h.address == address);
+        out.push(runewatt_lan::ScanMatch {
+            address: address.clone(),
+            name: text(Some(name)),
+            hostname: text(Some(s.hostname.trim_end_matches('.')))
+                .or_else(|| text(h.and_then(|h| h.hostname.as_deref()))),
+            maker: text(h.and_then(|h| h.maker.as_deref())),
+            model: text(h.and_then(|h| h.model.as_deref())),
+            via: "mdns".into(),
+        });
+    }
+    out.truncate(MAX_DEVICES);
     out
 }
 
@@ -709,6 +762,8 @@ struct State {
     network: Option<(u64, Vec<super::inventory::Host>)>,
     /// The last scan's patterns, for matching the hosts of a network scan that comes after it.
     patterns: Vec<Pattern>,
+    /// The last scan's mDNS answers, for [`Scanner::scan_matches`].
+    mdns: Vec<MdnsService>,
 }
 
 pub struct Scanner {
@@ -772,7 +827,15 @@ impl Scanner {
             merge(&mut found, host_matches(&patterns, hosts));
         }
         tracing::debug!(plugins = found.len(), "discovery scan");
-        *st = State { found, scanned_at: Some(now), last: Some(Instant::now()), swept: sweep, network, patterns };
+        *st = State {
+            found,
+            scanned_at: Some(now),
+            last: Some(Instant::now()),
+            swept: sweep,
+            network,
+            patterns,
+            mdns: heard.mdns,
+        };
     }
 
     /// List everything on the network ([`super::inventory`]), with what the last scan found.
@@ -798,6 +861,13 @@ impl Scanner {
         }
         drop(st);
         self.network_scanning.store(false, Ordering::Relaxed);
+    }
+
+    /// What the last scans matched to one plugin's own manifest patterns ([`scan_matches`]),
+    /// for `runewatt:scan`. Never scans: empty until the first scan, or with scanning off.
+    pub fn scan_matches(&self, d: &Discovery) -> Vec<runewatt_lan::ScanMatch> {
+        let st = self.state.lock();
+        scan_matches(d, st.network.as_ref().map_or(&[][..], |n| &n.1[..]), &st.mdns)
     }
 
     /// The host at `address` in the last network scan, unless it's this machine, with the
@@ -935,6 +1005,87 @@ mod tests {
         assert_eq!(found.iter().map(|f| f.plugin_id.as_str()).collect::<Vec<_>>(), ["jvc", "miele"]);
         assert_eq!(found[1].devices.len(), 1);
         assert_eq!(found[1].devices[0].label, "Kitchen");
+    }
+
+    /// A plugin is handed what its own patterns match, with what the scans know of each host:
+    /// the Frame TV that answers no SSDP is still found by its maker.
+    #[test]
+    fn a_plugin_gets_the_hosts_its_own_patterns_match() {
+        use super::super::inventory::{Host, Service};
+        let host = |address: &str, hostname: Option<&str>, maker: Option<&str>| Host {
+            address: address.into(),
+            hostname: hostname.map(Into::into),
+            maker: maker.map(Into::into),
+            kind: "tv",
+            ..Host::default()
+        };
+        let hosts = [
+            host("192.168.0.169", Some("Samsung.local"), Some("Samsung Electronics Co.,Ltd")),
+            Host { model: Some("QN65LS03B".into()), ..host("192.168.0.170", None, None) },
+            host("192.168.0.24", Some("Miele-001D63FFFEAF107B.local"), Some("Miele & Cie")),
+            Host { kind: "this", ..host("192.168.0.150", Some("Samsung"), Some("Samsung")) },
+            Host {
+                services: vec![Service {
+                    via: "mdns",
+                    kind: "_samsungtv._tcp".into(),
+                    name: Some("[TV] Den".into()),
+                    port: Some(8002),
+                    txt: Default::default(),
+                }],
+                ..host("192.168.0.171", None, None)
+            },
+        ];
+        let browse = |name: &str, address: &str| MdnsService {
+            instance_name: format!("{name}._samsungtv._tcp.local."),
+            service_type: "_samsungtv._tcp.local.".into(),
+            hostname: "tv-den.local.".into(),
+            addresses: vec![address.into()],
+            port: 8002,
+            txt: vec![],
+        };
+        // Heard by the discovery scan's browse: one host the network scan also has, one it doesn't.
+        let mdns = [browse("[TV] Den", "192.168.0.171"), browse("[TV] Office", "192.168.0.172")];
+        let samsung: Discovery = serde_json::from_value(json!({
+            "ssdp": [{"st": "urn:samsung.com:device:RemoteControlReceiver:1"}],
+            "mdns": ["_samsungtv._tcp.local."],
+            "host": [{"maker": "Samsung*", "hostname": "Samsung*"}, {"maker": "Samsung*", "model": "QN*"}, {"model": "QN*"}],
+        }))
+        .unwrap();
+        let got = scan_matches(&samsung, &hosts, &mdns);
+        let summary: Vec<(&str, &str, Option<&str>, Option<&str>)> =
+            got.iter().map(|m| (m.address.as_str(), m.via.as_str(), m.name.as_deref(), m.maker.as_deref())).collect();
+        assert_eq!(
+            summary,
+            [
+                ("192.168.0.169", "host", None, Some("Samsung Electronics Co.,Ltd")),
+                ("192.168.0.170", "host", None, None),
+                ("192.168.0.171", "mdns", None, None),
+                ("192.168.0.172", "mdns", Some("[TV] Office"), None),
+            ]
+        );
+        assert_eq!(got[0].hostname.as_deref(), Some("Samsung.local"));
+        assert_eq!(got[1].model.as_deref(), Some("QN65LS03B"));
+        assert_eq!(got[3].hostname.as_deref(), Some("tv-den.local"));
+
+        // Another plugin's patterns see only their own hosts; none at all see nothing.
+        let miele: Discovery = serde_json::from_value(json!({"host": [{"hostname": "Miele-*"}]})).unwrap();
+        let got = scan_matches(&miele, &hosts, &mdns);
+        assert_eq!(got.iter().map(|m| m.address.as_str()).collect::<Vec<_>>(), ["192.168.0.24"]);
+        assert!(scan_matches(&Discovery::default(), &hosts, &mdns).is_empty());
+
+        // Capped.
+        let many: Vec<Host> =
+            (1..=100).map(|i| host(&format!("10.0.0.{i}"), Some("Samsung"), Some("Samsung"))).collect();
+        assert_eq!(scan_matches(&samsung, &many, &[]).len(), MAX_DEVICES);
+
+        // The scanner answers from its last scans, without scanning.
+        let scanner = Scanner::new(true, Retained::default());
+        assert!(scanner.scan_matches(&samsung).is_empty());
+        scanner.state.lock().network = Some((1, hosts.to_vec()));
+        scanner.state.lock().mdns = mdns.to_vec();
+        assert_eq!(scanner.scan_matches(&samsung).len(), 4);
+        scanner.set_enabled(false);
+        assert!(scanner.scan_matches(&samsung).is_empty());
     }
 
     fn ssdp(st: &str, address: &str) -> SsdpResponse {

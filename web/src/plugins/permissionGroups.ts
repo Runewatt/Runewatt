@@ -2,11 +2,12 @@ import { t, type Key } from '@/i18n'
 import { capabilityInfo, grantKey, riskOf, type CapabilityRequest } from './types'
 
 const connections = new Set(['lan:http', 'lan:tcp', 'lan:udp'])
-const discovery = new Set(['lan:discover:mdns', 'lan:discover:ssdp', 'net:mdns', 'lan:udp-broadcast', 'lan:udp-multicast'])
+const discovery = new Set(['lan:discover:mdns', 'lan:discover:ssdp', 'lan:discover:hosts', 'net:mdns', 'lan:udp-broadcast', 'lan:udp-multicast'])
 const transport: Record<string, Key> = {
   'lan:http': 'perm.http', 'lan:tcp': 'perm.tcp', 'lan:udp': 'perm.udp',
   'lan:discover:mdns': 'perm.mdns', 'net:mdns': 'perm.legacy_mdns',
   'lan:discover:ssdp': 'perm.ssdp', 'lan:udp-broadcast': 'perm.broadcast', 'lan:udp-multicast': 'perm.multicast',
+  'lan:discover:hosts': 'perm.scan_hosts',
 }
 
 function targetLabel(scope: string): string {

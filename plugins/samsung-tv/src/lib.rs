@@ -18,11 +18,12 @@
 
 use runewatt_plugin_sdk::lan::{SsdpResponse, TcpConn, TlsExt, Trust, search_ssdp, tls, wake_on_lan};
 use runewatt_plugin_sdk::prelude::*;
+use runewatt_plugin_sdk::scan::{MatchedHost, matched_hosts};
 use runewatt_plugin_sdk::services::{ResponseSupport, ServiceDef};
 use runewatt_plugin_sdk::util::base64_encode;
 use runewatt_plugin_sdk::ws::{Message, WebSocket};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 mod art;
 
 const NAME: &str = "Runewatt";
@@ -52,9 +53,42 @@ fn candidates(answers: Vec<SsdpResponse>, samsung_only: bool, hosts: &mut Vec<St
         if samsung_only && !a.server.as_deref().is_some_and(|s| s.to_ascii_lowercase().contains("samsung")) {
             continue;
         }
-        if hosts.len() < MAX_CANDIDATES && !hosts.iter().any(|h| h.eq_ignore_ascii_case(&a.address)) {
-            hosts.push(a.address);
-        }
+        candidate(a.address, hosts);
+    }
+}
+
+/// Add the hosts Runewatt's own network scan matched to this plugin (by maker, name or model:
+/// TVs that answer no search, like some Frame TVs, are found this way) to `hosts`, like
+/// [`candidates`].
+fn matched_candidates(found: Vec<MatchedHost>, hosts: &mut Vec<String>) {
+    for h in found {
+        candidate(h.address, hosts);
+    }
+}
+
+fn candidate(address: String, hosts: &mut Vec<String>) {
+    if hosts.len() < MAX_CANDIDATES && !hosts.iter().any(|h| h.eq_ignore_ascii_case(&address)) {
+        hosts.push(address);
+    }
+}
+
+/// Most addresses [`Misses`] remembers.
+const MAX_MISSES: usize = 64;
+
+/// Samsung devices a scan found but couldn't add as a TV, by address: each is reported once at
+/// info level, and the scans after it (every 2 minutes while a TV is missing) only in debug logs.
+#[derive(Default)]
+struct Misses(BTreeSet<String>);
+
+impl Misses {
+    /// `host` couldn't be added: true the first time (until it's added, or the list is full).
+    fn first(&mut self, host: &str) -> bool {
+        self.0.len() < MAX_MISSES && self.0.insert(host.to_ascii_lowercase())
+    }
+
+    /// `host` answered as a TV: a later miss is news again.
+    fn clear(&mut self, host: &str) {
+        self.0.remove(&host.to_ascii_lowercase());
     }
 }
 
@@ -595,6 +629,7 @@ struct Samsung {
     /// Saved TVs not in use now (taken off the settings, or found while discovery was on).
     rest: BTreeMap<String, Saved>,
     last_scan: Option<u64>,
+    misses: Misses,
 }
 
 impl Samsung {
@@ -684,6 +719,11 @@ impl Samsung {
                 Err(e) => debug!("looking for Samsung TVs ({st}): {e}"),
             }
         }
+        // TVs that answer neither search, which Runewatt's own scan knows by maker or name.
+        match matched_hosts() {
+            Ok(found) => matched_candidates(found, &mut hosts),
+            Err(e) => debug!("the Samsung devices Runewatt's network scan found: {e}"),
+        }
         let mut added = vec![];
         for host in hosts {
             if self.tvs.iter().any(|t| t.host.eq_ignore_ascii_case(&host)) {
@@ -692,10 +732,15 @@ impl Samsung {
             let i = match info(&host) {
                 Ok(i) => i,
                 Err(e) => {
-                    debug!("{host} answered the search but not as a Samsung TV: {e}");
+                    if self.misses.first(&host) {
+                        info!("found a Samsung device at {host}, but couldn't add it as a TV: {e}");
+                    } else {
+                        debug!("{host} is still not a Samsung TV it can add: {e}");
+                    }
                     continue;
                 }
             };
+            self.misses.clear(&host);
             // A TV entered by name, or one that moved to a new address.
             if let Some(t) = self.tvs.iter_mut().find(|t| t.same_tv(&i)) {
                 if t.saved.found && !t.reachable && t.idle() {
@@ -710,7 +755,8 @@ impl Samsung {
                     info!("found the Samsung TV {} at {host}", self.tvs[n].name());
                     added.push(n);
                 }
-                Err(e) => warn!("couldn't add the TV at {host}: {e}"),
+                Err(e) if self.misses.first(&host) => warn!("couldn't add the TV at {host}: {e}"),
+                Err(e) => debug!("still couldn't add the TV at {host}: {e}"),
             }
         }
         added
@@ -848,7 +894,7 @@ impl Plugin for Samsung {
         // Before 0.2.4 the one TV's token was kept on its own.
         let legacy_token = storage::get_string("token")?;
         let legacy_host = cfg.host.as_deref().map(str::trim).map(String::from);
-        let mut me = Samsung { cfg, tvs: vec![], rest, last_scan: None };
+        let mut me = Samsung { cfg, tvs: vec![], rest, last_scan: None, misses: Misses::default() };
         for host in hosts {
             let legacy = legacy_host.as_deref().is_some_and(|h| h.eq_ignore_ascii_case(&host));
             let token = if legacy { legacy_token.clone() } else { None };
@@ -991,6 +1037,39 @@ mod tests {
     }
 
     #[test]
+    fn devices_runewatts_scan_matched_are_candidates_too() {
+        let matched = |address: &str| MatchedHost {
+            address: address.into(),
+            name: None,
+            hostname: Some("Samsung.local".into()),
+            maker: Some("Samsung Electronics Co.,Ltd".into()),
+            model: None,
+            via: "host".into(),
+        };
+        let mut hosts = vec!["192.168.0.17".to_string()];
+        matched_candidates(vec![matched("192.168.0.17"), matched("192.168.0.169")], &mut hosts);
+        assert_eq!(hosts, ["192.168.0.17", "192.168.0.169"]);
+        matched_candidates((0..40).map(|i| matched(&format!("10.0.0.{i}"))).collect(), &mut hosts);
+        assert_eq!(hosts.len(), MAX_CANDIDATES);
+    }
+
+    #[test]
+    fn a_device_that_cant_be_added_is_reported_once() {
+        let mut misses = Misses::default();
+        assert!(misses.first("192.168.0.169"));
+        assert!(!misses.first("192.168.0.169"));
+        assert!(misses.first("192.168.0.170"));
+        // Once it answers as a TV, a later miss is reported again.
+        misses.clear("192.168.0.169");
+        assert!(misses.first("192.168.0.169"));
+        // Bounded: past the cap nothing more is reported at info level.
+        for i in 0..MAX_MISSES {
+            misses.first(&format!("10.0.0.{i}"));
+        }
+        assert!(!misses.first("10.1.0.1"));
+    }
+
+    #[test]
     fn reads_name_model_and_frame_support() {
         let v = json!({
             "device": { "FrameTVSupport": "true", "PowerState": "standby", "modelName": "QN65LS03TAFXZA",
@@ -1097,6 +1176,7 @@ mod tests {
             tvs: vec![],
             rest: BTreeMap::new(),
             last_scan: None,
+            misses: Misses::default(),
         };
         // The `host` TV keeps the MAC entered for it, whatever it reports.
         assert_eq!(me.wake(true, None).as_deref(), Some("44:5C:E9:40:55:BE"));

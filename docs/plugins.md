@@ -412,6 +412,7 @@ was written and how each port was opened.
 | `lan:tcp:<target>:<port>` | `tcp` connections to `<target>:<port>` | as above |
 | `lan:discover:mdns:<type>` | browse one service type (`_hue._tcp.local.`) | low |
 | `lan:discover:ssdp:<st>` | search one SSDP target | low |
+| `lan:discover:hosts` | `runewatt:scan`: the hosts Runewatt's own scan matched to the plugin's `discovery` patterns (no argument) | low |
 | `lan:wol:{config.<key>}` | magic packets to the MAC in that config field (one MAC, or a list of them) | low |
 | `lan:listen:<name>` | one host-owned listener | review |
 | `lan:advertise:mdns:<type>` | announce the plugin's own listeners under one type | review |
@@ -521,6 +522,39 @@ keep their user names, IDs, disabled flags and other customizations. Removal cle
 service ownership and cached native values; only orphan devices are removed. Other plugins'
 entities and shared devices remain. The operation is also supported by the process worker
 and the deterministic harness. Plugins must serialize refresh/registration with reconciliation.
+
+## Hosts Runewatt's scan matched (`runewatt:scan`)
+
+Source: [`wit/scan/v0.1.0/`](../wit/scan/v0.1.0/), package `runewatt:scan@0.1.0`, world
+`imports`. Some devices answer no search a plugin can send, yet the server's own network scan
+knows them by name or maker (the [`discovery.host`](#discovery) patterns). This extension
+hands a plugin what that scan matched to **its own** manifest's `discovery` patterns, so it can
+reach those devices without the user typing in an address. Hosts before v0.9.14 cannot
+install packages requiring it.
+
+```jsonc
+"extensions": ["runewatt:lan@0.1.0", "runewatt:scan@0.1.0"],
+"capabilities": [
+  { "capability": "lan:discover:hosts", "reason": "Finds the TVs Runewatt's own scan recognized." },
+  { "capability": "lan:http:{discovered}", "reason": "Asks each one whether it's a TV." }
+]
+```
+
+`runewatt_plugin_sdk::scan::matched_hosts()` returns at most 32 entries, each with the
+`address` and, when known, the `name` the device announced, its `hostname`, the `maker` of its
+network card and its `model`, plus `via`: `host` for a `discovery.host` pattern, `mdns` for one
+of the manifest's mDNS service types. The list comes from the server's most recent scan (about
+45 seconds after start, then every half hour), so a call sends nothing and spends no discovery
+budget; it is empty until the first scan finishes. Only private LAN addresses are returned,
+never another plugin's matches, and only patterns from the installed package's own manifest
+count.
+
+`lan:discover:hosts` takes no argument and is rated low: the plugin learns only the devices
+its published patterns describe, which anyone could find by reading the catalog. Without the
+grant the call fails. Each address returned joins `{discovered}`, like an mDNS or SSDP answer,
+so the plugin's `lan:*:{discovered}` grants reach it; a match is a hint, not proof, and the
+plugin should confirm the device before adding it. The process worker and the deterministic
+harness (`HostState::scan_matches`) both support it.
 
 ## Backup storage (`runewatt:backup`)
 
@@ -722,7 +756,8 @@ is sent anywhere, so nothing needs consent.
   learned about a host: its name on the network (`hostname`, from mDNS or DNS, without
   `.local`), the maker of its network card from its MAC address (`maker`), and its model as it
   said it (`model`). Each entry needs at least one; all it gives have to match. This machine
-  and hosts on container or VPN interfaces never match.
+  and hosts on container or VPN interfaces never match. A plugin can read the hosts its own
+  patterns matched through [`runewatt:scan`](#hosts-runewatts-scan-matched-runewattscan).
 - **http** (v0.8.124): for devices with a web API of their own that announce nothing, or not
   always: a `GET` over plain http to a `port` and `path` (letters, digits, `/-._~`, no query),
   and a `key` (letters, digits, `_` or `-`) the JSON object answered has at its top level. With

@@ -315,6 +315,7 @@ pub(crate) fn async_linker(engine: &Engine) -> anyhow::Result<Linker<PluginState
     crate::http_stream_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     crate::websocket_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     crate::smtp_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+    crate::scan_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     backup_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     lan_draft::add_to_linker(&mut linker)?;
     Ok(linker)
@@ -341,6 +342,7 @@ pub(crate) fn sync_linker(engine: &Engine) -> anyhow::Result<Linker<PluginState>
     crate::http_stream_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     crate::websocket_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     crate::smtp_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+    crate::scan_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     backup_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     Ok(linker)
 }
@@ -471,15 +473,20 @@ impl PluginManager {
     }
 
     /// The device session for a plugin whose manifest declares `runewatt:lan`, `runewatt:udp`,
-    /// `runewatt:ble` or `runewatt:serial` (one session serves all four), with its persisted
-    /// pins, keystore and listener ports restored.
+    /// `runewatt:ble`, `runewatt:serial` or `runewatt:scan` (one session serves them all),
+    /// with its persisted pins, keystore and listener ports restored.
     async fn lan_session(
         &self,
         m: &runewatt_pkg::Manifest,
         grants: &Grants,
         config: &Value,
     ) -> Option<Arc<Mutex<runewatt_lan::LanSession>>> {
-        if !grants.lan_extension && !grants.udp_extension && !grants.ble_extension && !grants.serial_extension {
+        if !grants.lan_extension
+            && !grants.udp_extension
+            && !grants.ble_extension
+            && !grants.serial_extension
+            && !m.has_extension(runewatt_pkg::lan::SCAN_EXTENSION)
+        {
             return None;
         }
         let p = self.policy();
@@ -1108,6 +1115,7 @@ pub(crate) fn undeclared_extensions(m: &runewatt_pkg::Manifest) -> Vec<crate::ip
         ("runewatt:http-stream@0.1.0", "runewatt:http-stream"),
         ("runewatt:websocket@0.1.0", "runewatt:websocket"),
         ("runewatt:smtp@0.1.0", "runewatt:smtp"),
+        (runewatt_pkg::lan::SCAN_EXTENSION, runewatt_pkg::lan::SCAN_WIT_PACKAGE),
     ]
     .into_iter()
     .filter(|(extension, _)| !m.has_extension(extension))

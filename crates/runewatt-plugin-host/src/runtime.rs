@@ -543,6 +543,7 @@ impl HostSide {
                 self.entity_update(entity_id, state, attributes).await.map(|()| R::Done)
             }
             C::InventoryReconcile { keep } => self.inventory_reconcile(keep).await.map(|()| R::Done),
+            C::ScanMatches => self.shared.scan_matches().await.map(R::Lan),
             C::HttpStreamOpen { url, headers, timeout_ms } => {
                 self.http_stream_open(url, headers, timeout_ms).await.map(R::TimerId)
             }
@@ -1312,6 +1313,28 @@ impl Shared {
     /// Run `op` on this plugin's LAN session ([`lan_ops::apply`]) on a blocking thread (the
     /// session does blocking I/O), then publish its log lines and persist its state if it
     /// changed. The op and its reply are plain data, so a call can come from another process.
+    /// `runewatt:scan`: the hosts the server's last scan matched to this plugin's manifest
+    /// patterns. The server picks them; the LAN session checks the grant and makes each
+    /// address `{discovered}`.
+    pub async fn scan_matches(&self) -> BridgeResult<LanReply> {
+        let Some(lan) = self.lan.clone() else {
+            return Err(denied(format!(
+                "runewatt:scan calls require \"extensions\": [\"{}\"] in the manifest",
+                runewatt_pkg::lan::SCAN_EXTENSION
+            )));
+        };
+        // Refuse before asking the server, so an ungranted plugin learns nothing.
+        if !self.grants().lan().contains(&runewatt_pkg::lan::LanCapability::DiscoverHosts) {
+            return Err(lan_err(runewatt_lan::LanError::Denied("lan:discover:hosts".into())));
+        }
+        let found = self.bridge().scan_matches(self.id()).await?;
+        // Another call can hold the session through a blocking read, so wait off the runtime.
+        let r = tokio::task::spawn_blocking(move || lock_lan(&lan).scan_matches(found))
+            .await
+            .map_err(|e| BridgeError::Internal(format!("LAN call failed: {e}")))?;
+        r.map(LanReply::ScanMatches).map_err(lan_err)
+    }
+
     pub async fn lan_op(&self, op: LanOp) -> BridgeResult<LanReply> {
         let Some(lan) = self.lan.clone() else {
             return Err(denied(format!(

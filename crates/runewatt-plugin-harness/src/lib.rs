@@ -32,6 +32,7 @@ pub mod bindings {
             "../../wit/http-stream/v0.1.0",
             "../../wit/websocket/v0.1.0",
             "../../wit/smtp/v0.1.0",
+            "../../wit/scan/v0.1.0",
             "wit",
         ],
         world: "runewatt:harness/plugin",
@@ -68,7 +69,7 @@ pub use runewatt_lan::runewatt_serial::Settings as SerialSettings;
 pub use runewatt_lan::runewatt_serial::fake::{FakeSerial, FakeSerialPort};
 pub use runewatt_lan::{
     Bridged, ClientEnd, ConnInfo, FakeHttp, FakeNet, FakeTcpSession, FakeUdp, Inbound, LanError, LiveNet, MdnsService,
-    Network, Req, Resp, SsdpResponse, Trust,
+    Network, Req, Resp, ScanMatch, SsdpResponse, Trust,
 };
 pub use runewatt_pkg::Manifest;
 pub use serde_json::{Value, json};
@@ -451,6 +452,14 @@ impl Builder {
             if i.starts_with("runewatt:smtp") && !manifest.has_extension("runewatt:smtp@0.1.0") {
                 bail!("component imports {i} but does not declare runewatt:smtp@0.1.0");
             }
+            if i.starts_with(runewatt_pkg::lan::SCAN_WIT_PACKAGE)
+                && !manifest.has_extension(runewatt_pkg::lan::SCAN_EXTENSION)
+            {
+                bail!(
+                    "component imports {i} but the manifest does not declare extension {}",
+                    runewatt_pkg::lan::SCAN_EXTENSION
+                );
+            }
             if i.starts_with(runewatt_pkg::i18n::WIT_PACKAGE) && !manifest.has_extension(runewatt_pkg::i18n::EXTENSION)
             {
                 bail!(
@@ -690,6 +699,7 @@ impl Harness {
         fresh.websockets = std::mem::take(&mut st.websockets);
         fresh.websockets.close_all();
         fresh.smtp = std::mem::take(&mut st.smtp);
+        fresh.scan_matches = std::mem::take(&mut st.scan_matches);
         fresh.catalog = st.catalog.clone();
         fresh.locale = st.locale.clone();
         fresh.storage = std::mem::take(&mut st.storage);

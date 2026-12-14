@@ -4,11 +4,11 @@ Samsung Tizen TVs (2016+) controlled locally: power (Wake-on-LAN on), volume, mu
 
 - Package id: `runewatt.samsung_tv`
 - Domain: `samsung_tv`
-- Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
+- Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan)) and, from 0.2.8, `runewatt:scan@0.1.0` ([docs/plugins.md](../../docs/plugins.md#hosts-runewatts-scan-matched-runewattscan))
 
 ## More than one TV
 
-The plugin looks for Samsung TVs on the network (SSDP, at start and every ten minutes, or every two while a TV it found before is missing) and adds each TV that answers its local API. Newer TVs, Frame TVs included, only answer the general root-device search, so the plugin asks that too and looks only at answers from Samsung's own software. A TV that's fully off (no network standby) or asleep on Wi-Fi may not answer until it's on. TVs it can't find, such as ones on another subnet, go in `hosts`; `host` is optional now and keeps working as before. A TV found at a new address (a new DHCP lease) keeps its entity and pairing; a TV entered by address that also answers the search isn't added twice. Turn `discover` off to use only the addresses entered.
+The plugin looks for Samsung TVs on the network (SSDP, at start and every ten minutes, or every two while a TV it found before is missing) and adds each TV that answers its local API. Newer TVs, Frame TVs included, only answer the general root-device search, so the plugin asks that too and looks only at answers from Samsung's own software. Some TVs answer neither search; since 0.2.8 the plugin also asks Runewatt for the Samsung devices its own network scan recognized by name or maker (the `lan:discover:hosts` permission) and checks each on port 8001 the same way. When a scan finds a Samsung device it can't add (a phone, say, or a TV whose API is off), the log says so once at info level, with the address and why; later scans mention it only at debug level. A TV that's fully off (no network standby) or asleep on Wi-Fi may not answer until it's on. TVs it can't find, such as ones on another subnet, go in `hosts`; `host` is optional now and keeps working as before. A TV found at a new address (a new DHCP lease) keeps its entity and pairing; a TV entered by address that also answers the search isn't added twice. Turn `discover` off to use only the addresses entered.
 
 To turn a TV on, enter its MAC address in `macs`, written as the TV reports it (its entity's `mac_address` attribute); each address wakes the TV that reports it. `mac` stays the MAC for the `host` TV.
 

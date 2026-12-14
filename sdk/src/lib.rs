@@ -62,6 +62,7 @@ pub mod bindings {
             "../wit/http-stream/v0.1.0",
             "../wit/websocket/v0.1.0",
             "../wit/smtp/v0.1.0",
+            "../wit/scan/v0.1.0",
             "wit",
         ],
         world: "runewatt:sdk/plugin",
@@ -82,6 +83,7 @@ pub mod http_stream;
 pub mod inventory;
 pub mod lan;
 pub mod locale;
+pub mod scan;
 pub mod serial;
 pub mod setup;
 pub mod smtp;

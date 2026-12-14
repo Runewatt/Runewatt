@@ -309,6 +309,10 @@ pub enum LanReply {
     Ports(Vec<PortInfo>),
     Udp6Datagram(Option<Udp6Datagram>),
     Mdns6(Vec<ScopedMdnsService>),
+    /// `runewatt:scan`: hosts the server's own scan matched to the plugin. Answers
+    /// [`HostCall::ScanMatches`](crate::host_call::HostCall), never a [`LanOp`]: the matches
+    /// come from the server, so a plugin worker can't name them.
+    ScanMatches(Vec<runewatt_lan::ScanMatch>),
 }
 
 /// Run one op on the session.
@@ -487,6 +491,7 @@ accessors! {
     into_ports: Ports => Vec<PortInfo>;
     into_udp6_datagram: Udp6Datagram => Option<Udp6Datagram>;
     into_mdns6: Mdns6 => Vec<ScopedMdnsService>;
+    into_scan_matches: ScanMatches => Vec<runewatt_lan::ScanMatch>;
 }
 
 impl LanReply {
@@ -518,6 +523,7 @@ impl LanReply {
             LanReply::Ports(_) => "Ports",
             LanReply::Udp6Datagram(_) => "Udp6Datagram",
             LanReply::Mdns6(_) => "Mdns6",
+            LanReply::ScanMatches(_) => "ScanMatches",
         }
     }
 
@@ -793,6 +799,14 @@ mod tests {
                 serial_number: None,
                 product: Some("CP2102".into()),
             }]),
+            R::ScanMatches(vec![runewatt_lan::ScanMatch {
+                address: "192.168.0.169".into(),
+                name: None,
+                hostname: Some("Samsung.local".into()),
+                maker: Some("Samsung".into()),
+                model: None,
+                via: "host".into(),
+            }]),
         ]
     }
 
@@ -848,6 +862,7 @@ mod tests {
         assert_eq!(postcard::to_allocvec(&LanReply::Ports(vec![])).unwrap()[0], 16);
         assert_eq!(postcard::to_allocvec(&LanReply::Udp6Datagram(None)).unwrap()[0], 17);
         assert_eq!(postcard::to_allocvec(&LanReply::Mdns6(vec![])).unwrap()[0], 18);
+        assert_eq!(postcard::to_allocvec(&LanReply::ScanMatches(vec![])).unwrap()[0], 19);
         let peer = Udp6Endpoint { address: "fe80::1234".into(), port: 5540, scope_id: 12 };
         let a = LanOp::Udp6SendTo { socket: 1, destination: peer.clone(), data: vec![1] };
         let b = LanOp::Udp6SendTo { socket: 1, destination: Udp6Endpoint { scope_id: 13, ..peer }, data: vec![1] };

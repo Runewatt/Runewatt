@@ -27,6 +27,8 @@ mod udp_ipv6;
 
 /// Discovery answers remembered per plugin (for `{discovered}` grants).
 const MAX_DISCOVERED: usize = 1024;
+/// Most hosts one `scan_matches` call hands a plugin (the server's own per-plugin cap).
+const MAX_SCAN_MATCHES: usize = 32;
 const MAX_IO_LOG: usize = 10_000;
 
 /// Fixed facts about the plugin and the machine, set when the session starts.
@@ -1089,6 +1091,27 @@ impl LanSession {
         Ok(found)
     }
 
+    /// Hand the plugin the hosts the server's own scan matched to its manifest patterns
+    /// (`runewatt:scan@0.1.0`). The server picks `found` from its last scan; this checks the
+    /// grant, keeps LAN addresses only, caps the list and makes each address `{discovered}`
+    /// the way an SSDP answer is. Nothing is sent, so no discovery budget is spent.
+    pub fn scan_matches(&mut self, found: Vec<ScanMatch>) -> LanResult<Vec<ScanMatch>> {
+        if !self.has(|c| matches!(c, LanCapability::DiscoverHosts)) {
+            return Err(LanError::Denied("lan:discover:hosts".into()));
+        }
+        let mut found: Vec<ScanMatch> = found
+            .into_iter()
+            .filter(|m| {
+                m.address.parse::<IpAddr>().is_ok_and(|ip| policy::hard_block(ip).is_none() && policy::is_private(ip))
+            })
+            .collect();
+        found.truncate(MAX_SCAN_MATCHES);
+        for m in &found {
+            self.remember(m.address.clone(), None);
+        }
+        Ok(found)
+    }
+
     // ---------------------------------------------------------------- wake --
 
     pub fn send_magic_packet(&mut self, mac: &str) -> LanResult<()> {
@@ -1308,6 +1331,47 @@ mod tests {
         assert!(matches!(s.tcp_connect("runewatt", 1883, None, 1000), Err(LanError::Denied(_))));
         // The device's own address still is.
         assert!(s.discovered.iter().any(|d| d == "192.168.1.66"));
+    }
+
+    fn scan_match(address: &str) -> ScanMatch {
+        ScanMatch { address: address.into(), maker: Some("Samsung".into()), via: "host".into(), ..Default::default() }
+    }
+
+    /// Hosts the server's scan matched join `{discovered}` like an SSDP answer, but only
+    /// with the grant and only LAN addresses.
+    #[test]
+    fn scan_matches_join_discovered() {
+        let found = || {
+            vec![
+                scan_match("192.168.0.169"),
+                scan_match("8.8.8.8"),
+                scan_match("127.0.0.1"),
+                scan_match("169.254.169.254"),
+                scan_match("not an address"),
+            ]
+        };
+        let net = || FakeNet::new().http("192.168.0.169", |_r: &crate::fake::Req| Resp::text(200, "ok"));
+        // Without the grant: refused, and nothing joins {discovered}.
+        let mut s = session(&["lan:http:{discovered}"], json!({}), net());
+        assert!(matches!(s.scan_matches(found()), Err(LanError::Denied(_))));
+        assert!(s.discovered.is_empty());
+        assert!(matches!(s.http_fetch(&get("http://192.168.0.169/"), &tofu()), Err(LanError::Denied(_))));
+
+        let mut s = session(&["lan:discover:hosts", "lan:http:{discovered}"], json!({}), net());
+        assert!(matches!(s.http_fetch(&get("http://192.168.0.169/"), &tofu()), Err(LanError::Denied(_))));
+        let got = s.scan_matches(found()).unwrap();
+        assert_eq!(got, vec![scan_match("192.168.0.169")]);
+        assert_eq!(s.discovered, ["192.168.0.169"]);
+        assert!(s.discovered_ports.is_empty(), "a scan match advertises no port");
+        assert_eq!(s.http_fetch(&get("http://192.168.0.169/"), &tofu()).unwrap().status, 200);
+        // A memory read: it never spends the discovery budget.
+        for _ in 0..2 * policy::MAX_DISCOVERY_PER_MIN {
+            s.scan_matches(found()).unwrap();
+        }
+        assert_eq!(s.discovered.len(), 1);
+        // Capped.
+        let many = (1..=100).map(|i| scan_match(&format!("10.0.0.{i}"))).collect();
+        assert_eq!(s.scan_matches(many).unwrap().len(), MAX_SCAN_MATCHES);
     }
 
     #[test]
