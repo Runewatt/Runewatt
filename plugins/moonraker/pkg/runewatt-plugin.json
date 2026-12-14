@@ -53,6 +53,7 @@
         "description": "Only if Moonraker asks for one: it's under Machine › Authorization in Mainsail, or run `moonraker api key` (leave it empty when this address is in trusted_clients)."
       },
       "poll_seconds": {
+        "title": "Poll every (seconds)",
         "type": "integer",
         "default": 10,
         "minimum": 5

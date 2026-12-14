@@ -86,16 +86,6 @@
     "type": "object",
     "additionalProperties": false,
     "properties": {
-      "trigger_topics": {
-        "type": "array",
-        "title": "Topics for automations",
-        "description": "Optional MQTT topic filters, such as home/+/button. Live messages fire mqtt_client_message events; retained history is not replayed. Discovered device triggers work automatically.",
-        "maxItems": 64,
-        "items": {
-          "type": "string",
-          "maxLength": 1024
-        }
-      },
       "broker": {
         "type": "string",
         "default": "runewatt",
@@ -111,17 +101,24 @@
         "title": "Broker CA certificate (PEM). Without it, the first certificate seen is pinned."
       },
       "username": {
+        "title": "Broker user name",
+        "description": "Only if your broker asks for one.",
         "type": "string"
       },
       "password": {
+        "title": "Broker password",
         "type": "string",
         "format": "password"
       },
       "discovery_prefix": {
+        "title": "Discovery topic prefix",
+        "description": "The topic devices announce themselves under. Leave it unless you changed it on your devices.",
         "type": "string",
         "default": "homeassistant"
       },
       "client_id": {
+        "title": "@common.config.client_id",
+        "description": "The name Runewatt connects to the broker with.",
         "type": "string",
         "default": "runewatt"
       },
@@ -157,6 +154,16 @@
         "items": {
           "type": "string",
           "maxLength": 255
+        }
+      },
+      "trigger_topics": {
+        "type": "array",
+        "title": "Topics for automations",
+        "description": "Optional MQTT topic filters, such as home/+/button. Live messages fire mqtt_client_message events; retained history is not replayed. Discovered device triggers work automatically.",
+        "maxItems": 64,
+        "items": {
+          "type": "string",
+          "maxLength": 1024
         }
       }
     }

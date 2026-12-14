@@ -47,6 +47,7 @@
     "additionalProperties": false,
     "properties": {
       "rescan_seconds": {
+        "title": "Look for new accessories every (seconds)",
         "type": "integer",
         "default": 300,
         "minimum": 60

@@ -66,6 +66,7 @@
         "title": "Find monitors on the network"
       },
       "poll_seconds": {
+        "title": "Poll every (seconds)",
         "type": "integer",
         "default": 30,
         "minimum": 10

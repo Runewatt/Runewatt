@@ -95,6 +95,7 @@
         "description": "entity | name | address[/unit] | table register | options. Entities: sensor, binary_sensor, switch, number. Tables: holding, input, coil, discrete. Options: a type (uint16, int16, uint32, int32, float32, uint64, int64, float64), little (word order), scale=, offset=, precision=, unit=, class=, state_class=, on= and off= (switches on registers), min=, max=, step= (numbers). For example: sensor | Flow temperature | 192.168.1.60/1 | holding 100 | int16 scale=0.1 unit=°C class=temperature"
       },
       "poll_seconds": {
+        "title": "Poll every (seconds)",
         "type": "integer",
         "default": 15,
         "minimum": 2

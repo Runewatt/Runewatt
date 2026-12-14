@@ -64,6 +64,8 @@
         "description": "From your SmartThings API Access App (OAuth-In App). See developer.smartthings.com/docs/service-integrations/app-setup."
       },
       "client_secret": {
+        "title": "@common.config.client_secret",
+        "description": "From the same app as the client ID.",
         "type": "string",
         "format": "password"
       },
@@ -85,6 +87,7 @@
         "description": "Use normal sign-in unless migrating your own credentials. Rejected imports are not retried until settings change or a new sign-in succeeds."
       },
       "poll_seconds": {
+        "title": "Poll every (seconds)",
         "type": "integer",
         "default": 30,
         "minimum": 15

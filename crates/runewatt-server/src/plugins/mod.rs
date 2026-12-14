@@ -3090,6 +3090,13 @@ mod secret_tests {
         let props = listed["config_schema"]["properties"].as_object().unwrap();
         let keys: Vec<&str> = props.keys().map(String::as_str).collect();
         assert_eq!(keys, positions.iter().map(|(_, k)| *k).collect::<Vec<_>>());
+        // Each has a title in words, common-dictionary ones looked up.
+        for (key, p) in props {
+            let title = p["title"].as_str().unwrap_or_else(|| panic!("{key} has no title"));
+            assert!(!title.is_empty() && !title.starts_with('@'), "{key}: {title:?}");
+        }
+        assert_eq!(props["password"]["title"], "Password");
+        assert_eq!(props["poll_seconds"]["title"], "Poll every (seconds)");
     }
 }
 

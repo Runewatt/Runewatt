@@ -46,6 +46,7 @@
         "description": "Pi-hole 6: the web password or an app password (Settings › Web interface / API). Pi-hole 5: the API token. Leave empty if there's none."
       },
       "poll_seconds": {
+        "title": "Poll every (seconds)",
         "type": "integer",
         "default": 30,
         "minimum": 10

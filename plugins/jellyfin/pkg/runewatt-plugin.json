@@ -51,6 +51,7 @@
         "description": "Make one for Runewatt in Dashboard › API Keys."
       },
       "poll_seconds": {
+        "title": "Poll every (seconds)",
         "type": "integer",
         "default": 10,
         "minimum": 5

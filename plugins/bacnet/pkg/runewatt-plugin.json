@@ -90,6 +90,7 @@
         "description": "Subscribes to each object's changes (COV) where the device allows it, so they show within a second; the rest are polled."
       },
       "poll_seconds": {
+        "title": "Poll every (seconds)",
         "type": "integer",
         "default": 30,
         "minimum": 5

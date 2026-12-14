@@ -37,18 +37,20 @@
     "properties": {
       "username": {
         "type": "string",
-        "title": "ecobee.com e-mail"
+        "title": "ecobee account email"
       },
       "password": {
+        "title": "@common.config.password",
         "type": "string",
         "format": "password"
       },
       "refresh_token": {
         "type": "string",
-        "title": "Existing refresh token (alternative to username/password)",
+        "title": "Refresh token (instead of email and password)",
         "format": "password"
       },
       "poll_seconds": {
+        "title": "Poll every (seconds)",
         "type": "integer",
         "default": 180,
         "minimum": 60

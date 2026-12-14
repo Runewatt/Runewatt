@@ -87,6 +87,7 @@
         "title": "TP-Link account password (for newer firmware)"
       },
       "poll_seconds": {
+        "title": "Poll every (seconds)",
         "type": "integer",
         "default": 15,
         "minimum": 5

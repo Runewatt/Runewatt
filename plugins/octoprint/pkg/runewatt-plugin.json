@@ -54,6 +54,7 @@
         "description": "In OctoPrint: Settings › Application Keys (or the global key under Settings › API)."
       },
       "poll_seconds": {
+        "title": "Poll every (seconds)",
         "type": "integer",
         "default": 10,
         "minimum": 5

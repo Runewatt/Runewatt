@@ -67,6 +67,7 @@
         "description": "Kodi's web server password, if one is set."
       },
       "poll_seconds": {
+        "title": "Poll every (seconds)",
         "type": "integer",
         "default": 5,
         "minimum": 2

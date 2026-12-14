@@ -55,6 +55,7 @@
         "title": "Player IPs (optional; discovered via SSDP if empty)"
       },
       "poll_seconds": {
+        "title": "Poll every (seconds)",
         "type": "integer",
         "default": 10,
         "minimum": 5

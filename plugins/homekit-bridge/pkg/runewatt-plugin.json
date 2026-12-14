@@ -70,6 +70,8 @@
     ],
     "properties": {
       "name": {
+        "title": "Bridge name",
+        "description": "The name shown when you add the bridge to a HomeKit home.",
         "type": "string",
         "default": "Runewatt Bridge",
         "maxLength": 40

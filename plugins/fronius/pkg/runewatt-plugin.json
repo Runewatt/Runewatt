@@ -38,6 +38,7 @@
         "description": "The inverter's (or its Datamanager's) address, like 192.168.1.40. The Solar API must be on: Communication › Solar API in its web page."
       },
       "poll_seconds": {
+        "title": "Poll every (seconds)",
         "type": "integer",
         "default": 10,
         "minimum": 5

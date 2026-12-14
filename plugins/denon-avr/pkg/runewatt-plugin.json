@@ -53,6 +53,7 @@
         "title": "Receiver addresses (like 192.168.1.40)"
       },
       "poll_seconds": {
+        "title": "Poll every (seconds)",
         "type": "integer",
         "default": 10,
         "minimum": 5

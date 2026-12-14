@@ -752,6 +752,27 @@ mod tests {
         assert!(discovering >= 29, "{discovering} bundled plugins describe their devices");
     }
 
+    /// A setting without a title shows its key in the form (`poll_seconds`), so every official
+    /// plugin names each of its settings in words.
+    #[test]
+    fn bundled_plugin_settings_have_titles() {
+        let plugins = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+        let list: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(plugins.join("release-plugins.json")).unwrap()).unwrap();
+        let mut untitled = Vec::new();
+        for name in list["integrations"].as_array().unwrap() {
+            let path = plugins.join(name.as_str().unwrap()).join("pkg/runewatt-plugin.json");
+            let m = Manifest::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+            let Some(props) = m.config_schema.as_ref().and_then(|s| s["properties"].as_object()) else { continue };
+            for (key, p) in props {
+                if p["title"].as_str().is_none_or(|t| t.trim().is_empty()) {
+                    untitled.push(format!("{}: {key}", name.as_str().unwrap()));
+                }
+            }
+        }
+        assert!(untitled.is_empty(), "settings without a title: {untitled:?}");
+    }
+
     #[test]
     fn dashboard_proposals_are_bounded_and_only_select_owned_domains() {
         let plain = Manifest::from_slice(base().to_string().as_bytes()).unwrap();

@@ -45,10 +45,12 @@
         "format": "password"
       },
       "name": {
+        "title": "@common.config.name",
         "type": "string",
         "default": "JVC Projector"
       },
       "poll_seconds": {
+        "title": "Poll every (seconds)",
         "type": "integer",
         "default": 15,
         "minimum": 5

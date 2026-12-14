@@ -123,6 +123,7 @@
         "description": "One per TV, written as the TV reports it (its entity's mac_address attribute). Each wakes the TV that reports it."
       },
       "poll_seconds": {
+        "title": "Poll every (seconds)",
         "type": "integer",
         "default": 10,
         "minimum": 5

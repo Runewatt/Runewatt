@@ -76,6 +76,7 @@
         "format": "password"
       },
       "poll_seconds": {
+        "title": "Poll every (seconds)",
         "type": "integer",
         "default": 10,
         "minimum": 2

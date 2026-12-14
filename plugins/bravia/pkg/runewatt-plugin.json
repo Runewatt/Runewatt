@@ -64,6 +64,7 @@
         "title": "Find TVs on the network"
       },
       "poll_seconds": {
+        "title": "Poll every (seconds)",
         "type": "integer",
         "default": 5,
         "minimum": 2

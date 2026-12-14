@@ -40,9 +40,10 @@
     "properties": {
       "email": {
         "type": "string",
-        "title": "iAqualink account e-mail"
+        "title": "iAqualink account email"
       },
       "password": {
+        "title": "@common.config.password",
         "type": "string",
         "format": "password"
       },
@@ -52,6 +53,7 @@
         "description": "Choose a discovered system name, or enter its serial manually. Save to apply the selection. Empty is allowed only when one supported system is available."
       },
       "poll_seconds": {
+        "title": "Poll every (seconds)",
         "type": "integer",
         "default": 30,
         "minimum": 15,

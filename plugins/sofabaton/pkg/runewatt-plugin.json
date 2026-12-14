@@ -50,9 +50,12 @@
         "title": "Broker CA certificate (PEM). Without it, the first certificate seen is pinned."
       },
       "username": {
+        "title": "Broker user name",
+        "description": "Only if your broker asks for one.",
         "type": "string"
       },
       "password": {
+        "title": "Broker password",
         "type": "string",
         "format": "password"
       },
@@ -64,6 +67,8 @@
         "title": "Hub MAC addresses (optional; hubs heard on the broker are added)"
       },
       "client_id": {
+        "title": "@common.config.client_id",
+        "description": "The name Runewatt connects to the broker with.",
         "type": "string",
         "default": "runewatt-sofabaton"
       }

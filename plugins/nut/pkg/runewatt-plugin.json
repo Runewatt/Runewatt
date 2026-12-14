@@ -62,6 +62,7 @@
         "format": "password"
       },
       "poll_seconds": {
+        "title": "Poll every (seconds)",
         "type": "integer",
         "default": 15,
         "minimum": 5

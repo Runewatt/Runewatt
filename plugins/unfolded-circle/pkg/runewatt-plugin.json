@@ -54,6 +54,7 @@
         "description": "The web configurator PIN the remote shows, or an API key made on it."
       },
       "poll_seconds": {
+        "title": "Poll every (seconds)",
         "type": "integer",
         "default": 30,
         "minimum": 10

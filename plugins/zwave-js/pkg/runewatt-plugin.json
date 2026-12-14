@@ -50,6 +50,8 @@
         "title": "Z-Wave JS server address"
       },
       "port": {
+        "title": "Server port",
+        "description": "The Z-Wave JS server listens on 3000 unless you changed it.",
         "type": "integer",
         "default": 3000
       }

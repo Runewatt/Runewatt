@@ -79,6 +79,7 @@
         "title": "Legacy API password"
       },
       "discover": {
+        "title": "Find devices on the network",
         "type": "boolean",
         "default": true
       },
