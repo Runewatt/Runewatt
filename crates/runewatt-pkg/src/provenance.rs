@@ -50,6 +50,13 @@ pub struct ProvenanceInfo {
     pub identity: String,
     /// The digest the bundle was verified against (`sha256:...`).
     pub subject_digest: String,
+    /// GitHub's id for the repository that built it (Fulcio `source_repository_identifier`):
+    /// unlike its name, it survives renames and transfers and is never reused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository_id: Option<u64>,
+    /// GitHub's id for the repository's owner (Fulcio `source_repository_owner_identifier`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_id: Option<u64>,
 }
 
 /// How much a user should trust a package, from strongest to weakest.
@@ -63,7 +70,7 @@ pub enum TrustTier {
     /// Show "Signed by <key name>" — never the manifest's self-declared author.
     Signed,
     /// Listed in a signed index but neither keyless-verified nor signed by a
-    /// trusted key (e.g. found by the topic crawl).
+    /// trusted key.
     Community,
     /// A file or URL the user supplied. Strong warning.
     Sideloaded,
@@ -243,6 +250,8 @@ fn verify_bundle_with(
         run_url: claims.run_invocation_uri.clone(),
         identity: san,
         subject_digest: subject_digest.to_string(),
+        repository_id: claims.source_repository_identifier.as_deref().and_then(|i| i.parse().ok()),
+        owner_id: claims.source_repository_owner_identifier.as_deref().and_then(|i| i.parse().ok()),
     })
 }
 
@@ -344,6 +353,8 @@ mod tests {
             run_url: None,
             identity: String::new(),
             subject_digest: String::new(),
+            repository_id: None,
+            owner_id: None,
         };
         assert_eq!(TrustTier::assess(&unsigned, Some(&prov), true), TrustTier::Verified);
         assert_eq!(TrustTier::assess(&unsigned, Some(&prov), false), TrustTier::Sideloaded);

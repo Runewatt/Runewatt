@@ -1,5 +1,10 @@
 # The demo house on GitHub Pages: the web UI built to open straight into the in-browser demo,
 # with no server and no sign-in. Rebuilt whenever the web UI changes on main.
+#
+# It also publishes the plugin catalogs: our own (catalog/index.json, hourly) and the community
+# one (catalog/community.json, from a daily crawl of the `runewatt-plugin` topic; see
+# scripts/community-index.py). What the crawl has to remember between runs lives in the
+# `catalog-data` branch, which only this workflow writes.
 name: Demo and plugin catalog
 
 on:
@@ -10,15 +15,22 @@ on:
       - .github/workflows/pages.yml
       - packaging/catalog/**
       - scripts/publish-catalog.py
+      - scripts/community-index.py
       - plugins/release-plugins.json
       - plugins/release_catalog.py
   schedule:
     - cron: '17 * * * *'
+    - cron: '43 4 * * *' # also crawls for community plugins
   workflow_run:
     workflows: [Release]
     types: [completed]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      crawl:
+        description: Crawl GitHub for community plugins now
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -61,13 +73,48 @@ jobs:
       - name: Build catalog tools
         working-directory: .
         run: cargo build --release --locked -p runewatt-pkg --bin rwp
+      - name: Check out catalog-data
+        working-directory: .
+        run: |
+          if git fetch --depth 1 origin catalog-data; then
+            git worktree add --detach catalog-data FETCH_HEAD
+          else
+            git worktree add --orphan -b catalog-data catalog-data
+          fi
       - name: Publish the signed plugin catalog
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
           PLUGIN_SIGNING_KEY: ${{ secrets.PLUGIN_SIGNING_KEY }}
           INDEX_SIGNING_KEY: ${{ secrets.INDEX_SIGNING_KEY }}
-        run: python3 scripts/publish-catalog.py --rwp target/release/rwp --out web/dist/catalog
+        run: >-
+          python3 scripts/publish-catalog.py --rwp target/release/rwp --out web/dist/catalog
+          --dates catalog-data/official-dates.json
+      # A failed crawl leaves yesterday's community catalog up (it expires after 7 days without a
+      # successful crawl) and never holds up the rest of the site.
+      - name: Crawl for community plugins
+        if: github.event.schedule == '43 4 * * *' || inputs.crawl
+        continue-on-error: true
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INDEX_SIGNING_KEY: ${{ secrets.INDEX_SIGNING_KEY }}
+        run: >-
+          python3 scripts/community-index.py --rwp target/release/rwp --state catalog-data
+          --official web/dist/catalog/index.json
+      - name: Publish the community catalog
+        working-directory: .
+        run: |
+          if [ -f catalog-data/community.json.sig ]; then
+            cp catalog-data/community.json catalog-data/community.json.sig web/dist/catalog/
+          fi
+          cd catalog-data
+          git add -A
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -q -m 'Update catalog data'
+            git push origin HEAD:refs/heads/catalog-data
+          fi
       - uses: actions/upload-pages-artifact@v5
         with:
           path: web/dist

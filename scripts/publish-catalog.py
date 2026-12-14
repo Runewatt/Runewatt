@@ -9,6 +9,10 @@ the workflow for it, so servers show it as Verified. The bundle is also uploaded
 named by the entry's `attestation`, so servers can check the copy bundled with a release (packed
 before the release was attested, with the same manifest digest) without downloading the package.
 A package without an attestation is still listed, signed, without the pin.
+
+With --dates, each plugin's `stats.latest_release_at` is when its newest package first appeared
+in a release (the file maps manifest digests to that date and is kept up to date here). Our own
+plugins carry no popularity numbers, only that date.
 """
 import argparse
 import hashlib
@@ -18,6 +22,7 @@ from pathlib import Path
 import subprocess
 import tarfile
 import tempfile
+import time
 import zipfile
 import sys
 
@@ -78,7 +83,16 @@ def server_release(release):
     return {'version': version, 'archives': archives}
 
 
-def publish(rwp, out, repo):
+def release_dates(catalog, dates, released_at, today):
+    """Set `stats.latest_release_at` on each plugin from `dates` (manifest digest -> date),
+    adding today's packages to `dates` with the release's date."""
+    for plugin in catalog['plugins']:
+        newest = plugin['versions'][-1]
+        when = dates.setdefault(newest['manifest_digest'], released_at)
+        plugin['stats'] = {'latest_release_at': when, 'as_of': today}
+
+
+def publish(rwp, out, repo, dates_path=None):
     out.mkdir(parents=True, exist_ok=True)
     release = json.loads(run('gh', 'api', f'repos/{repo}/releases/latest'))
     tag = release['tag_name']
@@ -143,6 +157,10 @@ def publish(rwp, out, repo):
                 source.rename(dest)
                 version['source'] = upload(dest, asset)
         catalog['revoked'] = json.loads((root / 'packaging/catalog/revoked.json').read_text())
+        if dates_path:
+            dates = json.loads(dates_path.read_text()) if dates_path.exists() else {}
+            release_dates(catalog, dates, release['published_at'], time.strftime('%Y-%m-%d', time.gmtime()))
+            dates_path.write_text(json.dumps(dates, indent=2, sort_keys=True) + '\n')
         server = server_release(release)
         if server:
             catalog['server'] = server
@@ -161,5 +179,6 @@ if __name__ == '__main__':
     parser.add_argument('--rwp', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--repo', default='Runewatt/Runewatt')
+    parser.add_argument('--dates', type=Path, help='release dates by manifest digest (read and updated)')
     args = parser.parse_args()
-    publish(args.rwp.resolve(), args.out, args.repo)
+    publish(args.rwp.resolve(), args.out, args.repo, args.dates)

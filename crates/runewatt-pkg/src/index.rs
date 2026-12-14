@@ -144,7 +144,7 @@ impl ProvenancePolicy {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct IndexPlugin {
     pub id: String,
     pub name: String,
@@ -158,6 +158,56 @@ pub struct IndexPlugin {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provenance: Option<ProvenancePolicy>,
     pub versions: Vec<IndexVersion>,
+    /// The GitHub repository a community listing was found in (docs/distribution.md). Absent
+    /// from first-party catalogs, whose plugins ship inside Runewatt's own release.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<PluginSource>,
+    /// Public numbers about the plugin, as of the day the catalog gathered them. Informational:
+    /// nothing about trust or installing depends on them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stats: Option<PluginStats>,
+    /// Ids of plugins listed earlier whose name or id this one closely resembles, so a person
+    /// can be warned about a look-alike before installing it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub similar_to: Vec<String>,
+}
+
+/// Where a community plugin is published: a GitHub repository, named and pinned by its id.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginSource {
+    /// `owner/repo` as GitHub names it now (it follows renames and transfers).
+    pub repo: String,
+    /// GitHub's id for the repository. A rename or transfer keeps it; a new repository that
+    /// takes a deleted one's name gets another.
+    pub repo_id: u64,
+    /// `owner/repo` of the repository this one is a fork of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fork_of: Option<String>,
+    /// The repository is archived: read-only, so no more releases are coming.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub archived: bool,
+}
+
+/// Popularity and activity, from GitHub, for people choosing between plugins.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginStats {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stars: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forks: Option<u64>,
+    /// Downloads of the release packages: every fetch counts, by people, servers and bots
+    /// alike, so it is not a count of installs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub downloads: Option<u64>,
+    /// When the listed release was published (RFC 3339).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest_release_at: Option<String>,
+    /// The repository's last push (RFC 3339).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pushed_at: Option<String>,
+    /// When these numbers were read (RFC 3339 date or time).
+    #[serde(default)]
+    pub as_of: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -248,6 +298,34 @@ impl Index {
     /// The revocation covering this release, if any.
     pub fn revocation(&self, id: &str, version: &semver::Version, manifest_digest: &str) -> Option<&Revocation> {
         self.revoked.iter().find(|r| r.matches(id, version, manifest_digest))
+    }
+
+    /// Add a plugin's versions, merging them into a listing of the same id. Only releases from
+    /// one repository merge: a fork, or anyone else, publishing under an id another repository
+    /// holds can't slip a version into that plugin's listing.
+    pub fn add_release(&mut self, plugin: IndexPlugin) -> Result<()> {
+        let Some(p) = self.plugins.iter_mut().find(|p| p.id == plugin.id) else {
+            self.plugins.push(plugin);
+            return Ok(());
+        };
+        let repo_id = |s: &Option<PluginSource>| s.as_ref().map(|s| s.repo_id);
+        if repo_id(&p.source) != repo_id(&plugin.source) {
+            let name = |s: &Option<PluginSource>| {
+                s.as_ref().map_or_else(|| "no repository".to_string(), |s| format!("github.com/{}", s.repo))
+            };
+            return Err(Error::Index(format!(
+                "{} comes from {} and from {}: one plugin's releases must come from one repository",
+                plugin.id,
+                name(&p.source),
+                name(&plugin.source)
+            )));
+        }
+        for v in plugin.versions {
+            p.versions.retain(|old| old.version != v.version);
+            p.versions.push(v);
+        }
+        p.versions.sort_by(|a, b| a.version.cmp(&b.version));
+        Ok(())
     }
 
     pub fn plugin(&self, id: &str) -> Option<&IndexPlugin> {
@@ -681,6 +759,75 @@ mod tests {
         // Past expiry with the mirror down -> IndexStale, not silently old data.
         let err = cache.refresh(Err("down".into()), &ts, now + 10_000, IndexPolicy::STRICT).unwrap_err();
         assert!(matches!(err, Error::IndexStale { .. }), "{err:?}");
+    }
+
+    #[test]
+    fn releases_of_one_id_merge_only_from_one_repository() {
+        let version = |v: &str| IndexVersion {
+            version: v.parse().unwrap(),
+            api: "0.1.0".parse().unwrap(),
+            source: Source::Https { url: format!("https://example.com/{v}.rwp") },
+            package_sha256: "sha256:00".into(),
+            manifest_digest: "sha256:00".into(),
+            capabilities: vec![],
+            yanked: false,
+            attestation: None,
+            discovery: None,
+        };
+        let from = |repo: Option<(&str, u64)>, v: &str| IndexPlugin {
+            id: "io.github.alice.thermo".into(),
+            name: "Thermo".into(),
+            versions: vec![version(v)],
+            source: repo.map(|(repo, repo_id)| PluginSource {
+                repo: repo.into(),
+                repo_id,
+                fork_of: None,
+                archived: false,
+            }),
+            ..Default::default()
+        };
+        let mut idx = Index {
+            index_version: 1,
+            name: "t".into(),
+            generated_at: None,
+            expires_at: None,
+            plugins: vec![],
+            revoked: vec![],
+            server: None,
+        };
+        idx.add_release(from(Some(("alice/thermo", 7)), "1.0.0")).unwrap();
+        // Renamed or transferred: the same repository id still merges.
+        idx.add_release(from(Some(("bob/thermo", 7)), "1.1.0")).unwrap();
+        assert_eq!(idx.plugins[0].versions.len(), 2);
+        let fork = idx.add_release(from(Some(("mallory/thermo", 9)), "9.0.0")).unwrap_err();
+        assert!(fork.to_string().contains("github.com/mallory/thermo"), "{fork}");
+        assert!(idx.add_release(from(None, "9.0.0")).is_err());
+        assert_eq!(idx.plugins[0].versions.len(), 2);
+        // First-party packages carry no repository and merge as before.
+        let mut plain = Index { plugins: vec![], ..idx.clone() };
+        plain.add_release(from(None, "1.0.0")).unwrap();
+        plain.add_release(from(None, "1.0.1")).unwrap();
+        assert_eq!(plain.plugins[0].versions.len(), 2);
+    }
+
+    #[test]
+    fn community_fields_are_optional_and_round_trip() {
+        let raw = serde_json::json!({"index_version": 1, "name": "runewatt-community", "plugins": [{
+            "id": "io.github.alice.thermo", "name": "Thermo", "versions": [],
+            "source": {"repo": "alice/thermo", "repo_id": 42, "fork_of": "carol/thermo"},
+            "stats": {"stars": 12, "downloads": 340, "latest_release_at": "2026-12-01T10:00:00Z", "as_of": "2026-12-13"},
+            "similar_to": ["runewatt.thermo"]
+        }, {"id": "x.y", "name": "Old", "versions": []}]});
+        let idx = Index::from_slice(raw.to_string().as_bytes()).unwrap();
+        let p = &idx.plugins[0];
+        let src = p.source.as_ref().unwrap();
+        assert_eq!((src.repo_id, src.fork_of.as_deref(), src.archived), (42, Some("carol/thermo"), false));
+        assert_eq!(p.stats.as_ref().unwrap().forks, None);
+        assert_eq!(p.similar_to, ["runewatt.thermo"]);
+        let old = serde_json::to_value(&idx.plugins[1]).unwrap();
+        assert!(old.get("source").is_none() && old.get("stats").is_none() && old.get("similar_to").is_none());
+        let back: serde_json::Value = serde_json::to_value(&idx).unwrap();
+        assert_eq!(back["plugins"][0]["source"], raw["plugins"][0]["source"]);
     }
 
     #[test]

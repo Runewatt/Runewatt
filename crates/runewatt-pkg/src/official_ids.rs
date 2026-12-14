@@ -16,9 +16,27 @@ pub fn legacy(id: &str) -> Option<&'static str> {
     aliases().iter().find_map(|(old, new)| (new == id).then_some(old.as_str()))
 }
 
+/// Ids only Runewatt's own keys may publish: the `runewatt.` and `dev.runewatt.` namespaces and
+/// every id a first-party plugin has had. Community catalogs never list them, and a release found
+/// on GitHub with one needs a first-party signature.
+pub fn reserved(id: &str) -> bool {
+    id.starts_with("runewatt.") || id.starts_with("dev.runewatt.") || canonical(id) != id || legacy(id).is_some()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reserved_ids_are_ours_and_their_old_names() {
+        for id in ["runewatt.hue", "runewatt.anything-new", "dev.runewatt.examples.hello", "dev.runewatt.examples.hue"]
+        {
+            assert!(reserved(id), "{id}");
+        }
+        for id in ["io.github.ann.hue", "org.other.hue", "runewattish.hue", "com.runewatt"] {
+            assert!(!reserved(id), "{id}");
+        }
+    }
 
     #[test]
     fn only_shipped_ids_are_aliased() {

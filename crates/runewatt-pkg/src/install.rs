@@ -720,6 +720,7 @@ mod tests {
                 keywords: vec![],
                 provenance: None,
                 versions,
+                ..Default::default()
             }],
         }
     }

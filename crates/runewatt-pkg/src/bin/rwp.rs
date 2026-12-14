@@ -6,8 +6,8 @@ use runewatt_pkg::index::{IndexPolicy, IndexSignature, unix_now, verify_index};
 use runewatt_pkg::net::{BlockingFetcher, NetConfig};
 use runewatt_pkg::sign::{Verifier, verify_with_policy};
 use runewatt_pkg::{
-    Approval, CommitOptions, Error, Index, IndexPlugin, IndexVersion, Installer, LocalFetcher, Package,
-    ProvenancePolicy, SecretKeyFile, Source, TrustStore, TrustedKey, VerifyPolicy,
+    Approval, CommitOptions, Error, Index, IndexPlugin, IndexVersion, Installer, LocalFetcher, Package, PluginSource,
+    PluginStats, ProvenancePolicy, SecretKeyFile, Source, TrustStore, TrustedKey, VerifyPolicy,
 };
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -90,9 +90,11 @@ enum Cmd {
         /// Pinned repository, `owner/repo`.
         #[arg(long)]
         repo: String,
-        /// Pinned workflow path, e.g. `.github/workflows/release.yml`.
+        /// Pinned workflow path, e.g. `.github/workflows/release.yml`. Without it, any workflow of
+        /// the repository will do, from a tag (a package with an embedded bundle only), as when
+        /// installing from GitHub; the output names the workflow that built it.
         #[arg(long)]
-        workflow: String,
+        workflow: Option<String>,
         /// Allowed refs (globs). Default `refs/tags/*`.
         #[arg(long = "ref")]
         refs: Vec<String>,
@@ -219,6 +221,19 @@ enum IndexCmd {
         #[arg(long)]
         dev: bool,
     },
+    /// Print an entry snippet for a package published at an https address (a release asset),
+    /// for `rwp index build --entry`.
+    Entry {
+        package: PathBuf,
+        /// Where the package is downloaded from (https).
+        #[arg(long)]
+        url: String,
+        /// Where the Sigstore bundle can be downloaded on its own (https), if anywhere.
+        #[arg(long)]
+        attestation_url: Option<String>,
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+    },
 }
 
 #[derive(Args, Default)]
@@ -257,6 +272,47 @@ struct EntrySnippet {
     #[serde(default)]
     keywords: Vec<String>,
     version: IndexVersion,
+    /// The repository the release was found in (community catalogs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source: Option<PluginSource>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    stats: Option<PluginStats>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    similar_to: Vec<String>,
+}
+
+impl EntrySnippet {
+    fn of(pkg: &Package, version: IndexVersion) -> Self {
+        let m = pkg.manifest();
+        EntrySnippet {
+            id: m.id.clone(),
+            name: m.name.clone(),
+            description: m.description.clone(),
+            repository: m.repository.clone(),
+            keywords: m.keywords.clone(),
+            version,
+            source: None,
+            stats: None,
+            similar_to: vec![],
+        }
+    }
+}
+
+/// Add one snippet to the index ([`Index::add_release`]).
+fn add_snippet(idx: &mut Index, snippet: EntrySnippet) -> Result<()> {
+    idx.add_release(IndexPlugin {
+        id: snippet.id,
+        name: snippet.name,
+        description: snippet.description,
+        repository: snippet.repository,
+        keywords: snippet.keywords,
+        provenance: None,
+        versions: vec![snippet.version],
+        source: snippet.source,
+        stats: snippet.stats,
+        similar_to: snippet.similar_to,
+    })?;
+    Ok(())
 }
 
 fn read_key(path: &Path) -> Result<SecretKeyFile> {
@@ -342,47 +398,21 @@ fn build_index(a: IndexBuildArgs) -> Result<()> {
         },
         server: None,
     };
-    let add = |idx: &mut Index, snippet: EntrySnippet| match idx.plugins.iter_mut().find(|p| p.id == snippet.id) {
-        Some(p) => {
-            p.versions.retain(|v| v.version != snippet.version.version);
-            p.versions.push(snippet.version);
-            p.versions.sort_by(|a, b| a.version.cmp(&b.version));
-        }
-        None => idx.plugins.push(IndexPlugin {
-            id: snippet.id,
-            name: snippet.name,
-            description: snippet.description,
-            repository: snippet.repository,
-            keywords: snippet.keywords,
-            provenance: None,
-            versions: vec![snippet.version],
-        }),
-    };
     for path in a.packages {
         let bytes = std::fs::read(&path)?;
         let pkg = Package::from_bytes(&bytes, &Default::default())?;
-        let m = pkg.manifest();
         let abs = std::fs::canonicalize(&path)?;
         let rel = abs
             .strip_prefix(&base)
             .map(|p| p.to_string_lossy().to_string())
             .map_err(|_| anyhow::anyhow!("{} must be under the index directory", path.display()))?;
-        add(
-            &mut idx,
-            EntrySnippet {
-                id: m.id.clone(),
-                name: m.name.clone(),
-                description: m.description.clone(),
-                repository: m.repository.clone(),
-                keywords: m.keywords.clone(),
-                version: entry_version(&pkg, &bytes, Source::File { path: rel }),
-            },
-        );
+        let version = entry_version(&pkg, &bytes, Source::File { path: rel });
+        add_snippet(&mut idx, EntrySnippet::of(&pkg, version))?;
     }
     for path in a.entries {
         let s: EntrySnippet =
             serde_json::from_slice(&std::fs::read(&path)?).with_context(|| format!("parsing {}", path.display()))?;
-        add(&mut idx, s);
+        add_snippet(&mut idx, s)?;
     }
     for p in a.provenance {
         let (id, rest) = p.split_once('=').context("--provenance id=owner/repo:workflow[@ref]")?;
@@ -608,7 +638,16 @@ fn main() -> Result<()> {
                 println!("  untrusted signer: {s}");
             }
         }
-        Cmd::VerifyProvenance { target, bundle, repo, workflow, refs } => {
+        Cmd::VerifyProvenance { target, bundle, repo, workflow: None, refs } => {
+            if bundle.is_some() || !refs.is_empty() || target.starts_with("sha256:") {
+                bail!("without --workflow, give a package with an embedded bundle, and no --bundle or --ref");
+            }
+            let pkg = Package::read_file(Path::new(&target))?;
+            let info = runewatt_pkg::provenance::verify_package_from_repo(&pkg, &repo)?
+                .context("the package carries no build attestation")?;
+            println!("{}", serde_json::to_string_pretty(&info)?);
+        }
+        Cmd::VerifyProvenance { target, bundle, repo, workflow: Some(workflow), refs } => {
             let policy = ProvenancePolicy {
                 repository: repo,
                 workflow,
@@ -644,15 +683,8 @@ fn main() -> Result<()> {
                 r.tag_reference, r.reference, r.manifest_digest, r.package_sha256
             );
             if let Some(p) = entry_out {
-                let m = pkg.manifest();
-                let snippet = EntrySnippet {
-                    id: m.id.clone(),
-                    name: m.name.clone(),
-                    description: m.description.clone(),
-                    repository: m.repository.clone(),
-                    keywords: m.keywords.clone(),
-                    version: entry_version(&pkg, &bytes, Source::Oci { reference: r.reference.clone() }),
-                };
+                let version = entry_version(&pkg, &bytes, Source::Oci { reference: r.reference.clone() });
+                let snippet = EntrySnippet::of(&pkg, version);
                 std::fs::write(&p, serde_json::to_vec_pretty(&snippet)?)?;
                 println!("  index entry -> {}", p.display());
             }
@@ -808,6 +840,21 @@ fn main() -> Result<()> {
                     v.signer,
                     v.index.expires_at
                 );
+            }
+            Some(IndexCmd::Entry { package, url, attestation_url, out }) => {
+                let bytes = std::fs::read(&package)?;
+                let pkg = Package::from_bytes(&bytes, &Default::default())?;
+                let mut version = entry_version(&pkg, &bytes, Source::Https { url });
+                version.attestation = attestation_url.map(|url| Source::Https { url });
+                version.source.validate()?;
+                if let Some(a) = &version.attestation {
+                    a.validate()?;
+                }
+                let json = serde_json::to_vec_pretty(&EntrySnippet::of(&pkg, version))?;
+                match out {
+                    Some(p) => std::fs::write(p, json)?,
+                    None => println!("{}", String::from_utf8_lossy(&json)),
+                }
             }
         },
         Cmd::Search { query, idx, net } => {

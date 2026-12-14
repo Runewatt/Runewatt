@@ -39,6 +39,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: python3 -m unittest discover -s plugins -p test_release_catalog.py
+      - run: python3 -m unittest discover -s scripts -p test_community_index.py
 
   rust-lint:
     name: Rust format and clippy
