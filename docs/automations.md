@@ -537,8 +537,16 @@ and when it last ran, and the home-mode switcher.
   makes it live (and turns a draft on), with the reviewer's permissions; or discard it.
 - **The editor** shows When / And if / Then as cards that read as sentences ("When Hallway motion
   changes to “on” for 2 min"). Each card opens into a form for its kind, or its JSON. The whole
-  automation can be edited as JSON too. It is checked as you type: problems appear on the card and
+  automation can be edited as JSON or YAML too, in a monospace box with line numbers where Tab
+  indents (Esc, then Tab, moves on). It is checked as you type: problems appear on the card and
   field they belong to, and the permissions it would run with are shown next to it.
+- **The YAML tab** shows the same document the visual editor saves, with text that older YAML
+  readers would take for something else (`"on"`, `"07:00:00"`) quoted. What's typed goes into the
+  document as soon as it parses. A mistake (bad indentation, a repeated key, an unknown tag such
+  as `!secret`, a value JSON can't hold) is shown under the box with its line and column, and
+  until it's fixed the automation can't be saved and the editor stays on that tab, keeping the
+  last version that worked. Saving sends the document itself, so it is checked exactly as a
+  visual edit is; there is no separate YAML command. **Copy YAML** copies the text.
 - **Save** always saves. With problems, the button says "Save as pending" and the live version
   keeps running; a banner says when you are editing a pending version, and lets you switch to the
   live one or discard it.

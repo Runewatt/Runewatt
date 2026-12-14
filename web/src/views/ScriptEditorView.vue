@@ -6,6 +6,10 @@ import IconPicker from '@/components/IconPicker.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
+import CodeEditor from '@/components/automations/CodeEditor.vue'
+import { useCodeView } from '@/automations/codeView'
+import NewPip from '@/components/NewPip.vue'
+import { markSeen } from '@/news'
 import TargetDatalists from '@/components/automations/TargetDatalists.vue'
 import ScopeChip from '@/components/settings/ScopeChip.vue'
 import SectionEditor from '@/components/automations/SectionEditor.vue'
@@ -37,7 +41,7 @@ const problems = ref<Problem[]>([])
 const scopes = ref<string[]>([])
 const checking = ref(false)
 const saving = ref(false)
-const view = ref<'visual' | 'text'>('visual')
+const { view, text, error: textError, show, edit: onText } = useCodeView(doc, (p) => strip(p as unknown as ScriptDoc), (why) => toasts.push(why, 'error'))
 const panel = ref<'check' | 'runs'>('check')
 const asking = ref(false)
 
@@ -117,26 +121,6 @@ const set = (k: string, v: unknown) => {
 }
 const setSteps = (list: Block[]) => (doc.value = { ...doc.value, sequence: list })
 
-const text = ref('')
-const textError = ref('')
-watch(view, (v) => {
-  if (v === 'text') {
-    text.value = pretty(doc.value)
-    textError.value = ''
-  }
-})
-function onText(v: string) {
-  text.value = v
-  try {
-    const parsed = JSON.parse(v)
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(tr('spe.not_object'))
-    textError.value = ''
-    doc.value = strip(parsed)
-  } catch (e) {
-    textError.value = e instanceof Error ? e.message : String(e)
-  }
-}
-
 /** A JSON textarea bound to one key (fields, variables): kept as typed until it parses. */
 function jsonBox(key: 'fields' | 'variables') {
   const t = ref('')
@@ -179,6 +163,10 @@ const idProblem = computed(() => {
 })
 
 async function save() {
+  if (textError.value) {
+    toasts.push(tr('code.fix_first', { format: view.value === 'yaml' ? 'YAML' : 'JSON' }), 'error')
+    return
+  }
   const sid = effectiveId.value
   if (idProblem.value) {
     toasts.push(idProblem.value, 'error')
@@ -302,7 +290,7 @@ watch(() => route.params.id, load, { immediate: true })
           </button>
           <button v-if="detail" type="button" class="btn btn-small btn-ghost" :aria-label="tr('dup.duplicate')" :title="tr('dup.duplicate')" data-testid="script-duplicate" @click="duplicate"><Icon name="copy" :size="16" /></button>
           <button v-if="detail" type="button" class="btn btn-small btn-ghost" :aria-label="tr('gen.delete')" data-testid="script-delete" @click="remove"><Icon name="trash" :size="16" /></button>
-          <button type="button" class="btn btn-primary" data-testid="script-save" :disabled="saving || errors.length > 0 || (!dirty && !isNew)" :title="errors.length ? tr('au.fix_first') : ''" @click="save">
+          <button type="button" class="btn btn-primary" data-testid="script-save" :disabled="saving || !!textError || errors.length > 0 || (!dirty && !isNew)" :title="errors.length ? tr('au.fix_first') : ''" @click="save">
             <Icon name="check" :size="16" />{{ tr('gen.save') }}
           </button>
         </div>
@@ -316,8 +304,9 @@ watch(() => route.params.id, load, { immediate: true })
         <div class="main">
           <div class="viewbar">
             <div class="tabs" role="tablist" v-roving :aria-label="tr('ed.view')">
-              <button role="tab" type="button" class="tab" :aria-selected="view === 'visual'" @click="view = 'visual'"><Icon name="list" :size="16" />{{ tr('ed.visual') }}</button>
-              <button role="tab" type="button" class="tab" data-testid="script-json" :aria-selected="view === 'text'" @click="view = 'text'"><Icon name="code" :size="16" />JSON</button>
+              <button role="tab" type="button" class="tab" :aria-selected="view === 'visual'" @click="show('visual')"><Icon name="list" :size="16" />{{ tr('ed.visual') }}</button>
+              <button role="tab" type="button" class="tab" data-testid="script-json" :aria-selected="view === 'text'" @click="show('text')"><Icon name="code" :size="16" />JSON</button>
+              <button role="tab" type="button" class="tab" data-testid="script-yaml" :aria-selected="view === 'yaml'" @click="show('yaml') && markSeen('yaml-editor')"><Icon name="code" :size="16" />YAML<NewPip :ids="['yaml-editor']" /></button>
             </div>
           </div>
 
@@ -377,8 +366,7 @@ watch(() => route.params.id, load, { immediate: true })
           </template>
 
           <div v-else class="textview">
-            <textarea class="input mono code" spellcheck="false" :value="text" :aria-invalid="!!textError" :aria-describedby="textError ? 'json-error' : undefined" :aria-label="tr('spe.json')" @input="onText(($event.target as HTMLTextAreaElement).value)"></textarea>
-            <p v-if="textError" id="json-error" class="bad">{{ tr('ed.bad_json', { error: textError }) }}</p>
+            <CodeEditor :model-value="text" :format="view === 'yaml' ? 'yaml' : 'json'" :error="textError" :label="view === 'yaml' ? tr('spe.yaml') : tr('spe.json')" @update:model-value="onText" />
             <ul v-if="problems.length" class="plist">
               <li v-for="p in problems" :key="p.path + p.message" :data-severity="p.severity"><code>{{ p.path || '/' }}</code> {{ p.message }}</li>
             </ul>

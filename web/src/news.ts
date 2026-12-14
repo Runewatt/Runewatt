@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'yaml-editor', date: '2026-12-14', where: '/automations', crumb: ['Automations'],
+    title: 'Edit automations, scripts and scenes as YAML',
+    body: 'Each editor has a YAML tab next to JSON. Paste or type YAML, and a mistake shows its line and column; saving checks it the same way the visual editor does. Copy YAML takes it out again.',
+  },
+  {
     id: 'registry-templates', date: '2026-12-14', where: '/automations', crumb: ['Automations'],
     title: 'Templates that know your areas, floors and labels',
     body: 'Templates in automations and scripts can now ask about the home\'s layout: area_entities(\'Kitchen\') lists what\'s in a room, area_name(\'light.porch\') says where something is, and floor_areas, label_entities, device_attr and the rest work the way imported templates expect. Each one shows only what the automation may read.',

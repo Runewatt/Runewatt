@@ -110,7 +110,7 @@ Assistant.
 | Testing | Run actions by hand | ➕ Dry runs with pretend states, and replay over up to 7 days of real history. |
 | Versions and safety | ❌ | ➕ The last 20 versions. A broken edit becomes a pending version and the working one stays live. "Needs attention" when an entity disappears. Each automation runs with the least scopes it needs. |
 | Blueprints | ✅ | ❌ |
-| Editor | Visual and YAML | 🟡 Sentence cards plus JSON. No YAML view. |
+| Editor | Visual and YAML | ✅ Sentence cards, JSON and YAML; a YAML mistake shows its line and column and blocks saving. |
 
 ### Scripts, scenes, helpers, people
 

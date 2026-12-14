@@ -31,7 +31,8 @@
     "pinia": "^3.0.4",
     "simple-icons": "16.40.0",
     "vue": "3.5",
-    "vue-router": "^4.6.5"
+    "vue-router": "^4.6.5",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@types/leaflet": "^1.9.21",

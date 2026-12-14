@@ -32,8 +32,9 @@ Assistant's syntax, and each is an entity, `script.<id>`, that's `on` while it r
 
 The **Scripts** page lists them, with a Run button (it asks for the script's fields first, if
 it has any, starting from their defaults) and Stop while one runs. The editor shows the steps as
-the same cards automations use, or the JSON; problems show as you type, and a script with
-problems can't be saved, so the saved version always runs. Its recent runs are on the Runs tab.
+the same cards automations use, or as JSON or YAML (as in the automation editor); problems show
+as you type, and a script with problems can't be saved, so the saved version always runs. Its
+recent runs are on the Runs tab.
 The source is `web/src/views/ScriptsView.vue` and `ScriptEditorView.vue`.
 
 ## Running a script

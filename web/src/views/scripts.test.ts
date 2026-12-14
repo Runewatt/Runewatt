@@ -102,6 +102,31 @@ describe('scripts page', () => {
     await until(() => el.querySelector('[data-script="goodnight"]') !== null)
   })
 
+  it('edits a script as YAML, showing where a mistake is and saving once it is fixed', async () => {
+    const { el, hass, router } = await mount('/scripts/new')
+    await until(() => el.querySelector('[data-testid="script-save"]') !== null)
+    el.querySelector<HTMLButtonElement>('[data-testid="script-yaml"]')!.click()
+    await until(() => el.querySelector('textarea.code[data-format="yaml"]') !== null)
+    const save = el.querySelector<HTMLButtonElement>('[data-testid="script-save"]')!
+    fill(el, 'textarea.code', 'alias: Lights out\nsequence:\n  - action: light.turn_off\n    target: { entity_id: [light.kitchen_pendants\n')
+    await until(() => el.querySelector('[role="alert"]') !== null)
+    expect(el.querySelector('[role="alert"]')!.textContent).toContain('Line 5')
+    expect(el.querySelector('.gutter .at')!.textContent).toBe('5')
+    expect(save.disabled).toBe(true)
+    // The visual view waits until the YAML is fixed.
+    el.querySelector<HTMLButtonElement>('[role="tab"]')!.click()
+    await nextTick()
+    expect(el.querySelector('textarea.code[data-format="yaml"]')).not.toBeNull()
+    fill(el, 'textarea.code', 'alias: Lights out\nsequence:\n  - action: light.turn_off\n    target: { entity_id: [light.kitchen_pendants] }\n')
+    await until(() => el.querySelector('[role="alert"]') === null && !save.disabled)
+    save.click()
+    await until(() => router.currentRoute.value.path === '/scripts/lights_out')
+    await until(() => hass.entities['script.lights_out']?.attributes.friendly_name === 'Lights out')
+    // Now the visual view opens.
+    el.querySelector<HTMLButtonElement>('[role="tab"]')!.click()
+    await until(() => el.querySelector('textarea.code') === null)
+  })
+
   it('duplicates a script into a new one and opens it', async () => {
     const { el, hass, router } = await mount('/scripts/movie_time')
     await until(() => el.querySelector('[data-testid="script-duplicate"]') !== null)
