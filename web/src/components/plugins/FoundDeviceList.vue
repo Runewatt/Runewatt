@@ -76,7 +76,7 @@ async function go() {
 <style scoped>
 .dev-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
 .dev { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
-.dev-name { font-weight: 600; overflow-wrap: anywhere; }
+.dev-name { font-weight: var(--weight-label); overflow-wrap: anywhere; }
 .dev .btn { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
 .ok { display: inline-flex; align-items: center; gap: 4px; }
 .setup { padding: 24px; display: grid; gap: 10px; }

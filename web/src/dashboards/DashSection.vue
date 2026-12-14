@@ -206,6 +206,7 @@ function rename(ev: Event) {
   gap: 8px;
 }
 .sec-ic {
+  display: var(--heading-icon, inline-flex);
   color: var(--accent);
 }
 .sec-badges {
@@ -299,7 +300,7 @@ function rename(ev: Event) {
   border-radius: var(--radius-m);
   border: 1.5px dashed color-mix(in oklab, var(--ink) 30%, transparent);
   color: var(--ink-muted);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-s);
   transition: border-color 160ms, color 160ms, background-color 160ms;
 }

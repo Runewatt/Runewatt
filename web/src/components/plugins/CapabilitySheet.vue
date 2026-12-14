@@ -284,7 +284,7 @@ function inspectLimits() {
   border-radius: var(--radius-dot);
 }
 .pk-name {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .pk-scheme {
   font-size: var(--t-xs);
@@ -333,7 +333,7 @@ function inspectLimits() {
 }
 .hint { color: var(--ink-muted); font-size: var(--t-s); }
 .disclosure { border-top: 1px solid var(--line); padding-top: 16px; min-width: 0; }
-.disclosure > summary { cursor: pointer; font-weight: 650; }
+.disclosure > summary { cursor: pointer; font-weight: calc(var(--weight-label) + 50); }
 .disclosure > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
 .disclosure-hint { display: block; margin-top: 3px; color: var(--ink-muted); font-size: var(--t-s); font-weight: 400; }
 .disclosure[open] > summary { margin-bottom: 12px; }
@@ -351,7 +351,7 @@ function inspectLimits() {
   font-size: var(--t-s);
 }
 .scope dt {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   color: var(--ink-muted);
 }
 .resource-limits:focus { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
@@ -416,7 +416,7 @@ h3 {
   gap: 10px;
   align-items: flex-start;
   font-size: var(--t-s);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   padding: 12px 14px;
   border-radius: var(--radius-m);
   background: var(--danger-soft);

@@ -265,7 +265,7 @@ const otherProblems = computed(() => (showJson.value ? props.problems : props.pr
   gap: 12px;
   padding: 12px 14px;
   text-align: left;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .kind-icon {
   display: grid;
@@ -358,7 +358,7 @@ textarea.mono {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-s);
   align-self: end;
   min-height: 46px;

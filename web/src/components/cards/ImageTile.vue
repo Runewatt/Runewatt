@@ -14,5 +14,5 @@ const ui = useUi()
 </template>
 <style scoped>
 .image-tile { display: grid; align-content: start; gap: 12px; min-width: 0; }
-.name { text-align: left; font-weight: 700; overflow-wrap: anywhere; }
+.name { text-align: left; font-weight: var(--weight-strong); overflow-wrap: anywhere; }
 </style>

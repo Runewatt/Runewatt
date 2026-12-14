@@ -154,7 +154,7 @@ async function go(n: NewThing) {
 .count {
   color: color-mix(in srgb, var(--notice) 65%, var(--ink));
   font-size: var(--t-s);
-  font-weight: 600;
+  font-weight: var(--weight-label);
 }
 .icon-btn {
   margin-left: auto;
@@ -187,7 +187,7 @@ async function go(n: NewThing) {
   gap: 2px;
 }
 .what strong {
-  font-weight: 650;
+  font-weight: calc(var(--weight-label) + 50);
 }
 .what p {
   margin: 0;
@@ -218,7 +218,7 @@ async function go(n: NewThing) {
 }
 .actions { display: grid; justify-items: end; gap: 8px; }
 .history { margin-top: 20px; }
-.history summary { cursor: pointer; color: var(--ink-muted); font-weight: 600; padding-block: 8px; }
+.history summary { cursor: pointer; color: var(--ink-muted); font-weight: var(--weight-label); padding-block: 8px; }
 .there::after {
   content: ' →';
 }
@@ -233,7 +233,7 @@ async function go(n: NewThing) {
 h3 {
   margin: 16px 0 2px;
   font-size: var(--t-xs);
-  font-weight: 650;
+  font-weight: calc(var(--weight-label) + 50);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--ink-faint);

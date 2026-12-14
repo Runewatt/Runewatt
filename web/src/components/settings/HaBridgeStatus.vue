@@ -165,7 +165,7 @@ const detail = computed(() => {
 }
 .headline {
   margin: 0;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .detail {
   margin: 2px 0 0;

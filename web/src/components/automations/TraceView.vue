@@ -89,7 +89,7 @@ function details(s: Step): string {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-s);
 }
 .msg {
@@ -139,7 +139,7 @@ function details(s: Step): string {
   min-width: 0;
 }
 .label {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-s);
 }
 .kind {

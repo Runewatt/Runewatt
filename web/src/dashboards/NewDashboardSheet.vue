@@ -114,7 +114,7 @@ h3 {
 }
 .muted a {
   color: var(--accent);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .tpls {
   list-style: none;
@@ -135,7 +135,7 @@ h3 {
   border-color: var(--accent);
 }
 .tn {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .tp,
 .ta {

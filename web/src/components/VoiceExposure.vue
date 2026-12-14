@@ -177,7 +177,7 @@ async function expose(r: Row, on: boolean) {
   gap: 2px;
 }
 .name {
-  font-weight: 600;
+  font-weight: var(--weight-label);
 }
 .addr {
   color: var(--ink-muted);

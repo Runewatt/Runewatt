@@ -493,7 +493,7 @@ h2 {
   color: var(--accent);
 }
 .tn {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .tb {
   font-size: var(--t-xs);
@@ -539,7 +539,7 @@ h2 {
   background: var(--accent-soft);
 }
 .pn {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-s);
 }
 .pid {
@@ -572,7 +572,7 @@ h2 {
 .err {
   color: var(--danger);
   font-size: var(--t-s);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .ok {
   color: var(--ink-muted);
@@ -597,7 +597,7 @@ h2 {
 }
 .look summary {
   cursor: pointer;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .look {
   display: grid;

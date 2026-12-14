@@ -144,7 +144,7 @@ const label = computed(() => {
   color: var(--ink-muted);
 }
 .lval {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-variant-numeric: tabular-nums;
 }
 </style>

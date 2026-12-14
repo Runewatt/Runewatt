@@ -49,7 +49,7 @@ const riskLabel: Record<Risk, Key> = { low: 'cps.r_low', medium: 'cps.r_medium',
 .permission-groups { display: grid; gap: 14px; }
 .hint { margin: 0; color: var(--ink-muted); font-size: var(--t-s); }
 .permission-group { min-width: 0; margin: 0; padding: 8px 12px 10px; border: 1px solid var(--line); border-radius: var(--radius-m); }
-legend { max-width: 100%; padding-inline: 5px; font-size: var(--t-m); font-weight: 700; overflow-wrap: anywhere; }
+legend { max-width: 100%; padding-inline: 5px; font-size: var(--t-m); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
 .perms { list-style: none; margin: 0; padding: 0; }
 .perm { padding: 8px 0; }
 .perm + .perm { border-top: 1px solid var(--line); }
@@ -57,9 +57,9 @@ legend { max-width: 100%; padding-inline: 5px; font-size: var(--t-m); font-weigh
 .perm-row.optional { cursor: pointer; }
 .check { flex: none; width: 20px; height: 20px; margin-top: 2px; accent-color: var(--accent); }
 .perm-body { min-width: 0; display: grid; gap: 3px; }
-.perm-title { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-weight: 650; overflow-wrap: anywhere; }
+.perm-title { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-weight: calc(var(--weight-label) + 50); overflow-wrap: anywhere; }
 .perm-desc { color: var(--ink-muted); font-size: var(--t-s); overflow-wrap: anywhere; }
-.risk, .required { font-size: var(--t-xs); font-weight: 600; }
+.risk, .required { font-size: var(--t-xs); font-weight: var(--weight-label); }
 .risk.medium { color: var(--warn); }
 .risk.high { color: var(--danger); }
 .required { color: var(--ink-muted); }

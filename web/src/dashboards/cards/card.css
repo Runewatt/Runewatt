@@ -28,7 +28,7 @@
   line-height: 1.2;
 }
 .dcard-name {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-m);
   line-height: 1.2;
 }

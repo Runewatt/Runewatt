@@ -280,7 +280,7 @@ function startOver() {
 }
 .status.bad {
   color: var(--danger);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .running {
   display: grid;
@@ -317,7 +317,7 @@ function startOver() {
 }
 .counts dd {
   margin: 0;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-variant-numeric: tabular-nums;
 }
 .of {

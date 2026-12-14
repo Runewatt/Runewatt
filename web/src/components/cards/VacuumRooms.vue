@@ -86,7 +86,7 @@ async function clean() {
 
 <style scoped>
 .vacuum-rooms { min-width: 0; border: 0; padding: 0; margin: 12px 0 0; display: grid; gap: 12px; }
-legend { margin-bottom: 8px; font-weight: 600; }
+legend { margin-bottom: 8px; font-weight: var(--weight-label); }
 form, .choices, .assignment { display: grid; min-width: 0; gap: 8px; }
 form { margin-top: 12px; }
 .choice { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }

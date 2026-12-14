@@ -43,7 +43,7 @@ async function activate() {
   border-radius: var(--radius-pill);
   background: var(--surface);
   border: var(--outline);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   transition: transform 200ms var(--ease-spring), background-color 200ms;
 }
 .scene:hover {

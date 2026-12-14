@@ -141,7 +141,7 @@ const describe = (m: { name: string; where: string; accuracy?: number; inZone: b
 .scale text {
   fill: var(--ink-muted);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: var(--weight-label);
 }
 .scale text {
   dominant-baseline: middle;
@@ -202,7 +202,7 @@ const describe = (m: { name: string; where: string; accuracy?: number; inZone: b
   border-radius: 6px;
   background: color-mix(in srgb, var(--surface) 85%, transparent);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   line-height: 1.5;
   overflow: hidden;
   text-overflow: ellipsis;

@@ -102,7 +102,7 @@
   width: 100%;
 }
 .tile-name {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -132,7 +132,7 @@
 .tile-reading {
   font-family: var(--font-display);
   font-stretch: 78%;
-  font-weight: 600;
+  font-weight: var(--weight-label);
   font-size: var(--t-2xl);
   line-height: 1;
   letter-spacing: -0.02em;
@@ -140,7 +140,7 @@
 }
 .tile-reading small {
   font-size: 0.5em;
-  font-weight: 600;
+  font-weight: var(--weight-label);
   margin-left: 2px;
   color: var(--ink-muted);
   letter-spacing: 0;

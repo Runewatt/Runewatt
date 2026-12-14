@@ -161,7 +161,7 @@ async function remove() {
 .err,
 .warn {
   color: var(--danger);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .row {
   display: flex;

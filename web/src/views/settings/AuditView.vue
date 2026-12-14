@@ -116,7 +116,7 @@ function nameOf(id: string): string {
   overflow-wrap: anywhere;
 }
 .system .what {
-  font-weight: 600;
+  font-weight: var(--weight-label);
 }
 .meta {
   display: flex;

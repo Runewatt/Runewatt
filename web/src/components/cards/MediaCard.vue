@@ -289,14 +289,14 @@ const shownPosition = computed(() => seeking.value ?? position.value)
 .where {
   font-size: var(--t-s);
   color: var(--ink-muted);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .title {
   font-family: var(--font-display);
   /* Display faces drawn small, such as the pixel face, are scaled up like numbers are (themes/apply.ts). */
   font-size-adjust: var(--num-size-adjust, none);
   font-size: var(--t-l);
-  font-weight: 650;
+  font-weight: calc(var(--weight-label) + 50);
   line-height: 1.15;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -348,8 +348,8 @@ const shownPosition = computed(() => seeking.value ?? position.value)
   width: 48px;
   height: 48px;
   border-radius: var(--radius-dot);
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--chosen);
+  color: var(--chosen-ink);
   transition: transform 180ms var(--ease-spring);
 }
 .play:active {

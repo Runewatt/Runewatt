@@ -671,7 +671,7 @@ async function saveConfig(config: Record<string, unknown>) {
   gap: 0 8px;
 }
 .tier-name {
-  font-weight: 600;
+  font-weight: var(--weight-label);
 }
 .checks {
   list-style: none;
@@ -726,15 +726,15 @@ async function saveConfig(config: Record<string, unknown>) {
   min-height: 40px;
   padding: 0 18px;
   border-radius: var(--radius-pill);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   color: var(--ink-muted);
   display: inline-flex;
   align-items: center;
   gap: 8px;
 }
 .tab[aria-selected='true'] {
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--chosen);
+  color: var(--chosen-ink);
 }
 .count {
   font-size: var(--t-xs);
@@ -835,7 +835,7 @@ async function saveConfig(config: Record<string, unknown>) {
   align-items: center;
   gap: 5px;
   color: var(--ink-muted);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .mv {
   font-variant-numeric: tabular-nums;
@@ -870,7 +870,7 @@ async function saveConfig(config: Record<string, unknown>) {
 }
 .link {
   color: var(--link);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   text-decoration: underline;
 }
 .searchbox {
@@ -1015,7 +1015,7 @@ async function saveConfig(config: Record<string, unknown>) {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .gh-hint {
   margin: 4px 0 10px;
@@ -1096,7 +1096,7 @@ async function saveConfig(config: Record<string, unknown>) {
 }
 .cat {
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   color: var(--accent);
 }
 .psum {
@@ -1195,16 +1195,16 @@ async function saveConfig(config: Record<string, unknown>) {
   min-height: 34px;
   padding: 0 14px;
   border-radius: var(--radius-pill);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-s);
   color: var(--ink-muted);
   background: var(--surface);
   border: 1px solid var(--line);
 }
 .fchip[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--bg);
-  border-color: var(--ink);
+  background: var(--chosen);
+  color: var(--chosen-ink);
+  border-color: var(--chosen);
 }
 .theme-badge {
   display: inline-flex;
@@ -1224,7 +1224,7 @@ async function saveConfig(config: Record<string, unknown>) {
   gap: 7px;
   padding: 5px 11px 5px 6px;
   border-radius: var(--radius-pill);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-xs);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 18%, transparent);
 }

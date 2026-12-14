@@ -350,6 +350,15 @@ export function themeVars(theme: Theme, accentOverride?: string | null, opts: { 
   v['--tracking'] = `${h.tracking ?? 0}em`
   v['--title-transform'] = h.case === 'upper' ? 'uppercase' : 'none'
   v['--title-caps'] = h.case === 'small-caps' ? 'small-caps' : 'normal'
+  v['--heading-icon'] = h.icons === false ? 'none' : 'inline-flex'
+  // Selected tabs, chips and segments: ink with the page color on it, or the selection color.
+  const sel = theme.effects?.selected === 'selection'
+  v['--chosen'] = sel ? tokens.selection : tokens.ink
+  v['--chosen-ink'] = sel ? tokens['selection-ink'] : tokens.bg
+  // Text weights; the app's CSS reads them instead of fixed numbers.
+  v['--weight-body'] = String(theme.weights?.body ?? 400)
+  v['--weight-label'] = String(theme.weights?.label ?? 600)
+  v['--weight-strong'] = String(theme.weights?.strong ?? 700)
 
   const art = theme.backdrop ? pageArt(theme.backdrop) : null
   v['--page-art'] = art?.image ?? 'none'

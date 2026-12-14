@@ -210,7 +210,7 @@ const describedBy = computed(() => [props.setting.help && `${id.value}-help`, er
   flex-wrap: wrap;
 }
 .label {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .status {
   margin-left: auto;
@@ -286,7 +286,7 @@ const describedBy = computed(() => [props.setting.help && `${id.value}-help`, er
   margin: 0;
   font-size: var(--t-s);
   color: var(--danger);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .switch {

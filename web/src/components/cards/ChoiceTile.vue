@@ -61,7 +61,7 @@ function pick(e: Event) {
   border-radius: var(--radius-pill);
   font: inherit;
   font-size: var(--t-s);
-  font-weight: 650;
+  font-weight: calc(var(--weight-label) + 50);
   color: var(--ink);
   background: var(--surface-2);
   text-overflow: ellipsis;

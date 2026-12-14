@@ -189,7 +189,7 @@ button.newpip:focus-visible {
   height: 18px;
   padding: 0 5px;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   line-height: 1;
   color: var(--notice-ink);
   font-variant-numeric: tabular-nums;
@@ -230,7 +230,7 @@ button.newpip:focus-visible {
 .kicker {
   color: color-mix(in srgb, var(--notice) 65%, var(--ink));
   font-size: 11px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -243,7 +243,7 @@ button.newpip:focus-visible {
   border-top: 1px solid var(--line);
 }
 .thing strong {
-  font-weight: 650;
+  font-weight: calc(var(--weight-label) + 50);
 }
 .thing p {
   margin: 0;

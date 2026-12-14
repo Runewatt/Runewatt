@@ -254,7 +254,7 @@ async function copyId() {
 .big {
   font-family: var(--font-display);
   font-stretch: 80%;
-  font-weight: 600;
+  font-weight: var(--weight-label);
   font-size: var(--t-3xl);
   line-height: 1;
   letter-spacing: -0.02em;
@@ -346,7 +346,7 @@ async function copyId() {
 }
 .eid span {
   color: var(--accent);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .eid code {
   overflow: hidden;

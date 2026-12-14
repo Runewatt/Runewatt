@@ -699,6 +699,8 @@ export function compileTheme(theme: DashboardTheme, assets: AssetResolver = () =
   v['--text-glow'] = 'none'
   // And how an app theme frames area photos: a dashboard theme's cards draw them the default way.
   Object.assign(v, photoVars(undefined))
+  // Its text weights and heading icons too; body text takes the dashboard's own weight.
+  Object.assign(v, { '--weight-body': v['--body-weight'], '--weight-label': '600', '--weight-strong': '700', '--heading-icon': 'inline-flex', '--chosen': tok.ink!, '--chosen-ink': tok.bg! })
   const elev = theme.effects?.elevation ?? 1
   const mix = (pct: number) => `color-mix(in oklab, ${tok.shadow} ${Math.min(90, Math.round(pct * (dark ? 1.6 : 1)))}%, transparent)`
   v['--elev-1'] = elev === 0 ? 'none' : `0 1px 2px ${mix(6 * elev)}, 0 ${2 * elev}px ${8 * elev}px ${mix(5 * elev)}`

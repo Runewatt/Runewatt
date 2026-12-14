@@ -149,7 +149,7 @@ onBeforeUnmount(() => {
   color: var(--ink-muted);
   text-decoration: none;
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   border-radius: var(--radius-m);
 }
 .link-label {
@@ -209,7 +209,7 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-m);
   color: var(--ink-muted);
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   cursor: pointer;
 }
 .news-btn:hover {
@@ -263,7 +263,7 @@ onBeforeUnmount(() => {
 }
 .kbd {
   font-size: 0.7rem;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: 1px 6px;

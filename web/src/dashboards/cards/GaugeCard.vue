@@ -67,7 +67,7 @@ const ARC = (240 / 360) * C
 }
 .num {
   font-family: var(--font-num, var(--font-display));
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: 26px;
   fill: var(--ink);
   font-variant-numeric: tabular-nums;

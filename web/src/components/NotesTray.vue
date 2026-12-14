@@ -89,7 +89,7 @@ const fullTime = (iso: string) => new Date(iso).toLocaleString()
 }
 .what strong {
   font-size: var(--t-m);
-  font-weight: 650;
+  font-weight: calc(var(--weight-label) + 50);
 }
 .what small {
   color: var(--ink-faint);

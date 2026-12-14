@@ -74,7 +74,7 @@ h2 {
   font-size: var(--t-xl);
 }
 .what {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .code {
   max-width: 220px;
@@ -90,7 +90,7 @@ h2 {
 }
 .err {
   color: var(--danger);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .row {
   display: flex;

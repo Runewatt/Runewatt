@@ -310,7 +310,7 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
 .now {
   font-family: var(--font-display);
   font-stretch: 75%;
-  font-weight: 600;
+  font-weight: var(--weight-label);
   font-size: var(--t-3xl);
   line-height: 1;
   letter-spacing: -0.03em;
@@ -369,7 +369,7 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
 }
 .target {
   font-family: var(--font-display);
-  font-weight: 600;
+  font-weight: var(--weight-label);
   font-stretch: 80%;
   font-size: var(--t-xl);
   min-width: 3.4ch;
@@ -392,7 +392,7 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
   padding: 0 11px;
   border-radius: var(--radius-pill);
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   color: var(--ink-muted);
   background: var(--surface-2);
   transition: background-color 200ms, color 200ms;

@@ -226,7 +226,7 @@ async function remove(a: AreaRegistryEntry) {
   min-height: 36px;
   background: transparent;
   border-color: transparent;
-  font-weight: 650;
+  font-weight: calc(var(--weight-label) + 50);
   padding-inline: 8px;
   width: 100%;
   min-width: 0;

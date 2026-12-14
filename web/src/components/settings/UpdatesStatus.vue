@@ -166,7 +166,7 @@ function outcomeText(o: PluginOutcome): string {
   border-top: var(--outline);
 }
 .label {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .choice {
   display: flex;
@@ -186,15 +186,15 @@ function outcomeText(o: PluginOutcome): string {
   min-height: 32px;
   padding: 0 12px;
   border-radius: var(--radius-pill);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   color: var(--ink-muted);
 }
 .seg button:hover {
   color: var(--ink);
 }
 .seg button[aria-checked='true'] {
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--chosen);
+  color: var(--chosen-ink);
 }
 .hour {
   display: inline-flex;

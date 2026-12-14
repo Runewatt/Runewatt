@@ -85,7 +85,7 @@ h2, p { margin: 0; }
 .packages { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 .package { padding: 0; border-bottom: 1px solid var(--line); min-width: 0; }
 .package-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; overflow-wrap: anywhere; }
-.package-heading a { color: var(--ink); font-weight: 700; text-decoration: underline; text-decoration-color: var(--control-line); text-underline-offset: .2em; }
+.package-heading a { color: var(--ink); font-weight: var(--weight-strong); text-decoration: underline; text-decoration-color: var(--control-line); text-underline-offset: .2em; }
 .package-heading a:hover { color: var(--link); }
 .version { font-variant-numeric: tabular-nums; color: var(--ink-muted); }
 .origin { display: block; margin: 2px 0 6px; color: var(--ink-muted); font-size: var(--t-xs); }

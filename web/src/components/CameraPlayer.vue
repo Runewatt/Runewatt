@@ -289,7 +289,7 @@ img {
   border-radius: var(--radius-pill);
   background: rgba(0, 0, 0, 0.55);
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   letter-spacing: 0.02em;
 }
 .dot {

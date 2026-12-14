@@ -72,7 +72,7 @@ async function call(a: CardAction, i = -1) {
   border-radius: var(--radius-pill);
   background: color-mix(in oklab, var(--ink) 9%, var(--surface));
   color: var(--ink);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-s);
   transition: transform 160ms var(--ease-spring), background-color 160ms;
 }

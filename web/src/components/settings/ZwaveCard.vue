@@ -359,7 +359,7 @@ const text = computed(() => {
 }
 .bad-text {
   color: var(--danger);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   margin: 0;
 }
 .actions {
@@ -373,7 +373,7 @@ const text = computed(() => {
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 progress {
   width: 100%;
@@ -387,7 +387,7 @@ progress {
 }
 .ask-title {
   margin: 0;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .check {
   display: flex;
@@ -431,7 +431,7 @@ progress {
 }
 .pairing {
   color: var(--ink);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .last {
   margin: 0;

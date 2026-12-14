@@ -104,7 +104,7 @@ img {
   padding: 4px 10px;
   border-radius: var(--radius-pill);
   background: var(--surface);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-xs);
 }
 </style>

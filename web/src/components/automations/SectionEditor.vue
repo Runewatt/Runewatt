@@ -106,7 +106,7 @@ function drop(i: number) {
 .n {
   color: var(--ink-muted);
   font-size: var(--t-s);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .list {
   margin: 0;
@@ -148,7 +148,7 @@ function drop(i: number) {
   gap: 10px;
   padding: 9px 12px;
   border-radius: var(--radius-s);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-s);
   text-align: left;
 }

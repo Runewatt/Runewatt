@@ -202,7 +202,7 @@ function onKey(e: KeyboardEvent) {
   color: var(--accent-ink);
   padding: 10px 16px;
   border-radius: var(--radius-s);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .skip:focus {
   top: 12px;

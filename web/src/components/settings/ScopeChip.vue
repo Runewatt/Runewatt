@@ -24,7 +24,7 @@ const riskWord = computed(() => t(RISK_KEY[risk.value]!))
   padding: 3px 10px 3px 8px;
   border-radius: var(--radius-pill);
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   white-space: nowrap;
   background: var(--surface-2);
   color: var(--ink);

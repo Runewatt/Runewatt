@@ -551,7 +551,7 @@ const status = computed(() => {
 }
 .status.bad {
   color: var(--danger);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .make {
   display: flex;
@@ -583,7 +583,7 @@ const status = computed(() => {
   min-width: 0;
 }
 .date {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .meta {
   color: var(--ink-muted);
@@ -602,7 +602,7 @@ const status = computed(() => {
 .error {
   color: var(--danger);
   font-size: var(--t-s);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   margin: 0;
 }
 </style>

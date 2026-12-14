@@ -64,7 +64,7 @@ ul {
 }
 .nm {
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;

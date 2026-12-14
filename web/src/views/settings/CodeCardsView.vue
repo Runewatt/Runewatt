@@ -429,7 +429,7 @@ p.err {
   cursor: pointer;
 }
 .cn {
-  font-weight: 600;
+  font-weight: var(--weight-label);
 }
 .cid,
 .grants {

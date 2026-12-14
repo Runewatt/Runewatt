@@ -69,7 +69,7 @@ dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1
 .version-label { color: var(--ink-muted); font-size: var(--t-s); }
 .version strong { font-size: var(--t-3xl); line-height: 1.2; font-variant-numeric: tabular-nums; letter-spacing: -0.025em; }
 dt, p { color: var(--ink-muted); }
-dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+dd { margin: 0; font-weight: var(--weight-strong); overflow-wrap: anywhere; }
 p { margin: 0; }
 .updates { display: grid; gap: 4px; }
 .updates-label { color: var(--ink-muted); }

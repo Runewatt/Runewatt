@@ -34,7 +34,7 @@ const cls = (r: Run) => ({ b: r.strong, i: r.em, c: r.code })
   margin: 0;
 }
 .h {
-  font-weight: 650;
+  font-weight: calc(var(--weight-label) + 50);
 }
 .h1 {
   font-size: var(--t-l);

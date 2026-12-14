@@ -209,7 +209,7 @@ const label = computed(() => props.card.title || (entity.value?.attributes.frien
   color: var(--ink);
   box-shadow: var(--elev-1);
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   white-space: nowrap;
   pointer-events: auto;
 }
@@ -250,7 +250,7 @@ const label = computed(() => props.card.title || (entity.value?.attributes.frien
 }
 .what {
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -292,7 +292,7 @@ const label = computed(() => props.card.title || (entity.value?.attributes.frien
   min-width: 34px;
   text-align: center;
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-variant-numeric: tabular-nums;
 }
 .corner {

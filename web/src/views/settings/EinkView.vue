@@ -553,11 +553,11 @@ async function removePhoto(p: Photo) {
   padding: 4px 0 8px;
 }
 .tag-name {
-  font-weight: 600;
+  font-weight: var(--weight-label);
 }
 .badge.done {
   letter-spacing: normal;
-  font-weight: 600;
+  font-weight: var(--weight-label);
 }
 .row {
   align-items: flex-end;
@@ -583,7 +583,7 @@ async function removePhoto(p: Photo) {
   background: var(--surface-2);
 }
 .pn {
-  font-weight: 600;
+  font-weight: var(--weight-label);
 }
 .pid {
   flex: 1;
@@ -677,7 +677,7 @@ async function removePhoto(p: Photo) {
   border-radius: var(--radius-s, 8px);
   background: color-mix(in oklab, var(--accent) 14%, var(--surface));
   color: var(--ink);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   letter-spacing: 0.12em;
 }
 .name-in {
@@ -719,7 +719,7 @@ async function removePhoto(p: Photo) {
 }
 .title-in {
   font-size: var(--t-m, 15px);
-  font-weight: 600;
+  font-weight: var(--weight-label);
   max-width: 24em;
 }
 .count {

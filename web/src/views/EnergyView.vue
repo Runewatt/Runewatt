@@ -523,7 +523,7 @@ const meterFields = computed(() => [
   gap: 8px 18px;
 }
 .devices-pick legend {
-  font-weight: 600;
+  font-weight: var(--weight-label);
   margin-bottom: 6px;
 }
 .check {
@@ -561,7 +561,7 @@ const meterFields = computed(() => [
 .kind[aria-pressed='true'] {
   background: var(--selection-soft);
   color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--weight-label);
 }
 .nav {
   display: inline-flex;
@@ -569,7 +569,7 @@ const meterFields = computed(() => [
   gap: 8px;
 }
 .nav .title {
-  font-weight: 600;
+  font-weight: var(--weight-label);
   min-width: 14ch;
   text-align: center;
 }

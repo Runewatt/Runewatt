@@ -426,7 +426,7 @@ const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*
 .err {
   margin: 0;
   color: var(--danger);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-s);
 }
 .list {
@@ -450,7 +450,7 @@ const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*
   padding: 6px 0;
 }
 .name {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .eid {
   color: var(--ink-muted);

@@ -704,7 +704,7 @@ h3 {
 .roles legend {
   font-size: var(--t-s);
   color: var(--ink-muted);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   margin-bottom: 6px;
 }
 .check {

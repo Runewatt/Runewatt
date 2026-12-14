@@ -354,7 +354,7 @@ function onKey(e: KeyboardEvent) {
 kbd {
   font: inherit;
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: 2px 7px;
@@ -389,7 +389,7 @@ kbd {
   color: var(--ink-muted);
 }
 .title {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .hint {
   color: var(--ink-muted);

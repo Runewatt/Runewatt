@@ -32,6 +32,14 @@
   --elev-1: 0 1px 2px color-mix(in oklab, var(--shadow) 10%, transparent), 0 2px 8px color-mix(in oklab, var(--shadow) 8%, transparent);
   --elev-2: 0 2px 4px color-mix(in oklab, var(--shadow) 13%, transparent), 0 10px 28px color-mix(in oklab, var(--shadow) 16%, transparent);
   --glow-k: 1;
+  /* Text weights (a theme's `weights`, themes/apply.ts). */
+  --weight-body: 400;
+  --weight-label: 600;
+  --weight-strong: 700;
+  --heading-icon: inline-flex;
+  /* Selected tabs, chips and segments (a theme's `effects.selected`). */
+  --chosen: var(--ink);
+  --chosen-ink: var(--bg);
   --outline-w: 0px;
   --radius-s: 8px;
   --radius-m: 16px;
@@ -104,6 +112,7 @@ body {
   color: var(--ink);
   font-family: var(--font-body);
   font-size: var(--t-m);
+  font-weight: var(--weight-body);
   line-height: 1.5;
   text-shadow: var(--text-glow);
   -webkit-font-smoothing: antialiased;
@@ -226,7 +235,7 @@ a {
   min-height: 44px;
   padding: 0 1.1em;
   border-radius: var(--radius-pill);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   background: var(--surface-2);
   border: var(--outline);
   transition:
@@ -319,7 +328,7 @@ a {
 .field > span {
   font-size: var(--t-s);
   color: var(--ink-muted);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .input {
   width: 100%;
@@ -401,7 +410,7 @@ textarea.input {
   padding: 3px 10px;
   border-radius: var(--radius-pill);
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   background: var(--surface-2);
   color: var(--ink-muted);
   white-space: nowrap;

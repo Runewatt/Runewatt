@@ -242,7 +242,7 @@ h3 {
 .bad {
   color: var(--danger);
   font-size: var(--t-s);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .note {
   display: flex;
@@ -270,7 +270,7 @@ h3 {
   margin-bottom: 8px;
   font-size: var(--t-s);
   color: var(--ink-muted);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .chips {
   display: flex;
@@ -286,7 +286,7 @@ h3 {
   border-radius: var(--radius-pill);
   background: var(--surface-2);
   border: 1.5px solid transparent;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-s);
   color: var(--ink-muted);
 }
@@ -340,7 +340,7 @@ h3 {
   display: flex;
   gap: 8px;
   align-items: center;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   color: var(--accent);
 }
 .url {

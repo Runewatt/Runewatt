@@ -337,7 +337,7 @@ h3 {
   background: color-mix(in oklab, var(--selection) 7%, var(--surface));
 }
 .pname {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   padding-right: 18px;
 }
 .pblurb {
@@ -380,7 +380,7 @@ h3 {
   gap: 2px;
 }
 .perm-title {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .perm-desc {
   font-size: var(--t-s);
@@ -417,7 +417,7 @@ h3 {
 }
 .risk-tag {
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   color: var(--ink-muted);
 }
 .risk-tag[data-risk='high'] {
@@ -499,14 +499,14 @@ h3 {
 }
 .verdict {
   font-size: var(--t-s);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .ack {
   display: flex;
   align-items: flex-start;
   gap: 10px;
   font-size: var(--t-s);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   cursor: pointer;
 }
 .foot {
@@ -558,7 +558,7 @@ h3 {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-s);
 }
 .secret {
@@ -581,7 +581,7 @@ h3 {
   gap: 10px;
   align-items: flex-start;
   font-size: var(--t-s);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   padding: 12px 14px;
   border-radius: var(--radius-m);
   background: var(--warn-soft);

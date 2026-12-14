@@ -77,6 +77,8 @@ pub const DOT_SHAPES: &[&str] = &["round", "square"];
 pub const SHADOW_STYLES: &[&str] = &["soft", "hard", "long", "pressed", "gloss"];
 pub const FOCUS_RINGS: &[&str] = &["solid", "double", "dashed", "dotted"];
 pub const HEADING_CASES: &[&str] = &["normal", "upper", "small-caps"];
+/// What fills selected tabs, chips and segments: the ink color or the theme's selection color.
+pub const SELECTED_FILLS: &[&str] = &["ink", "selection"];
 /// Where an area's photo goes on its card: behind the text, a band at the top, or nowhere.
 pub const PHOTO_LAYOUTS: &[&str] = &["cover", "top", "hidden"];
 /// How a top band is framed: edge to edge, inset with rounded corners, or an arch.
@@ -157,6 +159,7 @@ pub fn validate_app_theme(input: &Value) -> Checked {
             "font",
             "effects",
             "headings",
+            "weights",
             "backdrop",
             "glass",
             "photos",
@@ -255,6 +258,7 @@ pub fn validate_app_theme(input: &Value) -> Checked {
             "shadow",
             "focusRing",
             "iconStroke",
+            "selected",
         ];
         v.only("effects", e, &keys);
         let mut m = Map::new();
@@ -275,17 +279,31 @@ pub fn validate_app_theme(input: &Value) -> Checked {
         pick(&mut v, &mut m, e, "effects", "dots", DOT_SHAPES);
         pick(&mut v, &mut m, e, "effects", "shadow", SHADOW_STYLES);
         pick(&mut v, &mut m, e, "effects", "focusRing", FOCUS_RINGS);
+        pick(&mut v, &mut m, e, "effects", "selected", SELECTED_FILLS);
         out.insert("effects".into(), m.into());
     }
     if let Some(h) = o.get("headings")
         && let Some(h) = v.obj("headings", h)
     {
-        v.only("headings", h, &["case", "tracking", "weight"]);
+        v.only("headings", h, &["case", "tracking", "weight", "icons"]);
         let mut m = Map::new();
+        if let Some(b) = h.get("icons").and_then(|x| v.boolean("headings.icons", x)) {
+            m.insert("icons".into(), b.into());
+        }
         pick(&mut v, &mut m, h, "headings", "case", HEADING_CASES);
         number(&mut v, &mut m, h, "headings", "tracking", -0.05, 0.3);
         number(&mut v, &mut m, h, "headings", "weight", 300.0, 900.0);
         out.insert("headings".into(), m.into());
+    }
+    if let Some(w) = o.get("weights")
+        && let Some(w) = v.obj("weights", w)
+    {
+        v.only("weights", w, &["body", "label", "strong"]);
+        let mut m = Map::new();
+        number(&mut v, &mut m, w, "weights", "body", 300.0, 500.0);
+        number(&mut v, &mut m, w, "weights", "label", 400.0, 700.0);
+        number(&mut v, &mut m, w, "weights", "strong", 500.0, 800.0);
+        out.insert("weights".into(), m.into());
     }
     let mut fields: Vec<String> = Vec::new();
     if let Some(b) = o.get("backdrop")
@@ -501,6 +519,11 @@ mod tests {
             Box::new(|t| t["texture"] = json!({"image": "assets/../x.png"})),
             Box::new(|t| t["texture"] = json!({"image": "assets/x.png", "size": 4})),
             Box::new(|t| t["photos"] = json!({"layout": "top", "fallback": "texture"})),
+            Box::new(|t| t["weights"] = json!({"body": 200})),
+            Box::new(|t| t["weights"] = json!({"strong": 900})),
+            Box::new(|t| t["weights"] = json!({"bold": 600})),
+            Box::new(|t| t["headings"] = json!({"icons": "no"})),
+            Box::new(|t| t["effects"] = json!({"selected": "accent"})),
             Box::new(|t| t["id"] = "Bad Id".into()),
             Box::new(|t| t["description"] = "x".repeat(200).into()),
             Box::new(|t| t["description"] = json!("tab\there")),
@@ -513,6 +536,18 @@ mod tests {
         let mut big = base();
         big["description"] = "x".repeat(MAX_APP_THEME_BYTES).into();
         assert!(validate_app_theme(&big).is_err());
+    }
+
+    #[test]
+    fn text_weights_heading_icons_and_selected_fill() {
+        let mut t = base();
+        t["weights"] = json!({"body": 400, "label": 500, "strong": 550});
+        t["headings"] = json!({"weight": 450, "icons": false});
+        t["effects"] = json!({"selected": "selection"});
+        let out = validate_app_theme(&t).unwrap();
+        assert_eq!(out["weights"], json!({"body": 400.0, "label": 500.0, "strong": 550.0}));
+        assert_eq!(out["headings"]["icons"], false);
+        assert_eq!(out["effects"]["selected"], "selection");
     }
 
     #[test]
@@ -571,6 +606,7 @@ mod tests {
         assert_eq!(list("SHADOW_STYLES"), own(SHADOW_STYLES));
         assert_eq!(list("FOCUS_RINGS"), own(FOCUS_RINGS));
         assert_eq!(list("HEADING_CASES"), own(HEADING_CASES));
+        assert_eq!(list("SELECTED_FILLS"), own(SELECTED_FILLS));
         assert_eq!(list("PHOTO_LAYOUTS"), own(PHOTO_LAYOUTS));
         assert_eq!(list("PHOTO_FRAMES"), own(PHOTO_FRAMES));
         assert_eq!(list("PHOTO_OVERLAYS"), own(PHOTO_OVERLAYS));

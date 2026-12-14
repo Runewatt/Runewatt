@@ -51,7 +51,7 @@ const LABELS: Record<HomeMode, Key> = { home: 'ce.mode_home', away: 'ce.mode_awa
 .label {
   padding: 0 10px 0 12px;
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   color: var(--ink-muted);
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -63,7 +63,7 @@ const LABELS: Record<HomeMode, Key> = { home: 'ce.mode_home', away: 'ce.mode_awa
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   color: var(--ink-muted);
   transition: background-color 160ms, color 160ms;
 }
@@ -71,7 +71,7 @@ const LABELS: Record<HomeMode, Key> = { home: 'ce.mode_home', away: 'ce.mode_awa
   color: var(--ink);
 }
 .mode[aria-checked='true'] {
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--chosen);
+  color: var(--chosen-ink);
 }
 </style>

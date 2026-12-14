@@ -212,7 +212,7 @@ h3 {
 .num {
   flex: none;
   min-width: 4.5ch;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-m);
   font-variant-numeric: tabular-nums;
 }
@@ -223,7 +223,7 @@ h3 {
   flex: 1;
 }
 .usually {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .line {
   display: flex;
@@ -238,7 +238,7 @@ h3 {
   padding: 1px 8px;
   border-radius: var(--radius-pill);
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   color: var(--ink-muted);
   background: color-mix(in srgb, var(--ink) 8%, transparent);
 }

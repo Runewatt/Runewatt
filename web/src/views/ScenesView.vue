@@ -172,7 +172,7 @@ const none = computed(() => aroundLink(t('sc.none')))
   min-width: 0;
 }
 .alias {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .desc {
   font-size: var(--t-s);

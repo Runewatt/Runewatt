@@ -60,7 +60,7 @@ async function finish() {
 <style scoped>
 .setup { min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
 .setup-card { width: 100%; max-width: 440px; display: grid; gap: 18px; }
-.brand { color: var(--accent); font-weight: 700; }
+.brand { color: var(--accent); font-weight: var(--weight-strong); }
 h1, p { margin: 0; }
 .field { display: grid; gap: 6px; }
 .hint { color: var(--ink-muted); font-size: var(--t-s); }

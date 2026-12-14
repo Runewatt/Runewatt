@@ -128,7 +128,7 @@ h3 span {
   background: var(--accent-soft);
 }
 .name {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   margin-top: 4px;
 }
 .src {

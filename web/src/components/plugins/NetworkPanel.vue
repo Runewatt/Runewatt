@@ -169,16 +169,16 @@ function about(h: NetworkHost) {
   min-height: 34px;
   padding: 0 12px;
   border-radius: var(--radius-pill);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-s);
   color: var(--ink-muted);
   background: var(--surface);
   border: 1px solid var(--line);
 }
 .fchip[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--bg);
-  border-color: var(--ink);
+  background: var(--chosen);
+  color: var(--chosen-ink);
+  border-color: var(--chosen);
 }
 .fchip .n {
   font-weight: 500;
@@ -212,7 +212,7 @@ function about(h: NetworkHost) {
   flex: 1;
 }
 .host-name {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   overflow-wrap: anywhere;
 }
 .meta {
@@ -228,7 +228,7 @@ function about(h: NetworkHost) {
   padding: 1px 9px 1px 7px;
   border-radius: var(--radius-pill);
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   overflow-wrap: anywhere;
@@ -266,7 +266,7 @@ function about(h: NetworkHost) {
   padding: 2px 9px;
   border-radius: var(--radius-pill);
   font-size: var(--t-xs);
-  font-weight: 600;
+  font-weight: var(--weight-label);
   color: var(--ink);
   background: color-mix(in srgb, var(--ink) 7%, transparent);
   border: 0;

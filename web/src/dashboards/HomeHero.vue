@@ -163,7 +163,7 @@ function allLightsOff() {
 }
 .greet {
   color: var(--ink-muted);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   margin-bottom: 10px;
 }
 .glue {
@@ -211,7 +211,7 @@ function allLightsOff() {
   margin-top: 0.4em;
   font-family: var(--font-body);
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   letter-spacing: 0;
   text-shadow: none;
   padding: 3px 10px;

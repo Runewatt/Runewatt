@@ -36,7 +36,7 @@ summary {
   border-radius: var(--radius-s);
   background: var(--surface-solid, var(--bg));
   box-shadow: var(--elev-1);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .strip {
   position: absolute;
@@ -55,7 +55,7 @@ summary {
 .go {
   flex: none;
   font: inherit;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   color: var(--accent);
   background: none;
   border: 0;

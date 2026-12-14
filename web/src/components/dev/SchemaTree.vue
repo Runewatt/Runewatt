@@ -69,7 +69,7 @@ code {
   font-size: 0.92em;
 }
 .k {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   color: var(--ink);
 }
 .t {
@@ -80,7 +80,7 @@ code {
 .req {
   font-size: var(--t-xs);
   color: var(--danger);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .desc {
   color: var(--ink-muted);

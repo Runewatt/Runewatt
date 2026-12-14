@@ -334,7 +334,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
 .group-title {
   margin: 0 0 4px 12px;
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--ink-muted);
@@ -348,7 +348,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
   border-radius: var(--radius-m);
   color: var(--ink-muted);
   text-decoration: none;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-s);
   transition:
     background-color 160ms,
@@ -364,8 +364,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
   background: var(--surface-2);
 }
 .nav-item.current {
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--chosen);
+  color: var(--chosen-ink);
 }
 .page-head {
   margin-bottom: 16px;
@@ -402,7 +402,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
 }
 .found-label {
   font-size: var(--t-l);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .found-blurb {
   flex: 1;

@@ -193,7 +193,7 @@ function toggleLights() {
   border-radius: var(--radius-pill);
   background: var(--surface-2);
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .chip.heat {
   color: var(--state-heat);
@@ -213,7 +213,7 @@ function toggleLights() {
   border-radius: var(--radius-pill);
   background: var(--surface-2);
   color: var(--ink-muted);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-s);
   transition: background-color 160ms, color 160ms;
 }

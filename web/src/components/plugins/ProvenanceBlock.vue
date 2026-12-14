@@ -104,7 +104,7 @@ const workflow = computed(() => props.provenance.workflow ?? t(tier.value === 'v
   align-items: center;
   gap: 5px;
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   padding: 3px 9px 3px 7px;
   border-radius: var(--radius-pill);
 }
@@ -146,7 +146,7 @@ const workflow = computed(() => props.provenance.workflow ?? t(tier.value === 'v
   min-width: 0;
 }
 .pt {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   overflow-wrap: anywhere;
 }
 .pd {
@@ -164,7 +164,7 @@ const workflow = computed(() => props.provenance.workflow ?? t(tier.value === 'v
   overflow-wrap: anywhere;
 }
 .ck {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .cn {
   font-style: italic;

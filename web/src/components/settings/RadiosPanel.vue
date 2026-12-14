@@ -423,7 +423,7 @@ const zigbeeText = computed(() => {
   min-width: 0;
 }
 .name {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .meta {
   display: flex;
@@ -449,7 +449,7 @@ const zigbeeText = computed(() => {
 }
 .bad-text {
   color: var(--danger);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .actions {
   display: flex;
@@ -461,7 +461,7 @@ const zigbeeText = computed(() => {
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .path-line {
   margin: 0;

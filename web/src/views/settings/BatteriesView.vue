@@ -142,7 +142,7 @@ function tone(r: Row): string {
 .n {
   color: var(--ink-muted);
   font-size: var(--t-s);
-  font-weight: 600;
+  font-weight: var(--weight-label);
   font-variant-numeric: tabular-nums;
 }
 .hint,
@@ -178,7 +178,7 @@ function tone(r: Row): string {
   min-width: 0;
 }
 .name {
-  font-weight: 650;
+  font-weight: calc(var(--weight-label) + 50);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -220,11 +220,11 @@ function tone(r: Row): string {
   justify-content: flex-end;
   gap: 2px;
   font-variant-numeric: tabular-nums;
-  font-weight: 650;
+  font-weight: calc(var(--weight-label) + 50);
 }
 .flag {
   font-size: var(--t-s);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   padding: 2px 10px;
   border-radius: var(--radius-pill);
   color: var(--tone);

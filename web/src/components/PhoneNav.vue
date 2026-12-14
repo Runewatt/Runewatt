@@ -357,7 +357,7 @@ function onTouchEnd(e: TouchEvent) {
   color: var(--ink);
 }
 .title {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-l, 1.1rem);
   white-space: nowrap;
   overflow: hidden;
@@ -428,7 +428,7 @@ function onTouchEnd(e: TouchEvent) {
   color: var(--ink);
   text-decoration: none;
   font-family: var(--font-display);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-xl, 1.35rem);
 }
 .search {
@@ -470,7 +470,7 @@ ul {
 .group {
   margin: 12px 0 4px 14px;
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--ink-muted);
@@ -485,7 +485,7 @@ ul {
   border-radius: var(--radius-m);
   color: var(--ink);
   text-decoration: none;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-s);
   text-align: left;
 }
@@ -523,7 +523,7 @@ ul {
   padding: 12px 14px 4px;
   border-top: 1px solid var(--line);
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   color: var(--ink-muted);
 }
 .server {

@@ -70,6 +70,6 @@ th:first-child {
 }
 thead th {
   color: var(--ink-muted);
-  font-weight: 600;
+  font-weight: var(--weight-label);
 }
 </style>

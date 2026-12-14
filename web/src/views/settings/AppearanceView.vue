@@ -349,7 +349,7 @@ h2 {
   gap: 8px;
   min-height: 46px;
   border-radius: var(--radius-pill);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   color: var(--ink-muted);
   transition: color 240ms;
 }
@@ -418,7 +418,7 @@ h2 {
 }
 .tname {
   font-family: var(--font-display);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-m);
   overflow-wrap: anywhere;
   display: flex;
@@ -428,7 +428,7 @@ h2 {
 .tag {
   font-family: var(--font-body);
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   color: var(--ink-muted);
   background: var(--surface-2);
   border-radius: var(--radius-pill);
@@ -504,7 +504,7 @@ h2 {
   border: 1px solid var(--control-line);
   background: var(--surface-2);
   font-size: var(--t-s);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .acc.custom {
   display: grid;
@@ -582,7 +582,7 @@ h2 {
   gap: 10px;
 }
 .cname {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .cscheme {
   color: var(--ink-muted);

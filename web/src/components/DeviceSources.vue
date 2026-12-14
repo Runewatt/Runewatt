@@ -79,6 +79,6 @@ ul { list-style: none; margin: 0 0 8px; padding: 0; }
 li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 0; border-top: 1px solid var(--line); }
 li:first-child { border-top: 0; }
 .who { display: flex; flex-direction: column; flex: 1; min-width: 10em; }
-.name { font-weight: 700; overflow-wrap: anywhere; }
+.name { font-weight: var(--weight-strong); overflow-wrap: anywhere; }
 .count { color: var(--ink-muted); font-size: var(--t-xs); }
 </style>

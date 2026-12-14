@@ -432,3 +432,29 @@ describe('pack textures', () => {
     expect(!r.ok && r.errors[0]).toMatch(/photos\.fallback/)
   })
 })
+
+describe('text weights, heading icons and selected fills', () => {
+  it('keeps the usual weights, icons and ink fills by default', () => {
+    const r = validateTheme(base())
+    if (!r.ok) throw new Error(r.errors.join('; '))
+    const v = themeVars(r.theme)
+    expect([v['--weight-body'], v['--weight-label'], v['--weight-strong'], v['--heading-icon']]).toEqual(['400', '600', '700', 'inline-flex'])
+    expect([v['--chosen'], v['--chosen-ink']]).toEqual([v['--ink'], v['--bg']])
+  })
+
+  it('compiles light weights, no heading icons and selection fills', () => {
+    const r = validateTheme({ ...base(), weights: { body: 400, label: 500, strong: 500 }, headings: { icons: false }, effects: { selected: 'selection' } })
+    if (!r.ok) throw new Error(r.errors.join('; '))
+    const v = themeVars(r.theme)
+    expect([v['--weight-label'], v['--weight-strong'], v['--heading-icon']]).toEqual(['500', '500', 'none'])
+    expect([v['--chosen'], v['--chosen-ink']]).toEqual([v['--selection'], v['--selection-ink']])
+  })
+
+  it('refuses weights out of range and unknown fills', () => {
+    for (const bad of [{ weights: { body: 200 } }, { weights: { strong: 900 } }, { weights: 500 }, { headings: { icons: 'no' } }, { effects: { selected: 'accent' } }]) {
+      expect(validateTheme({ ...base(), ...bad }).ok, JSON.stringify(bad)).toBe(false)
+    }
+    const r = validateTheme({ ...base(), weights: { bold: 600 } })
+    expect(r.ok && r.warnings.length).toBe(1)
+  })
+})

@@ -88,7 +88,7 @@ li {
 }
 .name {
   text-align: left;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-s);
   overflow: hidden;
   text-overflow: ellipsis;

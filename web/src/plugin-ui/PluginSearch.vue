@@ -84,11 +84,11 @@ async function act(item: SearchItem, action: { label: string; service: string })
 .results { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .result { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 12px; border-radius: var(--radius-s); background: var(--surface-2); }
 .what { display: grid; gap: 2px; min-width: 0; }
-.title { font-weight: 600; overflow-wrap: anywhere; }
+.title { font-weight: var(--weight-label); overflow-wrap: anywhere; }
 .subtitle { color: var(--ink-muted); font-size: var(--t-s); }
 .detail { color: var(--ink-muted); font-size: var(--t-s); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .note { margin-top: 2px; font-size: var(--t-s); overflow-wrap: anywhere; }
-.note::before { content: '✓ '; color: var(--accent); font-weight: 700; }
+.note::before { content: '✓ '; color: var(--accent); font-weight: var(--weight-strong); }
 .note.bad { color: var(--danger); }
 .note.bad::before { content: '! '; color: inherit; }
 .actions { display: flex; gap: 6px; flex-shrink: 0; }

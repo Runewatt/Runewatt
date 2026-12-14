@@ -186,7 +186,7 @@ function quiet(a: Involved): string {
   gap: 12px;
 }
 .alias {
-  font-weight: 600;
+  font-weight: var(--weight-label);
   color: var(--ink);
 }
 .count {

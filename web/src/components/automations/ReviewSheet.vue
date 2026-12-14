@@ -194,7 +194,7 @@ async function reject() {
 }
 .eyebrow {
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--accent);
@@ -244,7 +244,7 @@ h3 {
   gap: 10px;
 }
 .sec-title {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   color: var(--ink-muted);
   font-size: var(--t-s);
 }

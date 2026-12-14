@@ -377,7 +377,7 @@ h3 {
 h4 {
   font-family: var(--font-body);
   font-size: var(--t-s);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   color: var(--ink-muted);
   margin: 0 0 6px;
 }
@@ -405,7 +405,7 @@ code {
   min-height: 40px;
   padding: 0 16px;
   border-radius: var(--radius-pill);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-s);
   color: var(--ink-muted);
   border: 1.5px solid var(--line);
@@ -489,7 +489,7 @@ code {
   min-height: 36px;
   padding: 0 12px;
   border-radius: var(--radius-s);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   text-align: left;
   color: var(--ink-muted);
 }
@@ -514,7 +514,7 @@ code {
   margin-top: 12px;
   padding: 0 12px;
   font-size: var(--t-s);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .raw[aria-disabled='true'] {
   color: var(--ink-muted);
@@ -591,7 +591,7 @@ code {
   --m: var(--state-motion);
 }
 .path {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -639,7 +639,7 @@ code {
 .params th {
   text-align: left;
   color: var(--ink-muted);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   padding: 4px 10px 6px 0;
   border-bottom: 1px solid var(--line);
 }
@@ -652,7 +652,7 @@ code {
   margin-left: 6px;
   font-size: var(--t-xs);
   color: var(--danger);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .resp {
   display: grid;
@@ -743,12 +743,12 @@ pre {
 }
 .endpoint .label {
   font-size: var(--t-s);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   color: var(--ink-muted);
 }
 .endpoint > code {
   font-size: 1rem;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   word-break: break-all;
 }
 .flow {
@@ -782,12 +782,12 @@ pre {
   display: grid;
   place-items: center;
   font-family: var(--font-display);
-  font-weight: 700;
-  background: var(--ink);
-  color: var(--bg);
+  font-weight: var(--weight-strong);
+  background: var(--chosen);
+  color: var(--chosen-ink);
 }
 .flow code {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .flow span {
   font-size: var(--t-s);
@@ -800,7 +800,7 @@ pre {
   margin: 12px 0 0;
 }
 .tools dt code {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: 0.95rem;
 }
 .tools dd {

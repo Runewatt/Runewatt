@@ -192,7 +192,7 @@ select { max-width: 100%; padding: 9px 10px; border: 1px solid var(--line); bord
 .log-rows { list-style: none; padding: 0; margin: 0; font: 13px/1.65 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
 .log-row { display: grid; grid-template-columns: 22ch 7ch minmax(0, 1fr); gap: 12px; padding: 8px 24px 8px 21px; border-left: 3px solid transparent; border-bottom: 1px solid var(--line); }
 time { color: var(--ink-muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.log-level { font-weight: 700; text-transform: uppercase; overflow-wrap: anywhere; }
+.log-level { font-weight: var(--weight-strong); text-transform: uppercase; overflow-wrap: anywhere; }
 .log-message { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
 .level-warn { border-left-color: var(--warn); background: var(--warn-soft); }
 .level-warn .log-level { color: var(--warn); }

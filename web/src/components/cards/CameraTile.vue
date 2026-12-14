@@ -49,7 +49,7 @@ const name = computed(() => entityName(props.entity, props.areaName))
   border-radius: var(--radius-pill);
   background: var(--surface);
   color: var(--ink);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-xs);
 }
 </style>

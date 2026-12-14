@@ -142,6 +142,16 @@ export type ShadowStyle = (typeof SHADOW_STYLES)[number]
 export const FOCUS_RINGS = ['solid', 'double', 'dashed', 'dotted'] as const
 export type FocusRing = (typeof FOCUS_RINGS)[number]
 
+/**
+ * What fills selected tabs, chips and segmented choices: the ink color (with the page color on
+ * it), or the theme's `selection` color with `selection-ink`.
+ */
+export const SELECTED_FILLS = ['ink', 'selection'] as const
+export type SelectedFill = (typeof SELECTED_FILLS)[number]
+
+/** Text weights a theme can set (`weights`), with their allowed range (app_theme.rs). */
+export const WEIGHT_RANGES = [['body', 300, 500], ['label', 400, 700], ['strong', 500, 800]] as const
+
 /** Heading lettercase: as written, all capitals, or small capitals. */
 export const HEADING_CASES = ['normal', 'upper', 'small-caps'] as const
 export type HeadingCase = (typeof HEADING_CASES)[number]
@@ -202,14 +212,22 @@ export interface Theme {
     shadow?: ShadowStyle
     /** How the keyboard focus ring is drawn (see FOCUS_RINGS). */
     focusRing?: FocusRing
+    /** What fills selected tabs, chips and segments (see SELECTED_FILLS). */
+    selected?: SelectedFill
     /** Line weight of outline icons, 1–3 (1.75 by default). */
     iconStroke?: number
   }
   /**
-   * How headings are set: `case`, `tracking` (letter spacing in em, -0.05 to 0.3) and `weight`
-   * (300 to 900).
+   * How headings are set: `case`, `tracking` (letter spacing in em, -0.05 to 0.3), `weight`
+   * (300 to 900) and whether section headings show their icon (`icons`, true by default).
    */
-  headings?: { case?: HeadingCase; tracking?: number; weight?: number }
+  headings?: { case?: HeadingCase; tracking?: number; weight?: number; icons?: boolean }
+  /**
+   * How heavy text is drawn: `body` text (300–500, 400 by default), `label`s such as tile names,
+   * chips and field labels (400–700, 600 by default) and `strong` text such as buttons, tabs,
+   * navigation and values (500–800, 700 by default).
+   */
+  weights?: { body?: number; label?: number; strong?: number }
   /** A pattern behind everything, in the theme's own colors. */
   backdrop?: { pattern: BackdropPattern; colors: string[]; size?: number }
   /**
@@ -321,7 +339,7 @@ export function validateTheme(input: unknown): ValidationResult {
   const warnings: string[] = []
   if (!isObj(input)) return { ok: false, errors: [tr('ty.object')] }
 
-  const { id, name, scheme, tokens, radius, font, effects, description, backdrop, glass, headings, photos, nav, texture } = input
+  const { id, name, scheme, tokens, radius, font, effects, description, backdrop, glass, headings, weights, photos, nav, texture } = input
   if (description !== undefined && (typeof description !== 'string' || description.length > 120))
     errors.push(tr('ty.text_max', { key: '"description"', max: 120 }))
   if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]{1,40}$/.test(id))
@@ -439,6 +457,10 @@ export function validateTheme(input: unknown): ValidationResult {
         if (!(FOCUS_RINGS as readonly unknown[]).includes(effects.focusRing)) errors.push(tr('ty.one_of', { key: 'effects.focusRing', list: FOCUS_RINGS.join(', ') }))
         else outEffects.focusRing = effects.focusRing as FocusRing
       }
+      if (effects.selected !== undefined) {
+        if (!(SELECTED_FILLS as readonly unknown[]).includes(effects.selected)) errors.push(tr('ty.one_of', { key: 'effects.selected', list: SELECTED_FILLS.join(', ') }))
+        else outEffects.selected = effects.selected as SelectedFill
+      }
       if (effects.iconStroke !== undefined) {
         if (typeof effects.iconStroke !== 'number' || !(effects.iconStroke >= 1 && effects.iconStroke <= 3)) errors.push(tr('ty.number', { key: 'effects.iconStroke', min: 1, max: 3 }))
         else outEffects.iconStroke = effects.iconStroke
@@ -451,7 +473,7 @@ export function validateTheme(input: unknown): ValidationResult {
     if (!isObj(headings)) errors.push(tr('ty.object_like', { key: '"headings"', example: '{"case": "upper", "tracking": 0.1, "weight": 500}' }))
     else {
       outHeadings = {}
-      const { case: kase, tracking, weight } = headings
+      const { case: kase, tracking, weight, icons } = headings
       if (kase !== undefined) {
         if (!(HEADING_CASES as readonly unknown[]).includes(kase)) errors.push(tr('ty.one_of', { key: 'headings.case', list: HEADING_CASES.join(', ') }))
         else outHeadings.case = kase as HeadingCase
@@ -464,7 +486,26 @@ export function validateTheme(input: unknown): ValidationResult {
         if (typeof weight !== 'number' || !(weight >= 300 && weight <= 900)) errors.push(tr('ty.number', { key: 'headings.weight', min: 300, max: 900 }))
         else outHeadings.weight = weight
       }
-      for (const k of Object.keys(headings)) if (!['case', 'tracking', 'weight'].includes(k)) warnings.push(tr('ty.unknown_setting', { key: `headings.${k}` }))
+      if (icons !== undefined) {
+        if (typeof icons !== 'boolean') errors.push(tr('ty.bool', { key: 'headings.icons' }))
+        else outHeadings.icons = icons
+      }
+      for (const k of Object.keys(headings)) if (!['case', 'tracking', 'weight', 'icons'].includes(k)) warnings.push(tr('ty.unknown_setting', { key: `headings.${k}` }))
+    }
+  }
+
+  let outWeights: Theme['weights']
+  if (weights !== undefined) {
+    if (!isObj(weights)) errors.push(tr('ty.object_like', { key: '"weights"', example: '{"body": 400, "label": 500, "strong": 600}' }))
+    else {
+      outWeights = {}
+      for (const [k, min, max] of WEIGHT_RANGES) {
+        const w = weights[k]
+        if (w === undefined) continue
+        if (typeof w !== 'number' || !(w >= min && w <= max)) errors.push(tr('ty.number', { key: `weights.${k}`, min, max }))
+        else outWeights[k] = w
+      }
+      for (const k of Object.keys(weights)) if (!WEIGHT_RANGES.some(([n]) => n === k)) warnings.push(tr('ty.unknown_setting', { key: `weights.${k}` }))
     }
   }
 
@@ -588,6 +629,7 @@ export function validateTheme(input: unknown): ValidationResult {
   if (outBackdrop) theme.backdrop = outBackdrop
   if (outGlass) theme.glass = outGlass
   if (outHeadings) theme.headings = outHeadings
+  if (outWeights) theme.weights = outWeights
   if (outPhotos) theme.photos = outPhotos
   if (outNav) theme.nav = outNav
   if (outTexture) theme.texture = outTexture

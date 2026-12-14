@@ -244,7 +244,7 @@ async function connect() {
 .word {
   font-family: 'Runewatt Outfit', ui-sans-serif, system-ui, sans-serif;
   font-size: clamp(3rem, 8vw, 7rem);
-  font-weight: 650;
+  font-weight: calc(var(--weight-label) + 50);
   font-stretch: normal;
   letter-spacing: -0.045em;
   line-height: 1.1;
@@ -275,7 +275,7 @@ async function connect() {
 .error {
   color: var(--danger);
   font-size: var(--t-s);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .or {
   display: flex;

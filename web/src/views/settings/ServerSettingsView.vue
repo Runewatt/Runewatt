@@ -104,7 +104,7 @@ const pendingHere = computed(() => groups.value.flatMap((g) => g.settings).filte
   border-radius: var(--radius-m);
   background: var(--warn-soft);
   color: var(--warn);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .kv {
   display: grid;

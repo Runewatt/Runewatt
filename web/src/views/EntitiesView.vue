@@ -229,7 +229,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', slash))
 }
 .disabled summary {
   cursor: pointer;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .disabled summary span {
   color: var(--ink-muted);
@@ -259,7 +259,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', slash))
 kbd {
   font: inherit;
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   border: 1px solid var(--line);
   border-radius: 5px;
   padding: 0 6px;
@@ -309,7 +309,7 @@ kbd {
   background: var(--surface);
   border: var(--outline);
   font-size: var(--t-s);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   color: var(--ink-muted);
 }
 .chip span {
@@ -317,8 +317,8 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 .chip[aria-checked='true'] {
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--chosen);
+  color: var(--chosen-ink);
 }
 .chip[aria-checked='true'] span {
   color: color-mix(in oklab, var(--bg) 75%, var(--ink));
@@ -373,7 +373,7 @@ kbd {
   min-width: 0;
 }
 .name {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

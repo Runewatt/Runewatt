@@ -319,7 +319,7 @@ code {
 }
 .lineage strong {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--weight-label);
 }
 .hint-code {
   color: var(--ink-muted);
@@ -343,11 +343,11 @@ code {
 .facts dt {
   color: var(--ink-muted);
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .facts dd {
   margin: 0;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   overflow-wrap: anywhere;
 }
 .facts .warn {

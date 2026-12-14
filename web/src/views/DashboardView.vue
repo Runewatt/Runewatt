@@ -357,7 +357,7 @@ function rename(ev: Event) {
   padding: 0 14px;
   border-radius: var(--radius-pill);
   white-space: nowrap;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-s);
   color: var(--ink-muted);
   text-decoration: none;
@@ -367,8 +367,8 @@ function rename(ev: Event) {
   color: var(--ink);
 }
 .tab.on {
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--chosen);
+  color: var(--chosen-ink);
 }
 .tab.add {
   padding: 0 10px;
@@ -406,7 +406,7 @@ function rename(ev: Event) {
   gap: 10px;
   padding: 10px 12px;
   border-radius: 8px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-s);
   text-align: left;
 }
@@ -432,7 +432,7 @@ function rename(ev: Event) {
   background: var(--surface-2);
   color: var(--ink-muted);
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .dtitle,
 .title-input {
@@ -481,7 +481,7 @@ function rename(ev: Event) {
   border-radius: var(--radius-l);
   border: 1.5px dashed color-mix(in oklab, var(--ink) 30%, transparent);
   color: var(--ink-muted);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   margin-bottom: 40px;
 }
 .add-section:hover {
@@ -523,7 +523,7 @@ function rename(ev: Event) {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-s);
   margin-right: 6px;
 }

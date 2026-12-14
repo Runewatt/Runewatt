@@ -148,7 +148,7 @@ const temp = (n?: number) => (typeof n === 'number' && Number.isFinite(n) ? `${M
   color: var(--ink-muted);
 }
 .meta dd {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   text-align: right;
 }
 .fc {
@@ -167,10 +167,10 @@ const temp = (n?: number) => (typeof n === 'number' && Number.isFinite(n) ? `${M
 }
 .d {
   color: var(--ink-muted);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .hi {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .lo {
   color: var(--ink-muted);

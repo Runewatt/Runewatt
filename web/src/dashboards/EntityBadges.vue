@@ -55,6 +55,6 @@ const items = computed(() => props.ids.map((id) => ({ id, e: hass.entities[id] }
   color: var(--ink-muted);
 }
 .s {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 </style>

@@ -433,7 +433,7 @@ watch(() => route.params.id, load, { immediate: true })
   gap: 6px;
   color: var(--ink-muted);
   text-decoration: none;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-s);
   margin-bottom: 10px;
 }
@@ -459,7 +459,7 @@ watch(() => route.params.id, load, { immediate: true })
   font-family: var(--font-display);
   font-size: var(--t-3xl);
   font-stretch: 85%;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   background: none;
   border: 0;
   /* A faint dashed rule says the heading is a field you can type in. */
@@ -532,15 +532,15 @@ watch(() => route.params.id, load, { immediate: true })
   min-height: 36px;
   padding: 0 14px;
   border-radius: var(--radius-pill);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   color: var(--ink-muted);
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 .tab[aria-selected='true'] {
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--chosen);
+  color: var(--chosen-ink);
 }
 .badge {
   min-width: 18px;
@@ -591,7 +591,7 @@ watch(() => route.params.id, load, { immediate: true })
   min-width: 0;
 }
 .ename {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .eid {
   font-size: var(--t-xs);
@@ -661,7 +661,7 @@ watch(() => route.params.id, load, { immediate: true })
   align-items: flex-start;
   gap: 8px;
   font-size: var(--t-s);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .ok {
   color: var(--on);
@@ -703,7 +703,7 @@ watch(() => route.params.id, load, { immediate: true })
 }
 .more summary {
   cursor: pointer;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   padding: 10px 0;
 }
 .more-grid {

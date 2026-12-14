@@ -237,7 +237,11 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
                                     //   themes from a theme pack may add "faces": { "display", "body", "numbers" },
                                     //   naming fonts the pack carries (below), with display and body as the fallback
   "headings": { "case": "upper", "tracking": 0.1, "weight": 500 }, // optional: case normal | upper | small-caps,
-                                    //   tracking -0.05–0.3 em, weight 300–900 (page headings and card titles)
+                                    //   tracking -0.05–0.3 em, weight 300–900 (page headings and card titles),
+                                    //   "icons": false drops the icon in front of dashboard section headings
+  "weights": { "body": 400, "label": 600, "strong": 700 }, // optional: how heavy text is drawn: body text 300–500,
+                                    //   labels (tile names, chips, field labels) 400–700, strong text (buttons,
+                                    //   tabs, navigation, values) 500–800; these are the defaults
   "effects": {
     "glow": 1.1,                    // light glow, 0–2
     "outline": false,               // strong borders (same as "border": "line")
@@ -253,6 +257,8 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
     "shadow": "soft",               // optional: soft | hard (offset, no blur) | long (stepped diagonal) | pressed (inset) | gloss (sheen)
     "focusRing": "solid",           // optional: keyboard focus ring in `focus`: solid | double | dashed | dotted
     "iconStroke": 1.75,             // optional: line weight of outline icons, 1–3
+    "selected": "ink",              // optional: what fills selected tabs, chips and segments: ink (with bg on it)
+                                    //   | selection (with selection-ink)
     "textGlow": 0,                  // optional (v0.3.57): text glows in the accent color, 0–1
     "scanlines": false              // optional (v0.3.57): faint CRT scanlines over everything
   },
@@ -322,6 +328,19 @@ a dark rail beside a light page. Muted nav text is the ink at 74% over `bg`, the
 14% wash of it; the ink, the muted ink and the ink on the selected item must reach 4.5:1. The
 focus ring there is drawn in the nav ink. Without `nav` the rail keeps the page's colors.
 
+**Text weights.** `weights` sets how heavy text is drawn, for quiet themes whose faces read best
+light: `body` for running text, `label` for tile names, chips, badges and field labels, and
+`strong` for buttons, tabs, navigation, values and emphasis. Components never write a fixed
+`font-weight` for these: they use `var(--weight-body)`, `var(--weight-label)` (`calc(... + 50)`
+where a label is a little heavier) and `var(--weight-strong)`. Headings keep `headings.weight`.
+A dashboard with its own theme puts the defaults back, with its `body_weight` as the body weight.
+
+**Selected fills.** Selected tabs, filter chips, segmented choices and play buttons are filled with
+`var(--chosen)` and lettered in `var(--chosen-ink)`: the ink and page colors, or, with
+`effects.selected: "selection"`, the theme's `selection` and `selection-ink` (already held to
+4.5:1). `headings.icons: false` hides the icon in front of dashboard section headings
+(`--heading-icon`).
+
 **Corners, pills and dots.** Every `border-radius` drawn with `var(--radius-s|m|l)` takes the
 theme's corner shape; pills (`var(--radius-pill)`: buttons, chips, badges, tabs, search fields,
 switch and slider tracks) and dots (`var(--radius-dot)`: status lights, switch and slider thumbs,
@@ -352,7 +371,8 @@ backdrop with the texture over it, drawn by `body::before`) and `--page-texture-
 switch knobs), `--surface-filter` and `--card-blur` (glass); `--text-glow`; `--scanlines` (0 or 1);
 `--corner-shape` (one to four values, like `border-radius`), `--corner-cut` and `--corner-odd-cut`;
 `--radius-pill`, `--pill-shape`, `--pill-cut` and `--pill-odd-cut`; `--radius-dot` and `--dot-shape`; `--display-weight`, `--tracking`,
-`--title-transform` and `--title-caps` (headings); `--focus-style` and `--focus-w` (the focus ring);
+`--title-transform`, `--title-caps` and `--heading-icon` (headings); `--weight-body`, `--weight-label` and `--weight-strong`
+(text weights); `--chosen` and `--chosen-ink` (selected fills); `--focus-style` and `--focus-w` (the focus ring);
 `--icon-stroke`; `--photo-display`, `--photo-cover`, `--photo-position`, `--photo-h`, `--photo-inset`,
 `--photo-arch`, `--photo-shade`, `--photo-overlay-color`, `--photo-ink`, `--photo-fallback-display`,
 `--photo-fallback-tint` and `--photo-fallback-image`

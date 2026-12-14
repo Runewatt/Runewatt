@@ -63,7 +63,7 @@ header {
 }
 h4 {
   font-size: var(--t-s);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .hint {
   color: var(--ink-muted);

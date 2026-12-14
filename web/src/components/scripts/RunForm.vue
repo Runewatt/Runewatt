@@ -86,7 +86,7 @@ function submit() {
 }
 .field label {
   font-size: var(--t-s);
-  font-weight: 600;
+  font-weight: var(--weight-label);
 }
 .req {
   color: var(--danger, var(--accent));

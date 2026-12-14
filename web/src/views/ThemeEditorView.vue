@@ -475,7 +475,7 @@ const imageFor = (t: ThemeEntry) => (t.theme.background?.kind === 'image' ? stor
   align-items: center;
   gap: 4px;
   color: var(--ink-muted);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-s);
 }
 .flip {
@@ -522,7 +522,7 @@ h1 {
   border-style: dashed;
 }
 .sn {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   margin-top: 6px;
   font-size: var(--t-s);
 }
@@ -565,7 +565,7 @@ details[open] {
 }
 summary {
   cursor: pointer;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-family: var(--font-display);
   font-size: var(--t-l);
   list-style-position: outside;
@@ -644,7 +644,7 @@ summary {
   width: 30px;
   height: 22px;
   border-radius: 6px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: 12px;
   box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -661,7 +661,7 @@ summary {
   min-height: 34px;
   padding: 0 10px;
   border-radius: var(--radius-pill);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-s);
   color: var(--ink-muted);
 }
@@ -736,7 +736,7 @@ summary {
 .pv-kicker {
   color: var(--ink-muted);
   font-size: var(--t-s);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 .pv-title {
   font-family: var(--font-display);

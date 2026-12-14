@@ -452,7 +452,7 @@ function toggleScreen(c: Condition, s: 'phone' | 'tablet' | 'desktop') {
 }
 .look summary {
   cursor: pointer;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-size: var(--t-s);
 }
 .look[open] summary {
