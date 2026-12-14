@@ -136,6 +136,8 @@ pub struct HostState {
     pub http_streams: crate::http_stream::FakeStreams,
     /// The fake server behind `runewatt:websocket`; see [`crate::websocket::FakeWebSockets`].
     pub websockets: crate::websocket::FakeWebSockets,
+    /// The fake mail server behind `runewatt:smtp`; see [`crate::smtp::FakeSmtp`].
+    pub smtp: crate::smtp::FakeSmtp,
     pub echo_logs: bool,
     pub real_clock: bool,
     pub clock_ms: u64,
@@ -329,6 +331,7 @@ impl HostState {
             next_id: 1,
             http_streams: Default::default(),
             websockets: Default::default(),
+            smtp: Default::default(),
         }
     }
 

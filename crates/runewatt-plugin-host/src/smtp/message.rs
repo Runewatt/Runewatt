@@ -17,7 +17,7 @@ pub const MAX_BODY_BYTES: usize = 64 * 1024;
 pub const MAX_MESSAGE_BYTES: usize = 128 * 1024;
 
 /// What a plugin asks to send.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Mail {
     pub from: String,
     /// Shown as the sender's name, if any.
@@ -44,6 +44,16 @@ pub struct Stamp {
     pub unix: i64,
     /// Random part of the Message-ID.
     pub id: u64,
+}
+
+impl Stamp {
+    /// The current time and a random id.
+    pub fn now() -> Self {
+        let unix = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
+        Stamp { unix, id: rand::random() }
+    }
 }
 
 const ATEXT: &[u8] = b"!#$%&'*+-/=?^_`{|}~";

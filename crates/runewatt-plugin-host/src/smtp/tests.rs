@@ -9,16 +9,16 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-const PASSWORD: &str = "pa55-w0rd!";
+pub(super) const PASSWORD: &str = "pa55-w0rd!";
 
 /// One end of an in-memory byte pipe. Dropping an end is EOF for the other.
-struct End {
+pub(super) struct End {
     tx: Sender<Vec<u8>>,
     rx: Receiver<Vec<u8>>,
     pending: Vec<u8>,
 }
 
-fn pipe() -> (End, End) {
+pub(super) fn pipe() -> (End, End) {
     let (a_tx, a_rx) = channel();
     let (b_tx, b_rx) = channel();
     (End { tx: a_tx, rx: b_rx, pending: vec![] }, End { tx: b_tx, rx: a_rx, pending: vec![] })
@@ -40,6 +40,12 @@ impl Read for End {
     }
 }
 
+impl crate::bridge::SmtpStream for End {
+    fn set_timeout(&mut self, _: Option<Duration>) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 impl Write for End {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
         self.tx.send(buf.to_vec()).map_err(|_| std::io::Error::from(ErrorKind::BrokenPipe))?;
@@ -50,18 +56,18 @@ impl Write for End {
     }
 }
 
-enum ServerSide {
+pub(super) enum ServerSide {
     Plain(End),
     Tls(Box<StreamOwned<ServerConnection, End>>),
     Gone,
 }
 
 /// The scripted server. `heard` records each line it read, marked with whether TLS was on.
-struct Fake {
-    side: ServerSide,
-    buf: Vec<u8>,
-    heard: Vec<(bool, String)>,
-    tls: Arc<ServerConfig>,
+pub(super) struct Fake {
+    pub(super) side: ServerSide,
+    pub(super) buf: Vec<u8>,
+    pub(super) heard: Vec<(bool, String)>,
+    pub(super) tls: Arc<ServerConfig>,
 }
 
 impl Fake {
@@ -74,7 +80,7 @@ impl Fake {
         }
     }
 
-    fn say(&mut self, text: &str) {
+    pub(super) fn say(&mut self, text: &str) {
         if let Some(io) = self.io() {
             let _ = io.write_all(format!("{text}\r\n").as_bytes());
             let _ = io.flush();
@@ -82,7 +88,7 @@ impl Fake {
     }
 
     /// The next line, or None once the client hung up or TLS failed.
-    fn hear(&mut self) -> Option<String> {
+    pub(super) fn hear(&mut self) -> Option<String> {
         loop {
             if let Some(end) = self.buf.windows(2).position(|w| w == b"\r\n") {
                 let line: Vec<u8> = self.buf.drain(..end + 2).collect();
@@ -99,14 +105,15 @@ impl Fake {
         }
     }
 
-    fn start_tls(&mut self) {
+    pub(super) fn start_tls(&mut self) {
         let ServerSide::Plain(end) = std::mem::replace(&mut self.side, ServerSide::Gone) else { panic!() };
         self.side = ServerSide::Tls(Box::new(StreamOwned::new(ServerConnection::new(self.tls.clone()).unwrap(), end)));
     }
 
     /// The EHLO exchange with the given extension lines.
-    fn ehlo(&mut self, ext: &[&str]) {
-        assert_eq!(self.hear().as_deref(), Some("EHLO runewatt.test"));
+    pub(super) fn ehlo(&mut self, ext: &[&str]) {
+        let line = self.hear().unwrap_or_default();
+        assert!(line.starts_with("EHLO "), "{line}");
         let mut lines = vec!["mail.example.com".to_owned()];
         lines.extend(ext.iter().map(|e| (*e).to_owned()));
         let n = lines.len();
@@ -116,7 +123,7 @@ impl Fake {
     }
 
     /// Answer each command with the next reply, in order.
-    fn answer(&mut self, replies: &[&str]) {
+    pub(super) fn answer(&mut self, replies: &[&str]) {
         for reply in replies {
             self.hear();
             self.say(reply);
@@ -124,7 +131,7 @@ impl Fake {
     }
 
     /// Read a DATA phase to its final "." and return what came before it.
-    fn data(&mut self) -> Vec<String> {
+    pub(super) fn data(&mut self) -> Vec<String> {
         let mut lines = vec![];
         while let Some(line) = self.hear() {
             if line == "." {
@@ -139,8 +146,8 @@ impl Fake {
 trait ReadWrite: Read + Write {}
 impl<T: Read + Write> ReadWrite for T {}
 
-fn tls_configs() -> (Arc<ClientConfig>, Arc<ServerConfig>) {
-    let cert = rcgen::generate_simple_self_signed(vec!["mail.example.com".into()]).unwrap();
+pub(super) fn tls_configs() -> (Arc<ClientConfig>, Arc<ServerConfig>) {
+    let cert = rcgen::generate_simple_self_signed(vec!["mail.example.com".into(), "mail.lan".into()]).unwrap();
     let der = cert.cert.der().clone();
     let key = PrivatePkcs8KeyDer::from(cert.signing_key.serialize_der()).into();
     let provider = Arc::new(rustls::crypto::ring::default_provider());
@@ -423,15 +430,15 @@ fn requests_are_checked_before_connecting() {
 }
 
 #[test]
-fn the_draft_wit_parses_and_offers_send_and_check() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../wit/smtp/experimental/v0.1.0-draft");
+fn the_wit_parses_and_offers_send_and_check() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../wit/smtp/v0.1.0");
     let mut resolve = wit_parser::Resolve::default();
-    resolve.push_path(&dir).expect("the smtp draft WIT parses");
+    resolve.push_path(&dir).expect("the smtp WIT parses");
     let (_, iface) =
         resolve.interfaces.iter().find(|(_, i)| i.name.as_deref() == Some("smtp")).expect("an smtp interface");
     let mut names: Vec<_> = iface.functions.keys().cloned().collect();
     names.sort();
     assert_eq!(names, ["check", "send"]);
     let package = &resolve.packages[iface.package.expect("a package")].name;
-    assert_eq!(package.to_string(), "runewatt:smtp@0.1.0-draft");
+    assert_eq!(package.to_string(), "runewatt:smtp@0.1.0");
 }

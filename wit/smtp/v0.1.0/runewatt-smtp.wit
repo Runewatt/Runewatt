@@ -1,21 +1,19 @@
-// DRAFT, not frozen and not yet linked by the host: no plugin can declare it until it is
-// released as runewatt:smtp@0.1.0. The host side that will back it is in
-// crates/runewatt-plugin-host/src/smtp.
-//
 // Additive, import-only email. The host speaks SMTP and writes the message; the plugin
 // passes the server settings and the parts of one message. The host:
 // - reaches internet servers only under network:http, with the host in network.allow
 //   (usually "{config.<key>}"), at public addresses it resolved itself and pinned, with the
 //   certificate verified by the platform for the host name given here;
-// - reaches LAN servers only under a lan:tcp:<target>:<port> grant (runewatt:lan declared),
-//   with the usual LAN checks and audit;
-// - uses plain (no TLS) only for a LAN server, never with a password;
+// - reaches LAN servers (a private address, or a name ending in .local, .lan or
+//   .home.arpa, or without a dot) only under a lan:tcp:<target>:<port> grant, with
+//   runewatt:lan declared and the usual LAN checks and audit;
+// - uses plain (no TLS) only for a LAN server, never with a username or password;
 // - requires STARTTLS when asked for it, with no fallback;
 // - writes every header itself: ASCII addresses only, no control characters (CR and LF
 //   included) in any header text, a base64 text/plain body;
 // - sends to every recipient or to none;
+// - limits how many sessions (sends and checks) a plugin may run per hour;
 // - never repeats the server's reply text, the password or the message in errors.
-package runewatt:smtp@0.1.0-draft;
+package runewatt:smtp@0.1.0;
 
 interface smtp {
     enum security {

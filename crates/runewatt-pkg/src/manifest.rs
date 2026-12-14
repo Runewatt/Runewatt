@@ -143,6 +143,7 @@ pub const KNOWN_EXTENSIONS: &[&str] = &[
     "runewatt:inventory@0.1.0",
     "runewatt:http-stream@0.1.0",
     "runewatt:websocket@0.1.0",
+    "runewatt:smtp@0.1.0",
 ];
 
 /// Home Assistant entity platforms a plugin may create entities in (declared in

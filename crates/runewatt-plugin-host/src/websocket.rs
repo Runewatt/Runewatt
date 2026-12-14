@@ -382,6 +382,7 @@ mod tests {
             lan: None,
             udp6_owner: Default::default(),
             catalog: Default::default(),
+            smtp: Default::default(),
         };
         Arc::new(HostSide::new(Arc::new(shared)))
     }

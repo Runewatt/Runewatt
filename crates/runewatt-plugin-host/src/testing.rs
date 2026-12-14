@@ -37,7 +37,14 @@ pub struct MemoryBridge {
     pub(crate) http_stream_replies: Mutex<std::collections::VecDeque<TestStreamReply>>,
     websockets: Mutex<Option<WebSocketFactory>>,
     websocket_requests: Mutex<Vec<(String, WebSocketRequest)>>,
+    smtp: Mutex<Option<SmtpFactory>>,
+    smtp_tls: Mutex<Option<Arc<rustls::ClientConfig>>>,
+    smtp_connects: Mutex<Vec<(String, String, u16)>>,
 }
+
+/// Connects the [`MemoryBridge`]'s mail servers (see [`MemoryBridge::set_smtp`]): given the
+/// host and port, a stream to the fake server.
+pub type SmtpFactory = Arc<dyn Fn(&str, u16) -> BridgeResult<Box<dyn SmtpStream>> + Send + Sync>;
 
 /// Opens the [`MemoryBridge`]'s WebSockets (see [`MemoryBridge::set_websockets`]).
 pub type WebSocketFactory =
@@ -182,6 +189,18 @@ impl MemoryBridge {
     /// Every WebSocket connect that reached the bridge: (plugin, request).
     pub fn websocket_requests(&self) -> Vec<(String, WebSocketRequest)> {
         self.websocket_requests.lock().unwrap().clone()
+    }
+
+    /// Answer plugins' internet mail server connects with `factory`, and verify certificates
+    /// with `tls` (without them email is unsupported).
+    pub fn set_smtp(&self, factory: SmtpFactory, tls: Arc<rustls::ClientConfig>) {
+        *self.smtp.lock().unwrap() = Some(factory);
+        *self.smtp_tls.lock().unwrap() = Some(tls);
+    }
+
+    /// Every internet mail server connect that reached the bridge: (plugin, host, port).
+    pub fn smtp_connects(&self) -> Vec<(String, String, u16)> {
+        self.smtp_connects.lock().unwrap().clone()
     }
 
     fn context(&self, user: Option<String>) -> Context {
@@ -575,6 +594,29 @@ impl HostBridge for MemoryBridge {
             Some(open) => open(&req),
             None => Err(BridgeError::Unsupported("WebSockets are not supported by this host".into())),
         }
+    }
+
+    async fn smtp_connect(
+        &self,
+        plugin_id: &str,
+        host: &str,
+        port: u16,
+        _timeout: std::time::Duration,
+    ) -> BridgeResult<Box<dyn SmtpStream>> {
+        self.smtp_connects.lock().unwrap().push((plugin_id.into(), host.into(), port));
+        let factory = self.smtp.lock().unwrap().clone();
+        match factory {
+            Some(connect) => connect(host, port),
+            None => Err(BridgeError::Unsupported("email is not supported by this host".into())),
+        }
+    }
+
+    fn smtp_tls(&self) -> BridgeResult<Arc<rustls::ClientConfig>> {
+        self.smtp_tls
+            .lock()
+            .unwrap()
+            .clone()
+            .ok_or_else(|| BridgeError::Unsupported("email is not supported by this host".into()))
     }
 
     fn log(&self, plugin_id: &str, level: LogLevel, message: &str) {

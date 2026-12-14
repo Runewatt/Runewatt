@@ -301,6 +301,20 @@ pub trait WebSocket: Send + Sync {
     async fn close(&mut self, code: u16, reason: String);
 }
 
+/// A blocking byte stream to a mail server (`runewatt:smtp`). The SMTP session (TLS
+/// included) runs on top of it in the plugin host, on a blocking thread.
+pub trait SmtpStream: std::io::Read + std::io::Write + Send {
+    /// Bound each following read and write (`None`: unbounded).
+    fn set_timeout(&mut self, timeout: Option<std::time::Duration>) -> std::io::Result<()>;
+}
+
+impl SmtpStream for std::net::TcpStream {
+    fn set_timeout(&mut self, timeout: Option<std::time::Duration>) -> std::io::Result<()> {
+        self.set_read_timeout(timeout)?;
+        self.set_write_timeout(timeout)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum LogLevel {
@@ -465,6 +479,25 @@ pub trait HostBridge: Send + Sync + 'static {
         _req: WebSocketRequest,
     ) -> BridgeResult<(Option<String>, Box<dyn WebSocket>)> {
         Err(BridgeError::Unsupported("WebSockets are not supported by this host".into()))
+    }
+
+    /// Open a TCP connection to an internet mail server (`runewatt:smtp`) the host has already
+    /// allowlisted. Apply the ordinary HTTP network policy: `host` must be in the plugin's
+    /// `network.allow`, resolve to public addresses only, and the connection goes to one of
+    /// those addresses (pinned: no second lookup). No proxy. The host runs TLS on top.
+    async fn smtp_connect(
+        &self,
+        _plugin_id: &str,
+        _host: &str,
+        _port: u16,
+        _timeout: std::time::Duration,
+    ) -> BridgeResult<Box<dyn SmtpStream>> {
+        Err(BridgeError::Unsupported("email is not supported by this host".into()))
+    }
+
+    /// How mail server certificates are verified: the platform verifier, as for plugin HTTPS.
+    fn smtp_tls(&self) -> BridgeResult<Arc<rustls::ClientConfig>> {
+        Err(BridgeError::Unsupported("email is not supported by this host".into()))
     }
 
     /// `runewatt:backup` `read`: `len` bytes from `offset` of the backup `transfer` puts, if

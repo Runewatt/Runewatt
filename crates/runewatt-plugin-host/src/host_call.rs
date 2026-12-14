@@ -205,6 +205,11 @@ pub(crate) enum HostCall {
         id: u64,
         close: Option<(u16, String)>,
     },
+    /// `runewatt:smtp`: send `mail`, or with `None` only connect, secure and sign in (`check`).
+    Smtp {
+        server: crate::smtp::Server,
+        mail: Option<crate::smtp::Mail>,
+    },
 }
 
 /// An opened WebSocket: its handle and the subprotocol the server chose.
@@ -256,6 +261,9 @@ pub(crate) enum HostReply {
     Lan(LanReply),
     WebSocket(WsOpened),
     WebSocketEvent(Option<WsEvent>),
+    /// How an SMTP session ended. Its own error type, so the plugin can tell a refused
+    /// password from a refused recipient.
+    Smtp(Result<(), crate::smtp::SmtpError>),
     Error(BridgeError),
 }
 
@@ -289,6 +297,7 @@ accessors! {
     into_lan: Lan => LanReply;
     into_websocket: WebSocket => WsOpened;
     into_websocket_event: WebSocketEvent => Option<WsEvent>;
+    into_smtp: Smtp => Result<(), crate::smtp::SmtpError>;
 }
 
 impl HostReply {
@@ -314,6 +323,7 @@ impl HostReply {
             HostReply::Lan(_) => "Lan",
             HostReply::WebSocket(_) => "WebSocket",
             HostReply::WebSocketEvent(_) => "WebSocketEvent",
+            HostReply::Smtp(_) => "Smtp",
             HostReply::Error(_) => "Error",
         }
     }
@@ -664,6 +674,22 @@ mod tests {
             C::WebSocketSend { id: 1, message: WsMessage::Binary(vec![0x10, 0]) },
             C::WebSocketReceive { id: 1, timeout_ms: 0 },
             C::WebSocketClose { id: 1, close: Some((1000, "bye".into())) },
+            C::Smtp {
+                server: crate::smtp::Server {
+                    host: "smtp.example.com".into(),
+                    port: 587,
+                    security: crate::smtp::Security::StartTls,
+                    login: Some(crate::smtp::Login { username: "me".into(), password: "pw".into() }),
+                    timeout_ms: 0,
+                },
+                mail: Some(crate::smtp::Mail {
+                    from: "home@example.com".into(),
+                    from_name: Some("Home".into()),
+                    to: vec!["me@example.org".into()],
+                    subject: "Leak".into(),
+                    body: "Water under the sink".into(),
+                }),
+            },
         ]
     }
 
@@ -709,9 +735,10 @@ mod tests {
             C::WebSocketSend { .. } => 36,
             C::WebSocketReceive { .. } => 37,
             C::WebSocketClose { .. } => 38,
+            C::Smtp { .. } => 39,
         }
     }
-    const CALLS: usize = 39;
+    const CALLS: usize = 40;
 
     /// One of every reply, in declaration order (checked against `shape`).
     fn every_reply() -> Vec<HostReply> {
@@ -736,6 +763,7 @@ mod tests {
             R::Lan(LanReply::Handle(9)),
             R::WebSocket(WsOpened { id: 2, protocol: Some("mqtt".into()) }),
             R::WebSocketEvent(Some(WsEvent::Message(WsMessage::Text("hi".into())))),
+            R::Smtp(Err(crate::smtp::SmtpError::Auth(535))),
             R::Error(BridgeError::Denied("calling light.turn_on requires services:call:light".into())),
         ]
     }
@@ -776,6 +804,7 @@ mod tests {
             "Lan",
             "WebSocket",
             "WebSocketEvent",
+            "Smtp",
             "Error",
         ];
         assert_eq!(shapes, want, "every HostReply variant needs a sample");
@@ -798,6 +827,8 @@ mod tests {
             HostReply::Entity(None),
             HostReply::WebSocketEvent(None),
             HostReply::WebSocketEvent(Some(WsEvent::Closed { code: 1006, reason: String::new() })),
+            HostReply::Smtp(Ok(())),
+            HostReply::Smtp(Err(crate::smtp::SmtpError::Unavailable("try later".into()))),
         ] {
             round_trip(&reply);
         }

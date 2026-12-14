@@ -30,6 +30,7 @@ pub use official::COMMUNITY_URL;
 pub mod probes;
 pub mod registry;
 mod setup;
+pub mod smtp;
 pub mod storage;
 mod tracker_location;
 pub mod translations;

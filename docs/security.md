@@ -125,6 +125,16 @@ something.
   message, and a bounded receive queue whose overflow closes the connection. They live in the
   server, not in a separate plugin process, and close when the plugin stops, restarts, is
   reconfigured, disabled or uninstalled.
+- **Email** (`runewatt:smtp`) adds no new reach either. The host speaks SMTP, not the plugin.
+  An internet mail server needs the `network:http` grant and a host in the allowlist, and is
+  reached like an HTTP host: resolved by the server, non-public addresses refused, the
+  connection pinned, the certificate verified by the platform, TLS always. A LAN mail server
+  needs a `lan:tcp` grant and goes through the plugin's LAN session, with its checks and
+  audit. Plain SMTP is possible only to a LAN server, and never with a password. The host
+  writes every header from checked parts (no CR, LF or other control characters, ASCII
+  addresses, at most 10 recipients), so a plugin can't inject headers, recipients or a second
+  message, and errors never repeat the server's text, the password or the message. Each
+  plugin runs one session at a time, at most 60 an hour.
 - **No way out through the browser.** Nothing a plugin supplies makes a browser reach a host
   on its own, so a plugin can't carry data out in a request it gets the web app to make:
   - Plugins supply data and bounded component JSON, never HTML, CSS, scripts or URLs to load

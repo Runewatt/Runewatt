@@ -186,6 +186,7 @@ pub struct CoreBridge {
     state_ids: RwLock<HashMap<String, String>>,
     http: HttpClient,
     websocket: super::websocket::WebSocketClient,
+    smtp: super::smtp::SmtpConnector,
     /// The transfers of backups that plugins keep (`runewatt:backup`).
     pub backup_transfers: Arc<super::backup_store::Transfers>,
     /// This machine's neighbor table, for the MACs behind plugins' device addresses.
@@ -315,6 +316,7 @@ impl CoreBridge {
     pub fn new(runewatt: Runewatt, router: Arc<EntityServiceRouter>, data_dir: PathBuf) -> anyhow::Result<Arc<Self>> {
         let http = HttpClient::new()?;
         let websocket = super::websocket::WebSocketClient::new()?;
+        let smtp = super::smtp::SmtpConnector::new()?;
         Ok(Arc::new_cyclic(|me| CoreBridge {
             me: me.clone(),
             runewatt,
@@ -336,6 +338,7 @@ impl CoreBridge {
             state_ids: RwLock::new(HashMap::new()),
             http,
             websocket,
+            smtp,
             backup_transfers: Arc::default(),
             neighbors: Default::default(),
         }))
@@ -1442,6 +1445,18 @@ impl HostBridge for CoreBridge {
         req: WebSocketRequest,
     ) -> BridgeResult<(Option<String>, Box<dyn WebSocket>)> {
         self.websocket.connect(&self.policy(plugin_id).net, req).await
+    }
+    async fn smtp_connect(
+        &self,
+        plugin_id: &str,
+        host: &str,
+        port: u16,
+        timeout: std::time::Duration,
+    ) -> BridgeResult<Box<dyn SmtpStream>> {
+        self.smtp.connect(&self.policy(plugin_id).net, host, port, timeout).await
+    }
+    fn smtp_tls(&self) -> BridgeResult<Arc<rustls::ClientConfig>> {
+        Ok(self.smtp.tls())
     }
 }
 

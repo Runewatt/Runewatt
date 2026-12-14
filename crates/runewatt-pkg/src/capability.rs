@@ -224,7 +224,7 @@ impl Capability {
             Capability::EventsSubscribe(p) => format!("Receive `{p}` events"),
             Capability::EventsFire(p) => format!("Fire `{p}` events"),
             Capability::NetworkHttp => {
-                "Make HTTPS requests to the listed hosts, and keep connections to them open".into()
+                "Make HTTPS requests to the listed hosts, send email through them, and keep connections open".into()
             }
             Capability::Lan(l) => l.describe(),
             Capability::Ble(b) => b.describe(),

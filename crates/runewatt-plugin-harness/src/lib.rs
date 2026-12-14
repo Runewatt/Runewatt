@@ -31,6 +31,7 @@ pub mod bindings {
             "../../wit/inventory/v0.1.0",
             "../../wit/http-stream/v0.1.0",
             "../../wit/websocket/v0.1.0",
+            "../../wit/smtp/v0.1.0",
             "wit",
         ],
         world: "runewatt:harness/plugin",
@@ -52,6 +53,7 @@ pub mod fakes;
 pub mod host;
 pub mod hosted;
 pub mod http_stream;
+pub mod smtp;
 pub mod udp_ipv6;
 pub mod websocket;
 pub use hosted::{Hosted, HostedBuilder};
@@ -446,6 +448,9 @@ impl Builder {
             if i.starts_with("runewatt:websocket") && !manifest.has_extension("runewatt:websocket@0.1.0") {
                 bail!("component imports {i} but does not declare runewatt:websocket@0.1.0");
             }
+            if i.starts_with("runewatt:smtp") && !manifest.has_extension("runewatt:smtp@0.1.0") {
+                bail!("component imports {i} but does not declare runewatt:smtp@0.1.0");
+            }
             if i.starts_with(runewatt_pkg::i18n::WIT_PACKAGE) && !manifest.has_extension(runewatt_pkg::i18n::EXTENSION)
             {
                 bail!(
@@ -684,6 +689,7 @@ impl Harness {
         fresh.http_streams.generation = fresh.http_streams.generation.wrapping_add(1);
         fresh.websockets = std::mem::take(&mut st.websockets);
         fresh.websockets.close_all();
+        fresh.smtp = std::mem::take(&mut st.smtp);
         fresh.catalog = st.catalog.clone();
         fresh.locale = st.locale.clone();
         fresh.storage = std::mem::take(&mut st.storage);

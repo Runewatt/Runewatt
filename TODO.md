@@ -492,12 +492,12 @@ References: [maintained xTool integration](https://github.com/thecodingdad/ha-xt
 - [x] Gotify: internet (HTTPS) or local (HTTP/HTTPS) servers with base paths, application
   token in a header, `gotify.send` with title and priority 0–10, a health check and a test
   message (fake-server tests pass; live-server checks outstanding).
-- [ ] Email over SMTP. Done: the host core (`runewatt_plugin_host::smtp`: message building
-  that refuses header injection, implicit TLS/STARTTLS with no downgrade, AUTH PLAIN/LOGIN
-  only over TLS, all-or-nothing recipients) and the `runewatt:smtp@0.1.0-draft` WIT. Left:
-  the internet (pinned public address, platform TLS) and LAN (`lan:tcp` grant) transports,
-  the host call and per-plugin budget, SDK wrapper, harness fake, then a `runewatt.email`
-  plugin (server/security/login/sender/default recipients, `email.send`, test actions).
+- [ ] Email over SMTP. Done: `runewatt:smtp@0.1.0` (host-written messages that refuse
+  header injection, implicit TLS/STARTTLS with no downgrade, AUTH PLAIN/LOGIN only over TLS,
+  all-or-nothing recipients; internet servers at pinned public addresses with platform TLS,
+  LAN servers through `lan:tcp` grants, plain only on the LAN without a login; one session at
+  a time and 60 an hour per plugin), the SDK wrapper and harness fake. Left: the
+  `runewatt.email` plugin.
 - [ ] Verify the existing destinations with live accounts when available. Add attachments,
   multiple named destinations and other features only with explicit supported behavior.
 - [x] Matrix: custom internet and local homeservers, with exact server permissions,

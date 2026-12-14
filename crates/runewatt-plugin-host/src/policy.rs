@@ -89,6 +89,12 @@ pub struct HostPolicy {
     pub websocket_receive_queue_messages: usize,
     /// Cap on connecting, TLS and the WebSocket upgrade.
     pub websocket_connect_timeout: Duration,
+    /// Cap on one SMTP session (`runewatt:smtp`): connecting, TLS, sign-in and the message.
+    pub smtp_max_timeout: Duration,
+    /// SMTP sessions (sends and connection checks) one plugin may start per hour, on
+    /// average, and how many it may start back to back.
+    pub smtp_sessions_per_hour: f64,
+    pub smtp_session_burst: f64,
     /// Restart backoff: base * 2^n, capped.
     pub restart_base: Duration,
     pub restart_max: Duration,
@@ -194,6 +200,9 @@ impl Default for HostPolicy {
             websocket_receive_queue_bytes: 2 << 20,
             websocket_receive_queue_messages: 256,
             websocket_connect_timeout: Duration::from_secs(15),
+            smtp_max_timeout: Duration::from_secs(60),
+            smtp_sessions_per_hour: 60.0,
+            smtp_session_burst: 10.0,
             restart_base: Duration::from_secs(1),
             restart_max: Duration::from_secs(300),
             max_consecutive_failures: 8,

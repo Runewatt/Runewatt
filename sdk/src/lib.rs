@@ -61,6 +61,7 @@ pub mod bindings {
             "../wit/inventory/v0.1.0",
             "../wit/http-stream/v0.1.0",
             "../wit/websocket/v0.1.0",
+            "../wit/smtp/v0.1.0",
             "wit",
         ],
         world: "runewatt:sdk/plugin",
@@ -83,6 +84,7 @@ pub mod lan;
 pub mod locale;
 pub mod serial;
 pub mod setup;
+pub mod smtp;
 pub mod task;
 pub mod udp;
 pub mod udp_discovery;

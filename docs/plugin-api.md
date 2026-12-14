@@ -22,9 +22,9 @@ hold before it is frozen are in [wasi-0.3-plan.md](wasi-0.3-plan.md).
 | `runewatt:inventory@0.1.0` | current extension | complete inventory reconciliation, including older registry entries (`unifi`) |
 | `runewatt:http-stream@0.1.0` | current extension | bounded internet HTTP response streams, including SSE (`miele`) |
 | `runewatt:websocket@0.1.0` | current extension | outbound internet WebSockets: text and binary messages both ways (`xsense`) |
+| `runewatt:smtp@0.1.0` | current extension | email sent by the host over SMTP, to internet or LAN mail servers |
 | `runewatt:plugin@0.3.0-draft` | experimental, changes without notice | async implementations (`sdk/experimental`, `plugins/async-hello`) |
 | `runewatt:lan@0.2.0-draft` | experimental, changes without notice | async LAN for draft plugins (`plugins/async-lan`) |
-| `runewatt:smtp@0.1.0-draft` | draft, **not linked yet**; plugins can't declare it | email; the host core is in `crates/runewatt-plugin-host/src/smtp` |
 
 Every extension is import-only and self-contained, so it combines with any core version and
 versions on its own. [wit/README.md](../wit/README.md) lists each one's capabilities.
@@ -109,12 +109,30 @@ restart, disable and uninstall close every socket, in process and in a separate 
 process alike (the sockets live in the server, never in the plugin process). A plugin must
 reconnect deliberately, with backoff, and re-read state after a reconnect.
 
-The SMTP draft (`wit/smtp/experimental/v0.1.0-draft`) is how plugins will send email. The
+The SMTP extension (`wit/smtp/v0.1.0`, SDK `smtp::send` and `smtp::check`) sends email. The
 host, not the plugin, speaks SMTP: a plugin passes the server settings (host, port, security,
 optional username and password) and one message's parts (sender, optional sender name, 1–10
-recipients, subject, plain-text body), and learns whether the server took it. The host core
-(`runewatt_plugin_host::smtp`) is written and tested; the transport, host call, SDK wrapper and
-harness fake that link it are not, so the draft is not in `KNOWN_EXTENSIONS` yet. What it
+recipients, subject, plain-text body), and learns whether the server took it. `check`
+connects, secures the connection and signs in, then quits without sending. It adds no
+permission of its own; where the server is decides which existing grant covers it:
+
+- **Internet servers** need `network:http` with the host in `network.allow` (usually
+  `"{config.host}"`). The server process resolves the name, refuses non-public addresses
+  (as for HTTP) and connects to the address that passed; the certificate is verified by the
+  platform for the configured name. Plain sessions are refused.
+- **LAN servers** (a private address, or a name ending in `.local`, `.lan` or `.home.arpa`,
+  or without a dot) need `runewatt:lan@0.1.0` and a `lan:tcp:<target>:<port>` grant (usually
+  `lan:tcp:{config.host}:{config.port}`). The connection goes through the plugin's LAN
+  session, with its checks, audit and rate limits; TLS runs on top, verified the same way. A
+  public name that resolves to a private address is refused on both paths.
+- **Plain** (no TLS) is accepted only for a LAN server and never with a username or password.
+  It is the admin's choice in the plugin's settings, for a relay on their own network.
+
+Each plugin runs one session at a time and at most 60 an hour, 10 at once
+(`smtp_sessions_per_hour`, `smtp_session_burst`; checks count), and a session lasts at most
+60 s (`smtp_max_timeout`); past the budget, calls fail with `limit-exceeded`. Sessions run in
+the server process, so they work the same in process and in a separate plugin process. The
+harness's `FakeSmtp` applies the same checks and records each session. What the host
 guarantees, whatever the plugin does:
 
 - **Headers are the host's.** `smtp::prepare` writes Date, Message-ID, From, To, Subject and

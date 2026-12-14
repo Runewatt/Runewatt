@@ -79,6 +79,8 @@ pub(crate) struct Shared {
     pub(crate) udp6_owner: Mutex<std::sync::Weak<Mutex<crate::udp_ipv6::Owner>>>,
     /// The plugin's translation files, for `runewatt:locale` `translate`.
     pub catalog: runewatt_pkg::i18n::Catalog,
+    /// `runewatt:smtp` sessions: one at a time, within the policy's hourly budget.
+    pub(crate) smtp: crate::smtp::host::Budget,
 }
 
 pub(crate) fn lan_err(e: runewatt_lan::LanError) -> BridgeError {
@@ -556,6 +558,7 @@ impl HostSide {
             | C::WebSocketSend { .. }
             | C::WebSocketReceive { .. }
             | C::WebSocketClose { .. } => self.websocket_call(call).await,
+            C::Smtp { server, mail } => Ok(R::Smtp(self.smtp(server, mail).await)),
             C::EntityRemove { entity_id } => self.entity_remove(entity_id).await.map(|()| R::Done),
             C::EntityGet { entity_id } => {
                 self.entity_get(entity_id).await.map(|s| R::Entity(s.map(EntityStateText::from)))

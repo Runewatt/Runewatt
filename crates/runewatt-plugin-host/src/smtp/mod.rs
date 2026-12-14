@@ -1,4 +1,4 @@
-//! Sending email for plugins (the `runewatt:smtp@0.1.0` draft in `wit/smtp/v0.1.0`).
+//! Sending email for plugins (`runewatt:smtp@0.1.0`, `wit/smtp/v0.1.0`).
 //!
 //! The host, not the plugin, speaks SMTP: a plugin hands over the server settings and the
 //! parts of one message, and gets back whether the server took it. That keeps every
@@ -15,12 +15,16 @@
 //! * Errors carry reply codes and fixed text, never the server's words, the password or
 //!   the message.
 //!
-//! Who may reach which server is decided before this runs, by the transport: internet
-//! servers under `network:http` and `network.allow`, LAN servers under a `lan:tcp` grant,
-//! and [`Security::Plain`] only for a LAN server whose admin allowed it.
+//! Who may reach which server is decided before this runs, by the transport ([`host`]):
+//! internet servers under `network:http` and `network.allow`, at public addresses the
+//! server resolved and pinned; LAN servers ([`is_lan_host`]) under a `lan:tcp` grant through
+//! the plugin's LAN session; and [`Security::Plain`] only for a LAN server, without a login.
 pub mod client;
+pub(crate) mod host;
 pub mod message;
 
+#[cfg(test)]
+mod host_tests;
 #[cfg(test)]
 mod tests;
 
@@ -67,6 +71,62 @@ impl Login {
     }
 }
 
+/// One mail server as a plugin configured it (`runewatt:smtp` `server`).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Server {
+    /// The host name or address as configured; the certificate must match it.
+    pub host: String,
+    pub port: u16,
+    pub security: Security,
+    pub login: Option<Login>,
+    /// Bound on the whole session (0: the host's limit). Clamped by host policy.
+    pub timeout_ms: u32,
+}
+
+impl Server {
+    /// What can be checked without connecting: a usable host and port, a usable login, and
+    /// no login without TLS.
+    pub fn check(&self) -> Result<(), SmtpError> {
+        let host = self.host.trim_matches(['[', ']']);
+        let name_ok = (1..=253).contains(&host.len())
+            && host.bytes().all(|b| b.is_ascii_alphanumeric() || b"-.:_".contains(&b))
+            && !host.starts_with(['-', '.']);
+        if !name_ok || rustls::pki_types::ServerName::try_from(host).is_err() {
+            return Err(SmtpError::Invalid("the mail server must be a host name or an IP address".into()));
+        }
+        if self.port == 0 {
+            return Err(SmtpError::Invalid("the mail server port must be 1 to 65535".into()));
+        }
+        if let Some(login) = &self.login {
+            login.check()?;
+            if self.security == Security::Plain {
+                return Err(SmtpError::Insecure(
+                    "a password is never sent without TLS; use implicit TLS or STARTTLS".into(),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// The host without the brackets of an IPv6 literal.
+    pub fn bare_host(&self) -> &str {
+        self.host.trim_matches(['[', ']'])
+    }
+}
+
+/// Whether `host` names a LAN server: a private or link-local address, or a name that only
+/// means something on the local network (`.local`, `.lan`, `.home.arpa`, no dot). Those go
+/// through the plugin's LAN session and its `lan:tcp` grant; everything else is an internet
+/// server under `network:http`. A public name that resolves to a private address is neither:
+/// the internet path refuses it, and the LAN path never sees it.
+pub fn is_lan_host(host: &str) -> bool {
+    let host = host.trim_matches(['[', ']']);
+    match host.parse::<std::net::IpAddr>() {
+        Ok(ip) => runewatt_lan::policy::is_private(ip),
+        Err(_) => runewatt_lan::policy::is_lan_name(host),
+    }
+}
+
 /// Why a send failed. The text is safe to show and log: it never contains the password,
 /// the message or what the server said.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, serde::Serialize, serde::Deserialize)]
@@ -74,6 +134,9 @@ pub enum SmtpError {
     /// The request itself is wrong; nothing was sent.
     #[error("{0}")]
     Invalid(String),
+    /// The plugin may not reach this server (grant, allowlist or address); nothing was sent.
+    #[error("{0}")]
+    Denied(String),
     /// Going on would have meant sending without TLS; nothing was sent.
     #[error("{0}")]
     Insecure(String),
@@ -87,4 +150,7 @@ pub enum SmtpError {
     /// have been sent only when the text says delivery is unconfirmed.
     #[error("{0}")]
     Unavailable(String),
+    /// The plugin used up its sending budget; nothing was sent.
+    #[error("{0}")]
+    LimitExceeded(String),
 }

@@ -314,6 +314,7 @@ pub(crate) fn async_linker(engine: &Engine) -> anyhow::Result<Linker<PluginState
     inventory_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     crate::http_stream_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     crate::websocket_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+    crate::smtp_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     backup_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     lan_draft::add_to_linker(&mut linker)?;
     Ok(linker)
@@ -339,6 +340,7 @@ pub(crate) fn sync_linker(engine: &Engine) -> anyhow::Result<Linker<PluginState>
     inventory_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     crate::http_stream_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     crate::websocket_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+    crate::smtp_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     backup_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     Ok(linker)
 }
@@ -686,6 +688,7 @@ impl PluginManager {
             latency_ewma_ms: Default::default(),
             abort: tokio::sync::Notify::new(),
             lan,
+            smtp: Default::default(),
         });
         let status = Arc::new(Mutex::new(PluginStatus::Starting));
         let (ready_tx, ready_rx) = oneshot::channel();
@@ -1104,6 +1107,7 @@ pub(crate) fn undeclared_extensions(m: &runewatt_pkg::Manifest) -> Vec<crate::ip
         ("runewatt:inventory@0.1.0", "runewatt:inventory"),
         ("runewatt:http-stream@0.1.0", "runewatt:http-stream"),
         ("runewatt:websocket@0.1.0", "runewatt:websocket"),
+        ("runewatt:smtp@0.1.0", "runewatt:smtp"),
     ]
     .into_iter()
     .filter(|(extension, _)| !m.has_extension(extension))
