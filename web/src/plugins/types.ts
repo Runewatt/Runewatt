@@ -367,6 +367,11 @@ export interface SetupStatus {
   detail?: string | null
   action_error?: string
   authorization_url?: string
+  /** Sign in on another device: open `url`, enter `code`. `url_complete` carries the code
+   * (for the QR code); `expires_in` is seconds left when the server answered. */
+  sign_in?: { url: string; code: string; url_complete?: string; expires_in?: number }
+  /** Something to do at the device itself, such as pressing its link button. */
+  prompt?: { text: string; expires_in?: number }
   config_choices?: Record<string, ConfigChoice[]>
 }
 

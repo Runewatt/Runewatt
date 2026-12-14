@@ -5,6 +5,9 @@ import { usePlugins } from '@/stores/plugins'
 import { t, type Key } from '@/i18n'
 import type { InstalledPlugin, SetupStatus } from '@/plugins/types'
 import ConfigForm from './ConfigForm.vue'
+import CopyButton from '@/components/settings/CopyButton.vue'
+import NewPip from '@/components/NewPip.vue'
+import { qrMatrix, qrPath } from '@/utils/qr'
 
 const props = defineProps<{ plugin: InstalledPlugin; found?: string[] }>()
 const hass = useHass()
@@ -32,13 +35,51 @@ const authorization = computed(() => {
   } catch { return null }
 })
 
+/** An https address without credentials or fragment, for a link the person opens. */
+function safeLink(text: string | undefined): URL | null {
+  if (!text || text.length > 2048 || /[\u0000-\u001f\u007f]/.test(text)) return null
+  try {
+    const url = new URL(text)
+    return url.protocol === 'https:' && url.hostname && !url.username && !url.password && !url.hash ? url : null
+  } catch { return null }
+}
+
+// The clock the countdowns run on: the server says how many seconds are left when it answers,
+// and the browser counts down from when the answer arrived.
+const now = ref(Date.now())
+const receivedAt = ref(Date.now())
+const left = (seconds: number | undefined) => seconds === undefined ? null : Math.max(0, Math.ceil(seconds - (now.value - receivedAt.value) / 1000))
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+
+// The code, address and QR code change only when the server says so; the countdown each second.
+const signInShown = computed(() => {
+  const s = status.value?.sign_in
+  if (status.value?.state !== 'needs_pairing' || status.value.runtime !== 'running' || !s?.code) return null
+  const url = safeLink(s.url)
+  if (!url) return null
+  const complete = safeLink(s.url_complete)
+  const target = complete && complete.hostname === url.hostname ? complete : url
+  const matrix = qrMatrix(target.href, 'M')
+  return {
+    href: url.href, shown: (url.host + url.pathname).replace(/\/$/, ''), code: s.code, expiresIn: s.expires_in,
+    qr: matrix ? { path: qrPath(matrix), size: matrix.length + 8 } : null,
+  }
+})
+const signIn = computed(() => signInShown.value && { ...signInShown.value, left: left(signInShown.value.expiresIn) })
+const prompt = computed(() => {
+  const p = status.value?.prompt
+  if (status.value?.state !== 'needs_pairing' || status.value.runtime !== 'running' || !p?.text) return null
+  return { text: p.text, left: left(p.expires_in) }
+})
+const waiting = computed(() => !!signIn.value || !!prompt.value)
+
 async function refresh() {
   if (reading || busy.value || !hass.conn) return
   const current = epoch
   reading = true
   try {
     const next = await hass.conn.sendMessagePromise<SetupStatus>({ type: 'runewatt/plugins/setup_status', plugin_id: props.plugin.plugin_id })
-    if (current === epoch) { status.value = next; readError.value = '' }
+    if (current === epoch) { status.value = next; readError.value = ''; receivedAt.value = now.value = Date.now() }
   } catch (e) {
     if (current === epoch) { status.value = null; readError.value = e instanceof Error ? e.message : String(e) }
   } finally { reading = false }
@@ -53,7 +94,7 @@ async function action(service: string) {
   status.value = null // Do not leave an old connected result visible while testing.
   try {
     const next = await hass.conn.sendMessagePromise<SetupStatus>({ type: 'runewatt/plugins/setup_action', plugin_id: props.plugin.plugin_id, service })
-    if (current === epoch) { status.value = next; error.value = next.action_error ?? '' }
+    if (current === epoch) { status.value = next; error.value = next.action_error ?? ''; receivedAt.value = now.value = Date.now() }
   } catch (e) {
     if (current === epoch) error.value = e instanceof Error ? e.message : String(e)
   } finally { if (current === epoch) busy.value = false }
@@ -82,16 +123,46 @@ async function start() {
 }
 
 watch(() => props.plugin.plugin_id, () => { epoch++; status.value = null; error.value = ''; readError.value = ''; busy.value = false; void refresh() }, { immediate: true })
-const timer = setInterval(() => { void refresh() }, 5000)
+// Every 5 seconds; every 2 while a code or prompt is showing, so the panel turns to Connected
+// soon after the person signs in.
+let last = Date.now()
+const timer = setInterval(() => {
+  now.value = Date.now()
+  if (now.value - last >= (waiting.value ? 2000 : 5000)) { last = now.value; void refresh() }
+}, 1000)
 onBeforeUnmount(() => { epoch++; clearInterval(timer) })
 </script>
 
 <template>
   <section v-if="plugin.setup" class="setup-panel" aria-labelledby="setup-title" data-testid="plugin-setup">
-    <header><h3 id="setup-title">{{ t('setup.title') }}</h3><span class="setup-state" :class="{ connected: status?.state === 'connected' }" role="status">{{ busy ? t('setup.working') : label }}</span></header>
+    <header><h3 id="setup-title">{{ t('setup.connect_title') }}</h3><span class="setup-state" :class="{ connected: status?.state === 'connected' }" role="status">{{ busy ? t('setup.working') : label }}</span></header>
     <p>{{ plugin.setup.instructions }}</p>
     <p v-if="status?.state === 'installed'" class="hint">{{ t('setup.unverified') }}</p>
-    <p v-if="status?.detail" class="detail">{{ status.detail }}</p>
+    <p v-if="status?.detail && !waiting" class="detail">{{ status.detail }}</p>
+    <div v-if="signIn" class="sign-in" data-testid="setup-sign-in">
+      <div class="steps">
+        <h4>{{ t('setup.code_title') }} <NewPip id="plugin-sign-in-code" /></h4>
+        <p>{{ t('setup.code_open') }}</p>
+        <a class="where" :href="signIn.href" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" data-testid="setup-sign-in-link">{{ signIn.shown }}</a>
+        <p>{{ t('setup.code_enter') }}</p>
+        <div class="code-row">
+          <output class="code" data-testid="setup-code" :class="{ gone: signIn.left === 0 }">{{ signIn.code }}</output>
+          <CopyButton :text="signIn.code" small />
+        </div>
+        <p v-if="signIn.left === 0" class="hint" role="status">{{ t('setup.code_gone') }}</p>
+        <p v-else class="hint" role="status">{{ t('setup.code_waiting') }}<template v-if="signIn.left !== null"> {{ t('setup.code_left', { time: clock(signIn.left) }) }}</template></p>
+      </div>
+      <figure v-if="signIn.qr" class="qr">
+        <svg :viewBox="`0 0 ${signIn.qr.size} ${signIn.qr.size}`" role="img" :aria-label="t('setup.code_qr')" shape-rendering="crispEdges" data-testid="setup-qr">
+          <rect :width="signIn.qr.size" :height="signIn.qr.size" fill="#fff" /><path :d="signIn.qr.path" fill="#000" />
+        </svg>
+        <figcaption>{{ t('setup.code_scan') }}</figcaption>
+      </figure>
+    </div>
+    <div v-if="prompt" class="prompt" data-testid="setup-prompt">
+      <p>{{ prompt.text }}</p>
+      <p v-if="prompt.left" class="hint" role="status">{{ t('setup.prompt_left', { time: clock(prompt.left) }) }}</p>
+    </div>
     <a v-if="authorization" :href="authorization.href" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" data-testid="setup-authorization">{{ t('setup.sign_in', { host: authorization.host }) }}</a>
     <p v-if="error || readError" class="error" role="alert">{{ error || readError }}</p>
     <button v-if="status && ['disabled', 'stopped'].includes(status.runtime) && !plugin.revoked" type="button" class="btn btn-ghost" :disabled="busy" @click="start">{{ t('setup.start') }}</button>
@@ -115,4 +186,16 @@ p { margin: 0; font-size: var(--t-s); line-height: 1.5; }
 .detail, .error { white-space: pre-wrap; }
 .setup-action { display: grid; gap: 8px; }
 button { justify-self: start; }
+.sign-in { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: flex-start; padding: 16px; border-radius: var(--radius-m); background: var(--surface-2); }
+.steps { display: grid; gap: 8px; flex: 1 1 220px; min-width: 0; }
+h4 { margin: 0; font-size: var(--t-m); display: flex; gap: 8px; align-items: center; }
+.where { font-size: var(--t-l); font-weight: 600; word-break: break-all; }
+.code-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.code { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: var(--t-2xl); font-weight: 700; letter-spacing: 0.08em; user-select: all; }
+.code.gone { text-decoration: line-through; color: var(--ink-muted); }
+.qr { margin: 0; display: grid; gap: 6px; justify-items: center; }
+.qr svg { width: 168px; height: 168px; border-radius: 8px; }
+.qr figcaption { font-size: var(--t-xs); color: var(--ink-muted); }
+.prompt { display: grid; gap: 6px; padding: 12px 16px; border-radius: var(--radius-m); background: var(--surface-2); }
+.prompt p:first-child { font-weight: 600; }
 </style>

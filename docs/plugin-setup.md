@@ -66,6 +66,35 @@ Translation files may provide `setup.instructions` and `setup.actions` keyed by 
 service name, with `title` and `description` text. Translation cannot change the status
 entity or service names. The setup section is for plugins, not theme packs.
 
+## Sign in with a code, and prompts at the device
+
+While its status entity reads `needs_pairing`, a plugin can ask the person to do something,
+with one of two attributes:
+
+```json
+{"sign_in":{"url":"https://microsoft.com/devicelogin","code":"WDJB-MJHT",
+  "url_complete":"https://microsoft.com/devicelogin?otc=WDJB-MJHT","expires_at":1765650000000}}
+{"prompt":{"text":"Press the link button on the bridge.","expires_at":1765650000000}}
+```
+
+`sign_in` is a code to enter on another device (the OAuth device authorization grant, RFC
+8628, or a service's own PIN link). The panel shows the code large with a copy button, the
+address as a link, a QR code of `url_complete` (or `url`), and a countdown, and asks for
+the status every 2 seconds, so it turns to Connected by itself once the plugin's own polling
+signs in. `url` must be `https` without credentials or a fragment; `url_complete` is dropped
+unless it is on the same host; codes are plain text up to 64 bytes. `prompt` is up to 280
+characters of plain text. `expires_at` is Unix milliseconds by the plugin's clock; the server
+turns it into `expires_in` seconds, so a wrong browser clock can't skew the countdown. Both
+are dropped in any other state, a `sign_in` that carries a configured secret is never shown,
+and secrets are redacted from prompt text. Put the same request in words in `error`, which
+older servers show instead.
+
+The SDK's `setup` module has `SignIn` and `Prompt` (each with `attributes()`), and
+`setup::device::Flow`, a whole device sign-in: it starts or resumes a code (kept in storage,
+so a restart shows the same one), polls on its timer at the service's interval, honors
+`slow_down`, starts a new code when one runs out (four times, then it waits for a "Get a new
+code" action), and hands back the token response. OneDrive and Google Drive use it.
+
 Plugins may publish named configuration suggestions on their owned setup status entity:
 
 ```json

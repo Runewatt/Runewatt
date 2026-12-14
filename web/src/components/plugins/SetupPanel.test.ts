@@ -90,3 +90,83 @@ it.each([
   }
   expect(el.textContent).not.toContain(authorization_url)
 })
+
+it('shows a sign-in code with its address, a QR code and a countdown, and turns to Connected by itself', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'Date'] })
+  try {
+    const p: InstalledPlugin = { ...initialInstalled()[0]!, setup: {
+      instructions: 'Sign in to your Microsoft account with a code.',
+      status_entity: { domain: 'sensor', unique_id: 'connection' }, test_service: 'onedrive.test_connection',
+      actions: [{ service: 'onedrive.sign_in', title: 'Get a new code', description: 'If the code ran out.' }],
+    } }
+    const el = document.createElement('div'); document.body.appendChild(el)
+    app = createApp(SetupPanel, { plugin: p }).use(createPinia())
+    await useHass().connectDemo()
+    let result: SetupStatus = { state: 'needs_pairing', runtime: 'running', detail: 'Sign in to Microsoft: open https://microsoft.com/devicelogin and enter the code WDJB-MJHT.',
+      sign_in: { url: 'https://microsoft.com/devicelogin', code: 'WDJB-MJHT', url_complete: 'https://evil.example/?c=WDJB-MJHT', expires_in: 65 } }
+    const send = vi.spyOn(useHass().conn!, 'sendMessagePromise').mockImplementation(async () => result as never)
+    app.mount(el); await flush()
+    expect(el.querySelector('[data-testid="setup-code"]')?.textContent).toBe('WDJB-MJHT')
+    const link = el.querySelector<HTMLAnchorElement>('[data-testid="setup-sign-in-link"]')!
+    expect(link.href).toBe('https://microsoft.com/devicelogin')
+    expect(link.textContent).toBe('microsoft.com/devicelogin')
+    expect(link.rel).toBe('noopener noreferrer')
+    expect(el.querySelector('[data-testid="setup-qr"] path')?.getAttribute('d')).toMatch(/^M4 4h7/)
+    expect(el.querySelector('.detail')).toBeNull() // The same in words, for older pages.
+    expect(el.textContent).toContain('The code runs out in 1:05.')
+    vi.advanceTimersByTime(1000); await flush()
+    expect(el.textContent).toContain('The code runs out in 1:04.')
+    // Asks every 2 seconds while the code shows.
+    const reads = () => send.mock.calls.filter(([m]) => m.type === 'runewatt/plugins/setup_status').length
+    const before = reads()
+    vi.advanceTimersByTime(2000); await flush()
+    expect(reads()).toBe(before + 1)
+    result = { ...result, sign_in: { ...result.sign_in!, expires_in: 0 } }
+    vi.advanceTimersByTime(2000); await flush()
+    expect(el.textContent).toContain('This code ran out. A new one is on its way.')
+    result = { state: 'connected', runtime: 'running' }
+    vi.advanceTimersByTime(2000); await flush()
+    expect(el.querySelector('[data-testid="setup-sign-in"]')).toBeNull()
+    expect(el.querySelector('[role="status"]')?.textContent).toBe('Connected')
+    // Back to every 5 seconds.
+    const settled = reads()
+    vi.advanceTimersByTime(3000); await flush()
+    expect(reads()).toBe(settled)
+    vi.advanceTimersByTime(2000); await flush()
+    expect(reads()).toBe(settled + 1)
+  } finally { vi.useRealTimers() }
+})
+
+it.each([
+  [{ url: 'http://microsoft.com/devicelogin', code: 'WDJB' }],
+  [{ url: 'https://user:pw@microsoft.com/devicelogin', code: 'WDJB' }],
+  [{ url: 'javascript:alert(1)', code: 'WDJB' }],
+  [{ url: 'https://microsoft.com/devicelogin', code: '' }],
+])('shows no sign-in step for an unsafe address or no code: %j', async (sign_in) => {
+  const p: InstalledPlugin = { ...initialInstalled()[0]!, setup: {
+    instructions: 'Sign in.', status_entity: { domain: 'sensor', unique_id: 'connection' }, test_service: 'onedrive.test_connection',
+  } }
+  const el = document.createElement('div'); document.body.appendChild(el)
+  app = createApp(SetupPanel, { plugin: p }).use(createPinia())
+  await useHass().connectDemo()
+  vi.spyOn(useHass().conn!, 'sendMessagePromise').mockResolvedValue({ state: 'needs_pairing', runtime: 'running', detail: 'Sign in at the address.', sign_in } as never)
+  app.mount(el); await flush()
+  expect(el.querySelector('[data-testid="setup-sign-in"]')).toBeNull()
+  expect(el.textContent).toContain('Sign in at the address.')
+})
+
+it('shows what to do at the device with time left', async () => {
+  const p: InstalledPlugin = { ...initialInstalled()[0]!, setup: {
+    instructions: 'Pair the bridge.', status_entity: { domain: 'sensor', unique_id: 'connection' }, test_service: 'hue_bridge.test_connection',
+  } }
+  const el = document.createElement('div'); document.body.appendChild(el)
+  app = createApp(SetupPanel, { plugin: p }).use(createPinia())
+  await useHass().connectDemo()
+  vi.spyOn(useHass().conn!, 'sendMessagePromise').mockResolvedValue({ state: 'needs_pairing', runtime: 'running', detail: 'Press the link button on the bridge.',
+    prompt: { text: 'Press the link button on the bridge.', expires_in: 30 } } as never)
+  app.mount(el); await flush()
+  const prompt = el.querySelector('[data-testid="setup-prompt"]')!
+  expect(prompt.textContent).toContain('Press the link button on the bridge.')
+  expect(prompt.textContent).toContain('0:30 left.')
+  expect(el.querySelector('.detail')).toBeNull()
+})

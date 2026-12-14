@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'plugin-sign-in-code', date: '2026-12-13', where: '/plugins', crumb: ['Plugins', 'Installed'],
+    title: 'Sign in with a code',
+    body: 'Plugins that sign in to an online account, such as OneDrive and Google Drive, now show a large code, the address to open on your phone or computer, and a QR code to scan. Enter the code there and setup turns to Connected by itself, with no restart. A countdown shows how long the code lasts, and a new one comes when it runs out.',
+  },
+  {
     id: 'plugin-settings-order', date: '2026-12-13', where: '/plugins', crumb: ['Plugins', 'Installed'],
     title: 'Plugin settings in a sensible order',
     body: 'A plugin\'s settings now come in the order the plugin lists them, such as your account before your password, with a plain name for each. How often to check and how long to wait sit under Advanced, closed until you need them.',

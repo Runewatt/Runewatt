@@ -81,6 +81,7 @@ pub mod inventory;
 pub mod lan;
 pub mod locale;
 pub mod serial;
+pub mod setup;
 pub mod task;
 pub mod udp;
 pub mod udp_discovery;

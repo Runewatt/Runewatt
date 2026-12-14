@@ -25,7 +25,55 @@ fn authorization_url(value: &Value) -> Option<String> {
     Some(url.to_string())
 }
 
+/// Plain text a person reads in the panel: no control characters, at most `max` bytes.
+fn plain(value: &Value, max: usize) -> Option<String> {
+    let text = value.as_str()?.trim();
+    (!text.is_empty() && text.len() <= max && !text.chars().any(char::is_control)).then(|| text.to_owned())
+}
+
+/// Seconds from now until `expires_at` (Unix ms), by the server's clock, so a browser's clock
+/// can be wrong without the countdown being wrong.
+fn expires_in(value: &Value, now_ms: u64) -> Option<u64> {
+    value.as_u64().map(|at| at.saturating_sub(now_ms).div_ceil(1000))
+}
+
+/// "Sign in on another device": an address to open, the code to enter there, and maybe the
+/// address with the code in it (for a QR code), on the same host.
+fn sign_in(value: &Value, now_ms: u64) -> Option<Value> {
+    let url = authorization_url(&value["url"]).filter(|u| u.len() <= 2048)?;
+    let code = plain(&value["code"], 64)?;
+    let mut result = json!({"url":url,"code":code});
+    if let Some(complete) = authorization_url(&value["url_complete"]).filter(|u| u.len() <= 2048) {
+        let host = |u: &str| url::Url::parse(u).ok().and_then(|u| u.host_str().map(str::to_ascii_lowercase));
+        if host(&complete) == host(&url) {
+            result["url_complete"] = json!(complete);
+        }
+    }
+    if let Some(left) = expires_in(&value["expires_at"], now_ms) {
+        result["expires_in"] = json!(left);
+    }
+    Some(result)
+}
+
+/// "Do this at the device": press its link button, allow the connection on the TV.
+fn prompt(value: &Value, now_ms: u64) -> Option<Value> {
+    let text = plain(&value["text"], 280)?;
+    let mut result = json!({"text":text});
+    if let Some(left) = expires_in(&value["expires_at"], now_ms) {
+        result["expires_in"] = json!(left);
+    }
+    Some(result)
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+}
+
 fn summary(runtime: &str, observation: Option<Value>) -> Value {
+    summary_at(runtime, observation, now_ms())
+}
+
+fn summary_at(runtime: &str, observation: Option<Value>, now_ms: u64) -> Value {
     if runtime != "running" {
         return json!({"state": if runtime == "starting" {"installed"} else {"unavailable"}, "runtime":runtime});
     }
@@ -35,10 +83,16 @@ fn summary(runtime: &str, observation: Option<Value>) -> Value {
         .filter(|s| matches!(*s, "connected" | "needs_setup" | "needs_pairing" | "unavailable"))
         .unwrap_or("installed");
     let mut result = json!({"state":state,"runtime":runtime,"detail":observation["error"].as_str()});
-    if state == "needs_pairing"
-        && let Some(url) = authorization_url(&observation["authorization_url"])
-    {
-        result["authorization_url"] = json!(url);
+    if state == "needs_pairing" {
+        if let Some(url) = authorization_url(&observation["authorization_url"]) {
+            result["authorization_url"] = json!(url);
+        }
+        if let Some(s) = sign_in(&observation["sign_in"], now_ms) {
+            result["sign_in"] = s;
+        }
+        if let Some(p) = prompt(&observation["prompt"], now_ms) {
+            result["prompt"] = p;
+        }
     }
     result
 }
@@ -144,6 +198,29 @@ impl PluginSystem {
             && let Some(error) = last_error
         {
             result["detail"] = json!(error);
+        }
+        let secrets: Vec<String> = secret_fields(m)
+            .iter()
+            .filter_map(|field| config.get(field).and_then(Value::as_str))
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect();
+        // A code or address that carries a configured secret is never shown.
+        let shown: Vec<String> = result["sign_in"]
+            .as_object()
+            .into_iter()
+            .flat_map(|s| s.values().filter_map(Value::as_str))
+            .flat_map(|v| {
+                let decoded: Option<Vec<String>> =
+                    url::Url::parse(v).ok().map(|u| u.query_pairs().map(|(_, q)| q.into_owned()).collect());
+                std::iter::once(v.to_owned()).chain(decoded.unwrap_or_default())
+            })
+            .collect();
+        if shown.iter().any(|v| secrets.iter().any(|secret| v.contains(secret.as_str()))) {
+            result.as_object_mut().unwrap().remove("sign_in");
+        }
+        if let Some(text) = result["prompt"]["text"].as_str() {
+            result["prompt"]["text"] = json!(redact(text, m, &config));
         }
         if let Some(link) = result["authorization_url"].as_str() {
             // Secret fields may occur URL-encoded; never expose them through a sign-in link.
@@ -311,6 +388,57 @@ mod tests {
                 config_choices("running", Some(&json!({"config_choices":invalid})), &manifest, &json!({})),
                 json!({})
             );
+        }
+    }
+
+    #[test]
+    fn sign_in_codes_and_prompts_are_checked_and_count_down_by_the_server_clock() {
+        let now = 1_800_000_000_000;
+        let observation = |extra: Value| {
+            let mut o = json!({"state":"needs_pairing","error":"Sign in: open https://microsoft.com/devicelogin"});
+            for (k, v) in extra.as_object().unwrap() {
+                o[k] = v.clone();
+            }
+            Some(o)
+        };
+        let good = json!({"url":"https://microsoft.com/devicelogin","code":"WXYZ-1234",
+            "url_complete":"https://microsoft.com/devicelogin?user_code=WXYZ-1234","expires_at":now + 899_001});
+        let shown = summary_at("running", observation(json!({"sign_in":good})), now);
+        assert_eq!(
+            shown["sign_in"],
+            json!({"url":"https://microsoft.com/devicelogin","code":"WXYZ-1234",
+                "url_complete":"https://microsoft.com/devicelogin?user_code=WXYZ-1234","expires_in":900})
+        );
+        assert!(shown["detail"].is_string(), "older clients still read the code in words");
+        // Run out: zero, not gone, so the panel can say a new code is on its way.
+        let late = summary_at("running", observation(json!({"sign_in":good})), now + 10_000_000);
+        assert_eq!(late["sign_in"]["expires_in"], 0);
+        // Only while pairing, and only on a running plugin.
+        let connected = json!({"state":"connected","sign_in":good});
+        assert!(summary_at("running", Some(connected), now)["sign_in"].is_null());
+        assert!(summary_at("stopped", observation(json!({"sign_in":good})), now)["sign_in"].is_null());
+        // A complete address elsewhere is dropped; the rest stays.
+        let mut elsewhere = good.clone();
+        elsewhere["url_complete"] = json!("https://evil.example/devicelogin?user_code=WXYZ-1234");
+        let shown = summary_at("running", observation(json!({"sign_in":elsewhere})), now);
+        assert!(shown["sign_in"]["url_complete"].is_null());
+        assert_eq!(shown["sign_in"]["code"], "WXYZ-1234");
+        for bad in [
+            json!({"url":"http://microsoft.com/devicelogin","code":"WXYZ"}),
+            json!({"url":"https://user:pw@microsoft.com/","code":"WXYZ"}),
+            json!({"url":"https://microsoft.com/devicelogin","code":""}),
+            json!({"url":"https://microsoft.com/devicelogin","code":"x".repeat(65)}),
+            json!({"url":"https://microsoft.com/devicelogin","code":"a\nb"}),
+            json!({"url":"https://microsoft.com/devicelogin"}),
+            json!("https://microsoft.com/devicelogin"),
+        ] {
+            assert!(summary_at("running", observation(json!({"sign_in":bad})), now)["sign_in"].is_null(), "{bad}");
+        }
+        let press = json!({"text":"Press the link button on the bridge.","expires_at":now + 30_000});
+        let shown = summary_at("running", observation(json!({"prompt":press})), now);
+        assert_eq!(shown["prompt"], json!({"text":"Press the link button on the bridge.","expires_in":30}));
+        for bad in [json!({"text":""}), json!({"text":"x".repeat(281)}), json!({"text":"a\u{7}b"}), json!("Press")] {
+            assert!(summary_at("running", observation(json!({"prompt":bad})), now)["prompt"].is_null(), "{bad}");
         }
     }
 

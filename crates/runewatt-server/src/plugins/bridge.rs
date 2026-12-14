@@ -444,6 +444,7 @@ impl CoreBridge {
         let state = self.runewatt.states.get(&entity_id)?;
         Some(json!({"state":state.state,"error":state.attributes.get("error"),
             "authorization_url":state.attributes.get("authorization_url"),
+            "sign_in":state.attributes.get("sign_in"),"prompt":state.attributes.get("prompt"),
             "config_choices":state.attributes.get("config_choices")}))
     }
 
