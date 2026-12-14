@@ -5,6 +5,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
 import DeviceSources from '@/components/DeviceSources.vue'
+import DeviceSettings from '@/components/DeviceSettings.vue'
 import { sourceName } from '@/plugins/sourceName'
 import { useHass } from '@/stores/hass'
 import { usePlugins } from '@/stores/plugins'
@@ -153,6 +154,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', slash))
     <p v-if="plugin" class="sub">{{ t('ent.plugin', { name: plugin }) }} <button type="button" class="link" @click="router.replace({ query: { ...route.query, plugin: undefined } })">{{ t('ent.show_all') }}</button></p>
     <p v-if="area" class="sub">{{ t('ent.area', { name: areaLabel }) }} <button type="button" class="link" @click="router.replace({ query: { ...route.query, area: undefined } })">{{ t('ent.show_all') }}</button></p>
     <p v-if="device" class="sub">{{ deviceLabel }} <button type="button" class="link" @click="router.replace({ query: { ...route.query, device: undefined } })">{{ t('ent.show_all') }}</button></p>
+    <DeviceSettings v-if="device" :device-id="device" />
     <DeviceSources v-if="device" :device-id="device" />
     <div class="tools">
       <label class="searchbox">

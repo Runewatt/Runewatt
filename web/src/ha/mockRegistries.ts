@@ -159,6 +159,7 @@ export class RegistriesMock {
       case 'config/entity_registry/update': return { entity_entry: this.entityUpdate(msg) }
       case 'config/entity_registry/remove': return this.entityRemove(String(msg.entity_id))
       case 'config/device_registry/list': return this.devices
+      case 'config/device_registry/update': return this.deviceUpdate(String(msg.device_id), msg)
       case 'runewatt/device/prefer_source': return this.preferSource(String(msg.device_id), msg.platform === null ? null : String(msg.platform))
       case 'runewatt/device/separate': return this.separateSource(String(msg.device_id), String(msg.platform))
     }
@@ -341,6 +342,23 @@ export class RegistriesMock {
   private device(id: string): DeviceRegistryEntry {
     const d = findDevice(this.devices, id)
     if (!d) throw new RegistryError('not_found', `there's no device "${id}"`)
+    return d
+  }
+
+  /** A device's room and the name its owner gave it; entities without a room of their own follow its room. */
+  private deviceUpdate(id: string, msg: Record<string, unknown>) {
+    const d = this.device(id)
+    if (msg.name_by_user !== undefined) {
+      const n = text(msg.name_by_user)
+      if (n && n.length > 255) fail('name_by_user must be text of at most 255 characters')
+      d.name_by_user = n ?? null
+    }
+    if (msg.area_id !== undefined) {
+      const a = text(msg.area_id) ?? null
+      if (a && !this.areas.some((x) => x.area_id === a)) fail(`there's no area "${a}"`)
+      d.area_id = a
+    }
+    this.host.fireEvent('device_registry_updated', { action: 'update', device_id: d.id })
     return d
   }
 

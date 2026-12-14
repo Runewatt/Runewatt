@@ -7,7 +7,7 @@ import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { useToasts } from '@/stores/toasts'
 import { t } from '@/i18n'
-import { canChangeId, entityPatch, formFor, validEntityId, VOICE_SENSITIVE, type EntityForm } from '@/ha/registry'
+import { canChangeId, entityPatch, findDevice, formFor, validEntityId, VOICE_SENSITIVE, type EntityForm } from '@/ha/registry'
 import type { HassEntity } from '@/ha/types'
 
 /** An entity's own settings: its name, icon, area, whether dashboards and voice see it, its aliases, and (where it can) its id. */
@@ -18,6 +18,11 @@ const toasts = useToasts()
 
 const entry = computed(() => hass.registry.find((e) => e.entity_id === props.entity.entity_id))
 const restored = computed(() => props.entity.attributes.restored === true)
+/** The area of its device, which it's in while it has no area of its own. */
+const deviceArea = computed(() => {
+  const d = entry.value?.device_id ? findDevice(hass.devices, entry.value.device_id) : undefined
+  return d?.area_id ? (hass.areas.find((a) => a.area_id === d.area_id)?.name ?? d.area_id) : null
+})
 const idEditable = computed(() => !!entry.value && canChangeId(entry.value, restored.value))
 const domain = computed(() => props.entity.entity_id.split('.')[0]!)
 const deviceClass = computed(() => {
@@ -100,7 +105,7 @@ async function remove() {
       <label class="field">
         <span>{{ t('es.area') }}</span>
         <select v-model="form.area_id" class="input" data-testid="entity-area">
-          <option value="">{{ t('dr.no_area') }}</option>
+          <option value="">{{ deviceArea ? t('es.area_device', { name: deviceArea }) : t('dr.no_area') }}</option>
           <option v-for="a in hass.areas" :key="a.area_id" :value="a.area_id">{{ a.name }}</option>
         </select>
       </label>

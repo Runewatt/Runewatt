@@ -33,6 +33,7 @@ import { useNow } from '@/composables/useNow'
 import { domainOf, entityName, iconFor, relativeTime, stateLabel } from '@/utils/entity'
 import { changedBy, type ActivityEntry } from '@/tokens/activity'
 import { t } from '@/i18n'
+import { deviceName, findDevice } from '@/ha/registry'
 
 const hass = useHass()
 const ui = useUi()
@@ -41,6 +42,11 @@ const now = useNow(15_000)
 
 const entity = computed(() => (ui.drawerEntity ? hass.entities[ui.drawerEntity] : undefined))
 const area = computed(() => (entity.value ? hass.areaName(entity.value.entity_id) : undefined))
+/** The device it's on, linked to that device's page (its entities, name and area). */
+const device = computed(() => {
+  const id = entity.value && hass.registry.find((e) => e.entity_id === entity.value!.entity_id)?.device_id
+  return id ? findDevice(hass.devices, id) : undefined
+})
 const isMedia = computed(() => !!entity.value && domainOf(entity.value.entity_id) === 'media_player')
 const numeric = computed(() => !!entity.value && entity.value.state.trim() !== '' && Number.isFinite(Number(entity.value.state)) && domainOf(entity.value.entity_id) === 'sensor')
 const isFan = computed(() => !!entity.value && domainOf(entity.value.entity_id) === 'fan')
@@ -101,7 +107,10 @@ async function copyId() {
         <span class="ic"><Icon :name="iconFor(entity)" :size="22" /></span>
         <div class="titles">
           <h2 id="drawer-title">{{ entityName(entity, area) }}</h2>
-          <p class="sub">{{ area ?? t('dr.no_area') }}</p>
+          <p class="sub">
+            {{ area ?? t('dr.no_area') }}<template v-if="device && hass.mode !== 'share'">
+              · <RouterLink class="devlink" :to="{ path: '/entities', query: { device: device.id } }" data-testid="drawer-device" @click="ui.closeEntity()">{{ deviceName(device) }}</RouterLink></template>
+          </p>
         </div>
         <button class="icon-btn" type="button" :aria-label="t('dr.close')" @click="ui.closeEntity()"><Icon name="close" /></button>
       </div>
@@ -199,6 +208,11 @@ async function copyId() {
 .sub {
   color: var(--ink-muted);
   font-size: var(--t-s);
+}
+.devlink {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .state {
   display: grid;

@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'device-settings', date: '2026-12-14', where: '/entities', crumb: ['Entities'],
+    title: 'Rename a device and move it to another area',
+    body: 'A device\'s page, opened from the device name in any of its entities, now has a name and an area for the whole device. Moving the device moves its entities that have no area of their own; ones you put in an area yourself stay there.',
+  },
+  {
     id: 'undo-delete', date: '2026-12-14', where: '/automations', crumb: ['Automations'],
     title: 'Undo a delete, and duplicate in one click',
     body: 'Deleting an automation, script or scene now shows Undo for a few seconds, and what you delete waits under Recently deleted at the bottom of its list for 30 days, with its versions and its run history, until you restore it or delete it for good. Duplicate, next to Delete in the editor, makes a copy to change; a copied automation starts turned off.',

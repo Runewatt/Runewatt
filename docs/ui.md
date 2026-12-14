@@ -905,6 +905,18 @@ The list, review queue, editor and the panels are described in
 Entity fields suggest ids from a `<datalist>` of the entities the token can see. Leaving with
 unsaved changes asks first.
 
+## A device's name and area (`/entities?device=<id>`)
+
+Every entity's drawer names its device (next to its area) and links to the device page, which
+lists the device's entities. On top of that page, **Device** (`components/DeviceSettings.vue`)
+renames the device and puts it in an area, through `config/device_registry/update`
+(`name_by_user`, `area_id`; an empty name gives back the plugin's name). An entity without an
+area of its own is in its device's area, in the app (`hass.areaName`) and on the server (area
+targets, voice), so moving the device moves those entities; entities with their own area keep
+it, and the form says how many of each there are. In an entity's own settings the empty area
+choice reads "Its device's area (Kitchen)" when the device has one. Members and share links
+don't see the form: the command needs `registry:write`.
+
 ## Devices several plugins found (`/entities?device=<id>`)
 
 When two plugins find the same device, the server joins them into one device by the MAC it sees

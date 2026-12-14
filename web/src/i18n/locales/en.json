@@ -4409,5 +4409,15 @@
   "trash.restore_named": "Restore {name}",
   "trash.purge": "Delete forever",
   "trash.purge_named": "Delete {name} forever",
-  "trash.purge_confirm": "Delete “{name}” forever? This can’t be undone."
+  "trash.purge_confirm": "Delete “{name}” forever? This can’t be undone.",
+  "dev.title": "Device",
+  "dev.area_hint": {
+    "one": "Its 1 entity without an area of its own is in the device's area and moves with it.",
+    "other": "Its {count} entities without an area of their own are in the device's area and move with it."
+  },
+  "dev.own_area": {
+    "one": "1 entity with its own area keeps it.",
+    "other": "{count} entities with their own area keep it."
+  },
+  "es.area_device": "Its device's area ({name})"
 }
