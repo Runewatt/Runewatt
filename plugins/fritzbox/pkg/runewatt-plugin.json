@@ -1,0 +1,100 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.fritzbox",
+  "name": "FRITZ!Box",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "setup": {
+    "instructions": "On the FRITZ!Box, turn on Permit access for applications (Home Network › Network › Network Settings) and use a FRITZ!Box user with the FRITZ!Box Settings permission (System › FRITZ!Box Users). Enter its user name and password here. The first HTTPS connection trusts the box's own certificate and refuses a different one later. Test connection logs in and reads the host table. Then pick the phones to follow under Tracked devices (the devices connected now are suggested), save, and add each tracker to its person in Settings › Accounts › Who's home.",
+    "status_entity": { "domain": "sensor", "unique_id": "connection" },
+    "test_service": "fritzbox.test_connection"
+  },
+  "description": "Who is home, from the devices connected to your FRITZ!Box: a device tracker for each device you choose, home while the box lists it as active and away once it has been gone a few minutes. Also the internet connection (online or not, external IP address, line speeds) and, if you want, a switch for the guest Wi-Fi. Reads the box over TR-064 on your local network; no app on the phones.",
+  "authors": ["Runewatt contributors"],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "icon": "assets/icon.svg",
+  "domains": ["fritzbox"],
+  "entity_domains": ["sensor", "binary_sensor", "device_tracker", "switch"],
+  "capabilities": [
+    {
+      "capability": "lan:http:{config.host}",
+      "reason": "Logs in to the FRITZ!Box you enter over TR-064 (port 49443, or 49000 without HTTPS) and reads its host table and internet connection. It changes nothing, except the guest Wi-Fi when you switch it."
+    }
+  ],
+  "keywords": ["FRITZ!Box", "AVM", "TR-064", "router", "presence", "device tracker", "who is home", "guest Wi-Fi", "internet"],
+  "limits": { "memory_mb": 32, "storage_kb": 256 },
+  "extensions": ["runewatt:lan@0.1.0", "runewatt:inventory@0.1.0"],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["host", "username", "password"],
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "FRITZ!Box address",
+        "default": "fritz.box",
+        "minLength": 1,
+        "maxLength": 253,
+        "description": "fritz.box, or the box's IP address, like 192.168.178.1. Add :port only if TR-064 isn't on the usual one. No http:// or path."
+      },
+      "https": {
+        "type": "boolean",
+        "title": "Use HTTPS",
+        "default": true,
+        "description": "Recommended: TR-064 over HTTPS on port 49443. Without it, port 49000 is used and the host list's session id crosses the network in the clear."
+      },
+      "username": {
+        "type": "string",
+        "title": "User name",
+        "maxLength": 64,
+        "description": "A FRITZ!Box user with the FRITZ!Box Settings permission. A box set up with only a password has one too, named like fritz1234, under System › FRITZ!Box Users."
+      },
+      "password": {
+        "type": "string",
+        "title": "@common.config.password",
+        "format": "password",
+        "maxLength": 256
+      },
+      "tracked_macs": {
+        "type": "array",
+        "title": "Tracked devices",
+        "items": { "type": "string", "maxLength": 32 },
+        "default": [],
+        "maxItems": 500,
+        "description": "The MAC address of each phone or device to follow. The devices connected now are suggested. Turn off private (random) Wi-Fi addresses for this network on each phone, or its address changes."
+      },
+      "track_new": {
+        "type": "boolean",
+        "title": "Track new devices",
+        "default": false,
+        "description": "Gives every device that connects a tracker of its own, guests and gadgets included. Needs FRITZ!OS 7.10 or later."
+      },
+      "consider_home": {
+        "type": "integer",
+        "title": "Away after (seconds)",
+        "default": 180,
+        "minimum": 0,
+        "maximum": 86400,
+        "description": "How long a device has to be gone from the box's active devices before it counts as away. Phones drop off the Wi-Fi now and then while asleep; 3 minutes rides that out."
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "title": "Refresh interval (seconds)",
+        "default": 30,
+        "minimum": 10,
+        "maximum": 3600
+      },
+      "guest_wifi": {
+        "type": "boolean",
+        "title": "Guest Wi-Fi switch",
+        "default": false,
+        "description": "Adds a switch that turns the box's guest Wi-Fi on and off."
+      }
+    }
+  },
+  "translations": { "en": "translations/en.json" },
+  "discovery": {
+    "ssdp": [{ "st": "urn:dslforum-org:device:InternetGatewayDevice:1", "manufacturer": "AVM*", "model": "FRITZ!Box*" }]
+  }
+}

@@ -1,6 +1,6 @@
 # Integrations roadmap
 
-**Current catalog:** 82 integrations and two themes are offered normally. Alexa remains
+**Current catalog:** 83 integrations and two themes are offered normally. Alexa remains
 a status-only preview; Lutron is withheld because its release pairing credential cannot
 work with hardware. UniFi has been restored with real controller requests and protocol tests;
 UniFi Protect adds cameras, detections and doorbell triggers as a separate plugin.
@@ -105,6 +105,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 66 | Night sky forecast | `night-sky` | **functional** (7 tests) | internet HTTPS: Open-Meteo `/v1/forecast` (hourly cloud layers), meteoblue packages `basic-1h,clouds-1h,seeing-1h` (own key), 7Timer! ASTRO; darkness and Moon computed locally | **core contract only** |
 | 67 | X-Sense water leak detectors | `xsense` | **functional** (13 tests) | internet HTTPS: X-Sense app API (`api.x-sense-iot.com/app`, MD5-signed), Amazon Cognito `USER_SRP_AUTH` and refresh, AWS IoT named shadows (`2nd_mainpage`) with SigV4; pushed over MQTT on a presigned WebSocket, polled as a fallback | **core contract only** |
 | 68 | OpenWrt routers (who is home) | `openwrt` | **functional** (native unit tests) | LAN HTTPS (or HTTP) ubus JSON-RPC `/ubus`: rpcd `session login`, `iwinfo` or `hostapd.*` `get_clients`, `luci-rpc getDHCPLeases` | needs `runewatt:lan` |
+| 69 | FRITZ!Box routers (who is home, internet) | `fritzbox` | **functional** (native unit tests) | LAN HTTPS (49443) or HTTP (49000) TR-064 SOAP with digest auth: `Hosts` `X_AVM-DE_GetHostListPath` or `GetSpecificHostEntry`, `WANPPPConnection`/`WANIPConnection`, `WANCommonInterfaceConfig`, `WLANConfiguration`; SSDP `urn:dslforum-org:device:InternetGatewayDevice:1` | needs `runewatt:lan` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -2062,6 +2063,41 @@ needs none of them.
   rpcd-mod-iwinfo, hostapd and luci-rpc (login, refused password, access denied, object not
   found, both station sources, both lease sources) and the consider-home and device-choice
   rules. **Not yet tried with a real router.** Not yet: wired devices (the neighbor table).
+
+## 69. FRITZ!Box routers (`fritzbox`): functional
+
+- **Transport:** TR-064 on the box's own port: HTTPS on 49443 by default (the box's
+  self-signed certificate trusted on first use), or HTTP on 49000. Services and control URLs
+  from `tr64desc.xml`; SOAP actions with HTTP digest auth (MD5, `qop=auth`), the nonce kept
+  between calls and renewed once when the box asks again. A second refusal with a fresh nonce is
+  the password: no more logins until the settings change or `fritzbox.test_connection` runs,
+  since the box slows logins down after wrong passwords. A 606 fault (the user lacks the
+  FRITZ!Box Settings permission) needs setup.
+- **Presence:** the whole host table in one request through `Hosts`
+  `X_AVM-DE_GetHostListPath` and the XML list it points to (FRITZ!OS 7.10 and later); a host
+  is home while `Active` is 1, Wi-Fi and wired alike. Older boxes are asked about each tracked
+  device with `GetSpecificHostEntry` (at most 60), which can't suggest devices or track new
+  ones.
+- **Entities:** a `device_tracker` per chosen MAC as in OpenWrt (`plugins/router-presence`:
+  `consider_home` 180 s, opt-in "Track new devices", connected devices suggested in the setup
+  panel), with `connection` saying Wi-Fi, Ethernet or the guest network. On the box's device:
+  an `internet` connectivity binary sensor (`GetStatusInfo` of the WAN service
+  `Layer3Forwarding GetDefaultConnectionService` names, with the last error, access type and
+  physical link), the external IP address (`GetExternalIPAddress`) and the line's download and
+  upload speeds in Mbit/s (`GetCommonLinkProperties`). These go unavailable on their own
+  failures without stopping presence. With "Guest Wi-Fi switch" on, a `switch` for the box's
+  last `WLANConfiguration` (where it has two or more): `GetInfo` and `SetEnable`. A
+  `connection` status sensor.
+- **Load:** a refresh every `poll_seconds` (30, at least 10): about six SOAP requests and one
+  host list request.
+- **Why:** presence without an app on the phones, from the router many homes in Europe have.
+- **Contract:** `lan:http:{config.host}` (default `fritz.box`); SSDP discovery matches the
+  box's TR-064 device with manufacturer `AVM*` and model `FRITZ!Box*`.
+- **Verification:** native unit tests over TR-064 answers in FRITZ!OS 7's formats (device
+  description, host list path, host list, a single host entry, WAN status, external address,
+  link properties, Wi-Fi info, a 606 fault), the digest computation (against RFC 2617's
+  example) and the address rules. **Not yet tried with a real FRITZ!Box.** Not yet: current
+  traffic rates (`GetAddonInfos`), mesh repeaters as separate access points.
 
 ---
 

@@ -36,7 +36,7 @@ PLUGINS=(
   compat-v0-1 async-hello async-lan
   # Integrations
   telegram discord slack matrix ntfy pushover gotify open-meteo caldav caldav-todo
-  adguard alexa awair bacnet ble-sensors bond bravia bthome consoles daikin denon-avr dropbox ecobee ecowitt elgato esphome frigate fronius google-drive govee heos homekit homekit-bridge hue iaqualink ipp ir jellyfin jvc-projector kasa knx kodi lg-thinq lifx lutron
+  adguard alexa awair bacnet ble-sensors bond bravia bthome consoles daikin denon-avr dropbox ecobee ecowitt elgato esphome frigate fritzbox fronius google-drive govee heos homekit homekit-bridge hue iaqualink ipp ir jellyfin jvc-projector kasa knx kodi lg-thinq lifx lutron
   matter miele modbus moonraker mqtt musiccast nanoleaf night-sky nut octoprint onedrive onvif openwrt pihole plex powerview redfish reolink rest roku rtsp-camera samsung-smartthings samsung-tv sftp shelly sofabaton sonos switchbot tasmota tesla-wall-connector tuya twinkly unfolded-circle unifi unifi-protect webos wiz wled xsense yeelight zwave-js
 )
 THEMES=(neon-arcade linen deco bauhaus letterpress teletext memphis atomic millennium cottage swiss diner solarpunk cassette-futurism farmhouse-modern shipboard nightwire hana)

@@ -22,7 +22,8 @@ A tracker is a `device_tracker.*` entity:
 - **A phone with Home Assistant's app** (docs/mobile-app.md). Registering the phone adds its
   tracker to its account's person by itself, and removing the phone takes it off.
 - **A router or presence plugin**, which says `home` or `not_home` by whether it sees a device:
-  UniFi and OpenWrt (by the phones on the Wi-Fi, no app needed; docs/integrations.md).
+  UniFi, OpenWrt and FRITZ!Box (by the phones on the network, no app needed;
+  docs/integrations.md).
 
 Pick a person's trackers in their Edit sheet. A person can have up to 20; one tracker can belong
 to more than one person.

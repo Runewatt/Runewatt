@@ -51,6 +51,9 @@ token in a header, a public health check and seven tests against fake servers:
 OpenWrt follows: who is home from the Wi-Fi stations of OpenWrt routers and access points
 over ubus JSON-RPC (rpcd login, iwinfo or hostapd, DHCP leases for names), with native unit
 tests over answers in OpenWrt 23.05's formats: 84 integrations and two themes. A real router
+remains untested. FRITZ!Box follows: who is home from the box's host table, the internet
+connection and an optional guest Wi-Fi switch over TR-064 (digest auth, SOAP), with native unit
+tests over answers in FRITZ!OS 7's formats: 85 integrations and two themes. A real FRITZ!Box
 remains untested.
 
 | Initially withheld integration | Audit evidence | Requirement to return / current status |
@@ -104,6 +107,7 @@ providers share a test module; the preview module tests only status/contract beh
 | [ecowitt](../plugins/ecowitt/src/lib.rs) | [ecowitt](../crates/runewatt-plugin-harness/tests/plugins/ecowitt.rs) | Included |
 | [elgato](../plugins/elgato/src/lib.rs) | [elgato](../crates/runewatt-plugin-harness/tests/plugins/elgato.rs) | Included |
 | [esphome](../plugins/esphome/src/lib.rs) | [esphome](../crates/runewatt-plugin-harness/tests/plugins/esphome.rs) | Included |
+| [fritzbox](../plugins/fritzbox/src/lib.rs) | [native unit tests](../plugins/fritzbox/src/tr064.rs) | Included; live FRITZ!Box verification outstanding |
 | [frigate](../plugins/frigate/src/lib.rs) | [frigate](../crates/runewatt-plugin-harness/tests/plugins/frigate.rs) | Included |
 | [fronius](../plugins/fronius/src/lib.rs) | [fronius](../crates/runewatt-plugin-harness/tests/plugins/fronius.rs) | Included |
 | [google-drive](../plugins/google-drive/src/lib.rs) | [google_drive](../crates/runewatt-plugin-harness/tests/plugins/google_drive.rs) | Included |

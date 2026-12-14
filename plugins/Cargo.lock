@@ -764,6 +764,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "fritzbox"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "md-5",
+ "router-presence",
+ "runewatt-plugin-sdk",
+ "serde",
+]
+
+[[package]]
 name = "fronius"
 version = "0.1.0"
 dependencies = [

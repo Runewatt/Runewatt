@@ -1,0 +1,16 @@
+{
+  "entity": {
+    "sensor": {
+      "connection": { "name": "Connection" },
+      "external_ip": { "name": "External IP address" },
+      "max_download": { "name": "Line download speed" },
+      "max_upload": { "name": "Line upload speed" }
+    },
+    "binary_sensor": {
+      "internet": { "name": "Internet" }
+    },
+    "switch": {
+      "guest_wifi": { "name": "Guest Wi-Fi" }
+    }
+  }
+}

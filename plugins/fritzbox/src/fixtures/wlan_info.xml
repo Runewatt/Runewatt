@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
+<s:Body>
+<u:GetInfoResponse xmlns:u="urn:dslforum-org:service:WLANConfiguration:3">
+<NewEnable>0</NewEnable>
+<NewStatus>Disabled</NewStatus>
+<NewMaxBitRate>Auto</NewMaxBitRate>
+<NewChannel>6</NewChannel>
+<NewSSID>Guests &amp; Friends</NewSSID>
+<NewBeaconType>11i</NewBeaconType>
+<NewX_AVM-DE_PossibleBeaconTypes>None,11i,WPAand11i,11iandWPA3</NewX_AVM-DE_PossibleBeaconTypes>
+<NewMACAddressControlEnabled>0</NewMACAddressControlEnabled>
+<NewStandard>n</NewStandard>
+<NewBSSID>3C:A6:2F:00:11:22</NewBSSID>
+<NewBasicEncryptionModes>None</NewBasicEncryptionModes>
+<NewBasicAuthenticationMode>None</NewBasicAuthenticationMode>
+<NewMaxCharsSSID>32</NewMaxCharsSSID>
+<NewMinCharsSSID>1</NewMinCharsSSID>
+<NewAllowedCharsSSID>0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz !"#$%&amp;'()*+,-./:;&lt;=&gt;?@[\]^_`{|}~</NewAllowedCharsSSID>
+<NewMinCharsPSK>64</NewMinCharsPSK>
+<NewMaxCharsPSK>64</NewMaxCharsPSK>
+<NewAllowedCharsPSK>0123456789ABCDEFabcdef</NewAllowedCharsPSK>
+</u:GetInfoResponse>
+</s:Body>
+</s:Envelope>

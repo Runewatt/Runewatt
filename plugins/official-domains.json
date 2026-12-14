@@ -19,6 +19,7 @@
   "elgato": "runewatt.elgato",
   "esphome_native": "runewatt.esphome",
   "frigate": "runewatt.frigate",
+  "fritzbox": "runewatt.fritzbox",
   "fronius": "runewatt.fronius",
   "google_drive": "runewatt.google_drive",
   "gotify": "runewatt.gotify",

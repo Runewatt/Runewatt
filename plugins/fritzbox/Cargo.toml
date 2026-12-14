@@ -1,0 +1,17 @@
+[package]
+name = "fritzbox"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+router-presence.workspace = true
+runewatt-plugin-sdk.workspace = true
+serde.workspace = true
+getrandom.workspace = true
+# TR-064 logins are HTTP digest auth with MD5.
+md-5 = { version = "0.10", default-features = false }

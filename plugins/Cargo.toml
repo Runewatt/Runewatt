@@ -5,7 +5,7 @@ resolver = "3"
 members = [
     "xtool-protocol", "xtool", "miele", "subzero", "lg-thinq",
     "caldav", "caldav-common", "caldav-todo",
-    "router-presence", "openwrt",
+    "router-presence", "openwrt", "fritzbox",
     "open-meteo",
     "notification-common", "telegram", "discord", "slack", "matrix", "ntfy", "pushover", "gotify",
     # SDK examples and security fixtures
