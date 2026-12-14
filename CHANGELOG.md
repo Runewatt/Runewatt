@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.23 (2026-12-14)
+
+- Hovering the rail or the settings list no longer nudges the page: the main area and the rail keep room for their scrollbars, and a check fails any hover style that changes layout.
+
 ## v0.9.22 (2026-12-14)
 
 - UniFi Protect 0.2.0 signs in with a local account's username and password from UniFi Protect > People (an API key still works), with live events, snapshots and video streams over that session.
