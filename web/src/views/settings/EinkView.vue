@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
+import { useBusy, vBusy } from '@/composables/busy'
 import { relative } from '@/utils/time'
 import { domainOf, entityName } from '@/utils/entity'
 import { t } from '@/i18n'
@@ -115,26 +116,33 @@ async function call<T = unknown>(msg: { type: string } & Record<string, unknown>
   }
 }
 
+// Which add/remove/next buttons are waiting on the server, by a per-row key.
+const work = useBusy()
+
 // ---- adding ----
 const names = ref<Record<string, string>>({})
 const code = ref('')
-async function addWaiting(c: string, name?: string) {
-  const r = await call<Frame>({ type: 'runewatt/eink/add', code: c, ...(name?.trim() ? { name: name.trim() } : {}) })
-  if (r) {
-    toasts.push(t('ek.added', { name: r.name }), 'success')
-    code.value = ''
-    await load()
-  }
+function addWaiting(c: string, name: string | undefined, key: string) {
+  return work.run(key, async () => {
+    const r = await call<Frame>({ type: 'runewatt/eink/add', code: c, ...(name?.trim() ? { name: name.trim() } : {}) })
+    if (r) {
+      toasts.push(t('ek.added', { name: r.name }), 'success')
+      code.value = ''
+      await load()
+    }
+  })
 }
 const link = ref({ name: '', width: 800, height: 480, palette: 'mono' })
 const addingLink = ref(false)
-async function addLink() {
-  const r = await call<Frame>({ type: 'runewatt/eink/add', ...link.value })
-  if (r) {
-    addingLink.value = false
-    link.value = { name: '', width: 800, height: 480, palette: 'mono' }
-    await load()
-  }
+function addLink() {
+  return work.run('link', async () => {
+    const r = await call<Frame>({ type: 'runewatt/eink/add', ...link.value })
+    if (r) {
+      addingLink.value = false
+      link.value = { name: '', width: 800, height: 480, palette: 'mono' }
+      await load()
+    }
+  })
 }
 
 // OpenEPaperLink tags: ask the access point what it knows, then add tags from the list.
@@ -147,7 +155,7 @@ function openTags() {
   if (addingTags.value && !ap.value) ap.value = frames.value.find((f) => f.kind === 'oepl' && f.ap)?.ap?.replace(/^http:\/\//, '') ?? ''
 }
 async function findTags() {
-  if (!ap.value.trim()) return
+  if (finding.value || !ap.value.trim()) return
   finding.value = true
   try {
     const r = await call<{ ap: string; tags: Tag[] }>({ type: 'runewatt/eink/oepl_tags', ap: ap.value.trim() })
@@ -167,38 +175,53 @@ function tagAbout(tag: Tag) {
   parts.push(tag.last_seen ? t('ek.seen', { when: relative(tag.last_seen, '') }) : t('ek.never_seen'))
   return parts.join(' · ')
 }
-async function addTag(tag: Tag) {
-  const r = await call<Frame>({
-    type: 'runewatt/eink/add',
-    ap: ap.value.trim(),
-    mac: tag.mac,
-    name: tag.alias || (tag.model ? `${tag.model} ${tag.mac.slice(-4)}` : tag.mac),
-    width: tag.width,
-    height: tag.height,
-    ...(tag.model ? { model: tag.model } : {}),
+function addTag(tag: Tag) {
+  return work.run(`tag:${tag.mac}`, async () => {
+    const r = await call<Frame>({
+      type: 'runewatt/eink/add',
+      ap: ap.value.trim(),
+      mac: tag.mac,
+      name: tag.alias || (tag.model ? `${tag.model} ${tag.mac.slice(-4)}` : tag.mac),
+      width: tag.width,
+      height: tag.height,
+      ...(tag.model ? { model: tag.model } : {}),
+    })
+    if (r) {
+      toasts.push(t('ek.added', { name: r.name }), 'success')
+      tag.added = true
+      await load()
+    }
   })
-  if (r) {
-    toasts.push(t('ek.added', { name: r.name }), 'success')
-    tag.added = true
-    await load()
-  }
 }
 
 // ---- changing ----
+// Frames with a field change on its way to the server, counted so quick edits each show.
+const changing = reactive(new Map<string, number>())
 async function change(f: Frame, field: string, value: unknown) {
-  const r = await call<Frame>({ type: 'runewatt/eink/update', id: f.id, [field]: value })
-  if (r) await load()
+  changing.set(f.id, (changing.get(f.id) ?? 0) + 1)
+  try {
+    const r = await call<Frame>({ type: 'runewatt/eink/update', id: f.id, [field]: value })
+    if (r) await load()
+  } finally {
+    const n = (changing.get(f.id) ?? 1) - 1
+    if (n > 0) changing.set(f.id, n)
+    else changing.delete(f.id)
+  }
 }
 function rename(f: Frame, e: Event) {
   const name = (e.target as HTMLInputElement).value.trim()
   if (name && name !== f.name) void change(f, 'name', name)
 }
-async function next(f: Frame) {
-  if (await call({ type: 'runewatt/eink/next', id: f.id }) !== null) toasts.push(t('ek.next_done', { name: f.name }), 'success')
+function next(f: Frame) {
+  return work.run(`next:${f.id}`, async () => {
+    if (await call({ type: 'runewatt/eink/next', id: f.id }) !== null) toasts.push(t('ek.next_done', { name: f.name }), 'success')
+  })
 }
 async function remove(f: Frame) {
-  if (!confirm(t('ek.confirm_remove', { name: f.name }))) return
-  if (await call({ type: 'runewatt/eink/remove', id: f.id }) !== null) await load()
+  if (work.is(`remove:${f.id}`) || !confirm(t('ek.confirm_remove', { name: f.name }))) return
+  await work.run(`remove:${f.id}`, async () => {
+    if (await call({ type: 'runewatt/eink/remove', id: f.id }) !== null) await load()
+  })
 }
 async function copy(text: string) {
   try {
@@ -285,9 +308,13 @@ async function upload(e: Event) {
   const input = e.target as HTMLInputElement
   const files = [...(input.files ?? [])]
   input.value = ''
-  const s = await hass.freshHttpSession()
-  if (!s || !files.length) return
+  if (uploading.value || !files.length) return
   uploading.value = files.length
+  const s = await hass.freshHttpSession()
+  if (!s) {
+    uploading.value = 0
+    return
+  }
   let failed = 0
   for (const file of files) {
     try {
@@ -311,12 +338,14 @@ async function upload(e: Event) {
   await load()
 }
 async function removePhoto(p: Photo) {
-  if (!confirm(t('ek.confirm_remove_photo', { name: p.name }))) return
-  if (await call({ type: 'runewatt/eink/remove_photo', id: p.id }) !== null) {
-    const url = thumbs.value[p.id]
-    if (url) URL.revokeObjectURL(url)
-    await load()
-  }
+  if (work.is(`photo:${p.id}`) || !confirm(t('ek.confirm_remove_photo', { name: p.name }))) return
+  await work.run(`photo:${p.id}`, async () => {
+    if (await call({ type: 'runewatt/eink/remove_photo', id: p.id }) !== null) {
+      const url = thumbs.value[p.id]
+      if (url) URL.revokeObjectURL(url)
+      await load()
+    }
+  })
 }
 </script>
 
@@ -336,12 +365,12 @@ async function removePhoto(p: Photo) {
           <code data-testid="eink-server-url">{{ serverUrl }}</code>
           <button type="button" class="btn btn-small" @click="copy(serverUrl)"><Icon name="copy" :size="15" />{{ t('ek.copy') }}</button>
         </div>
-        <form class="row" @submit.prevent="addWaiting(code)">
+        <form class="row" @submit.prevent="addWaiting(code, undefined, 'code')">
           <label class="field">
             <span>{{ t('ek.code') }}</span>
             <input v-model="code" class="input mono code-in" maxlength="6" autocapitalize="characters" spellcheck="false" placeholder="ABC234" data-testid="eink-code" />
           </label>
-          <button type="submit" class="btn btn-primary" :disabled="code.trim().length !== 6">{{ t('ek.add') }}</button>
+          <button v-busy="work.is('code')" type="submit" class="btn btn-primary" :disabled="code.trim().length !== 6 && !work.is('code')">{{ t('ek.add') }}</button>
         </form>
 
         <div v-if="waiting.length" class="waiting" data-testid="eink-waiting">
@@ -351,7 +380,7 @@ async function removePhoto(p: Photo) {
               <span class="badge mono">{{ f.code }}</span>
               <span class="meta">{{ about(f) }}<template v-if="f.mac"> · {{ f.mac }}</template></span>
               <input v-model="names[f.id]" class="input name-in" :placeholder="t('ek.name_it')" :aria-label="t('ek.name_for', { code: f.code })" />
-              <button type="button" class="btn btn-small btn-primary" @click="addWaiting(f.code, names[f.id])">{{ t('ek.add') }}</button>
+              <button v-busy="work.is(`wait:${f.id}`)" type="button" class="btn btn-small btn-primary" @click="addWaiting(f.code, names[f.id], `wait:${f.id}`)">{{ t('ek.add') }}</button>
             </li>
           </ul>
         </div>
@@ -374,7 +403,7 @@ async function removePhoto(p: Photo) {
               <span>{{ t('ek.ap') }}</span>
               <input v-model="ap" class="input mono" placeholder="192.168.1.40" spellcheck="false" autocapitalize="off" data-testid="eink-ap" />
             </label>
-            <button type="submit" class="btn btn-primary" :disabled="!ap.trim() || finding">{{ finding ? t('ek.finding') : t('ek.find_tags') }}</button>
+            <button v-busy="finding" type="submit" class="btn btn-primary" :disabled="!ap.trim() && !finding">{{ t('ek.find_tags') }}</button>
           </form>
           <p v-if="tags && !tags.length" class="hint">{{ t('ek.no_tags') }}</p>
           <ul v-if="tags?.length" class="list">
@@ -382,7 +411,7 @@ async function removePhoto(p: Photo) {
               <span class="tag-name">{{ tagName(tag) }}</span>
               <span class="meta">{{ tagAbout(tag) }}</span>
               <span v-if="tag.added" class="badge done">{{ t('ek.tag_added') }}</span>
-              <button v-else type="button" class="btn btn-small btn-primary" :disabled="!tag.width || !tag.height" @click="addTag(tag)">{{ t('ek.add') }}</button>
+              <button v-else v-busy="work.is(`tag:${tag.mac}`)" type="button" class="btn btn-small btn-primary" :disabled="!tag.width || !tag.height" @click="addTag(tag)">{{ t('ek.add') }}</button>
             </li>
           </ul>
         </div>
@@ -405,17 +434,17 @@ async function removePhoto(p: Photo) {
               <option v-for="p in PALETTES" :key="p" :value="p">{{ paletteName(p) }}</option>
             </select>
           </label>
-          <button type="submit" class="btn btn-primary">{{ t('ek.add') }}</button>
+          <button v-busy="work.is('link')" type="submit" class="btn btn-primary">{{ t('ek.add') }}</button>
         </form>
         <p v-if="loaded && !added.length" class="hint">{{ t('ek.none') }}</p>
-        <article v-for="f in added" :key="f.id" class="frame" :data-frame="f.id">
+        <article v-for="f in added" :key="f.id" class="frame" :data-frame="f.id" :aria-busy="changing.has(f.id) || undefined">
           <div class="screen" :style="{ aspectRatio: `${f.width} / ${f.height}` }">
             <img v-if="f.showing" :src="`${serverUrl}${f.showing}`" :alt="t('ek.showing', { name: f.name })" />
             <span v-else class="hint">{{ t('ek.not_yet') }}</span>
           </div>
           <div class="details">
             <input class="input title-in" :value="f.name" maxlength="80" :aria-label="t('nd.name')" @change="rename(f, $event)" />
-            <p class="meta">{{ about(f) }}</p>
+            <p class="meta">{{ about(f) }} <span class="busy-spinner" :class="{ on: changing.has(f.id) }" aria-hidden="true" /></p>
             <div class="row">
               <label class="field">
                 <span>{{ t('ek.show') }}<NewPip id="eink-dashboards" /></span>
@@ -477,9 +506,9 @@ async function removePhoto(p: Photo) {
               <button type="button" class="btn btn-small" @click="copy(`${serverUrl}${f.link}`)"><Icon name="copy" :size="15" />{{ t('ek.copy') }}</button>
             </div>
             <div class="foot">
-              <button v-if="f.show !== 'dashboard'" type="button" class="btn btn-small" :disabled="!photos.length" @click="next(f)"><Icon name="next" :size="15" />{{ t('ek.next') }}</button>
+              <button v-if="f.show !== 'dashboard'" v-busy="work.is(`next:${f.id}`)" type="button" class="btn btn-small" :disabled="!photos.length" @click="next(f)"><Icon name="next" :size="15" />{{ t('ek.next') }}</button>
               <span class="grow"></span>
-              <button type="button" class="icon-btn" :aria-label="t('ek.remove_x', { name: f.name })" @click="remove(f)"><Icon name="trash" :size="18" /></button>
+              <button v-busy="work.is(`remove:${f.id}`)" type="button" class="icon-btn" :aria-label="t('ek.remove_x', { name: f.name })" @click="remove(f)"><Icon name="trash" :size="18" /></button>
             </div>
           </div>
         </article>
@@ -489,8 +518,8 @@ async function removePhoto(p: Photo) {
         <div class="head">
           <h2>{{ t('ek.photos') }} <span v-if="photos.length" class="count">{{ photos.length }}</span></h2>
           <input ref="fileInput" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden @change="upload" />
-          <button type="button" class="btn btn-primary" :disabled="uploading > 0" data-testid="eink-upload" @click="fileInput?.click()">
-            <Icon name="upload" :size="18" />{{ uploading ? t('ek.uploading', { count: uploading }) : t('ek.add_photos') }}
+          <button v-busy="uploading > 0" type="button" class="btn btn-primary" data-testid="eink-upload" @click="fileInput?.click()">
+            <Icon name="upload" :size="18" />{{ t('ek.add_photos') }}
           </button>
         </div>
         <p class="hint">{{ t('ek.photos_how') }}</p>
@@ -499,7 +528,7 @@ async function removePhoto(p: Photo) {
           <li v-for="p in visible" :key="p.id">
             <img v-if="thumbs[p.id]" :src="thumbs[p.id]" :alt="p.name" loading="lazy" />
             <span v-else class="ph" aria-hidden="true"><Icon name="image" :size="24" /></span>
-            <button type="button" class="icon-btn rm" :aria-label="t('ek.remove_x', { name: p.name })" @click="removePhoto(p)"><Icon name="trash" :size="16" /></button>
+            <button v-busy="work.is(`photo:${p.id}`)" type="button" class="icon-btn rm" :aria-label="t('ek.remove_x', { name: p.name })" @click="removePhoto(p)"><Icon name="trash" :size="16" /></button>
           </li>
         </ul>
         <button v-if="photos.length > visible.length" type="button" class="btn btn-small more" @click="showMore">{{ t('ek.more', { count: photos.length - visible.length }) }}</button>

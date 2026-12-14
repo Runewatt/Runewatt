@@ -7,6 +7,7 @@ import { t } from '@/i18n'
 import { markSeen, NEW_SETTINGS } from '@/news'
 import { display, parse, sameValue, type Setting, type SettingValue } from '@/settings/model'
 import { useServerSettings } from '@/stores/settings'
+import { vBusy } from '@/composables/busy'
 
 const props = defineProps<{ setting: Setting; pending: boolean }>()
 const store = useServerSettings()
@@ -37,6 +38,7 @@ const justSaved = ref(false)
 let savedTimer: ReturnType<typeof setTimeout> | undefined
 
 async function send(value: SettingValue | null) {
+  if (busy.value) return
   const msg = await store.update({ [props.setting.key]: value })
   if (msg) {
     error.value = msg
@@ -121,19 +123,19 @@ const describedBy = computed(() => [props.setting.help && `${id.value}-help`, er
       <span v-else-if="pending" class="pill pill-warn">{{ t('sf.restart') }}</span>
       <span v-else-if="setting.applies === 'restart'" class="pill">{{ t('sf.after_restart') }}</span>
       <span class="status" aria-live="polite">
-        <span v-if="busy">{{ t('eg.saving') }}</span>
+        <span v-if="busy"><span class="busy-spinner on" aria-hidden="true" /> {{ t('eg.saving') }}</span>
         <span v-else-if="justSaved" class="ok"><Icon name="check" :size="14" />{{ t('ed.saved') }}</span>
       </span>
     </div>
 
     <div class="control">
       <label v-if="k.type === 'bool'" class="switch">
-        <input data-1p-ignore :id="id" type="checkbox" role="switch" :checked="Boolean(setting.value)" :disabled="busy" :aria-describedby="describedBy" @change="commit(($event.target as HTMLInputElement).checked)" />
+        <input data-1p-ignore :id="id" type="checkbox" role="switch" :checked="Boolean(setting.value)" :aria-busy="busy || undefined" :aria-describedby="describedBy" @change="commit(($event.target as HTMLInputElement).checked)" />
         <span class="track" aria-hidden="true"><span class="thumb"></span></span>
         <span class="state">{{ setting.value ? t('ce.on') : t('sf.off') }}</span>
       </label>
 
-      <select data-1p-ignore v-else-if="k.type === 'choice'" :id="id" class="input" :value="setting.value" :disabled="busy" :aria-describedby="describedBy" @change="commit(($event.target as HTMLSelectElement).value)">
+      <select data-1p-ignore v-else-if="k.type === 'choice'" :id="id" class="input" :value="setting.value" :aria-busy="busy || undefined" :aria-describedby="describedBy" @change="commit(($event.target as HTMLSelectElement).value)">
         <option v-for="c in k.choices" :key="c.value" :value="c.value">{{ c.label }}</option>
       </select>
 
@@ -177,10 +179,10 @@ const describedBy = computed(() => [props.setting.help && `${id.value}-help`, er
         <span v-if="setting.unit" class="unit">{{ setting.unit }}</span>
       </div>
 
-      <button v-if="setting.saved && isSecret" type="button" class="btn btn-ghost btn-small reset" :disabled="busy" :title="t('sf.remove_saved', { name: setting.label.toLowerCase() })" @click="send(null)">
+      <button v-if="setting.saved && isSecret" v-busy="busy" type="button" class="btn btn-ghost btn-small reset" :title="t('sf.remove_saved', { name: setting.label.toLowerCase() })" @click="send(null)">
         <Icon name="trash" :size="16" />{{ t('ap.remove') }}
       </button>
-      <button v-else-if="setting.saved" type="button" class="btn btn-ghost btn-small reset" :disabled="busy" :title="t('sf.back_to', { value: defaultText })" @click="send(null)">
+      <button v-else-if="setting.saved" v-busy="busy" type="button" class="btn btn-ghost btn-small reset" :title="t('sf.back_to', { value: defaultText })" @click="send(null)">
         <Icon name="undo" :size="16" />{{ t('gen.reset') }}
       </button>
     </div>

@@ -2,7 +2,7 @@
 // Settings › Server › Updates in one compact panel: what's running and what's out, Check now, when Runewatt updates
 // itself, whether official plugins do, and what the last check did with each plugin. It stands in for the
 // server_updates and server_update_hour fields, and also sets plugin_auto_update (kept on Plugins › Catalog too).
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import NewPip from '@/components/NewPip.vue'
 import { t } from '@/i18n'
@@ -12,6 +12,7 @@ import { hourText, useUpdates, type PluginOutcome } from '@/settings/updates'
 import { usePlugins } from '@/stores/plugins'
 import { useServerSettings } from '@/stores/settings'
 import { useToasts } from '@/stores/toasts'
+import { vBusy } from '@/composables/busy'
 
 const store = useServerSettings()
 const plugins = usePlugins()
@@ -35,8 +36,13 @@ const MODES = [
   { v: 'now', label: 'upd.now' },
 ] as const
 
+/** The mode button last pressed, until the server has answered. */
+const pressed = ref<string | null>(null)
+
 async function set(key: string, value: SettingValue) {
-  const msg = await store.update({ [key]: value })
+  if (saving.value) return
+  if (key === 'server_updates') pressed.value = String(value)
+  const msg = await store.update({ [key]: value }).finally(() => { pressed.value = null })
   if (msg) {
     toasts.push(msg, 'error')
     return
@@ -67,9 +73,7 @@ const reviewLink = (o: PluginOutcome) => ({ path: '/plugins', query: { update: o
       </div>
       <span class="check">
         <NewPip id="check-updates" />
-        <button class="btn btn-small" type="button" :disabled="busy" data-testid="check-updates" @click="check">
-          {{ busy ? t('upd.checking') : t('upd.check') }}
-        </button>
+        <button v-busy="busy" class="btn btn-small" type="button" data-testid="check-updates" @click="check">{{ t('upd.check') }}</button>
       </span>
     </div>
     <p v-if="view?.problem" class="problem" role="alert">{{ t('upd.problem', { problem: view.problem }) }}</p>
@@ -85,7 +89,7 @@ const reviewLink = (o: PluginOutcome) => ({ path: '/plugins', query: { update: o
             type="button"
             role="radio"
             :aria-checked="mode === m.v"
-            :disabled="saving"
+            v-busy="pressed === m.v"
             @click="mode !== m.v && set('server_updates', m.v)"
           >
             {{ t(m.label) }}
@@ -93,9 +97,10 @@ const reviewLink = (o: PluginOutcome) => ({ path: '/plugins', query: { update: o
         </div>
         <label v-if="mode === 'nightly'" class="hour">
           {{ t('upd.at') }}
-          <select :value="hour" :disabled="saving" data-testid="update-hour" @change="set('server_update_hour', Number(($event.target as HTMLSelectElement).value))">
+          <select :value="hour" :aria-busy="store.saving.has('server_update_hour') || undefined" data-testid="update-hour" @change="set('server_update_hour', Number(($event.target as HTMLSelectElement).value))">
             <option v-for="h in 24" :key="h" :value="h - 1">{{ hourText(h - 1) }}</option>
           </select>
+          <span class="busy-spinner" :class="{ on: store.saving.has('server_update_hour') }" aria-hidden="true" />
         </label>
       </div>
     </div>
@@ -107,12 +112,13 @@ const reviewLink = (o: PluginOutcome) => ({ path: '/plugins', query: { update: o
           type="checkbox"
           role="switch"
           :checked="autoPlugins.value === true"
-          :disabled="saving"
+          :aria-busy="store.saving.has('plugin_auto_update') || undefined"
           data-testid="update-plugins"
           @change="set('plugin_auto_update', ($event.target as HTMLInputElement).checked)"
         />
         <span class="track" aria-hidden="true"><span class="thumb"></span></span>
         {{ t('upd.plugins_auto') }}
+        <span class="busy-spinner" :class="{ on: store.saving.has('plugin_auto_update') }" aria-hidden="true" />
       </span>
     </label>
 

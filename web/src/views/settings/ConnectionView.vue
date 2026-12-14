@@ -3,8 +3,10 @@ import Icon from '@/components/Icon.vue'
 import { t, type Key } from '@/i18n'
 import type { ConnectionStatus } from '@/ha/client'
 import { useHass } from '@/stores/hass'
+import { useBusy, vBusy } from '@/composables/busy'
 
 const hass = useHass()
+const busy = useBusy()
 const STATUS: Record<ConnectionStatus, Key> = {
   idle: 'cn.idle',
   connecting: 'status.connecting',
@@ -28,7 +30,7 @@ const STATUS: Record<ConnectionStatus, Key> = {
       <dt>{{ t('cn.status') }}</dt>
       <dd>{{ t(STATUS[hass.status]) }}</dd>
     </dl>
-    <button class="btn btn-danger" type="button" @click="hass.logout()"><Icon name="logout" :size="18" />{{ t('op.sign_out') }}</button>
+    <button v-busy="busy.is()" class="btn btn-danger" type="button" @click="busy.run(hass.logout)"><Icon name="logout" :size="18" />{{ t('op.sign_out') }}</button>
   </section>
 </template>
 

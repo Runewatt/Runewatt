@@ -7,6 +7,7 @@ import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
+import { vBusy } from '@/composables/busy'
 import { locale, t } from '@/i18n'
 import { relativeTime } from '@/utils/entity'
 import { bytes, concerns, duration, type HealthReport } from '@/utils/health'
@@ -24,7 +25,7 @@ let lateTimer: ReturnType<typeof setTimeout> | undefined
 let wentAway = false
 
 async function load() {
-  if (!hass.conn) return
+  if (!hass.conn || loading.value) return
   loading.value = true
   try {
     const sent = Date.now()
@@ -85,8 +86,8 @@ watch(() => hass.status, (s) => {
   <section class="health">
     <p class="hint">{{ t('hl.intro') }}<NewPip id="health-restart" /></p>
     <div class="bar">
-      <button class="btn btn-small btn-ghost" type="button" :disabled="loading || restart !== 'idle'" @click="load"><Icon name="restart" :size="16" />{{ t('tk.refresh') }}</button>
-      <button class="btn btn-small btn-danger" type="button" :disabled="restart !== 'idle' || !report" data-testid="restart" @click="doRestart"><Icon name="power" :size="16" />{{ t('hl.restart') }}</button>
+      <button v-busy="loading" class="btn btn-small btn-ghost" type="button" :disabled="restart !== 'idle'" @click="load"><Icon name="restart" :size="16" />{{ t('tk.refresh') }}</button>
+      <button v-busy="restart !== 'idle'" class="btn btn-small btn-danger" type="button" :disabled="!report" data-testid="restart" @click="doRestart"><Icon name="power" :size="16" />{{ t('hl.restart') }}</button>
     </div>
     <p v-if="restart === 'restarting' || restart === 'asking'" class="notice" role="status">{{ t('hl.restarting') }}</p>
     <p v-else-if="restart === 'late'" class="notice warn" role="status">{{ t('hl.restart_late') }}</p>

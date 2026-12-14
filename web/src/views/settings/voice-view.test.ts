@@ -12,6 +12,7 @@ const fakeHass = reactive({
   conn: { sendMessagePromise: send } as unknown,
   entities: {} as Record<string, { state: string; attributes: Record<string, unknown> }>,
   callService,
+  pending: () => false,
 })
 vi.mock('@/stores/hass', () => ({ useHass: () => fakeHass }))
 

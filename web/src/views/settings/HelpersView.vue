@@ -10,6 +10,7 @@ import { stateLabel } from '@/utils/entity'
 import { markSeen } from '@/news'
 import { locale, slotted, t as tr } from '@/i18n'
 import { vRoving } from '@/composables/roving'
+import { useBusy, vBusy } from '@/composables/busy'
 import {
   ALARM_CODE,
   ALARM_MODES,
@@ -73,7 +74,10 @@ watch(kind, (k) => {
   problem.value = ''
 })
 
+const busy = useBusy()
+
 async function create() {
+  if (creating.value) return
   const was = editing.value
   const f = was ? helperPatch(was.domain, was.item, fields) : helperFields(kind.value, fields)
   if (typeof f === 'string') {
@@ -218,7 +222,7 @@ const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*
             </button>
             <span class="state">{{ h.state }}</span>
             <button type="button" class="icon-btn" :aria-label="tr('hp.edit_x', { name: h.item.name })" :aria-pressed="editing?.domain === g.domain && editing.item.id === h.item.id" data-testid="helper-edit" @click="edit(g.domain, h.item)"><Icon name="edit" :size="18" /></button>
-            <button type="button" class="icon-btn" :aria-label="tr('hp.delete_x', { name: h.item.name })" data-testid="helper-delete" @click="remove(g.domain, h.item)"><Icon name="trash" :size="18" /></button>
+            <button v-busy="busy.is(`delete:${h.item.id}`)" type="button" class="icon-btn" :aria-label="tr('hp.delete_x', { name: h.item.name })" data-testid="helper-delete" @click="busy.run(`delete:${h.item.id}`, () => remove(g.domain, h.item))"><Icon name="trash" :size="18" /></button>
           </li>
         </ul>
       </section>
@@ -472,7 +476,7 @@ const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*
           <p v-if="problem" class="err wide" role="alert">{{ problem }}</p>
           <p v-if="editing" class="hint wide">{{ tr('hp.edit_keeps') }}</p>
           <div class="wide actions">
-            <button type="submit" class="btn btn-primary" :disabled="creating" data-testid="helper-create">
+            <button v-busy="creating" type="submit" class="btn btn-primary" data-testid="helper-create">
               <template v-if="editing"><Icon name="check" :size="18" />{{ tr('hp.save') }}</template>
               <template v-else><Icon name="plus" :size="18" />{{ makeLabel }}</template>
             </button>

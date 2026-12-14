@@ -8,6 +8,7 @@ import { EXAMPLES, type CodeCardExample } from '@/codecards/examples'
 import { useHass } from '@/stores/hass'
 import { useServerSettings } from '@/stores/settings'
 import { useToasts } from '@/stores/toasts'
+import { useBusy, vBusy } from '@/composables/busy'
 import { slotted, t as tr, type Key } from '@/i18n'
 
 // Settings › Code cards (docs/code-cards.md, step 6): write a card, try it, and say what it may
@@ -38,6 +39,7 @@ const draft = ref<Draft | null>(null)
 /** The card as saved, or null for one not saved yet. */
 const original = ref<CodeCard | null>(null)
 const saving = ref(false)
+const busy = useBusy()
 
 const lines = (s: string) =>
   s
@@ -105,7 +107,7 @@ function save() {
 }
 async function store() {
   asking.value = null
-  if (!check.value?.ok) return
+  if (!check.value?.ok || saving.value) return
   saving.value = true
   try {
     const saved = await hass.conn!.sendMessagePromise<CodeCard>({ type: 'runewatt/code_cards/save', card: check.value.value })
@@ -214,7 +216,7 @@ onMounted(() => {
               <span class="cid">{{ c.id }}</span>
             </button>
             <span class="grants">{{ tr('cc.grants', { reads: c.reads.length, calls: c.calls.length }) }}</span>
-            <button type="button" class="icon-btn" :aria-label="tr('hp.delete_x', { name: c.name })" @click="remove(c)"><Icon name="trash" :size="18" /></button>
+            <button v-busy="busy.is(`delete:${c.id}`)" type="button" class="icon-btn" :aria-label="tr('hp.delete_x', { name: c.name })" @click="busy.run(`delete:${c.id}`, () => remove(c))"><Icon name="trash" :size="18" /></button>
           </li>
         </ul>
       </section>
@@ -276,7 +278,7 @@ onMounted(() => {
           <div class="foot">
             <span class="grow"></span>
             <button type="button" class="btn btn-ghost" @click="close">{{ tr('dr.close') }}</button>
-            <button type="submit" class="btn btn-primary" :disabled="errors.length > 0 || saving || !dirty" data-testid="code-card-save">{{ tr('gen.save') }}</button>
+            <button v-busy="saving" type="submit" class="btn btn-primary" :disabled="errors.length > 0 || (!dirty && !saving)" data-testid="code-card-save">{{ tr('gen.save') }}</button>
           </div>
         </form>
 

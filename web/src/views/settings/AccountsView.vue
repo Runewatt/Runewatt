@@ -13,6 +13,7 @@ import { usePeople, type Person } from '@/stores/people'
 import { isAdmin, MIN_PASSWORD, useAccounts, type Account, type Passkey } from '@/stores/accounts'
 import { useToasts } from '@/stores/toasts'
 import { useTokens } from '@/stores/tokens'
+import { useBusy, vBusy } from '@/composables/busy'
 import { locale, slotted, t as tr } from '@/i18n'
 
 const accounts = useAccounts()
@@ -45,7 +46,7 @@ async function changeOwn() {
   own.error = passwordProblem(own.next, own.again)
   own.done = null
   own.changed = false
-  if (own.error) return
+  if (own.error || own.busy) return
   own.busy = true
   own.error = await accounts.changeOwnPassword(own.current, own.next)
   own.busy = false
@@ -59,7 +60,7 @@ async function changeOwn() {
 /** The owner starts with only the access token printed on first start: give yourself a username and password. */
 async function giveMyself() {
   const me = mine.value
-  if (!me) return
+  if (!me || own.busy) return
   own.error = passwordProblem(own.next, own.again)
   own.done = null
   if (own.error) return
@@ -83,6 +84,8 @@ const firstRun = computed(() => {
   return tokens.list.find((t) => t.name === FIRST_RUN_TOKEN && t.created_by === me.id && !t.parent_id) ?? null
 })
 const firstRunConfirm = ref(false)
+/** Revoking the first-run token and renaming or removing a passkey, while the server answers. */
+const work = useBusy()
 async function revokeFirstRun() {
   const t = firstRun.value
   if (t && (await tokens.revoke(t.id))) firstRunConfirm.value = false
@@ -96,6 +99,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString(locale.value, { da
 const keyNote = (p: Passkey) => `${p.rp_id} · ${p.last_used_at ? tr('ac.last_used', { date: day(p.last_used_at) }) : tr('ac.added_on', { date: day(p.created_at) })}`
 
 async function addKey() {
+  if (pk.busy) return
   pk.busy = true
   pk.error = null
   const why = await accounts.addPasskey(deviceName())
@@ -132,6 +136,7 @@ function openAdd() {
 }
 
 async function submitAdd() {
+  if (add.busy) return
   add.error = add.name.trim() ? passwordProblem(add.password, add.again) : tr('ac.e_name')
   if (add.error) return
   add.busy = true
@@ -153,7 +158,6 @@ const edit = reactive({
   username: '',
   password: '',
   again: '',
-  busy: false,
   error: null as string | null,
   confirmRemove: false,
 })
@@ -164,21 +168,20 @@ const ownersSignIn = computed(() => !!editing.value?.is_owner && editing.value.i
 
 function openEdit(a: Account) {
   editing.value = a
-  Object.assign(edit, { name: a.name, admin: isAdmin(a), active: a.is_active, username: a.username ?? '', password: '', again: '', busy: false, error: null, confirmRemove: false })
+  Object.assign(edit, { name: a.name, admin: isAdmin(a), active: a.is_active, username: a.username ?? '', password: '', again: '', error: null, confirmRemove: false })
 }
 
 const fresh = () => accounts.list.find((a) => a.id === editing.value?.id) ?? null
 
+// Each part of the edit sheet saves on its own, under an `edit:` key of `work`.
 async function saveDetails() {
   const a = editing.value
   if (!a) return
-  edit.busy = true
   edit.error = await accounts.update(a.id, {
     ...(edit.name.trim() !== a.name && { name: edit.name.trim() }),
     ...(!locked.value && edit.admin !== isAdmin(a) && { admin: edit.admin }),
     ...(!locked.value && edit.active !== a.is_active && { is_active: edit.active }),
   })
-  edit.busy = false
   if (!edit.error) {
     editing.value = fresh()
     toasts.push(tr('ac.saved', { name: edit.name.trim() }), 'success')
@@ -190,9 +193,7 @@ async function savePassword() {
   if (!a) return
   edit.error = passwordProblem(edit.password, edit.again)
   if (edit.error) return
-  edit.busy = true
   edit.error = await accounts.setPassword(a, edit.password, edit.username)
-  edit.busy = false
   if (!edit.error) {
     edit.password = edit.again = ''
     toasts.push(a.username ? tr('ac.new_pw', { name: a.name }) : tr('ac.can_sign_in', { name: a.name, username: edit.username.trim().toLowerCase() }), 'success')
@@ -203,9 +204,7 @@ async function savePassword() {
 async function saveUsername() {
   const a = editing.value
   if (!a || !a.username || edit.username.trim().toLowerCase() === a.username) return
-  edit.busy = true
   edit.error = await accounts.setUsername(a, edit.username)
-  edit.busy = false
   if (!edit.error) {
     toasts.push(tr('ac.signs_in', { name: a.name, username: edit.username.trim().toLowerCase() }), 'success')
     editing.value = fresh()
@@ -215,9 +214,7 @@ async function saveUsername() {
 async function remove() {
   const a = editing.value
   if (!a) return
-  edit.busy = true
   edit.error = await accounts.remove(a)
-  edit.busy = false
   if (!edit.error) {
     editing.value = null
     toasts.push(tr('ac.removed', { name: a.name }), 'success')
@@ -240,15 +237,16 @@ const trackerChoices = computed(() => {
 })
 /** Accounts a person can be tied to: ones no one else has. */
 const freeAccounts = computed(() => people.value.filter((a) => !persons.list.some((p) => p.user_id === a.id && p.id !== who.id)))
-const who = reactive({ open: false, id: '' as string, name: '', user: '' as string, trackers: [] as string[], busy: false, error: null as string | null, confirmRemove: false })
+const who = reactive({ open: false, id: '' as string, name: '', user: '' as string, trackers: [] as string[], busy: '' as '' | 'save' | 'remove', error: null as string | null, confirmRemove: false })
 
 function openPerson(p?: Person) {
-  Object.assign(who, { open: true, id: p?.id ?? '', name: p?.name ?? '', user: p?.user_id ?? '', trackers: [...(p?.device_trackers ?? [])], busy: false, error: null, confirmRemove: false })
+  Object.assign(who, { open: true, id: p?.id ?? '', name: p?.name ?? '', user: p?.user_id ?? '', trackers: [...(p?.device_trackers ?? [])], busy: '', error: null, confirmRemove: false })
 }
 async function savePerson() {
-  who.busy = true
+  if (who.busy) return
+  who.busy = 'save'
   who.error = await persons.save({ name: who.name.trim(), user_id: who.user || null, device_trackers: who.trackers }, who.id || undefined)
-  who.busy = false
+  who.busy = ''
   if (!who.error) {
     markSeen('people')
     who.open = false
@@ -256,11 +254,11 @@ async function savePerson() {
 }
 async function removePerson() {
   const p = persons.list.find((x) => x.id === who.id)
-  if (!p) return
+  if (!p || who.busy) return
   if (!who.confirmRemove) return void (who.confirmRemove = true)
-  who.busy = true
+  who.busy = 'remove'
   who.error = await persons.remove(p)
-  who.busy = false
+  who.busy = ''
   if (!who.error) {
     who.open = false
     toasts.push(tr('ac.removed', { name: p.name }), 'success')
@@ -295,7 +293,7 @@ async function removePerson() {
         <label class="field"><span>{{ tr('ac.current') }}</span><input v-model="own.current" class="input" type="password" autocomplete="current-password" required /></label>
         <label class="field"><span>{{ tr('ac.new') }}</span><input v-model="own.next" class="input" type="password" autocomplete="new-password" required /></label>
         <label class="field"><span>{{ tr('ac.new_again') }}</span><input v-model="own.again" class="input" type="password" autocomplete="new-password" required /></label>
-        <div class="row"><button class="btn btn-primary" type="submit" :disabled="own.busy">{{ own.busy ? tr('ac.changing') : tr('ac.change') }}</button></div>
+        <div class="row"><button v-busy="own.busy" class="btn btn-primary" type="submit">{{ tr('ac.change') }}</button></div>
       </form>
 
       <form v-else-if="accounts.me.is_admin && mine" class="form" data-testid="give-myself" @submit.prevent="giveMyself">
@@ -304,7 +302,7 @@ async function removePerson() {
         <label class="field"><span>{{ tr('lg.username') }}</span><input v-model="own.username" class="input" autocomplete="username" autocapitalize="none" spellcheck="false" required /></label>
         <label class="field"><span>{{ tr('lg.password') }}</span><input v-model="own.next" class="input" type="password" autocomplete="new-password" required /></label>
         <label class="field"><span>{{ tr('ac.again') }}</span><input v-model="own.again" class="input" type="password" autocomplete="new-password" required /></label>
-        <div class="row"><button class="btn btn-primary" type="submit" :disabled="own.busy">{{ own.busy ? tr('eg.saving') : tr('gen.save') }}</button></div>
+        <div class="row"><button v-busy="own.busy" class="btn btn-primary" type="submit">{{ tr('gen.save') }}</button></div>
       </form>
       <p v-else class="hint">{{ tr('ac.token_only') }}</p>
 
@@ -320,7 +318,7 @@ async function removePerson() {
         </div>
         <div v-else class="row">
           <button class="btn btn-ghost" type="button" @click="firstRunConfirm = false">{{ tr('ac.keep_it') }}</button>
-          <button class="btn btn-danger" type="button" data-testid="revoke-first-run-confirm" @click="revokeFirstRun">{{ tr('tv.revoke') }}</button>
+          <button v-busy="work.is('first-run')" class="btn btn-danger" type="button" data-testid="revoke-first-run-confirm" @click="work.run('first-run', revokeFirstRun)">{{ tr('tv.revoke') }}</button>
         </div>
       </div>
 
@@ -342,15 +340,15 @@ async function removePerson() {
         </p>
         <ul v-if="accounts.passkeys.length" class="keys">
           <li v-for="p in accounts.passkeys" :key="p.id" :data-passkey="p.id">
-            <form v-if="pk.renaming === p.id" class="rename" data-testid="rename-passkey" @submit.prevent="saveRename">
+            <form v-if="pk.renaming === p.id" class="rename" data-testid="rename-passkey" @submit.prevent="work.run('rename-passkey', saveRename)">
               <input v-model="pk.name" class="input" maxlength="64" :aria-label="tr('ac.pk_name')" required />
-              <button class="btn btn-small" type="submit">{{ tr('gen.save') }}</button>
+              <button v-busy="work.is('rename-passkey')" class="btn btn-small" type="submit">{{ tr('gen.save') }}</button>
               <button class="btn btn-ghost btn-small" type="button" @click="pk.renaming = null">{{ tr('gen.cancel') }}</button>
             </form>
             <template v-else-if="pk.confirming === p.id">
               <span class="name">{{ tr('ac.pk_confirm', { name: p.name }) }}</span>
               <button class="btn btn-ghost btn-small" type="button" @click="pk.confirming = null">{{ tr('ss.keep') }}</button>
-              <button class="btn btn-danger btn-small" type="button" data-testid="remove-passkey-confirm" @click="removeKey(p)">{{ tr('ap.remove') }}</button>
+              <button v-busy="work.is(`remove-passkey:${p.id}`)" class="btn btn-danger btn-small" type="button" data-testid="remove-passkey-confirm" @click="work.run(`remove-passkey:${p.id}`, () => removeKey(p))">{{ tr('ap.remove') }}</button>
             </template>
             <template v-else>
               <Icon name="key" :size="18" />
@@ -365,8 +363,8 @@ async function removePerson() {
           <a v-if="passkeyWhyNot !== tr('ac.pk_unsupported')" :href="REMOTE_ACCESS_DOCS" target="_blank" rel="noopener">{{ tr('ac.https_link') }}</a>
         </p>
         <div v-else class="row">
-          <button class="btn" type="button" data-testid="add-passkey" :disabled="pk.busy" @click="addKey">
-            <Icon name="plus" :size="16" />{{ pk.busy ? tr('ac.pk_waiting') : tr('ac.pk_add') }}
+          <button v-busy="pk.busy" class="btn" type="button" data-testid="add-passkey" @click="addKey">
+            <Icon name="plus" :size="16" />{{ tr('ac.pk_add') }}
           </button>
         </div>
         <p v-if="pk.error" class="error" role="alert">{{ pk.error }}</p>
@@ -455,11 +453,11 @@ async function removePerson() {
         </fieldset>
         <p v-if="who.error" class="error" role="alert">{{ who.error }}</p>
         <div class="row">
-          <button v-if="who.id" class="btn btn-ghost danger" type="button" :disabled="who.busy" data-testid="remove-person" @click="removePerson">
+          <button v-if="who.id" v-busy="who.busy === 'remove'" class="btn btn-ghost danger" type="button" data-testid="remove-person" @click="removePerson">
             {{ who.confirmRemove ? tr('ac.remove_q', { name: who.name }) : tr('ap.remove') }}
           </button>
           <button class="btn btn-ghost" type="button" @click="who.open = false">{{ tr('gen.cancel') }}</button>
-          <button class="btn btn-primary" type="submit" :disabled="who.busy">{{ who.busy ? tr('eg.saving') : tr('gen.save') }}</button>
+          <button v-busy="who.busy === 'save'" class="btn btn-primary" type="submit">{{ tr('gen.save') }}</button>
         </div>
       </form>
     </Sheet>
@@ -478,7 +476,7 @@ async function removePerson() {
         <p v-if="add.error" class="error" role="alert">{{ add.error }}</p>
         <div class="row">
           <button class="btn btn-ghost" type="button" @click="adding = false">{{ tr('gen.cancel') }}</button>
-          <button class="btn btn-primary" type="submit" :disabled="add.busy">{{ add.busy ? tr('ac.adding') : tr('ed.add') }}</button>
+          <button v-busy="add.busy" class="btn btn-primary" type="submit">{{ tr('ed.add') }}</button>
         </div>
       </form>
     </Sheet>
@@ -490,7 +488,7 @@ async function removePerson() {
           <button class="icon-btn" type="button" :aria-label="tr('dr.close')" @click="editing = null"><Icon name="close" /></button>
         </header>
 
-        <form class="part" data-testid="edit-details" @submit.prevent="saveDetails">
+        <form class="part" data-testid="edit-details" @submit.prevent="work.run('edit:details', saveDetails)">
           <label class="field"><span>{{ tr('nd.name') }}</span><input v-model="edit.name" class="input" required maxlength="64" /></label>
           <fieldset class="roles" :disabled="locked">
             <legend>{{ tr('ac.role') }}</legend>
@@ -499,22 +497,22 @@ async function removePerson() {
           </fieldset>
           <label class="check"><input v-model="edit.active" type="checkbox" :disabled="locked" data-testid="active" /> {{ tr('ac.can_sign') }}</label>
           <p v-if="locked" class="hint">{{ editing.is_owner ? tr('ac.owner_locked') : tr('ac.self_locked') }}</p>
-          <div class="row"><button class="btn btn-primary" type="submit" :disabled="edit.busy">{{ tr('gen.save') }}</button></div>
+          <div class="row"><button v-busy="work.is('edit:details')" class="btn btn-primary" type="submit">{{ tr('gen.save') }}</button></div>
         </form>
 
         <p v-if="ownersSignIn" class="part hint" data-testid="owners-sign-in">{{ tr('ac.owners_signin') }}</p>
-        <form v-else class="part" data-testid="edit-password" @submit.prevent="savePassword">
+        <form v-else class="part" data-testid="edit-password" @submit.prevent="work.run('edit:password', savePassword)">
           <h3>{{ editing.username ? tr('ac.set_new') : tr('ac.give_them') }}</h3>
           <p v-if="editing.username" class="hint">{{ tr('ac.signed_out') }}</p>
           <label v-if="!editing.username" class="field"><span>{{ tr('lg.username') }}</span><input v-model="edit.username" class="input" autocomplete="off" autocapitalize="none" spellcheck="false" required /></label>
           <label class="field"><span>{{ tr('lg.password') }}</span><input v-model="edit.password" class="input" type="password" autocomplete="new-password" required /></label>
           <label class="field"><span>{{ tr('ac.again') }}</span><input v-model="edit.again" class="input" type="password" autocomplete="new-password" required /></label>
-          <div class="row"><button class="btn" type="submit" :disabled="edit.busy">{{ editing.username ? tr('ac.set_pw') : tr('gen.save') }}</button></div>
+          <div class="row"><button v-busy="work.is('edit:password')" class="btn" type="submit">{{ editing.username ? tr('ac.set_pw') : tr('gen.save') }}</button></div>
         </form>
 
-        <form v-if="editing.username && !ownersSignIn" class="part" data-testid="edit-username" @submit.prevent="saveUsername">
+        <form v-if="editing.username && !ownersSignIn" class="part" data-testid="edit-username" @submit.prevent="work.run('edit:username', saveUsername)">
           <label class="field"><span>{{ tr('lg.username') }}</span><input v-model="edit.username" class="input" autocomplete="off" autocapitalize="none" spellcheck="false" required /></label>
-          <div class="row"><button class="btn" type="submit" :disabled="edit.busy || edit.username.trim().toLowerCase() === editing.username">{{ tr('ac.change_username') }}</button></div>
+          <div class="row"><button v-busy="work.is('edit:username')" class="btn" type="submit" :disabled="!work.is('edit:username') && edit.username.trim().toLowerCase() === editing.username">{{ tr('ac.change_username') }}</button></div>
         </form>
 
         <p v-if="edit.error" class="error" role="alert">{{ edit.error }}</p>
@@ -527,7 +525,7 @@ async function removePerson() {
             <p>{{ tr('ac.confirm_remove', { name: editing.name }) }}</p>
             <div class="row">
               <button class="btn btn-ghost" type="button" @click="edit.confirmRemove = false">{{ tr('ss.keep') }}</button>
-              <button class="btn btn-danger" type="button" data-testid="remove-confirm" :disabled="edit.busy" @click="remove">{{ tr('ap.remove') }}</button>
+              <button v-busy="work.is('edit:remove')" class="btn btn-danger" type="button" data-testid="remove-confirm" @click="work.run('edit:remove', remove)">{{ tr('ap.remove') }}</button>
             </div>
           </template>
         </div>

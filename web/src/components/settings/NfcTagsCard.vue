@@ -8,6 +8,7 @@ import { sentence } from '@/stores/accounts'
 import { slotted, t } from '@/i18n'
 import { newTagId, nfcSupported, reportScan, scanTag, tagUrl, writeTag } from '@/nfc'
 import { NFC_DOCS } from '@/utils/docs'
+import { vBusy } from '@/composables/busy'
 
 const supported = nfcSupported()
 const id = ref(newTagId())
@@ -16,6 +17,7 @@ const said = ref<{ text: string; error: boolean } | null>(null)
 let stop: AbortController | null = null
 
 async function run(kind: 'write' | 'scan', f: (signal: AbortSignal) => Promise<string>) {
+  if (busy.value) return
   stop?.abort()
   stop = new AbortController()
   busy.value = kind
@@ -65,8 +67,8 @@ onBeforeUnmount(() => stop?.abort())
         <input v-model="id" class="input" maxlength="128" spellcheck="false" data-testid="nfc-id" />
       </label>
       <div class="row">
-        <button class="btn btn-primary" type="button" :disabled="!!busy" data-testid="nfc-write" @click="write"><Icon name="edit" :size="18" />{{ t('nf.write') }}</button>
-        <button class="btn" type="button" :disabled="!!busy" data-testid="nfc-scan" @click="scan"><Icon name="qr" :size="18" />{{ t('nf.scan') }}</button>
+        <button v-busy="busy === 'write'" class="btn btn-primary" type="button" :disabled="busy === 'scan'" data-testid="nfc-write" @click="write"><Icon name="edit" :size="18" />{{ t('nf.write') }}</button>
+        <button v-busy="busy === 'scan'" class="btn" type="button" :disabled="busy === 'write'" data-testid="nfc-scan" @click="scan"><Icon name="qr" :size="18" />{{ t('nf.scan') }}</button>
       </div>
       <p v-if="busy" class="hint" data-testid="nfc-hold">
         {{ t('nf.hold') }}

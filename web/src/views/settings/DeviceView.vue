@@ -12,6 +12,7 @@ import { usePhones, type Phone } from '@/stores/phones'
 import { useHass } from '@/stores/hass'
 import { slotted, t } from '@/i18n'
 import { MOBILE_APP_DOCS, REMOTE_ACCESS_DOCS, SHARE_DOCS } from '@/utils/docs'
+import { vBusy } from '@/composables/busy'
 
 const secure = typeof window !== 'undefined' && window.isSecureContext
 const how = computed(() => installHow())
@@ -25,7 +26,10 @@ async function installNow() {
 const notes = useNotifications()
 const problem = computed(() => notificationsProblem())
 const name = ref(deviceName())
-const busy = ref(false)
+/** The pressed button's key while its request waits for the server, or null. */
+const busy = ref<string | null>(null)
+/** Another button is waiting: this one can't be pressed meanwhile. */
+const other = (key: string) => !!busy.value && busy.value !== key
 const said = ref<{ text: string; error: boolean } | null>(null)
 /** Which card the last message belongs under. */
 const saidIn = ref<'notifications' | 'phones'>('notifications')
@@ -43,7 +47,7 @@ function whereIs(p: Phone): string | null {
   return s === 'home' ? t('dv.at_home') : s === 'not_home' ? t('dv.away') : t('dv.at', { zone: s })
 }
 const testPhone = (p: Phone) =>
-  act(async () => {
+  act(`test-phone:${p.webhook_id}`, async () => {
     saidIn.value = 'phones'
     const r = await phones.test(p)
     if ('error' in r) return r.error
@@ -55,10 +59,11 @@ const testPhone = (p: Phone) =>
     }
     return ''
   }, '')
-const removePhone = (p: Phone) => act(() => ((saidIn.value = 'phones'), phones.remove(p)), t('dv.phone_removed', { name: p.device_name }))
+const removePhone = (p: Phone) => act(`remove-phone:${p.webhook_id}`, () => ((saidIn.value = 'phones'), phones.remove(p)), t('dv.phone_removed', { name: p.device_name }))
 
-async function act(f: () => Promise<string | null>, done: string) {
-  busy.value = true
+async function act(key: string, f: () => Promise<string | null>, done: string) {
+  if (busy.value) return
+  busy.value = key
   said.value = null
   saidIn.value = 'notifications'
   try {
@@ -66,12 +71,12 @@ async function act(f: () => Promise<string | null>, done: string) {
     if (why === null) said.value = { text: done, error: false }
     else if (why) said.value = { text: why, error: true }
   } finally {
-    busy.value = false
+    busy.value = null
   }
 }
-const turnOn = () => act(() => notes.turnOn(name.value.trim() || deviceName()), t('dv.on'))
-const test = (d: PushDevice) => act(() => notes.test(d), t('dv.sent', { name: d.name }))
-const remove = (d: PushDevice) => act(() => notes.remove(d), t('dv.off', { name: d.name }))
+const turnOn = () => act('turn-on', () => notes.turnOn(name.value.trim() || deviceName()), t('dv.on'))
+const test = (d: PushDevice) => act(`test:${d.id}`, () => notes.test(d), t('dv.sent', { name: d.name }))
+const remove = (d: PushDevice) => act(`remove:${d.id}`, () => notes.remove(d), t('dv.off', { name: d.name }))
 </script>
 
 <template>
@@ -151,14 +156,14 @@ const remove = (d: PushDevice) => act(() => notes.remove(d), t('dv.off', { name:
       </p>
       <div v-else-if="notes.thisDevice" class="row" data-testid="notifications-on">
         <span class="done"><Icon name="check" :size="18" />{{ t('dv.on_as', { name: notes.thisDevice.name }) }}</span>
-        <button class="btn btn-small" type="button" :disabled="busy" data-testid="test-here" @click="test(notes.thisDevice)">{{ t('dv.send_test') }}</button>
+        <button v-busy="busy === `test:${notes.thisDevice.id}`" class="btn btn-small" type="button" :disabled="other(`test:${notes.thisDevice.id}`)" data-testid="test-here" @click="test(notes.thisDevice)">{{ t('dv.send_test') }}</button>
       </div>
       <form v-else class="row" @submit.prevent="turnOn">
         <label class="name">
           <span class="hint">{{ t('dv.call') }}</span>
           <input v-model="name" class="input" maxlength="64" autocomplete="off" />
         </label>
-        <button class="btn btn-primary" type="submit" :disabled="busy" data-testid="turn-on"><Icon name="alert" :size="18" />{{ t('dv.turn_on') }}</button>
+        <button v-busy="busy === 'turn-on'" class="btn btn-primary" type="submit" data-testid="turn-on"><Icon name="alert" :size="18" />{{ t('dv.turn_on') }}</button>
       </form>
       <p v-if="said && saidIn === 'notifications'" :class="said.error ? 'error' : 'hint'" role="status" data-testid="notifications-said">{{ said.text }}</p>
       <template v-if="notes.devices.length">
@@ -170,8 +175,8 @@ const remove = (d: PushDevice) => act(() => notes.remove(d), t('dv.off', { name:
               <span v-if="d.id === notes.thisDevice?.id" class="chip">{{ t('settings.page.device') }}</span>
               <span class="hint">{{ d.service }}</span>
             </span>
-            <button v-if="d.id !== notes.thisDevice?.id" class="btn btn-small btn-ghost" type="button" :disabled="busy" @click="test(d)">{{ t('dv.test') }}</button>
-            <button class="btn btn-small btn-ghost" type="button" :disabled="busy" :data-testid="`remove-${d.id}`" @click="remove(d)">
+            <button v-if="d.id !== notes.thisDevice?.id" v-busy="busy === `test:${d.id}`" class="btn btn-small btn-ghost" type="button" :disabled="other(`test:${d.id}`)" @click="test(d)">{{ t('dv.test') }}</button>
+            <button v-busy="busy === `remove:${d.id}`" class="btn btn-small btn-ghost" type="button" :disabled="other(`remove:${d.id}`)" :data-testid="`remove-${d.id}`" @click="remove(d)">
               {{ d.id === notes.thisDevice?.id ? t('dv.turn_off') : t('ap.remove') }}
             </button>
           </li>
@@ -196,8 +201,8 @@ const remove = (d: PushDevice) => act(() => notes.remove(d), t('dv.off', { name:
           <span v-if="!p.mine" class="hint">· {{ p.user_name ?? t('dv.someone') }}</span>
           <span v-if="!p.signed_in" class="hint">· {{ t('dv.signed_out') }}</span>
         </span>
-        <button v-if="p.notify && p.signed_in" class="btn btn-small btn-ghost" type="button" :disabled="busy" :title="t('dv.send_with', { notify: p.notify })" :data-testid="`test-phone-${p.webhook_id}`" @click="testPhone(p)">{{ t('dv.send_test') }}</button>
-        <button class="btn btn-small btn-ghost" type="button" :disabled="busy" :data-testid="`remove-phone-${p.webhook_id}`" @click="removePhone(p)">{{ t('ap.remove') }}</button>
+        <button v-if="p.notify && p.signed_in" v-busy="busy === `test-phone:${p.webhook_id}`" class="btn btn-small btn-ghost" type="button" :disabled="other(`test-phone:${p.webhook_id}`)" :title="t('dv.send_with', { notify: p.notify })" :data-testid="`test-phone-${p.webhook_id}`" @click="testPhone(p)">{{ t('dv.send_test') }}</button>
+        <button v-busy="busy === `remove-phone:${p.webhook_id}`" class="btn btn-small btn-ghost" type="button" :disabled="other(`remove-phone:${p.webhook_id}`)" :data-testid="`remove-phone-${p.webhook_id}`" @click="removePhone(p)">{{ t('ap.remove') }}</button>
       </li>
     </ul>
     <p v-if="said && saidIn === 'phones'" :class="said.error ? 'error' : 'hint'" role="status" data-testid="phones-said">{{ said.text }}</p>

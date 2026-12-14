@@ -8,6 +8,7 @@ import { useServerSettings } from '@/stores/settings'
 import { markSeen } from '@/news'
 import { browserTimeZone, currentPosition, homeTime, isDefaultHome } from '@/settings/location'
 import { formatCoordinates, parseCoordinates } from '@/settings/coordinates'
+import { vBusy } from '@/composables/busy'
 
 const store = useServerSettings()
 const hass = useHass()
@@ -32,6 +33,7 @@ const error = ref<string | null>(null)
 const done = ref<string | null>(null)
 
 async function saveMap(coordinates: string) {
+  if (busy.value) return
   busy.value = 'map'
   error.value = done.value = null
   try {
@@ -48,6 +50,7 @@ async function saveMap(coordinates: string) {
 }
 
 async function useHere() {
+  if (busy.value) return
   markSeen('home-location')
   busy.value = 'here'
   error.value = done.value = null
@@ -70,12 +73,15 @@ async function useHere() {
 }
 
 async function useBrowserTz() {
-  if (!browserTz) return
+  if (!browserTz || busy.value) return
   busy.value = 'tz'
   error.value = done.value = null
-  error.value = await store.update({ time_zone: browserTz })
-  if (!error.value) done.value = t('lp.saved_tz', { tz: browserTz })
-  busy.value = null
+  try {
+    error.value = await store.update({ time_zone: browserTz })
+    if (!error.value) done.value = t('lp.saved_tz', { tz: browserTz })
+  } finally {
+    busy.value = null
+  }
 }
 const sunLine = computed(() => slotted(t('lp.sun', { tz: timeZone.value ? t('lp.tz', { tz: timeZone.value }) : '' })))
 </script>
@@ -96,15 +102,15 @@ const sunLine = computed(() => slotted(t('lp.sun', { tz: timeZone.value ? t('lp.
         <Icon name="map" :size="16" />{{ t('lp.pick_map') }}
       </button>
       <NewPip id="home-map-picker" />
-      <button class="btn" :class="{ 'btn-primary': unset }" type="button" :disabled="busy !== null" data-testid="use-here" @click="useHere">
-        <Icon name="home" :size="16" />{{ busy === 'here' ? t('lp.finding') : t('lp.use_here') }}
+      <button v-busy="busy === 'here'" class="btn" :class="{ 'btn-primary': unset }" type="button" :disabled="busy !== null && busy !== 'here'" data-testid="use-here" @click="useHere">
+        <Icon name="home" :size="16" />{{ t('lp.use_here') }}
       </button>
-      <button v-if="otherTz" class="btn" type="button" :disabled="busy !== null" data-testid="use-browser-tz" @click="useBrowserTz">
+      <button v-if="otherTz" v-busy="busy === 'tz'" class="btn" type="button" :disabled="busy !== null && busy !== 'tz'" data-testid="use-browser-tz" @click="useBrowserTz">
         <Icon name="clock" :size="16" />{{ t('lp.use_tz', { tz: browserTz ?? '' }) }}
       </button>
     </div>
     <p v-if="!picking" class="hint">{{ t('lp.map_source') }}</p>
-    <LocationPicker v-if="picking" :home="unset ? null : home" :busy="busy !== null" @save="saveMap" @close="picking = false" />
+    <LocationPicker v-if="picking" :home="unset ? null : home" :busy="busy !== null" :saving="busy === 'map'" @save="saveMap" @close="picking = false" />
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-else-if="done" class="done" role="status">{{ done }}</p>
     <p class="hint">{{ t('lp.hint') }}</p>

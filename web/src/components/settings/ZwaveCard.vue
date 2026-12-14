@@ -5,6 +5,7 @@ import NewPip from '@/components/NewPip.vue'
 import { aroundLink, slotted, t, type Key } from '@/i18n'
 import { useHass } from '@/stores/hass'
 import { openRadioPage } from '@/utils/radioPage'
+import { vBusy } from '@/composables/busy'
 
 /** Z-Wave JS UI run by Runewatt, in `runewatt/radios/list`. */
 export interface ZwaveStatus {
@@ -36,7 +37,11 @@ const props = defineProps<{
 const emit = defineEmits<{ update: [status: ZwaveStatus] }>()
 
 const hass = useHass()
-const busy = ref(false)
+/** The Z-Wave command waiting for the server, or null. */
+const busy = ref<string | null>(null)
+/** Another command is waiting: this one's button can't be pressed meanwhile. */
+const other = (type: string) => !!busy.value && busy.value !== type
+const opening = ref(false)
 const failed = ref('')
 const showLog = ref(false)
 const log = ref<string[]>([])
@@ -44,8 +49,8 @@ const pin = ref('')
 
 async function send(type: string, extra: Record<string, unknown> = {}): Promise<boolean> {
   const c = hass.conn
-  if (!c) return false
-  busy.value = true
+  if (!c || busy.value) return false
+  busy.value = type
   failed.value = ''
   try {
     emit('update', await c.sendMessagePromise<ZwaveStatus>({ type: `runewatt/radios/zwave/${type}`, ...extra }))
@@ -54,7 +59,7 @@ async function send(type: string, extra: Record<string, unknown> = {}): Promise<
     failed.value = (e as { message?: string }).message ?? String(e)
     return false
   } finally {
-    busy.value = false
+    busy.value = null
   }
 }
 
@@ -132,12 +137,15 @@ async function loadLog() {
 const uiLink = ref('')
 async function openUi() {
   const c = hass.conn
-  if (!c) return
+  if (!c || opening.value) return
   failed.value = ''
+  opening.value = true
   try {
     uiLink.value = (await openRadioPage(hass, 'zwave')) ?? ''
   } catch (e) {
     failed.value = (e as { message?: string }).message ?? String(e)
+  } finally {
+    opening.value = false
   }
 }
 
@@ -213,7 +221,7 @@ const text = computed(() => {
     <template v-else-if="!status.enabled">
       <p class="hint">{{ t('zw.offer', { stick: stickName, mb: megabytes }) }}</p>
       <div class="actions">
-        <button type="button" class="btn btn-primary" :disabled="busy" data-testid="zwave-start" @click="send('start', stick ? { path: stick.path } : {})">
+        <button type="button" class="btn btn-primary" :disabled="other('start')" v-busy="busy === 'start'" data-testid="zwave-start" @click="send('start', stick ? { path: stick.path } : {})">
           <Icon name="power" :size="18" />{{ t('zw.setup') }}
         </button>
       </div>
@@ -244,8 +252,8 @@ const text = computed(() => {
           <span>{{ className(c) }}</span>
         </label>
         <div class="actions">
-          <button type="button" class="btn btn-primary" :disabled="busy" data-testid="zwave-grant-ok" @click="send('grant', { classes: granted })">{{ t('zw.continue') }}</button>
-          <button type="button" class="btn btn-small" :disabled="busy" @click="send('stop_pairing')">{{ t('gen.cancel') }}</button>
+          <button type="button" class="btn btn-primary" :disabled="other('grant')" v-busy="busy === 'grant'" data-testid="zwave-grant-ok" @click="send('grant', { classes: granted })">{{ t('zw.continue') }}</button>
+          <button type="button" class="btn btn-small" :disabled="other('stop_pairing')" v-busy="busy === 'stop_pairing'" @click="send('stop_pairing')">{{ t('gen.cancel') }}</button>
         </div>
       </div>
       <form v-else-if="status.prompt?.kind === 'pin'" class="ask" data-testid="zwave-pin" @submit.prevent="pinOk && send('pin', { pin: pin.trim() })">
@@ -257,8 +265,8 @@ const text = computed(() => {
         </p>
         <div class="actions">
           <input data-1p-ignore v-model="pin" class="pin" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="12345" :aria-label="t('zw.pin')" />
-          <button type="submit" class="btn btn-primary" :disabled="busy || !pinOk" data-testid="zwave-pin-ok">{{ t('zw.add_device') }}</button>
-          <button type="button" class="btn btn-small" :disabled="busy" @click="send('stop_pairing')">{{ t('gen.cancel') }}</button>
+          <button type="submit" class="btn btn-primary" :disabled="other('pin') || !pinOk" v-busy="busy === 'pin'" data-testid="zwave-pin-ok">{{ t('zw.add_device') }}</button>
+          <button type="button" class="btn btn-small" :disabled="other('stop_pairing')" v-busy="busy === 'stop_pairing'" @click="send('stop_pairing')">{{ t('gen.cancel') }}</button>
         </div>
       </form>
       <p v-else-if="status.pairing" class="hint pairing" data-testid="zwave-pairing">
@@ -271,8 +279,8 @@ const text = computed(() => {
         <video v-if="scanning" ref="video" class="scan" muted playsinline data-testid="zwave-qr-video"></video>
         <div class="actions">
           <input data-1p-ignore v-model="qr" class="qr" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="9001…" :aria-label="t('zw.qr_label')" />
-          <button type="submit" class="btn btn-primary" :disabled="busy || !qrOk" data-testid="zwave-qr-ok">{{ t('ed.add') }}</button>
-          <button v-if="canScan && !scanning" type="button" class="btn btn-small" :disabled="busy" data-testid="zwave-qr-scan" @click="scan">
+          <button type="submit" class="btn btn-primary" :disabled="other('add_qr') || !qrOk" v-busy="busy === 'add_qr'" data-testid="zwave-qr-ok">{{ t('ed.add') }}</button>
+          <button v-if="canScan && !scanning" type="button" class="btn btn-small" :disabled="!!busy" data-testid="zwave-qr-scan" @click="scan">
             <Icon name="camera" :size="18" />{{ t('zw.scan') }}
           </button>
           <button v-if="scanning" type="button" class="btn btn-small" @click="stopScan">{{ t('zw.stop_scan') }}</button>
@@ -283,26 +291,26 @@ const text = computed(() => {
 
       <div class="actions">
         <template v-if="status.online && !status.prompt">
-          <button v-if="status.pairing" type="button" class="btn btn-primary" :disabled="busy" data-testid="zwave-stop-pairing" @click="send('stop_pairing')">
+          <button v-if="status.pairing" type="button" class="btn btn-primary" :disabled="other('stop_pairing')" v-busy="busy === 'stop_pairing'" data-testid="zwave-stop-pairing" @click="send('stop_pairing')">
             <Icon name="stop" :size="18" />{{ pairingText }}
           </button>
           <template v-else>
-            <button type="button" class="btn btn-primary" :disabled="busy" data-testid="zwave-add" @click="send('add')">
+            <button type="button" class="btn btn-primary" :disabled="other('add')" v-busy="busy === 'add'" data-testid="zwave-add" @click="send('add')">
               <Icon name="plus" :size="18" />{{ t('zw.add_btn') }}
             </button>
-            <button type="button" class="btn btn-small" :disabled="busy" data-testid="zwave-qr-toggle" @click="toggleQr">
+            <button type="button" class="btn btn-small" :disabled="!!busy" data-testid="zwave-qr-toggle" @click="toggleQr">
               <Icon name="qr" :size="18" />{{ t('zw.qr_btn') }}<NewPip id="zwave-qr" />
             </button>
-            <button type="button" class="btn btn-small" :disabled="busy" data-testid="zwave-remove" @click="send('remove')">{{ t('zw.remove_btn') }}</button>
+            <button type="button" class="btn btn-small" :disabled="other('remove')" v-busy="busy === 'remove'" data-testid="zwave-remove" @click="send('remove')">{{ t('zw.remove_btn') }}</button>
           </template>
         </template>
-        <button v-if="status.state === 'running'" type="button" class="btn btn-small" data-testid="zwave-ui" @click="openUi">
+        <button v-if="status.state === 'running'" v-busy="opening" type="button" class="btn btn-small" data-testid="zwave-ui" @click="openUi">
           <Icon name="external" :size="18" />{{ t('zw.open_ui') }}<NewPip id="zwave-ui" />
         </button>
         <button type="button" class="btn btn-small" data-testid="zwave-log-toggle" @click="toggleLog">
           <Icon name="terminal" :size="18" />{{ showLog ? t('rd.hide_log') : t('rd.show_log') }}
         </button>
-        <button type="button" class="btn btn-small" :disabled="busy" data-testid="zwave-stop" @click="send('stop')">{{ t('zw.off') }}</button>
+        <button type="button" class="btn btn-small" :disabled="other('stop')" v-busy="busy === 'stop'" data-testid="zwave-stop" @click="send('stop')">{{ t('zw.off') }}</button>
       </div>
       <p v-if="uiLink" class="hint" data-testid="zwave-ui-link">
         {{ t('rd.no_tab') }} <a :href="uiLink" target="_blank" rel="noopener noreferrer">{{ t('zw.open_ui') }}</a>

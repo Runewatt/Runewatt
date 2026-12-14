@@ -4,6 +4,7 @@ import Icon from '@/components/Icon.vue'
 import { locale, t } from '@/i18n'
 import { useHass } from '@/stores/hass'
 import { useServerSettings } from '@/stores/settings'
+import { vBusy } from '@/composables/busy'
 
 /** `runewatt/ha_bridge/status`. */
 interface BridgeStatus {
@@ -48,6 +49,7 @@ watch(
 )
 
 async function reconnect() {
+  if (busy.value) return
   busy.value = true
   await load('runewatt/ha_bridge/reconnect')
   setTimeout(() => (busy.value = false), 1500)
@@ -109,7 +111,7 @@ const detail = computed(() => {
       <p class="headline">{{ headline }}</p>
       <p class="detail">{{ detail }}</p>
     </div>
-    <button v-if="status.state === 'error' && status.retry_at" type="button" class="btn btn-small" :disabled="busy" @click="reconnect">
+    <button v-if="status.state === 'error' && status.retry_at" type="button" v-busy="busy" class="btn btn-small" @click="reconnect">
       <Icon name="restart" :size="16" />{{ t('hb.try_now') }}
     </button>
   </section>

@@ -8,6 +8,7 @@ import { markSeen } from '@/news'
 import { choose, nothingNew, sendImport, sendImportFrom, summary, type ImportReport, type Picked, type RunningHa } from '@/settings/haImport'
 import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
+import { vBusy } from '@/composables/busy'
 
 const hass = useHass()
 const toasts = useToasts()
@@ -56,6 +57,7 @@ const autoOff = computed(() => aroundLink(t('hi.auto_off')))
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 function pick() {
+  if (busy.value) return
   problem.value = null
   picker.value?.click()
 }
@@ -64,7 +66,7 @@ async function picked(e: Event) {
   const input = e.target as HTMLInputElement
   const list = [...(input.files ?? [])]
   input.value = ''
-  if (!list.length) return
+  if (!list.length || busy.value) return
   markSeen('ha-import')
   done.value = null
   preview.value = null
@@ -84,6 +86,7 @@ async function picked(e: Event) {
 
 /** Read a running Home Assistant: the address and token given, or the bridge's. */
 async function readRunning(from: RunningHa) {
+  if (busy.value) return
   markSeen('ha-import-running')
   files.value = null
   done.value = null
@@ -95,6 +98,7 @@ async function readRunning(from: RunningHa) {
 }
 
 function fromForm() {
+  if (busy.value) return
   problem.value = null
   if (!haUrl.value.trim() || !haToken.value.trim()) {
     problem.value = t('hi.need_token')
@@ -104,11 +108,12 @@ function fromForm() {
 }
 
 async function run(apply: boolean) {
-  const s = await hass.freshHttpSession()
-  if (!s || (!files.value && !source.value)) return
+  if (busy.value || (!files.value && !source.value)) return
   busy.value = apply ? 'applying' : 'reading'
   problem.value = null
   try {
+    const s = await hass.freshHttpSession()
+    if (!s) return
     const r = source.value ? await sendImportFrom(s, source.value, apply) : await sendImport(s, files.value!, apply)
     if (apply) {
       done.value = r
@@ -158,8 +163,8 @@ function startOver() {
         @change="picked"
       />
       <div v-if="!report" class="actions">
-        <button type="button" class="btn btn-primary" :disabled="busy !== null" @click="pick">
-          <Icon name="upload" :size="18" />{{ busy === 'reading' && !source ? t('hi.reading') : t('hi.choose') }}
+        <button v-busy="busy === 'reading' && !source" type="button" class="btn btn-primary" :disabled="busy !== null && !!source" @click="pick">
+          <Icon name="upload" :size="18" />{{ t('hi.choose') }}
         </button>
       </div>
       <form v-if="!report" class="running" :aria-label="t('hi.running_h')" data-testid="ha-import-running" @submit.prevent="fromForm">
@@ -176,18 +181,19 @@ function startOver() {
           </label>
         </div>
         <div class="actions">
-          <button type="submit" class="btn" :disabled="busy !== null" data-testid="ha-import-read">
-            <Icon name="link" :size="18" />{{ busy === 'reading' && source && source !== 'bridge' ? t('hi.asking') : t('hi.read') }}
+          <button v-busy="busy === 'reading' && !!source && source !== 'bridge'" type="submit" class="btn" :disabled="busy !== null && (!source || source === 'bridge')" data-testid="ha-import-read">
+            <Icon name="link" :size="18" />{{ t('hi.read') }}
           </button>
           <button
             v-if="bridgeUrl"
             type="button"
+            v-busy="busy === 'reading' && source === 'bridge'"
             class="btn"
-            :disabled="busy !== null"
+            :disabled="busy !== null && source !== 'bridge'"
             data-testid="ha-import-bridge"
             @click="readRunning('bridge')"
           >
-            {{ busy === 'reading' && source === 'bridge' ? t('hi.asking') : t('hi.use_bridge', { url: bridgeUrl }) }}
+            {{ t('hi.use_bridge', { url: bridgeUrl }) }}
           </button>
         </div>
       </form>
@@ -227,12 +233,12 @@ function startOver() {
           <button
             v-if="!done && !nothingNew(report)"
             type="button"
+            v-busy="busy === 'applying'"
             class="btn btn-primary"
-            :disabled="busy !== null"
             data-testid="ha-import-apply"
             @click="run(true)"
           >
-            <Icon name="download" :size="18" />{{ busy === 'applying' ? t('hi.applying') : t('hi.apply') }}
+            <Icon name="download" :size="18" />{{ t('hi.apply') }}
           </button>
           <button type="button" class="btn" :disabled="busy !== null" @click="startOver">
             {{ done ? t('gen.done') : t('gen.cancel') }}

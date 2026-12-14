@@ -166,7 +166,7 @@ describe('home settings', () => {
     await until(() => el.querySelector('[data-helper="sensor.front_door_copy"]') !== null)
     expect(hass.entities['sensor.front_door_copy']?.state).toBe(hass.entities['light.living_room_ceiling']?.state)
     // The list can show it before the form is ready for the next one.
-    await until(() => !el.querySelector<HTMLButtonElement>('[data-testid="helper-create"]')!.disabled)
+    await until(() => el.querySelector<HTMLButtonElement>('[data-testid="helper-create"]')!.getAttribute('aria-busy') !== 'true')
     fill(el, '[data-testid="helper-name"]', 'Anyone home')
     fill(el, '[data-testid="helper-template-type"]', 'binary_sensor', 'change')
     fill(el, '[data-testid="helper-template"]', "{{ is_state('person.alex', 'home') }}")

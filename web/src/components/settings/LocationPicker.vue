@@ -7,8 +7,9 @@ import cities from '@/maps/cities.json'
 import 'leaflet/dist/leaflet.css'
 import { t } from '@/i18n'
 import { formatCoordinates } from '@/settings/coordinates'
+import { vBusy } from '@/composables/busy'
 
-const props = defineProps<{ home: { latitude: number; longitude: number } | null; busy: boolean }>()
+const props = defineProps<{ home: { latitude: number; longitude: number } | null; busy: boolean; saving?: boolean }>()
 const emit = defineEmits<{ save: [coordinates: string]; close: [] }>()
 const ground = ref<HTMLElement | null>(null)
 const selected = ref<[number, number] | null>(props.home ? [props.home.latitude, props.home.longitude] : null)
@@ -105,7 +106,7 @@ onBeforeUnmount(() => {
     <output class="coordinates" aria-live="polite">{{ coordinates || t('lp.pick_point') }}</output>
     <div class="actions">
       <button class="btn" type="button" :disabled="busy || !ready" @click="useCenter">{{ t('lp.use_center') }}</button>
-      <button class="btn btn-primary" type="button" :disabled="busy || !selected || !ready" data-testid="save-map-location" @click="emit('save', coordinates)">{{ t(busy ? 'lp.saving_map' : 'lp.save_map') }}</button>
+      <button v-busy="saving" class="btn btn-primary" type="button" :disabled="(busy && !saving) || !selected || !ready" data-testid="save-map-location" @click="emit('save', coordinates)">{{ t('lp.save_map') }}</button>
       <button class="btn btn-ghost" type="button" :disabled="busy" @click="emit('close')">{{ t('gen.cancel') }}</button>
     </div>
   </div>

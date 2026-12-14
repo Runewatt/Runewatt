@@ -10,6 +10,7 @@ import { useHass } from '@/stores/hass'
 import { useTokens } from '@/stores/tokens'
 import { locale, t } from '@/i18n'
 import { vRoving } from '@/composables/roving'
+import { vBusy } from '@/composables/busy'
 import { idPart } from '@/composables/describedBy'
 import {
   PRESETS,
@@ -92,7 +93,7 @@ const summary = computed(() =>
 )
 // English runs the lines into a sentence; other languages keep each line's own capitals (German nouns).
 const highLines = computed(() => summary.value.filter((x) => x.risk === 'high').map((x) => (locale.value.startsWith('en') ? x.text.toLowerCase() : x.text)))
-const canCreate = computed(() => name.value.trim().length > 0 && scopes.value.length > 0 && (overall.value !== 'high' || ack.value) && !busy.value)
+const canCreate = computed(() => name.value.trim().length > 0 && scopes.value.length > 0 && (overall.value !== 'high' || ack.value))
 watch(overall, () => (ack.value = false))
 // Say why Create is disabled: with a long custom list the reason can be off screen.
 const blocker = computed(() => {
@@ -139,17 +140,20 @@ const placeholder = (c: ScopeInfo) =>
       : 'state_changed'
 
 async function create() {
-  if (!canCreate.value) return
+  if (!canCreate.value || busy.value) return
   busy.value = true
   const kind = choice.value === 'mcp' || scopes.value.includes('mcp') ? 'mcp' : 'user'
-  const res = await tokens.create({
-    name: name.value.trim(),
-    scopes: scopes.value,
-    expires_in_days: expiry.value === 'never' ? 'never' : Number(expiry.value),
-    kind,
-  })
-  busy.value = false
-  if (res) result.value = res
+  try {
+    const res = await tokens.create({
+      name: name.value.trim(),
+      scopes: scopes.value,
+      expires_in_days: expiry.value === 'never' ? 'never' : Number(expiry.value),
+      kind,
+    })
+    if (res) result.value = res
+  } finally {
+    busy.value = false
+  }
 }
 
 const RISK_TEXT = computed<Record<Risk, string>>(() => ({
@@ -280,8 +284,8 @@ const RISK_TEXT = computed<Record<Risk, string>>(() => ({
         <footer class="foot">
           <p v-if="blocker" class="blocker" aria-live="polite">{{ blocker }}</p>
           <button class="btn btn-ghost" type="button" @click="emit('close')">{{ t('gen.cancel') }}</button>
-          <button class="btn btn-primary" type="button" :disabled="!canCreate" @click="create">
-            <Icon name="key" :size="18" />{{ busy ? t('tk.creating') : t('tk.create') }}
+          <button v-busy="busy" class="btn btn-primary" type="button" :disabled="!canCreate" @click="create">
+            <Icon name="key" :size="18" />{{ t('tk.create') }}
           </button>
         </footer>
       </template>

@@ -12,6 +12,7 @@ import { useAccounts } from '@/stores/accounts'
 import { useToasts } from '@/stores/toasts'
 import { t, type Key } from '@/i18n'
 import { formatDistance, initials, scaleBar } from '@/dashboards/map'
+import { useBusy, vBusy } from '@/composables/busy'
 import {
   clampRadius,
   coordText,
@@ -44,6 +45,7 @@ const error = ref('')
 /** The zone being edited: `id` null for a new one. */
 const editing = ref<{ id: string | null; draft: ZoneDraft } | null>(null)
 const saving = ref(false)
+const busy = useBusy()
 const tried = ref(false)
 const nameInput = ref<HTMLInputElement | null>(null)
 
@@ -235,7 +237,7 @@ const problemKey = (p: string) => `zn.problem.${p}` as Key
           </div>
           <div v-if="canEdit" class="acts">
             <button type="button" class="icon-btn" :aria-label="t('zn.edit_name', { name: z.name })" data-testid="zone-edit" @click="startEdit(z)"><Icon name="edit" :size="18" /></button>
-            <button type="button" class="icon-btn" :aria-label="t('zn.delete_name', { name: z.name })" data-testid="zone-delete" @click="remove(z)"><Icon name="trash" :size="18" /></button>
+            <button v-busy="busy.is(`delete:${z.id}`)" type="button" class="icon-btn" :aria-label="t('zn.delete_name', { name: z.name })" data-testid="zone-delete" @click="busy.run(`delete:${z.id}`, () => remove(z))"><Icon name="trash" :size="18" /></button>
           </div>
         </li>
       </ul>
@@ -339,10 +341,10 @@ const problemKey = (p: string) => `zn.problem.${p}` as Key
 
         <p v-if="tried && issue" class="hint bad" role="alert" data-testid="zone-problem">{{ t(problemKey(issue)) }}</p>
         <div class="buttons">
-          <button v-if="editing.id" type="button" class="btn btn-ghost btn-danger" @click="remove(zones.find((z) => z.id === editing!.id)!)">{{ t('gen.delete') }}</button>
+          <button v-if="editing.id" v-busy="busy.is(`delete:${editing.id}`)" type="button" class="btn btn-ghost btn-danger" @click="busy.run(`delete:${editing.id}`, () => remove(zones.find((z) => z.id === editing!.id)!))">{{ t('gen.delete') }}</button>
           <span class="spacer" />
           <button type="button" class="btn btn-ghost" @click="editing = null">{{ t('gen.cancel') }}</button>
-          <button type="submit" class="btn btn-primary" :disabled="saving" data-testid="zone-save">{{ t('gen.save') }}</button>
+          <button v-busy="saving" type="submit" class="btn btn-primary" data-testid="zone-save">{{ t('gen.save') }}</button>
         </div>
       </form>
     </section>

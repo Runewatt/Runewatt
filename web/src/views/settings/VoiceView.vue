@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import VoiceExposure from '@/components/VoiceExposure.vue'
@@ -9,6 +9,7 @@ import { useUi } from '@/stores/ui'
 import { markSeen } from '@/news'
 import { num, t as tr } from '@/i18n'
 import { speakAnswers } from '@/voice/speak'
+import { useBusy, vBusy } from '@/composables/busy'
 import { listens, offers, pipelineLine, portOf, satelliteState, speaks, USUAL_PORTS, voicesFor, type FoundService, type Pipeline, type Tried, type VoiceService } from '@/voice/services'
 
 // Settings › Voice (docs/voice.md, step 4): the Wyoming speech services Runewatt uses, added by
@@ -26,7 +27,12 @@ const loaded = ref(false)
 const loadError = ref('')
 const host = ref('')
 const port = ref('10300')
-const adding = ref(false)
+/** The service being added: `form` for the address typed in, or the found one's `host:port`. */
+const adding = ref<string | null>(null)
+/** Removing, preferring and adding pipelines while the server answers. */
+const work = useBusy()
+/** Pipeline field changes still waiting for the server, by pipeline: its row shows a spinner. */
+const changing = reactive(new Map<string, number>())
 const busy = ref<string | null>(null)
 const found = ref<FoundService[] | null>(null)
 const looking = ref(false)
@@ -52,9 +58,9 @@ onMounted(() => {
   void loadPipelines()
 })
 
-async function add(h = host.value.trim(), p: number | null = portOf(port.value)) {
+async function add(h = host.value.trim(), p: number | null = portOf(port.value), key = 'form') {
   if (!h || !p || adding.value) return
-  adding.value = true
+  adding.value = key
   try {
     const s = await send<VoiceService>({ type: 'runewatt/voice/services/add', host: h, port: p })
     services.value = [...services.value, s]
@@ -65,11 +71,12 @@ async function add(h = host.value.trim(), p: number | null = portOf(port.value))
   } catch (e) {
     toasts.push(why(e), 'error')
   } finally {
-    adding.value = false
+    adding.value = null
   }
 }
 
 async function check(s: VoiceService) {
+  if (busy.value) return
   busy.value = s.id
   try {
     const next = await send<VoiceService>({ type: 'runewatt/voice/services/check', service_id: s.id })
@@ -117,6 +124,7 @@ async function remove(s: VoiceService) {
 }
 
 async function look() {
+  if (looking.value) return
   looking.value = true
   try {
     found.value = await send<FoundService[]>({ type: 'runewatt/voice/services/discover' })
@@ -199,12 +207,17 @@ async function change(p: Pipeline, field: keyof Pipeline, ev: Event) {
   if (field === 'name' && !raw) return void ((ev.target as HTMLInputElement).value = p.name)
   const value = raw === '' ? null : raw
   if ((p[field] ?? null) === value) return
+  changing.set(p.id, (changing.get(p.id) ?? 0) + 1)
   try {
     const next = await send<Pipeline>({ type: 'assist_pipeline/pipeline/update', pipeline_id: p.id, [field]: value, ...(field === 'tts_engine' ? { tts_voice: null } : {}) })
     pipelines.value = pipelines.value.map((x) => (x.id === p.id ? next : x))
   } catch (e) {
     toasts.push(why(e), 'error')
     pipelines.value = [...pipelines.value]
+  } finally {
+    const n = (changing.get(p.id) ?? 1) - 1
+    if (n) changing.set(p.id, n)
+    else changing.delete(p.id)
   }
 }
 async function addPipeline() {
@@ -298,20 +311,21 @@ onBeforeUnmount(() => {
             </div>
             <div v-if="s.entities?.satellite" class="sat" :data-satellite="s.id">
               <label class="switch">
-                <input type="checkbox" role="switch" :checked="muted(s)" @change="mute(s, ($event.target as HTMLInputElement).checked)" />
+                <input type="checkbox" role="switch" :checked="muted(s)" :aria-busy="hass.pending(s.entities.mute ?? '') || undefined" @change="mute(s, ($event.target as HTMLInputElement).checked)" />
                 <span class="track" aria-hidden="true"><span class="thumb"></span></span>
                 <span>{{ tr('vo.mute') }}</span>
+                <span class="busy-spinner" :class="{ on: hass.pending(s.entities.mute ?? '') }" aria-hidden="true" />
               </label>
               <label class="field">
-                <span>{{ tr('vo.assistant') }}</span>
-                <select class="input" :value="stateOf(s.entities.pipeline)?.state ?? 'preferred'" @change="choose(s, $event)">
+                <span>{{ tr('vo.assistant') }} <span class="busy-spinner" :class="{ on: hass.pending(s.entities.pipeline ?? '') }" aria-hidden="true" /></span>
+                <select class="input" :value="stateOf(s.entities.pipeline)?.state ?? 'preferred'" :aria-busy="hass.pending(s.entities.pipeline ?? '') || undefined" @change="choose(s, $event)">
                   <option v-for="o in assistants(s)" :key="o" :value="o">{{ o === 'preferred' ? tr('vo.preferred_pl') : o }}</option>
                 </select>
               </label>
               <button type="button" class="btn btn-small" @click="ui.openEntity(s.entities.satellite!)">{{ tr('vo.room') }}</button>
             </div>
-            <button type="button" class="btn btn-small" :disabled="busy === s.id" @click="check(s)"><Icon name="restart" :size="16" />{{ tr('vo.check') }}</button>
-            <button v-if="!s.bundled" type="button" class="icon-btn" :aria-label="tr('vo.remove_x', { name: s.name })" @click="remove(s)"><Icon name="trash" :size="18" /></button>
+            <button v-busy="busy === s.id" type="button" class="btn btn-small" @click="check(s)"><Icon name="restart" :size="16" />{{ tr('vo.check') }}</button>
+            <button v-if="!s.bundled" v-busy="work.is(`remove:${s.id}`)" type="button" class="icon-btn" :aria-label="tr('vo.remove_x', { name: s.name })" @click="work.run(`remove:${s.id}`, () => remove(s))"><Icon name="trash" :size="18" /></button>
           </li>
         </ul>
       </section>
@@ -327,11 +341,11 @@ onBeforeUnmount(() => {
             <span>{{ tr('vo.port') }}</span>
             <input v-model="port" class="input" inputmode="numeric" maxlength="5" data-testid="voice-port" />
           </label>
-          <button type="submit" class="btn btn-primary" :disabled="!host.trim() || !portOf(port) || adding" data-testid="voice-add"><Icon name="plus" :size="18" />{{ tr('ed.add') }}</button>
+          <button v-busy="adding === 'form'" type="submit" class="btn btn-primary" :disabled="(!host.trim() || !portOf(port)) && adding !== 'form'" data-testid="voice-add"><Icon name="plus" :size="18" />{{ tr('ed.add') }}</button>
         </form>
         <p class="hint">{{ usualPorts }}</p>
         <div class="look">
-          <button type="button" class="btn" :disabled="looking" data-testid="voice-look" @click="look"><Icon name="search" :size="16" />{{ looking ? tr('vo.looking') : tr('vo.look') }}</button>
+          <button v-busy="looking" type="button" class="btn" data-testid="voice-look" @click="look"><Icon name="search" :size="16" />{{ tr('vo.look') }}</button>
           <span v-if="found && !found.length" class="hint">{{ tr('vo.none_found') }}</span>
         </div>
         <ul v-if="found?.length" class="list">
@@ -341,7 +355,7 @@ onBeforeUnmount(() => {
               <span class="addr">{{ f.host }}:{{ f.port }}</span>
             </div>
             <span v-if="f.added" class="hint">{{ tr('vo.added') }}</span>
-            <button v-else type="button" class="btn btn-small" :disabled="adding" @click="add(f.host, f.port)"><Icon name="plus" :size="16" />{{ tr('ed.add') }}</button>
+            <button v-else v-busy="adding === `${f.host}:${f.port}`" type="button" class="btn btn-small" @click="add(f.host, f.port, `${f.host}:${f.port}`)"><Icon name="plus" :size="16" />{{ tr('ed.add') }}</button>
           </li>
         </ul>
       </section>
@@ -375,7 +389,7 @@ onBeforeUnmount(() => {
               <option v-for="s in listeners.slice(1)" :key="s.id" :value="s.id">{{ s.name }}</option>
             </select>
           </label>
-          <button type="submit" class="btn btn-primary" :disabled="!sentence.trim() || trying" data-testid="voice-try"><Icon name="speaker" :size="18" />{{ trying ? tr('vo.trying') : tr('vo.try') }}</button>
+          <button v-busy="trying" type="submit" class="btn btn-primary" :disabled="!sentence.trim() && !trying" data-testid="voice-try"><Icon name="speaker" :size="18" />{{ tr('vo.try') }}</button>
         </form>
         <div v-if="tried" class="tried" role="status" data-testid="voice-tried">
           <span v-if="tried.heard !== null"><b>{{ tr('vo.heard') }}</b> {{ tried.heard ? tr('vo.quoted', { text: tried.heard }) : tr('vo.nothing') }}</span>
@@ -396,7 +410,7 @@ onBeforeUnmount(() => {
       <section class="card" :aria-label="tr('vo.pipelines')">
         <div class="head">
           <h2>{{ tr('vo.pipelines') }}</h2>
-          <button type="button" class="btn btn-small" data-testid="pipeline-add" @click="addPipeline"><Icon name="plus" :size="16" />{{ tr('vo.add_pl') }}</button>
+          <button v-busy="work.is('add-pipeline')" type="button" class="btn btn-small" data-testid="pipeline-add" @click="work.run('add-pipeline', addPipeline)"><Icon name="plus" :size="16" />{{ tr('vo.add_pl') }}</button>
         </div>
         <p class="hint">
           {{ tr('vo.pl_hint') }}
@@ -446,9 +460,10 @@ onBeforeUnmount(() => {
             </div>
             <div class="row">
               <span class="hint">{{ pipelineLine(p, services) }}</span>
+              <span class="busy-spinner" :class="{ on: changing.has(p.id) }" aria-hidden="true" />
               <span v-if="preferred === p.id" class="badge" data-testid="pipeline-preferred">{{ tr('vo.preferred') }}</span>
-              <button v-else type="button" class="btn btn-small" @click="prefer(p)">{{ tr('vo.prefer') }}</button>
-              <button v-if="preferred !== p.id" type="button" class="icon-btn" :aria-label="tr('hp.delete_x', { name: p.name })" @click="removePipeline(p)"><Icon name="trash" :size="18" /></button>
+              <button v-else v-busy="work.is(`prefer:${p.id}`)" type="button" class="btn btn-small" @click="work.run(`prefer:${p.id}`, () => prefer(p))">{{ tr('vo.prefer') }}</button>
+              <button v-if="preferred !== p.id" v-busy="work.is(`delete:${p.id}`)" type="button" class="icon-btn" :aria-label="tr('hp.delete_x', { name: p.name })" @click="work.run(`delete:${p.id}`, () => removePipeline(p))"><Icon name="trash" :size="18" /></button>
             </div>
           </li>
         </ul>

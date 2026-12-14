@@ -7,6 +7,7 @@ import TokenActivity from '@/components/settings/TokenActivity.vue'
 import TokenBuilder from '@/components/settings/TokenBuilder.vue'
 import { useHass } from '@/stores/hass'
 import { useTokens } from '@/stores/tokens'
+import { useBusy, vBusy } from '@/composables/busy'
 import { PRESET_IDS, TOKEN_PREFIX, descendants, madeBy, tokenRisk, type Preset, type TokenRecord } from '@/tokens/model'
 import { relative } from '@/utils/time'
 import { slotted, t as tr, type Key } from '@/i18n'
@@ -79,8 +80,9 @@ function alsoRevokes(t: TokenRecord): string {
   return tr('tv.also_many', { count: kids.length, names: names.join(', ') })
 }
 
+const busy = useBusy()
 async function revoke(id: string) {
-  if (await tokens.revoke(id)) confirming.value = null
+  if (await busy.run(`revoke:${id}`, () => tokens.revoke(id))) confirming.value = null
 }
 </script>
 
@@ -159,7 +161,7 @@ async function revoke(id: string) {
           <template v-if="confirming === t.id">
             <span class="confirm-text">{{ tr('tv.stops') }} {{ alsoRevokes(t) }}</span>
             <button class="btn btn-small btn-ghost" type="button" @click="confirming = null">{{ tr('tv.keep') }}</button>
-            <button class="btn btn-small btn-danger" type="button" data-autofocus @click="revoke(t.id)">{{ tr('tv.revoke_x', { name: t.name }) }}</button>
+            <button v-busy="busy.is(`revoke:${t.id}`)" class="btn btn-small btn-danger" type="button" data-autofocus @click="revoke(t.id)">{{ tr('tv.revoke_x', { name: t.name }) }}</button>
           </template>
           <template v-else>
             <button

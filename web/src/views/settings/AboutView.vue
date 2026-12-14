@@ -7,6 +7,7 @@ import { useHass } from '@/stores/hass'
 import { t } from '@/i18n'
 import DependencyLicenses from '@/components/settings/DependencyLicenses.vue'
 import { useUpdates } from '@/settings/updates'
+import { vBusy } from '@/composables/busy'
 
 const hass = useHass()
 const appVersion = import.meta.env.VITE_RUNEWATT_VERSION
@@ -41,9 +42,7 @@ onMounted(() => void updates.load())
       <span class="updates-line">
         <strong :class="{ pending: updates.pending.value }" data-testid="about-updates-state">{{ updates.state.value }}</strong>
         <span class="muted">{{ updates.checked.value }}</span>
-        <button class="linkish" type="button" :disabled="updates.busy.value" data-testid="about-check" @click="updates.check()">
-          {{ updates.busy.value ? t('upd.checking') : t('upd.check') }}
-        </button>
+        <button v-busy="updates.busy.value" class="linkish" type="button" data-testid="about-check" @click="updates.check()">{{ t('upd.check') }}</button>
         <RouterLink to="/settings/server">{{ t('upd.settings') }}</RouterLink>
       </span>
     </div>

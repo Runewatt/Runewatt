@@ -6,6 +6,7 @@ import { useTokens } from '@/stores/tokens'
 import { t } from '@/i18n'
 import { VIA_KEY, describeActivity, type ActivityEntry } from '@/tokens/activity'
 import { entityName, relativeTime } from '@/utils/entity'
+import { vBusy } from '@/composables/busy'
 
 const props = defineProps<{ tokenId: string; tokenName: string }>()
 const tokens = useTokens()
@@ -14,9 +15,17 @@ const hass = useHass()
 /** null while loading; false when this server has no activity log. */
 const entries = ref<ActivityEntry[] | null | false>(null)
 
+const loading = ref(false)
+
+/** Refreshing keeps the entries on screen; only the button shows it's working. */
 async function load() {
-  entries.value = null
-  entries.value = (await tokens.activity(props.tokenId)) ?? false
+  if (loading.value) return
+  loading.value = true
+  try {
+    entries.value = (await tokens.activity(props.tokenId)) ?? false
+  } finally {
+    loading.value = false
+  }
 }
 onMounted(load)
 
@@ -30,7 +39,7 @@ function nameOf(id: string): string {
   <section class="activity" :aria-label="t('tk.activity_of', { name: tokenName })">
     <header>
       <h4>{{ t('tk.activity') }}</h4>
-      <button class="btn btn-small btn-ghost" type="button" :aria-label="t('tk.refresh_of', { name: tokenName })" @click="load"><Icon name="restart" :size="16" />{{ t('tk.refresh') }}</button>
+      <button v-busy="loading" class="btn btn-small btn-ghost" type="button" :aria-label="t('tk.refresh_of', { name: tokenName })" @click="load"><Icon name="restart" :size="16" />{{ t('tk.refresh') }}</button>
     </header>
     <p v-if="entries === null" class="hint">{{ t('gen.loading') }}</p>
     <p v-else-if="entries === false" class="hint">{{ t('tk.no_log') }}</p>

@@ -8,19 +8,21 @@ import { useHass } from '@/stores/hass'
 import { t } from '@/i18n'
 import { changedBy, describeActivity, type ActivityEntry } from '@/tokens/activity'
 import { entityName, relativeTime } from '@/utils/entity'
+import { vBusy } from '@/composables/busy'
 
 const PAGE = 100
 const hass = useHass()
 const entries = ref<ActivityEntry[]>([])
-const loading = ref(false)
+/** Which button is fetching: the newest page or an older one. */
+const loading = ref<'' | 'refresh' | 'older'>('')
 const more = ref(false)
 const error = ref('')
 const onlyFailed = ref(false)
 const shown = computed(() => (onlyFailed.value ? entries.value.filter((e) => e.ok === false) : entries.value))
 
 async function fetchPage(before?: string) {
-  if (!hass.conn) return
-  loading.value = true
+  if (!hass.conn || loading.value) return
+  loading.value = before ? 'older' : 'refresh'
   error.value = ''
   try {
     const page = await hass.conn.sendMessagePromise<ActivityEntry[]>({ type: 'runewatt/activity/list', audit: true, limit: PAGE, ...(before ? { before } : {}) })
@@ -29,7 +31,7 @@ async function fetchPage(before?: string) {
   } catch (e) {
     error.value = e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e)
   } finally {
-    loading.value = false
+    loading.value = ''
   }
 }
 const refresh = () => fetchPage()
@@ -47,7 +49,7 @@ function nameOf(id: string): string {
     <p class="hint">{{ t('audit.intro') }}<NewPip id="audit-log" /></p>
     <div class="bar">
       <label class="check"><input v-model="onlyFailed" type="checkbox" />{{ t('audit.only_failed') }}</label>
-      <button class="btn btn-small btn-ghost" type="button" :disabled="loading" @click="refresh"><Icon name="restart" :size="16" />{{ t('tk.refresh') }}</button>
+      <button v-busy="loading === 'refresh'" class="btn btn-small btn-ghost" type="button" @click="refresh"><Icon name="restart" :size="16" />{{ t('tk.refresh') }}</button>
     </div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-else-if="loading && !entries.length" class="hint">{{ t('gen.loading') }}</p>
@@ -65,7 +67,7 @@ function nameOf(id: string): string {
         <span v-if="e.ok === false && e.error" class="why">{{ e.error }}</span>
       </li>
     </ol>
-    <button v-if="more && !onlyFailed" class="btn btn-small" type="button" :disabled="loading" @click="older">{{ t('audit.older') }}</button>
+    <button v-if="more && !onlyFailed" v-busy="loading === 'older'" class="btn btn-small" type="button" @click="older">{{ t('audit.older') }}</button>
   </section>
 </template>
 

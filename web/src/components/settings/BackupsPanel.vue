@@ -8,6 +8,7 @@ import { useServerSettings } from '@/stores/settings'
 import { useToasts } from '@/stores/toasts'
 import { sentence } from '@/stores/accounts'
 import NewPip from '@/components/NewPip.vue'
+import { useBusy, vBusy } from '@/composables/busy'
 import { locale, slotted, t, type Key } from '@/i18n'
 
 /** One backup in `runewatt/backups/list`. */
@@ -50,6 +51,8 @@ const unsupported = ref(false)
 const making = ref(false)
 const withHistory = ref(false)
 const shownKey = ref<string | null>(null)
+/** Show key, delete and see off-site, while they wait for the server. */
+const busy = useBusy()
 
 async function load() {
   const c = hass.conn
@@ -81,7 +84,7 @@ const why = (e: unknown) => (e as { message?: string })?.message ?? String(e)
 
 async function makeNow() {
   const c = hass.conn
-  if (!c) return
+  if (!c || making.value) return
   making.value = true
   try {
     await c.sendMessagePromise({ type: 'runewatt/backups/create', history: withHistory.value })
@@ -119,10 +122,11 @@ async function remove(b: Backup) {
 
 const downloading = ref<string | null>(null)
 async function download(b: Backup) {
-  const s = await hass.freshHttpSession()
-  if (!s) return
+  if (downloading.value) return
   downloading.value = b.name
   try {
+    const s = await hass.freshHttpSession()
+    if (!s) return
     const res = await fetch(`${s.baseUrl}/api/runewatt/backups/${encodeURIComponent(b.name)}`, {
       headers: { Authorization: `Bearer ${s.token}` },
     })
@@ -164,6 +168,7 @@ async function restoreNow() {
   const c = hass.conn
   const b = restoring.value
   if (!c || !b) return
+  if (restoreBusy.value) return
   if (!restoreKey.value.trim()) {
     restoreError.value = t('bk.need_key')
     return
@@ -218,11 +223,11 @@ async function upload(e: Event) {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (!file) return
-  const s = await hass.freshHttpSession()
-  if (!s) return
+  if (!file || uploading.value) return
   uploading.value = true
   try {
+    const s = await hass.freshHttpSession()
+    if (!s) return
     const res = await fetch(`${s.baseUrl}/api/runewatt/backups`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${s.token}`, 'Content-Type': 'application/octet-stream' },
@@ -250,7 +255,7 @@ const offsiteOn = computed(() => !!view.value?.offsite && view.value.offsite.kin
 
 async function copyNow() {
   const c = hass.conn
-  if (!c) return
+  if (!c || copying.value) return
   copying.value = true
   try {
     await c.sendMessagePromise({ type: 'runewatt/backups/offsite/copy' })
@@ -277,7 +282,7 @@ async function seeOffsite() {
 /** Bring a copy back into the backup folder, then offer to restore it. */
 async function bringBack(name: string) {
   const c = hass.conn
-  if (!c) return
+  if (!c || fetching.value) return
   fetching.value = name
   try {
     await c.sendMessagePromise({ type: 'runewatt/backups/offsite/fetch', name })
@@ -362,7 +367,7 @@ const status = computed(() => {
       <h2>{{ t('bk.save_h') }}</h2>
       <p class="hint">{{ t('bk.save_p') }}</p>
       <div>
-        <button type="button" class="btn btn-primary" @click="showKey"><Icon name="key" :size="18" />{{ t('bk.show_key') }}</button>
+        <button v-busy="busy.is('key')" type="button" class="btn btn-primary" @click="busy.run('key', showKey)"><Icon name="key" :size="18" />{{ t('bk.show_key') }}</button>
       </div>
     </section>
 
@@ -373,8 +378,8 @@ const status = computed(() => {
         <span>{{ status.text }}</span>
       </p>
       <div class="make">
-        <button type="button" class="btn btn-primary" :disabled="making" @click="makeNow">
-          <Icon name="download" :size="18" />{{ making ? t('bk.backing_up') : t('bk.back_up') }}
+        <button v-busy="making" type="button" class="btn btn-primary" @click="makeNow">
+          <Icon name="download" :size="18" />{{ t('bk.back_up') }}
         </button>
         <label class="check"><input data-1p-ignore v-model="withHistory" type="checkbox" /> {{ t('bk.with_history') }}</label>
       </div>
@@ -388,20 +393,20 @@ const status = computed(() => {
               ><template v-if="b.error">{{ t('bk.m_error', { error: b.error }) }}</template>
             </span>
           </div>
-          <button type="button" class="btn btn-small" :disabled="downloading === b.name" @click="download(b)">
+          <button v-busy="downloading === b.name" type="button" class="btn btn-small" @click="download(b)">
             <Icon name="download" :size="16" />{{ t('bk.download') }}
           </button>
           <button v-if="!b.error" type="button" class="btn btn-small" :data-testid="`restore-${b.name}`" @click="askRestore(b)">
             <Icon name="undo" :size="16" />{{ t('bk.restore') }}
           </button>
-          <button type="button" class="icon-btn" :aria-label="t('bk.delete_aria', { when: when(b) })" @click="remove(b)">
+          <button v-busy="busy.is(`delete:${b.name}`)" type="button" class="icon-btn" :aria-label="t('bk.delete_aria', { when: when(b) })" @click="busy.run(`delete:${b.name}`, () => remove(b))">
             <Icon name="trash" :size="18" />
           </button>
         </li>
       </ul>
       <div class="make">
-        <button type="button" class="btn btn-small" :disabled="uploading" data-testid="upload-backup" @click="fileInput?.click()">
-          <Icon name="upload" :size="16" />{{ uploading ? t('bk.uploading') : t('bk.upload') }}
+        <button v-busy="uploading" type="button" class="btn btn-small" data-testid="upload-backup" @click="fileInput?.click()">
+          <Icon name="upload" :size="16" />{{ t('bk.upload') }}
         </button>
         <input data-1p-ignore ref="fileInput" type="file" accept=".rwbackup" hidden data-testid="upload-file" @change="upload" />
         <span class="hint">{{ t('bk.upload_hint') }}</span>
@@ -421,10 +426,10 @@ const status = computed(() => {
         <span>{{ offsiteStatus.text }}</span>
       </p>
       <div class="make">
-        <button type="button" class="btn btn-small" :disabled="copying || !!view.offsite.problem" data-testid="offsite-copy" @click="copyNow">
-          <Icon name="upload" :size="16" />{{ copying ? t('bk.copying') : t('bk.copy_now') }}
+        <button v-busy="copying" type="button" class="btn btn-small" :disabled="!!view.offsite.problem" data-testid="offsite-copy" @click="copyNow">
+          <Icon name="upload" :size="16" />{{ t('bk.copy_now') }}
         </button>
-        <button type="button" class="btn btn-small" :disabled="!!view.offsite.problem" data-testid="offsite-see" @click="seeOffsite">{{ t('bk.see') }}</button>
+        <button v-busy="busy.is('see')" type="button" class="btn btn-small" :disabled="!!view.offsite.problem" data-testid="offsite-see" @click="busy.run('see', seeOffsite)">{{ t('bk.see') }}</button>
       </div>
       <ul v-if="offsiteList?.length" class="list" data-testid="offsite-list">
         <li v-for="n in offsiteList" :key="n">
@@ -432,7 +437,7 @@ const status = computed(() => {
             <span class="date">{{ nameTime(n) }}</span>
             <span class="meta">{{ view.backups.some((b) => b.name === n) ? t('bk.also_here') : t('bk.only_offsite') }}</span>
           </div>
-          <button type="button" class="btn btn-small" :disabled="fetching === n" :data-testid="`offsite-fetch-${n}`" @click="bringBack(n)">
+          <button v-busy="fetching === n" type="button" class="btn btn-small" :data-testid="`offsite-fetch-${n}`" @click="bringBack(n)">
             <Icon name="download" :size="16" />{{ t('bk.bring_back') }}
           </button>
         </li>
@@ -497,8 +502,8 @@ const status = computed(() => {
       </template>
       <p v-if="restoreError" class="error" role="alert">{{ restoreError }}</p>
       <div class="make">
-        <button type="button" class="btn btn-danger" :disabled="restoreBusy" data-testid="restore-now" @click="restoreNow">
-          <Icon name="undo" :size="18" />{{ restoreBusy ? t('bk.checking') : t('bk.restore_now') }}
+        <button v-busy="restoreBusy" type="button" class="btn btn-danger" data-testid="restore-now" @click="restoreNow">
+          <Icon name="undo" :size="18" />{{ t('bk.restore_now') }}
         </button>
         <button type="button" class="btn" :disabled="restoreBusy" @click="restoring = null">{{ t('gen.cancel') }}</button>
       </div>

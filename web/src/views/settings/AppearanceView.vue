@@ -13,6 +13,7 @@ import { useToasts } from '@/stores/toasts'
 import type { Theme } from '@/themes/schema'
 import { LANGUAGES, browserLocale, chooseLanguage, chosen, languageName, t, type Key } from '@/i18n'
 import { vRoving } from '@/composables/roving'
+import { vBusy } from '@/composables/busy'
 
 const theme = useThemeStore()
 const toasts = useToasts()
@@ -156,7 +157,7 @@ const sample = JSON.stringify(
         <h2 class="moved-title">{{ t('ap.moved_title', { name: movedTheme(id)!.name }) }}</h2>
         <p class="hint">{{ movedNote(id) }}</p>
       </div>
-      <button v-if="canInstall(id)" class="btn btn-primary" type="button" :disabled="packs.status[id] === 'installing'" @click="packs.install(id)">
+      <button v-if="canInstall(id)" v-busy="packs.status[id] === 'installing'" class="btn btn-primary" type="button" @click="packs.install(id)">
         <Icon name="download" :size="18" />{{ t('ap.moved_install') }}
       </button>
       <RouterLink v-else class="btn" :to="packs.status[id] === 'off' ? '/plugins' : '/plugins?browse=theme'">{{ t('ap.moved_plugins') }}</RouterLink>

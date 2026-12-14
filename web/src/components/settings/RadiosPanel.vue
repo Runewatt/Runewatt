@@ -8,6 +8,7 @@ import { aroundLink, slotted, t, type Key } from '@/i18n'
 import { useHass } from '@/stores/hass'
 import { usePlugins } from '@/stores/plugins'
 import { openRadioPage } from '@/utils/radioPage'
+import { vBusy } from '@/composables/busy'
 
 /** One stick in `runewatt/radios/list`. */
 interface Radio {
@@ -54,7 +55,9 @@ const hass = useHass()
 const plugins = usePlugins()
 const view = ref<RadiosView | null>(null)
 const unsupported = ref(false)
-const busy = ref(false)
+/** The Zigbee command waiting for the server (`start`, `permit_join`, `stop`), or null. */
+const busy = ref<string | null>(null)
+const opening = ref(false)
 const failed = ref('')
 const showLog = ref(false)
 const log = ref<string[]>([])
@@ -84,15 +87,15 @@ async function loadLog() {
 async function zigbee(type: string, extra: Record<string, unknown> = {}) {
   const c = hass.conn
   const v = view.value
-  if (!c || !v) return
-  busy.value = true
+  if (!c || !v || busy.value) return
+  busy.value = type
   failed.value = ''
   try {
     v.zigbee = await c.sendMessagePromise<ZigbeeStatus>({ type: `runewatt/radios/zigbee/${type}`, ...extra })
   } catch (e) {
     failed.value = (e as { message?: string }).message ?? String(e)
   } finally {
-    busy.value = false
+    busy.value = null
   }
 }
 
@@ -105,12 +108,15 @@ function toggleLog() {
 const zigbeeLink = ref('')
 async function openZigbeePage() {
   const c = hass.conn
-  if (!c) return
+  if (!c || opening.value) return
   failed.value = ''
+  opening.value = true
   try {
     zigbeeLink.value = (await openRadioPage(hass, 'zigbee')) ?? ''
   } catch (e) {
     failed.value = (e as { message?: string }).message ?? String(e)
+  } finally {
+    opening.value = false
   }
 }
 
@@ -256,8 +262,8 @@ const zigbeeText = computed(() => {
         <div class="actions">
           <button
             type="button"
+            v-busy="busy === 'start'"
             class="btn btn-primary"
-            :disabled="busy"
             data-testid="zigbee-start"
             @click="zigbee('start', zigbeeStick ? { path: zigbeeStick.path } : {})"
           >
@@ -287,20 +293,21 @@ const zigbeeText = computed(() => {
           <button
             v-if="z.online"
             type="button"
+            v-busy="busy === 'permit_join'"
             class="btn btn-primary"
-            :disabled="busy"
+            :disabled="!!busy && busy !== 'permit_join'"
             data-testid="zigbee-join"
             @click="zigbee('permit_join', { seconds: joinLeft ? 0 : 254 })"
           >
             <Icon :name="joinLeft ? 'stop' : 'plus'" :size="18" />{{ joinLeft ? t('rd.pairing', { s: joinLeft }) : t('rd.pair') }}
           </button>
-          <button v-if="z.state === 'running'" type="button" class="btn btn-small" data-testid="zigbee-ui" @click="openZigbeePage">
+          <button v-if="z.state === 'running'" v-busy="opening" type="button" class="btn btn-small" data-testid="zigbee-ui" @click="openZigbeePage">
             <Icon name="external" :size="18" />{{ t('rd.open_z') }}<NewPip id="zigbee-ui" />
           </button>
           <button type="button" class="btn btn-small" data-testid="zigbee-log-toggle" @click="toggleLog">
             <Icon name="terminal" :size="18" />{{ showLog ? t('rd.hide_log') : t('rd.show_log') }}
           </button>
-          <button type="button" class="btn btn-small" :disabled="busy" data-testid="zigbee-stop" @click="zigbee('stop')">{{ t('rd.z_off') }}</button>
+          <button v-busy="busy === 'stop'" type="button" class="btn btn-small" :disabled="!!busy && busy !== 'stop'" data-testid="zigbee-stop" @click="zigbee('stop')">{{ t('rd.z_off') }}</button>
         </div>
         <p v-if="zigbeeLink" class="hint" data-testid="zigbee-ui-link">
           {{ t('rd.no_tab') }} <a :href="zigbeeLink" target="_blank" rel="noopener noreferrer">{{ t('rd.open_z') }}</a>

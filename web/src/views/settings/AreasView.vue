@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import IconPicker from '@/components/IconPicker.vue'
-import { computed, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import Icon from '@/components/Icon.vue'
 import { t } from '@/i18n'
 import { useHass } from '@/stores/hass'
@@ -10,6 +10,7 @@ import type { AreaRegistryEntry, FloorRegistryEntry, LabelRegistryEntry } from '
 import { areaPhotoUrl, hasPhoto, PHOTO_TYPES, shrinkPhoto } from '@/ha/areaPhotos'
 import { floorGroups, labelUses, sortFloors } from '@/ha/floorsLabels'
 import { LABEL_COLORS } from '@/ha/labelColors'
+import { useBusy, vBusy } from '@/composables/busy'
 
 const hass = useHass()
 const toasts = useToasts()
@@ -17,6 +18,20 @@ const name = ref('')
 const icon = ref('')
 const floor = ref('')
 const adding = ref(false)
+/** Adding a floor or label, and deleting or clearing a photo, while the server answers. */
+const work = useBusy()
+/** Inline edits still waiting for the server, by area, floor or label id: its row shows a spinner. */
+const editing = reactive(new Map<string, number>())
+async function edited<T>(id: string, change: () => Promise<T>): Promise<T> {
+  editing.set(id, (editing.get(id) ?? 0) + 1)
+  try {
+    return await change()
+  } finally {
+    const n = (editing.get(id) ?? 1) - 1
+    if (n) editing.set(id, n)
+    else editing.delete(id)
+  }
+}
 
 const counts = computed(() => {
   const n: Record<string, number> = {}
@@ -29,7 +44,7 @@ const groups = computed(() => floorGroups(hass.areas, hass.floors))
 const floors = computed(() => sortFloors(hass.floors))
 
 async function add() {
-  if (!name.value.trim()) return
+  if (!name.value.trim() || adding.value) return
   adding.value = true
   try {
     await hass.edit({
@@ -57,7 +72,7 @@ async function rename(a: AreaRegistryEntry, ev: Event) {
     return
   }
   try {
-    await hass.edit({ type: 'config/area_registry/update', area_id: a.area_id, name: next })
+    await edited(a.area_id, () => hass.edit({ type: 'config/area_registry/update', area_id: a.area_id, name: next }))
   } catch {
     input.value = a.name
   }
@@ -65,13 +80,13 @@ async function rename(a: AreaRegistryEntry, ev: Event) {
 
 async function setFloor(a: AreaRegistryEntry, value: string) {
   if (value === (a.floor_id ?? '')) return
-  await hass.edit({ type: 'config/area_registry/update', area_id: a.area_id, floor_id: value || null }).catch(() => {})
+  await edited(a.area_id, () => hass.edit({ type: 'config/area_registry/update', area_id: a.area_id, floor_id: value || null })).catch(() => {})
 }
 
 async function setIcon(a: AreaRegistryEntry, value: string) {
   const next = value.trim()
   if (next === (a.icon ?? '')) return
-  await hass.edit({ type: 'config/area_registry/update', area_id: a.area_id, icon: next || null }).catch(() => {})
+  await edited(a.area_id, () => hass.edit({ type: 'config/area_registry/update', area_id: a.area_id, icon: next || null })).catch(() => {})
 }
 
 const picking = ref<AreaRegistryEntry | null>(null)
@@ -79,6 +94,7 @@ const busy = ref<string | null>(null)
 const filePick = ref<HTMLInputElement | null>(null)
 
 function pickPhoto(a: AreaRegistryEntry) {
+  if (busy.value) return
   picking.value = a
   filePick.value?.click()
 }
@@ -88,7 +104,7 @@ async function photoPicked(ev: Event) {
   const file = input.files?.[0]
   const a = picking.value
   input.value = ''
-  if (!file || !a) return
+  if (!file || !a || busy.value) return
   busy.value = a.area_id
   try {
     let data: string
@@ -142,7 +158,7 @@ async function renameFloor(f: FloorRegistryEntry, ev: Event) {
     input.value = f.name
     return
   }
-  await hass.edit({ type: 'config/floor_registry/update', floor_id: f.floor_id, name: next }).catch(() => (input.value = f.name))
+  await edited(f.floor_id, () => hass.edit({ type: 'config/floor_registry/update', floor_id: f.floor_id, name: next })).catch(() => (input.value = f.name))
 }
 
 async function setLevel(f: FloorRegistryEntry, ev: Event) {
@@ -153,7 +169,7 @@ async function setLevel(f: FloorRegistryEntry, ev: Event) {
   }
   const next = levelOf(input.value)
   if (next === (f.level ?? null)) return
-  await hass.edit({ type: 'config/floor_registry/update', floor_id: f.floor_id, level: next }).catch(() => {})
+  await edited(f.floor_id, () => hass.edit({ type: 'config/floor_registry/update', floor_id: f.floor_id, level: next })).catch(() => {})
 }
 
 async function removeFloor(f: FloorRegistryEntry) {
@@ -189,12 +205,12 @@ async function renameLabel(l: LabelRegistryEntry, ev: Event) {
     input.value = l.name
     return
   }
-  await hass.edit({ type: 'config/label_registry/update', label_id: l.label_id, name: next }).catch(() => (input.value = l.name))
+  await edited(l.label_id, () => hass.edit({ type: 'config/label_registry/update', label_id: l.label_id, name: next })).catch(() => (input.value = l.name))
 }
 
 async function setColor(l: LabelRegistryEntry, color: string) {
   if (color === (l.color ?? '')) return
-  await hass.edit({ type: 'config/label_registry/update', label_id: l.label_id, color: color || null }).catch(() => {})
+  await edited(l.label_id, () => hass.edit({ type: 'config/label_registry/update', label_id: l.label_id, color: color || null })).catch(() => {})
 }
 
 async function removeLabel(l: LabelRegistryEntry) {
@@ -225,7 +241,7 @@ async function removeLabel(l: LabelRegistryEntry) {
             <option v-for="f in floors" :key="f.floor_id" :value="f.floor_id">{{ f.name }}</option>
           </select>
         </label>
-        <button type="submit" class="btn btn-primary" :disabled="!name.trim() || adding" data-testid="area-add"><Icon name="plus" :size="18" />{{ t('ed.add') }}</button>
+        <button v-busy="adding" type="submit" class="btn btn-primary" :disabled="!name.trim() && !adding" data-testid="area-add"><Icon name="plus" :size="18" />{{ t('ed.add') }}</button>
       </form>
     </section>
 
@@ -244,8 +260,7 @@ async function removeLabel(l: LabelRegistryEntry) {
                 class="thumb"
                 :class="{ empty: !hasPhoto(a) }"
                 :aria-label="t(hasPhoto(a) ? 'ar.photo_change' : 'ar.photo_add', { name: a.name })"
-                :aria-busy="busy === a.area_id"
-                :disabled="busy === a.area_id"
+                v-busy="busy === a.area_id"
                 data-testid="area-photo"
                 @click="pickPhoto(a)"
               >
@@ -254,11 +269,12 @@ async function removeLabel(l: LabelRegistryEntry) {
               </button>
               <button
                 v-if="hasPhoto(a)"
+                v-busy="work.is(`unphoto:${a.area_id}`)"
                 type="button"
                 class="unphoto"
                 :aria-label="t('ar.photo_remove', { name: a.name })"
                 data-testid="area-photo-remove"
-                @click="clearPhoto(a)"
+                @click="work.run(`unphoto:${a.area_id}`, () => clearPhoto(a))"
               >
                 <Icon name="close" :size="12" />
               </button>
@@ -266,10 +282,11 @@ async function removeLabel(l: LabelRegistryEntry) {
             <div class="what">
               <label class="field">
                 <span class="visually-hidden">{{ t('ar.name_of', { name: a.name }) }}</span>
-                <input class="input name" :value="a.name" maxlength="255" @change="rename(a, $event)" @keydown.enter="($event.target as HTMLInputElement).blur()" />
+                <input class="input name" :value="a.name" maxlength="255" :aria-busy="editing.has(a.area_id) || undefined" @change="rename(a, $event)" @keydown.enter="($event.target as HTMLInputElement).blur()" />
               </label>
               <div class="sub">
                 <RouterLink class="count" :to="{ path: '/entities', query: { area: a.area_id } }">{{ t('sc.entities', { count: shown(a.area_id) }) }}</RouterLink>
+                <span class="busy-spinner" :class="{ on: editing.has(a.area_id) }" aria-hidden="true" />
                 <select
                   v-if="floors.length"
                   class="input on-floor"
@@ -283,7 +300,7 @@ async function removeLabel(l: LabelRegistryEntry) {
                 </select>
               </div>
             </div>
-            <button type="button" class="icon-btn" :aria-label="t('ar.delete_name', { name: a.name })" @click="remove(a)"><Icon name="trash" :size="18" /></button>
+            <button v-busy="work.is(`delete:${a.area_id}`)" type="button" class="icon-btn" :aria-label="t('ar.delete_name', { name: a.name })" @click="work.run(`delete:${a.area_id}`, () => remove(a))"><Icon name="trash" :size="18" /></button>
           </li>
         </ul>
       </template>
@@ -298,16 +315,17 @@ async function removeLabel(l: LabelRegistryEntry) {
         <li v-for="f in floors" :key="f.floor_id" class="row" :data-floor="f.floor_id">
           <label class="field what">
             <span class="visually-hidden">{{ t('ar.name_of', { name: f.name }) }}</span>
-            <input class="input name" :value="f.name" maxlength="255" @change="renameFloor(f, $event)" @keydown.enter="($event.target as HTMLInputElement).blur()" />
+            <input class="input name" :value="f.name" maxlength="255" :aria-busy="editing.has(f.floor_id) || undefined" @change="renameFloor(f, $event)" @keydown.enter="($event.target as HTMLInputElement).blur()" />
+            <span class="busy-spinner" :class="{ on: editing.has(f.floor_id) }" aria-hidden="true" />
           </label>
           <label class="field level">
             <span class="visually-hidden">{{ t('fl.level_of', { name: f.name }) }}</span>
             <input class="input" type="number" step="1" min="-1000" max="1000" :value="f.level ?? ''" :placeholder="t('fl.level')" @change="setLevel(f, $event)" />
           </label>
-          <button type="button" class="icon-btn" :aria-label="t('ar.delete_name', { name: f.name })" @click="removeFloor(f)"><Icon name="trash" :size="18" /></button>
+          <button v-busy="work.is(`delete:${f.floor_id}`)" type="button" class="icon-btn" :aria-label="t('ar.delete_name', { name: f.name })" @click="work.run(`delete:${f.floor_id}`, () => removeFloor(f))"><Icon name="trash" :size="18" /></button>
         </li>
       </ul>
-      <form class="add" @submit.prevent="addFloor">
+      <form class="add" @submit.prevent="work.run('add-floor', addFloor)">
         <label class="field grow">
           <span>{{ t('nd.name') }}</span>
           <input v-model="floorName" class="input" maxlength="255" :placeholder="t('fl.upstairs')" data-testid="floor-name" />
@@ -316,7 +334,7 @@ async function removeLabel(l: LabelRegistryEntry) {
           <span>{{ t('fl.level') }}</span>
           <input v-model="floorLevel" class="input" type="number" step="1" min="-1000" max="1000" placeholder="0" data-testid="floor-level" />
         </label>
-        <button type="submit" class="btn" :disabled="!floorName.trim() || !levelOk(floorLevel)" data-testid="floor-add"><Icon name="plus" :size="18" />{{ t('fl.add') }}</button>
+        <button v-busy="work.is('add-floor')" type="submit" class="btn" :disabled="(!floorName.trim() || !levelOk(floorLevel)) && !work.is('add-floor')" data-testid="floor-add"><Icon name="plus" :size="18" />{{ t('fl.add') }}</button>
       </form>
     </section>
 
@@ -329,20 +347,21 @@ async function removeLabel(l: LabelRegistryEntry) {
           <div class="what">
             <label class="field">
               <span class="visually-hidden">{{ t('ar.name_of', { name: l.name }) }}</span>
-              <input class="input name" :value="l.name" maxlength="255" @change="renameLabel(l, $event)" @keydown.enter="($event.target as HTMLInputElement).blur()" />
+              <input class="input name" :value="l.name" maxlength="255" :aria-busy="editing.has(l.label_id) || undefined" @change="renameLabel(l, $event)" @keydown.enter="($event.target as HTMLInputElement).blur()" />
             </label>
             <div class="sub">
               <span class="count">{{ t('lb.uses', { count: uses(l) }) }}</span>
+              <span class="busy-spinner" :class="{ on: editing.has(l.label_id) }" aria-hidden="true" />
               <select class="input on-floor" :value="l.color ?? ''" :aria-label="t('lb.color_of', { name: l.name })" @change="setColor(l, ($event.target as HTMLSelectElement).value)">
                 <option value="">{{ t('lb.no_color') }}</option>
                 <option v-for="c in LABEL_COLORS" :key="c.value" :value="c.value">{{ t(c.label) }}</option>
               </select>
             </div>
           </div>
-          <button type="button" class="icon-btn" :aria-label="t('ar.delete_name', { name: l.name })" @click="removeLabel(l)"><Icon name="trash" :size="18" /></button>
+          <button v-busy="work.is(`delete:${l.label_id}`)" type="button" class="icon-btn" :aria-label="t('ar.delete_name', { name: l.name })" @click="work.run(`delete:${l.label_id}`, () => removeLabel(l))"><Icon name="trash" :size="18" /></button>
         </li>
       </ul>
-      <form class="add" @submit.prevent="addLabel">
+      <form class="add" @submit.prevent="work.run('add-label', addLabel)">
         <label class="field grow">
           <span>{{ t('nd.name') }}</span>
           <input v-model="labelName" class="input" maxlength="255" :placeholder="t('lb.example')" data-testid="label-name" />
@@ -354,7 +373,7 @@ async function removeLabel(l: LabelRegistryEntry) {
             <option v-for="c in LABEL_COLORS" :key="c.value" :value="c.value">{{ t(c.label) }}</option>
           </select>
         </label>
-        <button type="submit" class="btn" :disabled="!labelName.trim()" data-testid="label-create"><Icon name="plus" :size="18" />{{ t('lb.create') }}</button>
+        <button v-busy="work.is('add-label')" type="submit" class="btn" :disabled="!labelName.trim() && !work.is('add-label')" data-testid="label-create"><Icon name="plus" :size="18" />{{ t('lb.create') }}</button>
       </form>
     </section>
   </div>
@@ -464,6 +483,17 @@ async function removeLabel(l: LabelRegistryEntry) {
 }
 .list li.row {
   grid-template-columns: minmax(0, 1fr) auto auto;
+}
+/* A floor row has no line under its name: its spinner sits at the end of the name field. */
+.list li.row > .what {
+  position: relative;
+}
+.list li.row > .what > .busy-spinner {
+  position: absolute;
+  inset-inline-end: 8px;
+  top: 50%;
+  margin-top: -0.5em;
+  pointer-events: none;
 }
 .list li.row:has(.dot) {
   grid-template-columns: auto minmax(0, 1fr) auto;
