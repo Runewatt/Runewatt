@@ -163,6 +163,28 @@ describe('the e-ink frames page', () => {
     expect(card.querySelector('[data-testid="eink-palette"]')).toBeNull()
   })
 
+  it('points a frame at a picture source, or back at its own photos', async () => {
+    send.mockImplementation(async (m: { type: string }) => {
+      if (m.type === 'runewatt/eink/list') return { frames: [frame({ added: true, name: 'Kitchen', show: 'photos', source: null })], photos: [] }
+      if (m.type === 'runewatt/pictures/sources/list')
+        return [
+          { id: 'library', name: 'All my pictures', kind: 'album', builtin: true, count: 3 },
+          { id: 'eink', name: 'E-ink frame photos', kind: 'eink', builtin: true, count: 0 },
+          { id: 'garden', name: 'Garden', kind: 'folder', builtin: false, count: 12 },
+        ]
+      if (m.type === 'runewatt/eink/update') return frame({ added: true })
+      throw new Error(m.type)
+    })
+    await mount()
+    const select = q('[data-frame="f1"] [data-testid="eink-source"]') as HTMLSelectElement
+    expect([...select.options].map((o) => o.textContent)).toEqual(['The photos below', 'All my pictures', 'Garden'])
+    expect(select.value).toBe('')
+    select.value = 'garden'
+    select.dispatchEvent(new Event('change'))
+    await nextTick()
+    expect(send).toHaveBeenCalledWith({ type: 'runewatt/eink/update', id: 'f1', source: 'garden' })
+  })
+
   it('says there’s nothing to set up in the demo', async () => {
     fakeHass.mode = 'demo'
     await mount()

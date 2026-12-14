@@ -34,6 +34,11 @@ const IMAGE_URLS: Record<string, string> = { 'runewatt.theme_neon_arcade/assets/
 const PNG_URLS: Record<string, string> = Object.fromEntries(
   Object.entries(import.meta.glob<string>('./demo/*.{png,webp}', { query: '?url', import: 'default', eager: true })).map(([k, v]) => [k.slice('./demo/'.length), v]),
 )
+/** The bundled pictures the demo's "Photos" folder source shows: the theme packs' artwork. */
+export function demoPhotoUrls(): { name: string; url: string }[] {
+  const named = Object.entries(PNG_URLS).map(([file, url]) => ({ name: file.replace(/\.(png|webp)$/, ''), url }))
+  return [{ name: 'neon-arcade-skyline', url: skylineUrl }, ...named].sort((a, b) => a.name.localeCompare(b.name))
+}
 /** Demo copies of pack fonts, by file name (fetched only when a theme that uses one shows). */
 const FONT_URLS: Record<string, string> = Object.fromEntries(
   Object.entries(import.meta.glob<string>('./demo/*.woff2', { query: '?url', import: 'default', eager: true })).map(([k, v]) => [k.slice('./demo/'.length), v]),

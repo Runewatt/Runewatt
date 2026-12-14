@@ -49,6 +49,10 @@ export const TAP_TOGGLE_DOMAINS = [...TOGGLE_DOMAINS, 'scene', 'script']
 /** Card types that take `tap_action` / `hold_action`. */
 export const TAP_TYPES: CardType[] = ['button', 'area', 'statistic', 'gauge', 'image', 'weather', 'value-text', 'markdown', 'clock']
 export const ALARM_MODES = ['home', 'away', 'night', 'vacation', 'custom_bypass'] as const
+/** A slideshow's seconds per picture (the Rust validator has the same bounds), and its orders. */
+export const MIN_SLIDE_SECONDS = 5
+export const MAX_SLIDE_SECONDS = 3600
+export const SLIDE_ORDERS = ['shuffle', 'name', 'newest'] as const
 
 /** Option keys each card type accepts (the Rust validator has the same table). */
 export const OPTION_KEYS: Record<CardType, string[]> = {
@@ -77,6 +81,7 @@ export const OPTION_KEYS: Record<CardType, string[]> = {
   plugin: ['plugin_id', 'page_id'],
   climate: ['combine', 'comfort_low', 'comfort_high'],
   mood: ['labels', 'icons', 'show'],
+  slideshow: ['source', 'interval', 'order', 'fit', 'crossfade', 'caption', 'clock'],
 }
 
 export const CARD_INFO: Record<CardType, { title: string; blurb: string; icon: IconName; needs: 'entity' | 'entities' | 'actions' | 'template' | 'none' }> = {
@@ -105,6 +110,7 @@ export const CARD_INFO: Record<CardType, { title: string; blurb: string; icon: I
   plugin: { title: 'Plugin card', blurb: 'An interactive card provided by an installed plugin.', icon: 'package', needs: 'none' },
   climate: { title: 'Home climate', blurb: 'A thermostat, or how warm the home is from its sensors.', icon: 'thermometer', needs: 'none' },
   mood: { title: 'Mood', blurb: 'A tile per home mode or scene; the one in use is marked.', icon: 'sparkle', needs: 'none' },
+  slideshow: { title: 'Slideshow', blurb: 'Pictures from an album, a folder or a web address, one after another.', icon: 'image', needs: 'none' },
 }
 
 /** A card type's name in the app's language ("Device tile"). */
@@ -659,6 +665,15 @@ function checkOptions(v: V, path: string, o: Card) {
       int('long_hours', 1, 12)
       colors()
       break
+    case 'slideshow':
+      if (op.source !== undefined && !slug(op.source, 64)) v.bad(`${path}.source`, 'dz.source_id')
+      int('interval', MIN_SLIDE_SECONDS, MAX_SLIDE_SECONDS)
+      choice('order', SLIDE_ORDERS)
+      choice('fit', ['cover', 'contain'])
+      bool('crossfade')
+      choice('caption', ['name', 'date', 'both'])
+      choice('clock', ['time', 'date', 'both'])
+      break
     case 'clock':
       choice('style', ['digital', 'analog'])
       bool('seconds')
@@ -736,6 +751,7 @@ function checkCard(v: V, path: string, c: unknown, ids: Set<string>) {
   if (maxEnts !== undefined && ents.length > maxEnts) v.bad(`${path}.entities`, 'dz.too_many_entities', { type: String(o.type), max: maxEnts })
   checkOptions(v, `${path}.options`, o)
   if (o.type === 'area' && o.options?.area === undefined) v.bad(`${path}.options.area`, 'vx.required')
+  if (o.type === 'slideshow' && o.options?.source === undefined) v.bad(`${path}.options.source`, 'dz.slideshow_source')
   if (o.type === 'code' && o.options?.card === undefined) v.bad(`${path}.options.card`, 'vx.required')
   if (o.type === 'plugin' && (!o.options?.plugin_id || !o.options?.page_id)) v.bad(`${path}.options`, 'vx.required')
   if (o.type === 'markdown') {
@@ -786,7 +802,7 @@ export function validateDashboard(d: unknown): Checked<Dashboard> {
   if (size > MAX_DASHBOARD_BYTES) return { ok: false, errors: [`dashboard: ${t('vx.too_big', { size: MAX_DASHBOARD_BYTES >> 10 })}`] }
   if (typeof d !== 'object' || !d || Array.isArray(d)) return { ok: false, errors: [`dashboard: ${t('vx.object')}`] }
   const o = d as Dashboard & Record<string, unknown>
-  for (const k of Object.keys(o)) if (!['format', 'id', 'title', 'title_mark', 'hero', 'icon', 'theme', 'theme_overrides', 'columns', 'badges', 'sections', 'generated'].includes(k)) v.bad('dashboard', 'vx.unknown_key', { key: JSON.stringify(k) })
+  for (const k of Object.keys(o)) if (!['format', 'id', 'title', 'title_mark', 'hero', 'icon', 'theme', 'theme_overrides', 'columns', 'badges', 'sections', 'screen', 'generated'].includes(k)) v.bad('dashboard', 'vx.unknown_key', { key: JSON.stringify(k) })
   if (o.columns !== undefined && !(Number.isInteger(o.columns) && o.columns >= 1 && o.columns <= 4)) v.bad('columns', 'vx.whole', { min: 1, max: 4 })
   if (o.badges !== undefined) checkBadges(v, 'badges', o.badges)
   if (o.format !== 1) v.bad('format', 'vx.must_be', { value: 1 })
@@ -832,6 +848,10 @@ export function validateDashboard(d: unknown): Checked<Dashboard> {
       s.cards.forEach((c, ci) => checkCard(v, `${p}.cards[${ci}]`, c, cardIds))
     })
     if (total > MAX_CARDS) v.bad('sections', 'dz.cards_total', { max: MAX_CARDS })
+    if (o.screen !== undefined) {
+      const sc = o.screen as unknown
+      if (!isObj(sc) || Object.keys(sc).some((k) => k !== 'card') || typeof sc.card !== 'string' || !cardIds.has(sc.card)) v.bad('screen.card', 'dz.screen_card')
+    }
   }
   return v.errors.length ? { ok: false, errors: v.errors } : { ok: true, value: o }
 }
@@ -943,6 +963,7 @@ export function defaultSize(type: CardType, entity?: string): { w: number; h: nu
   if (type === 'coming-up') return { w: 2, h: 4 }
   if (type === 'climate') return { w: 2, h: 3 }
   if (type === 'mood') return { w: 6, h: 1 }
+  if (type === 'slideshow') return { w: 2, h: 2 }
   return { w: 1, h: 1 }
 }
 

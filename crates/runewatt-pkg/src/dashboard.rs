@@ -92,9 +92,16 @@ fn option_keys(ty: &str) -> &'static [&'static str] {
         "clock" => &["style", "seconds", "date", "time_zone"],
         "code" => &["card", "config"],
         "plugin" => &["plugin_id", "page_id"],
+        "slideshow" => SLIDESHOW_OPTIONS,
         _ => crate::dashboard_calendar::option_keys(ty),
     }
 }
+
+/// A slideshow card's options (`picture_sources.rs` on the server feeds it).
+const SLIDESHOW_OPTIONS: &[&str] = &["source", "interval", "order", "fit", "crossfade", "caption", "clock"];
+/// How long a slideshow shows each picture, in seconds.
+pub const MIN_SLIDE_SECONDS: i64 = 5;
+pub const MAX_SLIDE_SECONDS: i64 = 3600;
 
 /// Domains a card's `entity` may be in (`None`: any).
 fn entity_domains(ty: &str) -> Option<&'static [&'static str]> {
@@ -909,6 +916,21 @@ fn card(v: &mut V, path: &str, val: &Value) -> Option<Value> {
             }
         }
         "calendar" | "coming-up" => crate::dashboard_calendar::check_options(v, &op, &ty, opts, &mut om),
+        "slideshow" => {
+            match opts.get("source").and_then(Value::as_str) {
+                Some(s) if slug(s, 64) => {
+                    om.insert("source".into(), s.into());
+                }
+                Some(_) => v.err(&format!("{op}.source"), "must be a picture source id"),
+                None => v.err(&format!("{op}.source"), "a slideshow card needs a picture source"),
+            }
+            int(v, &mut om, "interval", MIN_SLIDE_SECONDS, MAX_SLIDE_SECONDS);
+            choice(v, &mut om, "order", &["shuffle", "name", "newest"]);
+            choice(v, &mut om, "fit", &["cover", "contain"]);
+            flag(v, &mut om, "crossfade");
+            choice(v, &mut om, "caption", &["name", "date", "both"]);
+            choice(v, &mut om, "clock", &["time", "date", "both"]);
+        }
         "clock" => {
             choice(v, &mut om, "style", &["digital", "analog"]);
             flag(v, &mut om, "seconds");
@@ -1054,6 +1076,7 @@ pub fn validate_dashboard(input: &Value) -> Result<Value, Vec<String>> {
             "theme_overrides",
             "columns",
             "badges",
+            "screen",
             "sections",
         ],
     );
@@ -1209,6 +1232,18 @@ pub fn validate_dashboard(input: &Value) -> Result<Value, Vec<String>> {
     }
     if total > MAX_CARDS {
         v.err("sections", format!("at most {MAX_CARDS} cards in a dashboard"));
+    }
+    // Screen mode: one card shown full-bleed, with nothing else around it (docs/dashboards.md).
+    if let Some(sc) = o.get("screen")
+        && let Some(so) = v.obj("screen", sc)
+    {
+        v.only("screen", so, &["card"]);
+        match so.get("card").and_then(Value::as_str) {
+            Some(id) if card_ids.contains(id) => {
+                out.insert("screen".into(), serde_json::json!({"card": id}));
+            }
+            _ => v.err("screen.card", "must be the id of a card in this dashboard"),
+        }
     }
     out.insert("sections".into(), Value::Array(sections));
     if v.errors.is_empty() { Ok(Value::Object(out)) } else { Err(v.errors) }

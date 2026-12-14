@@ -433,6 +433,19 @@
     "scene.movie_night",
     "script.good_morning"
    ]
+  },
+  {
+   "id": "a-slides",
+   "type": "slideshow",
+   "options": {
+    "source": "library",
+    "interval": 30,
+    "order": "shuffle",
+    "fit": "contain",
+    "crossfade": true,
+    "caption": "both",
+    "clock": "time"
+   }
   }
  ],
  "reject_cards": [
@@ -1695,6 +1708,56 @@
      "chip": "hi"
     }
    }
+  },
+  {
+   "why": "slideshow needs a source",
+   "card": {
+    "id": "r",
+    "type": "slideshow"
+   }
+  },
+  {
+   "why": "slideshow source is an id",
+   "card": {
+    "id": "r",
+    "type": "slideshow",
+    "options": {
+     "source": "../etc"
+    }
+   }
+  },
+  {
+   "why": "slideshow interval range",
+   "card": {
+    "id": "r",
+    "type": "slideshow",
+    "options": {
+     "source": "library",
+     "interval": 2
+    }
+   }
+  },
+  {
+   "why": "slideshow order choices",
+   "card": {
+    "id": "r",
+    "type": "slideshow",
+    "options": {
+     "source": "library",
+     "order": "random"
+    }
+   }
+  },
+  {
+   "why": "slideshow fit choices",
+   "card": {
+    "id": "r",
+    "type": "slideshow",
+    "options": {
+     "source": "library",
+     "fit": "tile"
+    }
+   }
   }
  ],
  "accept_sections": [
@@ -1881,6 +1944,23 @@
    "fields": {
     "hero": {
      "tagline": "Home "
+    }
+   }
+  },
+  {
+   "why": "screen names a card that isn't there",
+   "fields": {
+    "screen": {
+     "card": "nope"
+    }
+   }
+  },
+  {
+   "why": "screen keys",
+   "fields": {
+    "screen": {
+     "card": "nope",
+     "chrome": true
     }
    }
   }

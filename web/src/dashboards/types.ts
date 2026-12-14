@@ -19,6 +19,12 @@
 //   runewatt/dashboards/pictures/rename {asset_id, name} -> UserPicture
 //   runewatt/dashboards/pictures/delete {asset_id, force?} -> PictureDeleteResult
 //   runewatt/dashboards/font {font_id}               -> {content_type, data (base64)}
+//   runewatt/pictures/sources/list                   -> PictureSource[]
+//   runewatt/pictures/sources/add {kind, name, path? | url?, every_minutes? | pictures?} -> PictureSource
+//   runewatt/pictures/sources/update {source_id, name?, path?, url?, every_minutes?, pictures?} -> PictureSource
+//   runewatt/pictures/sources/remove {source_id, force?} -> {removed, used_by}
+//   runewatt/pictures/sources/items {source_id}      -> SourceItems
+//   runewatt/pictures/sources/rescan {source_id}     -> PictureSource (admins)
 
 import type { CornerShape, DotShape, MeterStyle, PillShape } from '@/themes/schema'
 import type { PackFace } from '@/themes/packFonts'
@@ -26,7 +32,7 @@ import type { PackFace } from '@/themes/packFonts'
 export const CARD_TYPES = [
   'tile', 'toggle', 'slider', 'gauge', 'chart', 'list', 'button-row', 'value-text', 'image',
   'glance', 'button', 'area', 'weather', 'markdown', 'logbook', 'statistic', 'alarm-panel', 'clock', 'map', 'calendar', 'coming-up', 'code', 'plugin',
-  'climate', 'mood',
+  'climate', 'mood', 'slideshow',
 ] as const
 export type CardType = (typeof CARD_TYPES)[number]
 
@@ -234,6 +240,15 @@ export interface CardOptions {
   config?: Record<string, unknown>
   plugin_id?: string
   page_id?: string
+  /** slideshow: the picture source it shows (runewatt/pictures/sources), seconds per picture, their order */
+  source?: string
+  interval?: number
+  order?: 'shuffle' | 'name' | 'newest'
+  /** slideshow: fade from one picture to the next (never with reduced motion) */
+  crossfade?: boolean
+  /** slideshow: a line over each picture, and the time or date in a corner */
+  caption?: 'name' | 'date' | 'both'
+  clock?: 'time' | 'date' | 'both'
 }
 
 export interface Card {
@@ -283,6 +298,8 @@ export interface Dashboard {
   /** Live entity chips at the top of the dashboard (at most 8). */
   badges?: string[]
   sections: Section[]
+  /** Screen mode: one card of the dashboard shown full-bleed, with no app around it (a wall tablet, a photo frame). */
+  screen?: { card: string }
   /** Set by the server for the not-yet-saved home dashboard. */
   generated?: boolean
 }
@@ -353,6 +370,8 @@ export interface UserPicture {
   bytes: number
   added_at: string
   used_by: PictureUse[]
+  /** The albums (picture sources) it's in, by id. */
+  albums?: string[]
 }
 
 export type ArtworkEntry = PackArtwork | UserPicture
@@ -369,4 +388,44 @@ export interface AssetPayload {
   width: number
   height: number
   data: string
+}
+
+/** Where a slideshow's pictures come from (crates/runewatt-server/src/picture_sources). */
+export interface PictureSource {
+  id: string
+  name: string
+  kind: 'album' | 'folder' | 'url' | 'eink'
+  /** "All my pictures" (`library`) and the e-ink frames' photos (`eink`): always there. */
+  builtin: boolean
+  count: number
+  /** When a folder was last walked or an address fetched, and what went wrong. */
+  updated?: string | null
+  error?: string | null
+  /** A folder with more pictures than are shown. */
+  truncated?: boolean
+  /** Admins only. */
+  path?: string
+  url?: string
+  every_minutes?: number
+}
+
+export interface SourceItem {
+  id: string
+  name: string
+  date?: string
+}
+
+/** A source's pictures: each loads from `${path}${id}?w=<width>&token=<token>`. */
+export interface SourceItems {
+  source: PictureSource
+  items: SourceItem[]
+  path: string
+  token: string
+  /** Unix seconds when the token stops working. */
+  expires: number
+}
+
+export interface SourceRemoveResult {
+  removed: boolean
+  used_by: { kind: 'dashboard' | 'frame'; id?: string; title: string }[]
 }

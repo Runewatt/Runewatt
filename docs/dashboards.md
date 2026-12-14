@@ -62,6 +62,9 @@ A dashboard is a JSON document (`format: 1`):
   share link greets without one. The editor's Welcome header box turns it on.
 - **Headline mark:** a dashboard's `title_mark` names words from its title for the theme to
   color (theme `text.mark`, docs/ui.md), such as `"title_mark": "spaces"` in *Little spaces*.
+- **Screen mode:** a dashboard's `screen` (`{"card": "<card id>"}`, a card on the dashboard)
+  shows that one card over the whole page when the dashboard opens, with no app around it
+  ([Screen mode](#screen-mode)).
   It is plain text of up to 60 characters on one line (no spaces at either end, nothing hidden
   or reordering), and it marks the first place it occurs. A mark the title doesn't hold marks
   nothing; renaming a dashboard in the editor drops a mark the new name no longer holds. The
@@ -119,6 +122,7 @@ Every option below is checked by both validators, and `parity.json` keeps them i
 | `coming-up` | now and next, the week ahead, then the big things further out ([Calendar cards](#calendar-cards)) | `entities`: `calendar.*` | `days` 3–14, `months` 1–12, `long_hours` 1–12, `colors` |
 | `climate` | a big room temperature with a comfort word; a thermostat's target and modes, or indoor sensors together ([Home cards](#home-cards)) | a `climate.*` `entity`, or temperature and humidity `sensor.*` `entities` (≤6) | `combine` average/first, `comfort_low`, `comfort_high` |
 | `mood` | a tile per home mode or scene, the one in use marked ([Home cards](#home-cards)) | a `select.*`/`input_select.*` `entity`, or `scene.*`/`script.*` `entities` (≤12) | `show`, `labels`, `icons` |
+| `slideshow` | pictures from a [picture source](#picture-sources), one after another | `options.source`: a source's id | `interval` 5–3600 s (30), `order` shuffle/name/newest, `fit` cover/contain, `crossfade` (on), `caption` name/date/both, `clock` time/date/both |
 | `code` | a card written in JavaScript, sandboxed ([code cards](code-cards.md)) | `options.card`: a code card's id | `config`: an object (≤4 KiB as JSON) handed to the card |
 
 The older cards got options too:
@@ -228,6 +232,105 @@ over) or pasted while it has focus. Each picture has a menu to rename or remove 
 - `pictures/delete` doesn't remove a picture a dashboard or user theme still shows unless `force` is
   set; it answers `{deleted: false, used_by}` so the editor can say where and ask first. Cards that
   showed it then show an empty frame until another picture is picked.
+
+### Picture sources
+
+A picture source is a named, ordered set of pictures that slideshow cards and e-ink frames
+(docs/eink.md) show. The server code is `crates/runewatt-server/src/picture_sources/`, and the
+sources are kept in `.storage/runewatt.picture_sources`. There are four kinds, two of them built in:
+
+- **`library`** ("All my pictures", built in): every picture in the [picture library](#picture-library).
+- **`eink`** (built in, when the server runs e-ink frames): the frames' own photos.
+- **album**: pictures picked from the library. Membership is kept with the library
+  (`albums` on each picture in `.storage/runewatt.dashboard_pictures`), so a picture can be in
+  several albums, and removing an album leaves its pictures in the library. Anyone who may change
+  the picture library (`dashboards:write`, full view) can make one.
+- **folder** (admins only): the JPEG, PNG and WebP files in a folder on the server and the folders
+  under it, each dated by its last-modified time.
+  - It must be inside an allowed root: the config folder's `pictures/` (made at start), plus the
+    folders in Settings › Server › Pictures (`picture_folders`, one per line), or, while that's
+    empty, `--picture-folder` / `RUNEWATT_PICTURE_FOLDERS` (comma-separated). The Docker image
+    sets `RUNEWATT_PICTURE_FOLDERS=/pictures`, so mount photos read-only:
+    `-v /path/to/photos:/pictures:ro`.
+  - Every path is canonicalized when the folder is added, at each scan and at each read. A
+    symbolic link that leads out of the folder, or one swapped in after a scan, is skipped.
+  - The walk stops at 8 folders deep, 2,000 folders and 5,000 pictures (`truncated` is then set),
+    and skips hidden files and folders and files over 40 MiB.
+  - It's walked again every 15 minutes, and at once with `rescan`.
+- **url** (admins only): one image fetched from an http or https address every 1–1440 minutes
+  (10 by default), such as a webcam's still or a radar map. It uses the outbound-fetch policy the
+  server uses for other addresses an admin types in (camera stills, off-site backups). That
+  policy allows your own network, so a camera on the LAN works. The host is resolved once per
+  fetch and the connection pinned to the checked address. Link-local (cloud metadata),
+  multicast and unspecified addresses are refused. No redirects are followed, no proxy is used,
+  and addresses with a user name or password are refused. The answer must be an image (not SVG)
+  of at most 8 MiB, within 15 seconds. The last good picture stays until a fetch succeeds, and
+  the error is shown with the source.
+
+**Pictures are never served as found.** Each is decoded by the e-ink photo decoder (JPEG, PNG or
+WebP sniffed from the bytes, at most 40 MiB and 16000 px a side, turned upright), shrunk to the
+next of 480, 960, 1440 or 2048 px wide and encoded as a new JPEG. Location, camera details and
+anything else in the file are dropped. The copies are kept in `<config>/picture-cache/` by the sha256
+of the original and the width. That cache holds at most 512 MiB, dropping the least recently used
+copies first, and decodes run two at a time. An item's id is the first 16 hex digits of its file's
+sha256, so it survives renames.
+
+**Who may see them.** This follows the dashboard asset routes:
+
+- Any token that may read dashboards (`dashboards:read`) sees every source.
+- A share link or kiosk token scoped to a dashboard (`dashboard:<id>`) sees only the sources that
+  a slideshow card on that dashboard shows.
+- Card tokens see none.
+- A folder's path and an address's URL are shown to admins only.
+
+The images load from
+`GET /api/runewatt/pictures/{source_id}/{item_id}?w=<width>&token=<token>`. Here `token` is the
+one `items` hands out: it's signed for that source, lasts an hour, and stops working when the API
+token it was issued to is revoked. A bearer token that may read the source works as well. Answers
+are `Cache-Control: private`, `nosniff` and sandboxed by CSP.
+
+**Backups** keep the sources (`.storage`). They leave out `picture-cache/` (it's rebuilt) and the
+config folder's `pictures/`: photos are often large, and they're your files, not Runewatt's.
+Back them up with the rest of your photos.
+
+| Command (`runewatt/pictures/sources/…`) | Scope | Params |
+|---|---|---|
+| `list` | `dashboards:read` | – (`[{id, name, kind, builtin, count, updated?, error?, truncated?, path?, url?, every_minutes?}]`, built-in sources first) |
+| `items` | `dashboards:read` | `source_id` (`{source, items: [{id, name, date?}], path, token, expires}`) |
+| `add` | `dashboards:write` | `kind` album/folder/url, `name`, then `pictures?` (library ids), `path` or `url` + `every_minutes?` |
+| `update` | `dashboards:write` | `source_id`, `name?`, `pictures?`, `path?`, `url?`, `every_minutes?` |
+| `remove` | `dashboards:write` | `source_id`, `force?` (`{removed, used_by}`; a source a dashboard or frame shows stays unless `force`) |
+| `rescan` | admin | `source_id` (walk a folder or fetch an address now) |
+
+At most 32 sources besides the built-in ones. Plugin source kinds (a plugin that lists pictures,
+such as a photo service) are planned. The model is ready for them: a source is an id, a name, a
+`kind` with its own settings, and a list of items with an id, name and date, read through one
+function per kind, and the same decoding and access rules apply to every kind.
+
+### Slideshow
+
+A `slideshow` card shows a source's pictures one at a time, every `interval` seconds, in the
+chosen `order`:
+
+- `shuffle` (the default) deals each round afresh.
+- `name` and `newest` sort the pictures.
+
+`fit: cover` fills the card. `contain` shows the whole picture over a blurred copy of itself.
+
+- **Loading:** the next picture is loaded and decoded before it's shown, at a width that suits the
+  card and the screen's pixel density.
+- **Crossfade:** pictures fade into each other unless `crossfade` is false or the browser asks for
+  reduced motion.
+- **Hidden pages:** the card pauses while the page is hidden.
+- **Refreshing:** the card asks for the list again every 10 minutes, when it wraps around and
+  before its token runs out.
+- **Overlays:** `caption` puts the picture's name and/or date at the foot, and `clock` puts the
+  time and/or date at the top.
+
+The card editor has a source picker with a **New picture source** form:
+
+- an album from your pictures, for anyone who may edit dashboards;
+- a folder or address, for admins only.
 
 ### Map
 
@@ -898,11 +1001,26 @@ them. `plugins/themes/make-assets.py` regenerates their images and icons, and
     for a theme made from a pack (duplicated from a pack theme, or started from a pack's app
     theme); numbers have a picker only when there are pack fonts to offer
   - corner shapes, buttons and chips (`pills`) and status dots, under Layout
+- **Screen mode:** see [Screen mode](#screen-mode).
 - **Plugins → Browse → Theme packs:** a Theme badge, theme swatches (app themes included, marked
   `app: true` in the listing), and the consent sheet above.
 - **Demo mode** (`?demo`) implements all of it in the browser (`web/src/dashboards/mock.ts`). It
   uses the real example packs, copied by `web/scripts/sync-demo-packs.py`. A drift test fails if
   the copy and the packs disagree.
+
+### Screen mode
+
+A dashboard's `screen` names one card to show full-bleed, with no navigation, headline or other
+cards: a slideshow on a wall tablet, a clock on an old phone, a camera on a spare monitor. While
+editing, the dock's Screen mode picker sets it, and any card type works.
+
+- It takes over whenever the dashboard is shown and isn't being edited, on a share link as well.
+- Signed-in people leave it with Esc or the exit button, which shows in a corner when the
+  pointer moves. **Show as a screen** in the more-menu brings it back. A share link has no way
+  out.
+- While it's on, the page holds a Screen Wake Lock where the browser has one (taken again when
+  the page becomes visible). The pointer hides after 3 seconds without moving. The card drifts
+  by up to 4 px every 2 minutes, so nothing stays burned into an OLED or plasma panel.
 
 `web/scripts/dash_screenshots.py` captures them locally as `web/screenshots/v03-dash-*.png` (not committed).
 

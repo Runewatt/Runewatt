@@ -116,6 +116,13 @@ impl Editor {
     }
 }
 
+/// The picture sources a dashboard's slideshow cards show.
+fn slideshow_sources(d: &Value) -> impl Iterator<Item = &str> {
+    d["sections"].as_array().into_iter().flatten().flat_map(|s| s["cards"].as_array().into_iter().flatten()).filter_map(
+        |c| (c["type"] == "slideshow").then(|| c.pointer("/options/source").and_then(Value::as_str)).flatten(),
+    )
+}
+
 fn err(code: &'static str, m: impl Into<String>) -> WsError {
     WsError::new(code, m)
 }
@@ -705,6 +712,38 @@ impl DashboardSystem {
                 .map(|t| json!({"kind": "theme", "id": t["id"], "title": t["name"]})),
         );
         out
+    }
+
+    /// The picture library, for picture sources (`picture_sources`).
+    pub fn pictures(&self) -> &Pictures {
+        &self.pictures
+    }
+
+    /// Whether dashboard `id` has a slideshow card showing picture source `source`.
+    pub fn shows_source(&self, id: &str, source: &str) -> bool {
+        self.dashboards.read().get(id).is_some_and(|d| slideshow_sources(d).any(|s| s == source))
+    }
+
+    /// The dashboards with a slideshow card showing picture source `source`.
+    pub fn source_usage(&self, source: &str) -> Vec<Value> {
+        self.dashboards
+            .read()
+            .values()
+            .filter(|d| slideshow_sources(d).any(|s| s == source))
+            .map(|d| json!({"kind": "dashboard", "id": d["id"], "title": d["title"]}))
+            .collect()
+    }
+
+    /// Make an album hold exactly `ids` from the library. Who may change the library may.
+    pub fn set_album(&self, album: &str, ids: &[String], scopes: &ScopeSet) -> Result<(), WsError> {
+        Self::require_full_view(scopes)?;
+        self.writable(dashboard_pictures::INDEX_KEY)?;
+        self.pictures.set_album(album, ids)
+    }
+
+    /// Who may change the picture library (and its albums).
+    pub fn may_change_pictures(scopes: &ScopeSet) -> Result<(), WsError> {
+        Self::require_full_view(scopes)
     }
 
     /// Add a picture to the library (blocking: it's decoded and re-encoded). Who may change

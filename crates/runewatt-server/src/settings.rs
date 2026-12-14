@@ -806,6 +806,11 @@ fn build_specs() -> Vec<Spec> {
         Spec::server("cors_origins", "Allowed web origins", Kind::Lines { max_items: 32, max_len: 256 },
             |o| json!(o.cors_origins), |o, v| o.cors_origins = strings(v))
             .at("server", "Web access").help("Other web apps allowed to call Runewatt's API from a browser, one origin per line (https://dashboard.example.com)."),
+        Spec::server("picture_folders", "Picture folders", Kind::Lines { max_items: 16, max_len: 1024 },
+            |o| json!(o.picture_folders.iter().map(|p| p.display().to_string()).collect::<Vec<_>>()),
+            |o, v| o.picture_folders = strings(v).into_iter().map(PathBuf::from).collect())
+            .at("server", "Pictures").applies(Now)
+            .help("Folders on this machine that slideshows and e-ink frames may show pictures from, one path per line, as well as the pictures folder in the config folder. Only admins add a folder as a picture source, and only one inside these. In Docker, mount your photos read-only: -v /path/to/photos:/pictures:ro (the image lists /pictures)."),
         Spec::server("demo", "Demo house", Kind::Bool,
             |o| json!(o.demo), |o, v| o.demo = v.as_bool().unwrap_or(true))
             .at("server", "Demo").help("Add the built-in demo devices, for trying Runewatt out."),
@@ -1030,6 +1035,15 @@ impl Settings {
     /// so without building all of [`Settings::effective`]).
     pub fn online_maps(&self) -> bool {
         self.saved.lock().get("online_maps").and_then(Value::as_bool).unwrap_or(self.flags.online_maps)
+    }
+
+    /// Folders picture sources may be in, besides the config folder's `pictures/` (read at
+    /// each use, as [`Settings::online_maps`]).
+    pub fn picture_folders(&self) -> Vec<PathBuf> {
+        match self.saved.lock().get("picture_folders") {
+            Some(v) => strings(v).into_iter().map(PathBuf::from).collect(),
+            None => self.flags.picture_folders.clone(),
+        }
     }
 
     pub fn effective(&self) -> ServerOptions {

@@ -112,6 +112,16 @@ the photos in order or shuffled. **Next photo** changes it at the frame's next c
 A TRMNL frame sleeps between check-ins, so a change can take up to its refresh time to
 show; pressing the frame's button wakes it sooner.
 
+## Picture sources
+
+A frame showing photos takes turns through the photos on the E-ink frames page by default. Its
+**Pictures from** picker can point it at any picture source instead (docs/dashboards.md,
+[Picture sources](dashboards.md#picture-sources)): an album from the picture library, a folder
+on the server, or an image address. The same sources feed slideshow cards. Order, fit and timing
+still come from the frame. Frames made before sources keep showing their own photos, and the
+frame's own photos are the `eink` source a slideshow can show. Removing a source a frame shows
+asks first; with `force`, the frame goes back to its own photos.
+
 ## Dashboards
 
 Instead of photos, a frame can show a dashboard (v0.6.25): set **Shows** to **A dashboard**
@@ -155,7 +165,7 @@ target:
 - Up to 2,000 photos and 50 frames. Photos up to 40 MiB each, in JPEG, PNG or WebP;
   Runewatt keeps a copy no larger than 2048 pixels on the long edge, turned upright.
 - Photos are stored in `eink-photos/` in Runewatt's config folder and included in its
-  backups.
+  backups. Pictures from a folder source stay where they are, and aren't backed up.
 - Panels up to 2560 pixels on a side.
 - The frame screens are in English for now.
 - Dashboards are text and numbers only: no graphs, icons or calendars yet.

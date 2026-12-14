@@ -30,6 +30,7 @@ import CodeCard from './cards/CodeCard.vue'
 import PluginCard from './cards/PluginCard.vue'
 import HomeClimateCard from './cards/HomeClimateCard.vue'
 import MoodCard from './cards/MoodCard.vue'
+import SlideshowCard from './cards/SlideshowCard.vue'
 import TapSurface from './TapSurface.vue'
 import { TAP_TYPES, allHold, cardTitle, describeConditions } from './model'
 import { t } from '@/i18n'
@@ -71,6 +72,7 @@ const BY_TYPE: Record<Exclude<CardType, 'tile'>, Component> = {
   plugin: PluginCard,
   climate: HomeClimateCard,
   mood: MoodCard,
+  slideshow: SlideshowCard,
 }
 // Area cards place their own tap surface (their light chip stays a separate control).
 const wrapsTap = computed(() => TAP_TYPES.includes(props.card.type) && props.card.type !== 'area')

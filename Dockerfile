@@ -135,6 +135,7 @@ ENV RUNEWATT_CONFIG_DIR=/config \
     RUNEWATT_WEB_DIR=/usr/share/runewatt/web \
     RUNEWATT_TTS_DIR=/usr/share/runewatt/tts \
     RUNEWATT_BUNDLED_PLUGINS=/usr/share/runewatt/plugins \
+    RUNEWATT_PICTURE_FOLDERS=/pictures \
     PUID=1000 \
     PGID=1000
 VOLUME /config

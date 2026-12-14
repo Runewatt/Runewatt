@@ -13,6 +13,7 @@ import { mockInspect, mockNetwork } from '@/plugins/mockNetwork'
 import type { InstalledPlugin, RegistryPlugin, SetupStatus } from '@/plugins/types'
 import { initialTokens, mockActivity, mockAudit, mockCreate, mockScopes } from '@/tokens/mockTokens'
 import { DashboardsMock } from '@/dashboards/mock'
+import { PictureSourcesMock } from '@/dashboards/pictureSourcesMock'
 import { AutomationsMock } from '@/automations/mock'
 import { ScriptsError, ScriptsMock } from '@/scripts/mock'
 import { ScenesError, ScenesMock } from '@/scenes/mock'
@@ -137,6 +138,7 @@ class MockServer {
     devices: null,
   }
   dashboards = new DashboardsMock(() => this.plugins)
+  pictureSources = new PictureSourcesMock(this.dashboards)
   automations = new AutomationsMock({
     state: (id) => this.entities.get(id)?.state,
     friendlyName: (id) => (this.entities.get(id)?.attributes.friendly_name as string | undefined) ?? id,
@@ -1221,6 +1223,14 @@ class MockServer {
               .then((r) => ok(r))
               .catch((e: { code?: string; message?: string }) => fail(e.code ?? 'unknown_error', e.message ?? String(e)))
             return
+          }
+          if (msg.type.startsWith('runewatt/pictures/sources/')) {
+            try {
+              return ok(this.pictureSources.handle(msg as unknown as Record<string, unknown>))
+            } catch (e) {
+              const err = e as { code?: string; message?: string }
+              return fail(err.code ?? 'unknown_error', err.message ?? String(e))
+            }
           }
           if (msg.type.startsWith('runewatt/dashboards/')) {
             this.dashboards

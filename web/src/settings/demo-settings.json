@@ -1282,6 +1282,23 @@
       "saved": false
     },
     {
+      "key": "picture_folders",
+      "page": "server",
+      "section": "Pictures",
+      "label": "Picture folders",
+      "help": "Folders on this machine that slideshows and e-ink frames may show pictures from, one path per line, as well as the pictures folder in the config folder. Only admins add a folder as a picture source, and only one inside these. In Docker, mount your photos read-only: -v /path/to/photos:/pictures:ro (the image lists /pictures).",
+      "unit": null,
+      "kind": {
+        "type": "lines",
+        "max_items": 16,
+        "max_len": 1024
+      },
+      "applies": "now",
+      "value": [],
+      "default": [],
+      "saved": false
+    },
+    {
       "key": "demo",
       "page": "server",
       "section": "Demo",

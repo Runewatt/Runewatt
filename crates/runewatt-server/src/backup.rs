@@ -299,6 +299,10 @@ fn excluded(rel: &Path, opts: &Options) -> bool {
             || name == STAGED_DIR
             || name == crate::self_update::UPDATES_DIR
             || name == crate::geo::tiles::DIR
+            // Pictures made from picture sources, and photos you put in the pictures folder
+            // (the sources themselves are in .storage, and kept).
+            || name == crate::picture_sources::cache::DIR
+            || name == crate::picture_sources::PICTURES_DIR
             || name.starts_with(".restore-staging-")
             || name.starts_with(WORK_DIR_PREFIX)
             || name.contains(".before-restore-")

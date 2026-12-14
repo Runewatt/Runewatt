@@ -9,7 +9,7 @@ import DashboardCanvas from '@/dashboards/DashboardCanvas.vue'
 import HomeHero from '@/dashboards/HomeHero.vue'
 import WelcomeHero from '@/dashboards/WelcomeHero.vue'
 import CrumbBar from '@/dashboards/CrumbBar.vue'
-import { MAX_EYEBROW_LEN, MAX_TAGLINE_LEN } from '@/dashboards/model'
+import { cardTitle, MAX_EYEBROW_LEN, MAX_TAGLINE_LEN } from '@/dashboards/model'
 import HomeDevices from '@/dashboards/HomeDevices.vue'
 import ThemeSubtitle from '@/dashboards/ThemeSubtitle.vue'
 import NewPip from '@/components/NewPip.vue'
@@ -17,6 +17,7 @@ import { markSeen } from '@/news'
 import { isPlainText, splitTitle } from '@/themes/text'
 import { MAX_TITLE_MARK_LEN } from '@/themes/schema'
 import CardSheet from '@/dashboards/CardSheet.vue'
+import ScreenMode from '@/dashboards/ScreenMode.vue'
 import ThemePickerSheet from '@/dashboards/ThemePickerSheet.vue'
 import NewDashboardSheet from '@/dashboards/NewDashboardSheet.vue'
 import ShareSheet from '@/share/ShareSheet.vue'
@@ -136,6 +137,24 @@ function onKey(e: KeyboardEvent) {
 
 // ---- sheets ----
 const cardSheet = ref<{ section: string; card: Card | null } | null>(null)
+// Screen mode: the dashboard's chosen card over the whole page. Signed-in people can step out of it
+// (until they open the dashboard again); a share link can't.
+const screenLeft = ref(false)
+watch(id, () => (screenLeft.value = false))
+const screenCard = computed<Card | null>(() => {
+  const want = dash.value?.screen?.card
+  if (!want || store.editing || screenLeft.value) return null
+  for (const s of dash.value!.sections) for (const c of s.cards) if (c.id === want) return c
+  return null
+})
+const allCards = computed(() => (dash.value?.sections ?? []).flatMap((s) => s.cards))
+function setScreen(card: string) {
+  markSeen('slideshow')
+  store.mutate((d) => {
+    if (card) d.screen = { card }
+    else delete d.screen
+  })
+}
 function setColumns(n: number) {
   store.mutate((d) => {
     if (n > 1) d.columns = n
@@ -273,7 +292,7 @@ function setTitleMark(ev: Event) {
 
 <template>
   <div class="view">
-    <nav v-if="dash" class="bar" :class="{ crumbbar: crumbs, lifted }" :aria-label="t('nav.dashboards')">
+    <nav v-if="dash && !screenCard" class="bar" :class="{ crumbbar: crumbs, lifted }" :aria-label="t('nav.dashboards')">
       <CrumbBar v-if="crumbs" :tabs="tabs" :current="id" :title="dash.title" :can-add="canEdit && !store.editing" @add="newSheet = true" />
       <div v-else-if="tabs.length" class="tabs">
         <RouterLink
@@ -301,6 +320,7 @@ function setTitleMark(ev: Event) {
               <div class="menu" role="menu" v-roving @keydown.esc="closeMenu">
                 <button v-if="phone || crumbs" role="menuitem" type="button" @click="(menuOpen = false), openTheme()"><Icon name="brush" :size="16" /> {{ t('db.theme') }}</button>
                 <button v-if="crumbs && !phone" role="menuitem" type="button" @click="(menuOpen = false), (newSheet = true)"><Icon name="sparkle" :size="16" /> {{ t('db.suggestions') }}</button>
+                <button v-if="dash.screen" role="menuitem" type="button" @click="(menuOpen = false), (screenLeft = false)"><Icon name="image" :size="16" /> {{ t('scm.show') }}</button>
                 <button role="menuitem" type="button" @click="(menuOpen = false), (shareSheet = true)"><Icon name="link" :size="16" /> {{ t('db.share') }}</button>
                 <button role="menuitem" type="button" v-busy="busy.is('duplicate')" @click="duplicate"><Icon name="copy" :size="16" /> {{ t('db.duplicate') }}</button>
                 <button role="menuitem" type="button" :disabled="dash.generated" v-busy="busy.is('export')" @click="exportIt"><Icon name="download" :size="16" /> {{ t('db.export') }}</button>
@@ -313,7 +333,10 @@ function setTitleMark(ev: Event) {
         </div>
       </Teleport>
     </nav>
-    <DashboardCanvas v-if="dash" :dashboard="dash" :theme="theme" :editing="store.editing" :resolve-asset="store.resolveAsset" @edit-card="(section, card) => (cardSheet = { section, card })">
+    <ScreenMode v-if="dash && screenCard" :can-exit="!shared" @exit="screenLeft = true">
+      <DashboardCanvas :dashboard="dash" :theme="theme" :resolve-asset="store.resolveAsset" :only="screenCard" />
+    </ScreenMode>
+    <DashboardCanvas v-else-if="dash" :dashboard="dash" :theme="theme" :editing="store.editing" :resolve-asset="store.resolveAsset" @edit-card="(section, card) => (cardSheet = { section, card })">
       <template #before>
         <p v-if="shared" class="shared-pill">
           <Icon :name="sharedControl ? 'power' : 'eye'" :size="14" />
@@ -381,6 +404,10 @@ function setTitleMark(ev: Event) {
         <span v-if="!phone" class="sep" aria-hidden="true"></span>
         <select v-if="!phone" class="dock-select" :value="dash?.columns ?? 1" :aria-label="t('db.layout')" :title="t('db.layout_tip')" @change="(e) => setColumns(Number((e.target as HTMLSelectElement).value))">
           <option v-for="n in 4" :key="n" :value="n">{{ n === 1 ? t('db.stacked') : t('db.across', { count: n }) }}</option>
+        </select>
+        <select class="dock-select" :value="dash?.screen?.card ?? ''" :aria-label="t('scm.pick')" :title="t('scm.pick_tip')" data-testid="screen-pick" @change="(e) => setScreen((e.target as HTMLSelectElement).value)">
+          <option value="">{{ t('scm.off') }}</option>
+          <option v-for="c in allCards" :key="c.id" :value="c.id">{{ t('scm.card', { card: c.title || cardTitle(c.type) }) }}</option>
         </select>
         <button v-if="phone" class="icon-btn" type="button" :aria-label="t('db.theme')" @click="openTheme"><Icon name="brush" /></button>
         <button v-else class="btn btn-small btn-ghost" type="button" @click="openTheme"><Icon name="brush" :size="16" /> {{ t('db.theme') }}</button>

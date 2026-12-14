@@ -8,12 +8,16 @@ import { useBusy, vBusy } from '@/composables/busy'
 import { relative } from '@/utils/time'
 import { domainOf, entityName } from '@/utils/entity'
 import { t } from '@/i18n'
+import { sourceName, usePictureSources } from '@/dashboards/pictureSources'
 
 // Settings › E-ink frames (docs/eink.md): pair TRMNL frames by the code they show, add
 // OpenEPaperLink tags from their access point, add frames that fetch a picture from a link, and
 // keep the photos they show.
 const hass = useHass()
 const toasts = useToasts()
+const pictureSources = usePictureSources()
+/** The sources a frame can show besides its own photos (which the built-in `eink` source is). */
+const otherSources = computed(() => pictureSources.sources.filter((s) => s.id !== 'eink'))
 const live = computed(() => hass.mode === 'live' && !!hass.conn)
 
 interface Frame {
@@ -33,6 +37,8 @@ interface Frame {
   refresh_minutes: number
   shuffle: boolean
   show: 'photos' | 'dashboard'
+  /** A picture source to show instead of the photos on this page (null = these photos). */
+  source?: string | null
   entities: string[]
   seen: string | null
   battery: number | null
@@ -99,6 +105,7 @@ let poll: ReturnType<typeof setInterval> | undefined
 onMounted(async () => {
   base.value = (await hass.freshHttpSession())?.baseUrl ?? location.origin
   await load()
+  if (live.value) void pictureSources.refresh()
   // Waiting frames ask every minute; keep the list current while the page is open.
   poll = setInterval(() => void load(), 20_000)
 })
@@ -451,6 +458,14 @@ async function removePhoto(p: Photo) {
                 <select class="input" :value="f.show" data-testid="eink-show" @change="change(f, 'show', ($event.target as HTMLSelectElement).value)">
                   <option value="photos">{{ t('ek.show.photos') }}</option>
                   <option value="dashboard">{{ t('ek.show.dashboard') }}</option>
+                </select>
+              </label>
+              <label v-if="f.show !== 'dashboard' && (otherSources.length || f.source)" class="field">
+                <span>{{ t('ek.source') }}<NewPip id="slideshow" /></span>
+                <select class="input" :value="f.source ?? ''" data-testid="eink-source" @change="change(f, 'source', ($event.target as HTMLSelectElement).value)">
+                  <option value="">{{ t('ek.source_own') }}</option>
+                  <option v-for="s in otherSources" :key="s.id" :value="s.id">{{ sourceName(s) }}</option>
+                  <option v-if="f.source && !otherSources.some((s) => s.id === f.source)" :value="f.source">{{ f.source }}</option>
                 </select>
               </label>
               <label v-if="f.kind !== 'oepl'" class="field">

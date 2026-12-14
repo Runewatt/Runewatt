@@ -33,7 +33,7 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock, Weak};
 
 const STORE_KEY: &str = "runewatt.eink";
 const PHOTO_DIR: &str = "eink-photos";
@@ -104,6 +104,10 @@ pub struct Frame {
     pub shuffle: bool,
     #[serde(default)]
     pub show: Show,
+    /// The picture source it shows photos from (`picture_sources`); none: the frames' own
+    /// photos, as before there were sources.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
     /// What its dashboard shows, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub entities: Vec<String>,
@@ -157,6 +161,7 @@ impl Frame {
             "refresh_minutes": self.refresh_minutes,
             "shuffle": self.shuffle,
             "show": self.show,
+            "source": self.source,
             "entities": self.entities,
             "seen": self.seen,
             "battery_voltage": self.battery_voltage,
@@ -203,6 +208,8 @@ pub struct Changes {
     pub refresh_minutes: Option<u32>,
     pub shuffle: Option<bool>,
     pub show: Option<Show>,
+    /// A picture source's id, or empty for the frames' own photos.
+    pub source: Option<String>,
     pub entities: Option<Vec<String>>,
     pub width: Option<u32>,
     pub height: Option<u32>,
@@ -217,6 +224,17 @@ pub struct Frames {
     shown: Mutex<HashMap<String, Shown>>,
     /// Where frames' sensors go (none in tests that don't need them).
     runewatt: Option<Runewatt>,
+    /// Picture sources, for frames that show one (set once both exist).
+    feed: OnceLock<Weak<dyn PictureFeed>>,
+}
+
+/// Where a frame set to a picture source gets its photos (`picture_sources`).
+pub trait PictureFeed: Send + Sync {
+    /// The source's pictures, by id, in order; `None` when there's no such source.
+    fn picture_ids(&self, source: &str) -> Option<Vec<String>>;
+    /// One of them, decoded and re-encoded by Runewatt, at most `long_edge` pixels on its long
+    /// edge (blocking).
+    fn picture(&self, source: &str, item: &str, long_edge: u32) -> Option<Vec<u8>>;
 }
 
 fn random_hex(n: usize) -> String {
@@ -253,6 +271,7 @@ impl Frames {
             in_memory: Mutex::new(HashMap::new()),
             shown: Mutex::new(HashMap::new()),
             runewatt,
+            feed: OnceLock::new(),
         });
         let added: Vec<Frame> = me.saved.lock().frames.iter().filter(|f| f.added).cloned().collect();
         for f in &added {
@@ -267,6 +286,44 @@ impl Frames {
             && let Err(e) = store.save(saved)
         {
             tracing::warn!("couldn't save e-ink frames: {e}");
+        }
+    }
+
+    /// Where frames that show a picture source get its pictures.
+    pub fn set_feed(&self, feed: Weak<dyn PictureFeed>) {
+        let _ = self.feed.set(feed);
+    }
+
+    fn feed(&self) -> Option<Arc<dyn PictureFeed>> {
+        self.feed.get()?.upgrade()
+    }
+
+    /// The frames' own photos, by id, oldest first (the `eink` picture source).
+    pub fn photos(&self) -> Vec<Photo> {
+        self.saved.lock().photos.clone()
+    }
+
+    /// The names of the frames showing picture source `source`.
+    pub fn using_source(&self, source: &str) -> Vec<String> {
+        self.saved
+            .lock()
+            .frames
+            .iter()
+            .filter(|f| f.source.as_deref() == Some(source))
+            .map(|f| f.name.clone())
+            .collect()
+    }
+
+    /// Frames showing picture source `source` go back to their own photos (it was removed).
+    pub fn forget_source(&self, source: &str) {
+        let mut saved = self.saved.lock();
+        let mut changed = false;
+        for f in saved.frames.iter_mut().filter(|f| f.source.as_deref() == Some(source)) {
+            f.source = None;
+            changed = true;
+        }
+        if changed {
+            self.save(&saved);
         }
     }
 
@@ -367,6 +424,7 @@ impl Frames {
             refresh_minutes: DEFAULT_REFRESH_MINUTES,
             shuffle: false,
             show: Show::Photos,
+            source: None,
             entities: Vec::new(),
             position: 0,
             seen: None,
@@ -419,6 +477,7 @@ impl Frames {
             frame.fit = prev.fit;
             frame.refresh_minutes = prev.refresh_minutes;
             frame.shuffle = prev.shuffle;
+            frame.source = prev.source;
             frame.position = prev.position;
             frame.id = prev.id;
         }
@@ -435,6 +494,15 @@ impl Frames {
     }
 
     pub fn update(&self, id: &str, c: Changes) -> Result<Value, WsError> {
+        // Asked before the frames are locked: the e-ink photos source reads them.
+        let source = match c.source.as_deref().map(str::trim) {
+            None => None,
+            Some("") => Some(None),
+            Some(s) => match self.feed().and_then(|f| f.picture_ids(s)) {
+                Some(_) => Some(Some(s.to_owned())),
+                None => return Err(invalid("no such picture source")),
+            },
+        };
         let mut saved = self.saved.lock();
         let f =
             saved.frames.iter_mut().find(|f| f.id == id).ok_or_else(|| WsError::new("not_found", "no such frame"))?;
@@ -462,6 +530,9 @@ impl Frames {
         }
         if let Some(s) = c.show {
             next.show = s;
+        }
+        if let Some(s) = source {
+            next.source = s;
         }
         if let Some(list) = c.entities {
             if list.len() > MAX_BOARD_ENTITIES {
@@ -530,9 +601,18 @@ impl Frames {
 
     /// What `frame` should show now; `advance` moves it to its next photo first.
     fn draw(&self, frame_id: &str, advance: bool) -> Option<Shown> {
+        // A frame set to a picture source shows its pictures; one that's gone, the frames' own
+        // photos. Asked before the frames are locked: the e-ink photos source reads them.
+        let source = self.saved.lock().frames.iter().find(|f| f.id == frame_id)?.source.clone();
+        let feed = source.as_ref().and_then(|_| self.feed());
+        let fed = source.as_deref().zip(feed.as_ref()).and_then(|(s, f)| f.picture_ids(s).map(|ids| (s, ids)));
         let (frame, photo) = {
             let mut saved = self.saved.lock();
-            let count = saved.photos.len() as u64;
+            let ids: Vec<String> = match &fed {
+                Some((_, ids)) => ids.clone(),
+                None => saved.photos.iter().map(|p| p.id.clone()).collect(),
+            };
+            let count = ids.len() as u64;
             let f = saved.frames.iter_mut().find(|f| f.id == frame_id)?;
             if advance && f.added && count > 0 {
                 f.position = if f.shuffle && count > 1 {
@@ -544,7 +624,7 @@ impl Frames {
                 };
             }
             let frame = f.clone();
-            let photo = (count > 0).then(|| saved.photos[(frame.position % count) as usize].clone());
+            let photo = (count > 0).then(|| ids[(frame.position % count) as usize].clone());
             (frame, photo)
         };
         let palette = frame.palette();
@@ -554,7 +634,7 @@ impl Frames {
         let board = (frame.added && frame.show == Show::Dashboard).then(|| self.board(&frame));
         match &board {
             Some(b) => b.hash(&mut fingerprint),
-            None => photo.as_ref().map(|p| &p.id).hash(&mut fingerprint),
+            None => (fed.as_ref().map(|(s, _)| *s), &photo).hash(&mut fingerprint),
         }
         let print = fingerprint.finish();
         // Nothing it shows changed since it was last drawn: that picture stands. Frames ask
@@ -583,7 +663,11 @@ impl Frames {
                     ),
                 }
             } else if let Some(photo) = &photo {
-                match self.photo_bytes(&photo.id).map(|b| render::decode_kept(&b)) {
+                let bytes = match (&fed, &feed) {
+                    (Some((s, _)), Some(f)) => f.picture(s, photo, render::KEEP_LONG_EDGE).map(Arc::new),
+                    _ => self.photo_bytes(photo),
+                };
+                match bytes.map(|b| render::decode_kept(&b)) {
                     Some(Ok(img)) => {
                         let mut e = render::photo_screen(&img, w, h, frame.fit(), palette);
                         // TRMNL frames download at most 90 KB.
@@ -1031,7 +1115,7 @@ impl WsExtension for FramesExt {
             WsCommandSpec::new(
                 "runewatt/eink/update",
                 Need::Admin,
-                "Change a frame's name, colors, fit, refresh time, order, or what it shows (photos or a dashboard of entities)",
+                "Change a frame's name, colors, fit, refresh time, order, or what it shows (photos, from its own or a picture source, or a dashboard of entities)",
             )
             .params(json!({"type": "object", "properties": {
                     "id": {"type": "string"}, "name": {"type": "string"},
@@ -1040,6 +1124,7 @@ impl WsExtension for FramesExt {
                     "refresh_minutes": {"type": "integer", "minimum": 1, "maximum": 1440},
                     "shuffle": {"type": "boolean"},
                     "show": {"type": "string", "enum": ["photos", "dashboard"]},
+                    "source": {"type": "string", "description": "A picture source's id to show photos from; empty for the frames' own photos"},
                     "entities": {"type": "array", "items": {"type": "string"}, "maxItems": MAX_BOARD_ENTITIES},
                     "width": {"type": "integer"}, "height": {"type": "integer"},
                 }, "required": ["id"]})),
@@ -1657,5 +1742,59 @@ mod tests {
         b.by_address.extend((0..BUDGET_ADDRESSES as u32).map(|i| (std::net::IpAddr::from(i.to_be_bytes()), 0)));
         assert!(!b.admit(ip("10.1.1.1")), "too many addresses at once");
         assert!(b.admit(ip("192.168.1.20")), "addresses already counted go on");
+    }
+
+    /// A picture source's pictures, for the frame test below.
+    struct Feed(std::sync::atomic::AtomicUsize);
+
+    impl PictureFeed for Feed {
+        fn picture_ids(&self, source: &str) -> Option<Vec<String>> {
+            (source == "garden").then(|| vec!["a1".to_owned(), "b2".to_owned()])
+        }
+
+        fn picture(&self, source: &str, item: &str, _long_edge: u32) -> Option<Vec<u8>> {
+            assert_eq!(source, "garden");
+            assert!(item == "a1" || item == "b2");
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let img = render::decode_kept(&photo_bytes()).unwrap();
+            Some(render::encode_jpeg(&img, 80))
+        }
+    }
+
+    #[test]
+    fn a_frame_can_show_a_picture_source() {
+        let frames = Frames::load(None, None);
+        let feed = Arc::new(Feed(Default::default()));
+        let dyn_feed: Arc<dyn PictureFeed> = feed.clone();
+        frames.set_feed(Arc::downgrade(&dyn_feed));
+        let s = frames.setup(&report("aa:bb:cc:dd:ee:09", None), "http://x");
+        let key = s["api_key"].as_str().unwrap().to_owned();
+        let code = s["friendly_id"].as_str().unwrap().to_owned();
+        let id = frames.add_waiting(&code.to_lowercase(), Some("Hall")).unwrap()["id"].as_str().unwrap().to_owned();
+        let shows = || {
+            frames.display(&report("aa:bb:cc:dd:ee:09", Some(&key)), "http://x")["filename"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        let empty = shows();
+
+        let unknown = Changes { source: Some("nope".into()), ..Default::default() };
+        assert!(frames.update(&id, unknown).is_err(), "only sources that are there");
+        frames.update(&id, Changes { source: Some("garden".into()), ..Default::default() }).unwrap();
+        assert_eq!(frames.list()["frames"][0]["source"], "garden");
+        assert_eq!(frames.using_source("garden"), vec!["Hall".to_owned()]);
+        let fed = shows();
+        assert_ne!(fed, empty);
+        assert!(feed.0.load(std::sync::atomic::Ordering::SeqCst) > 0, "the source's picture was drawn");
+
+        // The source goes: back to the frames' own photos (none).
+        frames.forget_source("garden");
+        assert!(frames.list()["frames"][0].get("source").is_none_or(Value::is_null));
+        assert_eq!(shows(), empty);
+        // Back to its own photos on purpose, too.
+        frames.update(&id, Changes { source: Some("garden".into()), ..Default::default() }).unwrap();
+        frames.update(&id, Changes { source: Some(String::new()), ..Default::default() }).unwrap();
+        assert!(frames.using_source("garden").is_empty());
     }
 }

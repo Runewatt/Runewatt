@@ -332,3 +332,21 @@ fn home_cards_refuse_bad_shapes() {
         assert!(validate_dashboard(&d).is_err(), "hero {hero} should be rejected");
     }
 }
+
+#[test]
+fn screen_mode_shows_a_card_of_the_dashboard() {
+    let slides =
+        json!({"id": "art", "type": "slideshow", "options": {"source": "hallway", "interval": 60, "fit": "contain"}});
+    let d = json!({"format": 1, "id": "d", "title": "D", "screen": {"card": "art"}, "sections": [{"id": "s", "cards": [slides]}]});
+    let out = validate_dashboard(&d).unwrap();
+    assert_eq!(out["screen"], json!({"card": "art"}));
+    assert_eq!(out["sections"][0]["cards"][0]["options"]["source"], "hallway");
+    let mut gone = d.clone();
+    gone["sections"][0]["cards"] = json!([]);
+    assert!(validate_dashboard(&gone).is_err(), "the screen's card must be on the dashboard");
+    for screen in [json!("art"), json!({}), json!({"card": 3})] {
+        let mut bad = d.clone();
+        bad["screen"] = screen.clone();
+        assert!(validate_dashboard(&bad).is_err(), "screen {screen} should be rejected");
+    }
+}

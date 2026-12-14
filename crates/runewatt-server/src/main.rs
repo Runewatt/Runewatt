@@ -35,6 +35,11 @@ struct Cli {
     #[arg(long = "cors-origin")]
     cors_origins: Vec<String>,
 
+    /// Folders picture sources may be in, besides the config folder's pictures/ (comma
+    /// separated; Settings › Server › Pictures overrides it).
+    #[arg(long = "picture-folder", env = "RUNEWATT_PICTURE_FOLDERS", value_delimiter = ',')]
+    picture_folders: Vec<PathBuf>,
+
     /// Disable the built-in demo entities.
     #[arg(long)]
     no_demo: bool,
@@ -581,6 +586,7 @@ async fn serve(cli: Cli) -> Result<()> {
         web_dir: cli.web_dir,
         cors_origins: cli.cors_origins,
         demo: !cli.no_demo,
+        picture_folders: cli.picture_folders,
         plugins: runewatt_server::plugins::PluginOptions {
             enabled: !cli.no_plugins,
             isolation: cli.plugin_isolation,

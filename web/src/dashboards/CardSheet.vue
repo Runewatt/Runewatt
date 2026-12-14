@@ -10,6 +10,7 @@ import { contrast, normalizeHex } from './theme'
 import CardExtras from './CardExtras.vue'
 import GaugeFields from './GaugeFields.vue'
 import HomeCardFields from './HomeCardFields.vue'
+import SlideshowFields from './SlideshowFields.vue'
 import { MAX_CHIP_LEN } from './model'
 import NewPip from '@/components/NewPip.vue'
 import { markSeen } from '@/news'
@@ -80,6 +81,11 @@ function pickType(t: CardType) {
     c.entities = hass.entityList.map((e) => e.entity_id).filter((id) => domainOf(id) === 'calendar').slice(0, 24)
     c.options = t === 'calendar' ? { view: 'week' } : { months: 6 }
     markSeen('calendar-cards')
+  }
+  // "All my pictures", to start with (the source picker changes it).
+  if (t === 'slideshow') {
+    c.options = { source: 'library', interval: 30, order: 'shuffle', crossfade: true }
+    markSeen('slideshow')
   }
   draft.value = c
   step.value = 'form'
@@ -295,7 +301,7 @@ function save() {
       <div v-if="step === 'type'" class="types">
         <button v-for="t in CARD_TYPES" :key="t" class="type" type="button" @click="pickType(t)">
           <span class="ti"><Icon :name="CARD_INFO[t].icon" :size="22" /></span>
-          <span class="tn">{{ cardTitle(t) }}<NewPip v-if="t === 'calendar' || t === 'coming-up'" id="calendar-cards" /><NewPip v-if="t === 'climate' || t === 'mood'" id="home-cards" /></span>
+          <span class="tn">{{ cardTitle(t) }}<NewPip v-if="t === 'calendar' || t === 'coming-up'" id="calendar-cards" /><NewPip v-if="t === 'climate' || t === 'mood'" id="home-cards" /><NewPip v-if="t === 'slideshow'" id="slideshow" /></span>
           <span class="tb">{{ cardBlurb(t) }}</span>
         </button>
       </div>
@@ -481,6 +487,7 @@ function save() {
         </template>
 
         <HomeCardFields v-if="draft.type === 'climate' || draft.type === 'mood'" :card="draft" />
+        <SlideshowFields v-if="draft.type === 'slideshow'" :card="draft" />
 
         <CardExtras :card="draft" />
 

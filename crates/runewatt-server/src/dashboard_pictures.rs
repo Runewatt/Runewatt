@@ -41,6 +41,10 @@ pub struct Picture {
     pub height: u32,
     pub bytes: usize,
     pub added_at: String,
+    /// The albums it's in (picture sources of kind `album`, `picture_sources`), by id. Every
+    /// picture is in "All my pictures" without being listed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub albums: Vec<String>,
 }
 
 impl Picture {
@@ -194,6 +198,7 @@ impl Pictures {
             height: img.height,
             bytes: img.bytes.len(),
             added_at: runewatt_core::time::isoformat(&runewatt_core::time::now()),
+            albums: Vec::new(),
         };
         let path = self.dir().join(p.file_name());
         std::fs::create_dir_all(self.dir()).map_err(io)?;
@@ -221,6 +226,35 @@ impl Pictures {
         self.persist(&next)?;
         *self.list.write() = next;
         Ok(out)
+    }
+
+    /// Make `album` hold exactly `ids` (unknown ids refused), in the library's order.
+    pub fn set_album(&self, album: &str, ids: &[String]) -> Result<(), WsError> {
+        let _changing = self.changing.lock();
+        let mut next = self.list();
+        if let Some(stray) = ids.iter().find(|id| !next.iter().any(|p| &p.asset_id == *id)) {
+            return Err(WsError::not_found(format!("no picture {stray}")));
+        }
+        for p in &mut next {
+            let want = ids.contains(&p.asset_id);
+            let has = p.albums.iter().any(|a| a == album);
+            if want && !has {
+                p.albums.push(album.to_owned());
+            } else if !want && has {
+                p.albums.retain(|a| a != album);
+            }
+        }
+        self.persist(&next)?;
+        *self.list.write() = next;
+        Ok(())
+    }
+
+    /// Take every picture out of `album` (it was removed).
+    pub fn drop_album(&self, album: &str) -> Result<(), WsError> {
+        if !self.list.read().iter().any(|p| p.albums.iter().any(|a| a == album)) {
+            return Ok(());
+        }
+        self.set_album(album, &[])
     }
 
     pub fn remove(&self, id: &str) -> Result<(), WsError> {

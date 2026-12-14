@@ -658,6 +658,21 @@
        }
       },
       {
+       "id": "photos",
+       "type": "slideshow",
+       "w": 2,
+       "h": 2,
+       "title": "Photos",
+       "options": {
+        "source": "photos",
+        "interval": 12,
+        "order": "shuffle",
+        "fit": "cover",
+        "crossfade": true,
+        "caption": "name"
+       }
+      },
+      {
        "id": "tokyo",
        "type": "clock",
        "w": 1,

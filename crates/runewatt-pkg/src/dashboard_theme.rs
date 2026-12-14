@@ -81,6 +81,7 @@ pub const CARD_TYPES: &[&str] = &[
     "plugin",
     "climate",
     "mood",
+    "slideshow",
 ];
 /// The bar over a dashboard: its tabs, or a breadcrumb with the home's status (`bar`).
 pub const BARS: &[&str] = &["tabs", "breadcrumb"];

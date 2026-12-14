@@ -37,6 +37,7 @@ pub mod offsite;
 pub mod performance;
 pub mod persistent_notification;
 pub mod person;
+pub mod picture_sources;
 pub mod pipelines;
 pub mod plugins;
 pub mod radio_ui;
@@ -117,6 +118,9 @@ pub struct ServerOptions {
     /// The location picker looks up places and shows street maps from OpenStreetMap, through
     /// the server (`geo/`). On unless turned off in Settings › Local network.
     pub online_maps: bool,
+    /// Folders picture sources may be in, besides the config folder's `pictures/`
+    /// (`picture_sources/`; Settings › Server › Pictures).
+    pub picture_folders: Vec<PathBuf>,
 }
 
 impl Default for ServerOptions {
@@ -141,6 +145,7 @@ impl Default for ServerOptions {
             updates: self_update::UpdateOptions::default(),
             code_cards: false,
             online_maps: true,
+            picture_folders: Vec::new(),
         }
     }
 }
@@ -507,7 +512,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     let frames = eink::Frames::load(Some(&opts.config_dir), Some(runewatt.clone()));
     extra_routes.extend(eink::routes(frames.clone()));
     background.push(tokio::spawn(eink::push_to_tags(frames.clone())));
-    state = state.with_extension(Arc::new(eink::FramesExt(frames)));
+    state = state.with_extension(Arc::new(eink::FramesExt(frames.clone())));
     extra_routes.extend(radio_ui::routes(zigbee.clone(), zwave.clone()));
     extra_routes.extend(code_cards::frame_routes());
     extra_routes.extend(plugins::ui::routes());
@@ -532,6 +537,17 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     dash.set_runewatt(runewatt.clone());
     dash.set_auth(auth.clone());
     auth.set_share_resolver(dash.clone());
+    // Picture sources (`runewatt/pictures/sources/*`): albums, server folders and image
+    // addresses that slideshow cards and e-ink frames show.
+    let picture_sources = {
+        let settings = settings.clone();
+        picture_sources::PictureSources::load(Some(&opts.config_dir), Box::new(move || settings.picture_folders()))
+    };
+    picture_sources.set_dashboards(dash.clone());
+    picture_sources.set_frames(frames);
+    extra_routes.extend(picture_sources::routes(picture_sources.clone()));
+    background.push(tokio::spawn(picture_sources.clone().run()));
+    state = state.with_extension(Arc::new(picture_sources::PictureSourcesExt(picture_sources)));
     state = state.with_extension(Arc::new(dashboards::DashboardsExt(dash)));
     // Code cards (`runewatt/code_cards/*`, docs/code-cards.md). Off at startup, whatever turned
     // them off, no card token from before still works.

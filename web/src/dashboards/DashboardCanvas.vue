@@ -5,6 +5,7 @@ import { useThemeStore } from '@/stores/theme'
 import type { Card, Dashboard, DashboardTheme } from './types'
 import { compileTheme, fromAppTheme, type AssetResolver } from './theme'
 import DashSection from './DashSection.vue'
+import DashCard from './DashCard.vue'
 import EntityBadges from './EntityBadges.vue'
 import { ACTION_LAYOUT, themeActionLayout } from './actionLayout'
 import { METER_STYLE, themeMeterStyle } from './meter'
@@ -17,6 +18,8 @@ const props = defineProps<{
   /** Inside the theme editor: the background is contained instead of filling the page. */
   preview?: boolean
   resolveAsset?: AssetResolver
+  /** Screen mode: only this card, filling the page (ScreenMode.vue). */
+  only?: Card | null
 }>()
 const emit = defineEmits<{ editCard: [sectionId: string, card: Card | null] }>()
 const app = useThemeStore()
@@ -51,7 +54,7 @@ defineExpose({ compiled })
 <template>
   <div
     class="scope"
-    :class="{ preview, themed: !!theme }"
+    :class="{ preview, themed: !!theme, screen: !!only }"
     :style="scopeVars"
     :data-scheme="theme?.scheme"
     :data-icons="compiled?.icons"
@@ -60,7 +63,10 @@ defineExpose({ compiled })
     data-dashboard-scope
   >
     <div v-if="theme || dashboard.theme_overrides" class="bg" :class="{ image: hasImage, app: !!fixedApp && !dashboard.theme_overrides?.background }" aria-hidden="true"></div>
-    <div class="body" :class="{ multi: dashCols > 1 }" :style="{ '--dash-cols-max': dashCols }">
+    <div v-if="only" class="only">
+      <DashCard :card="only" :compiled="compiled" :cols="1" />
+    </div>
+    <div v-else class="body" :class="{ multi: dashCols > 1 }" :style="{ '--dash-cols-max': dashCols }">
       <slot name="before" />
       <EntityBadges v-if="dashboard.badges?.length" :ids="dashboard.badges" class="dash-badges" />
       <DashSection
@@ -129,6 +135,25 @@ defineExpose({ compiled })
 .body {
   position: relative;
   z-index: 1;
+}
+/* Screen mode: one card, edge to edge, over the dashboard's background. */
+.scope.screen,
+.only {
+  position: absolute;
+  inset: 0;
+}
+.screen .bg {
+  inset: 0;
+}
+.only {
+  z-index: 1;
+  display: flex;
+}
+.only > :deep(.cell) {
+  flex: 1;
+}
+.only :deep(.dcard) {
+  border-radius: 0;
 }
 .dash-badges {
   margin-bottom: 22px;
