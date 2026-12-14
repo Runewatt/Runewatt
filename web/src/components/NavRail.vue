@@ -111,7 +111,12 @@ onBeforeUnmount(() => {
   top: 0;
   height: 100%;
   min-height: 0;
+  /* A short window scrolls the rail: its links keep their width whether a scrollbar shows or not
+     (a thin one, in room kept for it), and it never scrolls sideways. */
+  overflow-x: hidden;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -161,6 +166,7 @@ onBeforeUnmount(() => {
   justify-items: center;
   gap: 4px;
   width: calc(var(--nav-w) - 12px);
+  max-width: 100%;
   padding: 6px 0;
   color: var(--ink-muted);
   text-decoration: none;
@@ -291,6 +297,8 @@ onBeforeUnmount(() => {
  * caps at the bottom right, and the foot as a trunk that runs to the bottom and rounds off.
  */
 [data-nav-frame='elbow'] .rail {
+  /* Its blocks run to the page's edge. */
+  scrollbar-gutter: auto;
   align-items: stretch;
   gap: 6px;
   padding: 12px 0 12px 12px;

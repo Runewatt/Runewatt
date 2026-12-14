@@ -172,6 +172,7 @@ function onKey(e: KeyboardEvent) {
     flex-direction: column;
     min-height: 0;
     overflow: hidden;
+    scrollbar-gutter: auto;
     padding: 0;
   }
   .settings-shell > .main > :not(.settings) {
@@ -183,6 +184,8 @@ function onKey(e: KeyboardEvent) {
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
+  /* The page keeps its scrollbar's room, so it doesn't shift sideways when it gets taller or shorter. */
+  scrollbar-gutter: stable;
   padding: clamp(20px, 4vw, 48px) clamp(16px, 4vw, 56px) 96px;
   outline: none;
 }
@@ -190,6 +193,7 @@ function onKey(e: KeyboardEvent) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  scrollbar-gutter: auto;
   padding: 16px;
 }
 .plugin-shell > .main > :not(.plugin-page) { flex-shrink: 0; }
