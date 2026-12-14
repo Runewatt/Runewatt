@@ -187,15 +187,17 @@ An image card can show artwork from an installed theme pack instead of a device'
 - In a template the card names the pack's own file (`"asset": "assets/window.webp"`). Installing
   checks that the file is in the pack, and reading the pack rewrites it to that image's
   `asset:<id>`, as for theme backgrounds.
-- `save` refuses an `asset:` id that isn't an image of an installed pack, unless the stored copy
+- `save` refuses an `asset:` id that isn't an image of an installed pack or a picture in the picture
+  library, unless the stored copy
   (or, for `duplicate`, the source) already showed it, so a dashboard whose pack was removed can
   still be edited. The card then says the picture isn't installed.
 - The browser shows only the `blob:` URL it made from the bytes `asset` returned. There's no new
   CSP allowance and no remote fetch.
 
-The card editor lists every installed pack image except pack icons (`assets/list`) as thumbnails
-under Picture, with Layout and a subtitle beside them. Hana, Nightwire and Shipboard start their
-templates with a hero card:
+The card editor lists the picture library and every installed pack image except pack icons
+(`assets/list`) as thumbnails under Picture, in two groups (Your pictures, From theme packs), with
+Layout and a subtitle beside them. Hana, Nightwire and Shipboard start their templates with a hero
+card:
 
 ```json
 { "id": "hello", "type": "image", "w": 4, "h": 3, "title": "Welcome home.",
@@ -204,6 +206,28 @@ templates with a hero card:
 ```
 
 Options are typed per card type. An option a type doesn't take is refused, not ignored.
+
+### Picture library
+
+Anyone who may save dashboards (`dashboards:write`, full view) can add their own pictures for image
+cards and theme backgrounds. Under Picture the editor has an Add picture tile (a file picker), and the
+field takes a JPEG, PNG or WebP dropped onto it (outlined, with "Drop to add", while one is dragged
+over) or pasted while it has focus. Each picture has a menu to rename or remove it.
+
+- `pictures/upload` takes the file as base64 `data` (at most 3 MiB, as for area photos) and an
+  optional `name`. The server re-encodes it through the image pipeline below
+  (`theme_pack::process_upload`, which sniffs the type from the bytes and applies EXIF orientation
+  first), so SVG and anything that doesn't decode is refused and no metadata is kept. The same bytes
+  twice give the same picture. The browser shrinks a file over 2.5 MB, or over 4096 px, before
+  sending it, so a phone photo fits under the WebSocket's 4 MiB message limit.
+- Pictures are kept as `<config>/dashboard-pictures/<sha256>.png|jpg`, indexed by
+  `.storage/runewatt.dashboard_pictures` (name, size, when added). Backups take both. At most 100
+  pictures; names are trimmed to 60 characters.
+- A picture's id is the sha256 of its re-encoded bytes, so cards and themes name it like pack
+  artwork (`asset:<id>`) and `asset` serves it the same way.
+- `pictures/delete` doesn't remove a picture a dashboard or user theme still shows unless `force` is
+  set; it answers `{deleted: false, used_by}` so the editor can say where and ask first. Cards that
+  showed it then show an empty frame until another picture is picked.
 
 ### Map
 
@@ -414,8 +438,11 @@ the scope it needs, and the dispatcher refuses it if the token doesn't have that
 | `templates/list` | `dashboards:read` | – |
 | `app_themes/list` | `dashboards:read` | – (app themes from installed theme packs: `{pack_id, pack_name, theme, fonts?}`, where `fonts` lists the pack faces the theme uses: `{family, weight, style, font_id}`) |
 | `templates/adopt` | `dashboards:write` | `pack_id`, `template_id`, `title?` |
-| `assets/list` | `dashboards:read` | – (installed pack images an image card can show, pack icons left out: `{asset_id, pack_id, pack_name, path, width, height}`) |
-| `asset` | `dashboards:read` | `asset_id` (a re-encoded pack image, base64 + content type) |
+| `assets/list` | `dashboards:read` | – (what an image card can show: the picture library, newest first, as `{source: "user", asset_id, name, content_type, width, height, bytes, added_at, used_by}`, where `used_by` lists `{kind: "dashboard" \| "theme", id, title}`; then installed pack images, pack icons left out, as `{source: "pack", asset_id, pack_id, pack_name, path, width, height}`) |
+| `asset` | `dashboards:read` | `asset_id` (a re-encoded pack image or library picture, base64 + content type) |
+| `pictures/upload` | `dashboards:write` | `data` (base64, at most 3 MiB), `name?` (adds to the picture library; returns the entry) |
+| `pictures/rename` | `dashboards:write` | `asset_id`, `name` |
+| `pictures/delete` | `dashboards:write` | `asset_id`, `force?` (`{deleted, used_by}`; not deleted while in use unless `force`) |
 | `font` | `dashboards:read` | `font_id` (a pack font, WOFF2 as base64) |
 | `subscribe` | `dashboards:read` | – (events when a dashboard is saved or deleted) |
 
@@ -639,7 +666,8 @@ theme's.
 ### Image pipeline
 
 Every image is decoded and re-encoded by Runewatt before anything sees it
-(`runewatt-pkg::theme_pack::process_image`):
+(`runewatt-pkg::theme_pack::process_image` for pack files, `process_upload` for the picture library,
+which takes the type from the magic bytes and applies the EXIF orientation before re-encoding):
 
 1. **Sniff.** The magic bytes must match the extension and be PNG, JPEG or WebP. SVG, and SVG
    renamed to `.png`, are refused.
@@ -659,7 +687,7 @@ Every image is decoded and re-encoded by Runewatt before anything sees it
 | Threat | Mitigation |
 |---|---|
 | CSS injection (`};body{…`, `expression()`, `url(javascript:…)`) | No CSS in the format. Every value is typed and range-checked, re-normalized to hex, then `safeValue()`, and bound with `setProperty`. |
-| Exfiltration through remote resources (fonts, `url()`, `@import`) | No URLs at all. Fonts are built in, or WOFF2 files in the pack, header-checked and handed to `FontFace` as bytes. Background images must be pack files, re-encoded and served as `blob:`. |
+| Exfiltration through remote resources (fonts, `url()`, `@import`) | No URLs at all. Fonts are built in, or WOFF2 files in the pack, header-checked and handed to `FontFace` as bytes. Background images must be pack files or library pictures, re-encoded and served as `blob:`. |
 | Malicious images (bombs, polyglots, SVG script) | Raster only, header limits before decoding, decoder limits, re-encoding. |
 | Malicious fonts (parser exploits, hidden payloads) | WOFF2 only, header-checked (declared length equals the file, bounded decompressed size, no private block), size-capped, licensed and declared; parsed only by the browser's font sanitizer, and only when a theme that uses them is shown or previewed. |
 | Unreadable or illegible themes used to hide or confuse | Contrast and font-size floors are validation errors. |

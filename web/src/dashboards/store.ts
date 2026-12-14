@@ -8,7 +8,8 @@ import { generateHome, newId, slugify, validateDashboard } from './model'
 import { useThemeStore } from '@/stores/theme'
 import { validateDashboardTheme, fromAppTheme } from './theme'
 import { t as tr } from '@/i18n'
-import type { ArtworkEntry, AssetPayload, Card, Dashboard, DashboardExport, DashboardSummary, DashboardTheme, Section, TemplateEntry, ThemeEntry } from './types'
+import type { ArtworkEntry, AssetPayload, Card, Dashboard, DashboardExport, DashboardSummary, DashboardTheme, PictureDeleteResult, Section, TemplateEntry, ThemeEntry, UserPicture } from './types'
+import { encodePicture, PictureError } from './pictures'
 
 const unsupported = (e: unknown) => e instanceof HassCommandError && e.code === 'unknown_command'
 const msgOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -218,6 +219,49 @@ export const useDashboards = defineStore('dashboards', () => {
     } catch (e) {
       if (!unsupported(e)) toasts.push(msgOf(e), 'error')
       return []
+    }
+  }
+
+  /** Why a picture couldn't be added, as a toast says it. */
+  function pictureError(e: unknown): string {
+    if (e instanceof PictureError) return e.reason === 'type' ? tr('pp.not_picture') : tr('pp.unreadable')
+    if (unsupported(e)) return tr('pp.unsupported')
+    return msgOf(e)
+  }
+
+  /** Add a picture to the picture library (the server re-encodes it). Problems are toasts; null then. */
+  async function uploadPicture(file: Blob, name: string): Promise<UserPicture | null> {
+    try {
+      const data = await encodePicture(file)
+      return await send<UserPicture>({ type: 'runewatt/dashboards/pictures/upload', data, ...(name ? { name } : {}) })
+    } catch (e) {
+      toasts.push(pictureError(e), 'error')
+      return null
+    }
+  }
+
+  async function renamePicture(assetId: string, name: string): Promise<UserPicture | null> {
+    try {
+      return await send<UserPicture>({ type: 'runewatt/dashboards/pictures/rename', asset_id: assetId, name })
+    } catch (e) {
+      toasts.push(msgOf(e), 'error')
+      return null
+    }
+  }
+
+  /** Remove a picture; one still shown somewhere stays unless `force` (the answer says where). */
+  async function deletePicture(assetId: string, force: boolean): Promise<PictureDeleteResult | null> {
+    try {
+      const r = await send<PictureDeleteResult>({ type: 'runewatt/dashboards/pictures/delete', asset_id: assetId, force })
+      if (r.deleted) {
+        const url = assets.get(assetId)
+        assets.delete(assetId)
+        if (url) URL.revokeObjectURL(url)
+      }
+      return r
+    } catch (e) {
+      toasts.push(msgOf(e), 'error')
+      return null
     }
   }
 
@@ -525,7 +569,7 @@ export const useDashboards = defineStore('dashboards', () => {
     supported, list, stored, current, themes, templates, loading, editing, draft, dirty, saving, generatedHome,
     canUndo: computed(() => undoStack.value.length > 0),
     canRedo: computed(() => redoStack.value.length > 0),
-    refreshList, refreshThemes, open, themeFor, resolveAsset, listArtwork, saveTheme, deleteTheme,
+    refreshList, refreshThemes, open, themeFor, resolveAsset, listArtwork, uploadPicture, renamePicture, deletePicture, saveTheme, deleteTheme,
     beginEdit, cancelEdit, mutate, undo, redo, addSection, updateSection, moveSection, removeSection,
     upsertCard, removeCard, moveCard, stepCard, resizeCard, setTheme, saveDraft,
     create, saveNew, duplicate, remove, adopt, exportDoc, importDoc,

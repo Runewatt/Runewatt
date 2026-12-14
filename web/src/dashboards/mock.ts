@@ -8,7 +8,7 @@ import { validateDashboard, dashboardActions, slugify } from './model'
 import { dashboardFaces, validateDashboardTheme } from './theme'
 import { validateTheme, type Theme } from '@/themes/schema'
 import { checkFaces, checkPackFaces, type PackFace } from '@/themes/packFonts'
-import type { ArtworkEntry, Dashboard, DashboardTheme, TemplateEntry, ThemeEntry } from './types'
+import type { ArtworkEntry, Dashboard, DashboardTheme, PackArtwork, PictureUse, TemplateEntry, ThemeEntry, UserPicture } from './types'
 import type { InstalledPlugin, RegistryPlugin } from '@/plugins/types'
 
 interface DemoPack {
@@ -126,9 +126,24 @@ export function demoPackRegistry(): RegistryPlugin[] {
   })
 }
 
+/** The picture library's limits, as the server has them (crates/runewatt-server/src/dashboard_pictures.rs). */
+const MAX_PICTURE_UPLOAD = 3 << 20
+const MAX_PICTURES = 100
+
+/** The kind of picture taken, by its first bytes: JPEG, PNG or WebP (never SVG). */
+function pictureType(bytes: Uint8Array): 'image/jpeg' | 'image/png' | 'image/webp' | null {
+  const at = (i: number, s: string) => [...s].every((c, k) => bytes[i + k] === c.charCodeAt(0))
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg'
+  if (bytes[0] === 0x89 && at(1, 'PNG\r\n\x1a\n')) return 'image/png'
+  if (at(0, 'RIFF') && at(8, 'WEBP')) return 'image/webp'
+  return null
+}
+
 export class DashboardsMock {
   dashboards = new Map<string, Dashboard>()
   themes = new Map<string, DashboardTheme>()
+  /** The picture library: newest first, with each picture's bytes as base64 (the demo keeps them as given). */
+  pictures: { entry: Omit<UserPicture, 'used_by'>; data: string; type: string }[] = []
 
   constructor(private installed: () => InstalledPlugin[]) {
     // Showcase dashboards (and their two user themes) so the demo shows what dashboards can do.
@@ -173,9 +188,64 @@ export class DashboardsMock {
     for (let n = 2; ; n++) if (!this.dashboards.has(`${base}-${n}`)) return `${base}-${n}`
   }
 
-  /** Images from the installed packs that image cards can show (not the packs' icons). */
+  /** What image cards can show: the picture library, then the installed packs' images (not their icons). */
   artworkList(): ArtworkEntry[] {
-    return this.packs().flatMap((p) => p.images.map((path) => ({ asset_id: demoAssetId(p.id, path), pack_id: p.id, pack_name: p.name, path, width: 1600, height: 1000 })))
+    const packs = this.packs().flatMap((p) => p.images.map((path): PackArtwork => ({ source: 'pack', asset_id: demoAssetId(p.id, path), pack_id: p.id, pack_name: p.name, path, width: 1600, height: 1000 })))
+    return [...this.pictures.map((p) => this.pictureEntry(p.entry)), ...packs]
+  }
+
+  private pictureEntry(entry: Omit<UserPicture, 'used_by'>): UserPicture {
+    return { ...entry, used_by: this.pictureUsage(entry.asset_id) }
+  }
+
+  /** The dashboards and user themes that show a picture. */
+  pictureUsage(assetId: string): PictureUse[] {
+    const needle = `asset:${assetId}`
+    return [
+      ...[...this.dashboards.values()].filter((d) => JSON.stringify(d).includes(needle)).map((d): PictureUse => ({ kind: 'dashboard', id: d.id, title: d.title })),
+      ...[...this.themes.values()].filter((t) => JSON.stringify(t).includes(needle)).map((t): PictureUse => ({ kind: 'theme', id: t.id, title: t.name })),
+    ]
+  }
+
+  private picture(msg: Record<string, unknown>) {
+    const aid = String(msg.asset_id ?? '')
+    const p = this.pictures.find((x) => x.entry.asset_id === aid)
+    if (!p) throw new MockError('not_found', 'no such picture')
+    return p
+  }
+
+  private async addPicture(msg: Record<string, unknown>): Promise<UserPicture> {
+    const data = typeof msg.data === 'string' ? msg.data.trim() : ''
+    if (!data) throw new MockError('invalid_format', 'data is required')
+    let bin: string
+    try {
+      bin = atob(data)
+    } catch {
+      throw new MockError('invalid_format', 'data must be base64')
+    }
+    if (bin.length > MAX_PICTURE_UPLOAD) throw new MockError('invalid_format', 'pictures are limited to 3 MiB')
+    const bytes = Uint8Array.from(bin.slice(0, 16), (c) => c.charCodeAt(0))
+    const type = pictureType(bytes)
+    if (!type) throw new MockError('invalid_format', /<svg|<\?xml/i.test(bin.slice(0, 512)) ? 'this picture can’t be used: SVG images are not allowed' : 'this picture can’t be used: not a PNG, WebP or JPEG image')
+    const asset_id = demoAssetId('picture', data)
+    const have = this.pictures.find((p) => p.entry.asset_id === asset_id)
+    if (have) return this.pictureEntry(have.entry)
+    if (this.pictures.length >= MAX_PICTURES) throw new MockError('not_allowed', `the picture library holds at most ${MAX_PICTURES} pictures; remove one first`)
+    let width = 0
+    let height = 0
+    if (typeof createImageBitmap === 'function') {
+      try {
+        const b = await createImageBitmap(new Blob([Uint8Array.from(bin, (c) => c.charCodeAt(0))], { type }))
+        ;({ width, height } = b)
+        b.close()
+      } catch {
+        throw new MockError('invalid_format', 'this picture can’t be used: can’t decode image')
+      }
+    }
+    const name = (typeof msg.name === 'string' ? msg.name : '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Picture'
+    const entry = { source: 'user' as const, asset_id, name, content_type: type === 'image/png' ? ('image/png' as const) : ('image/jpeg' as const), width, height, bytes: bin.length, added_at: new Date().toISOString() }
+    this.pictures.unshift({ entry, data, type })
+    return this.pictureEntry(entry)
   }
 
   private save(d: Dashboard, kept?: Dashboard): Dashboard {
@@ -187,7 +257,7 @@ export class DashboardsMock {
     const had = cardAssets(kept ?? this.dashboards.get(rest.id))
     const installed = new Set(this.artworkList().map((a) => `asset:${a.asset_id}`))
     const stray = cardAssets(rest as Dashboard).find((a) => !had.includes(a) && !installed.has(a))
-    if (stray) throw new MockError('invalid_format', `an image card shows ${stray}, which is not an installed theme-pack image`)
+    if (stray) throw new MockError('invalid_format', `an image card shows ${stray}, which is not an installed theme-pack image or an uploaded picture`)
     if (rest.theme?.startsWith('user:') && !this.themes.has(rest.theme.slice(5))) throw new MockError('invalid_format', `no user theme ${rest.theme.slice(5)}`)
     if (!this.dashboards.has(rest.id) && this.dashboards.size >= 50) throw new MockError('not_allowed', 'at most 50 dashboards')
     const copy = structuredClone(rest) as Dashboard
@@ -250,8 +320,8 @@ export class DashboardsMock {
         const r = validateDashboardTheme(msg.theme, null)
         if (!r.ok) throw new MockError('invalid_format', r.errors.slice(0, 8).join('; '))
         const bg = r.value.background
-        if (bg?.kind === 'image' && !this.themeList().some((e) => e.source === 'pack' && e.theme.background?.kind === 'image' && e.theme.background.asset === bg.asset))
-          throw new MockError('invalid_format', 'background.asset is not an installed theme-pack image')
+        if (bg?.kind === 'image' && !this.pictures.some((p) => bg.asset === `asset:${p.entry.asset_id}`) && !this.themeList().some((e) => e.source === 'pack' && e.theme.background?.kind === 'image' && e.theme.background.asset === bg.asset))
+          throw new MockError('invalid_format', 'background.asset is not an installed theme-pack image or an uploaded picture')
         this.themes.set(r.value.id, r.value)
         return r.value
       }
@@ -267,6 +337,22 @@ export class DashboardsMock {
         return this.appThemeList()
       case 'assets/list':
         return this.artworkList()
+      case 'pictures/upload':
+        return this.addPicture(msg)
+      case 'pictures/rename': {
+        const p = this.picture(msg)
+        const name = (typeof msg.name === 'string' ? msg.name : '').replace(/\s+/g, ' ').trim().slice(0, 60)
+        if (!name) throw new MockError('invalid_format', 'a picture needs a name')
+        p.entry = { ...p.entry, name }
+        return this.pictureEntry(p.entry)
+      }
+      case 'pictures/delete': {
+        const p = this.picture(msg)
+        const used_by = this.pictureUsage(p.entry.asset_id)
+        if (used_by.length && msg.force !== true) return { deleted: false, used_by }
+        this.pictures = this.pictures.filter((x) => x !== p)
+        return { deleted: true, used_by }
+      }
       case 'templates/adopt': {
         const t = this.templateList().find((x) => x.pack_id === msg.pack_id && x.template_id === msg.template_id)
         if (!t) throw new MockError('not_found', 'no such template')
@@ -276,6 +362,8 @@ export class DashboardsMock {
       case 'asset': {
         const aid = String(msg.asset_id ?? '')
         if (!/^[0-9a-f]{64}$/.test(aid)) throw new MockError('invalid_format', 'asset_id must be a sha256 hex digest')
+        const mine = this.pictures.find((p) => p.entry.asset_id === aid)
+        if (mine) return { asset_id: aid, content_type: mine.type, width: mine.entry.width, height: mine.entry.height, data: mine.data }
         for (const p of this.packs())
           for (const path of p.images) {
             if (demoAssetId(p.id, path) !== aid) continue

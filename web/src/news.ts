@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'picture-library', date: '2026-12-14', where: '/', crumb: ['Home'],
+    title: 'Your own pictures on Image cards',
+    body: 'An Image card can now show a picture of your own, not just the device’s picture or theme-pack artwork. Edit the dashboard, open an Image card and, under Picture, press Add picture to choose a file, drag a JPEG, PNG or WebP onto the pictures or paste one from the clipboard. Your pictures sit under Your pictures, above the ones From theme packs, and each has a menu to rename or remove it; removing one that a dashboard shows tells you where first. Runewatt keeps a clean copy of each picture, without its location or camera details, and backups include them.',
+  },
+  {
     id: 'theme-controls', date: '2026-12-14', where: '/settings', crumb: ['Settings', 'Appearance'],
     title: 'Controls drawn by the theme',
     body: 'Switches, check boxes, radio buttons, sliders, gauges, progress bars and scrollbars now take their colors and look from the theme and its palette, instead of the browser\'s or a separate accent color. A theme can fill a control that is on or light it in its own color, give it an outline and a glow, and square off its gauge ends. The accent color picker is gone: pick a palette of your theme to change its colors. Nightwire 0.6 lights its controls in cyan with a glow and adds an Ultraviolet palette. Update the pack from Plugins to see it.',

@@ -13,8 +13,7 @@ import HomeCardFields from './HomeCardFields.vue'
 import { MAX_CHIP_LEN } from './model'
 import NewPip from '@/components/NewPip.vue'
 import { markSeen } from '@/news'
-import { useDashboards } from './store'
-import type { ArtworkEntry } from './types'
+import PicturePicker from './PicturePicker.vue'
 import { MAP_DOMAINS } from './map'
 import type { CodeCard } from '@/codecards/model'
 import { pageKey, type PluginPage } from '@/plugin-ui/types'
@@ -142,18 +141,10 @@ function toggleEntity(id: string) {
 // ---- options ----
 const opt = computed(() => (draft.value!.options ??= {}))
 
-// ---- image cards: artwork from installed theme packs ----
-const dashboards = useDashboards()
-const artwork = ref<ArtworkEntry[] | null>(null)
-async function loadArtwork() {
-  if (!artwork.value) artwork.value = await dashboards.listArtwork()
-}
-const artRef = (a: ArtworkEntry) => `asset:${a.asset_id}`
-/** A thumbnail: the blob: URL of the re-encoded image, once it has come. */
-const thumb = (a: ArtworkEntry) => dashboards.resolveAsset(artRef(a))
-function setArtwork(a: ArtworkEntry | null) {
+// ---- image cards: the picture library and artwork from installed theme packs ----
+function setArtwork(asset: string | null) {
   const o = opt.value
-  if (a) o.asset = artRef(a)
+  if (asset) o.asset = asset
   else {
     delete o.asset
     delete o.layout
@@ -243,7 +234,6 @@ watch(
   () => draft.value?.type,
   (t) => {
     if (t === 'code') void loadCodeCards()
-    if (t === 'image') void loadArtwork()
     if (t === 'plugin') void loadPluginPages()
   },
   { immediate: true },
@@ -369,29 +359,7 @@ function save() {
         <GaugeFields v-if="draft.type === 'gauge'" :opt="opt" />
 
         <template v-if="draft.type === 'image'">
-          <div class="field">
-            <span id="cs-art-label">{{ tr('cs.picture') }}<NewPip id="pack-artwork-cards" /></span>
-            <div class="art" role="radiogroup" v-roving.manual aria-labelledby="cs-art-label">
-              <button type="button" role="radio" class="art-pick" :class="{ picked: !opt.asset }" :aria-checked="!opt.asset" @click="setArtwork(null)">
-                <span class="art-thumb none-thumb"><Icon name="image" :size="22" /></span>
-                <span class="art-name">{{ tr('cs.device_picture') }}</span>
-              </button>
-              <button
-                v-for="a in artwork ?? []"
-                :key="a.asset_id"
-                type="button"
-                role="radio"
-                class="art-pick"
-                :class="{ picked: opt.asset === artRef(a) }"
-                :aria-checked="opt.asset === artRef(a)"
-                @click="setArtwork(a), markSeen('pack-artwork-cards')"
-              >
-                <span class="art-thumb"><img v-if="thumb(a)" :src="thumb(a)!" alt="" /></span>
-                <span class="art-name">{{ a.pack_name }}</span>
-              </button>
-            </div>
-            <p v-if="artwork && !artwork.length" class="hint">{{ tr('cs.no_artwork') }}</p>
-          </div>
+          <PicturePicker :model-value="opt.asset" @pick="setArtwork" />
           <div class="row2">
             <label class="field">
               <span>{{ tr('cs.layout') }}</span>
@@ -641,47 +609,6 @@ h2 {
 }
 .picker button.picked {
   background: var(--accent-soft);
-}
-.art {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
-  gap: 8px;
-}
-.art-pick {
-  display: grid;
-  gap: 6px;
-  padding: 6px;
-  border-radius: var(--radius-s);
-  border: 1px solid var(--line);
-  text-align: left;
-}
-.art-pick:hover {
-  background: var(--surface-2);
-}
-.art-pick.picked {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-}
-.art-thumb {
-  display: grid;
-  place-items: center;
-  aspect-ratio: 16 / 10;
-  overflow: hidden;
-  border-radius: calc(var(--radius-s) - 2px);
-  background: var(--surface-2);
-  color: var(--ink-muted);
-}
-.art-thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.art-name {
-  font-size: var(--t-xs);
-  font-weight: var(--weight-strong);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 .pn {
   font-weight: var(--weight-strong);

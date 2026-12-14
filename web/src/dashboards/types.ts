@@ -14,7 +14,10 @@
 //   runewatt/dashboards/templates/list               -> TemplateEntry[]
 //   runewatt/dashboards/templates/adopt {pack_id, template_id, title?} -> Dashboard
 //   runewatt/dashboards/asset {asset_id}             -> {content_type, data (base64), width, height}
-//   runewatt/dashboards/assets/list                  -> ArtworkEntry[]
+//   runewatt/dashboards/assets/list                  -> ArtworkEntry[] (the user's pictures first)
+//   runewatt/dashboards/pictures/upload {data (base64), name?} -> UserPicture
+//   runewatt/dashboards/pictures/rename {asset_id, name} -> UserPicture
+//   runewatt/dashboards/pictures/delete {asset_id, force?} -> PictureDeleteResult
 //   runewatt/dashboards/font {font_id}               -> {content_type, data (base64)}
 
 import type { CornerShape, DotShape, MeterStyle, PillShape } from '@/themes/schema'
@@ -320,7 +323,9 @@ export interface DashboardExport {
 }
 
 /** An image an installed theme pack carries, for image cards to show. */
-export interface ArtworkEntry {
+export interface PackArtwork {
+  /** Older servers leave it out. */
+  source?: 'pack'
   asset_id: string
   pack_id: string
   pack_name: string
@@ -328,6 +333,34 @@ export interface ArtworkEntry {
   path: string
   width: number
   height: number
+}
+
+/** Where a picture is shown: a dashboard, or a user theme's background. */
+export interface PictureUse {
+  kind: 'dashboard' | 'theme'
+  id: string
+  title: string
+}
+
+/** A picture someone uploaded to the picture library (re-encoded by the server). */
+export interface UserPicture {
+  source: 'user'
+  asset_id: string
+  name: string
+  content_type: 'image/png' | 'image/jpeg'
+  width: number
+  height: number
+  bytes: number
+  added_at: string
+  used_by: PictureUse[]
+}
+
+export type ArtworkEntry = PackArtwork | UserPicture
+
+export interface PictureDeleteResult {
+  /** False when it's still shown somewhere and `force` wasn't set: `used_by` says where. */
+  deleted: boolean
+  used_by: PictureUse[]
 }
 
 export interface AssetPayload {
