@@ -362,7 +362,8 @@ Appearance, in the same JSON the Appearance page imports and exports (docs/ui.md
   and a face in `font.faces` must be a family the pack's `fonts` declare;
 - ink must reach 4.5:1 on `bg`, `surface`, `surface-2`, every backdrop field and glass over
   each; muted ink 3:1 on `surface`; `accent-ink` 3:1 on `accent`, and 4.5:1 over a photo tint
-  laid on black and on white; nav ink, muted nav ink and the selected nav item 4.5:1 on `nav.bg`;
+  laid on black and on white; nav ink, muted nav ink and the selected nav item 4.5:1 on `nav.bg`
+  (nav ink on `nav.selected` too, when a theme gives the selected item its own fill);
 - text `weights` stay in range (body 300–500, label 400–700, strong 500–800) and
   `headings.icons` is true or false;
 - a `texture` names a PNG, WebP or JPEG under `assets/` in the same pack, at most 512 px on a side

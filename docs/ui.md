@@ -268,7 +268,7 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
   "glass": { "opacity": 0.55, "blur": 22 },
   // ---- optional: area photos and the nav ----
   "photos": { "layout": "top", "frame": "flush", "height": 150, "fallback": "tint", "reading": "badge" },
-  "nav": { "bg": "#434E3D", "ink": "#F6F5EB" },
+  "nav": { "bg": "#434E3D", "ink": "#F6F5EB", "selected": "#5A6551" },  // selected: optional
   "texture": { "image": "assets/plaster.png", "size": 240 }  // theme packs only (below)
 }
 ```
@@ -329,7 +329,8 @@ arrives (and offline) the page is drawn without it.
 
 **Nav colors.** `nav` gives the navigation rail and the phone menu their own `bg` and `ink`, like
 a dark rail beside a light page. Muted nav text is the ink at 74% over `bg`, the selected item a
-14% wash of it; the ink, the muted ink and the ink on the selected item must reach 4.5:1. The
+14% wash of it, or `selected` when given (a color, like a soft olive block on a dark rail); the
+ink, the muted ink and the ink on the selected item must reach 4.5:1. The
 focus ring there is drawn in the nav ink. Without `nav` the rail keeps the page's colors.
 
 **Text weights.** `weights` sets how heavy text is drawn, for quiet themes whose faces read best

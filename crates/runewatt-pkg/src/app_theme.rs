@@ -14,7 +14,8 @@
 //!   and glass over each, muted text on cards and text on accent buttons all have floors;
 //! * `photos` says how area photos are framed (behind the text under a shade or tint, or a band
 //!   at the card's top); a shade or tint is never so light that text over a photo goes unread;
-//! * `nav` colors the navigation rail and its text, with the same floors as the page;
+//! * `nav` colors the navigation rail, its text and (optionally) its selected item, with the
+//!   same floors as the page;
 //! * `texture` lays one of the pack's own images (`assets/…`) over the page, tiled; the pack
 //!   checks its size and that ink stays readable over it (`crate::theme_pack`).
 //!
@@ -374,12 +375,18 @@ pub fn validate_app_theme(input: &Value) -> Checked {
     if let Some(n) = o.get("nav")
         && let Some(n) = v.obj("nav", n)
     {
-        v.only("nav", n, &["bg", "ink"]);
+        v.only("nav", n, &["bg", "ink", "selected"]);
         let bg = v.color("nav.bg", n.get("bg").unwrap_or(&Value::Null), false);
         let ink = v.color("nav.ink", n.get("ink").unwrap_or(&Value::Null), false);
-        if let (Some(bg), Some(ink)) = (bg, ink) {
-            out.insert("nav".into(), serde_json::json!({"bg": bg, "ink": ink}));
-            nav = Some((bg, ink));
+        let selected = n.get("selected").map(|x| v.color("nav.selected", x, false));
+        if let (Some(bg), Some(ink), None | Some(Some(_))) = (bg, ink, &selected) {
+            let selected = selected.flatten();
+            let mut m = serde_json::json!({"bg": bg, "ink": ink});
+            if let Some(s) = &selected {
+                m["selected"] = s.clone().into();
+            }
+            out.insert("nav".into(), m);
+            nav = Some((bg, ink, selected));
         }
     }
 
@@ -441,10 +448,10 @@ pub fn validate_app_theme(input: &Value) -> Checked {
                 floor(&mut v, "accent-ink", &on, &label, &mix_over(&accent, under, shade), 4.5);
             }
         }
-        if let Some((bg, ink)) = &nav {
+        if let Some((bg, ink, selected)) = &nav {
             floor(&mut v, "nav.ink", ink, "nav.bg", bg, 4.5);
             floor(&mut v, "nav.ink muted", &mix_over(ink, bg, NAV_MUTED), "nav.bg", bg, 4.5);
-            let selected = mix_over(ink, bg, NAV_SELECTION);
+            let selected = selected.clone().unwrap_or_else(|| mix_over(ink, bg, NAV_SELECTION));
             floor(&mut v, "nav.ink", ink, "the selected nav item", &selected, 4.5);
         }
     }
@@ -523,6 +530,8 @@ mod tests {
             Box::new(|t| t["nav"] = json!({"bg": "#434e3d"})),
             Box::new(|t| t["nav"] = json!({"bg": "#434e3d", "ink": "#5a6650"})),
             Box::new(|t| t["nav"] = json!({"bg": "rgb(0,0,0)", "ink": "#ffffff"})),
+            Box::new(|t| t["nav"] = json!({"bg": "#1a1f19", "ink": "#efeee3", "selected": "#a0a890"})),
+            Box::new(|t| t["nav"] = json!({"bg": "#1a1f19", "ink": "#efeee3", "selected": "olive"})),
             Box::new(|t| t["texture"] = json!({"image": "https://example.com/x.png"})),
             Box::new(|t| t["texture"] = json!({"image": "assets/x.svg"})),
             Box::new(|t| t["texture"] = json!({"image": "assets/../x.png"})),
@@ -571,6 +580,9 @@ mod tests {
         assert_eq!(out["photos"]["frame"], "arch");
         assert_eq!(out["photos"]["reading"], "badge");
         assert_eq!(out["nav"], json!({"bg": "#434e3d", "ink": "#f6f5eb"}));
+        t["nav"] = json!({"bg": "#1A1F19", "ink": "#EFEEE3", "selected": "#3B4832"});
+        let out = validate_app_theme(&t).unwrap();
+        assert_eq!(out["nav"]["selected"], "#3b4832");
         // A deep accent's tint keeps its white ink readable over any photo.
         t["photos"] = json!({"layout": "cover", "overlay": "tint", "shade": 0.85});
         assert!(validate_app_theme(&t).is_ok());

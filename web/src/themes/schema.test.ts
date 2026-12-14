@@ -402,6 +402,16 @@ describe('area photos and nav colors', () => {
     expect(!dim.ok && dim.errors[0]).toMatch(/nav\.ink/)
     expect(validateTheme({ ...light(), nav: { bg: 'var(--x)', ink: '#ffffff' } }).ok).toBe(false)
   })
+
+  it('fills the selected nav item with nav.selected, held to the same floor', () => {
+    const r = validateTheme({ ...base(), nav: { bg: '#1a1f19', ink: '#efeee3', selected: '#3b4832' } })
+    if (!r.ok) throw new Error(r.errors.join('; '))
+    expect(themeVars(r.theme)['--nav-selection-soft']).toBe('#3b4832')
+    expect(auditTheme(r.theme).some((row) => row.bg === 'the selected nav item' && row.pass)).toBe(true)
+    const pale = validateTheme({ ...base(), nav: { bg: '#1a1f19', ink: '#efeee3', selected: '#a0a890' } })
+    expect(!pale.ok && pale.errors[0]).toMatch(/selected nav item/)
+    expect(validateTheme({ ...base(), nav: { bg: '#1a1f19', ink: '#efeee3', selected: 'olive' } }).ok).toBe(false)
+  })
 })
 
 describe('pack textures', () => {

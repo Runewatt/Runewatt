@@ -492,7 +492,7 @@ export function navVars(theme: Theme, v: Record<string, string>): Record<string,
     '--nav-hover': mix(n.ink, n.bg, NAV_SELECTION * 0.6),
     '--nav-line': mix(n.ink, n.bg, 0.16),
     '--nav-selection': n.ink,
-    '--nav-selection-soft': mix(n.ink, n.bg, NAV_SELECTION),
+    '--nav-selection-soft': n.selected ?? mix(n.ink, n.bg, NAV_SELECTION),
     '--nav-focus': n.ink,
   }
 }

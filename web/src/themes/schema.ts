@@ -259,8 +259,11 @@ export interface Theme {
    * whether the temperature sits on it as a badge) or hidden.
    */
   photos?: { layout?: PhotoLayout; frame?: PhotoFrame; height?: number; shade?: number; overlay?: PhotoOverlay; fallback?: PhotoFallback; reading?: PhotoReading }
-  /** The navigation rail's (and phone menu's) own background and text color. */
-  nav?: { bg: string; ink: string }
+  /**
+   * The navigation rail's (and phone menu's) own background and text color, and optionally the
+   * selected item's fill (by default the ink at NAV_SELECTION over the background).
+   */
+  nav?: { bg: string; ink: string; selected?: string }
   /**
    * A small image from the theme's pack tiled over the page, `size` px wide (16–512). Served by
    * the server as `asset:<id>` after it checked that ink reads over it, so it's drawn only for
@@ -590,8 +593,12 @@ export function validateTheme(input: unknown): ValidationResult {
     if (!isObj(nav)) errors.push(tr('ty.object_like', { key: '"nav"', example: '{"bg": "#434e3d", "ink": "#f6f5eb"}' }))
     else {
       for (const k of ['bg', 'ink'] as const) if (!isColor(nav[k])) errors.push(tr('ty.color', { key: `nav.${k}`, value: JSON.stringify(nav[k] ?? null).slice(0, 40) }))
-      for (const k of Object.keys(nav)) if (!['bg', 'ink'].includes(k)) warnings.push(tr('ty.unknown_setting', { key: `nav.${k}` }))
-      if (isColor(nav.bg) && isColor(nav.ink)) outNav = { bg: nav.bg.trim(), ink: nav.ink.trim() }
+      if (nav.selected !== undefined && !isColor(nav.selected)) errors.push(tr('ty.color', { key: 'nav.selected', value: JSON.stringify(nav.selected).slice(0, 40) }))
+      for (const k of Object.keys(nav)) if (!['bg', 'ink', 'selected'].includes(k)) warnings.push(tr('ty.unknown_setting', { key: `nav.${k}` }))
+      if (isColor(nav.bg) && isColor(nav.ink) && (nav.selected === undefined || isColor(nav.selected))) {
+        outNav = { bg: nav.bg.trim(), ink: nav.ink.trim() }
+        if (isColor(nav.selected)) outNav.selected = nav.selected.trim()
+      }
     }
   }
 
@@ -676,7 +683,7 @@ export function photoNavPairs(t: Pick<Theme, 'photos' | 'nav'> & { tokens: Pick<
     out.push(['nav.ink', 'nav.bg', ink, bg])
     const muted = mixOver(ink, bg, NAV_MUTED)
     if (muted) out.push(['nav.ink muted', 'nav.bg', muted, bg])
-    const selected = mixOver(ink, bg, NAV_SELECTION)
+    const selected = t.nav.selected ?? mixOver(ink, bg, NAV_SELECTION)
     if (selected) out.push(['nav.ink', 'the selected nav item', ink, selected])
   }
   return out
