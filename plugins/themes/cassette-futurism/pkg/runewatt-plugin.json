@@ -3,9 +3,9 @@
   "kind": "theme",
   "id": "runewatt.theme_cassette_futurism",
   "name": "Cassette Futurism",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "api": "0.1.0",
-  "description": "Chunky analog control-panel looks for the whole app: Putty (light) with charcoal keys and orange, brown and tan racing stripes, and CRT (dark) with amber readouts, phosphor green and scanlines. Wide Michroma capitals and Saira text on Putty, IBM Plex Mono under VT323 readouts on CRT, with beveled keys, chips and square lights throughout.",
+  "description": "Flat civic-retro office looks for the whole app: Office (light) with manila and cream paper, a walnut rail, burnt orange and heavy labeled rules, and Terminal (dark) with amber phosphor text on near-black panels. Big Shoulders signage capitals over IBM Plex Sans Condensed, IBM Plex Mono captions and readouts, and square corners throughout.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -17,8 +17,9 @@
     "light",
     "dark",
     "retro",
-    "1980s",
-    "crt",
+    "1970s",
+    "office",
+    "terminal",
     "amber"
   ],
   "app_themes": [
@@ -27,29 +28,37 @@
   ],
   "fonts": [
     {
-      "family": "Michroma",
+      "family": "Big Shoulders",
       "license": "OFL-1.1",
-      "license_file": "fonts/michroma-ofl.txt",
-      "source": "https://github.com/googlefonts/Michroma-font (latin subset, @fontsource/michroma 5.3.1)",
+      "license_file": "fonts/big-shoulders-ofl.txt",
+      "source": "https://github.com/xotypeco/big_shoulders (latin subset, weight and optical size axes, @fontsource-variable/big-shoulders 5.3.1)",
       "files": [
         {
-          "path": "fonts/michroma-latin-400.woff2",
-          "weight": 400
-        }
-      ]
-    },
-    {
-      "family": "Saira",
-      "license": "OFL-1.1",
-      "license_file": "fonts/saira-ofl.txt",
-      "source": "https://github.com/Omnibus-Type/Saira (latin subset, weight axis, @fontsource-variable/saira 5.3.1)",
-      "files": [
-        {
-          "path": "fonts/saira-latin-wght.woff2",
+          "path": "fonts/big-shoulders-latin-wght-opsz.woff2",
           "weight": [
             100,
             900
           ]
+        }
+      ]
+    },
+    {
+      "family": "IBM Plex Sans Condensed",
+      "license": "OFL-1.1",
+      "license_file": "fonts/ibm-plex-sans-condensed-ofl.txt",
+      "source": "https://github.com/IBM/plex (Google Fonts build, latin subset, @fontsource/ibm-plex-sans-condensed 5.3.1)",
+      "files": [
+        {
+          "path": "fonts/ibm-plex-sans-condensed-latin-400.woff2",
+          "weight": 400
+        },
+        {
+          "path": "fonts/ibm-plex-sans-condensed-latin-500.woff2",
+          "weight": 500
+        },
+        {
+          "path": "fonts/ibm-plex-sans-condensed-latin-600.woff2",
+          "weight": 600
         }
       ]
     },

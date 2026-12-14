@@ -1008,166 +1008,187 @@
  {
   "id": "runewatt.theme_cassette_futurism",
   "name": "Cassette Futurism",
-  "version": "0.2.0",
-  "description": "Chunky analog control-panel looks for the whole app: Putty (light) with charcoal keys and orange, brown and tan racing stripes, and CRT (dark) with amber readouts, phosphor green and scanlines. Wide Michroma capitals and Saira text on Putty, IBM Plex Mono under VT323 readouts on CRT, with beveled keys, chips and square lights throughout.",
+  "version": "0.3.0",
+  "description": "Flat civic-retro office looks for the whole app: Office (light) with manila and cream paper, a walnut rail, burnt orange and heavy labeled rules, and Terminal (dark) with amber phosphor text on near-black panels. Big Shoulders signage capitals over IBM Plex Sans Condensed, IBM Plex Mono captions and readouts, and square corners throughout.",
   "keywords": [
    "theme",
    "app theme",
    "light",
    "dark",
    "retro",
-   "1980s",
-   "crt",
+   "1970s",
+   "office",
+   "terminal",
    "amber"
   ],
   "themes": [],
   "app_themes": [
    {
     "id": "cassette-putty",
-    "name": "Cassette Putty",
+    "name": "Cassette Office",
     "scheme": "light",
-    "description": "Putty panels and charcoal keys, squared capitals, beveled buttons and orange, brown and tan racing stripes.",
+    "description": "Manila and cream paper, a walnut rail, burnt orange, signage capitals and stamped mono captions.",
     "tokens": {
-     "bg": "#E4DCC8",
-     "surface": "#F2ECDF",
-     "surface-2": "#E9E2D0",
-     "surface-3": "#D6CCB4",
-     "ink": "#221F1A",
-     "ink-muted": "#544C3F",
-     "line": "#80745E",
-     "accent": "#A8410C",
-     "accent-ink": "#FFFFFF",
-     "on": "#2C6A37",
+     "bg": "#E3D5B8",
+     "surface": "#F4ECD9",
+     "surface-2": "#EBE0C7",
+     "surface-3": "#DAC8A4",
+     "ink": "#24180F",
+     "ink-muted": "#5A4532",
+     "line": "#6B5038",
+     "accent": "#A84513",
+     "accent-ink": "#FFF6E6",
+     "on": "#A84513",
      "warn": "#875700",
-     "danger": "#A3261C",
-     "glow": "#F0A030",
-     "selection": "#2A2722",
-     "selection-ink": "#F4B740",
-     "link": "#8A360A",
-     "notice": "#1E6A66",
+     "danger": "#A1261B",
+     "glow": "#E89A3C",
+     "selection": "#2B1D13",
+     "selection-ink": "#F2AE4A",
+     "link": "#8E3A0F",
+     "notice": "#3D6157",
      "notice-ink": "#FFFFFF",
-     "focus": "#A8410C",
-     "shadow": "#3A332A",
-     "state-light": "#9A6400",
+     "focus": "#A84513",
+     "shadow": "#3A2A1C",
+     "state-light": "#9A6200",
      "state-heat": "#A84B22",
-     "state-cool": "#2A6788",
+     "state-cool": "#2D667F",
      "state-open": "#875700",
-     "state-locked": "#2C6A37",
-     "state-alarm": "#A3261C",
-     "state-motion": "#674894"
+     "state-locked": "#4D6B2E",
+     "state-alarm": "#A1261B",
+     "state-motion": "#6A4C8C"
     },
     "radius": {
      "s": 2,
-     "m": 4,
-     "l": 6
+     "m": 2,
+     "l": 3
     },
     "font": {
-     "display": "wide",
+     "display": "condensed",
      "body": "hyperlegible",
      "faces": {
-      "display": "Michroma",
-      "body": "Saira",
-      "numbers": "Saira"
+      "display": "Big Shoulders",
+      "body": "IBM Plex Sans Condensed",
+      "numbers": "IBM Plex Mono"
+     }
+    },
+    "headings": {
+     "case": "upper",
+     "tracking": 0.03,
+     "weight": 700,
+     "icons": true
+    },
+    "weights": {
+     "body": 400,
+     "label": 600,
+     "strong": 600
+    },
+    "labels": {
+     "case": "upper",
+     "tracking": 0.1,
+     "font": "numbers"
+    },
+    "effects": {
+     "glow": 0.3,
+     "elevation": 0,
+     "border": "rule",
+     "corners": "round",
+     "pills": "corners",
+     "dots": "square",
+     "shadow": "hard",
+     "focusRing": "solid",
+     "selected": "selection",
+     "lit": "fill",
+     "iconStroke": 2
+    },
+    "nav": {
+     "bg": "#3A2718",
+     "ink": "#F4E6C8",
+     "selected": "#A84513"
+    }
+   },
+   {
+    "id": "cassette-crt",
+    "name": "Cassette Terminal",
+    "scheme": "dark",
+    "description": "Amber phosphor text on near-black panels, a dark walnut rail, signage capitals and mono captions and readouts.",
+    "tokens": {
+     "bg": "#120E0A",
+     "surface": "#1D1711",
+     "surface-2": "#282017",
+     "surface-3": "#362B1F",
+     "ink": "#F4BC62",
+     "ink-muted": "#C99A55",
+     "line": "#6A5234",
+     "accent": "#FF9A3D",
+     "accent-ink": "#1A1007",
+     "on": "#FF9A3D",
+     "warn": "#E8A845",
+     "danger": "#FF7B6B",
+     "glow": "#FFB65C",
+     "selection": "#F4BC62",
+     "selection-ink": "#1A1108",
+     "link": "#FFD08A",
+     "notice": "#F1E3C2",
+     "notice-ink": "#1A1108",
+     "focus": "#FFD08A",
+     "shadow": "#000000",
+     "state-light": "#FFC66B",
+     "state-heat": "#FF9A5C",
+     "state-cool": "#8CC7D6",
+     "state-open": "#E8A845",
+     "state-locked": "#B9C77A",
+     "state-alarm": "#FF7B6B",
+     "state-motion": "#C9A8F0"
+    },
+    "radius": {
+     "s": 2,
+     "m": 2,
+     "l": 3
+    },
+    "font": {
+     "display": "condensed",
+     "body": "hyperlegible",
+     "faces": {
+      "display": "Big Shoulders",
+      "body": "IBM Plex Sans Condensed",
+      "numbers": "IBM Plex Mono"
      }
     },
     "headings": {
      "case": "upper",
      "tracking": 0.04,
-     "weight": 400
+     "weight": 700,
+     "icons": true
     },
-    "effects": {
-     "glow": 0.8,
-     "elevation": 1,
-     "border": "bevel",
-     "corners": "bevel",
-     "pills": "corners",
-     "dots": "square",
-     "shadow": "hard",
-     "focusRing": "double",
-     "iconStroke": 2.25
+    "weights": {
+     "body": 400,
+     "label": 600,
+     "strong": 600
     },
-    "backdrop": {
-     "pattern": "bands",
-     "colors": [
-      "#EBC29A",
-      "#DDBF9F",
-      "#E9D7B5"
-     ],
-     "size": 14
-    }
-   },
-   {
-    "id": "cassette-crt",
-    "name": "Cassette CRT",
-    "scheme": "dark",
-    "description": "Amber readouts on charcoal panels, phosphor green for what is on, scanlines, beveled keys and dark racing stripes.",
-    "tokens": {
-     "bg": "#14120E",
-     "surface": "#211E19",
-     "surface-2": "#2B2721",
-     "surface-3": "#38332B",
-     "ink": "#F3C66E",
-     "ink-muted": "#CDA862",
-     "line": "#85765C",
-     "accent": "#FFB04A",
-     "accent-ink": "#191510",
-     "on": "#7DE08A",
-     "warn": "#F2A65A",
-     "danger": "#FF8A7D",
-     "glow": "#FFC76B",
-     "selection": "#7DE08A",
-     "selection-ink": "#0F140F",
-     "link": "#FFD88F",
-     "notice": "#7DE08A",
-     "notice-ink": "#0F140F",
-     "focus": "#7DE08A",
-     "shadow": "#000000",
-     "state-light": "#FFC76B",
-     "state-heat": "#F2A65A",
-     "state-cool": "#8FD3E0",
-     "state-open": "#F2A65A",
-     "state-locked": "#7DE08A",
-     "state-alarm": "#FF8A7D",
-     "state-motion": "#C9A8F0"
-    },
-    "radius": {
-     "s": 2,
-     "m": 4,
-     "l": 6
-    },
-    "font": {
-     "display": "pixel",
-     "body": "hyperlegible",
-     "faces": {
-      "body": "IBM Plex Mono"
-     }
-    },
-    "headings": {
+    "labels": {
      "case": "upper",
-     "tracking": 0.06,
-     "weight": 400
+     "tracking": 0.1,
+     "font": "numbers"
     },
     "effects": {
-     "glow": 1.2,
-     "elevation": 1,
-     "border": "bevel",
-     "corners": "bevel",
+     "glow": 0.4,
+     "elevation": 0,
+     "border": "rule",
+     "corners": "round",
      "pills": "corners",
      "dots": "square",
      "shadow": "hard",
-     "textGlow": 0.35,
+     "textGlow": 0.2,
      "scanlines": true,
-     "focusRing": "double",
+     "focusRing": "solid",
+     "selected": "selection",
+     "lit": "fill",
      "iconStroke": 2
     },
-    "backdrop": {
-     "pattern": "bands",
-     "colors": [
-      "#3A2313",
-      "#30231A",
-      "#3A3124"
-     ],
-     "size": 14
+    "nav": {
+     "bg": "#24170D",
+     "ink": "#F4BC62",
+     "selected": "#5A3214"
     }
    }
   ],
@@ -1175,18 +1196,32 @@
   "images": [],
   "fonts": [
    {
-    "family": "Michroma",
-    "weight": "400",
-    "style": "normal",
-    "font_id": "754fdb31c9906e82cf9c0ecb1d0b528073818fc2c418a39932c83a34cca027b6",
-    "file": "cassette-futurism-michroma-latin-400.woff2"
-   },
-   {
-    "family": "Saira",
+    "family": "Big Shoulders",
     "weight": "100 900",
     "style": "normal",
-    "font_id": "7eb811eb14b2ee22e3fba942b25c6cd062ff050bde10d29af1a4e16f99712e17",
-    "file": "cassette-futurism-saira-latin-wght.woff2"
+    "font_id": "e1c44cb6f281a4267e43f586574625ee45d6a6c0797199a6c8f7ec3ed217f00d",
+    "file": "cassette-futurism-big-shoulders-latin-wght-opsz.woff2"
+   },
+   {
+    "family": "IBM Plex Sans Condensed",
+    "weight": "400",
+    "style": "normal",
+    "font_id": "456bf5cda9c0b1f1ead43f01b80df5ba5af7cb41d7cbc0543091537c39fb4c89",
+    "file": "cassette-futurism-ibm-plex-sans-condensed-latin-400.woff2"
+   },
+   {
+    "family": "IBM Plex Sans Condensed",
+    "weight": "500",
+    "style": "normal",
+    "font_id": "e3b4fd97fd20bc70fda66d8d5f0745d8d6958068a024cb4724bbc1ffb6cbc183",
+    "file": "cassette-futurism-ibm-plex-sans-condensed-latin-500.woff2"
+   },
+   {
+    "family": "IBM Plex Sans Condensed",
+    "weight": "600",
+    "style": "normal",
+    "font_id": "3d72a0923c5830358b0a8e25b258aecadbecbf542b6ee9a25f387803e37d56b9",
+    "file": "cassette-futurism-ibm-plex-sans-condensed-latin-600.woff2"
    },
    {
     "family": "IBM Plex Mono",

@@ -494,19 +494,23 @@ The polyglot case installs, but the re-encode strips its payload.
   their theme ids (docs/ui.md, "Styles from theme packs"). Bauhaus, Swiss, Teletext, Deco and
   Letterpress draw their pills with their own corners (`effects.pills: "corners"`), and Swiss and
   Teletext also square off their dots (`effects.dots: "square"`); the others keep round pills.
-- **Cassette Futurism** (`plugins/themes/cassette-futurism`), an original analog control-panel
-  look in two app themes:
-  - *Cassette Putty* (light): putty panels, charcoal keys, a burnt-orange accent, beveled corners
-    and edges, hard shadows, and orange, brown and tan racing stripes (`bands`) low on the page.
-  - *Cassette CRT* (dark): amber ink on charcoal, phosphor green for what's on and for focus,
-    scanlines and a soft text glow, over dark stripes.
-  - Its own fonts (about 81 KiB, latin subsets, all SIL OFL 1.1 with the license texts in
-    `pkg/fonts/`): Putty sets headings in Michroma (17.5 KiB) and text and numbers in Saira (a
-    variable weight axis, 32 KiB); CRT keeps the app's VT323 for headings and numbers and sets
-    text in IBM Plex Mono 400 and 600 (29.5 KiB). Where the fonts aren't loaded, Putty falls back
-    to the app's Orbitron and Atkinson Hyperlegible, and CRT to Atkinson Hyperlegible.
-  - Buttons, chips and tabs take the beveled corners (`pills: corners`), and status lights,
-    switch thumbs and icon buttons are square (`dots: square`).
+- **Cassette Futurism** (`plugins/themes/cassette-futurism`), a flat, civic-retro office look
+  (amber phosphor terminals, manila paper and walnut) in two app themes:
+  - *Cassette Office* (light): a manila page with cream cards, a walnut navigation rail (`nav`)
+    with a burnt-orange selected item, and a heavy rule across the top of each card
+    (`border: rule`), with no shadows or bevels.
+  - *Cassette Terminal* (dark): amber phosphor ink on near-black panels, a dark walnut rail,
+    faint scanlines and a soft text glow.
+  - Both set headings in tall condensed capitals and small captions (field labels, a card's
+    source, section notes, the greeting) in tracked mono capitals (`labels`), like stamped
+    form labels. Selected tabs and chips take the selection color.
+  - Its own fonts (about 145 KiB, latin subsets, all SIL OFL 1.1 with the license texts in
+    `pkg/fonts/`): Big Shoulders for headings (weight and optical size axes, 57 KiB), IBM Plex
+    Sans Condensed 400, 500 and 600 for text, and IBM Plex Mono 400 and 600 for numbers and
+    captions. Where the fonts aren't loaded, both fall back to the app's condensed face and
+    Atkinson Hyperlegible.
+  - Buttons, chips and tabs keep the small square corners (`pills: corners`), and status
+    lights, switch thumbs and icon buttons are square (`dots: square`).
   - Every pair the UI draws passes WCAG AA (`web/src/themes/packs.test.ts`).
 - **Farmhouse Modern** (`plugins/themes/farmhouse-modern`), a calm, homey look in two app
   themes:
