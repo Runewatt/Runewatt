@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { parseFrame, playWebSocket, safePicture, serverUrl, toMicros } from './stream'
+import { parseFrame, playWebRtc, playWebSocket, safePicture, serverUrl, toMicros } from './stream'
 
 function frame(key: boolean, ts: number, body: number[]) {
   const b = new ArrayBuffer(9 + body.length)
@@ -162,5 +162,58 @@ describe('playing the WebSocket stream', () => {
   it('without WebCodecs it refuses at once (the player falls back to snapshots)', async () => {
     vi.stubGlobal('VideoDecoder', undefined)
     await expect(playWebSocket({} as HTMLCanvasElement, 'ws://h', { onStatus: () => {}, onEnd: () => {} })).rejects.toThrow('WebCodecs')
+  })
+})
+
+/** A peer connection that connects at once and never sends a track. */
+class FakePeer extends EventTarget {
+  static made: FakePeer[] = []
+  connectionState = 'new'
+  iceGatheringState = 'complete'
+  localDescription: { sdp: string } | null = null
+  ontrack: ((e: unknown) => void) | null = null
+  closed = false
+  constructor() {
+    super()
+    FakePeer.made.push(this)
+  }
+  addTransceiver() {}
+  async createOffer() {
+    return { type: 'offer', sdp: 'offer' }
+  }
+  async setLocalDescription(d: { sdp: string }) {
+    this.localDescription = d
+  }
+  async setRemoteDescription() {
+    this.connectionState = 'connected'
+  }
+  close() {
+    this.closed = true
+  }
+}
+
+describe('playing over WebRTC', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    FakePeer.made = []
+  })
+  it('counts only a picture as playing: connected with nothing to show falls back', async () => {
+    vi.stubGlobal('RTCPeerConnection', FakePeer)
+    const video = document.createElement('video')
+    const played = playWebRtc(video, async () => 'answer', { pictureMs: 50, onEnd: () => {} })
+    await expect(played).rejects.toThrow('no picture')
+    expect(FakePeer.made[0]!.closed).toBe(true)
+  })
+  it('resolves on the first picture', async () => {
+    vi.stubGlobal('RTCPeerConnection', FakePeer)
+    const video = document.createElement('video')
+    const played = playWebRtc(video, async () => 'answer', { pictureMs: 5000, onEnd: () => {} })
+    await settle()
+    await settle()
+    video.dispatchEvent(new Event('loadeddata'))
+    const stop = await played
+    expect(FakePeer.made[0]!.closed).toBe(false)
+    stop()
+    expect(FakePeer.made[0]!.closed).toBe(true)
   })
 })

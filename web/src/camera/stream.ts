@@ -83,7 +83,7 @@ function wait(ms: number) {
 export async function playWebRtc(
   video: HTMLVideoElement,
   signal: (offer: string) => Promise<string>,
-  opts: { timeoutMs?: number; onEnd: (why: string) => void },
+  opts: { timeoutMs?: number; pictureMs?: number; onEnd: (why: string) => void },
 ): Promise<Stop> {
   if (typeof RTCPeerConnection === 'undefined') throw new Error('this browser has no WebRTC')
   const pc = new RTCPeerConnection({ iceServers: [] })
@@ -123,6 +123,10 @@ export async function playWebRtc(
       pc.addEventListener('connectionstatechange', check)
       check()
     })
+    // Connected isn't playing: a codec the browser won't decode, or media that never
+    // makes it through, leaves a black video. Wait for the first picture so the caller
+    // can fall back to the WebSocket stream instead.
+    await firstPicture(video, opts.pictureMs ?? 10_000)
   } catch (e) {
     stop()
     throw e
@@ -134,6 +138,22 @@ export async function playWebRtc(
     }
   })
   return stop
+}
+
+/** Resolves once the video has a picture to show; rejects after `ms` without one. */
+function firstPicture(video: HTMLVideoElement, ms: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) return resolve()
+    const done = () => {
+      clearTimeout(t)
+      resolve()
+    }
+    const t = setTimeout(() => {
+      video.removeEventListener('loadeddata', done)
+      reject(new Error('WebRTC connected but no picture came'))
+    }, ms)
+    video.addEventListener('loadeddata', done, { once: true })
+  })
 }
 
 /**
