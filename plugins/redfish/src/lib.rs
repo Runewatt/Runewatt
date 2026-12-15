@@ -701,7 +701,9 @@ impl Redfish {
                 b.error = Some(m);
                 b.unavailable();
             }
-            Err(Fail::Other(m)) if !step.critical() => {
+            // A slow or failed extra (network ports, the event log) leaves that part out: the
+            // next state read, which is critical, says whether the BMC itself is down.
+            Err(Fail::Other(m) | Fail::Down(m)) if !step.critical() => {
                 warn!("{m}");
                 b.clean = false;
             }
