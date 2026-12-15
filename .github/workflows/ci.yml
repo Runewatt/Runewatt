@@ -48,7 +48,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-deny
+          tool: cargo-deny@0.19.0
       # RustSec advisories for every lockfile that ships: the server, the official plugins and
       # the plugin SDK. deny.toml lists the ignored ones and why.
       - name: cargo deny check advisories (deny.toml)
