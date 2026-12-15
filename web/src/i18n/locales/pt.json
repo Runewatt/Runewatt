@@ -1732,6 +1732,13 @@
   "eg.unsupported": "Ele fala a API do Home Assistant, mas não os comandos de energia. Os servidores Runewatt os têm desde a v0.3.70.",
   "eg.choose_h": "Escolha seus medidores",
   "eg.choose_p": "Escolha os sensores que contam a energia da rede, de painéis solares, de uma bateria, o gás e a água, e os dispositivos a mostrar. Qualquer sensor com {state_class} {total_increasing} serve. Os números começam assim que ele é escolhido, e o histórico anterior vem das estatísticas por hora que o Runewatt guarda.",
+  "eg.none_h": "Nada aqui mede energia ainda",
+  "eg.none_p": "Energia mostra o que a casa e os dispositivos consomem assim que algo medir: tomadas com medição de energia, um medidor da casa toda, painéis solares ou uma bateria doméstica. Adicione um plugin para um deles e volte aqui para escolhê-lo.",
+  "eg.find_plugins": "Encontrar plugins de energia",
+  "eg.found": {
+    "one": "O Runewatt encontrou um medidor, {names}. Escolha o que ele mede (rede, solar, bateria, gás ou água) ou qual dispositivo é.",
+    "other": "O Runewatt encontrou {count} medidores, como {names}. Escolha qual mede a rede, o solar, uma bateria, o gás e a água, e quais dispositivos mostrar."
+  },
   "eg.meters": "Medidores",
   "eg.no_meters": "Ainda não há medidores. Sensores com {state_class} {total} ou {total_increasing} aparecem aqui assim que suas primeiras estatísticas são guardadas, até cinco minutos depois de o Runewatt vê-los.",
   "eg.price": "Preço por kWh da rede",

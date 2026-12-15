@@ -128,6 +128,33 @@ describe('energy page', () => {
     expect(el.querySelectorAll('[data-testid="energy-table"] tbody tr')).toHaveLength(days)
   })
 
+  it('says when nothing counts energy yet and where to find something that does, or what it found', async () => {
+    // Nothing chosen, and (first) no meters at all.
+    let meters = false
+    const fresh = async (h: ReturnType<typeof useHass>) => {
+      const c = h.conn!
+      const send = c.sendMessagePromise.bind(c)
+      c.sendMessagePromise = (async (msg: { type: string }) => {
+        if (msg.type === 'energy/get_prefs') throw Object.assign(new Error('No prefs'), { code: 'not_found' })
+        if (msg.type === 'recorder/list_statistic_ids' && !meters) return []
+        return send(msg)
+      }) as typeof c.sendMessagePromise
+    }
+    await mount(fresh)
+    await until(() => !!q('[data-testid="energy-none"]'))
+    expect(q('[data-testid="energy-find"]')!.getAttribute('href')).toBe('/plugins?browse=&q=energy')
+    expect(q('[data-testid="energy-found"]')).toBeNull()
+    app!.unmount()
+    app = null
+    document.body.innerHTML = ''
+
+    meters = true
+    await mount(fresh)
+    await until(() => !!q('[data-testid="energy-found"]'))
+    expect(q('[data-testid="energy-found"]')!.textContent).toMatch(/^Runewatt found \d+ meters, like .+, .+, .+\. Choose/)
+    expect(q('[data-testid="energy-none"]')).toBeNull()
+  })
+
   it('chooses meters from scratch', async () => {
     // Nothing chosen yet.
     const { hass } = await mount((h) => h.conn!.sendMessagePromise({ type: 'energy/save_prefs', energy_sources: [], device_consumption: [] }))

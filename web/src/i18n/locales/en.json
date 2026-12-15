@@ -1677,6 +1677,13 @@
   "eg.unsupported": "It speaks the Home Assistant API but not its energy commands. Runewatt servers have them from v0.3.70.",
   "eg.choose_h": "Choose your meters",
   "eg.choose_p": "Pick the sensors that count energy from the grid, solar panels, a battery, gas and water, and the devices to show. Any sensor with a {state_class} of {total_increasing} works. Its figures start once it's chosen, and history before that comes from the hourly statistics Runewatt keeps.",
+  "eg.none_h": "Nothing here counts energy yet",
+  "eg.none_p": "Energy shows what your home and its devices use once something measures it: plugs that monitor energy, a whole-home meter, solar panels or a home battery. Add a plugin for one, then come back to choose it.",
+  "eg.find_plugins": "Find energy plugins",
+  "eg.found": {
+    "one": "Runewatt found a meter, {names}. Choose what it counts (the grid, solar, a battery, gas or water) or which device it is.",
+    "other": "Runewatt found {count} meters, like {names}. Choose which one counts the grid, solar, a battery, gas and water, and which devices to show."
+  },
   "eg.meters": "Meters",
   "eg.no_meters": "No meters yet. Sensors with a {state_class} of {total} or {total_increasing} show up here once their first statistics are kept, within five minutes of Runewatt seeing them.",
   "eg.price": "Price per kWh from the grid",

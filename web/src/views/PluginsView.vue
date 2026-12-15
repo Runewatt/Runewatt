@@ -207,7 +207,8 @@ async function revealRoute() {
   const epoch = ++routeEpoch
   tab.value = route.query.network !== undefined ? 'network' : route.query.browse !== undefined || route.query.plugin ? 'browse' : 'installed'
   kind.value = route.query.browse === 'theme' ? 'themes' : 'plugins'
-  q.value = ''
+  // A link can start a search (Energy's "Find plugins" asks for energy).
+  q.value = typeof route.query.q === 'string' ? route.query.q.slice(0, 80) : ''
   onlyUpdates.value = false
   sheet.value = null
   // ?update=<id> (from the Updates panel): review that plugin's update.

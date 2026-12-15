@@ -1677,6 +1677,13 @@
   "eg.unsupported": "Er spricht die Home Assistant API, aber nicht ihre Energiebefehle. Runewatt-Server haben sie ab v0.3.70.",
   "eg.choose_h": "Wähle deine Zähler",
   "eg.choose_p": "Wähle die Sensoren, die Energie aus dem Netz, von Solarmodulen, einer Batterie, Gas und Wasser zählen, und die Geräte, die angezeigt werden sollen. Jeder Sensor mit der {state_class} {total_increasing} funktioniert. Seine Werte beginnen, sobald er gewählt ist, und die Zeit davor kommt aus den stündlichen Statistiken, die Runewatt führt.",
+  "eg.none_h": "Hier misst noch nichts Energie",
+  "eg.none_p": "Energie zeigt, was dein Zuhause und seine Geräte verbrauchen, sobald etwas es misst: Steckdosen mit Verbrauchsmessung, ein Zähler fürs ganze Haus, Solarmodule oder ein Heimspeicher. Füge ein Plugin dafür hinzu und wähle es dann hier aus.",
+  "eg.find_plugins": "Energie-Plugins finden",
+  "eg.found": {
+    "one": "Runewatt hat einen Zähler gefunden, {names}. Wähle, was er misst (Netz, Solar, Batterie, Gas oder Wasser) oder welches Gerät er ist.",
+    "other": "Runewatt hat {count} Zähler gefunden, etwa {names}. Wähle, welcher Netz, Solar, Batterie, Gas und Wasser misst und welche Geräte angezeigt werden."
+  },
   "eg.meters": "Zähler",
   "eg.no_meters": "Noch keine Zähler. Sensoren mit der {state_class} {total} oder {total_increasing} erscheinen hier, sobald ihre ersten Statistiken gespeichert sind, innerhalb von fünf Minuten, nachdem Runewatt sie gesehen hat.",
   "eg.price": "Preis pro kWh aus dem Netz",

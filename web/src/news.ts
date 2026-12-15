@@ -41,6 +41,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'energy-start', date: '2026-12-15', where: '/energy', crumb: ['Energy'],
+    title: 'Energy says what it found',
+    body: 'Before you choose meters, the Energy page now looks for them: it names the ones it found, or, when nothing in your home measures energy yet, says so and offers the plugins that add plugs, meters, solar panels and batteries that do.',
+  },
+  {
     id: 'logbook-runs', date: '2026-12-15', where: '/logbook', crumb: ['Logbook'],
     title: 'The logbook folds back-and-forth into one line',
     body: 'A sensor that keeps flipping between two states, like a health check on the edge of a threshold, now takes one line in the Logbook: it says which two states and how many times. Select it to see each change in its place. Changes a person or an automation made always show on their own.',

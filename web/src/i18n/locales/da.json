@@ -1677,6 +1677,13 @@
   "eg.unsupported": "Den taler Home Assistant-API’et, men ikke dets energikommandoer. Runewatt-servere har dem fra v0.3.70.",
   "eg.choose_h": "Vælg dine målere",
   "eg.choose_p": "Vælg de sensorer, der tæller energi fra nettet, solpaneler, et batteri, gas og vand, og de enheder, der skal vises. Enhver sensor med {state_class} {total_increasing} virker. Dens tal starter, når den vælges, og historikken før kommer fra den timestatistik, Runewatt fører.",
+  "eg.none_h": "Intet her måler energi endnu",
+  "eg.none_p": "Energi viser, hvad hjemmet og dets enheder bruger, når noget måler det: stik med energimåling, en måler for hele hjemmet, solpaneler eller et hjemmebatteri. Tilføj et plugin til en af dem, og kom så tilbage og vælg den.",
+  "eg.find_plugins": "Find energi-plugins",
+  "eg.found": {
+    "one": "Runewatt fandt én måler, {names}. Vælg, hvad den måler (nettet, sol, batteri, gas eller vand), eller hvilken enhed det er.",
+    "other": "Runewatt fandt {count} målere, fx {names}. Vælg, hvilken der måler nettet, sol, batteri, gas og vand, og hvilke enheder der skal vises."
+  },
   "eg.meters": "Målere",
   "eg.no_meters": "Ingen målere endnu. Sensorer med {state_class} {total} eller {total_increasing} dukker op her, når deres første statistik er gemt, inden for fem minutter efter at Runewatt ser dem.",
   "eg.price": "Pris pr. kWh fra nettet",

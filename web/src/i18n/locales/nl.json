@@ -1677,6 +1677,13 @@
   "eg.unsupported": "Hij spreekt de Home Assistant-API, maar niet de energieopdrachten. Runewatt-servers hebben die vanaf v0.3.70.",
   "eg.choose_h": "Kies je meters",
   "eg.choose_p": "Kies de sensoren die energie tellen van het net, zonnepanelen, een batterij, gas en water, en de apparaten om te tonen. Elke sensor met een {state_class} {total_increasing} werkt. De cijfers beginnen zodra hij gekozen is, en de geschiedenis daarvoor komt uit de uurstatistieken die Runewatt bijhoudt.",
+  "eg.none_h": "Hier meet nog niets energie",
+  "eg.none_p": "Energie toont wat je huis en apparaten verbruiken zodra iets het meet: stekkers met energiemeting, een meter voor het hele huis, zonnepanelen of een thuisbatterij. Voeg er een plug-in voor toe en kom hier terug om hem te kiezen.",
+  "eg.find_plugins": "Energie-plug-ins zoeken",
+  "eg.found": {
+    "one": "Runewatt vond één meter, {names}. Kies wat hij meet (het net, zon, een batterij, gas of water) of welk apparaat het is.",
+    "other": "Runewatt vond {count} meters, zoals {names}. Kies welke het net, zon, een batterij, gas en water meet, en welke apparaten je wilt zien."
+  },
   "eg.meters": "Meters",
   "eg.no_meters": "Nog geen meters. Sensoren met een {state_class} {total} of {total_increasing} verschijnen hier zodra hun eerste statistieken zijn bewaard, binnen vijf minuten nadat Runewatt ze ziet.",
   "eg.price": "Prijs per kWh van het net",

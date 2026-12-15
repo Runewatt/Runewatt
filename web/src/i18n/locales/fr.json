@@ -1732,6 +1732,13 @@
   "eg.unsupported": "Il parle l’API Home Assistant, mais pas ses commandes d’énergie. Les serveurs Runewatt les ont depuis la v0.3.70.",
   "eg.choose_h": "Choisissez vos compteurs",
   "eg.choose_p": "Choisissez les capteurs qui comptent l’énergie du réseau, des panneaux solaires, d’une batterie, le gaz et l’eau, et les appareils à afficher. Tout capteur avec une {state_class} {total_increasing} convient. Ses chiffres commencent dès qu’il est choisi, et l’historique d’avant vient des statistiques horaires que garde Runewatt.",
+  "eg.none_h": "Rien ici ne mesure encore l’énergie",
+  "eg.none_p": "Énergie montre ce que consomment la maison et ses appareils dès que quelque chose le mesure : prises avec mesure de consommation, compteur pour toute la maison, panneaux solaires ou batterie domestique. Ajoutez un plugin pour l’un d’eux, puis revenez le choisir.",
+  "eg.find_plugins": "Trouver des plugins d’énergie",
+  "eg.found": {
+    "one": "Runewatt a trouvé un compteur, {names}. Choisissez ce qu’il mesure (réseau, solaire, batterie, gaz ou eau) ou de quel appareil il s’agit.",
+    "other": "Runewatt a trouvé {count} compteurs, par exemple {names}. Choisissez celui qui mesure le réseau, le solaire, une batterie, le gaz et l’eau, et les appareils à afficher."
+  },
   "eg.meters": "Compteurs",
   "eg.no_meters": "Pas encore de compteurs. Les capteurs avec une {state_class} {total} ou {total_increasing} apparaissent ici dès que leurs premières statistiques sont gardées, dans les cinq minutes après que Runewatt les a vus.",
   "eg.price": "Prix du kWh du réseau",

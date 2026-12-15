@@ -3,9 +3,11 @@
 // home and each device used, by the hour, day or month, with gas and water. The meters are
 // chosen once (Home Assistant's energy settings); the figures are their long-term statistics.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import { useHass } from '@/stores/hass'
+import { entityName } from '@/utils/entity'
 import { useToasts } from '@/stores/toasts'
 import { locale, slotted, t as tr, type Key } from '@/i18n'
 import { useBusy, vBusy } from '@/composables/busy'
@@ -67,7 +69,7 @@ async function loadPrefs() {
   if (prefs.value) {
     void loadStats()
     void loadIssues()
-  }
+  } else if (!unsupported.value) void lookForMeters()
 }
 
 let asked = 0
@@ -252,6 +254,24 @@ async function edit() {
     toasts.push(tr('eg.list_failed', { error: why(e) }), 'error')
   }
 }
+// Before anything is chosen, look for meters so the page can say what it found, or that nothing
+// in the home counts energy yet (and where to get something that does).
+const looked = ref(false)
+async function lookForMeters() {
+  try {
+    candidates.value = await send<StatMeta[]>({ type: 'recorder/list_statistic_ids', statistic_type: 'sum' })
+    looked.value = true
+  } catch {
+    // The setup card says what to pick without the list.
+  }
+}
+const meters = computed(() => candidates.value.filter((m) => ENERGY_UNITS.includes(unitOf(m)) || VOLUME_UNITS.includes(unitOf(m))))
+const meterNames = computed(() =>
+  meters.value
+    .slice(0, 3)
+    .map((m) => (hass.entities[m.statistic_id] ? entityName(hass.entities[m.statistic_id]!) : (m.name ?? m.statistic_id)))
+    .join(', '),
+)
 const unitOf = (m: StatMeta) => m.statistics_unit_of_measurement ?? ''
 const electric = computed(() => candidates.value.filter((m) => ENERGY_UNITS.includes(unitOf(m))))
 const gasMeters = computed(() => candidates.value.filter((m) => ENERGY_UNITS.includes(unitOf(m)) || VOLUME_UNITS.includes(unitOf(m))))
@@ -309,11 +329,22 @@ const meterFields = computed(() => [
 
     <section v-else-if="editing || prefs === null" class="card setup" data-testid="energy-setup" :aria-label="tr('eg.choose')">
       <template v-if="!editing">
-        <h2>{{ tr('eg.choose_h') }}</h2>
-        <p class="hint">
-          <template v-for="(p, i) in slotted(tr('eg.choose_p'))" :key="i"><code v-if="p.slot">{{ p.slot }}</code><template v-else>{{ p.text }}</template></template>
-        </p>
-        <div><button type="button" class="btn btn-primary" data-testid="energy-start" @click="edit">{{ tr('eg.choose') }}</button></div>
+        <template v-if="looked && !meters.length">
+          <h2>{{ tr('eg.none_h') }}<NewPip id="energy-start" /></h2>
+          <p class="hint" data-testid="energy-none">{{ tr('eg.none_p') }}</p>
+          <div class="row-btns">
+            <RouterLink class="btn btn-primary" :to="{ path: '/plugins', query: { browse: '', q: 'energy' } }" data-testid="energy-find">{{ tr('eg.find_plugins') }}</RouterLink>
+            <button type="button" class="btn" data-testid="energy-start" @click="edit">{{ tr('eg.choose') }}</button>
+          </div>
+        </template>
+        <template v-else>
+          <h2>{{ tr('eg.choose_h') }}<NewPip v-if="looked" id="energy-start" /></h2>
+          <p v-if="looked" class="hint" data-testid="energy-found">{{ tr('eg.found', { count: meters.length, names: meterNames }) }}</p>
+          <p v-else class="hint">
+            <template v-for="(p, i) in slotted(tr('eg.choose_p'))" :key="i"><code v-if="p.slot">{{ p.slot }}</code><template v-else>{{ p.text }}</template></template>
+          </p>
+          <div><button type="button" class="btn btn-primary" data-testid="energy-start" @click="edit">{{ tr('eg.choose') }}</button></div>
+        </template>
       </template>
       <template v-else>
         <h2>{{ tr('eg.meters') }}</h2>
@@ -460,6 +491,11 @@ const meterFields = computed(() => [
 </template>
 
 <style scoped>
+.row-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .energy {
   max-width: 1100px;
   display: grid;
