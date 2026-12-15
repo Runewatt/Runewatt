@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { officialPluginId } from '@/plugins/identity'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import { errorText, missingSettings, setupNote } from '@/plugins/errorText'
@@ -35,6 +35,7 @@ const hass = useHass()
 /** What's being done on the server for a button on this page, so the button shows it the moment it's pressed. */
 const busy = useBusy()
 const route = useRoute()
+const router = useRouter()
 // What's installed and the catalog to browse for more, each split into plugins and theme packs.
 // ?browse opens the catalog, and ?browse=theme opens it on theme packs (the dashboard theme picker links there).
 // ?network opens the Network tab: everything on the network, plugin or not.
@@ -329,6 +330,13 @@ watch(
 )
 
 const installedIds = computed(() => new Set(plugins.installed.map((p) => p.id)))
+/** The Installed button on a catalog card: the plugin's settings, or the themes a pack added. */
+function openInstalled(id: string) {
+  const p = plugins.installed.find((x) => x.id === id)
+  if (!p) return
+  if (isTheme(p)) void router.push('/dashboards/themes')
+  else sheet.value = { plugin: p, mode: 'edit' }
+}
 /** Devices Runewatt heard on the network or found plugged in, for catalog plugins not installed yet. */
 const foundNew = computed(() => (plugins.discovered?.found ?? []).filter((f) => !installedIds.value.has(f.plugin_id)))
 const foundFor = (id: string) => plugins.discovered?.found.find((f) => f.plugin_id === id)
@@ -652,7 +660,7 @@ function saveChanges(changes: { grants: string[] | null; config: Record<string, 
             <div class="entry-foot">
               <span v-if="isTheme(p)" class="pill">{{ t('pv.no_perms') }}</span>
               <span v-else-if="highRisk(p)" class="pill pill-danger">{{ t('pv.sensitive') }}</span>
-              <button v-if="installedIds.has(p.id)" class="btn btn-small" type="button" disabled><Icon name="check" :size="16" />{{ t('pv.is_installed') }}</button>
+              <button v-if="installedIds.has(p.id)" class="btn btn-small" type="button" data-testid="open-installed" :title="t(isTheme(p) ? 'pv.open_themes' : 'nav.settings')" @click="openInstalled(p.id)"><Icon name="check" :size="16" />{{ t('pv.is_installed') }}</button>
               <button v-else v-busy="busy.is(`open:${p.id}`)" class="btn btn-small btn-primary" type="button" @click="openInstall(p)">{{ t('pv.review') }}</button>
             </div>
           </li>

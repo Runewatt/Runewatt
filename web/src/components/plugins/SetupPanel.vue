@@ -8,6 +8,7 @@ import ConfigForm from './ConfigForm.vue'
 import SetupGuide from './SetupGuide.vue'
 import CopyButton from '@/components/settings/CopyButton.vue'
 import NewPip from '@/components/NewPip.vue'
+import Icon from '@/components/Icon.vue'
 import { vBusy } from '@/composables/busy'
 import { qrMatrix, qrPath } from '@/utils/qr'
 
@@ -29,6 +30,9 @@ const labels: Record<SetupStatus['state'], Key> = {
   connected: 'setup.connected', unavailable: 'setup.unavailable',
 }
 const label = computed(() => t(labels[status.value?.state ?? 'installed']))
+/** The settings form, saved by the sheet's one Save button along with the permissions. */
+const form = ref<InstanceType<typeof ConfigForm> | null>(null)
+defineExpose({ form })
 const canAct = computed(() => status.value?.runtime === 'running' && !busy.value)
 const authorization = computed(() => {
   const text = status.value?.authorization_url
@@ -100,6 +104,7 @@ async function action(service: string) {
   acting.value = service
   error.value = ''
   readError.value = ''
+  if (service !== props.plugin.setup?.test_service) result.value = null
   status.value = null // Do not leave an old connected result visible while testing.
   try {
     const next = await hass.conn.sendMessagePromise<SetupStatus>({ type: 'runewatt/plugins/setup_action', plugin_id: props.plugin.plugin_id, service })
@@ -108,6 +113,55 @@ async function action(service: string) {
     if (current === epoch) error.value = e instanceof Error ? e.message : String(e)
   } finally { if (current === epoch) { busy.value = false; acting.value = '' } }
 }
+
+/** What the last Test connection found, shown by its button until the settings change. */
+const result = ref<{ ok: boolean; text: string } | null>(null)
+const testing = computed(() => acting.value === props.plugin.setup?.test_service)
+// Settings typed but not saved yet are saved by Test connection first, so it tests them.
+const unsaved = computed(() => !!form.value?.dirty)
+const canTest = computed(() => !busy.value && (canAct.value || (unsaved.value && !!form.value?.valid)))
+
+/** Waits for the plugin to run again after its settings were saved (it restarts), up to `ms`. */
+async function untilRunning(ms: number) {
+  const end = Date.now() + ms
+  while (Date.now() < end) {
+    await refresh()
+    if (status.value?.runtime === 'running') return true
+    await new Promise((r) => setTimeout(r, 500))
+  }
+  return false
+}
+
+async function test() {
+  const service = props.plugin.setup?.test_service
+  if (!service || !canTest.value) return
+  result.value = null
+  const f = form.value
+  if (f?.dirty) {
+    if (!f.valid) return
+    const current = ++epoch
+    busy.value = true
+    acting.value = service
+    error.value = ''
+    readError.value = ''
+    let saved = false
+    try { saved = await plugins.setConfig(props.plugin, f.collect()) }
+    finally { if (current === epoch) busy.value = false }
+    if (current !== epoch) return
+    if (!saved || !(await untilRunning(15_000))) {
+      acting.value = ''
+      result.value = { ok: false, text: saved ? t('setup.test_not_running') : error.value }
+      return
+    }
+  }
+  await action(service)
+  if (status.value) {
+    const ok = status.value.state === 'connected' && !error.value
+    result.value = { ok, text: ok ? (status.value.detail ?? '') : error.value || status.value.detail || t(labels[status.value.state]) }
+  } else result.value = { ok: false, text: error.value }
+}
+// A result is about the settings it tested.
+watch(() => JSON.stringify(typed.value ?? {}), () => { if (!busy.value) result.value = null })
 
 async function save(config: Record<string, unknown>) {
   if (busy.value) return
@@ -135,12 +189,10 @@ async function start() {
 }
 
 /** The settings form, saved by the sheet's one Save button along with the permissions. */
-const form = ref<InstanceType<typeof ConfigForm> | null>(null)
-defineExpose({ form })
 // Saved from the sheet: read the connection again for the new settings.
 watch(() => JSON.stringify(props.plugin.config ?? {}), () => { if (!busy.value) void refresh() })
 
-watch(() => props.plugin.plugin_id, () => { typed.value = null; epoch++; status.value = null; error.value = ''; readError.value = ''; busy.value = false; acting.value = ''; void refresh() }, { immediate: true })
+watch(() => props.plugin.plugin_id, () => { typed.value = null; result.value = null; epoch++; status.value = null; error.value = ''; readError.value = ''; busy.value = false; acting.value = ''; void refresh() }, { immediate: true })
 // Every 5 seconds; every 2 while a code or prompt is showing, so the panel turns to Connected
 // soon after the person signs in.
 let last = Date.now()
@@ -183,14 +235,20 @@ onBeforeUnmount(() => { epoch++; clearInterval(timer) })
       <p v-if="prompt.left" class="hint" role="status">{{ t('setup.prompt_left', { time: clock(prompt.left) }) }}</p>
     </div>
     <a v-if="authorization" :href="authorization.href" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" data-testid="setup-authorization">{{ t('setup.sign_in', { host: authorization.host }) }}</a>
-    <p v-if="error || readError" class="error" role="alert">{{ error || readError }}</p>
+    <p v-if="(error || readError) && !result" class="error" role="alert">{{ error || readError }}</p>
     <button v-if="status && ['disabled', 'stopped'].includes(status.runtime) && !plugin.revoked" type="button" v-busy="acting === 'start'" class="btn btn-ghost" :disabled="busy && acting !== 'start'" @click="start">{{ t('setup.start') }}</button>
     <ConfigForm v-if="plugin.config_schema?.properties && !plugin.config_hidden" ref="form" :schema="plugin.config_schema" :value="plugin.config ?? {}"
       :secrets="plugin.config_secrets" :found="found" :choices="status?.runtime === 'running' ? status.config_choices : undefined" :busy="busy" :saving="acting === 'save'" :setup="plugin.setup" bare @save="save" @draft="typed = $event" />
     <div v-for="a in plugin.setup.actions ?? []" :key="a.service" class="setup-action">
       <p>{{ a.description }}</p><button v-busy="acting === a.service" type="button" class="btn btn-ghost" :disabled="!canAct && acting !== a.service" @click="action(a.service)">{{ a.title }}</button>
     </div>
-    <button v-busy="acting === plugin.setup.test_service" type="button" class="btn btn-primary" :disabled="!canAct && acting !== plugin.setup.test_service" @click="action(plugin.setup.test_service)">{{ t('setup.test') }}</button>
+    <div class="test-row">
+      <div class="test-btn">
+      <button v-busy="testing" type="button" class="btn btn-primary" data-testid="setup-test" :disabled="!canTest && !testing" @click="test">{{ t(unsaved ? 'setup.save_test' : 'setup.test') }}</button><NewPip id="save-and-test" /></div>
+      <p v-if="result" class="result" :class="result.ok ? 'ok' : 'failed'" :role="result.ok ? 'status' : 'alert'" data-testid="setup-test-result">
+        <Icon :name="result.ok ? 'check' : 'alert'" :size="18" /><strong>{{ t(result.ok ? 'setup.test_ok' : 'setup.test_failed') }}</strong><span v-if="result.text">{{ result.text }}</span>
+      </p>
+    </div>
   </section>
 </template>
 
@@ -204,6 +262,13 @@ p { margin: 0; font-size: var(--t-s); line-height: 1.5; }
 .error { color: var(--danger); }
 .detail, .error { white-space: pre-wrap; }
 .setup-action { display: grid; gap: 8px; }
+.test-row { display: grid; gap: 10px; }
+.test-btn { display: flex; align-items: center; gap: 6px; }
+.result { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 10px 12px; border-radius: var(--radius-m); border: 1px solid currentColor; }
+.result strong { font-size: var(--t-m); }
+.result span { flex-basis: 100%; color: var(--ink); white-space: pre-wrap; }
+.result.ok { color: var(--on); background: color-mix(in srgb, var(--on) 12%, transparent); }
+.result.failed { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
 button { justify-self: start; }
 .sign-in { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: flex-start; padding: 16px; border-radius: var(--radius-m); background: var(--surface-2); }
 .steps { display: grid; gap: 8px; flex: 1 1 220px; min-width: 0; }

@@ -38,6 +38,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'save-and-test', date: '2026-12-14', where: '/plugins', crumb: ['Plugins'],
+    title: 'Test connection says whether it worked',
+    body: 'Test connection in a plugin\'s settings now tries the settings you just typed: when they aren\'t saved yet the button reads Save and test, saves them and then tests, even while the plugin is still waiting to be set up. The answer shows right under the button, in green with Connection works or in red with Connection failed and the reason. On a catalog card, Installed now opens that plugin\'s settings, or the themes a theme pack added.',
+  },
+  {
     id: 'google-cast', date: '2026-12-14', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
     title: 'Chromecasts and Nest speakers, as media players',
     body: 'The new Google Cast plugin finds the Chromecasts, Google TVs, Nest and Google Home speakers, TVs with Chromecast built-in and speaker groups on your network by themselves. Each becomes a media player showing what is playing, with its artwork, and the app running, with play, pause, seek, volume and turn off. Runewatt\'s spoken announcements can play on them too.',

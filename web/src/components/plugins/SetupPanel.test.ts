@@ -48,7 +48,9 @@ it('keeps setup open through save, failed tests and pairing without sending hidd
   button('Test connection').click(); await flush()
   expect(button('Test connection').getAttribute('aria-busy')).toBe('true')
   complete({ state: 'unavailable', runtime: 'running', action_error: 'Check the bridge address.' }); await flush()
-  expect(el.querySelector('[role="alert"]')?.textContent).toBe('Check the bridge address.')
+  const verdict = el.querySelector('[data-testid="setup-test-result"]')!
+  expect(verdict.getAttribute('role')).toBe('alert')
+  expect(verdict.textContent).toBe('Connection failedCheck the bridge address.')
   button('Pair bridge').click(); await flush()
   complete({ state: 'connected', runtime: 'running' }); await flush()
   expect(el.querySelector('[role="status"]')?.textContent).toBe('Connected')
@@ -197,4 +199,37 @@ it('shows the setup steps and links under the instructions, filled from the save
   expect(guide.textContent).toContain('Enter the Console address setting to use this link.')
   // Showing links sends nothing to the server and fetches nothing.
   expect(send.mock.calls.every(([m]) => m.type === 'runewatt/plugins/setup_status')).toBe(true)
+})
+
+it('saves typed settings before testing them, even while the plugin waits for setup, and says plainly that it worked', async () => {
+  const p = reactive<InstalledPlugin>({ ...initialInstalled()[0]!, id: 'runewatt.hue', plugin_id: 'runewatt.hue', config: {}, grants: [],
+    config_schema: { type: 'object', properties: { host: { type: 'string' } } },
+    setup: { instructions: 'Enter the address.', status_entity: { domain: 'sensor', unique_id: 'connection' }, test_service: 'hue_bridge.test_connection' },
+  })
+  const el = document.createElement('div'); document.body.appendChild(el)
+  app = createApp(SetupPanel, { plugin: p }).use(createPinia())
+  await useHass().connectDemo()
+  let status: SetupStatus = { state: 'needs_setup', runtime: 'stopped' }
+  const order: string[] = []
+  vi.spyOn(useHass().conn!, 'sendMessagePromise').mockImplementation(async (msg) => {
+    if (msg.type === 'runewatt/plugins/setup_action') { order.push('test'); return { state: 'connected', runtime: 'running', detail: 'Bridge 2 found.' } as never }
+    return status as never
+  })
+  const save = vi.spyOn(usePlugins(), 'setConfig').mockImplementation(async (_, config) => {
+    order.push('save'); p.config = config; status = { state: 'unavailable', runtime: 'running' }; return true
+  })
+  app.mount(el); await flush()
+  const button = () => el.querySelector<HTMLButtonElement>('[data-testid="setup-test"]')!
+  expect(button().disabled).toBe(true)
+  const host = el.querySelector<HTMLInputElement>('[data-testid="cfg-host"]')!
+  host.value = 'bridge.local'; host.dispatchEvent(new Event('input')); await flush()
+  expect(button().textContent).toBe('Save and test')
+  expect(button().disabled).toBe(false)
+  button().click(); await flush(); await flush()
+  expect(save.mock.calls[0]![1]).toEqual({ host: 'bridge.local' })
+  expect(order).toEqual(['save', 'test'])
+  const verdict = el.querySelector('[data-testid="setup-test-result"]')!
+  expect(verdict.getAttribute('role')).toBe('status')
+  expect(verdict.textContent).toBe('Connection worksBridge 2 found.')
+  expect(button().textContent).toBe('Test connection')
 })
