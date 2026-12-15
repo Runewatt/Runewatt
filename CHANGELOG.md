@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.39 (2026-12-14)
+
+- UniFi Protect 0.2.1: camera pictures load again when the Protect account may not change cameras. Turning a camera's live stream on failed and took its snapshot with it, so camera cards stayed blank or frozen; the picture now shows and the log says once why there is no live video.
+
 ## v0.9.38 (2026-12-14)
 
 - Test connection in a plugin's settings tries what you typed: unsaved settings are saved first (the button reads Save and test), also while the plugin still waits for setup, and the result shows under the button as Connection works or Connection failed with the reason. On a catalog card, Installed opens the plugin's settings, or the themes for a theme pack.
