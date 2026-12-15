@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.54 (2026-12-14)
+
+- The Home page lists speakers first, then TVs, then consoles and computers, ordered by what each is so a card never moves when it starts playing.
+- A player that doesn't name what it's playing shows its app, or that it's playing, instead of "Unknown track".
+- A row of buttons with no title sits in the middle of its card instead of at its foot.
+
 ## v0.9.53 (2026-12-14)
 
 - When nothing is happening, Right now on the Home page lists the last few things that did, and when.
