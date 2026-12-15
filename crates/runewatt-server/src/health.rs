@@ -26,6 +26,11 @@ static STARTED: LazyLock<(Instant, DateTime<Utc>)> = LazyLock::new(|| (Instant::
 const RECENT_PROBLEMS: usize = 10;
 /// A plugin's last error, cut to this many characters.
 const ERROR_CHARS: usize = 300;
+/// A device unavailable for this long is listed as not answering: long enough to ride out a
+/// restart or a plugin reconnecting.
+const NOT_ANSWERING_AFTER: chrono::TimeDelta = chrono::TimeDelta::minutes(10);
+/// At most this many devices are listed (the count says how many there are).
+const NOT_ANSWERING_LISTED: usize = 50;
 /// How long the LAN agent gets to answer.
 const AGENT_WAIT: Duration = Duration::from_secs(3);
 
@@ -115,6 +120,7 @@ impl Health {
                 "last_run": self.backups.last_run(),
             },
             "plugins": self.plugins(),
+            "not_answering": not_answering(&self.runewatt, Utc::now()),
             "updates": self.updates.status(),
             "mqtt": {
                 "enabled": self.mqtt.enabled(),
@@ -273,9 +279,118 @@ impl WsExtension for HealthExt {
     }
 }
 
+/// Devices with an entity that's been unavailable for a while, newest first: what dropped off the
+/// network, ran out of battery or lost its plugin. Turned-off and hidden entities don't count; an
+/// entity with no device stands for itself.
+fn not_answering(rw: &Runewatt, now: DateTime<Utc>) -> Value {
+    use std::collections::HashMap;
+    struct Down {
+        device_id: Option<String>,
+        name: String,
+        entities: usize,
+        since: DateTime<Utc>,
+        entity_id: String,
+    }
+    let mut down: HashMap<String, Down> = HashMap::new();
+    for s in rw.states.all() {
+        if s.state != "unavailable" || now - s.last_changed < NOT_ANSWERING_AFTER {
+            continue;
+        }
+        let entry = rw.registries.entities.get(&s.entity_id);
+        if entry.as_ref().is_some_and(|e| e.disabled_by.is_some() || e.hidden_by.is_some()) {
+            continue;
+        }
+        let id = s.entity_id.to_string();
+        let device = entry.and_then(|e| e.device_id).and_then(|d| rw.registries.devices.get(&d));
+        if device.as_ref().is_some_and(|d| d.disabled_by.is_some()) {
+            continue;
+        }
+        let (key, device_id, name) = match device {
+            Some(d) => (d.id.clone(), Some(d.id.clone()), d.name_by_user.or(d.name).unwrap_or_else(|| d.id.clone())),
+            None => {
+                let name = s.attributes.get("friendly_name").and_then(Value::as_str).unwrap_or(&id).to_owned();
+                (id.clone(), None, name)
+            }
+        };
+        let d = down.entry(key).or_insert(Down {
+            device_id,
+            name,
+            entities: 0,
+            since: s.last_changed,
+            entity_id: id.clone(),
+        });
+        d.entities += 1;
+        if s.last_changed < d.since {
+            d.since = s.last_changed;
+        }
+        if id < d.entity_id {
+            d.entity_id = id;
+        }
+    }
+    let mut list: Vec<Down> = down.into_values().collect();
+    list.sort_by(|a, b| b.since.cmp(&a.since).then_with(|| a.name.cmp(&b.name)));
+    let total = list.len();
+    let devices: Vec<Value> = list
+        .into_iter()
+        .take(NOT_ANSWERING_LISTED)
+        .map(|d| json!({"device_id": d.device_id, "name": d.name, "entities": d.entities, "since": d.since, "entity_id": d.entity_id}))
+        .collect();
+    json!({"count": total, "devices": devices, "after_minutes": NOT_ANSWERING_AFTER.num_minutes()})
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn devices_not_answering_group_their_entities_and_skip_turned_off_ones() {
+        use runewatt_core::registry::{DeviceInfo, EntityRegistration};
+        let rw = Runewatt::new_in_memory();
+        let cam = rw
+            .registries
+            .devices
+            .get_or_create(DeviceInfo {
+                identifiers: vec![("t".into(), "cam".into())],
+                name: Some("Porch camera".into()),
+                ..Default::default()
+            })
+            .unwrap();
+        let reg = |object: &str, device: Option<&str>, disabled: bool| {
+            rw.registries
+                .entities
+                .get_or_create(EntityRegistration {
+                    domain: "sensor".into(),
+                    platform: "t".into(),
+                    unique_id: object.into(),
+                    suggested_object_id: Some(object.into()),
+                    device_id: device.map(Into::into),
+                    disabled_by: disabled.then(|| "user".into()),
+                    ..Default::default()
+                })
+                .unwrap()
+                .entity_id
+        };
+        let set = |id: &runewatt_core::EntityId, state: &str| {
+            rw.states.set(id.clone(), state, Default::default(), Default::default()).unwrap();
+        };
+        set(&reg("cam_motion", Some(&cam.id), false), "unavailable");
+        set(&reg("cam_person", Some(&cam.id), false), "unavailable");
+        set(&reg("cam_connected", Some(&cam.id), false), "off");
+        set(&reg("old_thing", None, true), "unavailable");
+        set(&"sensor.lone".parse().unwrap(), "unavailable");
+
+        // Just gone: not yet.
+        assert_eq!(not_answering(&rw, Utc::now())["count"], 0);
+        let r = not_answering(&rw, Utc::now() + chrono::TimeDelta::minutes(11));
+        assert_eq!(r["count"], 2, "{r}");
+        let by_name = |n: &str| r["devices"].as_array().unwrap().iter().find(|d| d["name"] == n).cloned().unwrap();
+        let porch = by_name("Porch camera");
+        assert_eq!(porch["entities"], 2);
+        assert_eq!(porch["device_id"], json!(cam.id));
+        assert_eq!(porch["entity_id"], "sensor.cam_motion");
+        let lone = by_name("sensor.lone");
+        assert_eq!(lone["device_id"], Value::Null);
+    }
 
     #[test]
     fn the_disk_is_the_longest_mount_holding_the_folder() {

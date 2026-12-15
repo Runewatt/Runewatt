@@ -1425,6 +1425,7 @@ function mockHealth() {
     disk: { mount: '/config', available: 41 * 1024 ** 3, total: 64 * 1024 ** 3 },
     backups: { count: 7, last_good: { name: 'runewatt-20261214-030000.rwbackup', created: new Date(now - 9 * 3600_000).toISOString(), size: 38 * 1048576 }, last_run: null },
     plugins: { enabled: true, installed: 12, problems: [{ id: 'runewatt.hue', name: 'Philips Hue', status: 'crashed', needs_setup: true, last_error: null }] },
+    not_answering: { count: 1, after_minutes: 10, devices: [{ device_id: null, name: 'Garden thermometer', entities: 1, since: new Date(now - 26 * 3600_000).toISOString(), entity_id: 'sensor.garden_temperature' }] },
     updates: { running: '0.9.6', newest: '0.9.6', newer: false, downloaded: null, download_failed: null, mode: 'download', problem: null },
     mqtt: { enabled: true, listening: '0.0.0.0:1883', clients: 3 },
     lan_agent: { configured: false },

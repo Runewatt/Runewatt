@@ -41,6 +41,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'not-answering', date: '2026-12-15', where: '/settings/health', crumb: ['Settings', 'Health'],
+    title: 'See what\'s stopped answering',
+    body: 'Settings › Health now lists the devices that have been unavailable for 10 minutes or more, like a camera that dropped off the network or a sensor with a flat battery, with how long each has been gone and a link to its entities. If anything is on the list, the summary at the top says so.',
+  },
+  {
     id: 'sky-fine-tune', date: '2026-12-15', where: '/settings', crumb: ['Settings', 'Appearance', 'Sky preview'],
     title: 'Set the sky\'s weather by hand',
     body: 'With the Skyscape theme on, Sky preview has a new Fine-tune section: sliders for clouds, rain, snow, fog, lightning, wind and temperature, starting from the weather showing. It only changes the sky on this screen, and a reload brings back the real weather.',

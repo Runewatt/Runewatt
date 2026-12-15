@@ -2,6 +2,8 @@
 import type { LogRecord } from './serverLog'
 
 export interface PluginProblem { id: string; name: string; status: string; needs_setup: boolean; last_error: string | null }
+/** A device (or a lone entity) unavailable for a while; `entity_id` is one of its unavailable entities. */
+export interface NotAnswering { device_id: string | null; name: string; entities: number; since: string; entity_id: string }
 export interface HealthReport {
   version: string
   started_at: string
@@ -17,6 +19,8 @@ export interface HealthReport {
     last_run: { at: string; scheduled: boolean; name?: string; error?: string } | null
   }
   plugins: { enabled: boolean; installed: number; problems: PluginProblem[] }
+  /** Missing from servers before 0.9.74. */
+  not_answering?: { count: number; devices: NotAnswering[]; after_minutes: number }
   updates: { running: string; newest: string | null; newer: boolean; downloaded: string | null; download_failed: string | null; mode: string; problem: string | null }
   mqtt: { enabled: boolean; listening: string | null; clients: number }
   lan_agent: { configured: boolean; address?: string; reachable?: boolean; ip?: string | null; error?: string }
@@ -32,12 +36,13 @@ export const STALE_BACKUP_DAYS = 8
 /** Server and browser clocks further apart than this need a look. */
 export const CLOCK_SKEW_SECS = 60
 
-export type Concern = 'plugins' | 'disk' | 'backup' | 'update' | 'lan_agent' | 'clock' | 'errors'
+export type Concern = 'plugins' | 'devices' | 'disk' | 'backup' | 'update' | 'lan_agent' | 'clock' | 'errors'
 
 /** What needs a look, most pressing first. `skew` is how far the browser's clock is from the server's, in seconds. */
 export function concerns(h: HealthReport, skew: number, now = Date.now()): Concern[] {
   const out: Concern[] = []
   if (h.plugins.problems.length) out.push('plugins')
+  if (h.not_answering?.count) out.push('devices')
   if (h.disk && (h.disk.available < LOW_DISK_BYTES || h.disk.available < h.disk.total * LOW_DISK_SHARE)) out.push('disk')
   const last = h.backups.last_good?.created
   if (!last || now - Date.parse(last) > STALE_BACKUP_DAYS * 86_400_000 || h.backups.last_run?.error) out.push('backup')

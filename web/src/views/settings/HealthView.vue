@@ -46,6 +46,8 @@ onBeforeUnmount(() => { alive = false; clearTimeout(lateTimer) })
 
 const found = computed(() => (report.value ? concerns(report.value, skew.value) : []))
 const when = (iso: string) => new Date(iso).toLocaleString(locale.value)
+/** How long something has been down, by the server's clock. */
+const downFor = (since: string) => duration(Math.max(0, (Date.parse(report.value?.now ?? '') - Date.parse(since)) / 1000))
 const diskShare = computed(() => {
   const d = report.value?.disk
   return d && d.total ? Math.round((d.available / d.total) * 100) : null
@@ -179,6 +181,19 @@ watch(() => hass.status, (s) => {
                 <RouterLink :to="{ path: '/plugins', query: { logs: p.id } }">{{ t('hl.plugin_log') }}</RouterLink>
               </span>
             </li>
+          </ul>
+        </section>
+        <section v-if="report.not_answering" class="card">
+          <h2>{{ t('hl.not_answering') }}<NewPip id="not-answering" /></h2>
+          <p v-if="!report.not_answering.count" class="hint">{{ t('hl.not_answering_none', { min: report.not_answering.after_minutes }) }}</p>
+          <ul v-else class="problems" data-testid="not-answering">
+            <li v-for="d in report.not_answering.devices" :key="d.device_id ?? d.entity_id">
+              <strong>{{ d.name }}</strong>
+              <span class="bad" :title="when(d.since)">{{ t('hl.down_for', { time: downFor(d.since) }) }}</span>
+              <span v-if="d.device_id" class="links"><RouterLink :to="{ path: '/entities', query: { device: d.device_id } }">{{ t('hl.its_entities') }}</RouterLink></span>
+              <span v-else class="why mono">{{ d.entity_id }}</span>
+            </li>
+            <li v-if="report.not_answering.count > report.not_answering.devices.length" class="hint">{{ t('hl.down_more', { n: report.not_answering.count - report.not_answering.devices.length }) }}</li>
           </ul>
         </section>
       </div>

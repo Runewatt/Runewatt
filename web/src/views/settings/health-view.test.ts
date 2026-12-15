@@ -45,7 +45,8 @@ describe('health checks', () => {
     h.clock_synced = false
     h.recent_problems = [{ seq: 1, at: NOW, level: 'error', target: 'x', message: 'bad' }]
     h.updates.newer = true
-    expect(concerns(h, 0, NOW)).toEqual(['plugins', 'disk', 'backup', 'lan_agent', 'clock', 'errors', 'update'])
+    h.not_answering = { count: 1, after_minutes: 10, devices: [{ device_id: 'd1', name: 'Porch', entities: 2, since: new Date(NOW).toISOString(), entity_id: 'camera.porch' }] }
+    expect(concerns(h, 0, NOW)).toEqual(['plugins', 'devices', 'disk', 'backup', 'lan_agent', 'clock', 'errors', 'update'])
     expect(concerns(healthy(), 300, NOW)).toEqual(['clock'])
   })
   it('formats sizes and durations', () => {
@@ -67,15 +68,25 @@ describe('the health page', () => {
     report.now = new Date().toISOString()
     report.backups.last_good!.created = report.now
     report.plugins.problems = [{ id: 'runewatt.hue', name: 'Hue', status: 'crashed', needs_setup: true, last_error: null }]
+    report.not_answering = { count: 3, after_minutes: 10, devices: [
+      { device_id: 'dev1', name: 'Porch camera', entities: 4, since: new Date(Date.parse(report.now) - 2 * 3600_000 - 5 * 60_000).toISOString(), entity_id: 'camera.porch' },
+      { device_id: null, name: 'Lone sensor', entities: 1, since: new Date(Date.parse(report.now) - 20 * 60_000).toISOString(), entity_id: 'sensor.lone' },
+    ] }
     const send = vi.fn(async (msg: Record<string, unknown>) => (msg.type === 'runewatt/health' ? report : { restarting: true }))
     const hass = useHass()
     ;(hass as unknown as { conn: unknown }).conn = { sendMessagePromise: send }
     hass.status = 'connected'
     app.mount(el)
     await settle()
-    expect(el.querySelector('[data-testid=health-summary]')!.textContent).toContain('1 thing needs a look')
+    expect(el.querySelector('[data-testid=health-summary]')!.textContent).toContain('2 things need a look')
     const links = [...el.querySelectorAll('[data-testid=plugin-problems] a')].map((a) => a.getAttribute('href'))
     expect(links).toEqual(['/plugins?plugin=runewatt.hue', '/plugins?logs=runewatt.hue'])
+    const down = el.querySelector('[data-testid=not-answering]')!
+    expect(down.textContent).toContain('Porch camera')
+    expect(down.textContent).toContain('Unavailable for 2 h 5 min')
+    expect(down.textContent).toContain('sensor.lone')
+    expect(down.textContent).toContain('And 1 more.')
+    expect([...down.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/entities?device=dev1'])
 
     // Cancelled: nothing is sent.
     vi.stubGlobal('confirm', () => false)

@@ -1106,12 +1106,14 @@ Settings → Health is admin-only (`runewatt/health`). It shows the version and 
 process has run; the size of each database in the config folder, with its journal; free space
 on the disk holding that folder; the last backup that was made and whether the last try failed;
 installed plugins that need setting up or have stopped, linking to their settings and their own
-log; the update status; the MQTT broker's address and clients; whether the LAN agent answers
+log; devices that aren't answering (any of whose entities has been unavailable for 10 minutes
+or more, newest first, at most 50, turned-off and hidden entities left out; an entity with no
+device is listed by itself), each linking to its entities; the update status; the MQTT broker's address and clients; whether the LAN agent answers
 (it's asked, with 3 seconds to reply); and the last ten warnings and errors from the server log
 (docs/api.md#server-log). For the clock it shows the server's time and time zone, whether the
 kernel says the clock is kept in sync (Linux only; elsewhere it can't tell), and how far the
 browser's clock is from the server's. A summary at the top lists what needs a look: a plugin
-problem, less than 1 GiB or 5% free, no backup in 8 days or a failed one, an unanswering LAN
+problem, a device not answering, less than 1 GiB or 5% free, no backup in 8 days or a failed one, an unanswering LAN
 agent, a clock out of sync or more than a minute off, recent errors, or an update.
 
 **Restart Runewatt** asks first, then sends `runewatt/restart` (`confirm: true`, admin-only,
