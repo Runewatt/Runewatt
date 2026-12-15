@@ -36,6 +36,7 @@ import {
   withBlocks,
   type Section,
 } from '@/automations/model'
+import { automationIdeas } from '@/automations/ideas'
 import { useAutomations } from '@/stores/automations'
 import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
@@ -78,6 +79,15 @@ const effectiveId = computed(() => (isNew.value ? id.value || slugify(String(doc
 
 // ------------------------------------------------------------------ loading
 
+/** The suggestion `?idea=` names (see the Automations page), made fresh from the house's entities. */
+function fromIdea(): AutomationDoc | null {
+  const key = route.query.idea
+  if (typeof key !== 'string') return null
+  const { groups, ungrouped } = hass.areaGroups
+  const idea = automationIdeas({ areas: hass.areas, groups, ungrouped }).find((i) => i.key === key)
+  return idea ? clone(idea.doc) : null
+}
+
 async function load() {
   loadError.value = ''
   results.value = { dry: null, replay: null }
@@ -89,7 +99,7 @@ async function load() {
     id.value = ''
     idTouched.value = false
     editingPending.value = false
-    doc.value = blankAutomation()
+    doc.value = fromIdea() ?? blankAutomation()
     base.value = pretty(doc.value)
     return
   }

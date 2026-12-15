@@ -562,6 +562,10 @@ export function describeAction(b: Block, name: NameOf): string {
       const svc = String(b.action ?? b.service ?? '')
       if (isTemplate(svc)) return t('as.a_by_template')
       const target = getPath(b, 'target.entity_id') ?? getPath(b, 'entity_id') ?? getPath(b, 'data.entity_id')
+      if (svc === 'persistent_notification.create' || svc.startsWith('notify.')) {
+        const text = getPath(b, 'data.title') ?? getPath(b, 'data.message')
+        return typeof text === 'string' && text && !isTemplate(text) ? t('as.a_notify', { text: quote(text) }) : t('as.a_notify_plain')
+      }
       if (svc === 'select.select_option' && toList(target) === 'select.home_mode') return t('as.a_set_mode', { mode: modeWord(getPath(b, 'data.option')) })
       const area = toList(getPath(b, 'target.area_id'))
       const floor = toList(getPath(b, 'target.floor_id'))

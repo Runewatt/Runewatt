@@ -59,6 +59,8 @@ group('plain sentences', () => {
     expect(describeCondition({ condition: 'mode', mode: ['home', 'guests'] }, name)).toBe('The home is in home or guests mode')
     expect(describeCondition({ condition: 'and', conditions: [{}, {}] }, name)).toBe('All of 2 conditions hold')
     expect(describeAction({ action: 'light.turn_on', target: { entity_id: 'light.porch' } }, name)).toBe('Turn on (light) on Porch light')
+    expect(describeAction({ action: 'persistent_notification.create', data: { title: 'Door', message: 'Open' } }, name)).toBe('Send the notification “Door”')
+    expect(describeAction({ action: 'notify.phone', data: { message: '{{ trigger.to_state.name }} is open' } }, name)).toBe('Send a notification')
     expect(describeAction({ action: 'light.turn_on', target: { floor_id: 'upstairs' } }, name)).toBe('Turn on (light) on upstairs')
     expect(describeAction({ action: 'light.turn_off', target: { entity_id: '', area_id: 'kitchen', label_id: ['cozy', 'kids'] } }, name)).toBe(
       'Turn off (light) in kitchen and on what has cozy, kids',

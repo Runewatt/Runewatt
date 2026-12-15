@@ -41,6 +41,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'automation-ideas', date: '2026-12-15', where: '/automations', crumb: ['Automations'],
+    title: 'Ideas for your first automations',
+    body: 'While you have only a few automations, the Automations page suggests some made from what your home has: close the shades at sunset, turn the lights on as it gets dark, tell you when someone is at the door or a leak sensor finds water. Each opens in the editor ready to change, and nothing runs until you save it.',
+  },
+  {
     id: 'energy-start', date: '2026-12-15', where: '/energy', crumb: ['Energy'],
     title: 'Energy says what it found',
     body: 'Before you choose meters, the Energy page now looks for them: it names the ones it found, or, when nothing in your home measures energy yet, says so and offers the plugins that add plugs, meters, solar panels and batteries that do.',
