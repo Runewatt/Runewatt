@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.9.50 (2026-12-14)
+
+- The generated Home page is laid out from what the house has: what's happening now beside the weather, up to six cameras, the thermostats, a section for each room with two or more things to control, then speakers and TVs, lights, shades and switches. Sensors, settings and dead controls stay off it, and something with no room set that's named for one joins that room.
+- Names keep their room when only a number would be left (Kitchen 1, not 1), and a word said twice at the start is said once (Pool Heater).
+
 ## v0.9.49 (2026-12-14)
 
 - Live camera video over WebRTC now waits for the first picture: a connection that opens but shows nothing (a codec the browser can't play, media that doesn't get through) falls back to the stream over the Runewatt connection after 10 seconds instead of staying black.
