@@ -14,6 +14,7 @@
 //! memory for a while, and the web app searches after a pause in typing, never per keystroke.
 //! The User-Agent names Runewatt and its version, and nothing about the person or the home.
 
+pub mod horizon;
 pub mod limit;
 pub mod tiles;
 
@@ -161,6 +162,17 @@ pub fn place(v: &Value) -> Option<Value> {
     Some(json!({"name": name, "detail": detail, "lat": lat, "lon": lon, "kind": kind}))
 }
 
+/// The client for every map service: no redirects, 15-second requests, Runewatt's User-Agent.
+pub fn client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(15))
+        .user_agent(USER_AGENT)
+        .build()
+        .unwrap_or_default()
+}
+
 pub type Enabled = Arc<dyn Fn() -> bool + Send + Sync>;
 
 pub struct Geo {
@@ -179,13 +191,7 @@ impl Geo {
     pub fn new(opts: GeoOptions, enabled: Enabled) -> Arc<Self> {
         // The server installs it as it starts; this is for tests.
         let _ = rustls::crypto::ring::default_provider().install_default();
-        let client = reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(15))
-            .user_agent(USER_AGENT)
-            .build()
-            .unwrap_or_default();
+        let client = client();
         let tiles = Tiles::new(opts.tiles.clone(), TileCache::open(opts.tile_dir.clone(), opts.tile_cache_bytes));
         let lookups = RateLimit::new(1, opts.lookup_every, opts.lookup_every * 3);
         Arc::new(Self {

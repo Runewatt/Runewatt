@@ -1,6 +1,7 @@
 // Trying the sky in other weather and at other hours (Settings › Appearance), and what the
 // running sky reports back. Kept in memory only: a reload shows the real sky again.
 import { reactive } from 'vue'
+import type { LandSource } from './skyline'
 import type { PreviewWeather } from './weather'
 
 export const skyPreview = reactive({
@@ -19,6 +20,8 @@ export const skyStatus = reactive({
   hdr: false,
   /** Still: the device asks for reduced motion. */
   still: false,
+  /** Where the hills come from. */
+  land: 'made' as LandSource,
 })
 
 /** The hour of day (fractional) at `ms` in time zone `tz` (the browser's when unknown). */

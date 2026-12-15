@@ -511,6 +511,21 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     };
     extra_routes.extend(geo::routes(geo.clone()));
     state = state.with_extension(Arc::new(geo::GeoExt(geo)));
+    // The land around the home, for the sky theme's hills (`runewatt/geo/skyline`).
+    let skyline = {
+        let (settings, config) = (settings.clone(), runewatt.config.clone());
+        geo::horizon::Horizon::new(
+            geo::horizon::SOURCE.into(),
+            Arc::new(move || settings.online_maps()),
+            Arc::new(move || {
+                let c = config.read();
+                Some((c.latitude, c.longitude))
+            }),
+            Some(opts.config_dir.join("skyline.json")),
+            geo::client(),
+        )
+    };
+    state = state.with_extension(Arc::new(geo::horizon::SkylineExt(skyline)));
     // E-ink frames: TRMNL's device protocol and picture links (`runewatt/eink/*`).
     let frames = eink::Frames::load(Some(&opts.config_dir), Some(runewatt.clone()));
     extra_routes.extend(eink::routes(frames.clone()));

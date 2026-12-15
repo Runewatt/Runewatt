@@ -3,6 +3,7 @@
 import { BUFFER, STAGE, TEXTURE, webgpu, type GpuBindGroup, type GpuBuffer, type GpuCanvasContext, type GpuDevice, type GpuLayout, type GpuPipeline, type GpuSampler, type GpuTexture } from './gpu'
 import { FINAL_WGSL, LUT_WGSL, SCENE_WGSL, UI_WGSL } from './shaders'
 import { MAX_PANELS, PANEL_FLOATS } from './panels'
+import { SKYLINE_FLOATS } from './skyline'
 
 /** The uniform block, in vec4s (`struct U` in shaders.ts). */
 export const UNIFORM_VEC4S = 21
@@ -43,6 +44,7 @@ export class SkyRenderer {
   private context: GpuCanvasContext
   private uniforms: GpuBuffer
   private panelBuf: GpuBuffer
+  private landBuf: GpuBuffer
   private repeat: GpuSampler
   private clampS: GpuSampler
   private noise: GpuTexture
@@ -97,6 +99,7 @@ export class SkyRenderer {
     const d = device
     this.uniforms = d.createBuffer({ size: UNIFORM_VEC4S * 16, usage: BUFFER.UNIFORM | BUFFER.COPY_DST })
     this.panelBuf = d.createBuffer({ size: MAX_PANELS * PANEL_FLOATS * 4, usage: BUFFER.STORAGE | BUFFER.COPY_DST })
+    this.landBuf = d.createBuffer({ size: SKYLINE_FLOATS * 4, usage: BUFFER.STORAGE | BUFFER.COPY_DST })
     this.repeat = d.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat' })
     this.clampS = d.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' })
     this.noise = d.createTexture({ size: [256, 256], format: 'rgba8unorm', usage: TEXTURE.TEXTURE_BINDING | TEXTURE.COPY_DST })
@@ -112,12 +115,12 @@ export class SkyRenderer {
     })
     const tex = (binding: number) => ({ binding, visibility: STAGE.FRAGMENT, texture: { sampleType: 'float' } })
     const samp = (binding: number) => ({ binding, visibility: STAGE.FRAGMENT, sampler: { type: 'filtering' } })
-    const sceneLayout = d.createBindGroupLayout({ entries: [tex(0), samp(1), tex(2)] })
+    const sceneLayout = d.createBindGroupLayout({ entries: [tex(0), samp(1), tex(2), { binding: 3, visibility: STAGE.FRAGMENT, buffer: { type: 'read-only-storage' } }] })
     this.finalLayout = d.createBindGroupLayout({ entries: [tex(0), samp(1), tex(2), tex(3), tex(4), samp(5)] })
     this.g0 = d.createBindGroup({ layout: g0Layout, entries: [{ binding: 0, resource: { buffer: this.uniforms } }, { binding: 1, resource: { buffer: this.panelBuf } }] })
     this.sceneGroup = d.createBindGroup({
       layout: sceneLayout,
-      entries: [{ binding: 0, resource: this.lutTex.createView() }, { binding: 1, resource: this.repeat }, { binding: 2, resource: this.noise.createView() }],
+      entries: [{ binding: 0, resource: this.lutTex.createView() }, { binding: 1, resource: this.repeat }, { binding: 2, resource: this.noise.createView() }, { binding: 3, resource: { buffer: this.landBuf } }],
     })
 
     const pipe = (code: string, vs: string, fs: string, layouts: GpuLayout[], format: string, blend?: object) => {
@@ -171,6 +174,11 @@ export class SkyRenderer {
         { binding: 5, resource: this.clampS },
       ],
     })
+  }
+
+  /** The land around the home, [`SKYLINE_FLOATS`] heights in degrees. */
+  setSkyline(heights: Float32Array) {
+    if (!this.lost && heights.length === SKYLINE_FLOATS) this.device.queue.writeBuffer(this.landBuf, 0, heights)
   }
 
   render(f: Frame) {

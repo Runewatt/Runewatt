@@ -41,6 +41,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'real-hills', date: '2026-12-15', where: '/settings', crumb: ['Settings', 'Appearance', 'Sky preview'],
+    title: 'Your own hills in the sky',
+    body: 'The Skyscape theme now draws the real land around your home instead of made-up hills: mountains where you have mountains, open plains where it\'s flat. Your server fetches public elevation maps of the area once and keeps only the skyline. It needs online maps turned on (Settings › Home › Maps and places), and the hills are drawn twice as tall so they show on a screen.',
+  },
+  {
     id: 'apple-tv', date: '2026-12-15', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
     title: 'Apple TV on your dashboard',
     body: 'The new Apple TV plugin finds the Apple TVs on your network by itself and pairs with the PIN each one shows. Turn them on and off, play, pause and skip, step the volume, open its apps from the card, and press any Siri Remote button from automations. It talks to the Apple TV directly, not through the cloud. It doesn\'t show what is playing: the Apple TV only shares that over AirPlay. It hasn\'t been tried on a real Apple TV yet, so treat it as a preview.',

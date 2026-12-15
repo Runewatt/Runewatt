@@ -357,6 +357,7 @@ places › Look up places and maps online is off (WebSocket `not_allowed`, HTTP 
 | WS `runewatt/geo/search {query, limit?, language?}` | `[{name, detail, lat, lon, kind}]`: up to `limit` (1–10, default 6) places from Nominatim for a `query` of 3–200 characters, `detail` being the full address |
 | WS `runewatt/geo/reverse {lat, lon, language?}` | the place at a point as above, or `null` when there's no address there |
 | `GET /api/map/tiles/{z}/{x}/{y}.png` | a 256 px OpenStreetMap tile, `z` 0–19; anything off the grid is 404 |
+| WS `runewatt/geo/skyline` | for anyone signed in: `{lat, lon, step, layers}`, how high the land around the home rises in degrees, every `step` (0.5) degrees of bearing from north, in three layers (far 25–80 km, middle 6–25 km, near 0.8–6 km), or `null` while the home's location isn't set. It takes no place: only the home's is looked up |
 
 - **Politeness.** Every request carries `User-Agent: Runewatt/<version>
   (+https://github.com/Runewatt/Runewatt)` and nothing about the person or the home.
@@ -369,6 +370,13 @@ places › Look up places and maps online is off (WebSocket `not_allowed`, HTTP 
   tile server's `Cache-Control`/`Expires` allow (7 days when it doesn't say), then checked
   again with `If-None-Match`/`If-Modified-Since`. A kept tile is served when the tile server
   can't be reached. The folder isn't backed up. Nothing is fetched ahead of what's on screen.
+- **The skyline** comes from the public Terrain Tiles on AWS
+  (`elevation-tiles-prod.s3.amazonaws.com`, zoom 10, about 30 to 60 tiles around the home),
+  fetched four at a time the first time it's asked for, worked out from 10 m above the ground at
+  the home with the earth's curve taken off, and kept in `<config>/skyline.json`. Only a new
+  home location fetches again; a failure isn't retried for 10 minutes. With the setting off it's
+  `not_allowed`, and the sky draws made-up hills. The elevation data's sources and their
+  credits are listed at <https://github.com/tilezen/joerd/blob/master/docs/attribution.md>.
 - **Failures.** A Nominatim error or timeout is `unknown_error` with the translation key
   `lp.online_unreachable`; the picker says so and keeps its offline city list. Tiles that
   don't load put the built-in world map back.

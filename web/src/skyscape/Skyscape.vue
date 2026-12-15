@@ -8,12 +8,30 @@ import { SkyRenderer } from './renderer'
 import { buildScene, fallbackArt } from './scene'
 import { previewTime, skyPreview, skyStatus } from './preview'
 import { useSkyInputs } from './inputs'
+import { loadSkyline } from './skyline'
+import { useHass } from '@/stores/hass'
 
 const { tz, place, weather, colors, active } = useSkyInputs()
 const canvas = ref<HTMLCanvasElement | null>(null)
 const drawn = ref(false)
 const gradient = ref(false)
 const driver = shallowRef<SkyDriver | null>(null)
+const hass = useHass()
+
+/** Hand the real land around the home to the sky, once it's known. */
+async function landFor(d: SkyDriver) {
+  const p = place.value
+  const conn = hass.conn
+  if (p.guessed || !conn) {
+    skyStatus.land = 'made'
+    d.setSkyline(null)
+    return
+  }
+  const { heights, source } = await loadSkyline(conn, p.lat, p.lon)
+  if (driver.value !== d) return
+  skyStatus.land = source
+  d.setSkyline(heights)
+}
 const clock = ref(Date.now())
 let clockTimer = 0
 let starting = 0
@@ -68,6 +86,7 @@ async function start() {
   )
   driver.value = d
   d.start()
+  void landFor(d)
   skyStatus.mode = 'webgpu'
   skyStatus.hdr = renderer.hdr
   skyStatus.still = d.isStill
@@ -93,6 +112,9 @@ watch([weather, colors, () => skyPreview.hour, () => skyPreview.weather, place],
   driver.value?.poke()
 }, { deep: true })
 watch(colors, () => driver.value?.restyled())
+watch(() => [place.value.lat, place.value.lon, place.value.guessed, !!hass.conn], () => {
+  if (driver.value) void landFor(driver.value)
+})
 
 const reduced = typeof matchMedia === 'undefined' ? null : matchMedia('(prefers-reduced-motion: reduce)')
 const onMotion = () => (skyStatus.still = !!reduced?.matches)

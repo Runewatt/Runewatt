@@ -391,7 +391,7 @@
       "page": "home",
       "section": "Maps and places",
       "label": "Look up places and maps online (OpenStreetMap)",
-      "help": "Search for addresses and see a street map when you pick where your home is. Runewatt's server sends what you search for, the place you pin and the map area you look at to OpenStreetMap; your browser only talks to Runewatt. Off: the map picker uses only the world map and city list built into Runewatt.",
+      "help": "Search for addresses and see a street map when you pick where your home is. Runewatt's server sends what you search for, the place you pin and the map area you look at to OpenStreetMap; your browser only talks to Runewatt. Off: the map picker uses only the world map and city list built into Runewatt. With it on, the Skyscape theme also downloads public elevation maps (Terrain Tiles) of the land within 80 km of your home, once, to draw the real hills.",
       "unit": null,
       "kind": {
         "type": "bool"

@@ -46,6 +46,8 @@ const status = computed(() => {
   const e = weatherEntity.value
   out.push(e ? t('sky.weather_from', { name: String(e.attributes.friendly_name ?? e.entity_id) }) : t('sky.no_weather'))
   if (place.value.guessed) out.push(t('sky.no_place'))
+  if (skyStatus.mode === 'webgpu' && skyStatus.land === 'real') out.push(t('sky.land_real'))
+  else if (skyStatus.mode === 'webgpu' && skyStatus.land === 'off') out.push(t('sky.land_off', { section: t('ssec.maps_and_places') }))
   return out.join(' ')
 })
 
@@ -77,7 +79,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section v-if="active" class="sky" aria-labelledby="sky-h" data-testid="sky-preview">
-    <h2 id="sky-h">{{ t('sky.title') }}<NewPip id="skyscape" /></h2>
+    <h2 id="sky-h">{{ t('sky.title') }}<NewPip :ids="['skyscape', 'real-hills']" /></h2>
     <p class="hint">{{ t('sky.hint') }}</p>
 
     <div class="sky-row">

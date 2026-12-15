@@ -214,6 +214,7 @@ can be turned off:
 |---|---|---|---|
 | Plugin catalog, plugin and server updates | the catalog address (GitHub by default) | each catalog refresh, installs and updates | Settings › Plugins › Catalog |
 | Places and street maps | OpenStreetMap: `nominatim.openstreetmap.org` (searches and the address at the pin) and `tile.openstreetmap.org` (map tiles) | only while an admin uses Settings › Home › Pick on a map | Settings › Home › Maps and places |
+| Elevation around the home | Terrain Tiles on AWS: `elevation-tiles-prod.s3.amazonaws.com` (the elevation tiles within 80 km of the home, each about 30 km across) | once, when the Skyscape theme is first shown, and again only if the home moves | Settings › Home › Maps and places |
 | Radio packs | Runewatt's GitHub releases | when you install a Zigbee or Z-Wave pack | don't install one |
 | Notifications | the push service each browser or app registered | when a notification is sent | don't turn on notifications |
 | Off-site backup copies | the storage you set | after each backup | Settings › Backups › Off-site copies |

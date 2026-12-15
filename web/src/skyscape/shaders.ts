@@ -35,7 +35,7 @@ struct U {
   band: vec4f,      // min, max luminance; mark headroom; output is linear (1) or sRGB-encoded (0)
   tintNight: vec4f, // linear
   tintLand: vec4f,  // linear
-  sunPx: vec4f,     // sun on screen (css px), 0, horizon (css px from the top)
+  sunPx: vec4f,     // sun on screen (css px), real land (1: the skyline buffer holds it), horizon (css px from the top)
 }
 @group(0) @binding(0) var<uniform> u: U;
 
@@ -234,6 +234,8 @@ export const SCENE_WGSL = COMMON + /* wgsl */ `
 @group(1) @binding(0) var lut: texture_2d<f32>;
 @group(1) @binding(1) var lin: sampler;
 @group(1) @binding(2) var noise: texture_2d<f32>;
+// The land around the home (far, middle, near), in degrees every half degree of bearing.
+@group(1) @binding(3) var<storage, read> skyline: array<f32>;
 
 fn sky(d: vec3f) -> vec3f { return textureSampleLevel(lut, lin, lutUv(d), 0.0).rgb / STORE; }
 fn n2(p: vec2f) -> f32 { return textureSampleLevel(noise, lin, p / 256.0, 0.0).r; }
@@ -265,13 +267,29 @@ fn cloudAt(p: vec2f, cover: f32, full: bool) -> f32 {
   return smoothstep(lo, lo + 0.28, n);
 }
 
-fn landHeight(az: f32, layer: f32) -> f32 {
-  // Ridge heights in degrees above the horizon, by compass angle, for each layer (0 far .. 2 near).
+// Real hills are drawn this much taller than they are: a mountain range 50 km off is a degree or
+// two high, a thin line on a screen.
+const LAND_STRETCH = 2.0;
+
+fn skylineAt(layer: u32, bearing: f32) -> f32 {
+  let f = fract(bearing / 360.0) * 720.0;
+  let i0 = u32(floor(f)) % 720u;
+  let i1 = (i0 + 1u) % 720u;
+  return mix(skyline[layer * 720u + i0], skyline[layer * 720u + i1], fract(f));
+}
+
+fn landHeight(az: f32, bearing: f32, layer: f32) -> f32 {
+  // Ridge heights in degrees above the horizon, by view angle, for each layer (0 far .. 2 near).
   let x = az * (3.0 + layer * 5.0) + layer * 41.0;
   let h = fbm(vec2f(x, layer * 37.0 + 5.0), 4);
   let base = mix(2.6, 0.2, layer / 2.0);
   let amp = mix(6.5, 3.2, layer / 2.0);
-  return base + amp * (h - 0.35);
+  let made = base + amp * (h - 0.35);
+  if (u.sunPx.z < 0.5) { return made; }
+  // The real land, with a little roughness finer than the elevation map, and never quite flat:
+  // gentle made-up hills, a third as tall, show where the land is level.
+  let rough = 0.3 * (fbm(vec2f(az * (40.0 + layer * 30.0), layer * 11.0 + 3.0), 3) - 0.45);
+  return max(skylineAt(u32(layer), bearing) * LAND_STRETCH + rough, made * 0.3);
 }
 
 @fragment fn fsScene(fin: FullOut) -> @location(0) vec4f {
@@ -286,6 +304,8 @@ fn landHeight(az: f32, layer: f32) -> f32 {
   let ls = u.sun.xyz;
   let elDeg = degrees(asin(clamp(d.y, -1.0, 1.0)));
   let az = viewAngle(d);
+  // The compass bearing (degrees from north toward east) the pixel looks along.
+  let bearing = degrees(atan2(d.x, -d.z));
   // Under a thick deck the low sky goes grey too: the clear sky's color only shows through gaps.
   let deck = smoothstep(0.7, 1.0, cover);
   let clearHorizon = sky(normalize(vec3f(d.x, 0.02, d.z)));
@@ -362,7 +382,7 @@ fn landHeight(az: f32, layer: f32) -> f32 {
   var landHit = false;
   for (var i = 0; i < 3; i++) {
     let layer = f32(i);
-    let h = landHeight(az, layer);
+    let h = landHeight(az, bearing, layer);
     if (elDeg < h) {
       landHit = true;
       let air = mix(0.72, 0.18, layer / 2.0);

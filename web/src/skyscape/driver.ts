@@ -48,6 +48,8 @@ export function packUniforms(
     headroom: number
     night: [number, number, number]
     land: [number, number, number]
+    /** The real land around the home is in the renderer's skyline (else the hills are made up). */
+    realLand?: boolean
   },
 ): Float32Array {
   const [cw, ch] = o.css
@@ -81,7 +83,7 @@ export function packUniforms(
     o.band.min, o.band.max, o.headroom, 0,
     ...o.night, 0,
     ...o.land, 0,
-    at ? at[0] * cw : -1e4, at ? at[1] * ch : -1e4, 0, horizonAt(cw / Math.max(ch, 1)) * ch,
+    at ? at[0] * cw : -1e4, at ? at[1] * ch : -1e4, o.realLand ? 1 : 0, horizonAt(cw / Math.max(ch, 1)) * ch,
   ]
   out.set(v)
   return out
@@ -118,6 +120,7 @@ export class SkyDriver {
   private band = { min: 0, max: 1 }
   private night: [number, number, number] = [0, 0, 0]
   private land: [number, number, number] = [0, 0, 0]
+  private realLand = false
 
   constructor(
     private renderer: SkyRenderer,
@@ -161,6 +164,13 @@ export class SkyDriver {
   readonly poke = () => {
     this.dirty = true
     if (this.still) this.schedule()
+  }
+
+  /** The land around the home, as `runewatt/geo/skyline` gives it (null: made-up hills). */
+  setSkyline(heights: Float32Array | null) {
+    if (heights) this.renderer.setSkyline(heights)
+    this.realLand = !!heights
+    this.poke()
   }
 
   /** The theme changed: corner radii may have too. */
@@ -329,6 +339,7 @@ export class SkyDriver {
       panels: count,
       band: this.band,
       headroom: this.renderer.hdr ? 2.5 : 1,
+      realLand: this.realLand,
       night: this.night,
       land: this.land,
     })
