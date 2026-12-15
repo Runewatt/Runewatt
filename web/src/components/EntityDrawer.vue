@@ -188,6 +188,9 @@ async function copyId() {
 .drawer {
   padding: 18px 20px 24px;
   display: grid;
+  /* One column that can shrink: a wide child (the History ranges, a setting) would
+     otherwise size the column past the sheet and clip the right edge. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 22px;
 }
 .top {

@@ -103,6 +103,8 @@ with sync_playwright() as p:
     page.keyboard.type("co2")
     page.keyboard.press("Enter")
     check("entity search + Enter opens drawer", lambda: expect(page.get_by_role("dialog")).to_contain_text("Last 24 hours"))
+    check("drawer fits its sheet (nothing clipped on the right)", lambda: (lambda w: (_ for _ in ()).throw(AssertionError(w)) if w else None)(
+        page.get_by_role("dialog").evaluate("d => { const r = d.getBoundingClientRect().right; return [...d.querySelectorAll('*')].filter(e => e.getBoundingClientRect().right > r + 1).map(e => e.className).slice(0, 3).join(' | ') }")))
     page.keyboard.press("Escape")
     check("Escape closes drawer", lambda: expect(page.get_by_role("dialog")).to_have_count(0))
 

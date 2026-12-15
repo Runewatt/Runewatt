@@ -41,12 +41,18 @@ const raw = ref<StatePoint[]>([])
 const stats = ref<StatRow[]>([])
 const loading = ref(false)
 let asked = 0
+let shownId = ''
 async function fetch() {
   const c = hass.conn
   const id = props.entity.entity_id
   const n = ++asked
-  raw.value = []
-  stats.value = []
+  // A reload of the same entity (another window, a reconnect) keeps its readings on
+  // screen until the new ones come, rather than flashing "No readings".
+  if (id !== shownId) {
+    raw.value = []
+    stats.value = []
+  }
+  shownId = id
   if (!c) return
   loading.value = true
   try {

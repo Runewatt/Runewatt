@@ -59,6 +59,17 @@ describe("the entity view's history", () => {
     expect(ui.drawerEntity).toBeNull()
   })
 
+  it('keeps the readings on screen while another window loads', async () => {
+    const { el } = await mount('sensor.office_temperature')
+    await until(() => !!el.querySelector('svg path[stroke-width]'), 'the chart')
+    el.querySelector<HTMLElement>('[data-testid="drawer-range-7d"]')!.click()
+    await nextTick()
+    expect(el.querySelector('[data-testid="drawer-history"]')!.getAttribute('aria-busy')).toBe('true')
+    expect(el.textContent).not.toContain('No readings')
+    expect(el.querySelectorAll('path').length).toBeGreaterThan(0)
+    await until(() => !el.querySelector('[data-testid="drawer-history"]')!.hasAttribute('aria-busy'), 'the 7 days')
+  })
+
   it('shows states as a bar across the window picked', async () => {
     const { el } = await mount('lock.front_door')
     await until(() => !!el.querySelector('.timeline .seg'), 'the timeline')
