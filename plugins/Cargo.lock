@@ -2192,6 +2192,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "spotify"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "runewatt-plugin-sdk",
+ "serde",
+ "sha2 0.10.9",
+ "url",
+]
+
+[[package]]
 name = "stable_deref_trait"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

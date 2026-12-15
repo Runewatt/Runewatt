@@ -1,0 +1,86 @@
+{
+  "name": "Spotify",
+  "description": "在你的 Spotify Connect 裝置上使用 Spotify：一個媒體播放器，顯示正在播放的內容（標題、藝人、專輯封面、進度）、播放所在的裝置、音量、隨機播放與重複播放。有 Spotify Premium 時可以播放、暫停、跳過、跳轉、調整音量、把播放移到另一台裝置，並播放你的播放清單或任何搜尋結果。使用你自己的 Spotify 開發者應用程式登入，不經過任何第三方。",
+  "capabilities": {
+    "network:http": "登入你的 Spotify 帳戶，透過 Spotify Web API 讀取並控制 Spotify Connect 裝置上的播放，並讀取你的播放清單。播放器卡片的專輯封面由 Runewatt 從 Spotify 的圖片伺服器取得。"
+  },
+  "config": {
+    "client_id": {
+      "title": "用戶端 ID",
+      "description": "來自你在 Spotify 開發者主控台中的應用程式（32 個字母與數字）。這不是機密：登入使用 PKCE，因此不需要用戶端密鑰。"
+    },
+    "redirect_uri": {
+      "title": "重新導向 URI",
+      "description": "必須與你在 Spotify 應用程式中登記的完全相同。HTTPS，或帶連接埠的 127.0.0.1 或 [::1] 上的 HTTP（Spotify 不接受 localhost）。該位址不需要有任何回應。"
+    },
+    "callback_url": {
+      "title": "回呼 URL",
+      "description": "在 Spotify 頁面上同意後，貼上瀏覽器前往的完整位址，包括 code 與 state。儲存後選擇「完成登入」。"
+    },
+    "default_device": {
+      "title": "預設裝置",
+      "description": "沒有裝置在播放時開始播放所用的 Spotify Connect 裝置名稱。留空：上次使用的裝置。"
+    },
+    "poll_seconds": {
+      "title": "播放時更新間隔（秒）",
+      "description": "播放音樂時讀取目前播放內容的頻率。暫停或閒置的播放器每 30 到 120 秒讀取一次，每首歌結束時會立即察覺。"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "連線",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "需要設定",
+          "needs_pairing": "等待登入",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Spotify 只允許你自己建立的應用程式登入，所以你需要在 Spotify 開發者網站建立一個應用程式，並把它的用戶端 ID 填入 Runewatt。Spotify 要求開發者應用程式的擁有者具有 Premium，而且只有擁有者和在 User Management 中加入的帳戶才能登入。控制播放需要 Premium；沒有 Premium 時，播放器只顯示正在播放的內容，不接受操作。登入使用 PKCE，因此沒有用戶端密鑰。重新導向頁面不必成功開啟：把它的位址複製回回呼 URL 即可。儲存的回呼只使用一次，登入成功後即被忽略。",
+    "steps": {
+      "0": "用下方按鈕開啟 Spotify 開發者主控台，登入並選擇 Create app。名稱和說明可隨意填寫。",
+      "1": "在 Redirect URIs 中精確加入 http://127.0.0.1:8888/callback（或你自己的 HTTPS 位址，並在下方同樣填寫）。勾選 Web API，接受條款並儲存。",
+      "2": "開啟應用程式的設定，把用戶端 ID 複製到下方的「用戶端 ID」並儲存。Spotify 接受擁有者的帳戶；其他人請在 User Management 中加入。",
+      "3": "選擇「開始登入」，開啟 Spotify 連結並同意。瀏覽器接著會嘗試開啟一個無法載入的位址：從網址列複製這個完整位址。",
+      "4": "把它貼到回呼 URL，儲存，並在 10 分鐘內選擇「完成登入」。播放器會出現，並以你的 Spotify Connect 裝置作為來源。"
+    },
+    "links": {
+      "0": {
+        "title": "開啟 Spotify 開發者主控台"
+      },
+      "1": {
+        "title": "Spotify 關於重新導向 URI 的規則"
+      }
+    },
+    "actions": {
+      "spotify.authorize": {
+        "title": "開始登入",
+        "description": "產生一個 10 分鐘內有效的 Spotify 登入連結。"
+      },
+      "spotify.finish": {
+        "title": "完成登入",
+        "description": "檢查儲存在設定中的回呼 URL，並用它完成登入。"
+      }
+    }
+  },
+  "ui_pages": {
+    "play": {
+      "title": "在 Spotify 上播放",
+      "components": {
+        "0": {
+          "text": "搜尋框留空進行搜尋可列出你的播放清單，輸入內容則在 Spotify 中搜尋歌曲、專輯、藝人和播放清單。「播放」會在目前正在播放的裝置或預設裝置上開始播放。需要 Spotify Premium。"
+        },
+        "1": {
+          "label": "搜尋 Spotify",
+          "actions": {
+            "0": "播放"
+          }
+        }
+      }
+    }
+  }
+}

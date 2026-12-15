@@ -1,0 +1,1 @@
+{ "client_id": "0123456789abcdef0123456789abcdef", "redirect_uri": "http://127.0.0.1:8888/callback", "default_device": "Living Room", "poll_seconds": 10 }

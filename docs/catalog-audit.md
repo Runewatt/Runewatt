@@ -69,6 +69,10 @@ and spoken announcements through the Default Media Receiver, with native unit te
 framing and status parsing and harness tests against a fake Cast device: 88 integrations and
 two themes. Real Cast devices remain untested. Devices replace their self-signed certificate
 every few days; the `lan:tls:repin` capability (v0.9.31) lets the host follow that.
+Spotify follows: a media player for Spotify Connect over Spotify's Web API, signed in with the
+owner's own developer app (Authorization Code with PKCE), with playlists and search on a plugin
+page, native unit tests and harness tests against a fake Spotify: 89 integrations and two
+themes. Playback commands need Spotify Premium. A live Spotify account remains untested.
 
 | Initially withheld integration | Audit evidence | Requirement to return / current status |
 |---|---|---|
@@ -179,6 +183,7 @@ providers share a test module; the preview module tests only status/contract beh
 | [slack](../plugins/slack/src/lib.rs) | [notifications](../crates/runewatt-plugin-harness/tests/plugins/notifications.rs) | Included |
 | [sofabaton](../plugins/sofabaton/src/lib.rs) | [sofabaton](../crates/runewatt-plugin-harness/tests/plugins/sofabaton.rs) | Included |
 | [sonos](../plugins/sonos/src/lib.rs) | [sonos](../crates/runewatt-plugin-harness/tests/plugins/sonos.rs) | Included |
+| [spotify](../plugins/spotify/src/lib.rs) | [spotify](../crates/runewatt-plugin-harness/tests/plugins/spotify.rs) | Included; live Spotify account verification outstanding |
 | [subzero](../plugins/subzero/src/lib.rs) | [subzero](../crates/runewatt-plugin-harness/tests/plugins/subzero.rs) | Withheld; login challenge and owner/model validation gaps |
 | [switchbot](../plugins/switchbot/src/lib.rs) | [switchbot](../crates/runewatt-plugin-harness/tests/plugins/switchbot.rs) | Included |
 | [tasmota](../plugins/tasmota/src/lib.rs) | [tasmota](../crates/runewatt-plugin-harness/tests/plugins/tasmota.rs) | Included |

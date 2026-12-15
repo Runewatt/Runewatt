@@ -1,0 +1,86 @@
+{
+  "name": "Spotify",
+  "description": "Spotify nos seus dispositivos Spotify Connect: um leitor multimédia com o que está a tocar (título, artista, capa, progresso), o dispositivo onde toca, volume, modo aleatório e repetição. Com o Spotify Premium: reproduzir, pausar, saltar, avançar, ajustar o volume, passar a reprodução para outro dispositivo e reproduzir as suas playlists ou tudo o que procurar. Inicia sessão com a sua própria aplicação de programador do Spotify; nada passa por terceiros.",
+  "capabilities": {
+    "network:http": "Inicia sessão na sua conta Spotify, lê e controla a reprodução nos seus dispositivos Spotify Connect e lê as suas playlists através da Web API do Spotify. O Runewatt obtém as capas dos servidores de imagens do Spotify para o cartão do leitor."
+  },
+  "config": {
+    "client_id": {
+      "title": "Client ID",
+      "description": "O da sua aplicação no painel de programador do Spotify (32 letras e algarismos). Não é secreto: o início de sessão usa PKCE, por isso não é preciso client secret."
+    },
+    "redirect_uri": {
+      "title": "URI de redirecionamento",
+      "description": "Exatamente como registado na sua aplicação Spotify. HTTPS, ou HTTP em 127.0.0.1 ou [::1] com porta (o Spotify recusa localhost). Nada precisa de responder aí."
+    },
+    "callback_url": {
+      "title": "URL de retorno",
+      "description": "Depois de aceitar na página do Spotify, cole o endereço completo para onde o navegador foi, com code e state. Guarde e escolha Concluir início de sessão."
+    },
+    "default_device": {
+      "title": "Dispositivo predefinido",
+      "description": "O dispositivo Spotify Connect onde iniciar a reprodução quando nenhum está a tocar, pelo nome. Vazio: o último usado."
+    },
+    "poll_seconds": {
+      "title": "Atualizar durante a reprodução (segundos)",
+      "description": "Com que frequência se lê o que está a tocar enquanto há música. Leitores em pausa ou inativos são lidos a cada 30 a 120 segundos, e o fim de cada música é detetado de imediato."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Ligação",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Requer configuração",
+          "needs_pairing": "A aguardar início de sessão",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "O Spotify só permite iniciar sessão a partir de uma aplicação criada por si: cria uma no site de programadores do Spotify e indica o Client ID ao Runewatt. O Spotify exige que o dono da aplicação de programador tenha Premium, e só o dono e as contas adicionadas em User Management podem iniciar sessão. Controlar a reprodução requer Premium; sem ele, o leitor mostra o que está a tocar, mas não aceita comandos. O início de sessão usa PKCE, por isso não há client secret. A página de redirecionamento não precisa de carregar: copia o endereço dela para o URL de retorno. O retorno guardado é usado uma vez; após um início de sessão bem-sucedido, é ignorado.",
+    "steps": {
+      "0": "Abra o painel de programador do Spotify com o botão abaixo, inicie sessão e escolha Create app. Qualquer nome e descrição servem.",
+      "1": "Em Redirect URIs, adicione exatamente http://127.0.0.1:8888/callback (ou um endereço HTTPS seu, indicado também abaixo). Assinale Web API, aceite os termos e guarde.",
+      "2": "Abra as definições da aplicação, copie o Client ID para Client ID abaixo e guarde. O Spotify aceita a conta do dono; adicione as outras em User Management.",
+      "3": "Escolha Iniciar sessão, abra a ligação do Spotify e aceite. O navegador tenta então um endereço que não carrega: copie esse endereço completo da barra de endereços.",
+      "4": "Cole-o no URL de retorno, guarde e escolha Concluir início de sessão em 10 minutos. O leitor aparece com os seus dispositivos Spotify Connect como fontes."
+    },
+    "links": {
+      "0": {
+        "title": "Abrir o painel de programador do Spotify"
+      },
+      "1": {
+        "title": "Regras do Spotify para URIs de redirecionamento"
+      }
+    },
+    "actions": {
+      "spotify.authorize": {
+        "title": "Iniciar sessão",
+        "description": "Cria uma ligação de início de sessão do Spotify válida durante 10 minutos."
+      },
+      "spotify.finish": {
+        "title": "Concluir início de sessão",
+        "description": "Verifica o URL de retorno guardado nas definições e conclui o início de sessão com ele."
+      }
+    }
+  },
+  "ui_pages": {
+    "play": {
+      "title": "Reproduzir no Spotify",
+      "components": {
+        "0": {
+          "text": "Pesquise com a caixa vazia para ver as suas playlists, ou escreva para pesquisar no Spotify músicas, álbuns, artistas e playlists. Reproduzir inicia no dispositivo que está a tocar ou no predefinido. Requer Spotify Premium."
+        },
+        "1": {
+          "label": "Pesquisar no Spotify",
+          "actions": {
+            "0": "Reproduzir"
+          }
+        }
+      }
+    }
+  }
+}

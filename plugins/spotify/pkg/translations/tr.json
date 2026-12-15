@@ -1,0 +1,86 @@
+{
+  "name": "Spotify",
+  "description": "Spotify Connect cihazlarınızda Spotify: çalanı (parça adı, sanatçı, albüm kapağı, ilerleme), çaldığı cihazı, ses düzeyini, karıştırmayı ve tekrarı gösteren bir medya oynatıcı. Spotify Premium ile: çal, duraklat, atla, ileri sar, ses düzeyini ayarla, çalmayı başka bir cihaza taşı ve çalma listelerini ya da aradığın her şeyi çal. Kendi Spotify geliştirici uygulamanla oturum açar; hiçbir şey üçüncü taraftan geçmez.",
+  "capabilities": {
+    "network:http": "Spotify hesabında oturum açar, Spotify Connect cihazlarındaki çalmayı okur ve kontrol eder, çalma listelerini Spotify Web API üzerinden okur. Runewatt, oynatıcı kartı için albüm kapaklarını Spotify'ın görsel sunucularından alır."
+  },
+  "config": {
+    "client_id": {
+      "title": "Client ID",
+      "description": "Spotify geliştirici panosundaki uygulamandan (32 harf ve rakam). Gizli değildir: oturum açma PKCE kullanır, client secret gerekmez."
+    },
+    "redirect_uri": {
+      "title": "Yönlendirme URI'si",
+      "description": "Spotify uygulamanda kayıtlı olduğu gibi. HTTPS ya da bağlantı noktasıyla 127.0.0.1 veya [::1] üzerinde HTTP (Spotify localhost'u reddeder). Orada hiçbir şeyin yanıt vermesi gerekmez."
+    },
+    "callback_url": {
+      "title": "Geri dönüş URL'si",
+      "description": "Spotify sayfasında onay verdikten sonra tarayıcının gittiği adresin tamamını code ve state ile birlikte yapıştır. Kaydet, ardından Oturum açmayı bitir'i seç."
+    },
+    "default_device": {
+      "title": "Varsayılan cihaz",
+      "description": "Hiçbiri çalmıyorken çalmanın başlayacağı Spotify Connect cihazı, adıyla. Boş: en son kullanılan."
+    },
+    "poll_seconds": {
+      "title": "Çalarken yenileme (saniye)",
+      "description": "Müzik çalarken neyin çaldığının ne sıklıkla okunacağı. Duraklatılmış veya boşta oynatıcılar 30 ila 120 saniyede bir okunur ve her şarkının sonu anında yakalanır."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Bağlantı",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Kurulum gerekli",
+          "needs_pairing": "Oturum açma bekleniyor",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Spotify yalnızca kendi oluşturduğun bir uygulamayla oturum açılmasına izin verir; bu yüzden Spotify'ın geliştirici sitesinde bir tane oluşturur ve Client ID'sini Runewatt'a verirsin. Spotify, geliştirici uygulamasının sahibinin Premium olmasını şart koşar ve yalnızca sahibi ile User Management'a eklenen hesaplar oturum açabilir. Çalmayı kontrol etmek Premium gerektirir; Premium olmadan oynatıcı çalanı gösterir ama komut almaz. Oturum açma PKCE kullanır, dolayısıyla client secret yoktur. Yönlendirme sayfasının yüklenmesi gerekmez: adresini Geri dönüş URL'sine kopyalarsın. Kaydedilen geri dönüş bir kez kullanılır; başarılı bir oturum açmadan sonra yok sayılır.",
+    "steps": {
+      "0": "Aşağıdaki düğmeyle Spotify'ın geliştirici panosunu aç, oturum aç ve Create app'i seç. Ad ve açıklama serbesttir.",
+      "1": "Redirect URIs altına tam olarak http://127.0.0.1:8888/callback ekle (ya da aşağıya da gireceğin kendi HTTPS adresini). Web API'yi işaretle, koşulları kabul et ve kaydet.",
+      "2": "Uygulamanın ayarlarını aç, Client ID'sini aşağıdaki Client ID alanına kopyala ve kaydet. Spotify sahibin hesabını kabul eder; diğerlerini User Management'a ekle.",
+      "3": "Oturum açmayı başlat'ı seç, Spotify bağlantısını aç ve onayla. Tarayıcı sonra yüklenmeyen bir adresi dener: bu adresin tamamını adres çubuğundan kopyala.",
+      "4": "Bunu Geri dönüş URL'sine yapıştır, kaydet ve 10 dakika içinde Oturum açmayı bitir'i seç. Oynatıcı, Spotify Connect cihazların kaynak olarak listelenmiş şekilde görünür."
+    },
+    "links": {
+      "0": {
+        "title": "Spotify geliştirici panosunu aç"
+      },
+      "1": {
+        "title": "Spotify'ın yönlendirme URI kuralları"
+      }
+    },
+    "actions": {
+      "spotify.authorize": {
+        "title": "Oturum açmayı başlat",
+        "description": "10 dakika geçerli bir Spotify oturum açma bağlantısı oluşturur."
+      },
+      "spotify.finish": {
+        "title": "Oturum açmayı bitir",
+        "description": "Ayarlarda kayıtlı geri dönüş URL'sini denetler ve oturum açmayı onunla tamamlar."
+      }
+    }
+  },
+  "ui_pages": {
+    "play": {
+      "title": "Spotify'da çal",
+      "components": {
+        "0": {
+          "text": "Çalma listelerini görmek için kutu boşken ara ya da Spotify'da şarkı, albüm, sanatçı ve çalma listesi aramak için yaz. Çal, şu anda çalan cihazda veya varsayılan cihazda başlatır. Spotify Premium gerekir."
+        },
+        "1": {
+          "label": "Spotify'da ara",
+          "actions": {
+            "0": "Çal"
+          }
+        }
+      }
+    }
+  }
+}

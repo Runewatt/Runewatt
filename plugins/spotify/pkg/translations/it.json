@@ -1,0 +1,86 @@
+{
+  "name": "Spotify",
+  "description": "Spotify sui tuoi dispositivi Spotify Connect: un lettore multimediale con ciò che è in riproduzione (titolo, artista, copertina, avanzamento), il dispositivo su cui suona, volume, riproduzione casuale e ripetizione. Con Spotify Premium: riproduci, metti in pausa, salta, sposta la posizione, regola il volume, sposta la riproduzione su un altro dispositivo e avvia le tue playlist o qualsiasi cosa cerchi. Accede con la tua app sviluppatore Spotify; nulla passa da terze parti.",
+  "capabilities": {
+    "network:http": "Accede al tuo account Spotify, legge e controlla la riproduzione sui tuoi dispositivi Spotify Connect e legge le tue playlist tramite la Web API di Spotify. Runewatt scarica le copertine dai server di immagini di Spotify per la scheda del lettore."
+  },
+  "config": {
+    "client_id": {
+      "title": "Client ID",
+      "description": "Quello della tua app nella dashboard sviluppatori di Spotify (32 lettere e cifre). Non è segreto: l’accesso usa PKCE, quindi non serve un client secret."
+    },
+    "redirect_uri": {
+      "title": "URI di reindirizzamento",
+      "description": "Esattamente come registrato nella tua app Spotify. HTTPS, oppure HTTP su 127.0.0.1 o [::1] con una porta (Spotify rifiuta localhost). Lì non deve rispondere nulla."
+    },
+    "callback_url": {
+      "title": "URL di ritorno",
+      "description": "Dopo aver accettato nella pagina di Spotify, incolla l’indirizzo completo aperto dal browser, con code e state. Salva, poi scegli Completa l’accesso."
+    },
+    "default_device": {
+      "title": "Dispositivo predefinito",
+      "description": "Il dispositivo Spotify Connect su cui avviare la riproduzione quando non suona niente, per nome. Vuoto: l’ultimo usato."
+    },
+    "poll_seconds": {
+      "title": "Aggiornamento durante la riproduzione (secondi)",
+      "description": "Ogni quanto si legge cosa suona mentre c’è musica. I lettori in pausa o inattivi vengono letti ogni 30-120 secondi, e la fine di ogni brano viene colta subito."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Connessione",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Configurazione necessaria",
+          "needs_pairing": "In attesa di accesso",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Spotify permette l’accesso solo a un’app creata da te: ne crei una sul sito sviluppatori di Spotify e dai a Runewatt il suo Client ID. Spotify richiede che il proprietario dell’app sviluppatore abbia Premium, e solo il proprietario e gli account aggiunti in User Management possono accedere. Controllare la riproduzione richiede Premium; senza, il lettore mostra cosa suona ma non accetta comandi. L’accesso usa PKCE, quindi non c’è client secret. La pagina di reindirizzamento non deve caricarsi: ne copi l’indirizzo nell’URL di ritorno. Il ritorno salvato si usa una volta sola; dopo un accesso riuscito viene ignorato.",
+    "steps": {
+      "0": "Apri la dashboard sviluppatori di Spotify con il pulsante qui sotto, accedi e scegli Create app. Nome e descrizione a piacere.",
+      "1": "In Redirect URIs aggiungi esattamente http://127.0.0.1:8888/callback (o un tuo indirizzo HTTPS, da inserire anche qui sotto). Spunta Web API, accetta i termini e salva.",
+      "2": "Apri le impostazioni dell’app, copia il suo Client ID in Client ID qui sotto e salva. Spotify accetta l’account del proprietario; aggiungi gli altri in User Management.",
+      "3": "Scegli Avvia l’accesso, apri il link di Spotify e accetta. Il browser prova poi un indirizzo che non si carica: copia l’intero indirizzo dalla barra degli indirizzi.",
+      "4": "Incollalo nell’URL di ritorno, salva e scegli Completa l’accesso entro 10 minuti. Il lettore compare con i tuoi dispositivi Spotify Connect come sorgenti."
+    },
+    "links": {
+      "0": {
+        "title": "Apri la dashboard sviluppatori di Spotify"
+      },
+      "1": {
+        "title": "Regole di Spotify per gli URI di reindirizzamento"
+      }
+    },
+    "actions": {
+      "spotify.authorize": {
+        "title": "Avvia l’accesso",
+        "description": "Crea un link di accesso a Spotify valido 10 minuti."
+      },
+      "spotify.finish": {
+        "title": "Completa l’accesso",
+        "description": "Controlla l’URL di ritorno salvato nelle impostazioni e completa l’accesso con esso."
+      }
+    }
+  },
+  "ui_pages": {
+    "play": {
+      "title": "Riproduci su Spotify",
+      "components": {
+        "0": {
+          "text": "Cerca con la casella vuota per vedere le tue playlist, oppure scrivi per cercare su Spotify brani, album, artisti e playlist. Riproduci lo avvia sul dispositivo che sta suonando o su quello predefinito. Richiede Spotify Premium."
+        },
+        "1": {
+          "label": "Cerca su Spotify",
+          "actions": {
+            "0": "Riproduci"
+          }
+        }
+      }
+    }
+  }
+}

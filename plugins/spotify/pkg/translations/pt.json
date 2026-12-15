@@ -1,0 +1,86 @@
+{
+  "name": "Spotify",
+  "description": "Spotify nos seus dispositivos Spotify Connect: um player de mídia com o que está tocando (título, artista, capa, progresso), o dispositivo em que toca, volume, modo aleatório e repetição. Com o Spotify Premium: tocar, pausar, pular, avançar, ajustar o volume, passar a reprodução para outro dispositivo e tocar suas playlists ou qualquer coisa que você buscar. Entra com o seu próprio app de desenvolvedor do Spotify; nada passa por terceiros.",
+  "capabilities": {
+    "network:http": "Entra na sua conta do Spotify, lê e controla a reprodução nos seus dispositivos Spotify Connect e lê suas playlists pela Web API do Spotify. O Runewatt busca as capas nos servidores de imagens do Spotify para o card do player."
+  },
+  "config": {
+    "client_id": {
+      "title": "Client ID",
+      "description": "O do seu app no painel de desenvolvedor do Spotify (32 letras e dígitos). Não é segredo: o login usa PKCE, então não é preciso client secret."
+    },
+    "redirect_uri": {
+      "title": "URI de redirecionamento",
+      "description": "Exatamente como registrado no seu app do Spotify. HTTPS, ou HTTP em 127.0.0.1 ou [::1] com porta (o Spotify recusa localhost). Nada precisa responder ali."
+    },
+    "callback_url": {
+      "title": "URL de retorno",
+      "description": "Depois de concordar na página do Spotify, cole o endereço completo para onde o navegador foi, com code e state. Salve e escolha Concluir login."
+    },
+    "default_device": {
+      "title": "Dispositivo padrão",
+      "description": "O dispositivo Spotify Connect onde começar a tocar quando nenhum estiver tocando, pelo nome. Vazio: o último usado."
+    },
+    "poll_seconds": {
+      "title": "Atualizar durante a reprodução (segundos)",
+      "description": "Com que frequência se lê o que está tocando enquanto há música. Players pausados ou parados são lidos a cada 30 a 120 segundos, e o fim de cada música é percebido na hora."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Conexão",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Precisa de configuração",
+          "needs_pairing": "Aguardando login",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "O Spotify só permite login por um app que você mesmo cria, então você cria um no site de desenvolvedores do Spotify e informa o Client ID ao Runewatt. O Spotify exige que o dono do app de desenvolvedor tenha Premium, e só o dono e as contas adicionadas em User Management podem entrar. Controlar a reprodução exige Premium; sem ele, o player mostra o que está tocando, mas não aceita comandos. O login usa PKCE, então não há client secret. A página de redirecionamento não precisa carregar: você copia o endereço dela para a URL de retorno. O retorno salvo é usado uma vez; depois de um login bem-sucedido, é ignorado.",
+    "steps": {
+      "0": "Abra o painel de desenvolvedor do Spotify pelo botão abaixo, entre e escolha Create app. Qualquer nome e descrição servem.",
+      "1": "Em Redirect URIs, adicione exatamente http://127.0.0.1:8888/callback (ou um endereço HTTPS seu, informado também abaixo). Marque Web API, aceite os termos e salve.",
+      "2": "Abra as configurações do app, copie o Client ID para Client ID abaixo e salve. O Spotify aceita a conta do dono; adicione as outras em User Management.",
+      "3": "Escolha Iniciar login, abra o link do Spotify e concorde. O navegador tenta então um endereço que não carrega: copie esse endereço inteiro da barra de endereços.",
+      "4": "Cole na URL de retorno, salve e escolha Concluir login em até 10 minutos. O player aparece com seus dispositivos Spotify Connect como fontes."
+    },
+    "links": {
+      "0": {
+        "title": "Abrir o painel de desenvolvedor do Spotify"
+      },
+      "1": {
+        "title": "Regras do Spotify para URIs de redirecionamento"
+      }
+    },
+    "actions": {
+      "spotify.authorize": {
+        "title": "Iniciar login",
+        "description": "Cria um link de login do Spotify válido por 10 minutos."
+      },
+      "spotify.finish": {
+        "title": "Concluir login",
+        "description": "Confere a URL de retorno salva nas configurações e conclui o login com ela."
+      }
+    }
+  },
+  "ui_pages": {
+    "play": {
+      "title": "Tocar no Spotify",
+      "components": {
+        "0": {
+          "text": "Busque com a caixa vazia para ver suas playlists, ou digite para buscar no Spotify músicas, álbuns, artistas e playlists. Tocar inicia no dispositivo que está tocando agora, ou no padrão. Requer Spotify Premium."
+        },
+        "1": {
+          "label": "Buscar no Spotify",
+          "actions": {
+            "0": "Tocar"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "name": "Spotify",
+  "description": "Spotify Spotify Connect -laitteillasi: mediasoitin, jossa näkyy mitä soi (kappale, artisti, kansikuva, edistyminen), laite jolla se soi, äänenvoimakkuus, satunnaistoisto ja uudelleentoisto. Spotify Premiumilla: toista, keskeytä, ohita, siirry kappaleessa, säädä äänenvoimakkuutta, siirrä toisto toiselle laitteelle ja toista soittolistojasi tai mitä tahansa hakemaasi. Kirjautuu omalla Spotify-kehittäjäsovelluksellasi; mikään ei kulje kolmannen osapuolen kautta.",
+  "capabilities": {
+    "network:http": "Kirjautuu Spotify-tilillesi, lukee ja ohjaa toistoa Spotify Connect -laitteillasi ja lukee soittolistasi Spotifyn Web API:n kautta. Runewatt hakee kansikuvat Spotifyn kuvapalvelimilta soitinkorttia varten."
+  },
+  "config": {
+    "client_id": {
+      "title": "Client ID",
+      "description": "Sovelluksestasi Spotifyn kehittäjäpaneelissa (32 kirjainta ja numeroa). Ei salaisuus: kirjautuminen käyttää PKCE:tä, joten client secretiä ei tarvita."
+    },
+    "redirect_uri": {
+      "title": "Uudelleenohjaus-URI",
+      "description": "Täsmälleen kuten Spotify-sovellukseesi rekisteröity. HTTPS tai HTTP osoitteessa 127.0.0.1 tai [::1] porttinumeron kanssa (Spotify ei hyväksy localhostia). Siellä ei tarvitse vastata mikään."
+    },
+    "callback_url": {
+      "title": "Paluu-URL",
+      "description": "Kun olet hyväksynyt Spotifyn sivulla, liitä koko osoite, johon selain siirtyi, code- ja state-arvoineen. Tallenna ja valitse sitten Viimeistele kirjautuminen."
+    },
+    "default_device": {
+      "title": "Oletuslaite",
+      "description": "Spotify Connect -laite, jolla toisto aloitetaan, kun mikään ei soi, nimen mukaan. Tyhjä: viimeksi käytetty."
+    },
+    "poll_seconds": {
+      "title": "Päivitys toiston aikana (sekuntia)",
+      "description": "Kuinka usein luetaan, mitä soi, kun musiikkia soi. Keskeytetyt tai jouten olevat soittimet luetaan 30–120 sekunnin välein, ja jokaisen kappaleen loppu huomataan heti."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Yhteys",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Vaatii määritystä",
+          "needs_pairing": "Odottaa kirjautumista",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Spotify sallii kirjautumisen vain itse luomallasi sovelluksella, joten luot sellaisen Spotifyn kehittäjäsivustolla ja annat Runewattille sen Client ID:n. Spotify vaatii, että kehittäjäsovelluksen omistajalla on Premium, ja vain omistaja sekä User Managementiin lisätyt tilit voivat kirjautua. Toiston ohjaaminen vaatii Premiumin; ilman sitä soitin näyttää, mitä soi, mutta ei ota vastaan komentoja. Kirjautuminen käyttää PKCE:tä, joten client secretiä ei ole. Uudelleenohjaussivun ei tarvitse latautua: kopioit sen osoitteen takaisin Paluu-URL-kenttään. Tallennettu paluuosoite käytetään kerran; onnistuneen kirjautumisen jälkeen se jätetään huomiotta.",
+    "steps": {
+      "0": "Avaa Spotifyn kehittäjäpaneeli alla olevalla painikkeella, kirjaudu ja valitse Create app. Nimi ja kuvaus ovat vapaat.",
+      "1": "Lisää kohtaan Redirect URIs täsmälleen http://127.0.0.1:8888/callback (tai oma HTTPS-osoite, jonka annat myös alla). Valitse Web API, hyväksy ehdot ja tallenna.",
+      "2": "Avaa sovelluksen asetukset, kopioi sen Client ID alla olevaan Client ID -kenttään ja tallenna. Spotify hyväksyy omistajan tilin; lisää muut kohtaan User Management.",
+      "3": "Valitse Aloita kirjautuminen, avaa Spotify-linkki ja hyväksy. Selain yrittää sitten osoitetta, joka ei lataudu: kopioi koko osoite osoiteriviltä.",
+      "4": "Liitä se Paluu-URL-kenttään, tallenna ja valitse Viimeistele kirjautuminen 10 minuutin kuluessa. Soitin ilmestyy, ja Spotify Connect -laitteesi ovat sen lähteinä."
+    },
+    "links": {
+      "0": {
+        "title": "Avaa Spotifyn kehittäjäpaneeli"
+      },
+      "1": {
+        "title": "Spotifyn säännöt uudelleenohjaus-URI:ille"
+      }
+    },
+    "actions": {
+      "spotify.authorize": {
+        "title": "Aloita kirjautuminen",
+        "description": "Luo Spotify-kirjautumislinkin, joka on voimassa 10 minuuttia."
+      },
+      "spotify.finish": {
+        "title": "Viimeistele kirjautuminen",
+        "description": "Tarkistaa asetuksiin tallennetun paluu-URL:n ja viimeistelee kirjautumisen sillä."
+      }
+    }
+  },
+  "ui_pages": {
+    "play": {
+      "title": "Toista Spotifyssa",
+      "components": {
+        "0": {
+          "text": "Hae tyhjällä kentällä nähdäksesi soittolistasi, tai kirjoita hakeaksesi Spotifysta kappaleita, albumeja, artisteja ja soittolistoja. Toista aloittaa sen laitteella, joka soi nyt, tai oletuslaitteella. Vaatii Spotify Premiumin."
+        },
+        "1": {
+          "label": "Hae Spotifysta",
+          "actions": {
+            "0": "Toista"
+          }
+        }
+      }
+    }
+  }
+}

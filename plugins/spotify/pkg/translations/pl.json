@@ -1,0 +1,86 @@
+{
+  "name": "Spotify",
+  "description": "Spotify na Twoich urządzeniach Spotify Connect: odtwarzacz multimedialny z tym, co gra (tytuł, wykonawca, okładka, postęp), urządzeniem, na którym gra, głośnością, losowaniem i powtarzaniem. Ze Spotify Premium: odtwarzaj, wstrzymuj, przewijaj, przechodź dalej, ustawiaj głośność, przenoś odtwarzanie na inne urządzenie i odtwarzaj swoje playlisty lub cokolwiek wyszukasz. Loguje się przez Twoją własną aplikację deweloperską Spotify; nic nie przechodzi przez osoby trzecie.",
+  "capabilities": {
+    "network:http": "Loguje się na Twoje konto Spotify, odczytuje i steruje odtwarzaniem na Twoich urządzeniach Spotify Connect oraz odczytuje Twoje playlisty przez Web API Spotify. Runewatt pobiera okładki z serwerów obrazów Spotify na kartę odtwarzacza."
+  },
+  "config": {
+    "client_id": {
+      "title": "Client ID",
+      "description": "Z Twojej aplikacji w panelu deweloperskim Spotify (32 litery i cyfry). To nie sekret: logowanie używa PKCE, więc client secret nie jest potrzebny."
+    },
+    "redirect_uri": {
+      "title": "URI przekierowania",
+      "description": "Dokładnie taki, jak zarejestrowany w Twojej aplikacji Spotify. HTTPS albo HTTP na 127.0.0.1 lub [::1] z portem (Spotify odrzuca localhost). Nic nie musi tam odpowiadać."
+    },
+    "callback_url": {
+      "title": "Adres zwrotny",
+      "description": "Po zaakceptowaniu na stronie Spotify wklej pełny adres, na który przeszła przeglądarka, z parametrami code i state. Zapisz, a potem wybierz Dokończ logowanie."
+    },
+    "default_device": {
+      "title": "Urządzenie domyślne",
+      "description": "Urządzenie Spotify Connect, na którym ma ruszyć odtwarzanie, gdy nic nie gra, według nazwy. Puste: ostatnio używane."
+    },
+    "poll_seconds": {
+      "title": "Odświeżanie podczas odtwarzania (sekundy)",
+      "description": "Jak często odczytywane jest to, co gra, gdy leci muzyka. Wstrzymane lub bezczynne odtwarzacze są odczytywane co 30–120 sekund, a koniec każdego utworu jest wychwytywany od razu."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Połączenie",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Wymaga konfiguracji",
+          "needs_pairing": "Czeka na logowanie",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Spotify pozwala logować się tylko przez aplikację utworzoną przez Ciebie, więc tworzysz ją na stronie dla deweloperów Spotify i podajesz Runewatt jej Client ID. Spotify wymaga, by właściciel aplikacji deweloperskiej miał Premium, a zalogować mogą się tylko właściciel i konta dodane w User Management. Sterowanie odtwarzaniem wymaga Premium; bez niego odtwarzacz pokazuje, co gra, ale nie przyjmuje poleceń. Logowanie używa PKCE, więc nie ma client secret. Strona przekierowania nie musi się wczytać: kopiujesz jej adres z powrotem do pola Adres zwrotny. Zapisany adres zwrotny jest używany raz; po udanym logowaniu jest pomijany.",
+    "steps": {
+      "0": "Otwórz panel deweloperski Spotify przyciskiem poniżej, zaloguj się i wybierz Create app. Nazwa i opis są dowolne.",
+      "1": "W Redirect URIs dodaj dokładnie http://127.0.0.1:8888/callback (albo własny adres HTTPS, wpisany też poniżej). Zaznacz Web API, zaakceptuj warunki i zapisz.",
+      "2": "Otwórz ustawienia aplikacji, skopiuj jej Client ID do pola Client ID poniżej i zapisz. Spotify przyjmuje konto właściciela; inne dodaj w User Management.",
+      "3": "Wybierz Rozpocznij logowanie, otwórz link Spotify i zaakceptuj. Przeglądarka spróbuje wtedy adresu, który się nie wczyta: skopiuj cały ten adres z paska adresu.",
+      "4": "Wklej go w polu Adres zwrotny, zapisz i w ciągu 10 minut wybierz Dokończ logowanie. Pojawi się odtwarzacz z Twoimi urządzeniami Spotify Connect jako źródłami."
+    },
+    "links": {
+      "0": {
+        "title": "Otwórz panel deweloperski Spotify"
+      },
+      "1": {
+        "title": "Zasady Spotify dotyczące URI przekierowania"
+      }
+    },
+    "actions": {
+      "spotify.authorize": {
+        "title": "Rozpocznij logowanie",
+        "description": "Tworzy link logowania do Spotify ważny przez 10 minut."
+      },
+      "spotify.finish": {
+        "title": "Dokończ logowanie",
+        "description": "Sprawdza adres zwrotny zapisany w ustawieniach i kończy nim logowanie."
+      }
+    }
+  },
+  "ui_pages": {
+    "play": {
+      "title": "Odtwarzaj w Spotify",
+      "components": {
+        "0": {
+          "text": "Wyszukaj z pustym polem, by zobaczyć swoje playlisty, albo wpisz tekst, by szukać w Spotify utworów, albumów, wykonawców i playlist. Odtwórz uruchamia je na urządzeniu, które teraz gra, lub na domyślnym. Wymaga Spotify Premium."
+        },
+        "1": {
+          "label": "Szukaj w Spotify",
+          "actions": {
+            "0": "Odtwórz"
+          }
+        }
+      }
+    }
+  }
+}

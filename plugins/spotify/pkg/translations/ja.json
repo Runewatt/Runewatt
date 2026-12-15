@@ -1,0 +1,86 @@
+{
+  "name": "Spotify",
+  "description": "Spotify Connect デバイス上の Spotify：再生中の内容（タイトル、アーティスト、アルバムアート、再生位置）、再生しているデバイス、音量、シャッフル、リピートを表示するメディアプレーヤー。Spotify Premium なら、再生、一時停止、スキップ、シーク、音量調整、別のデバイスへの再生の移動、プレイリストや検索したものの再生ができます。自分で作成した Spotify 開発者アプリでサインインし、第三者を経由しません。",
+  "capabilities": {
+    "network:http": "Spotify アカウントにサインインし、Spotify の Web API を通じて Spotify Connect デバイスの再生を読み取って操作し、プレイリストを読み取ります。プレーヤーカード用のアルバムアートは Runewatt が Spotify の画像サーバーから取得します。"
+  },
+  "config": {
+    "client_id": {
+      "title": "クライアント ID",
+      "description": "Spotify の開発者ダッシュボードにある自分のアプリのもの（英数字 32 文字）。秘密ではありません。サインインは PKCE を使うため、クライアントシークレットは不要です。"
+    },
+    "redirect_uri": {
+      "title": "リダイレクト URI",
+      "description": "Spotify アプリに登録したものと完全に同じにします。HTTPS、またはポート付きの 127.0.0.1 か [::1] への HTTP（localhost は Spotify が拒否します）。そこで何かが応答する必要はありません。"
+    },
+    "callback_url": {
+      "title": "コールバック URL",
+      "description": "Spotify のページで同意した後、ブラウザが移動したアドレス全体を code と state ごと貼り付けます。保存してから「サインインを完了」を選びます。"
+    },
+    "default_device": {
+      "title": "既定のデバイス",
+      "description": "何も再生していないときに再生を始める Spotify Connect デバイスの名前。空欄なら最後に使ったデバイス。"
+    },
+    "poll_seconds": {
+      "title": "再生中の更新間隔（秒）",
+      "description": "音楽の再生中に再生内容を読み取る頻度。一時停止中やアイドル中のプレーヤーは 30〜120 秒ごとに読み取り、各曲の終わりはすぐに捉えます。"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "接続",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "設定が必要",
+          "needs_pairing": "サインイン待ち",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Spotify は自分で作成したアプリからのサインインしか許可しないため、Spotify の開発者サイトでアプリを作り、そのクライアント ID を Runewatt に入力します。Spotify は開発者アプリの所有者に Premium を求めており、サインインできるのは所有者と User Management に追加したアカウントだけです。再生の操作には Premium が必要で、Premium がない場合、プレーヤーは再生内容を表示しますが操作は受け付けません。サインインは PKCE を使うため、クライアントシークレットはありません。リダイレクト先のページは表示されなくてかまいません。そのアドレスをコールバック URL にコピーします。保存したコールバックは一度だけ使われ、サインインに成功した後は無視されます。",
+    "steps": {
+      "0": "下のボタンで Spotify の開発者ダッシュボードを開いてサインインし、Create app を選びます。名前と説明は自由です。",
+      "1": "Redirect URIs に http://127.0.0.1:8888/callback を正確に追加します（または自分の HTTPS アドレスを追加し、下にも入力します）。Web API にチェックを入れ、規約に同意して保存します。",
+      "2": "アプリの設定を開き、クライアント ID を下のクライアント ID にコピーして保存します。Spotify は所有者のアカウントを受け付けます。ほかの人は User Management に追加してください。",
+      "3": "「サインインを開始」を選び、Spotify のリンクを開いて同意します。ブラウザは表示されないアドレスに移動するので、そのアドレスをアドレスバーから丸ごとコピーします。",
+      "4": "それをコールバック URL に貼り付けて保存し、10 分以内に「サインインを完了」を選びます。Spotify Connect デバイスをソースとするプレーヤーが表示されます。"
+    },
+    "links": {
+      "0": {
+        "title": "Spotify の開発者ダッシュボードを開く"
+      },
+      "1": {
+        "title": "リダイレクト URI に関する Spotify のルール"
+      }
+    },
+    "actions": {
+      "spotify.authorize": {
+        "title": "サインインを開始",
+        "description": "10 分間有効な Spotify のサインインリンクを作成します。"
+      },
+      "spotify.finish": {
+        "title": "サインインを完了",
+        "description": "設定に保存したコールバック URL を確認し、それを使ってサインインを完了します。"
+      }
+    }
+  },
+  "ui_pages": {
+    "play": {
+      "title": "Spotify で再生",
+      "components": {
+        "0": {
+          "text": "空欄のまま検索するとプレイリストが表示され、入力すると Spotify で曲、アルバム、アーティスト、プレイリストを検索します。「再生」は今再生中のデバイスか既定のデバイスで再生を始めます。Spotify Premium が必要です。"
+        },
+        "1": {
+          "label": "Spotify を検索",
+          "actions": {
+            "0": "再生"
+          }
+        }
+      }
+    }
+  }
+}

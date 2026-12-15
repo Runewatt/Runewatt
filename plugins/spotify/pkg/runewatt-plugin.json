@@ -1,0 +1,145 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.spotify",
+  "name": "Spotify",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "description": "Spotify on your Spotify Connect devices: a media player with what is playing (title, artist, album art, progress), the device it plays on, volume, shuffle and repeat. With Spotify Premium: play, pause, skip, seek, set the volume, move playback to another device, and play your playlists or anything you search for. Signs in to your own Spotify developer app; nothing goes through a third party.",
+  "authors": ["Runewatt contributors"],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "icon": "assets/icon.svg",
+  "domains": ["spotify"],
+  "entity_domains": ["media_player", "sensor"],
+  "setup": {
+    "instructions": "Spotify only lets an app you create yourself sign in, so you make one on Spotify's developer site and give Runewatt its Client ID. Spotify requires the developer app's owner to have Premium, and only the owner and the accounts added under User Management in that app can sign in. Controlling playback needs Premium; without it the player shows what plays but takes no commands. Sign-in uses PKCE, so there is no client secret. The redirect page does not need to load: you copy its address back into Callback URL. The saved callback is used once; after a successful sign-in it is ignored.",
+    "status_entity": { "domain": "sensor", "unique_id": "connection" },
+    "test_service": "spotify.test_connection",
+    "steps": [
+      "Open Spotify's developer dashboard with the button below, sign in, and choose Create app. Any name and description will do.",
+      "Under Redirect URIs add http://127.0.0.1:8888/callback exactly (or an HTTPS address of yours, entered below as well). Tick Web API, accept the terms and save.",
+      "Open the app's settings, copy its Client ID into Client ID below, and save. Spotify accepts the owner's account; add anyone else's under User Management.",
+      "Choose Start sign-in, open the Spotify link and choose Agree. The browser then tries an address that does not load: copy that whole address from the address bar.",
+      "Paste it into Callback URL, save, and choose Finish sign-in within 10 minutes. The player appears with your Spotify Connect devices as its sources."
+    ],
+    "links": [
+      { "title": "Open Spotify's developer dashboard", "url": "https://developer.spotify.com/dashboard" },
+      { "title": "Spotify's rules for redirect URIs", "url": "https://developer.spotify.com/documentation/web-api/concepts/redirect_uri" }
+    ],
+    "help_fields": ["client_id", "redirect_uri"],
+    "actions": [
+      { "service": "spotify.authorize", "title": "Start sign-in", "description": "Make a Spotify sign-in link, valid for 10 minutes." },
+      { "service": "spotify.finish", "title": "Finish sign-in", "description": "Check the Callback URL saved in Settings and finish signing in with it." }
+    ]
+  },
+  "capabilities": [
+    {
+      "capability": "network:http",
+      "reason": "Signs in to your Spotify account, reads and controls playback on your Spotify Connect devices, and reads your playlists through Spotify's Web API. Runewatt fetches album art from Spotify's image servers for the player card."
+    }
+  ],
+  "network": {
+    "allow": ["accounts.spotify.com", "api.spotify.com", "i.scdn.co", "mosaic.scdn.co", "image-cdn-ak.spotifycdn.com", "image-cdn-fa.spotifycdn.com"]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "client_id": {
+        "type": "string",
+        "maxLength": 64,
+        "title": "Client ID",
+        "description": "From your app on Spotify's developer dashboard (32 letters and digits). Not a secret: sign-in uses PKCE, so no client secret is needed."
+      },
+      "redirect_uri": {
+        "type": "string",
+        "maxLength": 300,
+        "default": "http://127.0.0.1:8888/callback",
+        "title": "Redirect URI",
+        "description": "Exactly as registered in your Spotify app. HTTPS, or HTTP on 127.0.0.1 or [::1] with a port (Spotify refuses localhost). Nothing has to answer there."
+      },
+      "callback_url": {
+        "type": "string",
+        "format": "password",
+        "maxLength": 4096,
+        "title": "Callback URL",
+        "description": "After choosing Agree on Spotify's page, paste the full address the browser went to, with its code and state. Save, then choose Finish sign-in."
+      },
+      "default_device": {
+        "type": "string",
+        "maxLength": 100,
+        "title": "Default device",
+        "description": "The Spotify Connect device to start playback on when none is playing, by name. Empty: the last one used."
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 10,
+        "minimum": 5,
+        "maximum": 120,
+        "title": "Refresh while playing (seconds)",
+        "description": "How often what is playing is read while music plays. Paused or idle players are read every 30 to 120 seconds, and each song's end is caught as it happens."
+      }
+    }
+  },
+  "ui_pages": [
+    {
+      "id": "play",
+      "title": "Play on Spotify",
+      "icon": "mdi:spotify",
+      "placements": ["page", "entity", "card"],
+      "entity_domains": ["media_player"],
+      "services": ["spotify.search", "spotify.play"],
+      "components": [
+        {
+          "type": "text",
+          "text": "Search with an empty box to list your playlists, or type to search Spotify for songs, albums, artists and playlists. Play starts it on the device playing now, or on the default device. Needs Spotify Premium."
+        },
+        {
+          "type": "search",
+          "label": "Search Spotify",
+          "service": "spotify.search",
+          "actions": [{ "label": "Play", "service": "spotify.play" }]
+        }
+      ]
+    }
+  ],
+  "translations": {
+    "en": "translations/en.json",
+    "cs": "translations/cs.json",
+    "da": "translations/da.json",
+    "de": "translations/de.json",
+    "el": "translations/el.json",
+    "es": "translations/es.json",
+    "fi": "translations/fi.json",
+    "fr": "translations/fr.json",
+    "it": "translations/it.json",
+    "ja": "translations/ja.json",
+    "ko": "translations/ko.json",
+    "nb": "translations/nb.json",
+    "nl": "translations/nl.json",
+    "pl": "translations/pl.json",
+    "pt-PT": "translations/pt-PT.json",
+    "pt": "translations/pt.json",
+    "sv": "translations/sv.json",
+    "tr": "translations/tr.json",
+    "uk": "translations/uk.json",
+    "zh-Hans": "translations/zh-Hans.json",
+    "zh-Hant": "translations/zh-Hant.json"
+  },
+  "keywords": ["Spotify", "Spotify Connect", "music", "playlist", "podcast", "media", "speaker", "cloud"],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 256
+  },
+  "dashboard_suggestion": {
+    "title": "Spotify",
+    "icon": "mdi:spotify",
+    "sections": [
+      {
+        "title": "Now playing",
+        "icon": "mdi:spotify",
+        "domains": ["media_player"]
+      }
+    ]
+  }
+}

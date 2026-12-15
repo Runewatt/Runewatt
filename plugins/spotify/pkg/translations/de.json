@@ -1,0 +1,86 @@
+{
+  "name": "Spotify",
+  "description": "Spotify auf deinen Spotify-Connect-Geräten: ein Mediaplayer mit dem, was gerade läuft (Titel, Interpret, Albumcover, Fortschritt), dem Gerät, auf dem es läuft, Lautstärke, Zufallswiedergabe und Wiederholen. Mit Spotify Premium: abspielen, pausieren, überspringen, spulen, die Lautstärke ändern, die Wiedergabe auf ein anderes Gerät verschieben und deine Playlists oder alles Gesuchte abspielen. Meldet sich bei deiner eigenen Spotify-Entwickler-App an; nichts läuft über Dritte.",
+  "capabilities": {
+    "network:http": "Meldet sich bei deinem Spotify-Konto an, liest und steuert die Wiedergabe auf deinen Spotify-Connect-Geräten und liest deine Playlists über die Web-API von Spotify. Runewatt lädt Albumcover für die Player-Karte von den Bildservern von Spotify."
+  },
+  "config": {
+    "client_id": {
+      "title": "Client-ID",
+      "description": "Aus deiner App im Entwickler-Dashboard von Spotify (32 Buchstaben und Ziffern). Kein Geheimnis: Die Anmeldung nutzt PKCE, ein Client-Secret ist nicht nötig."
+    },
+    "redirect_uri": {
+      "title": "Redirect-URI",
+      "description": "Genau wie in deiner Spotify-App eingetragen. HTTPS oder HTTP auf 127.0.0.1 bzw. [::1] mit Port (localhost lehnt Spotify ab). Dort muss nichts antworten."
+    },
+    "callback_url": {
+      "title": "Callback-URL",
+      "description": "Nachdem du auf der Seite von Spotify zugestimmt hast, füge die vollständige Adresse ein, die der Browser aufgerufen hat, mit Code und State. Speichern, dann „Anmeldung abschließen“ wählen."
+    },
+    "default_device": {
+      "title": "Standardgerät",
+      "description": "Das Spotify-Connect-Gerät, auf dem die Wiedergabe startet, wenn keines spielt, nach Name. Leer: das zuletzt benutzte."
+    },
+    "poll_seconds": {
+      "title": "Aktualisieren während der Wiedergabe (Sekunden)",
+      "description": "Wie oft gelesen wird, was läuft, solange Musik spielt. Pausierte oder inaktive Player werden alle 30 bis 120 Sekunden gelesen, und das Ende jedes Songs wird sofort erkannt."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Verbindung",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Einrichtung nötig",
+          "needs_pairing": "Wartet auf Anmeldung",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Spotify lässt nur eine selbst erstellte App anmelden. Du legst also auf der Entwicklerseite von Spotify eine an und gibst Runewatt ihre Client-ID. Spotify verlangt, dass der Besitzer der Entwickler-App Premium hat, und nur der Besitzer und die unter User Management eingetragenen Konten können sich anmelden. Die Wiedergabe zu steuern braucht Premium; ohne zeigt der Player, was läuft, nimmt aber keine Befehle an. Die Anmeldung nutzt PKCE, es gibt also kein Client-Secret. Die Weiterleitungsseite muss nicht laden: Du kopierst ihre Adresse zurück in die Callback-URL. Der gespeicherte Callback wird einmal benutzt und nach erfolgreicher Anmeldung ignoriert.",
+    "steps": {
+      "0": "Öffne mit der Schaltfläche unten das Entwickler-Dashboard von Spotify, melde dich an und wähle Create app. Name und Beschreibung sind beliebig.",
+      "1": "Füge unter Redirect URIs genau http://127.0.0.1:8888/callback hinzu (oder eine eigene HTTPS-Adresse, die du auch unten einträgst). Hake Web API an, akzeptiere die Bedingungen und speichere.",
+      "2": "Öffne die Einstellungen der App, kopiere ihre Client-ID unten in Client-ID und speichere. Spotify akzeptiert das Konto des Besitzers; trage andere unter User Management ein.",
+      "3": "Wähle „Anmeldung starten“, öffne den Spotify-Link und stimme zu. Der Browser ruft dann eine Adresse auf, die nicht lädt: Kopiere diese ganze Adresse aus der Adressleiste.",
+      "4": "Füge sie in die Callback-URL ein, speichere und wähle innerhalb von 10 Minuten „Anmeldung abschließen“. Der Player erscheint mit deinen Spotify-Connect-Geräten als Quellen."
+    },
+    "links": {
+      "0": {
+        "title": "Entwickler-Dashboard von Spotify öffnen"
+      },
+      "1": {
+        "title": "Regeln von Spotify für Redirect-URIs"
+      }
+    },
+    "actions": {
+      "spotify.authorize": {
+        "title": "Anmeldung starten",
+        "description": "Erstellt einen Spotify-Anmeldelink, 10 Minuten gültig."
+      },
+      "spotify.finish": {
+        "title": "Anmeldung abschließen",
+        "description": "Prüft die in den Einstellungen gespeicherte Callback-URL und schließt damit die Anmeldung ab."
+      }
+    }
+  },
+  "ui_pages": {
+    "play": {
+      "title": "Auf Spotify abspielen",
+      "components": {
+        "0": {
+          "text": "Suche mit leerem Feld, um deine Playlists zu sehen, oder gib etwas ein, um Spotify nach Songs, Alben, Künstlern und Playlists zu durchsuchen. „Abspielen“ startet es auf dem gerade spielenden Gerät oder dem Standardgerät. Braucht Spotify Premium."
+        },
+        "1": {
+          "label": "Spotify durchsuchen",
+          "actions": {
+            "0": "Abspielen"
+          }
+        }
+      }
+    }
+  }
+}

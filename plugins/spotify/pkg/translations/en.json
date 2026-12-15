@@ -1,0 +1,15 @@
+{
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Connection",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Needs setup",
+          "needs_pairing": "Waiting for sign-in",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  }
+}

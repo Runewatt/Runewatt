@@ -1,0 +1,86 @@
+{
+  "name": "Spotify",
+  "description": "Spotify på Spotify Connect-enhetene dine: en mediespiller med det som spilles (tittel, artist, albumomslag, fremdrift), enheten det spilles på, volum, tilfeldig rekkefølge og gjenta. Med Spotify Premium: spill av, sett på pause, hopp over, spol, still inn volumet, flytt avspillingen til en annen enhet, og spill av spillelistene dine eller hva du enn søker etter. Logger inn med din egen Spotify-utviklerapp; ingenting går via tredjeparter.",
+  "capabilities": {
+    "network:http": "Logger inn på Spotify-kontoen din, leser og styrer avspillingen på Spotify Connect-enhetene dine og leser spillelistene dine via Spotifys Web API. Runewatt henter albumomslag fra Spotifys bildeservere til spillerkortet."
+  },
+  "config": {
+    "client_id": {
+      "title": "Klient-ID",
+      "description": "Fra appen din i Spotifys utviklerdashbord (32 bokstaver og sifre). Ingen hemmelighet: innloggingen bruker PKCE, så ingen klienthemmelighet trengs."
+    },
+    "redirect_uri": {
+      "title": "Omdirigerings-URI",
+      "description": "Nøyaktig slik den er registrert i Spotify-appen din. HTTPS, eller HTTP på 127.0.0.1 eller [::1] med port (Spotify avviser localhost). Ingenting trenger å svare der."
+    },
+    "callback_url": {
+      "title": "Callback-URL",
+      "description": "Når du har godtatt på Spotifys side, limer du inn hele adressen nettleseren gikk til, med code og state. Lagre, og velg deretter Fullfør innlogging."
+    },
+    "default_device": {
+      "title": "Standardenhet",
+      "description": "Spotify Connect-enheten avspillingen starter på når ingen spiller, etter navn. Tom: den sist brukte."
+    },
+    "poll_seconds": {
+      "title": "Oppdater under avspilling (sekunder)",
+      "description": "Hvor ofte det som spilles leses mens det er musikk. Spillere på pause eller i ro leses hvert 30. til 120. sekund, og slutten på hver sang fanges opp med en gang."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Tilkobling",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Må konfigureres",
+          "needs_pairing": "Venter på innlogging",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Spotify lar bare en app du lager selv logge inn, så du lager en på Spotifys utviklerside og gir Runewatt klient-ID-en. Spotify krever at eieren av utviklerappen har Premium, og bare eieren og kontoene som er lagt til under User Management, kan logge inn. Å styre avspillingen krever Premium; uten det viser spilleren hva som spilles, men tar ikke imot kommandoer. Innloggingen bruker PKCE, så det finnes ingen klienthemmelighet. Omdirigeringssiden trenger ikke å lastes: du kopierer adressen tilbake til Callback-URL. Den lagrede callbacken brukes én gang; etter en vellykket innlogging ignoreres den.",
+    "steps": {
+      "0": "Åpne Spotifys utviklerdashbord med knappen nedenfor, logg inn og velg Create app. Valgfritt navn og beskrivelse.",
+      "1": "Legg under Redirect URIs til nøyaktig http://127.0.0.1:8888/callback (eller en egen HTTPS-adresse som du også fyller inn nedenfor). Kryss av for Web API, godta vilkårene og lagre.",
+      "2": "Åpne innstillingene for appen, kopier klient-ID-en til Klient-ID nedenfor og lagre. Spotify godtar eierens konto; legg til andre under User Management.",
+      "3": "Velg Start innlogging, åpne Spotify-lenken og godta. Nettleseren prøver da en adresse som ikke lastes: kopier hele adressen fra adressefeltet.",
+      "4": "Lim den inn i Callback-URL, lagre og velg Fullfør innlogging innen 10 minutter. Spilleren vises med Spotify Connect-enhetene dine som kilder."
+    },
+    "links": {
+      "0": {
+        "title": "Åpne Spotifys utviklerdashbord"
+      },
+      "1": {
+        "title": "Spotifys regler for omdirigerings-URI-er"
+      }
+    },
+    "actions": {
+      "spotify.authorize": {
+        "title": "Start innlogging",
+        "description": "Lager en innloggingslenke til Spotify som gjelder i 10 minutter."
+      },
+      "spotify.finish": {
+        "title": "Fullfør innlogging",
+        "description": "Sjekker Callback-URL-en som er lagret i Innstillinger, og fullfører innloggingen med den."
+      }
+    }
+  },
+  "ui_pages": {
+    "play": {
+      "title": "Spill av på Spotify",
+      "components": {
+        "0": {
+          "text": "Søk med tomt felt for å se spillelistene dine, eller skriv for å søke på Spotify etter sanger, album, artister og spillelister. Spill av starter det på enheten som spiller nå, eller på standardenheten. Krever Spotify Premium."
+        },
+        "1": {
+          "label": "Søk på Spotify",
+          "actions": {
+            "0": "Spill av"
+          }
+        }
+      }
+    }
+  }
+}

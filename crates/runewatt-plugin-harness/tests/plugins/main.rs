@@ -77,6 +77,7 @@ mod shelly;
 mod smartthings;
 mod sofabaton;
 mod sonos;
+mod spotify;
 mod subzero;
 mod switchbot;
 mod tasmota;

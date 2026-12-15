@@ -74,6 +74,7 @@
   "smartthings": "runewatt.samsung_smartthings",
   "sofabaton": "runewatt.sofabaton",
   "sonos_upnp": "runewatt.sonos",
+  "spotify": "runewatt.spotify",
   "subzero": "runewatt.subzero",
   "switchbot": "runewatt.switchbot",
   "tasmota_devices": "runewatt.tasmota",

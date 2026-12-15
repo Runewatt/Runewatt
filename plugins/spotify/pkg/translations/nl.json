@@ -1,0 +1,86 @@
+{
+  "name": "Spotify",
+  "description": "Spotify op je Spotify Connect-apparaten: een mediaspeler met wat er speelt (titel, artiest, albumhoes, voortgang), het apparaat waarop het speelt, volume, shuffle en herhalen. Met Spotify Premium: afspelen, pauzeren, overslaan, spoelen, het volume instellen, het afspelen naar een ander apparaat verplaatsen en je afspeellijsten of alles wat je zoekt afspelen. Meldt zich aan bij je eigen Spotify-ontwikkelaarsapp; niets loopt via een derde.",
+  "capabilities": {
+    "network:http": "Meldt zich aan bij je Spotify-account, leest en bedient het afspelen op je Spotify Connect-apparaten en leest je afspeellijsten via de Web API van Spotify. Runewatt haalt albumhoezen op van de afbeeldingsservers van Spotify voor de spelerkaart."
+  },
+  "config": {
+    "client_id": {
+      "title": "Client-ID",
+      "description": "Van je app in het ontwikkelaarsdashboard van Spotify (32 letters en cijfers). Geen geheim: aanmelden gebruikt PKCE, dus een client secret is niet nodig."
+    },
+    "redirect_uri": {
+      "title": "Redirect-URI",
+      "description": "Precies zoals geregistreerd in je Spotify-app. HTTPS, of HTTP op 127.0.0.1 of [::1] met een poort (Spotify weigert localhost). Daar hoeft niets te antwoorden."
+    },
+    "callback_url": {
+      "title": "Callback-URL",
+      "description": "Plak na het akkoord op de pagina van Spotify het volledige adres waar de browser heen ging, met code en state. Sla op en kies daarna Aanmelden voltooien."
+    },
+    "default_device": {
+      "title": "Standaardapparaat",
+      "description": "Het Spotify Connect-apparaat om op af te spelen als er niets speelt, op naam. Leeg: het laatst gebruikte."
+    },
+    "poll_seconds": {
+      "title": "Verversen tijdens afspelen (seconden)",
+      "description": "Hoe vaak wordt gelezen wat er speelt terwijl er muziek is. Gepauzeerde of inactieve spelers worden elke 30 tot 120 seconden gelezen, en het einde van elk nummer wordt meteen opgemerkt."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Verbinding",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Instellen nodig",
+          "needs_pairing": "Wacht op aanmelding",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Spotify laat alleen een app die je zelf maakt aanmelden. Je maakt er dus een op de ontwikkelaarssite van Spotify en geeft Runewatt de Client-ID. Spotify eist dat de eigenaar van de ontwikkelaarsapp Premium heeft, en alleen de eigenaar en de accounts onder User Management kunnen zich aanmelden. Het afspelen bedienen vereist Premium; zonder Premium toont de speler wat er speelt, maar neemt hij geen opdrachten aan. Aanmelden gebruikt PKCE, dus er is geen client secret. De doorstuurpagina hoeft niet te laden: je kopieert het adres terug naar Callback-URL. De opgeslagen callback wordt één keer gebruikt; na een geslaagde aanmelding wordt hij genegeerd.",
+    "steps": {
+      "0": "Open met de knop hieronder het ontwikkelaarsdashboard van Spotify, meld je aan en kies Create app. Naam en beschrijving maken niet uit.",
+      "1": "Voeg onder Redirect URIs precies http://127.0.0.1:8888/callback toe (of een eigen HTTPS-adres, dat je hieronder ook invult). Vink Web API aan, accepteer de voorwaarden en sla op.",
+      "2": "Open de instellingen van de app, kopieer de Client-ID naar Client-ID hieronder en sla op. Spotify accepteert het account van de eigenaar; voeg anderen toe onder User Management.",
+      "3": "Kies Aanmelden starten, open de Spotify-link en ga akkoord. De browser probeert dan een adres dat niet laadt: kopieer dat hele adres uit de adresbalk.",
+      "4": "Plak het in Callback-URL, sla op en kies binnen 10 minuten Aanmelden voltooien. De speler verschijnt met je Spotify Connect-apparaten als bronnen."
+    },
+    "links": {
+      "0": {
+        "title": "Ontwikkelaarsdashboard van Spotify openen"
+      },
+      "1": {
+        "title": "Regels van Spotify voor redirect-URI's"
+      }
+    },
+    "actions": {
+      "spotify.authorize": {
+        "title": "Aanmelden starten",
+        "description": "Maakt een aanmeldlink voor Spotify die 10 minuten geldig is."
+      },
+      "spotify.finish": {
+        "title": "Aanmelden voltooien",
+        "description": "Controleert de in Instellingen opgeslagen Callback-URL en voltooit daarmee de aanmelding."
+      }
+    }
+  },
+  "ui_pages": {
+    "play": {
+      "title": "Afspelen op Spotify",
+      "components": {
+        "0": {
+          "text": "Zoek met een leeg vak om je afspeellijsten te zien, of typ om op Spotify te zoeken naar nummers, albums, artiesten en afspeellijsten. Afspelen start het op het apparaat dat nu speelt, of op het standaardapparaat. Vereist Spotify Premium."
+        },
+        "1": {
+          "label": "Zoeken op Spotify",
+          "actions": {
+            "0": "Afspelen"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "name": "Spotify",
+  "description": "Spotify Connect 기기의 Spotify: 재생 중인 항목(제목, 아티스트, 앨범 아트, 진행), 재생 중인 기기, 볼륨, 셔플, 반복을 보여 주는 미디어 플레이어입니다. Spotify Premium이 있으면 재생, 일시 정지, 건너뛰기, 탐색, 볼륨 조절, 다른 기기로 재생 옮기기, 플레이리스트나 검색한 항목 재생이 가능합니다. 직접 만든 Spotify 개발자 앱으로 로그인하며, 제3자를 거치지 않습니다.",
+  "capabilities": {
+    "network:http": "Spotify 계정에 로그인하고, Spotify Web API를 통해 Spotify Connect 기기의 재생을 읽고 제어하며 플레이리스트를 읽습니다. 플레이어 카드용 앨범 아트는 Runewatt가 Spotify 이미지 서버에서 가져옵니다."
+  },
+  "config": {
+    "client_id": {
+      "title": "클라이언트 ID",
+      "description": "Spotify 개발자 대시보드의 내 앱에 있는 값(영문자와 숫자 32자). 비밀이 아닙니다. 로그인에 PKCE를 사용하므로 클라이언트 시크릿이 필요 없습니다."
+    },
+    "redirect_uri": {
+      "title": "리디렉션 URI",
+      "description": "Spotify 앱에 등록한 것과 정확히 같아야 합니다. HTTPS, 또는 포트가 있는 127.0.0.1이나 [::1]의 HTTP(Spotify는 localhost를 거부합니다). 그 주소에서 응답할 필요는 없습니다."
+    },
+    "callback_url": {
+      "title": "콜백 URL",
+      "description": "Spotify 페이지에서 동의한 뒤 브라우저가 이동한 전체 주소를 code와 state까지 붙여 넣으세요. 저장한 다음 로그인 완료를 선택합니다."
+    },
+    "default_device": {
+      "title": "기본 기기",
+      "description": "재생 중인 기기가 없을 때 재생을 시작할 Spotify Connect 기기 이름. 비워 두면 마지막으로 사용한 기기입니다."
+    },
+    "poll_seconds": {
+      "title": "재생 중 새로 고침(초)",
+      "description": "음악이 재생되는 동안 재생 내용을 읽는 주기. 일시 정지되었거나 유휴 상태인 플레이어는 30~120초마다 읽고, 곡이 끝나는 순간은 바로 잡아냅니다."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "연결",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "설정 필요",
+          "needs_pairing": "로그인 대기 중",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Spotify는 직접 만든 앱으로만 로그인할 수 있게 하므로, Spotify 개발자 사이트에서 앱을 만들고 그 클라이언트 ID를 Runewatt에 입력합니다. Spotify는 개발자 앱 소유자에게 Premium을 요구하며, 소유자와 User Management에 추가한 계정만 로그인할 수 있습니다. 재생 제어에는 Premium이 필요하며, 없으면 플레이어는 재생 중인 항목을 보여 주지만 명령은 받지 않습니다. 로그인에 PKCE를 사용하므로 클라이언트 시크릿은 없습니다. 리디렉션 페이지는 열리지 않아도 됩니다. 그 주소를 콜백 URL에 복사해 넣으면 됩니다. 저장된 콜백은 한 번만 사용되며 로그인에 성공한 뒤에는 무시됩니다.",
+    "steps": {
+      "0": "아래 버튼으로 Spotify 개발자 대시보드를 열고 로그인한 뒤 Create app을 선택하세요. 이름과 설명은 자유입니다.",
+      "1": "Redirect URIs에 http://127.0.0.1:8888/callback을 정확히 추가하세요(또는 아래에도 입력할 내 HTTPS 주소). Web API를 선택하고 약관에 동의한 뒤 저장합니다.",
+      "2": "앱 설정을 열고 클라이언트 ID를 아래 클라이언트 ID에 복사한 뒤 저장하세요. Spotify는 소유자 계정을 받아들이며, 다른 사람은 User Management에 추가합니다.",
+      "3": "로그인 시작을 선택하고 Spotify 링크를 열어 동의하세요. 브라우저가 열리지 않는 주소로 이동하면 주소 표시줄에서 그 주소 전체를 복사합니다.",
+      "4": "콜백 URL에 붙여 넣고 저장한 뒤 10분 안에 로그인 완료를 선택하세요. Spotify Connect 기기를 소스로 하는 플레이어가 나타납니다."
+    },
+    "links": {
+      "0": {
+        "title": "Spotify 개발자 대시보드 열기"
+      },
+      "1": {
+        "title": "리디렉션 URI에 대한 Spotify 규칙"
+      }
+    },
+    "actions": {
+      "spotify.authorize": {
+        "title": "로그인 시작",
+        "description": "10분 동안 유효한 Spotify 로그인 링크를 만듭니다."
+      },
+      "spotify.finish": {
+        "title": "로그인 완료",
+        "description": "설정에 저장한 콜백 URL을 확인하고 그것으로 로그인을 완료합니다."
+      }
+    }
+  },
+  "ui_pages": {
+    "play": {
+      "title": "Spotify에서 재생",
+      "components": {
+        "0": {
+          "text": "빈 칸으로 검색하면 내 플레이리스트가 나오고, 입력하면 Spotify에서 곡, 앨범, 아티스트, 플레이리스트를 검색합니다. 재생은 지금 재생 중인 기기나 기본 기기에서 시작합니다. Spotify Premium이 필요합니다."
+        },
+        "1": {
+          "label": "Spotify 검색",
+          "actions": {
+            "0": "재생"
+          }
+        }
+      }
+    }
+  }
+}

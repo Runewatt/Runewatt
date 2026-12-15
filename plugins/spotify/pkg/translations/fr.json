@@ -1,0 +1,86 @@
+{
+  "name": "Spotify",
+  "description": "Spotify sur vos appareils Spotify Connect : un lecteur multimédia avec ce qui est en cours (titre, artiste, pochette, progression), l’appareil qui joue, le volume, la lecture aléatoire et la répétition. Avec Spotify Premium : lire, mettre en pause, passer, avancer, régler le volume, transférer la lecture vers un autre appareil et lancer vos playlists ou tout ce que vous cherchez. Se connecte à votre propre application développeur Spotify ; rien ne passe par un tiers.",
+  "capabilities": {
+    "network:http": "Se connecte à votre compte Spotify, lit et commande la lecture sur vos appareils Spotify Connect et lit vos playlists via l’API Web de Spotify. Runewatt récupère les pochettes sur les serveurs d’images de Spotify pour la carte du lecteur."
+  },
+  "config": {
+    "client_id": {
+      "title": "Client ID",
+      "description": "Celui de votre application dans le tableau de bord développeur de Spotify (32 lettres et chiffres). Ce n’est pas un secret : la connexion utilise PKCE, aucun secret client n’est nécessaire."
+    },
+    "redirect_uri": {
+      "title": "URI de redirection",
+      "description": "Exactement comme enregistrée dans votre application Spotify. HTTPS, ou HTTP sur 127.0.0.1 ou [::1] avec un port (Spotify refuse localhost). Rien n’a besoin d’y répondre."
+    },
+    "callback_url": {
+      "title": "URL de retour",
+      "description": "Après avoir accepté sur la page de Spotify, collez l’adresse complète ouverte par le navigateur, avec son code et son state. Enregistrez, puis choisissez Terminer la connexion."
+    },
+    "default_device": {
+      "title": "Appareil par défaut",
+      "description": "L’appareil Spotify Connect sur lequel lancer la lecture quand aucun ne joue, par son nom. Vide : le dernier utilisé."
+    },
+    "poll_seconds": {
+      "title": "Actualisation pendant la lecture (secondes)",
+      "description": "Fréquence de lecture de ce qui joue pendant la musique. Un lecteur en pause ou inactif est lu toutes les 30 à 120 secondes, et la fin de chaque titre est repérée aussitôt."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Connexion",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Configuration requise",
+          "needs_pairing": "En attente de connexion",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Spotify n’autorise la connexion que depuis une application que vous créez vous-même : vous en créez une sur le site développeur de Spotify et donnez son Client ID à Runewatt. Spotify exige que le propriétaire de l’application développeur ait Premium, et seuls le propriétaire et les comptes ajoutés dans User Management peuvent se connecter. Commander la lecture demande Premium ; sans lui, le lecteur montre ce qui joue mais n’accepte aucune commande. La connexion utilise PKCE, il n’y a donc pas de secret client. La page de redirection n’a pas besoin de se charger : vous recopiez son adresse dans l’URL de retour. Le retour enregistré ne sert qu’une fois ; après une connexion réussie, il est ignoré.",
+    "steps": {
+      "0": "Ouvrez le tableau de bord développeur de Spotify avec le bouton ci-dessous, connectez-vous et choisissez Create app. Nom et description au choix.",
+      "1": "Sous Redirect URIs, ajoutez exactement http://127.0.0.1:8888/callback (ou une adresse HTTPS à vous, saisie aussi ci-dessous). Cochez Web API, acceptez les conditions et enregistrez.",
+      "2": "Ouvrez les réglages de l’application, copiez son Client ID dans Client ID ci-dessous et enregistrez. Spotify accepte le compte du propriétaire ; ajoutez les autres dans User Management.",
+      "3": "Choisissez Démarrer la connexion, ouvrez le lien Spotify et acceptez. Le navigateur essaie alors une adresse qui ne se charge pas : copiez toute cette adresse depuis la barre d’adresse.",
+      "4": "Collez-la dans l’URL de retour, enregistrez et choisissez Terminer la connexion dans les 10 minutes. Le lecteur apparaît avec vos appareils Spotify Connect comme sources."
+    },
+    "links": {
+      "0": {
+        "title": "Ouvrir le tableau de bord développeur de Spotify"
+      },
+      "1": {
+        "title": "Règles de Spotify pour les URI de redirection"
+      }
+    },
+    "actions": {
+      "spotify.authorize": {
+        "title": "Démarrer la connexion",
+        "description": "Crée un lien de connexion Spotify valable 10 minutes."
+      },
+      "spotify.finish": {
+        "title": "Terminer la connexion",
+        "description": "Vérifie l’URL de retour enregistrée dans les réglages et termine la connexion avec elle."
+      }
+    }
+  },
+  "ui_pages": {
+    "play": {
+      "title": "Lire sur Spotify",
+      "components": {
+        "0": {
+          "text": "Lancez une recherche vide pour voir vos playlists, ou tapez pour chercher sur Spotify des titres, albums, artistes et playlists. Lire démarre la lecture sur l’appareil qui joue, ou sur l’appareil par défaut. Nécessite Spotify Premium."
+        },
+        "1": {
+          "label": "Rechercher sur Spotify",
+          "actions": {
+            "0": "Lire"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "name": "Spotify",
+  "description": "Spotify na vašich zařízeních Spotify Connect: přehrávač médií s tím, co hraje (název, interpret, obal alba, průběh), zařízením, na kterém to hraje, hlasitostí, náhodným přehráváním a opakováním. Se Spotify Premium: přehrávat, pozastavit, přeskočit, posunout, nastavit hlasitost, přesunout přehrávání na jiné zařízení a pustit vaše playlisty nebo cokoli, co vyhledáte. Přihlašuje se přes vaši vlastní vývojářskou aplikaci Spotify; nic nejde přes třetí stranu.",
+  "capabilities": {
+    "network:http": "Přihlašuje se k vašemu účtu Spotify, čte a ovládá přehrávání na vašich zařízeních Spotify Connect a čte vaše playlisty přes Web API Spotify. Runewatt stahuje obaly alb ze serverů obrázků Spotify pro kartu přehrávače."
+  },
+  "config": {
+    "client_id": {
+      "title": "Client ID",
+      "description": "Z vaší aplikace ve vývojářském panelu Spotify (32 písmen a číslic). Není tajný: přihlášení používá PKCE, takže client secret není potřeba."
+    },
+    "redirect_uri": {
+      "title": "URI přesměrování",
+      "description": "Přesně tak, jak je zaregistrována ve vaší aplikaci Spotify. HTTPS, nebo HTTP na 127.0.0.1 či [::1] s portem (localhost Spotify odmítá). Nic tam nemusí odpovídat."
+    },
+    "callback_url": {
+      "title": "Zpětná URL",
+      "description": "Po souhlasu na stránce Spotify vložte celou adresu, na kterou prohlížeč přešel, včetně code a state. Uložte a pak zvolte Dokončit přihlášení."
+    },
+    "default_device": {
+      "title": "Výchozí zařízení",
+      "description": "Zařízení Spotify Connect, na kterém se spustí přehrávání, když nic nehraje, podle názvu. Prázdné: naposledy použité."
+    },
+    "poll_seconds": {
+      "title": "Obnovení během přehrávání (sekundy)",
+      "description": "Jak často se čte, co hraje, když hraje hudba. Pozastavené nebo nečinné přehrávače se čtou každých 30 až 120 sekund a konec každé skladby se zachytí hned."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Připojení",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Vyžaduje nastavení",
+          "needs_pairing": "Čeká na přihlášení",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Spotify dovolí přihlášení jen aplikaci, kterou si sami vytvoříte, takže ji vytvoříte na vývojářském webu Spotify a dáte Runewattu její Client ID. Spotify vyžaduje, aby vlastník vývojářské aplikace měl Premium, a přihlásit se mohou jen vlastník a účty přidané v User Management. Ovládání přehrávání vyžaduje Premium; bez něj přehrávač ukazuje, co hraje, ale nepřijímá příkazy. Přihlášení používá PKCE, takže client secret neexistuje. Stránka přesměrování se nemusí načíst: její adresu zkopírujete zpět do pole Zpětná URL. Uložená zpětná adresa se použije jednou; po úspěšném přihlášení se ignoruje.",
+    "steps": {
+      "0": "Tlačítkem níže otevřete vývojářský panel Spotify, přihlaste se a zvolte Create app. Název a popis mohou být libovolné.",
+      "1": "V Redirect URIs přidejte přesně http://127.0.0.1:8888/callback (nebo vlastní adresu HTTPS, kterou zadáte i níže). Zaškrtněte Web API, přijměte podmínky a uložte.",
+      "2": "Otevřete nastavení aplikace, zkopírujte její Client ID do pole Client ID níže a uložte. Spotify přijme účet vlastníka; ostatní přidejte v User Management.",
+      "3": "Zvolte Zahájit přihlášení, otevřete odkaz Spotify a souhlaste. Prohlížeč pak zkusí adresu, která se nenačte: zkopírujte celou tuto adresu z adresního řádku.",
+      "4": "Vložte ji do pole Zpětná URL, uložte a do 10 minut zvolte Dokončit přihlášení. Objeví se přehrávač s vašimi zařízeními Spotify Connect jako zdroji."
+    },
+    "links": {
+      "0": {
+        "title": "Otevřít vývojářský panel Spotify"
+      },
+      "1": {
+        "title": "Pravidla Spotify pro URI přesměrování"
+      }
+    },
+    "actions": {
+      "spotify.authorize": {
+        "title": "Zahájit přihlášení",
+        "description": "Vytvoří přihlašovací odkaz Spotify platný 10 minut."
+      },
+      "spotify.finish": {
+        "title": "Dokončit přihlášení",
+        "description": "Zkontroluje zpětnou URL uloženou v nastavení a dokončí s ní přihlášení."
+      }
+    }
+  },
+  "ui_pages": {
+    "play": {
+      "title": "Přehrát na Spotify",
+      "components": {
+        "0": {
+          "text": "Hledejte s prázdným polem a uvidíte své playlisty, nebo napište text a hledejte na Spotify skladby, alba, interprety a playlisty. Přehrát to spustí na zařízení, které právě hraje, nebo na výchozím. Vyžaduje Spotify Premium."
+        },
+        "1": {
+          "label": "Hledat na Spotify",
+          "actions": {
+            "0": "Přehrát"
+          }
+        }
+      }
+    }
+  }
+}

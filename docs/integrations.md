@@ -1,6 +1,6 @@
 # Integrations roadmap
 
-**Current catalog:** 88 integrations and two themes are offered normally. Alexa remains
+**Current catalog:** 89 integrations and two themes are offered normally. Alexa remains
 a status-only preview; Lutron is withheld because its release pairing credential cannot
 work with hardware. UniFi has been restored with real controller requests and protocol tests;
 UniFi Protect adds cameras, detections and doorbell triggers as a separate plugin.
@@ -109,6 +109,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 69 | FRITZ!Box routers (who is home, internet) | `fritzbox` | **functional** (native unit tests) | LAN HTTPS (49443) or HTTP (49000) TR-064 SOAP with digest auth: `Hosts` `X_AVM-DE_GetHostListPath` or `GetSpecificHostEntry`, `WANPPPConnection`/`WANIPConnection`, `WANCommonInterfaceConfig`, `WLANConfiguration`; SSDP `urn:dslforum-org:device:InternetGatewayDevice:1` | needs `runewatt:lan` |
 | 70 | Calendar feed (iCal) | `ics-calendar` | **functional** (23 unit + 6 harness tests) | internet HTTPS GET of the subscribed `.ics` address (`webcal://` read as HTTPS), conditional with `If-None-Match`/`If-Modified-Since`; optional LAN HTTP(S); RFC 5545 parsed and expanded locally | needs `runewatt:lan` (local feeds only), `runewatt:locale` |
 | 71 | Google Cast (Chromecast, Nest speakers, Cast TVs, groups) | `google-cast` | **functional** (unit + 10 harness tests) | LAN TLS 8009 (a group's own port) CASTV2: length-prefixed protobuf `CastMessage`, JSON payloads in the `tp.connection`, `tp.heartbeat`, `receiver` and `media` namespaces; Default Media Receiver `CC1AD845` for URLs; mDNS `_googlecast._tcp` | needs `runewatt:lan` and `lan:tls:repin` (v0.9.31) for rotating self-signed certificates |
+| 72 | Spotify (Spotify Connect devices) | `spotify` | **functional** (unit + 7 harness tests) | internet HTTPS: Spotify Web API (`api.spotify.com/v1` `me/player`, `me/player/devices`, `me/playlists`, `playlists/{id}`, `search`), Authorization Code with PKCE at `accounts.spotify.com`; album art from `i.scdn.co` fetched by the server | **core contract only** |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -2191,6 +2192,50 @@ needs none of them.
   playback, turning off, URL and TTS playback, refused loads, outages, typed addresses, a
   changed certificate, speaker groups and more devices than connections. **Not yet tried with
   a real Cast device.** Not yet: device authentication, next and previous track, queues.
+
+## 72. Spotify (`spotify`): functional
+
+- **Transport:** Spotify's Web API over HTTPS (`api.spotify.com/v1`), with a bearer token
+  from `accounts.spotify.com`. The owner registers their own developer app (Spotify lets no
+  shared app sign in) and enters its Client ID; sign-in is the Authorization Code flow with
+  PKCE (S256, 48-byte verifier, 32-byte state, both single-use and good for 10 minutes), so
+  there is no client secret. The default redirect URI is `http://127.0.0.1:8888/callback`
+  (Spotify allows HTTP only on a loopback address with a port and refuses `localhost`);
+  nothing serves it, and the owner pastes the address the browser lands on into a password
+  field. Scopes: `user-read-playback-state`, `user-modify-playback-state`,
+  `playlist-read-private`, `playlist-read-collaborative`.
+- **Session:** tokens are kept in plugin storage and refreshed a minute before they end; a
+  refused refresh deletes them and returns to `needs_pairing`. Nothing is pushed, so
+  `GET /me/player` is polled: every 10 seconds while playing (5 to 120, configurable) and at
+  the song's end, every 30 seconds while paused, every minute when idle and every 2 minutes
+  after 10 idle minutes. Devices every 5 minutes and 1.5 seconds after a command. A `429` is
+  waited out for its `Retry-After`, `QUOTA_EXCEEDED` for at least a minute; other failures
+  back off from 10 seconds to 5 minutes.
+- **Entities:** one `media_player` (`player`): `idle`, `playing` or `paused`; title, artist
+  or show, album, art, length, position, the playlist it came from, volume, shuffle, repeat,
+  and the Spotify Connect devices as `source_list`. `supported_features` follows Spotify's
+  `actions.disallows`, restricted devices and devices without volume, and is 0 once a command
+  has answered `403 PREMIUM_REQUIRED` (a free account). A `connection` status sensor for the
+  Setup panel.
+- **Services:** `media_play`/`pause`/`play_pause`/`next_track`/`previous_track`/`seek`,
+  `volume_set`/`up`/`down`, `shuffle_set`, `repeat_set`, `select_source` (transfer playback)
+  and `play_media` (`spotify:` URIs or `open.spotify.com` links; `enqueue` adds tracks and
+  episodes to the queue). With no active device a command goes to the default device, else the
+  last one. `spotify.search` and `spotify.play` back the **Play on Spotify** page, which
+  searches Spotify and lists the owner's playlists. `spotify.authorize`, `spotify.finish` and
+  `spotify.test_connection` are the Setup panel's buttons.
+- **Contract:** `network:http` with the allowlist `accounts.spotify.com`, `api.spotify.com` and
+  Spotify's image hosts. The web app can't load pictures from other sites, so the server
+  fetches cover art for the card from an HTTPS address on the owning plugin's allowlist,
+  through its internet client (public addresses only, no redirects); servers up to v0.9.57
+  show the card without art. Spotify's browser embed was not used: it plays in the browser,
+  not on the speakers, and needs a third-party frame and scripts the CSP doesn't allow.
+- **Verification:** native unit tests of PKCE, the sign-in link and callback checks, playback
+  state, features, Spotify URIs and search results; harness tests against a fake Spotify
+  (PKCE verified by the fake token endpoint, a callback from another sign-in refused,
+  commands, a free account turning read-only, `Retry-After`, token refresh, the search page,
+  and starting on the default device). **Not yet tried with a live Spotify account.** Not
+  yet: liking songs, browsing albums and artists beyond search.
 
 ---
 
