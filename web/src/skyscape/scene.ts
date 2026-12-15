@@ -36,6 +36,8 @@ export interface Scene {
   rainbow: number
   /** How bright the sun's own glints are, 0 to 1 (its disk is up and the sky clear enough). */
   glint: number
+  /** How much brighter than usual to show the sky: a clear day fills the theme's band, overcast and night don't. */
+  brighten: number
 }
 
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -118,7 +120,18 @@ export function buildScene({ time, lat, lon, weather }: SceneInput): Scene {
   // A rainbow needs the sun low behind you and rain falling in front, with gaps in the cloud.
   const rainbow = clamp(weather.rain * 3) * smoothstep(0.85, 0.45, weather.cloud) * smoothstep(0, 4, sun.elevation) * smoothstep(42, 30, sun.elevation)
   const glint = smoothstep(-1, 3, sun.elevation) * smoothstep(0.8, 0.2, weather.cloud) * (1 - weather.fog)
-  return { sun, moon, moonLit, sunDir, moonDir, stars: starRotation(time, lat, lon), camera: cam, weather, night, windAcross, shadow, rainbow, glint }
+  return { sun, moon, moonLit, sunDir, moonDir, stars: starRotation(time, lat, lon), camera: cam, weather, night, windAcross, shadow, rainbow, glint, brighten: brighten(sun.elevation, weather) }
+}
+
+/**
+ * How much brighter to show the sky for clear daylight. The exposure follows the zenith, which
+ * keeps a clear noon sky in the lower half of the theme's band, darker than it looks outside; a
+ * clear day is shown up to 2.5 times brighter, so it fills the band, while cloud, fog and
+ * twilight bring it back down to the darker, flatter look of overcast and night.
+ */
+export function brighten(sunElevation: number, w: Pick<SkyWeather, 'cloud' | 'fog'>): number {
+  const clear = clamp(1 - w.cloud) ** 1.5 * (1 - clamp(w.fog))
+  return 1 + 1.5 * smoothstep(-2, 12, sunElevation) * clear
 }
 
 // ---- Accumulation: water beading on panel tops, snow piling on them ----

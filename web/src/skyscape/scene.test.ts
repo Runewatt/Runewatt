@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildScene, camera, envelope, fallbackArt, flashLevel, horizonAt, keepWithin, linear, nextFlash, project, settledCover, stepCover, transmittance, fov } from './scene'
+import { brighten, buildScene, camera, envelope, fallbackArt, flashLevel, horizonAt, keepWithin, linear, nextFlash, project, settledCover, stepCover, transmittance, fov } from './scene'
 import { CALM, conditionWeather } from './weather'
 import { toVector } from './sky'
 
@@ -59,6 +59,19 @@ describe('the scene', () => {
   it('sends the wind across the view', () => {
     // From the west, facing south: blowing to the left.
     expect(buildScene({ ...noon, weather: { ...CALM, wind: 10, windFrom: 270 } }).windAcross).toBeCloseTo(-10)
+  })
+})
+
+describe('a clear day', () => {
+  it('is shown brighter than overcast, twilight or night', () => {
+    const clear = brighten(50, conditionWeather('sunny'))
+    expect(clear).toBeGreaterThan(2.2)
+    expect(clear).toBeLessThanOrEqual(2.5)
+    expect(brighten(50, conditionWeather('partlycloudy'))).toBeLessThan(clear)
+    expect(brighten(50, conditionWeather('cloudy'))).toBeLessThan(1.1)
+    expect(brighten(50, conditionWeather('fog'))).toBeLessThan(1.05)
+    expect(brighten(-10, conditionWeather('clear-night'))).toBe(1)
+    expect(brighten(2, conditionWeather('sunny'))).toBeLessThan(brighten(10, conditionWeather('sunny')))
   })
 })
 

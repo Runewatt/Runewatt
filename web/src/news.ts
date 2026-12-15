@@ -41,6 +41,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'clear-skies-splashes', date: '2026-12-15', where: '/settings', crumb: ['Settings', 'Appearance', 'Sky preview'],
+    title: 'Bluer clear days, splashier rain',
+    body: 'In the Skyscape theme a clear day is now a bright blue sky instead of a dim grey one, fading back as clouds or fog come in. Rain on your cards looks more like water: rounder beads that catch the light, and drops that land with a crown and a spray.',
+  },
+  {
     id: 'not-answering', date: '2026-12-15', where: '/settings/health', crumb: ['Settings', 'Health'],
     title: 'See what\'s stopped answering',
     body: 'Settings › Health now lists the devices that have been unavailable for 10 minutes or more, like a camera that dropped off the network or a sensor with a flat battery, with how long each has been gone and a link to its entities. If anything is on the list, the summary at the top says so.',

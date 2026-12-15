@@ -101,15 +101,19 @@ fn tonemap(c: vec3f) -> vec3f {
   return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3f(0.0), vec3f(1.0));
 }
 
-// The tone-mapped scene (luminance 0..1) fitted into the theme's band, hue held: the brightest
-// noon sky lands on the band's top and a moonless night on its bottom, with the shading between
-// kept. Squeezing the light that much washes colors out, so they get a little more saturation.
-// Near black the scene's hue is noise, so it hands over to the theme's night tint there.
-fn keepWithin(c: vec3f) -> vec3f {
-  let y = dot(c, LUMA);
+// The scene fitted into the theme's band, hue held: the brightest noon sky lands on the band's
+// top and a moonless night on its bottom, with the shading between kept. Only the luminance goes
+// through the filmic curve; the hue comes from the scene's own light, since tone mapping each
+// channel bleaches a bright sky toward white and a clear day would read as grey. Squeezing the
+// light that much still washes colors out, so they get a little more saturation. Near black the
+// scene's hue is noise, so it hands over to the theme's night tint there.
+fn keepWithin(x: vec3f) -> vec3f {
+  let c = max(x, vec3f(0.0));
+  let lin = dot(c, LUMA);
+  let y = tonemap(vec3f(lin)).x;
   let goal = mix(u.band.x, u.band.y, clamp(y, 0.0, 1.0));
   let night = u.tintNight.rgb / max(dot(u.tintNight.rgb, LUMA), 1e-6);
-  let hue = mix(night, c / max(y, 1e-6), smoothstep(0.004, 0.05, y));
+  let hue = mix(night, c / max(lin, 1e-9), smoothstep(0.004, 0.05, y));
   var o = hue * goal;
   o = max(mix(vec3f(goal), o, 1.4), vec3f(0.0));
   return o * (goal / max(dot(o, LUMA), 1e-7));
@@ -556,7 +560,7 @@ fn bolt(css: vec2f) -> f32 {
 
 // The scene where a panel meets it: field and marks, before tone.
 fn shade(field: vec3f, mark: vec3f, e: f32) -> vec3f {
-  return encode(keepWithin(tonemap(field * e)) + markTone(mark * e));
+  return encode(keepWithin(field * e) + markTone(mark * e));
 }
 
 @fragment fn fsFinal(fin: FullOut) -> @location(0) vec4f {
@@ -639,7 +643,7 @@ fn shade(field: vec3f, mark: vec3f, e: f32) -> vec3f {
   }
   // A screen of dither against banding in the dark gradients.
   let dither = (hash12(fin.uv * u.res.xy + fract(t) * 37.0) - 0.5) / 255.0;
-  let tone = keepWithin(tonemap(field * e)) + markTone(mark * e);
+  let tone = keepWithin(field * e) + markTone(mark * e);
   return vec4f(encode(tone) + vec3f(dither), 1.0);
 }
 
@@ -654,7 +658,7 @@ struct EdgeOut { @builtin(position) pos: vec4f, @location(0) css: vec2f, @locati
   let rad = panels[id].p.x;
   var lo: vec2f;
   var hi: vec2f;
-  if (part == 0u) { lo = r.xy - vec2f(14.0, 26.0); hi = vec2f(r.x + r.z + 14.0, r.y + 2.0); }
+  if (part == 0u) { lo = r.xy - vec2f(24.0, 52.0); hi = vec2f(r.x + r.z + 24.0, r.y + 2.0); }
   else if (part == 1u) { lo = vec2f(r.x - 9.0, r.y + rad * 0.3); hi = vec2f(r.x + 4.0, r.y + r.w + 190.0); }
   else { lo = vec2f(r.x + r.z - 4.0, r.y + rad * 0.3); hi = vec2f(r.x + r.z + 9.0, r.y + r.w + 190.0); }
   let corner = vec2f(f32((vi == 1u) || (vi == 2u) || (vi == 4u)), f32((vi == 2u) || (vi == 4u) || (vi == 5u)));
@@ -682,17 +686,19 @@ fn dropAt(p: vec2f, c: vec2f, r: f32, k: f32) -> Drop {
   return o;
 }
 
-// A drop seen through: the scene behind it upside down, dark at the rim, a highlight toward the
-// light and a bright caustic opposite. Returns premultiplied color.
+// A drop seen through: a lens that shows the world flipped, so its top holds the dark ground and
+// its bottom the bright sky; dark at the rim where it bends light away, a sharp highlight toward
+// the light and a bright caustic focused low on the far side. Returns premultiplied color.
 fn drawDrop(p: vec2f, dr: Drop, e: f32) -> vec4f {
   let q = dr.q;
   let nz = sqrt(max(1.0 - dot(q, q), 0.0));
   let behind = sceneAt(p + vec2f(-q.x, q.y) * dr.r * 2.4).rgb * 0.9;
-  let rim = pow(1.0 - nz, 2.0);
-  var field = mix(behind * 1.15, behind * 0.25, rim);
+  let rim = pow(1.0 - nz, 1.6);
+  let flip = mix(1.55, 0.4, smoothstep(-0.75, 0.65, q.y));
+  var field = mix(behind * flip, behind * 0.12, rim * 0.85);
   let ld = normalize(vec2f(-u.shadow.x, u.shadow.y) * 0.08 + vec2f(-0.4, 0.6));
-  let hl = smoothstep(0.42, 0.0, length(q - ld * 0.45));
-  let caustic = smoothstep(0.55, 0.0, length(q + ld * 0.5));
+  let hl = smoothstep(0.3, 0.0, length(q - ld * 0.5));
+  let caustic = smoothstep(0.5, 0.0, length((q + ld * 0.55) * vec2f(0.8, 1.4)));
   let sky = zen() * 6.0 + u.sunCol.rgb * 20.0 * u.sun.w * 0.012 * u.sunCol.w;
   var mark = sky * (hl * 2.4 + caustic * 0.35 + rim * 0.12) + u.sunCol.rgb * 20.0 * u.sun.w * 0.03 * u.sunCol.w * pow(hl, 3.0);
   field += behind * caustic * 0.6;
@@ -732,59 +738,95 @@ fn over(dst: vec4f, src: vec4f) -> vec4f { return src + dst * (1.0 - src.a); }
       let c = shade(sceneAt(p - vec2f(0.0, 6.0)).rgb * 1.6 + zen() * 2.0, vec3f(0.0), e);
       acc = over(acc, vec4f(c * f, f));
     }
-    // Beads: one per 9 px cell at most, growing as rain falls, now and then rolling off a corner.
+    // Beads, as water sits on a ledge: a few big flattened domes at uneven gaps, small droplets
+    // scattered between them, each swelling as rain falls and now and then rolling off a corner.
     if (wet > 0.02 && snowD < 0.25) {
-      let cellW = 9.0;
-      let k0 = floor(lx / cellW);
-      for (var dk = -2; dk <= 2; dk++) {
-        let k = k0 + f32(dk);
-        let h = hash42(vec2f(k, seed));
-        if (h.x > 0.2 + 0.65 * wet) { continue; }
-        let period = 9.0 + 16.0 * h.y;
-        let ph = select(fract(t / period + h.z), 0.55 + 0.3 * h.z, still);
-        let grow = smoothstep(0.0, 0.7, ph);
-        var rho = (1.8 + 3.4 * h.w * h.w + 2.4 * smoothstep(0.85, 1.0, h.y) * wet) * (0.4 + 0.6 * grow) * (0.6 + 0.4 * wet);
-        var cx = (k + 0.5) * cellW + (h.z - 0.5) * 5.0;
-        let toCorner = select(1.0, -1.0, cx < r.z * 0.5);
-        var fade = 1.0;
-        if (ph > 0.86) {
-          let s = (ph - 0.86) / 0.14;
-          cx += toCorner * s * s * 140.0;
-          fade = smoothstep(1.0, 0.6, s);
-        }
-        if (cx < rad * 0.6 || cx > r.z - rad * 0.6) { continue; }
-        let dr = dropAt(vec2f(lx, n), vec2f(cx, rho * 0.3), rho, 1.0);
-        // dropAt measures y downward; flip so n (up) maps to the drop's up.
-        var dd = dr;
-        dd.q = vec2f(dr.q.x, -dr.q.y);
-        if (dd.a > 0.0 && n >= -0.2) {
-          var c = drawDrop(p, dd, e);
-          c *= fade;
-          acc = over(acc, c);
+      for (var layer = 0; layer < 2; layer++) {
+        let big = layer == 0;
+        let cellW = select(8.0, 30.0, big);
+        let k0 = floor(lx / cellW);
+        for (var dk = -1; dk <= 1; dk++) {
+          let k = k0 + f32(dk);
+          let h = hash42(vec2f(k + select(311.0, 0.0, big), seed));
+          let odds = select(0.12 + 0.35 * wet, 0.3 + 0.5 * wet, big);
+          if (h.x > odds) { continue; }
+          let period = select(5.0 + 9.0 * h.y, 9.0 + 16.0 * h.y, big);
+          let ph = select(fract(t / period + h.z), 0.55 + 0.3 * h.z, still);
+          let grow = smoothstep(0.0, 0.7, ph);
+          let size = select(0.9 + 1.7 * h.w * h.w, 4.5 + 6.0 * h.w * h.w + 2.0 * wet, big);
+          var rho = size * (0.5 + 0.5 * grow) * (0.75 + 0.25 * wet);
+          var cx = (k + 0.5 + (fract(h.w * 13.7) - 0.5) * 0.8) * cellW;
+          let toCorner = select(1.0, -1.0, cx < r.z * 0.5);
+          var fade = 1.0;
+          if (big && ph > 0.86) {
+            let sl = (ph - 0.86) / 0.14;
+            cx += toCorner * sl * sl * 140.0;
+            fade = smoothstep(1.0, 0.6, sl);
+          }
+          if (cx < rad * 0.6 || cx > r.z - rad * 0.6) { continue; }
+          // A sessile drop: wider than tall, its foot flat on the edge.
+          let flat = select(0.9, 0.74 + 0.12 * h.z, big);
+          let dr = dropAt(vec2f(lx, n), vec2f(cx, rho * flat * 0.2), rho, flat);
+          var dd = dr;
+          dd.q = vec2f(dr.q.x, -dr.q.y);
+          if (dd.a > 0.0 && n >= -0.2) {
+            acc = over(acc, drawDrop(p, dd, e) * fade);
+          }
         }
       }
-      // Splashes where drops land: a crown of three droplets thrown up and out.
+      // Splashes where drops land: a crown that flares out from the hit, then droplets thrown
+      // up and out that arc back down.
       if (u.wx.y > 0.08 && !still) {
-        let sw = 34.0;
+        let sw = 52.0;
         let sk0 = floor(lx / sw);
-        for (var dk = -1; dk <= 1; dk++) {
+        let water = shade(sceneAt(p - vec2f(0.0, 10.0)).rgb * 1.2 + zen() * 3.0, zen() * 5.0, e);
+        for (var dk = -2; dk <= 2; dk++) {
           let sk = sk0 + f32(dk);
           let h = hash42(vec2f(sk * 3.1, seed + 9.0));
-          let period = mix(2.4, 0.5, u.wx.y) * (0.7 + 0.6 * h.x);
+          let period = mix(2.2, 0.45, u.wx.y) * (0.7 + 0.6 * h.x);
           let ph = fract(t / period + h.y);
           let tt = ph * period;
-          if (tt > 0.28) { continue; }
+          if (tt > 0.65) { continue; }
           let cx = (sk + 0.2 + 0.6 * h.z) * sw;
           if (cx < rad || cx > r.z - rad) { continue; }
-          for (var j = 0; j < 3; j++) {
-            let vx = (f32(j) - 1.0) * (22.0 + 14.0 * h.w);
-            let vy = 34.0 + 16.0 * fract(h.w * 7.0 + f32(j) * 0.37);
-            let pos = vec2f(cx + vx * tt, vy * tt - 0.5 * 420.0 * tt * tt);
-            if (pos.y < 0.0) { continue; }
-            let dist = length(vec2f(lx, n) - pos);
-            let a = smoothstep(1.3, 0.3, dist) * smoothstep(0.28, 0.12, tt) * 0.8;
-            let c = shade(zen() * 5.0, zen() * 4.0, e);
-            acc = over(acc, vec4f(c * a, a));
+          let power = 0.75 + 0.45 * u.wx.y + 0.3 * h.w;
+          // The crown: two walls of water flaring out from the hit for a sixth of a second,
+          // thinning as they rise and spread.
+          let pp = vec2f(lx, n);
+          if (tt < 0.17 && n > -0.3) {
+            let grow = sqrt(tt / 0.17);
+            let foot = (1.5 + 5.0 * grow) * power;
+            let reach = (3.0 + 15.0 * grow) * power;
+            let hgt = (2.0 + 9.0 * grow) * power;
+            for (var sd = -1; sd <= 1; sd += 2) {
+              let s = f32(sd);
+              let a0 = vec2f(cx + s * foot, 0.0);
+              let ab = vec2f(cx + s * reach, hgt) - a0;
+              let f = clamp(dot(pp - a0, ab) / dot(ab, ab), 0.0, 1.0);
+              let w = mix(1.5, 0.55, f) * (0.8 + 0.3 * power);
+              let a = smoothstep(w, w - 0.9, length(pp - a0 - ab * f)) * smoothstep(0.17, 0.08, tt) * 0.9;
+              acc = over(acc, vec4f(water * a, a));
+            }
+          }
+          // Spray: droplets thrown up and out from the crown's lip, streaked by their speed, that
+          // arc back down.
+          for (var j = 0; j < 6; j++) {
+            let hj = hash42(vec2f(sk * 7.3 + f32(j), seed + 17.0));
+            let side = select(-1.0, 1.0, hj.x > 0.5);
+            let vx = side * (20.0 + 70.0 * hj.y) * power;
+            let vy = min((90.0 + 110.0 * hj.z) * power, 230.0);
+            let t0 = 0.03;
+            if (tt < t0) { continue; }
+            let st = tt - t0;
+            let pos = vec2f(cx + side * 3.0 * power + vx * st, 3.0 * power + vy * st - 350.0 * st * st);
+            if (pos.y < -0.5) { continue; }
+            let vel = vec2f(vx, vy - 700.0 * st);
+            let tail = vel * 0.014;
+            let f = clamp(dot(pp - pos, -tail) / max(dot(tail, tail), 1e-4), 0.0, 1.0);
+            let rr = (0.55 + 0.75 * hj.w) * (0.7 + 0.3 * power);
+            let d = length(pp - pos + tail * f);
+            let a = smoothstep(rr + 0.6, rr - 0.4, d) * mix(1.0, 0.35, f) * smoothstep(0.65, 0.4, tt);
+            if (a > 0.0) { acc = over(acc, vec4f(water * 1.3 * a, a)); }
           }
         }
       }

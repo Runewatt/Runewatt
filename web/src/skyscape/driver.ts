@@ -67,7 +67,7 @@ export function packUniforms(
     o.seconds, o.frame, o.px[0] / Math.max(cw, 1), o.still ? 1 : 0,
     ...cam.forward, tanH,
     ...cam.right, tanV,
-    ...cam.up, EXPOSURE,
+    ...cam.up, EXPOSURE * s.brighten,
     ...s.sunDir, sunLight,
     ...s.moonDir, s.moonLit,
     ...sunCol, s.glint,

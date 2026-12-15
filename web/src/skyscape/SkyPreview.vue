@@ -109,7 +109,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section v-if="active" class="sky" aria-labelledby="sky-h" data-testid="sky-preview">
-    <h2 id="sky-h">{{ t('sky.title') }}<NewPip :ids="['skyscape', 'real-hills']" /></h2>
+    <h2 id="sky-h">{{ t('sky.title') }}<NewPip :ids="['skyscape', 'real-hills', 'clear-skies-splashes']" /></h2>
     <p class="hint">{{ t('sky.hint') }}</p>
 
     <div class="sky-row">
