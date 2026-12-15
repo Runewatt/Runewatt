@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.71 (2026-12-15)
+
+- Skyscape draws the real land around your home instead of made-up hills: the server fetches public elevation maps (Terrain Tiles) of the land within 80 km once, keeps only the skyline, and the sky draws it twice as tall. It follows Settings › Home › Maps and places; with online maps off, the hills stay made up.
+
 ## v0.9.70 (2026-12-15)
 
 - New Apple TV plugin: pair with the PIN on screen, then turn your Apple TVs on and off, play, pause and skip, step the volume, open apps, and press any Siri Remote button (what is playing isn't shown). It hasn't been tried on a real Apple TV yet, so it's a preview.
