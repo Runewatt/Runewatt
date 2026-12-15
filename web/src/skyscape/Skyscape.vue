@@ -74,7 +74,7 @@ async function start() {
   const d = new SkyDriver(
     renderer,
     el,
-    () => ({ lat: place.value.lat, lon: place.value.lon, time: time(), weather: weather.value, preview: skyPreview.weather !== null || skyPreview.hour !== null, colors: colors.value }),
+    () => ({ lat: place.value.lat, lon: place.value.lon, time: time(), weather: weather.value, preview: skyPreview.weather !== null || skyPreview.custom !== null || skyPreview.hour !== null, colors: colors.value }),
     () => {
       // The GPU went away (a driver reset, or the tab was in the background too long): try again (twice at most), then settle for the gradient.
       renderer.destroy()

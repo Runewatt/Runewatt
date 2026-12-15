@@ -10,9 +10,11 @@ import { vRoving } from '@/composables/roving'
 import { DAY_SPEED, hourIn, previewTime, skyPreview, skyStatus } from './preview'
 import { sunPosition } from './sky'
 import { useSkyInputs } from './inputs'
-import type { PreviewWeather } from './weather'
+import type { PreviewWeather, SkyWeather } from './weather'
+import { useHass } from '@/stores/hass'
 
-const { tz, place, weatherEntity, active } = useSkyInputs()
+const { tz, place, weatherEntity, weather, active } = useSkyInputs()
+const hass = useHass()
 
 const WEATHERS: { id: PreviewWeather | null; label: Key; icon: IconName }[] = [
   { id: null, label: 'sky.live', icon: 'home' },
@@ -25,6 +27,34 @@ const WEATHERS: { id: PreviewWeather | null; label: Key; icon: IconName }[] = [
   { id: 'snow', label: 'wx.snowy', icon: 'snow' },
   { id: 'fog', label: 'wx.fog', icon: 'eye-off' },
 ]
+
+// Fine-tune: each number of the weather by hand, from what's showing. Wind is kept in m/s and
+// temperature in °C, as the sky reads them, and shown in the home's units.
+type Dial = keyof SkyWeather
+const imperial = computed(() => String(hass.config?.unit_system?.temperature ?? '').includes('F'))
+const unitFmt = (unit: string, digits = 0) => new Intl.NumberFormat(undefined, { style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: digits })
+const pct = (v: number) => new Intl.NumberFormat(undefined, { style: 'percent' }).format(v)
+const DIALS = computed<{ id: Dial; label: Key; min: number; max: number; step: number; show: (v: number) => string }[]>(() => [
+  { id: 'cloud', label: 'sky.d_cloud', min: 0, max: 1, step: 0.01, show: pct },
+  { id: 'rain', label: 'sky.d_rain', min: 0, max: 1, step: 0.01, show: pct },
+  { id: 'snow', label: 'sky.d_snow', min: 0, max: 1, step: 0.01, show: pct },
+  { id: 'fog', label: 'sky.d_fog', min: 0, max: 1, step: 0.01, show: pct },
+  { id: 'thunder', label: 'sky.d_thunder', min: 0, max: 1, step: 0.01, show: pct },
+  { id: 'wind', label: 'sky.d_wind', min: 0, max: 30, step: 0.5,
+    show: (v) => (imperial.value ? unitFmt('mile-per-hour').format(v / 0.44704) : unitFmt('kilometer-per-hour').format(v * 3.6)) },
+  { id: 'windFrom', label: 'sky.d_wind_from', min: 0, max: 355, step: 5, show: (v) => unitFmt('degree').format(v) },
+  { id: 'temperature', label: 'sky.d_temperature', min: -20, max: 40, step: 0.5,
+    show: (v) => (imperial.value ? unitFmt('fahrenheit').format((v * 9) / 5 + 32) : unitFmt('celsius', 1).format(v)) },
+])
+const dial = (id: Dial) => weather.value[id] ?? 10
+function setDial(id: Dial, e: Event) {
+  const from = skyPreview.custom ?? { ...weather.value, temperature: weather.value.temperature ?? 10 }
+  skyPreview.custom = { ...from, [id]: Number((e.target as HTMLInputElement).value) }
+}
+function pickWeather(id: PreviewWeather | null) {
+  skyPreview.custom = null
+  skyPreview.weather = id
+}
 
 const now = ref(Date.now())
 const tick = window.setInterval(() => (now.value = Date.now()), 30_000)
@@ -86,11 +116,25 @@ onBeforeUnmount(() => {
       <span class="sky-label" id="sky-weather">{{ t('sky.weather') }}</span>
       <div class="chips" role="radiogroup" v-roving aria-labelledby="sky-weather">
         <button v-for="w in WEATHERS" :key="w.id ?? 'live'" type="button" role="radio" class="chip"
-          :aria-checked="skyPreview.weather === w.id" :data-testid="`sky-${w.id ?? 'live'}`" @click="skyPreview.weather = w.id">
+          :aria-checked="!skyPreview.custom && skyPreview.weather === w.id" :data-testid="`sky-${w.id ?? 'live'}`" @click="pickWeather(w.id)">
           <Icon :name="w.icon" :size="16" />{{ t(w.label) }}
         </button>
       </div>
     </div>
+
+    <details class="tune" data-testid="sky-tune">
+      <summary>{{ t('sky.fine_tune') }}<NewPip id="sky-fine-tune" /></summary>
+      <p class="hint">{{ t('sky.fine_tune_hint') }}</p>
+      <div class="dials">
+        <template v-for="d in DIALS" :key="d.id">
+          <label :for="`sky-d-${d.id}`">{{ t(d.label) }}</label>
+          <input :id="`sky-d-${d.id}`" class="range" type="range" :min="d.min" :max="d.max" :step="d.step" :value="dial(d.id)"
+            :style="{ '--pct': `${((dial(d.id) - d.min) / (d.max - d.min)) * 100}%` }" :aria-valuetext="d.show(dial(d.id))"
+            :data-testid="`sky-d-${d.id}`" @input="setDial(d.id, $event)" />
+          <output :for="`sky-d-${d.id}`">{{ d.show(dial(d.id)) }}</output>
+        </template>
+      </div>
+    </details>
 
     <div class="sky-row">
       <label class="sky-label" for="sky-hour">{{ t('sky.time') }}</label>
@@ -167,6 +211,36 @@ h2 {
 .range {
   flex: 1 1 240px;
   max-width: 420px;
+}
+.tune summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: var(--t-s);
+  cursor: pointer;
+}
+.tune summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.tune[open] summary {
+  margin-bottom: 8px;
+}
+.dials {
+  display: grid;
+  grid-template-columns: max-content minmax(140px, 420px) max-content;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 10px;
+  font-size: var(--t-s);
+}
+.dials .range {
+  max-width: none;
+}
+.dials output {
+  min-width: 7ch;
+  font-variant-numeric: tabular-nums;
 }
 .clock {
   min-width: 6ch;

@@ -27,7 +27,7 @@ export function useSkyInputs() {
   const weatherId = computed(() => pickWeather(hass.entities)?.entity_id ?? null)
   const weatherEntity = computed(() => (weatherId.value ? hass.entities[weatherId.value] : undefined))
   const live = computed(() => readWeather(weatherEntity.value))
-  const weather = computed(() => previewWeather(live.value, skyPreview.weather))
+  const weather = computed(() => skyPreview.custom ?? previewWeather(live.value, skyPreview.weather))
   const colors = computed(() => theme.active.backdrop?.colors ?? [])
   const active = computed(() => theme.active.backdrop?.pattern === 'skyscape')
   return { tz, place, weatherEntity, live, weather, colors, active }

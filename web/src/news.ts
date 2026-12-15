@@ -41,6 +41,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'sky-fine-tune', date: '2026-12-15', where: '/settings', crumb: ['Settings', 'Appearance', 'Sky preview'],
+    title: 'Set the sky\'s weather by hand',
+    body: 'With the Skyscape theme on, Sky preview has a new Fine-tune section: sliders for clouds, rain, snow, fog, lightning, wind and temperature, starting from the weather showing. It only changes the sky on this screen, and a reload brings back the real weather.',
+  },
+  {
     id: 'real-hills', date: '2026-12-15', where: '/settings', crumb: ['Settings', 'Appearance', 'Sky preview'],
     title: 'Your own hills in the sky',
     body: 'The Skyscape theme now draws the real land around your home instead of made-up hills: mountains where you have mountains, open plains where it\'s flat. Your server fetches public elevation maps of the area once and keeps only the skyline. It needs online maps turned on (Settings › Home › Maps and places), and the hills are drawn twice as tall so they show on a screen.',

@@ -2,11 +2,13 @@
 // running sky reports back. Kept in memory only: a reload shows the real sky again.
 import { reactive } from 'vue'
 import type { LandSource } from './skyline'
-import type { PreviewWeather } from './weather'
+import type { PreviewWeather, SkyWeather } from './weather'
 
 export const skyPreview = reactive({
   /** Weather to show instead of the real one; null for the real weather. */
   weather: null as PreviewWeather | null,
+  /** Weather set by hand (Fine-tune), every number of it; over `weather` when set. */
+  custom: null as SkyWeather | null,
   /** The hour of day (0–24, home time) to show; null for now. */
   hour: null as number | null,
   /** Running through a whole day, a minute at a time. */
