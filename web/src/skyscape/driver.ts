@@ -100,6 +100,8 @@ export class SkyDriver {
   private frame = 0
   private last = 0
   private lastDraw = -1e9
+  /** When the page last scrolled (seconds, on the animation clock). */
+  private scrolledAt = -1e9
   private lastScene = -1e9
   private lastLut: { sun: number[]; moon: number[]; lit: number } | null = null
   private cover: Cover | null = null
@@ -137,6 +139,8 @@ export class SkyDriver {
     this.watcher.start()
     document.addEventListener('visibilitychange', this.onVisible)
     window.addEventListener('resize', this.poke)
+    // Any scroller on the page, not just the window: panels move with all of them.
+    document.addEventListener('scroll', this.onScroll, { capture: true, passive: true })
     this.reduced.addEventListener('change', this.onMotion)
     void this.watchBattery()
     this.schedule()
@@ -149,6 +153,7 @@ export class SkyDriver {
     this.watcher.stop()
     document.removeEventListener('visibilitychange', this.onVisible)
     window.removeEventListener('resize', this.poke)
+    document.removeEventListener('scroll', this.onScroll, { capture: true })
     this.reduced.removeEventListener('change', this.onMotion)
   }
 
@@ -174,6 +179,12 @@ export class SkyDriver {
       this.dirty = true
       this.schedule()
     }
+  }
+
+  /** While the page scrolls, panels' shadows and wet tops must keep up with them: draw every frame. */
+  private onScroll = () => {
+    this.scrolledAt = performance.now() / 1000
+    if (this.still) this.poke()
   }
 
   private onMotion = () => {
@@ -228,8 +239,10 @@ export class SkyDriver {
       this.timer = window.setTimeout(() => this.schedule(), STILL_EVERY * 1000)
       this.dirty = true
     }
-    // Skip frames to keep to the rate (with a little slack for timer jitter).
-    if (!this.dirty && now - this.lastDraw < 1 / fps - 0.004) return
+    // Skip frames to keep to the rate (with a little slack for timer jitter), except while
+    // scrolling: then the panels move every frame, and shadows drawn less often trail behind them.
+    const scrolling = now - this.scrolledAt < 0.25
+    if (!this.dirty && !scrolling && now - this.lastDraw < 1 / fps - 0.004) return
     this.draw(now, input)
   }
 

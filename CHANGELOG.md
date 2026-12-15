@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.69 (2026-12-15)
+
+- Skyscape: the cards' shadows no longer trail behind them while you scroll. The sky now redraws every frame while the page moves.
+
 ## v0.9.68 (2026-12-15)
 
 - New Subsonic plugin: search and browse your own music server (Navidrome, Gonic, Airsonic-Advanced, Ampache and other Subsonic or OpenSubsonic servers) and play songs, albums and playlists on your speakers, now, next or at the end of the queue. It signs in with an API key or a token, never sending your password.
