@@ -64,7 +64,7 @@ export function voiceExposed(e: EntityRegistryEntry, deviceClass?: string | null
 }
 /** Domains voice never sees unless asked: what opens the house or turns off its alarm. */
 export const VOICE_SENSITIVE = new Set(['lock', 'alarm_control_panel'])
-const VOICE_DOMAINS = new Set(['light', 'switch', 'fan', 'climate', 'media_player', 'scene', 'script', 'input_boolean', 'humidifier', 'sensor', 'binary_sensor', 'todo'])
+const VOICE_DOMAINS = new Set(['light', 'switch', 'fan', 'climate', 'media_player', 'scene', 'script', 'input_boolean', 'humidifier', 'sensor', 'binary_sensor', 'todo', 'weather'])
 
 /** Aliases as the form takes them: comma-separated. */
 export function aliasList(text: string): string[] {

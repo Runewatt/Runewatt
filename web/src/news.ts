@@ -41,6 +41,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'voice-media', date: '2026-12-15', where: '/settings/voice', crumb: ['Settings', 'Voice'],
+    title: 'Pause the music, skip a song, ask the weather',
+    body: 'Your voice assistant now runs the music: say “pause”, “resume”, “next song”, “turn it up” or “set the volume to 30”, and it goes to whatever is playing, in the room you\'re in. Ask “what\'s playing?”, “what time is it?”, “what\'s the date?” or “what\'s the weather like?” too. All of it is understood on your server, with nothing sent to the cloud.',
+  },
+  {
     id: 'announce', date: '2026-12-15', where: '/', crumb: ['Quick actions'],
     title: 'Announcements on every speaker',
     body: 'Type a message in quick actions (Ctrl+K, or the search button), like “dinner is ready”, and choose Announce: it\'s spoken on every speaker in your home, in the voice assistant\'s voice, but not on TVs. Or say it: “announce dinner is ready”, or “announce dinner is ready in the kitchen” for just the kitchen\'s speakers.',

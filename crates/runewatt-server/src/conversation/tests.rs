@@ -859,3 +859,116 @@ async fn announcements_play_on_the_speakers_not_the_tvs() {
     assert_eq!(r.outcome, Outcome::Error("no_valid_targets"));
     assert_eq!(spoken.lock().len(), before);
 }
+
+/// Media players that do what they're told, and remember each call.
+fn players(rw: &Runewatt) -> Calls {
+    let calls: Calls = Arc::new(parking_lot::Mutex::new(Vec::new()));
+    for service in ["media_pause", "media_play", "media_next_track", "media_previous_track", "volume_set"] {
+        let (rw2, calls) = (rw.clone(), calls.clone());
+        rw.services
+            .register_fn("media_player", service, ServiceDescription::default(), move |call: ServiceCall| {
+                let (rw, calls) = (rw2.clone(), calls.clone());
+                async move {
+                    let e = call.data["entity_id"].as_str().unwrap().to_owned();
+                    let s = rw.states.get_str(&e).unwrap();
+                    let (mut to, mut attrs) = (s.state.clone(), s.attributes.clone());
+                    match call.service.as_str() {
+                        "media_pause" => to = "paused".into(),
+                        "media_play" => to = "playing".into(),
+                        "volume_set" => {
+                            attrs.insert("volume_level".into(), call.data["volume_level"].clone());
+                        }
+                        _ => {}
+                    }
+                    calls.lock().push((format!("media_player.{}", call.service), call.data.clone()));
+                    rw.states.set(id(&e), &to, attrs, SetStateOptions::default()).unwrap();
+                    Ok(None)
+                }
+            })
+            .unwrap();
+    }
+    calls
+}
+
+async fn said_in(agent: &Agent, text: &str, area: &str) -> Reply {
+    agent
+        .process(Request {
+            text: text.into(),
+            language: None,
+            area: Some(area.into()),
+            device_id: None,
+            scopes: None,
+            context: Context::default(),
+            conversation_id: None,
+        })
+        .await
+}
+
+#[tokio::test]
+async fn media_is_paused_skipped_and_turned_up_where_it_plays() {
+    let rw = house();
+    let calls = players(&rw);
+    let agent = Agent::new(&rw);
+    assert_eq!(say(&agent, "pause the music").await.speech, "Sorry, I couldn't find a media player.");
+
+    entity(&rw, "media_player.den", None, "playing", json!({"friendly_name": "Den speaker", "volume_level": 0.5}));
+    entity(
+        &rw,
+        "media_player.kitchen_speaker",
+        Some("kitchen"),
+        "paused",
+        json!({"friendly_name": "Kitchen speaker", "volume_level": 0.3, "media_title": "Blue", "media_artist": "Joni"}),
+    );
+    entity(&rw, "media_player.tv", None, "off", json!({"friendly_name": "TV", "device_class": "tv"}));
+
+    let r = say(&agent, "pause the music").await;
+    assert_eq!((r.outcome, r.speech.as_str()), (Outcome::ActionDone, "Paused Den speaker."));
+    assert_eq!(state(&rw, "media_player.den"), "paused");
+    assert_eq!(say(&agent, "pause").await.speech, "Nothing is playing.");
+    assert_eq!(say(&agent, "resume").await.speech, "Which room do you mean?", "two are paused");
+    assert_eq!(say(&agent, "resume the music in the kitchen").await.speech, "Resumed Kitchen speaker.");
+
+    assert_eq!(say(&agent, "next song").await.speech, "Next track on Kitchen speaker.");
+    assert_eq!(calls.lock().last().unwrap().0, "media_player.media_next_track");
+    assert_eq!(say(&agent, "go back a song").await.speech, "Previous track on Kitchen speaker.");
+    assert_eq!(say(&agent, "turn it up").await.speech, "Turned up Kitchen speaker to 40%.");
+    assert_eq!(calls.lock().last().unwrap().1["volume_level"], json!(0.4));
+    assert_eq!(say(&agent, "set the volume to 25%").await.speech, "Set the volume on Kitchen speaker to 25%.");
+    assert_eq!(say(&agent, "turn down the den speaker").await.speech, "Turned down Den speaker to 40%.", "named");
+    assert_eq!(say(&agent, "what's playing").await.speech, "Kitchen speaker is playing Blue by Joni.");
+
+    // Said in a room where nothing plays, it reaches the music elsewhere.
+    let garage = rw.registries.areas.list().into_iter().find(|a| a.name == "Garage").unwrap().area_id;
+    let r = said_in(&agent, "pause", &garage).await;
+    assert_eq!(r.speech, "Paused Kitchen speaker.");
+
+    // A name that isn't a player leaves the sentence to others.
+    let r = say(&agent, "turn up the porch light").await;
+    assert!(matches!(r.outcome, Outcome::Error(_)));
+    assert_eq!(state(&rw, "light.porch"), "off");
+
+    // A token that may only look can't change anything.
+    let before = calls.lock().len();
+    let r = say_as(&agent, "resume the kitchen speaker", Some(&["states:read:media_player.kitchen_speaker"])).await;
+    assert_eq!(r.speech, "Sorry, I'm not allowed to change Kitchen speaker.");
+    assert_eq!(calls.lock().len(), before);
+}
+
+#[tokio::test]
+async fn the_time_the_date_and_the_weather_are_told() {
+    let rw = house();
+    let agent = Agent::new(&rw);
+    let r = say(&agent, "what time is it").await;
+    assert_eq!(r.outcome, Outcome::QueryAnswer);
+    assert!(r.speech.starts_with("It's ") && r.speech.contains(':'), "{}", r.speech);
+    let r = say(&agent, "what's the date today").await;
+    let days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+    assert!(days.iter().any(|d| r.speech.contains(d)), "{}", r.speech);
+
+    let none = say(&agent, "what's the weather like").await;
+    assert_eq!(none.speech, "Sorry, I don't know the weather. Add a weather service first.");
+    entity(&rw, "weather.home", None, "partlycloudy", json!({"friendly_name": "Home", "temperature": 18.4}));
+    assert_eq!(say(&agent, "what's the weather like").await.speech, "It's partly cloudy and 18 degrees.");
+    set(&rw, "weather.home", "clear-night", json!({"friendly_name": "Home"}));
+    assert_eq!(say(&agent, "how's the weather outside").await.speech, "It's clear.");
+}

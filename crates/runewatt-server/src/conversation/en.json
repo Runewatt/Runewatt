@@ -169,6 +169,86 @@
       "(tell|let) everyone [know] [that] {message}",
       "make an announcement [that] {message}"
     ],
+    "media_pause": [
+      "(pause|stop) [the] (music|song|track|media|audio|podcast|movie|show|video|tv|television)",
+      "(pause|stop) [the] (music|song|track|media|audio|podcast|movie|show|video|tv|television) (in|on) [the] {area}",
+      "(pause|stop) [the] (music|song|track|media|audio|podcast|movie|show|video|tv|television) on [the] {name}",
+      "pause [the] {name}",
+      "pause [(it|that|this)]"
+    ],
+    "media_resume": [
+      "(resume|unpause|continue|play) [the] (music|song|track|media|audio|podcast|movie|show|video|tv|television)",
+      "(resume|unpause|continue|play) [the] (music|song|track|media|audio|podcast|movie|show|video|tv|television) (in|on) [the] {area}",
+      "(resume|unpause|continue|play) [the] (music|song|track|media|audio|podcast|movie|show|video|tv|television) on [the] {name}",
+      "(resume|unpause) [the] {name}",
+      "(resume|unpause|continue playing|keep playing|play) [(it|that|this)]"
+    ],
+    "media_next": [
+      "[play] [the] next [(song|track|episode)]",
+      "skip [(this|the)] [(song|track|episode)]",
+      "[play] [the] next (song|track|episode) (in|on) [the] {area}",
+      "[play] [the] next (song|track|episode) on [the] {name}",
+      "skip [(this|the)] (song|track|episode) (in|on) [the] {area}",
+      "skip [(this|the)] (song|track|episode) on [the] {name}"
+    ],
+    "media_previous": [
+      "[play] [the] previous [(song|track|episode)]",
+      "(go back|back) [(a|one)] (song|track|episode)",
+      "play [the] last (song|track|episode) again",
+      "[play] [the] previous (song|track|episode) (in|on) [the] {area}",
+      "[play] [the] previous (song|track|episode) on [the] {name}"
+    ],
+    "volume_set": [
+      "[(set|turn)] [the] volume [to] {number} [percent]",
+      "set [the] volume (of|on) [the] {name} [to] {number} [percent]",
+      "set [the] volume (in|on) [the] {area} [to] {number} [percent]",
+      "set [the] {area} volume [to] {number} [percent]",
+      "set [the] {name} volume [to] {number} [percent]"
+    ],
+    "volume_up": [
+      "volume up",
+      "[make it] louder",
+      "turn (it|that|this|the volume|the music|the sound) up",
+      "turn up the (volume|music|sound)",
+      "turn up the (volume|music|sound) (in|on) [the] {area}",
+      "turn up the (volume|music|sound) on [the] {name}",
+      "turn up [the] {name}",
+      "turn [the] {name} up"
+    ],
+    "volume_down": [
+      "volume down",
+      "[make it] (quieter|softer)",
+      "turn (it|that|this|the volume|the music|the sound) down",
+      "turn down the (volume|music|sound)",
+      "turn down the (volume|music|sound) (in|on) [the] {area}",
+      "turn down the (volume|music|sound) on [the] {name}",
+      "turn down [the] {name}",
+      "turn [the] {name} down"
+    ],
+    "now_playing": [
+      "(what is|what's) playing [(in|on) [the] {area}]",
+      "(what is|what's) playing on [the] {name}",
+      "(what|which) song is (this|that|playing)",
+      "(what is|what's) this song",
+      "who (is|sings) this [song]",
+      "who's (this|singing)"
+    ],
+    "get_time": [
+      "what time is it [now]",
+      "(what is|what's) the time [now]",
+      "[can you] tell me the time"
+    ],
+    "get_date": [
+      "(what is|what's) [the] (date|day) [today]",
+      "(what is|what's) today's date",
+      "what day is it [today]",
+      "(what is|what's) today"
+    ],
+    "get_weather": [
+      "(what is|what's|how is|how's) the weather [like] [(today|outside|now|out there)]",
+      "(what is|what's) it like (outside|out there)",
+      "weather"
+    ],
     "turn_on": [
       "(turn|switch) on [the] {name}",
       "(turn|switch) [the] {name} on",
@@ -342,6 +422,50 @@
     "no_speakers_in": "Sorry, there are no speakers in {area}.",
     "not_allowed_announce": "Sorry, I'm not allowed to announce on the speakers.",
     "announce_failed": "Sorry, I couldn't make the announcement.",
+    "media_pause": "Paused {what}.",
+    "media_pause_many": "Paused {what}.",
+    "media_resume": "Resumed {what}.",
+    "media_resume_many": "Resumed {what}.",
+    "media_next": "Next track on {what}.",
+    "media_next_many": "Next track.",
+    "media_previous": "Previous track on {what}.",
+    "media_previous_many": "Previous track.",
+    "volume_set": "Set the volume on {what} to {number}%.",
+    "volume_set_many": "Set the volume to {number}%.",
+    "volume_up": "Turned up {what} to {number}%.",
+    "volume_up_many": "Turned it up.",
+    "volume_down": "Turned down {what} to {number}%.",
+    "volume_down_many": "Turned it down.",
+    "what_music": "the music",
+    "what_music_area": "the music in the {area}",
+    "nothing_playing": "Nothing is playing.",
+    "nothing_paused": "Nothing is paused.",
+    "no_players": "Sorry, I couldn't find a media player.",
+    "no_players_in": "Sorry, there's no media player in {area}.",
+    "volume_unknown": "Sorry, {what} doesn't say how loud it is.",
+    "now_playing": "{name} is playing {title} by {artist}.",
+    "now_playing_title": "{name} is playing {title}.",
+    "now_playing_unknown": "{name} is playing, but doesn't say what.",
+    "get_time": "It's {time}.",
+    "get_date": "It's {date}.",
+    "get_weather": "It's {condition} and {temperature} degrees.",
+    "weather_condition": "It's {condition}.",
+    "no_weather": "Sorry, I don't know the weather. Add a weather service first.",
+    "condition_sunny": "sunny",
+    "condition_clear_night": "clear",
+    "condition_cloudy": "cloudy",
+    "condition_partlycloudy": "partly cloudy",
+    "condition_rainy": "raining",
+    "condition_pouring": "pouring",
+    "condition_snowy": "snowing",
+    "condition_snowy_rainy": "sleeting",
+    "condition_hail": "hailing",
+    "condition_lightning": "stormy",
+    "condition_lightning_rainy": "stormy and raining",
+    "condition_fog": "foggy",
+    "condition_windy": "windy",
+    "condition_windy_variant": "windy and cloudy",
+    "condition_exceptional": "unsettled",
     "language": "Sorry, I only understand English so far."
   }
 }

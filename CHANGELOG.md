@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.9.65 (2026-12-15)
+
+- Voice runs the music: "pause", "resume", "next song", "go back a song", "turn it up", "set the volume to 30" and "what's playing?" go to whatever is playing, in the room the request comes from, and reach the rest of the house when nothing plays there. Name a player to reach it directly.
+- Voice tells the time, the date and the weather: "what time is it?", "what's the date?", "what's the weather like?". Weather entities are voice's from the start.
+
 ## v0.9.64 (2026-12-15)
 
 - Shared lists can be put in order: drag an item by its handle on the To-do list card, or use the arrow keys on the handle. New todo.move_item action, and Home Assistant's todo/item/move.

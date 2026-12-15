@@ -4,7 +4,7 @@
 //!
 //! Voice has limits of its own. It sees only entities exposed to it ([`exposed`]): by default
 //! lights, switches, fans, climate, media players, scenes, scripts, input booleans, sensors,
-//! to-do lists and covers that aren't garage doors, gates or doors; an entity's `conversation.should_expose`
+//! to-do lists, weather and covers that aren't garage doors, gates or doors; an entity's `conversation.should_expose`
 //! option (HA's) overrides that. Unlocking, disarming, opening a garage door or gate, and changing
 //! more than [`MAX_TARGETS`] entities at once ask first ("are you sure?"), and only a "yes" from
 //! the same person, in the same conversation, within [`CONFIRM_FOR`], goes ahead. Locks and alarm
@@ -26,8 +26,12 @@
 //! Announcements: "announce dinner is ready" says it on every speaker voice sees (not TVs),
 //! "announce dinner is ready in the kitchen" only on the kitchen's.
 //!
+//! Media ([`media`]): "pause the music", "next song", "turn it up", "what's playing". And the
+//! time, the date and the weather.
+//!
 //! It answers in HA's `conversation.process` shape, so HA clients work with it.
 
+mod media;
 pub mod timers;
 
 use runewatt_automation::sentence as template;
@@ -156,6 +160,17 @@ enum Intent {
     CompleteItem,
     ListItems,
     Announce,
+    MediaPause,
+    MediaResume,
+    MediaNext,
+    MediaPrevious,
+    VolumeSet,
+    VolumeUp,
+    VolumeDown,
+    NowPlaying,
+    GetTime,
+    GetDate,
+    GetWeather,
 }
 
 impl Intent {
@@ -188,13 +203,24 @@ impl Intent {
             "complete_item" => Intent::CompleteItem,
             "list_items" => Intent::ListItems,
             "announce" => Intent::Announce,
+            "media_pause" => Intent::MediaPause,
+            "media_resume" => Intent::MediaResume,
+            "media_next" => Intent::MediaNext,
+            "media_previous" => Intent::MediaPrevious,
+            "volume_set" => Intent::VolumeSet,
+            "volume_up" => Intent::VolumeUp,
+            "volume_down" => Intent::VolumeDown,
+            "now_playing" => Intent::NowPlaying,
+            "get_time" => Intent::GetTime,
+            "get_date" => Intent::GetDate,
+            "get_weather" => Intent::GetWeather,
             _ => return None,
         })
     }
 
     /// Tried in this order: the more specific first. Timers first, so "stop the timer" isn't a
     /// cover called "timer".
-    const ORDER: [Intent; 27] = [
+    const ORDER: [Intent; 38] = [
         Intent::StartTimer,
         Intent::CancelAllTimers,
         Intent::CancelTimer,
@@ -207,6 +233,17 @@ impl Intent {
         Intent::CompleteItem,
         Intent::ListItems,
         Intent::Announce,
+        Intent::MediaPause,
+        Intent::MediaResume,
+        Intent::MediaNext,
+        Intent::MediaPrevious,
+        Intent::VolumeSet,
+        Intent::VolumeUp,
+        Intent::VolumeDown,
+        Intent::NowPlaying,
+        Intent::GetTime,
+        Intent::GetDate,
+        Intent::GetWeather,
         Intent::SetBrightness,
         Intent::SetColor,
         Intent::SetTemperature,
@@ -253,6 +290,17 @@ impl Intent {
             Intent::CompleteItem => "complete_item",
             Intent::ListItems => "list_items",
             Intent::Announce => "announce",
+            Intent::MediaPause => "media_pause",
+            Intent::MediaResume => "media_resume",
+            Intent::MediaNext => "media_next",
+            Intent::MediaPrevious => "media_previous",
+            Intent::VolumeSet => "volume_set",
+            Intent::VolumeUp => "volume_up",
+            Intent::VolumeDown => "volume_down",
+            Intent::NowPlaying => "now_playing",
+            Intent::GetTime => "get_time",
+            Intent::GetDate => "get_date",
+            Intent::GetWeather => "get_weather",
         }
     }
 
@@ -662,7 +710,7 @@ pub fn exposed(entry: Option<&EntityEntry>, domain: &str, attributes: &Map<Strin
     let class = attributes.get("device_class").and_then(Value::as_str);
     match domain {
         "light" | "switch" | "fan" | "climate" | "media_player" | "scene" | "script" | "input_boolean"
-        | "humidifier" | "sensor" | "binary_sensor" | "todo" => true,
+        | "humidifier" | "sensor" | "binary_sensor" | "todo" | "weather" => true,
         "cover" => !matches!(class, Some("garage" | "gate" | "door")),
         _ => false,
     }
@@ -1131,6 +1179,18 @@ impl Agent {
                     }
                     if *intent == Intent::Announce {
                         return self.announce(lang, &fills, &req, &names).await;
+                    }
+                    if intent.is_fact() {
+                        return self.fact(lang, *intent, &req, &names);
+                    }
+                    if intent.is_media() {
+                        match self.media(lang, *intent, &fills, &req, &names).await {
+                            Ok(r) => return r,
+                            Err(r) => {
+                                first_problem.get_or_insert(r);
+                                continue;
+                            }
+                        }
                     }
                     match self.plan(lang, *intent, &fills, &req, &names) {
                         Ok(plan) => {

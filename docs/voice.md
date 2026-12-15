@@ -68,8 +68,8 @@ satellite (mic + speaker)            Runewatt                               Wyom
    service, a text-to-speech service and a voice. Add more (one per language, say) and choose
    which is preferred. "None: typed only" and "None: answers as text" are fine too.
 4. **Choose what voice can use.** Lights, switches, fans, climate, humidifiers, media players,
-   scenes, scripts, input booleans, sensors, binary sensors, and covers that aren't garage doors,
-   gates or doors are voice's from the start. Locks, alarm panels, garage doors, gates and doors
+   scenes, scripts, input booleans, sensors, binary sensors, to-do lists, weather, and covers that
+   aren't garage doors, gates or doors are voice's from the start. Locks, alarm panels, garage doors, gates and doors
    aren't until you say so. **What voice can use**, at the bottom of Settings › Voice, lists
    everything voice can use, room by room, with a switch on each; search it to add something
    else. Each entity's settings (open it, then the settings button) have the same switch,
@@ -115,6 +115,8 @@ and punctuation don't matter.
 | Timers (satellites) | "set a 5 minute pizza timer", "how much time is left?", "pause the timer", "add 2 minutes to the pizza timer", "cancel all timers" |
 | Lists | "add milk to the groceries", "put dog food on my shopping list", "check off milk on the groceries", "what's on the groceries?" |
 | Announce | "announce dinner is ready", "announce dinner is ready in the kitchen", "tell everyone the car is here" |
+| Media | "pause the music", "resume", "next song", "go back a song", "turn it up", "set the volume to 30", "turn down the den speaker", "what's playing?" |
+| Time, date, weather | "what time is it?", "what's the date?", "what's the weather like?" |
 
 Answers are short: "Turned off 3 lights in the kitchen.", "The garage door is open." When it
 isn't sure what you meant, it says so and does nothing. "Turn off the lights" with no room, said
@@ -135,6 +137,19 @@ player that's on the network, but not TVs); "... in the kitchen" says it only on
 It's spoken with the preferred pipeline's text-to-speech engine and voice. Quick actions do the
 same: type the message and choose Announce. A token announces only on players it can read and call
 `media_player.play_media` on, as with `tts.speak`.
+
+### Media
+
+Without a name, media commands go to what's playing: "pause" pauses whatever plays, "resume"
+picks up what's paused, in the room the request comes from. Said where nothing plays, they reach
+the rest of the house, so "pause" in the kitchen stops the music in the den. Pausing several
+players at once is fine; skipping or changing the volume on more than one, with no room to go by,
+asks which room ("next song in the kitchen"). "Turn it up" and "turn it down" move the volume by
+10 percent. Name a player ("turn up the den speaker") to reach it whatever it's doing.
+
+The weather is the first weather entity voice sees, by entity id; hide the others from voice to
+pick one. The time and date are in the home's time zone, in its unit system's style (2:05 PM in
+US customary units, 14:05 otherwise).
 
 ### Timers
 

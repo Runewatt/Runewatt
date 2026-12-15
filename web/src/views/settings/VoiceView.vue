@@ -419,7 +419,7 @@ onBeforeUnmount(() => {
 
       <section class="card" :aria-label="tr('vo.pipelines')">
         <div class="head">
-          <h2>{{ tr('vo.pipelines') }}</h2>
+          <h2>{{ tr('vo.pipelines') }}<NewPip id="voice-media" /></h2>
           <button v-busy="work.is('add-pipeline')" type="button" class="btn btn-small" data-testid="pipeline-add" @click="work.run('add-pipeline', addPipeline)"><Icon name="plus" :size="16" />{{ tr('vo.add_pl') }}</button>
         </div>
         <p class="hint">
