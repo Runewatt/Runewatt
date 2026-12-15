@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.41 (2026-12-14)
+
+- The count of things that need a look, on the navigation, is readable in light themes: its figures are white on their dark amber and dark on the lighter amber of dark themes.
+
 ## v0.9.40 (2026-12-14)
 
 - Settings › Logs keeps each message's time on one line: the time and level columns now fit the longest entry in the language shown, instead of a fixed width that pushed "PM" onto a line of its own.
