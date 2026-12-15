@@ -30,6 +30,16 @@ const KINDS: { id: string; title: Key; domains: string[] }[] = [
   { id: 'more', title: 'gh.more', domains: ['vacuum', 'lawn_mower', 'water_heater', 'humidifier', 'siren'] },
 ]
 
+/** Speakers first, then TVs and receivers, then the rest (consoles, computers): by what each is,
+ *  never by what it's doing, so a card doesn't move when it starts playing. */
+function playerRank(e: HassEntity): number {
+  if (domainOf(e.entity_id) !== 'media_player') return 0
+  const dc = cls(e), text = `${e.entity_id} ${entityName(e)}`
+  if (dc === 'speaker' || /speaker|sonos|soundbar|\bamp\b/i.test(text)) return 0
+  if (dc === 'tv' || dc === 'receiver' || /\btv\b|television|roku|projector|receiver|chromecast|apple.?tv|shield/i.test(text)) return 1
+  return 2
+}
+
 /** On-or-off sensors worth a line in "Happening now", most urgent first. */
 const HAPPENING: string[][] = [
   ['smoke', 'gas', 'carbon_monoxide', 'moisture', 'safety', 'tamper', 'problem'],
@@ -143,7 +153,7 @@ export function generateHome(input: AreaInput): Dashboard {
   }
   for (const kind of KINDS) {
     const rest = of(...kind.domains).filter((e) => !shown.has(e.entity_id))
-    rest.sort((a, b) => (areaOf.get(a.entity_id) ?? '￿').localeCompare(areaOf.get(b.entity_id) ?? '￿') || byName(a, b))
+    rest.sort((a, b) => playerRank(a) - playerRank(b) || (areaOf.get(a.entity_id) ?? '￿').localeCompare(areaOf.get(b.entity_id) ?? '￿') || byName(a, b))
     addSection(t(kind.title), kind.id, placed(rest))
   }
 

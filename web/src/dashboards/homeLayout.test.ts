@@ -35,11 +35,13 @@ describe('the generated Home', () => {
       Patio: [ent('media_player.patio', 'idle', { friendly_name: 'Speakers' })],
       Porch: [ent('media_player.porch', 'idle', { friendly_name: 'Speakers' }), ent('sensor.porch_temp', '20', { device_class: 'temperature' })],
       Den: [ent('media_player.den', 'idle', { friendly_name: 'Den Roku' })],
+      Attic: [ent('media_player.ps5', 'playing', { friendly_name: 'PS5' })],
     })
     expect(titles(d)).toEqual(['Kitchen', 'Speakers & TVs'])
     expect(section(d, 'Kitchen').cards.map((c) => c.entity)).toEqual(['media_player.kitchen', 'cover.k1', 'cover.k2'])
-    // Names shared across rooms get their room; a name that says it already doesn't.
-    expect(section(d, 'Speakers & TVs').cards.map((c) => c.title ?? c.entity)).toEqual(['media_player.den', 'Patio Speakers', 'Porch Speakers'])
+    // Speakers, then TVs, then the rest, whatever each is doing. Names shared across rooms get
+    // their room; a name that says it already doesn't.
+    expect(section(d, 'Speakers & TVs').cards.map((c) => c.title ?? c.entity)).toEqual(['Patio Speakers', 'Porch Speakers', 'media_player.den', 'Attic PS5'])
   })
 
   it('leads with what is happening and the weather, leaving scenes to the greeting', () => {
