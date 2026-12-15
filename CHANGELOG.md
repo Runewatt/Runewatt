@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.53 (2026-12-14)
+
+- When nothing is happening, Right now on the Home page lists the last few things that did, and when.
+- Logbook cards leave out restarts, like the Logbook, and read their history in one request.
+- A thermostat or heater with no temperature reading shows what it's set to instead of a dash.
+
 ## v0.9.52 (2026-12-14)
 
 - History suggests where to start: an empty page offers temperatures, humidity, air quality, doors and windows, motion and presence, power use, or a room in one tap.
