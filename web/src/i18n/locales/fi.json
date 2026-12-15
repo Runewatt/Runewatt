@@ -3846,7 +3846,6 @@
   "dt.lower_target": "Laske tavoitetta",
   "dt.raise_target": "Nosta tavoitetta",
   "dt.mode": "{name}: tila",
-  "dt.unknown_track": "Tuntematon kappale",
   "dt.position": "{pos} / {total}",
   "dt.prev": "Edellinen kappale",
   "dt.pause": "Tauko",

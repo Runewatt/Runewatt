@@ -4038,7 +4038,6 @@
   "dt.lower_target": "Obniż temperaturę docelową",
   "dt.raise_target": "Podnieś temperaturę docelową",
   "dt.mode": "{name} — tryb",
-  "dt.unknown_track": "Nieznany utwór",
   "dt.position": "{pos} z {total}",
   "dt.prev": "Poprzedni utwór",
   "dt.pause": "Wstrzymaj",

@@ -3939,7 +3939,6 @@
   "dt.lower_target": "Bajar objetivo",
   "dt.raise_target": "Subir objetivo",
   "dt.mode": "Modo de {name}",
-  "dt.unknown_track": "Pista desconocida",
   "dt.position": "{pos} de {total}",
   "dt.prev": "Pista anterior",
   "dt.pause": "Pausa",

@@ -56,6 +56,9 @@ const subtitle = computed(() => {
   }
   return String(v.app_name ?? v.source ?? '')
 })
+/** The title, else the app it's in, else what it's doing ("Playing"): a PC or console playing
+ *  something it won't name isn't an "unknown track". */
+const title = computed(() => String(a.value.media_title ?? a.value.app_name ?? a.value.source ?? stateLabel(props.entity)))
 /** While idle: what it's on, or its state. */
 const idleLine = computed(() => String(a.value.app_name ?? a.value.source ?? stateLabel(props.entity)))
 const duration = computed(() => Number(a.value.media_duration ?? 0))
@@ -140,8 +143,8 @@ const shownPosition = computed(() => seeking.value ?? position.value)
         <button class="icon-btn" type="button" :aria-label="t('dt.details', { name })" @click="ui.openEntity(entity.entity_id)"><Icon name="chevron" :size="18" /></button>
       </div>
       <template v-if="!idle">
-        <p class="title">{{ a.media_title ?? t('dt.unknown_track') }}</p>
-        <p class="artist">{{ subtitle }}</p>
+        <p class="title">{{ title }}</p>
+        <p class="artist">{{ subtitle === title ? '' : subtitle }}</p>
         <input
           v-if="duration && canSeek"
           class="range seek"

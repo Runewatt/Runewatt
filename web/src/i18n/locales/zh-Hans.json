@@ -3750,7 +3750,6 @@
   "dt.lower_target": "降低目标",
   "dt.raise_target": "提高目标",
   "dt.mode": "{name} 模式",
-  "dt.unknown_track": "未知曲目",
   "dt.position": "{pos} / {total}",
   "dt.prev": "上一曲",
   "dt.pause": "暂停",

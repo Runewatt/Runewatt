@@ -3939,7 +3939,6 @@
   "dt.lower_target": "Baixar a meta",
   "dt.raise_target": "Subir a meta",
   "dt.mode": "Modo de {name}",
-  "dt.unknown_track": "Faixa desconhecida",
   "dt.position": "{pos} de {total}",
   "dt.prev": "Faixa anterior",
   "dt.pause": "Pausar",

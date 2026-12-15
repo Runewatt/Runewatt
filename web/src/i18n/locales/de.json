@@ -3846,7 +3846,6 @@
   "dt.lower_target": "Ziel senken",
   "dt.raise_target": "Ziel erhöhen",
   "dt.mode": "Modus für {name}",
-  "dt.unknown_track": "Unbekannter Titel",
   "dt.position": "{pos} von {total}",
   "dt.prev": "Vorheriger Titel",
   "dt.pause": "Pause",

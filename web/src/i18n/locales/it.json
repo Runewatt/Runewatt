@@ -3939,7 +3939,6 @@
   "dt.lower_target": "Abbassa l’obiettivo",
   "dt.raise_target": "Alza l’obiettivo",
   "dt.mode": "Modalità di {name}",
-  "dt.unknown_track": "Brano sconosciuto",
   "dt.position": "{pos} di {total}",
   "dt.prev": "Brano precedente",
   "dt.pause": "Pausa",

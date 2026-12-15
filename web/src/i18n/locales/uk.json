@@ -4038,7 +4038,6 @@
   "dt.lower_target": "Знизити ціль",
   "dt.raise_target": "Підвищити ціль",
   "dt.mode": "{name}: режим",
-  "dt.unknown_track": "Невідомий трек",
   "dt.position": "{pos} з {total}",
   "dt.prev": "Попередній трек",
   "dt.pause": "Пауза",

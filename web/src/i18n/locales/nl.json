@@ -3846,7 +3846,6 @@
   "dt.lower_target": "Doel verlagen",
   "dt.raise_target": "Doel verhogen",
   "dt.mode": "Modus van {name}",
-  "dt.unknown_track": "Onbekend nummer",
   "dt.position": "{pos} van {total}",
   "dt.prev": "Vorig nummer",
   "dt.pause": "Pauzeren",

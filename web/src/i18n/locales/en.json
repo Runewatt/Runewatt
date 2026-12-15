@@ -3851,7 +3851,6 @@
   "dt.lower_target": "Lower target",
   "dt.raise_target": "Raise target",
   "dt.mode": "{name} mode",
-  "dt.unknown_track": "Unknown track",
   "dt.position": "{pos} of {total}",
   "dt.prev": "Previous track",
   "dt.pause": "Pause",

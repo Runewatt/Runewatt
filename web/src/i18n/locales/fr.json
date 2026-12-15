@@ -3939,7 +3939,6 @@
   "dt.lower_target": "Baisser la consigne",
   "dt.raise_target": "Monter la consigne",
   "dt.mode": "Mode de {name}",
-  "dt.unknown_track": "Titre inconnu",
   "dt.position": "{pos} sur {total}",
   "dt.prev": "Titre précédent",
   "dt.pause": "Pause",

@@ -3846,7 +3846,6 @@
   "dt.lower_target": "Μείωση στόχου",
   "dt.raise_target": "Αύξηση στόχου",
   "dt.mode": "Λειτουργία για {name}",
-  "dt.unknown_track": "Άγνωστο κομμάτι",
   "dt.position": "{pos} από {total}",
   "dt.prev": "Προηγούμενο κομμάτι",
   "dt.pause": "Παύση",

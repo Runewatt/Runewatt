@@ -4038,7 +4038,6 @@
   "dt.lower_target": "Snížit cíl",
   "dt.raise_target": "Zvýšit cíl",
   "dt.mode": "{name} – režim",
-  "dt.unknown_track": "Neznámá skladba",
   "dt.position": "{pos} z {total}",
   "dt.prev": "Předchozí skladba",
   "dt.pause": "Pozastavit",

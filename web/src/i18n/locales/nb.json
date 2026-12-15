@@ -3846,7 +3846,6 @@
   "dt.lower_target": "Senk målet",
   "dt.raise_target": "Hev målet",
   "dt.mode": "Modus for {name}",
-  "dt.unknown_track": "Ukjent spor",
   "dt.position": "{pos} av {total}",
   "dt.prev": "Forrige spor",
   "dt.pause": "Pause",

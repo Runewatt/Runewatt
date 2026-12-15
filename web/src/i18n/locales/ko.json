@@ -3750,7 +3750,6 @@
   "dt.lower_target": "목표 낮추기",
   "dt.raise_target": "목표 높이기",
   "dt.mode": "{name} 모드",
-  "dt.unknown_track": "알 수 없는 트랙",
   "dt.position": "{pos} / {total}",
   "dt.prev": "이전 트랙",
   "dt.pause": "일시정지",

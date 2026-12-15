@@ -3845,7 +3845,6 @@
   "dt.lower_target": "Hedefi düşür",
   "dt.raise_target": "Hedefi yükselt",
   "dt.mode": "{name} modu",
-  "dt.unknown_track": "Bilinmeyen parça",
   "dt.position": "{pos} / {total}",
   "dt.prev": "Önceki parça",
   "dt.pause": "Duraklat",

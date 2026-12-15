@@ -3846,7 +3846,6 @@
   "dt.lower_target": "Sænk målet",
   "dt.raise_target": "Hæv målet",
   "dt.mode": "Tilstand for {name}",
-  "dt.unknown_track": "Ukendt nummer",
   "dt.position": "{pos} af {total}",
   "dt.prev": "Forrige nummer",
   "dt.pause": "Pause",

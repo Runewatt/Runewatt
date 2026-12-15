@@ -3750,7 +3750,6 @@
   "dt.lower_target": "目標を下げる",
   "dt.raise_target": "目標を上げる",
   "dt.mode": "{name} のモード",
-  "dt.unknown_track": "不明なトラック",
   "dt.position": "{pos} / {total}",
   "dt.prev": "前のトラック",
   "dt.pause": "一時停止",

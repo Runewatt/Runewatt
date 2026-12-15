@@ -3846,7 +3846,6 @@
   "dt.lower_target": "Sänk målet",
   "dt.raise_target": "Höj målet",
   "dt.mode": "Läge för {name}",
-  "dt.unknown_track": "Okänt spår",
   "dt.position": "{pos} av {total}",
   "dt.prev": "Föregående spår",
   "dt.pause": "Pausa",
