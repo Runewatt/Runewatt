@@ -265,8 +265,11 @@ export class SkyDriver {
     this.dirty = false
 
     // Size: device pixels, capped (the sky is soft; past 1.5x nobody sees the difference).
-    const cssW = window.innerWidth
-    const cssH = window.innerHeight
+    // The canvas's own size, not the window's: the window counts the scrollbar, the canvas doesn't,
+    // and panels' places would drift by the scrollbar's width across the screen.
+    const box = this.canvas.getBoundingClientRect()
+    const cssW = box.width || window.innerWidth
+    const cssH = box.height || window.innerHeight
     const dpr = window.devicePixelRatio || 1
     const scale = Math.min(dpr, this.lowPower ? 1 : 1.5)
     if (cssW !== this.cssW || cssH !== this.cssH || scale !== this.scale) {
