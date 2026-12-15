@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.70 (2026-12-15)
+
+- New Apple TV plugin: pair with the PIN on screen, then turn your Apple TVs on and off, play, pause and skip, step the volume, open apps, and press any Siri Remote button (what is playing isn't shown). It hasn't been tried on a real Apple TV yet, so it's a preview.
+
 ## v0.9.69 (2026-12-15)
 
 - Skyscape: the cards' shadows no longer trail behind them while you scroll. The sky now redraws every frame while the page moves.
