@@ -144,8 +144,10 @@ something.
     (`data:` and `blob:` for pictures and fonts), so a plugin's picture address on the internet
     is never fetched by the browser.
   - The server fetches a player's cover art or a camera's snapshot for the browser only from an
-    address the owning plugin may reach under its own LAN grants. It pins the address that
-    passed and never follows redirects, so this can't reach anywhere the plugin couldn't.
+    address the owning plugin may reach under its own LAN grants, or (cover art) an HTTPS
+    address on the plugin's granted `network:http` allowlist, through the plugin's own internet
+    client (public addresses only). It pins the address that passed and never follows
+    redirects, so this can't reach anywhere the plugin couldn't.
   - `X-DNS-Prefetch-Control: off` (and the same in the page) stops browsers from resolving link
     hosts before a click, which they otherwise do on plain-HTTP pages. A plugin-supplied link
     (a sign-in address, release notes) is followed only when someone clicks it, and opens with

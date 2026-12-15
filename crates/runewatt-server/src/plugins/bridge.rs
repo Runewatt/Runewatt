@@ -416,6 +416,37 @@ impl CoreBridge {
         self.policies.read().get(plugin_id).cloned().unwrap_or_default()
     }
 
+    /// The policy a picture `plugin_id` names may be fetched from the internet under: its
+    /// granted `network:http` allowlist, HTTPS only, and only when `url`'s host is on it.
+    fn picture_policy(&self, plugin_id: &str, url: &url::Url) -> Option<NetPolicy> {
+        let net = NetPolicy { allow_insecure_http: false, ..self.policy(plugin_id).net };
+        (url.scheme() == "https" && url.host_str().is_some_and(|h| super::http::host_allowed(&net, h))).then_some(net)
+    }
+
+    /// Whether a player's picture at `url` is one `plugin_id` could fetch from the internet
+    /// itself, so the server may fetch it for the web app ([`Self::fetch_picture`]).
+    pub fn may_fetch_picture(&self, plugin_id: &str, url: &url::Url) -> bool {
+        self.picture_policy(plugin_id, url).is_some()
+    }
+
+    /// A player's picture from a public HTTPS address on `plugin_id`'s granted allowlist,
+    /// through the client and checks the plugin's own requests get (public addresses only, no
+    /// redirects or proxies), with a 10 s timeout and a `max_bytes` cap.
+    pub async fn fetch_picture(&self, plugin_id: &str, url: &url::Url, max_bytes: usize) -> BridgeResult<HttpResponse> {
+        let net = self
+            .picture_policy(plugin_id, url)
+            .ok_or_else(|| BridgeError::Denied(format!("{plugin_id} may not fetch pictures from that address")))?;
+        let req = HttpRequest {
+            method: "GET".into(),
+            url: url.to_string(),
+            headers: vec![("Accept".into(), "image/webp, image/png, image/jpeg".into())],
+            body: None,
+            timeout_ms: 10_000,
+            max_response_bytes: max_bytes,
+        };
+        self.http.fetch(&net, req).await
+    }
+
     /// The incoming call `plugin_id` is acting for right now: the scope an async host call
     /// started in if there is one, else the call the plugin is serving (if any).
     fn parent_of(&self, plugin_id: &str) -> Option<Context> {
@@ -1935,6 +1966,26 @@ mod tests {
         assert_eq!(one[0]["message"], "10");
         assert_eq!(bridge.logs("two")[0]["message"].as_str().unwrap().len(), 4096);
         assert_eq!(bridge.logs("missing"), json!([]));
+    }
+
+    /// A player's internet picture is fetched only from an HTTPS address on its own plugin's
+    /// granted allowlist; plain http is refused even when the plugin may use it, and a plugin
+    /// without `network:http` (an empty allowlist) gets nothing.
+    #[tokio::test]
+    async fn internet_pictures_follow_the_owners_allowlist() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let rw = Runewatt::new_in_memory();
+        let tmp = tempfile::tempdir().unwrap();
+        let bridge = CoreBridge::new(rw.clone(), EntityServiceRouter::new(rw), tmp.path().into()).unwrap();
+        bridge.set_net_policy("music", NetPolicy { allow: vec!["i.scdn.co".into()], allow_insecure_http: true });
+        let u = |s: &str| url::Url::parse(s).unwrap();
+        assert!(bridge.may_fetch_picture("music", &u("https://i.scdn.co/image/ab67616d0000b273")));
+        assert!(bridge.may_fetch_picture("music", &u("https://I.SCDN.CO./image/x")));
+        assert!(!bridge.may_fetch_picture("music", &u("http://i.scdn.co/image/x")));
+        assert!(!bridge.may_fetch_picture("music", &u("https://evil.example/image/x")));
+        assert!(!bridge.may_fetch_picture("other", &u("https://i.scdn.co/image/x")));
+        let refused = bridge.fetch_picture("other", &u("https://i.scdn.co/image/x"), 1024).await;
+        assert!(matches!(refused, Err(BridgeError::Denied(_))));
     }
 
     /// `runewatt:scan`: each plugin gets what the scanner matched to its own patterns, and a
