@@ -1,0 +1,123 @@
+{
+  "name": "Subsonic",
+  "description": "Oma musiikkikirjastosi palvelimelta, joka puhuu Subsonic-API:a, kuten Navidrome, Gonic, Airsonic-Advanced tai Ampache: hae ja selaa albumeitasi, artistejasi, soittolistojasi ja kappaleitasi sivulta, valitse kaiutin, jota Runewatt ohjaa, ja näe, mitä palvelimella soi ja kuinka suuri kirjasto on. Kirjautuu API-avaimella tai tokenilla, joten salasanaa ei koskaan lähetetä. Toisto kaiuttimilla odottaa Runewattin mediavälitystä, jotta kaiutin ei koskaan näe palvelimesi kirjautumistietoja.",
+  "capabilities": {
+    "network:http": "Lukee kirjastosi antamaltasi musiikkipalvelimelta, kun se on internetissä.",
+    "lan:http:{config.url}": "Lukee kirjastosi antamaltasi musiikkipalvelimelta, kun se on omassa verkossasi.",
+    "entities:read:media_player.*": "Lukee asetuksissa luettelemiesi kaiuttimien nimet ja sen, voivatko ne toistaa musiikkia osoitteesta.",
+    "services:call:media_player.play_media": "Toistaa valitsemasi albumin, soittolistan, artistin tai kappaleen valitsemallasi kaiuttimella."
+  },
+  "config": {
+    "url": {
+      "title": "Palvelimen osoite",
+      "description": "Kuten avaat sen selaimessa, esimerkiksi http://192.168.1.20:4533 tai https://music.example.com/navidrome. Internetissä olevan palvelimen on käytettävä https://-yhteyttä."
+    },
+    "username": {
+      "title": "Käyttäjätunnus",
+      "description": "Tili musiikkipalvelimella. Ei tarvita API-avaimen kanssa."
+    },
+    "api_key": {
+      "title": "API-avain",
+      "description": "Suositeltava, jos palvelimesi luo niitä (OpenSubsonic-API-avaimet, esimerkiksi Navidrome-palvelimen käyttäjäasetuksissa). Käytetään salasanan sijaan."
+    },
+    "password": {
+      "title": "Salasana",
+      "description": "Käytetään vain, kun API-avainta ei ole. Runewatt kirjautuu sen kertakäyttöisellä tiivisteellä eikä koskaan lähetä itse salasanaa."
+    },
+    "speakers": {
+      "title": "Kaiuttimet",
+      "description": "Mediasoittimet, joita tarjotaan kohdassa Toista kaiuttimella, kuten Google Cast- tai HEOS-kaiuttimet. Niiden on pystyttävä toistamaan musiikkia osoitteesta."
+    },
+    "network": {
+      "title": "Verkko",
+      "description": "Missä palvelin on. Automaattinen pitää yksityisiä osoitteita ja nimiä, kuten nas.local tai nimeä ilman pisteitä, omana verkkonasi.",
+      "options": {
+        "auto": "Automaattinen",
+        "local": "Lähiverkko",
+        "internet": "Internet"
+      }
+    },
+    "stream_format": {
+      "title": "Suoratoistomuoto",
+      "description": "Alkuperäinen lähettää jokaisen kappaleen sellaisena kuin se on tallennettu. MP3 pyytää palvelinta muuntamaan kappaleet MP3-muotoon (enintään 320 kbit/s) kaiuttimille, jotka eivät toista FLAC- tai Opus-muotoa.",
+      "options": {
+        "original": "Alkuperäinen",
+        "mp3": "MP3"
+      }
+    },
+    "library_sensors": {
+      "title": "Kirjaston sensorit",
+      "description": "Sensorit, joissa on artistien, albumien, kappaleiden ja soittolistojen määrä, luetaan kuuden tunnin välein."
+    },
+    "poll_seconds": {
+      "title": "Päivitysväli (sekuntia)",
+      "description": "Kuinka usein luetaan, mitä palvelimella soi."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Yhteys",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Vaatii määritystä",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "now_playing": {
+        "name": "Soi palvelimella"
+      },
+      "artists": {
+        "name": "Artistit"
+      },
+      "albums": {
+        "name": "Albumit"
+      },
+      "songs": {
+        "name": "Kappaleet"
+      },
+      "playlists": {
+        "name": "Soittolistat"
+      }
+    },
+    "select": {
+      "speaker": {
+        "name": "Toista kaiuttimella"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt kirjautuu musiikkipalvelimellesi Subsonic-API:lla, jota Navidrome, Gonic, Airsonic-Advanced, Ampache ja muut palvelimet puhuvat. API-avain on paras, jos palvelimesi luo niitä: sen voi perua erikseen, eikä se koskaan paljasta salasanaa. Muuten Runewatt kirjautuu tokenilla: se lähettää salasanasta kertakäyttöisen tiivisteen, ei koskaan itse salasanaa. Omassa verkossasi oleva palvelin tavoitetaan suoraan; internetissä olevan on käytettävä https://-yhteyttä.",
+    "steps": {
+      "0": "Anna musiikkipalvelimesi osoite niin kuin avaat sen selaimessa, esimerkiksi http://192.168.1.20:4533 tai https://music.example.com.",
+      "1": "Anna käyttäjätunnuksesi ja joko API-avain (Navidrome ja muut OpenSubsonic-palvelimet luovat niitä käyttäjäasetuksissasi) tai tilin salasana.",
+      "2": "Lisää toistoon käytettävät kaiuttimet kohtaan Kaiuttimet ja tallenna. Salli Lähiverkko-lupa, jos palvelin on verkossasi, tai Internet-lupa, jos se on internetissä.",
+      "3": "Valitse Testaa yhteys. Yhteyden tilaksi tulee Yhdistetty, ja palvelimesi nimi näkyy."
+    }
+  },
+  "ui_pages": {
+    "play": {
+      "title": "Toista musiikkipalvelimeltasi",
+      "components": {
+        "0": {
+          "text": "Hae tyhjällä kentällä nähdäksesi soittolistasi, uusimmat albumit ja muutaman satunnaisen, tai kirjoita hakeaksesi albumeistasi, artisteistasi, kappaleistasi ja soittolistoistasi. Musiikki soi kaiuttimella, joka on valittu kohdassa Toista kaiuttimella."
+        },
+        "1": {
+          "label": "Hae musiikkiasi",
+          "actions": {
+            "0": "Toista",
+            "1": "Toista seuraavaksi",
+            "2": "Lisää jonoon"
+          }
+        },
+        "2": {
+          "label": "Selaa artisteja",
+          "actions": {
+            "0": "Toista",
+            "1": "Lisää jonoon"
+          }
+        }
+      }
+    }
+  }
+}

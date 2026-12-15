@@ -1,0 +1,16 @@
+[package]
+name = "subsonic"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+runewatt-plugin-sdk.workspace = true
+serde.workspace = true
+getrandom.workspace = true
+md-5 = { version = "0.10", default-features = false }
+url = "2"

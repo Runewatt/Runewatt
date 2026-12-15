@@ -15,7 +15,7 @@ members = [
     "compat-v0-1", "async-hello", "async-lan",
     # Integrations (cloud: network:http; LAN: runewatt:lan@0.1.0, runewatt:udp@0.1.0, runewatt:ble@0.1.0, runewatt:serial@0.1.0)
     "adguard", "alexa", "awair", "bacnet", "ble-formats", "ble-sensors", "bond", "bravia", "bthome", "consoles", "daikin", "denon-avr", "dropbox", "ecobee", "ecowitt", "elgato", "esphome", "frigate", "fronius", "google-cast", "google-drive", "govee", "heos", "homekit", "homekit-bridge", "hue", "iaqualink", "ipp", "ir", "jellyfin", "jvc-projector", "kasa", "kodi", "knx", "lifx", "lutron",
-    "matter", "modbus", "moonraker", "mqtt", "musiccast", "nanoleaf", "night-sky", "nut", "octoprint", "onedrive", "onvif", "pihole", "plex", "powerview", "redfish", "reolink", "rest", "roku", "rtsp-camera", "samsung-smartthings", "samsung-tv", "sftp", "shelly", "sofabaton", "sonos", "spotify", "switchbot", "tasmota", "tesla-wall-connector", "tuya", "twinkly", "unfolded-circle", "unifi", "unifi-protect", "webos", "wiz", "wled", "xsense", "yeelight", "zwave-js",
+    "matter", "modbus", "moonraker", "mqtt", "musiccast", "nanoleaf", "night-sky", "nut", "octoprint", "onedrive", "onvif", "pihole", "plex", "powerview", "redfish", "reolink", "rest", "roku", "rtsp-camera", "samsung-smartthings", "samsung-tv", "sftp", "shelly", "sofabaton", "sonos", "spotify", "subsonic", "switchbot", "tasmota", "tesla-wall-connector", "tuya", "twinkly", "unfolded-circle", "unifi", "unifi-protect", "webos", "wiz", "wled", "xsense", "yeelight", "zwave-js",
 ]
 
 [workspace.package]

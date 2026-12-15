@@ -1,0 +1,123 @@
+{
+  "name": "Subsonic",
+  "description": "Votre propre bibliothèque musicale depuis un serveur qui parle l’API Subsonic, comme Navidrome, Gonic, Airsonic-Advanced ou Ampache : cherchez et parcourez vos albums, artistes, playlists et titres depuis une page, choisissez une enceinte que Runewatt commande, et voyez ce qui joue sur le serveur et la taille de la bibliothèque. Se connecte avec une clé d’API ou par jeton, le mot de passe n’est donc jamais envoyé. La lecture sur les enceintes attend un relais multimédia dans Runewatt, pour que l’enceinte ne voie jamais les identifiants de votre serveur.",
+  "capabilities": {
+    "network:http": "Lit votre bibliothèque sur le serveur de musique que vous indiquez, quand il est sur Internet.",
+    "lan:http:{config.url}": "Lit votre bibliothèque sur le serveur de musique que vous indiquez, quand il est sur votre propre réseau.",
+    "entities:read:media_player.*": "Lit le nom des enceintes que vous listez dans les réglages et si elles peuvent lire de la musique depuis une adresse.",
+    "services:call:media_player.play_media": "Lit l’album, la playlist, l’artiste ou le titre que vous choisissez sur l’enceinte que vous choisissez."
+  },
+  "config": {
+    "url": {
+      "title": "Adresse du serveur",
+      "description": "Telle que vous l’ouvrez dans un navigateur, comme http://192.168.1.20:4533 ou https://music.example.com/navidrome. Un serveur sur Internet doit utiliser https://."
+    },
+    "username": {
+      "title": "Nom d’utilisateur",
+      "description": "Le compte sur le serveur de musique. Inutile avec une clé d’API."
+    },
+    "api_key": {
+      "title": "Clé d’API",
+      "description": "À privilégier si votre serveur en crée (clés d’API OpenSubsonic, par exemple dans les réglages utilisateur de Navidrome). Utilisée à la place du mot de passe."
+    },
+    "password": {
+      "title": "Mot de passe",
+      "description": "Utilisé seulement en l’absence de clé d’API. Runewatt se connecte avec un hachage à usage unique de celui-ci et n’envoie jamais le mot de passe lui-même."
+    },
+    "speakers": {
+      "title": "Enceintes",
+      "description": "Les lecteurs multimédias à proposer sous Lire sur, comme des enceintes Google Cast ou HEOS. Ils doivent pouvoir lire de la musique depuis une adresse."
+    },
+    "network": {
+      "title": "Réseau",
+      "description": "Où se trouve le serveur. Automatique considère les adresses privées et les noms comme nas.local ou un nom sans point comme votre propre réseau.",
+      "options": {
+        "auto": "Automatique",
+        "local": "Réseau local",
+        "internet": "Internet"
+      }
+    },
+    "stream_format": {
+      "title": "Format du flux",
+      "description": "Original envoie chaque titre tel qu’il est stocké. MP3 demande au serveur de convertir en MP3 jusqu’à 320 kbit/s, pour les enceintes qui ne lisent pas le FLAC ou l’Opus.",
+      "options": {
+        "original": "Original",
+        "mp3": "MP3"
+      }
+    },
+    "library_sensors": {
+      "title": "Capteurs de la bibliothèque",
+      "description": "Capteurs avec le nombre d’artistes, d’albums, de titres et de playlists, lus toutes les six heures."
+    },
+    "poll_seconds": {
+      "title": "Actualisation (secondes)",
+      "description": "Fréquence de lecture de ce qui joue sur le serveur."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Connexion",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Configuration requise",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "now_playing": {
+        "name": "En lecture sur le serveur"
+      },
+      "artists": {
+        "name": "Artistes"
+      },
+      "albums": {
+        "name": "Albums"
+      },
+      "songs": {
+        "name": "Titres"
+      },
+      "playlists": {
+        "name": "Playlists"
+      }
+    },
+    "select": {
+      "speaker": {
+        "name": "Lire sur"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt se connecte à votre serveur de musique avec l’API Subsonic, que parlent Navidrome, Gonic, Airsonic-Advanced, Ampache et d’autres serveurs. Une clé d’API est préférable, si votre serveur en crée : elle peut être révoquée à elle seule et ne révèle jamais le mot de passe. Sinon, Runewatt se connecte par jeton : il envoie un hachage à usage unique du mot de passe, jamais le mot de passe lui-même. Un serveur sur votre propre réseau est joint directement ; un serveur sur Internet doit utiliser https://.",
+    "steps": {
+      "0": "Saisissez l’adresse de votre serveur de musique telle que vous l’ouvrez dans un navigateur, comme http://192.168.1.20:4533 ou https://music.example.com.",
+      "1": "Saisissez votre nom d’utilisateur, et soit une clé d’API (Navidrome et d’autres serveurs OpenSubsonic en créent dans vos réglages utilisateur), soit le mot de passe du compte.",
+      "2": "Ajoutez sous Enceintes les enceintes sur lesquelles lire, puis enregistrez. Autorisez la permission Réseau local pour un serveur sur votre réseau, ou la permission Internet pour un serveur sur Internet.",
+      "3": "Choisissez Tester la connexion. L’état de la connexion passe à Connecté et indique le nom de votre serveur."
+    }
+  },
+  "ui_pages": {
+    "play": {
+      "title": "Lire depuis votre serveur de musique",
+      "components": {
+        "0": {
+          "text": "Lancez une recherche vide pour voir vos playlists, les albums les plus récents et quelques-uns au hasard, ou tapez pour chercher dans vos albums, artistes, titres et playlists. La musique joue sur l’enceinte choisie sous Lire sur."
+        },
+        "1": {
+          "label": "Rechercher dans votre musique",
+          "actions": {
+            "0": "Lire",
+            "1": "Lire ensuite",
+            "2": "Ajouter à la file d’attente"
+          }
+        },
+        "2": {
+          "label": "Parcourir les artistes",
+          "actions": {
+            "0": "Lire",
+            "1": "Ajouter à la file d’attente"
+          }
+        }
+      }
+    }
+  }
+}

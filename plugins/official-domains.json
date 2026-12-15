@@ -75,6 +75,7 @@
   "sofabaton": "runewatt.sofabaton",
   "sonos_upnp": "runewatt.sonos",
   "spotify": "runewatt.spotify",
+  "subsonic": "runewatt.subsonic",
   "subzero": "runewatt.subzero",
   "switchbot": "runewatt.switchbot",
   "tasmota_devices": "runewatt.tasmota",

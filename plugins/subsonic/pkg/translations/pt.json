@@ -1,0 +1,123 @@
+{
+  "name": "Subsonic",
+  "description": "Sua própria biblioteca de música de um servidor que fala a API do Subsonic, como Navidrome, Gonic, Airsonic-Advanced ou Ampache: busque e navegue por seus álbuns, artistas, playlists e músicas em uma página, escolha um alto-falante que o Runewatt controla e veja o que está tocando no servidor e o tamanho da biblioteca. Faz login com uma chave de API ou por token, então a senha nunca é enviada. Tocar em alto-falantes aguarda um retransmissor de mídia no Runewatt, para que o alto-falante nunca veja o login do seu servidor.",
+  "capabilities": {
+    "network:http": "Lê sua biblioteca do servidor de música que você informar, quando ele está na internet.",
+    "lan:http:{config.url}": "Lê sua biblioteca do servidor de música que você informar, quando ele está na sua própria rede.",
+    "entities:read:media_player.*": "Lê os nomes dos alto-falantes que você lista em Configurações e se eles podem tocar música de um endereço.",
+    "services:call:media_player.play_media": "Toca o álbum, a playlist, o artista ou a música que você escolher no alto-falante que você escolher."
+  },
+  "config": {
+    "url": {
+      "title": "Endereço do servidor",
+      "description": "Como você o abre em um navegador, por exemplo http://192.168.1.20:4533 ou https://music.example.com/navidrome. Um servidor na internet precisa usar https://."
+    },
+    "username": {
+      "title": "Nome de usuário",
+      "description": "A conta no servidor de música. Não é necessário com uma chave de API."
+    },
+    "api_key": {
+      "title": "Chave de API",
+      "description": "Preferível, se seu servidor as cria (chaves de API do OpenSubsonic, por exemplo nas configurações de usuário do Navidrome). Usada no lugar da senha."
+    },
+    "password": {
+      "title": "Senha",
+      "description": "Usada só quando não há chave de API. O Runewatt faz login com um hash de uso único dela e nunca envia a senha em si."
+    },
+    "speakers": {
+      "title": "Alto-falantes",
+      "description": "Os players de mídia a oferecer em Tocar em, como alto-falantes Google Cast ou HEOS. Eles precisam conseguir tocar música de um endereço."
+    },
+    "network": {
+      "title": "Rede",
+      "description": "Onde o servidor está. Automático trata endereços privados e nomes como nas.local ou um nome sem pontos como sua própria rede.",
+      "options": {
+        "auto": "Automático",
+        "local": "Rede local",
+        "internet": "Internet"
+      }
+    },
+    "stream_format": {
+      "title": "Formato do stream",
+      "description": "Original envia cada música como está armazenada. MP3 pede ao servidor que converta para MP3 a até 320 kbit/s, para alto-falantes que não tocam FLAC ou Opus.",
+      "options": {
+        "original": "Original",
+        "mp3": "MP3"
+      }
+    },
+    "library_sensors": {
+      "title": "Sensores da biblioteca",
+      "description": "Sensores com o número de artistas, álbuns, músicas e playlists, lidos a cada seis horas."
+    },
+    "poll_seconds": {
+      "title": "Atualização (segundos)",
+      "description": "Com que frequência é lido o que está tocando no servidor."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Conexão",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Precisa de configuração",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "now_playing": {
+        "name": "Tocando no servidor"
+      },
+      "artists": {
+        "name": "Artistas"
+      },
+      "albums": {
+        "name": "Álbuns"
+      },
+      "songs": {
+        "name": "Músicas"
+      },
+      "playlists": {
+        "name": "Playlists"
+      }
+    },
+    "select": {
+      "speaker": {
+        "name": "Tocar em"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "O Runewatt faz login no seu servidor de música com a API do Subsonic, que Navidrome, Gonic, Airsonic-Advanced, Ampache e outros servidores falam. Uma chave de API é o melhor, se seu servidor as cria: ela pode ser revogada sozinha e nunca revela a senha. Caso contrário, o Runewatt faz login por token: envia um hash de uso único da senha, nunca a senha em si. Um servidor na sua própria rede é acessado diretamente; um na internet precisa usar https://.",
+    "steps": {
+      "0": "Digite o endereço do seu servidor de música como você o abre em um navegador, por exemplo http://192.168.1.20:4533 ou https://music.example.com.",
+      "1": "Digite seu nome de usuário e uma chave de API (o Navidrome e outros servidores OpenSubsonic as criam nas suas configurações de usuário) ou a senha da conta.",
+      "2": "Adicione em Alto-falantes os alto-falantes onde tocar e salve. Conceda a permissão Rede local para um servidor na sua rede, ou a permissão Internet para um na internet.",
+      "3": "Escolha Testar conexão. O status da conexão muda para Conectado e mostra o nome do seu servidor."
+    }
+  },
+  "ui_pages": {
+    "play": {
+      "title": "Tocar do seu servidor de música",
+      "components": {
+        "0": {
+          "text": "Busque com a caixa vazia para ver suas playlists, os álbuns mais novos e alguns aleatórios, ou digite para buscar nos seus álbuns, artistas, músicas e playlists. A música toca no alto-falante escolhido em Tocar em."
+        },
+        "1": {
+          "label": "Buscar na sua música",
+          "actions": {
+            "0": "Tocar",
+            "1": "Tocar em seguida",
+            "2": "Adicionar à fila"
+          }
+        },
+        "2": {
+          "label": "Navegar pelos artistas",
+          "actions": {
+            "0": "Tocar",
+            "1": "Adicionar à fila"
+          }
+        }
+      }
+    }
+  }
+}

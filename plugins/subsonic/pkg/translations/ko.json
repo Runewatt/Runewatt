@@ -1,0 +1,123 @@
+{
+  "name": "Subsonic",
+  "description": "Navidrome, Gonic, Airsonic-Advanced, Ampache처럼 Subsonic API를 지원하는 서버에 있는 내 음악 라이브러리입니다. 페이지에서 앨범, 아티스트, 플레이리스트, 곡을 검색하고 둘러보며, Runewatt가 제어하는 스피커를 선택하고, 서버에서 재생 중인 항목과 라이브러리 규모를 확인할 수 있습니다. API 키나 토큰으로 로그인하므로 비밀번호는 전송되지 않습니다. 스피커 재생은 Runewatt의 미디어 릴레이를 기다리고 있으며, 이를 통해 스피커가 서버 로그인 정보를 보지 못하게 됩니다.",
+  "capabilities": {
+    "network:http": "입력한 음악 서버가 인터넷에 있을 때 그 서버에서 라이브러리를 읽습니다.",
+    "lan:http:{config.url}": "입력한 음악 서버가 내 네트워크에 있을 때 그 서버에서 라이브러리를 읽습니다.",
+    "entities:read:media_player.*": "설정에 등록한 스피커의 이름과 주소에서 음악을 재생할 수 있는지를 읽습니다.",
+    "services:call:media_player.play_media": "선택한 앨범, 플레이리스트, 아티스트 또는 곡을 선택한 스피커에서 재생합니다."
+  },
+  "config": {
+    "url": {
+      "title": "서버 주소",
+      "description": "브라우저에서 여는 주소 그대로 입력합니다(예: http://192.168.1.20:4533 또는 https://music.example.com/navidrome). 인터넷에 있는 서버는 https://를 사용해야 합니다."
+    },
+    "username": {
+      "title": "사용자 이름",
+      "description": "음악 서버의 계정입니다. API 키를 쓰면 필요하지 않습니다."
+    },
+    "api_key": {
+      "title": "API 키",
+      "description": "서버에서 만들 수 있다면 권장합니다(OpenSubsonic API 키, 예: Navidrome의 사용자 설정). 비밀번호 대신 사용됩니다."
+    },
+    "password": {
+      "title": "비밀번호",
+      "description": "API 키가 없을 때만 사용됩니다. Runewatt는 비밀번호의 일회용 해시로 로그인하며 비밀번호 자체는 절대 보내지 않습니다."
+    },
+    "speakers": {
+      "title": "스피커",
+      "description": "재생 대상에 표시할 미디어 플레이어입니다(예: Google Cast 또는 HEOS 스피커). 주소에서 음악을 재생할 수 있어야 합니다."
+    },
+    "network": {
+      "title": "네트워크",
+      "description": "서버가 있는 곳입니다. 자동은 사설 주소와 nas.local 같은 이름, 점이 없는 이름을 내 네트워크로 취급합니다.",
+      "options": {
+        "auto": "자동",
+        "local": "로컬 네트워크",
+        "internet": "인터넷"
+      }
+    },
+    "stream_format": {
+      "title": "스트림 형식",
+      "description": "원본은 각 곡을 저장된 그대로 보냅니다. MP3는 FLAC이나 Opus를 재생할 수 없는 스피커를 위해 서버에 최대 320 kbit/s의 MP3로 변환하도록 요청합니다.",
+      "options": {
+        "original": "원본",
+        "mp3": "MP3"
+      }
+    },
+    "library_sensors": {
+      "title": "라이브러리 센서",
+      "description": "아티스트, 앨범, 곡, 플레이리스트 수를 보여 주는 센서로, 6시간마다 읽습니다."
+    },
+    "poll_seconds": {
+      "title": "새로 고침(초)",
+      "description": "서버에서 재생 중인 항목을 읽는 주기입니다."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "연결",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "설정 필요",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "now_playing": {
+        "name": "서버에서 재생 중"
+      },
+      "artists": {
+        "name": "아티스트"
+      },
+      "albums": {
+        "name": "앨범"
+      },
+      "songs": {
+        "name": "곡"
+      },
+      "playlists": {
+        "name": "플레이리스트"
+      }
+    },
+    "select": {
+      "speaker": {
+        "name": "재생 대상"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt는 Navidrome, Gonic, Airsonic-Advanced, Ampache 등의 서버가 지원하는 Subsonic API로 음악 서버에 로그인합니다. 서버에서 만들 수 있다면 API 키가 가장 좋습니다. 따로 취소할 수 있고 비밀번호가 드러나지 않습니다. 그렇지 않으면 Runewatt는 토큰으로 로그인합니다. 비밀번호 자체가 아니라 비밀번호의 일회용 해시를 보냅니다. 내 네트워크에 있는 서버는 직접 연결하고, 인터넷에 있는 서버는 https://를 사용해야 합니다.",
+    "steps": {
+      "0": "음악 서버 주소를 브라우저에서 여는 그대로 입력하세요(예: http://192.168.1.20:4533 또는 https://music.example.com).",
+      "1": "사용자 이름과 함께 API 키(Navidrome 및 다른 OpenSubsonic 서버는 사용자 설정에서 만듭니다) 또는 계정 비밀번호를 입력하세요.",
+      "2": "스피커에 재생할 스피커를 추가하고 저장하세요. 서버가 내 네트워크에 있으면 로컬 네트워크 권한을, 인터넷에 있으면 인터넷 권한을 허용하세요.",
+      "3": "연결 테스트를 선택하세요. 연결 상태가 연결됨으로 바뀌고 서버 이름이 표시됩니다."
+    }
+  },
+  "ui_pages": {
+    "play": {
+      "title": "내 음악 서버에서 재생",
+      "components": {
+        "0": {
+          "text": "빈 칸으로 검색하면 플레이리스트, 최신 앨범, 무작위 앨범 몇 개가 나오고, 입력하면 앨범, 아티스트, 곡, 플레이리스트를 검색합니다. 음악은 재생 대상에서 선택한 스피커에서 재생됩니다."
+        },
+        "1": {
+          "label": "내 음악 검색",
+          "actions": {
+            "0": "재생",
+            "1": "다음에 재생",
+            "2": "대기열에 추가"
+          }
+        },
+        "2": {
+          "label": "아티스트 둘러보기",
+          "actions": {
+            "0": "재생",
+            "1": "대기열에 추가"
+          }
+        }
+      }
+    }
+  }
+}

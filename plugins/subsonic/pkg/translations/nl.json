@@ -1,0 +1,123 @@
+{
+  "name": "Subsonic",
+  "description": "Je eigen muziekbibliotheek van een server die de Subsonic-API spreekt, zoals Navidrome, Gonic, Airsonic-Advanced of Ampache: zoek en blader op een pagina door je albums, artiesten, afspeellijsten en nummers, kies een speaker die Runewatt bestuurt en zie wat er op de server speelt en hoe groot de bibliotheek is. Meldt zich aan met een API-sleutel of met een token, dus het wachtwoord wordt nooit verstuurd. Afspelen op speakers wacht op een mediarelay in Runewatt, zodat de speaker de aanmelding bij je server nooit ziet.",
+  "capabilities": {
+    "network:http": "Leest je bibliotheek van de muziekserver die je invult, als die op internet staat.",
+    "lan:http:{config.url}": "Leest je bibliotheek van de muziekserver die je invult, als die in je eigen netwerk staat.",
+    "entities:read:media_player.*": "Leest de namen van de speakers die je in Instellingen opgeeft en of ze muziek van een adres kunnen afspelen.",
+    "services:call:media_player.play_media": "Speelt het album, de afspeellijst, de artiest of het nummer dat je kiest af op de speaker die je kiest."
+  },
+  "config": {
+    "url": {
+      "title": "Serveradres",
+      "description": "Zoals je het in een browser opent, bijvoorbeeld http://192.168.1.20:4533 of https://music.example.com/navidrome. Een server op internet moet https:// gebruiken."
+    },
+    "username": {
+      "title": "Gebruikersnaam",
+      "description": "Het account op de muziekserver. Niet nodig met een API-sleutel."
+    },
+    "api_key": {
+      "title": "API-sleutel",
+      "description": "Aanbevolen, als je server ze maakt (OpenSubsonic-API-sleutels, bijvoorbeeld in de gebruikersinstellingen van Navidrome). Gebruikt in plaats van het wachtwoord."
+    },
+    "password": {
+      "title": "Wachtwoord",
+      "description": "Alleen gebruikt als er geen API-sleutel is. Runewatt meldt zich aan met een eenmalige hash ervan en verstuurt nooit het wachtwoord zelf."
+    },
+    "speakers": {
+      "title": "Speakers",
+      "description": "De mediaspelers om onder Afspelen op aan te bieden, zoals Google Cast- of HEOS-speakers. Ze moeten muziek van een adres kunnen afspelen."
+    },
+    "network": {
+      "title": "Netwerk",
+      "description": "Waar de server staat. Automatisch behandelt privéadressen en namen zoals nas.local of een naam zonder punten als je eigen netwerk.",
+      "options": {
+        "auto": "Automatisch",
+        "local": "Lokaal netwerk",
+        "internet": "Internet"
+      }
+    },
+    "stream_format": {
+      "title": "Streamformaat",
+      "description": "Origineel stuurt elk nummer zoals het is opgeslagen. MP3 vraagt de server om naar MP3 om te zetten met maximaal 320 kbit/s, voor speakers die FLAC of Opus niet kunnen afspelen.",
+      "options": {
+        "original": "Origineel",
+        "mp3": "MP3"
+      }
+    },
+    "library_sensors": {
+      "title": "Bibliotheeksensoren",
+      "description": "Sensoren met het aantal artiesten, albums, nummers en afspeellijsten, elke zes uur gelezen."
+    },
+    "poll_seconds": {
+      "title": "Verversen (seconden)",
+      "description": "Hoe vaak wordt gelezen wat er op de server speelt."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Verbinding",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Instellen nodig",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "now_playing": {
+        "name": "Speelt op de server"
+      },
+      "artists": {
+        "name": "Artiesten"
+      },
+      "albums": {
+        "name": "Albums"
+      },
+      "songs": {
+        "name": "Nummers"
+      },
+      "playlists": {
+        "name": "Afspeellijsten"
+      }
+    },
+    "select": {
+      "speaker": {
+        "name": "Afspelen op"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt meldt zich aan bij je muziekserver met de Subsonic-API, die Navidrome, Gonic, Airsonic-Advanced, Ampache en andere servers spreken. Een API-sleutel is het beste, als je server ze maakt: die kan los worden ingetrokken en verraadt nooit het wachtwoord. Anders meldt Runewatt zich aan met een token: het verstuurt een eenmalige hash van het wachtwoord, nooit het wachtwoord zelf. Een server in je eigen netwerk wordt rechtstreeks bereikt; een server op internet moet https:// gebruiken.",
+    "steps": {
+      "0": "Vul het adres van je muziekserver in zoals je het in een browser opent, bijvoorbeeld http://192.168.1.20:4533 of https://music.example.com.",
+      "1": "Vul je gebruikersnaam in, en een API-sleutel (Navidrome en andere OpenSubsonic-servers maken die in je gebruikersinstellingen) of het wachtwoord van het account.",
+      "2": "Voeg onder Speakers de speakers toe om op af te spelen en sla op. Sta de machtiging Lokaal netwerk toe voor een server in je netwerk, of de machtiging Internet voor een server op internet.",
+      "3": "Kies Verbinding testen. De verbindingsstatus wordt Verbonden en noemt je server."
+    }
+  },
+  "ui_pages": {
+    "play": {
+      "title": "Afspelen van je muziekserver",
+      "components": {
+        "0": {
+          "text": "Zoek met een leeg vak om je afspeellijsten, de nieuwste albums en een paar willekeurige te zien, of typ om je albums, artiesten, nummers en afspeellijsten te doorzoeken. Muziek speelt op de speaker die onder Afspelen op is gekozen."
+        },
+        "1": {
+          "label": "Je muziek doorzoeken",
+          "actions": {
+            "0": "Afspelen",
+            "1": "Hierna afspelen",
+            "2": "Aan wachtrij toevoegen"
+          }
+        },
+        "2": {
+          "label": "Artiesten bekijken",
+          "actions": {
+            "0": "Afspelen",
+            "1": "Aan wachtrij toevoegen"
+          }
+        }
+      }
+    }
+  }
+}

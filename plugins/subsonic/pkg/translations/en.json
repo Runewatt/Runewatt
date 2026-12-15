@@ -1,0 +1,22 @@
+{
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Connection",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Needs setup",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "now_playing": { "name": "Playing on the server" },
+      "artists": { "name": "Artists" },
+      "albums": { "name": "Albums" },
+      "songs": { "name": "Songs" },
+      "playlists": { "name": "Playlists" }
+    },
+    "select": {
+      "speaker": { "name": "Play on" }
+    }
+  }
+}

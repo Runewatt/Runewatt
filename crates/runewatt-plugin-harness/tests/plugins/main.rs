@@ -78,6 +78,7 @@ mod smartthings;
 mod sofabaton;
 mod sonos;
 mod spotify;
+mod subsonic;
 mod subzero;
 mod switchbot;
 mod tasmota;

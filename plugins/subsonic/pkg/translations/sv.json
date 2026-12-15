@@ -1,0 +1,123 @@
+{
+  "name": "Subsonic",
+  "description": "Ditt eget musikbibliotek från en server som talar Subsonic-API:t, som Navidrome, Gonic, Airsonic-Advanced eller Ampache: sök och bläddra bland dina album, artister, spellistor och låtar från en sida, välj en högtalare som Runewatt styr och se vad som spelas på servern och hur stort biblioteket är. Loggar in med en API-nyckel eller med token, så lösenordet skickas aldrig. Uppspelning på högtalare väntar på ett mediarelä i Runewatt, så att högtalaren aldrig ser inloggningen till din server.",
+  "capabilities": {
+    "network:http": "Läser ditt bibliotek från musikservern du anger, när den finns på internet.",
+    "lan:http:{config.url}": "Läser ditt bibliotek från musikservern du anger, när den finns i ditt eget nätverk.",
+    "entities:read:media_player.*": "Läser namnen på högtalarna du anger i Inställningar och om de kan spela musik från en adress.",
+    "services:call:media_player.play_media": "Spelar albumet, spellistan, artisten eller låten du väljer på högtalaren du väljer."
+  },
+  "config": {
+    "url": {
+      "title": "Serveradress",
+      "description": "Som du öppnar den i en webbläsare, till exempel http://192.168.1.20:4533 eller https://music.example.com/navidrome. En server på internet måste använda https://."
+    },
+    "username": {
+      "title": "Användarnamn",
+      "description": "Kontot på musikservern. Behövs inte med en API-nyckel."
+    },
+    "api_key": {
+      "title": "API-nyckel",
+      "description": "Att föredra om din server skapar sådana (OpenSubsonic-API-nycklar, till exempel i användarinställningarna i Navidrome). Används i stället för lösenordet."
+    },
+    "password": {
+      "title": "Lösenord",
+      "description": "Används bara när det inte finns någon API-nyckel. Runewatt loggar in med en engångshash av det och skickar aldrig själva lösenordet."
+    },
+    "speakers": {
+      "title": "Högtalare",
+      "description": "Mediaspelarna som ska erbjudas under Spela på, till exempel Google Cast- eller HEOS-högtalare. De måste kunna spela musik från en adress."
+    },
+    "network": {
+      "title": "Nätverk",
+      "description": "Var servern finns. Automatiskt räknar privata adresser och namn som nas.local eller ett namn utan punkter som ditt eget nätverk.",
+      "options": {
+        "auto": "Automatiskt",
+        "local": "Lokalt nätverk",
+        "internet": "Internet"
+      }
+    },
+    "stream_format": {
+      "title": "Strömformat",
+      "description": "Original skickar varje låt som den är lagrad. MP3 ber servern konvertera till MP3 med upp till 320 kbit/s, för högtalare som inte kan spela FLAC eller Opus.",
+      "options": {
+        "original": "Original",
+        "mp3": "MP3"
+      }
+    },
+    "library_sensors": {
+      "title": "Bibliotekssensorer",
+      "description": "Sensorer med antalet artister, album, låtar och spellistor, lästa var sjätte timme."
+    },
+    "poll_seconds": {
+      "title": "Uppdatering (sekunder)",
+      "description": "Hur ofta det läses vad som spelas på servern."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Anslutning",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Behöver konfigureras",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "now_playing": {
+        "name": "Spelas på servern"
+      },
+      "artists": {
+        "name": "Artister"
+      },
+      "albums": {
+        "name": "Album"
+      },
+      "songs": {
+        "name": "Låtar"
+      },
+      "playlists": {
+        "name": "Spellistor"
+      }
+    },
+    "select": {
+      "speaker": {
+        "name": "Spela på"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt loggar in på din musikserver med Subsonic-API:t, som Navidrome, Gonic, Airsonic-Advanced, Ampache och andra servrar talar. En API-nyckel är bäst om din server skapar sådana: den kan återkallas för sig och avslöjar aldrig lösenordet. Annars loggar Runewatt in med token: det skickar en engångshash av lösenordet, aldrig själva lösenordet. En server i ditt eget nätverk nås direkt; en på internet måste använda https://.",
+    "steps": {
+      "0": "Ange musikserverns adress som du öppnar den i en webbläsare, till exempel http://192.168.1.20:4533 eller https://music.example.com.",
+      "1": "Ange ditt användarnamn och antingen en API-nyckel (Navidrome och andra OpenSubsonic-servrar skapar dem i dina användarinställningar) eller kontots lösenord.",
+      "2": "Lägg till högtalarna att spela på under Högtalare och spara. Tillåt behörigheten Lokalt nätverk för en server i ditt nätverk, eller behörigheten Internet för en på internet.",
+      "3": "Välj Testa anslutningen. Anslutningsstatusen ändras till Ansluten och visar namnet på din server."
+    }
+  },
+  "ui_pages": {
+    "play": {
+      "title": "Spela från din musikserver",
+      "components": {
+        "0": {
+          "text": "Sök med tom ruta för att se dina spellistor, de nyaste albumen och några slumpvisa, eller skriv för att söka bland dina album, artister, låtar och spellistor. Musiken spelas på högtalaren som valts under Spela på."
+        },
+        "1": {
+          "label": "Sök i din musik",
+          "actions": {
+            "0": "Spela",
+            "1": "Spela härnäst",
+            "2": "Lägg till i kön"
+          }
+        },
+        "2": {
+          "label": "Bläddra bland artister",
+          "actions": {
+            "0": "Spela",
+            "1": "Lägg till i kön"
+          }
+        }
+      }
+    }
+  }
+}

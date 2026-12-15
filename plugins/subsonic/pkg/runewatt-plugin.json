@@ -1,0 +1,195 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.subsonic",
+  "name": "Subsonic",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "description": "Your own music library from a server that speaks the Subsonic API, such as Navidrome, Gonic, Airsonic-Advanced or Ampache: search and browse your albums, artists, playlists and songs from a page, choose a speaker Runewatt controls, and see what plays on the server and how big the library is. Signs in with an API key or by token, so the password is never sent. Playing on speakers waits for a media relay in Runewatt, so the speaker never sees your server's sign-in.",
+  "authors": ["Runewatt contributors"],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "icon": "assets/icon.svg",
+  "domains": ["subsonic"],
+  "entity_domains": ["sensor", "select"],
+  "extensions": ["runewatt:lan@0.1.0"],
+  "setup": {
+    "instructions": "Runewatt signs in to your music server with the Subsonic API, which Navidrome, Gonic, Airsonic-Advanced, Ampache and other servers speak. An API key is best, if your server makes them: it can be revoked on its own and never reveals the password. Otherwise Runewatt signs in by token: it sends a one-time hash of the password, never the password itself. A server on your own network is reached directly; one on the internet must use https://.",
+    "status_entity": { "domain": "sensor", "unique_id": "connection" },
+    "test_service": "subsonic.test_connection",
+    "steps": [
+      "Enter your music server's address as you open it in a browser, like http://192.168.1.20:4533 or https://music.example.com.",
+      "Enter your user name, and either an API key (Navidrome and other OpenSubsonic servers make them in your user settings) or the account's password.",
+      "Add the speakers to play on under Speakers, and save. Allow the local network permission for a server on your network, or the internet permission for one on the internet.",
+      "Choose Test connection. The connection status turns to Connected and names your server."
+    ],
+    "help_fields": ["url", "api_key", "password"]
+  },
+  "capabilities": [
+    {
+      "capability": "network:http",
+      "reason": "Reads your library from the music server you enter, when it is on the internet.",
+      "optional": true
+    },
+    {
+      "capability": "lan:http:{config.url}",
+      "reason": "Reads your library from the music server you enter, when it is on your own network.",
+      "optional": true
+    },
+    {
+      "capability": "entities:read:media_player.*",
+      "reason": "Reads the names of the speakers you list in Settings and whether they can play music from an address."
+    },
+    {
+      "capability": "services:call:media_player.play_media",
+      "reason": "Plays the album, playlist, artist or song you choose on the speaker you choose."
+    }
+  ],
+  "network": {
+    "allow": ["{config.url}"]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "url": {
+        "type": "string",
+        "maxLength": 2048,
+        "title": "Server address",
+        "description": "As you open it in a browser, like http://192.168.1.20:4533 or https://music.example.com/navidrome. A server on the internet must use https://."
+      },
+      "username": {
+        "type": "string",
+        "maxLength": 256,
+        "title": "User name",
+        "description": "The account on the music server. Not needed with an API key."
+      },
+      "api_key": {
+        "type": "string",
+        "format": "password",
+        "maxLength": 512,
+        "title": "API key",
+        "description": "Preferred, if your server makes them (OpenSubsonic API keys, for example in Navidrome's user settings). Used instead of the password."
+      },
+      "password": {
+        "type": "string",
+        "format": "password",
+        "maxLength": 1024,
+        "title": "Password",
+        "description": "Used only when there is no API key. Runewatt signs in with a one-time hash of it and never sends the password itself."
+      },
+      "speakers": {
+        "type": "array",
+        "maxItems": 16,
+        "items": { "type": "string", "format": "entity-id" },
+        "title": "Speakers",
+        "description": "The media players to offer under Play on, such as Google Cast or HEOS speakers. They must be able to play music from an address."
+      },
+      "network": {
+        "type": "string",
+        "enum": ["auto", "local", "internet"],
+        "default": "auto",
+        "title": "Network",
+        "description": "Where the server is. Automatic treats private addresses and names like nas.local or a name without dots as your own network.",
+        "x-advanced": true
+      },
+      "stream_format": {
+        "type": "string",
+        "enum": ["original", "mp3"],
+        "default": "original",
+        "title": "Stream format",
+        "description": "Original sends each song as it is stored. MP3 asks the server to convert to MP3 at up to 320 kbit/s, for speakers that can't play FLAC or Opus.",
+        "x-advanced": true
+      },
+      "library_sensors": {
+        "type": "boolean",
+        "default": true,
+        "title": "Library sensors",
+        "description": "Sensors with the number of artists, albums, songs and playlists, read every six hours."
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 60,
+        "minimum": 15,
+        "maximum": 3600,
+        "title": "Refresh (seconds)",
+        "description": "How often what plays on the server is read.",
+        "x-advanced": true
+      }
+    }
+  },
+  "ui_pages": [
+    {
+      "id": "play",
+      "title": "Play from your music server",
+      "icon": "mdi:music-box-multiple",
+      "placements": ["page", "entity", "card"],
+      "entity_domains": ["select"],
+      "services": ["subsonic.search", "subsonic.artists", "subsonic.play", "subsonic.play_next", "subsonic.add"],
+      "components": [
+        {
+          "type": "text",
+          "text": "Search with an empty box to see your playlists, newest albums and a few random ones, or type to search your albums, artists, songs and playlists. Music plays on the speaker chosen under Play on."
+        },
+        {
+          "type": "search",
+          "label": "Search your music",
+          "service": "subsonic.search",
+          "actions": [
+            { "label": "Play", "service": "subsonic.play" },
+            { "label": "Play next", "service": "subsonic.play_next" },
+            { "label": "Add to queue", "service": "subsonic.add" }
+          ]
+        },
+        {
+          "type": "search",
+          "label": "Browse artists",
+          "service": "subsonic.artists",
+          "actions": [
+            { "label": "Play", "service": "subsonic.play" },
+            { "label": "Add to queue", "service": "subsonic.add" }
+          ]
+        }
+      ]
+    }
+  ],
+  "translations": {
+    "en": "translations/en.json",
+    "cs": "translations/cs.json",
+    "da": "translations/da.json",
+    "de": "translations/de.json",
+    "el": "translations/el.json",
+    "es": "translations/es.json",
+    "fi": "translations/fi.json",
+    "fr": "translations/fr.json",
+    "it": "translations/it.json",
+    "ja": "translations/ja.json",
+    "ko": "translations/ko.json",
+    "nb": "translations/nb.json",
+    "nl": "translations/nl.json",
+    "pl": "translations/pl.json",
+    "pt-PT": "translations/pt-PT.json",
+    "pt": "translations/pt.json",
+    "sv": "translations/sv.json",
+    "tr": "translations/tr.json",
+    "uk": "translations/uk.json",
+    "zh-Hans": "translations/zh-Hans.json",
+    "zh-Hant": "translations/zh-Hant.json"
+  },
+  "keywords": ["Subsonic", "OpenSubsonic", "Navidrome", "Gonic", "Airsonic", "Ampache", "music", "library", "playlist", "self-hosted", "media"],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 64
+  },
+  "dashboard_suggestion": {
+    "title": "Music library",
+    "icon": "mdi:music-box-multiple",
+    "sections": [
+      {
+        "title": "Music library",
+        "icon": "mdi:music-box-multiple",
+        "domains": ["sensor", "select"],
+        "keywords": ["now playing", "play on", "artists", "albums", "songs", "playlists"]
+      }
+    ]
+  }
+}

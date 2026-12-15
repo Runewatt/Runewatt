@@ -1,0 +1,123 @@
+{
+  "name": "Subsonic",
+  "description": "來自支援 Subsonic API 的伺服器（例如 Navidrome、Gonic、Airsonic-Advanced 或 Ampache）的你自己的音樂庫：在一個頁面上搜尋和瀏覽你的專輯、藝人、播放清單和歌曲，選擇一個由 Runewatt 控制的喇叭，並查看伺服器上正在播放的內容和音樂庫的大小。使用 API 金鑰或權杖登入，因此從不傳送密碼。在喇叭上播放需等待 Runewatt 中的媒體中繼，這樣喇叭永遠不會看到你伺服器的登入資訊。",
+  "capabilities": {
+    "network:http": "當你填寫的音樂伺服器位於網際網路上時，從中讀取你的音樂庫。",
+    "lan:http:{config.url}": "當你填寫的音樂伺服器位於你自己的網路中時，從中讀取你的音樂庫。",
+    "entities:read:media_player.*": "讀取你在設定中列出的喇叭名稱，以及它們能否播放來自某個位址的音樂。",
+    "services:call:media_player.play_media": "在你選擇的喇叭上播放你選擇的專輯、播放清單、藝人或歌曲。"
+  },
+  "config": {
+    "url": {
+      "title": "伺服器位址",
+      "description": "與你在瀏覽器中開啟時一樣，例如 http://192.168.1.20:4533 或 https://music.example.com/navidrome。網際網路上的伺服器必須使用 https://。"
+    },
+    "username": {
+      "title": "使用者名稱",
+      "description": "音樂伺服器上的帳號。使用 API 金鑰時不需要。"
+    },
+    "api_key": {
+      "title": "API 金鑰",
+      "description": "如果你的伺服器能產生，建議使用（OpenSubsonic API 金鑰，例如在 Navidrome 的使用者設定中）。取代密碼使用。"
+    },
+    "password": {
+      "title": "密碼",
+      "description": "僅在沒有 API 金鑰時使用。Runewatt 以它的一次性雜湊登入，從不傳送密碼本身。"
+    },
+    "speakers": {
+      "title": "喇叭",
+      "description": "在「播放至」中提供的媒體播放器，例如 Google Cast 或 HEOS 喇叭。它們必須能播放來自某個位址的音樂。"
+    },
+    "network": {
+      "title": "網路",
+      "description": "伺服器所在位置。「自動」會將私人位址以及 nas.local 這類名稱或不含點的名稱視為你自己的網路。",
+      "options": {
+        "auto": "自動",
+        "local": "區域網路",
+        "internet": "網際網路"
+      }
+    },
+    "stream_format": {
+      "title": "串流格式",
+      "description": "「原始」依儲存時的樣子傳送每首歌曲。「MP3」請伺服器轉換為最高 320 kbit/s 的 MP3，適用於無法播放 FLAC 或 Opus 的喇叭。",
+      "options": {
+        "original": "原始",
+        "mp3": "MP3"
+      }
+    },
+    "library_sensors": {
+      "title": "音樂庫感測器",
+      "description": "顯示藝人、專輯、歌曲和播放清單數量的感測器，每六小時讀取一次。"
+    },
+    "poll_seconds": {
+      "title": "更新間隔（秒）",
+      "description": "讀取伺服器上正在播放內容的頻率。"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "連線",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "需要設定",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "now_playing": {
+        "name": "伺服器上正在播放"
+      },
+      "artists": {
+        "name": "藝人"
+      },
+      "albums": {
+        "name": "專輯"
+      },
+      "songs": {
+        "name": "歌曲"
+      },
+      "playlists": {
+        "name": "播放清單"
+      }
+    },
+    "select": {
+      "speaker": {
+        "name": "播放至"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt 使用 Subsonic API 登入你的音樂伺服器，Navidrome、Gonic、Airsonic-Advanced、Ampache 等伺服器都支援這個 API。如果你的伺服器能產生 API 金鑰，最好使用它：它可以單獨撤銷，而且從不洩露密碼。否則 Runewatt 使用權杖登入：傳送密碼的一次性雜湊，從不傳送密碼本身。你自己網路中的伺服器會被直接連線；網際網路上的伺服器必須使用 https://。",
+    "steps": {
+      "0": "依你在瀏覽器中開啟時的樣子輸入音樂伺服器位址，例如 http://192.168.1.20:4533 或 https://music.example.com。",
+      "1": "輸入你的使用者名稱，以及 API 金鑰（Navidrome 和其他 OpenSubsonic 伺服器可在你的使用者設定中產生）或帳號密碼。",
+      "2": "在「喇叭」中加入用於播放的喇叭，然後儲存。伺服器在你的網路中時允許「區域網路」權限，在網際網路上時允許「網際網路」權限。",
+      "3": "選擇「測試連線」。連線狀態會變為「已連線」並顯示你的伺服器名稱。"
+    }
+  },
+  "ui_pages": {
+    "play": {
+      "title": "從你的音樂伺服器播放",
+      "components": {
+        "0": {
+          "text": "搜尋框留空進行搜尋可列出你的播放清單、最新專輯和幾張隨機專輯，輸入內容則搜尋你的專輯、藝人、歌曲和播放清單。音樂會在「播放至」中選擇的喇叭上播放。"
+        },
+        "1": {
+          "label": "搜尋你的音樂",
+          "actions": {
+            "0": "播放",
+            "1": "下一首播放",
+            "2": "加入佇列"
+          }
+        },
+        "2": {
+          "label": "瀏覽藝人",
+          "actions": {
+            "0": "播放",
+            "1": "加入佇列"
+          }
+        }
+      }
+    }
+  }
+}

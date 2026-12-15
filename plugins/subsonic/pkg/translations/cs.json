@@ -1,0 +1,123 @@
+{
+  "name": "Subsonic",
+  "description": "Vaše vlastní hudební knihovna ze serveru, který podporuje Subsonic API, například Navidrome, Gonic, Airsonic-Advanced nebo Ampache: hledejte a procházejte svá alba, interprety, playlisty a skladby na jedné stránce, zvolte reproduktor, který Runewatt ovládá, a sledujte, co hraje na serveru a jak velká je knihovna. Přihlašuje se klíčem API nebo tokenem, takže heslo se nikdy neodesílá. Přehrávání na reproduktorech čeká na předávání médií v Runewatt, aby reproduktor nikdy neviděl přihlašovací údaje k vašemu serveru.",
+  "capabilities": {
+    "network:http": "Čte vaši knihovnu z hudebního serveru, který zadáte, když je na internetu.",
+    "lan:http:{config.url}": "Čte vaši knihovnu z hudebního serveru, který zadáte, když je ve vaší vlastní síti.",
+    "entities:read:media_player.*": "Čte názvy reproduktorů, které uvedete v Nastavení, a zda umí přehrávat hudbu z adresy.",
+    "services:call:media_player.play_media": "Přehraje album, playlist, interpreta nebo skladbu, kterou zvolíte, na reproduktoru, který zvolíte."
+  },
+  "config": {
+    "url": {
+      "title": "Adresa serveru",
+      "description": "Tak, jak ji otevíráte v prohlížeči, například http://192.168.1.20:4533 nebo https://music.example.com/navidrome. Server na internetu musí používat https://."
+    },
+    "username": {
+      "title": "Uživatelské jméno",
+      "description": "Účet na hudebním serveru. S klíčem API není potřeba."
+    },
+    "api_key": {
+      "title": "Klíč API",
+      "description": "Doporučeno, pokud je váš server vytváří (klíče OpenSubsonic API, například v uživatelském nastavení Navidrome). Používá se místo hesla."
+    },
+    "password": {
+      "title": "Heslo",
+      "description": "Používá se jen tehdy, když není klíč API. Runewatt se přihlašuje jeho jednorázovým hashem a nikdy neodesílá samotné heslo."
+    },
+    "speakers": {
+      "title": "Reproduktory",
+      "description": "Přehrávače médií nabízené v Přehrát na, například reproduktory Google Cast nebo HEOS. Musí umět přehrávat hudbu z adresy."
+    },
+    "network": {
+      "title": "Síť",
+      "description": "Kde je server. Automaticky považuje soukromé adresy a názvy jako nas.local nebo název bez teček za vaši vlastní síť.",
+      "options": {
+        "auto": "Automaticky",
+        "local": "Místní síť",
+        "internet": "Internet"
+      }
+    },
+    "stream_format": {
+      "title": "Formát streamu",
+      "description": "Původní posílá každou skladbu tak, jak je uložená. MP3 požádá server o převod do MP3 s datovým tokem až 320 kbit/s pro reproduktory, které neumí přehrát FLAC ani Opus.",
+      "options": {
+        "original": "Původní",
+        "mp3": "MP3"
+      }
+    },
+    "library_sensors": {
+      "title": "Senzory knihovny",
+      "description": "Senzory s počtem interpretů, alb, skladeb a playlistů, čtené každých šest hodin."
+    },
+    "poll_seconds": {
+      "title": "Obnovení (sekundy)",
+      "description": "Jak často se čte, co hraje na serveru."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Připojení",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Vyžaduje nastavení",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "now_playing": {
+        "name": "Hraje na serveru"
+      },
+      "artists": {
+        "name": "Interpreti"
+      },
+      "albums": {
+        "name": "Alba"
+      },
+      "songs": {
+        "name": "Skladby"
+      },
+      "playlists": {
+        "name": "Playlisty"
+      }
+    },
+    "select": {
+      "speaker": {
+        "name": "Přehrát na"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt se k vašemu hudebnímu serveru přihlašuje přes Subsonic API, které podporují Navidrome, Gonic, Airsonic-Advanced, Ampache a další servery. Nejlepší je klíč API, pokud ho váš server umí vytvořit: dá se zrušit samostatně a nikdy neprozradí heslo. Jinak se Runewatt přihlašuje tokenem: odesílá jednorázový hash hesla, nikdy samotné heslo. Server ve vaší vlastní síti je dostupný přímo; server na internetu musí používat https://.",
+    "steps": {
+      "0": "Zadejte adresu svého hudebního serveru tak, jak ji otevíráte v prohlížeči, například http://192.168.1.20:4533 nebo https://music.example.com.",
+      "1": "Zadejte své uživatelské jméno a buď klíč API (Navidrome a další servery OpenSubsonic je vytvářejí ve vašem uživatelském nastavení), nebo heslo účtu.",
+      "2": "V Reproduktory přidejte reproduktory, na kterých se má přehrávat, a uložte. Povolte oprávnění Místní síť pro server ve vaší síti, nebo oprávnění Internet pro server na internetu.",
+      "3": "Zvolte Otestovat připojení. Stav připojení se změní na Připojeno a zobrazí název vašeho serveru."
+    }
+  },
+  "ui_pages": {
+    "play": {
+      "title": "Přehrávat z vašeho hudebního serveru",
+      "components": {
+        "0": {
+          "text": "Hledejte s prázdným polem a uvidíte své playlisty, nejnovější alba a pár náhodných, nebo napište text a hledejte ve svých albech, interpretech, skladbách a playlistech. Hudba hraje na reproduktoru zvoleném v Přehrát na."
+        },
+        "1": {
+          "label": "Hledat ve vaší hudbě",
+          "actions": {
+            "0": "Přehrát",
+            "1": "Přehrát jako další",
+            "2": "Přidat do fronty"
+          }
+        },
+        "2": {
+          "label": "Procházet interprety",
+          "actions": {
+            "0": "Přehrát",
+            "1": "Přidat do fronty"
+          }
+        }
+      }
+    }
+  }
+}

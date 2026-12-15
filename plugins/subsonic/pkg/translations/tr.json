@@ -1,0 +1,123 @@
+{
+  "name": "Subsonic",
+  "description": "Subsonic API'sini konuşan bir sunucudaki kendi müzik kitaplığın, örneğin Navidrome, Gonic, Airsonic-Advanced veya Ampache: albümlerini, sanatçılarını, çalma listelerini ve şarkılarını bir sayfadan ara ve göz at, Runewatt'ın kontrol ettiği bir hoparlör seç, sunucuda neyin çaldığını ve kitaplığın ne kadar büyük olduğunu gör. API anahtarıyla veya token ile oturum açar, bu yüzden parola asla gönderilmez. Hoparlörlerde çalma, Runewatt'ta bir medya aktarıcısını bekliyor; böylece hoparlör sunucunun oturum bilgilerini asla görmez.",
+  "capabilities": {
+    "network:http": "Girdiğin müzik sunucusu internetteyse kitaplığını oradan okur.",
+    "lan:http:{config.url}": "Girdiğin müzik sunucusu kendi ağındaysa kitaplığını oradan okur.",
+    "entities:read:media_player.*": "Ayarlar'da listelediğin hoparlörlerin adlarını ve bir adresten müzik çalıp çalamadıklarını okur.",
+    "services:call:media_player.play_media": "Seçtiğin albümü, çalma listesini, sanatçıyı veya şarkıyı seçtiğin hoparlörde çalar."
+  },
+  "config": {
+    "url": {
+      "title": "Sunucu adresi",
+      "description": "Tarayıcıda açtığın gibi, örneğin http://192.168.1.20:4533 veya https://music.example.com/navidrome. İnternetteki bir sunucu https:// kullanmalıdır."
+    },
+    "username": {
+      "title": "Kullanıcı adı",
+      "description": "Müzik sunucusundaki hesap. API anahtarıyla gerekmez."
+    },
+    "api_key": {
+      "title": "API anahtarı",
+      "description": "Sunucun oluşturabiliyorsa tercih edilir (OpenSubsonic API anahtarları, örneğin Navidrome kullanıcı ayarlarında). Parola yerine kullanılır."
+    },
+    "password": {
+      "title": "Parola",
+      "description": "Yalnızca API anahtarı yokken kullanılır. Runewatt parolanın tek kullanımlık bir karmasıyla oturum açar ve parolanın kendisini asla göndermez."
+    },
+    "speakers": {
+      "title": "Hoparlörler",
+      "description": "Hoparlörde çal altında sunulacak medya oynatıcılar, örneğin Google Cast veya HEOS hoparlörleri. Bir adresten müzik çalabilmeleri gerekir."
+    },
+    "network": {
+      "title": "Ağ",
+      "description": "Sunucunun nerede olduğu. Otomatik, özel adresleri ve nas.local gibi adları ya da nokta içermeyen bir adı kendi ağın olarak kabul eder.",
+      "options": {
+        "auto": "Otomatik",
+        "local": "Yerel ağ",
+        "internet": "İnternet"
+      }
+    },
+    "stream_format": {
+      "title": "Akış biçimi",
+      "description": "Orijinal, her şarkıyı saklandığı gibi gönderir. MP3, FLAC veya Opus çalamayan hoparlörler için sunucudan en fazla 320 kbit/s ile MP3'e dönüştürmesini ister.",
+      "options": {
+        "original": "Orijinal",
+        "mp3": "MP3"
+      }
+    },
+    "library_sensors": {
+      "title": "Kitaplık sensörleri",
+      "description": "Sanatçı, albüm, şarkı ve çalma listesi sayısını gösteren, altı saatte bir okunan sensörler."
+    },
+    "poll_seconds": {
+      "title": "Yenileme (saniye)",
+      "description": "Sunucuda çalanın ne sıklıkla okunacağı."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Bağlantı",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Kurulum gerekli",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "now_playing": {
+        "name": "Sunucuda çalıyor"
+      },
+      "artists": {
+        "name": "Sanatçılar"
+      },
+      "albums": {
+        "name": "Albümler"
+      },
+      "songs": {
+        "name": "Şarkılar"
+      },
+      "playlists": {
+        "name": "Çalma listeleri"
+      }
+    },
+    "select": {
+      "speaker": {
+        "name": "Hoparlörde çal"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt, müzik sunucunda Navidrome, Gonic, Airsonic-Advanced, Ampache ve diğer sunucuların konuştuğu Subsonic API ile oturum açar. Sunucun oluşturabiliyorsa en iyisi bir API anahtarıdır: tek başına iptal edilebilir ve parolayı asla açığa çıkarmaz. Aksi halde Runewatt token ile oturum açar: parolanın tek kullanımlık bir karmasını gönderir, parolanın kendisini asla göndermez. Kendi ağındaki bir sunucuya doğrudan ulaşılır; internetteki bir sunucu https:// kullanmalıdır.",
+    "steps": {
+      "0": "Müzik sunucunun adresini tarayıcıda açtığın gibi gir, örneğin http://192.168.1.20:4533 veya https://music.example.com.",
+      "1": "Kullanıcı adını ve ya bir API anahtarı (Navidrome ve diğer OpenSubsonic sunucuları bunları kullanıcı ayarlarında oluşturur) ya da hesabın parolasını gir.",
+      "2": "Çalınacak hoparlörleri Hoparlörler altında ekle ve kaydet. Ağındaki bir sunucu için Yerel ağ iznini, internetteki bir sunucu için İnternet iznini ver.",
+      "3": "Bağlantıyı test et'i seç. Bağlantı durumu Bağlı olur ve sunucunun adını gösterir."
+    }
+  },
+  "ui_pages": {
+    "play": {
+      "title": "Müzik sunucundan çal",
+      "components": {
+        "0": {
+          "text": "Çalma listelerini, en yeni albümleri ve birkaç rastgele albümü görmek için kutu boşken ara ya da albümlerinde, sanatçılarında, şarkılarında ve çalma listelerinde aramak için yaz. Müzik, Hoparlörde çal altında seçilen hoparlörde çalar."
+        },
+        "1": {
+          "label": "Müziğinde ara",
+          "actions": {
+            "0": "Çal",
+            "1": "Sonra çal",
+            "2": "Kuyruğa ekle"
+          }
+        },
+        "2": {
+          "label": "Sanatçılara göz at",
+          "actions": {
+            "0": "Çal",
+            "1": "Kuyruğa ekle"
+          }
+        }
+      }
+    }
+  }
+}
