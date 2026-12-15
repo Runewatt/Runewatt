@@ -6,13 +6,13 @@
 // a setting shows disabled until that setting holds a plain host name or address.
 import { computed, ref } from 'vue'
 import { t } from '@/i18n'
-import type { JsonSchema, PluginSetup } from '@/plugins/types'
+import type { ConfigSecrets, JsonSchema, PluginSetup } from '@/plugins/types'
 import { showLink } from '@/plugins/setupLinks'
 import { qrMatrix, qrPath } from '@/utils/qr'
 import Icon from '../Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 
-const props = defineProps<{ setup: PluginSetup; config?: Record<string, unknown>; secrets?: Record<string, boolean>; schema?: JsonSchema; compact?: boolean }>()
+const props = defineProps<{ setup: PluginSetup; config?: Record<string, unknown>; secrets?: ConfigSecrets; schema?: JsonSchema; compact?: boolean }>()
 
 const steps = computed(() => (props.setup.steps ?? []).filter((s) => typeof s === 'string' && s.trim()).slice(0, 8))
 const links = computed(() =>

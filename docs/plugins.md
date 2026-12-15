@@ -439,7 +439,8 @@ was written and how each port was opened.
 | `dev:serial:{config.<key>}` | `runewatt:serial` access to the port (or ports) the user entered in that config field | review |
 
 `<target>` is `{config.<key>}` (the host, or list of hosts, the user typed into that config
-field), `{discovered}` (addresses this plugin's own discovery calls returned) or a CIDR.
+field), `{config.<key>.<field>}` (that field of each entry in a list of objects; v0.9.44),
+`{discovered}` (addresses this plugin's own discovery calls returned) or a CIDR.
 `<port>` is a number, `{config.<key>}` or `{discovered}`, meaning only the port a discovery
 answer advertised for that same address (HomeKit accessories and Matter devices pick their
 own ports). A `{discovered}` port requires a `{discovered}` target, so one device's
@@ -684,8 +685,14 @@ signatures/<key-id>.json  zero or more detached signatures (not part of the dige
 `{"type":"object","properties":{"<name>":{"type":"string|number|integer|boolean|array",…}},
 "required":[…],"additionalProperties":false}`. Rules:
 - no `$ref`, `$defs`, `allOf`/`anyOf`/`oneOf`/`not`, `if`/`then`/`else` or nested objects;
-- arrays only of primitives;
-- caps: 16 KiB, depth 6, 1024 nodes, 64 settings;
+- arrays of primitives, or (v0.9.44) of flat objects: `items` with `type: object`, 1 to 16
+  primitive `properties`, an optional `required` naming some of them, and
+  `additionalProperties`; the form shows one entry per item with Add and Remove (a list of
+  devices, each with its own address and login). Titles inside `items` aren't translated, so
+  write them in plain English;
+- `"deprecated": true` marks a setting kept only so settings saved by an older version still
+  validate: the form hides it unless it holds a value, and saves it back unchanged;
+- caps: 16 KiB, depth 8, 1024 nodes, 64 settings;
 - `pattern` (≤ 256 chars) must compile with the linear-time `regex` engine within a 1 MiB
   automaton budget, so lookaround and backreferences are refused;
 - `format` must be one of `entity-id`, `area-id`, `device-id`, `service`, `password`, `color`,
@@ -704,7 +711,11 @@ keeps one out. Older servers refuse `x-advanced`, so official plugins rely on th
 are, or its name has `password`, `passwd`, `secret`, `token`, `key` or `credential` in it
 (`encryption_keys`, `bindkeys`). The server never sends a secret back, admins included: it says
 only whether each is set. A save that leaves one out keeps the stored value, so a list of keys
-is changed by typing all of it again.
+is changed by typing all of it again. In a list of objects, each entry's secret fields are
+hidden the same way and reported per entry (`config_secrets.<key>` is then an array of
+`{"<field>": true|false}`). An entry saved with a secret left empty keeps the stored one only
+from the stored entry that matches it in every non-secret field the items' `required` lists,
+so a password never follows an entry to a new address or user.
 
 Recursive schemas made general validators allocate without bound (v0.2 gate finding N1), and
 backtracking patterns cost seconds of CPU per validation (v0.2-rerun L-A). With these rules the

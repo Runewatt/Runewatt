@@ -2075,7 +2075,7 @@ impl PluginSystem {
         // Secret fields (format "password", or named like one) are write-only for everybody,
         // admins included: the listing says only whether each is set (v0.3 review M2).
         let config = self.manager.config(&entry.id).unwrap_or_else(|| self.config_for(pkg.manifest()));
-        let (config, secrets) = redact_config(config, &secret_fields(pkg.manifest()));
+        let (config, secrets) = redact_config(config, pkg.manifest());
         v["config"] = config;
         v["config_secrets"] = secrets;
         if let Some(e) = last_error {
@@ -2383,7 +2383,16 @@ impl PluginSystem {
         let secrets = secret_fields(m);
         if let Some(obj) = config.as_object_mut() {
             let stored = self.manager.config(id).unwrap_or_else(|| self.config_for(m));
+            let props = m.config_schema.as_ref().and_then(|s| s.get("properties"));
             for k in &secrets {
+                // A list of objects keeps each entry's secrets from the stored entry that is
+                // the same one (same address and user), never from another.
+                if let Some(p) = props.and_then(|p| p.get(k)).filter(|p| entry_secrets(p).is_some())
+                    && let Some(list) = obj.get_mut(k).filter(|v| v.is_array())
+                {
+                    keep_entry_secrets(p, list, stored.get(k));
+                    continue;
+                }
                 if obj.get(k).is_none_or(Value::is_null) {
                     match stored.get(k).filter(|v| !v.is_null()) {
                         Some(old) => {
@@ -2616,12 +2625,21 @@ impl Caller {
 #[cfg(test)]
 use runewatt_pkg::config_schema::holds_password;
 pub use runewatt_pkg::config_schema::secret_fields;
+use runewatt_pkg::config_schema::{entry_secrets, keep_entry_secrets, redact_entries};
 
-/// Replace secret values with nothing; report which secrets are set.
-pub fn redact_config(mut config: Value, secrets: &[String]) -> (Value, Value) {
+/// Replace secret values with nothing; report which secrets are set. In a list of objects
+/// only each entry's secret fields go, and the report has one `{field: set}` per entry.
+pub fn redact_config(mut config: Value, m: &Manifest) -> (Value, Value) {
     let mut set = Map::new();
+    let props = m.config_schema.as_ref().and_then(|s| s.get("properties"));
     if let Some(obj) = config.as_object_mut() {
-        for k in secrets {
+        for k in &secret_fields(m) {
+            if let Some(fields) = props.and_then(|p| p.get(k)).and_then(entry_secrets)
+                && let Some(list) = obj.get_mut(k).filter(|v| v.is_array())
+            {
+                set.insert(k.clone(), redact_entries(list, &fields));
+                continue;
+            }
             let present = obj.remove(k).is_some_and(|v| !v.is_null() && v != json!(""));
             set.insert(k.clone(), json!(present));
         }
@@ -3306,7 +3324,7 @@ mod secret_tests {
             "encryption_keys": ["ratgdov25i-1a2b3c=px7tsbK3C7bpXHr2OevEV2ZMg/FrNBw2+O2pNPbedtA="],
             "encryption_key": "fallback-key",
         });
-        let (shown, set) = redact_config(config, &secrets);
+        let (shown, set) = redact_config(config, &manifest("esphome"));
         assert_eq!(shown, json!({ "hosts": ["192.168.1.40"] }));
         assert_eq!((&set["encryption_keys"], &set["bindkeys"]), (&json!(true), &json!(false)));
         for dir in ["bthome", "ble-sensors"] {

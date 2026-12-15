@@ -116,11 +116,7 @@ impl LanCapability {
                 .is_some_and(|a| a.ip() == address.ip() && a.scope_id() == address.scope_id())
         };
         let configured: Vec<&str> = match target {
-            LanTarget::Config(k) => match config.get(k) {
-                Some(Value::String(v)) => vec![v.as_str()],
-                Some(Value::Array(v)) => v.iter().filter_map(Value::as_str).collect(),
-                _ => vec![],
-            },
+            LanTarget::Config(k) => config_strings(config, k),
             _ => vec![],
         };
         let target_ok = match target {
@@ -183,9 +179,34 @@ pub enum LanPort {
     Discovered,
 }
 
+/// The setting a `{config.<key>}` placeholder names: `key`, or `key.field` for a field of
+/// each entry in a list of objects (`{config.bmcs.address}`).
 fn config_key(s: &str) -> Option<&str> {
     let k = s.strip_prefix("{config.")?.strip_suffix('}')?;
-    (!k.is_empty() && k.len() <= 64 && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')).then_some(k)
+    let name = |k: &str| !k.is_empty() && k.len() <= 64 && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    let ok = match k.split_once('.') {
+        Some((list, field)) => name(list) && name(field),
+        None => name(k),
+    };
+    ok.then_some(k)
+}
+
+/// The text a `{config.<key>}` placeholder stands for: the setting's value, or each value of
+/// a list; for `key.field`, that field of each entry in a list of objects.
+pub fn config_strings<'a>(config: &'a Value, key: &str) -> Vec<&'a str> {
+    let (key, field) = match key.split_once('.') {
+        Some((k, f)) => (k, Some(f)),
+        None => (key, None),
+    };
+    let one = |v: &'a Value| match field {
+        Some(f) => v.get(f).and_then(Value::as_str),
+        None => v.as_str(),
+    };
+    match config.get(key) {
+        Some(Value::Array(a)) => a.iter().filter_map(one).collect(),
+        Some(v @ Value::String(_)) if field.is_none() => v.as_str().into_iter().collect(),
+        _ => vec![],
+    }
 }
 
 /// mDNS service types: `_name._tcp.local.` / `_name._udp.local.`.
@@ -235,13 +256,8 @@ impl LanTarget {
         match self {
             // A config field may hold one host or a list of hosts, each maybe with a `:port`
             // or written as a URL (`ipp://host:631/printers/office`): only the host counts.
-            LanTarget::Config(k) => match config.get(k) {
-                Some(Value::String(v)) => config_host(v).eq_ignore_ascii_case(host),
-                Some(Value::Array(a)) => {
-                    a.iter().filter_map(Value::as_str).any(|v| config_host(v).eq_ignore_ascii_case(host))
-                }
-                _ => false,
-            },
+            // `key.field` reads that field of each entry in a list of objects.
+            LanTarget::Config(k) => config_strings(config, k).iter().any(|v| config_host(v).eq_ignore_ascii_case(host)),
             LanTarget::Discovered => discovered.iter().any(|d| d.eq_ignore_ascii_case(host)),
             LanTarget::Cidr(net, bits) => host.parse::<IpAddr>().is_ok_and(|ip| in_cidr(ip, *net, *bits)),
         }
@@ -298,11 +314,7 @@ impl LanPort {
                     endpoint(v, *default)
                         .is_some_and(|(h, p)| h.eq_ignore_ascii_case(host.trim_matches(['[', ']'])) && p == port)
                 };
-                match config.get(k) {
-                    Some(Value::String(v)) => matches(v),
-                    Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).any(matches),
-                    _ => false,
-                }
+                config_strings(config, k).into_iter().any(matches)
             }
             LanPort::Discovered => discovered_ports.iter().any(|(h, p)| *p == port && h.eq_ignore_ascii_case(host)),
         }
@@ -814,6 +826,18 @@ mod tests {
         assert!(hosts.matches("fd00::5", &urls, &[]));
         assert!(!hosts.matches("ipp", &urls, &[]));
         assert!(!hosts.matches("printers", &urls, &[]));
+        // A field of each entry in a list of objects; the other fields never grant anything.
+        let list = json!({"bmcs": [{"address": "10.0.0.20:8443", "username": "nas.local"}, {"address": "bmc.local"}]});
+        let bmcs = LanTarget::parse("{config.bmcs.address}").unwrap();
+        assert_eq!(bmcs, LanTarget::Config("bmcs.address".into()));
+        assert!(bmcs.matches("10.0.0.20", &list, &[]));
+        assert!(bmcs.matches("BMC.local", &list, &[]));
+        assert!(!bmcs.matches("nas.local", &list, &[]));
+        assert!(!LanTarget::Config("bmcs".into()).matches("bmc.local", &list, &[]));
+        assert!(!bmcs.matches("10.0.0.20", &json!({"bmcs": "10.0.0.20"}), &[]));
+        for bad in ["{config.a.b.c}", "{config..b}", "{config.a.}"] {
+            assert!(LanTarget::parse(bad).is_err(), "{bad}");
+        }
         let cidr = LanTarget::parse("192.168.1.0/24").unwrap();
         assert!(cidr.matches("192.168.1.200", &cfg, &[]));
         assert!(!cidr.matches("192.168.2.1", &cfg, &[]));

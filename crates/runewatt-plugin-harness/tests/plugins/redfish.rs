@@ -6,8 +6,14 @@ use std::time::Duration;
 
 const IP: &str = "192.168.0.127";
 
+/// Settings as 0.1 saved them (one login for every address): the plugin turns them into one
+/// entry per address, so these tests cover that too.
 fn config() -> Value {
     json!({"hosts": [IP], "username": "ADMIN", "password": "secret"})
+}
+/// Settings as entered now: each BMC with its own login.
+fn bmc_config(user: &str, password: &str) -> Value {
+    json!({"bmcs": [{"address": IP, "username": user, "password": password}]})
 }
 fn net(b: &Bmc) -> FakeNet {
     let mut n = FakeNet::new().http(IP, b.clone());
@@ -96,6 +102,31 @@ fn one_device_per_server_with_its_address_and_macs() {
     for mac in ["3c:ec:ef:12:34:56", "3c:ec:ef:12:34:57"] {
         assert!(e.device_connections.contains(&("mac".into(), mac.into())), "{:?}", e.device_connections);
     }
+}
+
+#[test]
+fn each_bmc_logs_in_with_its_own_user() {
+    let b = Bmc::supermicro();
+    {
+        let mut s = b.state();
+        s.user = "operator".into();
+        s.password = "own".into();
+    }
+    let h = start(&b, bmc_config("operator", "own"));
+    assert_eq!(status(&h), "connected");
+    assert_eq!(b.state().logins, 1);
+    assert_eq!(val(&h, "sensor", "cpu_temperature"), "52");
+}
+
+#[test]
+fn a_redirected_expand_is_followed_on_the_same_bmc() {
+    let b = Bmc::supermicro();
+    b.state().expand_redirect = true;
+    let h = start(&b, bmc_config("ADMIN", "secret"));
+    assert_eq!(status(&h), "connected");
+    assert_eq!(val(&h, "sensor", "cpu_temperature"), "52");
+    let requests = b.state().requests.clone();
+    assert!(requests.iter().any(|r| r == "GET /redfish/v1/Systems/"), "{requests:?}");
 }
 
 #[test]
@@ -306,5 +337,13 @@ fn without_an_address_or_login_it_is_not_set_up_yet() {
     let err = h.init().unwrap_err();
     assert!(err.contains("not set up yet"), "{err}");
     assert!(b.state().requests.is_empty());
-    assert!(Harness::new("redfish").config(json!({})).net(net(&b)).build().is_err());
+    let mut h = Harness::new("redfish").config(json!({})).net(net(&b)).build().unwrap();
+    assert!(h.init().unwrap_err().contains("not set up yet"));
+    let mut h = Harness::new("redfish")
+        .config(json!({"bmcs": [{"address": IP, "username": "ADMIN", "password": ""}]}))
+        .net(net(&b))
+        .build()
+        .unwrap();
+    assert!(h.init().unwrap_err().contains(IP));
+    assert!(b.state().requests.is_empty());
 }

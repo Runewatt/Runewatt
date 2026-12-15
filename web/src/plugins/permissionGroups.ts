@@ -13,7 +13,7 @@ const transport: Record<string, Key> = {
 }
 
 function targetLabel(scope: string): string {
-  const target = /^(\{discovered\}|\{config\.(\w+)\})(?::(.*))?$/.exec(scope)
+  const target = /^(\{discovered\}|\{config\.(\w+(?:\.\w+)?)\})(?::(.*))?$/.exec(scope)
   if (!target) return scope // Preserve literal hosts, CIDRs and IPv6 intact.
   const label = target[2] ? t('perm.configured', { key: target[2] }) : t('perm.discovered')
   const port = target[3]

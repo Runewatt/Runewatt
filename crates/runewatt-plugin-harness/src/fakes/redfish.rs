@@ -32,6 +32,9 @@ pub struct State {
     pub inline_allowable: bool,
     pub allowed: Vec<String>,
     pub expand: bool,
+    /// Answers `$expand` requests with a 301 to the collection's path with a trailing slash
+    /// and no query, as some BMCs' web servers do.
+    pub expand_redirect: bool,
     pub power_state: String,
     pub health: String,
     /// (name, physical context, reading, present)
@@ -88,6 +91,7 @@ impl Bmc {
                 .map(s)
                 .to_vec(),
             expand: true,
+            expand_redirect: false,
             power_state: s("On"),
             health: s("OK"),
             temps: temps.iter().map(|(n, c, v, p)| (s(n), s(c), *v, *p)).collect(),
@@ -312,7 +316,9 @@ impl State {
     }
 
     fn get(&self, r: &Req) -> Resp {
-        let Some(mut v) = self.resource(&r.path) else {
+        // `/redfish/v1/Systems/` is `/redfish/v1/Systems`.
+        let path = if r.path.len() > 1 { r.path.trim_end_matches('/') } else { r.path.as_str() };
+        let Some(mut v) = self.resource(path) else {
             return error(404, "ResourceMissingAtURI", &format!("The resource at the URI {} was not found.", r.path));
         };
         if self.expand && r.q("$expand").is_some() && v.get("Members").is_some() {
@@ -415,6 +421,13 @@ impl FakeHttp for Bmc {
         }
         if st.broken {
             return error(500, "InternalError", "The request failed due to an internal service error.");
+        }
+        if st.expand_redirect && r.method == "GET" && r.q("$expand").is_some() {
+            return Resp {
+                status: 301,
+                headers: vec![("Location".into(), format!("https://{}{}/", r.host, r.path.trim_end_matches('/')))],
+                body: vec![],
+            };
         }
         match (r.method.as_str(), r.path.as_str()) {
             ("GET", _) => st.get(r),

@@ -7,7 +7,7 @@
 // an optional port, and nothing else, so a setting can't add a path, credentials or another
 // scheme. Until it is, the link shows disabled. Links are only ever followed when someone
 // clicks or scans them.
-import type { SetupLink } from './types'
+import type { ConfigSecrets, SetupLink } from './types'
 
 export interface ShownLink {
   title: string
@@ -54,7 +54,7 @@ function fixedLink(url: string): URL | null {
  * those, so this only guards against an older or altered listing). `secrets` are the settings
  * the server keeps hidden; they never fill a link.
  */
-export function showLink(link: SetupLink, config: Record<string, unknown> | undefined, secrets?: Record<string, boolean>, title?: (field: string) => string): ShownLink | null {
+export function showLink(link: SetupLink, config: Record<string, unknown> | undefined, secrets?: ConfigSecrets, title?: (field: string) => string): ShownLink | null {
   if (typeof link?.title !== 'string' || !link.title.trim() || link.title.length > 80 || typeof link.url !== 'string') return null
   const qr = link.qr === true
   const m = PLACEHOLDER.exec(link.url)

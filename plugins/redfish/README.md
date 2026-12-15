@@ -8,16 +8,24 @@ tested against a Supermicro BMC's behavior (Redfish 1.21).
 
 1. On the BMC, create a user for Runewatt. **Operator** can use the power buttons;
    **ReadOnly** sees everything except the buttons' effect (the BMC refuses them).
-2. Enter the BMC's address: the management port's IP or host name, not the server's own
-   address. Add `:port` only if Redfish isn't on 443. Several BMCs can share one plugin
-   (at most 8) when they use the same user.
-3. Enter the user name and password. **Test connection** reads each BMC's service root,
-   logs in and lists its servers; it changes nothing.
+2. Add the BMC to the list with its address: the management port's IP or host name, not the
+   server's own address. Add `:port` only if Redfish isn't on 443. One plugin takes up to 8
+   BMCs.
+3. Enter that BMC's user name and password. Each BMC has its own, so BMCs with different
+   users or passwords work side by side. A saved password is never shown again; leave it
+   empty to keep it. It stays with its BMC: changing the address or user name asks for it
+   again. **Test connection** reads each BMC's service root, logs in and lists its
+   servers; it changes nothing.
 4. The first connection trusts the certificate the BMC shows (BMCs ship self-signed ones)
-   and refuses a different one later. To pin it yourself, enter its SHA-256 fingerprint
-   (one BMC), or `address=fingerprint` pairs separated by commas. After the BMC gets a new
-   certificate, forget the old one in the plugin's network settings or update the pin.
+   and refuses a different one later. To pin it yourself, enter its SHA-256 fingerprint in
+   the BMC's entry. After the BMC gets a new certificate, forget the old one in the
+   plugin's network settings or update the pin.
 5. Forced power controls are off until **Offer forced power off and restart** is on.
+
+Settings from 0.1 (one list of addresses sharing a user name and password, and
+`address=fingerprint` pins) keep working: while the BMC list is empty, each older address
+is read as its own entry with the shared login. The older settings show in the form only
+while they hold a value; adding BMCs to the list replaces them.
 
 The BMC is found by SSDP (`urn:dmtf-org:service:redfish-rest:1`, answered with a minor
 version such as `:1:21`) when it announces itself, which Supermicro does.
@@ -69,7 +77,12 @@ Temperatures come from `Chassis/Thermal`, or from `ThermalSubsystem` (`ThermalMe
   and its power resource: about three requests per server. A refresh is skipped while the
   last one is still running, and failures back off up to 15 minutes. Servers, chassis,
   buttons and firmware are read again every six hours. Collections are expanded in one
-  request where the BMC supports `$expand`.
+  request where the BMC supports `$expand`. A BMC that refuses the expanded request, or
+  answers it without expanding, is read one member at a time until the next inventory.
+- Runewatt doesn't follow HTTP redirects for plugins, so the plugin follows them itself:
+  at most three, only to a Redfish path on the same BMC over HTTPS (never another host or
+  port), and only 307 and 308 for anything but GET. BMCs have been seen answering an
+  `$expand` request with a 301.
 
 ## Testing
 

@@ -1,5 +1,6 @@
 //! Admin-only setup on the current, verified package, with unchanged network grants.
 use super::*;
+use runewatt_pkg::config_schema::secret_values;
 
 /// Only browser authorization URLs belong in this handoff, never bearer credentials.
 fn authorization_url(value: &Value) -> Option<String> {
@@ -114,15 +115,8 @@ fn summary_at(runtime: &str, observation: Option<Value>, now_ms: u64) -> Value {
 
 fn redact(text: &str, manifest: &Manifest, config: &Value) -> String {
     let mut text = text.to_owned();
-    for field in secret_fields(manifest) {
-        let values: Vec<_> = match config.get(&field) {
-            Some(Value::String(s)) => vec![s.as_str()],
-            Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).collect(),
-            _ => vec![],
-        };
-        for secret in values.into_iter().filter(|s| !s.is_empty()) {
-            text = text.replace(secret, "[redacted]");
-        }
+    for secret in secret_values(manifest, config) {
+        text = text.replace(&secret, "[redacted]");
     }
     text.chars().filter(|c| !c.is_control()).take(2000).collect()
 }
@@ -222,12 +216,7 @@ impl PluginSystem {
         {
             result["detail"] = json!(error);
         }
-        let secrets: Vec<String> = secret_fields(m)
-            .iter()
-            .filter_map(|field| config.get(field).and_then(Value::as_str))
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned)
-            .collect();
+        let secrets = secret_values(m, &config);
         // A code or address that carries a configured secret is never shown.
         let shown: Vec<String> = result["sign_in"]
             .as_object()
@@ -251,13 +240,9 @@ impl PluginSystem {
                 .ok()
                 .map(|u| u.query_pairs().map(|(_, v)| v.into_owned()).collect::<Vec<_>>())
                 .unwrap_or_default();
-            let contains_secret = secret_fields(m).iter().any(|field| {
-                config
-                    .get(field)
-                    .and_then(Value::as_str)
-                    .filter(|s| !s.is_empty())
-                    .is_some_and(|secret| link.contains(secret) || decoded.iter().any(|v| v.contains(secret)))
-            });
+            let contains_secret = secrets
+                .iter()
+                .any(|secret| link.contains(secret.as_str()) || decoded.iter().any(|v| v.contains(secret.as_str())));
             if contains_secret {
                 result.as_object_mut().unwrap().remove("authorization_url");
             }

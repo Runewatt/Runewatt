@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick, reactive, type App } from 'vue'
 import { createPinia } from 'pinia'
 import ConfigForm from './ConfigForm.vue'
-import type { ConfigChoice, JsonSchema } from '@/plugins/types'
+import type { ConfigChoice, ConfigSecrets, JsonSchema } from '@/plugins/types'
 
 vi.mock('@/components/NewPip.vue', () => ({ default: { render: () => null } }))
 
@@ -239,5 +239,89 @@ describe('ConfigForm', () => {
     await nextTick()
     expect(el.querySelector('[data-testid="cfg-still-needed"]')).toBeNull()
     expect(el.querySelector('#cfg-api_key-help')!.textContent).toBe('Create one in Settings > Integrations.')
+  })
+
+  describe('lists of entries', () => {
+    const bmcs: JsonSchema = { type: 'object', properties: {
+      bmcs: { type: 'array', title: 'BMCs', maxItems: 2, items: { type: 'object', title: 'BMC', required: ['address', 'username', 'password'], properties: {
+        address: { type: 'string', title: 'Address' },
+        username: { type: 'string', title: 'User name' },
+        password: { type: 'string', title: 'Password', format: 'password' },
+        cert_sha256: { type: 'string', title: 'Fingerprint' },
+      } } },
+      hosts: { type: 'array', items: { type: 'string' }, title: 'Older addresses', deprecated: true },
+      password: { type: 'string', format: 'password', title: 'Older password', deprecated: true },
+    } }
+
+    function mountEntries(value: Record<string, unknown>, secrets?: ConfigSecrets, found?: string[]) {
+      const saved: Record<string, unknown>[] = []
+      const el = document.createElement('div')
+      document.body.appendChild(el)
+      app = createApp(ConfigForm, { schema: bmcs, value, secrets, found, onSave: (c: Record<string, unknown>) => saved.push(c) })
+      app.use(createPinia()).mount(el)
+      return { el, saved }
+    }
+
+    it('keeps each entry\'s saved password while its address and user stay', async () => {
+      const { el, saved } = mountEntries(
+        { bmcs: [{ address: '10.0.0.2', username: 'ADMIN' }, { address: '10.0.0.3', username: 'ops' }] },
+        { bmcs: [{ password: true }, { password: true }] },
+      )
+      await nextTick()
+      expect(field(el, 'bmcs-0-address').value).toBe('10.0.0.2')
+      expect(field(el, 'bmcs-0-password').value).toBe('')
+      expect(field(el, 'bmcs-0-password').placeholder).toBe('••••••••')
+      expect(el.querySelector('[data-testid="cfg-bmcs-0"]')!.textContent).toContain('Saved; leave empty to keep it.')
+      // A new user on the second BMC needs its password again.
+      type(el, 'bmcs-1-username', 'operator')
+      await nextTick()
+      expect(field(el, 'bmcs-1-password').placeholder).toBe('')
+      expect(el.querySelector('#cfg-bmcs-err')!.textContent).toBe('BMC 2 still needs: Password')
+      expect(el.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true)
+      type(el, 'bmcs-1-password', 'n3w')
+      await submit(el)
+      expect(saved[0]!.bmcs).toEqual([
+        { address: '10.0.0.2', username: 'ADMIN' },
+        { address: '10.0.0.3', username: 'operator', password: 'n3w' },
+      ])
+    })
+
+    it('adds and removes entries, up to the limit, and drops blank ones', async () => {
+      const { el, saved } = mountEntries({}, undefined, ['10.0.0.9'])
+      await nextTick()
+      const add = el.querySelector<HTMLButtonElement>('[data-testid="cfg-bmcs-add"]')!
+      expect(add.textContent).toContain('BMC')
+      el.querySelector<HTMLButtonElement>('[data-testid="cfg-bmcs-found"] button')!.click()
+      await nextTick()
+      expect(field(el, 'bmcs-0-address').value).toBe('10.0.0.9')
+      expect(el.querySelector('[data-testid="cfg-bmcs-found"]')).toBeNull()
+      add.click()
+      await nextTick()
+      expect(add.disabled).toBe(true)
+      type(el, 'bmcs-0-username', ' ADMIN ')
+      type(el, 'bmcs-0-password', 'pw')
+      await submit(el)
+      expect(saved[0]!.bmcs).toEqual([{ address: '10.0.0.9', username: 'ADMIN', password: 'pw' }])
+      el.querySelector<HTMLButtonElement>('[data-testid="cfg-bmcs-0-remove"]')!.click()
+      await nextTick()
+      expect(field(el, 'bmcs-0-address').value).toBe('')
+      expect(add.disabled).toBe(false)
+    })
+
+    it('shows older settings only while they hold something, and saves them back', async () => {
+      const fresh = mountEntries({})
+      await nextTick()
+      expect(fresh.el.querySelector('[data-testid="cfg-hosts"]')).toBeNull()
+      expect(fresh.el.querySelector('[data-testid="cfg-password"]')).toBeNull()
+      app!.unmount()
+      document.body.innerHTML = ''
+      const { el, saved } = mountEntries({ hosts: ['10.0.0.2'] }, { password: true })
+      await nextTick()
+      expect(field(el, 'hosts').value).toBe('10.0.0.2')
+      expect(field(el, 'password')).not.toBeNull()
+      await submit(el)
+      expect(saved[0]).toMatchObject({ hosts: ['10.0.0.2'], bmcs: [] })
+      expect(saved[0]).not.toHaveProperty('password')
+    })
   })
 })

@@ -13,20 +13,24 @@
 //!   "required": ["..."], "additionalProperties": false }
 //! ```
 //!
-//! No `$ref`/`$defs`/combinators/conditionals at any level; arrays only of
-//! primitives; hard caps on size, depth, node count and property count. With this
+//! No `$ref`/`$defs`/combinators/conditionals at any level; arrays of primitives, or of
+//! flat objects whose properties are primitives (one entry per device, each with its own
+//! address and password); hard caps on size, depth, node count and property count. With this
 //! subset, compiling and validating are linear in the (capped) schema size.
 
 use serde_json::{Map, Value};
 
 /// Serialized size cap for `config_schema`.
 pub const MAX_SCHEMA_BYTES: usize = 16 * 1024;
-/// Max JSON nesting depth of the schema document.
-pub const MAX_SCHEMA_DEPTH: usize = 6;
+/// Max JSON nesting depth of the schema document: a list of objects whose properties have an
+/// `enum` (`properties.list.items.properties.field.enum[0]`) is 8 deep.
+pub const MAX_SCHEMA_DEPTH: usize = 8;
 /// Max JSON nodes in the schema document.
 pub const MAX_SCHEMA_NODES: usize = 1024;
 /// Max settings (top-level properties).
 pub const MAX_PROPERTIES: usize = 64;
+/// Max fields in each entry of a list of objects.
+pub const MAX_ITEM_PROPERTIES: usize = 16;
 /// Max `enum` entries per setting.
 pub const MAX_ENUM: usize = 64;
 /// Max `pattern` length.
@@ -93,6 +97,9 @@ const PROP_KEYS: &[&str] = &[
     "uniqueItems",
     // Runewatt's own: show the setting under the form's collapsed "Advanced" group.
     "x-advanced",
+    // A setting kept only so saved settings from an older version still load: the form
+    // shows it only while it holds a value.
+    "deprecated",
 ];
 const ITEM_KEYS: &[&str] = &[
     "type",
@@ -110,6 +117,7 @@ const ITEM_KEYS: &[&str] = &[
     "maxLength",
     "pattern",
 ];
+const OBJECT_ITEM_KEYS: &[&str] = &["type", "title", "description", "properties", "required", "additionalProperties"];
 const PRIMITIVE_TYPES: &[&str] = &["string", "number", "integer", "boolean"];
 
 /// One setting, as shown at consent and in the config form.
@@ -176,12 +184,16 @@ pub fn check(schema: &Value) -> Result<(), String> {
                 .get("items")
                 .and_then(Value::as_object)
                 .ok_or_else(|| format!("{path}.items is required for arrays"))?;
-            only_keys(items, ITEM_KEYS, &format!("{path}.items"))?;
             let it = items.get("type").and_then(Value::as_str).unwrap_or("");
-            if !PRIMITIVE_TYPES.contains(&it) {
-                return Err(format!("{path}.items.type must be string|number|integer|boolean"));
+            if it == "object" {
+                check_object_items(items, &format!("{path}.items"))?;
+            } else {
+                only_keys(items, ITEM_KEYS, &format!("{path}.items"))?;
+                if !PRIMITIVE_TYPES.contains(&it) {
+                    return Err(format!("{path}.items.type must be string|number|integer|boolean|object"));
+                }
+                check_scalar_keywords(items, &format!("{path}.items"))?;
             }
-            check_scalar_keywords(items, &format!("{path}.items"))?;
         } else if !PRIMITIVE_TYPES.contains(&ty) {
             return Err(format!("{path}.type must be string|number|integer|boolean|array"));
         } else if p.contains_key("items")
@@ -205,22 +217,164 @@ pub fn check(schema: &Value) -> Result<(), String> {
     Ok(())
 }
 
+/// A list of objects, each holding objects' fields (`items.properties`): its fields.
+fn check_object_items(items: &Map<String, Value>, path: &str) -> Result<(), String> {
+    only_keys(items, OBJECT_ITEM_KEYS, path)?;
+    str_opt(items, "title", path)?;
+    str_opt(items, "description", path)?;
+    if let Some(ap) = items.get("additionalProperties") {
+        ap.as_bool().ok_or_else(|| format!("{path}.additionalProperties must be true or false"))?;
+    }
+    let props = items
+        .get("properties")
+        .and_then(Value::as_object)
+        .ok_or_else(|| format!("{path}.properties is required for a list of objects"))?;
+    if props.is_empty() || props.len() > MAX_ITEM_PROPERTIES {
+        return Err(format!("{path} must have 1..={MAX_ITEM_PROPERTIES} properties"));
+    }
+    for (name, p) in props {
+        if name.is_empty()
+            || name.len() > 64
+            || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        {
+            return Err(format!("{path}: field name {name:?} must be 1..=64 of [A-Za-z0-9_-]"));
+        }
+        let fpath = format!("{path}.properties.{name}");
+        let p = p.as_object().ok_or_else(|| format!("{fpath} must be an object"))?;
+        // Fields are scalars: no lists or objects inside an entry.
+        only_keys(p, &[ITEM_KEYS, &["default", "examples", "readOnly"]].concat(), &fpath)?;
+        let ty = p.get("type").and_then(Value::as_str).unwrap_or("");
+        if !PRIMITIVE_TYPES.contains(&ty) {
+            return Err(format!("{fpath}.type must be string|number|integer|boolean"));
+        }
+        check_scalar_keywords(p, &fpath)?;
+    }
+    if let Some(req) = items.get("required") {
+        let req = req.as_array().ok_or_else(|| format!("{path}.required must be an array of field names"))?;
+        for r in req {
+            let r = r.as_str().ok_or_else(|| format!("{path}.required must be an array of field names"))?;
+            if !props.contains_key(r) {
+                return Err(format!("{path}.required names unknown field {r:?}"));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Whether a setting's (or a list entry's field's) name says it holds a secret. `key` too:
+/// lists of keys (ESPHome's per-device keys, BTHome's bindkeys) are secrets as much as one key
+/// is (v0.4 review).
+fn named_secret(name: &str) -> bool {
+    let k = name.to_ascii_lowercase();
+    ["password", "passwd", "secret", "token", "key", "credential"].iter().any(|n| k.contains(n))
+}
+
 /// Config property names that hold secrets: `format: "password"`, or named like a secret.
 pub fn secret_fields(m: &crate::Manifest) -> Vec<String> {
     let Some(props) = m.config_schema.as_ref().and_then(|s| s.get("properties")).and_then(Value::as_object) else {
         return vec![];
     };
-    props
-        .iter()
-        .filter(|(k, p)| {
-            let k = k.to_ascii_lowercase();
-            // `key` too: lists of keys (ESPHome's per-device keys, BTHome's bindkeys) are
-            // secrets as much as one key is (v0.4 review).
-            holds_password(p)
-                || ["password", "passwd", "secret", "token", "key", "credential"].iter().any(|n| k.contains(n))
+    props.iter().filter(|(k, p)| holds_password(p) || named_secret(k)).map(|(k, _)| k.clone()).collect()
+}
+
+/// For a list of objects (`items.type: "object"`), the fields of each entry that are secrets:
+/// `format: "password"` or named like one. `None` for any other setting.
+pub fn entry_secrets(p: &Value) -> Option<Vec<String>> {
+    let items = p.get("items").filter(|i| i.get("type").and_then(Value::as_str) == Some("object"))?;
+    let props = items.get("properties").and_then(Value::as_object)?;
+    Some(props.iter().filter(|(k, f)| holds_password(f) || named_secret(k)).map(|(k, _)| k.clone()).collect())
+}
+
+/// Whether a value counts as set: not missing, null or empty text.
+fn is_set(v: Option<&Value>) -> bool {
+    v.is_some_and(|v| !v.is_null() && v != "")
+}
+
+/// A list of objects as the settings form may see it: each entry's secret fields taken out.
+/// Returns, per entry, whether each of them was set (`[{"password": true}, …]`), which the
+/// form shows as "Saved; leave empty to keep it".
+pub fn redact_entries(list: &mut Value, secrets: &[String]) -> Value {
+    let Some(entries) = list.as_array_mut() else { return Value::Array(vec![]) };
+    let set = entries
+        .iter_mut()
+        .map(|e| {
+            let mut saved = Map::new();
+            if let Some(o) = e.as_object_mut() {
+                for k in secrets {
+                    saved.insert(k.clone(), Value::Bool(is_set(o.remove(k).as_ref())));
+                }
+            }
+            Value::Object(saved)
         })
-        .map(|(k, _)| k.clone())
-        .collect()
+        .collect();
+    Value::Array(set)
+}
+
+/// Fill the secret fields each entry of a saved list of objects left empty from the stored
+/// entry that is the same one: equal in every non-secret field the schema lists in the items'
+/// `required`. A saved password therefore never moves to a different address or user, and
+/// an entry with nothing to tell it by keeps nothing. `p` is the setting's schema.
+pub fn keep_entry_secrets(p: &Value, new: &mut Value, stored: Option<&Value>) {
+    let Some(secrets) = entry_secrets(p) else { return };
+    let ids: Vec<&str> = p["items"]["required"]
+        .as_array()
+        .map(|r| r.iter().filter_map(Value::as_str).filter(|k| !secrets.iter().any(|s| s == k)).collect())
+        .unwrap_or_default();
+    let stored: &[Value] = stored.and_then(Value::as_array).map_or(&[], Vec::as_slice);
+    let Some(entries) = new.as_array_mut() else { return };
+    for e in entries {
+        let Some(o) = e.as_object_mut() else { continue };
+        let same = |s: &&Value| !ids.is_empty() && ids.iter().all(|k| is_set(o.get(*k)) && s.get(*k) == o.get(*k));
+        let Some(old) = stored.iter().find(same).and_then(Value::as_object).cloned() else {
+            // Nothing to keep: an empty secret is left out, so a required one is reported missing.
+            for k in &secrets {
+                if !is_set(o.get(k)) {
+                    o.remove(k);
+                }
+            }
+            continue;
+        };
+        for k in &secrets {
+            if !is_set(o.get(k)) {
+                match old.get(k).filter(|v| is_set(Some(v))) {
+                    Some(v) => {
+                        o.insert(k.clone(), v.clone());
+                    }
+                    None => {
+                        o.remove(k);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Every secret text in `config`: secret settings' values (one or a list), and the secret
+/// fields of each entry in a list of objects. For redacting text that might quote one.
+pub fn secret_values(m: &crate::Manifest, config: &Value) -> Vec<String> {
+    let props = m.config_schema.as_ref().and_then(|s| s.get("properties")).and_then(Value::as_object);
+    let mut out = vec![];
+    let mut push = |v: &Value| match v {
+        Value::String(s) if !s.is_empty() => out.push(s.clone()),
+        Value::Array(a) => out.extend(a.iter().filter_map(Value::as_str).filter(|s| !s.is_empty()).map(str::to_owned)),
+        _ => {}
+    };
+    for field in secret_fields(m) {
+        let Some(v) = config.get(&field) else { continue };
+        match props.and_then(|p| p.get(&field)).and_then(entry_secrets) {
+            Some(fields) => {
+                for e in v.as_array().into_iter().flatten() {
+                    for f in &fields {
+                        if let Some(x) = e.get(f) {
+                            push(x);
+                        }
+                    }
+                }
+            }
+            None => push(v),
+        }
+    }
+    out
 }
 
 /// Whether a config property is a password, or holds one: a list of them, or an object with one.
@@ -302,7 +456,7 @@ fn check_scalar_keywords(p: &Map<String, Value>, path: &str) -> Result<(), Strin
             return Err(format!("{path}.{k} must be a non-negative integer"));
         }
     }
-    for k in ["readOnly", "uniqueItems", "x-advanced"] {
+    for k in ["readOnly", "uniqueItems", "x-advanced", "deprecated"] {
         if let Some(v) = p.get(k)
             && !v.is_boolean()
         {
@@ -461,6 +615,91 @@ mod tests {
         let e = check(&json!({"properties":{"x":{"type":"string","format":"regex"}}})).unwrap_err();
         assert!(e.contains("not supported"), "{e}");
         check(&json!({"properties":{"x":{"type":"string","format":"entity-id"}}})).unwrap();
+    }
+
+    fn bmcs() -> Value {
+        json!({"type":"object","properties":{
+            "bmcs":{"type":"array","maxItems":8,"items":{"type":"object","additionalProperties":false,
+                "required":["address","username","password"],
+                "properties":{
+                    "address":{"type":"string","title":"Address"},
+                    "username":{"type":"string"},
+                    "password":{"type":"string","format":"password"},
+                    "cert_sha256":{"type":"string","maxLength":100}}}},
+            "password":{"type":"string","format":"password","deprecated":true}
+        }})
+    }
+
+    #[test]
+    fn lists_of_flat_objects_are_accepted() {
+        check(&bmcs()).unwrap();
+        // Depth: an enum on an entry's field is still in reach.
+        check(&json!({"properties":{"l":{"type":"array","items":{"type":"object","properties":{
+            "kind":{"type":"string","enum":["a","b"]}}}}}}))
+        .unwrap();
+        for bad in [
+            json!({"properties":{"l":{"type":"array","items":{"type":"object"}}}}),
+            json!({"properties":{"l":{"type":"array","items":{"type":"object","properties":{}}}}}),
+            json!({"properties":{"l":{"type":"array","items":{"type":"object","properties":{"x":{"type":"object"}}}}}}),
+            json!({"properties":{"l":{"type":"array","items":{"type":"object","properties":{"x":{"type":"array","items":{"type":"string"}}}}}}}),
+            json!({"properties":{"l":{"type":"array","items":{"type":"object","properties":{"x":{"type":"string","$ref":"#"}}}}}}),
+            json!({"properties":{"l":{"type":"array","items":{"type":"object","properties":{"x":{"type":"string"}},"required":["y"]}}}}),
+            json!({"properties":{"l":{"type":"array","items":{"type":"object","properties":{"x":{"type":"string"}},"anyOf":[]}}}}),
+            json!({"properties":{"l":{"type":"string","deprecated":"yes"}}}),
+        ] {
+            assert!(check(&bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn entries_hide_their_passwords_and_keep_them_by_address_and_user() {
+        let p = &bmcs()["properties"]["bmcs"];
+        assert_eq!(entry_secrets(p), Some(vec!["password".to_owned()]));
+        assert_eq!(entry_secrets(&bmcs()["properties"]["password"]), None);
+        let stored = json!([
+            {"address":"10.0.0.2","username":"ADMIN","password":"one"},
+            {"address":"10.0.0.3","username":"ops","password":"two","cert_sha256":""}
+        ]);
+        let mut shown = stored.clone();
+        let set = redact_entries(&mut shown, &["password".to_owned()]);
+        assert_eq!(
+            shown,
+            json!([{"address":"10.0.0.2","username":"ADMIN"},{"address":"10.0.0.3","username":"ops","cert_sha256":""}])
+        );
+        assert_eq!(set, json!([{"password":true},{"password":true}]));
+        // Reordered, one user changed, one new entry, one typed password.
+        let mut new = json!([
+            {"address":"10.0.0.3","username":"ops","password":""},
+            {"address":"10.0.0.2","username":"operator"},
+            {"address":"10.0.0.4","username":"ADMIN","password":"three"},
+            {"address":"10.0.0.2","username":"ADMIN","password":"typed"}
+        ]);
+        keep_entry_secrets(p, &mut new, Some(&stored));
+        assert_eq!(
+            new,
+            json!([
+                {"address":"10.0.0.3","username":"ops","password":"two"},
+                {"address":"10.0.0.2","username":"operator"},
+                {"address":"10.0.0.4","username":"ADMIN","password":"three"},
+                {"address":"10.0.0.2","username":"ADMIN","password":"typed"}
+            ])
+        );
+    }
+
+    #[test]
+    fn the_redfish_bmc_list_is_accepted_and_its_passwords_are_secret() {
+        let m =
+            crate::Manifest::from_slice(include_bytes!("../../../plugins/redfish/pkg/runewatt-plugin.json")).unwrap();
+        let mut fields = secret_fields(&m);
+        fields.sort();
+        assert_eq!(fields, ["bmcs", "password"]);
+        let config = json!({
+            "bmcs": [{"address":"10.0.0.2","username":"ADMIN","password":"one"},{"address":"10.0.0.3","username":"ops"}],
+            "password": "older"
+        });
+        let mut values = secret_values(&m, &config);
+        values.sort();
+        assert_eq!(values, ["older", "one"]);
     }
 
     #[test]

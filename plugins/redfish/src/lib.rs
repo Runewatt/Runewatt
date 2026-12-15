@@ -41,8 +41,25 @@ const CALL_MS: u64 = 9_000;
 /// Collection members inline, one level deep, where the service supports it.
 const EXPAND: &str = "?$expand=.($levels=1)";
 
-#[derive(Deserialize)]
+/// One BMC as entered: its own address, login and certificate.
+#[derive(Deserialize, Default)]
+struct BmcCfg {
+    #[serde(default)]
+    address: String,
+    #[serde(default)]
+    username: String,
+    #[serde(default)]
+    password: String,
+    #[serde(default)]
+    cert_sha256: String,
+}
+
+#[derive(Deserialize, Default)]
 struct Cfg {
+    #[serde(default)]
+    bmcs: Vec<BmcCfg>,
+    /// Settings from 0.1: addresses sharing one login and a fingerprint list. Used only while
+    /// `bmcs` is empty; see [`logins`].
     #[serde(default)]
     hosts: Vec<String>,
     #[serde(default)]
@@ -109,6 +126,60 @@ fn pins(text: &str, hosts: &[String]) -> Result<Vec<Option<String>>> {
             None if hosts.len() == 1 => out[0] = Some(fingerprint(part)?),
             None => invalid!("With several BMCs, enter each fingerprint as address=fingerprint"),
         }
+    }
+    Ok(out)
+}
+
+/// One BMC to connect to.
+#[derive(Debug, PartialEq)]
+struct Login {
+    host: String,
+    user: String,
+    pass: String,
+    pin: Option<String>,
+}
+
+/// The BMCs to connect to, each with its own login. Settings saved by 0.1 (a list of
+/// addresses sharing one user and password, and `address=fingerprint` pins) become one
+/// entry per address, as long as no BMC has been entered the new way.
+fn logins(cfg: &Cfg) -> Result<Vec<Login>> {
+    let entered: Vec<&BmcCfg> = cfg.bmcs.iter().filter(|b| !b.address.trim().is_empty()).collect();
+    let mut out: Vec<Login> = vec![];
+    if entered.is_empty() {
+        let mut hosts: Vec<String> = vec![];
+        for h in cfg.hosts.iter().filter(|h| !h.trim().is_empty()) {
+            let h = host_of(h)?;
+            if !hosts.contains(&h) {
+                hosts.push(h);
+            }
+        }
+        if hosts.is_empty() || cfg.username.trim().is_empty() || cfg.password.is_empty() {
+            invalid!("not set up yet: add each BMC with its address, user name and password");
+        }
+        let pins = pins(&cfg.cert_sha256, &hosts)?;
+        out = hosts
+            .into_iter()
+            .zip(pins)
+            .map(|(host, pin)| Login { host, user: cfg.username.trim().into(), pass: cfg.password.clone(), pin })
+            .collect();
+    } else {
+        for b in entered {
+            let host = host_of(&b.address)?;
+            if out.iter().any(|l| l.host == host) {
+                invalid!("{host} is in the list twice");
+            }
+            if b.username.trim().is_empty() || b.password.is_empty() {
+                invalid!("Enter the user name and password for {host}");
+            }
+            let pin = match b.cert_sha256.trim() {
+                "" => None,
+                fp => Some(fingerprint(fp)?),
+            };
+            out.push(Login { host, user: b.username.trim().into(), pass: b.password.clone(), pin });
+        }
+    }
+    if out.len() > MAX_HOSTS {
+        invalid!("At most {MAX_HOSTS} BMCs per plugin");
     }
     Ok(out)
 }
@@ -272,13 +343,33 @@ impl Bmc {
         self.root.as_ref().ok_or_else(|| Fail::Other(format!("{} is not connected yet", self.client.host)))
     }
 
-    /// A collection's members, inline where the service expands them.
+    /// A collection's members, inline where the service expands them. A BMC that says it
+    /// expands but then refuses `$expand`, or answers it without expanding (after a redirect
+    /// that drops the query, say), is read without it from then on (until the next
+    /// inventory), one member at a time.
     fn collection(&mut self, path: &str, cap: usize) -> Res<Vec<Value>> {
-        let expand = self.root.as_ref().is_some_and(|r| r.expand);
-        let v = self.client.get(&if expand { format!("{path}{EXPAND}") } else { path.to_string() })?;
-        if expand && let Some(m) = model::expanded(&v) {
-            return Ok(m.into_iter().take(cap).collect());
+        let mut listed = None;
+        if self.root.as_ref().is_some_and(|r| r.expand) {
+            let why = match self.client.get(&format!("{path}{EXPAND}")) {
+                Ok(v) => match model::expanded(&v) {
+                    Some(m) => return Ok(m.into_iter().take(cap).collect()),
+                    None => {
+                        listed = Some(v);
+                        format!("{} did not expand {path}", self.client.host)
+                    }
+                },
+                Err(Fail::Other(m)) => m,
+                Err(f) => return Err(f),
+            };
+            debug!("{why}; reading collections without $expand");
+            if let Some(r) = &mut self.root {
+                r.expand = false;
+            }
         }
+        let v = match listed {
+            Some(v) => v,
+            None => self.client.get(path)?,
+        };
         members(&v).into_iter().take(cap).map(|p| self.client.get(&p)).collect()
     }
 
@@ -821,24 +912,10 @@ impl Redfish {
 impl Plugin for Redfish {
     fn init(config: Config) -> Result<Self> {
         let cfg: Cfg = config.de()?;
-        let typed: Vec<&String> = cfg.hosts.iter().filter(|h| !h.trim().is_empty()).collect();
-        if typed.is_empty() || cfg.username.trim().is_empty() || cfg.password.is_empty() {
-            return Err(Error::invalid("not set up yet: enter the BMC's address, user name and password"));
-        }
-        let mut hosts: Vec<String> = vec![];
-        for h in typed {
-            let h = host_of(h)?;
-            if !hosts.contains(&h) {
-                hosts.push(h);
-            }
-        }
-        if hosts.len() > MAX_HOSTS {
-            invalid!("At most {MAX_HOSTS} BMCs per plugin");
-        }
+        let logins = logins(&cfg)?;
         if !(30..=3600).contains(&cfg.poll_seconds) {
             invalid!("The refresh interval is 30 to 3600 seconds");
         }
-        let pins = pins(&cfg.cert_sha256, &hosts)?;
         ServiceDef::new(DOMAIN, "test_connection")
             .name("Test connection")
             .description("Read each BMC's service root, log in and list its servers. Changes nothing on the servers.")
@@ -849,14 +926,12 @@ impl Plugin for Redfish {
             "connecting",
             json!({}),
         )?;
-        let user = cfg.username.trim().to_string();
         let now = timers::now_ms();
-        let bmcs = hosts
-            .iter()
-            .zip(pins)
-            .map(|(h, pin)| {
-                let trust = pin.map_or(Trust::TrustOnFirstUse, Trust::CertSha256);
-                let mut b = Bmc::new(Client::new(h, trust, &user, &cfg.password), ip_of(h));
+        let bmcs = logins
+            .into_iter()
+            .map(|l| {
+                let trust = l.pin.map_or(Trust::TrustOnFirstUse, Trust::CertSha256);
+                let mut b = Bmc::new(Client::new(&l.host, trust, &l.user, &l.pass), ip_of(&l.host));
                 b.plan(now, cfg.event_log);
                 b
             })
@@ -903,3 +978,78 @@ impl Plugin for Redfish {
 }
 
 export_plugin!(Redfish);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FP: &str = "AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89";
+
+    fn cfg(v: Value) -> Cfg {
+        serde_json::from_value(v).unwrap()
+    }
+
+    fn login(host: &str, user: &str, pass: &str, pin: Option<&str>) -> Login {
+        Login { host: host.into(), user: user.into(), pass: pass.into(), pin: pin.map(String::from) }
+    }
+
+    #[test]
+    fn each_bmc_has_its_own_login_and_pin() {
+        let c = cfg(json!({"bmcs": [
+            {"address": "https://192.168.0.127/", "username": " ADMIN ", "password": "one"},
+            {"address": "bmc2.lan:8443", "username": "operator", "password": "two", "cert_sha256": FP},
+            {"address": "  ", "username": "", "password": ""}
+        ]}));
+        let fp = "abcdef0123456789".repeat(4);
+        assert_eq!(
+            logins(&c).unwrap(),
+            vec![login("192.168.0.127", "ADMIN", "one", None), login("bmc2.lan:8443", "operator", "two", Some(&fp))]
+        );
+    }
+
+    #[test]
+    fn entries_need_a_login_and_a_unique_address() {
+        let missing = cfg(json!({"bmcs": [{"address": "10.0.0.2", "username": "ADMIN"}]}));
+        assert!(logins(&missing).unwrap_err().to_string().contains("10.0.0.2"));
+        let twice = cfg(json!({"bmcs": [
+            {"address": "10.0.0.2", "username": "a", "password": "x"},
+            {"address": "https://10.0.0.2", "username": "b", "password": "y"}
+        ]}));
+        assert!(logins(&twice).unwrap_err().to_string().contains("twice"));
+        let bad_pin =
+            cfg(json!({"bmcs": [{"address": "10.0.0.2", "username": "a", "password": "x", "cert_sha256": "abc"}]}));
+        assert!(logins(&bad_pin).is_err());
+        assert!(logins(&cfg(json!({}))).unwrap_err().to_string().contains("not set up yet"));
+    }
+
+    #[test]
+    fn older_settings_become_one_entry_per_address() {
+        let fp = "abcdef0123456789".repeat(4);
+        let old = cfg(json!({
+            "hosts": ["10.0.0.2", "10.0.0.3:8443", "10.0.0.2"],
+            "username": "ADMIN", "password": "shared",
+            "cert_sha256": format!("10.0.0.3={FP}")
+        }));
+        assert_eq!(
+            logins(&old).unwrap(),
+            vec![login("10.0.0.2", "ADMIN", "shared", None), login("10.0.0.3:8443", "ADMIN", "shared", Some(&fp))]
+        );
+        // Entered BMCs win over the older settings.
+        let both = cfg(json!({
+            "hosts": ["10.0.0.2"], "username": "ADMIN", "password": "shared",
+            "bmcs": [{"address": "10.0.0.9", "username": "ops", "password": "own"}]
+        }));
+        assert_eq!(logins(&both).unwrap(), vec![login("10.0.0.9", "ops", "own", None)]);
+        let no_password = cfg(json!({"hosts": ["10.0.0.2"], "username": "ADMIN"}));
+        assert!(logins(&no_password).is_err());
+    }
+
+    #[test]
+    fn addresses_are_hosts_with_an_optional_port() {
+        assert_eq!(host_of(" HTTPS://BMC.lan:8443/redfish/v1 ").unwrap(), "bmc.lan:8443");
+        assert!(host_of("admin@10.0.0.2").is_err());
+        assert!(host_of("").is_err());
+        assert_eq!(ip_of("10.0.0.2:8443").as_deref(), Some("10.0.0.2"));
+        assert_eq!(ip_of("bmc.lan"), None);
+    }
+}

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, toRaw, watch } from 'vue'
 import { locale, t } from '@/i18n'
-import type { ConfigChoice, JsonSchema, PluginSetup } from '@/plugins/types'
+import type { ConfigChoice, ConfigSecrets, JsonSchema, PluginSetup } from '@/plugins/types'
 import Icon from '../Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import { humanize, isAdvanced, orderedKeys } from './configFields'
@@ -12,25 +12,30 @@ import { vBusy } from '@/composables/busy'
 // switches and choices; lists one per line; `multiline` text; and passwords, which are never
 // sent back (the server only says whether each is set, and an empty box keeps it). So are the
 // other fields the server treats as secrets (`secrets` names them all), lists of keys among
-// them. The server validates again before restarting the plugin, so this is a convenience, not
+// them. A list of objects (one entry per device: address, user, password) is a group of fields
+// per entry with Add and Remove; an entry's saved password is kept while its address and user
+// stay as they were, as the server does. `deprecated` settings, kept so an older version's
+// settings still load, are shown only while they hold something, and always saved as they
+// are. The server validates again before restarting the plugin, so this is a convenience, not
 // the check. `found` are addresses Runewatt heard this plugin's devices at: offered under an
 // address field (`host`, `*_host`, `hosts`, `*_hosts`) until one is in it. Fields come in the
 // plugin's order, tuning ones (poll intervals, timeouts, `x-advanced`) last under a collapsed
 // "Advanced" toggle (configFields.ts). The settings a plugin's `setup.help_fields` names get a
 // "How to get this" disclosure with its setup steps and links (SetupGuide.vue).
-const props = defineProps<{ schema: JsonSchema; value: Record<string, unknown>; secrets?: Record<string, boolean>; found?: string[]; choices?: Record<string, ConfigChoice[]>; busy?: boolean; saving?: boolean; setup?: PluginSetup
+const props = defineProps<{ schema: JsonSchema; value: Record<string, unknown>; secrets?: ConfigSecrets; found?: string[]; choices?: Record<string, ConfigChoice[]>; busy?: boolean; saving?: boolean; setup?: PluginSetup
   /** Leave out the form's own Save: the sheet around it saves the form with everything else. */
   bare?: boolean }>()
 // `draft` reports the form as typed, so setup links can use an address before it is saved.
 const emit = defineEmits<{ save: [config: Record<string, unknown>]; draft: [config: Record<string, unknown>] }>()
 
-type Kind = 'choice' | 'switch' | 'number' | 'text' | 'multiline' | 'secret' | 'lines'
+type Kind = 'choice' | 'switch' | 'number' | 'text' | 'multiline' | 'secret' | 'lines' | 'entries'
+type Entry = Record<string, unknown>
 
 function kindOf(key: string, p: JsonSchema): Kind {
   if (p.enum) return 'choice'
   if (p.type === 'boolean') return 'switch'
   if (p.type === 'number' || p.type === 'integer') return 'number'
-  if (p.type === 'array') return 'lines'
+  if (p.type === 'array') return p.items?.type === 'object' ? 'entries' : 'lines'
   if (p.format === 'password' || isSecret(key, p)) return 'secret'
   if (p.format === 'multiline') return 'multiline'
   return 'text'
@@ -38,7 +43,84 @@ function kindOf(key: string, p: JsonSchema): Kind {
 
 /** Never sent back by the server: a password, a list of them, or a field it names in `secrets`. */
 function isSecret(key: string, p: JsonSchema): boolean {
+  if (p.items?.type === 'object') return false
   return p.format === 'password' || p.items?.format === 'password' || (!!props.secrets && key in props.secrets)
+}
+
+/** Whether the server has the secret setting `key` saved. */
+function savedSecret(key: string): boolean {
+  return props.secrets?.[key] === true
+}
+
+/** An entry's field: what kind of box, and whether it's a secret the server keeps. */
+function subKind(name: string, p: JsonSchema): Kind {
+  if (p.format === 'password' || /(password|passwd|secret|token|key|credential)/i.test(name)) return 'secret'
+  const k = kindOf(name, p)
+  return k === 'lines' || k === 'entries' || k === 'multiline' ? 'text' : k
+}
+
+function subfields(p: JsonSchema) {
+  const item = p.items ?? {}
+  return Object.entries(item.properties ?? {}).map(([key, q]) => ({ key, p: q, kind: subKind(key, q), label: label(key, q), required: item.required?.includes(key) ?? false }))
+}
+
+/** An entry's fields that tell it apart for keeping its saved secrets: its required non-secret ones. */
+function idFields(p: JsonSchema): string[] {
+  return subfields(p).filter((f) => f.required && f.kind !== 'secret').map((f) => f.key)
+}
+
+/** Per entry as loaded: which secrets were saved, and what it was told apart by then. */
+const loadedEntry = new WeakMap<Entry, { saved: Set<string>; ids: Record<string, unknown> }>()
+const entryIds = new WeakMap<Entry, number>()
+let nextEntryId = 0
+// Entries come back from the draft as reactive proxies; the maps hold the objects behind them.
+function entryKey(e: Entry): number {
+  const raw = toRaw(e)
+  if (!entryIds.has(raw)) entryIds.set(raw, nextEntryId++)
+  return entryIds.get(raw)!
+}
+
+/** Whether the server will keep an entry's saved secret `field`: saved, and the entry still the same one. */
+function entrySaved(p: JsonSchema, e: Entry, field: string): boolean {
+  const l = loadedEntry.get(toRaw(e))
+  return !!l && l.saved.has(field) && idFields(p).every((k) => e[k] === l.ids[k])
+}
+
+function blankEntry(p: JsonSchema): Entry {
+  const e: Entry = {}
+  for (const f of subfields(p)) e[f.key] = f.kind === 'secret' ? '' : (f.p.default ?? (f.kind === 'switch' ? false : ''))
+  return e
+}
+
+function entries(key: string): Entry[] {
+  const v = draft.value[key]
+  return Array.isArray(v) ? (v as Entry[]) : []
+}
+
+function addEntry(key: string, p: JsonSchema, fill?: Record<string, string>) {
+  draft.value[key] = [...entries(key), { ...blankEntry(p), ...fill }]
+}
+
+function removeEntry(key: string, i: number) {
+  draft.value[key] = entries(key).filter((_, k) => k !== i)
+}
+
+function entryTitle(f: { label: string; p: JsonSchema }, i: number): string {
+  return t('cf.entry', { name: f.p.items?.title?.trim() || f.label, n: i + 1 })
+}
+
+/** The field an entry's address goes in, for offering found addresses. */
+function addressField(p: JsonSchema): string | undefined {
+  return ['address', 'host'].find((k) => p.items?.properties?.[k])
+}
+
+/** Whether a setting the plugin keeps only for older saved settings still holds something. */
+function holdsValue(key: string, p: JsonSchema): boolean {
+  if (savedSecret(key)) return true
+  const v = props.value[key]
+  if (v === undefined || v === null || v === '') return false
+  if (Array.isArray(v)) return v.length > 0
+  return p.default === undefined || JSON.stringify(v) !== JSON.stringify(p.default)
 }
 
 function numeric(p: JsonSchema): boolean {
@@ -55,6 +137,17 @@ function lines(v: unknown): string[] {
 function shown(key: string, p: JsonSchema, v: unknown): unknown {
   const k = kindOf(key, p)
   const value = v ?? p.default
+  if (k === 'entries') {
+    const saved = props.secrets?.[key]
+    const ids = idFields(p)
+    return (Array.isArray(value) ? value : []).map((raw, i) => {
+      const e = blankEntry(p)
+      for (const f of subfields(p)) if (f.kind !== 'secret' && raw && typeof raw === 'object' && f.key in raw) e[f.key] = (raw as Entry)[f.key]
+      const flags = Array.isArray(saved) ? saved[i] : undefined
+      loadedEntry.set(e, { saved: new Set(Object.entries(flags ?? {}).filter(([, on]) => on).map(([f]) => f)), ids: Object.fromEntries(ids.map((k) => [k, e[k]])) })
+      return e
+    })
+  }
   if (k === 'secret') return ''
   if (k === 'lines') return Array.isArray(value) ? value.join('\n') : ''
   return value ?? (k === 'switch' ? false : '')
@@ -80,13 +173,15 @@ const fields = computed(() => {
   const all = orderedKeys(props.schema).map((key) => {
     const p = props.schema.properties![key]!
     const required = props.schema.required?.includes(key) ?? false
-    return { key, p, label: label(key, p), kind: kindOf(key, p), secret: isSecret(key, p), required, advanced: isAdvanced(key, p, required) }
+    // Kept only for settings an older version saved: out of sight once empty, still sent back.
+    const hidden = !!p.deprecated && !required && !holdsValue(key, p)
+    return { key, p, label: label(key, p), kind: kindOf(key, p), secret: isSecret(key, p), required, advanced: isAdvanced(key, p, required), hidden }
   })
   // A form of only tuning settings has nothing to tuck them under.
   if (all.every((f) => f.advanced)) for (const f of all) f.advanced = false
   return [...all.filter((f) => !f.advanced), ...all.filter((f) => f.advanced)]
 })
-const firstAdvanced = computed(() => fields.value.find((f) => f.advanced)?.key)
+const firstAdvanced = computed(() => fields.value.find((f) => f.advanced && !f.hidden)?.key)
 
 const UNIT_TEXT = { seconds: 'cf.unit_seconds', minutes: 'cf.unit_minutes', milliseconds: 'cf.unit_milliseconds', hours: 'cf.unit_hours' } as const
 
@@ -94,16 +189,46 @@ function label(key: string, p: JsonSchema): string {
   return p.title?.trim() || humanize(key, (unit) => (unit in UNIT_TEXT ? t(UNIT_TEXT[unit as keyof typeof UNIT_TEXT]) : unit))
 }
 
+function numberProblem(p: JsonSchema, v: unknown): string | null {
+  const n = Number(v)
+  if (Number.isNaN(n)) return t('cf.nan')
+  if (p.type === 'integer' && !Number.isInteger(n)) return t('cf.whole')
+  if (p.minimum !== undefined && n < p.minimum) return t('cf.min', { n: p.minimum.toLocaleString(locale.value) })
+  if (p.maximum !== undefined && n > p.maximum) return t('cf.max', { n: p.maximum.toLocaleString(locale.value) })
+  return null
+}
+
+function empty(v: unknown): boolean {
+  return v === '' || v === undefined || v === null
+}
+
+/** The first problem in a list of entries: a required field left empty, or a bad number. */
+function entriesProblem(key: string, p: JsonSchema, required: boolean): string | null {
+  const list = entries(key).filter((e) => !blank(p, e))
+  if (!list.length) return required ? t('cf.required') : null
+  for (const [i, e] of entries(key).entries()) {
+    if (blank(p, e)) continue
+    const entry = entryTitle({ label: label(key, p), p }, i)
+    const missing = subfields(p).filter((f) => f.required && empty(e[f.key]) && !(f.kind === 'secret' && entrySaved(p, e, f.key)))
+    if (missing.length) return t('cf.entry_needs', { entry, fields: missing.map((f) => f.label).join(', ') })
+    for (const f of subfields(p)) {
+      const bad = f.kind === 'number' && !empty(e[f.key]) ? numberProblem(f.p, e[f.key]) : null
+      if (bad) return `${entry}, ${f.label}: ${bad}`
+    }
+  }
+  return null
+}
+
+/** An entry with nothing typed in it and no saved secret: left out when saving. */
+function blank(p: JsonSchema, e: Entry): boolean {
+  return subfields(p).every((f) => (f.kind === 'switch' ? e[f.key] === (f.p.default ?? false) : f.kind === 'secret' ? empty(e[f.key]) && !entrySaved(p, e, f.key) : empty(e[f.key]) || (f.p.default !== undefined && e[f.key] === f.p.default)))
+}
+
 function problem(key: string, p: JsonSchema, kind: Kind, required: boolean): string | null {
   const v = draft.value[key]
-  if (v === '' || v === undefined || v === null) return required && !(isSecret(key, p) && props.secrets?.[key]) ? t('cf.required') : null
-  if (kind === 'number') {
-    const n = Number(v)
-    if (Number.isNaN(n)) return t('cf.nan')
-    if (p.type === 'integer' && !Number.isInteger(n)) return t('cf.whole')
-    if (p.minimum !== undefined && n < p.minimum) return t('cf.min', { n: p.minimum.toLocaleString(locale.value) })
-    if (p.maximum !== undefined && n > p.maximum) return t('cf.max', { n: p.maximum.toLocaleString(locale.value) })
-  }
+  if (kind === 'entries') return entriesProblem(key, p, required)
+  if (v === '' || v === undefined || v === null) return required && !(isSecret(key, p) && savedSecret(key)) ? t('cf.required') : null
+  if (kind === 'number') return numberProblem(p, v)
   if (kind === 'lines' && numeric(p)) {
     const whole = p.items?.type === 'integer'
     const bad = lines(v).findIndex((l) => Number.isNaN(Number(l)) || (whole && !Number.isInteger(Number(l))))
@@ -123,14 +248,17 @@ const helpOpen = ref<string | null>(null)
 // A problem in a tucked-away setting opens the group, so it is never hidden.
 const showAdvanced = computed(() => advancedOpen.value || fields.value.some((f) => f.advanced && problems.value[f.key]))
 
-/** Found addresses not yet in an address field. */
-function offers(key: string, kind: Kind): string[] {
-  const list = kind === 'text' ? /(^|_)host$/.test(key) : kind === 'lines' && /(^|_)hosts$/.test(key)
+/** Found addresses not yet in an address field (or in an entry's, for a list of entries). */
+function offers(key: string, kind: Kind, p?: JsonSchema): string[] {
+  const at = kind === 'entries' && p ? addressField(p) : undefined
+  const list = kind === 'text' ? /(^|_)host$/.test(key) : kind === 'lines' ? /(^|_)hosts$/.test(key) : !!at
   if (!list || !props.found?.length) return []
-  const have = new Set(lines(draft.value[key]))
+  const have = new Set(at ? entries(key).map((e) => String(e[at] ?? '').trim()) : lines(draft.value[key]))
   return props.found.filter((a) => !have.has(a))
 }
-function use(key: string, kind: Kind, address: string) {
+function use(key: string, kind: Kind, address: string, p?: JsonSchema) {
+  const at = kind === 'entries' && p ? addressField(p) : undefined
+  if (at && p) return addEntry(key, p, { [at]: address })
   draft.value[key] = kind === 'lines' ? [...lines(draft.value[key]), address].join('\n') : address
 }
 
@@ -161,7 +289,7 @@ function describedBy(key: string, p: JsonSchema, kind: Kind): string | undefined
 
 function help(key: string, p: JsonSchema, kind: Kind): string {
   const d = p.description ?? ''
-  const saved = isSecret(key, p) && props.secrets?.[key]
+  const saved = isSecret(key, p) && savedSecret(key)
   if (kind === 'lines') {
     const each = d ? `${d} ${t('cf.one_per')}` : t('cf.one_per')
     return saved ? `${each} ${t('cf.saved_list')}` : each
@@ -175,6 +303,21 @@ function collect(): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   for (const { key, p, kind, secret } of fields.value) {
     const v = draft.value[key]
+    if (kind === 'entries') {
+      out[key] = entries(key)
+        .filter((e) => !blank(p, e))
+        .map((e) => {
+          const o: Entry = {}
+          for (const f of subfields(p)) {
+            const x = typeof e[f.key] === 'string' ? (e[f.key] as string).trim() : e[f.key]
+            // An empty secret is left out: the server keeps the saved one for the same entry.
+            if (f.kind !== 'switch' && empty(x)) continue
+            o[f.key] = f.kind === 'number' ? Number(x) : f.kind === 'secret' ? e[f.key] : x
+          }
+          return o
+        })
+      continue
+    }
     if (kind === 'lines') {
       const list = numeric(p) ? lines(v).map(Number) : lines(v)
       // An empty list of secrets keeps the saved one, which was never shown.
@@ -201,7 +344,7 @@ defineExpose({ collect, valid, dirty })
       </button>
       <NewPip id="plugin-settings-order" />
     </div>
-    <template v-if="!f.advanced || showAdvanced">
+    <template v-if="!f.hidden && (!f.advanced || showAdvanced)">
     <div v-if="f.kind === 'switch'" class="field">
       <label class="switch">
         <input data-1p-ignore v-model="draft[f.key]" type="checkbox" role="switch" :data-testid="`cfg-${f.key}`" :aria-describedby="describedBy(f.key, f.p, f.kind)" />
@@ -211,6 +354,47 @@ defineExpose({ collect, valid, dirty })
       <span v-if="help(f.key, f.p, f.kind)" :id="`cfg-${f.key}-help`" class="help">{{ help(f.key, f.p, f.kind) }}</span>
       <span v-if="errors[f.key]" :id="`cfg-${f.key}-err`" class="help err">{{ errors[f.key] }}</span>
     </div>
+    <fieldset v-else-if="f.kind === 'entries'" class="field entries" :data-testid="`cfg-${f.key}`" :aria-describedby="describedBy(f.key, f.p, f.kind)">
+      <legend class="lbl">{{ f.label }}<span v-if="f.required" aria-hidden="true"> *</span></legend>
+      <span v-if="help(f.key, f.p, f.kind)" :id="`cfg-${f.key}-help`" class="help">{{ help(f.key, f.p, f.kind) }}</span>
+      <div v-for="(e, i) in entries(f.key)" :key="entryKey(e)" class="entry" :data-testid="`cfg-${f.key}-${i}`">
+        <div class="entry-head">
+          <span class="lbl">{{ entryTitle(f, i) }}</span>
+          <button type="button" class="chip" :data-testid="`cfg-${f.key}-${i}-remove`" :aria-label="t('cf.remove_entry', { entry: entryTitle(f, i) })" @click="removeEntry(f.key, i)">{{ t('cf.remove') }}</button>
+        </div>
+        <template v-for="sf in subfields(f.p)" :key="sf.key">
+          <label v-if="sf.kind === 'switch'" class="switch">
+            <input data-1p-ignore v-model="e[sf.key]" type="checkbox" role="switch" :data-testid="`cfg-${f.key}-${i}-${sf.key}`" />
+            <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+            <span class="lbl">{{ sf.label }}</span>
+          </label>
+          <label v-else class="field">
+            <span class="lbl">{{ sf.label }}<span v-if="sf.required" aria-hidden="true"> *</span></span>
+            <select data-1p-ignore v-if="sf.kind === 'choice'" v-model="e[sf.key]" class="input" :data-testid="`cfg-${f.key}-${i}-${sf.key}`">
+              <option v-for="o in sf.p.enum" :key="String(o)" :value="o">{{ sf.p['x-enum-labels']?.[String(o)] ?? o }}</option>
+            </select>
+            <input data-1p-ignore
+              v-else
+              v-model="e[sf.key]"
+              class="input"
+              :type="sf.kind === 'number' ? 'number' : sf.kind === 'secret' ? 'password' : 'text'"
+              autocomplete="off"
+              spellcheck="false"
+              :placeholder="sf.kind === 'secret' && entrySaved(f.p, e, sf.key) ? '••••••••' : undefined"
+              :min="sf.p.minimum"
+              :max="sf.p.maximum"
+              :step="sf.p.type === 'integer' ? 1 : 'any'"
+              :data-testid="`cfg-${f.key}-${i}-${sf.key}`"
+            />
+            <span v-if="sf.p.description || (sf.kind === 'secret' && entrySaved(f.p, e, sf.key))" class="help">{{ [sf.p.description, sf.kind === 'secret' && entrySaved(f.p, e, sf.key) ? t('cf.saved') : ''].filter(Boolean).join(' ') }}</span>
+          </label>
+        </template>
+      </div>
+      <button type="button" class="chip add" :data-testid="`cfg-${f.key}-add`" :disabled="f.p.maxItems !== undefined && entries(f.key).length >= f.p.maxItems" @click="addEntry(f.key, f.p)">
+        <Icon name="plus" :size="14" />{{ t('cf.add_entry', { name: f.p.items?.title?.trim() || f.label }) }}
+      </button>
+      <span v-if="errors[f.key]" :id="`cfg-${f.key}-err`" class="help err">{{ errors[f.key] }}</span>
+    </fieldset>
     <label v-else class="field">
       <span class="lbl">{{ f.label }}<span v-if="f.required" aria-hidden="true"> *</span></span>
       <select data-1p-ignore v-if="f.kind === 'choice'" v-model="draft[f.key]" class="input">
@@ -259,9 +443,9 @@ defineExpose({ collect, valid, dirty })
       </select>
       <span v-if="selectedChoice(f.key, f.p)" class="help" :data-testid="`cfg-${f.key}-selected`">{{ selectedChoice(f.key, f.p)?.label }}<template v-if="selectedChoice(f.key, f.p)?.description"> · {{ selectedChoice(f.key, f.p)?.description }}</template></span>
     </label>
-    <div v-if="offers(f.key, f.kind).length" class="found" :data-testid="`cfg-${f.key}-found`">
+    <div v-if="offers(f.key, f.kind, f.p).length" class="found" :data-testid="`cfg-${f.key}-found`">
       <span class="help">{{ t('cf.found') }}<NewPip id="found-addresses" /></span>
-      <button v-for="a in offers(f.key, f.kind)" :key="a" type="button" class="chip" :aria-label="t('cf.use_found', { address: a })" @click="use(f.key, f.kind, a)">
+      <button v-for="a in offers(f.key, f.kind, f.p)" :key="a" type="button" class="chip" :aria-label="t('cf.use_found', { address: a })" @click="use(f.key, f.kind, a, f.p)">
         <Icon name="plus" :size="14" />{{ a }}
       </button>
     </div>
@@ -373,6 +557,37 @@ textarea.input {
 }
 .help.err {
   color: var(--danger);
+}
+.entries {
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.entries legend {
+  padding: 0;
+  margin-bottom: 4px;
+}
+.entry {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  padding: 10px 12px;
+  border: var(--outline);
+  border-radius: var(--radius-s, 8px);
+}
+.entry-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.chip.add {
+  justify-self: start;
+}
+.chip:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 .switch {
   position: relative;

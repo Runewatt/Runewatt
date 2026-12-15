@@ -468,6 +468,12 @@ export interface PluginResources {
   call_timeouts?: number
 }
 
+/**
+ * Which secret settings are set: `true`/`false` for each, and for a list of objects one
+ * `{field: set}` per entry, in the list's order.
+ */
+export type ConfigSecrets = Record<string, boolean | Record<string, boolean>[]>
+
 /** The subset of JSON Schema the config form renders. */
 export interface JsonSchema {
   readOnly?: boolean
@@ -480,11 +486,15 @@ export interface JsonSchema {
   'x-enum-labels'?: Record<string, string>
   /** Show this setting under the form's collapsed "Advanced" group (true) or never (false). */
   'x-advanced'?: boolean
+  /** Kept only so an older version's saved settings still load: shown only while it holds a value. */
+  deprecated?: boolean
   minimum?: number
   maximum?: number
+  /** The most entries a list may have. */
+  maxItems?: number
   format?: string
   properties?: Record<string, JsonSchema>
-  /** What an array holds. */
+  /** What an array holds: one value per line, or `type: 'object'` entries with their own fields. */
   items?: JsonSchema
   required?: string[]
   additionalProperties?: boolean
@@ -532,7 +542,7 @@ export interface InstalledPlugin extends RegistryPlugin {
   config?: Record<string, unknown>
   config_hidden?: boolean
   /** Whether each secret setting (a password, a token) is set; they're never sent back. */
-  config_secrets?: Record<string, boolean>
+  config_secrets?: ConfigSecrets
   /** Revocation reason from the catalog, if revoked. */
   revoked?: string
   /** Problems the owner should look at, e.g. a sensitive entity id another plugin holds. */
@@ -623,7 +633,7 @@ function lanTarget(s?: string[]): string {
   if (!s?.length) return t('cap.lt_devices')
   return s
     .map((x) => {
-      const cfg = /^\{config\.(\w+)\}/.exec(x)
+      const cfg = /^\{config\.(\w+(?:\.\w+)?)\}/.exec(x)
       if (cfg) return t('cap.lt_config', { key: cfg[1]! })
       if (x.startsWith('{discovered}')) return t('cap.lt_discovered')
       return t('cap.lt_cidr', { net: x.split(':')[0]! })

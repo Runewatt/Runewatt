@@ -2,10 +2,10 @@
   "manifest_version": 1,
   "id": "runewatt.redfish",
   "name": "Server management (Redfish)",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "api": "0.2.0",
   "setup": {
-    "instructions": "Enter the address of each server's management controller (BMC) and a BMC user. An Operator user can use the power buttons; a ReadOnly user only sees readings. The first connection trusts the BMC's certificate and refuses a different one later; to pin it yourself, enter its SHA-256 fingerprint. Test connection logs in and lists the servers without changing anything.",
+    "instructions": "Add each server's management controller (BMC) with its address and its own BMC user name and password. An Operator user can use the power buttons; a ReadOnly user only sees readings. The first connection trusts each BMC's certificate and refuses a different one later; to pin it yourself, enter its SHA-256 fingerprint. Test connection logs in to every BMC and lists the servers without changing anything.",
     "status_entity": { "domain": "sensor", "unique_id": "connection" },
     "test_service": "redfish.test_connection"
   },
@@ -25,8 +25,12 @@
   ],
   "capabilities": [
     {
-      "capability": "lan:http:{config.hosts}",
+      "capability": "lan:http:{config.bmcs.address}",
       "reason": "Reads the servers' state and sensors from the BMCs you enter, over HTTPS, and sends the power actions you press."
+    },
+    {
+      "capability": "lan:http:{config.hosts}",
+      "reason": "The same, for BMC addresses saved by an older version of this plugin."
     }
   ],
   "keywords": [
@@ -48,37 +52,78 @@
   "config_schema": {
     "type": "object",
     "additionalProperties": false,
-    "required": [
-      "hosts",
-      "username",
-      "password"
-    ],
     "properties": {
+      "bmcs": {
+        "type": "array",
+        "title": "BMCs",
+        "description": "One entry per server management controller, each with its own login.",
+        "maxItems": 8,
+        "items": {
+          "type": "object",
+          "title": "BMC",
+          "additionalProperties": false,
+          "required": [
+            "address",
+            "username",
+            "password"
+          ],
+          "properties": {
+            "address": {
+              "type": "string",
+              "title": "Address",
+              "maxLength": 255,
+              "description": "The IP address or host name of the server's management controller, with :port if it isn't 443. Not the server's own address."
+            },
+            "username": {
+              "type": "string",
+              "title": "User name",
+              "maxLength": 128,
+              "description": "A user on this BMC. Operator can use the power buttons; ReadOnly only reads."
+            },
+            "password": {
+              "type": "string",
+              "title": "Password",
+              "format": "password",
+              "maxLength": 256
+            },
+            "cert_sha256": {
+              "type": "string",
+              "title": "Certificate fingerprint (optional)",
+              "maxLength": 128,
+              "description": "The SHA-256 fingerprint of this BMC's certificate. Empty trusts the certificate seen first and refuses a different one later."
+            }
+          }
+        }
+      },
       "hosts": {
         "type": "array",
-        "title": "BMC addresses",
+        "title": "BMC addresses (older setting)",
+        "deprecated": true,
         "items": {
           "type": "string"
         },
         "maxItems": 8,
-        "description": "The IP address or host name of each server's management controller, with :port if it isn't 443. Not the server's own address."
+        "description": "From an older version of this plugin, used only while the BMC list above is empty. Add each BMC above instead."
       },
       "username": {
         "type": "string",
-        "title": "BMC user name",
-        "description": "A BMC user. Operator can use the power buttons; ReadOnly only reads."
+        "title": "Shared BMC user name (older setting)",
+        "deprecated": true,
+        "description": "From an older version of this plugin, used with the older addresses only."
       },
       "password": {
         "type": "string",
-        "title": "@common.config.password",
+        "title": "Shared BMC password (older setting)",
+        "deprecated": true,
         "format": "password"
       },
       "cert_sha256": {
         "type": "string",
-        "title": "Certificate fingerprint (optional)",
+        "title": "Certificate fingerprints (older setting)",
+        "deprecated": true,
         "default": "",
         "maxLength": 1200,
-        "description": "The SHA-256 fingerprint of the BMC's certificate. Empty trusts the certificate seen first and refuses a different one later. With several BMCs, enter address=fingerprint for each, separated by commas."
+        "description": "From an older version of this plugin: address=fingerprint for each older address, separated by commas."
       },
       "poll_seconds": {
         "type": "integer",

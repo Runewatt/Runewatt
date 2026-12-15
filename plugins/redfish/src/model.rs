@@ -294,3 +294,117 @@ pub fn mac(s: &str) -> Option<String> {
             .join(":")
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp(name: &str, value: f64, context: Option<&str>) -> Reading {
+        Reading { name: name.into(), value, context: context.map(String::from), unit: "°C" }
+    }
+
+    #[test]
+    fn collections_list_members_and_tell_expanded_ones() {
+        let listed = json!({"Members": [
+            {"@odata.id": "/redfish/v1/Systems/1"},
+            {"@odata.id": "https://10.0.0.2/redfish/v1/Systems/2"},
+            {"@odata.id": "/other/3"}
+        ]});
+        assert_eq!(members(&listed), ["/redfish/v1/Systems/1", "/redfish/v1/Systems/2"]);
+        assert!(expanded(&listed).is_none());
+        let full = json!({"Members": [{"@odata.id": "/redfish/v1/Systems/1", "PowerState": "On"}]});
+        assert_eq!(expanded(&full).unwrap().len(), 1);
+        assert!(expanded(&json!({})).is_none());
+        assert!(members(&json!({"Members": "x"})).is_empty());
+    }
+
+    #[test]
+    fn health_prefers_the_rollup() {
+        assert_eq!(health(&json!({"Status": {"Health": "OK", "HealthRollup": "Critical"}})), "critical");
+        assert_eq!(health(&json!({"Status": {"Health": "Warning"}})), "warning");
+        assert_eq!(health(&json!({"Status": {"Health": "ok"}})), "ok");
+        assert_eq!(health(&json!({})), "unknown");
+    }
+
+    #[test]
+    fn readings_skip_absent_sensors_and_nulls() {
+        let t = json!({"Temperatures": [
+            {"Name": "CPU1 Temp", "ReadingCelsius": 51, "PhysicalContext": "CPU"},
+            {"Name": "CPU2 Temp", "ReadingCelsius": null, "Status": {"State": "Absent"}},
+            {"MemberId": "7", "ReadingCelsius": 24.5}
+        ], "Fans": [
+            {"Name": "FAN1", "Reading": 3200},
+            {"FanName": "FAN2", "Reading": 40, "ReadingUnits": "Percent"},
+            {"Name": "FAN3", "Reading": 0, "Status": {"State": "Absent"}}
+        ]});
+        let temps = thermal_temperatures(&t);
+        assert_eq!(temps.len(), 2);
+        assert_eq!((temps[1].name.as_str(), temps[1].value), ("7", 24.5));
+        let fans = thermal_fans(&t);
+        assert_eq!(fans.iter().map(|f| f.unit).collect::<Vec<_>>(), ["RPM", "%"]);
+        assert_eq!(fan_average(&fans), Some((3200.0, "RPM")));
+        let fan = json!({"Name": "Fan 1", "SpeedPercent": {"Reading": 35, "SpeedRPM": 4100}});
+        assert_eq!(subsystem_fan(&fan).map(|f| (f.value, f.unit)), Some((4100.0, "RPM")));
+        let m = json!({"TemperatureReadingsCelsius": [{"DataSourceUri": "/redfish/v1/Chassis/1/Sensors/Inlet", "Reading": 22}]});
+        assert_eq!(metrics_temperatures(&m)[0].name, "Inlet");
+        assert_eq!(power_watts(&json!({"PowerControl": [{}, {"PowerConsumedWatts": 180}]})), Some(180.0));
+        assert_eq!(environment_watts(&json!({"PowerWatts": {"Reading": 95.5}})), Some(95.5));
+    }
+
+    #[test]
+    fn summaries_find_cpu_inlet_and_hottest() {
+        let by_name = [temp("CPU1 Temp", 55.0, None), temp("CPU VRM", 70.0, None), temp("Inlet Temp", 21.0, None)];
+        let s = summarize(&by_name);
+        assert_eq!(s.cpu, Some(55.0));
+        assert_eq!(s.inlet, Some(("Inlet Temp".into(), 21.0)));
+        assert_eq!(s.hottest, Some(("CPU VRM".into(), 70.0)));
+        let by_context =
+            [temp("P0", 60.0, Some("CPU")), temp("CPU Board", 80.0, None), temp("Front", 19.0, Some("Intake"))];
+        let s = summarize(&by_context);
+        assert_eq!(s.cpu, Some(60.0));
+        assert_eq!(s.inlet, Some(("Front".into(), 19.0)));
+        assert_eq!(round1(54.96), "55");
+        assert_eq!(round1(-0.01), "0");
+        assert_eq!(readings_attr(&by_name)["CPU1 Temp"], json!(55.0));
+    }
+
+    #[test]
+    fn reset_actions_and_event_logs_are_found() {
+        let system = json!({"Actions": {"#ComputerSystem.Reset": {
+            "target": "/redfish/v1/Systems/1/Actions/ComputerSystem.Reset",
+            "ResetType@Redfish.AllowableValues": ["On", "GracefulShutdown", 3]
+        }}});
+        let a = reset_action(&system).unwrap();
+        assert_eq!(a.target, "/redfish/v1/Systems/1/Actions/ComputerSystem.Reset");
+        assert_eq!(a.allowed.unwrap(), ["On", "GracefulShutdown"]);
+        assert!(a.info.is_none());
+        let info = json!({"Parameters": [{"Name": "ResetType", "AllowableValues": ["ForceOff"]}]});
+        assert_eq!(action_info_reset_types(&info).unwrap(), ["ForceOff"]);
+        let services = [
+            json!({"Id": "Audit", "Entries": {"@odata.id": "/redfish/v1/Managers/1/LogServices/Audit/Entries"}}),
+            json!({"Id": "Log1", "LogEntryType": "SEL", "Entries": {"@odata.id": "/redfish/v1/Systems/1/LogServices/Log1/Entries"}}),
+        ];
+        assert_eq!(event_log_entries(&services).unwrap(), "/redfish/v1/Systems/1/LogServices/Log1/Entries");
+        let page = json!({"Members": [{"@odata.id": "/redfish/v1/e/1"}, {"@odata.id": "/redfish/v1/e/9"}]});
+        assert_eq!(newest_candidates(&page), ["/redfish/v1/e/1", "/redfish/v1/e/9"]);
+        let mut paged = page.clone();
+        paged["Members@odata.nextLink"] = json!("/redfish/v1/e?$skip=2");
+        assert_eq!(newest_candidates(&paged), ["/redfish/v1/e/1"]);
+        let (old, new) = (json!({"Created": "2026-01-02T00:00:00Z"}), json!({"Created": "2026-03-01T00:00:00Z"}));
+        assert_eq!(newer(&old, &new), &new);
+        assert_eq!(newer(&new, &old), &new);
+    }
+
+    #[test]
+    fn slugs_and_macs() {
+        assert_eq!(slug("CPU1 Temp (°C)"), "cpu1_temp_c");
+        assert_eq!(slug("--"), "x");
+        assert_eq!(slug(&"a".repeat(60)).len(), 48);
+        assert_eq!(mac("AC-1F-6B-00-11-22").as_deref(), Some("ac:1f:6b:00:11:22"));
+        assert_eq!(mac("ac1f.6b00.1122").as_deref(), Some("ac:1f:6b:00:11:22"));
+        assert_eq!(mac("00:00:00:00:00:00"), None);
+        assert_eq!(mac("ff:ff:ff:ff:ff:ff"), None);
+        assert_eq!(mac("ac:1f:6b:00:11"), None);
+        assert_eq!(mac("zz:1f:6b:00:11:22:33"), None);
+    }
+}
