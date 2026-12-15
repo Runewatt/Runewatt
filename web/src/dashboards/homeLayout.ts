@@ -103,9 +103,9 @@ export function generateHome(input: AreaInput): Dashboard {
     return { id: cardId(e.entity_id), type, entity: e.entity_id, ...defaultSize(type, e.entity_id), ...(title ? { title } : {}) }
   }
   // `idBase` keeps a section's id the same whatever language its title is in.
-  const addSection = (title: string, idBase: string, cards: Card[], icon?: string) => {
+  const addSection = (title: string, idBase: string, cards: Card[], columns = 6) => {
     if (!cards.length || sections.length >= MAX_SECTIONS) return
-    sections.push({ id: slugify(idBase), title, ...(icon ? { icon } : {}), columns: 6, cards: cards.slice(0, MAX_CARDS_PER_SECTION) })
+    sections.push({ id: slugify(idBase), title, columns, cards: cards.slice(0, MAX_CARDS_PER_SECTION) })
   }
   /**
    * Cards for things outside their room's section. A name other entities here share
@@ -138,7 +138,8 @@ export function generateHome(input: AreaInput): Dashboard {
   // Cameras: a doorbell first, ones that are off last; the rest are on the Security dashboard.
   const doorbell = (e: HassEntity) => /doorbell/i.test(e.entity_id + entityName(e)) && !/package/i.test(e.entity_id + entityName(e))
   const cameras = of('camera').sort((a, b) => +(a.state === 'unavailable') - +(b.state === 'unavailable') || +doorbell(b) - +doorbell(a) || byName(a, b))
-  addSection(t('gh.camera'), 'cameras', cameras.slice(0, 6).map((e) => entityCard(e)))
+  // Three across, a column each: on a phone that's two across rather than six screens of cameras.
+  addSection(t('gh.camera'), 'cameras', cameras.slice(0, 6).map((e) => ({ ...entityCard(e), w: 1 })), 3)
 
   addSection(t('gh.climate'), 'climate', placed(of('climate').sort(byName).slice(0, 12)))
 

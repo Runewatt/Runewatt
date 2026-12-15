@@ -70,7 +70,8 @@ describe('the generated Home', () => {
     const d = home({}, [ent('camera.dead', 'unavailable'), ...cams, ent('camera.package_doorbell', 'idle', { friendly_name: 'Doorbell package camera' }), ent('camera.front_doorbell', 'idle')])
     const shown = section(d, 'Cameras').cards
     expect(shown).toHaveLength(6)
-    expect(shown[0]).toMatchObject({ type: 'image', entity: 'camera.front_doorbell', w: 2, h: 2 })
+    expect(section(d, 'Cameras').columns).toBe(3)
+    expect(shown[0]).toMatchObject({ type: 'image', entity: 'camera.front_doorbell', w: 1, h: 2 })
     expect(shown.map((c) => c.entity)).not.toContain('camera.dead')
   })
 

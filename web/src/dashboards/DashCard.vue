@@ -80,7 +80,12 @@ const cond = useConditionContext()
 const shown = computed(() => allHold(props.card.visible, cond.value))
 
 const w = computed(() => Math.min(props.card.w ?? 1, props.cols))
-const h = computed(() => props.card.h ?? 1)
+// A picture beside another on a phone (two columns) would be a tall strip at its full height:
+// one row less keeps it a picture. Wider screens and full-width pictures keep their height.
+const h = computed(() => {
+  const own = props.card.h ?? 1
+  return props.card.type === 'image' && props.cols <= 2 && w.value < props.cols && own >= 2 ? own - 1 : own
+})
 const vars = computed(() => (props.compiled ? props.compiled.card(props.card.type, props.card.theme_overrides) : {}))
 const entity = computed(() => (props.card.entity ? hass.entities[props.card.entity] : undefined))
 // A tile with its own title shows it in place of the entity's name ("Patio Speakers" among others).
