@@ -118,22 +118,25 @@ impl HttpClient {
         }
         Ok(HttpResponse { status, headers, body })
     }
+    /// A GET whose body is read as it arrives: only opening is bounded (by `timeout_ms`).
+    /// The errors never quote the URL.
+    pub async fn response(&self, policy: &NetPolicy, req: &HttpRequest) -> BridgeResult<reqwest::Response> {
+        if req.method != "GET" || req.body.is_some() {
+            return Err(BridgeError::Invalid("HTTP streams are GET-only".into()));
+        }
+        // No total request timeout: only opening and individual reads are bounded.
+        tokio::time::timeout(Duration::from_millis(u64::from(req.timeout_ms.max(1))), self.request(policy, req)?.send())
+            .await
+            .map_err(|_| BridgeError::Timeout("HTTP stream open timed out".into()))?
+            .map_err(|_| BridgeError::Unavailable("HTTP stream connection failed".into()))
+    }
+
     pub async fn open_stream(
         &self,
         policy: &NetPolicy,
         req: HttpRequest,
     ) -> BridgeResult<(HttpResponse, Box<dyn runewatt_plugin_host::bridge::HttpStream>)> {
-        if req.method != "GET" || req.body.is_some() {
-            return Err(BridgeError::Invalid("HTTP streams are GET-only".into()));
-        }
-        // No total request timeout: only opening and individual reads are bounded.
-        let response = tokio::time::timeout(
-            Duration::from_millis(u64::from(req.timeout_ms.max(1))),
-            self.request(policy, &req)?.send(),
-        )
-        .await
-        .map_err(|_| BridgeError::Timeout("HTTP stream open timed out".into()))?
-        .map_err(|_| BridgeError::Unavailable("HTTP stream connection failed".into()))?;
+        let response = self.response(policy, &req).await?;
         let head = HttpResponse {
             status: response.status().as_u16(),
             headers: response

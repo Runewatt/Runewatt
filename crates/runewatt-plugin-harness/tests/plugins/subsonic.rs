@@ -1,6 +1,7 @@
 //! The Subsonic plugin against a fake Subsonic server: token and API key sign-in (never the
 //! password), form posts, telling wrong sign-ins, unreachable servers and other servers
-//! apart, the search page, the sensors, and speaker checks before anything plays.
+//! apart, the search page, the sensors, speaker checks, and songs played through the media
+//! relay so no speaker sees the sign-in.
 use md5::{Digest, Md5};
 use runewatt_harness::*;
 use runewatt_lan::{FakeHttp, Req, Resp};
@@ -368,7 +369,7 @@ fn the_page_searches_and_browses() {
 }
 
 #[test]
-fn the_speaker_is_checked_and_nothing_plays_without_a_relay() {
+fn the_speaker_is_checked_and_songs_play_through_the_relay() {
     let server = Server::new(None);
     let mut h = start(&server, config(&format!("http://{LAN}:4533")), LAN);
     h.set_foreign(
@@ -388,16 +389,48 @@ fn the_speaker_is_checked_and_nothing_plays_without_a_relay() {
     h.call("select.select_option", &[&speaker], json!({"option": "media_player.gone"})).unwrap();
     let err = h.call("subsonic.play", &[], json!({"id": "al:al9"})).unwrap_err();
     assert!(err.contains("doesn't exist"), "{err}");
+    assert!(h.host().relay.is_empty(), "nothing is published for a speaker that can't play");
 
     h.call("select.select_option", &[&speaker], json!({"option": "Kitchen"})).unwrap();
     assert_eq!(h.host().storage.get("speaker").map(Vec::as_slice), Some(&b"media_player.kitchen"[..]));
-    let before = server.calls().len();
-    for service in ["subsonic.play", "subsonic.play_next", "subsonic.add"] {
-        let err = h.call(service, &[], json!({"id": "al:al9"})).unwrap_err();
-        assert!(err.contains("media relay"), "{err}");
+    let v = h.call("subsonic.play", &[], json!({"id": "al:al9"})).unwrap().unwrap();
+    assert_eq!(v["result"], "Playing Jazz Song on Kitchen");
+
+    // The stream address, with its sign-in, goes only to the relay, over the LAN grant.
+    let relay = h.host().relay.clone();
+    assert_eq!(relay.len(), 1);
+    let r = &relay[0];
+    assert!(r.url.starts_with(&format!("http://{LAN}:4533/rest/stream.view?")), "{}", r.url);
+    assert!(r.url.contains("&t=") && r.url.ends_with("&id=so9"), "{}", r.url);
+    assert!(r.local && r.headers.is_empty());
+    assert_eq!(r.suffix, "flac");
+    assert!((3 * 3600..=86_400).contains(&r.ttl_s), "{}", r.ttl_s);
+
+    // The speaker gets the relay's address and nothing of the server or its sign-in.
+    let calls = h.outbound_calls();
+    assert_eq!(calls.len(), 1);
+    let (service, targets, data) = &calls[0];
+    assert_eq!(
+        (service.as_str(), targets.as_slice()),
+        ("media_player.play_media", &["media_player.kitchen".to_owned()][..])
+    );
+    assert_eq!(data["media_content_id"], json!(r.address));
+    assert_eq!(data["enqueue"], "replace");
+    assert_eq!(data["extra"]["content_type"], "audio/flac");
+    let sent = data.to_string();
+    for leak in [LAN, "stream.view", "t=", USER, PASSWORD] {
+        assert!(!sent.contains(leak), "{leak} reached the speaker: {sent}");
     }
-    assert_eq!(server.calls().len(), before, "the server isn't asked for songs nothing can play");
-    assert!(h.outbound_calls().is_empty(), "no stream address reaches a speaker");
+
+    // Adding keeps the queue's addresses; playing again replaces them.
+    h.call("subsonic.add", &[], json!({"id": "al:al9"})).unwrap();
+    assert!(h.host().relay_revoked.is_empty());
+    let added = h.host().relay[1].clone();
+    assert!(added.ttl_s > r.ttl_s, "songs added to a queue live longer");
+    h.call("subsonic.play", &[], json!({"id": "al:al9"})).unwrap();
+    assert_eq!(h.host().relay_revoked, vec![r.address.clone(), added.address]);
+    assert_eq!(h.outbound_calls().len(), 3);
+
     assert!(h.call("subsonic.play", &[], json!({"id": "bogus"})).is_err());
     assert!(h.call("select.select_option", &[&speaker], json!({"option": "Garage"})).is_err());
     no_secrets(&h);

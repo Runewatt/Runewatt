@@ -25,6 +25,7 @@ pub mod github;
 pub mod http;
 pub mod inspect;
 pub mod inventory;
+pub mod media_relay;
 mod official;
 pub use official::COMMUNITY_URL;
 pub mod probes;
@@ -2843,6 +2844,7 @@ fn network_routes(sys: &Arc<PluginSystem>) -> Vec<RouteSpec> {
 /// `GET /api/runewatt/plugins` — installed plugins over REST (for scripts and MCP agents).
 pub fn plugin_routes(sys: Arc<PluginSystem>) -> Vec<RouteSpec> {
     let mut routes = network_routes(&sys);
+    routes.extend(media_relay::routes(&sys));
     routes.extend([RouteSpec::get(
         "/api/runewatt/plugins",
         "list_plugins",

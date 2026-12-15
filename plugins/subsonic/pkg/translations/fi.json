@@ -1,6 +1,6 @@
 {
   "name": "Subsonic",
-  "description": "Oma musiikkikirjastosi palvelimelta, joka puhuu Subsonic-API:a, kuten Navidrome, Gonic, Airsonic-Advanced tai Ampache: hae ja selaa albumeitasi, artistejasi, soittolistojasi ja kappaleitasi sivulta, valitse kaiutin, jota Runewatt ohjaa, ja näe, mitä palvelimella soi ja kuinka suuri kirjasto on. Kirjautuu API-avaimella tai tokenilla, joten salasanaa ei koskaan lähetetä. Toisto kaiuttimilla odottaa Runewattin mediavälitystä, jotta kaiutin ei koskaan näe palvelimesi kirjautumistietoja.",
+  "description": "Oma musiikkikirjastosi palvelimelta, joka puhuu Subsonic-API:a, kuten Navidrome, Gonic, Airsonic-Advanced tai Ampache: hae ja selaa albumeitasi, artistejasi, soittolistojasi ja kappaleitasi sivulta, valitse kaiutin, jota Runewatt ohjaa, ja näe, mitä palvelimella soi ja kuinka suuri kirjasto on. Kirjautuu API-avaimella tai tokenilla, joten salasanaa ei koskaan lähetetä. Toistaa kaiuttimilla Runewattin itsensä kautta, joten kaiutin ei koskaan näe palvelimesi kirjautumistietoja.",
   "capabilities": {
     "network:http": "Lukee kirjastosi antamaltasi musiikkipalvelimelta, kun se on internetissä.",
     "lan:http:{config.url}": "Lukee kirjastosi antamaltasi musiikkipalvelimelta, kun se on omassa verkossasi.",

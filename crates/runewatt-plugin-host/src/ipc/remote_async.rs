@@ -224,6 +224,7 @@ impl Run {
                         return Outcome::Reload;
                     }
                     Some(Msg::Reconfigure(config, ack)) => {
+                        self.sh.bridge.media_relay_revoke(&self.sh.id, None).await;
                         actor.sync_lan_config(&config).await;
                         match self.inst.conn.call_export(self.inst.id, ExportKind::OnConfigChanged { config }) {
                             Ok(Ok(req)) => {

@@ -312,6 +312,7 @@ pub(crate) fn async_linker(engine: &Engine) -> anyhow::Result<Linker<PluginState
     ble_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     serial_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     inventory_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+    crate::media_relay_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     crate::http_stream_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     crate::websocket_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     crate::smtp_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
@@ -339,6 +340,7 @@ pub(crate) fn sync_linker(engine: &Engine) -> anyhow::Result<Linker<PluginState>
     ble_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     serial_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     inventory_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+    crate::media_relay_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     crate::http_stream_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     crate::websocket_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     crate::smtp_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
@@ -1101,6 +1103,7 @@ pub(crate) fn undeclared_extensions(m: &runewatt_pkg::Manifest) -> Vec<crate::ip
         (runewatt_pkg::serial::EXTENSION, runewatt_pkg::serial::WIT_PACKAGE),
         (runewatt_pkg::capability::BACKUP_EXTENSION, "runewatt:backup"),
         ("runewatt:inventory@0.1.0", "runewatt:inventory"),
+        ("runewatt:media-relay@0.1.0", "runewatt:media-relay"),
         ("runewatt:http-stream@0.1.0", "runewatt:http-stream"),
         ("runewatt:websocket@0.1.0", "runewatt:websocket"),
         ("runewatt:smtp@0.1.0", "runewatt:smtp"),
@@ -1840,6 +1843,7 @@ impl Actor {
                 }
                 Msg::Reconfigure(config, ack) => {
                     inst.host().close_http_streams();
+                    self.shared.bridge.media_relay_revoke(id, None).await;
                     inst.host().close_websockets();
                     self.sync_lan_config(&config).await;
                     match inst.on_config_changed(&config, t).await {

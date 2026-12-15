@@ -385,6 +385,7 @@ pub(crate) async fn run_instance(
                         return Outcome::Reload;
                     }
                     Some(Msg::Reconfigure(config, ack)) => {
+                        sh.bridge.media_relay_revoke(&sh.id, None).await;
                         actor.sync_lan_config(&config).await;
                         let started = Instant::now();
                         let r = tokio::time::timeout(t, handlers.call_on_config_changed(acc, config)).await;

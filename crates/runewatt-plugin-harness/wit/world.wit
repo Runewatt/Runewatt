@@ -1,4 +1,4 @@
-// What the harness links: the stable plugin contract plus the LAN, UDP, Bluetooth, serial, locale, backup, HTTP stream, WebSocket, SMTP and scan extensions' imports.
+// What the harness links: the stable plugin contract plus the LAN, UDP, Bluetooth, serial, locale, backup, inventory, media relay, HTTP stream, WebSocket, SMTP and scan extensions' imports.
 // Same shape as the SDK's world (sdk/wit/world.wit), so every SDK-built plugin loads.
 package runewatt:harness;
 
@@ -13,6 +13,7 @@ world plugin {
     include runewatt:serial/imports@0.1.0;
     include runewatt:backup/imports@0.1.0;
     include runewatt:inventory/imports@0.1.0;
+    include runewatt:media-relay/imports@0.1.0;
     include runewatt:http-stream/imports@0.1.0;
     include runewatt:websocket/imports@0.1.0;
     include runewatt:smtp/imports@0.1.0;

@@ -573,6 +573,9 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     let listener = tokio::net::TcpListener::bind(opts.bind).await.with_context(|| format!("binding {}", opts.bind))?;
     let local_addr = listener.local_addr()?;
     pipelines.serving_at(local_addr);
+    if let Some(p) = &plugins {
+        p.bridge.media_relay.serving_at(local_addr);
+    }
     // Devices reach the broker at the same address as the web app. A port in use (a broker of
     // your own) leaves it to plugins.
     let mut mqtt_addr = None;

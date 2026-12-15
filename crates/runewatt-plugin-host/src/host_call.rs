@@ -11,7 +11,7 @@
 
 use crate::bridge::{
     BridgeError, BridgeResult, Context, EntityDescription, EntityState, Event, HttpResponse, LocaleInfo, LogLevel,
-    ResponseMode, ServiceCall, ServiceDescription, WsEvent, WsMessage,
+    MediaSource, ResponseMode, ServiceCall, ServiceDescription, WsEvent, WsMessage,
 };
 use crate::lan_ops::{LanOp, LanReply};
 use crate::runtime::HostSide;
@@ -213,6 +213,15 @@ pub(crate) enum HostCall {
     /// `runewatt:scan`: the hosts the server's last scan matched to this plugin's manifest.
     /// Answered with `Lan(LanReply::ScanMatches)`.
     ScanMatches,
+    /// `runewatt:media-relay`: an address speakers can fetch `source` from, as `Text`.
+    MediaRelayPublish {
+        source: MediaSource,
+        ttl_s: u32,
+        suffix: String,
+    },
+    MediaRelayRevoke {
+        url: String,
+    },
 }
 
 /// An opened WebSocket: its handle and the subprotocol the server chose.
@@ -417,6 +426,19 @@ impl Link {
 
     pub(crate) async fn inventory_reconcile(&self, keep: Vec<String>) -> BridgeResult<()> {
         self.call(HostCall::InventoryReconcile { keep }).await.into_unit()
+    }
+
+    pub(crate) async fn media_relay_publish(
+        &self,
+        source: MediaSource,
+        ttl_s: u32,
+        suffix: String,
+    ) -> BridgeResult<String> {
+        self.call(HostCall::MediaRelayPublish { source, ttl_s, suffix }).await.into_text()
+    }
+
+    pub(crate) async fn media_relay_revoke(&self, url: String) {
+        let _ = self.call(HostCall::MediaRelayRevoke { url }).await;
     }
 
     pub(crate) async fn scan_matches(&self) -> BridgeResult<Vec<runewatt_lan::ScanMatch>> {
@@ -698,6 +720,16 @@ mod tests {
                 }),
             },
             C::ScanMatches,
+            C::MediaRelayPublish {
+                source: MediaSource {
+                    url: "http://192.168.1.20:4533/rest/stream?id=1&u=me&t=ab&s=cd".into(),
+                    headers: vec![("X-API-Key".into(), "k".into())],
+                    local: true,
+                },
+                ttl_s: 3600,
+                suffix: "mp3".into(),
+            },
+            C::MediaRelayRevoke { url: "http://192.168.1.5:9288/api/media_relay/00.mp3".into() },
         ]
     }
 
@@ -745,9 +777,11 @@ mod tests {
             C::WebSocketClose { .. } => 38,
             C::Smtp { .. } => 39,
             C::ScanMatches => 40,
+            C::MediaRelayPublish { .. } => 41,
+            C::MediaRelayRevoke { .. } => 42,
         }
     }
-    const CALLS: usize = 41;
+    const CALLS: usize = 43;
 
     /// One of every reply, in declaration order (checked against `shape`).
     fn every_reply() -> Vec<HostReply> {

@@ -1,6 +1,6 @@
 # Integrations roadmap
 
-**Current catalog:** 89 integrations and two themes are offered normally. Alexa remains
+**Current catalog:** 90 integrations and two themes are offered normally. Alexa remains
 a status-only preview; Lutron is withheld because its release pairing credential cannot
 work with hardware. UniFi has been restored with real controller requests and protocol tests;
 UniFi Protect adds cameras, detections and doorbell triggers as a separate plugin.
@@ -110,7 +110,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 70 | Calendar feed (iCal) | `ics-calendar` | **functional** (23 unit + 6 harness tests) | internet HTTPS GET of the subscribed `.ics` address (`webcal://` read as HTTPS), conditional with `If-None-Match`/`If-Modified-Since`; optional LAN HTTP(S); RFC 5545 parsed and expanded locally | needs `runewatt:lan` (local feeds only), `runewatt:locale` |
 | 71 | Google Cast (Chromecast, Nest speakers, Cast TVs, groups) | `google-cast` | **functional** (unit + 10 harness tests) | LAN TLS 8009 (a group's own port) CASTV2: length-prefixed protobuf `CastMessage`, JSON payloads in the `tp.connection`, `tp.heartbeat`, `receiver` and `media` namespaces; Default Media Receiver `CC1AD845` for URLs; mDNS `_googlecast._tcp` | needs `runewatt:lan` and `lan:tls:repin` (v0.9.31) for rotating self-signed certificates |
 | 72 | Spotify (Spotify Connect devices) | `spotify` | **functional** (unit + 7 harness tests) | internet HTTPS: Spotify Web API (`api.spotify.com/v1` `me/player`, `me/player/devices`, `me/playlists`, `playlists/{id}`, `search`), Authorization Code with PKCE at `accounts.spotify.com`; album art from `i.scdn.co` fetched by the server | **core contract only** |
-| 73 | Subsonic music servers (Navidrome, Gonic, Airsonic-Advanced, Ampache) | `subsonic` | **partial** (unit + 12 harness tests): search, browsing, sensors and speaker checks; playing waits for a host media relay; withheld from releases | LAN or internet HTTP(S) Subsonic API (`/rest/<method>.view`, `f=json`, protocol 1.13.0): `getOpenSubsonicExtensions`, `ping`, `getNowPlaying`, `getArtists`, `getScanStatus`, `getPlaylists`, `getAlbumList2`, `search3`, `getArtist`, `getAlbum`, `getPlaylist`, `getSong`; API key (`apiKey`) or token sign-in (`t`, `s`), POST bodies with `formPost` | needs `runewatt:lan` (local servers only); playing needs a media relay the contract lacks |
+| 73 | Subsonic music servers (Navidrome, Gonic, Airsonic-Advanced, Ampache) | `subsonic` | **functional** (unit + 12 harness tests) | LAN or internet HTTP(S) Subsonic API (`/rest/<method>.view`, `f=json`, protocol 1.13.0): `getOpenSubsonicExtensions`, `ping`, `getNowPlaying`, `getArtists`, `getScanStatus`, `getPlaylists`, `getAlbumList2`, `search3`, `getArtist`, `getAlbum`, `getPlaylist`, `getSong`, `stream`; API key (`apiKey`) or token sign-in (`t`, `s`), POST bodies with `formPost`; songs played through the server's media relay | needs `runewatt:lan` (local servers only) and `runewatt:media-relay` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -2238,7 +2238,7 @@ needs none of them.
   and starting on the default device). **Not yet tried with a live Spotify account.** Not
   yet: liking songs, browsing albums and artists beyond search.
 
-## 73. Subsonic (`subsonic`): partial
+## 73. Subsonic (`subsonic`): functional
 
 - **Transport:** the Subsonic API (`/rest/<method>.view`, JSON with `f=json`, protocol
   1.13.0, client `Runewatt`) on the server address the owner enters: over `lan:http:{config.url}`
@@ -2263,18 +2263,20 @@ needs none of them.
   newest and random albums for an empty box, else playlists plus `search3` artists, albums and
   songs) and **Browse artists** (`subsonic.artists`), whose results can be played, played next
   or added to the queue (`subsonic.play`, `play_next`, `add`).
-- **Playing (blocked):** a stream address carries the sign-in, so it must never be handed to
-  a speaker. The plugin checks the chosen speaker (exists, available, `PLAY_MEDIA`;
-  `MEDIA_ENQUEUE` for queueing) and then stops: the contract has no way for a plugin to have
-  Runewatt serve a short-lived, unguessable address that streams from the server on the
-  speaker's behalf. The rest (songs of an album, playlist or artist, the order of `enqueue`
-  calls, content types) is in place behind `src/relay.rs`. See the media relay row under
-  contract gaps.
+- **Playing:** a stream address (`stream`, `format=mp3` and `maxBitRate=320` with **Stream
+  format** MP3) carries the sign-in, so it is never handed to a speaker. The plugin checks the
+  chosen speaker (exists, available, `PLAY_MEDIA`; `MEDIA_ENQUEUE` for queueing), then
+  publishes each song through `runewatt:media-relay@0.1.0` and sends the speaker the relay
+  address (`/api/media_relay/<token>.<ext>`), with `enqueue` `replace`/`add`, `next` in
+  reverse, or `add`. Up to 64 songs per request (the relay keeps 64 addresses per plugin).
+  Each address lives until its song should have finished plus 3 hours (6 hours ahead for
+  songs added to a queue; a day at most); replacing a speaker's queue revokes its old
+  addresses, and changing the settings revokes all of them.
 - **Verification:** native unit tests of addresses, the token, answer checks, library items,
   speaker checks and play plans; harness tests against a fake Subsonic server (token and key
   sign-in, form posts, wrong credentials, a server that is down, other servers, the page,
-  speaker checks with no outbound `play_media`, no secrets anywhere). **Not yet tried with a
-  live server.**
+  speaker checks, relay addresses in `play_media` with the stream address only on the relay,
+  no secrets anywhere). **Not yet tried with a live server.**
 
 ---
 
@@ -2288,5 +2290,5 @@ needs none of them.
 | UDP broadcast / WoL | Samsung TV power-on, LIFX/WiZ-style devices | WoL: `wake` interface (done); general UDP: `runewatt:udp@0.1.0` (done) |
 | Shared MQTT | Zigbee2MQTT, ratgdo-MQTT, Tasmota… | host `runewatt:mqtt` interface |
 | Key storage | Lutron client certs, tokens | `keystore` interface (done for keys/certs; tokens still in storage) |
-| Media relay | Subsonic (playing), any plugin whose media addresses carry credentials | `runewatt:media-relay@0.1.0`: `publish(source, ttl, suffix)` returns a short-lived, unguessable Runewatt address that streams the source server-side under the plugin's own grants (Range passed through, audio/image only, no redirects); `revoke(url)` |
+| Media relay | Subsonic (playing), any plugin whose media addresses carry credentials | `runewatt:media-relay@0.1.0` (done): `publish(source, ttl, suffix)` returns a short-lived, unguessable Runewatt address that streams the source server-side under the plugin's own grants (Range passed through, audio/image only, no redirects); `revoke(url)` |
 | Serial/USB | EnOcean, Insteon, RS-485 meters | `runewatt:serial@0.1.0` (done; no plugin uses it yet). Zigbee and Z-Wave sticks go through Zigbee2MQTT and Z-Wave JS, run by Runewatt (radios.md) |

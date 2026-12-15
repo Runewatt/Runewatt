@@ -1,6 +1,6 @@
 {
   "name": "Subsonic",
-  "description": "Subsonic API'sini konuşan bir sunucudaki kendi müzik kitaplığın, örneğin Navidrome, Gonic, Airsonic-Advanced veya Ampache: albümlerini, sanatçılarını, çalma listelerini ve şarkılarını bir sayfadan ara ve göz at, Runewatt'ın kontrol ettiği bir hoparlör seç, sunucuda neyin çaldığını ve kitaplığın ne kadar büyük olduğunu gör. API anahtarıyla veya token ile oturum açar, bu yüzden parola asla gönderilmez. Hoparlörlerde çalma, Runewatt'ta bir medya aktarıcısını bekliyor; böylece hoparlör sunucunun oturum bilgilerini asla görmez.",
+  "description": "Subsonic API'sini konuşan bir sunucudaki kendi müzik kitaplığın, örneğin Navidrome, Gonic, Airsonic-Advanced veya Ampache: albümlerini, sanatçılarını, çalma listelerini ve şarkılarını bir sayfadan ara ve göz at, Runewatt'ın kontrol ettiği bir hoparlör seç, sunucuda neyin çaldığını ve kitaplığın ne kadar büyük olduğunu gör. API anahtarıyla veya token ile oturum açar, bu yüzden parola asla gönderilmez. Hoparlörlerde Runewatt'ın kendisi üzerinden çalar; böylece hiçbir hoparlör sunucunun oturum bilgilerini görmez.",
   "capabilities": {
     "network:http": "Girdiğin müzik sunucusu internetteyse kitaplığını oradan okur.",
     "lan:http:{config.url}": "Girdiğin müzik sunucusu kendi ağındaysa kitaplığını oradan okur.",

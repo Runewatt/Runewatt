@@ -1,6 +1,6 @@
 {
   "name": "Subsonic",
-  "description": "来自支持 Subsonic API 的服务器（如 Navidrome、Gonic、Airsonic-Advanced 或 Ampache）的你自己的音乐库：在一个页面上搜索和浏览你的专辑、艺人、歌单和歌曲，选择一个由 Runewatt 控制的音箱，并查看服务器上正在播放的内容和音乐库的大小。使用 API 密钥或令牌登录，因此从不发送密码。在音箱上播放需等待 Runewatt 中的媒体中继，这样音箱永远不会看到你服务器的登录信息。",
+  "description": "来自支持 Subsonic API 的服务器（如 Navidrome、Gonic、Airsonic-Advanced 或 Ampache）的你自己的音乐库：在一个页面上搜索和浏览你的专辑、艺人、歌单和歌曲，选择一个由 Runewatt 控制的音箱，并查看服务器上正在播放的内容和音乐库的大小。使用 API 密钥或令牌登录，因此从不发送密码。通过 Runewatt 本身在音箱上播放，因此音箱永远不会看到你服务器的登录信息。",
   "capabilities": {
     "network:http": "当你填写的音乐服务器位于互联网上时，从中读取你的音乐库。",
     "lan:http:{config.url}": "当你填写的音乐服务器位于你自己的网络中时，从中读取你的音乐库。",

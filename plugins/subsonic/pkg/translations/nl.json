@@ -1,6 +1,6 @@
 {
   "name": "Subsonic",
-  "description": "Je eigen muziekbibliotheek van een server die de Subsonic-API spreekt, zoals Navidrome, Gonic, Airsonic-Advanced of Ampache: zoek en blader op een pagina door je albums, artiesten, afspeellijsten en nummers, kies een speaker die Runewatt bestuurt en zie wat er op de server speelt en hoe groot de bibliotheek is. Meldt zich aan met een API-sleutel of met een token, dus het wachtwoord wordt nooit verstuurd. Afspelen op speakers wacht op een mediarelay in Runewatt, zodat de speaker de aanmelding bij je server nooit ziet.",
+  "description": "Je eigen muziekbibliotheek van een server die de Subsonic-API spreekt, zoals Navidrome, Gonic, Airsonic-Advanced of Ampache: zoek en blader op een pagina door je albums, artiesten, afspeellijsten en nummers, kies een speaker die Runewatt bestuurt en zie wat er op de server speelt en hoe groot de bibliotheek is. Meldt zich aan met een API-sleutel of met een token, dus het wachtwoord wordt nooit verstuurd. Speelt af op speakers via Runewatt zelf, zodat een speaker de aanmelding bij je server nooit ziet.",
   "capabilities": {
     "network:http": "Leest je bibliotheek van de muziekserver die je invult, als die op internet staat.",
     "lan:http:{config.url}": "Leest je bibliotheek van de muziekserver die je invult, als die in je eigen netwerk staat.",

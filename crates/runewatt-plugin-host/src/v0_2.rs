@@ -47,6 +47,8 @@ pub const FEATURES: &[&str] = &[
     "http-webdav",
     // Standard to-do actions and scoped list reads/subscriptions.
     "todo-services",
+    // `runewatt:media-relay@0.1.0`: addresses speakers can play a plugin's media from.
+    "media-relay",
 ];
 
 impl From<b::BridgeError> for t::Error {

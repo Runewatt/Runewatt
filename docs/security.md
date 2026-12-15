@@ -135,6 +135,17 @@ something.
   addresses, at most 10 recipients), so a plugin can't inject headers, recipients or a second
   message, and errors never repeat the server's text, the password or the message. Each
   plugin runs one session at a time, at most 60 an hour.
+- **Media for speakers** (`runewatt:media-relay`) adds no new reach. The server fetches a
+  published source only under the plugin's own grants, checked again on every fetch (LAN
+  sources through the plugin's LAN checks and audit, pinned to the address that passed and
+  to the certificate the plugin pinned; internet sources through the plugin's own client,
+  public addresses only), and never follows redirects. What it adds is an unauthenticated
+  route, `/api/media_relay/<token>.<suffix>`: the token is 128 random bits, compared in
+  constant time, living at most a day and revoked when the plugin stops, is reconfigured or
+  is removed. Only `audio/*` and `image/*` answers come back (not SVG or playlists), with
+  `nosniff` and a sandbox CSP, and only their type, length and range headers. The source's
+  address and credential headers stay on the server, out of logs and errors. 64 addresses
+  and 8 streams per plugin.
 - **No way out through the browser.** Nothing a plugin supplies makes a browser reach a host
   on its own, so a plugin can't carry data out in a request it gets the web app to make:
   - Plugins supply data and bounded component JSON, never HTML, CSS, scripts or URLs to load

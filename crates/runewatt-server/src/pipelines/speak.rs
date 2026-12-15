@@ -35,6 +35,20 @@ fn lan_ip() -> Option<IpAddr> {
     s.local_addr().ok().map(|a| a.ip()).filter(|ip| !ip.is_unspecified())
 }
 
+/// The address players fetch from (spoken messages, the media relay): the internal address
+/// Settings › General gives, else the external one, else `serving_at` on this computer's own
+/// address on the network: `http://192.168.1.5:9288`.
+pub fn players_base_url(rw: &Runewatt, serving_at: Option<SocketAddr>) -> Option<String> {
+    let c = rw.config.read();
+    if let Some(u) = c.internal_url.iter().chain(&c.external_url).map(|u| u.trim()).find(|u| !u.is_empty()) {
+        return Some(u.trim_end_matches('/').to_owned());
+    }
+    drop(c);
+    let at = serving_at?;
+    let ip = if at.ip().is_unspecified() { lan_ip()? } else { at.ip() };
+    Some(format!("http://{}", SocketAddr::new(ip, at.port())))
+}
+
 impl Pipelines {
     /// Where the server listens, for the players' address when Settings gives none.
     pub fn serving_at(&self, addr: SocketAddr) {
@@ -43,14 +57,7 @@ impl Pipelines {
 
     /// The address players fetch spoken messages from: `http://192.168.1.5:9288`.
     pub fn base_url(&self, rw: &Runewatt) -> Option<String> {
-        let c = rw.config.read();
-        if let Some(u) = c.internal_url.iter().chain(&c.external_url).map(|u| u.trim()).find(|u| !u.is_empty()) {
-            return Some(u.trim_end_matches('/').to_owned());
-        }
-        drop(c);
-        let at = *self.serving_at.get()?;
-        let ip = if at.ip().is_unspecified() { lan_ip()? } else { at.ip() };
-        Some(format!("http://{}", SocketAddr::new(ip, at.port())))
+        players_base_url(rw, self.serving_at.get().copied())
     }
 
     /// Register `tts.speak`.

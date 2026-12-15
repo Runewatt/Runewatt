@@ -166,6 +166,7 @@ pub const KNOWN_EXTENSIONS: &[&str] = &[
     crate::serial::EXTENSION,
     crate::capability::BACKUP_EXTENSION,
     "runewatt:inventory@0.1.0",
+    "runewatt:media-relay@0.1.0",
     "runewatt:http-stream@0.1.0",
     "runewatt:websocket@0.1.0",
     "runewatt:smtp@0.1.0",

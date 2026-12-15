@@ -58,7 +58,7 @@ pub fn redacted(url: &Url) -> String {
 }
 
 /// rustls trusting one leaf certificate by its sha256, as the plugin's first-use pin does.
-mod pinned {
+pub(crate) mod pinned {
     use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
     use rustls::crypto::WebPkiSupportedAlgorithms;
     use rustls::pki_types::{CertificateDer, ServerName, UnixTime};

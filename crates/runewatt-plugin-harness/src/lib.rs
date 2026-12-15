@@ -29,6 +29,7 @@ pub mod bindings {
             "../../wit/serial/v0.1.0",
             "../../wit/backup/v0.1.0",
             "../../wit/inventory/v0.1.0",
+            "../../wit/media-relay/v0.1.0",
             "../../wit/http-stream/v0.1.0",
             "../../wit/websocket/v0.1.0",
             "../../wit/smtp/v0.1.0",
@@ -442,6 +443,9 @@ impl Builder {
             }
             if i.starts_with("runewatt:inventory") && !manifest.has_extension("runewatt:inventory@0.1.0") {
                 bail!("component imports {i} but the manifest does not declare extension runewatt:inventory@0.1.0");
+            }
+            if i.starts_with("runewatt:media-relay") && !manifest.has_extension("runewatt:media-relay@0.1.0") {
+                bail!("component imports {i} but does not declare runewatt:media-relay@0.1.0");
             }
             if i.starts_with("runewatt:http-stream") && !manifest.has_extension("runewatt:http-stream@0.1.0") {
                 bail!("component imports {i} but does not declare runewatt:http-stream@0.1.0");

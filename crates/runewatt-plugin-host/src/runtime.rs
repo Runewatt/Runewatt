@@ -544,6 +544,13 @@ impl HostSide {
             }
             C::InventoryReconcile { keep } => self.inventory_reconcile(keep).await.map(|()| R::Done),
             C::ScanMatches => self.shared.scan_matches().await.map(R::Lan),
+            C::MediaRelayPublish { source, ttl_s, suffix } => {
+                self.media_relay_publish(source, ttl_s, suffix).await.map(R::Text)
+            }
+            C::MediaRelayRevoke { url } => {
+                self.shared.bridge.media_relay_revoke(&self.shared.id, Some(&url)).await;
+                Ok(R::Done)
+            }
             C::HttpStreamOpen { url, headers, timeout_ms } => {
                 self.http_stream_open(url, headers, timeout_ms).await.map(R::TimerId)
             }

@@ -75,9 +75,10 @@ page, native unit tests and harness tests against a fake Spotify: 89 integration
 themes. Playback commands need Spotify Premium. A live Spotify account remains untested.
 Subsonic follows: search and browsing of a self-hosted Subsonic or OpenSubsonic music library
 on a plugin page, with API key or token sign-in (never the password), a speaker choice, library
-and now-playing sensors, native unit tests and harness tests against a fake Subsonic server. It
-is withheld from releases (so the catalog stays at 89) until the host can relay a stream to a
-speaker without exposing the server's sign-in; a live server remains untested.
+and now-playing sensors, playing on speakers through the server's media relay
+(`runewatt:media-relay@0.1.0`, so a speaker never sees the server's sign-in), native unit tests
+and harness tests against a fake Subsonic server: 90 integrations and two themes. A live server
+remains untested.
 
 | Initially withheld integration | Audit evidence | Requirement to return / current status |
 |---|---|---|
@@ -189,7 +190,7 @@ providers share a test module; the preview module tests only status/contract beh
 | [sofabaton](../plugins/sofabaton/src/lib.rs) | [sofabaton](../crates/runewatt-plugin-harness/tests/plugins/sofabaton.rs) | Included |
 | [sonos](../plugins/sonos/src/lib.rs) | [sonos](../crates/runewatt-plugin-harness/tests/plugins/sonos.rs) | Included |
 | [spotify](../plugins/spotify/src/lib.rs) | [spotify](../crates/runewatt-plugin-harness/tests/plugins/spotify.rs) | Included; live Spotify account verification outstanding |
-| [subsonic](../plugins/subsonic/src/lib.rs) | [subsonic](../crates/runewatt-plugin-harness/tests/plugins/subsonic.rs) | Withheld; playing needs a host media relay, live server verification outstanding |
+| [subsonic](../plugins/subsonic/src/lib.rs) | [subsonic](../crates/runewatt-plugin-harness/tests/plugins/subsonic.rs) | Included; live server verification outstanding |
 | [subzero](../plugins/subzero/src/lib.rs) | [subzero](../crates/runewatt-plugin-harness/tests/plugins/subzero.rs) | Withheld; login challenge and owner/model validation gaps |
 | [switchbot](../plugins/switchbot/src/lib.rs) | [switchbot](../crates/runewatt-plugin-harness/tests/plugins/switchbot.rs) | Included |
 | [tasmota](../plugins/tasmota/src/lib.rs) | [tasmota](../crates/runewatt-plugin-harness/tests/plugins/tasmota.rs) | Included |

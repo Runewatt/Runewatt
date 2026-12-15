@@ -100,6 +100,17 @@ pub struct HttpExchange {
     pub response_body: String,
 }
 
+/// One `runewatt:media-relay` publish: what the plugin asked for and the address it got.
+#[derive(Debug, Clone)]
+pub struct RelayPublish {
+    pub address: String,
+    pub url: String,
+    pub headers: Vec<(String, String)>,
+    pub local: bool,
+    pub ttl_s: u32,
+    pub suffix: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct OutboundCall {
     pub domain: String,
@@ -131,6 +142,11 @@ pub struct HostState {
     /// Timers by the name the plugin scheduled them under.
     pub timers: BTreeMap<String, Timer>,
     pub outbound_calls: Vec<OutboundCall>,
+    /// Every media relay address the plugin published, oldest first (at most 64 kept, as the
+    /// server keeps them), and the addresses it revoked.
+    pub relay: Vec<RelayPublish>,
+    pub relay_revoked: Vec<String>,
+    relay_published: u64,
     pub logs: Vec<(LogLevel, String)>,
     pub http_log: Vec<HttpExchange>,
     pub http_streams: crate::http_stream::FakeStreams,
@@ -323,6 +339,9 @@ impl HostState {
             storage: BTreeMap::new(),
             timers: BTreeMap::new(),
             outbound_calls: vec![],
+            relay: vec![],
+            relay_revoked: vec![],
+            relay_published: 0,
             logs: vec![],
             http_log: vec![],
             echo_logs: false,
@@ -469,6 +488,43 @@ impl crate::bindings::runewatt::scan::matches::Host for HostState {
                 via: m.via,
             })
             .collect())
+    }
+}
+
+impl crate::bindings::runewatt::media_relay::media_relay::Host for HostState {
+    fn publish(
+        &mut self,
+        source: crate::bindings::runewatt::media_relay::media_relay::Source,
+        ttl_s: u32,
+        suffix: String,
+    ) -> Result<String, String> {
+        let checked = runewatt_plugin_host::bridge::MediaSource {
+            url: source.url.clone(),
+            headers: source.headers.clone(),
+            local: source.local,
+        };
+        let url = runewatt_plugin_host::check_media_source(&checked, ttl_s, &suffix).map_err(|e| e.to_string())?;
+        let host = url.host_str().unwrap_or_default().trim_matches(['[', ']']).to_owned();
+        if source.local {
+            let port = url.port_or_known_default().unwrap_or(80);
+            self.lan.check_lan_target("http", &host, port).map_err(|e| e.to_string())?;
+        } else if !self.grants.has_network() || !self.grants.host_allowed_with_config(&host, &self.config) {
+            return Err(format!("host {host} is not in this plugin's network allowlist"));
+        } else if url.scheme() == "http" && !self.grants.allow_insecure_http {
+            return Err("scheme http:// not allowed (https only unless allow_insecure_http)".into());
+        }
+        self.relay_published += 1;
+        let address = format!("http://runewatt.test:9288/api/media_relay/{:032x}.{suffix}", self.relay_published);
+        if self.relay.len() >= 64 {
+            self.relay.remove(0);
+        }
+        let (url, headers, local) = (source.url, source.headers, source.local);
+        self.relay.push(RelayPublish { address: address.clone(), url, headers, local, ttl_s, suffix });
+        Ok(address)
+    }
+
+    fn revoke(&mut self, url: String) {
+        self.relay_revoked.push(url);
     }
 }
 

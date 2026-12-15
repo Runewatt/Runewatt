@@ -1,6 +1,6 @@
 {
   "name": "Subsonic",
-  "description": "La tua libreria musicale personale da un server che parla l’API Subsonic, come Navidrome, Gonic, Airsonic-Advanced o Ampache: cerca e sfoglia i tuoi album, artisti, playlist e brani da una pagina, scegli un altoparlante controllato da Runewatt e vedi cosa suona sul server e quanto è grande la libreria. Accede con una chiave API o tramite token, quindi la password non viene mai inviata. La riproduzione sugli altoparlanti attende un relay multimediale in Runewatt, così l’altoparlante non vede mai l’accesso al tuo server.",
+  "description": "La tua libreria musicale personale da un server che parla l’API Subsonic, come Navidrome, Gonic, Airsonic-Advanced o Ampache: cerca e sfoglia i tuoi album, artisti, playlist e brani da una pagina, scegli un altoparlante controllato da Runewatt e vedi cosa suona sul server e quanto è grande la libreria. Accede con una chiave API o tramite token, quindi la password non viene mai inviata. Riproduce sugli altoparlanti attraverso Runewatt stesso, così nessun altoparlante vede mai l’accesso al tuo server.",
   "capabilities": {
     "network:http": "Legge la tua libreria dal server musicale che inserisci, quando è su internet.",
     "lan:http:{config.url}": "Legge la tua libreria dal server musicale che inserisci, quando è sulla tua rete.",

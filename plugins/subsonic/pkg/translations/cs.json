@@ -1,6 +1,6 @@
 {
   "name": "Subsonic",
-  "description": "Vaše vlastní hudební knihovna ze serveru, který podporuje Subsonic API, například Navidrome, Gonic, Airsonic-Advanced nebo Ampache: hledejte a procházejte svá alba, interprety, playlisty a skladby na jedné stránce, zvolte reproduktor, který Runewatt ovládá, a sledujte, co hraje na serveru a jak velká je knihovna. Přihlašuje se klíčem API nebo tokenem, takže heslo se nikdy neodesílá. Přehrávání na reproduktorech čeká na předávání médií v Runewatt, aby reproduktor nikdy neviděl přihlašovací údaje k vašemu serveru.",
+  "description": "Vaše vlastní hudební knihovna ze serveru, který podporuje Subsonic API, například Navidrome, Gonic, Airsonic-Advanced nebo Ampache: hledejte a procházejte svá alba, interprety, playlisty a skladby na jedné stránce, zvolte reproduktor, který Runewatt ovládá, a sledujte, co hraje na serveru a jak velká je knihovna. Přihlašuje se klíčem API nebo tokenem, takže heslo se nikdy neodesílá. Na reproduktorech přehrává přes samotný Runewatt, takže reproduktor nikdy nevidí přihlašovací údaje k vašemu serveru.",
   "capabilities": {
     "network:http": "Čte vaši knihovnu z hudebního serveru, který zadáte, když je na internetu.",
     "lan:http:{config.url}": "Čte vaši knihovnu z hudebního serveru, který zadáte, když je ve vaší vlastní síti.",

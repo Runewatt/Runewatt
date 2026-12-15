@@ -198,6 +198,8 @@ pub struct CoreBridge {
     pub backup_transfers: Arc<super::backup_store::Transfers>,
     /// This machine's neighbor table, for the MACs behind plugins' device addresses.
     pub neighbors: device_merge::Neighbors,
+    /// Addresses plugins published for speakers (`runewatt:media-relay`).
+    pub media_relay: Arc<super::media_relay::MediaRelay>,
     /// What the discovery scanner matched, for `runewatt:scan`.
     scan_matcher: RwLock<Option<ScanMatcher>>,
 }
@@ -350,6 +352,7 @@ impl CoreBridge {
             smtp,
             backup_transfers: Arc::default(),
             neighbors: Default::default(),
+            media_relay: Arc::default(),
             scan_matcher: RwLock::new(None),
         }))
     }
@@ -445,6 +448,26 @@ impl CoreBridge {
             max_response_bytes: max_bytes,
         };
         self.http.fetch(&net, req).await
+    }
+
+    /// A media relay source on the internet (`runewatt:media-relay`), fetched as `plugin_id`'s
+    /// own streams are: its `network:http` allowlist as it is now, public addresses only, no
+    /// redirects. Only opening is bounded (10 s); the errors never quote the address.
+    pub async fn relay_response(
+        &self,
+        plugin_id: &str,
+        url: &str,
+        headers: Vec<(String, String)>,
+    ) -> BridgeResult<reqwest::Response> {
+        let req = HttpRequest {
+            method: "GET".into(),
+            url: url.into(),
+            headers,
+            body: None,
+            timeout_ms: 10_000,
+            max_response_bytes: 0,
+        };
+        self.http.response(&self.policy(plugin_id).net, &req).await
     }
 
     /// The incoming call `plugin_id` is acting for right now: the scope an async host call
@@ -953,6 +976,7 @@ impl HostBridge for CoreBridge {
         }
         self.handlers.write().remove(plugin_id);
         self.call_ctx.lock().remove(plugin_id);
+        self.media_relay.revoke(plugin_id, None);
         if matches!(reason, StopReason::Requested) {
             // Re-read from disk on next start instead of caching every store forever.
             self.storage.evict(&self.state_id(plugin_id));
@@ -1493,6 +1517,25 @@ impl HostBridge for CoreBridge {
         req: HttpRequest,
     ) -> BridgeResult<(HttpResponse, Box<dyn HttpStream>)> {
         self.http.open_stream(&self.policy(plugin_id).net, req).await
+    }
+    async fn media_relay_publish(
+        &self,
+        plugin_id: &str,
+        source: MediaSource,
+        ttl: std::time::Duration,
+        suffix: &str,
+    ) -> BridgeResult<String> {
+        let base = crate::pipelines::speak::players_base_url(&self.runewatt, self.media_relay.listening()).ok_or_else(
+            || {
+                BridgeError::Unavailable(
+                    "speakers need Runewatt's address: set the internal address in Settings › General".into(),
+                )
+            },
+        )?;
+        Ok(self.media_relay.publish(&base, plugin_id, source, ttl, suffix))
+    }
+    async fn media_relay_revoke(&self, plugin_id: &str, url: Option<&str>) {
+        self.media_relay.revoke(plugin_id, url);
     }
     async fn websocket_connect(
         &self,

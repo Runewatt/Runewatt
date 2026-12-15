@@ -23,6 +23,7 @@ changing it, are in [docs/plugin-api.md](../docs/plugin-api.md).
 | `websocket/v0.1.0/` | `runewatt:websocket@0.1.0` | current optional extension: outbound WebSockets (text and binary) to allowed internet hosts under the existing `network:http` grant ([docs/plugin-api.md](../docs/plugin-api.md)) |
 | `scan/v0.1.0/` | `runewatt:scan@0.1.0` | current optional extension: the hosts the server's own network scan matched to this plugin's manifest `discovery` patterns, under `lan:discover:hosts` ([docs/plugins.md](../docs/plugins.md#hosts-runewatts-scan-matched-runewattscan)) |
 | `smtp/v0.1.0/` | `runewatt:smtp@0.1.0` | current optional extension: email sent by the host, to internet mail servers under `network:http` or LAN ones under `lan:tcp` grants ([docs/plugin-api.md](../docs/plugin-api.md)) |
+| `media-relay/v0.1.0/` | `runewatt:media-relay@0.1.0` | current optional extension: short-lived Runewatt addresses speakers play a plugin's media from, fetched by the server under the plugin's existing `lan:http` or `network:http` grants ([docs/plugins.md](../docs/plugins.md#media-for-speakers-runewattmedia-relay)) |
 | `experimental/v0.3.0-draft/` | `runewatt:plugin@0.3.0-draft` | experimental async (WASI 0.3); **not frozen**, changes without notice |
 | `lan/experimental/v0.2.0-draft/` | `runewatt:lan@0.2.0-draft` | async LAN for draft plugins; reuses 0.1's types; **not frozen** |
 

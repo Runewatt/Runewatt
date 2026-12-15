@@ -30,6 +30,7 @@ mod lan_ops;
 mod lan_v0_1;
 mod locale_v0_1;
 pub mod manager;
+mod media_relay_v0_1;
 pub mod memcost;
 pub mod policy;
 mod runtime;
@@ -54,6 +55,8 @@ pub use manager::{
     PluginInfo, PluginManager, PluginStatus, SETUP_RECHECK, SUPPORTED_API, SerialFactory, StatsSnapshot, supported_api,
     waits_for_setup,
 };
+/// The checks a `runewatt:media-relay` source passes before it is published.
+pub use media_relay_v0_1::check as check_media_source;
 pub use policy::{EngineKind, Grants, HostPolicy};
 pub use runewatt_lan;
 pub use runewatt_pkg::ShapeLimits;

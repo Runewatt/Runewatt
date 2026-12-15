@@ -59,6 +59,7 @@ pub mod bindings {
             "../wit/serial/v0.1.0",
             "../wit/backup/v0.1.0",
             "../wit/inventory/v0.1.0",
+            "../wit/media-relay/v0.1.0",
             "../wit/http-stream/v0.1.0",
             "../wit/websocket/v0.1.0",
             "../wit/smtp/v0.1.0",
@@ -83,6 +84,7 @@ pub mod http_stream;
 pub mod inventory;
 pub mod lan;
 pub mod locale;
+pub mod media_relay;
 pub mod scan;
 pub mod serial;
 pub mod setup;

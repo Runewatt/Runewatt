@@ -554,6 +554,31 @@ service ownership and cached native values; only orphan devices are removed. Oth
 entities and shared devices remain. The operation is also supported by the process worker
 and the deterministic harness. Plugins must serialize refresh/registration with reconciliation.
 
+## Media for speakers (`runewatt:media-relay`)
+
+Source: [`wit/media-relay/v0.1.0/`](../wit/media-relay/v0.1.0/), package
+`runewatt:media-relay@0.1.0`, world `imports`. Declare it in `extensions` and check
+`host_info::has_feature("media-relay")`; it needs no additional capability. Hosts before 0.9.68
+cannot install packages requiring it.
+
+A plugin whose media addresses carry credentials (a music server's stream address with its
+sign-in in the query) must never hand them to a speaker. `media_relay::publish(&source, ttl,
+suffix)` returns `{base}/api/media_relay/<token>.<suffix>` instead, where `base` is the address
+players fetch from (Settings › General, as for spoken messages) and the token is 128 random
+bits, the only credential (the route needs no sign-in). The source is an `http://` or
+`https://` address without a login, plus at most 8 `Authorization`, `Cookie` or `X-API-Key`
+headers, reached through the plugin's `lan:http` grants (`local`) or its `network:http`
+allowlist; both are checked when publishing and again on every fetch. `ttl` is 1 to 86400
+seconds; `suffix` is 1 to 8 lowercase letters or digits.
+
+The server passes the player's `Range` on, follows no redirects, and serves only `audio/*` and
+`image/*` answers (not SVG or playlists), with only their `Content-Type`, `Content-Length`,
+`Content-Range` and `Accept-Ranges`. The source's address and headers never reach a log or an
+error. A plugin holds at most 64 addresses (publishing another drops its oldest) and 8 streams
+at once; `media_relay::revoke(&address)` stops one, and all of them stop, streams in progress
+included, when the plugin stops, is reconfigured or is removed. The harness records each
+publish in `host().relay` and each revoke in `host().relay_revoked`.
+
 ## Hosts Runewatt's scan matched (`runewatt:scan`)
 
 Source: [`wit/scan/v0.1.0/`](../wit/scan/v0.1.0/), package `runewatt:scan@0.1.0`, world

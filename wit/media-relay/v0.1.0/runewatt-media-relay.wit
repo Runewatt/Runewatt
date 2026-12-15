@@ -1,0 +1,52 @@
+// runewatt:media-relay@0.1.0 — optional, import-only extension: an address a speaker can play
+// a plugin's media from, without the plugin's credentials in it. Frozen once released: never
+// edit, add a new version.
+//
+// Self-contained, like runewatt:inventory: no exports, no `use` of runewatt:plugin, so it
+// combines with every core version. A plugin whose component imports it must list
+// "runewatt:media-relay@0.1.0" in its manifest `extensions`. It needs no capability of its own:
+// the host fetches the media under the plugin's existing grants (`network:http` and
+// `network.allow` for internet sources, `lan:http:<target>` for local ones), checked when the
+// plugin publishes and again on every fetch.
+//
+// The server answers `GET {base}/api/media_relay/<token>.<suffix>` without signing in: the
+// 128-bit random token is the only credential. Each fetch goes to the source with the speaker's
+// `Range` header, follows no redirects, and passes on only `audio/*` and `image/*` answers
+// with their Content-Type, Content-Length, Content-Range and Accept-Ranges headers. The
+// source address and headers stay on the server: never logged, never in an error.
+package runewatt:media-relay@0.1.0;
+
+interface media-relay {
+    record source {
+        /// An http:// or https:// address. It may carry credentials in its query; it never
+        /// leaves the server. No user name or password before the host.
+        url: string,
+        /// Sent with every fetch: `Authorization`, `Cookie` and `X-API-Key` only, at most 8,
+        /// each name and value together at most 4 KiB.
+        headers: list<tuple<string, string>>,
+        /// True: reach `url` through the plugin's `lan:http` grants (a device or server on the
+        /// home network). False: through `network:http` and `network.allow`, public addresses
+        /// only.
+        local: bool,
+    }
+
+    /// An absolute address a speaker can fetch `source` from, such as
+    /// `http://192.168.1.5:9288/api/media_relay/<32 hex digits>.mp3`, at the address
+    /// Settings › General gives (internal, else external, else this machine's LAN address).
+    /// It works for `ttl-s` seconds (1 to 86400), until revoked, or until the plugin stops,
+    /// is reconfigured or is uninstalled. `suffix` is the file extension players expect
+    /// (1 to 8 lowercase letters or digits, such as "mp3" or "flac").
+    ///
+    /// A plugin holds at most 64 live addresses: publishing another drops its oldest. At most
+    /// 8 of them stream at once. Fails when the source isn't one the plugin may reach, or when
+    /// the server doesn't know its own address.
+    publish: func(source: source, ttl-s: u32, suffix: string) -> result<string, string>;
+
+    /// Stop serving an address `publish` returned, ending any fetch in progress. Unknown
+    /// addresses, and other plugins' addresses, are ignored.
+    revoke: func(url: string);
+}
+
+world imports {
+    import media-relay;
+}

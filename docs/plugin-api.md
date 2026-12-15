@@ -24,6 +24,7 @@ hold before it is frozen are in [wasi-0.3-plan.md](wasi-0.3-plan.md).
 | `runewatt:websocket@0.1.0` | current extension | outbound internet WebSockets: text and binary messages both ways (`xsense`) |
 | `runewatt:scan@0.1.0` | current extension | the hosts Runewatt's own network scan matched to the plugin's manifest `discovery` patterns (`samsung-tv`) |
 | `runewatt:smtp@0.1.0` | current extension | email sent by the host over SMTP, to internet or LAN mail servers (`email`) |
+| `runewatt:media-relay@0.1.0` | current extension | addresses speakers play a plugin's media from, without the source's address or credentials (`subsonic`) |
 | `runewatt:plugin@0.3.0-draft` | experimental, changes without notice | async implementations (`sdk/experimental`, `plugins/async-hello`) |
 | `runewatt:lan@0.2.0-draft` | experimental, changes without notice | async LAN for draft plugins (`plugins/async-lan`) |
 

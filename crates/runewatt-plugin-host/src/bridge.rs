@@ -235,6 +235,22 @@ pub struct HttpResponse {
     pub body: Vec<u8>,
 }
 
+/// What a `runewatt:media-relay` address plays: an http(s) `url` and credential `headers`
+/// that never leave the server, reached through the plugin's `lan:http` grants (`local`) or
+/// its `network:http` allowlist.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MediaSource {
+    pub url: String,
+    pub headers: Vec<(String, String)>,
+    pub local: bool,
+}
+
+impl std::fmt::Debug for MediaSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MediaSource").field("local", &self.local).finish_non_exhaustive()
+    }
+}
+
 /// A bounded response body. Reads are cancellation-safe: dropping a pending
 /// read must not consume bytes. None is EOF; empty data means idle timeout.
 #[async_trait]
@@ -429,6 +445,23 @@ pub trait HostBridge: Send + Sync + 'static {
     async fn reconcile_inventory(&self, _plugin_id: &str, _keep: &[String]) -> BridgeResult<()> {
         Err(BridgeError::Unsupported("inventory reconciliation is unavailable".into()))
     }
+
+    /// `runewatt:media-relay`: an address speakers can fetch `source` from, for `ttl` (the
+    /// plugin host checked the arguments and the plugin's grants for the source). The bridge
+    /// fetches the source under the same grants, checked again on each fetch.
+    async fn media_relay_publish(
+        &self,
+        _plugin_id: &str,
+        _source: MediaSource,
+        _ttl: std::time::Duration,
+        _suffix: &str,
+    ) -> BridgeResult<String> {
+        Err(BridgeError::Unsupported("this server has no media relay".into()))
+    }
+
+    /// Stop serving an address [`Self::media_relay_publish`] gave `plugin_id`; `None` stops
+    /// all of them (the plugin was reconfigured). Stopping a plugin stops them too.
+    async fn media_relay_revoke(&self, _plugin_id: &str, _url: Option<&str>) {}
 
     /// An entity's state, for `plugin_id`. The host checked that the plugin owns the entity or
     /// may read it; a bridge should check again.

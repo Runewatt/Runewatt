@@ -9,8 +9,8 @@
 //! half hour, so a wrong password doesn't lock the account), a server that is down is tried
 //! again with a growing pause.
 //!
-//! Playing needs Runewatt to serve the music to the speaker itself (see `relay`), so the
-//! speaker never gets an address with the account's sign-in in it.
+//! Runewatt serves the music to the speaker itself (see `relay`), so the speaker never gets an
+//! address with the account's sign-in in it.
 use runewatt_plugin_sdk::prelude::*;
 use runewatt_plugin_sdk::services::{ResponseSupport, ServiceDef};
 
@@ -63,6 +63,8 @@ struct Subsonic {
     ignored: usize,
     /// The chosen speaker's entity id.
     chosen: Option<String>,
+    /// The relay addresses each speaker was given, oldest first.
+    served: std::collections::HashMap<String, Vec<String>>,
 }
 
 fn now() -> u64 {
@@ -375,16 +377,40 @@ impl Subsonic {
         play::plan(1, mode, speaker.queues)?;
         relay::available()?;
         let s = self.ready()?;
-        let songs = Self::songs(&s, kind, id)?;
+        let mut songs = Self::songs(&s, kind, id)?;
+        songs.truncate(relay::MAX_ADDRESSES);
         let mp3 = self.cfg.stream_format == "mp3";
         let steps = play::plan(songs.len(), mode, speaker.queues)?;
+        // When each song should start: after the ones before it (and, added at the end of a
+        // queue, after what is queued already).
+        let mut starts = Vec::with_capacity(songs.len());
+        let mut t = if mode == Mode::Add { relay::QUEUED_AHEAD_S } else { 0 };
+        for song in &songs {
+            starts.push(t);
+            t = t.saturating_add(song.secs.unwrap_or(relay::UNKNOWN_S));
+        }
+        // Replacing the queue: the addresses this speaker had are no longer played.
+        let replaced = if mode == Mode::Play { self.served.remove(&speaker.id).unwrap_or_default() } else { vec![] };
         for (i, enqueue) in &steps {
             let song = &songs[*i];
             let url = s.stream_url(&song.id, mp3)?;
-            let served = relay::publish(&relay::Source { url: &url, local: s.local, ext: play::ext(song, mp3) })?;
+            let source = relay::Source {
+                url: &url,
+                local: s.local,
+                ext: play::ext(song, mp3),
+                starts_in: starts[*i],
+                secs: song.secs,
+            };
+            let served = relay::publish(&source)?;
+            let mine = self.served.entry(speaker.id.clone()).or_default();
+            mine.push(served.clone());
+            if mine.len() > relay::MAX_ADDRESSES {
+                mine.remove(0);
+            }
             let data = play::media(song, &served, *enqueue, mp3);
             services::call("media_player", "play_media", &[&speaker.id], &data, false)?;
         }
+        relay::revoke(&replaced);
         let what = if steps.len() == 1 { songs[0].title.clone() } else { format!("{} songs", steps.len()) };
         let result = match mode {
             Mode::Play if steps.len() < songs.len() => {
@@ -402,6 +428,8 @@ impl Subsonic {
     fn apply(&mut self, cfg: Cfg) -> Result<()> {
         self.server = Server::new(&cfg);
         self.cfg = cfg;
+        // Runewatt stops serving them when the settings change.
+        self.served.clear();
         self.connected = false;
         self.failures = 0;
         self.counts_at = None;
@@ -493,6 +521,7 @@ impl Plugin for Subsonic {
             speakers: vec![],
             ignored: 0,
             chosen: storage::get_string("speaker")?,
+            served: Default::default(),
         };
         me.apply(cfg)?;
         me.poll()?;
