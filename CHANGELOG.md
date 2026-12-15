@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.46 (2026-12-14)
+
+- Speech services' entities (the bundled Pocket TTS among them) no longer read unavailable after a restart until they're first used: they show unknown, as they do before they've ever spoken, or the last time they were used.
+
 ## v0.9.45 (2026-12-14)
 
 - Zigbee2MQTT's bridge entities (version, permit join, log level, restart) no longer sit at unknown. They read Zigbee2MQTT's private control topics, which only Runewatt hears, so they could never work; announcements of them left from before those topics were made private are now cleared when Zigbee2MQTT starts. Pairing and the bridge's status stay on the Radios page.
