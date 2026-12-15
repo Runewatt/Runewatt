@@ -922,6 +922,8 @@ function saveChanges(changes: { grants: string[] | null; config: Record<string, 
 }
 .installed {
   display: grid;
+  /* A card's widest row (its buttons) must not widen the column past the screen. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 .inst {
@@ -1322,7 +1324,7 @@ function saveChanges(changes: { grants: string[] | null; config: Record<string, 
 }
 @media (max-width: 760px) {
   .inst {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .tabs {
     display: flex;
