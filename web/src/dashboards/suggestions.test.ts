@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { suggestDashboard } from './suggestions'
+import { suggestDashboard, suggestedDeviceCount } from './suggestions'
 import { validateDashboard, validThemeRef } from './model'
 import { BUILTIN_THEMES } from '@/themes/builtin'
 import { fromAppTheme } from './theme'
@@ -122,4 +122,19 @@ it('downloadable samples and their palette families validate before adoption', (
       expect(result.ok && result.value.family).toBeTruthy()
     }
   }
+})
+
+describe('suggestion counts', () => {
+  it('counts a device once, however many of its entities show', () => {
+    const d = {
+      id: 'x', title: 'Security', badges: ['binary_sensor.door_person'],
+      sections: [{ id: 's', title: 'Cameras', cards: [
+        { id: 'a', type: 'image', entity: 'camera.door' },
+        { id: 'b', type: 'list', entities: ['binary_sensor.door_person', 'binary_sensor.door_motion', 'sensor.loose'] },
+      ] }],
+    } as unknown as Parameters<typeof suggestedDeviceCount>[0]
+    const deviceOf = { 'camera.door': 'dev1', 'binary_sensor.door_person': 'dev1', 'binary_sensor.door_motion': 'dev1' }
+    expect(suggestedDeviceCount(d, deviceOf)).toBe(2)
+    expect(suggestedDeviceCount(d, {})).toBe(4)
+  })
 })

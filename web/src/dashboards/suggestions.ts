@@ -94,5 +94,20 @@ export function suggestDashboard(plugin: InstalledPlugin, registry: EntityRegist
 
 /** How many devices' entities a proposal shows (a logbook or list card holds many). */
 export function suggestedEntityCount(d: Dashboard): number {
-  return (d.badges?.length ?? 0) + d.sections.reduce((n, s) => n + s.cards.reduce((m, c) => m + (c.entity ? 1 : 0) + (c.entities?.length ?? 0), 0), 0)
+  return suggestedEntities(d).size
+}
+
+/** Every entity the proposal shows, once. */
+function suggestedEntities(d: Dashboard): Set<string> {
+  const ids = new Set<string>(d.badges ?? [])
+  for (const s of d.sections) for (const c of s.cards) for (const id of [c.entity, ...(c.entities ?? [])]) if (id) ids.add(id)
+  return ids
+}
+
+/** How many devices the proposal shows: a camera's motion, person and package sensors are one
+ *  camera. An entity with no device counts as one. */
+export function suggestedDeviceCount(d: Dashboard, deviceOf: Record<string, string>): number {
+  const seen = new Set<string>()
+  for (const id of suggestedEntities(d)) seen.add(deviceOf[id] ? `d:${deviceOf[id]}` : `e:${id}`)
+  return seen.size
 }

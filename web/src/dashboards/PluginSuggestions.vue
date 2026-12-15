@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useHass } from '@/stores/hass'
 import { usePlugins } from '@/stores/plugins'
 import { useDashboards } from './store'
-import { suggestDashboard, suggestedEntityCount } from './suggestions'
+import { suggestDashboard, suggestedDeviceCount } from './suggestions'
 import { newId, validateDashboard } from './model'
 import type { Dashboard } from './types'
 import DashboardCanvas from './DashboardCanvas.vue'
@@ -52,7 +52,7 @@ async function accept() {
     <p>{{ t('ps.sub') }}</p>
     <p v-if="!visible.length">{{ t('ps.none') }}</p>
     <article v-for="p in visible" :key="p.key">
-      <div><strong>{{ p.dashboard.title }}<NewPip v-if="p.news" :id="p.news" /></strong><p>{{ p.name }} · {{ t('ps.devices', { count: suggestedEntityCount(p.dashboard) }) }}</p></div>
+      <div><strong>{{ p.dashboard.title }}<NewPip v-if="p.news" :id="p.news" /></strong><p>{{ p.name }} · {{ t('ps.devices', { count: suggestedDeviceCount(p.dashboard, hass.entityDevice) }) }}</p></div>
       <button class="btn btn-small" type="button" @click="preview = p">{{ t('ps.preview') }}</button>
       <button class="btn btn-small btn-ghost" type="button" @click="dismiss(p.key)">{{ t('ps.dismiss') }}</button>
     </article>
