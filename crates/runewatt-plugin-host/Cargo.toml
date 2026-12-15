@@ -10,13 +10,13 @@ license.workspace = true
 runewatt-pkg = { path = "../runewatt-pkg" }
 runewatt-lan = { path = "../runewatt-lan" }
 # Default features except `cache` (zstd, C) and `profiling` (ittapi, C), which Runewatt doesn't use.
-wasmtime = { version = "51", default-features = false, features = [
+wasmtime = { version = "51.0.1", default-features = false, features = [
   "anyhow", "async", "backtrace", "gc", "gc-copying", "gc-drc", "gc-null", "wat",
   "parallel-compilation", "cranelift", "pooling-allocator", "demangle", "addr2line", "coredump",
   "debug-builtins", "runtime", "component-model", "component-model-async", "threads",
   "stack-switching", "std", "debug", "compile-time-builtins", "wit-parser", "pulley",
 ] }
-wasmtime-wasi = "51"
+wasmtime-wasi = "51.0.1"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "sync", "time", "macros", "io-util"] }
 async-trait = "0.1"
 serde = { version = "1", features = ["derive"] }

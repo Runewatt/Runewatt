@@ -19,8 +19,8 @@ runewatt-pkg = { path = "../runewatt-pkg" }
 runewatt-lan = { path = "../runewatt-lan" }
 runewatt-kasa = { path = "../runewatt-kasa" }
 runewatt-plugin-host = { path = "../runewatt-plugin-host" }
-wasmtime = "51"
-wasmtime-wasi = "51"
+wasmtime = "51.0.1"
+wasmtime-wasi = "51.0.1"
 anyhow = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "time"] }
 serde = { version = "1", features = ["derive"] }
@@ -38,7 +38,7 @@ chacha20 = "0.9"
 poly1305 = "0.8"
 hkdf = "0.12"
 num-bigint = "0.4"
-snow = "0.9"
+snow = "0.9.7"
 aes = "0.8"
 aes-gcm = "0.10"
 md-5 = "0.10"

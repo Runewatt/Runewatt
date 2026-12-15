@@ -41,6 +41,22 @@ jobs:
       - run: python3 -m unittest discover -s plugins -p test_release_catalog.py
       - run: python3 -m unittest discover -s scripts -p test_community_index.py
 
+  advisories:
+    name: Dependency advisories
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      # RustSec advisories for every lockfile that ships: the server, the official plugins and
+      # the plugin SDK. deny.toml lists the ignored ones and why.
+      - name: cargo deny check advisories (deny.toml)
+        run: |
+          for ws in . plugins sdk; do
+            cargo deny --manifest-path "$ws/Cargo.toml" check --config deny.toml advisories
+          done
+
   rust-lint:
     name: Rust format and clippy
     runs-on: ubuntu-24.04

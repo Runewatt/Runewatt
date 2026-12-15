@@ -1,0 +1,21 @@
+# cargo deny: the RustSec advisory check CI runs (`cargo deny check advisories`) over the
+# server, plugins and SDK workspaces. A known vulnerability fails CI, and with it a release.
+# Each ignore says why the advisory can't reach Runewatt; drop it once the crate moves past it.
+
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+# Unmaintained notices aren't vulnerabilities: they show in `cargo deny check` runs by hand
+# but don't fail CI.
+unmaintained = "none"
+yanked = "warn"
+ignore = [
+    # Marvin attack: timing of RSA decryption and signing. runewatt-lan only generates RSA keys
+    # (keystore.rs) for devices that demand them; it never decrypts or signs with rsa.
+    { id = "RUSTSEC-2023-0071", reason = "rsa is only used to generate keys" },
+    # Scalar multiplication bug in curve25519-dalek 4's AVX-512 backend, which only a nightly
+    # cfg turns on. Stable builds use the serial or AVX2 backend. ed25519-dalek 2 pins 4.x.
+    { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend is never enabled in stable builds" },
+]
