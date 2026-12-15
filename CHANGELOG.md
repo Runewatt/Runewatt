@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.9.42 (2026-12-14)
+
+- UniFi Protect 0.2.2 suggests a Security dashboard under New dashboard: a big live view of the doorbell's camera beside snapshots of the other cameras, a list of the motion, people, vehicles, packages and rings happening right now, a logbook of the last day's detections and rings, then doors and windows, leaks and climate, floodlights and device health, with the alarm state and connection as badges at the top.
+- Plugin dashboard suggestions can now show camera pictures, live lists, logbooks and glances instead of only tiles, feature one device bigger, pick entities by device class, and set columns, spans and badges. Existing suggestions are unchanged. The logbook says an event "rang" or what it saw instead of showing a timestamp.
+
 ## v0.9.41 (2026-12-14)
 
 - The count of things that need a look, on the navigation, is readable in light themes: its figures are white on their dark amber and dark on the lighter amber of dark themes.
