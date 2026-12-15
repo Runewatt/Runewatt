@@ -32,7 +32,7 @@ const waits = (key: string) => (busy.value || loading.value) && !held(key)
 let generation = 0
 let received = 0
 let refreshRead: (() => Promise<void>) | undefined
-watch(() => [props.entity.entity_id, hass.conn] as const, ([id, conn], _, cleanup) => {
+watch([() => props.entity.entity_id, () => hass.conn] as const, ([id, conn], _, cleanup) => {
   const current = ++generation
   items.value = null
   editor.value = null

@@ -5106,6 +5106,7 @@
   "tdc.clear": "Fjern ferdige",
   "tdc.check": "Kryss av {name}",
   "tdc.uncheck": "Sett {name} tilbake på listen",
+  "tdc.move": "Flytt {name}: dra, eller bruk piltastene",
   "tdc.failed": "Listen ble ikke endret.",
   "tdc.unavailable": "Listen kan ikke leses akkurat nå.",
   "tdc.loading": "Leser listen…",

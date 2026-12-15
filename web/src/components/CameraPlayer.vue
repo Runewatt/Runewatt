@@ -216,7 +216,7 @@ watch(() => [props.entityId, props.live], () => {
   session = null
   void start()
 })
-watch(() => [!!entity.value, entity.value?.state === 'unavailable'], (state, old) => {
+watch([() => !!entity.value, () => entity.value?.state === 'unavailable'], (state, old) => {
   if (state.some((value, i) => value !== old[i])) void start()
 })
 </script>

@@ -235,6 +235,7 @@ export const DEMO_SERVICES: HassServices = {
     update_item: { name: 'Update item', fields: { item: {}, rename: {}, status: {} }, ...target },
     remove_item: { name: 'Remove item', fields: { item: {} }, ...target },
     remove_completed_items: { name: 'Remove completed items', fields: {}, ...target },
+    move_item: { name: 'Move item', fields: { item: {}, previous_uid: {} }, ...target },
   },
   counter: {
     increment: { name: 'Increment', fields: {}, ...target },

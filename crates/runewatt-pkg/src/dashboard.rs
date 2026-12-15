@@ -1291,9 +1291,10 @@ pub fn rewrite_card_assets(d: &mut Value, map: &std::collections::BTreeMap<Strin
     }
 }
 
-/// What a to-do card does to its list: add, check off, rename, remove and clear done items.
+/// What a to-do card does to its list: add, check off, rename, reorder, remove and clear done
+/// items.
 pub const TODO_SERVICES: &[&str] =
-    &["todo.add_item", "todo.update_item", "todo.remove_item", "todo.remove_completed_items"];
+    &["todo.add_item", "todo.update_item", "todo.remove_item", "todo.remove_completed_items", "todo.move_item"];
 
 /// Whether a dashboard (or a template or theme) has a card of type `ty`, or styles one: how a
 /// package's required format is worked out (1.3 added `todo`, 1.4 `people`).

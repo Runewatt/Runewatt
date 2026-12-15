@@ -5106,6 +5106,7 @@
   "tdc.clear": "Rensa klara",
   "tdc.check": "Bocka av {name}",
   "tdc.uncheck": "Sätt tillbaka {name} på listan",
+  "tdc.move": "Flytta {name}: dra, eller använd piltangenterna",
   "tdc.failed": "Listan ändrades inte.",
   "tdc.unavailable": "Listan kan inte läsas just nu.",
   "tdc.loading": "Läser listan…",

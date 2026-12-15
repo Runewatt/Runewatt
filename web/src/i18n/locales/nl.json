@@ -5106,6 +5106,7 @@
   "tdc.clear": "Klaar wissen",
   "tdc.check": "{name} afvinken",
   "tdc.uncheck": "{name} terug op de lijst zetten",
+  "tdc.move": "{name} verplaatsen: sleep, of gebruik de pijltjestoetsen",
   "tdc.failed": "De lijst is niet veranderd.",
   "tdc.unavailable": "De lijst kan nu niet worden gelezen.",
   "tdc.loading": "Lijst lezen…",

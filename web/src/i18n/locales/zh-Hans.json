@@ -4958,6 +4958,7 @@
   "tdc.clear": "清除已完成",
   "tdc.check": "勾选 {name}",
   "tdc.uncheck": "把 {name} 放回清单",
+  "tdc.move": "移动 {name}：拖动，或使用方向键",
   "tdc.failed": "清单没有变化。",
   "tdc.unavailable": "现在无法读取清单。",
   "tdc.loading": "正在读取清单…",

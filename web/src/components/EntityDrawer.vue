@@ -56,7 +56,8 @@ const isCamera = computed(() => !!entity.value && domainOf(entity.value.entity_i
 // Who made the last change, from the activity log (kept with history, so it survives restarts).
 const lastChange = ref<ActivityEntry | null>(null)
 watch(
-  () => [entity.value?.entity_id, entity.value?.last_changed] as const,
+  // Compared one by one: an attribute update (a power reading each second) isn't a change.
+  [() => entity.value?.entity_id, () => entity.value?.last_changed] as const,
   async ([id, changed]) => {
     lastChange.value = null
     const c = hass.conn

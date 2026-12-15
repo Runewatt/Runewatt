@@ -5230,6 +5230,7 @@
   "tdc.clear": "Quitar los hechos",
   "tdc.check": "Marcar {name}",
   "tdc.uncheck": "Volver a poner {name} en la lista",
+  "tdc.move": "Mover {name}: arrastra o usa las flechas",
   "tdc.failed": "La lista no ha cambiado.",
   "tdc.unavailable": "Ahora mismo no se puede leer la lista.",
   "tdc.loading": "Leyendo la lista…",

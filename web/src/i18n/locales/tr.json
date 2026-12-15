@@ -5099,6 +5099,7 @@
   "tdc.clear": "Tamamlananları temizle",
   "tdc.check": "{name} öğesini işaretle",
   "tdc.uncheck": "{name} öğesini listeye geri koy",
+  "tdc.move": "{name} öğesini taşı: sürükleyin ya da ok tuşlarını kullanın",
   "tdc.failed": "Liste değişmedi.",
   "tdc.unavailable": "Liste şu anda okunamıyor.",
   "tdc.loading": "Liste okunuyor…",

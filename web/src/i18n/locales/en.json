@@ -5111,6 +5111,7 @@
   "tdc.clear": "Clear done",
   "tdc.check": "Check off {name}",
   "tdc.uncheck": "Put {name} back on the list",
+  "tdc.move": "Move {name}: drag, or use the arrow keys",
   "tdc.failed": "The list didn't change.",
   "tdc.unavailable": "The list can't be read right now.",
   "tdc.loading": "Reading the list…",

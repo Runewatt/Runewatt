@@ -23,8 +23,8 @@ use std::sync::Arc;
 pub(super) const MAX_LIST_ITEMS: usize = 1_000;
 /// The most bytes one list takes when stored.
 const MAX_LIST_BYTES: usize = 1024 * 1024;
-/// The to-do features a list has: add, remove, change, due dates and times, descriptions.
-pub(super) const FEATURES: u64 = 1 | 2 | 4 | 16 | 32 | 64;
+/// The to-do features a list has: add, remove, change, move, due dates and times, descriptions.
+pub(super) const FEATURES: u64 = 1 | 2 | 4 | 8 | 16 | 32 | 64;
 
 /// One list's items, as kept.
 #[derive(Debug, Default)]
@@ -127,9 +127,9 @@ fn set_details(item: &mut Item, data: &Map<String, Value>) {
     }
 }
 
-/// Make a change (`add_item`, `update_item`, `remove_item`, `remove_completed_items`) to a
-/// list's items, already checked by the to-do router. Changed items get revision `rev`. Returns
-/// whether anything changed.
+/// Make a change (`add_item`, `update_item`, `remove_item`, `remove_completed_items`,
+/// `move_item`) to a list's items, already checked by the to-do router. Changed items get
+/// revision `rev`. Returns whether anything changed.
 pub(super) fn apply(
     items: &mut Vec<Item>,
     service: &str,
@@ -177,6 +177,29 @@ pub(super) fn apply(
             let at = find(items, key())?;
             fresh(items, at)?;
             items.remove(at);
+        }
+        "move_item" => {
+            let uid = |key: &str| {
+                items.iter().position(|i| i.get("uid").and_then(Value::as_str) == Some(key)).ok_or_else(|| {
+                    ServiceError::Validation("That item isn't on the list any more: reload it and try again".into())
+                })
+            };
+            let from = uid(key())?;
+            let after = match data.get("previous_uid").and_then(Value::as_str) {
+                Some(p) if p == key() => return Err(ServiceError::Validation("An item can't go after itself".into())),
+                Some(p) => Some(uid(p)?),
+                None => None,
+            };
+            let to = match after {
+                Some(a) if a < from => a + 1,
+                Some(a) => a,
+                None => 0,
+            };
+            if to == from {
+                return Ok(false);
+            }
+            let item = items.remove(from);
+            items.insert(to, item);
         }
         "remove_completed_items" => {
             let before = items.len();
@@ -364,5 +387,30 @@ mod tests {
         assert_eq!(list.open(), 1);
         assert_eq!(list.with_status(&["completed"]).len(), 0);
         assert!(!List::load(Some(dir.path()), "other").unreadable);
+    }
+
+    #[test]
+    fn items_move_after_another_or_to_the_top() {
+        let mut items = Vec::new();
+        for (n, name) in ["Milk", "Eggs", "Bread", "Jam"].iter().enumerate() {
+            apply(&mut items, "add_item", &data(json!({"item": name})), n as u64).unwrap();
+        }
+        let uid = |items: &[Item], n: usize| items[n]["uid"].as_str().unwrap().to_owned();
+        let (milk, bread, jam) = (uid(&items, 0), uid(&items, 2), uid(&items, 3));
+        // Down: Milk after Bread.
+        assert!(apply(&mut items, "move_item", &data(json!({"item": milk, "previous_uid": bread})), 5).unwrap());
+        assert_eq!(summaries(&items), ["Eggs", "Bread", "Milk", "Jam"]);
+        // Up: Jam after Eggs.
+        let eggs = uid(&items, 0);
+        assert!(apply(&mut items, "move_item", &data(json!({"item": jam, "previous_uid": eggs})), 6).unwrap());
+        assert_eq!(summaries(&items), ["Eggs", "Jam", "Bread", "Milk"]);
+        // To the top, with no item before it.
+        assert!(apply(&mut items, "move_item", &data(json!({"item": milk})), 7).unwrap());
+        assert_eq!(summaries(&items), ["Milk", "Eggs", "Jam", "Bread"]);
+        // Where it already is: nothing changes.
+        assert!(!apply(&mut items, "move_item", &data(json!({"item": milk})), 8).unwrap());
+        assert!(apply(&mut items, "move_item", &data(json!({"item": milk, "previous_uid": milk})), 8).is_err());
+        assert!(apply(&mut items, "move_item", &data(json!({"item": "Milk"})), 8).is_err(), "by uid only");
+        assert!(apply(&mut items, "move_item", &data(json!({"item": milk, "previous_uid": "gone"})), 8).is_err());
     }
 }

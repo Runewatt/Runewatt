@@ -20,7 +20,7 @@ const releaseUrl = computed(() => {
 })
 // A successful request is not an installation report. Avoid duplicate clicks while waiting.
 const sent = ref(false)
-watch(() => [props.entity.entity_id, attrs.value.installed_version, attrs.value.latest_version, attrs.value.in_progress, attrs.value.update_percentage], () => { sent.value = false })
+watch([() => props.entity.entity_id, () => attrs.value.installed_version, () => attrs.value.latest_version, () => attrs.value.in_progress, () => attrs.value.update_percentage], () => { sent.value = false })
 function send(service: 'install' | 'skip' | 'clear_skipped') {
   if (disabled.value || busy.any.value || (service === 'install' && (!installable.value || !available.value || sent.value))) return
   const id = props.entity.entity_id, installed = attrs.value.installed_version, latest = attrs.value.latest_version

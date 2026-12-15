@@ -163,6 +163,8 @@ fn core_commands() -> Vec<WsCommandSpec> {
         WsCommandSpec::new("todo/item/subscribe", Need::StatesRead, "To-do items initially and when the provider's item revision changes")
             .params(obj(json!({"entity_id":{"type":"string"}}), &["entity_id"]))
             .subscription(),
+        WsCommandSpec::new("todo/item/move", Need::ServicesCall, "Move a to-do item after another (previous_uid) or to the top: todo.move_item on a list that can reorder")
+            .params(obj(json!({"entity_id":{"type":"string"},"uid":{"type":"string"},"previous_uid":{"type":["string","null"]}}), &["entity_id", "uid"])),
         WsCommandSpec::new("config/entity_registry/list", Need::Browse, "Entity registry (filtered to readable entities unless registry:read)"),
         WsCommandSpec::new("config/entity_registry/get", Need::Browse, "One entity registry entry")
             .params(obj(json!({"entity_id": {"type": "string"}}), &["entity_id"])),
@@ -622,6 +624,16 @@ impl Connection {
             "runewatt/calendars/events" => self.calendar_events(id, &msg),
             "todo/item/list" => self.todo_items(id, &msg, false),
             "todo/item/subscribe" => self.todo_items(id, &msg, true),
+            // HA's command, as a call to `todo.move_item`, with that service's checks.
+            "todo/item/move" => {
+                let mut data = json!({"item": msg.get("uid").cloned().unwrap_or(Value::Null)});
+                if let Some(p) = msg.get("previous_uid").filter(|p| !p.is_null()) {
+                    data["previous_uid"] = p.clone();
+                }
+                let call = json!({"domain": "todo", "service": "move_item", "service_data": data,
+                    "target": {"entity_id": msg.get("entity_id").cloned().unwrap_or(Value::Null)}});
+                self.call_service(id, &call);
+            }
             "config/entity_registry/list" => {
                 self.out.send(result(id, entity_registry_json(h, &scopes)));
             }

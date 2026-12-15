@@ -576,7 +576,7 @@ export class RegistriesMock {
     switch (domain) {
       case 'todo': {
         const items = this.lists.get(`todo.${item.id}`) ?? []
-        Object.assign(attrs, { supported_features: 119, supports_revision: true, items_revision: String(this.listRevision) })
+        Object.assign(attrs, { supported_features: 127, supports_revision: true, items_revision: String(this.listRevision) })
         return [String(items.filter((i) => i.status === 'needs_action').length), attrs]
       }
       case 'input_boolean': return [item.initial ? 'on' : 'off', attrs]
@@ -847,6 +847,15 @@ export class RegistriesMock {
       case 'remove_completed_items':
         items.splice(0, items.length, ...items.filter((i) => i.status !== 'completed'))
         break
+      case 'move_item': {
+        const from = items.findIndex((i) => i.uid === data.item)
+        if (from < 0) fail("That item isn't on the list any more: reload it and try again")
+        const [item] = items.splice(from, 1)
+        const after = data.previous_uid === undefined ? -1 : items.findIndex((i) => i.uid === data.previous_uid)
+        if (data.previous_uid !== undefined && after < 0) fail("That item isn't on the list any more: reload it and try again")
+        items.splice(after + 1, 0, item!)
+        break
+      }
       default:
         fail(`todo.${service} is not supported in demo mode`)
     }

@@ -5106,6 +5106,7 @@
   "tdc.clear": "Erledigte entfernen",
   "tdc.check": "{name} abhaken",
   "tdc.uncheck": "{name} wieder auf die Liste setzen",
+  "tdc.move": "{name} verschieben: ziehen oder die Pfeiltasten verwenden",
   "tdc.failed": "Die Liste wurde nicht geändert.",
   "tdc.unavailable": "Die Liste kann gerade nicht gelesen werden.",
   "tdc.loading": "Liste wird gelesen…",

@@ -5103,6 +5103,7 @@
   "tdc.clear": "Poista tehdyt",
   "tdc.check": "Kuittaa {name}",
   "tdc.uncheck": "Palauta {name} listalle",
+  "tdc.move": "Siirrä {name}: vedä tai käytä nuolinäppäimiä",
   "tdc.failed": "Lista ei muuttunut.",
   "tdc.unavailable": "Listaa ei voi lukea juuri nyt.",
   "tdc.loading": "Luetaan listaa…",

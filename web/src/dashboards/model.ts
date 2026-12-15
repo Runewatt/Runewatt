@@ -884,7 +884,7 @@ export function cardCalls(c: Card): CardAction[] {
 }
 
 /** What a to-do card does to its list (the Rust validator has the same list). */
-export const TODO_SERVICES = ['todo.add_item', 'todo.update_item', 'todo.remove_item', 'todo.remove_completed_items']
+export const TODO_SERVICES = ['todo.add_item', 'todo.update_item', 'todo.remove_item', 'todo.remove_completed_items', 'todo.move_item']
 
 /** Every service a dashboard's cards can call: (service, sensitive). */
 export function dashboardActions(d: Dashboard): { service: string; sensitive: boolean }[] {

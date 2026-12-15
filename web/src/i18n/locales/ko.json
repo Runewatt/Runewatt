@@ -4958,6 +4958,7 @@
   "tdc.clear": "완료 항목 지우기",
   "tdc.check": "{name} 체크",
   "tdc.uncheck": "{name}을(를) 목록에 다시 넣기",
+  "tdc.move": "{name} 이동: 끌거나 화살표 키를 사용하세요",
   "tdc.failed": "목록이 바뀌지 않았습니다.",
   "tdc.unavailable": "지금은 목록을 읽을 수 없습니다.",
   "tdc.loading": "목록을 읽는 중…",

@@ -651,7 +651,7 @@ async fn a_shared_list_is_changed_from_anywhere_kept_and_deleted_with_its_items(
     let bad = ws.cmd(json!({"type": "todo/create", "name": "Chores", "options": ["a"]})).await;
     assert_eq!(bad["success"], false, "a list has only a name and an icon: {bad}");
     assert_eq!(state(&s, "todo.groceries").as_deref(), Some("0"));
-    assert_eq!(attr(&s, "todo.groceries", "supported_features"), json!(119));
+    assert_eq!(attr(&s, "todo.groceries", "supported_features"), json!(127));
 
     // A second screen follows the list while the first adds to it.
     let mut other = Client::connect(&s, &owner).await;
@@ -689,6 +689,17 @@ async fn a_shared_list_is_changed_from_anywhere_kept_and_deleted_with_its_items(
     assert_eq!(state(&s, "todo.groceries").as_deref(), Some("1"));
     let items = list_items(&mut ws, "todo.groceries").await;
     assert_eq!(items.iter().map(|i| i["status"].as_str().unwrap()).collect::<Vec<_>>(), ["completed", "needs_action"]);
+
+    // Put in order, as HA's frontend does it: Eggs to the top, then Milk after it.
+    let (milk, eggs) = (items[0]["uid"].clone(), items[1]["uid"].clone());
+    ws.ok(json!({"type": "todo/item/move", "entity_id": "todo.groceries", "uid": eggs})).await;
+    let order = |items: &[Value]| items.iter().map(|i| i["summary"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+    assert_eq!(order(&list_items(&mut ws, "todo.groceries").await), ["Eggs", "Milk"]);
+    let back = json!({"entity_id": "todo.groceries", "item": eggs, "previous_uid": milk});
+    assert_eq!(call(&s, &owner, "todo.move_item", back).await, 200);
+    assert_eq!(order(&list_items(&mut ws, "todo.groceries").await), ["Milk", "Eggs"]);
+    let gone = ws.cmd(json!({"type": "todo/item/move", "entity_id": "todo.groceries", "uid": "nope"})).await;
+    assert_eq!(gone["success"], false, "{gone}");
     let clear = json!({"entity_id": "todo.groceries"});
     assert_eq!(call(&s, &owner, "todo.remove_completed_items", clear).await, 200);
     let items = list_items(&mut ws, "todo.groceries").await;

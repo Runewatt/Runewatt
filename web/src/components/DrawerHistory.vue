@@ -66,7 +66,7 @@ async function fetch() {
     if (n === asked) loading.value = false
   }
 }
-watch(() => [props.entity.entity_id, span.value, props.numeric, !!hass.conn] as const, fetch, { immediate: true })
+watch([() => props.entity.entity_id, () => span.value, () => props.numeric, () => !!hass.conn] as const, fetch, { immediate: true })
 
 // New states are added as they come.
 watch(

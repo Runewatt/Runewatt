@@ -12,6 +12,7 @@ the [CalDAV Tasks provider](../plugins/caldav-todo/README.md).
 | `todo.update_item` | Required `item` UID or unique title; at least one of `rename`, `status`, `description`, `due_date`, `due_datetime`. |
 | `todo.remove_item` | Required `item` UID or unique title. |
 | `todo.remove_completed_items` | No fields. |
+| `todo.move_item` | Required `item` UID; optional `previous_uid`, the item it goes after (first without one). One list only, and only lists advertising the move feature (8): shared lists do. |
 
 Select one or more `todo` entities using normal action targets. Providers receive only
 their own entities. Read results are keyed by entity ID, each containing `items` with
@@ -47,6 +48,10 @@ WebSocket `todo/item/list` accepts `entity_id` and returns `{"items":[...]}`, in
 both statuses. `todo/item/subscribe` acknowledges the subscription then sends the same
 shape on changes. Standard `unsubscribe_events` closes it. Both require only
 `states:read` for that specific entity; they do not grant write access.
+
+HA's `todo/item/move` (`entity_id`, `uid`, optional `previous_uid`) is `todo.move_item`, with
+the same permission checks as calling it. The To-do list card moves items by dragging their
+handle, or with the arrow keys on it.
 
 Providers set `items_revision` whenever task data or item revisions change, even if
 the number of incomplete tasks remains constant. State or timezone changes also cause

@@ -5106,6 +5106,7 @@
   "tdc.clear": "Ryd færdige",
   "tdc.check": "Kryds {name} af",
   "tdc.uncheck": "Sæt {name} tilbage på listen",
+  "tdc.move": "Flyt {name}: træk, eller brug piletasterne",
   "tdc.failed": "Listen blev ikke ændret.",
   "tdc.unavailable": "Listen kan ikke læses lige nu.",
   "tdc.loading": "Læser listen…",

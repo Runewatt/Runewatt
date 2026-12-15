@@ -37,7 +37,7 @@ afterEach(() => {
 const list = (open: number): HassEntity => ({
   entity_id: 'todo.groceries',
   state: String(open),
-  attributes: { friendly_name: 'Groceries', supported_features: 119, supports_revision: true },
+  attributes: { friendly_name: 'Groceries', supported_features: 127, supports_revision: true },
   last_changed: '',
   last_updated: '',
   context: { id: '', parent_id: null, user_id: null },
@@ -128,5 +128,47 @@ describe('to-do list card', () => {
     await flush()
     expect(el.querySelector('.note')?.textContent).toBe("The list can't be read right now.")
     expect(el.querySelector<HTMLInputElement>('.add input')!.disabled).toBe(true)
+  })
+
+  it('moves an item with the arrow keys or by dragging, at once, then tells the server where', async () => {
+    state.entities = { 'todo.groceries': list(3) }
+    const el = await mount()
+    const open = (uid: string, summary: string): Item => ({ uid, summary, status: 'needs_action' })
+    subs.push!({ items: [open('a', 'Milk'), open('b', 'Eggs'), { uid: 'x', summary: 'Jam', status: 'completed' }, open('c', 'Bread')] })
+    await flush()
+    state.callService.mockResolvedValue(undefined)
+    const grip = (n: number) => el.querySelectorAll<HTMLButtonElement>('.items:not(.done) .grip')[n]!
+
+    grip(0).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    await flush()
+    expect(texts(el)).toEqual(['Eggs', 'Milk', 'Bread'])
+    expect(state.callService).toHaveBeenLastCalledWith('todo', 'move_item', { item: 'a', previous_uid: 'b' }, { entity_id: 'todo.groceries' }, { quiet: true })
+
+    // The server shows it; then Bread is dragged to the top.
+    subs.push!({ items: [open('b', 'Eggs'), open('a', 'Milk'), { uid: 'x', summary: 'Jam', status: 'completed' }, open('c', 'Bread')] })
+    await flush()
+    const rows = [...el.querySelectorAll<HTMLElement>('.items:not(.done) li[data-uid]')]
+    rows.forEach((li, n) => (li.getBoundingClientRect = () => ({ top: n * 30, height: 30, bottom: n * 30 + 30 }) as DOMRect))
+    const pointer = (type: string, y: number) => {
+      const e = new MouseEvent(type, { bubbles: true, clientY: y, button: 0 }) as PointerEvent
+      Object.defineProperty(e, 'pointerId', { value: 1 })
+      grip(2).dispatchEvent(e)
+    }
+    pointer('pointerdown', 75)
+    pointer('pointermove', 5)
+    await flush()
+    expect(texts(el)).toEqual(['Bread', 'Eggs', 'Milk'])
+    pointer('pointerup', 5)
+    await flush()
+    expect(state.callService).toHaveBeenLastCalledWith('todo', 'move_item', { item: 'c' }, { entity_id: 'todo.groceries' }, { quiet: true })
+
+    // Refused: back as the server has it, and said.
+    subs.push!({ items: [open('c', 'Bread'), open('b', 'Eggs'), open('a', 'Milk'), { uid: 'x', summary: 'Jam', status: 'completed' }] })
+    await flush()
+    state.callService.mockRejectedValueOnce(new Error('Nope'))
+    grip(1).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+    await flush()
+    expect(toasts.push).toHaveBeenCalledWith('Nope', 'error')
+    expect(texts(el)).toEqual(['Bread', 'Eggs', 'Milk'])
   })
 })

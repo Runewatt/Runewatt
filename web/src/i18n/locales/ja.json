@@ -4958,6 +4958,7 @@
   "tdc.clear": "完了を消去",
   "tdc.check": "{name} をチェック",
   "tdc.uncheck": "{name} をリストに戻す",
+  "tdc.move": "{name} を移動: ドラッグするか矢印キーを使います",
   "tdc.failed": "リストは変更されませんでした。",
   "tdc.unavailable": "今はリストを読み込めません。",
   "tdc.loading": "リストを読み込み中…",

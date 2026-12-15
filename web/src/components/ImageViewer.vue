@@ -36,7 +36,7 @@ async function read() {
     if (current !== generation && ready.value && !stopped) schedule()
   }
 }
-watch(() => [props.entity.entity_id, props.entity.state, props.entity.attributes.image_revision, ready.value], changed, { immediate: true })
+watch([() => props.entity.entity_id, () => props.entity.state, () => props.entity.attributes.image_revision, () => ready.value], changed, { immediate: true })
 onBeforeUnmount(() => { stopped = true; generation++; if (timer) clearTimeout(timer) })
 </script>
 <template>

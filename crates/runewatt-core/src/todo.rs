@@ -37,6 +37,9 @@ pub fn normalize_action<T: TimeZone>(
         "update_item" => &["item", "rename", "status", "due_date", "due_datetime", "description", "expected_revision"],
         "remove_item" => &["item", "expected_revision"],
         "remove_completed_items" => &[],
+        // A Runewatt extension, HA's `todo/item/move`: put `item` just after `previous_uid`, or
+        // first without one. Only lists with the move feature (8) take it.
+        "move_item" => &["item", "previous_uid"],
         _ => return Err(invalid("Unknown to-do action")),
     };
     if data.keys().any(|k| !fields.contains(&k.as_str()) && !TARGET_KEYS.contains(&k.as_str())) {
@@ -55,7 +58,7 @@ pub fn normalize_action<T: TimeZone>(
         data.insert("status".into(), json!(values));
         return Ok(());
     }
-    if matches!(service, "add_item" | "update_item" | "remove_item")
+    if matches!(service, "add_item" | "update_item" | "remove_item" | "move_item")
         && !data.get("item").is_some_and(|v| text(v, 1024, false, false))
     {
         return Err(invalid("Enter an item name or UID, at most 1024 bytes"));
@@ -76,6 +79,9 @@ pub fn normalize_action<T: TimeZone>(
         .is_some_and(|v| !(text(v, 8192, true, true) || (service == "update_item" && v.is_null())))
     {
         return Err(invalid("Item descriptions must be text of at most 8 KiB"));
+    }
+    if data.get("previous_uid").is_some_and(|v| !(v.is_null() || text(v, 1024, false, false))) {
+        return Err(invalid("Invalid previous item UID"));
     }
     if data.get("expected_revision").is_some_and(|v| !text(v, 1024, false, false)) {
         return Err(invalid("Invalid expected item revision"));

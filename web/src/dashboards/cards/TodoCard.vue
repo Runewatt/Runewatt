@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
 import type { Card } from '../types'
 import CardMissing from './CardMissing.vue'
@@ -40,6 +40,7 @@ const live = computed(
 const canAdd = computed(() => can(1, 'add_item'))
 const canCheck = computed(() => can(4, 'update_item'))
 const canClear = computed(() => can(2, 'remove_completed_items'))
+const canMove = computed(() => can(8, 'move_item'))
 
 // Changes not yet shown back by the server. A sent one goes at the next list the server sends
 // (which has it), or after a while if none comes.
@@ -53,14 +54,25 @@ function later(fn: () => void) {
   timers.add(timer)
 }
 onBeforeUnmount(() => timers.forEach(clearTimeout))
+// The order of the open items while one is dragged, and after a move until the server shows it.
+const dragged = ref<{ uid: string; uids: string[]; from: string[] } | null>(null)
+const moved = ref<{ uids: string[]; sent: boolean; n: number } | null>(null)
+let moves = 0
 watch(events, () => {
   adding.value = adding.value.filter((a) => !a.sent)
   flips.value = Object.fromEntries(Object.entries(flips.value).filter(([, f]) => !f.sent))
+  if (moved.value?.sent) moved.value = null
 })
-watch(id, () => { adding.value = []; flips.value = {} })
+watch(id, () => { adding.value = []; flips.value = {}; dragged.value = null; moved.value = null })
 
 const shown = computed(() => (items.value ?? []).map((i) => (flips.value[i.uid] ? { ...i, status: flips.value[i.uid]!.status } : i)))
-const open = computed(() => shown.value.filter((i) => i.status !== 'completed'))
+const open = computed(() => {
+  const list = shown.value.filter((i) => i.status !== 'completed')
+  const uids = dragged.value?.uids ?? moved.value?.uids
+  if (!uids) return list
+  const at = new Map(uids.map((u, n) => [u, n]))
+  return [...list].sort((a, b) => (at.get(a.uid) ?? Infinity) - (at.get(b.uid) ?? Infinity))
+})
 const done = computed(() => shown.value.filter((i) => i.status === 'completed'))
 const openCount = computed(() => open.value.length + adding.value.length)
 const showDone = ref(false)
@@ -114,6 +126,64 @@ async function check(item: TodoItem) {
   }
 }
 
+/** Put an item where it now is in `uids`: just after the open item before it, or first. */
+async function place(uid: string, uids: string[]) {
+  const at = uids.indexOf(uid)
+  const previous = at > 0 ? uids[at - 1] : undefined
+  const n = ++moves
+  moved.value = { uids, sent: false, n }
+  try {
+    await call('move_item', previous ? { item: uid, previous_uid: previous } : { item: uid })
+    if (moved.value?.n === n) moved.value = { uids, sent: true, n }
+    later(() => { if (moved.value?.n === n) moved.value = null })
+  } catch (e) {
+    if (moved.value?.n === n) moved.value = null
+    refused(e)
+  }
+}
+
+/** Arrow keys on an item's handle move it up or down one. */
+function step(item: TodoItem, e: KeyboardEvent) {
+  const by = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0
+  if (!by || !live.value || !canMove.value) return
+  e.preventDefault()
+  const uids = open.value.map((i) => i.uid)
+  const from = uids.indexOf(item.uid)
+  const to = from + by
+  if (from < 0 || to < 0 || to >= uids.length) return
+  uids.splice(from, 1)
+  uids.splice(to, 0, item.uid)
+  void place(item.uid, uids)
+  // Moving the row in the page takes the focus off its handle: give it back.
+  void nextTick(() => [...(openList.value?.querySelectorAll<HTMLElement>('li[data-uid]') ?? [])].find((li) => li.dataset.uid === item.uid)?.querySelector<HTMLElement>('.grip')?.focus())
+}
+
+// Dragging by the handle: the item takes the place the pointer is over as it goes, and is
+// put there when let go.
+const openList = ref<HTMLElement | null>(null)
+function grab(item: TodoItem, e: PointerEvent) {
+  if (!live.value || !canMove.value || e.button !== 0) return
+  e.preventDefault()
+  ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
+  const uids = open.value.map((i) => i.uid)
+  dragged.value = { uid: item.uid, uids, from: uids }
+}
+function drag(e: PointerEvent) {
+  const d = dragged.value
+  if (!d || !openList.value) return
+  const others = [...openList.value.querySelectorAll<HTMLElement>('li[data-uid]')].filter((li) => li.dataset.uid !== d.uid)
+  const to = others.filter((li) => { const r = li.getBoundingClientRect(); return r.top + r.height / 2 < e.clientY }).length
+  const uids = d.uids.filter((u) => u !== d.uid)
+  uids.splice(to, 0, d.uid)
+  if (uids.some((u, n) => u !== d.uids[n])) dragged.value = { ...d, uids }
+}
+function drop() {
+  const d = dragged.value
+  if (!d) return
+  dragged.value = null
+  if (d.uids.some((u, n) => u !== d.from[n])) void place(d.uid, d.uids)
+}
+
 async function clearDone() {
   if (!live.value || !canClear.value || clearing.value) return
   clearing.value = true
@@ -149,8 +219,8 @@ async function clearDone() {
     <p v-if="failed || ['unavailable', 'unknown'].includes(entity.state)" class="note" role="status">{{ t('tdc.unavailable') }}</p>
     <p v-else-if="items === null" class="note" role="status">{{ t('tdc.loading') }}</p>
     <p v-else-if="!openCount && !done.length" class="note">{{ t('tdc.empty') }}</p>
-    <ul class="items">
-      <li v-for="item in open" :key="item.uid">
+    <ul ref="openList" class="items">
+      <li v-for="item in open" :key="item.uid" :data-uid="item.uid" :class="{ lifted: dragged?.uid === item.uid }">
         <button
           class="check"
           type="button"
@@ -162,6 +232,20 @@ async function clearDone() {
         />
         <button v-if="hass.mode !== 'share'" class="text" type="button" @click="ui.openEntity(entity.entity_id)">{{ item.summary }}</button>
         <span v-else class="text">{{ item.summary }}</span>
+        <button
+          v-if="canMove && open.length > 1"
+          class="grip"
+          type="button"
+          :aria-label="t('tdc.move', { name: item.summary })"
+          :title="t('tdc.move', { name: item.summary })"
+          aria-keyshortcuts="ArrowUp ArrowDown"
+          :disabled="!live"
+          @keydown="step(item, $event)"
+          @pointerdown="grab(item, $event)"
+          @pointermove="drag"
+          @pointerup="drop"
+          @pointercancel="drop"
+        ><Icon name="drag" :size="16" /></button>
       </li>
       <li v-for="a in adding" :key="`new-${a.key}`" class="pending">
         <span class="check" aria-hidden="true" />
@@ -259,6 +343,24 @@ async function clearDone() {
   overflow-wrap: anywhere;
 }
 .pending { opacity: .55; }
+.grip {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--ink-faint);
+  cursor: grab;
+  touch-action: none;
+}
+.grip:not(:disabled):hover, .grip:focus-visible { color: var(--ink); }
+.grip:disabled { opacity: .4; }
+.lifted { background: var(--surface-2); }
+.lifted .grip { cursor: grabbing; color: var(--ink); }
 .done .text { text-decoration: line-through; color: var(--ink-muted); }
 .done-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .fold, .clear {

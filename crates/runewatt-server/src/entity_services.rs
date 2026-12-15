@@ -101,7 +101,7 @@ pub fn standard_services(domain: &str) -> &'static [&'static str] {
         "timer" => &["start", "pause", "cancel", "finish", "change"],
         "schedule" => &["get_schedule"],
         "calendar" => &["get_events"],
-        "todo" => &["get_items", "add_item", "update_item", "remove_item", "remove_completed_items"],
+        "todo" => &["get_items", "add_item", "update_item", "remove_item", "remove_completed_items", "move_item"],
         "text" | "input_text" | "date" | "time" | "datetime" => &["set_value"],
         "scene" => &["turn_on"],
         "notify" => &["send_message"],
@@ -156,6 +156,10 @@ fn describe(domain: &str, service: &str) -> ServiceDescription {
             "due_datetime": field(json!({"datetime":{}})),
             "description": field(json!({"text":{"multiline":true}})),
             "expected_revision": field(json!({"text":{}})),
+        }),
+        ("todo", "move_item") => json!({
+            "item": {"required":true,"description":"The UID of the item to move","selector":{"text":{}}},
+            "previous_uid": {"description":"The UID of the item it goes after; leave out to put it first","selector":{"text":{}}},
         }),
         ("todo", "remove_item") => json!({
             "item": {"required":true,"selector":{"text":{}}},
@@ -687,6 +691,16 @@ impl EntityServiceRouter {
         let targets: HashSet<_> = call.targets().iter().filter(|e| e.domain() == "todo").cloned().collect();
         if targets.is_empty() || targets.len() > 256 {
             return Err(ServiceError::Validation("Select between 1 and 256 to-do lists".into()));
+        }
+        if call.service == "move_item"
+            && (targets.len() != 1
+                || targets.iter().any(|id| {
+                    self.runewatt.states.get(id).is_none_or(|s| {
+                        s.attributes.get("supported_features").and_then(Value::as_u64).unwrap_or(0) & 8 == 0
+                    })
+                }))
+        {
+            return Err(ServiceError::Validation("Moving an item needs one list that can reorder its items".into()));
         }
         if call.data.contains_key("expected_revision")
             && targets.iter().any(|id| {

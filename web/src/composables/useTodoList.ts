@@ -22,7 +22,9 @@ export function useTodoList(entityId: () => string | undefined) {
   const failed = ref(false)
   const events = ref(0)
   watch(
-    () => [entityId(), hass.conn] as const,
+    // Two sources, compared one by one: one getter giving a new array each time would start
+    // over (and read the whole list again) on every change to the list's state.
+    [entityId, () => hass.conn] as const,
     ([id, conn], _, cleanup) => {
       items.value = null
       failed.value = false

@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.64 (2026-12-15)
+
+- Shared lists can be put in order: drag an item by its handle on the To-do list card, or use the arrow keys on the handle. New todo.move_item action, and Home Assistant's todo/item/move.
+- Faster: a list on screen no longer reads itself again from scratch at every change, and an open entity panel no longer fetches its history and last-change details again at every attribute update (a power reading each second).
+- Fixed: an alarm code or IR code being typed was cleared when the device sent an unrelated update, and an update's Install button became clickable again while an install was already requested.
+
 ## v0.9.63 (2026-12-15)
 
 - Announce: type a message in quick actions and choose Announce, or say "announce dinner is ready" ("... in the kitchen" for one room's speakers), and it's spoken on every speaker that's online, never TVs.

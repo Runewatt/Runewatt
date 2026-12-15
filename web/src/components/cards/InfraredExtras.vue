@@ -10,8 +10,8 @@ const receiver = computed(() => props.entity.attributes.device_class === 'receiv
 const disabled = computed(() => !!hass.stale || hass.mode === 'share' || props.entity.state === 'unavailable')
 const valid = computed(() => !!code.value.trim() && new TextEncoder().encode(code.value).length <= 56 * 1024 && Number.isInteger(repeats.value) && repeats.value >= 0 && repeats.value <= 32)
 let generation = 0
-watch(() => [props.entity.entity_id, props.entity.attributes.device_class], () => { generation++; code.value = ''; captured.value = ''; failed.value = false; busy.value = false; repeats.value = 0 })
-watch(() => [props.entity.state, props.entity.attributes.has_signal], () => { captured.value = '' })
+watch([() => props.entity.entity_id, () => props.entity.attributes.device_class], () => { generation++; code.value = ''; captured.value = ''; failed.value = false; busy.value = false; repeats.value = 0 })
+watch([() => props.entity.state, () => props.entity.attributes.has_signal], () => { captured.value = '' })
 async function send() {
   if (disabled.value || busy.value || receiver.value || !valid.value) return
   const current = generation; busy.value = true

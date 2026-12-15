@@ -53,7 +53,7 @@ export const NEWS: NewThing[] = [
   {
     id: 'shared-lists', date: '2026-12-15', where: '/settings/helpers', crumb: ['Settings', 'Helpers'],
     title: 'Shared lists, like the groceries',
-    body: 'Make a list, like Groceries or Chores, under Helpers, then put it on a dashboard with the new To-do list card. Anyone at any screen can add to it, check things off and clear what\'s done, and every other screen showing it changes at once. Lists live on your server, with no account anywhere, and a shared dashboard link with controls can edit them too. You can also use your voice: say "add milk to the groceries", "check off milk" or "what\'s on the groceries?"',
+    body: 'Make a list, like Groceries or Chores, under Helpers, then put it on a dashboard with the new To-do list card. Anyone at any screen can add to it, check things off and clear what\'s done, and every other screen showing it changes at once. Lists live on your server, with no account anywhere, and a shared dashboard link with controls can edit them too. Drag an item by its handle, or use the arrow keys on it, to put the list in order. You can also use your voice: say "add milk to the groceries", "check off milk" or "what\'s on the groceries?"',
   },
   {
     id: 'skyscape', date: '2026-12-15', where: '/settings', crumb: ['Settings', 'Appearance'],

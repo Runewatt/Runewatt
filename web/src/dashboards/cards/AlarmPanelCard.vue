@@ -35,7 +35,7 @@ const busy = computed(() => acting.value !== null)
 const refused = ref<{ message: string; service: string; label: string } | null>(null)
 const now = useNow(1000)
 const disabled = computed(() => !!hass.stale || e.value?.state === 'unavailable' || e.value?.state === 'disarming')
-watch(() => [props.card.entity, props.card.options?.modes?.join(','), e.value?.attributes.code_format, e.value?.attributes.supported_features, e.value?.attributes.code_arm_required, e.value?.attributes.code_disarm_required, e.value?.state], () => { code.value = ''; pending.value = null; refused.value = null })
+watch([() => props.card.entity, () => props.card.options?.modes?.join(','), () => e.value?.attributes.code_format, () => e.value?.attributes.supported_features, () => e.value?.attributes.code_arm_required, () => e.value?.attributes.code_disarm_required, () => e.value?.state], () => { code.value = ''; pending.value = null; refused.value = null })
 const armed = computed(() => !!e.value && e.value.state.startsWith('armed'))
 const STATE: Record<string, Key> = {
   disarmed: 'al.disarmed', armed_home: 'al.armed_home', armed_away: 'al.armed_away', armed_night: 'al.armed_night', armed_vacation: 'al.armed_vacation',

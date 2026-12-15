@@ -5230,6 +5230,7 @@
   "tdc.clear": "Limpar feitos",
   "tdc.check": "Assinalar {name}",
   "tdc.uncheck": "Devolver {name} à lista",
+  "tdc.move": "Mover {name}: arraste ou use as setas",
   "tdc.failed": "A lista não mudou.",
   "tdc.unavailable": "Não é possível ler a lista agora.",
   "tdc.loading": "A ler a lista…",

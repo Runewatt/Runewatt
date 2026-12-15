@@ -88,6 +88,27 @@ async fn todo_invalid_input_and_missing_owners_fail_before_writes() {
 }
 
 #[tokio::test]
+async fn todo_moves_go_only_to_one_list_that_can_reorder() {
+    let h = Runewatt::new_in_memory();
+    let router = EntityServiceRouter::new(h.clone());
+    let calls = Arc::new(AtomicUsize::new(0));
+    for (id, features) in [("todo.work", 1 | 2 | 4), ("todo.home", 1 | 2 | 4 | 8), ("todo.shop", 8)] {
+        let attrs = json!({"supported_features": features}).as_object().unwrap().clone();
+        h.states.set(EntityId::new(id).unwrap(), "0", attrs, SetStateOptions::default()).unwrap();
+        router.claim(EntityId::new(id).unwrap(), "a", answer(json!([]), calls.clone()));
+    }
+    let moved = |ids: &'static [&'static str]| call(&h, "move_item", ids, json!({"item":"one"}));
+    assert!(matches!(moved(&["todo.work"]).await, Err(ServiceError::Validation(_))), "no move feature");
+    assert!(matches!(moved(&["todo.home", "todo.shop"]).await, Err(ServiceError::Validation(_))), "one list");
+    let unknown = call(&h, "move_item", &["todo.home"], json!({"item":"one","status":"completed"})).await;
+    assert!(matches!(unknown, Err(ServiceError::Validation(_))));
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    moved(&["todo.home"]).await.unwrap();
+    call(&h, "move_item", &["todo.home"], json!({"item":"one","previous_uid":"two"})).await.unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
 async fn todo_failed_owner_cannot_be_hidden_by_a_successful_write() {
     let h = Runewatt::new_in_memory();
     let router = EntityServiceRouter::new(h.clone());
@@ -217,10 +238,12 @@ async fn todo_websocket_reads_are_scoped_and_subscriptions_follow_item_revisions
     assert_eq!(recv(&mut ws).await["event"]["items"].as_array().unwrap().len(), 2);
     send(&mut ws,json!({"id":4,"type":"call_service","domain":"todo","service":"remove_item","service_data":{"item":"one"},"target":{"entity_id":"todo.work"}})).await;
     assert_eq!(recv(&mut ws).await["error"]["code"], "unauthorized");
-    send(&mut ws, json!({"id":5,"type":"unsubscribe_events","subscription":3})).await;
+    send(&mut ws, json!({"id":5,"type":"todo/item/move","entity_id":"todo.work","uid":"one"})).await;
+    assert_eq!(recv(&mut ws).await["error"]["code"], "unauthorized", "moving is a change, as any other");
+    send(&mut ws, json!({"id":6,"type":"unsubscribe_events","subscription":3})).await;
     assert_eq!(recv(&mut ws).await["success"], true);
     set("todo.work", "unavailable", "four");
-    send(&mut ws, json!({"id":6,"type":"todo/item/subscribe","entity_id":"todo.work"})).await;
+    send(&mut ws, json!({"id":7,"type":"todo/item/subscribe","entity_id":"todo.work"})).await;
     assert_eq!(recv(&mut ws).await["success"], true);
     assert_eq!(recv(&mut ws).await["event"]["error"], "unavailable");
     set("todo.work", "1", "five");

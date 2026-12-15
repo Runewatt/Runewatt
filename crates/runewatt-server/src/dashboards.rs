@@ -1059,8 +1059,8 @@ fn share_controls(domain: &str) -> &'static [&'static str] {
         "vacuum" => &["start", "pause", "stop", "return_to_base"],
         "valve" => &["open_valve", "close_valve"],
         "siren" => &["turn_on", "turn_off"],
-        // A shared list: add to it, check things off, clear the done ones.
-        "todo" => &["add_item", "update_item", "remove_item", "remove_completed_items"],
+        // A shared list: add to it, check things off, put them in order, clear the done ones.
+        "todo" => &["add_item", "update_item", "remove_item", "remove_completed_items", "move_item"],
         _ => &[],
     }
 }
