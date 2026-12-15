@@ -90,7 +90,9 @@ impl FakeHttp for Server {
     fn handle(&mut self, r: &Req) -> Resp {
         let mut s = self.0.lock().unwrap();
         let p = params(r);
-        let method = r.path.strip_prefix("/rest/").and_then(|m| m.strip_suffix(".view")).unwrap_or(&r.path).to_owned();
+        // The API is under the server's own path, if any: `/navidrome/rest/<method>.view`.
+        let method =
+            r.path.rsplit_once("/rest/").and_then(|(_, m)| m.strip_suffix(".view")).unwrap_or(&r.path).to_owned();
         s.raw.push(format!("{} {}\n{}", r.method, r.url, String::from_utf8_lossy(&r.body)));
         s.seen.push((r.method.clone(), method.clone(), p.clone()));
         if let Some(f) = &s.fail {

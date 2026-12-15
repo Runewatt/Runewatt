@@ -41,6 +41,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'subsonic', date: '2026-12-15', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
+    title: 'Play your own music library on your speakers',
+    body: 'The new Subsonic plugin connects to the music server you run yourself, like Navidrome, Gonic, Airsonic-Advanced or Ampache. Search or browse your artists, albums and playlists from its page and play them on a speaker in your home, next, or at the end of the queue. Speakers get a short-lived address from Runewatt, never your server\'s sign-in.',
+  },
+  {
     id: 'voice-brain', date: '2026-12-15', where: '/settings/voice', crumb: ['Settings', 'Voice', 'Local AI'],
     title: 'Your own AI behind the voice assistant',
     body: 'When voice doesn\'t understand a sentence, it can now ask a language model you run yourself, on another computer or in its own container, like Ollama with a small model such as Qwen 3. It turns what you said into commands voice already knows, so “it\'s too dark in here” or “I\'m heading to bed, shut it all down” work, with the same limits as speaking, and anything risky still asks you first. Nothing goes to the cloud.',

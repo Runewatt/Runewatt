@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.9.68 (2026-12-15)
+
+- New Subsonic plugin: search and browse your own music server (Navidrome, Gonic, Airsonic-Advanced, Ampache and other Subsonic or OpenSubsonic servers) and play songs, albums and playlists on your speakers, now, next or at the end of the queue. It signs in with an API key or a token, never sending your password.
+- New media relay for plugins (runewatt:media-relay@0.1.0): a plugin can have Runewatt serve a short-lived, unguessable address that streams audio or a picture from a source the plugin may reach, so a speaker never sees the source's sign-in. Addresses are revoked when the plugin stops or is reconfigured; at most 64 addresses and 8 streams per plugin, 24 hours at most.
+
 ## v0.9.67 (2026-12-15)
 
 - Cameras on a dashboard no longer show "plugin is busy": a burst of calls to a plugin now waits a moment for one to finish instead of failing, with as many waiting as may run at once.

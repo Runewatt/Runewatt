@@ -341,7 +341,8 @@ pub fn read(status: u16, body: &[u8], limit: usize) -> Result<Value, Fail> {
         return Err(failure(code, &message));
     }
     Err(match status {
-        200..=299 if start == Some(b'<') => Fail::Unsupported(
+        // A Subsonic answer in XML; any other markup (a login page) isn't a Subsonic server.
+        200..=299 if start == Some(b'<') && body.windows(17).any(|w| w == b"subsonic-response") => Fail::Unsupported(
             "The server answered in XML only. Runewatt needs JSON answers (f=json), which servers have had for years: update the server.".into(),
         ),
         200..=299 | 404 => Fail::Unsupported(
@@ -505,7 +506,9 @@ mod tests {
         assert!(
             matches!(read(200, b"<subsonic-response status=\"ok\"/>", SMALL), Err(Fail::Unsupported(m)) if m.contains("XML"))
         );
-        assert!(matches!(read(200, b"<html>login</html>", SMALL), Err(Fail::Unsupported(_))));
+        assert!(
+            matches!(read(200, b"<html>login</html>", SMALL), Err(Fail::Unsupported(m)) if m.contains("not like a Subsonic server"))
+        );
         assert!(matches!(read(404, b"not found", SMALL), Err(Fail::Unsupported(_))));
         assert!(matches!(read(302, b"", SMALL), Err(Fail::Setup(_))));
         assert!(matches!(read(502, b"bad gateway", SMALL), Err(Fail::Down(_))));
