@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.38 (2026-12-14)
+
+- Test connection in a plugin's settings tries what you typed: unsaved settings are saved first (the button reads Save and test), also while the plugin still waits for setup, and the result shows under the button as Connection works or Connection failed with the reason. On a catalog card, Installed opens the plugin's settings, or the themes for a theme pack.
+
 ## v0.9.37 (2026-12-14)
 
 - The warning about an untrusted proxy names the proxy's address in the sentence, and says where to add it.
