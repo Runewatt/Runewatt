@@ -205,8 +205,7 @@ impl Cameras {
                     let Some(me) = me.upgrade() else { return };
                     let Ok(id) = EntityId::new(id) else { continue };
                     me.sources.lock().remove(&id);
-                    if let Some(s) = me.streams.lock().remove(&id)
-                    {
+                    if let Some(s) = me.streams.lock().remove(&id) {
                         s.close();
                     }
                 }
