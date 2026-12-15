@@ -112,7 +112,7 @@ const temp = (n?: number) => (typeof n === 'number' && Number.isFinite(n) ? `${M
 <style src="./card.css"></style>
 <style scoped>
 .weather {
-  justify-content: space-between;
+  gap: 16px;
 }
 .now {
   display: flex;
@@ -175,7 +175,7 @@ const temp = (n?: number) => (typeof n === 'number' && Number.isFinite(n) ? `${M
 .lo {
   color: var(--ink-muted);
 }
-.source { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: var(--t-xs); color: var(--ink-muted); overflow-wrap: anywhere; }
+.source { margin-top: auto; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: var(--t-xs); color: var(--ink-muted); overflow-wrap: anywhere; }
 .source a { color: inherit; }
 @container (max-width: 300px) {
   .meta {
