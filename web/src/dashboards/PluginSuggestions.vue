@@ -22,8 +22,9 @@ const showDismissed = ref(false)
 const preview = ref<{ key: string; name: string; dashboard: Dashboard } | null>(null)
 const busy = ref(false)
 onMounted(() => { void plugins.refresh() })
+const areas = computed(() => ({ names: hass.areas.map(a => a.name), of: (id: string) => hass.areaName(id) }))
 const proposals = computed(() => plugins.installed.flatMap(plugin => {
-  const dashboard = suggestDashboard(plugin, hass.registry, hass.entities)
+  const dashboard = suggestDashboard(plugin, hass.registry, hass.entities, areas.value)
   if (!dashboard) return []
   const fingerprint = `${plugin.plugin_id}:${JSON.stringify(plugin.dashboard_suggestion)}`
   return [{ key: fingerprint, name: plugin.name, dashboard, news: NEW_SUGGESTIONS[plugin.plugin_id] }]

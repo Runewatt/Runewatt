@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.lutron",
   "name": "Lutron Caséta",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0"
@@ -70,5 +70,41 @@
   "limits": {
     "memory_mb": 32,
     "storage_kb": 1024
+  },
+  "dashboard_suggestion": {
+    "title": "Lights & shades",
+    "icon": "mdi:lightbulb-group",
+    "sections": [
+      {
+        "title": "Lights",
+        "icon": "mdi:lightbulb-group",
+        "domains": [
+          "light",
+          "switch",
+          "fan"
+        ],
+        "by_area": true
+      },
+      {
+        "title": "Shades",
+        "icon": "mdi:blinds-horizontal",
+        "domains": [
+          "cover"
+        ],
+        "by_area": true
+      },
+      {
+        "title": "Sensors",
+        "icon": "mdi:motion-sensor",
+        "domains": [
+          "binary_sensor"
+        ],
+        "card": {
+          "type": "list",
+          "w": 6,
+          "h": 2
+        }
+      }
+    ]
   }
 }

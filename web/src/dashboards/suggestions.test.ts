@@ -68,6 +68,31 @@ describe('plugin dashboard proposals', () => {
     expect(doors!.cards.map(c => c.entity)).toEqual(['binary_sensor.kitchen_door'])
     expect(other!.cards.map(c => c.entity)).toEqual(['sensor.kitchen_door_temperature'])
   })
+  it('gives each room its own section when a recipe asks, in the order of the home\'s rooms', () => {
+    const sonos = { plugin_id: 'sonos', dashboard_suggestion: { title: 'Speakers', icon: 'mdi:speaker-multiple', sections: [{ title: 'Speakers', icon: 'mdi:speaker', domains: ['media_player'], by_area: true }] } } as InstalledPlugin
+    const ids = ['media_player.den', 'media_player.kitchen', 'media_player.kitchen_sub', 'media_player.loose', 'media_player.patio']
+    const registry = ids.map(id => ({ entity_id: id, platform: 'sonos' }) as EntityRegistryEntry)
+    const rooms: Record<string, string> = { 'media_player.den': 'Den', 'media_player.kitchen': 'Kitchen', 'media_player.kitchen_sub': 'Kitchen', 'media_player.patio': 'Patio' }
+    const areas = { names: ['Patio', 'Kitchen', 'Den', 'Attic'], of: (id: string) => rooms[id] }
+    const d = suggestDashboard(sonos, registry, states(...ids), areas)!
+    expect(validateDashboard(d).ok).toBe(true)
+    expect(d.sections.map(s => [s.title, s.cards.map(c => c.entity)])).toEqual([
+      ['Patio', ['media_player.patio']],
+      ['Kitchen', ['media_player.kitchen', 'media_player.kitchen_sub']],
+      ['Den', ['media_player.den']],
+      ['Speakers', ['media_player.loose']],
+    ])
+    // Without the home's rooms, one section as before.
+    expect(suggestDashboard(sonos, registry, states(...ids))!.sections.map(s => s.title)).toEqual(['Speakers'])
+  })
+  it('keeps to the section limit when a home has many rooms', () => {
+    const sonos = { plugin_id: 'sonos', dashboard_suggestion: { title: 'Speakers', icon: 'mdi:speaker-multiple', sections: [{ title: 'Speakers', icon: 'mdi:speaker', domains: ['media_player'], by_area: true }] } } as InstalledPlugin
+    const ids = Array.from({ length: 30 }, (_, i) => `media_player.s${String(i).padStart(2, '0')}`)
+    const areas = { names: ids.map(id => `Room ${id}`), of: (id: string) => `Room ${id}` }
+    const d = suggestDashboard(sonos, ids.map(id => ({ entity_id: id, platform: 'sonos' }) as EntityRegistryEntry), states(...ids), areas)!
+    expect(validateDashboard(d).ok).toBe(true)
+    expect(d.sections.map(s => s.title)).toEqual(['Speakers'])
+  })
   it('splits a grouped card past its entity limit', () => {
     const many = { plugin_id: 'pool', dashboard_suggestion: { title: 'Pool', icon: 'mdi:pool', sections: [{ title: 'All', icon: 'grid', card: { type: 'glance' } }] } } as InstalledPlugin
     const ids = Array.from({ length: 30 }, (_, i) => `sensor.s_${String(i).padStart(2, '0')}`)

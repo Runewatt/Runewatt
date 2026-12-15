@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.hue",
   "name": "Philips Hue",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "api": "0.2.0",
   "setup": {
     "instructions": "Enter your bridge address or leave it empty to discover one. To pair, press the bridge's link button, then choose Pair bridge within 30 seconds. You can also enter an existing application key. For MotionAware, choose reported room/area/participant values and save the draft, then use Create area, Update area or Delete area. Saving alone does not change the bridge.",
@@ -99,5 +99,78 @@
   "limits": {
     "memory_mb": 32,
     "storage_kb": 1024
+  },
+  "dashboard_suggestion": {
+    "title": "Lights",
+    "icon": "mdi:lightbulb-group",
+    "sections": [
+      {
+        "title": "Lights",
+        "icon": "mdi:lightbulb-group",
+        "domains": [
+          "light"
+        ],
+        "by_area": true
+      },
+      {
+        "title": "Scenes",
+        "icon": "mdi:palette",
+        "domains": [
+          "scene"
+        ],
+        "card": {
+          "type": "tile",
+          "w": 2,
+          "h": 1
+        }
+      },
+      {
+        "title": "Motion",
+        "icon": "mdi:motion-sensor",
+        "domains": [
+          "binary_sensor"
+        ],
+        "device_classes": [
+          "motion",
+          "occupancy",
+          "presence"
+        ],
+        "card": {
+          "type": "list",
+          "w": 3,
+          "h": 2
+        }
+      },
+      {
+        "title": "Buttons",
+        "icon": "mdi:remote",
+        "domains": [
+          "event"
+        ],
+        "card": {
+          "type": "logbook",
+          "w": 3,
+          "h": 2,
+          "options": {
+            "hours": 24
+          }
+        }
+      },
+      {
+        "title": "Temperature & light",
+        "icon": "mdi:home-thermometer",
+        "domains": [
+          "sensor"
+        ],
+        "device_classes": [
+          "temperature",
+          "illuminance"
+        ],
+        "card": {
+          "type": "glance",
+          "w": 6
+        }
+      }
+    ]
   }
 }

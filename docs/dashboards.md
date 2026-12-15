@@ -1066,10 +1066,16 @@ A recipe can say more, and every part of it is optional:
   columns it takes; `columns` on the suggestion puts sections side by side (1–4).
 - `badges` on the suggestion picks up to 8 entities (by `domains`, `device_classes` and
   `keywords`) for the live chips at the top.
+- `by_area` on a section makes a section for each room its entities are in, named for the
+  room, in the home's room order; ones in no room come last under the section's title. A home
+  with too many rooms for the 20-section limit gets the one section instead.
 
 UniFi Protect's Security suggestion uses all of these: a big live view of the doorbell's
 camera beside snapshots of the rest, a list of what's moving right now, a logbook of
 detections and rings, then doors and windows, leaks and climate, floodlights and device health.
+Sonos and Google Cast suggest speakers by room, PowerView shades by room, Hue and Lutron lights
+by room (with Hue's scenes, motion, buttons and readings), Kasa plugs by room with their power
+use, and ecobee its thermostats with who's home and each room's readings.
 
 Home → Suggestions (also New dashboard) builds a proposal from existing, visible entities
 whose registry platform is that plugin. It never resolves another plugin's devices.

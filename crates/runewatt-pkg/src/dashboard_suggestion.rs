@@ -69,6 +69,10 @@ pub struct DashboardSuggestionSection {
     /// How the section shows what it picked. Unset: a 2×1 tile per entity.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card: Option<SuggestedCard>,
+    /// A section for each room the picked entities are in, named for the room, in the home's
+    /// room order; ones in no room come last under `title`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_area: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -286,6 +290,18 @@ mod tests {
     }
 
     #[test]
+    fn rooms_are_asked_for_and_kept_only_when_set() {
+        let mut v = security();
+        v["sections"][3]["by_area"] = json!(true);
+        check(v.clone()).unwrap();
+        let s: DashboardSuggestion = serde_json::from_value(v).unwrap();
+        assert!(s.sections[3].by_area && !s.sections[0].by_area);
+        let back = serde_json::to_value(&s).unwrap();
+        assert_eq!(back["sections"][3]["by_area"], json!(true));
+        assert!(back["sections"][0].get("by_area").is_none());
+    }
+
+    #[test]
     fn cards_follow_the_dashboard_rules() {
         let cases: Vec<(&str, Value)> = vec![
             ("/sections/0/card/type", json!("iframe")),
@@ -329,6 +345,13 @@ mod tests {
         for manifest in [
             include_str!("../../../plugins/unifi-protect/pkg/runewatt-plugin.json"),
             include_str!("../../../plugins/iaqualink/pkg/runewatt-plugin.json"),
+            include_str!("../../../plugins/sonos/pkg/runewatt-plugin.json"),
+            include_str!("../../../plugins/powerview/pkg/runewatt-plugin.json"),
+            include_str!("../../../plugins/kasa/pkg/runewatt-plugin.json"),
+            include_str!("../../../plugins/lutron/pkg/runewatt-plugin.json"),
+            include_str!("../../../plugins/hue/pkg/runewatt-plugin.json"),
+            include_str!("../../../plugins/ecobee/pkg/runewatt-plugin.json"),
+            include_str!("../../../plugins/google-cast/pkg/runewatt-plugin.json"),
         ] {
             let m: Value = serde_json::from_str(manifest).unwrap();
             let owned: Vec<String> = serde_json::from_value(m["entity_domains"].clone()).unwrap();

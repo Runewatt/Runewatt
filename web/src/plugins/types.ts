@@ -341,7 +341,8 @@ export interface DashboardSuggestion {
   icon: string
   columns?: number
   badges?: SuggestionMatch
-  sections: (SuggestionMatch & { title: string; icon: string; columns?: number; span?: number; card?: SuggestedCard })[]
+  /** `by_area`: a section for each room its entities are in, then the rest under `title`. */
+  sections: (SuggestionMatch & { title: string; icon: string; columns?: number; span?: number; card?: SuggestedCard; by_area?: boolean })[]
 }
 
 export interface RegistryPlugin {

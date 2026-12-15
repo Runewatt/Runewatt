@@ -2,10 +2,16 @@ import type { DashboardSuggestion, InstalledPlugin, SuggestionMatch } from '@/pl
 import type { EntityRegistryEntry } from '@/ha/registry'
 import type { HassEntities } from '@/ha/types'
 import type { Dashboard, Card, Section } from './types'
-import { defaultSize, slugify, MAX_BADGES, MAX_CARDS, MAX_CARDS_PER_SECTION, MAX_CARD_ENTITIES } from './model'
+import { defaultSize, slugify, MAX_BADGES, MAX_CARDS, MAX_CARDS_PER_SECTION, MAX_CARD_ENTITIES, MAX_SECTIONS } from './model'
+
+/** The home's rooms, in order, and the room an entity is in (by name). */
+export interface SuggestionAreas {
+  names: string[]
+  of: (entityId: string) => string | undefined
+}
 
 /** Declarative suggestions may only select existing, visible entities owned by this plugin. */
-export function suggestDashboard(plugin: InstalledPlugin, registry: EntityRegistryEntry[], entities: HassEntities): Dashboard | null {
+export function suggestDashboard(plugin: InstalledPlugin, registry: EntityRegistryEntry[], entities: HassEntities, areas?: SuggestionAreas): Dashboard | null {
   const proposal = plugin.dashboard_suggestion
   if (!proposal || plugin.kind === 'theme') return null
   const available = registry.filter(e => e.platform === plugin.plugin_id && !e.disabled_by && !e.hidden_by && entities[e.entity_id]).sort((a, b) => a.entity_id.localeCompare(b.entity_id))
@@ -66,7 +72,18 @@ export function suggestDashboard(plugin: InstalledPlugin, registry: EntityRegist
     if ('span' in group && group.span) section.span = group.span
     sections.push(section)
   }
-  for (const group of proposal.sections) add(group, available.filter(matches(group)))
+  for (const group of proposal.sections) {
+    const list = available.filter(matches(group)).filter(e => !used.has(e.entity_id))
+    // By room: a section per room in the home's order, while there's room for the sections
+    // that follow; the rest under the recipe's title.
+    if (group.by_area && areas) {
+      const rooms = areas.names.filter(name => list.some(e => areas.of(e.entity_id) === name))
+      if (sections.length + rooms.length + (proposal.sections.length - proposal.sections.indexOf(group)) + 1 <= MAX_SECTIONS) {
+        for (const name of rooms) add({ ...group, title: name }, list.filter(e => areas.of(e.entity_id) === name))
+      }
+    }
+    add(group, list)
+  }
   add({ title: 'Other devices', icon: 'grid' }, available)
   if (!sections.length && !badges.length) return null
   const dashboard: Dashboard = { format: 1, id: slugify(proposal.title), title: proposal.title, icon: proposal.icon, sections }
