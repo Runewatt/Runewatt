@@ -154,7 +154,9 @@ impl Settings {
                 let source = feed::normalize(raw, local).map_err(|e| format!("Calendar address {n}: {e}"))?;
                 Address::Feed { source, account_hint: !looks_like_feed(raw) }
             } else {
-                Address::Account(account(raw, local, &username, password).map_err(|e| format!("Calendar address {n}: {e}"))?)
+                Address::Account(
+                    account(raw, local, &username, password).map_err(|e| format!("Calendar address {n}: {e}"))?,
+                )
             };
             let url = match &address {
                 Address::Feed { source, .. } => source.url.to_string(),
@@ -543,10 +545,13 @@ impl Plugin for Calendars {
             }
         }
         let mut plugin = Self { setup_error, refresh_ms, zone, follow_home_zone, status, feeds, accounts };
-        // Calendars for addresses removed from settings go away.
-        let active: HashSet<_> = plugin.entity_ids().into_iter().collect();
-        Self::remove_entities(saved.entity_ids.into_iter().filter(|id| !active.contains(id)).take(128))?;
-        plugin.save()?;
+        // Calendars for addresses removed from settings go away. Settings that can't be read
+        // remove nothing: a typo must not take every calendar and its customizations with it.
+        if plugin.setup_error.is_none() {
+            let active: HashSet<_> = plugin.entity_ids().into_iter().collect();
+            Self::remove_entities(saved.entity_ids.into_iter().filter(|id| !active.contains(id)).take(128))?;
+            plugin.save()?;
+        }
         plugin.publish()?;
         timers::every(TIMER, std::time::Duration::from_secs(5))?;
         Ok(plugin)

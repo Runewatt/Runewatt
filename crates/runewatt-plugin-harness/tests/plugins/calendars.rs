@@ -631,6 +631,13 @@ fn inventory_failures_preserve_entities_and_successful_removal_prunes_them() {
     h.restart().unwrap();
     assert_eq!(calendars(&h), ids);
     assert!(ids.iter().all(|id| h.state(id).state == "unavailable"));
+    // Settings that can't be read keep the saved calendars for when they're fixed.
+    let mut typo = config();
+    typo["time_zone"] = json!("Not/AZone");
+    h.reconfigure(typo).unwrap();
+    assert_eq!(h.state(&h.find("sensor", "connection")).state, "needs_setup");
+    h.reconfigure(config()).unwrap();
+    assert_eq!(calendars(&h), ids);
     f.lock().unwrap().failure = Some(Resp::text(503, "busy"));
     assert!(h.call("calendars.test_connection", &[], json!({})).is_err());
     assert_eq!(calendars(&h), ids);
