@@ -172,9 +172,8 @@ providers share a test module; the preview module tests only status/contract beh
 | [nut](../plugins/nut/src/lib.rs) | [nut](../crates/runewatt-plugin-harness/tests/plugins/nut.rs) | Included |
 | [octoprint](../plugins/octoprint/src/lib.rs) | [octoprint](../crates/runewatt-plugin-harness/tests/plugins/octoprint.rs) | Included |
 | [onedrive](../plugins/onedrive/src/lib.rs) | [onedrive](../crates/runewatt-plugin-harness/tests/plugins/onedrive.rs) | Included |
-| [caldav](../plugins/caldav/src/lib.rs) | [caldav](../crates/runewatt-plugin-harness/tests/plugins/caldav.rs) | Included from v0.7.29 |
 | [caldav-todo](../plugins/caldav-todo/src/lib.rs) | [caldav_todo](../crates/runewatt-plugin-harness/tests/plugins/caldav_todo.rs) | Included from v0.7.30 |
-| [ics-calendar](../plugins/ics-calendar/src/lib.rs) | [ics_calendar](../crates/runewatt-plugin-harness/tests/plugins/ics_calendar.rs) | Included from v0.9.8; real hosted feeds unverified |
+| [calendars](../plugins/calendars/src/lib.rs) | [calendars](../crates/runewatt-plugin-harness/tests/plugins/calendars.rs) | Included from v0.9.76 (CalDAV from v0.7.29, feeds from v0.9.8); real hosted feeds unverified |
 | [open-meteo](../plugins/open-meteo/src/lib.rs) | [open_meteo](../crates/runewatt-plugin-harness/tests/plugins/open_meteo.rs) | Included from v0.7.27 |
 | [onvif](../plugins/onvif/src/lib.rs) | [onvif](../crates/runewatt-plugin-harness/tests/plugins/onvif.rs) | Included |
 | [openwrt](../plugins/openwrt/src/lib.rs) | [native unit tests](../plugins/openwrt/src/wifi.rs) | Included; live router verification outstanding |

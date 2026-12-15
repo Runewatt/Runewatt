@@ -2,7 +2,7 @@
   "entity": {
     "sensor": {
       "connection": {
-        "name": "Calendar feed connection",
+        "name": "Calendar connection",
         "state": {
           "needs_setup": "Needs setup",
           "installed": "Reading",

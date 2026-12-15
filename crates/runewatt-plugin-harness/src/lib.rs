@@ -175,7 +175,7 @@ fn is_fresh(name: &str) -> bool {
             root.join("plugins/notification-common/Cargo.toml"),
         ]);
     }
-    if matches!(name, "caldav" | "caldav-todo") {
+    if matches!(name, "calendars" | "caldav-todo") {
         sources.extend([root.join("plugins/caldav-common/src"), root.join("plugins/caldav-common/Cargo.toml")]);
     }
     if name == "xtool" {

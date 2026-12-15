@@ -1,4 +1,4 @@
-//! Bounded CalDAV discovery and RFC 4791 expanded event reads.
+//! Bounded CalDAV discovery, event reads (RFC 4791) and task edits.
 pub mod event;
 pub mod values;
 use base64::Engine;
@@ -124,7 +124,12 @@ impl Client {
     }
 
     pub fn begin(&self) {
-        self.deadline.set(timers::now_ms().saturating_add(7500));
+        self.begin_within(7500);
+    }
+
+    /// Start a run of requests that must all finish within `ms`.
+    pub fn begin_within(&self, ms: u64) {
+        self.deadline.set(timers::now_ms().saturating_add(ms));
     }
 
     /// Never forward account credentials to another origin, including a changed port.
@@ -314,6 +319,9 @@ impl Client {
         Ok(Some(Calendar { url: url.to_string(), name: name.to_owned() }))
     }
 
+    /// The calendar objects with an event in `start..end`, as the server stores them: recurring
+    /// series whole, with their rules, overrides and timezone definitions. Expanding them is
+    /// the reader's work, so servers that don't expand on request read the same.
     pub fn events(&self, calendar: &Calendar, start: DateTime<Utc>, end: DateTime<Utc>) -> Result<Vec<String>> {
         if end <= start || end - start > chrono::Duration::days(366) {
             return Err(Error::invalid("Select a positive range of at most 366 days"));
@@ -327,7 +335,7 @@ impl Client {
         };
         let end = end.format("%Y%m%dT%H%M%SZ");
         let body = self.request("REPORT", &url, "1", format!(
-            "<c:calendar-query xmlns:d='{DAV}' xmlns:c='{CAL}'><d:prop><c:calendar-data><c:expand start='{start}' end='{end}'/></c:calendar-data></d:prop><c:filter><c:comp-filter name='VCALENDAR'><c:comp-filter name='VEVENT'><c:time-range start='{start}' end='{end}'/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>"))?;
+            "<c:calendar-query xmlns:d='{DAV}' xmlns:c='{CAL}'><d:prop><c:calendar-data/></d:prop><c:filter><c:comp-filter name='VCALENDAR'><c:comp-filter name='VEVENT'><c:time-range start='{start}' end='{end}'/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>"))?;
         let doc = xml(&body)?;
         let mut out = Vec::new();
         let mut hrefs = std::collections::HashSet::new();

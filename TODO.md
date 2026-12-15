@@ -560,7 +560,7 @@ to settings; it does not claim connectivity. [Contract and remaining adoption](d
   actions for ordinary and moved occurrences, DST, and no action for excluded/originally
   scheduled moved occurrences. Other CalDAV services remain unverified; event writing is
   outside this read-only provider.
-- [x] Calendar feed (iCal) subscriptions (v0.9.8, [ics-calendar](plugins/ics-calendar/README.md)):
+- [x] Calendar feed (iCal) subscriptions (v0.9.8; one [Calendars](plugins/calendars/README.md) plugin with CalDAV since v0.9.76):
   private iCal and `webcal://` addresses kept as secrets, local RFC 5545 recurrence and
   timezone expansion, conditional refreshes with backoff and day-long stale data, and the
   CalDAV event model shared through `caldav-common`. Fixture-feed unit tests and harness

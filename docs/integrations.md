@@ -107,7 +107,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 67 | X-Sense water leak detectors | `xsense` | **functional** (13 tests) | internet HTTPS: X-Sense app API (`api.x-sense-iot.com/app`, MD5-signed), Amazon Cognito `USER_SRP_AUTH` and refresh, AWS IoT named shadows (`2nd_mainpage`) with SigV4; pushed over MQTT on a presigned WebSocket, polled as a fallback | **core contract only** |
 | 68 | OpenWrt routers (who is home) | `openwrt` | **functional** (native unit tests) | LAN HTTPS (or HTTP) ubus JSON-RPC `/ubus`: rpcd `session login`, `iwinfo` or `hostapd.*` `get_clients`, `luci-rpc getDHCPLeases` | needs `runewatt:lan` |
 | 69 | FRITZ!Box routers (who is home, internet) | `fritzbox` | **functional** (native unit tests) | LAN HTTPS (49443) or HTTP (49000) TR-064 SOAP with digest auth: `Hosts` `X_AVM-DE_GetHostListPath` or `GetSpecificHostEntry`, `WANPPPConnection`/`WANIPConnection`, `WANCommonInterfaceConfig`, `WLANConfiguration`; SSDP `urn:dslforum-org:device:InternetGatewayDevice:1` | needs `runewatt:lan` |
-| 70 | Calendar feed (iCal) | `ics-calendar` | **functional** (23 unit + 6 harness tests) | internet HTTPS GET of the subscribed `.ics` address (`webcal://` read as HTTPS), conditional with `If-None-Match`/`If-Modified-Since`; optional LAN HTTP(S); RFC 5545 parsed and expanded locally | needs `runewatt:lan` (local feeds only), `runewatt:locale` |
+| 70 | Calendars (iCal feeds and CalDAV accounts) | `calendars` | **functional** (unit + 19 harness tests) | internet HTTPS GET of each subscribed `.ics` address (`webcal://` read as HTTPS), conditional with `If-None-Match`/`If-Modified-Since`; CalDAV `PROPFIND` discovery and `calendar-query` `REPORT` with a time range; optional LAN HTTP(S); RFC 5545 parsed and expanded locally for both | needs `runewatt:lan` (local feeds only), `runewatt:locale` |
 | 71 | Google Cast (Chromecast, Nest speakers, Cast TVs, groups) | `google-cast` | **functional** (unit + 10 harness tests) | LAN TLS 8009 (a group's own port) CASTV2: length-prefixed protobuf `CastMessage`, JSON payloads in the `tp.connection`, `tp.heartbeat`, `receiver` and `media` namespaces; Default Media Receiver `CC1AD845` for URLs; mDNS `_googlecast._tcp` | needs `runewatt:lan` and `lan:tls:repin` (v0.9.31) for rotating self-signed certificates |
 | 72 | Spotify (Spotify Connect devices) | `spotify` | **functional** (unit + 7 harness tests) | internet HTTPS: Spotify Web API (`api.spotify.com/v1` `me/player`, `me/player/devices`, `me/playlists`, `playlists/{id}`, `search`), Authorization Code with PKCE at `accounts.spotify.com`; album art from `i.scdn.co` fetched by the server | **core contract only** |
 | 73 | Subsonic music servers (Navidrome, Gonic, Airsonic-Advanced, Ampache) | `subsonic` | **functional** (unit + 12 harness tests) | LAN or internet HTTP(S) Subsonic API (`/rest/<method>.view`, `f=json`, protocol 1.13.0): `getOpenSubsonicExtensions`, `ping`, `getNowPlaying`, `getArtists`, `getScanStatus`, `getPlaylists`, `getAlbumList2`, `search3`, `getArtist`, `getAlbum`, `getPlaylist`, `getSong`, `stream`; API key (`apiKey`) or token sign-in (`t`, `s`), POST bodies with `formPost`; songs played through the server's media relay | needs `runewatt:lan` (local servers only) and `runewatt:media-relay` |
@@ -2105,9 +2105,22 @@ needs none of them.
   example) and the address rules. **Not yet tried with a real FRITZ!Box.** Not yet: current
   traffic rates (`GetAddonInfos`), mesh repeaters as separate access points.
 
-## 70. Calendar feed (iCal) (`ics-calendar`): functional
+## 70. Calendars (`calendars`): functional
 
-- **Transport:** a plain GET of each subscribed iCalendar address, such as the private
+One plugin for any calendar address (v0.9.76; before it, `caldav` and `ics-calendar`). Each
+address line is a feed when it starts with `webcal://` or its path ends in `.ics`; otherwise
+it is a CalDAV account when a username is set, and a feed when none is. An account address
+read as a feed that answers with something else, or refuses with 401, 403 or 405, says to
+enter the account's username and password.
+
+- **CalDAV accounts:** `PROPFIND` for the current user principal, calendar home and its
+  event calendars (or one calendar's own address), Basic authentication, at most 64
+  calendars, listed again every hour; a failed listing never removes calendars. Each read is
+  a `calendar-query` `REPORT` with a time range and no `expand`: series come back whole and
+  the feed engine below expands them. Previews read the coming week, one calendar per timer
+  tick; failures back off from a minute to 16 minutes. Credentials go only to the account's
+  own origin; redirects and links to another server are refused.
+- **Transport (feeds):** a plain GET of each subscribed iCalendar address, such as the private
   (secret) iCal address hosted calendars publish. `webcal://` and `webcals://` are read as
   HTTPS. Internet feeds must be HTTPS; with "Some feeds are on my local network" a feed may
   use `http://` on the LAN, and an internet-looking host that the internet route can't reach
@@ -2135,18 +2148,23 @@ needs none of them.
 - **Entities:** a `calendar` per feed (unique id `feed_<n>` by position, so a reset private
   address keeps the entity), with the current or next event, `color`, `event_count`,
   `last_success` and counts of skipped events; a `connection` status sensor and a Check
-  connection service. Feeds share the CalDAV plugin's event model through `caldav-common`,
+  connection service. A CalDAV account's calendars get stable hashed unique ids from the
+  account and calendar address. Both kinds answer with the event model in `caldav-common`,
   so `calendar.get_events`, dashboards and calendar triggers behave the same.
-- **Contract:** `network:http` with `network.allow` set to `{config.feeds}`, which grants the
-  exact host of every address in the list (list-valued config grants and `webcal://` are new
-  in v0.9.8); `lan:http:{config.feeds}` for local feeds. Both optional.
+- **Contract:** `network:http` with `network.allow` set to `{config.addresses}`, which grants
+  the exact host of every address in the list; `lan:http:{config.addresses}` for calendars at
+  home. Both optional.
 - **Verification:** unit tests against fixture feeds (daylight-saving gaps and overlaps,
   custom and Windows zones, all-day spans and leap-day birthdays, overrides, exclusions,
   escaped and folded text, hostile rules and oversized feeds); harness tests against a fake
   feed server (setup refusal, expansion, conditional refreshes, backoff and stale data, web
   pages and foreign redirects, secrets kept out of everything visible, local feeds without
-  internet permission, and the production host admitting each listed host). **Not yet tried
-  with real hosted calendar feeds.**
+  internet permission, and the production host admitting each listed host); CalDAV harness
+  tests against a fake server (discovery, series expanded here, unreadable events counted,
+  limits, backoff, inventory kept on failure, foreign links refused, permissions, automation
+  occurrences), and feeds and accounts side by side. A live Radicale check is documented in
+  the plugin's README. **Not yet tried with real hosted calendar feeds or other CalDAV
+  servers.**
 
 ## 71. Google Cast (`google-cast`): functional
 

@@ -1185,17 +1185,18 @@ async fn weather_setup_restores_forecasts_in_home_units_and_preserves_permission
 
 /// Real setup, secret preservation and unavailable calendar reads without external accounts.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn caldav_setup_preserves_secrets_permissions_and_unavailable_calendar_inventory() {
+async fn calendar_account_setup_preserves_secrets_permissions_and_unavailable_calendar_inventory() {
     use sha2::{Digest, Sha256};
     let dir = tempfile::tempdir().unwrap();
-    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("caldav/pkg")).unwrap();
-    let file = dir.path().join("caldav.rwp");
+    let package = runewatt_pkg::Package::pack_dir(plugins_dir().join("calendars/pkg")).unwrap();
+    let file = dir.path().join("calendars.rwp");
     package.write_file(&file).unwrap();
-    let id = "runewatt.caldav";
-    install_trusted(dir.path(), &file, Grants::Some(vec![]), true, Some(json!({}))).unwrap();
+    let id = "runewatt.calendars";
+    install_trusted(dir.path(), &file, Grants::Some(vec![]), true, Some(json!({"addresses":[]}))).unwrap();
     let scope = format!("{:x}", Sha256::digest(br#"["https://cal.example/account/","alice"]"#));
-    let saved =
-        json!({"scope":scope,"calendars":[{"url":"https://cal.example/home/work/","name":"Work"}],"entity_ids":[]});
+    let saved = json!({"entity_ids":[],"accounts":[
+        {"scope":scope,"calendars":[{"url":"https://cal.example/home/work/","name":"Work"}]}
+    ]});
     plugins::storage::PluginStorage::new(dir.path().join("plugins/data"))
         .set(id, "calendars-v1", serde_json::to_vec(&saved).unwrap())
         .await
@@ -1213,7 +1214,7 @@ async fn caldav_setup_preserves_secrets_permissions_and_unavailable_calendar_inv
     c.wait_status(id, "running").await;
     assert_eq!(c.ok(json!({"type":"runewatt/plugins/setup_status","plugin_id":id})).await["state"], "needs_setup");
     c.ok(json!({"type":"runewatt/plugins/set_config","plugin_id":id,"config":{
-        "server":"https://cal.example/account/","username":"alice","password":"private-calendar-key"
+        "addresses":["https://cal.example/account/"],"username":"alice","password":"private-calendar-key"
     }}))
     .await;
     c.wait_status(id, "running").await;
@@ -1232,12 +1233,12 @@ async fn caldav_setup_preserves_secrets_permissions_and_unavailable_calendar_inv
     assert!(!response.text().await.unwrap().contains("private-calendar-key"));
     for local in [false, true] {
         c.ok(json!({"type":"runewatt/plugins/set_config","plugin_id":id,"config":{
-            "server":"https://cal.example/account/","username":"alice","local":local
+            "addresses":["https://cal.example/account/"],"username":"alice","local":local
         }}))
         .await;
         c.wait_status(id, "running").await;
         let setup = c
-            .ok(json!({"type":"runewatt/plugins/setup_action","plugin_id":id,"service":"caldav.test_connection"}))
+            .ok(json!({"type":"runewatt/plugins/setup_action","plugin_id":id,"service":"calendars.test_connection"}))
             .await;
         assert_eq!(setup["state"], "unavailable", "{setup}");
         assert!(setup["action_error"].as_str().unwrap().contains("permission"), "{setup}");
@@ -1245,6 +1246,7 @@ async fn caldav_setup_preserves_secrets_permissions_and_unavailable_calendar_inv
         let plugin = c.plugin(id).await;
         assert_eq!(plugin["grants"], json!([]));
         assert_eq!(plugin["config_secrets"]["password"], true);
+        assert_eq!(plugin["config_secrets"]["addresses"], true);
     }
     server.shutdown().await.unwrap();
 }

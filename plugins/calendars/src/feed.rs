@@ -25,7 +25,7 @@ impl Source {
     }
 }
 
-fn private_host(url: &Url) -> bool {
+pub fn private_host(url: &Url) -> bool {
     match url.host() {
         Some(url::Host::Ipv4(ip)) => {
             ip.is_private() || ip.is_link_local() || (ip.octets()[0] == 100 && (ip.octets()[1] & 0xc0) == 64)

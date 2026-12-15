@@ -166,7 +166,7 @@ Plugins for these ship with Runewatt:
 |---|---|
 | **Lighting and shades** | Philips Hue, Lutron Caséta, Hunter Douglas PowerView, LIFX, WiZ, Govee, Yeelight, Nanoleaf, WLED, Shelly, Tuya |
 | **Climate, air and energy** | ecobee, Jandy iAqualink, Awair, Samsung SmartThings, solar, batteries and meters over Modbus and SunSpec |
-| **Calendars, tasks, weather and notifications** | [CalDAV](plugins/caldav/README.md), [CalDAV Tasks](plugins/caldav-todo/README.md), [Open-Meteo](plugins/open-meteo/README.md), Telegram, Discord (bot/webhook), Slack (bot/webhook), Matrix, ntfy |
+| **Calendars, tasks, weather and notifications** | [Calendars (iCal and CalDAV)](plugins/calendars/README.md), [CalDAV Tasks](plugins/caldav-todo/README.md), [Open-Meteo](plugins/open-meteo/README.md), Telegram, Discord (bot/webhook), Slack (bot/webhook), Matrix, ntfy |
 | **Entertainment** | Sonos, Google Cast (Chromecast, Nest speakers, Cast TVs), Spotify (Spotify Connect), Apple TV, Subsonic music servers (Navidrome, Gonic, Airsonic-Advanced, Ampache), Samsung TV, LG webOS, Sony BRAVIA, Roku, Denon HEOS, Yamaha MusicCast, JVC projectors, SofaBaton X2 |
 | **Cameras and security** | ONVIF and RTSP cameras, garage doors through ratgdo |
 | **Standards and hubs** | Matter / Thread, HomeKit accessories, Z-Wave (Z-Wave JS), Zigbee (Zigbee2MQTT), MQTT, ESPHome, KNX, BACnet |

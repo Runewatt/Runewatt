@@ -1,17 +1,15 @@
 # Calendars
 
-The calendar read API was added in v0.7.28. v0.7.29 bundles the read-only
-[CalDAV provider](../plugins/caldav/README.md): account discovery, event reads, server-side
-recurrence expansion, timezone handling and refresh/recovery. Live Radicale verification
-covers exclusions, moved occurrences and daylight-saving changes. Other services remain
-unverified; event creation/editing/deletion is not implemented.
-
-v0.9.8 adds the read-only [calendar feed provider](../plugins/ics-calendar/README.md) for
-subscribed iCal (`.ics`, `webcal://`) addresses, such as the private iCal address hosted
-calendars publish. Feeds have no server-side expansion, so the plugin parses RFC 5545 and
-expands recurrence, overrides, exclusions and timezones itself, then answers
-`calendar.get_events` with the same event model as CalDAV. Real hosted feeds remain
-unverified.
+The calendar read API was added in v0.7.28. One read-only provider,
+[Calendars](../plugins/calendars/README.md), reads any calendar address: a subscribed iCal
+feed (`.ics`, `webcal://`), such as the private iCal address hosted calendars publish, or a
+CalDAV account, whose calendars it discovers. v0.9.76 merged the separate CalDAV (v0.7.29)
+and calendar feed (v0.9.8) plugins into it. Both kinds are expanded by the plugin itself:
+it parses RFC 5545 and works out recurrence, overrides, exclusions and timezones, so CalDAV
+servers that can't expand series read the same as those that can. Live Radicale
+verification covers exclusions, moved occurrences and daylight-saving changes. Other CalDAV
+services and real hosted feeds remain unverified; event creation/editing/deletion is not
+implemented.
 
 ## Read events
 
