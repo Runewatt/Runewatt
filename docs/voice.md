@@ -113,10 +113,19 @@ and punctuation don't matter.
 | Locks and alarms | "lock the front door", "unlock the front door", "arm the alarm in night mode", "disarm the alarm" |
 | Ask | "is the garage door open?", "what's the porch light?", "what's the temperature in the den?", "how warm is it in the den?" |
 | Timers (satellites) | "set a 5 minute pizza timer", "how much time is left?", "pause the timer", "add 2 minutes to the pizza timer", "cancel all timers" |
+| Lists | "add milk to the groceries", "put dog food on my shopping list", "check off milk on the groceries", "what's on the groceries?" |
 
 Answers are short: "Turned off 3 lights in the kitchen.", "The garage door is open." When it
 isn't sure what you meant, it says so and does nothing. "Turn off the lights" with no room, said
 where no room is known, asks "Which room do you mean?" unless there's only one.
+
+### Lists
+
+Shared lists (a List helper, or any to-do list) take items by voice: "add milk to the groceries"
+puts "Milk" at the end of the list called Groceries. With only one list, "add milk to the list"
+is enough; with several, the answer asks which. "Check off milk" marks the item with those words
+done (any case), and "what's on the groceries?" reads out what's still to do, the first 10 and how
+many more. Lists are exposed to voice by default, like lights.
 
 ### Timers
 

@@ -147,6 +147,22 @@
       "(remove|take|subtract) {duration} (from|off) [the|my] {timer_duration} timer",
       "take off {duration}"
     ],
+    "add_item": [
+      "(add|put) {item} (to|on) [the|my] {list} [list]",
+      "(add|put) {item} (to|on) [the|my] list"
+    ],
+    "complete_item": [
+      "(check|cross|tick) off {item} (on|from) [the|my] {list} [list]",
+      "(check|cross|tick) {item} off [the|my] {list} [list]",
+      "(check|cross|tick) off {item} (on|from) [the|my] list",
+      "(check|cross|tick) {item} off [the|my] list",
+      "remove {item} from [the|my] {list} [list]"
+    ],
+    "list_items": [
+      "(what is|what's) on [the|my] {list} [list]",
+      "(what is|what's) on [the|my] list",
+      "read [me] [the|my] {list} [list]"
+    ],
     "turn_on": [
       "(turn|switch) on [the] {name}",
       "(turn|switch) [the] {name} on",
@@ -304,6 +320,15 @@
     "duration_seconds": "{n} seconds",
     "duration_and": "{rest} and {last}",
     "unknown_state": "I don't know.",
+    "item_added": "Added {item} to {list}.",
+    "item_completed": "Checked off {item} on {list}.",
+    "no_such_item": "Sorry, {item} isn't on {list}.",
+    "list_items": "On {list}: {items}.",
+    "list_empty": "{list} is empty.",
+    "list_and": "{rest} and {last}",
+    "list_more": "{items} and {count} more",
+    "no_lists": "You have no lists yet. Make one under Helpers.",
+    "which_list": "Which list? You have {count}.",
     "language": "Sorry, I only understand English so far."
   }
 }

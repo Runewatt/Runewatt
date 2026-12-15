@@ -137,11 +137,28 @@ fn state(rw: &Runewatt, e: &str) -> String {
 fn every_sentence_file_parses() {
     let en = Language::parse(include_str!("en.json")).unwrap();
     assert!(en.intents.iter().all(|(_, t)| !t.is_empty()));
-    for key in ["no_match", "no_targets", "need_area", "not_allowed", "too_many", "failed", "language"] {
+    for key in [
+        "no_match",
+        "no_targets",
+        "need_area",
+        "not_allowed",
+        "too_many",
+        "failed",
+        "language",
+        "item_added",
+        "item_completed",
+        "no_such_item",
+        "list_items",
+        "list_empty",
+        "list_and",
+        "list_more",
+        "no_lists",
+        "which_list",
+    ] {
         assert!(en.answers.contains_key(key), "{key}");
     }
     for i in Intent::ORDER {
-        if !i.is_timer() && !matches!(i, Intent::GetState | Intent::GetTemperature) {
+        if !i.is_timer() && !i.is_list() && !matches!(i, Intent::GetState | Intent::GetTemperature) {
             assert!(en.answers.contains_key(i.answer_key()), "{i:?}");
         }
     }
@@ -700,4 +717,97 @@ async fn what_voice_can_use_is_listed_and_changed() {
     assert!(agent.expose(&alexa).is_err());
     let nowhere = json!({"assistants": ["conversation"], "entity_ids": ["light.nowhere"], "should_expose": true});
     assert!(agent.expose(&nowhere).is_err());
+}
+
+/// A to-do list's services, over items kept here: (uid, summary, done).
+fn todo_services(rw: &Runewatt) -> Arc<parking_lot::Mutex<Vec<(String, String, bool)>>> {
+    let items = Arc::new(parking_lot::Mutex::new(Vec::<(String, String, bool)>::new()));
+    for service in ["add_item", "update_item", "get_items"] {
+        let items = items.clone();
+        let desc = ServiceDescription {
+            supports_response: if service == "get_items" {
+                runewatt_core::service::SupportsResponse::Only
+            } else {
+                Default::default()
+            },
+            ..Default::default()
+        };
+        rw.services
+            .register_fn("todo", service, desc, move |call: ServiceCall| {
+                let items = items.clone();
+                async move {
+                    let e = call.data["entity_id"].as_str().unwrap().to_owned();
+                    let mut items = items.lock();
+                    match call.service.as_str() {
+                        "add_item" => {
+                            let n = items.len();
+                            items.push((format!("u{n}"), call.data["item"].as_str().unwrap().into(), false));
+                        }
+                        "update_item" => {
+                            let uid = call.data["item"].as_str().unwrap();
+                            let i = items.iter_mut().find(|i| i.0 == uid).expect("an item by its uid");
+                            i.2 = call.data["status"] == "completed";
+                        }
+                        _ => {
+                            let open: Vec<Value> = items
+                                .iter()
+                                .filter(|i| !i.2)
+                                .map(|i| json!({"uid": i.0, "summary": i.1, "status": "needs_action"}))
+                                .collect();
+                            return Ok(Some(json!({ e: {"items": open} })));
+                        }
+                    }
+                    Ok(None)
+                }
+            })
+            .unwrap();
+    }
+    items
+}
+
+#[tokio::test]
+async fn lists_are_added_to_checked_off_and_read_out() {
+    let rw = house();
+    let items = todo_services(&rw);
+    let agent = Agent::new(&rw);
+    assert_eq!(say(&agent, "add milk to the list").await.speech, "You have no lists yet. Make one under Helpers.");
+
+    entity(&rw, "todo.groceries", None, "0", json!({"friendly_name": "Groceries"}));
+    let r = say(&agent, "add milk to the groceries").await;
+    assert_eq!((r.outcome, r.speech.as_str()), (Outcome::ActionDone, "Added milk to Groceries."));
+    assert_eq!(
+        say(&agent, "put a big bag of dog food on my groceries list").await.speech,
+        "Added a big bag of dog food to Groceries."
+    );
+    // With one list, it needn't be named.
+    assert_eq!(say(&agent, "add salt and pepper to the list").await.speech, "Added salt and pepper to Groceries.");
+    let said: Vec<String> = items.lock().iter().map(|i| i.1.clone()).collect();
+    assert_eq!(said, ["Milk", "A big bag of dog food", "Salt and pepper"], "stored with a capital");
+
+    assert_eq!(
+        say(&agent, "what's on the groceries list").await.speech,
+        "On Groceries: Milk, A big bag of dog food and Salt and pepper."
+    );
+    let r = say(&agent, "check off milk on the groceries").await;
+    assert_eq!((r.outcome, r.speech.as_str()), (Outcome::ActionDone, "Checked off milk on Groceries."));
+    assert!(items.lock()[0].2, "checked off by its uid");
+    assert_eq!(say(&agent, "cross off eggs from the list").await.speech, "Sorry, eggs isn't on Groceries.");
+    assert_eq!(
+        say(&agent, "read me the groceries").await.speech,
+        "On Groceries: A big bag of dog food and Salt and pepper."
+    );
+
+    // Two lists: "the list" has to say which.
+    entity(&rw, "todo.chores", None, "0", json!({"friendly_name": "Chores"}));
+    assert_eq!(say(&agent, "add milk to the list").await.speech, "Which list? You have 2.");
+    assert_eq!(say(&agent, "add sweep to chores").await.speech, "Added sweep to Chores.");
+
+    // A token that may read a list but not change it changes nothing.
+    let scopes: &[&str] = &["states:read:todo.groceries"];
+    let r = say_as(&agent, "add tea to the groceries", Some(scopes)).await;
+    assert_eq!(r.speech, "Sorry, I'm not allowed to change Groceries.");
+    assert!(!items.lock().iter().any(|i| i.1 == "Tea"));
+    // One that can't read it doesn't learn it's there.
+    let r = say_as(&agent, "what's on the chores", Some(scopes)).await;
+    assert_eq!(r.outcome, Outcome::Error("no_valid_targets"));
 }

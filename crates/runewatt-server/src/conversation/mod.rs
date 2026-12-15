@@ -3,8 +3,8 @@
 //! names come from the registries (entity names and aliases, area names and aliases).
 //!
 //! Voice has limits of its own. It sees only entities exposed to it ([`exposed`]): by default
-//! lights, switches, fans, climate, media players, scenes, scripts, input booleans, sensors and
-//! covers that aren't garage doors, gates or doors; an entity's `conversation.should_expose`
+//! lights, switches, fans, climate, media players, scenes, scripts, input booleans, sensors,
+//! to-do lists and covers that aren't garage doors, gates or doors; an entity's `conversation.should_expose`
 //! option (HA's) overrides that. Unlocking, disarming, opening a garage door or gate, and changing
 //! more than [`MAX_TARGETS`] entities at once ask first ("are you sure?"), and only a "yes" from
 //! the same person, in the same conversation, within [`CONFIRM_FOR`], goes ahead. Locks and alarm
@@ -19,6 +19,9 @@
 //!
 //! Timers ([`timers`]) ring on the device they were set on, so they need a request that says
 //! which (a satellite's): "set a 5 minute pizza timer", "how much time is left", "add a minute".
+//!
+//! Lists: "add milk to the groceries", "check off milk on the groceries",
+//! "what's on the groceries". With one list, "add milk to the list" is enough.
 //!
 //! It answers in HA's `conversation.process` shape, so HA clients work with it.
 
@@ -54,6 +57,10 @@ const MAX_PENDING_EACH: usize = 5;
 type Call<'n> = (usize, &'n str, &'static str, Map<String, Value>);
 /// The longest sentence looked at, in characters.
 const MAX_TEXT: usize = 500;
+/// The most words an item said for a list takes ("a big bag of dog food").
+const MAX_ITEM_WORDS: usize = 12;
+/// The most items "what's on the list" reads out; the rest are counted.
+const MAX_READ: usize = 10;
 
 #[derive(Deserialize)]
 struct SentenceFile {
@@ -140,6 +147,9 @@ enum Intent {
     ResumeTimer,
     AddTime,
     RemoveTime,
+    AddItem,
+    CompleteItem,
+    ListItems,
 }
 
 impl Intent {
@@ -168,13 +178,16 @@ impl Intent {
             "resume_timer" => Intent::ResumeTimer,
             "add_time" => Intent::AddTime,
             "remove_time" => Intent::RemoveTime,
+            "add_item" => Intent::AddItem,
+            "complete_item" => Intent::CompleteItem,
+            "list_items" => Intent::ListItems,
             _ => return None,
         })
     }
 
     /// Tried in this order: the more specific first. Timers first, so "stop the timer" isn't a
     /// cover called "timer".
-    const ORDER: [Intent; 23] = [
+    const ORDER: [Intent; 26] = [
         Intent::StartTimer,
         Intent::CancelAllTimers,
         Intent::CancelTimer,
@@ -183,6 +196,9 @@ impl Intent {
         Intent::ResumeTimer,
         Intent::AddTime,
         Intent::RemoveTime,
+        Intent::AddItem,
+        Intent::CompleteItem,
+        Intent::ListItems,
         Intent::SetBrightness,
         Intent::SetColor,
         Intent::SetTemperature,
@@ -225,6 +241,9 @@ impl Intent {
             Intent::ResumeTimer => "resume_timer",
             Intent::AddTime => "add_time",
             Intent::RemoveTime => "remove_time",
+            Intent::AddItem => "add_item",
+            Intent::CompleteItem => "complete_item",
+            Intent::ListItems => "list_items",
         }
     }
 
@@ -240,6 +259,10 @@ impl Intent {
                 | Intent::AddTime
                 | Intent::RemoveTime
         )
+    }
+
+    fn is_list(self) -> bool {
+        matches!(self, Intent::AddItem | Intent::CompleteItem | Intent::ListItems)
     }
 
     /// Whether it can act on an entity of `domain`.
@@ -498,6 +521,8 @@ enum Fill {
     TimerDuration([u64; 3]),
     /// A timer's name.
     TimerName(String),
+    /// Something to put on a list, or to check off one, as said.
+    Item(String),
 }
 
 struct Lex<'a> {
@@ -579,6 +604,21 @@ impl Lexicon for Lex<'_> {
                     .map(|n| (n, Fill::TimerName(words[at..at + n].join(" "))))
                     .collect()
             }
+            "list" => self
+                .at("name", words, at)
+                .into_iter()
+                .filter_map(|(n, f)| match f {
+                    Fill::Entities(ids, said) => {
+                        let ids: Vec<usize> =
+                            ids.into_iter().filter(|&i| self.names.ents[i].domain == "todo").collect();
+                        (!ids.is_empty()).then_some((n, Fill::Entities(ids, said)))
+                    }
+                    _ => None,
+                })
+                .collect(),
+            "item" => (1..=MAX_ITEM_WORDS.min(words.len().saturating_sub(at)))
+                .map(|n| (n, Fill::Item(words[at..at + n].join(" "))))
+                .collect(),
             "number" => words
                 .get(at)
                 .and_then(|w| w.parse::<f64>().ok())
@@ -608,7 +648,7 @@ pub fn exposed(entry: Option<&EntityEntry>, domain: &str, attributes: &Map<Strin
     let class = attributes.get("device_class").and_then(Value::as_str);
     match domain {
         "light" | "switch" | "fan" | "climate" | "media_player" | "scene" | "script" | "input_boolean"
-        | "humidifier" | "sensor" | "binary_sensor" => true,
+        | "humidifier" | "sensor" | "binary_sensor" | "todo" => true,
         "cover" => !matches!(class, Some("garage" | "gate" | "door")),
         _ => false,
     }
@@ -1072,6 +1112,9 @@ impl Agent {
                     if intent.is_timer() {
                         return self.timer(lang, *intent, &fills, &req);
                     }
+                    if intent.is_list() {
+                        return self.list(lang, *intent, &fills, &req, &names).await;
+                    }
                     match self.plan(lang, *intent, &fills, &req, &names) {
                         Ok(plan) => {
                             if let Some(q) = self.question(lang, &plan, &names) {
@@ -1120,7 +1163,7 @@ impl Agent {
                 Fill::State(s) => plan.state = Some(s.clone()),
                 Fill::Color(c) => plan.color = Some(c.clone()),
                 Fill::ArmMode(m) => plan.arm_mode = Some(m.clone()),
-                Fill::Duration(_) | Fill::TimerDuration(_) | Fill::TimerName(_) => {}
+                Fill::Duration(_) | Fill::TimerDuration(_) | Fill::TimerName(_) | Fill::Item(_) => {}
             }
         }
         let no_targets = |what: &str| Reply::error(lang, "no_valid_targets", lang.say("no_targets", &[("what", what)]));
@@ -1347,6 +1390,144 @@ impl Agent {
                 let args = [("what", plan.what.as_str()), ("number", &number), ("color", &color)];
                 let speech = lang.say(plan.intent.answer_key(), &args);
                 done(speech, Outcome::ActionDone, success, failed)
+            }
+        }
+    }
+
+    /// Add to a to-do list, check something off one, or read one out. The list is the one named,
+    /// or the only one voice sees; what's checked off is matched by its words, any case.
+    async fn list(
+        &self,
+        lang: &Language,
+        intent: Intent,
+        fills: &[(String, Fill)],
+        req: &Request,
+        names: &Names,
+    ) -> Reply {
+        let (mut item, mut named) = (None, None);
+        for (_, f) in fills {
+            match f {
+                Fill::Item(s) => item = Some(s.as_str()),
+                Fill::Entities(ids, said) => named = Some((ids.clone(), said.as_str())),
+                _ => {}
+            }
+        }
+        let readable = |id: &str| req.scopes.as_ref().is_none_or(|s| s.can_read_entity(id));
+        let mut lists = match &named {
+            Some((ids, _)) => ids.clone(),
+            None => (0..names.ents.len()).filter(|&i| names.ents[i].domain == "todo").collect(),
+        };
+        lists.retain(|&i| readable(&names.ents[i].id));
+        let e = match lists[..] {
+            [one] => &names.ents[one],
+            [] => {
+                let speech = match named {
+                    Some((_, said)) => lang.say("no_targets", &[("what", said)]),
+                    None => lang.say("no_lists", &[]),
+                };
+                return Reply::error(lang, "no_valid_targets", speech);
+            }
+            _ => {
+                let count = lists.len().to_string();
+                return Reply::error(lang, "no_valid_targets", lang.say("which_list", &[("count", &count)]));
+            }
+        };
+        let list = e.name.as_str();
+        let entity = Map::from_iter([("entity_id".to_string(), json!(e.id))]);
+        let allowed = |service: &str, data: &Map<String, Value>| {
+            req.scopes.as_ref().is_none_or(|s| {
+                runewatt_api::rest::check_service_call(&self.runewatt, s, "todo", service, data, None).is_ok()
+            })
+        };
+        let not_allowed = || Reply::error(lang, "failed_to_handle", lang.say("not_allowed", &[("what", list)]));
+        let failed = || Reply::error(lang, "failed_to_handle", lang.say("failed", &[("what", list)]));
+        let done = |speech: String, outcome: Outcome| Reply {
+            speech,
+            outcome,
+            language: lang.code.clone(),
+            success: vec![(e.id.clone(), e.name.clone())],
+            failed: vec![],
+            conversation_id: None,
+        };
+        // What's still to do, in the list's order.
+        let open = || async {
+            let mut data = entity.clone();
+            data.insert("status".into(), json!(["needs_action"]));
+            let answer = self.runewatt.services.call("todo", "get_items", data, None, req.context.clone(), true).await;
+            let items = answer.ok()??.get(&e.id)?.get("items")?.as_array()?.clone();
+            Some(items)
+        };
+        match intent {
+            Intent::AddItem => {
+                let Some(said) = item else { return failed() };
+                let mut c = said.chars();
+                let summary: String = c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default();
+                let mut data = entity.clone();
+                data.insert("item".into(), json!(summary));
+                if !allowed("add_item", &data) {
+                    return not_allowed();
+                }
+                match self.runewatt.services.call("todo", "add_item", data, None, req.context.clone(), false).await {
+                    Ok(_) => done(lang.say("item_added", &[("item", said), ("list", list)]), Outcome::ActionDone),
+                    Err(err) => {
+                        tracing::info!(entity = %e.id, "voice: todo.add_item failed: {err}");
+                        failed()
+                    }
+                }
+            }
+            Intent::CompleteItem => {
+                let Some(said) = item else { return failed() };
+                let mut check = entity.clone();
+                check.extend([("item".to_string(), json!(said)), ("status".to_string(), json!("completed"))]);
+                if !allowed("update_item", &check) {
+                    return not_allowed();
+                }
+                let Some(items) = open().await else { return failed() };
+                let wanted = template::words(said);
+                let found = items
+                    .iter()
+                    .find(|i| i.get("summary").and_then(Value::as_str).is_some_and(|s| template::words(s) == wanted));
+                let Some(uid) = found.and_then(|i| i.get("uid")).and_then(Value::as_str) else {
+                    return Reply::error(
+                        lang,
+                        "no_valid_targets",
+                        lang.say("no_such_item", &[("item", said), ("list", list)]),
+                    );
+                };
+                check.insert("item".into(), json!(uid));
+                match self.runewatt.services.call("todo", "update_item", check, None, req.context.clone(), false).await
+                {
+                    Ok(_) => done(lang.say("item_completed", &[("item", said), ("list", list)]), Outcome::ActionDone),
+                    Err(err) => {
+                        tracing::info!(entity = %e.id, "voice: todo.update_item failed: {err}");
+                        failed()
+                    }
+                }
+            }
+            _ => {
+                let Some(items) = open().await else {
+                    return Reply::error(lang, "no_valid_targets", lang.say("unknown_state", &[]));
+                };
+                let said: Vec<&str> = items.iter().filter_map(|i| i.get("summary")?.as_str()).collect();
+                let speech = match said.len() {
+                    0 => lang.say("list_empty", &[("list", list)]),
+                    n => {
+                        let read = &said[..n.min(MAX_READ)];
+                        let mut items = match read {
+                            [one] => (*one).to_owned(),
+                            [rest @ .., last] => lang.fill("list_and", &[("rest", &rest.join(", ")), ("last", last)]),
+                            [] => String::new(),
+                        };
+                        if n > MAX_READ {
+                            items = lang.fill(
+                                "list_more",
+                                &[("items", &read.join(", ")), ("count", &(n - MAX_READ).to_string())],
+                            );
+                        }
+                        lang.say("list_items", &[("list", list), ("items", &items)])
+                    }
+                };
+                done(speech, Outcome::QueryAnswer)
             }
         }
     }

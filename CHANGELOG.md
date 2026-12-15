@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.61 (2026-12-15)
+
+- Voice commands for lists: say "add milk to the groceries", "check off milk on the groceries" or "what's on the groceries?". Lists are open to voice by default, and voice follows the same permissions as everything else.
+- Fixed: a list change that is refused, like one made from a stale copy, now says so clearly instead of reporting a generic failure.
+- Demo: the Groceries list in the demo can now be edited.
+
 ## v0.9.60 (2026-12-15)
 
 - Shared lists: make a List (like Groceries) under Helpers, stored on your server, and put it on a dashboard with the new To-do list card. Anyone at any screen can add items, check them off and clear what's done, and every screen showing it changes at once. A change made from a stale copy is refused instead of overwriting someone else's.
