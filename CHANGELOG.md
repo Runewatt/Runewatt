@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.9.76 (2026-12-15)
+
+- Calendars: one plugin reads any calendar address. It replaces the CalDAV and Calendar feed (iCal) plugins: paste private iCal addresses and CalDAV account addresses, one per line, in any mix. Addresses ending in .ics or starting with webcal:// are feeds; others are CalDAV accounts when a username is set, and an account address entered without one says to add it.
+- Calendars: CalDAV calendars are read whole and their recurring events expanded at home, with the same engine as feeds, so servers that can't expand recurring events themselves work too. Events the engine can't read are counted in the status instead of failing the whole calendar.
+
 ## v0.9.75 (2026-12-15)
 
 - Skyscape: a clear day is a bright blue sky now. Only the light's brightness goes through tone mapping, so a bright sky keeps its color instead of bleaching to grey, and clear daylight gets up to 2.5 times the exposure, fading out with cloud, fog and dusk.
