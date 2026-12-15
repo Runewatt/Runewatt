@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.33 (2026-12-14)
+
+- Four messages no longer show a long run of spaces mid-sentence: the untrusted-proxy warning and its hint in Settings › Home › Addresses, the prompt for a restore code when restoring a backup made elsewhere, and an MQTT discovery error.
+
 ## v0.9.32 (2026-12-14)
 
 - Official plugins installed from the copies bundled with the server now show as verified builds. Their badge fell back to "Signed" because the bundled package is packaged apart from the online release; it now matches the release by its manifest, which is what the build attestation covers.
