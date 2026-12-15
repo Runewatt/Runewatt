@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.43 (2026-12-14)
+
+- Camera pictures no longer keep their plugin busy. Each picture asked the camera's plugin where to fetch it, so a dashboard of many cameras left the plugin refusing other work as busy. The answer is now reused for 30 seconds per camera, and asked again after a failed picture or when the camera's plugin changes.
+
 ## v0.9.42 (2026-12-14)
 
 - UniFi Protect 0.2.2 suggests a Security dashboard under New dashboard: a big live view of the doorbell's camera beside snapshots of the other cameras, a list of the motion, people, vehicles, packages and rings happening right now, a logbook of the last day's detections and rings, then doors and windows, leaks and climate, floodlights and device health, with the alarm state and connection as badges at the top.
