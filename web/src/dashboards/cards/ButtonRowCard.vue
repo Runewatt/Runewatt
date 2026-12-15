@@ -54,7 +54,7 @@ async function confirmed(a: CardAction) {
 </script>
 
 <template>
-  <div class="dcard buttons" :class="layout">
+  <div class="dcard buttons" :class="[layout, { untitled: !card.title }]">
     <span v-if="card.title" class="dcard-title">{{ card.title }}</span>
     <div v-if="layout === 'tiles'" class="grid">
       <button v-for="(a, i) in card.actions ?? []" :key="i" class="big" v-busy="busy.is(i)" type="button" @click="run(a, i)">
@@ -84,6 +84,15 @@ async function confirmed(a: CardAction) {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: auto;
+}
+/* A row of chips with no title is a toolbar: as tall as its chips, which sit in the middle,
+   not a card-sized box with the chips at its foot. */
+.chips.untitled {
+  min-height: 0;
+  justify-content: center;
+}
+.chips.untitled .row {
+  margin-top: 0;
 }
 .act {
   display: inline-flex;
