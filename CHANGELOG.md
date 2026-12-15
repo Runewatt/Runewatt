@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.9.55 (2026-12-15)
+
+- Cameras on the generated Home sit three to a row, and keep a landscape shape on a phone.
+- Thermostat cards fit a phone: the pool and spa controls no longer spill off the edge.
+- Home's "Lately" list lists each thing once, by its latest change, and wraps neatly on narrow screens.
+- The weather card keeps its forecast right under today's weather.
+- Logbook and History's time range no longer slides under the list on a phone.
+- Installed plugin cards fit a phone screen.
+
 ## v0.9.54 (2026-12-14)
 
 - The Home page lists speakers first, then TVs, then consoles and computers, ordered by what each is so a card never moves when it starts playing.
