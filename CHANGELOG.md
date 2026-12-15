@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.45 (2026-12-14)
+
+- Zigbee2MQTT's bridge entities (version, permit join, log level, restart) no longer sit at unknown. They read Zigbee2MQTT's private control topics, which only Runewatt hears, so they could never work; announcements of them left from before those topics were made private are now cleared when Zigbee2MQTT starts. Pairing and the bridge's status stay on the Radios page.
+
 ## v0.9.44 (2026-12-14)
 
 - Server management (Redfish) 0.2.0 takes each BMC with its own address, user name, password and optional certificate fingerprint, so BMCs with different logins work side by side. A saved password stays with its BMC and is asked for again when the address or user name changes. Settings from before keep working: each saved address is read as its own BMC with the shared login until you add BMCs to the new list. The update asks once more for network access, now to the addresses in the list.
