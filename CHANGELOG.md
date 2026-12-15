@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.74 (2026-12-15)
+
+- Settings › Health lists devices that aren't answering: any device with an entity unavailable for 10 minutes or more, newest first, with how long it's been gone and a link to its entities. The summary at the top counts it as something that needs a look.
+
 ## v0.9.73 (2026-12-15)
 
 - Skyscape: Sky preview (Settings › Appearance) has a Fine-tune section, with sliders for clouds, rain, snow, fog, lightning, wind speed and direction, and temperature, starting from the weather showing. It only changes this screen, and a reload brings back the real weather.
