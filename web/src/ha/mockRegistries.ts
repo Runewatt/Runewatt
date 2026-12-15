@@ -180,7 +180,6 @@ export class RegistriesMock {
       case 'config/entity_registry/update': return { entity_entry: this.entityUpdate(msg) }
       case 'config/entity_registry/remove': return this.entityRemove(String(msg.entity_id))
       case 'config/device_registry/list': return this.devices
-      case 'config/device_registry/update': return this.deviceUpdate(String(msg.device_id), msg)
       case 'runewatt/device/prefer_source': return this.preferSource(String(msg.device_id), msg.platform === null ? null : String(msg.platform))
       case 'runewatt/device/separate': return this.separateSource(String(msg.device_id), String(msg.platform))
     }
