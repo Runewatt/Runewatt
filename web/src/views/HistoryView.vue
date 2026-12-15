@@ -224,7 +224,7 @@ function pick(entities: string[], areas: string[] = []) {
         <h2>{{ t('hist.empty_h') }}</h2>
         <p>{{ t('hist.empty') }}</p>
         <div v-if="quick.length || rooms.length" class="quick" role="group" :aria-label="t('hist.quick')" data-testid="history-quick">
-          <span>{{ t('hist.quick') }}</span>
+          <span>{{ t('hist.quick') }}<NewPip id="history-quick-picks" /></span>
           <button v-for="q in quick" :key="q.key" type="button" class="btn btn-small" @click="pick(q.ids)">{{ t(q.key) }}</button>
           <button v-for="a in rooms" :key="a.area_id" type="button" class="btn btn-small btn-ghost" @click="pick([], [a.area_id])">{{ a.name }}</button>
         </div>
