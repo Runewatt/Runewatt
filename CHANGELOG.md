@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.32 (2026-12-14)
+
+- Official plugins installed from the copies bundled with the server now show as verified builds. Their badge fell back to "Signed" because the bundled package is packaged apart from the online release; it now matches the release by its manifest, which is what the build attestation covers.
+
 ## v0.9.31 (2026-12-14)
 
 - New Google Cast plugin: Chromecasts, Google TV, Nest speakers, Cast TVs and speaker groups as media players with what is playing, volume and playback control, and spoken announcements played on them.
