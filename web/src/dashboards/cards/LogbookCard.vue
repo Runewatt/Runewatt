@@ -82,6 +82,13 @@ function say(id: string, s: string): string {
     if (dc === 'motion' || dc === 'occupancy') return s === 'on' ? 'detected motion' : 'cleared'
     if (dc === 'door' || dc === 'window' || dc === 'garage_door' || dc === 'opening') return s === 'on' ? 'opened' : 'closed'
   }
+  // An event entity's state is when it last fired; only the latest one still knows its type.
+  if (d === 'event') {
+    if (dc === 'doorbell') return 'rang'
+    const kind = s === e?.state ? String(e?.attributes.event_type ?? '').replace(/_/g, ' ') : ''
+    if (!kind) return 'went off'
+    return kind === 'motion' ? 'saw motion' : `saw ${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind}`
+  }
   if (d === 'lock') return s === 'locked' ? 'locked' : s === 'unlocked' ? 'unlocked' : s
   if (d === 'cover') return s
   if (d === 'alarm_control_panel') return s.replace(/_/g, ' ')

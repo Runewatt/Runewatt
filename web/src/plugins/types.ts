@@ -30,6 +30,7 @@
 //     now and on change (`updates`: releases held for the owner's OK)
 
 import { locale, t, type Key } from '@/i18n'
+import type { CardOptions } from '@/dashboards/types'
 
 export type Risk = 'low' | 'medium' | 'high'
 
@@ -315,10 +316,32 @@ export function trustTier(p: Provenance): TrustTier {
   return 'sideloaded'
 }
 
+/** Which of a plugin's entities part of its dashboard proposal picks. */
+export interface SuggestionMatch {
+  domains?: string[]
+  keywords?: string[]
+  /** With device classes, either a keyword or a device class picks an entity. */
+  device_classes?: string[]
+}
+
+/** How a proposal's section shows its entities (crates/runewatt-pkg/src/dashboard_suggestion.rs). */
+export interface SuggestedCard {
+  /** `tile` and `image`: a card per entity; `glance`, `list`, `logbook`: one card for all. */
+  type: 'tile' | 'image' | 'glance' | 'list' | 'logbook'
+  w?: number
+  h?: number
+  title?: string
+  options?: CardOptions
+  /** One entity shown bigger, first: on a device with `prefer_device_class` if there is one. */
+  feature?: { w?: number; h?: number; options?: CardOptions; prefer_device_class?: string }
+}
+
 export interface DashboardSuggestion {
   title: string
   icon: string
-  sections: { title: string; icon: string; domains?: string[]; keywords?: string[] }[]
+  columns?: number
+  badges?: SuggestionMatch
+  sections: (SuggestionMatch & { title: string; icon: string; columns?: number; span?: number; card?: SuggestedCard })[]
 }
 
 export interface RegistryPlugin {

@@ -24,6 +24,7 @@ pub mod dashboard;
 mod dashboard_calendar;
 pub mod dashboard_gauge;
 pub mod dashboard_home;
+pub mod dashboard_suggestion;
 pub mod dashboard_theme;
 pub mod discovery;
 pub mod domains;

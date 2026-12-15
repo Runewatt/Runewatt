@@ -1049,6 +1049,28 @@ names; when both filters are given, both must match. For example:
 }
 ```
 
+A recipe can say more, and every part of it is optional:
+
+- `device_classes` on a section picks entities by device class (`door`, `motion`,
+  `temperature`, ...). With device classes, either a keyword or a device class picks an
+  entity, so `"device_classes": ["motion"], "keywords": ["ring"]` takes motion sensors and
+  doorbell rings. Domains still narrow both.
+- `card` says how the section shows what it picked: `tile` (the default, 2×1) or `image`
+  (camera pictures) make a card per entity; `glance`, `list` and `logbook` make one card
+  holding them all (another past 24). `w`, `h`, `title` and `options` are as in a dashboard
+  and are checked by the same rules when the plugin is packed and installed.
+- `card.feature` shows one entity bigger, first: `w`, `h` and `options` over the section's.
+  With `prefer_device_class`, it's an entity whose device also has an entity of that class
+  (the camera of a doorbell); otherwise the section's first.
+- `columns` on a section sets its grid (2–12, default 6) and `span` how many dashboard
+  columns it takes; `columns` on the suggestion puts sections side by side (1–4).
+- `badges` on the suggestion picks up to 8 entities (by `domains`, `device_classes` and
+  `keywords`) for the live chips at the top.
+
+UniFi Protect's Security suggestion uses all of these: a big live view of the doorbell's
+camera beside snapshots of the rest, a list of what's moving right now, a logbook of
+detections and rings, then doors and windows, leaks and climate, floodlights and device health.
+
 Home → Suggestions (also New dashboard) builds a proposal from existing, visible entities
 whose registry platform is that plugin. It never resolves another plugin's devices.
 Each entity appears once; unmatched devices get an Other devices section. No dashboard

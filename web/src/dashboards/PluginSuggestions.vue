@@ -3,13 +3,15 @@ import { computed, onMounted, ref } from 'vue'
 import { useHass } from '@/stores/hass'
 import { usePlugins } from '@/stores/plugins'
 import { useDashboards } from './store'
-import { suggestDashboard } from './suggestions'
+import { suggestDashboard, suggestedEntityCount } from './suggestions'
 import { newId, validateDashboard } from './model'
 import type { Dashboard } from './types'
 import DashboardCanvas from './DashboardCanvas.vue'
 import Sheet from '@/components/Sheet.vue'
 import { t } from '@/i18n'
 import { vBusy } from '@/composables/busy'
+import NewPip from '@/components/NewPip.vue'
+import { NEW_SUGGESTIONS } from '@/news'
 const emit = defineEmits<{ created: [id: string] }>()
 const hass = useHass()
 const plugins = usePlugins()
@@ -24,7 +26,7 @@ const proposals = computed(() => plugins.installed.flatMap(plugin => {
   const dashboard = suggestDashboard(plugin, hass.registry, hass.entities)
   if (!dashboard) return []
   const fingerprint = `${plugin.plugin_id}:${JSON.stringify(plugin.dashboard_suggestion)}`
-  return [{ key: fingerprint, name: plugin.name, dashboard }]
+  return [{ key: fingerprint, name: plugin.name, dashboard, news: NEW_SUGGESTIONS[plugin.plugin_id] }]
 }))
 const visible = computed(() => proposals.value.filter(p => showDismissed.value || !dismissed.value.includes(p.key)))
 function dismiss(id: string) {
@@ -49,7 +51,7 @@ async function accept() {
     <p>{{ t('ps.sub') }}</p>
     <p v-if="!visible.length">{{ t('ps.none') }}</p>
     <article v-for="p in visible" :key="p.key">
-      <div><strong>{{ p.dashboard.title }}</strong><p>{{ p.name }} · {{ t('ps.devices', { count: p.dashboard.sections.reduce((n, s) => n + s.cards.length, 0) }) }}</p></div>
+      <div><strong>{{ p.dashboard.title }}<NewPip v-if="p.news" :id="p.news" /></strong><p>{{ p.name }} · {{ t('ps.devices', { count: suggestedEntityCount(p.dashboard) }) }}</p></div>
       <button class="btn btn-small" type="button" @click="preview = p">{{ t('ps.preview') }}</button>
       <button class="btn btn-small btn-ghost" type="button" @click="dismiss(p.key)">{{ t('ps.dismiss') }}</button>
     </article>

@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.unifi_protect",
   "name": "UniFi Protect",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "api": "0.2.0",
   "setup": {
     "instructions": "Enter the address of the console that runs UniFi Protect (often not the one that runs UniFi Network), then the username and password of a local account you add in UniFi Protect > People. A Protect API key works instead of an account. Test connection checks the sign-in and refreshes cameras, lights, sensors and chimes.",
@@ -66,6 +66,85 @@
   "limits": {
     "memory_mb": 32,
     "storage_kb": 1024
+  },
+  "dashboard_suggestion": {
+    "title": "Security",
+    "icon": "mdi:cctv",
+    "columns": 2,
+    "badges": {
+      "domains": ["sensor"],
+      "device_classes": ["enum"],
+      "keywords": ["connection"]
+    },
+    "sections": [
+      {
+        "title": "Cameras",
+        "icon": "mdi:cctv",
+        "domains": ["camera"],
+        "span": 2,
+        "card": {
+          "type": "image",
+          "w": 2,
+          "h": 2,
+          "feature": {
+            "w": 4,
+            "h": 3,
+            "options": { "camera_view": "live" },
+            "prefer_device_class": "doorbell"
+          }
+        }
+      },
+      {
+        "title": "Happening now",
+        "icon": "mdi:motion-sensor",
+        "domains": ["binary_sensor"],
+        "device_classes": ["motion", "occupancy"],
+        "keywords": ["ring"],
+        "card": {
+          "type": "list",
+          "w": 6,
+          "h": 2,
+          "options": { "filter": "active", "empty": "All quiet" }
+        }
+      },
+      {
+        "title": "Recent activity",
+        "icon": "mdi:history",
+        "domains": ["event"],
+        "card": {
+          "type": "logbook",
+          "title": "Detections and rings",
+          "w": 6,
+          "h": 3,
+          "options": { "hours": 24, "limit": 20 }
+        }
+      },
+      {
+        "title": "Doors & windows",
+        "icon": "mdi:door-open",
+        "domains": ["binary_sensor"],
+        "device_classes": ["door", "window", "garage_door"]
+      },
+      {
+        "title": "Leaks & climate",
+        "icon": "mdi:water-alert",
+        "domains": ["binary_sensor", "sensor"],
+        "device_classes": ["moisture", "temperature", "humidity", "illuminance"]
+      },
+      {
+        "title": "Floodlights",
+        "icon": "mdi:light-flood-down",
+        "domains": ["binary_sensor"],
+        "device_classes": ["light"]
+      },
+      {
+        "title": "System health",
+        "icon": "mdi:heart-pulse",
+        "domains": ["binary_sensor", "sensor"],
+        "device_classes": ["connectivity", "battery"],
+        "card": { "type": "glance", "w": 6 }
+      }
+    ]
   },
   "extensions": [
     "runewatt:lan@0.1.0", "runewatt:inventory@0.1.0"

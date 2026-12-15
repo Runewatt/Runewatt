@@ -30,6 +30,51 @@ describe('plugin dashboard proposals', () => {
     const rendered = d.sections.flatMap(s => s.cards.map(c => c.entity))
     expect(new Set(rendered).size).toBe(rendered.length)
   })
+  it('builds camera views, live lists, logbooks and badges from a recipe', () => {
+    const protect = {
+      plugin_id: 'protect',
+      dashboard_suggestion: {
+        title: 'Security', icon: 'mdi:cctv', columns: 2,
+        badges: { domains: ['sensor'], device_classes: ['enum'] },
+        sections: [
+          { title: 'Cameras', icon: 'mdi:cctv', domains: ['camera'], span: 2, card: { type: 'image', w: 2, h: 2, feature: { w: 4, h: 3, options: { camera_view: 'live' }, prefer_device_class: 'doorbell' } } },
+          { title: 'Happening now', icon: 'mdi:motion-sensor', domains: ['binary_sensor'], device_classes: ['motion', 'occupancy'], keywords: ['ring'], card: { type: 'list', w: 6, h: 2, options: { filter: 'active', empty: 'All quiet' } } },
+          { title: 'Recent activity', icon: 'mdi:history', domains: ['event'], card: { type: 'logbook', w: 6, h: 3, options: { hours: 24 } } },
+          { title: 'Doors', icon: 'mdi:door', domains: ['binary_sensor'], device_classes: ['door'] },
+        ],
+      },
+    } as InstalledPlugin
+    const at = (id: string, device: string, cls?: string) => ({ entity_id: id, platform: 'protect', device_id: device, original_device_class: cls ?? null } as EntityRegistryEntry)
+    const registry = [
+      at('camera.back_yard', 'back'), at('camera.front_door', 'front'), at('camera.garage', 'garage'),
+      at('event.front_door_doorbell', 'front', 'doorbell'), at('event.back_yard_detection', 'back', 'motion'),
+      at('binary_sensor.back_yard_motion', 'back', 'motion'), at('binary_sensor.front_door_person', 'front', 'occupancy'),
+      at('binary_sensor.front_door_ring', 'front'), at('binary_sensor.kitchen_door', 'kitchen', 'door'),
+      at('sensor.console_alarm', 'nvr', 'enum'), at('sensor.kitchen_door_temperature', 'kitchen', 'temperature'),
+    ]
+    const d = suggestDashboard(protect, registry, states(...registry.map(e => e.entity_id)))!
+    expect(validateDashboard(d).ok ? [] : validateDashboard(d)).toEqual([])
+    expect(d.columns).toBe(2)
+    expect(d.badges).toEqual(['sensor.console_alarm'])
+    const [cams, now, log, doors, other] = d.sections
+    expect(cams!.span).toBe(2)
+    // The doorbell's camera is featured, live and big; the rest are snapshots.
+    expect(cams!.cards.map(c => [c.entity, c.w, c.h, c.options?.camera_view])).toEqual([
+      ['camera.front_door', 4, 3, 'live'], ['camera.back_yard', 2, 2, undefined], ['camera.garage', 2, 2, undefined],
+    ])
+    expect(now!.cards).toHaveLength(1)
+    expect(now!.cards[0]!.entities).toEqual(['binary_sensor.back_yard_motion', 'binary_sensor.front_door_person', 'binary_sensor.front_door_ring'])
+    expect(log!.cards[0]).toMatchObject({ type: 'logbook', entities: ['event.back_yard_detection', 'event.front_door_doorbell'], options: { hours: 24 } })
+    expect(doors!.cards.map(c => c.entity)).toEqual(['binary_sensor.kitchen_door'])
+    expect(other!.cards.map(c => c.entity)).toEqual(['sensor.kitchen_door_temperature'])
+  })
+  it('splits a grouped card past its entity limit', () => {
+    const many = { plugin_id: 'pool', dashboard_suggestion: { title: 'Pool', icon: 'mdi:pool', sections: [{ title: 'All', icon: 'grid', card: { type: 'glance' } }] } } as InstalledPlugin
+    const ids = Array.from({ length: 30 }, (_, i) => `sensor.s_${String(i).padStart(2, '0')}`)
+    const d = suggestDashboard(many, ids.map(id => entry(id)), states(...ids))!
+    expect(d.sections[0]!.cards.map(c => c.entities!.length)).toEqual([24, 6])
+    expect(validateDashboard(d).ok).toBe(true)
+  })
 })
 
 it('every shipped app palette is a usable fixed dashboard choice', () => {

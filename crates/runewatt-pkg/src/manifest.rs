@@ -300,24 +300,7 @@ pub struct Manifest {
     pub files: BTreeMap<String, String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct DashboardSuggestion {
-    pub title: String,
-    pub icon: String,
-    pub sections: Vec<DashboardSuggestionSection>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct DashboardSuggestionSection {
-    pub title: String,
-    pub icon: String,
-    #[serde(default)]
-    pub domains: Vec<String>,
-    #[serde(default)]
-    pub keywords: Vec<String>,
-}
+pub use crate::dashboard_suggestion::{DashboardSuggestion, DashboardSuggestionSection};
 
 fn default_entry() -> String {
     "plugin.wasm".into()
@@ -516,25 +499,10 @@ impl Manifest {
             return err("description too long".into());
         }
         if let Some(s) = &self.dashboard_suggestion {
-            let text = |s: &str| !s.trim().is_empty() && s.len() <= 60 && !s.chars().any(char::is_control);
-            if self.is_theme_pack()
-                || !text(&s.title)
-                || !crate::dashboard::valid_icon(&s.icon)
-                || s.sections.is_empty()
-                || s.sections.len() > 12
-                || s.sections.iter().any(|g| {
-                    !text(&g.title)
-                        || !crate::dashboard::valid_icon(&g.icon)
-                        || g.domains.len() > 32
-                        || g.domains.iter().any(|d| !self.entity_domains.contains(d))
-                        || g.keywords.len() > 16
-                        || g.keywords.iter().any(|k| !text(k))
-                })
-            {
-                return err(
-                    "invalid dashboard_suggestion: bounded titles, icons and owned entity domains required".into()
-                );
+            if self.is_theme_pack() {
+                return err("theme packs have no devices to suggest a dashboard for".into());
             }
+            crate::dashboard_suggestion::validate(s, &self.entity_domains).map_err(Error::Manifest)?;
         }
         if let Some(d) = &self.discovery {
             if self.is_theme_pack() {
