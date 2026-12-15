@@ -216,8 +216,16 @@ async fn services_are_added_checked_tried_and_removed() {
     assert_eq!(e.code, "unavailable");
     assert_eq!(all.items().len(), 1);
 
+    // The placeholder a restart puts up isn't kept once the service is back; a real state is.
+    let restored = Map::from_iter([("restored".to_string(), json!(true))]);
+    let tts = runewatt_core::EntityId::new("tts.faster_whisper_piper").unwrap();
+    rw.states.set(tts.clone(), "unavailable", restored, Default::default()).unwrap();
+    let stt = runewatt_core::EntityId::new("stt.faster_whisper_piper").unwrap();
+    rw.states.set(stt, "2026-12-14T12:00:00+00:00", Default::default(), Default::default()).unwrap();
     let checked = all.check(&s.id).await.unwrap();
     assert!(checked.problem.is_none());
+    assert_eq!(rw.states.get_str("tts.faster_whisper_piper").unwrap().state, "unknown");
+    assert_eq!(rw.states.get_str("stt.faster_whisper_piper").unwrap().state, "2026-12-14T12:00:00+00:00");
 
     // Piper's 200 bytes at 22 kHz are 72 samples at 16 kHz.
     let tried = all.try_speech("hello there", None, None, None).await.unwrap();

@@ -307,8 +307,13 @@ impl Services {
                 };
                 let mut attrs = serde_json::Map::new();
                 attrs.insert("friendly_name".into(), json!(s.name));
-                let state =
-                    rw.states.get(&entry.entity_id).map(|st| st.state.clone()).unwrap_or_else(|| "unknown".into());
+                // Its state is when it was last used. The placeholder put up at startup
+                // (`unavailable`, `restored`) isn't one: the service is here now.
+                let state = rw
+                    .states
+                    .get(&entry.entity_id)
+                    .filter(|st| !(st.state == "unavailable" && st.attributes.get("restored") == Some(&json!(true))))
+                    .map_or_else(|| "unknown".into(), |st| st.state.clone());
                 let _ = rw.states.set(entry.entity_id.clone(), &state, attrs, Default::default());
             }
         }
