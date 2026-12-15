@@ -538,7 +538,23 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
 .mode[aria-checked='true'][data-off] {
   background: var(--key-chosen-bg, var(--ink));
 }
+/* A phone: the dial stays beside the controls, which close up to fit "100.0°" between the keys. */
 @media (max-width: 520px) {
+  .climate {
+    gap: 10px;
+  }
+  .stepper {
+    gap: var(--keys-gap, 4px);
+  }
+  .big {
+    width: 40px;
+    height: 40px;
+  }
+  .target {
+    font-size: calc(var(--t-l) * var(--readout-scale, 1));
+  }
+}
+@media (max-width: 359px) {
   .climate {
     flex-direction: column;
     align-items: stretch;
