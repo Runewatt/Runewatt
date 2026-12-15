@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.36 (2026-12-14)
+
+- Dependency updates: every compatible Rust and web update across the server, plugins and SDK, among them tokio, hyper, rustls 0.23.47 and mdns-sd. The web test runner moves to vitest 5 and the type checker to vue-tsc 3, clearing all npm audit findings in the development tools.
+
 ## v0.9.35 (2026-12-14)
 
 - The Samsung TV plugin (0.2.9) is now just "Samsung TV", without "(local)".
