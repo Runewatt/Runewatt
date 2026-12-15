@@ -385,6 +385,9 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     let conversation = conversation::Agent::new(&runewatt);
     conversation.with_automations(automations.engine().clone());
     conversation.register_service();
+    let brain = conversation::brain::Brain::load(Some(&opts.config_dir));
+    conversation.with_brain(brain.clone());
+    state = state.with_extension(Arc::new(conversation::brain::BrainExt(brain)));
     state = state.with_extension(Arc::new(conversation::ConversationExt(conversation.clone())));
     let pipelines =
         pipelines::Pipelines::load(Some(&opts.config_dir), voice_services.clone(), conversation.languages());

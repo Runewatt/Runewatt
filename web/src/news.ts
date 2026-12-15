@@ -41,6 +41,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'voice-brain', date: '2026-12-15', where: '/settings/voice', crumb: ['Settings', 'Voice', 'Local AI'],
+    title: 'Your own AI behind the voice assistant',
+    body: 'When voice doesn\'t understand a sentence, it can now ask a language model you run yourself, on another computer or in its own container, like Ollama with a small model such as Qwen 3. It turns what you said into commands voice already knows, so “it\'s too dark in here” or “I\'m heading to bed, shut it all down” work, with the same limits as speaking, and anything risky still asks you first. Nothing goes to the cloud.',
+  },
+  {
     id: 'voice-media', date: '2026-12-15', where: '/settings/voice', crumb: ['Settings', 'Voice'],
     title: 'Pause the music, skip a song, ask the weather',
     body: 'Your voice assistant now runs the music: say “pause”, “resume”, “next song”, “turn it up” or “set the volume to 30”, and it goes to whatever is playing, in the room you\'re in. Ask “what\'s playing?”, “what time is it?”, “what\'s the date?” or “what\'s the weather like?” too. All of it is understood on your server, with nothing sent to the cloud.',

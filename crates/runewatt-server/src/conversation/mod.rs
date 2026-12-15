@@ -29,8 +29,12 @@
 //! Media ([`media`]): "pause the music", "next song", "turn it up", "what's playing". And the
 //! time, the date and the weather.
 //!
+//! A sentence none of that knows can go to a language model the home runs ([`brain`]), which
+//! answers with sentences voice does know, each checked as if said.
+//!
 //! It answers in HA's `conversation.process` shape, so HA clients work with it.
 
+pub mod brain;
 mod media;
 pub mod timers;
 
@@ -838,6 +842,8 @@ pub struct Agent {
     /// Questions waiting for their answers, by conversation id.
     pending: parking_lot::Mutex<HashMap<String, Pending>>,
     timers: Arc<timers::Timers>,
+    /// The local AI, for sentences voice doesn't know ([`brain`]).
+    brain: std::sync::OnceLock<Arc<brain::Brain>>,
 }
 
 /// How long an answer waits for the automations a sentence started; past it, each answers with
@@ -853,6 +859,7 @@ impl Agent {
             automations: Default::default(),
             pending: Default::default(),
             timers: timers::Timers::new(),
+            brain: Default::default(),
         })
     }
 
@@ -1149,6 +1156,12 @@ impl Agent {
 
     /// Do what a sentence says, and answer it.
     pub async fn process(&self, req: Request) -> Reply {
+        self.process_as(req, true).await
+    }
+
+    /// [`Self::process`]; with `think`, a sentence it doesn't know goes to the local AI. The AI's
+    /// own commands come back here without it.
+    async fn process_as(&self, req: Request, think: bool) -> Reply {
         if let Some(r) = self.answer(&req).await {
             return r;
         }
@@ -1209,7 +1222,17 @@ impl Agent {
                 }
             }
         }
-        first_problem.map(|r| *r).unwrap_or_else(|| Reply::error(lang, "no_intent_match", lang.say("no_match", &[])))
+        let fallback = first_problem
+            .map(|r| *r)
+            .unwrap_or_else(|| Reply::error(lang, "no_intent_match", lang.say("no_match", &[])));
+        // "It's dark in here", or a name said its own way: the AI may know.
+        if think
+            && matches!(fallback.outcome, Outcome::Error("no_intent_match" | "no_valid_targets"))
+            && let Some(r) = self.think(lang, &req, &names).await
+        {
+            return r;
+        }
+        fallback
     }
 
     fn plan(

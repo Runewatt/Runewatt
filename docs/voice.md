@@ -185,6 +185,32 @@ An automation with a `conversation` trigger answers its own sentences before the
 `set_conversation_response`. Said on a satellite, the run sees its `trigger.device_id` and
 `trigger.satellite_id`. See [automations](automations.md).
 
+## Local AI
+
+Voice's own sentences are quick and strict. For everything else, "it's too dark in here" or "I'm
+off to bed, shut it all down", voice can ask a language model you run yourself, on another
+computer or in its own container. It's off until an admin sets it up in Settings › Voice ›
+Local AI.
+
+- **Any OpenAI-style server** with chat and tool calls: Ollama, llama.cpp's server, vLLM,
+  LM Studio, LocalAI. The address is the API's base, ending in `/v1`; for Ollama on another
+  computer that's `http://its-address:11434/v1`. An API key is optional and is never shown again
+  once saved. **Test** sends one short question and lists the models the server has.
+- **A small model that can use tools** is enough, such as Qwen 3 (4B or 8B) or Llama 3.1 8B.
+  Reasoning models work; their thinking is never spoken.
+- **Only when voice doesn't understand.** A sentence voice knows, or your own sentences, never
+  reach the model, so the usual commands stay instant and work with the AI's computer turned off.
+  If the model is slow, busy or unreachable, the answer is the one voice would have given anyway.
+
+**What it can do.** The model is given one tool: say a sentence to voice. Each command it gives
+goes through voice exactly as if you had said it, with your account's limits, only what voice can
+use, and its "are you sure?" questions, which only you can answer. It can't call services, read
+anything voice couldn't, or see codes. It speaks the answer, after up to 4 rounds and 8 commands.
+
+**What it's sent.** The sentence, the time, the room you're in, and the names, rooms and states
+of what voice can use and you can read (at most 400, 32 KB). Point it only at a computer you
+trust, on your own network; Runewatt doesn't follow redirects and keeps nothing it's sent back.
+
 ## What voice may do
 
 Anyone near a microphone can speak, and a satellite has no account to sign in with, so voice has
@@ -272,6 +298,7 @@ connects, to services and satellites alike.
 | Questions | a minute to answer, 5 waiting per person, 100 in all |
 | Changes | more than 20 asks first, more than 200 is refused |
 | Timers | 1 s to 24 hours, 20 per satellite, in memory |
+| Local AI | 5 to 120 s a sentence (30 by default), 2 sentences at once, 4 rounds, 8 commands of 200 characters, 1 MiB answers, 600 characters spoken |
 
 These were checked by an independent review ([v0.4 voice review](reviews/v0.4-review-voice.md)).
 

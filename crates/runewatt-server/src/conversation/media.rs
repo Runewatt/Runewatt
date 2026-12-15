@@ -60,9 +60,8 @@ impl Agent {
         let readable = |id: &str| req.scopes.as_ref().is_none_or(|s| s.can_read_entity(id));
         let player = |i: usize| names.ents[i].domain == "media_player" && readable(&names.ents[i].id);
         let state_of = |i: usize| self.runewatt.states.get_str(&names.ents[i].id).map(|s| s.state.clone());
-        let in_area = |i: usize, a: Option<&(String, String)>| {
-            a.is_none_or(|(a, _)| names.ents[i].area.as_ref() == Some(a))
-        };
+        let in_area =
+            |i: usize, a: Option<&(String, String)>| a.is_none_or(|(a, _)| names.ents[i].area.as_ref() == Some(a));
         // What it acts on when no player is named: what plays, or for "resume" what's paused.
         let wanted = |i: usize| {
             let s = state_of(i).unwrap_or_default();
@@ -72,9 +71,8 @@ impl Agent {
             }
         };
         // The volume of a player that's on but not playing can change too.
-        let on = |i: usize| {
-            !matches!(state_of(i).as_deref(), None | Some("off" | "unavailable" | "unknown" | "standby"))
-        };
+        let on =
+            |i: usize| !matches!(state_of(i).as_deref(), None | Some("off" | "unavailable" | "unknown" | "standby"));
         let (targets, area) = if let Some((ids, said)) = named {
             let targets: Vec<usize> =
                 ids.iter().copied().filter(|&i| player(i) && in_area(i, said_area.as_ref())).collect();
@@ -132,7 +130,8 @@ impl Agent {
         let pair = |i: usize| (names.ents[i].id.clone(), names.ents[i].name.clone());
         if intent == Intent::NowPlaying {
             let i = targets[0];
-            let attrs = self.runewatt.states.get_str(&names.ents[i].id).map(|s| s.attributes.clone()).unwrap_or_default();
+            let attrs =
+                self.runewatt.states.get_str(&names.ents[i].id).map(|s| s.attributes.clone()).unwrap_or_default();
             let text = |k: &str| attrs.get(k).and_then(Value::as_str).filter(|s| !s.trim().is_empty()).map(str::trim);
             let name = names.ents[i].name.as_str();
             let title = text("media_title");
@@ -206,7 +205,8 @@ impl Agent {
             return Ok(Reply::error(lang, "failed_to_handle", lang.say("failed", &[("what", &what)])));
         }
         let percent = level.map(|l| number_text((l * 100.0).round())).unwrap_or_default();
-        let key = if targets.len() == 1 { intent.answer_key().to_owned() } else { format!("{}_many", intent.answer_key()) };
+        let key =
+            if targets.len() == 1 { intent.answer_key().to_owned() } else { format!("{}_many", intent.answer_key()) };
         let speech = lang.say(&key, &[("what", &what), ("number", &percent)]);
         Ok(done(speech, Outcome::ActionDone, success, failed))
     }

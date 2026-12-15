@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
+import VoiceBrain from '@/components/VoiceBrain.vue'
 import VoiceExposure from '@/components/VoiceExposure.vue'
 import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
@@ -479,6 +480,7 @@ onBeforeUnmount(() => {
         </ul>
       </section>
 
+      <VoiceBrain />
       <VoiceExposure />
     </template>
   </div>

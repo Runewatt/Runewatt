@@ -972,3 +972,72 @@ async fn the_time_the_date_and_the_weather_are_told() {
     set(&rw, "weather.home", "clear-night", json!({"friendly_name": "Home"}));
     assert_eq!(say(&agent, "how's the weather outside").await.speech, "It's clear.");
 }
+
+/// A model's server that answers from a script: each answer in turn, and each request kept.
+async fn fake_model(answers: Vec<Value>) -> (String, Arc<parking_lot::Mutex<Vec<Value>>>) {
+    use axum::routing::post;
+    let seen = Arc::new(parking_lot::Mutex::new(Vec::<Value>::new()));
+    let (seen2, answers) = (seen.clone(), Arc::new(parking_lot::Mutex::new(answers.into_iter())));
+    let app = axum::Router::new().route(
+        "/v1/chat/completions",
+        post(move |body: axum::Json<Value>| {
+            let (seen, answers) = (seen2.clone(), answers.clone());
+            async move {
+                seen.lock().push(body.0);
+                let content = answers.lock().next().unwrap_or(json!({"content": "No more."}));
+                axum::Json(json!({"choices": [{"message": content}]}))
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (format!("http://{addr}/v1"), seen)
+}
+
+fn tool_call(sentence: &str) -> Value {
+    json!({"content": null, "tool_calls": [{"id": "c1", "type": "function",
+        "function": {"name": "command", "arguments": json!({"sentence": sentence}).to_string()}}]})
+}
+
+#[tokio::test]
+async fn the_ai_turns_what_voice_does_not_know_into_sentences_it_does() {
+    let rw = house();
+    let _calls = services(&rw);
+    let agent = Agent::new(&rw);
+    assert_eq!(say(&agent, "it's dark out front").await.outcome, Outcome::Error("no_intent_match"), "no AI yet");
+
+    let (url, seen) = fake_model(vec![
+        tool_call("turn on the porch light"),
+        json!({"content": "<think>the porch</think>The porch light is on."}),
+        tool_call("unlock the side door"),
+    ])
+    .await;
+    let brain = brain::Brain::load(None);
+    let set = json!({"enabled": true, "url": url, "model": "small"});
+    brain.set(set.as_object().unwrap()).unwrap();
+    agent.with_brain(brain);
+
+    let r = say(&agent, "it's dark out front").await;
+    assert_eq!((r.outcome, r.speech.as_str()), (Outcome::ActionDone, "The porch light is on."));
+    assert_eq!(state(&rw, "light.porch"), "on");
+    let first = seen.lock()[0].clone();
+    let briefing = first["messages"][0]["content"].as_str().unwrap().to_owned();
+    assert!(briefing.contains("- Porch light: light, off"), "{briefing}");
+    assert!(!briefing.contains("Front lock"), "locks aren't voice's unless exposed");
+    assert_eq!(seen.lock()[1]["messages"][3]["content"], "Turned on Porch light.", "it hears what happened");
+
+    // Risky things still ask the person, and the model can't answer for them.
+    entity(&rw, "lock.side", None, "locked", json!({"friendly_name": "Side door"}));
+    let on = json!({"should_expose": true}).as_object().unwrap().clone();
+    let expose = EntityUpdate { options: Some(("conversation".into(), on)), ..Default::default() };
+    rw.registries.entities.update(&id("lock.side"), expose).unwrap();
+    let r = say(&agent, "let the neighbor in").await;
+    assert!(r.conversation_id.is_some() && r.speech.starts_with("Unlock"), "{}", r.speech);
+    assert_eq!(state(&rw, "lock.side"), "locked");
+
+    // Sentences voice knows never reach the model.
+    let before = seen.lock().len();
+    say(&agent, "turn off the porch light").await;
+    assert_eq!(seen.lock().len(), before);
+}

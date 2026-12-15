@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.9.66 (2026-12-15)
+
+- Voice can ask a language model you run yourself (Ollama, llama.cpp, vLLM, LM Studio or any OpenAI-style server, on another computer or container) when it doesn't understand a sentence. The model only turns what was said into sentences voice already knows, with the same limits, exposure and "are you sure?" questions; set it up in Settings › Voice › Local AI.
+- The AI gets the sentence, the time, your room and what voice can use; its key is never shown again or logged, redirects aren't followed, and a slow or busy model falls back to voice's own answer.
+
 ## v0.9.65 (2026-12-15)
 
 - Voice runs the music: "pause", "resume", "next song", "go back a song", "turn it up", "set the volume to 30" and "what's playing?" go to whatever is playing, in the room the request comes from, and reach the rest of the house when nothing plays there. Name a player to reach it directly.

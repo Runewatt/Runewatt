@@ -206,4 +206,42 @@ describe('the voice page', () => {
     await settle()
     expect(callService).toHaveBeenCalledWith('select', 'select_option', { option: 'Kitchen Dutch' }, { entity_id: 'select.kitchen_pipeline' })
   })
+
+  it('sets up the local AI, tests it, and never shows the key', async () => {
+    let saved = { enabled: false, url: '', model: '', has_key: false, timeout: 30 }
+    send.mockImplementation(async (m: Record<string, unknown> & { type: string }) => {
+      if (m.type === 'runewatt/voice/brain/get') return saved
+      if (m.type === 'runewatt/voice/brain/set') {
+        const { type: _, api_key, ...rest } = m
+        saved = { ...saved, ...rest, has_key: api_key === null ? false : api_key ? true : saved.has_key }
+        return saved
+      }
+      if (m.type === 'runewatt/voice/brain/test') return { ms: 812, answer: 'ready', models: ['qwen3:8b', 'llama3.1:8b'] }
+      if (m.type === 'runewatt/voice/services/list') return []
+      if (m.type === 'assist_pipeline/pipeline/list') return { pipelines: [], preferred_pipeline: null }
+      if (m.type === 'assist_pipeline/language/list') return { languages: ['en'] }
+      return []
+    })
+    await mount()
+    expect((q('[data-testid="brain-on"]') as HTMLInputElement).disabled, 'nothing to ask yet').toBe(true)
+    type('[data-testid="brain-url"]', ' http://192.168.1.20:11434/v1 ')
+    type('[data-testid="brain-model"]', 'qwen3:8b')
+    type('[data-testid="brain-key"]', 'sk-local')
+    await settle()
+    ;(q('[data-testid="brain-test"]') as HTMLButtonElement).click()
+    await settle()
+    const set = send.mock.calls.map((c) => c[0]).find((m) => m.type === 'runewatt/voice/brain/set')
+    expect(set).toMatchObject({ url: 'http://192.168.1.20:11434/v1', model: 'qwen3:8b', api_key: 'sk-local', timeout: 30 })
+    expect(q('[data-testid="brain-tried"]')?.textContent).toContain('ready')
+    expect([...document.querySelectorAll('#brain-models option')].map((o) => (o as HTMLOptionElement).value)).toEqual(['qwen3:8b', 'llama3.1:8b'])
+    expect((q('[data-testid="brain-key"]') as HTMLInputElement).value, 'the key is cleared once saved').toBe('')
+    expect(q('[data-testid="brain-key-remove"]')).not.toBeNull()
+
+    const on = q('[data-testid="brain-on"]') as HTMLInputElement
+    expect(on.disabled).toBe(false)
+    on.checked = true
+    on.dispatchEvent(new Event('change'))
+    await settle()
+    expect(saved.enabled).toBe(true)
+  })
 })
