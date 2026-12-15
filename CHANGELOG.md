@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.9.48 (2026-12-14)
+
+- The entity panel no longer runs off the right edge for entities with long ids (cameras, bridge sensors): the close button, history ranges and settings fit again.
+- The panel's history keeps its readings on screen while it reloads, instead of flashing "No readings in this window".
+
 ## v0.9.47 (2026-12-14)
 
 - Redfish 0.2.1: a BMC that is slow to list its network ports or event log no longer goes unavailable. Those extras are left out until the next inventory, and the server's power, sensors and controls keep working.
