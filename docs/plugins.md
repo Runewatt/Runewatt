@@ -94,11 +94,13 @@ Manifests are parsed strictly: a field a build doesn't know makes it refuse the 
 than loosening that, the manifest has a format version of its own, alongside the wasm `api`:
 
 - `MANIFEST_FORMAT` (`crates/runewatt-pkg/src/manifest.rs`) is the newest format a build reads.
-  Each revision that adds a field gets a new minor version, recorded there: 1.0 is the format as
-  first released, 1.1 adds `by_area` on dashboard suggestion sections. A major bump would mean
+  It covers the manifest and the files it names (app themes, themes, templates). Each revision
+  that adds a field or a choice gets a new minor version, recorded there: 1.0 is the format as
+  first released, 1.1 adds `by_area` on dashboard suggestion sections, 1.2 the `skyscape`
+  backdrop pattern in app themes. A major bump would mean
   manifests older builds can't tell apart; none has happened.
-- Authors don't write it. `Manifest::required_format()` works out the oldest format that has
-  everything a manifest uses, and `rwp index` lists it as `format` on each release.
+- Authors don't write it. `Package::required_format()` works out the oldest format that has
+  everything a package uses, and `rwp index` lists it as `format` on each release.
 - A build skips releases whose `format` (or `api`) it doesn't support, the same way for both, and
   an installed plugin whose newer release it skips shows that release as waiting for a newer
   Runewatt (`held: "newer_runewatt"`) instead of failing to update. Catalogs written before

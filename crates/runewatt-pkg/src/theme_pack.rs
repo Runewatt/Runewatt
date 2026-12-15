@@ -200,6 +200,17 @@ fn json_file(files: &BTreeMap<String, Vec<u8>>, path: &str) -> Result<Value> {
 }
 
 /// Read and validate one app theme file (size-capped before parsing).
+/// The oldest package format ([`crate::MANIFEST_FORMAT`]) that has everything this pack's app
+/// themes use. Only files that pass validation count; a broken pack fails elsewhere.
+pub(crate) fn required_format(m: &Manifest, files: &BTreeMap<String, Vec<u8>>) -> semver::Version {
+    let skyscape = m
+        .app_themes
+        .iter()
+        .filter_map(|p| app_theme_file(files, p).ok())
+        .any(|t| t["backdrop"]["pattern"] == "skyscape");
+    if skyscape { semver::Version::new(1, 2, 0) } else { crate::MANIFEST_FORMAT_BASE }
+}
+
 fn app_theme_file(files: &BTreeMap<String, Vec<u8>>, path: &str) -> Result<Value> {
     let len = files.get(path).map_or(0, Vec::len);
     if len > MAX_APP_THEME_BYTES {
@@ -705,6 +716,22 @@ mod tests {
         assert!(with_family("attack-alt", "somewhere-else", None).is_err(), "the family must be in the pack");
         assert!(with_family("attack-alt", "attack-alt", None).is_err(), "not its own family");
         assert!(with_family("attack-alt", head_id, Some(other)).is_err(), "the family must be in its scheme");
+    }
+
+    /// A pack whose app theme draws the live sky needs format 1.2; older builds refuse that
+    /// pattern, so they skip the release instead.
+    #[test]
+    fn an_app_theme_drawing_the_sky_needs_format_1_2() {
+        assert_eq!(font_pack(|_, _| {}).unwrap().required_format(), crate::MANIFEST_FORMAT_BASE);
+        let sky = font_pack(|_, files| {
+            let mut t: Value = serde_json::from_slice(&files["app-themes/attack.json"]).unwrap();
+            let bg = t["tokens"]["bg"].clone();
+            t["backdrop"] = serde_json::json!({ "pattern": "skyscape", "colors": [bg] });
+            files.insert("app-themes/attack.json".into(), serde_json::to_vec(&t).unwrap());
+        })
+        .unwrap();
+        assert_eq!(sky.required_format(), semver::Version::new(1, 2, 0));
+        assert!(crate::format_supported(&sky.required_format()));
     }
 
     #[test]

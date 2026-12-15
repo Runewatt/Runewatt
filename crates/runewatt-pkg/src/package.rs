@@ -51,6 +51,13 @@ pub struct Package {
 }
 
 impl Package {
+    /// The oldest package format ([`crate::MANIFEST_FORMAT`]) that has everything this package
+    /// uses, in its manifest and in the files it names, so a build that reads only an older one
+    /// skips the release rather than failing on it. Catalogs list it as `format`.
+    pub fn required_format(&self) -> semver::Version {
+        self.manifest().required_format().max(crate::theme_pack::required_format(self.manifest(), self.files()))
+    }
+
     pub fn manifest(&self) -> &Manifest {
         &self.manifest
     }

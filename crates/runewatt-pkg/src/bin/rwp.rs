@@ -438,7 +438,7 @@ fn entry_version(pkg: &Package, bytes: &[u8], source: Source) -> IndexVersion {
     IndexVersion {
         version: m.version.clone(),
         api: m.api.clone(),
-        format: m.required_format(),
+        format: pkg.required_format(),
         source,
         package_sha256: runewatt_pkg::sha256_digest(bytes),
         manifest_digest: pkg.digest().to_string(),

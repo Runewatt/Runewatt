@@ -9,16 +9,18 @@ use std::collections::BTreeMap;
 pub const MANIFEST_FILE: &str = "runewatt-plugin.json";
 pub const MANIFEST_VERSION: u32 = 1;
 
-/// The newest manifest format this build reads. Manifests are parsed strictly, so a field an
-/// older build doesn't know makes it refuse the whole package; instead of loosening that, each
-/// format revision that adds something gets a minor version here, catalogs list the format every
-/// release needs ([`Manifest::required_format`], `format` on index entries), and a build skips
-/// releases it can't read and says they need a newer Runewatt. A major bump means a manifest
-/// older builds can't be told apart from; none has happened yet.
+/// The newest package format this build reads: the manifest and the files it names (app themes,
+/// themes, templates). They are parsed strictly, so a field or choice an older build doesn't
+/// know makes it refuse the whole package; instead of loosening that, each format revision that
+/// adds something gets a minor version here, catalogs list the format every release needs
+/// ([`Package::required_format`](crate::Package::required_format), `format` on index entries),
+/// and a build skips releases it can't read and says they need a newer Runewatt. A major bump
+/// means a package older builds can't be told apart from; none has happened yet.
 ///
 /// - 1.0: the format as first released.
 /// - 1.1: `by_area` on dashboard suggestion sections.
-pub const MANIFEST_FORMAT: semver::Version = semver::Version::new(1, 1, 0);
+/// - 1.2: the `skyscape` backdrop pattern in app themes.
+pub const MANIFEST_FORMAT: semver::Version = semver::Version::new(1, 2, 0);
 
 /// The format of manifests that use nothing added since the first release.
 pub const MANIFEST_FORMAT_BASE: semver::Version = semver::Version::new(1, 0, 0);
@@ -501,8 +503,8 @@ impl Manifest {
         self.capabilities.iter().map(|r| r.capability.parse().map_err(Error::Manifest)).collect()
     }
 
-    /// The oldest manifest format ([`MANIFEST_FORMAT`]) that has everything this manifest uses,
-    /// so a build that reads only an older one can skip the release rather than fail on it.
+    /// The oldest format ([`MANIFEST_FORMAT`]) that has everything this manifest itself uses;
+    /// [`Package::required_format`](crate::Package::required_format) adds the files it names.
     pub fn required_format(&self) -> semver::Version {
         let by_area = self.dashboard_suggestion.as_ref().is_some_and(|s| s.sections.iter().any(|x| x.by_area));
         if by_area { semver::Version::new(1, 1, 0) } else { MANIFEST_FORMAT_BASE }

@@ -1751,7 +1751,7 @@ impl PluginSystem {
                 versions: vec![IndexVersion {
                     version: m.version.clone(),
                     api: m.api.clone(),
-                    format: m.required_format(),
+                    format: pkg.required_format(),
                     source: runewatt_pkg::Source::File { path: file },
                     package_sha256: sha,
                     manifest_digest: pkg.digest().to_string(),
