@@ -42,8 +42,8 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 export const NEWS: NewThing[] = [
   {
     id: 'automation-ideas', date: '2026-12-15', where: '/automations', crumb: ['Automations'],
-    title: 'Ideas for your first automations',
-    body: 'While you have only a few automations, the Automations page suggests some made from what your home has: close the shades at sunset, turn the lights on as it gets dark, tell you when someone is at the door or a leak sensor finds water. Each opens in the editor ready to change, and nothing runs until you save it.',
+    title: 'Ideas for your first automations and scenes',
+    body: 'While you have only a few, the Automations and Scenes pages suggest some made from what your home has: close the shades at sunset, turn the lights on as it gets dark, tell you when someone is at the door, a Good night scene, or Movie time in a room with a TV. Each opens in the editor ready to change, and nothing runs until you save it.',
   },
   {
     id: 'energy-start', date: '2026-12-15', where: '/energy', crumb: ['Energy'],

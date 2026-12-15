@@ -7,6 +7,9 @@ import SceneExtras from '@/components/cards/SceneExtras.vue'
 import { useUi } from '@/stores/ui'
 import NewPip from '@/components/NewPip.vue'
 import RecentlyDeleted from '@/components/RecentlyDeleted.vue'
+import IdeaList from '@/components/IdeaList.vue'
+import { MAX_IDEAS } from '@/automations/ideas'
+import { sceneIdeas } from '@/scenes/ideas'
 import { ago } from '@/automations/model'
 import { entitiesOf } from '@/scenes/model'
 import type { SceneSummary } from '@/scenes/types'
@@ -40,6 +43,13 @@ function summary(s: SceneSummary): string {
   return ids.length > 3 ? t('sc.and_more', { names: head, count: ids.length - 3 }) : head
 }
 const none = computed(() => aroundLink(t('sc.none')))
+/** Starting points made from what the house has, while it has only a few scenes. */
+const ideas = computed(() => {
+  if (store.loading || store.list.length >= 3) return []
+  const taken = new Set(store.list.map((s) => s.config.name))
+  const { groups, ungrouped } = hass.areaGroups
+  return sceneIdeas({ areas: hass.areas, groups, ungrouped }).filter((i) => !taken.has(i.title)).slice(0, MAX_IDEAS)
+})
 </script>
 
 <template>
@@ -91,6 +101,7 @@ const none = computed(() => aroundLink(t('sc.none')))
           <span class="when">{{ Number.isFinite(Date.parse(e.state)) ? t('sc.activated', { when: ago(e.state) }) : t('sc.not_activated') }}</span>
         </li>
       </ul>
+      <IdeaList :ideas="ideas" :sub="t('si.sub')" pip="automation-ideas" path="/scenes/new" testid="scene-ideas" />
       <RecentlyDeleted :items="store.trashed" @restore="store.restore" @purge="store.purge" />
     </template>
   </div>

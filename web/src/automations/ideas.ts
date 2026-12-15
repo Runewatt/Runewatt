@@ -31,12 +31,14 @@ const NOT_SHADES = new Set(['garage', 'gate', 'door', 'damper', 'window'])
 /** The template that names the sensor that fired, in a notification. */
 const FIRED = '{{ trigger.to_state.name }}'
 
-const cls = (e: HassEntity) => (typeof e.attributes.device_class === 'string' ? e.attributes.device_class : '')
-const live = (e: HassEntity) => e.state !== 'unavailable'
+export const cls = (e: HassEntity) => (typeof e.attributes.device_class === 'string' ? e.attributes.device_class : '')
+export const live = (e: HassEntity) => e.state !== 'unavailable'
 const ids = (xs: HassEntity[]) => xs.map((e) => e.entity_id)
+/** A cover that shades a window, not one people or cars go through. */
+export const isShade = (e: HassEntity) => domainOf(e.entity_id) === 'cover' && !NOT_SHADES.has(cls(e))
 
 /** "Kitchen 1, Kitchen 2 and Playroom 1", or the first three and how many more. */
-function named(xs: HassEntity[]): string {
+export function named(xs: HassEntity[]): string {
   const names = xs.map((e) => entityName(e))
   if (names.length > 3) return t('as.and_more', { list: names.slice(0, 3).join(', '), count: names.length - 3 })
   return names.length > 1 ? new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(names) : (names[0] ?? '')
@@ -94,7 +96,7 @@ export function automationIdeas(input: IdeaInput): Idea[] {
     })
   }
 
-  const shades = of('cover', (e) => !NOT_SHADES.has(cls(e)))
+  const shades = all.filter(isShade)
   if (shades.length) {
     const title = t('ai.shades_sunset')
     out.push({ key: 'shades-sunset', icon: 'sunset', title, detail: named(shades), doc: doc(title, [{ trigger: 'sun', event: 'sunset', offset: '0' }], [{ action: 'cover.close_cover', target: { entity_id: ids(shades) } }]) })

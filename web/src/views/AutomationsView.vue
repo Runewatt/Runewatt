@@ -4,6 +4,7 @@ import { RouterLink, useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import RecentlyDeleted from '@/components/RecentlyDeleted.vue'
+import IdeaList from '@/components/IdeaList.vue'
 import ModeSwitcher from '@/components/automations/ModeSwitcher.vue'
 import ReviewSheet from '@/components/automations/ReviewSheet.vue'
 import WhyPanel from '@/components/automations/WhyPanel.vue'
@@ -143,22 +144,7 @@ async function done() {
           {{ none[0] }}<RouterLink to="/automations/new" class="link">{{ t('au.make_first') }}</RouterLink>{{ none[1] }}
         </li>
       </ul>
-      <section v-if="ideas.length" class="ideas" aria-labelledby="ideas-h" data-testid="automation-ideas">
-        <h2 id="ideas-h">{{ t('ai.title') }}<NewPip id="automation-ideas" /></h2>
-        <p class="sub">{{ t('ai.sub') }}</p>
-        <ul>
-          <li v-for="i in ideas" :key="i.key">
-            <RouterLink class="idea" :to="{ path: '/automations/new', query: { idea: i.key } }" :data-testid="`idea-${i.key}`">
-              <span class="ico"><Icon :name="i.icon" :size="20" /></span>
-              <span class="txt">
-                <span class="title">{{ i.title }}</span>
-                <span class="detail">{{ i.detail }}</span>
-              </span>
-              <span class="go">{{ t('ai.try') }}<Icon name="chevron" :size="16" /></span>
-            </RouterLink>
-          </li>
-        </ul>
-      </section>
+      <IdeaList :ideas="ideas" :sub="t('ai.sub')" pip="automation-ideas" path="/automations/new" testid="automation-ideas" />
       <RecentlyDeleted :items="store.trashed" @restore="store.restore" @purge="store.purge" />
       <WhyPanel v-if="store.list.length" />
     </template>
@@ -342,70 +328,6 @@ async function done() {
   background: var(--switch-on-knob);
   color: var(--control-on);
   box-shadow: var(--knob-glow, none);
-}
-.ideas {
-  margin-top: 28px;
-}
-.ideas h2 {
-  font-size: var(--t-l);
-}
-.ideas ul {
-  list-style: none;
-  margin: 14px 0 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
-  gap: 10px;
-}
-.idea {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: 1fr auto;
-  column-gap: 12px;
-  row-gap: 10px;
-  height: 100%;
-  padding: 14px 16px;
-  border-radius: var(--radius-m);
-  background: var(--surface);
-  backdrop-filter: var(--surface-filter);
-  -webkit-backdrop-filter: var(--surface-filter);
-  border: 1px solid var(--line);
-  color: inherit;
-  text-decoration: none;
-  transition: border-color 0.15s;
-}
-.idea:hover {
-  border-color: color-mix(in oklab, var(--accent) 55%, var(--line));
-}
-.idea .ico {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: color-mix(in oklab, var(--accent) 14%, transparent);
-  color: var(--accent);
-}
-.idea .txt {
-  display: grid;
-  gap: 3px;
-  align-content: start;
-}
-.idea .title {
-  font-weight: 650;
-}
-.idea .detail {
-  color: var(--ink-muted);
-  font-size: var(--t-s);
-}
-.idea .go {
-  grid-column: 2;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--link);
-  font-weight: 600;
-  font-size: var(--t-s);
 }
 .none {
   padding: 22px;

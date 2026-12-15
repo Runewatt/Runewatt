@@ -14,6 +14,7 @@ import ScopeChip from '@/components/settings/ScopeChip.vue'
 import type { Problem } from '@/automations/types'
 import { VALID_ID, ago, pretty, slugify } from '@/automations/model'
 import type { SceneDoc, SceneSummary, SceneTarget } from '@/scenes/types'
+import { sceneIdeas } from '@/scenes/ideas'
 import { RESERVED_IDS, blankScene, canSet, describe, domainOf, entitiesOf, parseTarget, scenePathLabel, stateChoices, writeTarget, type Target } from '@/scenes/model'
 import { useScenes } from '@/stores/scenes'
 import { floorAreaIds, labelEntityIds, sortFloors } from '@/ha/floorsLabels'
@@ -75,12 +76,21 @@ function strip(c: SceneDoc): SceneDoc {
 
 // ------------------------------------------------------------------ loading
 
+/** The suggestion `?idea=` names (see the Scenes page), made fresh from the house's entities. */
+function fromIdea(): SceneDoc | null {
+  const key = route.query.idea
+  if (typeof key !== 'string') return null
+  const { groups, ungrouped } = hass.areaGroups
+  const idea = sceneIdeas({ areas: hass.areas, groups, ungrouped }).find((i) => i.key === key)
+  return idea ? (JSON.parse(JSON.stringify(idea.doc)) as SceneDoc) : null
+}
+
 async function load() {
   loadError.value = ''
   if (isNew.value) {
     detail.value = null
     id.value = ''
-    doc.value = blankScene()
+    doc.value = fromIdea() ?? blankScene()
     base.value = pretty(doc.value)
     return
   }
