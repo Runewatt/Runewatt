@@ -129,23 +129,65 @@ fn name_of(attributes: &Map<String, Value>) -> Option<String> {
     attributes.get("friendly_name").and_then(Value::as_str).map(str::to_owned)
 }
 
+/// How long something may be gone and come back as it was without an entry: a restart of
+/// Runewatt or a plugin, or a device reconnecting, marks everything unavailable for a moment.
+const BLIP: TimeDelta = TimeDelta::minutes(5);
+
+fn gone(state: &str) -> bool {
+    state == "unavailable" || state == "unknown"
+}
+
 /// The changes of state in one entity's history inside `[start, end]`: each point whose state
-/// differs from the one before (the window's opening state included).
+/// differs from the one before (the window's opening state included). An absence of at most
+/// [`BLIP`] that ends in the state it began from is left out, going and coming back alike.
 pub fn changes(entity_id: &str, h: &EntityHistory, start: DateTime<Utc>, end: DateTime<Utc>) -> Vec<Change> {
-    let mut out = Vec::new();
+    let mut all: Vec<(Option<&str>, &HistPoint)> = Vec::new();
     let mut prev = h.before.as_ref().map(|b| b.state.as_str());
     for p in &h.points {
-        if prev != Some(p.state.as_str()) && p.last_updated >= start && p.last_updated <= end {
-            out.push(Change {
-                when: p.last_updated,
-                entity_id: entity_id.to_owned(),
-                state: p.state.clone(),
-                name: None,
-            });
+        if prev != Some(p.state.as_str()) {
+            all.push((prev, p));
         }
         prev = Some(p.state.as_str());
     }
-    out
+    let mut keep = vec![true; all.len()];
+    let mut i = 0;
+    while i < all.len() {
+        let (before, first) = all[i];
+        let mut back = None;
+        if let Some(before) = before
+            && gone(&first.state)
+        {
+            for (j, (_, p)) in all.iter().enumerate().skip(i + 1) {
+                if p.last_updated - first.last_updated > BLIP {
+                    break;
+                }
+                if p.state == before {
+                    back = Some(j);
+                    break;
+                }
+                if !gone(&p.state) {
+                    break;
+                }
+            }
+        }
+        match back {
+            Some(j) => {
+                keep[i..=j].fill(false);
+                i = j + 1;
+            }
+            None => i += 1,
+        }
+    }
+    all.into_iter()
+        .zip(keep)
+        .filter(|((_, p), keep)| *keep && p.last_updated >= start && p.last_updated <= end)
+        .map(|((_, p), _)| Change {
+            when: p.last_updated,
+            entity_id: entity_id.to_owned(),
+            state: p.state.clone(),
+            name: None,
+        })
+        .collect()
 }
 
 /// The entities to read: those named, or every one the recorder or the state machine knows
@@ -613,6 +655,44 @@ mod tests {
         // With nothing before, the first state is an entry.
         let fresh = EntityHistory { before: None, points: vec![point("off", "2026-12-14T01:00:00Z")] };
         assert_eq!(changes("light.a", &fresh, at("2026-12-14T00:00:00Z"), at("2026-12-14T06:00:00Z")).len(), 1);
+    }
+
+    #[test]
+    fn a_restart_is_not_news_but_a_real_outage_is() {
+        let said = |h: &EntityHistory| -> Vec<String> {
+            changes("binary_sensor.a", h, at("2026-12-14T00:00:00Z"), at("2026-12-14T23:00:00Z"))
+                .into_iter()
+                .map(|c| c.state)
+                .collect()
+        };
+        // Gone for a restart and back as it was: nothing.
+        let restart = EntityHistory {
+            before: Some(point("off", "2026-12-14T00:00:00Z")),
+            points: vec![
+                point("unavailable", "2026-12-14T01:00:00Z"),
+                point("unknown", "2026-12-14T01:00:20Z"),
+                point("off", "2026-12-14T01:00:40Z"),
+                point("on", "2026-12-14T02:00:00Z"),
+            ],
+        };
+        assert_eq!(said(&restart), ["on"]);
+        // Never known, and still not known after the restart: nothing either.
+        let unknown = EntityHistory {
+            before: Some(point("unknown", "2026-12-14T00:00:00Z")),
+            points: vec![point("unavailable", "2026-12-14T01:00:00Z"), point("unknown", "2026-12-14T01:00:30Z")],
+        };
+        assert!(said(&unknown).is_empty());
+        // Back in another state, or after a long time: both entries stay.
+        let other = EntityHistory {
+            before: Some(point("off", "2026-12-14T00:00:00Z")),
+            points: vec![point("unavailable", "2026-12-14T01:00:00Z"), point("on", "2026-12-14T01:00:40Z")],
+        };
+        assert_eq!(said(&other), ["unavailable", "on"]);
+        let long = EntityHistory {
+            before: Some(point("off", "2026-12-14T00:00:00Z")),
+            points: vec![point("unavailable", "2026-12-14T01:00:00Z"), point("off", "2026-12-14T03:00:00Z")],
+        };
+        assert_eq!(said(&long), ["unavailable", "off"]);
     }
 
     #[test]
