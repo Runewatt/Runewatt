@@ -151,9 +151,26 @@ li {
   font-size: var(--t-s);
   margin-bottom: 4px;
 }
+.list {
+  container-type: inline-size;
+}
 .lately {
   margin: 0;
   padding: 0;
+}
+/* A narrow card (a phone): when it happened goes under the name rather than cutting it short. */
+@container (max-width: 380px) {
+  .lately li {
+    grid-template-columns: auto 1fr;
+    row-gap: 0;
+  }
+  .lately .st {
+    grid-column: 2;
+    font-size: var(--t-xs);
+  }
+  .lately .ic {
+    grid-row: span 2;
+  }
 }
 .lately .name {
   font-weight: var(--weight-body);
