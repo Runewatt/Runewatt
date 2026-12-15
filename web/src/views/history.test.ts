@@ -59,6 +59,20 @@ describe('the History page', () => {
     expect(el.querySelector('[data-testid="history-timeline-light.living_room_ceiling"] .seg')).not.toBeNull()
   })
 
+  it('offers readings and rooms to start with, and a pick shows them', async () => {
+    const { el, router } = await mount('/history')
+    await until(() => !!el.querySelector('[data-testid="history-quick"]'), 'quick picks')
+    const buttons = [...el.querySelectorAll<HTMLElement>('[data-testid="history-quick"] button')]
+    const labels = buttons.map((b) => b.textContent!.trim())
+    expect(labels).toContain('Temperatures')
+    expect(labels).toContain('Living room')
+    buttons.find((b) => b.textContent!.trim() === 'Temperatures')!.click()
+    await until(() => String(router.currentRoute.value.query.entity ?? '').includes('sensor.office_temperature'), 'the temperatures in the address')
+    await until(() => el.querySelectorAll('[data-testid="history-chart"]').length === 1, 'one chart')
+    expect(el.querySelector('[data-testid="history-chart"]')!.getAttribute('aria-label')).toBe('Chart in °C')
+    expect(el.querySelector('[data-testid="history-quick"]')).toBeNull()
+  })
+
   it('falls back to long-term statistics past raw history, and says so', async () => {
     const { el } = await mount('/history?entity=sensor.office_temperature&range=7d')
     await until(() => !!el.querySelector('[data-testid="history-stats-note"]'), 'the statistics note')

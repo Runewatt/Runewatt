@@ -41,6 +41,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'history-quick-picks', date: '2026-12-14', where: '/history', crumb: ['History'],
+    title: 'History suggests where to start',
+    body: 'An empty History page now offers one-tap starts from what your home has: all the temperatures, humidity, air quality, doors and windows, motion and presence, or power use, side by side, or everything in one room.',
+  },
+  {
     id: 'room-suggestions', date: '2026-12-14', where: '/', crumb: ['Home', 'Suggestions'],
     title: 'Speakers, shades and lights by room',
     body: 'More plugins now suggest a dashboard, laid out room by room: Sonos and Google Cast a Speakers tab, PowerView a Shades tab, Hue and Lutron a Lights tab (Hue with its scenes, motion, buttons and readings), Kasa your plugs with what they draw, and ecobee your thermostats with who\'s home and each room\'s readings. Things with no room set go last. Preview them under Suggestions and choose Add dashboard to keep one.',

@@ -14,7 +14,7 @@ import HistoryTimelines, { type TimelineRow } from '@/history/HistoryTimelines.v
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { entityName } from '@/utils/entity'
-import { locale, t } from '@/i18n'
+import { locale, t, type Key } from '@/i18n'
 import {
   byUnit,
   COLORS,
@@ -174,6 +174,33 @@ function unzoom() {
   void go({ ...selection.value, preset: 'custom', start: r.start, end: r.end })
 }
 const empty = computed(() => !ids.value.length)
+
+// Ways in for an empty page: readings people compare across rooms, then the rooms themselves.
+const QUICK: { key: Key; domain: string; classes: string[] }[] = [
+  { key: 'hist.q_temperature', domain: 'sensor', classes: ['temperature'] },
+  { key: 'hist.q_humidity', domain: 'sensor', classes: ['humidity'] },
+  { key: 'hist.q_air', domain: 'sensor', classes: ['carbon_dioxide', 'pm25', 'aqi', 'volatile_organic_compounds'] },
+  { key: 'hist.q_doors', domain: 'binary_sensor', classes: ['door', 'window', 'garage_door', 'opening'] },
+  { key: 'hist.q_motion', domain: 'binary_sensor', classes: ['occupancy', 'presence', 'motion'] },
+  { key: 'hist.q_power', domain: 'sensor', classes: ['power'] },
+]
+/** A camera's detections ("Driveway person") would crowd out the rooms' own sensors. */
+const DETECTION = /\b(person|vehicle|animal|package|face|licen[cs]e plate)\b/i
+const quick = computed(() => {
+  if (!empty.value) return []
+  const shown = [...[...hass.areaGroups.groups.values()].flat(), ...hass.areaGroups.ungrouped]
+  return QUICK.map((q) => ({
+    key: q.key,
+    ids: shown
+      .filter((e) => e.entity_id.startsWith(q.domain + '.') && q.classes.includes(String(e.attributes.device_class ?? '')) && !DETECTION.test(entityName(e)))
+      .map((e) => e.entity_id)
+      .slice(0, 16),
+  })).filter((q) => q.ids.length)
+})
+const rooms = computed(() => (empty.value ? hass.areas.filter((a) => hass.areaGroups.groups.get(a.area_id)?.length).slice(0, 16) : []))
+function pick(entities: string[], areas: string[] = []) {
+  void go({ ...state.value, entities, areas, devices: [] })
+}
 </script>
 
 <template>
@@ -196,6 +223,11 @@ const empty = computed(() => !ids.value.length)
       <div>
         <h2>{{ t('hist.empty_h') }}</h2>
         <p>{{ t('hist.empty') }}</p>
+        <div v-if="quick.length || rooms.length" class="quick" role="group" :aria-label="t('hist.quick')" data-testid="history-quick">
+          <span>{{ t('hist.quick') }}</span>
+          <button v-for="q in quick" :key="q.key" type="button" class="btn btn-small" @click="pick(q.ids)">{{ t(q.key) }}</button>
+          <button v-for="a in rooms" :key="a.area_id" type="button" class="btn btn-small btn-ghost" @click="pick([], [a.area_id])">{{ a.name }}</button>
+        </div>
       </div>
     </div>
 
@@ -267,6 +299,18 @@ const empty = computed(() => !ids.value.length)
 .empty {
   grid-template-columns: auto 1fr;
   align-items: start;
+}
+.quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.quick span {
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+  margin-inline-end: 4px;
 }
 .empty p,
 .hint {
