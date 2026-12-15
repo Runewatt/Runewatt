@@ -207,6 +207,22 @@ impl Catalog {
     }
 }
 
+/// Whether the network catalog still lists `entry`'s release, pinned to the repository and
+/// workflow its saved provenance names (gate L-10). The release matches by its `.rwp` bytes or
+/// by its manifest digest: the copy bundled with the server is packaged apart from the online
+/// one, so its bytes differ, but the manifest digest is what the build attestation names.
+fn still_listed(idx: &Index, entry: &LockEntry, p: &ProvenanceInfo) -> bool {
+    idx.plugin(&entry.id).is_some_and(|ip| {
+        ip.provenance
+            .as_ref()
+            .is_some_and(|pin| pin.repository.eq_ignore_ascii_case(&p.repository) && pin.workflow == p.workflow)
+            && ip.versions.iter().any(|ver| {
+                ver.version == entry.version
+                    && (ver.package_sha256 == entry.package_sha256 || ver.manifest_digest == entry.manifest_digest)
+            })
+    })
+}
+
 fn resolve_catalogs(
     catalogs: Vec<Catalog>,
     id: &str,
@@ -2325,19 +2341,10 @@ impl PluginSystem {
         if github::load(&self.dir).contains_key(&entry.id) {
             return (prov, listed);
         }
-        if let (Some(p), Some(idx)) = (&prov, self.remote.lock().index.as_ref().map(|i| i.index.clone())) {
-            let still = idx.plugin(&entry.id).is_some_and(|ip| {
-                ip.provenance
-                    .as_ref()
-                    .is_some_and(|pin| pin.repository.eq_ignore_ascii_case(&p.repository) && pin.workflow == p.workflow)
-                    && ip
-                        .versions
-                        .iter()
-                        .any(|ver| ver.version == entry.version && ver.package_sha256 == entry.package_sha256)
-            });
-            if !still {
-                return (None, false);
-            }
+        if let (Some(p), Some(idx)) = (&prov, self.remote.lock().index.as_ref().map(|i| i.index.clone()))
+            && !still_listed(&idx, entry, p)
+        {
+            return (None, false);
         }
         (prov, listed)
     }
@@ -3344,6 +3351,33 @@ mod secret_tests {
 #[cfg(test)]
 mod catalog_resolution_tests {
     use super::*;
+
+    /// The copy bundled with the server is packaged apart from the online release: other
+    /// `.rwp` bytes, same manifest. Its verified build stays verified while the catalog lists
+    /// that manifest under the same pin; a different release or pin still withdraws it.
+    #[test]
+    fn bundled_copy_stays_listed_by_manifest_digest() {
+        let idx = |workflow: &str, manifest: &str| {
+            Index::from_slice(
+                json!({"index_version":1, "name":"runewatt", "plugins":[{"id":"runewatt.hue", "name":"Hue",
+                    "provenance":{"repository":"Runewatt/Runewatt", "workflow":workflow, "refs":["refs/heads/main"]},
+                    "versions":[{"version":"0.7.3", "api":"0.1.0", "source":{"type":"https", "url":"https://example.com/hue.rwp"},
+                        "package_sha256":"sha256:7f0c", "manifest_digest":manifest}]}]})
+                .to_string()
+                .as_bytes(),
+            )
+            .unwrap()
+        };
+        let entry: LockEntry = serde_json::from_value(json!({"id":"runewatt.hue", "version":"0.7.3", "api":"0.1.0",
+            "manifest_digest":"sha256:0b7c", "package_sha256":"sha256:a792", "approved_capabilities":[]}))
+        .unwrap();
+        let prov: ProvenanceInfo = serde_json::from_value(json!({"repository":"Runewatt/Runewatt",
+            "workflow":".github/workflows/docker.yml", "git_ref":"refs/heads/main", "identity":"x", "subject_digest":"sha256:0b7c"}))
+        .unwrap();
+        assert!(still_listed(&idx(".github/workflows/docker.yml", "sha256:0b7c"), &entry, &prov));
+        assert!(!still_listed(&idx(".github/workflows/docker.yml", "sha256:ffff"), &entry, &prov));
+        assert!(!still_listed(&idx(".github/workflows/other.yml", "sha256:0b7c"), &entry, &prov));
+    }
 
     #[tokio::test]
     async fn bundled_official_rename_survives_restart_without_losing_config_or_disabled_state() {
