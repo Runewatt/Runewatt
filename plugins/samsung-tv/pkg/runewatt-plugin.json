@@ -1,8 +1,8 @@
 {
   "manifest_version": 1,
   "id": "runewatt.samsung_tv",
-  "name": "Samsung TV (local)",
-  "version": "0.2.8",
+  "name": "Samsung TV",
+  "version": "0.2.9",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0",

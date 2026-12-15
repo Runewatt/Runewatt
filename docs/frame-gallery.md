@@ -6,7 +6,7 @@ JPEG uploads and the TV's slideshow with interval and shuffle controls.
 
 ## Try it
 
-Install/update the Samsung TV (local) plugin to 0.2.0 on a host containing this
+Install/update the Samsung TV plugin to 0.2.0 on a host containing this
 change, enter its address, and enable **Frame Art Mode**. Approve its added
 device-transfer permission. Open the TV entity, then **Frame gallery**. Until the
 TV is paired the page says so, with a **Pair** button: press it, then choose Allow

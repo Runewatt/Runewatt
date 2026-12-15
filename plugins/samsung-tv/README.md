@@ -1,4 +1,4 @@
-# Samsung TV (local)
+# Samsung TV
 
 Samsung Tizen TVs (2016+) controlled locally: power (Wake-on-LAN on), volume, mute, playback keys, inputs and installed apps, any remote key. Pairs by accepting a prompt on the TV.
 
