@@ -63,7 +63,7 @@ pub struct NeedsCode;
 impl std::fmt::Display for NeedsCode {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(
-            "this backup wasn't made by this server (it was uploaded, or fetched from off-site storage). To restore it              here, type the code Runewatt just wrote to its log (docker logs, or journalctl -u runewatt), which is on              the server, out of reach of an access token",
+            "this backup wasn't made by this server (it was uploaded, or fetched from off-site storage). To restore it here, type the code Runewatt just wrote to its log (docker logs, or journalctl -u runewatt), which is on the server, out of reach of an access token",
         )
     }
 }

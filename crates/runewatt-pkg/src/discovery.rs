@@ -476,7 +476,7 @@ impl Discovery {
         }
         if let Some(f) = self.mqtt.iter().find(|f| !valid_topic_filter(f)) {
             return Err(format!(
-                "discovery.mqtt: {f:?} must be a topic filter of 1..={MAX_GLOB} characters that starts with a                  plain level, like tasmota/discovery/+/config"
+                "discovery.mqtt: {f:?} must be a topic filter of 1..={MAX_GLOB} characters that starts with a plain level, like tasmota/discovery/+/config"
             ));
         }
         Ok(())

@@ -139,7 +139,7 @@ pub async fn from_visitor(config: Arc<RwLock<CoreConfig>>, mut req: Request, nex
         {
             tracing::warn!(
                 proxy = %canonical(peer.ip()),
-                "a request was forwarded through a proxy that isn't among Trusted proxies (Settings › Home › Addresses):                  until it's listed, everyone it lets in counts as being at its address"
+                "a request was forwarded through a proxy that isn't among Trusted proxies (Settings › Home › Addresses): until it's listed, everyone it lets in counts as being at its address"
             );
         }
     }

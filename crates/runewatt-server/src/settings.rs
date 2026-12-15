@@ -1080,7 +1080,7 @@ impl Settings {
                     && let Some(ip) = runewatt_api::proxy::unlisted_proxy(&runewatt_api::proxy::trusted(core))
                 {
                     v["notice"] = json!(format!(
-                        "Runewatt seems to be behind a proxy at {ip}: a request from it said it was forwarded for someone                          else. List it here, or everyone it lets in counts as being at {ip}."
+                        "Runewatt seems to be behind a proxy at {ip}: a request from it said it was forwarded for someone else. List it here, or everyone it lets in counts as being at {ip}."
                     ));
                 }
                 v
