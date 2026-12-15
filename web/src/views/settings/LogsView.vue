@@ -133,7 +133,7 @@ onBeforeUnmount(() => { alive = false; void stop?.().catch(() => {}) })
 </template>
 
 <style scoped>
-.logs { display: grid; gap: 12px; min-width: 0; }
+.logs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
 .hint { color: var(--ink-muted); font-size: var(--t-s); }
 .pad { padding: 24px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
@@ -144,9 +144,10 @@ onBeforeUnmount(() => { alive = false; void stop?.().catch(() => {}) })
 select { padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface); color: var(--ink); font: inherit; }
 .error { color: var(--danger); overflow-wrap: anywhere; }
 .scroll { height: min(65vh, 720px); overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--surface); }
-.rows { list-style: none; margin: 0; padding: 0; font: 13px/1.6 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
-.row { display: grid; grid-template-columns: 17ch 8ch minmax(0, 1fr); gap: 10px; padding: 6px 12px 6px 9px; border-left: 3px solid transparent; border-bottom: 1px solid var(--line); }
-time { color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+/* One set of columns for every row, as wide as the longest time and level in the language shown. */
+.rows { list-style: none; margin: 0; padding: 0; font: 13px/1.6 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); }
+.row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: 10px; padding: 6px 12px 6px 9px; border-left: 3px solid transparent; border-bottom: 1px solid var(--line); }
+time { color: var(--ink-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lvl { text-transform: uppercase; font-weight: var(--weight-strong); }
 .msg { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
 .target { color: var(--ink-muted); }
@@ -159,7 +160,8 @@ time { color: var(--ink-muted); font-variant-numeric: tabular-nums; }
 .dot.on { background: var(--state-locked); }
 @media (max-width: 640px) {
   .search { flex-basis: 100%; }
-  .row { grid-template-columns: minmax(0, 1fr) 8ch; gap: 2px 8px; }
+  .rows { grid-template-columns: minmax(0, 1fr) max-content; }
+  .row { gap: 2px 8px; }
   .msg { grid-column: 1 / -1; }
 }
 </style>
