@@ -42,7 +42,7 @@ use snapshot::SnapshotSource;
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
 use url::Url;
@@ -53,6 +53,10 @@ pub const STREAM_SOURCE: &str = "stream_source";
 const MAX_OFFER: usize = 64 * 1024;
 /// Live WebRTC sessions across all cameras.
 const MAX_WEBRTC: usize = 64;
+/// How long snapshots keep using an owner's answer to where a camera's pictures are. Dashboards
+/// fetch every camera's picture every few seconds; asking the owner each time kept a plugin with
+/// many cameras at its limit of calls, so its other work was refused as busy.
+const SOURCE_TTL: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone)]
 pub struct CameraOptions {
@@ -104,6 +108,13 @@ pub struct Source {
     pub snapshot_content: bool,
 }
 
+/// An owner's answer for a camera's pictures: who gave it, when, and what it was.
+struct Answered {
+    owner: Option<String>,
+    at: Instant,
+    source: Source,
+}
+
 pub struct Cameras {
     runewatt: Runewatt,
     router: Arc<EntityServiceRouter>,
@@ -114,6 +125,9 @@ pub struct Cameras {
     webrtc_sessions: Mutex<Vec<JoinHandle<()>>>,
     opts: CameraOptions,
     pictures: Arc<crate::images::Images>,
+    /// Each camera's last answer for snapshots, and when it came. The async lock makes pictures
+    /// of one camera wait for a single question to its owner instead of each asking.
+    sources: Mutex<HashMap<EntityId, Arc<tokio::sync::Mutex<Option<Answered>>>>>,
     me: Weak<Cameras>,
 }
 
@@ -166,6 +180,7 @@ impl Cameras {
             tokens: token::Signer::new(),
             streams: Mutex::new(HashMap::new()),
             webrtc_sessions: Mutex::new(Vec::new()),
+            sources: Mutex::new(HashMap::new()),
             opts,
             me: me.clone(),
         });
@@ -188,8 +203,9 @@ impl Cameras {
                 let Some(id) = ev.data.get("entity_id").and_then(Value::as_str) else { continue };
                 if gone && id.starts_with("camera.") {
                     let Some(me) = me.upgrade() else { return };
-                    if let Ok(id) = EntityId::new(id)
-                        && let Some(s) = me.streams.lock().remove(&id)
+                    let Ok(id) = EntityId::new(id) else { continue };
+                    me.sources.lock().remove(&id);
+                    if let Some(s) = me.streams.lock().remove(&id)
                     {
                         s.close();
                     }
@@ -338,9 +354,32 @@ impl Cameras {
         Ok(s.join())
     }
 
+    /// Where `id`'s pictures are: the owner's answer of the last [`SOURCE_TTL`], else a new one.
+    async fn snapshot_source(&self, id: &EntityId) -> Result<Source, CameraError> {
+        let slot = self.sources.lock().entry(id.clone()).or_default().clone();
+        let mut held = slot.lock().await;
+        // Only from the owner that gave it: an answer outlives no plugin that stopped or changed.
+        let owner = self.router.owner_of(id);
+        if let Some(a) = held.as_ref()
+            && a.at.elapsed() < SOURCE_TTL
+            && a.owner == owner
+        {
+            return Ok(a.source.clone());
+        }
+        *held = None;
+        let source = self.resolve(id).await?;
+        *held = Some(Answered { owner, at: Instant::now(), source: source.clone() });
+        Ok(source)
+    }
+
+    /// Ask the owner again next time, as the answer it gave didn't work (a session expired).
+    fn forget_source(&self, id: &EntityId) {
+        self.sources.lock().remove(id);
+    }
+
     pub async fn snapshot(&self, entity_id: &str) -> Result<snapshot::Snapshot, CameraError> {
         let id = self.camera(entity_id)?;
-        let src = self.resolve(&id).await?;
+        let src = self.snapshot_source(&id).await?;
         if src.snapshot_content {
             return tokio::time::timeout(Duration::from_secs(20), self.pictures.content(&id))
                 .await
@@ -353,7 +392,10 @@ impl Cameras {
         let Some(snap) = src.snapshot else {
             return Err(CameraError::NotFound(format!("{id} has no snapshot address")));
         };
-        snapshot::fetch(&snap).await.map_err(|e| CameraError::Unavailable(format!("{id}: {e}")))
+        snapshot::fetch(&snap).await.map_err(|e| {
+            self.forget_source(&id);
+            CameraError::Unavailable(format!("{id}: {e}"))
+        })
     }
 
     /// Answer a WebRTC offer for a camera; the session ends when `token_id` is revoked.

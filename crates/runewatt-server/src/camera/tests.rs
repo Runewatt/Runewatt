@@ -201,3 +201,43 @@ fn candidate_addresses() {
     assert!(!auto.is_empty() && auto.len() <= 4);
     assert_eq!(auto.last(), Some(&"127.0.0.1".parse().unwrap()));
 }
+
+#[tokio::test]
+async fn snapshots_ask_the_owner_once_per_while_and_again_after_a_failure_or_a_new_owner() {
+    use crate::entity_services::EntityServiceRouter;
+    use runewatt_core::{EntityId, Runewatt};
+    use serde_json::json;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let rw = Runewatt::new_in_memory();
+    let router = EntityServiceRouter::new(rw.clone());
+    let id: EntityId = "camera.porch".parse().unwrap();
+    rw.states.set(id.clone(), "idle", Default::default(), Default::default()).unwrap();
+    let asked = Arc::new(AtomicUsize::new(0));
+    let owner = |name: &'static str| -> runewatt_core::ServiceHandler {
+        let asked = asked.clone();
+        Arc::new(move |c| {
+            assert_eq!(c.service, super::STREAM_SOURCE);
+            asked.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async move {
+                tokio::time::sleep(Duration::from_millis(30)).await;
+                Ok(Some(json!({ "snapshot_url": format!("http://192.0.2.7/{name}.jpg") })))
+            })
+        })
+    };
+    router.claim(id.clone(), "one", owner("one"));
+    let cams = super::Cameras::new(rw.clone(), router.clone(), None, None, Default::default());
+    let url = |s: super::Source| s.snapshot.unwrap().url.to_string();
+    // Pictures asked for at once wait for one answer.
+    let (a, b, c) = tokio::join!(cams.snapshot_source(&id), cams.snapshot_source(&id), cams.snapshot_source(&id));
+    assert_eq!(url(a.unwrap()), "http://192.0.2.7/one.jpg");
+    assert!(b.is_ok() && c.is_ok());
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
+    cams.snapshot_source(&id).await.unwrap();
+    assert_eq!(asked.load(Ordering::SeqCst), 1, "a fresh answer is reused");
+    cams.forget_source(&id);
+    cams.snapshot_source(&id).await.unwrap();
+    assert_eq!(asked.load(Ordering::SeqCst), 2, "a picture that failed asks again");
+    router.claim(id.clone(), "two", owner("two"));
+    assert_eq!(url(cams.snapshot_source(&id).await.unwrap()), "http://192.0.2.7/two.jpg", "a new owner is asked");
+    assert_eq!(asked.load(Ordering::SeqCst), 3);
+}
