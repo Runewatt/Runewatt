@@ -3744,6 +3744,7 @@
   "dt.cooling_to": "{temp}까지 냉방 중",
   "dt.holding_at": "{temp} 유지 중",
   "dt.inside": "실내",
+  "dt.set_to": "설정",
   "dt.target": "{name} 목표",
   "dt.lower_target": "목표 낮추기",
   "dt.raise_target": "목표 높이기",

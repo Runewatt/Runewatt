@@ -4032,6 +4032,7 @@
   "dt.cooling_to": "Chłodzi do {temp}",
   "dt.holding_at": "Utrzymuje {temp}",
   "dt.inside": "w środku",
+  "dt.set_to": "ustawiono",
   "dt.target": "{name} — temperatura docelowa",
   "dt.lower_target": "Obniż temperaturę docelową",
   "dt.raise_target": "Podnieś temperaturę docelową",

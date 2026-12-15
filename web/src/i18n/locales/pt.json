@@ -3933,6 +3933,7 @@
   "dt.cooling_to": "Resfriando até {temp}",
   "dt.holding_at": "Mantendo {temp}",
   "dt.inside": "dentro",
+  "dt.set_to": "definido",
   "dt.target": "Meta de {name}",
   "dt.lower_target": "Baixar a meta",
   "dt.raise_target": "Subir a meta",

@@ -3840,6 +3840,7 @@
   "dt.cooling_to": "Ψύξη στους {temp}",
   "dt.holding_at": "Διατήρηση στους {temp}",
   "dt.inside": "εσωτερικά",
+  "dt.set_to": "ρύθμιση",
   "dt.target": "Στόχος για {name}",
   "dt.lower_target": "Μείωση στόχου",
   "dt.raise_target": "Αύξηση στόχου",

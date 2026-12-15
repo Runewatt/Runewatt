@@ -4032,6 +4032,7 @@
   "dt.cooling_to": "Охолоджує до {temp}",
   "dt.holding_at": "Тримає {temp}",
   "dt.inside": "всередині",
+  "dt.set_to": "задано",
   "dt.target": "{name}: цільова температура",
   "dt.lower_target": "Знизити ціль",
   "dt.raise_target": "Підвищити ціль",

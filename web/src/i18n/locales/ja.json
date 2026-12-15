@@ -3744,6 +3744,7 @@
   "dt.cooling_to": "{temp} まで冷房中",
   "dt.holding_at": "{temp} を維持",
   "dt.inside": "室内",
+  "dt.set_to": "設定",
   "dt.target": "{name} の目標",
   "dt.lower_target": "目標を下げる",
   "dt.raise_target": "目標を上げる",

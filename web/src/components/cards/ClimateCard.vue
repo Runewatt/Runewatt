@@ -230,8 +230,16 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
         </g>
       </svg>
       <div class="readout" aria-hidden="true">
-        <span class="now">{{ Number.isFinite(current) ? num(current, 1) : '–' }}<small>{{ unit }}</small></span>
-        <span class="inside">{{ t('dt.inside') }}</span>
+        <template v-if="Number.isFinite(current)">
+          <span class="now">{{ num(current, 1) }}<small>{{ unit }}</small></span>
+          <span class="inside">{{ t('dt.inside') }}</span>
+        </template>
+        <!-- No reading (a pool heater that's off, say): the dial shows what it's set to, not a dash "inside". -->
+        <template v-else-if="Number.isFinite(target) && !rangeMode">
+          <span class="now" :class="{ dim: !active }">{{ num(target, 1) }}<small>{{ unit }}</small></span>
+          <span class="inside">{{ t('dt.set_to') }}</span>
+        </template>
+        <span v-else class="now dim">–</span>
       </div>
     </div>
 
@@ -409,6 +417,9 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
   color: var(--readout-ink, var(--ink-muted));
   vertical-align: top;
   margin-left: 2px;
+}
+.now.dim {
+  color: var(--ink-muted);
 }
 .inside {
   font-size: var(--t-xs);

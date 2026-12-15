@@ -3933,6 +3933,7 @@
   "dt.cooling_to": "Refroidit à {temp}",
   "dt.holding_at": "Maintient {temp}",
   "dt.inside": "intérieur",
+  "dt.set_to": "consigne",
   "dt.target": "Consigne de {name}",
   "dt.lower_target": "Baisser la consigne",
   "dt.raise_target": "Monter la consigne",

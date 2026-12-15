@@ -3840,6 +3840,7 @@
   "dt.cooling_to": "Koelt tot {temp}",
   "dt.holding_at": "Houdt {temp} vast",
   "dt.inside": "binnen",
+  "dt.set_to": "ingesteld",
   "dt.target": "Doel van {name}",
   "dt.lower_target": "Doel verlagen",
   "dt.raise_target": "Doel verhogen",

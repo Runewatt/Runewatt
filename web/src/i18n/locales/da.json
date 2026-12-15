@@ -3840,6 +3840,7 @@
   "dt.cooling_to": "Køler ned til {temp}",
   "dt.holding_at": "Holder {temp}",
   "dt.inside": "inde",
+  "dt.set_to": "indstillet",
   "dt.target": "Mål for {name}",
   "dt.lower_target": "Sænk målet",
   "dt.raise_target": "Hæv målet",

@@ -3933,6 +3933,7 @@
   "dt.cooling_to": "Raffredda a {temp}",
   "dt.holding_at": "Mantiene {temp}",
   "dt.inside": "dentro",
+  "dt.set_to": "impostato",
   "dt.target": "Obiettivo di {name}",
   "dt.lower_target": "Abbassa l’obiettivo",
   "dt.raise_target": "Alza l’obiettivo",

@@ -3839,6 +3839,7 @@
   "dt.cooling_to": "{temp} sıcaklığa soğutuyor",
   "dt.holding_at": "{temp} sıcaklıkta tutuyor",
   "dt.inside": "içeride",
+  "dt.set_to": "ayarlı",
   "dt.target": "{name} hedefi",
   "dt.lower_target": "Hedefi düşür",
   "dt.raise_target": "Hedefi yükselt",

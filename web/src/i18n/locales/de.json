@@ -3840,6 +3840,7 @@
   "dt.cooling_to": "Kühlt auf {temp}",
   "dt.holding_at": "Hält {temp}",
   "dt.inside": "innen",
+  "dt.set_to": "eingestellt",
   "dt.target": "Zieltemperatur für {name}",
   "dt.lower_target": "Ziel senken",
   "dt.raise_target": "Ziel erhöhen",

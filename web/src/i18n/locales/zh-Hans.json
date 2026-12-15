@@ -3744,6 +3744,7 @@
   "dt.cooling_to": "正在制冷到 {temp}",
   "dt.holding_at": "保持在 {temp}",
   "dt.inside": "室内",
+  "dt.set_to": "设定",
   "dt.target": "{name} 目标",
   "dt.lower_target": "降低目标",
   "dt.raise_target": "提高目标",

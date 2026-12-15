@@ -84,6 +84,12 @@ describe('thermostat card', () => {
     props.entity.attributes.supported_features = 0; props.entity.attributes.hvac_modes = []; await flush()
     expect(el.querySelector('.stepper')).toBeNull(); expect(el.querySelector('.modes')).toBeNull()
   })
+  it('shows what a heater with no reading is set to, not a dash inside', async () => {
+    const e = entity(); e.state = 'off'; e.attributes.current_temperature = null; e.attributes.temperature = 29.5; e.attributes.supported_features = 1
+    const { el } = await mount(ClimateCard, e)
+    expect(el.querySelector('.now')!.textContent).toBe('29.5°C'); expect(el.querySelector('.now')!.classList).toContain('dim')
+    expect(el.querySelector('.inside')!.textContent).toBe('set to')
+  })
   it('debounces adjustments and cancels pending sends when switching, closing or losing the device', async () => {
     const { el, props } = await mount(ClimateCard)
     const plus = () => el.querySelectorAll<HTMLButtonElement>('.stepper button')[1]!

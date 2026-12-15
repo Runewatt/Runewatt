@@ -3845,6 +3845,7 @@
   "dt.cooling_to": "Cooling to {temp}",
   "dt.holding_at": "Holding at {temp}",
   "dt.inside": "inside",
+  "dt.set_to": "set to",
   "dt.target": "{name} target",
   "dt.lower_target": "Lower target",
   "dt.raise_target": "Raise target",

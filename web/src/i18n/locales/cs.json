@@ -4032,6 +4032,7 @@
   "dt.cooling_to": "Chladí na {temp}",
   "dt.holding_at": "Drží {temp}",
   "dt.inside": "uvnitř",
+  "dt.set_to": "nastaveno",
   "dt.target": "{name} – cílová teplota",
   "dt.lower_target": "Snížit cíl",
   "dt.raise_target": "Zvýšit cíl",
