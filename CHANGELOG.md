@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.44 (2026-12-14)
+
+- Server management (Redfish) 0.2.0 takes each BMC with its own address, user name, password and optional certificate fingerprint, so BMCs with different logins work side by side. A saved password stays with its BMC and is asked for again when the address or user name changes. Settings from before keep working: each saved address is read as its own BMC with the shared login until you add BMCs to the new list. The update asks once more for network access, now to the addresses in the list.
+- Redfish no longer stops at a BMC that answers with a redirect ("answered HTTP 301"). It follows at most three, only to a Redfish address on the same BMC over HTTPS, and when a BMC refuses or ignores a request for all its servers at once, it reads them one at a time.
+- Plugin settings can hold a list of devices, each with its own fields, added and removed in the settings form. Each entry's password is hidden like any other and kept while that entry's address and user stay the same. For plugin authors: a config schema may list flat objects, mark settings `deprecated`, and grant network access to `{config.<list>.<field>}`; servers older than 0.9.44 refuse a plugin that does.
+
 ## v0.9.43 (2026-12-14)
 
 - Camera pictures no longer keep their plugin busy. Each picture asked the camera's plugin where to fetch it, so a dashboard of many cameras left the plugin refusing other work as busy. The answer is now reused for 30 seconds per camera, and asked again after a failed picture or when the camera's plugin changes.
