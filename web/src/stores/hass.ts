@@ -1089,10 +1089,31 @@ export const useHass = defineStore('hass', () => {
     }
   }
 
+  /** Several entities' history in one request, oldest first; an entity with none maps to []. */
+  async function fetchHistories(entityIds: string[], hours = 24): Promise<Record<string, { t: number; v: string }[]>> {
+    const c = conn.value
+    const out: Record<string, { t: number; v: string }[]> = Object.fromEntries(entityIds.map((id) => [id, []]))
+    if (!c || !entityIds.length) return out
+    try {
+      const res = await c.sendMessagePromise<Record<string, { s: string; lu: number }[]>>({
+        type: 'history/history_during_period',
+        start_time: new Date(Date.now() - hours * 3600_000).toISOString(),
+        entity_ids: entityIds,
+        minimal_response: true,
+        no_attributes: true,
+        significant_changes_only: false,
+      })
+      for (const id of entityIds) out[id] = (res[id] ?? []).map((p) => ({ t: p.lu * 1000, v: p.s }))
+    } catch {
+      /* Nothing to show beats an error on a card. */
+    }
+    return out
+  }
+
   return {
     conn, mode, status, config, services, entities, entityList, areas, floors, labels, areaGroups, entityDevice, ready, share, shareError, shareEpoch,
     registry, devices, loadRegistries, edit, stale, offline, keep, kept,
-    areaName, pending, connectDemo, connectLive, connectShare, resume, resumeShare, disconnect, logout, callService, converse, speak, talk, fetchHistory, httpSession,
+    areaName, pending, connectDemo, connectLive, connectShare, resume, resumeShare, disconnect, logout, callService, converse, speak, talk, fetchHistory, fetchHistories, httpSession,
     signIn, signInWithPasskey, signedOutWhy, signedInWithPassword, freshHttpSession, connectExternal,
     domainOf,
   }

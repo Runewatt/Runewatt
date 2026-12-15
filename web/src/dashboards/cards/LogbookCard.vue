@@ -7,6 +7,7 @@ import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { entityName, iconFor, relativeTime } from '@/utils/entity'
 import { changedBy, type ActivityEntry } from '@/tokens/activity'
+import { changesIn } from '@/history/changes'
 
 interface Entry {
   id: string
@@ -24,13 +25,11 @@ const loaded = ref<Entry[]>([])
 const tick = ref(Date.now())
 
 async function load() {
-  const all: Entry[] = []
-  for (const id of ids.value) {
-    const pts = await hass.fetchHistory(id, hours.value)
-    // Keep only changes of state (the first point is where the window starts).
-    for (let i = 1; i < pts.length; i++) if (pts[i]!.v !== pts[i - 1]!.v) all.push({ id, t: pts[i]!.t, s: pts[i]!.v })
-  }
-  loaded.value = all
+  const want = ids.value
+  const series = await hass.fetchHistories(want, hours.value)
+  if (want !== ids.value) return
+  // Changes of state, without the restarts (see history/changes.ts).
+  loaded.value = want.flatMap((id) => changesIn(id, series[id] ?? []))
 }
 onMounted(load)
 watch([ids, hours], load)

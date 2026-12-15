@@ -121,7 +121,7 @@ export function generateHome(input: AreaInput): Dashboard {
     .slice(0, MAX_CARD_ENTITIES)
     .map((x) => x.e.entity_id)
   const weather = of('weather')[0]
-  if (watched.length) now.push({ id: cardId('happening'), type: 'list', title: t('gh.happening'), entities: watched, options: { filter: 'active', empty: t('gh.all_quiet') }, w: weather ? 4 : 6, h: 2 })
+  if (watched.length) now.push({ id: cardId('happening'), type: 'list', title: t('gh.happening'), entities: watched, options: { filter: 'active', empty: t('gh.all_quiet'), recent: 4 }, w: weather ? 4 : 6, h: 2 })
   if (weather) now.push({ id: cardId(weather.entity_id), type: 'weather', entity: weather.entity_id, w: watched.length ? 2 : 3, h: 2 })
   addSection(t('gh.right_now'), 'right now', now)
 

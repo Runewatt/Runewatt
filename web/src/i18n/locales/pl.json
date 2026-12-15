@@ -4017,6 +4017,7 @@
   "cm.device_unavailable": "To urządzenie jest niedostępne",
   "cm.no_location": "Nic tu jeszcze nie ma lokalizacji.",
   "cm.nothing": "Nic do pokazania",
+  "cm.lately": "Ostatnio",
   "dt.details": "{name} — szczegóły",
   "dt.hint_details": "Szczegóły",
   "dt.hint_history": "Pokaż historię",

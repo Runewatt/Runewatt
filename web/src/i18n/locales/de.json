@@ -3825,6 +3825,7 @@
   "cm.device_unavailable": "Dieses Gerät ist nicht verfügbar",
   "cm.no_location": "Hier hat noch nichts einen Standort.",
   "cm.nothing": "Nichts anzuzeigen",
+  "cm.lately": "Zuletzt",
   "dt.details": "Details zu {name}",
   "dt.hint_details": "Details",
   "dt.hint_history": "Verlauf zeigen",

@@ -200,6 +200,8 @@ export interface CardOptions {
   filter?: 'active' | 'inactive' | 'unavailable'
   /** list: shown when the filter leaves nothing. */
   empty?: string
+  /** list: when the filter leaves nothing, the last this many of its entities to change, with when. */
+  recent?: number
   /** button */
   icon?: string
   /** glance */

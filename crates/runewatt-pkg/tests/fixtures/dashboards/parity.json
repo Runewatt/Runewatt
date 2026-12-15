@@ -139,7 +139,8 @@
    ],
    "options": {
     "filter": "active",
-    "empty": "All off"
+    "empty": "All off",
+    "recent": 4
    }
   },
   {
@@ -670,6 +671,19 @@
     ],
     "options": {
      "filter": "on"
+    }
+   }
+  },
+  {
+   "why": "list recent",
+   "card": {
+    "id": "r",
+    "type": "list",
+    "entities": [
+     "light.kitchen"
+    ],
+    "options": {
+     "recent": 11
     }
    }
   },

@@ -3825,6 +3825,7 @@
   "cm.device_unavailable": "Denne enheten er ikke tilgjengelig",
   "cm.no_location": "Ingenting her har en posisjon ennå.",
   "cm.nothing": "Ingenting å vise",
+  "cm.lately": "Nylig",
   "dt.details": "Detaljer om {name}",
   "dt.hint_details": "Detaljer",
   "dt.hint_history": "Vis historikk",

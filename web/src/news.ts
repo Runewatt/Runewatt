@@ -41,6 +41,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'home-lately', date: '2026-12-14', where: '/', crumb: ['Home', 'Right now'],
+    title: 'A quiet home says what happened lately',
+    body: 'When nothing is happening, Right now on the Home page lists the last few things that did, and when: the door that closed, the motion that cleared. Restarts are left out there, in logbook cards and in the Logbook, so a few minutes offline and back as before isn\'t news; a real outage still shows.',
+  },
+  {
     id: 'history-quick-picks', date: '2026-12-14', where: '/history', crumb: ['History'],
     title: 'History suggests where to start',
     body: 'An empty History page now offers one-tap starts from what your home has: all the temperatures, humidity, air quality, doors and windows, motion and presence, or power use, side by side, or everything in one room.',

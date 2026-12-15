@@ -75,7 +75,7 @@ fn option_keys(ty: &str) -> &'static [&'static str] {
         "slider" => &["attribute", "min", "max", "step"],
         "gauge" => crate::dashboard_gauge::GAUGE_OPTIONS,
         "chart" => &["hours", "style"],
-        "list" => &["filter", "empty"],
+        "list" => &["filter", "empty", "recent"],
         "value-text" => &["template", "size"],
         "image" => &["fit", "camera_view", "asset", "layout", "subtitle", "chip", "chip_icon"],
         "climate" => &["combine", "comfort_low", "comfort_high"],
@@ -817,6 +817,7 @@ fn card(v: &mut V, path: &str, val: &Value) -> Option<Value> {
         "list" => {
             choice(v, &mut om, "filter", &["active", "inactive", "unavailable"]);
             text(v, &mut om, "empty", 60);
+            int(v, &mut om, "recent", 1, 10);
         }
         "glance" => {
             int(v, &mut om, "columns", 2, 8);

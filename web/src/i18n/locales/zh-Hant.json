@@ -3729,6 +3729,7 @@
   "cm.device_unavailable": "此裝置無法使用",
   "cm.no_location": "這裡還沒有任何東西有位置。",
   "cm.nothing": "沒有可顯示的內容",
+  "cm.lately": "最近",
   "dt.details": "{name} 詳細資料",
   "dt.hint_details": "詳細資料",
   "dt.hint_history": "顯示歷史記錄",

@@ -61,7 +61,7 @@ export const OPTION_KEYS: Record<CardType, string[]> = {
   slider: ['attribute', 'min', 'max', 'step'],
   gauge: ['min', 'max', 'unit', 'bands', 'style', 'color', 'severity', 'warn', 'danger'],
   chart: ['hours', 'style'],
-  list: ['filter', 'empty'],
+  list: ['filter', 'empty', 'recent'],
   'button-row': ['layout'],
   'value-text': ['template', 'size'],
   image: ['fit', 'camera_view', 'asset', 'layout', 'subtitle', 'chip', 'chip_icon'],
@@ -564,6 +564,7 @@ function checkOptions(v: V, path: string, o: Card) {
     case 'list':
       choice('filter', ['active', 'inactive', 'unavailable'])
       text('empty', 60)
+      int('recent', 1, 10)
       break
     case 'value-text':
       choice('size', ['s', 'm', 'l'])

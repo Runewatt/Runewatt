@@ -4017,6 +4017,7 @@
   "cm.device_unavailable": "Цей пристрій недоступний",
   "cm.no_location": "Тут поки ніщо не має місцезнаходження.",
   "cm.nothing": "Нічого показати",
+  "cm.lately": "Нещодавно",
   "dt.details": "{name}: подробиці",
   "dt.hint_details": "Подробиці",
   "dt.hint_history": "Показати історію",

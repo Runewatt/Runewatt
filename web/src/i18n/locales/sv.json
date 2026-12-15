@@ -3825,6 +3825,7 @@
   "cm.device_unavailable": "Den här enheten är inte tillgänglig",
   "cm.no_location": "Inget här har en plats än.",
   "cm.nothing": "Inget att visa",
+  "cm.lately": "Nyligen",
   "dt.details": "Detaljer om {name}",
   "dt.hint_details": "Detaljer",
   "dt.hint_history": "Visa historik",

@@ -3824,6 +3824,7 @@
   "cm.device_unavailable": "Bu cihaz kullanılamıyor",
   "cm.no_location": "Burada henüz hiçbir şeyin konumu yok.",
   "cm.nothing": "Gösterilecek bir şey yok",
+  "cm.lately": "Son zamanlarda",
   "dt.details": "{name} ayrıntıları",
   "dt.hint_details": "Ayrıntılar",
   "dt.hint_history": "Geçmişi göster",

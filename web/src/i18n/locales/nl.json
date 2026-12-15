@@ -3825,6 +3825,7 @@
   "cm.device_unavailable": "Dit apparaat is niet beschikbaar",
   "cm.no_location": "Niets hier heeft al een locatie.",
   "cm.nothing": "Niets om te tonen",
+  "cm.lately": "Recent",
   "dt.details": "Details van {name}",
   "dt.hint_details": "Details",
   "dt.hint_history": "Geschiedenis tonen",

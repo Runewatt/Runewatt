@@ -3830,6 +3830,7 @@
   "cm.device_unavailable": "This device isn’t available",
   "cm.no_location": "Nothing here has a location yet.",
   "cm.nothing": "Nothing to show",
+  "cm.lately": "Lately",
   "dt.details": "{name} details",
   "dt.hint_details": "details",
   "dt.hint_history": "show history",

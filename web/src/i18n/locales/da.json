@@ -3825,6 +3825,7 @@
   "cm.device_unavailable": "Denne enhed er ikke tilgængelig",
   "cm.no_location": "Intet her har en placering endnu.",
   "cm.nothing": "Intet at vise",
+  "cm.lately": "For nylig",
   "dt.details": "Detaljer om {name}",
   "dt.hint_details": "Detaljer",
   "dt.hint_history": "Vis historik",

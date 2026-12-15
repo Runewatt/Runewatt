@@ -3729,6 +3729,7 @@
   "cm.device_unavailable": "このデバイスは利用できません",
   "cm.no_location": "まだ位置情報のあるものはありません。",
   "cm.nothing": "表示するものがありません",
+  "cm.lately": "最近",
   "dt.details": "{name} の詳細",
   "dt.hint_details": "詳細",
   "dt.hint_history": "履歴を表示",

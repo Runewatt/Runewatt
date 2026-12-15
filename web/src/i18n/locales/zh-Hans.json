@@ -3729,6 +3729,7 @@
   "cm.device_unavailable": "此设备不可用",
   "cm.no_location": "这里还没有任何东西有位置。",
   "cm.nothing": "没有可显示的内容",
+  "cm.lately": "最近",
   "dt.details": "{name} 详情",
   "dt.hint_details": "详情",
   "dt.hint_history": "显示历史",

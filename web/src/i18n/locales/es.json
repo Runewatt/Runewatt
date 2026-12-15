@@ -3918,6 +3918,7 @@
   "cm.device_unavailable": "Este dispositivo no está disponible",
   "cm.no_location": "Aquí nada tiene ubicación todavía.",
   "cm.nothing": "Nada que mostrar",
+  "cm.lately": "Últimamente",
   "dt.details": "Detalles de {name}",
   "dt.hint_details": "Detalles",
   "dt.hint_history": "Ver historial",

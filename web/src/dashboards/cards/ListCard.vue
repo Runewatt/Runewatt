@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
+import NewPip from '@/components/NewPip.vue'
 import type { Card } from '../types'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { t } from '@/i18n'
-import { domainOf, entityName, isActive, stateLabel, stateWord } from '@/utils/entity'
+import { domainOf, entityName, isActive, relativeTime, stateLabel, stateWord } from '@/utils/entity'
+import { useNow } from '@/composables/useNow'
+import { changesIn, gone, type Change } from '@/history/changes'
 import { TOGGLE_DOMAINS } from '../model'
 import type { IconName } from '@/components/icons'
 
@@ -26,6 +29,39 @@ const rows = computed(() => {
       return all
   }
 })
+// A quiet house: the last few real changes among the rows (restarts left out), so the card says
+// what happened lately rather than standing empty. Read from the day's history once things are
+// quiet, then kept up as they change.
+const now = useNow(30_000)
+const recentN = computed(() => props.card.options?.recent ?? 0)
+const quiet = computed(() => recentN.value > 0 && !rows.value.length)
+const lately = ref<Change[]>([])
+async function loadLately() {
+  const ids = props.card.entities ?? []
+  const series = await hass.fetchHistories(ids, 24)
+  if (!quiet.value) return
+  lately.value = ids.flatMap((id) => changesIn(id, series[id] ?? []))
+}
+watch(quiet, (q) => { if (q) void loadLately() }, { immediate: true })
+watch(
+  () => (props.card.entities ?? []).map((id) => hass.entities[id]?.state ?? ''),
+  (states, before) => {
+    if (!quiet.value || !before) return
+    ;(props.card.entities ?? []).forEach((id, i) => {
+      const s = states[i]!
+      if (s !== before[i] && s) lately.value = [...lately.value, { id, t: Date.now(), s }]
+    })
+  },
+)
+const recent = computed(() =>
+  quiet.value
+    ? [...lately.value]
+        .filter((c) => !gone(c.s) && hass.entities[c.id])
+        .sort((a, b) => b.t - a.t)
+        .slice(0, recentN.value)
+        .map((c) => ({ ...c, e: hass.entities[c.id]! }))
+    : [],
+)
 const ICON: Record<string, IconName> = { light: 'bulb', switch: 'power', fan: 'sparkle', sensor: 'gauge', binary_sensor: 'motion', lock: 'lock', cover: 'blinds', climate: 'thermostat', media_player: 'speaker' }
 
 function toggle(id: string, on: boolean) {
@@ -36,7 +72,7 @@ function toggle(id: string, on: boolean) {
 <template>
   <div class="dcard list">
     <span v-if="card.title" class="dcard-title">{{ card.title }}</span>
-    <ul>
+    <ul v-if="rows.length">
       <li v-for="r in rows" :key="r.id">
         <span class="ic" :class="{ on: r.e?.state === 'on' }"><Icon :name="ICON[domainOf(r.id)] ?? 'dot'" :size="17" /></span>
         <button class="name" type="button" @click="ui.openEntity(r.id)">{{ r.e ? entityName(r.e) : r.id }}</button>
@@ -55,7 +91,17 @@ function toggle(id: string, on: boolean) {
         <span v-else class="st">{{ r.e ? stateLabel(r.e) : stateWord('unavailable') }}</span>
       </li>
     </ul>
-    <p v-if="!rows.length" class="empty">{{ card.options?.empty || t('cm.nothing') }}</p>
+    <template v-if="recent.length">
+      <p class="quiet">{{ card.options?.empty || t('cm.nothing') }}<NewPip id="home-lately" /></p>
+      <ul class="lately" :aria-label="t('cm.lately')">
+        <li v-for="c in recent" :key="`${c.id}-${c.t}`">
+          <span class="ic"><Icon :name="ICON[domainOf(c.id)] ?? 'dot'" :size="17" /></span>
+          <button class="name" type="button" @click="ui.openEntity(c.id)">{{ entityName(c.e) }}</button>
+          <span class="st">{{ stateLabel({ ...c.e, state: c.s }) }}, {{ relativeTime(new Date(c.t).toISOString(), now) }}</span>
+        </li>
+      </ul>
+    </template>
+    <p v-else-if="!rows.length" class="empty">{{ card.options?.empty || t('cm.nothing') }}</p>
   </div>
 </template>
 
@@ -100,7 +146,20 @@ li {
   font-size: var(--t-s);
   text-align: center;
 }
+.quiet {
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+  margin-bottom: 4px;
+}
+.lately {
+  margin: 0;
+  padding: 0;
+}
+.lately .name {
+  font-weight: var(--weight-body);
+}
 .st {
+  white-space: nowrap;
   color: var(--ink-muted);
   font-size: var(--t-s);
 }
