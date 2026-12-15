@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.49 (2026-12-14)
+
+- Live camera video over WebRTC now waits for the first picture: a connection that opens but shows nothing (a codec the browser can't play, media that doesn't get through) falls back to the stream over the Runewatt connection after 10 seconds instead of staying black.
+
 ## v0.9.48 (2026-12-14)
 
 - The entity panel no longer runs off the right edge for entities with long ids (cameras, bridge sensors): the close button, history ranges and settings fit again.
