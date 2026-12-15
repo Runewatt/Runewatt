@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.58 (2026-12-15)
+
+- Plugin catalogs now list the manifest format each release needs, next to its plugin API. A release that needs a newer Runewatt is skipped and shown on the Plugins page as waiting for a Runewatt update, instead of failing to install.
+
 ## v0.9.57 (2026-12-15)
 
 - Scenes suggests a Good night, Morning or Movie time scene made from what your home has; each opens in the editor to change before you save it.
