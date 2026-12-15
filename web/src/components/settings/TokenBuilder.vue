@@ -42,7 +42,6 @@ const expiry = ref<string>('90')
 const ack = ref(false)
 const busy = ref(false)
 const result = ref<CreateTokenResult | null>(null)
-const nameInput = ref<HTMLInputElement | null>(null)
 
 const EXPIRY = computed(() => [
   ...[7, 30, 90].map((d) => ({ v: String(d), label: t('tk.days', { count: d }) })),
@@ -199,7 +198,7 @@ const RISK_TEXT = computed<Record<Risk, string>>(() => ({
       <template v-else>
         <label class="field">
           <span>{{ t('nd.name') }}</span>
-          <input ref="nameInput" v-model="name" class="input" maxlength="64" :placeholder="t('tk.ph_name')" data-autofocus />
+          <input v-model="name" class="input" maxlength="64" :placeholder="t('tk.ph_name')" data-autofocus />
         </label>
 
         <section aria-labelledby="preset-h">

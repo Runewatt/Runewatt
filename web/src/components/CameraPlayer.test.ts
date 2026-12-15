@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi, type Mock } from 'vitest'
 import { createApp, h, nextTick, reactive, type App } from 'vue'
 import CameraPlayer from './CameraPlayer.vue'
 const mock = vi.hoisted(() => ({ store: {} as Record<string, unknown>, rtc: vi.fn(), socket: vi.fn() }))
@@ -6,10 +6,10 @@ vi.mock('@/stores/hass', () => ({ useHass: () => mock.store }))
 vi.mock('@/camera/stream', async original => ({ ...await original<object>(), playWebRtc: mock.rtc, playWebSocket: mock.socket }))
 vi.mock('./Icon.vue', () => ({ default: { template: '<span />' } }))
 const originalCreate = URL.createObjectURL, originalRevoke = URL.revokeObjectURL
-let app: App | undefined, fetcher: ReturnType<typeof vi.fn>, revoke: ReturnType<typeof vi.fn>
+let app: App | undefined, fetcher: ReturnType<typeof vi.fn>, revoke: Mock<(url: string) => void>
 beforeEach(() => {
   vi.useFakeTimers(); vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
-  revoke = vi.fn(); URL.createObjectURL = vi.fn().mockReturnValue('blob:frame'); URL.revokeObjectURL = revoke
+  revoke = vi.fn<(url: string) => void>(); URL.createObjectURL = vi.fn().mockReturnValue('blob:frame'); URL.revokeObjectURL = revoke
   fetcher = vi.fn().mockResolvedValue({ ok: true, status: 200, blob: async () => new Blob(['picture'], { type: 'image/png' }) }); vi.stubGlobal('fetch', fetcher)
   mock.rtc.mockReset(); mock.socket.mockReset()
   mock.store = reactive({ offline: false, entities: { 'camera.one': { state: 'idle', attributes: { friendly_name: 'Porch' } }, 'camera.two': { state: 'idle', attributes: { friendly_name: 'Garage' } } }, httpSession: () => ({ baseUrl: 'https://home.test' }), conn: { sendMessagePromise: vi.fn().mockImplementation((v: { entity_id: string }) => Promise.resolve({ entity_id: v.entity_id, snapshot_only: true, webrtc: true, expires_at: Date.now() / 1000 + 300, snapshot_path: `/api/camera_proxy/${v.entity_id}?token=signed`, stream_path: '/stream', status: { state: 'idle' }, params: null })) } })
