@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.9.75 (2026-12-15)
+
+- Skyscape: a clear day is a bright blue sky now. Only the light's brightness goes through tone mapping, so a bright sky keeps its color instead of bleaching to grey, and clear daylight gets up to 2.5 times the exposure, fading out with cloud, fog and dusk.
+- Skyscape: rain on cards looks like water. Beads are rounder domes that show the world upside down, with a highlight and a caustic, and drops land with a flared crown and a streaked spray.
+
 ## v0.9.74 (2026-12-15)
 
 - Settings › Health lists devices that aren't answering: any device with an entity unavailable for 10 minutes or more, newest first, with how long it's been gone and a link to its entities. The summary at the top counts it as something that needs a look.
