@@ -4,6 +4,9 @@
 //!
 //! A token may only speak on players it can read and call `media_player.play_media` on
 //! (`runewatt_api::rest::check_service_call`).
+//!
+//! Without a `tts.*` target it speaks with the preferred voice assistant's engine and voice
+//! (Settings › Voice), so the app's Announce and "announce dinner is ready" need no engine named.
 
 use super::Pipelines;
 use super::run::MAX_SAY;
@@ -97,8 +100,17 @@ impl Pipelines {
         }
         let engines: Vec<&str> =
             call.targets().iter().map(runewatt_core::EntityId::as_str).filter(|e| e.starts_with("tts.")).collect();
-        let [engine] = engines[..] else {
-            return bad("name one text-to-speech entity (tts.*)".into());
+        // No engine named: the preferred voice assistant's, in its voice (Settings › Voice).
+        let preferred = engines.is_empty().then(|| self.get(None)).flatten().filter(|p| p.tts_engine.is_some());
+        let engine = match (&engines[..], &preferred) {
+            ([one], _) => *one,
+            ([], Some(p)) => p.tts_engine.as_deref().unwrap_or_default(),
+            ([], None) => {
+                return bad(
+                    "name a text-to-speech entity (tts.*), or give the voice assistant one in Settings › Voice".into(),
+                );
+            }
+            _ => return bad("name one text-to-speech entity (tts.*)".into()),
         };
         let Some(service) = self.services.for_entity(engine) else {
             return bad(format!("{engine} isn't a text-to-speech service"));
@@ -113,8 +125,9 @@ impl Pipelines {
             m.and_then(|m| m.get(k)).and_then(Value::as_str).map(str::to_owned)
         };
         let voice = Voice {
-            name: text(options, "voice"),
-            language: text(Some(&call.data), "language"),
+            name: text(options, "voice").or_else(|| preferred.as_ref().and_then(|p| p.tts_voice.clone())),
+            language: text(Some(&call.data), "language")
+                .or_else(|| preferred.as_ref().and_then(|p| p.tts_language.clone())),
             speaker: text(options, "speaker"),
         };
         let audio = self

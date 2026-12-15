@@ -297,6 +297,16 @@
   "pal.placeholder": "Σβήσε το φως της βεράντας, άνοιξε τις ρυθμίσεις, άλλαξε θέμα…",
   "pal.say": "Πείτε «{text}»",
   "pal.to_home": "στο σπίτι",
+  "pal.announce": "Ανακοίνωση «{text}»",
+  "pal.on_speakers": {
+    "one": "σε {count} ηχείο",
+    "other": "σε {count} ηχεία"
+  },
+  "pal.announced": {
+    "one": "Ανακοινώθηκε σε {count} ηχείο",
+    "other": "Ανακοινώθηκε σε {count} ηχεία"
+  },
+  "pal.announce_failed": "Η ανακοίνωση απέτυχε",
   "pal.done_speaking": "Τελείωσα",
   "pal.say_command": "Πείτε μια εντολή",
   "pal.dialog": "Γρήγορες ενέργειες",

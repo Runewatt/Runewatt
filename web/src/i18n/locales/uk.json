@@ -303,6 +303,20 @@
   "pal.placeholder": "Вимкни світло на ґанку, відкрий налаштування, зміни тему…",
   "pal.say": "Сказати «{text}»",
   "pal.to_home": "дому",
+  "pal.announce": "Оголосити «{text}»",
+  "pal.on_speakers": {
+    "one": "на {count} колонці",
+    "few": "на {count} колонках",
+    "many": "на {count} колонках",
+    "other": "на {count} колонках"
+  },
+  "pal.announced": {
+    "one": "Оголошено на {count} колонці",
+    "few": "Оголошено на {count} колонках",
+    "many": "Оголошено на {count} колонках",
+    "other": "Оголошено на {count} колонках"
+  },
+  "pal.announce_failed": "Не вдалося зробити оголошення",
   "pal.done_speaking": "Я закінчив",
   "pal.say_command": "Сказати команду",
   "pal.dialog": "Швидкі дії",

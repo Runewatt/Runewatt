@@ -296,6 +296,16 @@
   "pal.placeholder": "Veranda ışığını kapat, ayarları aç, temayı değiştir…",
   "pal.say": "“{text}” de",
   "pal.to_home": "eve",
+  "pal.announce": "“{text}” duyur",
+  "pal.on_speakers": {
+    "one": "{count} hoparlörde",
+    "other": "{count} hoparlörde"
+  },
+  "pal.announced": {
+    "one": "{count} hoparlörde duyuruldu",
+    "other": "{count} hoparlörde duyuruldu"
+  },
+  "pal.announce_failed": "Duyuru yapılamadı",
   "pal.done_speaking": "Konuşmam bitti",
   "pal.say_command": "Bir komut söyleyin",
   "pal.dialog": "Hızlı işlemler",

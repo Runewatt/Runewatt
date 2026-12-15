@@ -297,6 +297,16 @@
   "pal.placeholder": "Verandalicht aus, Einstellungen öffnen, Design wechseln…",
   "pal.say": "„{text}“ sagen",
   "pal.to_home": "zum Zuhause",
+  "pal.announce": "„{text}“ durchsagen",
+  "pal.on_speakers": {
+    "one": "auf {count} Lautsprecher",
+    "other": "auf {count} Lautsprechern"
+  },
+  "pal.announced": {
+    "one": "Auf {count} Lautsprecher durchgesagt",
+    "other": "Auf {count} Lautsprechern durchgesagt"
+  },
+  "pal.announce_failed": "Durchsage fehlgeschlagen",
   "pal.done_speaking": "Fertig gesprochen",
   "pal.say_command": "Befehl sprechen",
   "pal.dialog": "Schnellaktionen",

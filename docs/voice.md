@@ -114,6 +114,7 @@ and punctuation don't matter.
 | Ask | "is the garage door open?", "what's the porch light?", "what's the temperature in the den?", "how warm is it in the den?" |
 | Timers (satellites) | "set a 5 minute pizza timer", "how much time is left?", "pause the timer", "add 2 minutes to the pizza timer", "cancel all timers" |
 | Lists | "add milk to the groceries", "put dog food on my shopping list", "check off milk on the groceries", "what's on the groceries?" |
+| Announce | "announce dinner is ready", "announce dinner is ready in the kitchen", "tell everyone the car is here" |
 
 Answers are short: "Turned off 3 lights in the kitchen.", "The garage door is open." When it
 isn't sure what you meant, it says so and does nothing. "Turn off the lights" with no room, said
@@ -126,6 +127,14 @@ puts "Milk" at the end of the list called Groceries. With only one list, "add mi
 is enough; with several, the answer asks which. "Check off milk" marks the item with those words
 done (any case), and "what's on the groceries?" reads out what's still to do, the first 10 and how
 many more. Lists are exposed to voice by default, like lights.
+
+### Announcements
+
+"Announce dinner is ready" says "Dinner is ready" on every speaker voice can use (every media
+player that's on the network, but not TVs); "... in the kitchen" says it only on the kitchen's.
+It's spoken with the preferred pipeline's text-to-speech engine and voice. Quick actions do the
+same: type the message and choose Announce. A token announces only on players it can read and call
+`media_player.play_media` on, as with `tts.speak`.
 
 ### Timers
 
@@ -200,7 +209,8 @@ Runewatt takes Home Assistant's voice API, so HA clients work:
   - `tts-end` gives `tts_output.url`, a WAV at `/api/tts_proxy/<token>.wav` for ten minutes.
 - **`tts.speak`** says a message on media players, which fetch it at the internal address from
   Settings › General. A token may only speak on players it can read and call
-  `media_player.play_media` on.
+  `media_player.play_media` on. Without a `tts.*` target it uses the preferred pipeline's engine,
+  voice and language.
 - **What voice can use:** HA's `homeassistant/expose_entity/list` gives
   `exposed_entities`, `{"light.porch": {"conversation": true}}` for every entity, and
   `homeassistant/expose_entity` (`assistants: ["conversation"]`, `entity_ids`, `should_expose`)

@@ -297,6 +297,16 @@
   "pal.placeholder": "Sammuta kuistin valo, avaa asetukset, vaihda teema…",
   "pal.say": "Sano ”{text}”",
   "pal.to_home": "kodille",
+  "pal.announce": "Kuuluta ”{text}”",
+  "pal.on_speakers": {
+    "one": "{count} kaiuttimeen",
+    "other": "{count} kaiuttimeen"
+  },
+  "pal.announced": {
+    "one": "Kuulutettu {count} kaiuttimeen",
+    "other": "Kuulutettu {count} kaiuttimeen"
+  },
+  "pal.announce_failed": "Kuulutus epäonnistui",
   "pal.done_speaking": "Puhuin loppuun",
   "pal.say_command": "Sano komento",
   "pal.dialog": "Pikatoiminnot",

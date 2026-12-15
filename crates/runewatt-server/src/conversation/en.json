@@ -163,6 +163,12 @@
       "(what is|what's) on [the|my] list",
       "read [me] [the|my] {list} [list]"
     ],
+    "announce": [
+      "(announce|broadcast) {message} in [the] {area}",
+      "(announce|broadcast) [that] {message}",
+      "(tell|let) everyone [know] [that] {message}",
+      "make an announcement [that] {message}"
+    ],
     "turn_on": [
       "(turn|switch) on [the] {name}",
       "(turn|switch) [the] {name} on",
@@ -329,6 +335,13 @@
     "list_more": "{items} and {count} more",
     "no_lists": "You have no lists yet. Make one under Helpers.",
     "which_list": "Which list? You have {count}.",
+    "announced": "Announced on {count} speakers.",
+    "announced_one": "Announced on {name}.",
+    "announce": "Announced.",
+    "no_speakers": "Sorry, there are no speakers to announce on.",
+    "no_speakers_in": "Sorry, there are no speakers in {area}.",
+    "not_allowed_announce": "Sorry, I'm not allowed to announce on the speakers.",
+    "announce_failed": "Sorry, I couldn't make the announcement.",
     "language": "Sorry, I only understand English so far."
   }
 }

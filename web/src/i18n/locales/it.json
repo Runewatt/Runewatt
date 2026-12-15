@@ -298,6 +298,16 @@
   "pal.placeholder": "Spegni la luce del portico, apri le impostazioni, cambia tema…",
   "pal.say": "Di’ “{text}”",
   "pal.to_home": "alla casa",
+  "pal.announce": "Annuncia “{text}”",
+  "pal.on_speakers": {
+    "one": "su {count} altoparlante",
+    "other": "su {count} altoparlanti"
+  },
+  "pal.announced": {
+    "one": "Annunciato su {count} altoparlante",
+    "other": "Annunciato su {count} altoparlanti"
+  },
+  "pal.announce_failed": "Impossibile fare l'annuncio",
   "pal.done_speaking": "Ho finito di parlare",
   "pal.say_command": "Di’ un comando",
   "pal.dialog": "Azioni rapide",

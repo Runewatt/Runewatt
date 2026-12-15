@@ -294,6 +294,14 @@
   "pal.placeholder": "關掉門廊燈、開啟設定、切換主題…",
   "pal.say": "說「{text}」",
   "pal.to_home": "對家說",
+  "pal.announce": "廣播「{text}」",
+  "pal.on_speakers": {
+    "other": "在 {count} 個喇叭上"
+  },
+  "pal.announced": {
+    "other": "已在 {count} 個喇叭上廣播"
+  },
+  "pal.announce_failed": "無法廣播",
   "pal.done_speaking": "說完了",
   "pal.say_command": "說一個命令",
   "pal.dialog": "快速動作",

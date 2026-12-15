@@ -23,6 +23,9 @@
 //! Lists: "add milk to the groceries", "check off milk on the groceries",
 //! "what's on the groceries". With one list, "add milk to the list" is enough.
 //!
+//! Announcements: "announce dinner is ready" says it on every speaker voice sees (not TVs),
+//! "announce dinner is ready in the kitchen" only on the kitchen's.
+//!
 //! It answers in HA's `conversation.process` shape, so HA clients work with it.
 
 pub mod timers;
@@ -61,6 +64,8 @@ const MAX_TEXT: usize = 500;
 const MAX_ITEM_WORDS: usize = 12;
 /// The most items "what's on the list" reads out; the rest are counted.
 const MAX_READ: usize = 10;
+/// The most words an announcement takes ("announce dinner is ready, come down").
+const MAX_MESSAGE_WORDS: usize = 40;
 
 #[derive(Deserialize)]
 struct SentenceFile {
@@ -150,6 +155,7 @@ enum Intent {
     AddItem,
     CompleteItem,
     ListItems,
+    Announce,
 }
 
 impl Intent {
@@ -181,13 +187,14 @@ impl Intent {
             "add_item" => Intent::AddItem,
             "complete_item" => Intent::CompleteItem,
             "list_items" => Intent::ListItems,
+            "announce" => Intent::Announce,
             _ => return None,
         })
     }
 
     /// Tried in this order: the more specific first. Timers first, so "stop the timer" isn't a
     /// cover called "timer".
-    const ORDER: [Intent; 26] = [
+    const ORDER: [Intent; 27] = [
         Intent::StartTimer,
         Intent::CancelAllTimers,
         Intent::CancelTimer,
@@ -199,6 +206,7 @@ impl Intent {
         Intent::AddItem,
         Intent::CompleteItem,
         Intent::ListItems,
+        Intent::Announce,
         Intent::SetBrightness,
         Intent::SetColor,
         Intent::SetTemperature,
@@ -244,6 +252,7 @@ impl Intent {
             Intent::AddItem => "add_item",
             Intent::CompleteItem => "complete_item",
             Intent::ListItems => "list_items",
+            Intent::Announce => "announce",
         }
     }
 
@@ -523,6 +532,8 @@ enum Fill {
     TimerName(String),
     /// Something to put on a list, or to check off one, as said.
     Item(String),
+    /// What to say on the speakers.
+    Message(String),
 }
 
 struct Lex<'a> {
@@ -618,6 +629,9 @@ impl Lexicon for Lex<'_> {
                 .collect(),
             "item" => (1..=MAX_ITEM_WORDS.min(words.len().saturating_sub(at)))
                 .map(|n| (n, Fill::Item(words[at..at + n].join(" "))))
+                .collect(),
+            "message" => (1..=MAX_MESSAGE_WORDS.min(words.len().saturating_sub(at)))
+                .map(|n| (n, Fill::Message(words[at..at + n].join(" "))))
                 .collect(),
             "number" => words
                 .get(at)
@@ -1115,6 +1129,9 @@ impl Agent {
                     if intent.is_list() {
                         return self.list(lang, *intent, &fills, &req, &names).await;
                     }
+                    if *intent == Intent::Announce {
+                        return self.announce(lang, &fills, &req, &names).await;
+                    }
                     match self.plan(lang, *intent, &fills, &req, &names) {
                         Ok(plan) => {
                             if let Some(q) = self.question(lang, &plan, &names) {
@@ -1163,7 +1180,7 @@ impl Agent {
                 Fill::State(s) => plan.state = Some(s.clone()),
                 Fill::Color(c) => plan.color = Some(c.clone()),
                 Fill::ArmMode(m) => plan.arm_mode = Some(m.clone()),
-                Fill::Duration(_) | Fill::TimerDuration(_) | Fill::TimerName(_) | Fill::Item(_) => {}
+                Fill::Duration(_) | Fill::TimerDuration(_) | Fill::TimerName(_) | Fill::Item(_) | Fill::Message(_) => {}
             }
         }
         let no_targets = |what: &str| Reply::error(lang, "no_valid_targets", lang.say("no_targets", &[("what", what)]));
@@ -1390,6 +1407,74 @@ impl Agent {
                 let args = [("what", plan.what.as_str()), ("number", &number), ("color", &color)];
                 let speech = lang.say(plan.intent.answer_key(), &args);
                 done(speech, Outcome::ActionDone, success, failed)
+            }
+        }
+    }
+
+    /// Say something on the speakers voice sees, or those in the area named: every media player
+    /// that's on the network, but not TVs. Spoken with the voice assistant's own voice
+    /// (`tts.speak` with no engine named), and only on players the request may play on.
+    async fn announce(&self, lang: &Language, fills: &[(String, Fill)], req: &Request, names: &Names) -> Reply {
+        let (mut message, mut area) = (None, None);
+        for (_, f) in fills {
+            match f {
+                Fill::Message(m) => message = Some(m.as_str()),
+                Fill::Area(id, name) => area = Some((id.as_str(), name.as_str())),
+                _ => {}
+            }
+        }
+        let Some(message) = message else {
+            return Reply::error(lang, "no_intent_match", lang.say("no_match", &[]));
+        };
+        let readable = |id: &str| req.scopes.as_ref().is_none_or(|s| s.can_read_entity(id));
+        let speaker = |e: &Ent| {
+            e.domain == "media_player"
+                && readable(&e.id)
+                && area.is_none_or(|(a, _)| e.area.as_deref() == Some(a))
+                && self.runewatt.states.get_str(&e.id).is_some_and(|s| {
+                    !matches!(s.state.as_str(), "unavailable" | "unknown")
+                        && s.attributes.get("device_class").and_then(Value::as_str) != Some("tv")
+                })
+        };
+        let players: Vec<&Ent> = names.ents.iter().filter(|e| speaker(e)).collect();
+        if players.is_empty() {
+            let speech = match area {
+                Some((_, name)) => lang.say("no_speakers_in", &[("area", name)]),
+                None => lang.say("no_speakers", &[]),
+            };
+            return Reply::error(lang, "no_valid_targets", speech);
+        }
+        let mut said: Vec<char> = message.chars().collect();
+        if let Some(c) = said.first_mut() {
+            *c = c.to_uppercase().next().unwrap_or(*c);
+        }
+        let said: String = said.into_iter().collect();
+        let mut data = Map::new();
+        data.insert("message".into(), json!(said));
+        data.insert("media_player_entity_id".into(), json!(players.iter().map(|e| e.id.as_str()).collect::<Vec<_>>()));
+        if req.scopes.as_ref().is_some_and(|s| {
+            runewatt_api::rest::check_service_call(&self.runewatt, s, "tts", "speak", &data, None).is_err()
+        }) {
+            return Reply::error(lang, "failed_to_handle", lang.say("not_allowed_announce", &[]));
+        }
+        let ok: Vec<(String, String)> = players.iter().map(|e| (e.id.clone(), e.name.clone())).collect();
+        match self.runewatt.services.call("tts", "speak", data, None, req.context.clone(), false).await {
+            Ok(_) => {
+                let count = ok.len().to_string();
+                let key = if ok.len() == 1 { "announced_one" } else { "announced" };
+                let speech = lang.say(key, &[("count", &count), ("name", ok[0].1.as_str())]);
+                Reply {
+                    speech,
+                    outcome: Outcome::ActionDone,
+                    language: lang.code.clone(),
+                    success: ok,
+                    failed: vec![],
+                    conversation_id: None,
+                }
+            }
+            Err(e) => {
+                tracing::info!("voice: announcing failed: {e}");
+                Reply::error(lang, "failed_to_handle", lang.say("announce_failed", &[]))
             }
         }
     }

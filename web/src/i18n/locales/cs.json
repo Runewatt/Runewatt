@@ -303,6 +303,20 @@
   "pal.placeholder": "Zhasni světlo na verandě, otevři nastavení, přepni motiv…",
   "pal.say": "Říct „{text}“",
   "pal.to_home": "domovu",
+  "pal.announce": "Oznámit „{text}“",
+  "pal.on_speakers": {
+    "one": "na {count} reproduktoru",
+    "few": "na {count} reproduktorech",
+    "many": "na {count} reproduktorech",
+    "other": "na {count} reproduktorech"
+  },
+  "pal.announced": {
+    "one": "Oznámeno na {count} reproduktoru",
+    "few": "Oznámeno na {count} reproduktorech",
+    "many": "Oznámeno na {count} reproduktorech",
+    "other": "Oznámeno na {count} reproduktorech"
+  },
+  "pal.announce_failed": "Oznámení se nepodařilo",
   "pal.done_speaking": "Domluvil jsem",
   "pal.say_command": "Říct příkaz",
   "pal.dialog": "Rychlé akce",

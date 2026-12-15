@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.9.63 (2026-12-15)
+
+- Announce: type a message in quick actions and choose Announce, or say "announce dinner is ready" ("... in the kitchen" for one room's speakers), and it's spoken on every speaker that's online, never TVs.
+- tts.speak without a tts.* target uses the preferred voice assistant's engine, voice and language.
+
 ## v0.9.62 (2026-12-15)
 
 - Who's home card: everyone at a glance, with their picture or initials, whether they're home, out or at a place like Work, and since when.

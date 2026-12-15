@@ -298,6 +298,16 @@
   "pal.placeholder": "Apague a luz da varanda, abra as configurações, troque o tema…",
   "pal.say": "Dizer “{text}”",
   "pal.to_home": "para a casa",
+  "pal.announce": "Anunciar “{text}”",
+  "pal.on_speakers": {
+    "one": "em {count} alto-falante",
+    "other": "em {count} alto-falantes"
+  },
+  "pal.announced": {
+    "one": "Anunciado em {count} alto-falante",
+    "other": "Anunciado em {count} alto-falantes"
+  },
+  "pal.announce_failed": "Não foi possível fazer o anúncio",
   "pal.done_speaking": "Terminei de falar",
   "pal.say_command": "Diga um comando",
   "pal.dialog": "Ações rápidas",

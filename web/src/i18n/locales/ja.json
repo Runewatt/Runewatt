@@ -294,6 +294,14 @@
   "pal.placeholder": "玄関の照明を消して、設定を開いて、テーマを変えて…",
   "pal.say": "「{text}」と言う",
   "pal.to_home": "ホームへ",
+  "pal.announce": "「{text}」をアナウンス",
+  "pal.on_speakers": {
+    "other": "{count} 台のスピーカーで"
+  },
+  "pal.announced": {
+    "other": "{count} 台のスピーカーでアナウンスしました"
+  },
+  "pal.announce_failed": "アナウンスできませんでした",
   "pal.done_speaking": "話し終えた",
   "pal.say_command": "コマンドを話す",
   "pal.dialog": "クイックアクション",

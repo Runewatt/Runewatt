@@ -297,6 +297,16 @@
   "pal.placeholder": "Släck verandalampan, öppna inställningar, byt tema…",
   "pal.say": "Säg ”{text}”",
   "pal.to_home": "till hemmet",
+  "pal.announce": "Meddela ”{text}”",
+  "pal.on_speakers": {
+    "one": "i {count} högtalare",
+    "other": "i {count} högtalare"
+  },
+  "pal.announced": {
+    "one": "Meddelat i {count} högtalare",
+    "other": "Meddelat i {count} högtalare"
+  },
+  "pal.announce_failed": "Kunde inte göra meddelandet",
   "pal.done_speaking": "Klar med att prata",
   "pal.say_command": "Säg ett kommando",
   "pal.dialog": "Snabbåtgärder",

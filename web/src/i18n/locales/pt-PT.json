@@ -298,6 +298,16 @@
   "pal.placeholder": "Apague a luz do alpendre, abra as definições, mude o tema…",
   "pal.say": "Dizer «{text}»",
   "pal.to_home": "à casa",
+  "pal.announce": "Anunciar «{text}»",
+  "pal.on_speakers": {
+    "one": "em {count} coluna",
+    "other": "em {count} colunas"
+  },
+  "pal.announced": {
+    "one": "Anunciado em {count} coluna",
+    "other": "Anunciado em {count} colunas"
+  },
+  "pal.announce_failed": "Não foi possível fazer o anúncio",
   "pal.done_speaking": "Terminei de falar",
   "pal.say_command": "Diga um comando",
   "pal.dialog": "Ações rápidas",

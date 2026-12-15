@@ -298,6 +298,16 @@
   "pal.placeholder": "Éteindre la lumière du porche, ouvrir les réglages, changer de thème…",
   "pal.say": "Dire « {text} »",
   "pal.to_home": "à la maison",
+  "pal.announce": "Annoncer « {text} »",
+  "pal.on_speakers": {
+    "one": "sur {count} enceinte",
+    "other": "sur {count} enceintes"
+  },
+  "pal.announced": {
+    "one": "Annoncé sur {count} enceinte",
+    "other": "Annoncé sur {count} enceintes"
+  },
+  "pal.announce_failed": "Impossible de faire l'annonce",
   "pal.done_speaking": "J’ai fini de parler",
   "pal.say_command": "Dire une commande",
   "pal.dialog": "Actions rapides",

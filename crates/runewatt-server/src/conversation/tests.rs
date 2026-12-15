@@ -154,6 +154,12 @@ fn every_sentence_file_parses() {
         "list_more",
         "no_lists",
         "which_list",
+        "announced",
+        "announced_one",
+        "no_speakers",
+        "no_speakers_in",
+        "not_allowed_announce",
+        "announce_failed",
     ] {
         assert!(en.answers.contains_key(key), "{key}");
     }
@@ -810,4 +816,46 @@ async fn lists_are_added_to_checked_off_and_read_out() {
     // One that can't read it doesn't learn it's there.
     let r = say_as(&agent, "what's on the chores", Some(scopes)).await;
     assert_eq!(r.outcome, Outcome::Error("no_valid_targets"));
+}
+
+#[tokio::test]
+async fn announcements_play_on_the_speakers_not_the_tvs() {
+    let rw = house();
+    let spoken = Arc::new(parking_lot::Mutex::new(Vec::<Value>::new()));
+    let s2 = spoken.clone();
+    rw.services
+        .register_fn("tts", "speak", ServiceDescription::default(), move |call: ServiceCall| {
+            s2.lock().push(Value::Object(call.data.clone()));
+            async { Ok(None) }
+        })
+        .unwrap();
+    let agent = Agent::new(&rw);
+    assert_eq!(say(&agent, "announce dinner is ready").await.speech, "Sorry, there are no speakers to announce on.");
+
+    entity(&rw, "media_player.kitchen_speaker", Some("kitchen"), "idle", json!({"friendly_name": "Kitchen speaker"}));
+    entity(&rw, "media_player.den", None, "playing", json!({"friendly_name": "Den speaker"}));
+    entity(&rw, "media_player.tv", None, "on", json!({"friendly_name": "TV", "device_class": "tv"}));
+    entity(&rw, "media_player.attic", None, "unavailable", json!({"friendly_name": "Attic speaker"}));
+
+    let r = say(&agent, "announce dinner is ready").await;
+    assert_eq!((r.outcome, r.speech.as_str()), (Outcome::ActionDone, "Announced on 2 speakers."));
+    let last = spoken.lock().last().cloned().unwrap();
+    assert_eq!(last["message"], "Dinner is ready");
+    let mut players: Vec<&str> =
+        last["media_player_entity_id"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    players.sort();
+    assert_eq!(players, ["media_player.den", "media_player.kitchen_speaker"], "no TVs, nothing offline");
+
+    let r = say(&agent, "announce dinner is ready in the kitchen").await;
+    assert_eq!(r.speech, "Announced on Kitchen speaker.");
+    assert_eq!(spoken.lock().last().unwrap()["message"], "Dinner is ready");
+    assert_eq!(say(&agent, "tell everyone that the car is here").await.speech, "Announced on 2 speakers.");
+    assert_eq!(spoken.lock().last().unwrap()["message"], "The car is here");
+    assert_eq!(say(&agent, "announce hello in the garage").await.speech, "Sorry, there are no speakers in Garage.");
+
+    // A token that can't see a speaker can't announce on it.
+    let before = spoken.lock().len();
+    let r = say_as(&agent, "announce hi", Some(&["states:read:light.porch"])).await;
+    assert_eq!(r.outcome, Outcome::Error("no_valid_targets"));
+    assert_eq!(spoken.lock().len(), before);
 }

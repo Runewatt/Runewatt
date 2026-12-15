@@ -297,6 +297,16 @@
   "pal.placeholder": "Turn off the porch light, open settings, switch theme…",
   "pal.say": "Say “{text}”",
   "pal.to_home": "to the home",
+  "pal.announce": "Announce “{text}”",
+  "pal.on_speakers": {
+    "one": "on {count} speaker",
+    "other": "on {count} speakers"
+  },
+  "pal.announced": {
+    "one": "Announced on {count} speaker",
+    "other": "Announced on {count} speakers"
+  },
+  "pal.announce_failed": "Couldn't make the announcement",
   "pal.done_speaking": "Done speaking",
   "pal.say_command": "Say a command",
   "pal.dialog": "Quick actions",

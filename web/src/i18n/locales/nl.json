@@ -297,6 +297,16 @@
   "pal.placeholder": "Zet de veranda-lamp uit, open instellingen, wissel van thema…",
   "pal.say": "‘{text}’ zeggen",
   "pal.to_home": "tegen het huis",
+  "pal.announce": "‘{text}’ omroepen",
+  "pal.on_speakers": {
+    "one": "op {count} speaker",
+    "other": "op {count} speakers"
+  },
+  "pal.announced": {
+    "one": "Omgeroepen op {count} speaker",
+    "other": "Omgeroepen op {count} speakers"
+  },
+  "pal.announce_failed": "Omroepen is mislukt",
   "pal.done_speaking": "Klaar met praten",
   "pal.say_command": "Zeg een opdracht",
   "pal.dialog": "Snelle acties",

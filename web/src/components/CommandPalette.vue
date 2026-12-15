@@ -152,6 +152,25 @@ function tell(text: string, r: { ok: boolean; conversationId?: string }) {
 
 /** Push-to-talk (docs/voice.md, step 7): shown when the preferred pipeline can hear, on a page
  *  the browser lets use the microphone. */
+/** Where an announcement plays: every speaker that's on the network, but not TVs, as voice does. */
+const speakers = computed(() =>
+  hass.entityList
+    .filter((e) => domainOf(e.entity_id) === 'media_player' && e.state !== 'unavailable' && e.state !== 'unknown' && e.attributes.device_class !== 'tv')
+    .map((e) => e.entity_id),
+)
+
+/** Say it on the speakers, in the voice assistant's own voice (`tts.speak` with no engine named). */
+async function announce(text: string, players: string[]) {
+  markSeen('announce')
+  try {
+    await hass.callService('tts', 'speak', { message: text, media_player_entity_id: players })
+    toasts.push(t('pal.announced', { count: players.length }), 'success')
+  } catch (e) {
+    const why = e instanceof Error ? e.message : (e as { message?: string })?.message
+    toasts.push(why ? `${t('pal.announce_failed')}: ${why}` : t('pal.announce_failed'), 'error')
+  }
+}
+
 const canTalk = ref(false)
 const talking = ref<'off' | 'opening' | 'listening' | 'thinking'>('off')
 let stopTalking: (() => void) | null = null
@@ -212,7 +231,10 @@ const results = computed<Command[]>(() => {
   if (words < 2 || hass.mode === 'share') return found
   const text = q.trim()
   const sayIt: Command = { id: 'say', title: t('pal.say', { text }), hint: t('pal.to_home'), icon: 'speaker', group: 'voice', run: () => say(text) }
-  return words >= 3 ? [sayIt, ...found] : [...found, sayIt]
+  const out = words >= 3 ? [sayIt, ...found] : [...found, sayIt]
+  const players = speakers.value
+  if (players.length) out.push({ id: 'announce', title: t('pal.announce', { text }), hint: t('pal.on_speakers', { count: players.length }), icon: 'mdi:bullhorn', group: 'voice', run: () => announce(text, players) })
+  return out
 })
 
 watch(query, () => (activeIdx.value = 0))
@@ -295,6 +317,7 @@ function onKey(e: KeyboardEvent) {
             </button>
             <NewPip v-if="canTalk" id="voice-push-to-talk" />
             <NewPip id="search-everything" />
+            <NewPip v-if="speakers.length" id="announce" />
             <kbd>Esc</kbd>
           </div>
           <ul id="pal-list" ref="list" class="list" role="listbox" :aria-label="t('pal.g_actions')">

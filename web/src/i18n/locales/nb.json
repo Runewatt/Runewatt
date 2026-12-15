@@ -297,6 +297,16 @@
   "pal.placeholder": "Slå av verandalyset, åpne innstillinger, bytt tema…",
   "pal.say": "Si «{text}»",
   "pal.to_home": "til hjemmet",
+  "pal.announce": "Kunngjør «{text}»",
+  "pal.on_speakers": {
+    "one": "på {count} høyttaler",
+    "other": "på {count} høyttalere"
+  },
+  "pal.announced": {
+    "one": "Kunngjort på {count} høyttaler",
+    "other": "Kunngjort på {count} høyttalere"
+  },
+  "pal.announce_failed": "Kunne ikke lage kunngjøringen",
   "pal.done_speaking": "Ferdig med å snakke",
   "pal.say_command": "Si en kommando",
   "pal.dialog": "Hurtighandlinger",

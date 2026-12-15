@@ -294,6 +294,14 @@
   "pal.placeholder": "현관 조명 꺼 줘, 설정 열어 줘, 테마 바꿔 줘…",
   "pal.say": "\"{text}\" 말하기",
   "pal.to_home": "집에게",
+  "pal.announce": "\"{text}\" 방송하기",
+  "pal.on_speakers": {
+    "other": "스피커 {count}대에서"
+  },
+  "pal.announced": {
+    "other": "스피커 {count}대에서 방송했습니다"
+  },
+  "pal.announce_failed": "방송하지 못했습니다",
   "pal.done_speaking": "말하기 끝",
   "pal.say_command": "명령 말하기",
   "pal.dialog": "빠른 작업",

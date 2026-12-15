@@ -303,6 +303,20 @@
   "pal.placeholder": "Wyłącz światło na ganku, otwórz ustawienia, zmień motyw…",
   "pal.say": "Powiedz „{text}”",
   "pal.to_home": "do domu",
+  "pal.announce": "Ogłoś „{text}”",
+  "pal.on_speakers": {
+    "one": "na {count} głośniku",
+    "few": "na {count} głośnikach",
+    "many": "na {count} głośnikach",
+    "other": "na {count} głośnikach"
+  },
+  "pal.announced": {
+    "one": "Ogłoszono na {count} głośniku",
+    "few": "Ogłoszono na {count} głośnikach",
+    "many": "Ogłoszono na {count} głośnikach",
+    "other": "Ogłoszono na {count} głośnikach"
+  },
+  "pal.announce_failed": "Nie udało się nadać ogłoszenia",
   "pal.done_speaking": "Skończyłem mówić",
   "pal.say_command": "Powiedz polecenie",
   "pal.dialog": "Szybkie akcje",

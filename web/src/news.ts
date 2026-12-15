@@ -41,6 +41,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'announce', date: '2026-12-15', where: '/', crumb: ['Quick actions'],
+    title: 'Announcements on every speaker',
+    body: 'Type a message in quick actions (Ctrl+K, or the search button), like “dinner is ready”, and choose Announce: it\'s spoken on every speaker in your home, in the voice assistant\'s voice, but not on TVs. Or say it: “announce dinner is ready”, or “announce dinner is ready in the kitchen” for just the kitchen\'s speakers.',
+  },
+  {
     id: 'whos-home', date: '2026-12-15', where: '/', crumb: ['Home', 'Edit', 'Add a card'],
     title: "Who's home card",
     body: "A new Who's home card shows everyone at a glance: their picture or initials, whether they're home, out or at a place like Work, and since when. It starts with everyone in your home; tap a person for their history. On a shared dashboard link it shows the same, without opening anyone's history.",

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, type App } from 'vue'
 import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
@@ -99,5 +99,20 @@ describe('quick actions finds everything', () => {
     type('Guests staying')
     await until(() => rows().some((r) => r.querySelector('.group')?.textContent === 'Helpers'))
     expect(rows().some((r) => r.querySelector('.group')?.textContent === 'Controls')).toBe(true)
+  })
+
+  it('announces a message on the speakers, not the TVs', async () => {
+    await mount()
+    const call = vi.spyOn(hass!, 'callService').mockResolvedValue(undefined as never)
+    type('dinner is ready')
+    await until(() => !!row('Announce “dinner is ready”'))
+    row('Announce “dinner is ready”')!.click()
+    await until(() => call.mock.calls.length > 0)
+    const [domain, service, data] = call.mock.calls[0]!
+    expect([domain, service]).toEqual(['tts', 'speak'])
+    const players = (data as { media_player_entity_id: string[] }).media_player_entity_id
+    expect(players).toContain('media_player.living_room_speaker')
+    expect(players).not.toContain('media_player.living_room_tv')
+    expect((data as { message: string }).message).toBe('dinner is ready')
   })
 })

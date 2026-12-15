@@ -298,6 +298,16 @@
   "pal.placeholder": "Apaga la luz del porche, abre los ajustes, cambia el tema…",
   "pal.say": "Decir «{text}»",
   "pal.to_home": "a la casa",
+  "pal.announce": "Anunciar «{text}»",
+  "pal.on_speakers": {
+    "one": "en {count} altavoz",
+    "other": "en {count} altavoces"
+  },
+  "pal.announced": {
+    "one": "Anunciado en {count} altavoz",
+    "other": "Anunciado en {count} altavoces"
+  },
+  "pal.announce_failed": "No se pudo hacer el anuncio",
   "pal.done_speaking": "He terminado de hablar",
   "pal.say_command": "Di una orden",
   "pal.dialog": "Acciones rápidas",

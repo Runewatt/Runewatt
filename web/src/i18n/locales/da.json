@@ -297,6 +297,16 @@
   "pal.placeholder": "Sluk lyset på verandaen, åbn indstillinger, skift tema…",
   "pal.say": "Sig »{text}«",
   "pal.to_home": "til hjemmet",
+  "pal.announce": "Annoncér »{text}«",
+  "pal.on_speakers": {
+    "one": "på {count} højttaler",
+    "other": "på {count} højttalere"
+  },
+  "pal.announced": {
+    "one": "Annonceret på {count} højttaler",
+    "other": "Annonceret på {count} højttalere"
+  },
+  "pal.announce_failed": "Kunne ikke lave annonceringen",
   "pal.done_speaking": "Færdig med at tale",
   "pal.say_command": "Sig en kommando",
   "pal.dialog": "Hurtige handlinger",
