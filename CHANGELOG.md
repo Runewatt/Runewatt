@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.35 (2026-12-14)
+
+- The Samsung TV plugin (0.2.9) is now just "Samsung TV", without "(local)".
+
 ## v0.9.34 (2026-12-14)
 
 - Security: update the plugin runtime to wasmtime 51.0.1, fixing thirteen advisories, among them ways a plugin could crash the server or corrupt its memory, and missing Spectre guards. JSON parsing (serde_json 1.0.157) no longer overflows the stack on deeply nested input. CI now checks every dependency against the RustSec advisory database, so a known vulnerability blocks a release.
