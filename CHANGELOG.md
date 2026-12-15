@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.9.59 (2026-12-15)
+
+- Skyscape, a new dark theme, draws the sky over your home as it is right now with WebGPU: the sun and moon where they really are, stars, and the weather from your weather entity, from clouds to rain, snow, fog and lightning. Rain beads on the tops of cards and drips off their corners, and snow settles on them. Try other weather and hours under Settings › Appearance › Sky preview. Without WebGPU it falls back to a gradient for the hour and weather, and it holds still when your device asks for less motion.
+- New Spotify plugin: what plays on your Spotify Connect devices, with album art, and with Spotify Premium play, pause, skip, seek, volume, shuffle, repeat, moving playback to another device, and a Play on Spotify page that searches and starts your playlists. It signs in to a Spotify developer app of your own.
+- Media players from cloud services can show cover art: Runewatt fetches it only over HTTPS from hosts on the plugin's own approved list.
+- Theme packs whose app themes draw the live sky need package format 1.2, so older Runewatt skips them instead of failing to install.
+
 ## v0.9.58 (2026-12-15)
 
 - Plugin catalogs now list the manifest format each release needs, next to its plugin API. A release that needs a newer Runewatt is skipped and shown on the Plugins page as waiting for a Runewatt update, instead of failing to install.
