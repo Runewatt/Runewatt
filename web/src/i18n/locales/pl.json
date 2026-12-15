@@ -1947,6 +1947,7 @@
   "pv.upd_h_off": "Automatyczne aktualizacje wtyczek są wyłączone, więc czeka na ciebie.",
   "pv.upd_h_failed": "Nie zainstalowała się sama: {reason}.",
   "pv.upd_h_pending": "Zainstaluje się sama przy następnym sprawdzaniu aktualizacji.",
+  "pv.upd_h_newer": "Wymaga nowszego Runewatt, więc zainstaluje się po aktualizacji Runewatt.",
   "pv.upd_later": "Aktualizacja {name} zostaje na jej karcie, aż będziesz gotów.",
   "pv.upd_show": "Pokaż aktualizacje",
   "pv.upd_banner": {
@@ -2385,6 +2386,7 @@
   "upd.plugin_failed": "{name} {to} nie zaktualizowała się: {reason}.",
   "upd.plugin_review_link": "Przejrzyj ją",
   "upd.plugin_available": "{name} {to} jest gotowa do instalacji; automatyczne aktualizacje wtyczek są wyłączone.",
+  "upd.plugin_newer": "{name} {to} wymaga nowszego Runewatt; zainstaluje się po aktualizacji Runewatt.",
   "upd.plugin_update_link": "Zaktualizuj ją",
   "upd.runewatt": "Runewatt",
   "upd.runewatt_mode": "Kiedy Runewatt aktualizuje się sam",

@@ -34,7 +34,7 @@ export interface PluginOutcome {
   from: string
   to: string
   /** `available`: it would update by itself, but automatic plugin updates are off (newer servers). */
-  outcome: 'updated' | 'review' | 'available' | 'failed'
+  outcome: 'updated' | 'review' | 'available' | 'newer_runewatt' | 'failed'
   reason?: string
 }
 

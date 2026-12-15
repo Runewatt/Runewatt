@@ -1947,6 +1947,7 @@
   "pv.upd_h_off": "Автоматичні оновлення плагінів вимкнено, тож воно чекає на вас.",
   "pv.upd_h_failed": "Воно не встановилося само: {reason}.",
   "pv.upd_h_pending": "Воно встановиться само під час наступної перевірки оновлень.",
+  "pv.upd_h_newer": "Потрібен новіший Runewatt, тож його буде встановлено після оновлення Runewatt.",
   "pv.upd_later": "Оновлення {name} лишається на його картці, доки ви не будете готові.",
   "pv.upd_show": "Показати оновлення",
   "pv.upd_banner": {
@@ -2385,6 +2386,7 @@
   "upd.plugin_failed": "{name} {to} не оновлено: {reason}.",
   "upd.plugin_review_link": "Переглянути",
   "upd.plugin_available": "{name} {to} готовий до встановлення; автоматичні оновлення плагінів вимкнено.",
+  "upd.plugin_newer": "{name} {to} потребує новішого Runewatt; його буде встановлено після оновлення Runewatt.",
   "upd.plugin_update_link": "Оновити",
   "upd.runewatt": "Runewatt",
   "upd.runewatt_mode": "Коли Runewatt оновлює себе",

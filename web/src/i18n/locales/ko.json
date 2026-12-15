@@ -1755,6 +1755,7 @@
   "pv.upd_h_off": "플러그인 자동 업데이트가 꺼져 있어 기다리고 있습니다.",
   "pv.upd_h_failed": "자동으로 설치되지 않았습니다: {reason}.",
   "pv.upd_h_pending": "다음 업데이트 확인 때 자동으로 설치됩니다.",
+  "pv.upd_h_newer": "최신 Runewatt가 필요합니다. Runewatt를 업데이트하면 설치됩니다.",
   "pv.upd_later": "{name}의 업데이트는 준비될 때까지 카드에 남아 있습니다.",
   "pv.upd_show": "업데이트 보기",
   "pv.upd_banner": {
@@ -2172,6 +2173,7 @@
   "upd.plugin_failed": "{name} {to}(으)로 업데이트하지 못했습니다: {reason}.",
   "upd.plugin_review_link": "검토하기",
   "upd.plugin_available": "{name} {to}을(를) 설치할 수 있습니다. 플러그인 자동 업데이트가 꺼져 있습니다.",
+  "upd.plugin_newer": "{name} {to}에는 최신 Runewatt가 필요합니다. Runewatt를 업데이트하면 설치됩니다.",
   "upd.plugin_update_link": "업데이트하기",
   "upd.runewatt": "Runewatt",
   "upd.runewatt_mode": "Runewatt 자동 업데이트 시점",

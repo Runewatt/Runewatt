@@ -1755,6 +1755,7 @@
   "pv.upd_h_off": "外掛自動更新已關閉，所以它會等你。",
   "pv.upd_h_failed": "它沒有自動安裝：{reason}。",
   "pv.upd_h_pending": "它會在下次檢查更新時自動安裝。",
+  "pv.upd_h_newer": "需要較新版本的 Runewatt，Runewatt 更新後會自動安裝。",
   "pv.upd_later": "{name} 的更新會留在它的卡片上，等你準備好。",
   "pv.upd_show": "顯示更新",
   "pv.upd_banner": {
@@ -2172,6 +2173,7 @@
   "upd.plugin_failed": "{name} {to} 未能更新：{reason}。",
   "upd.plugin_review_link": "審查",
   "upd.plugin_available": "{name} {to} 已可安裝；外掛自動更新已關閉。",
+  "upd.plugin_newer": "{name} {to} 需要較新版本的 Runewatt；Runewatt 更新後會自動安裝。",
   "upd.plugin_update_link": "更新",
   "upd.runewatt": "Runewatt",
   "upd.runewatt_mode": "Runewatt 何時自我更新",

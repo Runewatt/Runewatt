@@ -1818,6 +1818,7 @@
   "pv.upd_h_off": "Otomatik eklenti güncellemeleri kapalı, bu yüzden seni bekliyor.",
   "pv.upd_h_failed": "Kendiliğinden yüklenmedi: {reason}.",
   "pv.upd_h_pending": "Bir sonraki güncelleme denetiminde kendiliğinden yüklenir.",
+  "pv.upd_h_newer": "Daha yeni bir Runewatt gerektiriyor; Runewatt güncellendiğinde yüklenecek.",
   "pv.upd_later": "{name} güncellemesi, hazır olduğunda diye kartında bekler.",
   "pv.upd_show": "Güncellemeleri göster",
   "pv.upd_banner": {
@@ -2242,6 +2243,7 @@
   "upd.plugin_failed": "{name} {to} güncellenmedi: {reason}.",
   "upd.plugin_review_link": "İncele",
   "upd.plugin_available": "{name} {to} yüklenmeye hazır; otomatik eklenti güncellemeleri kapalı.",
+  "upd.plugin_newer": "{name} {to} daha yeni bir Runewatt gerektiriyor; Runewatt güncellendiğinde yüklenecek.",
   "upd.plugin_update_link": "Güncelle",
   "upd.runewatt": "Runewatt",
   "upd.runewatt_mode": "Runewatt kendini ne zaman güncellesin",

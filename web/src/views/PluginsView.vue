@@ -124,6 +124,7 @@ const UPDATE_HINT: Record<NonNullable<InstalledPlugin['update']>['held'], Key> =
   auto_update_off: 'pv.upd_h_off',
   failed: 'pv.upd_h_failed',
   pending: 'pv.upd_h_pending',
+  newer_runewatt: 'pv.upd_h_newer',
 }
 function updateHint(p: InstalledPlugin): string {
   const u = p.update!
@@ -578,7 +579,7 @@ function saveChanges(changes: { grants: string[] | null; config: Record<string, 
                 <Icon name="download" :size="16" />{{ t('pv.update_to', { version: plugins.githubUpdates[p.id]!.latest }) }}
               </button>
               <button
-                v-if="p.update && p.status !== 'invalid'"
+                v-if="p.update && p.update.held !== 'newer_runewatt' && p.status !== 'invalid'"
                 class="btn btn-small"
                 :class="{ 'btn-primary': p.update.needs_ok }"
                 type="button"

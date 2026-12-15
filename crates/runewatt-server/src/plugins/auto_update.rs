@@ -31,7 +31,8 @@ pub struct PluginOutcome {
     pub from: String,
     pub to: String,
     /// `updated`, `review` (waits for someone to look at what it asks for), `available` (it
-    /// would update by itself, but automatic updates are off) or `failed`.
+    /// would update by itself, but automatic updates are off), `newer_runewatt` (it needs a
+    /// plugin API or manifest format this build doesn't have) or `failed`.
     pub outcome: &'static str,
     /// Why it waits or failed.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -132,7 +133,12 @@ impl PluginSystem {
                 continue;
             }
             match self.update_one(&entry, apply).await {
-                Ok(Step::Current) => {}
+                Ok(Step::Current) => {
+                    if let Some(to) = self.needs_newer_runewatt(&entry) {
+                        let why = "it needs a newer Runewatt".to_owned();
+                        seen.push(outcome(&entry, &to, "newer_runewatt", Some(why), Some(Held::NewerRunewatt), None));
+                    }
+                }
                 Ok(Step::Available(to)) => {
                     seen.push(outcome(&entry, &to, "available", None, Some(Held::AutoUpdateOff), None));
                 }
@@ -166,6 +172,17 @@ impl PluginSystem {
         let api = super::supported_api(self.manager.policy().experimental_async);
         let (_, v, id) = super::resolve_catalogs(self.official_catalogs(), &entry.id, &semver::VersionReq::STAR, &api)?;
         (id == entry.id && v.version > entry.version).then_some(v.version)
+    }
+
+    /// A release in Runewatt's own catalogs newer than both the installed copy and anything this
+    /// build can run: it asks for a plugin API or manifest format only a newer Runewatt has.
+    fn needs_newer_runewatt(&self, entry: &LockEntry) -> Option<semver::Version> {
+        let runnable = self.newer_official(entry).unwrap_or_else(|| entry.version.clone());
+        self.official_catalogs()
+            .iter()
+            .filter_map(|c| c.index.newest_listed(&entry.id).map(|v| v.version.clone()))
+            .filter(|v| *v > runnable)
+            .max()
     }
 
     /// The catalogs official plugins update from: the bundle this release shipped with, and
@@ -506,6 +523,30 @@ mod tests {
             (Some("1.1.0"), Some("auto_update_off"), Some(false))
         );
         assert_eq!(system.plugin_check()["plugins"][0]["outcome"], "available");
+        assert_eq!(system.attention()["plugins"]["updates"], json!([]));
+        system.shutdown().await;
+        task.abort();
+    }
+
+    /// A release that needs a manifest format (or plugin API) this build lacks isn't tried: it
+    /// is shown as waiting for a newer Runewatt, without counting as something to approve.
+    #[tokio::test]
+    async fn a_release_this_build_cant_read_waits_for_a_newer_runewatt() {
+        let (root, system, task, _) = started(|key| linen("1.1.0", None, key), None, true).await;
+        let index = root.path().join("bundle/index.json");
+        let mut v: Value = serde_json::from_slice(&std::fs::read(&index).unwrap()).unwrap();
+        let next = runewatt_pkg::MANIFEST_FORMAT.minor + 1;
+        v["plugins"][0]["versions"][0]["format"] = json!(format!("1.{next}.0"));
+        std::fs::write(&index, v.to_string()).unwrap();
+
+        assert!(system.update_official().await.is_empty());
+        assert_eq!(system.entry(ID).unwrap().version.to_string(), "1.0.0");
+        let u = system.installed(ID).unwrap()["update"].clone();
+        assert_eq!(
+            (u["version"].as_str(), u["held"].as_str(), u["needs_ok"].as_bool()),
+            (Some("1.1.0"), Some("newer_runewatt"), Some(false))
+        );
+        assert_eq!(system.plugin_check()["plugins"][0]["outcome"], "newer_runewatt");
         assert_eq!(system.attention()["plugins"]["updates"], json!([]));
         system.shutdown().await;
         task.abort();

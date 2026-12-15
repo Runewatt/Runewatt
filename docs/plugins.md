@@ -88,6 +88,23 @@ Design choices:
   `on_timer(&str)` and filtered subscriptions. See the table in
   [plugin-api.md](plugin-api.md#migrating-a-plugin-from-01-to-02-sdk-users).
 
+### Manifest format
+
+Manifests are parsed strictly: a field a build doesn't know makes it refuse the package. Rather
+than loosening that, the manifest has a format version of its own, alongside the wasm `api`:
+
+- `MANIFEST_FORMAT` (`crates/runewatt-pkg/src/manifest.rs`) is the newest format a build reads.
+  Each revision that adds a field gets a new minor version, recorded there: 1.0 is the format as
+  first released, 1.1 adds `by_area` on dashboard suggestion sections. A major bump would mean
+  manifests older builds can't tell apart; none has happened.
+- Authors don't write it. `Manifest::required_format()` works out the oldest format that has
+  everything a manifest uses, and `rwp index` lists it as `format` on each release.
+- A build skips releases whose `format` (or `api`) it doesn't support, the same way for both, and
+  an installed plugin whose newer release it skips shows that release as waiting for a newer
+  Runewatt (`held: "newer_runewatt"`) instead of failing to update. Catalogs written before
+  formats were listed read as 1.0. Builds older than this groundwork ignore `format` and still
+  refuse such packages when they read them.
+
 ### Experimental: async plugins (`runewatt:plugin@0.3.0-draft`)
 
 A draft of the WASI 0.3 contract lives in
@@ -1189,6 +1206,7 @@ An **index** is a JSON document (served from GitHub Pages or any static host) th
     "description": "…", "repository": "https://github.com/alice/…", "keywords": ["climate"],
     "versions": [{
       "version": "0.1.0", "api": "0.2.0",
+      "format": "1.0.0",                  // manifest format it needs (see "Manifest format")
       "source": { "type": "oci", "reference": "ghcr.io/alice/virtual-thermostat@sha256:…" },
       "package_sha256": "sha256:…",       // bytes of the .rwp
       "manifest_digest": "sha256:…",      // package identity

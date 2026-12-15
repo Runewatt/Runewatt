@@ -22,6 +22,9 @@ pub enum Held {
     Failed,
     /// Listed since the last check; the next one installs it.
     Pending,
+    /// It needs a plugin API or manifest format this build doesn't have: it installs once
+    /// Runewatt itself is updated.
+    NewerRunewatt,
 }
 
 impl Held {
@@ -99,6 +102,8 @@ mod tests {
     fn only_releases_that_need_the_owner_count() {
         assert!(Held::Review.needs_ok() && Held::NotOfficial.needs_ok());
         assert!(!Held::AutoUpdateOff.needs_ok() && !Held::Failed.needs_ok() && !Held::Pending.needs_ok());
+        assert!(!Held::NewerRunewatt.needs_ok());
+        assert_eq!(serde_json::to_value(Held::NewerRunewatt).unwrap(), "newer_runewatt");
         assert_eq!(serde_json::to_value(Held::AutoUpdateOff).unwrap(), "auto_update_off");
         assert_eq!(serde_json::to_value(Held::NotOfficial).unwrap(), "not_official");
     }

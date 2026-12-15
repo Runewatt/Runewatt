@@ -1819,6 +1819,7 @@
   "pv.upd_h_off": "Laajennusten automaattiset päivitykset ovat pois päältä, joten se odottaa sinua.",
   "pv.upd_h_failed": "Se ei asentunut itsestään: {reason}.",
   "pv.upd_h_pending": "Se asentuu itsestään seuraavassa päivitystarkistuksessa.",
+  "pv.upd_h_newer": "Se vaatii uudemman Runewattin, joten se asennetaan, kun Runewatt on päivitetty.",
   "pv.upd_later": "Laajennuksen {name} päivitys pysyy sen kortilla, kun olet valmis.",
   "pv.upd_show": "Näytä päivitykset",
   "pv.upd_banner": {
@@ -2243,6 +2244,7 @@
   "upd.plugin_failed": "{name} {to} ei päivittynyt: {reason}.",
   "upd.plugin_review_link": "Tarkista",
   "upd.plugin_available": "{name} {to} on valmis asennettavaksi; laajennusten automaattiset päivitykset ovat pois päältä.",
+  "upd.plugin_newer": "{name} {to} vaatii uudemman Runewattin; se asennetaan, kun Runewatt on päivitetty.",
   "upd.plugin_update_link": "Päivitä",
   "upd.runewatt": "Runewatt",
   "upd.runewatt_mode": "Milloin Runewatt päivittää itsensä",

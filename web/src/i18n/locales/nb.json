@@ -1822,6 +1822,7 @@
   "pv.upd_h_off": "Automatiske oppdateringer av programtillegg er slått av, så den venter på deg.",
   "pv.upd_h_failed": "Den ble ikke installert av seg selv: {reason}.",
   "pv.upd_h_pending": "Den installeres av seg selv ved neste oppdateringssjekk.",
+  "pv.upd_h_newer": "Den krever en nyere Runewatt, så den installeres når Runewatt er oppdatert.",
   "pv.upd_later": "Oppdateringen av {name} blir liggende på kortet til du er klar.",
   "pv.upd_show": "Vis oppdateringer",
   "pv.upd_banner": {
@@ -2246,6 +2247,7 @@
   "upd.plugin_failed": "{name} {to} ble ikke oppdatert: {reason}.",
   "upd.plugin_review_link": "Se den gjennom",
   "upd.plugin_available": "{name} {to} er klar til å installeres; automatiske oppdateringer av programtillegg er slått av.",
+  "upd.plugin_newer": "{name} {to} krever en nyere Runewatt; den installeres når Runewatt er oppdatert.",
   "upd.plugin_update_link": "Oppdater den",
   "upd.runewatt": "Runewatt",
   "upd.runewatt_mode": "Når Runewatt oppdaterer seg selv",

@@ -62,7 +62,9 @@ pub use install::{
     Approval, CommitOptions, Fetcher, InstallPlan, Installer, LocalFetcher, LockEntry, Lockfile, PlanKind,
 };
 pub use lan::{LanCapability, LanPort, LanTarget};
-pub use manifest::{MANIFEST_FILE, MANIFEST_VERSION, Manifest, PackageKind};
+pub use manifest::{
+    MANIFEST_FILE, MANIFEST_FORMAT, MANIFEST_FORMAT_BASE, MANIFEST_VERSION, Manifest, PackageKind, format_supported,
+};
 pub use package::{Package, PackageLimits};
 pub use provenance::{ProvenanceInfo, TrustTier};
 pub use sign::{SecretKeyFile, Signature, TrustStore, TrustedKey, Verification, VerifyPolicy};

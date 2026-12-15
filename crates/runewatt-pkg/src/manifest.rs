@@ -9,6 +9,26 @@ use std::collections::BTreeMap;
 pub const MANIFEST_FILE: &str = "runewatt-plugin.json";
 pub const MANIFEST_VERSION: u32 = 1;
 
+/// The newest manifest format this build reads. Manifests are parsed strictly, so a field an
+/// older build doesn't know makes it refuse the whole package; instead of loosening that, each
+/// format revision that adds something gets a minor version here, catalogs list the format every
+/// release needs ([`Manifest::required_format`], `format` on index entries), and a build skips
+/// releases it can't read and says they need a newer Runewatt. A major bump means a manifest
+/// older builds can't be told apart from; none has happened yet.
+///
+/// - 1.0: the format as first released.
+/// - 1.1: `by_area` on dashboard suggestion sections.
+pub const MANIFEST_FORMAT: semver::Version = semver::Version::new(1, 1, 0);
+
+/// The format of manifests that use nothing added since the first release.
+pub const MANIFEST_FORMAT_BASE: semver::Version = semver::Version::new(1, 0, 0);
+
+/// Whether this build reads manifests of format `v`: the same major, no newer than
+/// [`MANIFEST_FORMAT`].
+pub fn format_supported(v: &semver::Version) -> bool {
+    v.major == MANIFEST_FORMAT.major && *v <= MANIFEST_FORMAT
+}
+
 /// Domains a plugin may never claim as its own service/event namespace: core
 /// integrations, and names that would let "own-domain" events collide with core
 /// event types (`call_service`, `entity_registry_updated`, `state_changed`, ...).
@@ -481,6 +501,13 @@ impl Manifest {
         self.capabilities.iter().map(|r| r.capability.parse().map_err(Error::Manifest)).collect()
     }
 
+    /// The oldest manifest format ([`MANIFEST_FORMAT`]) that has everything this manifest uses,
+    /// so a build that reads only an older one can skip the release rather than fail on it.
+    pub fn required_format(&self) -> semver::Version {
+        let by_area = self.dashboard_suggestion.as_ref().is_some_and(|s| s.sections.iter().any(|x| x.by_area));
+        if by_area { semver::Version::new(1, 1, 0) } else { MANIFEST_FORMAT_BASE }
+    }
+
     /// Structural validation (does not check file digests; see `Package`).
     pub fn validate(&self) -> Result<()> {
         crate::setup::validate(self)?;
@@ -932,5 +959,21 @@ mod tests {
             m[k] = v;
             assert!(Manifest::from_slice(m.to_string().as_bytes()).is_err(), "{k} should be rejected");
         }
+    }
+
+    #[test]
+    fn the_format_a_manifest_needs_follows_what_it_uses() {
+        let shipped = |dir: &str| {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../plugins")
+                .join(dir)
+                .join("pkg/runewatt-plugin.json");
+            serde_json::from_slice::<Manifest>(&std::fs::read(path).unwrap()).unwrap()
+        };
+        assert_eq!(shipped("sonos").required_format(), semver::Version::new(1, 1, 0), "by_area sections");
+        assert_eq!(shipped("themes/linen").required_format(), MANIFEST_FORMAT_BASE);
+        assert!(format_supported(&MANIFEST_FORMAT) && format_supported(&MANIFEST_FORMAT_BASE));
+        let next = semver::Version::new(1, MANIFEST_FORMAT.minor + 1, 0);
+        assert!(!format_supported(&next) && !format_supported(&semver::Version::new(2, 0, 0)));
     }
 }

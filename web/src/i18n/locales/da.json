@@ -1822,6 +1822,7 @@
   "pv.upd_h_off": "Automatiske pluginopdateringer er slået fra, så den venter på dig.",
   "pv.upd_h_failed": "Den blev ikke installeret af sig selv: {reason}.",
   "pv.upd_h_pending": "Den installeres af sig selv ved næste opdateringstjek.",
+  "pv.upd_h_newer": "Den kræver en nyere Runewatt, så den installeres, når Runewatt er opdateret.",
   "pv.upd_later": "Opdateringen af {name} bliver på kortet, til du er klar.",
   "pv.upd_show": "Vis opdateringer",
   "pv.upd_banner": {
@@ -2246,6 +2247,7 @@
   "upd.plugin_failed": "{name} {to} blev ikke opdateret: {reason}.",
   "upd.plugin_review_link": "Gennemgå den",
   "upd.plugin_available": "{name} {to} er klar til at blive installeret; automatiske pluginopdateringer er slået fra.",
+  "upd.plugin_newer": "{name} {to} kræver en nyere Runewatt; den installeres, når Runewatt er opdateret.",
   "upd.plugin_update_link": "Opdater den",
   "upd.runewatt": "Runewatt",
   "upd.runewatt_mode": "Når Runewatt opdaterer sig selv",

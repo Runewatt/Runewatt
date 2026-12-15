@@ -514,9 +514,10 @@ export interface GithubUpdate {
  * Why a newer release from Runewatt's own catalogs didn't install by itself:
  * `review` it asks for more than was approved; `not_official` it isn't signed by Runewatt's own keys;
  * `auto_update_off` it asks for nothing new, but automatic updates are off; `failed` the last try failed;
- * `pending` the next check installs it.
+ * `pending` the next check installs it; `newer_runewatt` it needs a plugin API or manifest format only a
+ * newer Runewatt has, so it installs once Runewatt is updated.
  */
-export type UpdateHeld = 'review' | 'not_official' | 'auto_update_off' | 'failed' | 'pending'
+export type UpdateHeld = 'review' | 'not_official' | 'auto_update_off' | 'failed' | 'pending' | 'newer_runewatt'
 
 /** A newer release an installed plugin can take (`update` on runewatt/plugins/list). */
 export interface PluginUpdate {

@@ -694,6 +694,7 @@ mod tests {
         IndexVersion {
             version: v.parse().unwrap(),
             api: "0.1.0".parse().unwrap(),
+            format: p.manifest().required_format(),
             source: Source::File { path: path.into() },
             package_sha256: sha256_digest(bytes),
             manifest_digest: p.digest().into(),

@@ -1755,6 +1755,7 @@
   "pv.upd_h_off": "プラグインの自動更新がオフなので、あなたの操作を待っています。",
   "pv.upd_h_failed": "自動でインストールされませんでした: {reason}。",
   "pv.upd_h_pending": "次回の更新確認で自動的にインストールされます。",
+  "pv.upd_h_newer": "新しい Runewatt が必要です。Runewatt を更新するとインストールされます。",
   "pv.upd_later": "{name} の更新は、準備ができるまでカードに残ります。",
   "pv.upd_show": "更新を表示",
   "pv.upd_banner": {
@@ -2172,6 +2173,7 @@
   "upd.plugin_failed": "{name} {to} は更新されませんでした: {reason}。",
   "upd.plugin_review_link": "確認する",
   "upd.plugin_available": "{name} {to} をインストールできます。プラグインの自動更新はオフです。",
+  "upd.plugin_newer": "{name} {to} には新しい Runewatt が必要です。Runewatt を更新するとインストールされます。",
   "upd.plugin_update_link": "更新する",
   "upd.runewatt": "Runewatt",
   "upd.runewatt_mode": "Runewatt が自身を更新するタイミング",

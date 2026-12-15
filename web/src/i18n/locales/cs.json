@@ -1947,6 +1947,7 @@
   "pv.upd_h_off": "Automatické aktualizace pluginů jsou vypnuté, takže čeká na vás.",
   "pv.upd_h_failed": "Sama se nenainstalovala: {reason}.",
   "pv.upd_h_pending": "Nainstaluje se sama při příští kontrole aktualizací.",
+  "pv.upd_h_newer": "Vyžaduje novější Runewatt, takže se nainstaluje po aktualizaci Runewattu.",
   "pv.upd_later": "Aktualizace pluginu {name} zůstane na jeho kartě, až budete připraveni.",
   "pv.upd_show": "Zobrazit aktualizace",
   "pv.upd_banner": {
@@ -2385,6 +2386,7 @@
   "upd.plugin_failed": "{name} {to} se neaktualizoval: {reason}.",
   "upd.plugin_review_link": "Zkontrolovat",
   "upd.plugin_available": "{name} {to} je připraven k instalaci; automatické aktualizace pluginů jsou vypnuté.",
+  "upd.plugin_newer": "{name} {to} vyžaduje novější Runewatt; nainstaluje se po aktualizaci Runewattu.",
   "upd.plugin_update_link": "Aktualizovat",
   "upd.runewatt": "Runewatt",
   "upd.runewatt_mode": "Kdy se Runewatt aktualizuje sám",

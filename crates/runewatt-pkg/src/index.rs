@@ -214,6 +214,11 @@ pub struct PluginStats {
 pub struct IndexVersion {
     pub version: semver::Version,
     pub api: semver::Version,
+    /// The manifest format this release needs ([`Manifest::required_format`](crate::Manifest::required_format));
+    /// a build that reads only an older one skips the release. Catalogs written before formats
+    /// were listed mean the first one.
+    #[serde(default = "base_format")]
+    pub format: semver::Version,
     pub source: Source,
     /// `sha256:` of the `.rwp` bytes.
     pub package_sha256: String,
@@ -233,6 +238,18 @@ pub struct IndexVersion {
     /// won't accept is dropped rather than failing the whole catalog.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::discovery::lenient")]
     pub discovery: Option<crate::discovery::Discovery>,
+}
+
+fn base_format() -> semver::Version {
+    crate::MANIFEST_FORMAT_BASE
+}
+
+impl IndexVersion {
+    /// Whether a build that runs plugins of API `supported_api` can install this release: its
+    /// wasm API and its manifest format are both ones the build knows.
+    pub fn runs_on(&self, supported_api: &semver::VersionReq) -> bool {
+        supported_api.matches(&self.api) && crate::format_supported(&self.format)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -346,7 +363,18 @@ impl Index {
             .collect()
     }
 
-    /// Newest non-yanked version matching `req` whose API the host supports.
+    /// The newest release listed for `id` that isn't yanked or revoked, whether or not this
+    /// build can run it: compared with [`resolve`](Self::resolve)'s answer, it tells "up to
+    /// date" from "a newer release needs a newer Runewatt".
+    pub fn newest_listed(&self, id: &str) -> Option<&IndexVersion> {
+        self.plugin(id)?
+            .versions
+            .iter()
+            .filter(|v| !v.yanked && self.revocation(id, &v.version, &v.manifest_digest).is_none())
+            .max_by(|a, b| a.version.cmp(&b.version))
+    }
+
+    /// Newest non-yanked version matching `req` whose API and manifest format the host supports.
     pub fn resolve(
         &self,
         id: &str,
@@ -359,7 +387,7 @@ impl Index {
             .filter(|v| {
                 !v.yanked
                     && req.matches(&v.version)
-                    && supported_api.matches(&v.api)
+                    && v.runs_on(supported_api)
                     && self.revocation(id, &v.version, &v.manifest_digest).is_none()
             })
             .max_by(|a, b| a.version.cmp(&b.version))
@@ -632,6 +660,7 @@ pub fn unix_now() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn resolve_and_pin() {
@@ -761,11 +790,40 @@ mod tests {
         assert!(matches!(err, Error::IndexStale { .. }), "{err:?}");
     }
 
+    /// A release needing a newer manifest format is skipped like one needing a newer API, but
+    /// stays listed so the server can say a newer Runewatt would take it; catalogs written
+    /// before formats were listed read as the first format.
+    #[test]
+    fn releases_this_build_cant_read_are_skipped_but_still_listed() {
+        let v = |version: &str, format: &str| {
+            json!({"version": version, "api": "0.1.0", "format": format, "source": {"type": "file", "path": "x.rwp"},
+                   "package_sha256": "sha256:00", "manifest_digest": "sha256:00"})
+        };
+        let next = format!("1.{}.0", crate::MANIFEST_FORMAT.minor + 1);
+        let idx = Index::from_slice(
+            json!({"index_version": 1, "name": "t", "plugins": [{"id": "io.x.demo", "name": "Demo", "versions": [
+                v("1.0.0", "1.0.0"), v("1.1.0", &crate::MANIFEST_FORMAT.to_string()), v("2.0.0", &next), v("3.0.0", "2.0.0"),
+            ]}]})
+            .to_string()
+            .as_bytes(),
+        )
+        .unwrap();
+        let api: semver::VersionReq = "^0.1".parse().unwrap();
+        let (_, best) = idx.resolve("io.x.demo", &semver::VersionReq::STAR, &api).unwrap();
+        assert_eq!(best.version.to_string(), "1.1.0");
+        assert_eq!(idx.newest_listed("io.x.demo").unwrap().version.to_string(), "3.0.0");
+        let old: IndexVersion = serde_json::from_value(json!({"version": "1.0.0", "api": "0.1.0",
+            "source": {"type": "file", "path": "x.rwp"}, "package_sha256": "sha256:00", "manifest_digest": "sha256:00"}))
+        .unwrap();
+        assert_eq!(old.format, crate::MANIFEST_FORMAT_BASE);
+    }
+
     #[test]
     fn releases_of_one_id_merge_only_from_one_repository() {
         let version = |v: &str| IndexVersion {
             version: v.parse().unwrap(),
             api: "0.1.0".parse().unwrap(),
+            format: crate::MANIFEST_FORMAT_BASE,
             source: Source::Https { url: format!("https://example.com/{v}.rwp") },
             package_sha256: "sha256:00".into(),
             manifest_digest: "sha256:00".into(),

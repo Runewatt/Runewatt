@@ -58,6 +58,7 @@ function outcomeText(o: PluginOutcome): string {
   const vars = { name: nameOf(o.id), from: o.from, to: o.to, reason: o.reason ?? '' }
   if (o.outcome === 'updated') return t('upd.plugin_updated', vars)
   if (o.outcome === 'available') return t('upd.plugin_available', vars)
+  if (o.outcome === 'newer_runewatt') return t('upd.plugin_newer', vars)
   return t(o.outcome === 'review' ? 'upd.plugin_review' : 'upd.plugin_failed', vars)
 }
 /** The plugin's card on the Plugins page, with its update open for review. */
