@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.72 (2026-12-15)
+
+- Skyscape: card shadows line up with every card again. With a scrollbar showing, the sky was laid out a scrollbar's width too wide, so shadows drifted off cards further right.
+
 ## v0.9.71 (2026-12-15)
 
 - Skyscape draws the real land around your home instead of made-up hills: the server fetches public elevation maps (Terrain Tiles) of the land within 80 km once, keeps only the skyline, and the sky draws it twice as tall. It follows Settings › Home › Maps and places; with online maps off, the hills stay made up.
