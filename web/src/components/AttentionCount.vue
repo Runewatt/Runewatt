@@ -23,6 +23,8 @@ const shown = computed(() => (props.count > 99 ? '99+' : String(props.count)))
   border-radius: var(--radius-pill);
   background: var(--warn);
   color: color-mix(in oklab, var(--warn) 12%, #000);
+  /* Light ink on a dark warning color (light themes), dark ink on a light one (dark themes). */
+  color: oklch(from var(--warn) clamp(0, (0.66 - l) * 100, 1) 0 0);
   font-size: 10.5px;
   font-weight: 800;
   line-height: 1;
