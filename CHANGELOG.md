@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.9.52 (2026-12-14)
+
+- History suggests where to start: an empty page offers temperatures, humidity, air quality, doors and windows, motion and presence, power use, or a room in one tap.
+- The logbook leaves out restarts: something that's unavailable for a few minutes and comes back as it was is no longer listed; a real outage still is.
+
 ## v0.9.51 (2026-12-14)
 
 - Plugin dashboard suggestions can lay their sections out room by room. Sonos and Google Cast suggest a Speakers tab, PowerView a Shades tab, Hue and Lutron a Lights tab, Kasa a Plugs tab with power use, and ecobee a Climate tab, each under Home › Suggestions.
