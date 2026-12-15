@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.73 (2026-12-15)
+
+- Skyscape: Sky preview (Settings › Appearance) has a Fine-tune section, with sliders for clouds, rain, snow, fog, lightning, wind speed and direction, and temperature, starting from the weather showing. It only changes this screen, and a reload brings back the real weather.
+
 ## v0.9.72 (2026-12-15)
 
 - Skyscape: card shadows line up with every card again. With a scrollbar showing, the sky was laid out a scrollbar's width too wide, so shadows drifted off cards further right.
