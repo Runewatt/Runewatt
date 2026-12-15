@@ -4645,6 +4645,7 @@
   "logb.unavailable": "利用できなくなりました",
   "logb.unknown": "不明になりました",
   "logb.changed_to": "{state} に変わりました",
+  "logb.flapped": "{a} と {b} の間を行き来しました（{count} 回）",
   "dup.duplicate": "複製",
   "dup.name": "{name} のコピー",
   "dup.nothing": "コピーできる保存済みのものはまだありません。",

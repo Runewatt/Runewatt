@@ -4645,6 +4645,7 @@
   "logb.unavailable": "变为不可用",
   "logb.unknown": "变为未知",
   "logb.changed_to": "变为 {state}",
+  "logb.flapped": "在 {a} 和 {b} 之间来回切换（{count} 次）",
   "dup.duplicate": "创建副本",
   "dup.name": "{name} 副本",
   "dup.nothing": "还没有已保存的内容可复制。",

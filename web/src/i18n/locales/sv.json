@@ -4767,6 +4767,7 @@
   "logb.unavailable": "blev otillgänglig",
   "logb.unknown": "ändrades till okänt",
   "logb.changed_to": "ändrades till {state}",
+  "logb.flapped": "växlade fram och tillbaka mellan {a} och {b}, {count} gånger",
   "dup.duplicate": "Duplicera",
   "dup.name": "{name} kopia",
   "dup.nothing": "Det finns inget sparat att kopiera än.",

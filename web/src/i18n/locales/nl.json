@@ -4767,6 +4767,7 @@
   "logb.unavailable": "werd onbeschikbaar",
   "logb.unknown": "veranderde in onbekend",
   "logb.changed_to": "veranderde in {state}",
+  "logb.flapped": "wisselde tussen {a} en {b}, {count} keer",
   "dup.duplicate": "Dupliceren",
   "dup.name": "{name} kopie",
   "dup.nothing": "Er is nog niets opgeslagen om te kopiëren.",

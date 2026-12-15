@@ -5011,6 +5011,7 @@
   "logb.unavailable": "nedostupné",
   "logb.unknown": "změna na neznámý stav",
   "logb.changed_to": "změna na {state}",
+  "logb.flapped": "přecházel mezi stavy {a} a {b} (změn: {count})",
   "dup.duplicate": "Duplikovat",
   "dup.name": "{name} (kopie)",
   "dup.nothing": "Zatím není uloženo nic, co by šlo zkopírovat.",

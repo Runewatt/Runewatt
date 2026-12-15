@@ -41,6 +41,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'logbook-runs', date: '2026-12-15', where: '/logbook', crumb: ['Logbook'],
+    title: 'The logbook folds back-and-forth into one line',
+    body: 'A sensor that keeps flipping between two states, like a health check on the edge of a threshold, now takes one line in the Logbook: it says which two states and how many times. Select it to see each change in its place. Changes a person or an automation made always show on their own.',
+  },
+  {
     id: 'home-lately', date: '2026-12-14', where: '/', crumb: ['Home', 'Right now'],
     title: 'A quiet home says what happened lately',
     body: 'When nothing is happening, Right now on the Home page lists the last few things that did, and when: the door that closed, the motion that cleared. Restarts are left out there, in logbook cards and in the Logbook, so a few minutes offline and back as before isn\'t news; a real outage still shows.',

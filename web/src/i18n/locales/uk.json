@@ -5011,6 +5011,7 @@
   "logb.unavailable": "тепер недоступно",
   "logb.unknown": "стан тепер невідомий",
   "logb.changed_to": "стан змінився на {state}",
+  "logb.flapped": "перемикався між станами {a} і {b} (змін: {count})",
   "dup.duplicate": "Дублювати",
   "dup.name": "{name} (копія)",
   "dup.nothing": "Ще немає нічого збереженого, щоб скопіювати.",

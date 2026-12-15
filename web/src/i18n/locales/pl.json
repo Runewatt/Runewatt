@@ -5011,6 +5011,7 @@
   "logb.unavailable": "jest teraz niedostępne",
   "logb.unknown": "ma teraz nieznany stan",
   "logb.changed_to": "ma teraz stan {state}",
+  "logb.flapped": "przełączał się między stanami {a} i {b} (zmian: {count})",
   "dup.duplicate": "Duplikuj",
   "dup.name": "{name} (kopia)",
   "dup.nothing": "Nie ma jeszcze nic zapisanego do skopiowania.",

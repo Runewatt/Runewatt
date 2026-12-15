@@ -4763,6 +4763,7 @@
   "logb.unavailable": "kullanılamaz oldu",
   "logb.unknown": "bilinmiyor durumuna geçti",
   "logb.changed_to": "{state} durumuna geçti",
+  "logb.flapped": "{a} ile {b} arasında gidip geldi ({count} kez)",
   "dup.duplicate": "Çoğalt",
   "dup.name": "{name} kopyası",
   "dup.nothing": "Henüz kopyalanacak kayıtlı bir şey yok.",

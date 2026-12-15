@@ -4871,6 +4871,7 @@
   "logb.unavailable": "è diventato non disponibile",
   "logb.unknown": "è passato a sconosciuto",
   "logb.changed_to": "è passato a {state}",
+  "logb.flapped": "è passato avanti e indietro tra {a} e {b}, {count} volte",
   "dup.duplicate": "Duplica",
   "dup.name": "{name} (copia)",
   "dup.nothing": "Non c’è ancora niente di salvato da copiare.",

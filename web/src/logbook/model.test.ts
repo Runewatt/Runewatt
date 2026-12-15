@@ -53,6 +53,33 @@ describe('logbook entries', () => {
     expect(r.map((x) => x.kind)).toEqual(['day', 'entry', 'entry', 'day', 'entry'])
   })
 
+  it('folds a sensor going back and forth into one row that opens, and leaves the rest be', () => {
+    const at = (h: number, m: number) => new Date(2026, 11, 14, h, m).getTime() / 1000
+    const health = (m: number, state: string): LogbookEntry => ({ when: at(23, m), entity_id: 'sensor.health', state })
+    const list: LogbookEntry[] = [
+      health(58, 'ok'),
+      health(57, 'critical'),
+      { when: at(23, 56), entity_id: 'lock.front', state: 'unlocked' },
+      health(55, 'ok'),
+      health(54, 'critical'),
+      health(53, 'ok'),
+      // An hour earlier: too far from the run to be part of it.
+      health(2, 'critical'),
+    ]
+    const r = rows(list)
+    expect(r.map((x) => x.kind)).toEqual(['day', 'flap', 'entry', 'entry'])
+    const flap = r[1]!
+    expect(flap.kind === 'flap' && [flap.entry.state, flap.other, flap.count, flap.open]).toEqual(['ok', 'critical', 5, false])
+    expect(r.slice(2).map((x) => (x.kind === 'entry' ? x.entry.entity_id : ''))).toEqual(['lock.front', 'sensor.health'])
+    const opened = rows(list, new Set([flap.key]))
+    expect(opened.map((x) => (x.kind === 'entry' ? (x.inFlap ? 'in' : 'out') : x.kind))).toEqual(['day', 'flap', 'in', 'in', 'out', 'in', 'in', 'in', 'out'])
+    // Three changes, a third state, or a change someone made: news, not noise.
+    expect(rows(list.slice(0, 4)).map((x) => x.kind)).toEqual(['day', 'entry', 'entry', 'entry', 'entry'])
+    expect(rows([health(58, 'ok'), health(57, 'warning'), health(56, 'critical'), health(55, 'ok')]).some((x) => x.kind === 'flap')).toBe(false)
+    const byHand = [health(58, 'ok'), { ...health(57, 'critical'), context_user_id: 'u1' }, health(56, 'ok'), health(55, 'critical')]
+    expect(rows(byHand).some((x) => x.kind === 'flap')).toBe(false)
+  })
+
   it('holds the window to what the server reads at once, and batches entities', () => {
     const now = Date.UTC(2026, 11, 14)
     const r = logbookRange({ preset: 'custom', start: now - 90 * 86_400_000, end: now }, now)

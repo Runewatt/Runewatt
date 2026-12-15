@@ -13,7 +13,7 @@ import RangePicker from '@/components/RangePicker.vue'
 import VirtualList from '@/components/VirtualList.vue'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
-import { entityName, iconFor } from '@/utils/entity'
+import { entityName, iconFor, stateLabel } from '@/utils/entity'
 import { locale, t } from '@/i18n'
 import { isLive, MAX_ENTITIES, parseQuery, resolve, toQuery, type HistoryState, type Selection } from '@/history/model'
 import { BATCH, batches, cause, isContinuous, logbookRange, MAX_ENTRIES, MAX_SPAN, merge, phrase, rows, type LogbookEntry, type Row } from '@/logbook/model'
@@ -132,7 +132,14 @@ async function fetchAll() {
 const asking = computed(() => JSON.stringify([ids.value, state.value.preset, state.value.start, state.value.end, !!hass.conn]))
 watch(asking, fetchAll, { immediate: true })
 
-const feed = computed<Row[]>(() => rows(entries.value))
+const opened = ref<ReadonlySet<string>>(new Set())
+const toggle = (key: string) => {
+  const next = new Set(opened.value)
+  if (!next.delete(key)) next.add(key)
+  opened.value = next
+}
+const feed = computed<Row[]>(() => rows(entries.value, opened.value))
+const firstRun = computed(() => feed.value.find((r) => r.kind === 'flap')?.key)
 const full = computed(() => entries.value.length >= MAX_ENTRIES)
 
 const nameOf = (x: LogbookEntry) => {
@@ -151,6 +158,10 @@ const dayLabel = (day: number) => {
   return new Date(day).toLocaleDateString(locale.value, { weekday: 'long', month: 'long', day: 'numeric' })
 }
 const timeOf = (x: LogbookEntry) => new Date(x.when * 1000).toLocaleTimeString(locale.value, { hour: 'numeric', minute: '2-digit' })
+const stateOf = (x: LogbookEntry, state: string) => {
+  const e = hass.entities[x.entity_id]
+  return e ? stateLabel({ ...e, state }) : state.replace(/_/g, ' ')
+}
 const isoOf = (x: LogbookEntry) => new Date(x.when * 1000).toISOString()
 const historyLink = computed(() => ({ path: '/history', query: route.query }))
 </script>
@@ -180,7 +191,26 @@ const historyLink = computed(() => ({ path: '/history', query: route.query }))
       <VirtualList v-else role="list" :aria-label="t('logb.feed')" :items="feed" :row-height="ROW" :key-of="(r) => r.key" row-role="listitem">
         <template #default="{ item }">
           <h2 v-if="item.kind === 'day'" class="day">{{ dayLabel(item.day) }}</h2>
-          <button v-else type="button" class="entry" :data-testid="`logbook-entry-${item.entry.entity_id}`" @click="ui.openEntity(item.entry.entity_id)">
+          <button
+            v-else-if="item.kind === 'flap'"
+            type="button"
+            class="entry flap"
+            :aria-expanded="item.open"
+            :data-testid="`logbook-flap-${item.entry.entity_id}`"
+            @click="toggle(item.key)"
+          >
+            <span class="ic"><Icon :name="iconOf(item.entry)" :size="16" /></span>
+            <span class="what">
+              <strong>{{ nameOf(item.entry) }}</strong>
+              <NewPip v-if="item.key === firstRun" id="logbook-runs" />
+              {{ t('logb.flapped', { a: stateOf(item.entry, item.entry.state), b: stateOf(item.entry, item.other), count: item.count }) }}
+            </span>
+            <span class="when">
+              <time :datetime="isoOf(item.entry)">{{ timeOf(item.entry) }}</time>
+              <span class="twist" :class="{ open: item.open }"><Icon name="chevron" :size="14" /></span>
+            </span>
+          </button>
+          <button v-else type="button" class="entry" :class="{ inner: item.inFlap }" :data-testid="`logbook-entry-${item.entry.entity_id}`" @click="ui.openEntity(item.entry.entity_id)">
             <span class="ic"><Icon :name="iconOf(item.entry)" :size="16" /></span>
             <span class="what">
               <strong>{{ nameOf(item.entry) }}</strong> {{ phrase(item.entry.entity_id, item.entry.state, hass.entities[item.entry.entity_id]) }}<span v-if="cause(item.entry)" class="by">{{ ' ' + cause(item.entry) }}</span>
@@ -272,6 +302,24 @@ const historyLink = computed(() => ({ path: '/history', query: route.query }))
 }
 .entry:hover {
   background: var(--surface-2);
+}
+/* A run's own changes, when opened, sit under it. */
+.entry.inner {
+  padding-inline-start: 28px;
+}
+.flap .when {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.twist {
+  display: grid;
+  place-items: center;
+  transform: rotate(90deg);
+  transition: transform 160ms var(--ease-out);
+}
+.twist.open {
+  transform: rotate(-90deg);
 }
 .ic {
   display: grid;

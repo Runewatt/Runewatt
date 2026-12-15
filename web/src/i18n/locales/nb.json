@@ -4767,6 +4767,7 @@
   "logb.unavailable": "ble utilgjengelig",
   "logb.unknown": "endret seg til ukjent",
   "logb.changed_to": "endret seg til {state}",
+  "logb.flapped": "skiftet fram og tilbake mellom {a} og {b}, {count} ganger",
   "dup.duplicate": "Dupliser",
   "dup.name": "{name} (kopi)",
   "dup.nothing": "Det er ingenting lagret å kopiere ennå.",

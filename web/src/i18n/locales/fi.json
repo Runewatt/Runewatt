@@ -4767,6 +4767,7 @@
   "logb.unavailable": "muuttui saavuttamattomaksi",
   "logb.unknown": "muuttui tuntemattomaksi",
   "logb.changed_to": "muuttui tilaan {state}",
+  "logb.flapped": "vaihteli tilojen {a} ja {b} välillä (muutoksia: {count})",
   "dup.duplicate": "Monista",
   "dup.name": "{name} (kopio)",
   "dup.nothing": "Kopioitavaa ei ole vielä tallennettu.",

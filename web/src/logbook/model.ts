@@ -105,22 +105,86 @@ export function merge(list: LogbookEntry[], more: LogbookEntry[], max = MAX_ENTR
   return out.length > max ? out.slice(0, max) : out
 }
 
-/** A row of the feed: a day's heading, or an entry. */
-export type Row = { kind: 'day'; key: string; day: number } | { kind: 'entry'; key: string; entry: LogbookEntry }
+/** A row of the feed: a day's heading, an entry, or a run of one thing going back and forth
+ *  (a sensor on the edge of a threshold), folded into one row that opens to show each change. */
+export type Row =
+  | { kind: 'day'; key: string; day: number }
+  | { kind: 'entry'; key: string; entry: LogbookEntry; inFlap?: boolean }
+  | { kind: 'flap'; key: string; entry: LogbookEntry; other: string; count: number; open: boolean }
 
-/** Entries (newest first) with a heading before each local day's first. */
-export function rows(list: LogbookEntry[]): Row[] {
+/** Changes of one thing this close together, between the same two states, are one run. */
+export const FLAP_GAP_S = 15 * 60
+/** A run folds once it has this many changes. */
+export const FLAP_MIN = 4
+
+const startOfDay = (when: number) => {
+  const d = new Date(when * 1000)
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+}
+// Only changes nobody made fold: a person or an automation doing something is always news.
+const unprompted = (x: LogbookEntry) => !x.context_actor && !x.context_user_id && !x.context_event_type
+
+/** Runs of `list` (newest first) that fold: each run's entries' indexes, newest first. */
+function flaps(list: LogbookEntry[]): number[][] {
+  const out: number[][] = []
+  const open = new Map<string, { at: number[]; states: Set<string>; day: number }>()
+  const close = (id: string) => {
+    const r = open.get(id)
+    if (r && r.at.length >= FLAP_MIN && r.states.size === 2) out.push(r.at)
+    open.delete(id)
+  }
+  list.forEach((x, i) => {
+    const day = startOfDay(x.when)
+    const r = open.get(x.entity_id)
+    const fits =
+      r &&
+      unprompted(x) &&
+      r.day === day &&
+      list[r.at[r.at.length - 1]!]!.when - x.when <= FLAP_GAP_S &&
+      (r.states.has(x.state) || r.states.size < 2)
+    if (r && fits) {
+      r.at.push(i)
+      r.states.add(x.state)
+      return
+    }
+    close(x.entity_id)
+    if (unprompted(x)) open.set(x.entity_id, { at: [i], states: new Set([x.state]), day })
+  })
+  for (const id of [...open.keys()]) close(id)
+  return out
+}
+
+/** The feed's rows for `list` (newest first): day headings, entries, and runs folded unless
+ *  their key is in `opened`. */
+export function rows(list: LogbookEntry[], opened: ReadonlySet<string> = new Set()): Row[] {
+  const head = new Map<number, { run: number[]; key: string }>()
+  // A folded run's other changes are left out; an opened run's stay in their place in time.
+  const folded = new Set<number>()
+  const inner = new Set<number>()
+  for (const run of flaps(list)) {
+    const key = `f${keyOf(list[run[0]!]!)}`
+    head.set(run[0]!, { run, key })
+    const open = opened.has(key)
+    for (const i of run) if (open) inner.add(i)
+    else if (i !== run[0]) folded.add(i)
+  }
   const out: Row[] = []
   let day = NaN
-  for (const x of list) {
-    const d = new Date(x.when * 1000)
-    const start = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  list.forEach((x, i) => {
+    if (folded.has(i)) return
+    const start = startOfDay(x.when)
     if (start !== day) {
       day = start
       out.push({ kind: 'day', key: `d${start}`, day: start })
     }
-    out.push({ kind: 'entry', key: keyOf(x), entry: x })
-  }
+    const h = head.get(i)
+    if (h) {
+      const other = h.run.map((j) => list[j]!.state).find((st) => st !== x.state)!
+      out.push({ kind: 'flap', key: h.key, entry: x, other, count: h.run.length, open: opened.has(h.key) })
+      if (!opened.has(h.key)) return
+    }
+    out.push(inner.has(i) ? { kind: 'entry', key: keyOf(x), entry: x, inFlap: true } : { kind: 'entry', key: keyOf(x), entry: x })
+  })
   return out
 }
 

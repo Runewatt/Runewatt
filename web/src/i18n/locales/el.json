@@ -4767,6 +4767,7 @@
   "logb.unavailable": "έγινε μη διαθέσιμο",
   "logb.unknown": "άλλαξε σε άγνωστο",
   "logb.changed_to": "άλλαξε σε {state}",
+  "logb.flapped": "άλλαζε μεταξύ {a} και {b} (αλλαγές: {count})",
   "dup.duplicate": "Αντίγραφο",
   "dup.name": "{name} αντίγραφο",
   "dup.nothing": "Δεν υπάρχει ακόμη τίποτα αποθηκευμένο για αντιγραφή.",

@@ -4772,6 +4772,7 @@
   "logb.unavailable": "became unavailable",
   "logb.unknown": "changed to unknown",
   "logb.changed_to": "changed to {state}",
+  "logb.flapped": "went back and forth between {a} and {b}, {count} times",
   "dup.duplicate": "Duplicate",
   "dup.name": "{name} copy",
   "dup.nothing": "There’s nothing saved to copy yet.",
