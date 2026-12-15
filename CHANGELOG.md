@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.57 (2026-12-15)
+
+- Scenes suggests a Good night, Morning or Movie time scene made from what your home has; each opens in the editor to change before you save it.
+
 ## v0.9.56 (2026-12-15)
 
 - Automations suggests a few first automations made from what your home has, like closing the shades at sunset or telling you when someone is at the door. Each opens in the editor to change before you save it.
@@ -7,7 +11,6 @@
 - Energy says which meters it found, or that nothing in your home counts energy yet and where to find a plugin that does.
 - Dashboard cards in a narrower section keep their share of the row, and a button strip without a title is only as tall as its buttons.
 - Plugin dashboard suggestions count devices, not each of their sensors.
-- A plugin update whose dashboard suggestion uses a newer format still installs on an older server.
 - Text to speech, people, remotes, events and zones have proper type names in every language.
 - Notification steps in an automation say what they send.
 
