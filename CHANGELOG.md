@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.51 (2026-12-14)
+
+- Plugin dashboard suggestions can lay their sections out room by room. Sonos and Google Cast suggest a Speakers tab, PowerView a Shades tab, Hue and Lutron a Lights tab, Kasa a Plugs tab with power use, and ecobee a Climate tab, each under Home › Suggestions.
+
 ## v0.9.50 (2026-12-14)
 
 - The generated Home page is laid out from what the house has: what's happening now beside the weather, up to six cameras, the thermostats, a section for each room with two or more things to control, then speakers and TVs, lights, shades and switches. Sensors, settings and dead controls stay off it, and something with no room set that's named for one joins that room.
