@@ -18,6 +18,7 @@ import GlanceCard from './cards/GlanceCard.vue'
 import ButtonCard from './cards/ButtonCard.vue'
 import AreaCard from './cards/AreaCard.vue'
 import WeatherCard from './cards/WeatherCard.vue'
+import { fitWidth, kindOf } from './fit'
 import MarkdownCard from './cards/MarkdownCard.vue'
 import LogbookCard from './cards/LogbookCard.vue'
 import StatisticCard from './cards/StatisticCard.vue'
@@ -40,6 +41,8 @@ const props = defineProps<{
   card: Card
   compiled: CompiledTheme | null
   cols: number
+  /** The columns the section was laid out for; narrower, cards keep their share (fit.ts). */
+  design?: number
   editing?: boolean
   areaName?: string
   dragging?: boolean
@@ -79,7 +82,7 @@ const wrapsTap = computed(() => TAP_TYPES.includes(props.card.type) && props.car
 const cond = useConditionContext()
 const shown = computed(() => allHold(props.card.visible, cond.value))
 
-const w = computed(() => Math.min(props.card.w ?? 1, props.cols))
+const w = computed(() => fitWidth(props.card.w ?? 1, props.design ?? props.cols, props.cols, kindOf(props.card.type, props.card.entity)))
 // A picture beside another on a phone (two columns) would be a tall strip at its full height:
 // one row less keeps it a picture. Wider screens and full-width pictures keep their height.
 const h = computed(() => {
@@ -109,7 +112,7 @@ const label = computed(() => props.card.title || (entity.value?.attributes.frien
     v-if="shown || editing"
     class="cell"
     :class="{ editing, dragging, [`t-${card.type}`]: true, 'hidden-now': !shown }"
-    :style="{ ...vars, gridColumn: `span ${w}`, gridRow: `span ${h}` }"
+    :style="{ ...vars, gridColumn: `span ${w}`, gridRow: `span ${h}`, '--rows': h }"
     :data-card-id="card.id"
   >
     <div class="content" :inert="editing || undefined">
@@ -161,8 +164,14 @@ const label = computed(() => props.card.title || (entity.value?.attributes.frien
 .cell {
   position: relative;
   min-width: 0;
+  /* Rows are as tall as a card's rows need (DashSection's grid sizes rows to their cells). */
+  min-height: calc(var(--rows, 1) * var(--row-min, 136px) + (var(--rows, 1) - 1) * var(--dash-gap, 12px));
   display: flex;
   container-type: inline-size;
+}
+/* A one-row strip of untitled buttons is a toolbar: as tall as its buttons, not a card's row. */
+.cell:not(.editing):has(.buttons.chips.untitled) {
+  min-height: 0;
 }
 /* Narrow cards keep just the grip; the card type is in its accessible name. */
 @container (max-width: 230px) {

@@ -162,6 +162,7 @@ function rename(ev: Event) {
           :card="c"
           :compiled="compiled"
           :cols="cols"
+          :design="section.columns ?? 6"
           :editing="editing"
           :area-name="areaName"
           :dragging="dragId === c.id"
@@ -312,12 +313,14 @@ function rename(ev: Event) {
 .grid {
   display: grid;
   gap: var(--dash-gap, 12px);
-  grid-auto-rows: minmax(136px, auto);
+  /* Each card holds its rows to their least height (DashCard's --row-min), so a row of only
+     a toolbar can be shorter than a row of cards. */
+  grid-auto-rows: auto;
   grid-auto-flow: dense;
 }
 /* A row of mood tiles needs no more than their own height. */
 .grid.short {
-  grid-auto-rows: minmax(84px, auto);
+  --row-min: 84px;
 }
 .editing .grid {
   padding: 10px;
