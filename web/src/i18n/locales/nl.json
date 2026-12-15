@@ -3185,6 +3185,8 @@
   "hp.b_group": "Meerdere lampen, schakelaars, ventilatoren of sensoren als één, zoals alle lampen beneden.",
   "hp.l_alarm": "Alarm",
   "hp.b_alarm": "Een huisalarm dat je deur-, raam- en bewegingssensoren in de gaten houdt.",
+  "hp.l_todo": "Lijst",
+  "hp.b_todo": "Een gedeelde lijst, zoals de boodschappen, die iedereen op elk scherm kan aanvullen en afvinken.",
   "hp.g_light": "Lampen",
   "hp.g_switch": "Schakelaars",
   "hp.g_fan": "Ventilatoren",
@@ -4113,6 +4115,8 @@
   "ctb.mood": "Een tegel per huismodus of scène; de actieve is gemarkeerd.",
   "ct.slideshow": "Diavoorstelling",
   "ctb.slideshow": "Afbeeldingen uit een album, een map of een webadres, de een na de ander.",
+  "ct.todo": "Takenlijst",
+  "ctb.todo": "Een gedeelde lijst, zoals de boodschappen: vul aan en vink af op elk scherm.",
   "pu.sign_in": "Log in om deze interface te gebruiken",
   "pu.closed": "Interface gesloten",
   "pu.unavailable": "Actie niet beschikbaar",
@@ -5079,5 +5083,22 @@
   "cs.mood_options": "Te tonen opties en hun namen",
   "cs.mood_show": "{option} tonen",
   "cs.mood_label": "Naam voor {option}",
-  "cs.mood_pick": "Scènes en scripts (maximaal {max})"
+  "cs.mood_pick": "Scènes en scripts (maximaal {max})",
+  "tdc.add_ph": "Item toevoegen",
+  "tdc.add": "Toevoegen",
+  "tdc.empty": "Niets op de lijst.",
+  "tdc.done_n": {
+    "one": "{count} klaar",
+    "other": "{count} klaar"
+  },
+  "tdc.clear": "Klaar wissen",
+  "tdc.check": "{name} afvinken",
+  "tdc.uncheck": "{name} terug op de lijst zetten",
+  "tdc.failed": "De lijst is niet veranderd.",
+  "tdc.unavailable": "De lijst kan nu niet worden gelezen.",
+  "tdc.loading": "Lijst lezen…",
+  "tdc.make": "Nieuwe lijst",
+  "tdc.make_name": "Naam",
+  "tdc.make_ph": "Boodschappen",
+  "tdc.make_btn": "Lijst maken"
 }

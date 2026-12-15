@@ -3185,6 +3185,8 @@
   "hp.b_group": "Flera lampor, brytare, fläktar eller sensorer som en, som alla lampor på nedervåningen.",
   "hp.l_alarm": "Larm",
   "hp.b_alarm": "Ett hemlarm som övervakar dina dörr-, fönster- och rörelsesensorer.",
+  "hp.l_todo": "Lista",
+  "hp.b_todo": "En delad lista, som inköpslistan, som alla kan fylla på och bocka av från vilken skärm som helst.",
   "hp.g_light": "Lampor",
   "hp.g_switch": "Brytare",
   "hp.g_fan": "Fläktar",
@@ -4113,6 +4115,8 @@
   "ctb.mood": "En ruta per hemläge eller scen; den som används är markerad.",
   "ct.slideshow": "Bildspel",
   "ctb.slideshow": "Bilder från ett album, en mapp eller en webbadress, den ena efter den andra.",
+  "ct.todo": "Att göra-lista",
+  "ctb.todo": "En delad lista, som inköpslistan: fyll på och bocka av från vilken skärm som helst.",
   "pu.sign_in": "Logga in för att använda det här gränssnittet",
   "pu.closed": "Gränssnittet är stängt",
   "pu.unavailable": "Åtgärden är inte tillgänglig",
@@ -5079,5 +5083,22 @@
   "cs.mood_options": "Alternativ att visa och deras namn",
   "cs.mood_show": "Visa {option}",
   "cs.mood_label": "Namn för {option}",
-  "cs.mood_pick": "Scener och skript (upp till {max})"
+  "cs.mood_pick": "Scener och skript (upp till {max})",
+  "tdc.add_ph": "Lägg till en sak",
+  "tdc.add": "Lägg till",
+  "tdc.empty": "Inget på listan.",
+  "tdc.done_n": {
+    "one": "{count} klar",
+    "other": "{count} klara"
+  },
+  "tdc.clear": "Rensa klara",
+  "tdc.check": "Bocka av {name}",
+  "tdc.uncheck": "Sätt tillbaka {name} på listan",
+  "tdc.failed": "Listan ändrades inte.",
+  "tdc.unavailable": "Listan kan inte läsas just nu.",
+  "tdc.loading": "Läser listan…",
+  "tdc.make": "Ny lista",
+  "tdc.make_name": "Namn",
+  "tdc.make_ph": "Inköp",
+  "tdc.make_btn": "Skapa listan"
 }

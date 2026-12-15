@@ -36,10 +36,14 @@
 //! An alarm (kind `alarm`) is an `alarm_control_panel.*` that watches the home's own sensors,
 //! with exit and entry delays and an optional code (`alarm.rs`, `alarm_code.rs`,
 //! `alarm_run.rs`; docs/alarm.md).
+//!
+//! A list (kind `todo`) is a `todo.*` list Runewatt keeps itself, such as the groceries, that
+//! every screen can add to and check off (`lists.rs`).
 
 mod alarm;
 mod alarm_code;
 mod alarm_run;
+mod lists;
 mod refit;
 
 use crate::entity_services::EntityServiceRouter;
@@ -74,6 +78,7 @@ pub const DOMAINS: &[&str] = &[
     "template",
     "group",
     "alarm",
+    "todo",
 ];
 
 /// What a group can be a group of.
@@ -121,6 +126,8 @@ pub struct Helpers {
     templates: Mutex<HashMap<String, Rendered>>,
     /// Held while an alarm code is checked, so codes are checked one at a time.
     alarm_gate: tokio::sync::Mutex<()>,
+    /// The lists' items, by list id. Taken after `inner` when both are held.
+    lists: Mutex<lists::Lists>,
 }
 
 struct Rendered {
@@ -277,6 +284,7 @@ pub fn setup(runewatt: &Runewatt, router: &Arc<EntityServiceRouter>, config_dir:
         schedules_changed: Arc::new(tokio::sync::Notify::new()),
         templates: Mutex::new(HashMap::new()),
         alarm_gate: tokio::sync::Mutex::new(()),
+        lists: Mutex::new(lists::Lists::new()),
     });
     // Each alarm as it was, so it's shown that way from the start.
     h.inner.lock().alarms = alarm_run::load_runs(config_dir);
@@ -405,6 +413,7 @@ impl Helpers {
                     match domain {
                         "group" => h.group_call(call).await,
                         "alarm" => h.alarm_call(call).await,
+                        "todo" => h.list_call(call).await,
                         _ => h.handle(call),
                     }
                 })
@@ -487,6 +496,7 @@ impl Helpers {
                 let locked = Self::alarm_locked(inner, id);
                 a.extend(alarm::attributes(&alarm::Settings::of(item), &run, locked));
             }
+            "todo" => {}
             "group" => {
                 a.insert("entity_id".into(), json!(members(item).collect::<Vec<_>>()));
                 copy(&mut a, &["unit_of_measurement", "device_class", "state_class"]);
@@ -568,6 +578,9 @@ impl Helpers {
         } else if domain == "alarm" {
             // Always what the alarm's state machine says, whatever it was set to.
             inner.alarms.get(item_id(item)).map_or("disarmed", alarm::Run::state).to_owned()
+        } else if domain == "todo" {
+            // How many items are still to do.
+            self.list_state(item, &mut extra)
         } else {
             value
         };
@@ -1145,6 +1158,9 @@ impl Helpers {
         items.push(item.clone());
         self.save(domain, &items)?;
         self.inner.lock().items.insert(domain, items);
+        if domain == "todo" {
+            self.list_new(&id);
+        }
         let eid =
             self.set_up(domain, &item).ok_or_else(|| WsError::new("unknown_error", "couldn't create the entity"))?;
         self.publish(&eid, domain, &item, start_value(domain, &item, None), Some(ctx));
@@ -1244,6 +1260,9 @@ impl Helpers {
         };
         if domain == "template" {
             self.templates.lock().remove(id);
+        }
+        if domain == "todo" {
+            self.list_gone(id);
         }
         if let Some(eid) = eid {
             self.router.release(&eid);
@@ -1614,6 +1633,8 @@ fn start_value(domain: &str, item: &Item, last: Option<&str>) -> String {
         "input_button" => last.unwrap_or("unknown").to_owned(),
         "timer" => "idle".into(),
         "alarm" => "disarmed".into(),
+        // Worked out from the list's items when shown.
+        "todo" => "0".into(),
         // Worked out from the time (or its template) when shown.
         "schedule" => "off".into(),
         "template" | "group" => "unknown".into(),
@@ -1658,7 +1679,7 @@ fn valid_value(domain: &str, item: &Item, v: &str) -> bool {
         "timer" => matches!(v, "idle" | "active" | "paused"),
         "alarm" => v == "disarmed" || v == "arming" || v == "pending" || v == "triggered" || v.starts_with("armed_"),
         "schedule" => v == "on" || v == "off",
-        "template" | "group" => true,
+        "template" | "group" | "todo" => true,
         _ => false,
     }
 }
@@ -1936,6 +1957,11 @@ fn normalize(domain: &str, mut m: Item) -> Result<Item, String> {
             }
         }
         "alarm" => alarm::normalize(&mut m)?,
+        "todo" => {
+            if let Some(k) = m.keys().find(|k| !matches!(k.as_str(), "id" | "name" | "icon")) {
+                return Err(format!("a list has no setting {k}"));
+            }
+        }
         _ => return Err(format!("{domain} isn't a kind of helper")),
     }
     let id_ok = match m.get("id") {

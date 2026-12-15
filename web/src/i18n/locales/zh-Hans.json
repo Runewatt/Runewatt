@@ -3093,6 +3093,8 @@
   "hp.b_group": "把多个灯、开关、风扇或传感器当作一个，例如楼下所有的灯。",
   "hp.l_alarm": "警报器",
   "hp.b_alarm": "监视门、窗和移动传感器的家庭警报器。",
+  "hp.l_todo": "清单",
+  "hp.b_todo": "共享清单，比如购物清单，任何人都能在任何屏幕上添加和勾选。",
   "hp.g_light": "灯",
   "hp.g_switch": "开关",
   "hp.g_fan": "风扇",
@@ -4006,6 +4008,8 @@
   "ctb.mood": "每种家庭模式或场景一个磁贴；正在使用的会被标出。",
   "ct.slideshow": "幻灯片",
   "ctb.slideshow": "逐张显示来自相册、文件夹或网址的图片。",
+  "ct.todo": "待办清单",
+  "ctb.todo": "共享清单，比如购物清单：在任何屏幕上添加并勾选。",
   "pu.sign_in": "登录后才能使用此界面",
   "pu.closed": "界面已关闭",
   "pu.unavailable": "操作不可用",
@@ -4934,5 +4938,21 @@
   "cs.mood_options": "要显示的选项及其名称",
   "cs.mood_show": "显示 {option}",
   "cs.mood_label": "{option} 的名称",
-  "cs.mood_pick": "场景和脚本（最多 {max} 个）"
+  "cs.mood_pick": "场景和脚本（最多 {max} 个）",
+  "tdc.add_ph": "添加一项",
+  "tdc.add": "添加",
+  "tdc.empty": "清单是空的。",
+  "tdc.done_n": {
+    "other": "已完成 {count} 项"
+  },
+  "tdc.clear": "清除已完成",
+  "tdc.check": "勾选 {name}",
+  "tdc.uncheck": "把 {name} 放回清单",
+  "tdc.failed": "清单没有变化。",
+  "tdc.unavailable": "现在无法读取清单。",
+  "tdc.loading": "正在读取清单…",
+  "tdc.make": "新建清单",
+  "tdc.make_name": "名称",
+  "tdc.make_ph": "购物",
+  "tdc.make_btn": "创建清单"
 }

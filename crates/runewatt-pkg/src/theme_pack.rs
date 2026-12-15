@@ -208,7 +208,19 @@ pub(crate) fn required_format(m: &Manifest, files: &BTreeMap<String, Vec<u8>>) -
         .iter()
         .filter_map(|p| app_theme_file(files, p).ok())
         .any(|t| t["backdrop"]["pattern"] == "skyscape");
-    if skyscape { semver::Version::new(1, 2, 0) } else { crate::MANIFEST_FORMAT_BASE }
+    let todo = m
+        .themes
+        .iter()
+        .chain(&m.templates)
+        .filter_map(|p| json_file(files, p).ok())
+        .any(|d| crate::dashboard::uses_todo_cards(&d));
+    if todo {
+        semver::Version::new(1, 3, 0)
+    } else if skyscape {
+        semver::Version::new(1, 2, 0)
+    } else {
+        crate::MANIFEST_FORMAT_BASE
+    }
 }
 
 fn app_theme_file(files: &BTreeMap<String, Vec<u8>>, path: &str) -> Result<Value> {
@@ -732,6 +744,22 @@ mod tests {
         .unwrap();
         assert_eq!(sky.required_format(), semver::Version::new(1, 2, 0));
         assert!(crate::format_supported(&sky.required_format()));
+    }
+
+    #[test]
+    fn a_theme_that_styles_the_to_do_card_needs_format_1_3() {
+        let todo = font_pack(|_, files| {
+            let mut t: Value = serde_json::from_slice(&files["themes/attack.json"]).unwrap();
+            t["cards"] = serde_json::json!({ "todo": { "radius": 4 } });
+            files.insert("themes/attack.json".into(), serde_json::to_vec(&t).unwrap());
+        })
+        .unwrap();
+        assert_eq!(todo.required_format(), semver::Version::new(1, 3, 0));
+        assert!(crate::format_supported(&todo.required_format()));
+        let board =
+            serde_json::json!({"sections": [{"cards": [{"id": "a", "type": "todo", "entity": "todo.groceries"}]}]});
+        assert!(crate::dashboard::uses_todo_cards(&board));
+        assert!(!crate::dashboard::uses_todo_cards(&serde_json::json!({"sections": [{"cards": [{"type": "list"}]}]})));
     }
 
     #[test]

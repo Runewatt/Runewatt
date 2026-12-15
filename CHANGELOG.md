@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.9.60 (2026-12-15)
+
+- Shared lists: make a List (like Groceries) under Helpers, stored on your server, and put it on a dashboard with the new To-do list card. Anyone at any screen can add items, check them off and clear what's done, and every screen showing it changes at once. A change made from a stale copy is refused instead of overwriting someone else's.
+- Package format 1.3: templates and themes that use or style the todo card need it.
+
 ## v0.9.59 (2026-12-15)
 
 - Skyscape, a new dark theme, draws the sky over your home as it is right now with WebGPU: the sun and moon where they really are, stars, and the weather from your weather entity, from clouds to rain, snow, fog and lightning. Rain beads on the tops of cards and drips off their corners, and snow settles on them. Try other weather and hours under Settings › Appearance › Sky preview. Without WebGPU it falls back to a gradient for the hour and weather, and it holds still when your device asks for less motion.

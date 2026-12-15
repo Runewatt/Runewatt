@@ -3093,6 +3093,8 @@
   "hp.b_group": "把多個燈、開關、風扇或感測器當作一個，例如樓下所有的燈。",
   "hp.l_alarm": "保全",
   "hp.b_alarm": "監看門、窗和動作感測器的居家保全。",
+  "hp.l_todo": "清單",
+  "hp.b_todo": "共用清單，例如購物清單，任何人都能在任何螢幕上新增和勾選。",
   "hp.g_light": "燈",
   "hp.g_switch": "開關",
   "hp.g_fan": "風扇",
@@ -4006,6 +4008,8 @@
   "ctb.mood": "每個居家模式或場景一個磚；目前使用中的會加上標記。",
   "ct.slideshow": "投影片播放",
   "ctb.slideshow": "逐張顯示來自相簿、資料夾或網址的圖片。",
+  "ct.todo": "待辦清單",
+  "ctb.todo": "共用清單，例如購物清單：在任何螢幕上新增並勾選。",
   "pu.sign_in": "登入後才能使用此介面",
   "pu.closed": "介面已關閉",
   "pu.unavailable": "無法使用此動作",
@@ -4934,5 +4938,21 @@
   "cs.mood_options": "要顯示的選項及其名稱",
   "cs.mood_show": "顯示 {option}",
   "cs.mood_label": "{option} 的名稱",
-  "cs.mood_pick": "場景和腳本（最多 {max} 個）"
+  "cs.mood_pick": "場景和腳本（最多 {max} 個）",
+  "tdc.add_ph": "新增一項",
+  "tdc.add": "新增",
+  "tdc.empty": "清單是空的。",
+  "tdc.done_n": {
+    "other": "已完成 {count} 項"
+  },
+  "tdc.clear": "清除已完成",
+  "tdc.check": "勾選 {name}",
+  "tdc.uncheck": "把 {name} 放回清單",
+  "tdc.failed": "清單沒有變化。",
+  "tdc.unavailable": "現在無法讀取清單。",
+  "tdc.loading": "正在讀取清單…",
+  "tdc.make": "新增清單",
+  "tdc.make_name": "名稱",
+  "tdc.make_ph": "購物",
+  "tdc.make_btn": "建立清單"
 }

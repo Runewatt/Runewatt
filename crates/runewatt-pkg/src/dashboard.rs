@@ -66,7 +66,8 @@ const TAP_TOGGLE_DOMAINS: &[&str] = &["light", "switch", "fan", "input_boolean",
 const TAP_TYPES: &[&str] =
     &["button", "area", "statistic", "gauge", "image", "weather", "value-text", "markdown", "clock"];
 const ALARM_MODES: &[&str] = &["home", "away", "night", "vacation", "custom_bypass"];
-const NEEDS_ENTITY: &[&str] = &["tile", "toggle", "slider", "gauge", "image", "weather", "statistic", "alarm-panel"];
+const NEEDS_ENTITY: &[&str] =
+    &["tile", "toggle", "slider", "gauge", "image", "weather", "statistic", "alarm-panel", "todo"];
 const NEEDS_ENTITIES: &[&str] = &["chart", "list", "glance", "logbook", "map", "calendar", "coming-up"];
 
 /// Option keys each card type accepts (the UI has the same table in model.ts).
@@ -111,6 +112,7 @@ fn entity_domains(ty: &str) -> Option<&'static [&'static str]> {
         "gauge" | "statistic" => Some(GAUGE_DOMAINS),
         "weather" => Some(&["weather"]),
         "alarm-panel" => Some(&["alarm_control_panel"]),
+        "todo" => Some(&["todo"]),
         "climate" => Some(&["climate"]),
         "mood" => Some(home::MOOD_SELECT_DOMAINS),
         _ => None,
@@ -1289,6 +1291,26 @@ pub fn rewrite_card_assets(d: &mut Value, map: &std::collections::BTreeMap<Strin
     }
 }
 
+/// What a to-do card does to its list: add, check off, rename, remove and clear done items.
+pub const TODO_SERVICES: &[&str] =
+    &["todo.add_item", "todo.update_item", "todo.remove_item", "todo.remove_completed_items"];
+
+/// Whether a dashboard (or a template or theme) has a to-do card or styles one, which
+/// package format 1.3 added.
+pub fn uses_todo_cards(v: &Value) -> bool {
+    match v {
+        Value::Object(m) => {
+            m.get("cards").is_some_and(|c| match c {
+                Value::Array(cards) => cards.iter().any(|c| c.get("type").and_then(Value::as_str) == Some("todo")),
+                Value::Object(styles) => styles.contains_key("todo"),
+                _ => false,
+            }) || m.values().any(uses_todo_cards)
+        }
+        Value::Array(a) => a.iter().any(uses_todo_cards),
+        _ => false,
+    }
+}
+
 /// Every service a dashboard's cards can call, for the consent sheet of a template shipped in
 /// a pack: button-row actions, tap/hold calls and alarm panels. `(service, sensitive)`,
 /// deduplicated.
@@ -1323,6 +1345,7 @@ pub fn dashboard_actions(d: &Value) -> Vec<(String, bool)> {
                 Some("alarm-panel") => alarm_services(c).iter().for_each(|svc| add(svc, true)),
                 Some("mood") => home::mood_services(c).iter().for_each(|svc| add(svc, false)),
                 Some("climate") => home::climate_services(c).iter().for_each(|svc| add(svc, false)),
+                Some("todo") => TODO_SERVICES.iter().for_each(|svc| add(svc, false)),
                 _ => {}
             }
         }

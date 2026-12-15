@@ -673,6 +673,13 @@
        }
       },
       {
+       "id": "groceries",
+       "type": "todo",
+       "w": 2,
+       "h": 3,
+       "entity": "todo.groceries"
+      },
+      {
        "id": "tokyo",
        "type": "clock",
        "w": 1,

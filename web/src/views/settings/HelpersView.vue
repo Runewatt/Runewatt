@@ -250,7 +250,7 @@ const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*
             :data-kind="d"
             @click="kind = d"
           >
-            <strong>{{ HELPER_LABELS[d].label }}<NewPip v-if="d === 'schedule'" id="schedules" /><NewPip v-if="d === 'template'" id="template-sensors" /><NewPip v-if="d === 'group'" id="groups" /><NewPip v-if="d === 'alarm'" id="alarm-helper" /></strong>
+            <strong>{{ HELPER_LABELS[d].label }}<NewPip v-if="d === 'schedule'" id="schedules" /><NewPip v-if="d === 'template'" id="template-sensors" /><NewPip v-if="d === 'group'" id="groups" /><NewPip v-if="d === 'alarm'" id="alarm-helper" /><NewPip v-if="d === 'todo'" id="shared-lists" /></strong>
             <span>{{ HELPER_LABELS[d].blurb }}</span>
           </button>
         </div>

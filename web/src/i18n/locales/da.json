@@ -3185,6 +3185,8 @@
   "hp.b_group": "Flere lys, kontakter, ventilatorer eller sensorer som én, som alle lys nedenunder.",
   "hp.l_alarm": "Alarm",
   "hp.b_alarm": "En husalarm, der holder øje med dine dør-, vindues- og bevægelsessensorer.",
+  "hp.l_todo": "Liste",
+  "hp.b_todo": "En delt liste, som indkøbslisten, som alle kan tilføje til og krydse af fra enhver skærm.",
   "hp.g_light": "Lys",
   "hp.g_switch": "Kontakter",
   "hp.g_fan": "Ventilatorer",
@@ -4113,6 +4115,8 @@
   "ctb.mood": "Et felt pr. hustilstand eller scene; den, der er i brug, er markeret.",
   "ct.slideshow": "Diasshow",
   "ctb.slideshow": "Billeder fra et album, en mappe eller en webadresse, det ene efter det andet.",
+  "ct.todo": "Opgaveliste",
+  "ctb.todo": "En delt liste, som indkøbslisten: tilføj og kryds af fra enhver skærm.",
   "pu.sign_in": "Log ind for at bruge denne grænseflade",
   "pu.closed": "Grænsefladen er lukket",
   "pu.unavailable": "Handlingen er ikke tilgængelig",
@@ -5079,5 +5083,22 @@
   "cs.mood_options": "Muligheder, der skal vises, og deres navne",
   "cs.mood_show": "Vis {option}",
   "cs.mood_label": "Navn for {option}",
-  "cs.mood_pick": "Scener og scripts (op til {max})"
+  "cs.mood_pick": "Scener og scripts (op til {max})",
+  "tdc.add_ph": "Tilføj et punkt",
+  "tdc.add": "Tilføj",
+  "tdc.empty": "Intet på listen.",
+  "tdc.done_n": {
+    "one": "{count} færdig",
+    "other": "{count} færdige"
+  },
+  "tdc.clear": "Ryd færdige",
+  "tdc.check": "Kryds {name} af",
+  "tdc.uncheck": "Sæt {name} tilbage på listen",
+  "tdc.failed": "Listen blev ikke ændret.",
+  "tdc.unavailable": "Listen kan ikke læses lige nu.",
+  "tdc.loading": "Læser listen…",
+  "tdc.make": "Ny liste",
+  "tdc.make_name": "Navn",
+  "tdc.make_ph": "Indkøb",
+  "tdc.make_btn": "Opret listen"
 }

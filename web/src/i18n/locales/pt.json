@@ -3272,6 +3272,8 @@
   "hp.b_group": "Várias luzes, interruptores, ventiladores ou sensores como um só, como todas as luzes do térreo.",
   "hp.l_alarm": "Alarme",
   "hp.b_alarm": "Um alarme residencial que vigia seus sensores de porta, janela e movimento.",
+  "hp.l_todo": "Lista",
+  "hp.b_todo": "Uma lista compartilhada, como a de compras, que qualquer pessoa pode completar e marcar em qualquer tela.",
   "hp.g_light": "Luzes",
   "hp.g_switch": "Interruptores",
   "hp.g_fan": "Ventiladores",
@@ -4208,6 +4210,8 @@
   "ctb.mood": "Um bloco por modo da casa ou cena; o que está em uso fica marcado.",
   "ct.slideshow": "Apresentação",
   "ctb.slideshow": "Imagens de um álbum, de uma pasta ou de um endereço web, uma depois da outra.",
+  "ct.todo": "Lista de tarefas",
+  "ctb.todo": "Uma lista compartilhada, como a de compras: adicione e marque itens em qualquer tela.",
   "pu.sign_in": "Entre para usar esta interface",
   "pu.closed": "Interface fechada",
   "pu.unavailable": "Ação indisponível",
@@ -5203,5 +5207,22 @@
   "cs.mood_options": "Opções a mostrar e seus nomes",
   "cs.mood_show": "Mostrar {option}",
   "cs.mood_label": "Nome para {option}",
-  "cs.mood_pick": "Cenas e scripts (até {max})"
+  "cs.mood_pick": "Cenas e scripts (até {max})",
+  "tdc.add_ph": "Adicionar um item",
+  "tdc.add": "Adicionar",
+  "tdc.empty": "Nada na lista.",
+  "tdc.done_n": {
+    "one": "{count} feito",
+    "other": "{count} feitos"
+  },
+  "tdc.clear": "Limpar feitos",
+  "tdc.check": "Marcar {name}",
+  "tdc.uncheck": "Devolver {name} à lista",
+  "tdc.failed": "A lista não mudou.",
+  "tdc.unavailable": "Não é possível ler a lista agora.",
+  "tdc.loading": "Lendo a lista…",
+  "tdc.make": "Nova lista",
+  "tdc.make_name": "Nome",
+  "tdc.make_ph": "Compras",
+  "tdc.make_btn": "Criar a lista"
 }

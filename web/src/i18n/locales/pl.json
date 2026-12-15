@@ -3360,6 +3360,8 @@
   "hp.b_group": "Kilka świateł, przełączników, wentylatorów lub czujników jako jedno, np. wszystkie światła na dole.",
   "hp.l_alarm": "Alarm",
   "hp.b_alarm": "Alarm domowy, który pilnuje czujników drzwi, okien i ruchu.",
+  "hp.l_todo": "Lista",
+  "hp.b_todo": "Wspólna lista, jak lista zakupów, którą każdy może uzupełniać i odhaczać z dowolnego ekranu.",
   "hp.g_light": "Światła",
   "hp.g_switch": "Przełączniki",
   "hp.g_fan": "Wentylatory",
@@ -4318,6 +4320,8 @@
   "ctb.mood": "Kafelek dla każdego trybu domu lub sceny; używany jest zaznaczony.",
   "ct.slideshow": "Pokaz slajdów",
   "ctb.slideshow": "Obrazy z albumu, folderu lub adresu internetowego, jeden po drugim.",
+  "ct.todo": "Lista zadań",
+  "ctb.todo": "Wspólna lista, jak lista zakupów: dopisuj i odhaczaj z dowolnego ekranu.",
   "pu.sign_in": "Zaloguj się, aby korzystać z tego interfejsu",
   "pu.closed": "Interfejs zamknięty",
   "pu.unavailable": "Akcja niedostępna",
@@ -5360,5 +5364,24 @@
   "cs.mood_options": "Opcje do pokazania i ich nazwy",
   "cs.mood_show": "Pokaż {option}",
   "cs.mood_label": "Nazwa dla {option}",
-  "cs.mood_pick": "Sceny i skrypty (do {max})"
+  "cs.mood_pick": "Sceny i skrypty (do {max})",
+  "tdc.add_ph": "Dodaj pozycję",
+  "tdc.add": "Dodaj",
+  "tdc.empty": "Lista jest pusta.",
+  "tdc.done_n": {
+    "one": "Zrobione: {count}",
+    "few": "Zrobione: {count}",
+    "many": "Zrobione: {count}",
+    "other": "Zrobione: {count}"
+  },
+  "tdc.clear": "Usuń zrobione",
+  "tdc.check": "Odhacz {name}",
+  "tdc.uncheck": "Przywróć {name} na listę",
+  "tdc.failed": "Lista się nie zmieniła.",
+  "tdc.unavailable": "Nie można teraz odczytać listy.",
+  "tdc.loading": "Odczytywanie listy…",
+  "tdc.make": "Nowa lista",
+  "tdc.make_name": "Nazwa",
+  "tdc.make_ph": "Zakupy",
+  "tdc.make_btn": "Utwórz listę"
 }

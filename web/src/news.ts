@@ -41,6 +41,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'shared-lists', date: '2026-12-15', where: '/settings/helpers', crumb: ['Settings', 'Helpers'],
+    title: 'Shared lists, like the groceries',
+    body: 'Make a list, like Groceries or Chores, under Helpers, then put it on a dashboard with the new To-do list card. Anyone at any screen can add to it, check things off and clear what\'s done, and every other screen showing it changes at once. Lists live on your server, with no account anywhere, and a shared dashboard link with controls can edit them too.',
+  },
+  {
     id: 'skyscape', date: '2026-12-15', where: '/settings', crumb: ['Settings', 'Appearance'],
     title: 'Skyscape: the live sky behind your home',
     body: 'A new dark theme draws the sky over your home as it is right now: the sun and moon where they really are, stars at night, and the weather outside, from passing clouds to rain, snow, fog and lightning. Rain beads on the tops of cards and drips off their corners, snow settles on them, and they cast soft shadows in the sun. Pick Skyscape under Dark theme, then try other weather and hours under Sky preview. Text stays as readable as in any theme, and the sky holds still when your device asks for less motion.',

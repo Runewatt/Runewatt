@@ -721,9 +721,17 @@ impl EntityServiceRouter {
             .collect();
         let mut result = serde_json::Map::new();
         let (mut bytes, mut count, mut failed) = (0usize, 0usize, false);
+        // A change every provider refused as invalid (a stale revision, an unknown item) wasn't
+        // made anywhere: say why. Anything else unconfirmed may be half done.
+        let (mut applied, mut refused) = (false, None);
         while let Some((entities, answer)) = calls.next().await {
             if !read {
-                failed |= !matches!(answer, Ok(Ok(_)));
+                match answer {
+                    Ok(Ok(_)) => applied = true,
+                    Ok(Err(ServiceError::Validation(why))) if refused.is_none() => refused = Some(why),
+                    Ok(Err(ServiceError::Validation(_))) => {}
+                    _ => failed = true,
+                }
                 continue;
             }
             let answer = answer
@@ -760,7 +768,14 @@ impl EntityServiceRouter {
                 result.insert(entity.to_string(), json!({"items":normalize_items(items, &statuses, &list_zone)?}));
             }
         }
-        if failed {
+        let some_refused = refused.is_some();
+        if let Some(why) = refused
+            && !applied
+            && !failed
+        {
+            return Err(ServiceError::Validation(why));
+        }
+        if failed || some_refused {
             return Err(ServiceError::Failed(
                 "To-do changes could not be confirmed. Reload before trying again; some changes may already be applied"
                     .into(),

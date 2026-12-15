@@ -633,3 +633,74 @@ async fn groups_follow_their_members() {
     assert_eq!(attr(&s, "light.house", "entity_id"), json!(["light.downstairs"]));
     s.shutdown().await.unwrap();
 }
+
+/// A list's items, as `todo/item/list` gives them.
+async fn list_items(ws: &mut Client, id: &str) -> Vec<Value> {
+    ws.ok(json!({"type": "todo/item/list", "entity_id": id})).await["items"].as_array().unwrap().clone()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_shared_list_is_changed_from_anywhere_kept_and_deleted_with_its_items() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = start(tmp.path()).await;
+    let owner = s.initial_token.clone().unwrap();
+    let mut ws = Client::connect(&s, &owner).await;
+
+    let made = ws.ok(json!({"type": "todo/create", "name": "Groceries", "icon": "mdi:cart"})).await;
+    assert_eq!(made["id"], "groceries");
+    let bad = ws.cmd(json!({"type": "todo/create", "name": "Chores", "options": ["a"]})).await;
+    assert_eq!(bad["success"], false, "a list has only a name and an icon: {bad}");
+    assert_eq!(state(&s, "todo.groceries").as_deref(), Some("0"));
+    assert_eq!(attr(&s, "todo.groceries", "supported_features"), json!(119));
+
+    // A second screen follows the list while the first adds to it.
+    let mut other = Client::connect(&s, &owner).await;
+    let sub = other.ok(json!({"type": "todo/item/subscribe", "entity_id": "todo.groceries"})).await;
+    assert_eq!(sub, Value::Null);
+    let first = other.recv().await;
+    assert_eq!(first["event"]["items"], json!([]));
+
+    let add = |item: &str| json!({"entity_id": "todo.groceries", "item": item});
+    assert_eq!(call(&s, &owner, "todo.add_item", add("Milk")).await, 200);
+    assert_eq!(call(&s, &owner, "todo.add_item", add("Eggs")).await, 200);
+    let seen = loop {
+        let m = other.recv().await;
+        if m["event"]["items"].as_array().is_some_and(|a| a.len() == 2) {
+            break m["event"]["items"].clone();
+        }
+    };
+    assert_eq!(seen[0]["summary"], "Milk");
+    assert_eq!(state(&s, "todo.groceries").as_deref(), Some("2"));
+
+    // Checked off from a stale copy: refused; from the current one: done.
+    let milk = seen[0]["uid"].as_str().unwrap().to_owned();
+    let stale = json!({"entity_id": "todo.groceries", "item": milk, "status": "completed", "expected_revision": "0"});
+    assert_eq!(call(&s, &owner, "todo.update_item", stale).await, 400);
+    let rev = seen[0]["revision"].clone();
+    let done = json!({"entity_id": "todo.groceries", "item": milk, "status": "completed", "expected_revision": rev});
+    assert_eq!(call(&s, &owner, "todo.update_item", done).await, 200);
+    assert_eq!(state(&s, "todo.groceries").as_deref(), Some("1"));
+    assert_eq!(list_items(&mut ws, "todo.groceries").await.len(), 2);
+    s.shutdown().await.unwrap();
+
+    // The items survive a restart; clearing the done ones leaves the rest.
+    let s = start(tmp.path()).await;
+    let mut ws = Client::connect(&s, &owner).await;
+    assert_eq!(state(&s, "todo.groceries").as_deref(), Some("1"));
+    let items = list_items(&mut ws, "todo.groceries").await;
+    assert_eq!(items.iter().map(|i| i["status"].as_str().unwrap()).collect::<Vec<_>>(), ["completed", "needs_action"]);
+    let clear = json!({"entity_id": "todo.groceries"});
+    assert_eq!(call(&s, &owner, "todo.remove_completed_items", clear).await, 200);
+    let items = list_items(&mut ws, "todo.groceries").await;
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["summary"], "Eggs");
+
+    // Deleted, its items go too: a new list of the same name starts empty.
+    ws.ok(json!({"type": "todo/delete", "todo_id": "groceries"})).await;
+    assert_eq!(state(&s, "todo.groceries"), None);
+    assert!(!tmp.path().join(".storage").join("todo_list.groceries").exists());
+    ws.ok(json!({"type": "todo/create", "name": "Groceries"})).await;
+    assert_eq!(state(&s, "todo.groceries").as_deref(), Some("0"));
+    assert!(list_items(&mut ws, "todo.groceries").await.is_empty());
+    s.shutdown().await.unwrap();
+}

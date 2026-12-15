@@ -11,6 +11,7 @@ import CardExtras from './CardExtras.vue'
 import GaugeFields from './GaugeFields.vue'
 import HomeCardFields from './HomeCardFields.vue'
 import SlideshowFields from './SlideshowFields.vue'
+import TodoFields from './TodoFields.vue'
 import { MAX_CHIP_LEN } from './model'
 import NewPip from '@/components/NewPip.vue'
 import { markSeen } from '@/news'
@@ -82,6 +83,12 @@ function pickType(t: CardType) {
     c.options = t === 'calendar' ? { view: 'week' } : { months: 6 }
     markSeen('calendar-cards')
   }
+  // The first shared list, to start with.
+  if (t === 'todo') {
+    const list = hass.entityList.find((e) => domainOf(e.entity_id) === 'todo')
+    if (list) c.entity = list.entity_id
+    markSeen('shared-lists')
+  }
   // "All my pictures", to start with (the source picker changes it).
   if (t === 'slideshow') {
     c.options = { source: 'library', interval: 30, order: 'shuffle', crossfade: true }
@@ -114,6 +121,8 @@ const allowed = computed<string[] | null>(() => {
     case 'calendar':
     case 'coming-up':
       return ['calendar']
+    case 'todo':
+      return ['todo']
     default:
       return null
   }
@@ -301,7 +310,7 @@ function save() {
       <div v-if="step === 'type'" class="types">
         <button v-for="t in CARD_TYPES" :key="t" class="type" type="button" @click="pickType(t)">
           <span class="ti"><Icon :name="CARD_INFO[t].icon" :size="22" /></span>
-          <span class="tn">{{ cardTitle(t) }}<NewPip v-if="t === 'calendar' || t === 'coming-up'" id="calendar-cards" /><NewPip v-if="t === 'climate' || t === 'mood'" id="home-cards" /><NewPip v-if="t === 'slideshow'" id="slideshow" /></span>
+          <span class="tn">{{ cardTitle(t) }}<NewPip v-if="t === 'calendar' || t === 'coming-up'" id="calendar-cards" /><NewPip v-if="t === 'climate' || t === 'mood'" id="home-cards" /><NewPip v-if="t === 'slideshow'" id="slideshow" /><NewPip v-if="t === 'todo'" id="shared-lists" /></span>
           <span class="tb">{{ cardBlurb(t) }}</span>
         </button>
       </div>
@@ -488,6 +497,7 @@ function save() {
 
         <HomeCardFields v-if="draft.type === 'climate' || draft.type === 'mood'" :card="draft" />
         <SlideshowFields v-if="draft.type === 'slideshow'" :card="draft" />
+        <TodoFields v-if="draft.type === 'todo'" :card="draft" />
 
         <CardExtras :card="draft" />
 

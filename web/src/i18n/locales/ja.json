@@ -3093,6 +3093,8 @@
   "hp.b_group": "複数の照明、スイッチ、ファン、センサーをひとまとめに。例：1 階の照明すべて。",
   "hp.l_alarm": "アラーム",
   "hp.b_alarm": "ドア、窓、人感センサーを見張る家庭用アラーム。",
+  "hp.l_todo": "リスト",
+  "hp.b_todo": "買い物リストのように、どの画面からでも誰でも追加やチェックができる共有リスト。",
   "hp.g_light": "照明",
   "hp.g_switch": "スイッチ",
   "hp.g_fan": "ファン",
@@ -4006,6 +4008,8 @@
   "ctb.mood": "家のモードやシーンごとのタイル。使用中のものに印が付きます。",
   "ct.slideshow": "スライドショー",
   "ctb.slideshow": "アルバム、フォルダー、Web アドレスの画像を 1 枚ずつ順番に表示。",
+  "ct.todo": "ToDo リスト",
+  "ctb.todo": "買い物リストのような共有リスト。どの画面からでも追加してチェックできます。",
   "pu.sign_in": "このインターフェースを使うにはサインインしてください",
   "pu.closed": "インターフェースが閉じられました",
   "pu.unavailable": "この操作は利用できません",
@@ -4934,5 +4938,21 @@
   "cs.mood_options": "表示する選択肢と、その名前",
   "cs.mood_show": "{option} を表示",
   "cs.mood_label": "{option} の名前",
-  "cs.mood_pick": "シーンとスクリプト (最大 {max} 個)"
+  "cs.mood_pick": "シーンとスクリプト (最大 {max} 個)",
+  "tdc.add_ph": "項目を追加",
+  "tdc.add": "追加",
+  "tdc.empty": "リストは空です。",
+  "tdc.done_n": {
+    "other": "完了 {count} 件"
+  },
+  "tdc.clear": "完了を消去",
+  "tdc.check": "{name} をチェック",
+  "tdc.uncheck": "{name} をリストに戻す",
+  "tdc.failed": "リストは変更されませんでした。",
+  "tdc.unavailable": "今はリストを読み込めません。",
+  "tdc.loading": "リストを読み込み中…",
+  "tdc.make": "新しいリスト",
+  "tdc.make_name": "名前",
+  "tdc.make_ph": "買い物",
+  "tdc.make_btn": "リストを作成"
 }

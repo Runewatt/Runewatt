@@ -97,7 +97,8 @@ than loosening that, the manifest has a format version of its own, alongside the
   It covers the manifest and the files it names (app themes, themes, templates). Each revision
   that adds a field or a choice gets a new minor version, recorded there: 1.0 is the format as
   first released, 1.1 adds `by_area` on dashboard suggestion sections, 1.2 the `skyscape`
-  backdrop pattern in app themes. A major bump would mean
+  backdrop pattern in app themes, 1.3 the `todo` dashboard card in templates and themes' card
+  styles. A major bump would mean
   manifests older builds can't tell apart; none has happened.
 - Authors don't write it. `Package::required_format()` works out the oldest format that has
   everything a package uses, and `rwp index` lists it as `format` on each release.

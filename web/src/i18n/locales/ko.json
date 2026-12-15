@@ -3093,6 +3093,8 @@
   "hp.b_group": "여러 조명, 스위치, 팬 또는 센서를 하나로. 예: 아래층 조명 전체.",
   "hp.l_alarm": "경보",
   "hp.b_alarm": "문, 창문, 움직임 센서를 지켜보는 집 경보.",
+  "hp.l_todo": "목록",
+  "hp.b_todo": "장보기 목록처럼 누구나 어느 화면에서든 추가하고 체크할 수 있는 공유 목록.",
   "hp.g_light": "조명",
   "hp.g_switch": "스위치",
   "hp.g_fan": "팬",
@@ -4006,6 +4008,8 @@
   "ctb.mood": "집 모드나 장면마다 타일 하나. 사용 중인 것이 표시됩니다.",
   "ct.slideshow": "슬라이드쇼",
   "ctb.slideshow": "앨범, 폴더 또는 웹 주소의 그림을 하나씩 차례로 표시.",
+  "ct.todo": "할 일 목록",
+  "ctb.todo": "장보기 목록 같은 공유 목록: 어느 화면에서든 추가하고 체크하세요.",
   "pu.sign_in": "이 인터페이스를 사용하려면 로그인하세요",
   "pu.closed": "인터페이스가 닫혔습니다",
   "pu.unavailable": "사용할 수 없는 작업입니다",
@@ -4934,5 +4938,21 @@
   "cs.mood_options": "표시할 옵션과 그 이름",
   "cs.mood_show": "{option} 표시",
   "cs.mood_label": "{option}의 이름",
-  "cs.mood_pick": "장면과 스크립트(최대 {max}개)"
+  "cs.mood_pick": "장면과 스크립트(최대 {max}개)",
+  "tdc.add_ph": "항목 추가",
+  "tdc.add": "추가",
+  "tdc.empty": "목록이 비어 있습니다.",
+  "tdc.done_n": {
+    "other": "완료 {count}개"
+  },
+  "tdc.clear": "완료 항목 지우기",
+  "tdc.check": "{name} 체크",
+  "tdc.uncheck": "{name}을(를) 목록에 다시 넣기",
+  "tdc.failed": "목록이 바뀌지 않았습니다.",
+  "tdc.unavailable": "지금은 목록을 읽을 수 없습니다.",
+  "tdc.loading": "목록을 읽는 중…",
+  "tdc.make": "새 목록",
+  "tdc.make_name": "이름",
+  "tdc.make_ph": "장보기",
+  "tdc.make_btn": "목록 만들기"
 }

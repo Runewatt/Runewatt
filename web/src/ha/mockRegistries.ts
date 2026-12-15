@@ -15,6 +15,9 @@ export class RegistryError extends Error {
 }
 
 /** What the registries need from the demo server. */
+export interface TodoItem { uid: string; summary: string; status: 'needs_action' | 'completed'; revision: string }
+const rid32 = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
+
 export interface RegistryHost {
   entities: Map<string, HassEntity>
   setState(id: string, state: string, attrs?: HassAttributes, ctx?: undefined, replaceAttrs?: boolean): void
@@ -111,6 +114,9 @@ export class RegistriesMock {
   entries = new Map<string, EntityRegistryEntry>()
   devices: DeviceRegistryEntry[] = structuredClone(DEMO_DEVICES)
   helpers: Record<HelperDomain, HelperItem[]> = Object.fromEntries(HELPER_DOMAINS.map((d) => [d, []])) as unknown as Record<HelperDomain, HelperItem[]>
+  /** Shared lists' items, by entity id (the server keeps them in .storage/todo_list.<id>). */
+  private lists = new Map<string, TodoItem[]>()
+  private listRevision = 0
   /** The last state of disabled entities, put back when they're enabled. */
   private parked = new Map<string, HassEntity>()
   private timers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -568,6 +574,11 @@ export class RegistriesMock {
     const attrs: HassAttributes = { friendly_name: item.name, editable: true }
     if (item.icon) attrs.icon = item.icon
     switch (domain) {
+      case 'todo': {
+        const items = this.lists.get(`todo.${item.id}`) ?? []
+        Object.assign(attrs, { supported_features: 119, supports_revision: true, items_revision: String(this.listRevision) })
+        return [String(items.filter((i) => i.status === 'needs_action').length), attrs]
+      }
       case 'input_boolean': return [item.initial ? 'on' : 'off', attrs]
       case 'input_number': {
         Object.assign(attrs, { min: item.min, max: item.max, step: item.step, mode: item.mode })
@@ -686,6 +697,7 @@ export class RegistriesMock {
         if (i < 0) throw new RegistryError('not_found', `there's no ${domain} "${String(hid)}"`)
         items.splice(i, 1)
         const e = this.helperEntity(domain, String(hid))
+        if (domain === 'todo' && e) this.lists.delete(e.entity_id)
         if (e) {
           this.entries.delete(e.entity_id)
           this.host.removeEntity(e.entity_id)
@@ -779,6 +791,70 @@ export class RegistriesMock {
   }
 
   /** A helper's services, or false if the entity isn't one of ours. */
+  /** A shared list's items, or undefined for an entity that isn't one. */
+  todoItems(id: string): TodoItem[] | undefined {
+    const items = this.lists.get(id)
+    if (items) return items
+    const helper = this.helpers.todo.find((h) => `todo.${h.id}` === id)
+    return helper ? [] : undefined
+  }
+
+  /** Make the demo's Groceries list, with something on it. */
+  seedList() {
+    const made = this.helperCommand('todo', 'create', { name: 'Groceries', icon: 'mdi:cart' }) as HelperItem
+    const id = `todo.${made.id}`
+    for (const summary of ['Milk', 'Eggs', 'Coffee beans', 'Basil']) this.listCall(id, 'add_item', { item: summary })
+    const eggs = this.lists.get(id)!.find((i) => i.summary === 'Eggs')!
+    this.listCall(id, 'update_item', { item: eggs.uid, status: 'completed' })
+  }
+
+  /** As the server's lists (crates/runewatt-server/src/helpers/lists.rs), without due dates. */
+  private listCall(id: string, service: string, data: Record<string, unknown>) {
+    const items = [...(this.todoItems(id) ?? fail(`${id} isn't a list`))]
+    const rev = String(++this.listRevision)
+    const find = (key: unknown) => {
+      const byUid = items.findIndex((i) => i.uid === key)
+      if (byUid >= 0) return byUid
+      const named = items.flatMap((i, n) => (i.summary === key ? [n] : []))
+      if (named.length !== 1) fail(named.length ? `More than one item is called ${String(key)}: name it by its uid` : `There's no item ${String(key)}`)
+      return named[0]!
+    }
+    const fresh = (n: number) => {
+      if (data.expected_revision !== undefined && data.expected_revision !== items[n]!.revision) fail('The item changed since it was read: reload the list and try again')
+    }
+    switch (service) {
+      case 'add_item': {
+        const summary = text(data.item) ?? fail('item is required')
+        if (items.length >= 1000) fail('The list is full: clear some items first')
+        items.push({ uid: rid32(), summary, status: 'needs_action', revision: rev })
+        break
+      }
+      case 'update_item': {
+        const n = find(data.item)
+        fresh(n)
+        const item = { ...items[n]!, revision: rev }
+        if (typeof data.rename === 'string' && data.rename.trim()) item.summary = data.rename.trim()
+        if (data.status === 'completed' || data.status === 'needs_action') item.status = data.status
+        items[n] = item
+        break
+      }
+      case 'remove_item': {
+        const keys = ([] as unknown[]).concat(data.item)
+        const gone = new Set(keys.map((k) => { const n = find(k); fresh(n); return n }))
+        items.splice(0, items.length, ...items.filter((_, n) => !gone.has(n)))
+        break
+      }
+      case 'remove_completed_items':
+        items.splice(0, items.length, ...items.filter((i) => i.status !== 'completed'))
+        break
+      default:
+        fail(`todo.${service} is not supported in demo mode`)
+    }
+    this.lists.set(id, items)
+    const s = this.host.entities.get(id)
+    if (s) this.host.setState(id, String(items.filter((i) => i.status === 'needs_action').length), { ...s.attributes, items_revision: rev }, undefined, true)
+  }
+
   callHelper(domain: string, service: string, id: string, data: Record<string, unknown>): boolean {
     if (!isHelperDomain(domain)) return false
     const s = this.host.entities.get(id)
@@ -786,6 +862,10 @@ export class RegistriesMock {
     const a = s.attributes
     const num = Number(s.state)
     const set = (v: string) => this.host.setState(id, v)
+    if (domain === 'todo') {
+      this.listCall(id, service, data)
+      return true
+    }
     switch (`${domain}.${service}`) {
       case 'input_boolean.turn_on': set('on'); break
       case 'input_boolean.turn_off': set('off'); break

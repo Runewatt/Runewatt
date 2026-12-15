@@ -3272,6 +3272,8 @@
   "hp.b_group": "Plusieurs lumières, interrupteurs, ventilateurs ou capteurs réunis, comme toutes les lumières du rez-de-chaussée.",
   "hp.l_alarm": "Alarme",
   "hp.b_alarm": "Une alarme domestique qui surveille vos capteurs de porte, de fenêtre et de mouvement.",
+  "hp.l_todo": "Liste",
+  "hp.b_todo": "Une liste partagée, comme les courses, que chacun peut compléter et cocher depuis n'importe quel écran.",
   "hp.g_light": "Lumières",
   "hp.g_switch": "Interrupteurs",
   "hp.g_fan": "Ventilateurs",
@@ -4208,6 +4210,8 @@
   "ctb.mood": "Une tuile par mode de la maison ou par scène ; celle en cours est marquée.",
   "ct.slideshow": "Diaporama",
   "ctb.slideshow": "Des images d’un album, d’un dossier ou d’une adresse web, l’une après l’autre.",
+  "ct.todo": "Liste de tâches",
+  "ctb.todo": "Une liste partagée, comme les courses : complétez-la et cochez depuis n'importe quel écran.",
   "pu.sign_in": "Connectez-vous pour utiliser cette interface",
   "pu.closed": "Interface fermée",
   "pu.unavailable": "Action indisponible",
@@ -5203,5 +5207,22 @@
   "cs.mood_options": "Options à afficher, et leurs noms",
   "cs.mood_show": "Afficher {option}",
   "cs.mood_label": "Nom pour {option}",
-  "cs.mood_pick": "Scènes et scripts ({max} au plus)"
+  "cs.mood_pick": "Scènes et scripts ({max} au plus)",
+  "tdc.add_ph": "Ajouter un élément",
+  "tdc.add": "Ajouter",
+  "tdc.empty": "Rien sur la liste.",
+  "tdc.done_n": {
+    "one": "{count} fait",
+    "other": "{count} faits"
+  },
+  "tdc.clear": "Effacer les faits",
+  "tdc.check": "Cocher {name}",
+  "tdc.uncheck": "Remettre {name} sur la liste",
+  "tdc.failed": "La liste n'a pas changé.",
+  "tdc.unavailable": "Impossible de lire la liste pour le moment.",
+  "tdc.loading": "Lecture de la liste…",
+  "tdc.make": "Nouvelle liste",
+  "tdc.make_name": "Nom",
+  "tdc.make_ph": "Courses",
+  "tdc.make_btn": "Créer la liste"
 }

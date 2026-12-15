@@ -36,6 +36,7 @@ type Sub =
   | { kind: 'attention'; last: string }
   | { kind: 'notes' }
   | { kind: 'logbook'; ids?: string[]; until?: number }
+  | { kind: 'todo'; entityId: string }
 
 interface Note {
   notification_id: string
@@ -189,6 +190,7 @@ class MockServer {
       })
     }
     this.seedHistory()
+    this.registries.seedList()
     this.scripts.start()
     this.scenes.start()
   }
@@ -315,6 +317,7 @@ class MockServer {
       for (const [id, sub] of sock.subs) {
         if (sub.kind === 'entities' && (!sub.ids || sub.ids.includes(entityId))) sock.push({ id, type: 'event', event: { c: diff } })
         if (sub.kind === 'events' && (!sub.eventType || sub.eventType === 'state_changed')) sock.push({ id, type: 'event', event })
+        if (sub.kind === 'todo' && sub.entityId === entityId) sock.push({ id, type: 'event', event: { items: this.registries.todoItems(entityId) ?? null } })
         if (sub.kind === 'logbook' && (sub.until === undefined || Date.parse(t) / 1000 <= sub.until)) {
           const entry = mockLiveEntry(prev, next, sub.ids)
           if (entry) sock.push({ id, type: 'event', event: { events: [entry] } })
@@ -820,6 +823,16 @@ class MockServer {
             a[e.entity_id] = { s: e.state, a: e.attributes, c: e.context.id, lc, ...(lu !== lc ? { lu } : {}) }
           }
           return sock.push({ id: msg.id, type: 'event', event: { a } })
+        }
+        case 'todo/item/list':
+        case 'todo/item/subscribe': {
+          const entityId = String(msg.entity_id)
+          const items = this.registries.todoItems(entityId)
+          if (!items) return fail('not_found', 'To-do list not found')
+          if (msg.type === 'todo/item/list') return ok({ items })
+          sock.subs.set(msg.id, { kind: 'todo', entityId })
+          ok()
+          return sock.push({ id: msg.id, type: 'event', event: { items } })
         }
         case 'weather/subscribe_forecast': {
           // Like Home Assistant's, from the demo entity's forecasts (kept in its attributes here).

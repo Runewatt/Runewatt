@@ -3272,6 +3272,8 @@
   "hp.b_group": "Più luci, interruttori, ventilatori o sensori come uno solo, come tutte le luci del piano terra.",
   "hp.l_alarm": "Allarme",
   "hp.b_alarm": "Un allarme di casa che sorveglia i sensori di porte, finestre e movimento.",
+  "hp.l_todo": "Lista",
+  "hp.b_todo": "Una lista condivisa, come la spesa, che chiunque può aggiornare e spuntare da qualsiasi schermo.",
   "hp.g_light": "Luci",
   "hp.g_switch": "Interruttori",
   "hp.g_fan": "Ventilatori",
@@ -4208,6 +4210,8 @@
   "ctb.mood": "Un riquadro per ogni modalità della casa o scena; quella in uso è evidenziata.",
   "ct.slideshow": "Presentazione",
   "ctb.slideshow": "Immagini da un album, una cartella o un indirizzo web, una dopo l’altra.",
+  "ct.todo": "Lista di cose da fare",
+  "ctb.todo": "Una lista condivisa, come la spesa: aggiungi e spunta da qualsiasi schermo.",
   "pu.sign_in": "Accedi per usare questa interfaccia",
   "pu.closed": "Interfaccia chiusa",
   "pu.unavailable": "Azione non disponibile",
@@ -5203,5 +5207,22 @@
   "cs.mood_options": "Opzioni da mostrare e i loro nomi",
   "cs.mood_show": "Mostra {option}",
   "cs.mood_label": "Nome per {option}",
-  "cs.mood_pick": "Scene e script (fino a {max})"
+  "cs.mood_pick": "Scene e script (fino a {max})",
+  "tdc.add_ph": "Aggiungi un elemento",
+  "tdc.add": "Aggiungi",
+  "tdc.empty": "Niente in lista.",
+  "tdc.done_n": {
+    "one": "{count} fatto",
+    "other": "{count} fatti"
+  },
+  "tdc.clear": "Togli i fatti",
+  "tdc.check": "Spunta {name}",
+  "tdc.uncheck": "Rimetti {name} in lista",
+  "tdc.failed": "La lista non è cambiata.",
+  "tdc.unavailable": "Al momento la lista non si può leggere.",
+  "tdc.loading": "Lettura della lista…",
+  "tdc.make": "Nuova lista",
+  "tdc.make_name": "Nome",
+  "tdc.make_ph": "Spesa",
+  "tdc.make_btn": "Crea la lista"
 }

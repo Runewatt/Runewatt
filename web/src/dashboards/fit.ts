@@ -17,6 +17,7 @@ const MIN_PX: Record<string, number> = {
   map: 260,
   calendar: 260,
   'alarm-panel': 260,
+  todo: 240,
   list: 240,
   logbook: 240,
   'coming-up': 240,

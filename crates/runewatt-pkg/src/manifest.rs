@@ -20,7 +20,8 @@ pub const MANIFEST_VERSION: u32 = 1;
 /// - 1.0: the format as first released.
 /// - 1.1: `by_area` on dashboard suggestion sections.
 /// - 1.2: the `skyscape` backdrop pattern in app themes.
-pub const MANIFEST_FORMAT: semver::Version = semver::Version::new(1, 2, 0);
+/// - 1.3: the `todo` dashboard card, in templates and themes' card styles.
+pub const MANIFEST_FORMAT: semver::Version = semver::Version::new(1, 3, 0);
 
 /// The format of manifests that use nothing added since the first release.
 pub const MANIFEST_FORMAT_BASE: semver::Version = semver::Version::new(1, 0, 0);

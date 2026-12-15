@@ -72,7 +72,7 @@ export function aliasList(text: string): string[] {
 }
 
 /** The kinds of helper, in the order the Helpers page shows them. */
-export const HELPER_DOMAINS = ['input_boolean', 'input_number', 'input_select', 'input_text', 'input_datetime', 'input_button', 'counter', 'timer', 'schedule', 'template', 'group', 'alarm'] as const
+export const HELPER_DOMAINS = ['input_boolean', 'input_number', 'input_select', 'input_text', 'input_datetime', 'input_button', 'counter', 'timer', 'schedule', 'template', 'group', 'alarm', 'todo'] as const
 export type HelperDomain = (typeof HELPER_DOMAINS)[number]
 
 /** Each kind's name and one-line description, in the reader's language (`hp.l_<kind>`, `hp.b_<kind>`). */
@@ -428,6 +428,8 @@ const EDITABLE: Record<HelperDomain, readonly string[]> = {
   group: ['all', 'aggregate', 'ignore_non_numeric', 'unit_of_measurement'],
   // Each of its settings is always sent; the code only when a new one is typed.
   alarm: [],
+  // A list has only its name and icon; its items are changed on the list itself.
+  todo: [],
 }
 
 /** A helper's settings as the form's text fields, to edit it (the reverse of {@link helperFields}). */

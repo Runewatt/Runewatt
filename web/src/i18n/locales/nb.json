@@ -3185,6 +3185,8 @@
   "hp.b_group": "Flere lys, brytere, vifter eller sensorer som én, som alle lysene nede.",
   "hp.l_alarm": "Alarm",
   "hp.b_alarm": "En husalarm som overvåker dør-, vindus- og bevegelsessensorene dine.",
+  "hp.l_todo": "Liste",
+  "hp.b_todo": "En delt liste, som handlelisten, som alle kan legge til i og krysse av fra hvilken som helst skjerm.",
   "hp.g_light": "Lys",
   "hp.g_switch": "Brytere",
   "hp.g_fan": "Vifter",
@@ -4113,6 +4115,8 @@
   "ctb.mood": "En flis per husmodus eller scene; den som er i bruk, er merket.",
   "ct.slideshow": "Lysbildefremvisning",
   "ctb.slideshow": "Bilder fra et album, en mappe eller en nettadresse, det ene etter det andre.",
+  "ct.todo": "Gjøremålsliste",
+  "ctb.todo": "En delt liste, som handlelisten: legg til og kryss av fra hvilken som helst skjerm.",
   "pu.sign_in": "Logg på for å bruke dette grensesnittet",
   "pu.closed": "Grensesnittet er lukket",
   "pu.unavailable": "Handlingen er ikke tilgjengelig",
@@ -5079,5 +5083,22 @@
   "cs.mood_options": "Alternativer som skal vises, og navnene deres",
   "cs.mood_show": "Vis {option}",
   "cs.mood_label": "Navn på {option}",
-  "cs.mood_pick": "Scener og skript (opptil {max})"
+  "cs.mood_pick": "Scener og skript (opptil {max})",
+  "tdc.add_ph": "Legg til et punkt",
+  "tdc.add": "Legg til",
+  "tdc.empty": "Ingenting på listen.",
+  "tdc.done_n": {
+    "one": "{count} ferdig",
+    "other": "{count} ferdige"
+  },
+  "tdc.clear": "Fjern ferdige",
+  "tdc.check": "Kryss av {name}",
+  "tdc.uncheck": "Sett {name} tilbake på listen",
+  "tdc.failed": "Listen ble ikke endret.",
+  "tdc.unavailable": "Listen kan ikke leses akkurat nå.",
+  "tdc.loading": "Leser listen…",
+  "tdc.make": "Ny liste",
+  "tdc.make_name": "Navn",
+  "tdc.make_ph": "Handleliste",
+  "tdc.make_btn": "Lag listen"
 }

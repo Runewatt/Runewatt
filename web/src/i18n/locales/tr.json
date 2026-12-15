@@ -3181,6 +3181,8 @@
   "hp.b_group": "Birkaç ışık, anahtar, fan ya da sensör tek bir şey olarak, alt kattaki tüm ışıklar gibi.",
   "hp.l_alarm": "Alarm",
   "hp.b_alarm": "Kapı, pencere ve hareket sensörlerini izleyen bir ev alarmı.",
+  "hp.l_todo": "Liste",
+  "hp.b_todo": "Herkesin her ekrandan ekleyip işaretleyebileceği, alışveriş listesi gibi ortak bir liste.",
   "hp.g_light": "Işıklar",
   "hp.g_switch": "Anahtarlar",
   "hp.g_fan": "Fanlar",
@@ -4109,6 +4111,8 @@
   "ctb.mood": "Her ev modu veya sahne için bir kutucuk; kullanımda olan işaretlenir.",
   "ct.slideshow": "Slayt gösterisi",
   "ctb.slideshow": "Bir albümden, klasörden ya da web adresinden görseller, birbiri ardına.",
+  "ct.todo": "Yapılacaklar listesi",
+  "ctb.todo": "Alışveriş listesi gibi ortak bir liste: her ekrandan ekleyin ve işaretleyin.",
   "pu.sign_in": "Bu arayüzü kullanmak için oturum açın",
   "pu.closed": "Arayüz kapandı",
   "pu.unavailable": "İşlem kullanılamıyor",
@@ -5072,5 +5076,22 @@
   "cs.mood_options": "Gösterilecek seçenekler ve adları",
   "cs.mood_show": "{option} göster",
   "cs.mood_label": "{option} adı",
-  "cs.mood_pick": "Sahneler ve betikler (en fazla {max})"
+  "cs.mood_pick": "Sahneler ve betikler (en fazla {max})",
+  "tdc.add_ph": "Öğe ekle",
+  "tdc.add": "Ekle",
+  "tdc.empty": "Listede bir şey yok.",
+  "tdc.done_n": {
+    "one": "{count} tamamlandı",
+    "other": "{count} tamamlandı"
+  },
+  "tdc.clear": "Tamamlananları temizle",
+  "tdc.check": "{name} öğesini işaretle",
+  "tdc.uncheck": "{name} öğesini listeye geri koy",
+  "tdc.failed": "Liste değişmedi.",
+  "tdc.unavailable": "Liste şu anda okunamıyor.",
+  "tdc.loading": "Liste okunuyor…",
+  "tdc.make": "Yeni liste",
+  "tdc.make_name": "Ad",
+  "tdc.make_ph": "Alışveriş",
+  "tdc.make_btn": "Listeyi oluştur"
 }

@@ -3182,6 +3182,8 @@
   "hp.b_group": "Useita valoja, kytkimiä, tuulettimia tai antureita yhtenä, kuten kaikki alakerran valot.",
   "hp.l_alarm": "Hälytin",
   "hp.b_alarm": "Kodin hälytin, joka valvoo ovi-, ikkuna- ja liiketunnistimiasi.",
+  "hp.l_todo": "Lista",
+  "hp.b_todo": "Jaettu lista, kuten ostoslista, jota kuka tahansa voi täydentää ja kuitata miltä tahansa näytöltä.",
   "hp.g_light": "Valot",
   "hp.g_switch": "Kytkimet",
   "hp.g_fan": "Tuulettimet",
@@ -4110,6 +4112,8 @@
   "ctb.mood": "Ruutu kutakin kodin tilaa tai tilannetta kohden; käytössä oleva on merkitty.",
   "ct.slideshow": "Diaesitys",
   "ctb.slideshow": "Kuvia albumista, kansiosta tai verkko-osoitteesta, yksi kerrallaan.",
+  "ct.todo": "Tehtävälista",
+  "ctb.todo": "Jaettu lista, kuten ostoslista: lisää ja kuittaa miltä tahansa näytöltä.",
   "pu.sign_in": "Kirjaudu sisään käyttääksesi tätä käyttöliittymää",
   "pu.closed": "Käyttöliittymä suljettu",
   "pu.unavailable": "Toiminto ei ole käytettävissä",
@@ -5076,5 +5080,22 @@
   "cs.mood_options": "Näytettävät vaihtoehdot ja niiden nimet",
   "cs.mood_show": "Näytä {option}",
   "cs.mood_label": "Vaihtoehdon {option} nimi",
-  "cs.mood_pick": "Tilanteet ja skriptit (enintään {max})"
+  "cs.mood_pick": "Tilanteet ja skriptit (enintään {max})",
+  "tdc.add_ph": "Lisää kohta",
+  "tdc.add": "Lisää",
+  "tdc.empty": "Listalla ei ole mitään.",
+  "tdc.done_n": {
+    "one": "{count} tehty",
+    "other": "{count} tehty"
+  },
+  "tdc.clear": "Poista tehdyt",
+  "tdc.check": "Kuittaa {name}",
+  "tdc.uncheck": "Palauta {name} listalle",
+  "tdc.failed": "Lista ei muuttunut.",
+  "tdc.unavailable": "Listaa ei voi lukea juuri nyt.",
+  "tdc.loading": "Luetaan listaa…",
+  "tdc.make": "Uusi lista",
+  "tdc.make_name": "Nimi",
+  "tdc.make_ph": "Ostokset",
+  "tdc.make_btn": "Luo lista"
 }

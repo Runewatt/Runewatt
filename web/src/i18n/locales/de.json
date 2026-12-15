@@ -3185,6 +3185,8 @@
   "hp.b_group": "Mehrere Lampen, Schalter, Ventilatoren oder Sensoren als eins, etwa alle Lampen unten.",
   "hp.l_alarm": "Alarm",
   "hp.b_alarm": "Eine Alarmanlage für zu Hause, die deine Tür-, Fenster- und Bewegungssensoren überwacht.",
+  "hp.l_todo": "Liste",
+  "hp.b_todo": "Eine gemeinsame Liste, wie der Einkaufszettel, die jeder an jedem Bildschirm ergänzen und abhaken kann.",
   "hp.g_light": "Lampen",
   "hp.g_switch": "Schalter",
   "hp.g_fan": "Ventilatoren",
@@ -4113,6 +4115,8 @@
   "ctb.mood": "Eine Kachel pro Hausmodus oder Szene; die aktive ist markiert.",
   "ct.slideshow": "Diashow",
   "ctb.slideshow": "Bilder aus einem Album, einem Ordner oder von einer Webadresse, eins nach dem anderen.",
+  "ct.todo": "To-do-Liste",
+  "ctb.todo": "Eine gemeinsame Liste, wie der Einkaufszettel: an jedem Bildschirm ergänzen und abhaken.",
   "pu.sign_in": "Melde dich an, um diese Oberfläche zu nutzen",
   "pu.closed": "Oberfläche geschlossen",
   "pu.unavailable": "Aktion nicht verfügbar",
@@ -5079,5 +5083,22 @@
   "cs.mood_options": "Anzuzeigende Optionen und ihre Namen",
   "cs.mood_show": "{option} zeigen",
   "cs.mood_label": "Name für {option}",
-  "cs.mood_pick": "Szenen und Skripte (bis zu {max})"
+  "cs.mood_pick": "Szenen und Skripte (bis zu {max})",
+  "tdc.add_ph": "Eintrag hinzufügen",
+  "tdc.add": "Hinzufügen",
+  "tdc.empty": "Nichts auf der Liste.",
+  "tdc.done_n": {
+    "one": "{count} erledigt",
+    "other": "{count} erledigt"
+  },
+  "tdc.clear": "Erledigte entfernen",
+  "tdc.check": "{name} abhaken",
+  "tdc.uncheck": "{name} wieder auf die Liste setzen",
+  "tdc.failed": "Die Liste wurde nicht geändert.",
+  "tdc.unavailable": "Die Liste kann gerade nicht gelesen werden.",
+  "tdc.loading": "Liste wird gelesen…",
+  "tdc.make": "Neue Liste",
+  "tdc.make_name": "Name",
+  "tdc.make_ph": "Einkauf",
+  "tdc.make_btn": "Liste anlegen"
 }

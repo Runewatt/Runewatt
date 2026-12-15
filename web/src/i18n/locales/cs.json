@@ -3360,6 +3360,8 @@
   "hp.b_group": "Několik světel, spínačů, ventilátorů nebo senzorů jako jedno, například všechna světla v přízemí.",
   "hp.l_alarm": "Alarm",
   "hp.b_alarm": "Domácí alarm, který hlídá senzory dveří, oken a pohybu.",
+  "hp.l_todo": "Seznam",
+  "hp.b_todo": "Sdílený seznam, třeba nákupní, který může kdokoli doplňovat a odškrtávat z libovolné obrazovky.",
   "hp.g_light": "Světla",
   "hp.g_switch": "Spínače",
   "hp.g_fan": "Ventilátory",
@@ -4318,6 +4320,8 @@
   "ctb.mood": "Dlaždice pro každý režim domu nebo scénu; ta používaná je označená.",
   "ct.slideshow": "Prezentace",
   "ctb.slideshow": "Obrázky z alba, složky nebo webové adresy, jeden po druhém.",
+  "ct.todo": "Seznam úkolů",
+  "ctb.todo": "Sdílený seznam, třeba nákupní: doplňujte a odškrtávejte z libovolné obrazovky.",
   "pu.sign_in": "Přihlaste se, abyste mohli toto rozhraní používat",
   "pu.closed": "Rozhraní zavřeno",
   "pu.unavailable": "Akce není dostupná",
@@ -5360,5 +5364,24 @@
   "cs.mood_options": "Možnosti k zobrazení a jejich názvy",
   "cs.mood_show": "Zobrazit {option}",
   "cs.mood_label": "Název pro {option}",
-  "cs.mood_pick": "Scény a skripty (nejvýše {max})"
+  "cs.mood_pick": "Scény a skripty (nejvýše {max})",
+  "tdc.add_ph": "Přidat položku",
+  "tdc.add": "Přidat",
+  "tdc.empty": "Seznam je prázdný.",
+  "tdc.done_n": {
+    "one": "Hotovo: {count}",
+    "few": "Hotovo: {count}",
+    "many": "Hotovo: {count}",
+    "other": "Hotovo: {count}"
+  },
+  "tdc.clear": "Smazat hotové",
+  "tdc.check": "Odškrtnout {name}",
+  "tdc.uncheck": "Vrátit {name} na seznam",
+  "tdc.failed": "Seznam se nezměnil.",
+  "tdc.unavailable": "Seznam teď nelze načíst.",
+  "tdc.loading": "Načítání seznamu…",
+  "tdc.make": "Nový seznam",
+  "tdc.make_name": "Název",
+  "tdc.make_ph": "Nákup",
+  "tdc.make_btn": "Vytvořit seznam"
 }

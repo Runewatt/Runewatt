@@ -82,6 +82,7 @@ export const OPTION_KEYS: Record<CardType, string[]> = {
   climate: ['combine', 'comfort_low', 'comfort_high'],
   mood: ['labels', 'icons', 'show'],
   slideshow: ['source', 'interval', 'order', 'fit', 'crossfade', 'caption', 'clock'],
+  todo: [],
 }
 
 export const CARD_INFO: Record<CardType, { title: string; blurb: string; icon: IconName; needs: 'entity' | 'entities' | 'actions' | 'template' | 'none' }> = {
@@ -111,6 +112,7 @@ export const CARD_INFO: Record<CardType, { title: string; blurb: string; icon: I
   climate: { title: 'Home climate', blurb: 'A thermostat, or how warm the home is from its sensors.', icon: 'thermometer', needs: 'none' },
   mood: { title: 'Mood', blurb: 'A tile per home mode or scene; the one in use is marked.', icon: 'sparkle', needs: 'none' },
   slideshow: { title: 'Slideshow', blurb: 'Pictures from an album, a folder or a web address, one after another.', icon: 'image', needs: 'none' },
+  todo: { title: 'To-do list', blurb: 'A shared list, like the groceries: add to it and check things off from any screen.', icon: 'list', needs: 'entity' },
 }
 
 /** A card type's name in the app's language ("Device tile"). */
@@ -695,7 +697,7 @@ export const MAX_TAGLINE_LEN = 120
 export const MOOD_SELECT_DOMAINS = ['select', 'input_select']
 export const MOOD_ENTITY_DOMAINS = ['scene', 'script']
 
-const NEEDS_ENTITY: CardType[] = ['tile', 'toggle', 'slider', 'gauge', 'image', 'weather', 'statistic', 'alarm-panel']
+const NEEDS_ENTITY: CardType[] = ['tile', 'toggle', 'slider', 'gauge', 'image', 'weather', 'statistic', 'alarm-panel', 'todo']
 const NEEDS_ENTITIES: CardType[] = ['chart', 'list', 'glance', 'logbook', 'map', 'calendar', 'coming-up']
 /** Domains a card's `entities` may be in (types not listed take any). */
 const LIST_DOMAINS: Partial<Record<CardType, string[]>> = { map: MAP_DOMAINS, calendar: ['calendar'], 'coming-up': ['calendar'] }
@@ -709,6 +711,7 @@ const ENTITY_DOMAINS: Partial<Record<CardType, string[]>> = {
   'alarm-panel': ['alarm_control_panel'],
   climate: ['climate'],
   mood: MOOD_SELECT_DOMAINS,
+  todo: ['todo'],
 }
 const MAX_ENTITIES: Partial<Record<CardType, number>> = { chart: 6, image: 6, climate: MAX_CLIMATE_SENSORS, mood: MAX_MOOD_OPTIONS }
 
@@ -878,6 +881,9 @@ export function cardCalls(c: Card): CardAction[] {
   return out
 }
 
+/** What a to-do card does to its list (the Rust validator has the same list). */
+export const TODO_SERVICES = ['todo.add_item', 'todo.update_item', 'todo.remove_item', 'todo.remove_completed_items']
+
 /** Every service a dashboard's cards can call: (service, sensitive). */
 export function dashboardActions(d: Dashboard): { service: string; sensitive: boolean }[] {
   const out = new Map<string, boolean>()
@@ -885,6 +891,7 @@ export function dashboardActions(d: Dashboard): { service: string; sensitive: bo
     for (const c of s.cards) {
       for (const a of cardCalls(c)) out.set(a.service, (out.get(a.service) ?? false) || isSensitiveAction(a.service, a.target.entity_id))
       if (c.type === 'alarm-panel') for (const svc of alarmServices(c)) out.set(svc, true)
+      if (c.type === 'todo') for (const svc of TODO_SERVICES) out.set(svc, out.get(svc) ?? false)
       for (const svc of homeCardServices(c)) out.set(svc, out.get(svc) ?? false)
     }
   return [...out].map(([service, sensitive]) => ({ service, sensitive }))
@@ -965,6 +972,7 @@ export function defaultSize(type: CardType, entity?: string): { w: number; h: nu
   if (type === 'climate') return { w: 2, h: 3 }
   if (type === 'mood') return { w: 6, h: 1 }
   if (type === 'slideshow') return { w: 2, h: 2 }
+  if (type === 'todo') return { w: 2, h: 3 }
   return { w: 1, h: 1 }
 }
 

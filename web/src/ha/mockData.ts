@@ -228,6 +228,12 @@ export const DEMO_SERVICES: HassServices = {
     cancel: { name: 'Cancel', fields: {}, ...target },
     finish: { name: 'Finish', fields: {}, ...target },
   },
+  todo: {
+    add_item: { name: 'Add item', fields: { item: {} }, ...target },
+    update_item: { name: 'Update item', fields: { item: {}, rename: {}, status: {} }, ...target },
+    remove_item: { name: 'Remove item', fields: { item: {} }, ...target },
+    remove_completed_items: { name: 'Remove completed items', fields: {}, ...target },
+  },
   counter: {
     increment: { name: 'Increment', fields: {}, ...target },
     decrement: { name: 'Decrement', fields: {}, ...target },
