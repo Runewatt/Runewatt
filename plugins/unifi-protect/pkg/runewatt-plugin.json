@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.unifi_protect",
   "name": "UniFi Protect",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "api": "0.2.0",
   "setup": {
     "instructions": "Enter the address of the console that runs UniFi Protect (often not the one that runs UniFi Network), then the username and password of a local account you add in UniFi Protect > People. A Protect API key works instead of an account. Test connection checks the sign-in and refreshes cameras, lights, sensors and chimes.",

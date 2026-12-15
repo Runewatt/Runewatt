@@ -102,6 +102,8 @@ pub(crate) struct Protect {
     /// The last full read worked; the streams only run while it holds.
     ok: bool,
     saved: Saved,
+    /// Cameras whose stream couldn't be had, already said in the log: pictures ask every few seconds.
+    told: BTreeSet<String>,
 }
 
 fn status_error(status: u16, account: bool) -> Error {
@@ -360,6 +362,7 @@ impl Protect {
                 self.ok = false;
                 self.streams.close();
                 self.live.holds.clear();
+                self.told.clear();
                 for (entity, _) in self.entities.values_mut() {
                     entity.unavailable()?;
                 }
@@ -447,9 +450,16 @@ impl Protect {
         }
         let quality = if package { "package".to_owned() } else { self.cfg.stream_quality.clone() };
         let mut answer = json!({});
-        match self.rtsp_alias(&camera, &quality)? {
-            Some(a) => answer["stream_url"] = json!(format!("rtsp://{}:{RTSP_PORT}/{a}", self.host)),
-            None => info!("No {quality} RTSP stream is on for camera {camera}; turn it on in UniFi Protect"),
+        // A stream that can't be had still leaves the camera's pictures.
+        let mut stream_error = None;
+        match self.rtsp_alias(&camera, &quality) {
+            Ok(Some(a)) => answer["stream_url"] = json!(format!("rtsp://{}:{RTSP_PORT}/{a}", self.host)),
+            Ok(None) => {
+                if self.told.insert(camera.clone()) {
+                    info!("No {quality} RTSP stream is on for camera {camera}; turn it on in UniFi Protect")
+                }
+            }
+            Err(e) => stream_error = Some(e),
         }
         match &self.auth {
             // The session cookie; reading a picture needs no CSRF token.
@@ -468,9 +478,17 @@ impl Protect {
             Auth::Key(_) => {}
         }
         if answer.as_object().is_some_and(|o| o.is_empty()) {
+            if let Some(e) = stream_error {
+                return Err(e);
+            }
             bail!(
                 "No live stream is on for this camera. Turn on its RTSP stream in UniFi Protect, or allow it in settings"
             );
+        }
+        if let Some(e) = stream_error
+            && self.told.insert(camera.clone())
+        {
+            warn!("Camera {camera} shows pictures but no live video: {e}");
         }
         Ok(answer)
     }
@@ -549,6 +567,7 @@ impl Plugin for Protect {
             entities: BTreeMap::new(),
             live: Live::default(),
             ok: false,
+            told: BTreeSet::new(),
             saved: storage::get_json::<Saved>("inventory")?.unwrap_or_default(),
         };
         me.restore()?;
