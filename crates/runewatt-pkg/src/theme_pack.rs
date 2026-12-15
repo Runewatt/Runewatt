@@ -208,13 +208,11 @@ pub(crate) fn required_format(m: &Manifest, files: &BTreeMap<String, Vec<u8>>) -
         .iter()
         .filter_map(|p| app_theme_file(files, p).ok())
         .any(|t| t["backdrop"]["pattern"] == "skyscape");
-    let todo = m
-        .themes
-        .iter()
-        .chain(&m.templates)
-        .filter_map(|p| json_file(files, p).ok())
-        .any(|d| crate::dashboard::uses_todo_cards(&d));
-    if todo {
+    let boards: Vec<Value> = m.themes.iter().chain(&m.templates).filter_map(|p| json_file(files, p).ok()).collect();
+    let uses = |ty: &str| boards.iter().any(|d| crate::dashboard::uses_card(d, ty));
+    if uses("people") {
+        semver::Version::new(1, 4, 0)
+    } else if uses("todo") {
         semver::Version::new(1, 3, 0)
     } else if skyscape {
         semver::Version::new(1, 2, 0)
@@ -758,8 +756,23 @@ mod tests {
         assert!(crate::format_supported(&todo.required_format()));
         let board =
             serde_json::json!({"sections": [{"cards": [{"id": "a", "type": "todo", "entity": "todo.groceries"}]}]});
-        assert!(crate::dashboard::uses_todo_cards(&board));
-        assert!(!crate::dashboard::uses_todo_cards(&serde_json::json!({"sections": [{"cards": [{"type": "list"}]}]})));
+        assert!(crate::dashboard::uses_card(&board, "todo"));
+        assert!(!crate::dashboard::uses_card(
+            &serde_json::json!({"sections": [{"cards": [{"type": "list"}]}]}),
+            "todo"
+        ));
+    }
+
+    #[test]
+    fn a_theme_that_styles_the_people_card_needs_format_1_4() {
+        let people = font_pack(|_, files| {
+            let mut t: Value = serde_json::from_slice(&files["themes/attack.json"]).unwrap();
+            t["cards"] = serde_json::json!({ "people": { "radius": 4 }, "todo": { "radius": 4 } });
+            files.insert("themes/attack.json".into(), serde_json::to_vec(&t).unwrap());
+        })
+        .unwrap();
+        assert_eq!(people.required_format(), semver::Version::new(1, 4, 0));
+        assert!(crate::format_supported(&people.required_format()));
     }
 
     #[test]

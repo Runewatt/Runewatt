@@ -59,6 +59,9 @@ pub trait Viewer {
     fn reads_registry(&self) -> bool;
     /// Subscribed to `event_type` by name or a narrow pattern, not with `*`.
     fn subscribed_specifically(&self, event_type: &str) -> bool;
+    /// Take out of a state (as JSON) what this viewer may not see of it: a share link's
+    /// positions ([`ScopeSet::hides_position`]).
+    fn redact_state(&self, _entity_id: &str, _state: &mut Value) {}
 }
 
 impl Viewer for ScopeSet {
@@ -78,6 +81,9 @@ impl Viewer for ScopeSet {
         self.scopes()
             .iter()
             .any(|s| matches!(s, Scope::EventsSubscribe(g) if !g.is_everything() && g.matches(event_type)))
+    }
+    fn redact_state(&self, entity_id: &str, state: &mut Value) {
+        self.redact_state_json(entity_id, state);
     }
 }
 
@@ -134,6 +140,15 @@ pub fn filter_event(scopes: &dyn Viewer, runewatt: &Runewatt, ev: &Event) -> Opt
         && let Some(sd) = out.pointer_mut("/data/service_data")
     {
         strip_secrets(sd);
+    }
+    if matches!(ev.event_type.as_str(), et::STATE_CHANGED | et::STATE_REPORTED)
+        && let Some(id) = ev.data.get("entity_id").and_then(Value::as_str)
+    {
+        for key in ["old_state", "new_state"] {
+            if let Some(st) = out.get_mut("data").and_then(|d| d.get_mut(key)) {
+                scopes.redact_state(id, st);
+            }
+        }
     }
     Some(out)
 }

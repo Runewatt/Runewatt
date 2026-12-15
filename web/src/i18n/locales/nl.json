@@ -4117,6 +4117,8 @@
   "ctb.slideshow": "Afbeeldingen uit een album, een map of een webadres, de een na de ander.",
   "ct.todo": "Takenlijst",
   "ctb.todo": "Een gedeelde lijst, zoals de boodschappen: vul aan en vink af op elk scherm.",
+  "ct.people": "Wie is er thuis",
+  "ctb.people": "Iedereen in één oogopslag: wie thuis is, wie weg is en sinds wanneer.",
   "pu.sign_in": "Log in om deze interface te gebruiken",
   "pu.closed": "Interface gesloten",
   "pu.unavailable": "Actie niet beschikbaar",
@@ -5100,5 +5102,10 @@
   "tdc.make": "Nieuwe lijst",
   "tdc.make_name": "Naam",
   "tdc.make_ph": "Boodschappen",
-  "tdc.make_btn": "Lijst maken"
+  "tdc.make_btn": "Lijst maken",
+  "pc.home_n": {
+    "one": "{count} thuis",
+    "other": "{count} thuis"
+  },
+  "pc.unknown": "Onbekend"
 }

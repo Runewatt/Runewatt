@@ -680,6 +680,17 @@
        "entity": "todo.groceries"
       },
       {
+       "id": "whos-home",
+       "type": "people",
+       "w": 2,
+       "h": 1,
+       "entities": [
+        "person.alex",
+        "person.sam",
+        "person.jo"
+       ]
+      },
+      {
        "id": "tokyo",
        "type": "clock",
        "w": 1,

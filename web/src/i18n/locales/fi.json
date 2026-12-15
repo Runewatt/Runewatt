@@ -4114,6 +4114,8 @@
   "ctb.slideshow": "Kuvia albumista, kansiosta tai verkko-osoitteesta, yksi kerrallaan.",
   "ct.todo": "Tehtävälista",
   "ctb.todo": "Jaettu lista, kuten ostoslista: lisää ja kuittaa miltä tahansa näytöltä.",
+  "ct.people": "Kuka on kotona",
+  "ctb.people": "Kaikki yhdellä silmäyksellä: kuka on kotona, kuka poissa ja mistä asti.",
   "pu.sign_in": "Kirjaudu sisään käyttääksesi tätä käyttöliittymää",
   "pu.closed": "Käyttöliittymä suljettu",
   "pu.unavailable": "Toiminto ei ole käytettävissä",
@@ -5097,5 +5099,10 @@
   "tdc.make": "Uusi lista",
   "tdc.make_name": "Nimi",
   "tdc.make_ph": "Ostokset",
-  "tdc.make_btn": "Luo lista"
+  "tdc.make_btn": "Luo lista",
+  "pc.home_n": {
+    "one": "{count} kotona",
+    "other": "{count} kotona"
+  },
+  "pc.unknown": "Tuntematon"
 }

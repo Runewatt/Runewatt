@@ -68,7 +68,7 @@ const TAP_TYPES: &[&str] =
 const ALARM_MODES: &[&str] = &["home", "away", "night", "vacation", "custom_bypass"];
 const NEEDS_ENTITY: &[&str] =
     &["tile", "toggle", "slider", "gauge", "image", "weather", "statistic", "alarm-panel", "todo"];
-const NEEDS_ENTITIES: &[&str] = &["chart", "list", "glance", "logbook", "map", "calendar", "coming-up"];
+const NEEDS_ENTITIES: &[&str] = &["chart", "list", "glance", "logbook", "map", "calendar", "coming-up", "people"];
 
 /// Option keys each card type accepts (the UI has the same table in model.ts).
 fn option_keys(ty: &str) -> &'static [&'static str] {
@@ -1295,18 +1295,18 @@ pub fn rewrite_card_assets(d: &mut Value, map: &std::collections::BTreeMap<Strin
 pub const TODO_SERVICES: &[&str] =
     &["todo.add_item", "todo.update_item", "todo.remove_item", "todo.remove_completed_items"];
 
-/// Whether a dashboard (or a template or theme) has a to-do card or styles one, which
-/// package format 1.3 added.
-pub fn uses_todo_cards(v: &Value) -> bool {
+/// Whether a dashboard (or a template or theme) has a card of type `ty`, or styles one: how a
+/// package's required format is worked out (1.3 added `todo`, 1.4 `people`).
+pub fn uses_card(v: &Value, ty: &str) -> bool {
     match v {
         Value::Object(m) => {
             m.get("cards").is_some_and(|c| match c {
-                Value::Array(cards) => cards.iter().any(|c| c.get("type").and_then(Value::as_str) == Some("todo")),
-                Value::Object(styles) => styles.contains_key("todo"),
+                Value::Array(cards) => cards.iter().any(|c| c.get("type").and_then(Value::as_str) == Some(ty)),
+                Value::Object(styles) => styles.contains_key(ty),
                 _ => false,
-            }) || m.values().any(uses_todo_cards)
+            }) || m.values().any(|v| uses_card(v, ty))
         }
-        Value::Array(a) => a.iter().any(uses_todo_cards),
+        Value::Array(a) => a.iter().any(|v| uses_card(v, ty)),
         _ => false,
     }
 }

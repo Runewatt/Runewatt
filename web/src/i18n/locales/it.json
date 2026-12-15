@@ -4212,6 +4212,8 @@
   "ctb.slideshow": "Immagini da un album, una cartella o un indirizzo web, una dopo l’altra.",
   "ct.todo": "Lista di cose da fare",
   "ctb.todo": "Una lista condivisa, come la spesa: aggiungi e spunta da qualsiasi schermo.",
+  "ct.people": "Chi è a casa",
+  "ctb.people": "Tutti a colpo d'occhio: chi è a casa, chi è fuori e da quando.",
   "pu.sign_in": "Accedi per usare questa interfaccia",
   "pu.closed": "Interfaccia chiusa",
   "pu.unavailable": "Azione non disponibile",
@@ -5224,5 +5226,10 @@
   "tdc.make": "Nuova lista",
   "tdc.make_name": "Nome",
   "tdc.make_ph": "Spesa",
-  "tdc.make_btn": "Crea la lista"
+  "tdc.make_btn": "Crea la lista",
+  "pc.home_n": {
+    "one": "{count} a casa",
+    "other": "{count} a casa"
+  },
+  "pc.unknown": "Sconosciuto"
 }

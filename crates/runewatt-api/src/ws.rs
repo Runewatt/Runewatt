@@ -570,7 +570,11 @@ impl Connection {
                     .all()
                     .iter()
                     .filter(|s| scopes.can_read_entity(s.entity_id.as_str()))
-                    .map(|s| json!(&**s))
+                    .map(|s| {
+                        let mut v = json!(&**s);
+                        scopes.redact_state_json(s.entity_id.as_str(), &mut v);
+                        v
+                    })
                     .collect();
                 self.out.send(result(id, Value::Array(states)));
             }
@@ -958,6 +962,7 @@ impl Connection {
             .and_then(Value::as_array)
             .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect());
         let scopes = self.principal.scopes.clone();
+        let seen = scopes.clone();
         let wanted = move |e: &str| filter.as_ref().is_none_or(|f| f.contains(e)) && scopes.can_read_entity(e);
 
         // Subscribe before taking the snapshot so no change is lost in between.
@@ -966,7 +971,9 @@ impl Connection {
         let mut initial = Map::new();
         for s in self.state.runewatt.states.all() {
             if wanted(s.entity_id.as_str()) {
-                initial.insert(s.entity_id.to_string(), s.as_compressed());
+                let mut c = s.as_compressed();
+                seen.redact_state_json(s.entity_id.as_str(), &mut c);
+                initial.insert(s.entity_id.to_string(), c);
             }
         }
         self.out.send(event_msg(id, json!({"a": initial})));
@@ -979,8 +986,13 @@ impl Connection {
                     continue;
                 }
                 // Read in place: the event is shared by every subscriber, so no copy of it is made.
-                let old = HState::deserialize(&ev.data["old_state"]).ok();
-                let new = HState::deserialize(&ev.data["new_state"]).ok();
+                let read = |k: &str| {
+                    HState::deserialize(&ev.data[k]).ok().map(|mut s| {
+                        seen.redact_position(entity_id, &mut s.attributes);
+                        s
+                    })
+                };
+                let (old, new) = (read("old_state"), read("new_state"));
                 let payload = match (old, new) {
                     (_, None) => json!({"r": [entity_id]}),
                     (None, Some(n)) => json!({"a": {entity_id: n.as_compressed()}}),

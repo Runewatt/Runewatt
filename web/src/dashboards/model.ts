@@ -83,6 +83,7 @@ export const OPTION_KEYS: Record<CardType, string[]> = {
   mood: ['labels', 'icons', 'show'],
   slideshow: ['source', 'interval', 'order', 'fit', 'crossfade', 'caption', 'clock'],
   todo: [],
+  people: [],
 }
 
 export const CARD_INFO: Record<CardType, { title: string; blurb: string; icon: IconName; needs: 'entity' | 'entities' | 'actions' | 'template' | 'none' }> = {
@@ -112,6 +113,7 @@ export const CARD_INFO: Record<CardType, { title: string; blurb: string; icon: I
   climate: { title: 'Home climate', blurb: 'A thermostat, or how warm the home is from its sensors.', icon: 'thermometer', needs: 'none' },
   mood: { title: 'Mood', blurb: 'A tile per home mode or scene; the one in use is marked.', icon: 'sparkle', needs: 'none' },
   slideshow: { title: 'Slideshow', blurb: 'Pictures from an album, a folder or a web address, one after another.', icon: 'image', needs: 'none' },
+  people: { title: "Who's home", blurb: "Everyone at a glance: who's home, who's out, and since when.", icon: 'people', needs: 'entities' },
   todo: { title: 'To-do list', blurb: 'A shared list, like the groceries: add to it and check things off from any screen.', icon: 'list', needs: 'entity' },
 }
 
@@ -698,9 +700,9 @@ export const MOOD_SELECT_DOMAINS = ['select', 'input_select']
 export const MOOD_ENTITY_DOMAINS = ['scene', 'script']
 
 const NEEDS_ENTITY: CardType[] = ['tile', 'toggle', 'slider', 'gauge', 'image', 'weather', 'statistic', 'alarm-panel', 'todo']
-const NEEDS_ENTITIES: CardType[] = ['chart', 'list', 'glance', 'logbook', 'map', 'calendar', 'coming-up']
+const NEEDS_ENTITIES: CardType[] = ['chart', 'list', 'glance', 'logbook', 'map', 'calendar', 'coming-up', 'people']
 /** Domains a card's `entities` may be in (types not listed take any). */
-const LIST_DOMAINS: Partial<Record<CardType, string[]>> = { map: MAP_DOMAINS, calendar: ['calendar'], 'coming-up': ['calendar'] }
+const LIST_DOMAINS: Partial<Record<CardType, string[]>> = { map: MAP_DOMAINS, calendar: ['calendar'], 'coming-up': ['calendar'], people: ['person'] }
 /** Domains a card's `entity` may be in (types not listed take any). */
 const ENTITY_DOMAINS: Partial<Record<CardType, string[]>> = {
   toggle: TOGGLE_DOMAINS,
@@ -973,6 +975,7 @@ export function defaultSize(type: CardType, entity?: string): { w: number; h: nu
   if (type === 'mood') return { w: 6, h: 1 }
   if (type === 'slideshow') return { w: 2, h: 2 }
   if (type === 'todo') return { w: 2, h: 3 }
+  if (type === 'people') return { w: 2, h: 1 }
   return { w: 1, h: 1 }
 }
 

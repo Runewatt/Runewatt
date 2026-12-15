@@ -4117,6 +4117,8 @@
   "ctb.slideshow": "Bilder från ett album, en mapp eller en webbadress, den ena efter den andra.",
   "ct.todo": "Att göra-lista",
   "ctb.todo": "En delad lista, som inköpslistan: fyll på och bocka av från vilken skärm som helst.",
+  "ct.people": "Vem är hemma",
+  "ctb.people": "Alla med en blick: vem som är hemma, vem som är ute och sedan när.",
   "pu.sign_in": "Logga in för att använda det här gränssnittet",
   "pu.closed": "Gränssnittet är stängt",
   "pu.unavailable": "Åtgärden är inte tillgänglig",
@@ -5100,5 +5102,10 @@
   "tdc.make": "Ny lista",
   "tdc.make_name": "Namn",
   "tdc.make_ph": "Inköp",
-  "tdc.make_btn": "Skapa listan"
+  "tdc.make_btn": "Skapa listan",
+  "pc.home_n": {
+    "one": "{count} hemma",
+    "other": "{count} hemma"
+  },
+  "pc.unknown": "Okänt"
 }

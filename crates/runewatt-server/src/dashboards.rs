@@ -1114,6 +1114,10 @@ impl runewatt_api::auth::ShareResolver for DashboardSystem {
         let mut grant = ShareGrant { dashboards: vec![(id.to_owned(), control)], has_pin, ..Default::default() };
         for c in cards_of(&d) {
             reads.extend(card_entities(c).into_iter().filter(|e| readable(e)));
+            // Only a map card shows where things are; elsewhere the link gets no positions.
+            if c["type"] == "map" {
+                grant.places.extend(card_entities(c).into_iter().filter(|e| readable(e)));
+            }
             // An area card summarizes its area's entities.
             if c["type"] == "area"
                 && let (Some(h), Some(a)) = (h, c.pointer("/options/area").and_then(Value::as_str))

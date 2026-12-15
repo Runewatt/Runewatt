@@ -20,6 +20,8 @@ pub(crate) fn list_domains(ty: &str) -> Option<&'static [&'static str]> {
     match ty {
         // People, their trackers, and zones.
         "map" => Some(&["person", "device_tracker", "zone"]),
+        // Who's home: people only.
+        "people" => Some(&["person"]),
         "calendar" | "coming-up" => Some(&["calendar"]),
         _ => None,
     }

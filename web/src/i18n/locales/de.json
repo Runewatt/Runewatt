@@ -4117,6 +4117,8 @@
   "ctb.slideshow": "Bilder aus einem Album, einem Ordner oder von einer Webadresse, eins nach dem anderen.",
   "ct.todo": "To-do-Liste",
   "ctb.todo": "Eine gemeinsame Liste, wie der Einkaufszettel: an jedem Bildschirm ergänzen und abhaken.",
+  "ct.people": "Wer ist zu Hause",
+  "ctb.people": "Alle auf einen Blick: wer zu Hause ist, wer unterwegs ist und seit wann.",
   "pu.sign_in": "Melde dich an, um diese Oberfläche zu nutzen",
   "pu.closed": "Oberfläche geschlossen",
   "pu.unavailable": "Aktion nicht verfügbar",
@@ -5100,5 +5102,10 @@
   "tdc.make": "Neue Liste",
   "tdc.make_name": "Name",
   "tdc.make_ph": "Einkauf",
-  "tdc.make_btn": "Liste anlegen"
+  "tdc.make_btn": "Liste anlegen",
+  "pc.home_n": {
+    "one": "{count} zu Hause",
+    "other": "{count} zu Hause"
+  },
+  "pc.unknown": "Unbekannt"
 }

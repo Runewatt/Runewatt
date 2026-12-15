@@ -4117,6 +4117,8 @@
   "ctb.slideshow": "Billeder fra et album, en mappe eller en webadresse, det ene efter det andet.",
   "ct.todo": "Opgaveliste",
   "ctb.todo": "En delt liste, som indkøbslisten: tilføj og kryds af fra enhver skærm.",
+  "ct.people": "Hvem er hjemme",
+  "ctb.people": "Alle på ét blik: hvem der er hjemme, hvem der er ude, og siden hvornår.",
   "pu.sign_in": "Log ind for at bruge denne grænseflade",
   "pu.closed": "Grænsefladen er lukket",
   "pu.unavailable": "Handlingen er ikke tilgængelig",
@@ -5100,5 +5102,10 @@
   "tdc.make": "Ny liste",
   "tdc.make_name": "Navn",
   "tdc.make_ph": "Indkøb",
-  "tdc.make_btn": "Opret listen"
+  "tdc.make_btn": "Opret listen",
+  "pc.home_n": {
+    "one": "{count} hjemme",
+    "other": "{count} hjemme"
+  },
+  "pc.unknown": "Ukendt"
 }

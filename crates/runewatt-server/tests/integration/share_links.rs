@@ -787,3 +787,58 @@ async fn a_code_cards_frame_is_served_sandboxed() {
     }
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn a_link_sees_where_someone_is_only_on_a_map_card() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    const PHONE: &str = "device_tracker.test_phone";
+    let mut a = Attributes::new();
+    a.insert("friendly_name".into(), json!("Phone"));
+    a.insert("latitude".into(), json!(45.5));
+    a.insert("longitude".into(), json!(-73.57));
+    a.insert("gps_accuracy".into(), json!(12));
+    server
+        .runewatt
+        .states
+        .set(runewatt_core::EntityId::new(PHONE).unwrap(), "home", a, SetStateOptions::default())
+        .unwrap();
+    let mut admin = connect(&server, server.initial_token.as_ref().unwrap()).await;
+    let board = |id: &str, ty: &str| json!({"format": 1, "id": id, "title": id, "sections": [{"id": "s", "cards": [{"id": "c", "type": ty, "entities": [PHONE]}]}]});
+    save(&mut admin, 1, board("who", "glance")).await;
+    save(&mut admin, 2, board("where", "map")).await;
+    let (who, _) = share(&mut admin, 3, "dashboard:who", None).await;
+    let (wher, _) = share(&mut admin, 4, "dashboard:where", None).await;
+
+    // Only "home": no coordinates, by any road.
+    let mut g = connect(&server, &who).await;
+    let r = call(&mut g, 1, json!({"type": "get_states"})).await;
+    let st = r["result"].as_array().unwrap().iter().find(|s| s["entity_id"] == PHONE).cloned().expect("readable");
+    assert_eq!(st["state"], "home");
+    assert_eq!(st["attributes"], json!({"friendly_name": "Phone"}), "{st}");
+    let (code, st) = rest(&server, &who, "GET", &format!("/api/states/{PHONE}"), None).await;
+    assert_eq!(code, 200);
+    assert!(st["attributes"].get("latitude").is_none(), "{st}");
+    let r = call(&mut g, 2, json!({"type": "subscribe_entities", "entity_ids": [PHONE]})).await;
+    assert_eq!(r["success"], true, "{r}");
+    let first = recv(&mut g).await;
+    assert!(first["event"]["a"][PHONE]["a"].get("latitude").is_none(), "{first}");
+    let mut a = Attributes::new();
+    a.insert("friendly_name".into(), json!("Phone"));
+    a.insert("latitude".into(), json!(45.51));
+    a.insert("longitude".into(), json!(-73.58));
+    server
+        .runewatt
+        .states
+        .set(runewatt_core::EntityId::new(PHONE).unwrap(), "not_home", a, SetStateOptions::default())
+        .unwrap();
+    let change = recv(&mut g).await;
+    assert_eq!(change["event"]["c"][PHONE]["+"]["s"], "not_home", "{change}");
+    assert!(!change.to_string().contains("45.51"), "{change}");
+
+    // A map card is there to show where things are.
+    let mut m = connect(&server, &wher).await;
+    let r = call(&mut m, 1, json!({"type": "get_states"})).await;
+    let st = r["result"].as_array().unwrap().iter().find(|s| s["entity_id"] == PHONE).cloned().expect("readable");
+    assert_eq!(st["attributes"]["latitude"], 45.51, "{st}");
+}

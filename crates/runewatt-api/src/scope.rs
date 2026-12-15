@@ -328,7 +328,15 @@ pub struct ShareGrant {
     pub has_pin: bool,
     /// `domain.service` -> entity id -> needs the PIN.
     pub calls: std::collections::BTreeMap<String, std::collections::BTreeMap<String, bool>>,
+    /// Entities whose position the link shows, because a map card has them. Every other
+    /// entity reaches the link without its position ([`POSITION_ATTRS`]): a who's-home card
+    /// says "Home" or "At Work", never where someone is standing.
+    pub places: std::collections::BTreeSet<String>,
 }
+
+/// The attributes that say where something is, hidden from share links except on map cards.
+pub const POSITION_ATTRS: &[&str] =
+    &["latitude", "longitude", "gps_accuracy", "altitude", "vertical_accuracy", "course", "speed"];
 
 /// Whether a share link may make a call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -361,6 +369,7 @@ impl ShareGrant {
                 self.allow(&svc, &e, pin);
             }
         }
+        self.places.extend(other.places);
     }
 
     /// Every target must be one of the pairs; any pair that needs the PIN makes the call need it.
@@ -483,6 +492,31 @@ impl ScopeSet {
 
     pub(crate) fn has(&self, s: &Scope) -> bool {
         self.scopes.iter().any(|h| h.covers(s))
+    }
+
+    /// Whether `entity_id` reaches this principal without its position: a share link, unless
+    /// one of its map cards shows the entity ([`ShareGrant::places`]).
+    pub fn hides_position(&self, entity_id: &str) -> bool {
+        self.is_share() && self.share.as_ref().is_none_or(|g| !g.places.contains(entity_id))
+    }
+
+    /// Take the position out of `entity_id`'s attributes when [`Self::hides_position`].
+    pub fn redact_position(&self, entity_id: &str, attributes: &mut serde_json::Map<String, Value>) {
+        if self.hides_position(entity_id) {
+            attributes.retain(|k, _| !POSITION_ATTRS.contains(&k.as_str()));
+        }
+    }
+
+    /// [`Self::redact_position`] on a state as JSON (`attributes`, or `a` when compressed).
+    pub fn redact_state_json(&self, entity_id: &str, state: &mut Value) {
+        if !self.hides_position(entity_id) {
+            return;
+        }
+        for key in ["attributes", "a"] {
+            if let Some(Value::Object(m)) = state.get_mut(key) {
+                self.redact_position(entity_id, m);
+            }
+        }
     }
 
     /// May this principal see `entity_id` (state, history, registry entry, events about it)?
@@ -854,6 +888,21 @@ mod tests {
         let link = set(&["dashboard:home"]);
         assert!(link.is_share() && link.satisfies(Need::DashboardsRead) && !link.satisfies(Need::ServicesCall));
         assert_eq!(link.shared_dashboards(), vec!["home"]);
+    }
+
+    #[test]
+    fn share_links_see_positions_only_on_map_cards() {
+        let mut g = ShareGrant { dashboards: vec![("home".into(), false)], ..Default::default() };
+        g.merge(ShareGrant { places: ["person.alex".to_owned()].into(), ..Default::default() });
+        let link = ScopeSet::new(vec![Scope::parse("states:read:person.alex").unwrap()]).with_share(g);
+        let mut st = json!({"state": "home", "attributes": {"friendly_name": "Sam", "latitude": 1.0, "longitude": 2.0, "gps_accuracy": 5}});
+        link.redact_state_json("person.sam", &mut st);
+        assert_eq!(st["attributes"], json!({"friendly_name": "Sam"}));
+        let mut on_map = json!({"a": {"latitude": 1.0}});
+        link.redact_state_json("person.alex", &mut on_map);
+        assert_eq!(on_map["a"]["latitude"], 1.0, "a map card shows where Alex is");
+        assert!(!set(&["states:read:person.sam"]).hides_position("person.sam"), "only share links lose positions");
+        assert!(set(&["dashboard:home"]).hides_position("person.sam"), "an unexpanded link hides everything");
     }
 
     #[test]

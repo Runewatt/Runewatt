@@ -4122,6 +4122,8 @@
   "ctb.slideshow": "Pictures from an album, a folder or a web address, one after another.",
   "ct.todo": "To-do list",
   "ctb.todo": "A shared list, like the groceries: add to it and check things off from any screen.",
+  "ct.people": "Who's home",
+  "ctb.people": "Everyone at a glance: who's home, who's out, and since when.",
   "pu.sign_in": "Sign in to use this interface",
   "pu.closed": "Interface closed",
   "pu.unavailable": "Action unavailable",
@@ -5105,5 +5107,10 @@
   "tdc.make": "New list",
   "tdc.make_name": "Name",
   "tdc.make_ph": "Groceries",
-  "tdc.make_btn": "Make the list"
+  "tdc.make_btn": "Make the list",
+  "pc.home_n": {
+    "one": "{count} home",
+    "other": "{count} home"
+  },
+  "pc.unknown": "Unknown"
 }

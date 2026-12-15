@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.62 (2026-12-15)
+
+- Who's home card: everyone at a glance, with their picture or initials, whether they're home, out or at a place like Work, and since when.
+- Security: share links no longer receive anyone's position (latitude, longitude, GPS accuracy and the like) in states, live changes or history, unless a map card on the shared dashboard shows that person or tracker. A card that only says Home or Away now gives away nothing more.
+- Package format 1.4: templates and themes that use or style the people card need it.
+
 ## v0.9.61 (2026-12-15)
 
 - Voice commands for lists: say "add milk to the groceries", "check off milk on the groceries" or "what's on the groceries?". Lists are open to voice by default, and voice follows the same permissions as everything else.

@@ -41,6 +41,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'whos-home', date: '2026-12-15', where: '/', crumb: ['Home', 'Edit', 'Add a card'],
+    title: "Who's home card",
+    body: "A new Who's home card shows everyone at a glance: their picture or initials, whether they're home, out or at a place like Work, and since when. It starts with everyone in your home; tap a person for their history. On a shared dashboard link it shows the same, without opening anyone's history.",
+  },
+  {
     id: 'shared-lists', date: '2026-12-15', where: '/settings/helpers', crumb: ['Settings', 'Helpers'],
     title: 'Shared lists, like the groceries',
     body: 'Make a list, like Groceries or Chores, under Helpers, then put it on a dashboard with the new To-do list card. Anyone at any screen can add to it, check things off and clear what\'s done, and every other screen showing it changes at once. Lists live on your server, with no account anywhere, and a shared dashboard link with controls can edit them too. You can also use your voice: say "add milk to the groceries", "check off milk" or "what\'s on the groceries?"',

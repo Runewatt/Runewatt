@@ -4117,6 +4117,8 @@
   "ctb.slideshow": "Bilder fra et album, en mappe eller en nettadresse, det ene etter det andre.",
   "ct.todo": "Gjøremålsliste",
   "ctb.todo": "En delt liste, som handlelisten: legg til og kryss av fra hvilken som helst skjerm.",
+  "ct.people": "Hvem er hjemme",
+  "ctb.people": "Alle på et blikk: hvem som er hjemme, hvem som er ute, og siden når.",
   "pu.sign_in": "Logg på for å bruke dette grensesnittet",
   "pu.closed": "Grensesnittet er lukket",
   "pu.unavailable": "Handlingen er ikke tilgjengelig",
@@ -5100,5 +5102,10 @@
   "tdc.make": "Ny liste",
   "tdc.make_name": "Navn",
   "tdc.make_ph": "Handleliste",
-  "tdc.make_btn": "Lag listen"
+  "tdc.make_btn": "Lag listen",
+  "pc.home_n": {
+    "one": "{count} hjemme",
+    "other": "{count} hjemme"
+  },
+  "pc.unknown": "Ukjent"
 }

@@ -32,7 +32,7 @@ import type { PackFace } from '@/themes/packFonts'
 export const CARD_TYPES = [
   'tile', 'toggle', 'slider', 'gauge', 'chart', 'list', 'button-row', 'value-text', 'image',
   'glance', 'button', 'area', 'weather', 'markdown', 'logbook', 'statistic', 'alarm-panel', 'clock', 'map', 'calendar', 'coming-up', 'code', 'plugin',
-  'climate', 'mood', 'slideshow', 'todo',
+  'climate', 'mood', 'slideshow', 'todo', 'people',
 ] as const
 export type CardType = (typeof CARD_TYPES)[number]
 

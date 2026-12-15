@@ -4212,6 +4212,8 @@
   "ctb.slideshow": "Imagens de um álbum, de uma pasta ou de um endereço web, uma depois da outra.",
   "ct.todo": "Lista de tarefas",
   "ctb.todo": "Uma lista compartilhada, como a de compras: adicione e marque itens em qualquer tela.",
+  "ct.people": "Quem está em casa",
+  "ctb.people": "Todos de relance: quem está em casa, quem saiu e desde quando.",
   "pu.sign_in": "Entre para usar esta interface",
   "pu.closed": "Interface fechada",
   "pu.unavailable": "Ação indisponível",
@@ -5224,5 +5226,10 @@
   "tdc.make": "Nova lista",
   "tdc.make_name": "Nome",
   "tdc.make_ph": "Compras",
-  "tdc.make_btn": "Criar a lista"
+  "tdc.make_btn": "Criar a lista",
+  "pc.home_n": {
+    "one": "{count} em casa",
+    "other": "{count} em casa"
+  },
+  "pc.unknown": "Desconhecido"
 }

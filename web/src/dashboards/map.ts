@@ -91,7 +91,7 @@ export function placesOf(ids: string[], entities: HassEntities): { zones: Zone[]
 }
 
 /** `p` when it is a path on the home's own server; a browser drops tabs and newlines and reads a backslash as /, so `//`-like paths lead elsewhere. */
-function homePath(p: unknown): string | undefined {
+export function homePath(p: unknown): string | undefined {
   return typeof p === 'string' && /^\/(?![/\\])/.test(p) && !/[\\\u0000-\u001f\u007f]/.test(p) ? p : undefined
 }
 

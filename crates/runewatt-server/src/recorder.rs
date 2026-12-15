@@ -1077,11 +1077,11 @@ pub fn history_routes(rec: Arc<Recorder>) -> Vec<RouteSpec> {
                                 .take(100)
                                 .collect();
                             let flag = |k: &str| q.get(k).is_some_and(|v| v != "false" && v != "0");
-                            axum::Json(
-                                rec.history_async(ids, start, end, flag("no_attributes"), flag("minimal_response"))
-                                    .await,
-                            )
-                            .into_response()
+                            let mut h = rec
+                                .history_async(ids, start, end, flag("no_attributes"), flag("minimal_response"))
+                                .await;
+                            redact_history(&p.scopes, &mut h);
+                            axum::Json(h).into_response()
                         }
                     },
                 )
@@ -1135,10 +1135,26 @@ impl WsExtension for HistoryExt {
                 // Entity-level filtering: history of entities the token can't read is omitted.
                 let ids: Vec<String> = ids.into_iter().filter(|e| req.scopes.can_read_entity(e)).collect();
                 let flag = |k: &str| req.msg.get(k).and_then(Value::as_bool).unwrap_or(false);
-                Ok(rec.history_async(ids, start, end, flag("no_attributes"), flag("minimal_response")).await)
+                let mut h = rec.history_async(ids, start, end, flag("no_attributes"), flag("minimal_response")).await;
+                redact_history(&req.scopes, &mut h);
+                Ok(h)
             }
             .boxed(),
         )
+    }
+}
+
+/// History as [`Recorder::history`] answers it (`{entity: [{s, a, lu}, …]}`), without the
+/// positions a share link may not see (`ScopeSet::hides_position`).
+fn redact_history(scopes: &runewatt_api::scope::ScopeSet, h: &mut Value) {
+    let Value::Object(m) = h else { return };
+    for (id, pts) in m.iter_mut() {
+        if !scopes.hides_position(id) {
+            continue;
+        }
+        for p in pts.as_array_mut().into_iter().flatten() {
+            scopes.redact_state_json(id, p);
+        }
     }
 }
 

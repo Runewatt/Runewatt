@@ -4322,6 +4322,8 @@
   "ctb.slideshow": "Obrázky z alba, složky nebo webové adresy, jeden po druhém.",
   "ct.todo": "Seznam úkolů",
   "ctb.todo": "Sdílený seznam, třeba nákupní: doplňujte a odškrtávejte z libovolné obrazovky.",
+  "ct.people": "Kdo je doma",
+  "ctb.people": "Všichni na první pohled: kdo je doma, kdo je venku a od kdy.",
   "pu.sign_in": "Přihlaste se, abyste mohli toto rozhraní používat",
   "pu.closed": "Rozhraní zavřeno",
   "pu.unavailable": "Akce není dostupná",
@@ -5383,5 +5385,12 @@
   "tdc.make": "Nový seznam",
   "tdc.make_name": "Název",
   "tdc.make_ph": "Nákup",
-  "tdc.make_btn": "Vytvořit seznam"
+  "tdc.make_btn": "Vytvořit seznam",
+  "pc.home_n": {
+    "one": "{count} doma",
+    "few": "{count} doma",
+    "many": "{count} doma",
+    "other": "{count} doma"
+  },
+  "pc.unknown": "Neznámé"
 }

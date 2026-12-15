@@ -83,6 +83,11 @@ function pickType(t: CardType) {
     c.options = t === 'calendar' ? { view: 'week' } : { months: 6 }
     markSeen('calendar-cards')
   }
+  // Everyone, to start with.
+  if (t === 'people') {
+    c.entities = hass.entityList.map((e) => e.entity_id).filter((id) => domainOf(id) === 'person').slice(0, 24)
+    markSeen('whos-home')
+  }
   // The first shared list, to start with.
   if (t === 'todo') {
     const list = hass.entityList.find((e) => domainOf(e.entity_id) === 'todo')
@@ -123,6 +128,8 @@ const allowed = computed<string[] | null>(() => {
       return ['calendar']
     case 'todo':
       return ['todo']
+    case 'people':
+      return ['person']
     default:
       return null
   }
@@ -310,7 +317,7 @@ function save() {
       <div v-if="step === 'type'" class="types">
         <button v-for="t in CARD_TYPES" :key="t" class="type" type="button" @click="pickType(t)">
           <span class="ti"><Icon :name="CARD_INFO[t].icon" :size="22" /></span>
-          <span class="tn">{{ cardTitle(t) }}<NewPip v-if="t === 'calendar' || t === 'coming-up'" id="calendar-cards" /><NewPip v-if="t === 'climate' || t === 'mood'" id="home-cards" /><NewPip v-if="t === 'slideshow'" id="slideshow" /><NewPip v-if="t === 'todo'" id="shared-lists" /></span>
+          <span class="tn">{{ cardTitle(t) }}<NewPip v-if="t === 'calendar' || t === 'coming-up'" id="calendar-cards" /><NewPip v-if="t === 'climate' || t === 'mood'" id="home-cards" /><NewPip v-if="t === 'slideshow'" id="slideshow" /><NewPip v-if="t === 'todo'" id="shared-lists" /><NewPip v-if="t === 'people'" id="whos-home" /></span>
           <span class="tb">{{ cardBlurb(t) }}</span>
         </button>
       </div>

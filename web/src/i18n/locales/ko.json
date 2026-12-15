@@ -4010,6 +4010,8 @@
   "ctb.slideshow": "앨범, 폴더 또는 웹 주소의 그림을 하나씩 차례로 표시.",
   "ct.todo": "할 일 목록",
   "ctb.todo": "장보기 목록 같은 공유 목록: 어느 화면에서든 추가하고 체크하세요.",
+  "ct.people": "누가 집에 있나요",
+  "ctb.people": "모두를 한눈에: 누가 집에 있고, 누가 나갔고, 언제부터인지.",
   "pu.sign_in": "이 인터페이스를 사용하려면 로그인하세요",
   "pu.closed": "인터페이스가 닫혔습니다",
   "pu.unavailable": "사용할 수 없는 작업입니다",
@@ -4954,5 +4956,9 @@
   "tdc.make": "새 목록",
   "tdc.make_name": "이름",
   "tdc.make_ph": "장보기",
-  "tdc.make_btn": "목록 만들기"
+  "tdc.make_btn": "목록 만들기",
+  "pc.home_n": {
+    "other": "{count}명 집에 있음"
+  },
+  "pc.unknown": "알 수 없음"
 }

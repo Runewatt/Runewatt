@@ -140,8 +140,10 @@ export const DEMO_SEEDS: Seed[] = [
   // Where the sun really is over the demo house right now.
   { entity_id: 'sun.sun', ...sunState(Date.now(), 45.5, -73.57) },
   { entity_id: 'person.alex', state: 'home', attributes: { friendly_name: 'Alex', icon: 'mdi:account', id: 'p-alex', editable: true, device_trackers: [], user_id: null, latitude: 45.50021, longitude: -73.57034, gps_accuracy: 12 } },
+  { entity_id: 'person.sam', state: 'work', attributes: { friendly_name: 'Sam', icon: 'mdi:account', id: 'p-sam', editable: true, device_trackers: [], user_id: null, latitude: 45.5049, longitude: -73.5771, gps_accuracy: 20 } },
+  { entity_id: 'person.jo', state: 'not_home', attributes: { friendly_name: 'Jo', icon: 'mdi:account', id: 'p-jo', editable: true, device_trackers: [], user_id: null } },
   { entity_id: 'zone.home', state: '1', attributes: { friendly_name: 'Home', icon: 'mdi:home', latitude: 45.5, longitude: -73.57, radius: 100, passive: false, editable: false, persons: ['person.alex'] } },
-  { entity_id: 'zone.work', state: '0', attributes: { friendly_name: 'Work', icon: 'mdi:briefcase', latitude: 45.5048, longitude: -73.5772, radius: 150, passive: false, editable: true, id: 'work', persons: [] } },
+  { entity_id: 'zone.work', state: '0', attributes: { friendly_name: 'Work', icon: 'mdi:briefcase', latitude: 45.5048, longitude: -73.5772, radius: 150, passive: false, editable: true, id: 'work', persons: ['person.sam'] } },
   { entity_id: 'device_tracker.pixel_8', state: 'not_home', attributes: { friendly_name: 'Pixel 8', source_type: 'gps', latitude: 45.5023, longitude: -73.5598, gps_accuracy: 25, battery_level: 64 } },
   // Calendars, for the calendar cards (events come from mockCalendar.ts).
   { entity_id: 'calendar.family', state: 'on', attributes: { friendly_name: 'Family', message: 'Homework time', all_day: false } },

@@ -281,8 +281,15 @@ async fn core_state(_: Authed, State(s): State<AppState>) -> Json<Value> {
 
 async fn get_states(Authed(p): Authed, State(s): State<AppState>) -> Json<Value> {
     let all = s.runewatt.states.all();
-    Json(json!(
-        all.iter().filter(|st| p.scopes.can_read_entity(st.entity_id.as_str())).map(|s| &**s).collect::<Vec<_>>()
+    Json(Value::Array(
+        all.iter()
+            .filter(|st| p.scopes.can_read_entity(st.entity_id.as_str()))
+            .map(|st| {
+                let mut v = json!(&**st);
+                p.scopes.redact_state_json(st.entity_id.as_str(), &mut v);
+                v
+            })
+            .collect(),
     ))
 }
 
@@ -319,7 +326,11 @@ async fn get_state(Authed(p): Authed, State(s): State<AppState>, Path(entity_id)
         return message(StatusCode::NOT_FOUND, "Entity not found.");
     }
     match s.runewatt.states.get_str(&entity_id) {
-        Some(st) => Json(&*st).into_response(),
+        Some(st) => {
+            let mut v = json!(&*st);
+            p.scopes.redact_state_json(&entity_id, &mut v);
+            Json(v).into_response()
+        }
         None => message(StatusCode::NOT_FOUND, "Entity not found."),
     }
 }
@@ -688,9 +699,11 @@ async fn call_service(
 
     let mut changed_states = Vec::new();
     while let Some(ev) = changes.try_recv() {
-        let visible = ev.data["entity_id"].as_str().is_some_and(|e| p.scopes.can_read_entity(e));
-        if ev.context.id == context.id && !ev.data["new_state"].is_null() && visible {
-            changed_states.push(ev.data["new_state"].clone());
+        let Some(e) = ev.data["entity_id"].as_str().filter(|e| p.scopes.can_read_entity(e)) else { continue };
+        if ev.context.id == context.id && !ev.data["new_state"].is_null() {
+            let mut st = ev.data["new_state"].clone();
+            p.scopes.redact_state_json(e, &mut st);
+            changed_states.push(st);
         }
     }
     match result {

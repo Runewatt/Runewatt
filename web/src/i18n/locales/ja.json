@@ -4010,6 +4010,8 @@
   "ctb.slideshow": "アルバム、フォルダー、Web アドレスの画像を 1 枚ずつ順番に表示。",
   "ct.todo": "ToDo リスト",
   "ctb.todo": "買い物リストのような共有リスト。どの画面からでも追加してチェックできます。",
+  "ct.people": "在宅中の人",
+  "ctb.people": "全員をひと目で: 誰が家にいて、誰が外出中で、いつからか。",
   "pu.sign_in": "このインターフェースを使うにはサインインしてください",
   "pu.closed": "インターフェースが閉じられました",
   "pu.unavailable": "この操作は利用できません",
@@ -4954,5 +4956,9 @@
   "tdc.make": "新しいリスト",
   "tdc.make_name": "名前",
   "tdc.make_ph": "買い物",
-  "tdc.make_btn": "リストを作成"
+  "tdc.make_btn": "リストを作成",
+  "pc.home_n": {
+    "other": "{count} 人が在宅"
+  },
+  "pc.unknown": "不明"
 }

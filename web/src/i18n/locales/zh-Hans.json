@@ -4010,6 +4010,8 @@
   "ctb.slideshow": "逐张显示来自相册、文件夹或网址的图片。",
   "ct.todo": "待办清单",
   "ctb.todo": "共享清单，比如购物清单：在任何屏幕上添加并勾选。",
+  "ct.people": "谁在家",
+  "ctb.people": "一眼看到所有人：谁在家、谁出门了、从什么时候开始。",
   "pu.sign_in": "登录后才能使用此界面",
   "pu.closed": "界面已关闭",
   "pu.unavailable": "操作不可用",
@@ -4954,5 +4956,9 @@
   "tdc.make": "新建清单",
   "tdc.make_name": "名称",
   "tdc.make_ph": "购物",
-  "tdc.make_btn": "创建清单"
+  "tdc.make_btn": "创建清单",
+  "pc.home_n": {
+    "other": "{count} 人在家"
+  },
+  "pc.unknown": "未知"
 }

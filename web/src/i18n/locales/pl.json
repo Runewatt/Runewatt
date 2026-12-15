@@ -4322,6 +4322,8 @@
   "ctb.slideshow": "Obrazy z albumu, folderu lub adresu internetowego, jeden po drugim.",
   "ct.todo": "Lista zadań",
   "ctb.todo": "Wspólna lista, jak lista zakupów: dopisuj i odhaczaj z dowolnego ekranu.",
+  "ct.people": "Kto jest w domu",
+  "ctb.people": "Wszyscy w skrócie: kto jest w domu, kto wyszedł i od kiedy.",
   "pu.sign_in": "Zaloguj się, aby korzystać z tego interfejsu",
   "pu.closed": "Interfejs zamknięty",
   "pu.unavailable": "Akcja niedostępna",
@@ -5383,5 +5385,12 @@
   "tdc.make": "Nowa lista",
   "tdc.make_name": "Nazwa",
   "tdc.make_ph": "Zakupy",
-  "tdc.make_btn": "Utwórz listę"
+  "tdc.make_btn": "Utwórz listę",
+  "pc.home_n": {
+    "one": "{count} w domu",
+    "few": "{count} w domu",
+    "many": "{count} w domu",
+    "other": "{count} w domu"
+  },
+  "pc.unknown": "Nieznane"
 }

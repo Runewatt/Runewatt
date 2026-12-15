@@ -4113,6 +4113,8 @@
   "ctb.slideshow": "Bir albümden, klasörden ya da web adresinden görseller, birbiri ardına.",
   "ct.todo": "Yapılacaklar listesi",
   "ctb.todo": "Alışveriş listesi gibi ortak bir liste: her ekrandan ekleyin ve işaretleyin.",
+  "ct.people": "Kim evde",
+  "ctb.people": "Herkes bir bakışta: kim evde, kim dışarıda ve ne zamandan beri.",
   "pu.sign_in": "Bu arayüzü kullanmak için oturum açın",
   "pu.closed": "Arayüz kapandı",
   "pu.unavailable": "İşlem kullanılamıyor",
@@ -5093,5 +5095,10 @@
   "tdc.make": "Yeni liste",
   "tdc.make_name": "Ad",
   "tdc.make_ph": "Alışveriş",
-  "tdc.make_btn": "Listeyi oluştur"
+  "tdc.make_btn": "Listeyi oluştur",
+  "pc.home_n": {
+    "one": "{count} evde",
+    "other": "{count} evde"
+  },
+  "pc.unknown": "Bilinmiyor"
 }

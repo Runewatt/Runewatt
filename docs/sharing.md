@@ -45,7 +45,10 @@ the router starts (`web/src/share/capture.ts`).
   more than whoever last saved the dashboard. Revoking the maker's token turns its links off, and
   so does that token expiring.
 - **Nothing else.** A link can't list other dashboards, export, edit, mint tokens, read the
-  activity log, or see the home's location. `get_config` is trimmed to name, units, time zone,
+  activity log, or see the home's location. People and trackers reach a link without their
+  position (latitude, longitude, GPS accuracy, altitude, course, speed), in states, changes and
+  history alike, unless a map card on its dashboard shows them: a Who's home card says "Home" or
+  "At Work", never where someone is. `get_config` is trimmed to name, units, time zone,
   language and version. `get_services` lists only what the link may call. `auth/current_user`
   returns the link's name, never the owner's.
 - **Activity.** Changes made through a link show "Guest link" as the person, with the link's name
