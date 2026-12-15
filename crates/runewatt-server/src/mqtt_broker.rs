@@ -1304,7 +1304,10 @@ impl Broker {
     ///
     /// Whatever is retained under those topics is forgotten: anyone could have left a message
     /// there before they were reserved, for the program to find when it subscribes, or for
-    /// Runewatt to read as the program's status (v0.4 review).
+    /// Runewatt to read as the program's status (v0.4 review). So are retained announcements
+    /// of entities on those topics, which nobody else could hear or reach: ones left from
+    /// before the topics were reserved stay otherwise, as Zigbee2MQTT doesn't announce again
+    /// what it finds announced already. Subscribers hear those go.
     pub fn reserve(&self, username: &str, filters: &[&str], publish_only: &[&str]) -> anyhow::Result<String> {
         let filters: Vec<String> = filters.iter().map(ToString::to_string).collect();
         let publish_only: Vec<String> = publish_only.iter().map(ToString::to_string).collect();
@@ -1320,7 +1323,9 @@ impl Broker {
             filters.iter().chain(&old_filters).any(|f| reserved_matches(f, t))
                 || publish_only.iter().chain(&old_publish).any(|f| topic_matches(f, t))
         };
-        let planted: Vec<String> = st.retained.keys().filter(|t| covered(t)).cloned().collect();
+        let dead = |t: &str, m: &Retained| dead_announcement(t, &m.payload, &filters);
+        let planted: Vec<String> =
+            st.retained.iter().filter(|(t, m)| covered(t) || dead(t, m)).map(|(t, _)| t.clone()).collect();
         if let Some(s) = store.as_mut() {
             let unsaved = std::mem::take(&mut st.unsaved);
             drop(st);
@@ -1333,10 +1338,20 @@ impl Broker {
         }
         // Anything retained there meanwhile (a will) was never saved: the store was held.
         st.unsaved.retain(|(t, ..)| !covered(t));
-        let planted: Vec<String> = st.retained.keys().filter(|t| covered(t)).cloned().collect();
-        for t in planted {
+        let planted: Vec<(String, bool)> = st
+            .retained
+            .iter()
+            .filter_map(|(t, m)| {
+                let gone = dead(t, m);
+                (covered(t) || gone).then(|| (t.clone(), gone))
+            })
+            .collect();
+        for (t, gone) in planted {
             if let Some(old) = st.retained.remove(&t) {
                 st.retained_bytes -= old.payload.len() + t.len();
+            }
+            if gone && !covered(&t) {
+                st.route_saved(&t, &[], true, 0);
             }
         }
         if let Some(r) = st.reserved.iter_mut().find(|r| r.username == username) {
@@ -2105,6 +2120,25 @@ mod tests {
         let (mut other, _orx) = connected(&b, "tasmota");
         other.feed(&publish(version, r#"{"state_topic":"zigbee2mqtt/bridge/info"}"#, true));
         assert!(b.retained(version).is_some());
+    }
+
+    /// Announcements retained before the topics were reserved go when they are, and whoever
+    /// listens hears them go: Zigbee2MQTT won't announce again what it finds announced.
+    #[test]
+    fn dead_announcements_from_before_a_reservation_go_with_it() {
+        let b = broker(true);
+        let version = "homeassistant/sensor/z2m/version/config";
+        let online = "homeassistant/binary_sensor/z2m/connection_state/config";
+        let (mut old, _orx) = connected(&b, "zigbee2mqtt");
+        old.feed(&publish(version, r#"{"state_topic":"zigbee2mqtt/bridge/info"}"#, true));
+        old.feed(&publish(online, r#"{"state_topic":"zigbee2mqtt/bridge/state"}"#, true));
+        let (mut ha, harx) = connected(&b, "plugin");
+        ha.feed(&subscribe(1, &["homeassistant/#"]));
+        drain(&harx);
+        b.reserve("runewatt-zigbee", &["zigbee2mqtt/bridge/request/#", "zigbee2mqtt/bridge/info"], &[]).unwrap();
+        assert!(b.retained(version).is_none());
+        assert!(b.retained(online).is_some(), "bridge/state is everyone's");
+        assert_eq!(drain(&harx), vec![publish_packet(version, b"", false, 0, 0)]);
     }
 
     /// Connections waiting for CONNECT count by address, and an IPv6 address by its /64.
