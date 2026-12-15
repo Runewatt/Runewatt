@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.40 (2026-12-14)
+
+- Settings › Logs keeps each message's time on one line: the time and level columns now fit the longest entry in the language shown, instead of a fixed width that pushed "PM" onto a line of its own.
+
 ## v0.9.39 (2026-12-14)
 
 - UniFi Protect 0.2.1: camera pictures load again when the Protect account may not change cameras. Turning a camera's live stream on failed and took its snapshot with it, so camera cards stayed blank or frozen; the picture now shows and the log says once why there is no live video.
