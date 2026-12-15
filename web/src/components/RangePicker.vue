@@ -49,7 +49,7 @@ function setEnd(v: string) {
 </script>
 
 <template>
-  <div class="range">
+  <div class="range-picker">
     <div class="kinds" role="radiogroup" v-roving :aria-label="t('rng.label')">
       <button
         v-for="p in [...presets, 'custom' as const]"
@@ -82,7 +82,7 @@ function setEnd(v: string) {
 </template>
 
 <style scoped>
-.range {
+.range-picker {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -146,6 +146,11 @@ function setEnd(v: string) {
 @media (max-width: 520px) {
   .kind {
     padding: 0 10px;
+  }
+  /* Two rows of choices read as a panel, not a stretched pill. */
+  .kinds {
+    width: 100%;
+    border-radius: var(--radius-m);
   }
   .custom,
   .custom label {
