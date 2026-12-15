@@ -5,6 +5,7 @@ import NewPip from '@/components/NewPip.vue'
 import type { IconName } from '@/components/icons'
 import { themeFamilies, type ThemeFamily } from '@/themes/families'
 import ThemePreview from '@/components/settings/ThemePreview.vue'
+import SkyPreview from '@/skyscape/SkyPreview.vue'
 import { useThemeStore, type ThemeMode } from '@/stores/theme'
 import { useAccounts } from '@/stores/accounts'
 import { useThemePacks } from '@/themes/packSync'
@@ -165,7 +166,7 @@ const sample = JSON.stringify(
     <div class="slots">
       <section v-for="s in slots" :key="s.scheme" class="slot" :class="{ showing: theme.scheme === s.scheme }" :aria-labelledby="`slot-${s.scheme}`">
         <header class="slot-head">
-          <h2 :id="`slot-${s.scheme}`">{{ s.title }}<NewPip v-if="s.scheme === 'light'" :ids="['theme-controls', 'theme-styles-2', 'theme-styles', 'themes-art']" /><NewPip id="theme-palettes" /></h2>
+          <h2 :id="`slot-${s.scheme}`">{{ s.title }}<NewPip v-if="s.scheme === 'light'" :ids="['theme-controls', 'theme-styles-2', 'theme-styles', 'themes-art']" /><NewPip id="theme-palettes" /><NewPip v-if="s.scheme === 'dark'" id="skyscape" /></h2>
           <span class="pill pill-accent" :class="{ active: theme.scheme === s.scheme }">{{ t('ap.showing') }}</span>
         </header>
         <p class="hint">{{ s.sub }} {{ t('ap.style_hint') }}</p>
@@ -193,6 +194,8 @@ const sample = JSON.stringify(
       </section>
     </div>
     <p class="hint more-themes">{{ t('ap.more_themes') }} <RouterLink to="/plugins?browse=theme">{{ t('ap.more_themes_link') }}</RouterLink><NewPip :ids="['hana', 'nightwire', 'shipboard', 'farmhouse-modern', 'theme-fonts-shapes', 'cassette-futurism', 'theme-packs-styles']" /></p>
+
+    <SkyPreview />
 
     <section class="language" aria-labelledby="lang-h">
       <h2 id="lang-h">{{ t('language.title') }}<NewPip id="web-language" /></h2>

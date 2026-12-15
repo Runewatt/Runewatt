@@ -41,6 +41,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'skyscape', date: '2026-12-15', where: '/settings', crumb: ['Settings', 'Appearance'],
+    title: 'Skyscape: the live sky behind your home',
+    body: 'A new dark theme draws the sky over your home as it is right now: the sun and moon where they really are, stars at night, and the weather outside, from passing clouds to rain, snow, fog and lightning. Rain beads on the tops of cards and drips off their corners, snow settles on them, and they cast soft shadows in the sun. Pick Skyscape under Dark theme, then try other weather and hours under Sky preview. Text stays as readable as in any theme, and the sky holds still when your device asks for less motion.',
+  },
+  {
     id: 'spotify', date: '2026-12-15', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
     title: 'Spotify on your speakers, from the dashboard',
     body: 'The new Spotify plugin shows what Spotify is playing on your phone, computer, Sonos, Cast speakers or TV, with the album art, and with Spotify Premium plays, pauses, skips, seeks and sets the volume, shuffle and repeat. Pick the speaker to play on from the card, and start your playlists, or anything you search for, from its Play on Spotify page. It signs in to a Spotify developer app of your own.',

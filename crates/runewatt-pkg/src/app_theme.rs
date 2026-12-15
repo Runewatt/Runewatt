@@ -93,7 +93,7 @@ pub const FONT_CHOICES: &[&str] = &[
 ];
 pub const BACKDROP_PATTERNS: &[&str] = &[
     "mesh", "stars", "grid", "dots", "stripes", "checker", "sunset", "grain", "halftone", "shapes", "terrazzo",
-    "sunburst", "waves", "columns", "cells", "bands",
+    "sunburst", "waves", "columns", "cells", "bands", "skyscape",
 ];
 pub const BORDER_STYLES: &[&str] = &["line", "bevel", "brutal", "double", "dashed", "engraved", "rule"];
 /// `staggered` is a chamfer whose cut corners alternate from one card to the next.

@@ -162,7 +162,7 @@ function elevationVars(level: number, dark: boolean, style: ShadowStyle = 'soft'
 const PATTERN_SIZE = {
   grid: 32, dots: 22, stripes: 24, checker: 32, stars: 140, sunset: 48, mesh: 0,
   grain: 10, halftone: 14, shapes: 160, terrazzo: 120, sunburst: 0, waves: 32, columns: 96, cells: 48,
-  bands: 14,
+  bands: 14, skyscape: 0,
 } as const
 
 /**
@@ -304,6 +304,13 @@ export function pageArt(b: NonNullable<Theme['backdrop']>): { image: string; siz
       // below the middle. Every band is a field text can sit on.
       const stops = c.map((col, i) => `${col} calc(58% + ${i * s}px) calc(58% + ${(i + 1) * s}px)`).join(', ')
       add(full, `linear-gradient(180deg, transparent 0 58%, ${stops}, transparent calc(58% + ${c.length * s}px))`)
+      break
+    }
+    case 'skyscape': {
+      // The live sky is drawn over this by the app (src/skyscape); this is what shows before it
+      // starts and in theme previews: night above, the brightest glow at the horizon, the land.
+      const [night, glow = night, land = glow] = c
+      add(full, `linear-gradient(180deg, ${night} 0%, ${glow} 68%, ${land} 71%, ${land} 100%)`)
       break
     }
   }

@@ -394,6 +394,7 @@ the repeating ones.
 | `columns` | First: column rules, `size` px apart with a gutter. Second: tints every other column. The rest: faint glows. |
 | `cells` | Round cells packed like a honeycomb, `size` px apart. First: their outlines. Second: their fill. The rest: faint glows behind. |
 | `bands` | Racing stripes: a band of each color, `size` px tall (14 by default), across the page a little below the middle. |
+| `skyscape` | The live sky over the home, drawn by the app with WebGPU: the sun, moon and stars where they really are, and the weather outside (clouds, rain, snow, fog, lightning), with rain beading and snow settling on the tops of cards. First: the night tint. Second: the brightest the sky may get. Third: the land. Everything that fills an area stays between the darkest and brightest of them; only small bright marks (the sun, moon, stars, glints) go past. Without WebGPU, a gradient for the hour and the weather. |
 
 Colors that fill areas have to keep `ink` at 4.5:1. Thin marks (stars, grid lines, dots, halftone
 dots, rays, arcs, column rules, cell outlines, grain and chips, and the sunset's grid) don't, since

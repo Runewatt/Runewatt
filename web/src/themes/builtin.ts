@@ -918,6 +918,26 @@ for (const palette of glassPalettes) {
 }
 BUILTIN_THEMES.push(...extraPalettes(BUILTIN_THEMES))
 
+// Skyscape: clear glass over the live sky at the home (src/skyscape draws it). The backdrop's
+// colors bound how dark and bright the sky may get: the night tint, the brightest daylight (so
+// muted text keeps 4.5:1 on a noon sky) and the land.
+BUILTIN_THEMES.push({
+  ...frosted,
+  id: 'skyscape',
+  name: 'Skyscape',
+  description: 'The live sky over your home: sun, moon, stars and the weather outside, with rain beading on the cards.',
+  tokens: {
+    ...frosted.tokens,
+    bg: '#070B18', surface: '#141C30', 'surface-2': '#1E2840', 'surface-3': '#2A3654', line: '#3C4A6E',
+    ink: '#F4F6FF', 'ink-muted': '#D8DFEF', accent: '#FFD592', 'accent-ink': '#1C1306', on: '#FFD592',
+    focus: '#FFE6BD', glow: '#FFD592', warn: '#FFB070', 'state-light': '#FFD592',
+  },
+  effects: { glow: 1, elevation: 2 },
+  backdrop: { pattern: 'skyscape', colors: ['#070C1F', '#3A619A', '#05080A'] },
+  // Light glass: the sky moves behind it, and a smaller blur costs less to redraw.
+  glass: { opacity: 0.55, blur: 12 },
+})
+
 // Counter-colors: notices should stand apart from the palette's surfaces and primary controls.
 const NOTICE_COLORS: Record<string, string> = {
   porcelain: '#B14B12', // burnt orange against cobalt
@@ -945,6 +965,7 @@ const NOTICE_COLORS: Record<string, string> = {
   'frosted-lagoon': '#FFAEBD', // coral pink against teal
   'frosted-ember': '#8DDFEE', // glacial cyan against copper
   'frosted-moonstone': '#F2CB7C', // champagne against silver-blue
+  skyscape: '#A9E4FF', // sky blue against sunlit gold
 }
 for (const theme of BUILTIN_THEMES) {
   theme.tokens.selection = theme.tokens.accent

@@ -6,10 +6,10 @@ import { migrate, resolveActive } from '@/stores/theme'
 import { MOVED_THEMES } from './moved'
 
 describe('built-in themes', () => {
-  it('ships twenty-seven light and twenty-eight dark palettes with unique ids', () => {
+  it('ships twenty-seven light and twenty-nine dark palettes with unique ids', () => {
     expect(BUILTIN_THEMES.filter((t) => t.scheme === 'light')).toHaveLength(27)
-    expect(BUILTIN_THEMES.filter((t) => t.scheme === 'dark')).toHaveLength(28)
-    expect(new Set(BUILTIN_THEMES.map((t) => t.id)).size).toBe(55)
+    expect(BUILTIN_THEMES.filter((t) => t.scheme === 'dark')).toHaveLength(29)
+    expect(new Set(BUILTIN_THEMES.map((t) => t.id)).size).toBe(56)
     // The era styles ship as theme packs now (themes/moved.ts).
     for (const id of Object.keys(MOVED_THEMES)) expect(BUILTIN_THEMES.some((t) => t.id === id), id).toBe(false)
   })

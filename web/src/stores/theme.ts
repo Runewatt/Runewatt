@@ -27,6 +27,7 @@ const BUILTIN_TEXT: Record<string, Key> = {
   'phosphor': 'th.phosphor',
   'synthwave': 'th.synthwave',
   'blueprint': 'th.blueprint',
+  'skyscape': 'th.skyscape',
 }
 
 export type ThemeMode = 'light' | 'dark' | 'system'

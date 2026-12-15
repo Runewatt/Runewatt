@@ -17,6 +17,7 @@ import DemoStrip from '@/components/DemoStrip.vue'
 import LocationNudge from '@/components/LocationNudge.vue'
 import NewsTray from '@/components/NewsTray.vue'
 import NotesTray from '@/components/NotesTray.vue'
+import Skyscape from '@/skyscape/Skyscape.vue'
 import OfflinePage from '@/components/OfflinePage.vue'
 import LoginView from '@/views/LoginView.vue'
 import SetupView from '@/views/SetupView.vue'
@@ -131,6 +132,7 @@ function onKey(e: KeyboardEvent) {
     <NotesTray />
   </div>
   <ToastHost />
+  <Skyscape />
 </template>
 
 <style scoped>

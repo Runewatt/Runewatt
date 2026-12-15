@@ -125,10 +125,14 @@ export function isFamilyName(v: unknown): v is string {
  * - columns: a layout grid of columns and gutters, every other column tinted
  * - cells: round cells packed like a honeycomb
  * - bands: racing stripes, a band of each color `size` px tall across the page below the middle
+ * - skyscape: the live sky over the home (sun, moon and stars where they are, the weather
+ *   outside), drawn by the app with WebGPU (src/skyscape) and kept between the darkest and the
+ *   brightest of the colors; the colors are the night tint, the brightest the sky may get, and
+ *   the land. Without WebGPU it's a gradient for the hour and the weather.
  */
 export const BACKDROP_PATTERNS = [
   'mesh', 'stars', 'grid', 'dots', 'stripes', 'checker', 'sunset',
-  'grain', 'halftone', 'shapes', 'terrazzo', 'sunburst', 'waves', 'columns', 'cells', 'bands',
+  'grain', 'halftone', 'shapes', 'terrazzo', 'sunburst', 'waves', 'columns', 'cells', 'bands', 'skyscape',
 ] as const
 export type BackdropPattern = (typeof BACKDROP_PATTERNS)[number]
 
