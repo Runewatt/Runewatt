@@ -43,11 +43,11 @@ const note = computed(() => sectionNote(props.section.cards, hass.entities))
 const cond = useConditionContext()
 const shown = computed(() => allHold(props.section.visible, cond.value))
 const icon = computed(() => (props.section.icon && (props.section.icon in ICONS || props.section.icon.includes(':')) ? (props.section.icon as IconName) : null))
-// The generated "Whole home" section is no room, in whatever language its title was written.
+// A section named after a room drops the room from its tiles' names ("Kitchen Lamp" reads "Lamp");
+// one named for a kind ("Lights", "Whole home") isn't a room.
 const areaName = computed(() => {
-  const s = props.section
-  const wholeHome = s.id === 'whole-home' || s.title === 'Whole home' || s.title === t('gh.whole_home')
-  return s.title && !wholeHome ? s.title : undefined
+  const title = props.section.title?.trim().toLowerCase()
+  return title ? (hass.areas ?? []).find((a) => a.name.trim().toLowerCase() === title)?.name : undefined
 })
 
 function setSpan(n: number) {

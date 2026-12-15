@@ -83,6 +83,11 @@ const w = computed(() => Math.min(props.card.w ?? 1, props.cols))
 const h = computed(() => props.card.h ?? 1)
 const vars = computed(() => (props.compiled ? props.compiled.card(props.card.type, props.card.theme_overrides) : {}))
 const entity = computed(() => (props.card.entity ? hass.entities[props.card.entity] : undefined))
+// A tile with its own title shows it in place of the entity's name ("Patio Speakers" among others).
+const tileEntity = computed(() => {
+  const e = entity.value
+  return e && props.card.title ? { ...e, attributes: { ...e.attributes, friendly_name: props.card.title } } : e
+})
 // The grip moves the card from the keyboard too: arrows one place, Home and End to either end.
 const STEPS: Record<string, number> = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1, Home: -Infinity, End: Infinity }
 function gripKey(ev: KeyboardEvent) {
@@ -104,7 +109,7 @@ const label = computed(() => props.card.title || (entity.value?.attributes.frien
   >
     <div class="content" :inert="editing || undefined">
       <template v-if="card.type === 'tile'">
-        <EntityCard v-if="entity" :entity="entity" :area-name="areaName" class="fill" />
+        <EntityCard v-if="tileEntity" :entity="tileEntity" :area-name="areaName" class="fill" />
         <CardMissing v-else :entity="card.entity" />
       </template>
       <TapSurface v-else-if="wrapsTap" :card="card">

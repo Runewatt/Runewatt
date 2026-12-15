@@ -23,10 +23,19 @@ export function tileCode(entityId: string): string {
   return `${domain[0]!.toUpperCase()}-${String(h % 100).padStart(2, '0')}`
 }
 
+/**
+ * The name to show. Shown under its area, the area's name is left off the front ("Kitchen
+ * Lamp" is "Lamp"), unless what's left is only a number: "Kitchen 1" stays whole. A word said
+ * twice at the start, from a device and entity both named after the place ("Pool Pool
+ * Heater"), is said once.
+ */
 export function entityName(e: HassEntity, areaName?: string): string {
-  const raw = typeof e.attributes.friendly_name === 'string' && e.attributes.friendly_name ? e.attributes.friendly_name : prettyObjectId(e.entity_id)
+  let raw = typeof e.attributes.friendly_name === 'string' && e.attributes.friendly_name ? e.attributes.friendly_name : prettyObjectId(e.entity_id)
+  const twice = /^(\S+) (\S+)(?= )/.exec(raw)
+  if (twice && twice[1]!.toLowerCase() === twice[2]!.toLowerCase()) raw = raw.slice(twice[1]!.length + 1)
   if (areaName && raw.toLowerCase().startsWith(areaName.toLowerCase() + ' ') && raw.length > areaName.length + 1) {
     const rest = raw.slice(areaName.length + 1)
+    if (/^[\d\s#.-]+$/.test(rest)) return raw
     return rest.charAt(0).toUpperCase() + rest.slice(1)
   }
   return raw

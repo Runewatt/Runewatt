@@ -6,7 +6,7 @@ import type { HassEntities, HassEntity } from '@/ha/types'
 import type { IconName } from '@/components/icons'
 import { locale, t, type Key } from '@/i18n'
 import { domainOf, entityName, formatNumber } from '@/utils/entity'
-import { CARD_TYPES, type Card, type CardAction, type CardType, type Condition, type Dashboard, type Section, type TapAction } from './types'
+import { CARD_TYPES, type Card, type CardAction, type CardType, type Condition, type Dashboard, type TapAction } from './types'
 import { normalizeHex, validAssetRef, validateOverride, type Checked } from './theme'
 import { ENTITY_COLOR, SEVERITY_ENDS } from './meter'
 import { MAP_DOMAINS } from './map'
@@ -970,84 +970,6 @@ export function defaultSize(type: CardType, entity?: string): { w: number; h: nu
 export function emptyAction(entity?: string): CardAction {
   const d = entity ? domainOf(entity) : 'light'
   return { label: t('dv.turn_off'), service: `${d}.turn_off`, target: { entity_id: entity ? [entity] : [] } }
-}
-
-// ------------------------------------------------------------------ generated home
-
-const ORDER = ['camera', 'climate', 'media_player', 'light', 'switch', 'fan', 'input_boolean', 'cover', 'lock', 'binary_sensor', 'sensor', 'weather']
-const HIDDEN = new Set(['scene', 'automation', 'script', 'zone', 'person', 'sun', 'update', 'device_tracker', 'conversation', 'tts', 'event', 'button'])
-const rank = (id: string) => {
-  const i = ORDER.indexOf(domainOf(id))
-  return i === -1 ? 99 : i
-}
-
-export interface AreaInput {
-  areas: { area_id: string; name: string }[]
-  groups: Map<string, HassEntity[]>
-  ungrouped: HassEntity[]
-}
-
-const sectionId = (s: string) => slugify(s).replace(/^-/, '') || 'section'
-
-// A generated section's title by domain, in the page's language (other domains show their own name).
-const DOMAIN_SECTION: Record<string, Key> = {
-  camera: 'gh.camera',
-  climate: 'gh.climate',
-  media_player: 'gh.media_player',
-  light: 'hp.g_light',
-  switch: 'hp.g_switch',
-  fan: 'hp.g_fan',
-  input_boolean: 'gh.input_boolean',
-  cover: 'gh.cover',
-  lock: 'gh.lock',
-  binary_sensor: 'hp.g_binary_sensor',
-  sensor: 'hp.g_sensor',
-  weather: 'gh.weather',
-}
-
-/** The Home dashboard Runewatt shows until the owner saves their own: one section per area. */
-export function generateHome(input: AreaInput): Dashboard {
-  const visible = (e: HassEntity) => !HIDDEN.has(domainOf(e.entity_id))
-  const sort = (list: HassEntity[]) => list.filter(visible).sort((a, b) => rank(a.entity_id) - rank(b.entity_id) || a.entity_id.localeCompare(b.entity_id))
-  const sections: Section[] = []
-  const used = new Set<string>()
-  const toCards = (list: HassEntity[]): Card[] =>
-    sort(list)
-      .slice(0, MAX_CARDS_PER_SECTION)
-      .map((e) => {
-        let id = `c-${e.entity_id.replace(/[^a-z0-9_]/g, '-')}`.slice(0, 40)
-        while (used.has(id)) id = `${id.slice(0, 36)}-${used.size}`
-        used.add(id)
-        // A camera gets the picture card: a snapshot here, live video when opened.
-        const type = domainOf(e.entity_id) === 'camera' ? ('image' as const) : ('tile' as const)
-        return { id, type, entity: e.entity_id, ...defaultSize(type, e.entity_id) }
-      })
-  const secIds = new Set<string>()
-  // `idBase` keeps a section's id the same whatever language its title is in.
-  const addSection = (title: string, list: HassEntity[], idBase = title) => {
-    const cards = toCards(list)
-    if (!cards.length || sections.length >= MAX_SECTIONS) return
-    let id = sectionId(idBase)
-    while (secIds.has(id)) id = `${id}-x`
-    secIds.add(id)
-    sections.push({ id, title, columns: 6, cards })
-  }
-  if (input.areas.length) {
-    for (const a of input.areas) if (input.groups.has(a.area_id)) addSection(a.name, input.groups.get(a.area_id)!)
-    addSection(t('gh.whole_home'), input.ungrouped, 'whole home')
-  } else {
-    const byDomain = new Map<string, HassEntity[]>()
-    for (const e of input.ungrouped.filter(visible)) {
-      const d = domainOf(e.entity_id)
-      if (!byDomain.has(d)) byDomain.set(d, [])
-      byDomain.get(d)!.push(e)
-    }
-    for (const [d, list] of [...byDomain].sort((a, b) => rank(a[0] + '.x') - rank(b[0] + '.x'))) {
-      const english = d.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()) + 's'
-      addSection(DOMAIN_SECTION[d] ? t(DOMAIN_SECTION[d]) : english, list, english)
-    }
-  }
-  return { format: 1, id: 'home', title: t('nav.home'), icon: 'home', sections, generated: true }
 }
 
 /** One-line note shown next to a section title. */

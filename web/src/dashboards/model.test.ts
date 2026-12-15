@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HassEntities, HassEntity } from '@/ha/types'
-import { cardEntities, dashboardActions, generateHome, parseTemplate, renderTemplate, validateDashboard, validIconName } from './model'
+import { cardEntities, dashboardActions, parseTemplate, renderTemplate, validateDashboard, validIconName } from './model'
 import type { Dashboard } from './types'
 
 const ent = (id: string, state: string, attributes: Record<string, unknown> = {}): HassEntity => ({
@@ -85,28 +85,7 @@ describe('templates', () => {
   })
 })
 
-describe('generated home', () => {
-  it('makes one section per area with wide climate and media tiles', () => {
-    const living = [ent('light.lamp', 'on'), ent('climate.living', 'heat'), ent('media_player.tv', 'off'), ent('scene.night', 'x')]
-    const d = generateHome({ areas: [{ area_id: 'living', name: 'Living room' }], groups: new Map([['living', living]]), ungrouped: [ent('sensor.power', '100')] })
-    expect(d.generated).toBe(true)
-    expect(d.sections.map((s) => s.title)).toEqual(['Living room', 'Whole home'])
-    const cards = d.sections[0]!.cards
-    expect(cards.map((c) => c.entity)).toEqual(['climate.living', 'media_player.tv', 'light.lamp'])
-    expect(cards[0]!.w).toBe(2)
-    const { generated, ...rest } = d
-    void generated
-    expect(validateDashboard(rest).ok).toBe(true)
-  })
-  it('puts cameras first, in a big picture card', () => {
-    const d = generateHome({ areas: [], groups: new Map(), ungrouped: [ent('light.lamp', 'on'), ent('camera.porch', 'idle')] })
-    const cam = d.sections.flatMap((s) => s.cards).find((c) => c.entity === 'camera.porch')!
-    expect(d.sections[0]!.title).toBe('Cameras')
-    expect(cam).toMatchObject({ type: 'image', w: 2, h: 2 })
-    const { generated, ...rest } = d
-    void generated
-    expect(validateDashboard(rest).ok).toBe(true)
-  })
+describe('camera picture cards', () => {
   it('accepts camera_view auto or live on a camera picture card', () => {
     const doc = (camera_view: unknown) => ({ format: 1, id: 'p', title: 'P', sections: [{ id: 's', cards: [{ id: 'c', type: 'image', entity: 'camera.porch', options: { camera_view } }] }] })
     expect(validateDashboard(doc('live')).ok).toBe(true)

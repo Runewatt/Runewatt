@@ -41,6 +41,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'home-layout', date: '2026-12-14', where: '/', crumb: ['Home'],
+    title: 'A Home page laid out from what you have',
+    body: 'Until you save your own, Home now leads with what\'s happening (open doors, leaks, people home) beside the weather, then up to six cameras with the doorbell first, then the thermostats together. Each room with two or more things to control gets its own section, and the rest are grouped by kind: speakers and TVs, lights, shades, switches. Sensors and settings stay in Entities instead of burying the controls, and something with no room set that\'s named for one, like Pool Pump, goes with that room.',
+  },
+  {
     id: 'redfish-logins', date: '2026-12-14', where: '/plugins', crumb: ['Plugins', 'Installed'],
     title: 'A login for each server\'s BMC',
     body: 'Server management (Redfish) now takes each BMC with its own address, user name and password, and its own certificate fingerprint if you pin one, so BMCs with different logins work side by side. Add and remove BMCs in the plugin\'s settings; a saved password stays with its BMC and is asked for again when the address or user name changes. Settings from before keep working until you add BMCs to the new list. BMCs that redirect their requests, or refuse to list all their servers at once, are read too.',
