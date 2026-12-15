@@ -125,6 +125,9 @@ jobs:
       # Server addresses, token sign-in, answer checks, library items, speaker checks and play plans.
       - name: Subsonic unit tests (native)
         run: cargo test --manifest-path plugins/Cargo.toml -p subsonic --lib --target x86_64-unknown-linux-gnu --locked
+      # OPACK encoding and limits, Companion framing and encryption, discovery, commands and status.
+      - name: Apple TV unit tests (native)
+        run: cargo test --manifest-path plugins/Cargo.toml -p apple-tv --lib --target x86_64-unknown-linux-gnu --locked
       # Email settings, recipients and message fields.
       - name: Email unit tests (native)
         run: cargo test --manifest-path plugins/Cargo.toml -p email --lib --target x86_64-unknown-linux-gnu --locked

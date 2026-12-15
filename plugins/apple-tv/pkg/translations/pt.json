@@ -1,0 +1,50 @@
+{
+  "name": "Apple TV",
+  "description": "Apple TVs da sua rede local, pelo protocolo Companion que os apps de controle remoto da Apple usam. Um player para cada uma: ligar e desligar, reproduzir, pausar, próxima e anterior, volume em passos (e um nível quando a Apple TV informa um) e os apps dela como fontes. Um controle remoto com todos os botões do Siri Remote. Pareia com o PIN de 4 dígitos que a Apple TV mostra e fala com ela diretamente, de forma criptografada. Não mostra o que está tocando: a Apple TV só informa isso pelo AirPlay.",
+  "capabilities": {
+    "lan:discover:mdns:_companion-link._tcp.local.": "Encontra as Apple TVs da sua rede local. iPhones, iPads, Macs e HomePods também respondem; eles são ignorados.",
+    "lan:tcp:{discovered}:{discovered}": "Pareia com as Apple TVs encontradas e as controla, na porta que cada uma anuncia."
+  },
+  "config": {
+    "pair_device": {
+      "title": "Apple TV para parear",
+      "description": "O nome, como a Apple TV o mostra nos ajustes dela. Só é necessário enquanto houver mais de uma Apple TV sem parear, ou para parear uma de novo."
+    },
+    "pin": {
+      "title": "PIN",
+      "description": "Os 4 dígitos que a Apple TV mostra depois de Iniciar pareamento. Usado uma vez, para parear."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Conexão",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Precisa de configuração",
+          "needs_pairing": "Aguardando o PIN",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "As Apple TVs são encontradas na rede sozinhas; não há endereço para digitar. Cada uma é pareada uma vez com o PIN de 4 dígitos que mostra na tela, e o Runewatt guarda as chaves de pareamento no próprio armazenamento. Até sete Apple TVs ficam conectadas; as demais são acessadas quando um comando é enviado.",
+    "steps": {
+      "0": "Ligue a Apple TV e confirme que ela está na mesma rede que o Runewatt.",
+      "1": "Se houver mais de uma Apple TV sem parear, escolha uma em Apple TV para parear e salve.",
+      "2": "Escolha Iniciar pareamento. A Apple TV mostra um PIN de 4 dígitos.",
+      "3": "Digite-o como PIN e salve. O pareamento termina sozinho; se não terminar, escolha Concluir pareamento."
+    },
+    "actions": {
+      "apple_tv.start_pairing": {
+        "title": "Iniciar pareamento",
+        "description": "Pede um PIN à Apple TV. Ela mostra quatro dígitos; digite-os em até 5 minutos."
+      },
+      "apple_tv.finish_pairing": {
+        "title": "Concluir pareamento",
+        "description": "Pareia com o PIN salvo nas Configurações."
+      }
+    }
+  }
+}

@@ -79,6 +79,10 @@ and now-playing sensors, playing on speakers through the server's media relay
 (`runewatt:media-relay@0.1.0`, so a speaker never sees the server's sign-in), native unit tests
 and harness tests against a fake Subsonic server: 90 integrations and two themes. A live server
 remains untested.
+Apple TV follows: a media player and a remote for each Apple TV over the Companion protocol
+(mDNS discovery, PIN pair-setup, pair-verify and ChaCha20-Poly1305 sessions, OPACK messages),
+with native unit tests and harness tests against a fake Apple TV: 91 integrations and two
+themes. It does not show what is playing (that needs AirPlay). Real Apple TVs remain untested.
 
 | Initially withheld integration | Audit evidence | Requirement to return / current status |
 |---|---|---|
@@ -116,6 +120,7 @@ providers share a test module; the preview module tests only status/contract beh
 |---|---|---|
 | [adguard](../plugins/adguard/src/lib.rs) | [adguard](../crates/runewatt-plugin-harness/tests/plugins/adguard.rs) | Included |
 | [alexa](../plugins/alexa/src/lib.rs) | [contract](../crates/runewatt-plugin-harness/tests/plugins/contract.rs) | Withheld |
+| [apple-tv](../plugins/apple-tv/src/lib.rs) | [apple_tv](../crates/runewatt-plugin-harness/tests/plugins/apple_tv.rs) | Included; real Apple TV verification outstanding |
 | [awair](../plugins/awair/src/lib.rs) | [awair](../crates/runewatt-plugin-harness/tests/plugins/awair.rs) | Included |
 | [bacnet](../plugins/bacnet/src/lib.rs) | [bacnet](../crates/runewatt-plugin-harness/tests/plugins/bacnet.rs) | Included |
 | [ble-sensors](../plugins/ble-sensors/src/lib.rs) | [ble_sensors](../crates/runewatt-plugin-harness/tests/plugins/ble_sensors.rs) | Included |

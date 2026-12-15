@@ -1,0 +1,50 @@
+{
+  "name": "Apple TV",
+  "description": "Lähiverkkosi Apple TV:t Companion-protokollan kautta, jota Applen kaukosäädinsovellukset käyttävät. Mediasoitin jokaiselle: päälle ja pois, toisto, tauko, seuraava ja edellinen, äänenvoimakkuus portaittain (ja tasona, kun Apple TV ilmoittaa sen) ja sen sovellukset lähteinä. Kaukosäädin, jossa on jokainen Siri Remoten painike. Muodostaa pariliitoksen Apple TV:n näyttämällä 4-numeroisella PIN-koodilla ja keskustelee sen kanssa suoraan, salattuna. Se ei näytä, mitä toistetaan: Apple TV kertoo sen vain AirPlayn kautta.",
+  "capabilities": {
+    "lan:discover:mdns:_companion-link._tcp.local.": "Löytää lähiverkkosi Apple TV:t. Myös iPhonet, iPadit, Macit ja HomePodit vastaavat; niihin ei kosketa.",
+    "lan:tcp:{discovered}:{discovered}": "Muodostaa pariliitoksen löytämiinsä Apple TV:ihin ja ohjaa niitä portissa, jonka kukin ilmoittaa."
+  },
+  "config": {
+    "pair_device": {
+      "title": "Liitettävä Apple TV",
+      "description": "Sen nimi sellaisena kuin Apple TV näyttää sen asetuksissaan. Tarvitaan vain, kun useampi kuin yksi Apple TV on liittämättä, tai liitettäessä uudelleen."
+    },
+    "pin": {
+      "title": "PIN",
+      "description": "4 numeroa, jotka Apple TV näyttää Aloita pariliitos -toiminnon jälkeen. Käytetään kerran, liittämiseen."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Yhteys",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Vaatii määritystä",
+          "needs_pairing": "Odottaa PIN-koodia",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Apple TV:t löytyvät verkosta itsestään; osoitetta ei tarvitse kirjoittaa. Kukin liitetään kerran 4-numeroisella PIN-koodilla, jonka se näyttää ruudulla, ja Runewatt säilyttää pariliitosavaimet omassa tallennustilassaan. Enintään seitsemän Apple TV:tä pysyy yhdistettynä; muihin otetaan yhteys, kun komento lähetetään.",
+    "steps": {
+      "0": "Kytke Apple TV päälle ja varmista, että se on samassa verkossa kuin Runewatt.",
+      "1": "Jos useampi kuin yksi Apple TV on liittämättä, valitse yksi kohdassa Liitettävä Apple TV ja tallenna.",
+      "2": "Valitse Aloita pariliitos. Apple TV näyttää 4-numeroisen PIN-koodin.",
+      "3": "Kirjoita se kohtaan PIN ja tallenna. Pariliitos valmistuu itsestään; jos ei, valitse Viimeistele pariliitos."
+    },
+    "actions": {
+      "apple_tv.start_pairing": {
+        "title": "Aloita pariliitos",
+        "description": "Pyytää Apple TV:ltä PIN-koodia. Se näyttää neljä numeroa; kirjoita ne 5 minuutin kuluessa."
+      },
+      "apple_tv.finish_pairing": {
+        "title": "Viimeistele pariliitos",
+        "description": "Muodostaa pariliitoksen asetuksiin tallennetulla PIN-koodilla."
+      }
+    }
+  }
+}

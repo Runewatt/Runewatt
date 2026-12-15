@@ -1,0 +1,50 @@
+{
+  "name": "Apple TV",
+  "description": "Apple TV-er på det lokale nettverket ditt, via Companion-protokollen som Apples fjernkontrollapper bruker. En mediespiller for hver: av og på, spill av, pause, neste og forrige, volum i trinn (og et nivå når Apple TV-en oppgir et) og appene som kilder. En fjernkontroll med alle knappene på Siri Remote. Kobles til med den firesifrede PIN-koden Apple TV-en viser, og snakker direkte og kryptert med den. Viser ikke hva som spilles: det forteller Apple TV-en bare over AirPlay.",
+  "capabilities": {
+    "lan:discover:mdns:_companion-link._tcp.local.": "Finner Apple TV-ene på det lokale nettverket ditt. iPhoner, iPader, Macer og HomePoder svarer også; de blir latt i fred.",
+    "lan:tcp:{discovered}:{discovered}": "Kobler til og styrer Apple TV-ene den fant, på porten hver av dem annonserer."
+  },
+  "config": {
+    "pair_device": {
+      "title": "Apple TV som skal kobles til",
+      "description": "Navnet, slik Apple TV-en viser det i innstillingene sine. Trengs bare mens mer enn én Apple TV ikke er sammenkoblet, eller for å koble til en på nytt."
+    },
+    "pin": {
+      "title": "PIN",
+      "description": "De 4 sifrene Apple TV-en viser etter Start sammenkobling. Brukes én gang, til sammenkoblingen."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Tilkobling",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Må konfigureres",
+          "needs_pairing": "Venter på PIN-koden",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Apple TV-er blir funnet på nettverket av seg selv; det er ingen adresse å skrive inn. Hver kobles sammen én gang med den firesifrede PIN-koden den viser på skjermen, og Runewatt tar vare på sammenkoblingsnøklene i sin egen lagring. Opptil sju Apple TV-er forblir tilkoblet; flere nås når en kommando sendes.",
+    "steps": {
+      "0": "Slå på Apple TV-en og sørg for at den er på samme nettverk som Runewatt.",
+      "1": "Hvis mer enn én Apple TV ikke er sammenkoblet, velg én under Apple TV som skal kobles til, og lagre.",
+      "2": "Velg Start sammenkobling. Apple TV-en viser en firesifret PIN-kode.",
+      "3": "Skriv den inn som PIN og lagre. Sammenkoblingen fullføres av seg selv; hvis ikke, velg Fullfør sammenkobling."
+    },
+    "actions": {
+      "apple_tv.start_pairing": {
+        "title": "Start sammenkobling",
+        "description": "Ber Apple TV-en om en PIN-kode. Den viser fire sifre; skriv dem inn innen 5 minutter."
+      },
+      "apple_tv.finish_pairing": {
+        "title": "Fullfør sammenkobling",
+        "description": "Kobler sammen med PIN-koden som er lagret i Innstillinger."
+      }
+    }
+  }
+}

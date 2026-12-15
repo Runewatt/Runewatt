@@ -4,6 +4,7 @@
 //! One plugin: `cargo test -p runewatt-plugin-harness --test plugins hue::`.
 
 mod adguard;
+mod apple_tv;
 mod awair;
 mod bacnet;
 mod ble_sensors;

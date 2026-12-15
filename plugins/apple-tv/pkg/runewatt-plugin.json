@@ -1,0 +1,82 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.apple-tv",
+  "name": "Apple TV",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": ["runewatt:lan@0.1.0"],
+  "description": "Apple TVs on your local network, over the Companion protocol Apple's remote apps use. A media player for each: on and off, play, pause, next and previous, volume steps (and a level when the Apple TV reports one), and its apps as sources. A remote with every Siri Remote button. Pairs with the 4-digit PIN the Apple TV shows and talks to it directly, encrypted. It does not show what is playing: the Apple TV only tells that over AirPlay.",
+  "authors": ["Runewatt contributors"],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "icon": "assets/icon.svg",
+  "domains": ["apple_tv"],
+  "entity_domains": ["media_player", "remote", "sensor"],
+  "setup": {
+    "instructions": "Apple TVs are found on the network by themselves; there is no address to enter. Each one is paired once with the 4-digit PIN it shows on screen, and Runewatt keeps the pairing keys in its own storage. Up to seven Apple TVs stay connected; any more are reached when a command is sent.",
+    "status_entity": { "domain": "sensor", "unique_id": "connection" },
+    "test_service": "apple_tv.test_connection",
+    "steps": [
+      "Turn on the Apple TV and make sure it is on the same network as Runewatt.",
+      "If more than one Apple TV isn't paired, pick one under Apple TV to pair and save.",
+      "Choose Start pairing. The Apple TV shows a 4-digit PIN.",
+      "Enter it as PIN and save. Pairing finishes by itself; if it doesn't, choose Finish pairing."
+    ],
+    "help_fields": ["pair_device", "pin"],
+    "actions": [
+      { "service": "apple_tv.start_pairing", "title": "Start pairing", "description": "Ask the Apple TV for a PIN. It shows four digits; enter them within 5 minutes." },
+      { "service": "apple_tv.finish_pairing", "title": "Finish pairing", "description": "Pair with the PIN saved in Settings." }
+    ]
+  },
+  "capabilities": [
+    { "capability": "lan:discover:mdns:_companion-link._tcp.local.", "reason": "Finds the Apple TVs on your local network. iPhones, iPads, Macs and HomePods answer too; they are left alone." },
+    { "capability": "lan:tcp:{discovered}:{discovered}", "reason": "Pairs with and controls the Apple TVs it found, on the port each one announces." }
+  ],
+  "discovery": {
+    "mdns": [{ "type": "_companion-link._tcp.local." }]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "pair_device": {
+        "type": "string",
+        "maxLength": 100,
+        "title": "Apple TV to pair",
+        "description": "Its name, as the Apple TV shows it in its settings. Only needed while more than one Apple TV isn't paired, or to pair one again."
+      },
+      "pin": {
+        "type": "string",
+        "maxLength": 4,
+        "pattern": "^[0-9]{0,4}$",
+        "title": "PIN",
+        "description": "The 4 digits the Apple TV shows after Start pairing. Used once, to pair."
+      }
+    }
+  },
+  "translations": {
+    "en": "translations/en.json",
+    "cs": "translations/cs.json",
+    "da": "translations/da.json",
+    "de": "translations/de.json",
+    "el": "translations/el.json",
+    "es": "translations/es.json",
+    "fi": "translations/fi.json",
+    "fr": "translations/fr.json",
+    "it": "translations/it.json",
+    "ja": "translations/ja.json",
+    "ko": "translations/ko.json",
+    "nb": "translations/nb.json",
+    "nl": "translations/nl.json",
+    "pl": "translations/pl.json",
+    "pt-PT": "translations/pt-PT.json",
+    "pt": "translations/pt.json",
+    "sv": "translations/sv.json",
+    "tr": "translations/tr.json",
+    "uk": "translations/uk.json",
+    "zh-Hans": "translations/zh-Hans.json",
+    "zh-Hant": "translations/zh-Hant.json"
+  },
+  "keywords": ["Apple TV", "tvOS", "Siri Remote", "remote", "media", "TV", "local network"],
+  "limits": { "memory_mb": 32, "storage_kb": 256 }
+}

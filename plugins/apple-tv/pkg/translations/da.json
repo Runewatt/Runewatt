@@ -1,0 +1,50 @@
+{
+  "name": "Apple TV",
+  "description": "Apple TV'er på dit lokale netværk via Companion-protokollen, som Apples fjernbetjeningsapps bruger. En medieafspiller for hver: tænd og sluk, afspil, pause, næste og forrige, lydstyrke i trin (og et niveau, når Apple TV'et oplyser et) og dets apps som kilder. En fjernbetjening med alle knapper fra Siri Remote. Parres med den 4-cifrede pinkode, Apple TV'et viser, og taler direkte og krypteret med det. Den viser ikke, hvad der afspilles: det fortæller Apple TV'et kun via AirPlay.",
+  "capabilities": {
+    "lan:discover:mdns:_companion-link._tcp.local.": "Finder Apple TV'erne på dit lokale netværk. iPhones, iPads, Macs og HomePods svarer også; de lades i fred.",
+    "lan:tcp:{discovered}:{discovered}": "Parrer med og styrer de fundne Apple TV'er på den port, hvert af dem annoncerer."
+  },
+  "config": {
+    "pair_device": {
+      "title": "Apple TV, der skal parres",
+      "description": "Dets navn, som Apple TV'et viser det i sine indstillinger. Kun nødvendigt, mens mere end ét Apple TV ikke er parret, eller for at parre et igen."
+    },
+    "pin": {
+      "title": "PIN",
+      "description": "De 4 cifre, Apple TV'et viser efter Start parring. Bruges én gang til parringen."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Forbindelse",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Skal konfigureres",
+          "needs_pairing": "Venter på pinkoden",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Apple TV'er findes på netværket af sig selv; der er ingen adresse at indtaste. Hvert parres én gang med den 4-cifrede pinkode, det viser på skærmen, og Runewatt gemmer parringsnøglerne i sit eget lager. Op til syv Apple TV'er forbliver forbundet; flere nås, når der sendes en kommando.",
+    "steps": {
+      "0": "Tænd Apple TV'et, og sørg for, at det er på samme netværk som Runewatt.",
+      "1": "Hvis mere end ét Apple TV ikke er parret, så vælg et under Apple TV, der skal parres, og gem.",
+      "2": "Vælg Start parring. Apple TV'et viser en 4-cifret pinkode.",
+      "3": "Indtast den som PIN, og gem. Parringen afsluttes af sig selv; hvis ikke, så vælg Afslut parring."
+    },
+    "actions": {
+      "apple_tv.start_pairing": {
+        "title": "Start parring",
+        "description": "Beder Apple TV'et om en pinkode. Det viser fire cifre; indtast dem inden for 5 minutter."
+      },
+      "apple_tv.finish_pairing": {
+        "title": "Afslut parring",
+        "description": "Parrer med den pinkode, der er gemt i Indstillinger."
+      }
+    }
+  }
+}

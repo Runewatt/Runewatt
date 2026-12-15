@@ -1,6 +1,6 @@
 # Integrations roadmap
 
-**Current catalog:** 90 integrations and two themes are offered normally. Alexa remains
+**Current catalog:** 91 integrations and two themes are offered normally. Alexa remains
 a status-only preview; Lutron is withheld because its release pairing credential cannot
 work with hardware. UniFi has been restored with real controller requests and protocol tests;
 UniFi Protect adds cameras, detections and doorbell triggers as a separate plugin.
@@ -111,6 +111,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 71 | Google Cast (Chromecast, Nest speakers, Cast TVs, groups) | `google-cast` | **functional** (unit + 10 harness tests) | LAN TLS 8009 (a group's own port) CASTV2: length-prefixed protobuf `CastMessage`, JSON payloads in the `tp.connection`, `tp.heartbeat`, `receiver` and `media` namespaces; Default Media Receiver `CC1AD845` for URLs; mDNS `_googlecast._tcp` | needs `runewatt:lan` and `lan:tls:repin` (v0.9.31) for rotating self-signed certificates |
 | 72 | Spotify (Spotify Connect devices) | `spotify` | **functional** (unit + 7 harness tests) | internet HTTPS: Spotify Web API (`api.spotify.com/v1` `me/player`, `me/player/devices`, `me/playlists`, `playlists/{id}`, `search`), Authorization Code with PKCE at `accounts.spotify.com`; album art from `i.scdn.co` fetched by the server | **core contract only** |
 | 73 | Subsonic music servers (Navidrome, Gonic, Airsonic-Advanced, Ampache) | `subsonic` | **functional** (unit + 12 harness tests) | LAN or internet HTTP(S) Subsonic API (`/rest/<method>.view`, `f=json`, protocol 1.13.0): `getOpenSubsonicExtensions`, `ping`, `getNowPlaying`, `getArtists`, `getScanStatus`, `getPlaylists`, `getAlbumList2`, `search3`, `getArtist`, `getAlbum`, `getPlaylist`, `getSong`, `stream`; API key (`apiKey`) or token sign-in (`t`, `s`), POST bodies with `formPost`; songs played through the server's media relay | needs `runewatt:lan` (local servers only) and `runewatt:media-relay` |
+| 74 | Apple TV | `apple-tv` | **functional** (unit + 12 harness tests) | LAN TCP to the port each Apple TV announces, Companion framing (type byte + 24-bit length): PIN pair-setup (SRP-6a 3072/SHA-512, Ed25519), pair-verify (X25519), ChaCha20-Poly1305 `E_OPACK` frames; `_hidC`, `_mcc`, `_launchApp`, `FetchLaunchableApplicationsEvent`, `_iMC` and power events; mDNS `_companion-link._tcp` | needs `runewatt:lan` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -2277,6 +2278,41 @@ needs none of them.
   sign-in, form posts, wrong credentials, a server that is down, other servers, the page,
   speaker checks, relay addresses in `play_media` with the stream address only on the relay,
   no secrets anywhere). **Not yet tried with a live server.**
+
+## 74. Apple TV (`apple-tv`): functional
+
+- **Transport:** the Companion protocol Apple's remote apps use, over LAN TCP to the port each
+  Apple TV announces by mDNS (`_companion-link._tcp`, model in the `rpMd` TXT entry; other
+  Apple devices answer too and are ignored). Frames are a type byte and a 24-bit length, at
+  most 256 KiB. Messages are OPACK dictionaries, decoded by the plugin's own bounded decoder.
+- **Pairing:** pair-setup with the 4-digit PIN the Apple TV shows (SRP-6a, 3072-bit group,
+  SHA-512, user `Pair-Setup`; Ed25519 long-term keys; the controller named "Runewatt").
+  Every connection then runs pair-verify (X25519) and switches to ChaCha20-Poly1305 with keys
+  from HKDF-SHA512 (`ClientEncrypt-main`, `ServerEncrypt-main`), a 96-bit counter nonce and
+  the frame header as associated data. Keys live in plugin storage and are never logged. A
+  pairing removed on the Apple TV returns the connection sensor to `needs_pairing`; a renamed
+  Apple TV is recognized by trying pair-verify with each newly found Apple TV.
+- **Session:** `_systemInfo`, `_sessionStart`, `TVRCSessionStart`, interest in `_iMC`,
+  `SystemStatus` and `TVSystemStatus`, then the attention state and the launchable apps.
+  Seven Apple TVs stay connected (the host's 8 connections less one for pairing); more are
+  reached when a command is sent. Lost connections retry after 5 seconds, doubling to 5
+  minutes, with the entities unavailable meanwhile.
+- **Entities:** per Apple TV, a `media_player` (`off`, `on`, `idle`, `playing`, `paused`;
+  apps as `source_list`; `volume_level` while the Apple TV reports one) and a `remote`. A
+  `connection` status sensor for the Setup panel.
+- **Services:** `turn_on`/`turn_off`/`toggle` (HID wake and sleep), `media_play`/`pause`/
+  `next_track`/`previous_track` (`_mcc`), `media_play_pause` and `volume_up`/`down` (HID),
+  `volume_set` (`_mcc` while the Apple TV takes a level), `select_source` (`_launchApp`).
+  `remote.send_command` takes every Siri Remote button by name, plus `play`, `pause`, `next`,
+  `previous` and 10-second skips, with repeats, delays and holds (at most 6 seconds of pauses
+  per call). `apple_tv.start_pairing`, `finish_pairing` and `test_connection` are the Setup
+  panel's buttons.
+- **Verification:** native unit tests of OPACK (including back references and hostile
+  input), framing, the session ciphers, discovery and command parsing; harness tests against
+  a fake Apple TV (pairing and the stored keys, a wrong PIN, a timeout, controls, power,
+  remote buttons, losing the Apple TV, a removed pairing, several Apple TVs, a rename, other
+  devices on the same service). **Not yet tried with a real Apple TV.** Not yet: what is
+  playing (it needs AirPlay's remote control channel), text input.
 
 ---
 

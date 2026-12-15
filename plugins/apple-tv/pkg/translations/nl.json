@@ -1,0 +1,50 @@
+{
+  "name": "Apple TV",
+  "description": "Apple TV's in je lokale netwerk, via het Companion-protocol dat de afstandsbedieningsapps van Apple gebruiken. Een mediaspeler voor elk: aan en uit, afspelen, pauzeren, volgende en vorige, volume in stappen (en een niveau als de Apple TV er een meldt) en de apps als bronnen. Een afstandsbediening met elke knop van de Siri Remote. Koppelt met de pincode van 4 cijfers die de Apple TV toont en praat er direct en versleuteld mee. Toont niet wat er speelt: dat vertelt de Apple TV alleen via AirPlay.",
+  "capabilities": {
+    "lan:discover:mdns:_companion-link._tcp.local.": "Vindt de Apple TV's in je lokale netwerk. iPhones, iPads, Macs en HomePods antwoorden ook; die worden met rust gelaten.",
+    "lan:tcp:{discovered}:{discovered}": "Koppelt met de gevonden Apple TV's en bedient ze, op de poort die elk aankondigt."
+  },
+  "config": {
+    "pair_device": {
+      "title": "Te koppelen Apple TV",
+      "description": "De naam, zoals de Apple TV die in zijn instellingen toont. Alleen nodig zolang meer dan één Apple TV niet gekoppeld is, of om er een opnieuw te koppelen."
+    },
+    "pin": {
+      "title": "PIN",
+      "description": "De 4 cijfers die de Apple TV toont na Koppelen starten. Wordt één keer gebruikt, om te koppelen."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Verbinding",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Instellen nodig",
+          "needs_pairing": "Wacht op de pincode",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Apple TV's worden vanzelf in het netwerk gevonden; er is geen adres om in te vullen. Elke Apple TV wordt één keer gekoppeld met de pincode van 4 cijfers die hij op het scherm toont, en Runewatt bewaart de koppelsleutels in zijn eigen opslag. Tot zeven Apple TV's blijven verbonden; de rest wordt bereikt zodra er een opdracht wordt verstuurd.",
+    "steps": {
+      "0": "Zet de Apple TV aan en zorg dat hij in hetzelfde netwerk zit als Runewatt.",
+      "1": "Als meer dan één Apple TV niet gekoppeld is, kies er een bij Te koppelen Apple TV en sla op.",
+      "2": "Kies Koppelen starten. De Apple TV toont een pincode van 4 cijfers.",
+      "3": "Vul die in als PIN en sla op. Het koppelen rondt zichzelf af; zo niet, kies dan Koppelen voltooien."
+    },
+    "actions": {
+      "apple_tv.start_pairing": {
+        "title": "Koppelen starten",
+        "description": "Vraagt de Apple TV om een pincode. Hij toont vier cijfers; vul ze binnen 5 minuten in."
+      },
+      "apple_tv.finish_pairing": {
+        "title": "Koppelen voltooien",
+        "description": "Koppelt met de pincode die in Instellingen is opgeslagen."
+      }
+    }
+  }
+}

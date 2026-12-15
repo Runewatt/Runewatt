@@ -1,6 +1,7 @@
 {
   "adguard": "runewatt.adguard",
   "alexa_smart_home": "runewatt.alexa",
+  "apple_tv": "runewatt.apple-tv",
   "awair": "runewatt.awair",
   "bacnet": "runewatt.bacnet",
   "ble_sensors": "runewatt.ble-sensors",

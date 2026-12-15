@@ -1,0 +1,50 @@
+{
+  "name": "Apple TV",
+  "description": "Yerel ağındaki Apple TV'ler, Apple'ın uzaktan kumanda uygulamalarının kullandığı Companion protokolü üzerinden. Her biri için bir medya oynatıcı: açma ve kapama, oynatma, duraklatma, sonraki ve önceki, adım adım ses (ve Apple TV bildirirse ses seviyesi) ve kaynak olarak uygulamaları. Siri Remote'un her düğmesini içeren bir kumanda. Apple TV'nin gösterdiği 4 haneli PIN ile eşleşir ve onunla doğrudan, şifreli konuşur. Neyin çaldığını göstermez: Apple TV bunu yalnızca AirPlay üzerinden söyler.",
+  "capabilities": {
+    "lan:discover:mdns:_companion-link._tcp.local.": "Yerel ağındaki Apple TV'leri bulur. iPhone, iPad, Mac ve HomePod'lar da yanıt verir; onlara dokunulmaz.",
+    "lan:tcp:{discovered}:{discovered}": "Bulduğu Apple TV'lerle eşleşir ve onları her birinin duyurduğu bağlantı noktasından kontrol eder."
+  },
+  "config": {
+    "pair_device": {
+      "title": "Eşleştirilecek Apple TV",
+      "description": "Apple TV'nin kendi ayarlarında gösterdiği adı. Yalnızca birden fazla Apple TV eşleşmemişken ya da birini yeniden eşleştirmek için gerekir."
+    },
+    "pin": {
+      "title": "PIN",
+      "description": "Eşleştirmeyi başlat'tan sonra Apple TV'nin gösterdiği 4 rakam. Eşleştirmek için bir kez kullanılır."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Bağlantı",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Kurulum gerekli",
+          "needs_pairing": "PIN bekleniyor",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Apple TV'ler ağda kendiliğinden bulunur; girilecek bir adres yoktur. Her biri ekranda gösterdiği 4 haneli PIN ile bir kez eşleştirilir ve Runewatt eşleştirme anahtarlarını kendi deposunda saklar. En fazla yedi Apple TV bağlı kalır; fazlasına bir komut gönderildiğinde ulaşılır.",
+    "steps": {
+      "0": "Apple TV'yi aç ve Runewatt ile aynı ağda olduğundan emin ol.",
+      "1": "Birden fazla Apple TV eşleşmemişse Eşleştirilecek Apple TV altında birini seç ve kaydet.",
+      "2": "Eşleştirmeyi başlat'ı seç. Apple TV 4 haneli bir PIN gösterir.",
+      "3": "Onu PIN olarak gir ve kaydet. Eşleştirme kendiliğinden tamamlanır; tamamlanmazsa Eşleştirmeyi tamamla'yı seç."
+    },
+    "actions": {
+      "apple_tv.start_pairing": {
+        "title": "Eşleştirmeyi başlat",
+        "description": "Apple TV'den bir PIN ister. Dört rakam gösterir; bunları 5 dakika içinde gir."
+      },
+      "apple_tv.finish_pairing": {
+        "title": "Eşleştirmeyi tamamla",
+        "description": "Ayarlar'da kayıtlı PIN ile eşleştirir."
+      }
+    }
+  }
+}

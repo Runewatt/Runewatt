@@ -1,0 +1,50 @@
+{
+  "name": "Apple TV",
+  "description": "Apple TVs in deinem lokalen Netzwerk, über das Companion-Protokoll, das Apples Fernbedienungs-Apps nutzen. Ein Mediaplayer für jedes: ein und aus, abspielen, pausieren, weiter und zurück, Lautstärke in Schritten (und als Pegel, wenn das Apple TV einen meldet) und seine Apps als Quellen. Eine Fernbedienung mit jeder Taste der Siri Remote. Koppelt mit der 4-stelligen PIN, die das Apple TV zeigt, und spricht direkt und verschlüsselt mit ihm. Es zeigt nicht, was läuft: Das verrät das Apple TV nur über AirPlay.",
+  "capabilities": {
+    "lan:discover:mdns:_companion-link._tcp.local.": "Findet die Apple TVs in deinem lokalen Netzwerk. iPhones, iPads, Macs und HomePods antworten auch; sie bleiben unberührt.",
+    "lan:tcp:{discovered}:{discovered}": "Koppelt und steuert die gefundenen Apple TVs, auf dem Port, den jedes ankündigt."
+  },
+  "config": {
+    "pair_device": {
+      "title": "Zu koppelndes Apple TV",
+      "description": "Sein Name, wie das Apple TV ihn in seinen Einstellungen zeigt. Nur nötig, solange mehr als ein Apple TV nicht gekoppelt ist, oder um eines neu zu koppeln."
+    },
+    "pin": {
+      "title": "PIN",
+      "description": "Die 4 Ziffern, die das Apple TV nach „Kopplung starten“ zeigt. Wird einmal zum Koppeln benutzt."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Verbindung",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Einrichtung nötig",
+          "needs_pairing": "Wartet auf die PIN",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Apple TVs werden im Netzwerk von selbst gefunden; es gibt keine Adresse einzugeben. Jedes wird einmal mit der 4-stelligen PIN gekoppelt, die es auf dem Bildschirm zeigt, und Runewatt bewahrt die Kopplungsschlüssel im eigenen Speicher auf. Bis zu sieben Apple TVs bleiben verbunden; weitere werden erreicht, wenn ein Befehl gesendet wird.",
+    "steps": {
+      "0": "Schalte das Apple TV ein und stelle sicher, dass es im selben Netzwerk wie Runewatt ist.",
+      "1": "Wenn mehr als ein Apple TV nicht gekoppelt ist, wähle eines unter „Zu koppelndes Apple TV“ und speichere.",
+      "2": "Wähle „Kopplung starten“. Das Apple TV zeigt eine 4-stellige PIN.",
+      "3": "Gib sie als PIN ein und speichere. Die Kopplung schließt sich von selbst ab; falls nicht, wähle „Kopplung abschließen“."
+    },
+    "actions": {
+      "apple_tv.start_pairing": {
+        "title": "Kopplung starten",
+        "description": "Fragt das Apple TV nach einer PIN. Es zeigt vier Ziffern; gib sie innerhalb von 5 Minuten ein."
+      },
+      "apple_tv.finish_pairing": {
+        "title": "Kopplung abschließen",
+        "description": "Koppelt mit der in den Einstellungen gespeicherten PIN."
+      }
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "name": "Apple TV",
+  "description": "Les Apple TV de votre réseau local, via le protocole Companion qu’utilisent les apps de télécommande d’Apple. Un lecteur pour chacune : marche et arrêt, lecture, pause, suivant et précédent, volume par paliers (et un niveau quand l’Apple TV en indique un) et ses apps comme sources. Une télécommande avec chaque bouton de la Siri Remote. Se jumelle avec le code PIN à 4 chiffres affiché par l’Apple TV et lui parle directement, de façon chiffrée. N’affiche pas ce qui est en lecture : l’Apple TV ne le dit que par AirPlay.",
+  "capabilities": {
+    "lan:discover:mdns:_companion-link._tcp.local.": "Trouve les Apple TV de votre réseau local. Les iPhone, iPad, Mac et HomePod répondent aussi ; ils sont laissés de côté.",
+    "lan:tcp:{discovered}:{discovered}": "Se jumelle avec les Apple TV trouvées et les commande, sur le port que chacune annonce."
+  },
+  "config": {
+    "pair_device": {
+      "title": "Apple TV à jumeler",
+      "description": "Son nom, tel que l’Apple TV l’affiche dans ses réglages. Nécessaire seulement tant que plus d’une Apple TV n’est pas jumelée, ou pour en jumeler une à nouveau."
+    },
+    "pin": {
+      "title": "PIN",
+      "description": "Les 4 chiffres affichés par l’Apple TV après Démarrer le jumelage. Utilisé une fois, pour le jumelage."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Connexion",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Configuration requise",
+          "needs_pairing": "En attente du code PIN",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Les Apple TV sont trouvées toutes seules sur le réseau ; il n’y a aucune adresse à saisir. Chacune est jumelée une fois avec le code PIN à 4 chiffres qu’elle affiche à l’écran, et Runewatt garde les clés de jumelage dans son propre stockage. Jusqu’à sept Apple TV restent connectées ; les autres sont contactées à l’envoi d’une commande.",
+    "steps": {
+      "0": "Allumez l’Apple TV et vérifiez qu’elle est sur le même réseau que Runewatt.",
+      "1": "Si plus d’une Apple TV n’est pas jumelée, choisissez-en une sous Apple TV à jumeler et enregistrez.",
+      "2": "Choisissez Démarrer le jumelage. L’Apple TV affiche un code PIN à 4 chiffres.",
+      "3": "Saisissez-le comme PIN et enregistrez. Le jumelage se termine tout seul ; sinon, choisissez Terminer le jumelage."
+    },
+    "actions": {
+      "apple_tv.start_pairing": {
+        "title": "Démarrer le jumelage",
+        "description": "Demande un code PIN à l’Apple TV. Elle affiche quatre chiffres ; saisissez-les dans les 5 minutes."
+      },
+      "apple_tv.finish_pairing": {
+        "title": "Terminer le jumelage",
+        "description": "Jumelle avec le code PIN enregistré dans les Réglages."
+      }
+    }
+  }
+}

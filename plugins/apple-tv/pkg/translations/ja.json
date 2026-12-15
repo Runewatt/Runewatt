@@ -1,0 +1,50 @@
+{
+  "name": "Apple TV",
+  "description": "ローカルネットワーク上の Apple TV を、Apple のリモコンアプリが使う Companion プロトコルで操作します。それぞれにメディアプレーヤー：電源のオンとオフ、再生、一時停止、次へと前へ、音量の段階調整（Apple TV が報告する場合は音量レベルも）、ソースとしてのアプリ。Siri Remote のすべてのボタンを備えたリモコン。Apple TV に表示される 4 桁の PIN でペアリングし、暗号化して直接通信します。再生中の内容は表示しません。Apple TV はそれを AirPlay でしか伝えないためです。",
+  "capabilities": {
+    "lan:discover:mdns:_companion-link._tcp.local.": "ローカルネットワーク上の Apple TV を見つけます。iPhone、iPad、Mac、HomePod も応答しますが、それらには触れません。",
+    "lan:tcp:{discovered}:{discovered}": "見つけた Apple TV とペアリングし、それぞれが通知するポートで操作します。"
+  },
+  "config": {
+    "pair_device": {
+      "title": "ペアリングするApple TV",
+      "description": "Apple TV の設定に表示される名前です。ペアリングされていない Apple TV が複数ある間、または再ペアリングするときだけ必要です。"
+    },
+    "pin": {
+      "title": "PIN",
+      "description": "「ペアリングを開始」の後に Apple TV に表示される 4 桁の数字。ペアリングに一度だけ使います。"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "接続",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "設定が必要",
+          "needs_pairing": "PIN 待ち",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Apple TV はネットワーク上で自動的に見つかるため、アドレスの入力は不要です。それぞれ画面に表示される 4 桁の PIN で一度ペアリングし、Runewatt はペアリングキーを自身のストレージに保存します。最大 7 台の Apple TV が接続を維持し、それ以上はコマンド送信時に接続します。",
+    "steps": {
+      "0": "Apple TV の電源を入れ、Runewatt と同じネットワークにあることを確認します。",
+      "1": "ペアリングされていない Apple TV が複数ある場合は、「ペアリングするApple TV」で 1 台を選んで保存します。",
+      "2": "「ペアリングを開始」を選びます。Apple TV に 4 桁の PIN が表示されます。",
+      "3": "それを PIN に入力して保存します。ペアリングは自動で完了します。完了しない場合は「ペアリングを完了」を選びます。"
+    },
+    "actions": {
+      "apple_tv.start_pairing": {
+        "title": "ペアリングを開始",
+        "description": "Apple TV に PIN を要求します。4 桁の数字が表示されるので、5 分以内に入力してください。"
+      },
+      "apple_tv.finish_pairing": {
+        "title": "ペアリングを完了",
+        "description": "設定に保存された PIN でペアリングします。"
+      }
+    }
+  }
+}

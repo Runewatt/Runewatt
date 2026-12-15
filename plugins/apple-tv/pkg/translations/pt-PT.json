@@ -1,0 +1,50 @@
+{
+  "name": "Apple TV",
+  "description": "As Apple TV da sua rede local, através do protocolo Companion que as apps de comando da Apple usam. Um leitor para cada uma: ligar e desligar, reproduzir, pausa, seguinte e anterior, volume por passos (e um nível quando a Apple TV indica um) e as suas apps como fontes. Um comando com todos os botões do Siri Remote. Emparelha com o PIN de 4 dígitos que a Apple TV mostra e fala com ela diretamente, de forma cifrada. Não mostra o que está a tocar: a Apple TV só o diz por AirPlay.",
+  "capabilities": {
+    "lan:discover:mdns:_companion-link._tcp.local.": "Encontra as Apple TV da sua rede local. iPhone, iPad, Mac e HomePod também respondem; são ignorados.",
+    "lan:tcp:{discovered}:{discovered}": "Emparelha com as Apple TV encontradas e controla-as, na porta que cada uma anuncia."
+  },
+  "config": {
+    "pair_device": {
+      "title": "Apple TV a emparelhar",
+      "description": "O nome, tal como a Apple TV o mostra nas suas definições. Só é preciso enquanto houver mais de uma Apple TV por emparelhar, ou para emparelhar uma de novo."
+    },
+    "pin": {
+      "title": "PIN",
+      "description": "Os 4 dígitos que a Apple TV mostra depois de Iniciar emparelhamento. Usado uma vez, para emparelhar."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Ligação",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Requer configuração",
+          "needs_pairing": "A aguardar o PIN",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "As Apple TV são encontradas na rede sozinhas; não há endereço a introduzir. Cada uma é emparelhada uma vez com o PIN de 4 dígitos que mostra no ecrã, e o Runewatt guarda as chaves de emparelhamento no seu próprio armazenamento. Até sete Apple TV ficam ligadas; as restantes são contactadas quando se envia um comando.",
+    "steps": {
+      "0": "Ligue a Apple TV e confirme que está na mesma rede que o Runewatt.",
+      "1": "Se houver mais de uma Apple TV por emparelhar, escolha uma em Apple TV a emparelhar e guarde.",
+      "2": "Escolha Iniciar emparelhamento. A Apple TV mostra um PIN de 4 dígitos.",
+      "3": "Introduza-o como PIN e guarde. O emparelhamento conclui-se sozinho; se não, escolha Concluir emparelhamento."
+    },
+    "actions": {
+      "apple_tv.start_pairing": {
+        "title": "Iniciar emparelhamento",
+        "description": "Pede um PIN à Apple TV. Ela mostra quatro dígitos; introduza-os em 5 minutos."
+      },
+      "apple_tv.finish_pairing": {
+        "title": "Concluir emparelhamento",
+        "description": "Emparelha com o PIN guardado nas Definições."
+      }
+    }
+  }
+}

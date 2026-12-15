@@ -295,6 +295,23 @@ fn demo(name: &str) -> Result<(Value, FakeNet)> {
             ));
             (json!({}), n)
         }
+        "apple-tv" => {
+            let tv = fakes::apple_tv::AppleTv::new("Living Room");
+            println!("demo: `call apple_tv.start_pairing`, then the PIN from the log as `pin` in a new config");
+            let shown = tv.clone();
+            std::thread::spawn(move || {
+                loop {
+                    std::thread::sleep(Duration::from_millis(500));
+                    if let Some(pin) = shown.state().shown_pin.clone() {
+                        println!("demo: the Apple TV shows the PIN {pin}");
+                        while shown.state().shown_pin.is_some() {
+                            std::thread::sleep(Duration::from_millis(500));
+                        }
+                    }
+                }
+            });
+            (json!({}), tv.register(FakeNet::new(), "192.168.1.90", 49153))
+        }
         "webos" => {
             use fakes::webos::{Prompt, Tv};
             let tv = Tv::new("192.168.1.75", "OLED65C1PUB", "a8:23:fe:12:34:56", Prompt::Accept);

@@ -79,6 +79,7 @@
     "dev.runewatt.examples.zwave_js",
     "runewatt.adguard",
     "runewatt.alexa",
+    "runewatt.apple-tv",
     "runewatt.awair",
     "runewatt.bacnet",
     "runewatt.ble-sensors",

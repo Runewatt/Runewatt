@@ -1,0 +1,50 @@
+{
+  "name": "Apple TV",
+  "description": "透過 Apple 遙控器 App 所用的 Companion 協定控制區域網路中的 Apple TV。每台一個媒體播放器：開關、播放、暫停、下一個和上一個、分段調整音量（Apple TV 回報音量時也顯示音量大小），以及作為來源的 App。一個具備 Siri Remote 所有按鈕的遙控器。以 Apple TV 顯示的 4 位數 PIN 配對，並直接與它加密通訊。不會顯示正在播放的內容：Apple TV 只透過 AirPlay 提供這些資訊。",
+  "capabilities": {
+    "lan:discover:mdns:_companion-link._tcp.local.": "尋找區域網路中的 Apple TV。iPhone、iPad、Mac 和 HomePod 也會回應，但不會被使用。",
+    "lan:tcp:{discovered}:{discovered}": "與找到的 Apple TV 配對並控制它們，使用各自公告的連接埠。"
+  },
+  "config": {
+    "pair_device": {
+      "title": "要配對的 Apple TV",
+      "description": "它的名稱，也就是 Apple TV 在其設定中顯示的名稱。只在有多台 Apple TV 尚未配對時或重新配對時需要。"
+    },
+    "pin": {
+      "title": "PIN",
+      "description": "選擇「開始配對」後 Apple TV 顯示的 4 位數字。只在配對時使用一次。"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "連線",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "需要設定",
+          "needs_pairing": "等待 PIN",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Apple TV 會在網路中自動被找到，不必輸入位址。每台都以其螢幕上顯示的 4 位數 PIN 配對一次，Runewatt 會將配對金鑰保存在自己的儲存空間中。最多七台 Apple TV 保持連線；其餘的在傳送指令時再連線。",
+    "steps": {
+      "0": "打開 Apple TV，並確認它與 Runewatt 在同一個網路中。",
+      "1": "如果有多台 Apple TV 尚未配對，請在「要配對的 Apple TV」中選擇一台並儲存。",
+      "2": "選擇「開始配對」。Apple TV 會顯示 4 位數 PIN。",
+      "3": "將它填入 PIN 並儲存。配對會自動完成；如果沒有，請選擇「完成配對」。"
+    },
+    "actions": {
+      "apple_tv.start_pairing": {
+        "title": "開始配對",
+        "description": "向 Apple TV 要求 PIN。它會顯示四位數字；請在 5 分鐘內輸入。"
+      },
+      "apple_tv.finish_pairing": {
+        "title": "完成配對",
+        "description": "使用設定中儲存的 PIN 進行配對。"
+      }
+    }
+  }
+}

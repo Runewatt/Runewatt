@@ -1,0 +1,50 @@
+{
+  "name": "Apple TV",
+  "description": "Apple TV ve vaší místní síti přes protokol Companion, který používají aplikace Applu pro dálkové ovládání. Pro každé přehrávač médií: zapnutí a vypnutí, přehrávání, pauza, další a předchozí, kroky hlasitosti (a úroveň, když ji Apple TV hlásí) a jeho aplikace jako zdroje. Ovladač se všemi tlačítky Siri Remote. Páruje se 4místným PINem, který Apple TV zobrazí, a komunikuje s ním přímo a šifrovaně. Nezobrazuje, co se přehrává: to Apple TV sděluje jen přes AirPlay.",
+  "capabilities": {
+    "lan:discover:mdns:_companion-link._tcp.local.": "Najde Apple TV ve vaší místní síti. Odpovídají i iPhony, iPady, Macy a HomePody; ty zůstanou nedotčené.",
+    "lan:tcp:{discovered}:{discovered}": "Páruje a ovládá nalezená Apple TV na portu, který každé ohlásí."
+  },
+  "config": {
+    "pair_device": {
+      "title": "Apple TV ke spárování",
+      "description": "Jeho název, jak ho Apple TV ukazuje ve svém nastavení. Potřeba jen tehdy, když není spárováno více než jedno Apple TV, nebo pro nové spárování."
+    },
+    "pin": {
+      "title": "PIN",
+      "description": "4 číslice, které Apple TV zobrazí po Spustit párování. Použije se jednou, ke spárování."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Připojení",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Vyžaduje nastavení",
+          "needs_pairing": "Čeká na PIN",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Apple TV se v síti najdou sama; žádnou adresu nezadáváte. Každé se spáruje jednou 4místným PINem, který zobrazí na obrazovce, a Runewatt uchovává párovací klíče ve vlastním úložišti. Připojeno zůstává až sedm Apple TV; další se připojí, když se odešle příkaz.",
+    "steps": {
+      "0": "Zapněte Apple TV a ověřte, že je ve stejné síti jako Runewatt.",
+      "1": "Pokud není spárováno více než jedno Apple TV, vyberte jedno v poli Apple TV ke spárování a uložte.",
+      "2": "Zvolte Spustit párování. Apple TV zobrazí 4místný PIN.",
+      "3": "Zadejte ho jako PIN a uložte. Párování se dokončí samo; pokud ne, zvolte Dokončit párování."
+    },
+    "actions": {
+      "apple_tv.start_pairing": {
+        "title": "Spustit párování",
+        "description": "Požádá Apple TV o PIN. Zobrazí čtyři číslice; zadejte je do 5 minut."
+      },
+      "apple_tv.finish_pairing": {
+        "title": "Dokončit párování",
+        "description": "Spáruje s PINem uloženým v Nastavení."
+      }
+    }
+  }
+}

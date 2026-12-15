@@ -1,0 +1,50 @@
+{
+  "name": "Apple TV",
+  "description": "Apple TV-enheter i ditt lokala nätverk, via Companion-protokollet som Apples fjärrkontrollappar använder. En mediespelare för varje: på och av, spela upp, pausa, nästa och föregående, volym i steg (och en nivå när Apple TV:n rapporterar en) och dess appar som källor. En fjärrkontroll med alla knappar på Siri Remote. Parkopplas med den fyrsiffriga PIN-koden som Apple TV:n visar och pratar direkt och krypterat med den. Visar inte vad som spelas: det berättar Apple TV:n bara via AirPlay.",
+  "capabilities": {
+    "lan:discover:mdns:_companion-link._tcp.local.": "Hittar Apple TV-enheterna i ditt lokala nätverk. iPhone, iPad, Mac och HomePod svarar också; de lämnas i fred.",
+    "lan:tcp:{discovered}:{discovered}": "Parkopplar och styr de Apple TV-enheter den hittade, på porten som var och en annonserar."
+  },
+  "config": {
+    "pair_device": {
+      "title": "Apple TV att parkoppla",
+      "description": "Dess namn, så som Apple TV:n visar det i sina inställningar. Behövs bara medan mer än en Apple TV inte är parkopplad, eller för att parkoppla en igen."
+    },
+    "pin": {
+      "title": "PIN",
+      "description": "De 4 siffror som Apple TV:n visar efter Starta parkoppling. Används en gång, för parkopplingen."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Anslutning",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Behöver konfigureras",
+          "needs_pairing": "Väntar på PIN-koden",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Apple TV-enheter hittas i nätverket av sig själva; det finns ingen adress att ange. Var och en parkopplas en gång med den fyrsiffriga PIN-kod den visar på skärmen, och Runewatt sparar parkopplingsnycklarna i sin egen lagring. Upp till sju Apple TV-enheter förblir anslutna; fler nås när ett kommando skickas.",
+    "steps": {
+      "0": "Slå på Apple TV:n och se till att den är i samma nätverk som Runewatt.",
+      "1": "Om mer än en Apple TV inte är parkopplad, välj en under Apple TV att parkoppla och spara.",
+      "2": "Välj Starta parkoppling. Apple TV:n visar en fyrsiffrig PIN-kod.",
+      "3": "Ange den som PIN och spara. Parkopplingen slutförs av sig själv; om inte, välj Slutför parkoppling."
+    },
+    "actions": {
+      "apple_tv.start_pairing": {
+        "title": "Starta parkoppling",
+        "description": "Ber Apple TV:n om en PIN-kod. Den visar fyra siffror; ange dem inom 5 minuter."
+      },
+      "apple_tv.finish_pairing": {
+        "title": "Slutför parkoppling",
+        "description": "Parkopplar med PIN-koden som sparats i Inställningar."
+      }
+    }
+  }
+}

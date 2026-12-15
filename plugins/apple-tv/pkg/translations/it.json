@@ -1,0 +1,50 @@
+{
+  "name": "Apple TV",
+  "description": "Le Apple TV della tua rete locale, tramite il protocollo Companion usato dalle app telecomando di Apple. Un lettore per ciascuna: accensione e spegnimento, riproduzione, pausa, successivo e precedente, volume a passi (e un livello quando l’Apple TV lo comunica) e le sue app come sorgenti. Un telecomando con ogni tasto del Siri Remote. Si abbina con il PIN di 4 cifre mostrato dall’Apple TV e comunica con essa direttamente, in modo cifrato. Non mostra cosa è in riproduzione: l’Apple TV lo dice solo tramite AirPlay.",
+  "capabilities": {
+    "lan:discover:mdns:_companion-link._tcp.local.": "Trova le Apple TV della tua rete locale. Rispondono anche iPhone, iPad, Mac e HomePod; vengono ignorati.",
+    "lan:tcp:{discovered}:{discovered}": "Si abbina alle Apple TV trovate e le controlla, sulla porta che ciascuna annuncia."
+  },
+  "config": {
+    "pair_device": {
+      "title": "Apple TV da abbinare",
+      "description": "Il suo nome, come l’Apple TV lo mostra nelle sue impostazioni. Serve solo finché più di una Apple TV non è abbinata, o per abbinarne di nuovo una."
+    },
+    "pin": {
+      "title": "PIN",
+      "description": "Le 4 cifre che l’Apple TV mostra dopo Avvia abbinamento. Usato una volta, per abbinare."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Connessione",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Configurazione necessaria",
+          "needs_pairing": "In attesa del PIN",
+          "unavailable": "@common.state.unavailable"
+        }
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Le Apple TV vengono trovate da sole sulla rete; non c’è alcun indirizzo da inserire. Ciascuna si abbina una volta con il PIN di 4 cifre che mostra sullo schermo, e Runewatt conserva le chiavi di abbinamento nel proprio spazio di archiviazione. Fino a sette Apple TV restano connesse; le altre vengono raggiunte quando si invia un comando.",
+    "steps": {
+      "0": "Accendi l’Apple TV e assicurati che sia sulla stessa rete di Runewatt.",
+      "1": "Se più di una Apple TV non è abbinata, scegline una in Apple TV da abbinare e salva.",
+      "2": "Scegli Avvia abbinamento. L’Apple TV mostra un PIN di 4 cifre.",
+      "3": "Inseriscilo come PIN e salva. L’abbinamento si completa da solo; altrimenti scegli Completa abbinamento."
+    },
+    "actions": {
+      "apple_tv.start_pairing": {
+        "title": "Avvia abbinamento",
+        "description": "Chiede un PIN all’Apple TV. Mostra quattro cifre; inseriscile entro 5 minuti."
+      },
+      "apple_tv.finish_pairing": {
+        "title": "Completa abbinamento",
+        "description": "Abbina con il PIN salvato nelle Impostazioni."
+      }
+    }
+  }
+}
