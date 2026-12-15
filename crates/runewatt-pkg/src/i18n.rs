@@ -485,10 +485,15 @@ impl Catalog {
     }
 }
 
-/// A dotted key back into path segments; a capability (which may hold dots) stays whole.
+/// A dotted key back into path segments; a capability or a setup action's service (which
+/// may hold dots) stays whole.
 fn split_key(path: &str) -> Vec<&str> {
     match path.split_once('.') {
         Some(("capabilities", cap)) => vec!["capabilities", cap],
+        Some(("setup", rest)) => match rest.strip_prefix("actions.").and_then(|a| a.rsplit_once('.')) {
+            Some((service, field)) => vec!["setup", "actions", service, field],
+            None => path.split('.').collect(),
+        },
         _ => path.split('.').collect(),
     }
 }
@@ -1133,6 +1138,9 @@ mod tests {
         assert_eq!(setup.steps, ["Open the app.", "Créez une clé."]);
         assert_eq!(setup.links[0].title, "Ouvrir le pont");
         assert_eq!(setup.links[0].url, "https://{config.host}/keys", "addresses are never translated");
+        let missing = cat.missing(&m, "fr");
+        assert!(!missing.contains(&"setup.actions.demo.pair.title".to_string()), "{missing:?}");
+        assert!(missing.contains(&"setup.actions.demo.pair.description".to_string()), "{missing:?}");
         assert!(check_file(&m, &json!({"setup":{"steps":{"2":"Extra."}}}), true).is_err());
         assert!(check_file(&m, &json!({"setup":{"steps":{"0":"Two\nlines."}}}), true).is_err());
         assert!(check_file(&m, &json!({"setup":{"links":{"0":{"url":"https://evil.example/"}}}}), true).is_err());
