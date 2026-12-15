@@ -895,12 +895,9 @@ impl PluginManager {
     pub async fn backup_call(&self, id: &str, service: &str, data: Value) -> BridgeResult<Option<Value>> {
         let shared = self.plugins.lock().unwrap().get(id).map(|r| r.shared.clone());
         let shared = shared.ok_or_else(|| BridgeError::NotFound(format!("plugin {id} is not loaded")))?;
-        use std::sync::atomic::Ordering::AcqRel;
-        if shared.inflight.fetch_add(1, AcqRel) >= shared.policy.max_inflight_calls {
-            shared.inflight.fetch_sub(1, AcqRel);
+        let Some(_guard) = shared.inflight.try_enter(shared.policy.max_inflight_calls) else {
             return Err(BridgeError::Unavailable(format!("plugin {id} is busy")));
-        }
-        let _guard = InflightGuard(&shared.inflight);
+        };
         let call = ServiceCall {
             domain: runewatt_pkg::capability::BACKUP_DOMAIN.into(),
             service: service.into(),
@@ -995,36 +992,28 @@ pub async fn validate_config_async(schema: Option<&Value>, config: &Value) -> Re
 /// The `PluginHandler` given to the bridge.
 ///
 /// Every routed call has a deadline (`service_call_deadline`, capped by `call_timeout`)
-/// and a plugin may only have `max_inflight_calls` outstanding, so a slow or hostile plugin
-/// can hold a caller for at most one deadline and can't make calls stack up. Missed
+/// and a plugin may only have `max_inflight_calls` outstanding, with as many more waiting at
+/// most half a deadline for a place, so a slow or hostile plugin can hold a caller for at most
+/// one and a half deadlines and can't make calls stack up. Missed
 /// deadlines count towards health: after `max_call_timeouts` in a row the instance is
 /// abandoned and restarted like a crash.
 struct ActorHandle {
     shared: Arc<Shared>,
 }
 
-struct InflightGuard<'a>(&'a std::sync::atomic::AtomicUsize);
-
-impl Drop for InflightGuard<'_> {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
-    }
-}
-
 #[async_trait]
 impl PluginHandler for ActorHandle {
     async fn handle_service_call(&self, call: ServiceCall) -> BridgeResult<Option<Value>> {
-        use std::sync::atomic::Ordering::{AcqRel, Relaxed};
+        use std::sync::atomic::Ordering::Relaxed;
         let s = &self.shared;
-        if s.inflight.fetch_add(1, AcqRel) >= s.policy.max_inflight_calls {
-            s.inflight.fetch_sub(1, AcqRel);
+        let full = s.policy.service_call_deadline.min(s.policy.call_timeout);
+        // A burst waits up to half a deadline for a place; the deadline runs from getting one.
+        let Some(_guard) = s.inflight.enter(s.policy.max_inflight_calls, full / 2).await else {
             return Err(BridgeError::Unavailable(format!(
                 "plugin {} is busy ({} calls in flight)",
                 s.id, s.policy.max_inflight_calls
             )));
-        }
-        let _guard = InflightGuard(&s.inflight);
-        let full = s.policy.service_call_deadline.min(s.policy.call_timeout);
+        };
         // Gate L-2: a plugin that answers every routed call just inside the deadline used to
         // hold house-wide calls (`entity_id: all`, areas) for ~deadline each, forever, with no
         // health penalty. Track a moving average of answer latency: an owner that is slow on

@@ -24,6 +24,9 @@ use std::collections::{BTreeMap, BTreeSet};
 const BASE: &str = "/proxy/protect/integration/v1";
 /// Where Protect serves each camera's RTSP alias without encryption.
 const RTSP_PORT: u16 = 7447;
+/// How long a camera's stream alias read from Protect is reused. Every camera picture asks for
+/// it, and asking Protect each time queued a dashboard of cameras up behind each other.
+const ALIAS_TTL_MS: u64 = 5 * 60 * 1000;
 const MAX_DEVICES: usize = 500;
 const LISTS: [(&str, &str); 4] =
     [("camera", "/cameras"), ("light", "/lights"), ("sensor", "/sensors"), ("chime", "/chimes")];
@@ -104,6 +107,8 @@ pub(crate) struct Protect {
     saved: Saved,
     /// Cameras whose stream couldn't be had, already said in the log: pictures ask every few seconds.
     told: BTreeSet<String>,
+    /// Stream aliases by (camera, quality), with when they were read; cleared by each full read.
+    aliases: BTreeMap<(String, String), (Option<String>, u64)>,
 }
 
 fn status_error(status: u16, account: bool) -> Error {
@@ -335,6 +340,7 @@ impl Protect {
             self.live = Live::default();
         }
         self.objects = objects;
+        self.aliases.clear();
         self.nvr = nvr;
         self.streams.update_id = update_id;
         self.publish(None)?;
@@ -363,6 +369,7 @@ impl Protect {
                 self.streams.close();
                 self.live.holds.clear();
                 self.told.clear();
+                self.aliases.clear();
                 for (entity, _) in self.entities.values_mut() {
                     entity.unavailable()?;
                 }
@@ -385,8 +392,36 @@ impl Protect {
             .ok_or_else(|| Error::invalid("Select a UniFi Protect camera"))
     }
 
-    /// The camera's RTSP alias for `quality`, turning the stream on when allowed.
+    /// The camera's RTSP alias for `quality`, turning the stream on when allowed: from what the
+    /// device stream keeps current when it's there, else Protect's answer of the last few minutes.
     fn rtsp_alias(&mut self, camera: &str, quality: &str) -> Result<Option<String>> {
+        if let Some(a) = self.known_alias(camera, quality) {
+            return Ok(Some(a));
+        }
+        let key = (camera.to_owned(), quality.to_owned());
+        let now = timers::now_ms();
+        if let Some((a, at)) = self.aliases.get(&key)
+            && now.saturating_sub(*at) < ALIAS_TTL_MS
+        {
+            return Ok(a.clone());
+        }
+        let a = self.read_alias(camera, quality)?;
+        self.aliases.insert(key, (a.clone(), now));
+        Ok(a)
+    }
+
+    /// The alias the camera object already has (signed in with an account, whose full read and
+    /// device stream carry each channel), when that channel's stream is on.
+    fn known_alias(&self, camera: &str, quality: &str) -> Option<String> {
+        let want = session::channel(quality);
+        let c = self.objects.get(camera)?["channels"].as_array()?.iter().find(|c| c["id"].as_u64() == Some(want))?;
+        if c["isRtspEnabled"] != true {
+            return None;
+        }
+        c["rtspAlias"].as_str().filter(|a| model::ident(a)).map(str::to_owned)
+    }
+
+    fn read_alias(&mut self, camera: &str, quality: &str) -> Result<Option<String>> {
         if self.account() {
             return self.channel_alias(camera, quality);
         }
@@ -568,6 +603,7 @@ impl Plugin for Protect {
             live: Live::default(),
             ok: false,
             told: BTreeSet::new(),
+            aliases: BTreeMap::new(),
             saved: storage::get_json::<Saved>("inventory")?.unwrap_or_default(),
         };
         me.restore()?;

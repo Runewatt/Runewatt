@@ -65,7 +65,7 @@ pub(crate) struct Shared {
     /// Log lines dropped by the rate limit since the last one that got through.
     pub logs_dropped: std::sync::atomic::AtomicU64,
     /// Service calls delivered but not yet answered (bounded, see `max_inflight_calls`).
-    pub inflight: std::sync::atomic::AtomicUsize,
+    pub inflight: Inflight,
     /// Routed service calls that missed their deadline in a row; reset by an answer that
     /// took less than half the deadline.
     pub consecutive_timeouts: std::sync::atomic::AtomicU32,
@@ -1517,5 +1517,92 @@ mod log_tests {
         assert!(s.contains("\\u{a}") && s.contains("\\u{1b}"), "{s}");
         let long = sanitize_log(&"é".repeat(5000), 100);
         assert!(long.len() <= 104 && long.ends_with('…'));
+    }
+}
+
+/// A plugin's service calls delivered but not yet answered, at most `max_inflight_calls`. A
+/// burst over that (a dashboard of cameras opening at once) waits a moment for one to finish
+/// rather than failing, with as many waiting as may run.
+#[derive(Default)]
+pub struct Inflight {
+    count: std::sync::atomic::AtomicUsize,
+    waiting: std::sync::atomic::AtomicUsize,
+    freed: tokio::sync::Notify,
+}
+
+/// One call's place; dropping it lets the next in.
+pub struct InflightGuard<'a>(&'a Inflight);
+
+impl Drop for InflightGuard<'_> {
+    fn drop(&mut self) {
+        self.0.count.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+        self.0.freed.notify_waiters();
+    }
+}
+
+impl Inflight {
+    /// A place now, if fewer than `max` calls are in flight.
+    pub fn try_enter(&self, max: usize) -> Option<InflightGuard<'_>> {
+        use std::sync::atomic::Ordering::AcqRel;
+        if self.count.fetch_add(1, AcqRel) >= max {
+            self.count.fetch_sub(1, AcqRel);
+            return None;
+        }
+        Some(InflightGuard(self))
+    }
+
+    /// A place within `wait`, waiting only while fewer than `max` others already do.
+    pub async fn enter(&self, max: usize, wait: Duration) -> Option<InflightGuard<'_>> {
+        use std::sync::atomic::{AtomicUsize, Ordering::AcqRel};
+        if let Some(g) = self.try_enter(max) {
+            return Some(g);
+        }
+        struct Waiting<'a>(&'a AtomicUsize);
+        impl Drop for Waiting<'_> {
+            fn drop(&mut self) {
+                self.0.fetch_sub(1, AcqRel);
+            }
+        }
+        if self.waiting.fetch_add(1, AcqRel) >= max {
+            self.waiting.fetch_sub(1, AcqRel);
+            return None;
+        }
+        let _waiting = Waiting(&self.waiting);
+        let until = tokio::time::Instant::now() + wait;
+        loop {
+            // Listening before looking, so a place freed in between isn't missed.
+            let freed = self.freed.notified();
+            tokio::pin!(freed);
+            freed.as_mut().enable();
+            if let Some(g) = self.try_enter(max) {
+                return Some(g);
+            }
+            if tokio::time::timeout_at(until, freed).await.is_err() {
+                return None;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod inflight_tests {
+    use super::Inflight;
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn a_burst_waits_for_a_place_and_too_many_waiting_are_turned_away() {
+        let f = std::sync::Arc::new(Inflight::default());
+        let a = f.try_enter(2).unwrap();
+        let _b = f.try_enter(2).unwrap();
+        assert!(f.try_enter(2).is_none(), "both places taken");
+        assert!(f.enter(2, Duration::from_millis(20)).await.is_none(), "nothing freed in time");
+
+        let (g, h) = (f.clone(), f.clone());
+        let first = tokio::spawn(async move { g.enter(2, Duration::from_secs(5)).await.is_some() });
+        let second = tokio::spawn(async move { h.enter(2, Duration::from_secs(5)).await.is_some() });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(f.enter(2, Duration::from_secs(5)).await.is_none(), "two already wait");
+        drop(a);
+        assert!(first.await.unwrap() || second.await.unwrap(), "a freed place goes to a waiting call");
     }
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.9.67 (2026-12-15)
+
+- Cameras on a dashboard no longer show "plugin is busy": a burst of calls to a plugin now waits a moment for one to finish instead of failing, with as many waiting as may run at once.
+- UniFi Protect 0.2.3: a camera's live stream address comes from what Protect already sent, or is reused for five minutes, instead of being asked of Protect for every picture.
+
 ## v0.9.66 (2026-12-15)
 
 - Voice can ask a language model you run yourself (Ollama, llama.cpp, vLLM, LM Studio or any OpenAI-style server, on another computer or container) when it doesn't understand a sentence. The model only turns what was said into sentences voice already knows, with the same limits, exposure and "are you sure?" questions; set it up in Settings › Voice › Local AI.
