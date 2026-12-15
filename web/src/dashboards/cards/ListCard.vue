@@ -58,6 +58,8 @@ const recent = computed(() =>
     ? [...lately.value]
         .filter((c) => !gone(c.s) && hass.entities[c.id])
         .sort((a, b) => b.t - a.t)
+        // One row a thing, its latest change: a sensor that went on and off again isn't two stories.
+        .filter((c, i, all) => all.findIndex((o) => o.id === c.id) === i)
         .slice(0, recentN.value)
         .map((c) => ({ ...c, e: hass.entities[c.id]! }))
     : [],

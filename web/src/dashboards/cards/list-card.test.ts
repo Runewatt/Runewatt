@@ -28,7 +28,7 @@ describe('list card', () => {
   const ids = ['binary_sensor.front', 'binary_sensor.back', 'binary_sensor.garage', 'binary_sensor.gone']
   const card = (recent?: number): Card => ({ id: 'now', type: 'list', w: 4, h: 2, entities: ids, options: { filter: 'active', empty: 'All quiet', recent } })
 
-  it('says what changed lately when nothing is happening, newest first, without restarts', async () => {
+  it('says what changed lately when nothing is happening, newest first, one row a thing, without restarts', async () => {
     state.entities = {
       'binary_sensor.front': ent('binary_sensor.front', 'off', 600, 'Front Door'),
       'binary_sensor.back': ent('binary_sensor.back', 'off', 600, 'Back Door'),
@@ -46,11 +46,11 @@ describe('list card', () => {
     const el = await mount(card(2))
     expect(state.fetchHistories).toHaveBeenCalledWith(ids, 24)
     expect(el.querySelector('.quiet')!.textContent).toBe('All quiet')
-    expect([...el.querySelectorAll('.lately .name')].map((b) => b.textContent)).toEqual(['Back Door', 'Back Door'])
-    expect([...el.querySelectorAll('.lately .st')].map((b) => b.textContent!.split(',')[0])).toEqual(['Closed', 'Open'])
+    expect([...el.querySelectorAll('.lately .name')].map((b) => b.textContent)).toEqual(['Back Door', 'Front Door'])
+    expect([...el.querySelectorAll('.lately .st')].map((b) => b.textContent!.split(',')[0])).toEqual(['Closed', 'Closed'])
     app!.unmount(); app = undefined
     const all = await mount(card(10))
-    expect([...all.querySelectorAll('.lately .name')].map((b) => b.textContent)).toEqual(['Back Door', 'Back Door', 'Front Door', 'Front Door'])
+    expect([...all.querySelectorAll('.lately .name')].map((b) => b.textContent)).toEqual(['Back Door', 'Front Door'])
   })
 
   it('shows only what is happening when something is, and just the empty text without recent', async () => {
