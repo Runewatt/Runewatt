@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.47 (2026-12-14)
+
+- Redfish 0.2.1: a BMC that is slow to list its network ports or event log no longer goes unavailable. Those extras are left out until the next inventory, and the server's power, sensors and controls keep working.
+
 ## v0.9.46 (2026-12-14)
 
 - Speech services' entities (the bundled Pocket TTS among them) no longer read unavailable after a restart until they're first used: they show unknown, as they do before they've ever spoken, or the last time they were used.
