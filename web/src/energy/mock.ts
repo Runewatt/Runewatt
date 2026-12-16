@@ -1,8 +1,8 @@
 // The demo house's energy: made-up but plausible meter readings, hour by hour (the sun by day,
 // more on cloudless days; a heat pump that works harder at night; a car charged some nights; the
 // dishwasher after dinner), served as long-term statistics and Home Assistant's energy settings.
-import type { EnergyPrefs, StatMeta } from './model'
-import { periodStart, shift, type PeriodKind } from './model'
+import type { CostResult, EnergyPrefs, RateNow, RatePeriod, Rates, StatMeta } from './model'
+import { DAY_KEYS, periodStart, shift, type PeriodKind } from './model'
 import { demoMeans } from '@/history/mockStats'
 
 export interface MeterEntity {
@@ -28,6 +28,53 @@ export const DEMO_ENERGY_PREFS: EnergyPrefs = {
     { stat_consumption: 'sensor.car_charger_energy', name: null },
     { stat_consumption: 'sensor.dishwasher_energy', name: null },
   ],
+  // Cheaper at night, dearer on weekday evenings; 0.18 the rest of the time.
+  rate_plans: {
+    import: [
+      { name: 'Night', days: [...DAY_KEYS], start: '23:00', end: '07:00', price: 0.12, months: [], from_kwh: null },
+      { name: 'Peak', days: ['mon', 'tue', 'wed', 'thu', 'fri'], start: '16:00', end: '20:00', price: 0.32, months: [], from_kwh: null },
+    ],
+    export: [],
+  },
+  solar_forecast_entities: ['sensor.solar_forecast_energy_today'],
+}
+
+/** The demo's solar forecast sensor, as the Forecast.Solar plugin makes it: today and tomorrow, hour by hour. */
+export function demoForecast(now = Date.now()): MeterEntity {
+  const day = periodStart('day', new Date(now)).getTime()
+  const forecast: { datetime: string; energy: number }[] = []
+  for (let t = day; t < shift('day', new Date(day), 2).getTime(); t += 3.6e6) {
+    const kwh = (hourOf(t)['sensor.solar_energy'] ?? 0) * (0.85 + 0.3 * noise(t / 3.6e6 + 9))
+    if (kwh > 0) forecast.push({ datetime: new Date(t).toISOString(), energy: Math.round(kwh * 1000) / 1000 })
+  }
+  const today = forecast.filter((f) => Date.parse(f.datetime) < shift('day', new Date(day), 1).getTime()).reduce((n, f) => n + f.energy, 0)
+  return {
+    entity_id: 'sensor.solar_forecast_energy_today',
+    state: today.toFixed(2),
+    attributes: { friendly_name: 'Solar forecast today', device_class: 'energy', unit_of_measurement: 'kWh', icon: 'mdi:solar-power', forecast, attribution: 'Forecast.Solar' },
+  }
+}
+
+// ---- rate plans, as the server reads them (src/energy/rates.rs), less tiers ----
+
+const minutes = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5))
+const dayKey = (d: Date) => DAY_KEYS[(d.getDay() + 6) % 7]!
+
+function covers(p: RatePeriod, t: Date): boolean {
+  const start = minutes(p.start)
+  const len = (minutes(p.end) - start + 1440) % 1440 || 1440
+  const m = t.getHours() * 60 + t.getMinutes()
+  const on = (d: Date) => p.days.includes(dayKey(d)) && (!p.months.length || p.months.includes(d.getMonth() + 1))
+  if (m >= start && m - start < len && on(t)) return true
+  return start + len > 1440 && m + 1440 - start < len && on(new Date(t.getFullYear(), t.getMonth(), t.getDate() - 1))
+}
+
+/** The narrowest period in force at `t` (tiers left out). */
+export function periodAt(plan: RatePeriod[], t: Date): RatePeriod | null {
+  const breadth = (p: RatePeriod) => ((minutes(p.end) - minutes(p.start) + 1440) % 1440 || 1440) * p.days.length * (p.months.length || 12)
+  let best: RatePeriod | null = null
+  for (const p of plan) if (!p.from_kwh && covers(p, t) && (!best || breadth(p) < breadth(best))) best = p
+  return best
 }
 
 /** A steady pseudo-random number in [0, 1) for `n`. */
@@ -127,9 +174,20 @@ export class EnergyMock {
         const next = structuredClone(this.prefs ?? { energy_sources: [], device_consumption: [] })
         if (Array.isArray(msg.energy_sources)) next.energy_sources = structuredClone(msg.energy_sources) as EnergyPrefs['energy_sources']
         if (Array.isArray(msg.device_consumption)) next.device_consumption = structuredClone(msg.device_consumption) as EnergyPrefs['device_consumption']
+        if (msg.rate_plans && typeof msg.rate_plans === 'object') {
+          const r = msg.rate_plans as Partial<NonNullable<EnergyPrefs['rate_plans']>>
+          next.rate_plans = { import: structuredClone(r.import ?? []), export: structuredClone(r.export ?? []) }
+        }
+        if (Array.isArray(msg.solar_forecast_entities)) next.solar_forecast_entities = [...(msg.solar_forecast_entities as string[])]
+        next.rate_plans ??= { import: [], export: [] }
+        next.solar_forecast_entities ??= []
         this.prefs = next
         return next
       }
+      case 'runewatt/energy/rates':
+        return this.rates(Date.now())
+      case 'runewatt/energy/cost':
+        return this.cost(msg.bounds)
       case 'energy/info':
         return { cost_sensors: {}, solar_forecast_domains: [] }
       case 'energy/validate': {
@@ -148,6 +206,83 @@ export class EnergyMock {
       }
     }
     throw new EnergyError('unknown_command', `Unknown command ${String(msg.type)}`)
+  }
+
+  private flows() {
+    const p = this.prefs
+    const grid = p?.energy_sources.find((s) => s.type === 'grid')
+    return { p, from: grid?.flow_from?.[0], to: grid?.flow_to?.[0] }
+  }
+
+  /** The price of energy bought (import) or sold (export) at `t`, and its period. */
+  private priceAt(dir: 'import' | 'export', t: Date): { price: number | null; period: RatePeriod | null } {
+    const { p, from, to } = this.flows()
+    const flow = dir === 'import' ? from : to
+    const plan = p?.rate_plans?.[dir] ?? []
+    const fixed = flow?.number_energy_price ?? null
+    if (flow?.entity_energy_price) {
+      const v = Number(this.entities().find((e) => e.entity_id === flow.entity_energy_price)?.state)
+      return { price: Number.isFinite(v) ? v : fixed, period: null }
+    }
+    const period = plan.length ? periodAt(plan, t) : null
+    return { price: period?.price ?? fixed, period }
+  }
+
+  rates(now: number): Rates {
+    const { p, from, to } = this.flows()
+    const one = (dir: 'import' | 'export'): RateNow => {
+      const flow = dir === 'import' ? from : to
+      const plan = p?.rate_plans?.[dir] ?? []
+      const here = this.priceAt(dir, new Date(now))
+      const source = flow?.entity_energy_price ? 'entity' : plan.length ? 'plan' : flow?.number_energy_price != null ? 'fixed' : null
+      let next: RateNow['next'] = null
+      if (source === 'plan') {
+        // Quarter hours ahead, for a week and a day.
+        for (let t = Math.floor(now / 900_000 + 1) * 900_000; t < now + 8 * 86_400_000; t += 900_000) {
+          const there = this.priceAt(dir, new Date(t))
+          if (there.price !== here.price || there.period?.name !== here.period?.name) {
+            next = { at: new Date(t).toISOString(), price: there.price, period: there.period?.name || null }
+            break
+          }
+        }
+      }
+      return { source, entity_id: flow?.entity_energy_price ?? null, price: here.price, period: here.period?.name || null, next }
+    }
+    return { import: one('import'), export: one('export'), currency: 'EUR' }
+  }
+
+  cost(bounds: unknown): CostResult {
+    const b = Array.isArray(bounds) ? (bounds as number[]) : []
+    if (b.length < 2) throw new EnergyError('invalid_format', 'bounds must hold 2 or more times')
+    const { p } = this.flows()
+    const slots: (number | null)[] = b.slice(1).map(() => null)
+    const parts = { import: null as number | null, export: null as number | null, gas: null as number | null, water: null as number | null }
+    const now = Date.now()
+    const add = (i: number, part: keyof typeof parts, c: number, sign: number) => {
+      parts[part] = (parts[part] ?? 0) + c
+      slots[i] = (slots[i] ?? 0) + sign * c
+    }
+    for (let t = Math.ceil(b[0]! / 3.6e6) * 3.6e6; t < Math.min(b[b.length - 1]!, now); t += 3.6e6) {
+      const i = b.findIndex((x, k) => k + 1 < b.length && t >= x && t < b[k + 1]!)
+      if (i < 0) continue
+      const used = hourOf(t)
+      const mean = (dir: 'import' | 'export') => {
+        const q = [0, 1, 2, 3].map((k) => this.priceAt(dir, new Date(t + k * 900_000)).price).filter((x): x is number => x != null)
+        return q.length ? q.reduce((n, x) => n + x, 0) / q.length : null
+      }
+      for (const s of p?.energy_sources ?? []) {
+        if (s.type === 'grid') {
+          const pin = mean('import')
+          const pout = mean('export')
+          for (const f of s.flow_from ?? []) if (pin != null) add(i, 'import', (used[f.stat_energy_from ?? ''] ?? 0) * pin, 1)
+          for (const f of s.flow_to ?? []) if (pout != null) add(i, 'export', (used[f.stat_energy_to ?? ''] ?? 0) * pout, -1)
+        } else if ((s.type === 'gas' || s.type === 'water') && s.number_energy_price != null) {
+          add(i, s.type, (used[s.stat_energy_from ?? ''] ?? 0) * s.number_energy_price, 1)
+        }
+      }
+    }
+    const priced = slots.filter((x): x is number => x != null)
+    return { slots, total: priced.length ? priced.reduce((n, x) => n + x, 0) : null, parts, unpriced_hours: 0, currency: 'EUR' }
   }
 
   /** Rows of the made-up meters, and hourly means of the measuring sensors (others have none), ending now. */

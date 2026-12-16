@@ -289,7 +289,12 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     background.push(statistics.spawn());
     runewatt.add_component("recorder");
     // The energy dashboard's meters (`energy/*`), read from long-term statistics.
-    let energy = energy::Energy::load(runewatt.clone(), statistics.clone(), Some(opts.config_dir.clone()));
+    let energy = energy::Energy::load(
+        runewatt.clone(),
+        statistics.clone(),
+        Some(recorder.clone()),
+        Some(opts.config_dir.clone()),
+    );
     home_mode::setup(&runewatt, &router, Some(&opts.config_dir));
     // Before plugins, so helpers keep their entity ids.
     let helpers = helpers::setup(&runewatt, &router, Some(&opts.config_dir));

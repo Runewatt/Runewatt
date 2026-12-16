@@ -2,10 +2,13 @@
 // Energy (docs/energy.md): what came from the grid and the sun, what went back, and what the
 // home and each device used, by the hour, day or month, with gas and water. The meters are
 // chosen once (Home Assistant's energy settings); the figures are their long-term statistics.
+// Prices can follow a rate plan or a price sensor, costed hour by hour on the server
+// (`runewatt/energy/cost`), and a solar forecast can be shown beside what the panels made.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
+import RatePlanEditor from '@/components/energy/RatePlanEditor.vue'
 import { useHass } from '@/stores/hass'
 import { entityName } from '@/utils/entity'
 import { useToasts } from '@/stores/toasts'
@@ -16,19 +19,28 @@ import {
   applyChoice,
   choiceOf,
   ENERGY_UNITS,
+  forecastDay,
+  forecastFor,
+  forecastHours,
+  periodProblem,
   PERIOD_KINDS,
   periodStart,
   periodTitle,
   shift,
+  slots,
   statIds,
   statPeriod,
   summarize,
   VOLUME_UNITS,
   type Bar,
   type Choice,
+  type CostResult,
   type EnergyIssue,
   type EnergyPrefs,
   type PeriodKind,
+  type PriceMode,
+  type RateNow,
+  type Rates,
   type StatMeta,
   type StatRow,
 } from '@/energy/model'
@@ -69,6 +81,7 @@ async function loadPrefs() {
   if (prefs.value) {
     void loadStats()
     void loadIssues()
+    void loadRates()
   } else if (!unsupported.value) void lookForMeters()
 }
 
@@ -83,6 +96,7 @@ async function loadStats() {
   }
   const n = ++asked
   loading.value = true
+  void loadCost()
   try {
     const [m, s] = await Promise.all([
       send<StatMeta[]>({ type: 'recorder/get_statistics_metadata', statistic_ids: ids }),
@@ -104,6 +118,81 @@ async function loadStats() {
     if (n === asked) loading.value = false
   }
 }
+
+// ---- cost and rates, from the server ----
+/** The cost of the period shown, hour by hour at the rate in force; null when the server can't say (fixed prices are used then). */
+const cost = ref<CostResult | null>(null)
+/** Whether the server costs energy itself (a Home Assistant server doesn't). */
+const serverCost = ref(false)
+let costAsked = 0
+async function loadCost() {
+  const n = ++costAsked
+  const ss = slots(kind.value, start.value)
+  cost.value = null
+  if (!ss.length) return
+  try {
+    const v = await send<CostResult>({ type: 'runewatt/energy/cost', bounds: [ss[0]!.start, ...ss.map((x) => x.end)] })
+    if (n !== costAsked) return
+    cost.value = v
+    serverCost.value = true
+  } catch {
+    if (n === costAsked) serverCost.value = false
+  }
+}
+
+const rates = ref<Rates | null>(null)
+let rateTimer: ReturnType<typeof setTimeout> | undefined
+/** The rate now; asked again when it next changes (and at least hourly). */
+async function loadRates() {
+  clearTimeout(rateTimer)
+  try {
+    rates.value = await send<Rates>({ type: 'runewatt/energy/rates' })
+  } catch {
+    rates.value = null
+    return
+  }
+  const changes = [rates.value.import.next?.at, rates.value.export.next?.at].filter((x): x is string => !!x).map((x) => Date.parse(x) - Date.now() + 2000)
+  rateTimer = setTimeout(() => void loadRates(), Math.max(30_000, Math.min(3_600_000, ...changes)))
+}
+onBeforeUnmount(() => clearTimeout(rateTimer))
+
+const currency = computed(() => cost.value?.currency || rates.value?.currency || hass.config?.currency || 'EUR')
+const money = (v: number) => v.toLocaleString(locale.value, { style: 'currency', currency: currency.value })
+/** A price per kWh: to the tenth of a cent where it matters. */
+const perKwh = (v: number) => `${v.toLocaleString(locale.value, { style: 'currency', currency: currency.value, minimumFractionDigits: 2, maximumFractionDigits: 4 })}/kWh`
+/** When a rate changes: the time today, the weekday this week, the date after that. */
+function when(at: string): string {
+  const t = new Date(at)
+  const now = new Date()
+  const days = Math.round((periodStart('day', t).getTime() - periodStart('day', now).getTime()) / 86_400_000)
+  const time = t.toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit' })
+  if (days === 0) return time
+  if (days > 0 && days < 7) return `${t.toLocaleDateString(locale.value, { weekday: 'short' })} ${time}`
+  return `${t.toLocaleDateString(locale.value, { day: 'numeric', month: 'short' })} ${time}`
+}
+const rateLines = computed(() => {
+  const r = rates.value
+  if (!r) return []
+  return (['import', 'export'] as const)
+    .map((k) => ({ k, label: tr(k === 'import' ? 'eg.rate_buy' : 'eg.rate_sell'), now: r[k] }))
+    .filter((x) => x.now.source != null)
+})
+function rateSource(r: RateNow): string {
+  if (r.source === 'entity') return tr('eg.rate_from', { name: name(r.entity_id ?? '') })
+  if (r.source === 'plan') return r.period ?? tr('eg.rate_standard')
+  return tr('eg.rate_fixed')
+}
+function rateNext(n: NonNullable<RateNow['next']>): string {
+  if (n.price == null) return tr('eg.rate_next_none', { time: when(n.at) })
+  return n.period ? tr('eg.rate_next_named', { period: n.period, price: perKwh(n.price), time: when(n.at) }) : tr('eg.rate_next', { price: perKwh(n.price), time: when(n.at) })
+}
+
+// ---- solar forecast ----
+const forecastId = computed(() => prefs.value?.solar_forecast_entities?.[0] ?? '')
+const fcHours = computed(() => forecastHours(hass.entities[forecastId.value]?.attributes.forecast))
+/** The forecast for each bar, where there is one. */
+const fcBars = computed(() => (sum.value && fcHours.value.length ? forecastFor(sum.value.bars, fcHours.value) : null))
+const hasForecast = computed(() => !!fcBars.value?.some((v) => v != null))
 
 async function loadIssues() {
   try {
@@ -155,7 +244,17 @@ const tiles = computed(() => {
   if (s.selfSufficiency != null && (s.has.solar || s.has.battery)) out.push({ key: 'self', label: tr('eg.self'), value: String(Math.round(s.selfSufficiency * 100)), unit: '%' })
   if (s.has.gas) out.push({ key: 'gas', label: tr('eg.gas'), value: amount(t.gas), unit: s.gasUnit ?? '' })
   if (s.has.water) out.push({ key: 'water', label: tr('eg.water'), value: amount(t.water), unit: s.waterUnit ?? '' })
-  if (s.cost != null) out.push({ key: 'cost', label: tr('eg.cost'), value: s.cost.toLocaleString(locale.value, { style: 'currency', currency: hass.config?.currency || 'EUR' }), unit: '' })
+  // The server's cost when it gives one (rate plans, price sensors); fixed prices otherwise.
+  const c = cost.value ? cost.value.total : serverCost.value ? null : s.cost
+  const unpriced = cost.value?.unpriced_hours ?? 0
+  if (c != null) out.push({ key: 'cost', label: tr('eg.cost'), value: money(c), unit: '', hint: unpriced ? tr('eg.unpriced', { count: unpriced }) : undefined })
+  if (fcHours.value.length && atNow.value) {
+    const today = forecastDay(fcHours.value, new Date())
+    const tomorrow = forecastDay(fcHours.value, shift('day', periodStart('day', new Date()), 1))
+    if (today != null || tomorrow != null) {
+      out.push({ key: 'forecast', label: tr('eg.forecast_today'), value: today == null ? '–' : amount(today), unit: 'kWh', hint: tomorrow != null ? tr('eg.forecast_tomorrow', { v: amount(tomorrow) }) : undefined })
+    }
+  }
   return out
 })
 
@@ -193,7 +292,8 @@ const series = computed(() => {
 const chart = computed(() => {
   const s = sum.value
   if (!s) return null
-  const up = Math.max(0, ...s.bars.map((b) => series.value.reduce((n, x) => n + x.of(b), 0)))
+  const fc = fcBars.value
+  const up = Math.max(0, ...s.bars.map((b) => series.value.reduce((n, x) => n + x.of(b), 0)), ...(fc ?? []).map((v) => v ?? 0))
   const down = s.has.gridOut ? Math.max(0, ...s.bars.map((b) => b.gridOut)) : 0
   const span = up + down || 1
   const plot = H - TOP - BOTTOM
@@ -216,13 +316,25 @@ const chart = computed(() => {
     if (b.gridOut > 0) segs.push({ key: 'out', y: zero + 2, h: Math.max(0, b.gridOut * k - 2) })
     return { x, segs, band, i, label: b.label }
   })
+  // The forecast: a dashed line through each bar's middle, broken where there's none.
+  const fcLines: string[] = []
+  let line: string[] = []
+  bars.forEach((b, i) => {
+    const v = fc?.[i]
+    if (v == null) {
+      if (line.length) fcLines.push(line.join(' '))
+      line = []
+    } else line.push(`${(b.x + bw / 2).toFixed(1)},${(zero - v * k).toFixed(1)}`)
+  })
+  if (line.length) fcLines.push(line.join(' '))
+  const fcDots = bars.flatMap((b, i) => (fc?.[i] == null ? [] : [{ i, cx: b.x + bw / 2, cy: zero - fc[i]! * k }]))
   // Recessive grid: three steps above zero, one below if anything went back.
   const step = nice(up / 3 || 1)
   const ticks: { y: number; label: string }[] = []
   for (let v = 0; v <= up + 1e-9; v += step) ticks.push({ y: zero - v * k, label: amount(v) })
   if (down > 0) ticks.push({ y: zero + down * k, label: `−${amount(down)}` })
   const every = Math.ceil(s.bars.length / Math.max(3, Math.floor(W / 60)))
-  return { bars, zero, bw, ticks, every, W }
+  return { bars, zero, bw, ticks, every, W, fcLines, fcDots }
 })
 
 function nice(v: number): number {
@@ -283,8 +395,45 @@ function toggleDevice(id: string, on: boolean) {
   choice.devices = on ? [...choice.devices, id] : choice.devices.filter((d) => d !== id)
 }
 
+const MODES: { mode: PriceMode; key: Key }[] = [
+  { mode: 'fixed', key: 'eg.mode_fixed' },
+  { mode: 'plan', key: 'eg.mode_plan' },
+  { mode: 'entity', key: 'eg.mode_entity' },
+]
+const unitText = (id: string) => String(hass.entities[id]?.attributes.unit_of_measurement ?? '')
+/** Sensors that give a price per kWh (or MWh, or Wh), or any monetary sensor. */
+const priceEntities = computed(() =>
+  Object.values(hass.entities)
+    .filter((e) => e.entity_id.startsWith('sensor.') && (/\/\s*[kM]?Wh$/.test(unitText(e.entity_id)) || e.attributes.device_class === 'monetary'))
+    .map((e) => e.entity_id)
+    .sort(),
+)
+/** Sensors with an hourly forecast of energy in their `forecast` attribute. */
+const forecastEntities = computed(() =>
+  Object.values(hass.entities)
+    .filter((e) => forecastHours(e.attributes.forecast).length > 0)
+    .map((e) => e.entity_id)
+    .sort(),
+)
+const showForecastPick = computed(() => forecastEntities.value.length > 0 || !!choice.forecast)
+/** What's wrong with the prices before saving, if anything. */
+function priceProblem(): string | null {
+  for (const [mode, plan] of [[choice.importMode, choice.importPlan], [choice.exportMode, choice.exportPlan]] as const) {
+    if (mode !== 'plan') continue
+    const p = plan.map(periodProblem).find((x) => x)
+    if (p) return tr(p)
+  }
+  if ((choice.importMode === 'entity' && !choice.importEntity) || (choice.exportMode === 'entity' && !choice.exportEntity)) return tr('eg.need_price_entity')
+  return null
+}
+
 function save() {
   return busy.run('save', async () => {
+    const problem = priceProblem()
+    if (problem) {
+      toasts.push(problem, 'error')
+      return
+    }
     try {
       const next = applyChoice(prefs.value ?? null, { ...choice, devices: choice.devices.filter((d) => !sourceIds.value.has(d)) })
       prefs.value = await send<EnergyPrefs>({ type: 'energy/save_prefs', ...next })
@@ -292,6 +441,7 @@ function save() {
       toasts.push(tr('ed.saved'), 'success')
       void loadStats()
       void loadIssues()
+      void loadRates()
     } catch (e) {
       toasts.push(tr('eg.save_failed', { error: why(e) }), 'error')
     }
@@ -359,11 +509,53 @@ const meterFields = computed(() => [
               <option v-for="m in f.options" :key="m.statistic_id" :value="m.statistic_id">{{ name(m.statistic_id) }} ({{ unitOf(m) }})</option>
             </select>
           </label>
-          <label class="field">
-            <span>{{ tr('eg.price') }}</span>
-            <input v-model="choice.price" class="input" type="number" min="0" step="0.001" inputmode="decimal" :placeholder="tr('cs.optional')" data-testid="energy-price" />
+          <label v-if="showForecastPick" class="field">
+            <span>{{ tr('eg.forecast') }}<NewPip id="energy-forecast" /></span>
+            <select v-model="choice.forecast" class="input" data-testid="energy-forecast">
+              <option value="">{{ tr('ce.none') }}</option>
+              <option v-if="choice.forecast && !forecastEntities.includes(choice.forecast)" :value="choice.forecast">{{ name(choice.forecast) }}</option>
+              <option v-for="id in forecastEntities" :key="id" :value="id">{{ name(id) }}</option>
+            </select>
           </label>
         </div>
+        <fieldset v-for="dir in (['import', 'export'] as const)" v-show="dir === 'import' || choice.gridOut" :key="dir" class="pricing" :data-testid="`energy-pricing-${dir}`">
+          <legend>{{ tr(dir === 'import' ? 'eg.price_in' : 'eg.price_out') }}<NewPip v-if="dir === 'import'" id="energy-rates" /></legend>
+          <div class="modes" role="radiogroup" :aria-label="tr(dir === 'import' ? 'eg.price_in' : 'eg.price_out')">
+            <label v-for="m in MODES" :key="m.mode" class="check">
+              <input v-model="choice[dir === 'import' ? 'importMode' : 'exportMode']" type="radio" :name="`energy-mode-${dir}`" :value="m.mode" :data-testid="`energy-${dir}-mode-${m.mode}`" />
+              {{ tr(m.key) }}
+            </label>
+          </div>
+          <RatePlanEditor
+            v-if="choice[dir === 'import' ? 'importMode' : 'exportMode'] === 'plan'"
+            v-model="choice[dir === 'import' ? 'importPlan' : 'exportPlan']"
+            :testid="`energy-plan-${dir}`"
+            :label="tr(dir === 'import' ? 'eg.price_in' : 'eg.price_out')"
+          />
+          <div class="fields">
+            <label v-if="choice[dir === 'import' ? 'importMode' : 'exportMode'] === 'entity'" class="field">
+              <span>{{ tr('eg.price_entity') }}</span>
+              <select v-model="choice[dir === 'import' ? 'importEntity' : 'exportEntity']" class="input" :data-testid="`energy-${dir}-entity`">
+                <option value="" disabled>{{ tr('eg.price_entity_pick') }}</option>
+                <option v-for="id in priceEntities" :key="id" :value="id">{{ name(id) }} ({{ unitText(id) }})</option>
+              </select>
+              <small class="hint">{{ tr('eg.price_entity_hint') }}</small>
+            </label>
+            <label class="field">
+              <span>{{ choice[dir === 'import' ? 'importMode' : 'exportMode'] === 'fixed' ? tr(dir === 'import' ? 'eg.price' : 'eg.price_back') : tr('eg.price_else') }}</span>
+              <input
+                v-model="choice[dir === 'import' ? 'price' : 'exportPrice']"
+                class="input"
+                type="number"
+                min="0"
+                step="0.001"
+                inputmode="decimal"
+                :placeholder="tr('cs.optional')"
+                :data-testid="dir === 'import' ? 'energy-price' : 'energy-export-price'"
+              />
+            </label>
+          </div>
+        </fieldset>
         <fieldset v-if="deviceCandidates.length" class="devices-pick">
           <legend>{{ tr('eg.devices_pick') }}</legend>
           <label v-for="m in deviceCandidates" :key="m.statistic_id" class="check">
@@ -405,6 +597,18 @@ const meterFields = computed(() => [
         </li>
       </ul>
 
+      <section v-if="rateLines.length" class="card rates" data-testid="energy-rates" :aria-label="tr('eg.rates')">
+        <h2>{{ tr('eg.rates') }}<NewPip id="energy-rates" /></h2>
+        <ul>
+          <li v-for="l in rateLines" :key="l.k" :data-testid="`energy-rate-${l.k}`">
+            <span class="rlabel">{{ l.label }}</span>
+            <span class="rnow">{{ l.now.price == null ? tr('eg.rate_none') : perKwh(l.now.price) }}</span>
+            <span class="rsrc">{{ rateSource(l.now) }}</span>
+            <span v-if="l.now.next" class="rnext" :data-testid="`energy-rate-${l.k}-next`">{{ rateNext(l.now.next) }}</span>
+          </li>
+        </ul>
+      </section>
+
       <section v-if="series.length && chart" class="card chart" data-testid="energy-chart" :aria-label="tr('eg.electricity')">
         <div class="chead">
           <h2>{{ tr('eg.electricity') }}</h2>
@@ -413,6 +617,7 @@ const meterFields = computed(() => [
         <ul class="legend">
           <li v-for="s in series" :key="s.key"><span class="swatch" :class="`c-${s.key}`"></span>{{ s.label }}</li>
           <li v-if="sum.has.gridOut"><span class="swatch c-out"></span>{{ tr('eg.to_grid') }}</li>
+          <li v-if="hasForecast" data-testid="energy-forecast-legend"><span class="swatch-line"></span>{{ tr('eg.forecast_line') }}<NewPip id="energy-forecast" /></li>
           <li class="unit">kWh</li>
         </ul>
         <div v-if="!asTable" ref="plotEl" class="plot" @mouseleave="hover = null">
@@ -429,6 +634,10 @@ const meterFields = computed(() => [
               <rect class="hit" :x="b.x - (b.band - chart.bw) / 2" :y="0" :width="b.band" :height="H" tabindex="0" role="img" :aria-label="b.label" @mouseenter="hover = b.i" @focus="hover = b.i" @blur="hover = null" />
             </g>
             <line class="zero" :x1="LEFT" :x2="chart.W" :y1="chart.zero" :y2="chart.zero" />
+            <g v-if="hasForecast" class="fc" aria-hidden="true" data-testid="energy-forecast-line">
+              <polyline v-for="(pts, i) in chart.fcLines" :key="i" :points="pts" />
+              <circle v-for="d in chart.fcDots" :key="d.i" :cx="d.cx" :cy="d.cy" r="2.5" :class="{ dim: hover != null && hover !== d.i }" />
+            </g>
           </svg>
           <div v-if="hovered" class="tip" :style="{ left: `${tipLeft}%` }" role="status" data-testid="energy-tip">
             <strong>{{ hovered.label }}</strong>
@@ -437,6 +646,8 @@ const meterFields = computed(() => [
             <span v-if="sum.has.solar"><i class="swatch c-solar"></i>{{ tr('eg.tip_solar', { v: amount(hovered.solarUsed), of: amount(hovered.solar) }) }}</span>
             <span v-if="sum.has.battery"><i class="swatch c-battery"></i>{{ tr('eg.tip_battery', { v: amount(hovered.batteryOut) }) }}</span>
             <span v-if="sum.has.gridOut"><i class="swatch c-out"></i>{{ tr('eg.tip_out', { v: amount(hovered.gridOut) }) }}</span>
+            <span v-if="fcBars && fcBars[hover!] != null"><i class="swatch-line"></i>{{ tr('eg.tip_forecast', { v: amount(fcBars[hover!]!) }) }}</span>
+            <span v-if="cost && cost.slots[hover!] != null">{{ tr('eg.tip_cost', { v: money(cost.slots[hover!]!) }) }}</span>
           </div>
         </div>
         <div v-else class="table-wrap">
@@ -451,10 +662,12 @@ const meterFields = computed(() => [
                 <th v-if="sum.has.battery" scope="col">{{ tr('eg.battery_io') }}</th>
                 <th v-if="sum.has.gas" scope="col">{{ tr('eg.gas_unit', { unit: sum.gasUnit ?? '' }) }}</th>
                 <th v-if="sum.has.water" scope="col">{{ tr('eg.water_unit', { unit: sum.waterUnit ?? '' }) }}</th>
+                <th v-if="hasForecast" scope="col">{{ tr('eg.forecast_line') }}</th>
+                <th v-if="cost" scope="col">{{ tr('eg.cost') }}</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="b in sum.bars" :key="b.start">
+              <tr v-for="(b, i) in sum.bars" :key="b.start">
                 <th scope="row">{{ b.label }}</th>
                 <td>{{ amount(b.home) }}</td>
                 <td v-if="sum.has.grid">{{ amount(b.gridIn) }}</td>
@@ -463,6 +676,8 @@ const meterFields = computed(() => [
                 <td v-if="sum.has.battery">{{ amount(b.batteryIn) }} / {{ amount(b.batteryOut) }}</td>
                 <td v-if="sum.has.gas">{{ amount(b.gas) }}</td>
                 <td v-if="sum.has.water">{{ amount(b.water) }}</td>
+                <td v-if="hasForecast">{{ fcBars![i] == null ? '' : amount(fcBars![i]!) }}</td>
+                <td v-if="cost">{{ cost.slots[i] == null ? '' : money(cost.slots[i]!) }}</td>
               </tr>
             </tbody>
           </table>
@@ -506,6 +721,8 @@ const meterFields = computed(() => [
   --c-solar: light-dark(#f2a600, #d28e05);
   --c-battery: light-dark(#00b894, #00a888);
   --c-out: light-dark(#6a4ce2, #9887ef);
+  /* The forecast: the solar color, darker, as a dashed line over the bars. */
+  --c-forecast: light-dark(#b26b00, #f5c04a);
 }
 .head {
   display: flex;
@@ -549,6 +766,74 @@ const meterFields = computed(() => [
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: 12px 16px;
+}
+.pricing {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 14px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+.pricing legend {
+  font-weight: var(--weight-label);
+  float: left;
+  width: 100%;
+  margin-bottom: 4px;
+}
+.modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+.rates ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.rates li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.rlabel {
+  min-width: 6rem;
+  color: var(--ink-muted);
+}
+.rnow {
+  font-family: var(--font-num, var(--font-display));
+  font-size: var(--t-l);
+  font-variant-numeric: tabular-nums;
+}
+.rsrc {
+  font-weight: var(--weight-label);
+}
+.rnext {
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+}
+.swatch-line {
+  display: inline-block;
+  width: 14px;
+  height: 0;
+  border-top: 2px dashed var(--c-forecast);
+}
+.fc polyline {
+  fill: none;
+  stroke: var(--c-forecast);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
+.fc circle {
+  fill: var(--c-forecast);
+  transition: opacity 0.15s var(--ease-out);
+}
+.fc circle.dim {
+  opacity: 0.45;
 }
 .devices-pick {
   border: 0;

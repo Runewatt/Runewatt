@@ -224,6 +224,20 @@ async fn energy_meters_are_chosen_kept_and_checked() {
     assert_eq!(types(&v["device_consumption"][0]), ["entity_unexpected_state_class", "entity_unexpected_unit_energy"]);
     assert_eq!(types(&v["device_consumption"][1]), ["entity_not_defined"]);
     assert_eq!(ws.ok(json!({"type": "energy/info"})).await["solar_forecast_domains"], json!([]));
+    // Rate plans sit beside Home Assistant's settings, and saving only those keeps them.
+    let all = json!(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]);
+    let plan = json!([{"name": "Night", "days": all, "start": "23:00", "end": "07:00", "price": 0.12}]);
+    let saved = ws.ok(json!({"type": "energy/save_prefs", "rate_plans": {"import": plan}})).await;
+    assert_eq!(saved["rate_plans"]["import"][0]["name"], "Night");
+    let saved = ws.ok(json!({"type": "energy/save_prefs", "energy_sources": prefs["energy_sources"]})).await;
+    assert_eq!(saved["rate_plans"]["import"][0]["price"], 0.12);
+    let rates = ws.ok(json!({"type": "runewatt/energy/rates"})).await;
+    assert_eq!(rates["import"]["source"], "plan", "{rates}");
+    assert!(rates["import"]["next"]["at"].is_string(), "{rates}");
+    let cost = ws.ok(json!({"type": "runewatt/energy/cost", "bounds": [0, 3_600_000]})).await;
+    assert_eq!(cost["slots"], json!([null]), "{cost}");
+    let bad = ws.cmd(json!({"type": "runewatt/energy/cost", "bounds": [10, 5]})).await;
+    assert_eq!(bad["error"]["code"], "invalid_format", "{bad}");
 
     // Saving takes an admin; reading takes history.
     let owner_id = s.auth.users()[0].id.clone();

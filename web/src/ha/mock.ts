@@ -1252,7 +1252,7 @@ class MockServer {
               .catch((e: { code?: string; message?: string }) => fail(e.code ?? 'unknown_error', e.message ?? String(e)))
             return
           }
-          if (msg.type.startsWith('energy/') || msg.type.startsWith('recorder/')) {
+          if (msg.type.startsWith('energy/') || msg.type.startsWith('runewatt/energy/') || msg.type.startsWith('recorder/')) {
             try {
               return ok(this.energy.handle(msg as unknown as Record<string, unknown>))
             } catch (e) {

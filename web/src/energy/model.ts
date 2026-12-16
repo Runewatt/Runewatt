@@ -39,6 +39,103 @@ export interface DeviceConsumption {
 export interface EnergyPrefs {
   energy_sources: EnergySource[]
   device_consumption: DeviceConsumption[]
+  /** Runewatt's own: prices by time of day, season and tier (absent from Home Assistant). */
+  rate_plans?: RatePlans
+  /** Runewatt's own: sensors with an hourly solar forecast in their `forecast` attribute. */
+  solar_forecast_entities?: string[]
+}
+
+export const DAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const
+export type DayKey = (typeof DAY_KEYS)[number]
+
+/** One period of a rate plan, as the server keeps it. */
+export interface RatePeriod {
+  name: string
+  days: DayKey[]
+  /** HH:MM; an end at or before the start runs past midnight; "24:00" ends at midnight. */
+  start: string
+  end: string
+  price: number | null
+  /** 1 to 12; empty is all year. */
+  months: number[]
+  /** kWh this month after which the period applies (a tier). */
+  from_kwh: number | null
+}
+
+export interface RatePlans {
+  import: RatePeriod[]
+  export: RatePeriod[]
+}
+
+/** A new period: every day, overnight. */
+export function newPeriod(): RatePeriod {
+  return { name: '', days: [...DAY_KEYS], start: '23:00', end: '07:00', price: null, months: [], from_kwh: null }
+}
+
+/** What's missing from a period before it can be saved, as a translation key; null when it's complete. */
+export function periodProblem(p: RatePeriod): 'eg.rp_need_name' | 'eg.rp_need_days' | 'eg.rp_need_time' | 'eg.rp_need_price' | null {
+  if (!p.name.trim()) return 'eg.rp_need_name'
+  if (!p.days.length) return 'eg.rp_need_days'
+  if (!/^\d\d:\d\d$/.test(p.start) || !/^\d\d:\d\d$/.test(p.end)) return 'eg.rp_need_time'
+  if (p.price == null || !Number.isFinite(p.price)) return 'eg.rp_need_price'
+  return null
+}
+
+/** `runewatt/energy/rates`: the rate now for energy bought (import) and sold (export). */
+export interface RateNow {
+  source: 'plan' | 'entity' | 'fixed' | null
+  entity_id: string | null
+  price: number | null
+  period: string | null
+  next: { at: string; price: number | null; period: string | null } | null
+  month_kwh?: number | null
+}
+export interface Rates {
+  import: RateNow
+  export: RateNow
+  currency: string
+}
+
+/** `runewatt/energy/cost`: the cost in each slot (energy sold back counts against it). */
+export interface CostResult {
+  slots: (number | null)[]
+  total: number | null
+  parts: { import: number | null; export: number | null; gas: number | null; water: number | null }
+  unpriced_hours: number
+  currency: string
+}
+
+/** One hour of a solar forecast entity's `forecast` attribute. */
+export interface ForecastHour {
+  datetime: string
+  energy: number
+}
+
+/** A forecast attribute's hours, ignoring anything malformed. */
+export function forecastHours(v: unknown): { t: number; kwh: number }[] {
+  if (!Array.isArray(v)) return []
+  const out: { t: number; kwh: number }[] = []
+  for (const x of v as Partial<ForecastHour>[]) {
+    const t = Date.parse(String(x?.datetime))
+    if (Number.isFinite(t) && typeof x?.energy === 'number' && Number.isFinite(x.energy)) out.push({ t, kwh: x.energy })
+  }
+  return out
+}
+
+/** The forecast for each slot: the sum of the hours that start in it, null where none do. */
+export function forecastFor(slots: Slot[], hours: { t: number; kwh: number }[]): (number | null)[] {
+  return slots.map((s) => {
+    const inside = hours.filter((h) => h.t >= s.start && h.t < s.end)
+    return inside.length ? inside.reduce((n, h) => n + h.kwh, 0) : null
+  })
+}
+
+/** A forecast's total for the local day starting at `day`. */
+export function forecastDay(hours: { t: number; kwh: number }[], day: Date): number | null {
+  const s = periodStart('day', day).getTime()
+  const e = shift('day', new Date(s), 1).getTime()
+  const inside = hours.filter((h) => h.t >= s && h.t < e)
+  return inside.length ? inside.reduce((n, h) => n + h.kwh, 0) : null
 }
 
 /** `recorder/list_statistic_ids` and `recorder/get_statistics_metadata`. */
@@ -284,11 +381,23 @@ export function amount(v: number): string {
   return v.toLocaleString(locale.value, { maximumFractionDigits: a >= 100 ? 0 : a >= 10 ? 1 : 2 })
 }
 
-/** The settings a simple form edits: one meter each, a price, and devices. */
+/** How energy bought or sold is priced. */
+export type PriceMode = 'fixed' | 'plan' | 'entity'
+
+/** The settings a simple form edits: one meter each, prices, a forecast, and devices. */
 export interface Choice {
   gridIn: string
   gridOut: string
+  /** The fixed price for energy bought (also used outside the plan's periods). */
   price: string
+  importMode: PriceMode
+  importEntity: string
+  importPlan: RatePeriod[]
+  exportPrice: string
+  exportMode: PriceMode
+  exportEntity: string
+  exportPlan: RatePeriod[]
+  forecast: string
   solar: string
   batteryIn: string
   batteryOut: string
@@ -297,14 +406,39 @@ export interface Choice {
   devices: string[]
 }
 
+/** A plan's periods to edit (settings may be reactive, which structuredClone refuses). */
+const copyPlan = (plan: RatePeriod[] | undefined): RatePeriod[] => (plan ?? []).map((x) => ({ ...x, days: [...x.days], months: [...(x.months ?? [])] }))
+
 export function choiceOf(p: EnergyPrefs | null): Choice {
-  const c: Choice = { gridIn: '', gridOut: '', price: '', solar: '', batteryIn: '', batteryOut: '', gas: '', water: '', devices: [] }
+  const c: Choice = {
+    gridIn: '',
+    gridOut: '',
+    price: '',
+    importMode: 'fixed',
+    importEntity: '',
+    importPlan: copyPlan(p?.rate_plans?.import),
+    exportPrice: '',
+    exportMode: 'fixed',
+    exportEntity: '',
+    exportPlan: copyPlan(p?.rate_plans?.export),
+    forecast: p?.solar_forecast_entities?.[0] ?? '',
+    solar: '',
+    batteryIn: '',
+    batteryOut: '',
+    gas: '',
+    water: '',
+    devices: [],
+  }
   for (const s of p?.energy_sources ?? []) {
-    if (s.type === 'grid') {
-      c.gridIn ||= s.flow_from?.[0]?.stat_energy_from ?? ''
-      const pr = s.flow_from?.[0]?.number_energy_price
-      if (pr != null && !c.price) c.price = String(pr)
-      c.gridOut ||= s.flow_to?.[0]?.stat_energy_to ?? ''
+    if (s.type === 'grid' && !c.gridIn && !c.gridOut) {
+      const from = s.flow_from?.[0]
+      const to = s.flow_to?.[0]
+      c.gridIn = from?.stat_energy_from ?? ''
+      c.gridOut = to?.stat_energy_to ?? ''
+      if (from?.number_energy_price != null) c.price = String(from.number_energy_price)
+      if (to?.number_energy_price != null) c.exportPrice = String(to.number_energy_price)
+      c.importEntity = from?.entity_energy_price ?? ''
+      c.exportEntity = to?.entity_energy_price ?? ''
     }
     if (s.type === 'solar') c.solar ||= s.stat_energy_from ?? ''
     if (s.type === 'battery') {
@@ -315,7 +449,14 @@ export function choiceOf(p: EnergyPrefs | null): Choice {
     if (s.type === 'water') c.water ||= s.stat_energy_from ?? ''
   }
   c.devices = (p?.device_consumption ?? []).map((d) => d.stat_consumption)
+  c.importMode = c.importEntity ? 'entity' : c.importPlan.length ? 'plan' : 'fixed'
+  c.exportMode = c.exportEntity ? 'entity' : c.exportPlan.length ? 'plan' : 'fixed'
   return c
+}
+
+const num = (s: string): number | null => {
+  const v = s.trim() === '' ? NaN : Number(s)
+  return Number.isFinite(v) ? v : null
 }
 
 /**
@@ -327,11 +468,15 @@ export function applyChoice(p: EnergyPrefs | null, c: Choice): EnergyPrefs {
   const firstOf = (t: EnergySource['type']) => old.find((s) => s.type === t)
   const rest = (t: EnergySource['type']) => old.filter((s) => s.type === t).slice(1)
   const sources: EnergySource[] = []
-  const price = c.price.trim() === '' ? null : Number(c.price)
+  // The fixed price stays in every mode: it covers hours the entity or plan leaves open.
+  const priced = (mode: PriceMode, entity: string, fixed: string) => ({
+    number_energy_price: num(fixed),
+    entity_energy_price: mode === 'entity' && entity ? entity : null,
+  })
   if (c.gridIn || c.gridOut) {
     const g = firstOf('grid')
-    const from = c.gridIn ? [{ ...(g?.flow_from?.[0] ?? {}), stat_energy_from: c.gridIn, number_energy_price: Number.isFinite(price) ? price : null }] : []
-    const to = c.gridOut ? [{ ...(g?.flow_to?.[0] ?? {}), stat_energy_to: c.gridOut }] : []
+    const from = c.gridIn ? [{ ...(g?.flow_from?.[0] ?? {}), stat_energy_from: c.gridIn, ...priced(c.importMode, c.importEntity, c.price) }] : []
+    const to = c.gridOut ? [{ ...(g?.flow_to?.[0] ?? {}), stat_energy_to: c.gridOut, ...priced(c.exportMode, c.exportEntity, c.exportPrice) }] : []
     sources.push({ ...(g ?? {}), type: 'grid', flow_from: [...from, ...(g?.flow_from?.slice(1) ?? [])], flow_to: [...to, ...(g?.flow_to?.slice(1) ?? [])], cost_adjustment_day: g?.cost_adjustment_day ?? 0 })
   }
   sources.push(...rest('grid'))
@@ -344,5 +489,11 @@ export function applyChoice(p: EnergyPrefs | null, c: Choice): EnergyPrefs {
   if (c.water) sources.push({ ...(firstOf('water') ?? {}), type: 'water', stat_energy_from: c.water })
   sources.push(...rest('water'))
   const named = new Map((p?.device_consumption ?? []).map((d) => [d.stat_consumption, d]))
-  return { energy_sources: sources, device_consumption: c.devices.map((id) => named.get(id) ?? { stat_consumption: id }) }
+  const forecasts = [c.forecast, ...(p?.solar_forecast_entities?.slice(1) ?? [])].filter((x, i, a) => x && a.indexOf(x) === i)
+  return {
+    energy_sources: sources,
+    device_consumption: c.devices.map((id) => named.get(id) ?? { stat_consumption: id }),
+    rate_plans: { import: c.importMode === 'plan' ? copyPlan(c.importPlan) : [], export: c.exportMode === 'plan' ? copyPlan(c.exportPlan) : [] },
+    solar_forecast_entities: forecasts,
+  }
 }

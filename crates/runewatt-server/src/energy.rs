@@ -2,8 +2,19 @@
 //! measure the grid, solar panels, a battery, gas and water, and which devices to show, in
 //! `.storage/energy`. Home Assistant's `energy/get_prefs`, `energy/save_prefs`, `energy/info`
 //! and `energy/validate`; the figures come from long-term statistics (`statistics.rs`).
+//!
+//! Runewatt adds two settings of its own, kept beside Home Assistant's: `rate_plans` (prices
+//! by time of day, season and tier; `energy/rates.rs`) and `solar_forecast_entities`. The cost
+//! per hour and the rate in force come from `runewatt/energy/cost` and `runewatt/energy/rates`
+//! (`energy/cost.rs`).
 
+mod cost;
+mod rates;
+
+use crate::recorder::Recorder;
 use crate::statistics::Statistics;
+use chrono::{DateTime, Utc};
+use chrono_tz::Tz;
 use futures::FutureExt;
 use parking_lot::Mutex;
 use runewatt_api::ext::{WsCommandSpec, WsError, WsExtension, WsFuture, WsRequest};
@@ -19,6 +30,10 @@ const SOURCE_TYPES: [&str; 5] = ["grid", "solar", "battery", "gas", "water"];
 const MAX_SOURCES: usize = 50;
 const MAX_FLOWS: usize = 20;
 const MAX_DEVICES: usize = 200;
+/// The most solar forecast entities shown beside actual production.
+const MAX_FORECASTS: usize = 10;
+/// Settings of Runewatt's own, beside Home Assistant's.
+const OWN_KEYS: [&str; 2] = ["rate_plans", "solar_forecast_entities"];
 /// The longest a statistic id or name may be.
 const MAX_TEXT: usize = 255;
 
@@ -29,6 +44,8 @@ const VOLUME_UNITS: [&str; 6] = ["m³", "ft³", "L", "mL", "gal", "CCF"];
 pub struct Energy {
     runewatt: Runewatt,
     statistics: Arc<Statistics>,
+    /// Price entities' history, for hours their statistics don't cover yet.
+    recorder: Option<Arc<Recorder>>,
     config_dir: Option<PathBuf>,
     /// None until saved once (`energy/get_prefs` then answers `not_found`, as in HA).
     prefs: Mutex<Option<Value>>,
@@ -64,7 +81,12 @@ pub fn store_prefs(config_dir: &Path, prefs: &Value) -> Result<(), runewatt_core
 }
 
 impl Energy {
-    pub fn load(runewatt: Runewatt, statistics: Arc<Statistics>, config_dir: Option<PathBuf>) -> Arc<Self> {
+    pub fn load(
+        runewatt: Runewatt,
+        statistics: Arc<Statistics>,
+        recorder: Option<Arc<Recorder>>,
+        config_dir: Option<PathBuf>,
+    ) -> Arc<Self> {
         let prefs = match store(config_dir.as_ref()).map(|s| s.load::<Value>()) {
             Some(Ok(Some(v))) => normalize(&v).ok(),
             Some(Err(e)) => {
@@ -73,7 +95,7 @@ impl Energy {
             }
             _ => None,
         };
-        Arc::new(Self { runewatt, statistics, config_dir, prefs: Mutex::new(prefs) })
+        Arc::new(Self { runewatt, statistics, recorder, config_dir, prefs: Mutex::new(prefs) })
     }
 
     pub fn prefs(&self) -> Option<Value> {
@@ -89,13 +111,17 @@ impl Energy {
                 items.retain(|item| entities(item).iter().all(|e| may_read(e)));
             }
         }
+        if let Some(ids) = prefs["solar_forecast_entities"].as_array_mut() {
+            ids.retain(|id| id.as_str().is_some_and(&may_read));
+        }
         Some(prefs)
     }
 
-    /// Replace the parts given (`energy_sources`, `device_consumption`), keeping the others.
+    /// Replace the parts given (`energy_sources`, `device_consumption`, `rate_plans`,
+    /// `solar_forecast_entities`), keeping the others.
     pub fn save(&self, changes: &Value) -> Result<Value, WsError> {
         let mut next = self.prefs().unwrap_or_else(|| json!({"energy_sources": [], "device_consumption": []}));
-        for k in ["energy_sources", "device_consumption"] {
+        for k in ["energy_sources", "device_consumption"].into_iter().chain(OWN_KEYS) {
             if let Some(v) = changes.get(k) {
                 next[k] = v.clone();
             }
@@ -106,6 +132,89 @@ impl Energy {
         }
         *self.prefs.lock() = Some(next.clone());
         Ok(next)
+    }
+
+    fn tz(&self) -> Tz {
+        self.runewatt.config.read().time_zone.parse().unwrap_or(Tz::UTC)
+    }
+
+    fn currency(&self) -> String {
+        self.runewatt.config.read().currency.clone()
+    }
+
+    fn unit_of(&self, id: &str) -> Option<String> {
+        let s = self.runewatt.states.get_str(id)?;
+        s.attributes.get("unit_of_measurement").and_then(Value::as_str).map(str::to_owned)
+    }
+
+    /// A price entity's state now, per kWh.
+    fn price_now(&self, id: &str) -> Option<f64> {
+        let v = self.runewatt.states.get_str(id)?.state.parse::<f64>().ok().filter(|v| v.is_finite())?;
+        Some(v * cost::price_factor(self.unit_of(id).as_deref()))
+    }
+
+    /// The settings a token sees, as meters and plans.
+    fn priced(&self, may_read: impl Fn(&str) -> bool) -> (Vec<cost::Meter>, cost::Plans) {
+        let prefs = self.prefs_for(may_read).unwrap_or(Value::Null);
+        (cost::meters(&prefs), cost::Plans::parse(&prefs["rate_plans"]).unwrap_or_default())
+    }
+
+    /// What energy cost in each slot between `bounds` (milliseconds, ascending), counting the
+    /// meters the token may read (`runewatt/energy/cost`).
+    pub fn cost(&self, bounds: &[f64], may_read: impl Fn(&str) -> bool) -> Result<Value, WsError> {
+        if bounds.len() < 2 || bounds.len() > cost::MAX_SLOTS + 1 {
+            return Err(WsError::invalid(format!("bounds must hold 2 to {} times", cost::MAX_SLOTS + 1)));
+        }
+        let b: Vec<i64> = bounds.iter().map(|ms| (ms / 1000.0).floor() as i64).collect();
+        if b.windows(2).any(|w| w[0] >= w[1]) || bounds.iter().any(|x| !x.is_finite()) {
+            return Err(WsError::invalid("bounds must be times in ascending order"));
+        }
+        let last = b[b.len() - 1];
+        if last - b[0] > cost::MAX_SPAN_DAYS * 86_400 {
+            return Err(WsError::invalid(format!("bounds can span at most {} days", cost::MAX_SPAN_DAYS)));
+        }
+        let (meters, plans) = self.priced(may_read);
+        let tz = self.tz();
+        // Tiers count the month's energy from its start.
+        let tiered = plans.import.tiered() || plans.export.tiered();
+        let from = if tiered { b[0].min(cost::month_start(at(b[0]), &tz).timestamp()) } else { b[0] };
+        let data = cost::read(
+            &self.statistics,
+            self.recorder.as_deref(),
+            |e| self.unit_of(e),
+            &meters,
+            from,
+            last,
+            Utc::now().timestamp(),
+        );
+        let mut v = cost::costs(&meters, &plans, &tz, &b, &data);
+        v["currency"] = json!(self.currency());
+        Ok(v)
+    }
+
+    /// The rate in force now for energy bought and sold, and when each next changes
+    /// (`runewatt/energy/rates`).
+    pub fn rates(&self, now: DateTime<Utc>, may_read: impl Fn(&str) -> bool) -> Value {
+        let (meters, plans) = self.priced(may_read);
+        let tz = self.tz();
+        let one = |part: cost::Part, plan: &rates::Plan| {
+            let mine: Vec<cost::Meter> = meters.iter().filter(|m| m.part == part).cloned().collect();
+            let month_kwh = if plan.tiered() {
+                let from = cost::month_start(now, &tz).timestamp();
+                let data = cost::read(&self.statistics, None, |_| None, &mine, from, now.timestamp(), now.timestamp());
+                data.amounts.iter().flat_map(|a| a.values()).sum()
+            } else {
+                0.0
+            };
+            let mut v = cost::rate_now(mine.first(), plan, &tz, now, month_kwh, |e| self.price_now(e));
+            v["month_kwh"] = json!(plan.tiered().then_some(month_kwh));
+            v
+        };
+        json!({
+            "import": one(cost::Part::Import, &plans.import),
+            "export": one(cost::Part::Export, &plans.export),
+            "currency": self.currency(),
+        })
     }
 
     /// Take settings from an import (checked): only when there are none yet.
@@ -186,6 +295,10 @@ impl Energy {
         }
         out
     }
+}
+
+fn at(s: i64) -> DateTime<Utc> {
+    DateTime::from_timestamp(s, 0).unwrap_or_default()
 }
 
 /// Every entity or statistic a source or device names: meters, costs and prices.
@@ -319,7 +432,21 @@ fn normalize(v: &Value) -> Result<Value, String> {
             .iter()
             .map(|d| pick(d, &[("stat_consumption", id), ("name", opt), ("included_in_stat", opt)]).map(Value::Object))
             .collect::<Result<_, _>>()?;
-    Ok(json!({"energy_sources": sources, "device_consumption": devices}))
+    let plans = cost::Plans::parse(v.get("rate_plans").unwrap_or(&Value::Null))?;
+    let forecasts: Vec<Value> =
+        list(v.get("solar_forecast_entities").unwrap_or(&json!([])), "solar_forecast_entities", MAX_FORECASTS)?
+            .iter()
+            .map(|e| match e.as_str() {
+                Some(x) if x.contains('.') => id(e, "a solar forecast entity"),
+                _ => Err("solar_forecast_entities must be entity ids".to_owned()),
+            })
+            .collect::<Result<_, _>>()?;
+    Ok(json!({
+        "energy_sources": sources,
+        "device_consumption": devices,
+        "rate_plans": plans.to_json(),
+        "solar_forecast_entities": forecasts,
+    }))
 }
 
 /// Home Assistant's `energy/*` commands.
@@ -353,6 +480,19 @@ impl WsExtension for EnergyExt {
                 Need::HistoryRead,
                 "What's wrong with each meter chosen, per source and device",
             ),
+            WsCommandSpec::new(
+                "runewatt/energy/cost",
+                Need::HistoryRead,
+                "What energy cost between each pair of times in bounds, hour by hour at the rate in force (rate plans, price entities, fixed prices)",
+            )
+            .params(json!({"type": "object", "required": ["bounds"], "properties": {
+                "bounds": {"type": "array", "items": {"type": "number"}, "description": "Times in ms, ascending: slot edges"},
+            }})),
+            WsCommandSpec::new(
+                "runewatt/energy/rates",
+                Need::HistoryRead,
+                "The price per kWh now for energy bought and sold, where it comes from, and when it next changes",
+            ),
         ]
     }
 
@@ -366,6 +506,24 @@ impl WsExtension for EnergyExt {
             .boxed(),
             "energy/save_prefs" => async move { e.save(&req.msg) }.boxed(),
             "energy/info" => async move { Ok(json!({"cost_sensors": {}, "solar_forecast_domains": []})) }.boxed(),
+            "runewatt/energy/cost" => async move {
+                let bounds: Vec<f64> = req.msg["bounds"]
+                    .as_array()
+                    .ok_or_else(|| WsError::invalid("bounds must be a list of times"))?
+                    .iter()
+                    .map(|x| x.as_f64().ok_or_else(|| WsError::invalid("bounds must be a list of times")))
+                    .collect::<Result<_, _>>()?;
+                tokio::task::spawn_blocking(move || e.cost(&bounds, |id| req.scopes.can_read_entity(id)))
+                    .await
+                    .map_err(|x| WsError::new("unknown_error", x.to_string()))?
+            }
+            .boxed(),
+            "runewatt/energy/rates" => async move {
+                tokio::task::spawn_blocking(move || e.rates(Utc::now(), |id| req.scopes.can_read_entity(id)))
+                    .await
+                    .map_err(|x| WsError::new("unknown_error", x.to_string()))
+            }
+            .boxed(),
             "energy/validate" => async move {
                 tokio::task::spawn_blocking(move || e.validate(|id| req.scopes.can_read_entity(id)))
                     .await
@@ -400,5 +558,96 @@ mod tests {
         assert!(normalize(&json!({"energy_sources": [{"type": "wind"}]})).is_err());
         assert!(normalize(&json!({"energy_sources": [{"type": "solar"}]})).is_err(), "a solar source needs its meter");
         assert!(normalize(&json!({"device_consumption": [{"stat_consumption": ""}]})).is_err());
+    }
+
+    /// Settings as Home Assistant keeps them, and as Runewatt kept them before rate plans.
+    fn old_prefs() -> Value {
+        json!({"energy_sources": [
+            {"type": "grid", "flow_from": [{"stat_energy_from": "sensor.in", "stat_cost": null,
+              "entity_energy_price": null, "number_energy_price": 0.3}],
+             "flow_to": [{"stat_energy_to": "sensor.out", "stat_compensation": null,
+              "entity_energy_price": null, "number_energy_price": 0.08}], "cost_adjustment_day": 0},
+            {"type": "solar", "stat_energy_from": "sensor.sun", "config_entry_solar_forecast": ["abc123"]},
+        ], "device_consumption": [{"stat_consumption": "sensor.dishwasher", "name": null, "included_in_stat": null}]})
+    }
+
+    fn energy_in(dir: &Path) -> Arc<Energy> {
+        let stats = Statistics::open(Runewatt::new_in_memory(), dir).unwrap();
+        Energy::load(Runewatt::new_in_memory(), stats, None, Some(dir.to_owned()))
+    }
+
+    #[test]
+    fn old_settings_still_load_and_keep_their_shape() {
+        let n = normalize(&old_prefs()).unwrap();
+        for k in ["energy_sources", "device_consumption"] {
+            assert_eq!(n[k], old_prefs()[k], "{k} is kept as it was");
+        }
+        assert_eq!(n["rate_plans"], json!({"import": [], "export": []}));
+        assert_eq!(n["solar_forecast_entities"], json!([]));
+        assert_eq!(normalize(&n).unwrap(), n, "normalizing twice changes nothing");
+        assert_eq!(check(&old_prefs()).unwrap(), Some(n.clone()));
+
+        // A file written before rate plans loads as it was.
+        let dir = tempfile::tempdir().unwrap();
+        store_prefs(dir.path(), &old_prefs()).unwrap();
+        let e = energy_in(dir.path());
+        assert_eq!(e.prefs().unwrap(), n);
+    }
+
+    #[test]
+    fn rate_plans_and_forecasts_are_kept_beside_the_meters() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = energy_in(dir.path());
+        e.save(&old_prefs()).unwrap();
+        let plan =
+            json!([{"name": "Off-peak", "days": ["sat", "sun"], "start": "00:00", "end": "24:00", "price": 0.21}]);
+        let saved = e
+            .save(&json!({"rate_plans": {"import": plan}, "solar_forecast_entities": ["sensor.forecast_today"]}))
+            .unwrap();
+        assert_eq!(saved["energy_sources"], old_prefs()["energy_sources"], "the meters are kept");
+        assert_eq!(saved["rate_plans"]["import"][0]["months"], json!([]));
+        assert_eq!(saved["rate_plans"]["import"][0]["from_kwh"], Value::Null);
+        // Saving only Home Assistant's parts, as its own pages do, keeps Runewatt's.
+        let saved = e.save(&json!({"energy_sources": old_prefs()["energy_sources"]})).unwrap();
+        assert_eq!(saved["rate_plans"]["import"][0]["name"], "Off-peak");
+        assert_eq!(saved["solar_forecast_entities"], json!(["sensor.forecast_today"]));
+        // Kept across a restart.
+        assert_eq!(energy_in(dir.path()).prefs().unwrap(), saved);
+        // Checked.
+        for bad in [
+            json!({"rate_plans": {"import": [{"days": ["mon"], "start": "25:00", "end": "07:00", "price": 1}]}}),
+            json!({"rate_plans": {"import": [{"days": [], "start": "00:00", "end": "07:00", "price": 1}]}}),
+            json!({"rate_plans": ["peak"]}),
+            json!({"solar_forecast_entities": ["forecast"]}),
+        ] {
+            assert!(e.save(&bad).is_err(), "{bad}");
+        }
+        // A token that can't read the forecast doesn't see it.
+        assert_eq!(e.prefs_for(|id| id != "sensor.forecast_today").unwrap()["solar_forecast_entities"], json!([]));
+    }
+
+    #[test]
+    fn rates_and_costs_answer_from_the_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = energy_in(dir.path());
+        e.save(&old_prefs()).unwrap();
+        let all = json!(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]);
+        e.save(&json!({"rate_plans": {"import": [{"name": "Peak", "days": all, "start": "07:00", "end": "23:00", "price": 0.4}]}}))
+            .unwrap();
+        let now = at(DateTime::parse_from_rfc3339("2026-12-15T12:00:00Z").unwrap().timestamp());
+        let r = e.rates(now, |_| true);
+        assert_eq!(r["import"]["source"], "plan");
+        assert_eq!(r["import"]["price"], 0.4);
+        assert_eq!(r["import"]["next"]["price"], 0.3, "{r}");
+        assert_eq!(r["export"]["source"], "fixed");
+        assert_eq!(r["export"]["price"], 0.08);
+        // No statistics yet: nothing to price.
+        let ms = now.timestamp() as f64 * 1000.0;
+        let c = e.cost(&[ms, ms + 3_600_000.0], |_| true).unwrap();
+        assert_eq!(c["slots"], json!([null]));
+        assert_eq!(c["total"], Value::Null);
+        assert!(e.cost(&[ms], |_| true).is_err());
+        assert!(e.cost(&[ms, ms], |_| true).is_err());
+        assert!(e.cost(&[ms, ms + 1e12], |_| true).is_err());
     }
 }

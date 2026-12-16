@@ -1,6 +1,7 @@
 import type { AreaRegistryEntry, HassAttributes, HassConfig, HassServices } from './types'
 import { publicUrl } from '@/utils/demoSite'
 import { sunState } from './sun'
+import { demoForecast } from '@/energy/mock'
 import { pluginDemoSeeds } from '@/plugin-ui/demo'
 
 export interface Seed {
@@ -136,6 +137,8 @@ export const DEMO_SEEDS: Seed[] = [
   { entity_id: 'sensor.dishwasher_energy', state: '311.7', area: 'kitchen', attributes: { friendly_name: 'Dishwasher energy', device_class: 'energy', unit_of_measurement: 'kWh', state_class: 'total_increasing' } },
   { entity_id: 'sensor.gas_meter', state: '1873.42', attributes: { friendly_name: 'Gas meter', device_class: 'gas', unit_of_measurement: 'm³', state_class: 'total_increasing' } },
   { entity_id: 'sensor.water_meter', state: '412880', attributes: { friendly_name: 'Water meter', device_class: 'water', unit_of_measurement: 'L', state_class: 'total_increasing' } },
+  // A solar forecast with today's and tomorrow's hours, as the Forecast.Solar plugin makes it.
+  demoForecast(),
   { entity_id: 'select.home_mode', state: 'home', attributes: { friendly_name: 'Home mode', icon: 'mdi:home-switch', options: ['home', 'away', 'night', 'guests', 'vacation'] } },
   // Where the sun really is over the demo house right now.
   { entity_id: 'sun.sun', ...sunState(Date.now(), 45.5, -73.57) },
