@@ -19,6 +19,11 @@ fn logged(h: &Harness, text: &str) -> bool {
     h.host().logs.iter().any(|(_, m)| m.contains(text))
 }
 
+/// The `encrypted_devices` setting with one device.
+fn encrypted(address: &str, bindkey: &str) -> Value {
+    json!({ "encrypted_devices": [{ "address": address, "bindkey": bindkey }] })
+}
+
 #[test]
 fn hears_xiaomi_and_govee_sensors() {
     let air = demo();
@@ -72,16 +77,51 @@ fn opens_encrypted_xiaomi_readings_with_the_bindkey() {
     assert!(h.entity_ids().is_empty());
     assert!(logged(&h, "add its bindkey"), "{:?}", h.host().logs);
 
-    let h = started(&air, json!({ "keys": [format!("{ENCRYPTED_MAC} 00112233445566778899aabbccddeeff")] }));
+    let h = started(&air, encrypted(ENCRYPTED_MAC, "00112233445566778899aabbccddeeff"));
     assert!(h.entity_ids().is_empty());
     assert!(logged(&h, "bindkey doesn't open"), "{:?}", h.host().logs);
 
-    let h = started(&air, json!({ "keys": [format!("{} {KEY}", ENCRYPTED_MAC.to_lowercase())] }));
+    let h = started(
+        &air,
+        json!({ "encrypted_devices": [
+            { "address": ENCRYPTED_MAC.to_lowercase().replace(':', "-"), "bindkey": KEY, "name": "Bedroom" },
+        ] }),
+    );
     let t = h.find("sensor", &format!("{SEALED_ID}-temperature"));
     assert_eq!(t, "sensor.xiaomi_thermometer_6e7f_temperature");
     assert_eq!(h.state(&t).state, "21.5");
     assert_eq!(h.state(&h.find("sensor", &format!("{SEALED_ID}-humidity"))).state, "48");
     assert_eq!(h.state(&h.find("sensor", &format!("{SEALED_ID}-battery"))).state, "91");
+
+    // A short key or a bad address doesn't get past the settings.
+    for config in [encrypted(ENCRYPTED_MAC, "1234"), encrypted("A4:C1:38", KEY)] {
+        let bad = Harness::new("ble-sensors").config(config.clone()).ble(&air).build();
+        assert!(bad.err().expect("refused").to_string().contains("config rejected"), "{config}");
+    }
+}
+
+/// Settings saved by versions before the list: bindkeys as text, a line per device. They
+/// still work, alongside the list, which wins for an address in both.
+#[test]
+fn older_bindkey_lines_still_work() {
+    let air = FakeBle::new();
+    air.advertise(mi_ad(ENCRYPTED_MAC, "LYWSD03MMC", &ENCRYPTED));
+    air.advertise(mi_ad(DIMMER_MAC, "yee-rc", DIMMER_PRESSED));
+    let h = started(&air, json!({ "keys": [format!("{ENCRYPTED_MAC} {KEY}\n{DIMMER_MAC}={LEGACY_KEY}")] }));
+    assert_eq!(h.state(&h.find("sensor", &format!("{SEALED_ID}-temperature"))).state, "21.5");
+    assert!(h.host().fired.iter().any(|(t, _)| t == "ble_sensors_button"), "{:?}", h.host().fired);
+
+    // The list's key is the one used for an address in both.
+    const WRONG: &str = "00112233445566778899aabbccddeeff";
+    let mut both = encrypted(ENCRYPTED_MAC, KEY);
+    both["keys"] = json!([format!("{ENCRYPTED_MAC} {WRONG}")]);
+    let h = started(&air, both);
+    assert_eq!(h.state(&h.find("sensor", &format!("{SEALED_ID}-temperature"))).state, "21.5");
+    let mut both = encrypted(ENCRYPTED_MAC, WRONG);
+    both["keys"] = json!([format!("{ENCRYPTED_MAC} {KEY}")]);
+    let h = started(&air, both);
+    assert!(h.entity_ids().is_empty());
+    assert!(logged(&h, "bindkey doesn't open"), "{:?}", h.host().logs);
 
     let mut bad =
         Harness::new("ble-sensors").config(json!({ "keys": ["A4:C1:38:5D:6E:7F 1234"] })).ble(&air).build().unwrap();
@@ -96,7 +136,7 @@ fn remote_buttons_as_events() {
     let h = started(&air, json!({}));
     assert!(logged(&h, "add its bindkey"), "{:?}", h.host().logs);
 
-    let mut h = started(&air, json!({ "keys": [format!("{DIMMER_MAC} {LEGACY_KEY}")] }));
+    let mut h = started(&air, encrypted(DIMMER_MAC, LEGACY_KEY));
     let fired = |h: &Harness| -> Vec<Value> {
         h.host().fired.iter().filter(|(t, _)| t == "ble_sensors_button").map(|(_, v)| v.clone()).collect()
     };

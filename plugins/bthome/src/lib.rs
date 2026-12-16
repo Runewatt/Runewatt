@@ -8,6 +8,7 @@
 //! It only listens: the one grant is `ble:scan:service:fcd2`, so it hears nothing else.
 
 use ble_formats::bthome::{Packet, Reading, SERVICE, decode};
+use ble_formats::{Bindkey, Keys, address, bindkeys};
 use runewatt_plugin_sdk::ble::{self, Advertisement};
 use runewatt_plugin_sdk::prelude::*;
 use serde::Deserialize;
@@ -20,7 +21,11 @@ const SAME_PACKET_MS: u64 = 60_000;
 
 #[derive(Deserialize)]
 struct Cfg {
-    /// `<address> <bindkey>`, one per encrypted device.
+    /// Encrypted devices: each one's address and bindkey.
+    #[serde(default)]
+    encrypted_devices: Vec<Bindkey>,
+    /// The older form of the same, from before the list: `<address> <bindkey>` per line.
+    /// Still read; the list wins for an address in both.
     #[serde(default)]
     keys: Vec<String>,
     /// Sensors that send on a schedule go unavailable after this long without a word.
@@ -29,37 +34,6 @@ struct Cfg {
 }
 fn default_unavailable() -> u64 {
     60
-}
-
-/// `AA:BB:CC:DD:EE:FF`, from any case, with `:` or `-`.
-fn address(s: &str) -> Option<String> {
-    let hex: String = s.chars().filter(|c| !matches!(c, ':' | '-')).collect();
-    if hex.len() != 12 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
-        return None;
-    }
-    let up = hex.to_ascii_uppercase();
-    Some((0..6).map(|i| &up[2 * i..2 * i + 2]).collect::<Vec<_>>().join(":"))
-}
-
-/// The `keys` setting: `<address> <32 hex digits>` (or `=` between them).
-fn parse_keys(lines: &[String]) -> Result<BTreeMap<String, [u8; 16]>> {
-    let mut out = BTreeMap::new();
-    for line in lines.iter().flat_map(|l| l.lines()).map(str::trim).filter(|l| !l.is_empty()) {
-        let mut parts = line.split(|c: char| c.is_whitespace() || c == '=').filter(|p| !p.is_empty());
-        let (Some(a), Some(k), None) = (parts.next(), parts.next(), parts.next()) else {
-            bail!("\"{line}\": write a device's address, a space and its bindkey");
-        };
-        let a = address(a).ok_or_else(|| Error::invalid(format!("\"{a}\" isn't a Bluetooth address")))?;
-        if k.len() != 32 || !k.chars().all(|c| c.is_ascii_hexdigit()) {
-            bail!("the bindkey for {a} should be 32 hex digits");
-        }
-        let mut key = [0; 16];
-        for (i, b) in key.iter_mut().enumerate() {
-            *b = u8::from_str_radix(&k[2 * i..2 * i + 2], 16).unwrap_or(0);
-        }
-        out.insert(a, key);
-    }
-    Ok(out)
 }
 
 struct Device {
@@ -266,7 +240,7 @@ impl Bthome {
 impl Plugin for Bthome {
     fn init(config: Config) -> Result<Self> {
         let cfg: Cfg = config.de()?;
-        let keys = parse_keys(&cfg.keys)?;
+        let keys = bindkeys(&cfg.keys, &cfg.encrypted_devices, Keys::Full)?;
         let mut me = Bthome { cfg, keys, devices: BTreeMap::new(), warned: BTreeMap::new(), trouble: None };
         me.listen().map_err(|e| Error::unavailable(format!("this Runewatt can't use Bluetooth: {e}")))?;
         timers::every("listen", LISTEN)?;
@@ -289,18 +263,8 @@ export_plugin!(Bthome);
 mod tests {
     use super::*;
 
-    const KEY: &str = "231d39c1d7cc1ab1aee224cd096db932";
-    const MAC: &str = "54:48:E6:8F:80:A5";
-
     #[test]
-    fn keys_and_addresses() {
-        assert_eq!(address("54-48-e6-8f-80-a5").as_deref(), Some(MAC));
-        assert_eq!(address("5448E68F80A5").as_deref(), Some(MAC));
-        assert_eq!(address("54:48"), None);
-        let k = parse_keys(&[format!("{MAC}={KEY}\n\n aa:bb:cc:dd:ee:ff  {KEY}")]).unwrap();
-        assert_eq!(k.len(), 2);
-        assert!(parse_keys(&[format!("{MAC} 1234")]).is_err());
-        assert!(parse_keys(&["hello".into()]).is_err());
+    fn names_and_numbers() {
         assert_eq!(title("garage_door_2"), "Garage door 2");
         assert_eq!(number(25.0), "25");
         assert_eq!(number(50.549_999), "50.55");

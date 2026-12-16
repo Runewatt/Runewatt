@@ -37,6 +37,9 @@
 //! one number in manufacturer data (company id included).
 
 pub mod bthome;
+mod keys;
+
+pub use keys::{Bindkey, Keys, bindkey, bindkeys, parse_keys, parse_lines};
 
 use aes::Aes128;
 use aes::cipher::BlockEncrypt;
@@ -72,31 +75,6 @@ pub fn mac_bytes(addr: &str) -> [u8; 6] {
         *o = u8::from_str_radix(h, 16).unwrap_or(0);
     }
     out
-}
-
-/// Bindkeys, one per line: `<address> <32 hex digits>` (or `=` between them), or 24 hex
-/// digits for devices with the older encryption, made into the 16-byte key they use.
-pub fn parse_keys(lines: &[String]) -> Result<BTreeMap<String, [u8; 16]>> {
-    let mut out = BTreeMap::new();
-    for line in lines.iter().flat_map(|l| l.lines()).map(str::trim).filter(|l| !l.is_empty()) {
-        let mut parts = line.split(|c: char| c.is_whitespace() || c == '=').filter(|p| !p.is_empty());
-        let (Some(a), Some(k), None) = (parts.next(), parts.next(), parts.next()) else {
-            bail!("\"{line}\": write a device's address, a space and its bindkey");
-        };
-        let a = address(a).ok_or_else(|| Error::invalid(format!("\"{a}\" isn't a Bluetooth address")))?;
-        if !matches!(k.len(), 24 | 32) || !k.chars().all(|c| c.is_ascii_hexdigit()) {
-            bail!("the bindkey for {a} should be 32 hex digits (24 for older devices)");
-        }
-        let bytes: Vec<u8> =
-            (0..k.len() / 2).map(|i| u8::from_str_radix(&k[2 * i..2 * i + 2], 16).unwrap_or(0)).collect();
-        let key: [u8; 16] = if bytes.len() == 12 {
-            [&bytes[..6], &[0x8d, 0x3d, 0x3c, 0x97], &bytes[6..]].concat().try_into().expect("16 bytes")
-        } else {
-            bytes.try_into().expect("16 bytes")
-        };
-        out.insert(a, key);
-    }
-    Ok(out)
 }
 
 #[derive(Debug, Clone, PartialEq)]

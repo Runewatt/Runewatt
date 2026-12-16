@@ -325,6 +325,22 @@ describe('ConfigForm', () => {
       ])
     })
 
+    it('offers found addresses only to address fields they fit', async () => {
+      const devices: JsonSchema = { type: 'object', properties: {
+        devices: { type: 'array', title: 'Encrypted devices', items: { type: 'object', title: 'Device', required: ['address', 'bindkey'], properties: {
+          address: { type: 'string', title: 'Bluetooth address', pattern: '^\\s*[0-9A-Fa-f]{2}([:-]?[0-9A-Fa-f]{2}){5}\\s*$' },
+          bindkey: { type: 'string', title: 'Bindkey', format: 'password' },
+        } } },
+      } }
+      const el = document.createElement('div')
+      document.body.appendChild(el)
+      app = createApp(ConfigForm, { schema: devices, value: {}, found: ['192.168.1.81', 'A4:C1:38:5D:6E:7F'] })
+      app.use(createPinia()).mount(el)
+      await nextTick()
+      const chips = el.querySelectorAll<HTMLButtonElement>('[data-testid="cfg-devices-found"] button')
+      expect([...chips].map((c) => c.textContent?.trim())).toEqual(['A4:C1:38:5D:6E:7F'])
+    })
+
     it('adds and removes entries, up to the limit, and drops blank ones', async () => {
       const { el, saved } = mountEntries({}, undefined, ['10.0.0.9'])
       await nextTick()

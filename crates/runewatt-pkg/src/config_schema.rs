@@ -748,6 +748,34 @@ mod tests {
         assert_eq!(values, ["older", "one"]);
     }
 
+    /// The Bluetooth plugins' lists of encrypted devices: each bindkey is a secret of its entry,
+    /// kept by the entry's address; the older text setting stays a secret too.
+    #[test]
+    fn bindkey_lists_keep_each_key_by_address() {
+        let manifests: [(&[u8], &str, &str); 3] = [
+            (include_bytes!("../../../plugins/ble-sensors/pkg/runewatt-plugin.json"), "encrypted_devices", "keys"),
+            (include_bytes!("../../../plugins/bthome/pkg/runewatt-plugin.json"), "encrypted_devices", "keys"),
+            (include_bytes!("../../../plugins/esphome/pkg/runewatt-plugin.json"), "bluetooth_bindkeys", "bindkeys"),
+        ];
+        for (bytes, list, older) in manifests {
+            let m = crate::Manifest::from_slice(bytes).unwrap();
+            let fields = secret_fields(&m);
+            assert!(fields.iter().any(|f| f == list) && fields.iter().any(|f| f == older), "{fields:?}");
+            let p = &m.config_schema.as_ref().unwrap()["properties"][list];
+            assert_eq!(entry_secrets(p), Some(vec!["bindkey".to_owned()]), "{list}");
+            let stored = json!([{"address":"A4:C1:38:5D:6E:7F","bindkey":"b853075158487ca39a5b5ea9b4f18f9c"}]);
+            let mut new = json!([{"address":"A4:C1:38:5D:6E:7F","name":"Bedroom"},{"address":"A4:C1:38:00:00:01"}]);
+            keep_entry_secrets(p, &mut new, Some(&stored));
+            assert_eq!(
+                new,
+                json!([
+                    {"address":"A4:C1:38:5D:6E:7F","name":"Bedroom","bindkey":"b853075158487ca39a5b5ea9b4f18f9c"},
+                    {"address":"A4:C1:38:00:00:01"}
+                ])
+            );
+        }
+    }
+
     #[test]
     fn x_advanced_is_a_boolean_on_settings_only() {
         check(&json!({"properties":{"port":{"type":"integer","x-advanced":true}}})).unwrap();

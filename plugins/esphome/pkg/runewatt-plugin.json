@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.esphome",
   "name": "ESPHome",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0"
@@ -88,14 +88,53 @@
         "default": true,
         "title": "Use Bluetooth proxies for BTHome, Xiaomi, Qingping, Govee, Inkbird, ThermoBeacon and SensorPush sensors"
       },
+      "bluetooth_bindkeys": {
+        "type": "array",
+        "title": "Encrypted Bluetooth sensors",
+        "description": "Xiaomi and BTHome sensors heard through Bluetooth proxies that encrypt their readings, each with its bindkey.",
+        "maxItems": 64,
+        "items": {
+          "type": "object",
+          "title": "Sensor",
+          "additionalProperties": false,
+          "required": [
+            "address",
+            "bindkey"
+          ],
+          "properties": {
+            "address": {
+              "type": "string",
+              "title": "Bluetooth address",
+              "maxLength": 20,
+              "pattern": "^\\s*[0-9A-Fa-f]{2}([:-]?[0-9A-Fa-f]{2}){5}\\s*$",
+              "description": "Six pairs of hex digits, e.g. A4:C1:38:5D:6E:7F."
+            },
+            "bindkey": {
+              "type": "string",
+              "title": "Bindkey",
+              "format": "password",
+              "maxLength": 40,
+              "pattern": "^\\s*([0-9A-Fa-f]{24}|[0-9A-Fa-f]{32})\\s*$",
+              "description": "32 hex digits (24 for older Xiaomi devices: Yeelight remotes and dimmers), e.g. b853075158487ca39a5b5ea9b4f18f9c."
+            },
+            "name": {
+              "type": "string",
+              "title": "Name (optional)",
+              "maxLength": 100,
+              "description": "Only to tell the entries apart here."
+            }
+          }
+        }
+      },
       "bindkeys": {
         "type": "array",
+        "title": "Bluetooth bindkeys (older setting)",
+        "deprecated": true,
         "items": {
           "type": "string",
           "maxLength": 100
         },
-        "title": "Bindkeys for encrypted Xiaomi and BTHome devices, one per line",
-        "description": "The device's Bluetooth address, a space and its bindkey: 32 digits, or 24 for older devices (Yeelight remotes and dimmers), e.g. A4:C1:38:5D:6E:7F b853075158487ca39a5b5ea9b4f18f9c."
+        "description": "From an older version of this plugin: a sensor's Bluetooth address, a space and its bindkey on each line. Still used; a device also listed under Encrypted Bluetooth sensors above uses the bindkey there. Add each device above instead."
       }
     }
   },

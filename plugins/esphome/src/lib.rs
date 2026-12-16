@@ -47,7 +47,11 @@ struct Cfg {
     discover: bool,
     #[serde(default = "yes")]
     bluetooth: bool,
-    /// `<address> <bindkey>` for Xiaomi sensors that encrypt their readings.
+    /// Xiaomi and BTHome sensors that encrypt their readings: address and bindkey of each.
+    #[serde(default)]
+    bluetooth_bindkeys: Vec<ble_formats::Bindkey>,
+    /// The older form of the same, from before the list: `<address> <bindkey>` per line.
+    /// Still read; the list wins for an address in both.
     #[serde(default)]
     bindkeys: Vec<String>,
 }
@@ -781,7 +785,7 @@ impl Plugin for EspHome {
             .response(ResponseSupport::Only)
             .register()?;
         let mut ble = bthome::Ble::default();
-        ble.keys = ble_formats::parse_keys(&cfg.bindkeys)?;
+        ble.keys = ble_formats::bindkeys(&cfg.bindkeys, &cfg.bluetooth_bindkeys, ble_formats::Keys::WithOlder)?;
         let mut me = EspHome { devs: BTreeMap::new(), ble, last_scan: 0, cfg };
         for h in me.cfg.hosts.clone() {
             me.devs.insert(h.clone(), Dev::new(h, None, false));

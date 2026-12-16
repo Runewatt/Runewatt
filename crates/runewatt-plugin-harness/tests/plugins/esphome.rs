@@ -255,7 +255,7 @@ fn encrypted_bthome_and_dimmers_through_the_bluetooth_proxy() {
         &h,
         json!({
             "encryption_keys": [format!("ratgdov25i-1a2b3c={KEY_B64}")],
-            "bindkeys": [format!("{MAC} 231d39c1d7cc1ab1aee224cd096db932")],
+            "bluetooth_bindkeys": [{ "address": MAC, "bindkey": "231d39c1d7cc1ab1aee224cd096db932", "name": "Hallway" }],
         }),
     );
     h.proxy.advertise(0x5448E68F80A5, -60, &bthome_adv("ATC_8F80A5", &sealed));
@@ -301,7 +301,7 @@ fn xiaomi_and_govee_sensors_through_the_bluetooth_proxy() {
         &h,
         json!({
             "encryption_keys": [format!("ratgdov25i-1a2b3c={KEY_B64}")],
-            "bindkeys": [format!("{ENCRYPTED_MAC} {KEY}")],
+            "bluetooth_bindkeys": [{ "address": ENCRYPTED_MAC, "bindkey": KEY }],
         }),
     );
 
@@ -367,7 +367,38 @@ fn encrypted_xiaomi_without_a_bindkey_says_so() {
     assert!(!x.entity_ids().iter().any(|e| x.state(e).unique_id.starts_with("ble-")));
     assert!(x.host().logs.iter().any(|(_, m)| m.contains("A4:C1:38:5D:6E:7F") && m.contains("add its bindkey")));
 
+    let short = json!({ "bluetooth_bindkeys": [{ "address": "A4:C1:38:5D:6E:7F", "bindkey": "1234" }] });
+    let bad = Harness::new("esphome").config(short).net(net(&h)).build();
+    assert!(bad.err().expect("refused").to_string().contains("config rejected"));
     let mut bad =
         Harness::new("esphome").config(json!({ "bindkeys": ["A4:C1:38:5D:6E:7F 1234"] })).net(net(&h)).build().unwrap();
     assert!(bad.init().unwrap_err().contains("32 hex digits"));
+}
+
+/// Settings saved by versions before the list: bindkeys as text, a line per sensor. They
+/// still work, alongside the list, which wins for an address in both.
+#[test]
+fn older_bindkey_lines_still_work() {
+    use runewatt_harness::fakes::ble_sensors::{ENCRYPTED, ENCRYPTED_MAC, KEY};
+    const WRONG: &str = "00112233445566778899aabbccddeeff";
+    let opened = |config: Value| {
+        let h = home();
+        let mut x = start(&h, config);
+        h.proxy.advertise(0xA4C1385D6E7F, -65, &raw_adv("LYWSD03MMC", Some(&ENCRYPTED), None));
+        x.advance(Duration::from_secs(1)).unwrap();
+        x.entity_ids().iter().any(|e| x.state(e).unique_id == "ble-a4c1385d6e7f-temperature")
+    };
+    let keys = |older: &str, list: &str| {
+        json!({
+            "encryption_keys": [format!("ratgdov25i-1a2b3c={KEY_B64}")],
+            "bindkeys": [format!("{ENCRYPTED_MAC} {older}")],
+            "bluetooth_bindkeys": [{ "address": ENCRYPTED_MAC, "bindkey": list }],
+        })
+    };
+    assert!(opened(json!({
+        "encryption_keys": [format!("ratgdov25i-1a2b3c={KEY_B64}")],
+        "bindkeys": [format!("{ENCRYPTED_MAC} {KEY}")],
+    })));
+    assert!(opened(keys(WRONG, KEY)));
+    assert!(!opened(keys(KEY, WRONG)));
 }

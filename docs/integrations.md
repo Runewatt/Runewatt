@@ -410,16 +410,20 @@ needs none of them.
 - **Bluetooth:** devices that advertise passive-scan proxy support get
   `SubscribeBluetoothLEAdvertisements(raw)`; BTHome v2 service data (UUID 0xFCD2) becomes sensors
   and binary sensors per BLE address, decoded by the same code as the `bthome` plugin (in
-  `ble-formats`, v0.3.120), encrypted devices too with a bindkey under `bindkeys`; buttons and
+  `ble-formats`, v0.3.120), encrypted devices too with a bindkey under `bluetooth_bindkeys`; buttons and
   dimmers fire `esphome_native_ble_button`, repeats of a packet id or an encryption counter
   (several proxies hear the same advert) are dropped, and silent sensors go unavailable after
   15 min, except those that only send on events. Xiaomi MiBeacon (0xFE95
-  service data, encrypted too, with a bindkey under `bindkeys`; Yeelight remotes fire
+  service data, encrypted too, with a bindkey under `bluetooth_bindkeys`; Yeelight remotes fire
   `esphome_native_ble_button`), Qingping (0xFDCD) and Govee,
   Inkbird, ThermoBeacon and SensorPush manufacturer data (the service UUID lists, 16 and 128-bit,
   are read too, for devices known by them) are
   read by the `ble-formats` crate that `ble-sensors` (28) uses, into the same `ble-<address>-<reading>`
   entities, with the proxy in a `via` attribute; those go unavailable after an hour.
+  `bluetooth_bindkeys` (plugin 0.2.0) is a list of devices, each with its `address`, `bindkey`
+  (32 hex digits, 24 for older Xiaomi devices) and an optional `name`; the older `bindkeys`
+  text setting (an address, a space and a key on each line) is still read, and the list wins
+  for an address in both.
 - **Next:** `select`/`event`/`valve`/`media_player` entities,
   user-defined actions, voice assistant streams.
 
@@ -632,6 +636,10 @@ needs none of them.
   energy, door, window, motion, moisture and about 50 more). Buttons and dimmers fire
   `bthome_ble_event`. Sensors that send on a schedule go unavailable after an hour of silence
   (configurable); ones that send only on events don't.
+- **Config:** `encrypted_devices` (plugin 0.2.0), a list of devices, each with its `address`,
+  its 32-digit `bindkey` and an optional `name`; the older `keys` text setting (an address, a
+  space and a key on each line) is still read, and the list wins for an address in both.
+  `unavailable_minutes` (60).
 - **Verification:** unit tests of the decoder against the spec's examples (the encryption
   example included), and harness tests against fake sensors (plain and encrypted readings,
   a tampered packet, repeated packets, buttons, silence, bad keys). **Not yet tried with
@@ -934,6 +942,10 @@ needs none of them.
   conductivity, light, door, motion, water leak, pressure, CO2, PM2.5, PM10, VOC index,
   noise, barbecue probes (`probe_1` to `probe_6`). Thermometers go unavailable after an hour
   of silence (configurable); door and motion sensors don't. A repeated packet id is skipped.
+- **Config:** `encrypted_devices` (plugin 0.2.0), a list of devices, each with its `address`,
+  its `bindkey` (32 hex digits, 24 for older devices) and an optional `name`; the older `keys`
+  text setting (an address, a space and a key on each line) is still read, and the list wins
+  for an address in both. `unavailable_minutes` (60).
 - **Verification:** unit tests of both decoders and harness tests against fake
   advertisements (a Mi thermometer, a Flower Care, a door sensor, four Govee models, an
   encrypted LYWSD03MMC with no key, a wrong key and the right one, repeated packets,

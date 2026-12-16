@@ -8,11 +8,13 @@ Bluetooth sensors that speak BTHome v2, heard by this machine's own Bluetooth ad
 
 ## Setting up
 
-Nothing to set up for most devices: each one shows up with its sensors the first time it's heard. Encrypted devices (Shelly BLU with encryption on) need their bindkey, one line each in `keys`:
+Nothing to set up for most devices: each one shows up with its sensors the first time it's heard. Encrypted devices (Shelly BLU with encryption on) need their bindkey: add each under **Encrypted devices** (`encrypted_devices`) with its Bluetooth address and its 32-digit bindkey, and a name if you like, to tell the entries apart. Shelly shows the key in its app.
 
-```text
-54:48:E6:8F:80:A5 231d39c1d7cc1ab1aee224cd096db932
+```json
+{ "encrypted_devices": [{ "address": "54:48:E6:8F:80:A5", "bindkey": "231d39c1d7cc1ab1aee224cd096db932", "name": "Hallway H&T" }] }
 ```
+
+Versions before 0.2.0 took the bindkeys as text, a Bluetooth address, a space and the key on each line (`keys`). Settings saved that way still work, and the form shows that setting while it holds anything; a device in both uses the bindkey in the list.
 
 Sensors that send on a schedule go unavailable after `unavailable_minutes` (60) without a reading. Devices that send only when something happens (door sensors, buttons) don't.
 

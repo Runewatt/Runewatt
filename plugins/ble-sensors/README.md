@@ -8,7 +8,9 @@ Bluetooth thermometers and sensors that announce their readings in their own for
 
 ## Setup
 
-Nothing to do for sensors that send their readings in the clear: they show up when they're next heard. Newer Xiaomi devices (the LYWSD03MMC with stock firmware, for one) encrypt them with a bindkey that's set when the device is added to the Mi Home app. Enter it under **Bindkeys**, one device per line: its Bluetooth address, a space and the 32-digit key (24 digits for older devices: Yeelight remotes and dimmers). A device whose readings can't be opened says so in the log.
+Nothing to do for sensors that send their readings in the clear: they show up when they're next heard. Newer Xiaomi devices (the LYWSD03MMC with stock firmware, for one) encrypt them with a bindkey that's set when the device is added to the Mi Home app. Add each such device under **Encrypted Xiaomi devices** (`encrypted_devices`): its Bluetooth address and its bindkey, 32 hex digits (24 for older devices: Yeelight remotes and dimmers), and a name if you like, to tell the entries apart. A device whose readings can't be opened says so in the log.
+
+Versions before 0.2.0 took the bindkeys as text, a Bluetooth address, a space and the key on each line (`keys`). Settings saved that way still work, and the form shows that setting while it holds anything; a device in both uses the bindkey in the list. To move a device over, add it to the list and delete its line.
 
 ## Notes
 

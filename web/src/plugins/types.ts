@@ -494,6 +494,8 @@ export interface JsonSchema {
   /** The most entries a list may have. */
   maxItems?: number
   format?: string
+  /** What a text value must match (checked by the server; the form uses it to pick found addresses). */
+  pattern?: string
   properties?: Record<string, JsonSchema>
   /** What an array holds: one value per line, or `type: 'object'` entries with their own fields. */
   items?: JsonSchema

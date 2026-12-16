@@ -197,6 +197,7 @@ dependencies = [
  "aes 0.8.4",
  "ccm",
  "runewatt-plugin-sdk",
+ "serde",
 ]
 
 [[package]]

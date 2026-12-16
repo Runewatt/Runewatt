@@ -18,7 +18,8 @@ import { vBusy } from '@/composables/busy'
 // settings still load, are shown only while they hold something, and always saved as they
 // are. The server validates again before restarting the plugin, so this is a convenience, not
 // the check. `found` are addresses Runewatt heard this plugin's devices at: offered under an
-// address field (`host`, `*_host`, `hosts`, `*_hosts`) until one is in it. Fields come in the
+// address field (`host`, `*_host`, `hosts`, `*_hosts`) until one is in it, and only where they
+// fit the field's `pattern` (an IP address isn't offered for a Bluetooth address). Fields come in the
 // plugin's order, tuning ones (poll intervals, timeouts, `x-advanced`) last under a collapsed
 // "Advanced" toggle (configFields.ts). The settings a plugin's `setup.help_fields` names get a
 // "How to get this" disclosure with its setup steps and links (SetupGuide.vue).
@@ -300,7 +301,19 @@ function offers(key: string, kind: Kind, p?: JsonSchema): string[] {
   const list = kind === 'text' ? /(^|_)host$/.test(key) : kind === 'lines' ? /(^|_)hosts$/.test(key) : !!at
   if (!list || !props.found?.length) return []
   const have = new Set(at ? entries(key).map((e) => String(e[at] ?? '').trim()) : lines(draft.value[key]))
-  return props.found.filter((a) => !have.has(a))
+  // An address field with a pattern (a Bluetooth address) takes only addresses that fit it.
+  const fits = at && p ? fitsPattern(p.items?.properties?.[at]?.pattern) : () => true
+  return props.found.filter((a) => !have.has(a) && fits(a))
+}
+
+function fitsPattern(pattern: string | undefined): (a: string) => boolean {
+  if (!pattern) return () => true
+  try {
+    const re = new RegExp(pattern)
+    return (a) => re.test(a)
+  } catch {
+    return () => true
+  }
 }
 function use(key: string, kind: Kind, address: string, p?: JsonSchema) {
   const at = kind === 'entries' && p ? addressField(p) : undefined

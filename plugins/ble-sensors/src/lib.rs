@@ -23,7 +23,7 @@
 //! service, `ble:scan:manufacturer:` for Govee's companies and `ble:scan:name:` for the
 //! devices known by their names.
 
-use ble_formats::{Ad, Devices, MIBEACON, QINGPING, parse_keys};
+use ble_formats::{Ad, Bindkey, Devices, Keys, MIBEACON, QINGPING, bindkeys};
 use runewatt_plugin_sdk::ble;
 use runewatt_plugin_sdk::prelude::*;
 use serde::Deserialize;
@@ -34,7 +34,11 @@ const LISTEN: Duration = Duration::from_secs(1);
 
 #[derive(Deserialize)]
 struct Cfg {
-    /// `<address> <bindkey>`, one per encrypted device.
+    /// Encrypted devices: each one's address and bindkey.
+    #[serde(default)]
+    encrypted_devices: Vec<Bindkey>,
+    /// The older form of the same, from before the list: `<address> <bindkey>` per line.
+    /// Still read; the list wins for an address in both.
     #[serde(default)]
     keys: Vec<String>,
     #[serde(default = "default_unavailable")]
@@ -93,7 +97,7 @@ impl Sensors {
 impl Plugin for Sensors {
     fn init(config: Config) -> Result<Self> {
         let cfg: Cfg = config.de()?;
-        let keys = parse_keys(&cfg.keys)?;
+        let keys = bindkeys(&cfg.keys, &cfg.encrypted_devices, Keys::WithOlder)?;
         let mut me = Sensors { cfg, keys, devices: Devices::new("ble_sensors_button"), trouble: None };
         me.listen().map_err(|e| Error::unavailable(format!("this Runewatt can't use Bluetooth: {e}")))?;
         timers::every("listen", LISTEN)?;

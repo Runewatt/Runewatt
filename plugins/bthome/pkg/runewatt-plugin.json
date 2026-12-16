@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.bthome",
   "name": "BTHome",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api": "0.2.0",
   "extensions": [
     "runewatt:ble@0.1.0"
@@ -37,14 +37,53 @@
     "type": "object",
     "additionalProperties": false,
     "properties": {
+      "encrypted_devices": {
+        "type": "array",
+        "title": "Encrypted devices",
+        "description": "Each device that encrypts its readings, with its bindkey.",
+        "maxItems": 64,
+        "items": {
+          "type": "object",
+          "title": "Device",
+          "additionalProperties": false,
+          "required": [
+            "address",
+            "bindkey"
+          ],
+          "properties": {
+            "address": {
+              "type": "string",
+              "title": "Bluetooth address",
+              "maxLength": 20,
+              "pattern": "^\\s*[0-9A-Fa-f]{2}([:-]?[0-9A-Fa-f]{2}){5}\\s*$",
+              "description": "Six pairs of hex digits, e.g. 54:48:E6:8F:80:A5."
+            },
+            "bindkey": {
+              "type": "string",
+              "title": "Bindkey",
+              "format": "password",
+              "maxLength": 40,
+              "pattern": "^\\s*[0-9A-Fa-f]{32}\\s*$",
+              "description": "32 hex digits, e.g. 231d39c1d7cc1ab1aee224cd096db932. Shelly shows the key in its app."
+            },
+            "name": {
+              "type": "string",
+              "title": "Name (optional)",
+              "maxLength": 100,
+              "description": "Only to tell the entries apart here."
+            }
+          }
+        }
+      },
       "keys": {
         "type": "array",
+        "title": "Bindkeys (older setting)",
+        "deprecated": true,
         "items": {
           "type": "string",
           "maxLength": 100
         },
-        "title": "Bindkeys for encrypted devices, one per line",
-        "description": "The device's Bluetooth address, a space and its 32-digit bindkey, e.g. 54:48:E6:8F:80:A5 231d39c1d7cc1ab1aee224cd096db932. Shelly shows the key in its app."
+        "description": "From an older version of this plugin: a device's Bluetooth address, a space and its bindkey on each line. Still used; a device also listed under Encrypted devices above uses the bindkey there. Add each device above instead."
       },
       "unavailable_minutes": {
         "type": "integer",

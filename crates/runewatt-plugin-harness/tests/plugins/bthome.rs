@@ -16,6 +16,11 @@ fn logged(h: &Harness, text: &str) -> bool {
     h.host().logs.iter().any(|(_, m)| m.contains(text))
 }
 
+/// The `encrypted_devices` setting with one device.
+fn encrypted(address: &str, bindkey: &str) -> Value {
+    json!({ "encrypted_devices": [{ "address": address, "bindkey": bindkey, "name": "Shelly H&T" }] })
+}
+
 #[test]
 fn hears_bthome_sensors() {
     let air = demo();
@@ -39,7 +44,7 @@ fn hears_bthome_sensors() {
 #[test]
 fn opens_encrypted_readings_with_the_bindkey() {
     let air = demo();
-    let mut h = started(&air, json!({ "keys": [format!("{SPEC_MAC} {SPEC_KEY}")] }));
+    let mut h = started(&air, encrypted(SPEC_MAC, SPEC_KEY));
     let t = h.find("sensor", &format!("{SHELLY}-temperature"));
     assert_eq!(h.state(&t).state, "25.06");
     assert_eq!(h.state(&h.find("sensor", &format!("{SHELLY}-humidity"))).state, "50.55");
@@ -88,8 +93,37 @@ fn follows_new_readings_buttons_and_silence() {
 #[test]
 fn bad_bindkeys_are_refused() {
     let air = FakeBle::new();
+    // A key that isn't 32 hex digits (24 is only for older Xiaomi devices) or a bad address
+    // doesn't get past the settings.
+    for config in
+        [encrypted(SPEC_MAC, "1234"), encrypted(SPEC_MAC, "b853075158487ca39a5b5ea9"), encrypted("54:48:E6", SPEC_KEY)]
+    {
+        let bad = Harness::new("bthome").config(config.clone()).ble(&air).build();
+        assert!(bad.err().expect("refused").to_string().contains("config rejected"), "{config}");
+    }
+    // The older text setting is checked by the plugin.
     let mut h =
         Harness::new("bthome").config(json!({ "keys": [format!("{SPEC_MAC} 1234")] })).ble(&air).build().unwrap();
     let e = h.init().unwrap_err();
     assert!(e.contains("32 hex digits"), "{e}");
+}
+
+/// Settings saved by versions before the list: bindkeys as text, a line per device. They
+/// still work, alongside the list, which wins for an address in both.
+#[test]
+fn older_bindkey_lines_still_work() {
+    let air = demo();
+    let h = started(&air, json!({ "keys": [format!("{SPEC_MAC} {SPEC_KEY}")] }));
+    assert_eq!(h.state(&h.find("sensor", &format!("{SHELLY}-temperature"))).state, "25.06");
+
+    const WRONG: &str = "00112233445566778899aabbccddeeff";
+    let mut both = encrypted(SPEC_MAC, SPEC_KEY);
+    both["keys"] = json!([format!("{SPEC_MAC}={WRONG}")]);
+    let h = started(&air, both);
+    assert_eq!(h.state(&h.find("sensor", &format!("{SHELLY}-temperature"))).state, "25.06");
+    let mut both = encrypted(SPEC_MAC, WRONG);
+    both["keys"] = json!([format!("{SPEC_MAC} {SPEC_KEY}")]);
+    let h = started(&air, both);
+    assert!(h.entity_ids().iter().all(|e| !h.state(e).unique_id.starts_with(SHELLY)));
+    assert!(logged(&h, "bindkey doesn't open"));
 }
