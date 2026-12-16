@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.9.86 (2026-12-16)
+
+- Energy rate plans: time-of-use and tiered prices, with seasons and weekdays, for what you buy and what you sell, or a price sensor. Cost is worked out hour by hour in the home's time zone, and hours with no price are counted.
+- The Energy page shows the rate now and the next change, cost per hour in the table, and a solar forecast beside what the panels made when a forecast sensor is chosen.
+- New commands runewatt/energy/cost and runewatt/energy/rates; older settings load unchanged and older clients can't erase the new ones.
+- New Forecast.Solar plugin: a free solar production forecast for up to four arrays, with today, tomorrow, power now and the peak time, kept within the service's request limit.
+
 ## v0.9.85 (2026-12-16)
 
 - New Enphase plugin: the IQ Gateway (Envoy) over local HTTPS, found by mDNS, with its token fetched from your Enlighten account and renewed, or pasted. Solar, grid, home and battery power and energy, per microinverter and per IQ Battery.
