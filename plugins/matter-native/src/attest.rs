@@ -210,7 +210,7 @@ fn verify_raw<C: Crypto>(crypto: &C, key: &[u8], parts: &[&[u8]], signature: &[u
 /// issuer key. rs-matter parses the certificate fields but does not expose
 /// the signed bytes, so the outer `Certificate ::= SEQUENCE { tbsCertificate,
 /// signatureAlgorithm, signatureValue }` is split here (RFC 5280, 4.1).
-fn signed_by<C: Crypto>(crypto: &C, cert: &[u8], issuer_key: &[u8]) -> Result<(), Refused> {
+pub(crate) fn signed_by<C: Crypto>(crypto: &C, cert: &[u8], issuer_key: &[u8]) -> Result<(), Refused> {
     let (tbs, signature) = split_certificate(cert).ok_or(Refused::Malformed)?;
     let raw = ecdsa_der_to_raw(signature).map_err(|_| Refused::Malformed)?;
     verify_raw(crypto, issuer_key, &[tbs], &raw).map_err(|e| match e {
@@ -369,6 +369,9 @@ pub(crate) mod tests {
         // alone would not stop it.)
         let roots_only = Trust { paas: TEST_PAAS, development: false };
         assert_eq!(case.check(&roots_only), Err(Refused::TestDevice));
+        // The shipped production roots do not include the test PAA.
+        let production = Trust { paas: crate::paa::PRODUCTION_PAAS, development: false };
+        assert_eq!(case.check(&production), Err(Refused::UntrustedRoot));
     }
 
     #[test]

@@ -3,6 +3,7 @@ pub mod attest;
 pub mod controller;
 pub mod fabric;
 pub mod net;
+pub mod paa;
 pub mod resolve;
 pub mod rng;
 pub mod setup;
