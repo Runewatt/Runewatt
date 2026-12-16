@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.9.82 (2026-12-16)
+
+- ESPHome 0.3.0: API encryption keys are a list of devices, each with its name or address and its key (kept hidden), instead of name=key text. Settings saved the old way still work, and an entry wins for the same device. The missing-key message says where to add it.
+- HTTP devices 0.1.2: the addresses help no longer says one a line.
+
 ## v0.9.81 (2026-12-16)
 
 - KNX 0.2.0: entities are a list of entries with a name, a type, group addresses for each role, a value type, a device class and an invert switch, instead of option lines. Older lines still work, with the same entity ids; an entry wins for the same group address.
