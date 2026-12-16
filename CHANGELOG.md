@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.9.83 (2026-12-16)
+
+- Cameras bring their sound: AAC, G.711 and Opus from RTSP cameras play in the browser, with AAC turned into Opus or G.711 at home for WebRTC. Players start muted, with a sound button once sound arrives.
+- Hold to talk through cameras with a speaker, over WebRTC and the camera's ONVIF RTSP backchannel. It needs https and a token allowed to call camera.talk, never a share link; every attempt goes in the activity log.
+- Settings › Server › Cameras: Camera sound and Talk through cameras, both on by default.
+- ONVIF 0.1.4: cameras with an audio output offer talk.
+- A test fills in every bundled plugin's settings form from its manifest.
+
 ## v0.9.82 (2026-12-16)
 
 - ESPHome 0.3.0: API encryption keys are a list of devices, each with its name or address and its key (kept hidden), instead of name=key text. Settings saved the old way still work, and an entry wins for the same device. The missing-key message says where to add it.
