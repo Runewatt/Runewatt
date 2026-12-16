@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.81 (2026-12-16)
+
+- KNX 0.2.0: entities are a list of entries with a name, a type, group addresses for each role, a value type, a device class and an invert switch, instead of option lines. Older lines still work, with the same entity ids; an entry wins for the same group address.
+- Modbus 0.2.0: registers are a list of entries with the device, register, table, data type, word order, scale, offset, limits, unit and classes as their own fields, instead of option lines. Older lines still work, with the same entity ids; an entry wins for the same register.
+- Plugin manifest format 1.6 also allows up to 24 fields in each entry of a list (16 before).
+
 ## v0.9.80 (2026-12-15)
 
 - BLE Sensors, BTHome and ESPHome 0.2.0: encrypted Bluetooth sensors are a list of devices, each with its address, its bindkey (kept hidden) and an optional name, instead of address-and-key lines. Older lines still work; a device in the list uses the list's key. A re-saved device keeps its stored bindkey while its address stays the same.
