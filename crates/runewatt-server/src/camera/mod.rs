@@ -15,9 +15,12 @@
 //!
 //! Who may watch: anyone whose token may read the camera entity (`states:read` matching it).
 
+pub mod audio;
+pub mod backchannel;
 pub mod hub;
 pub mod rtsp;
 pub mod snapshot;
+pub mod talk;
 #[cfg(test)]
 mod tests;
 pub mod token;
@@ -66,11 +69,15 @@ pub struct CameraOptions {
     pub webrtc_ip: Option<IpAddr>,
     /// Viewers per camera, over all ways of watching.
     pub max_viewers: usize,
+    /// Take the camera's sound along with its video.
+    pub audio: bool,
+    /// Let people who may call `camera.talk` speak through cameras that have a speaker.
+    pub talk: bool,
 }
 
 impl Default for CameraOptions {
     fn default() -> Self {
-        Self { webrtc: true, webrtc_ip: None, max_viewers: 8 }
+        Self { webrtc: true, webrtc_ip: None, max_viewers: 8, audio: true, talk: true }
     }
 }
 
@@ -106,6 +113,17 @@ pub struct Source {
     pub stream: Option<rtsp::StreamSource>,
     pub snapshot: Option<SnapshotSource>,
     pub snapshot_content: bool,
+    /// How to reach the camera's speaker, if the owner said.
+    pub talk: Option<Talk>,
+}
+
+/// How sound reaches a camera's speaker ([`talk`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Talk {
+    /// The ONVIF RTSP backchannel of its stream.
+    Backchannel,
+    /// The owner's own `talk_start` / `talk_audio` / `talk_stop` services.
+    Plugin,
 }
 
 /// An owner's answer for a camera's pictures: who gave it, when, and what it was.
@@ -123,6 +141,7 @@ pub struct Cameras {
     pub tokens: token::Signer,
     streams: Mutex<HashMap<EntityId, Arc<Stream>>>,
     webrtc_sessions: Mutex<Vec<JoinHandle<()>>>,
+    talkers: Mutex<talk::Talkers>,
     opts: CameraOptions,
     pictures: Arc<crate::images::Images>,
     /// Each camera's last answer for snapshots, and when it came. The async lock makes pictures
@@ -180,6 +199,7 @@ impl Cameras {
             tokens: token::Signer::new(),
             streams: Mutex::new(HashMap::new()),
             webrtc_sessions: Mutex::new(Vec::new()),
+            talkers: Mutex::new(HashMap::new()),
             sources: Mutex::new(HashMap::new()),
             opts,
             me: me.clone(),
@@ -267,7 +287,7 @@ impl Cameras {
                     url.set_ip_host(ip).map_err(|_| CameraError::Unavailable(format!("{id}: can't use {ip}")))?;
                     url.set_port(Some(port)).ok();
                 }
-                Some(rtsp::StreamSource { url, creds })
+                Some(rtsp::StreamSource { url, creds, audio: self.opts.audio })
             }
         };
         let snapshot = match s("snapshot_url") {
@@ -315,7 +335,12 @@ impl Cameras {
         if stream.is_none() && snapshot.is_none() && !snapshot_content {
             return Err(CameraError::Unavailable(format!("{owner} has no video or snapshot address for {id}")));
         }
-        Ok(Source { stream, snapshot, snapshot_content })
+        let talk = match s("talk") {
+            Some("backchannel") if stream.is_some() => Some(Talk::Backchannel),
+            Some("plugin") => Some(Talk::Plugin),
+            _ => None,
+        };
+        Ok(Source { stream, snapshot, snapshot_content, talk })
     }
 
     fn stream_for(&self, id: &EntityId) -> Arc<Stream> {
@@ -456,7 +481,8 @@ impl Cameras {
     }
 
     /// `runewatt/camera/stream`: what the player needs to start.
-    fn session(&self, entity_id: &str, token_id: &str) -> Result<Value, CameraError> {
+    /// `can_talk`: the caller may call `camera.talk`.
+    fn session(&self, entity_id: &str, token_id: &str, can_talk: bool) -> Result<Value, CameraError> {
         let id = self.camera(entity_id)?;
         let (token, expires) = self.tokens.issue(id.as_str(), token_id);
         let s = self.streams.lock().get(&id).cloned();
@@ -476,6 +502,9 @@ impl Cameras {
             "snapshot_path": format!("/api/camera_proxy/{id}?token={token}"),
             "webrtc": self.opts.webrtc && !self.snapshot_only(&id),
             "snapshot_only": self.snapshot_only(&id),
+            // The camera's sound comes along when it has any (WebRTC, and the stream with `audio=1`).
+            "audio": self.opts.audio && !self.snapshot_only(&id),
+            "talk": can_talk && self.talk_on() && self.has_speaker(&id),
             "status": status.unwrap_or(json!({"state": "idle"})),
             "params": params,
         }))
@@ -495,6 +524,12 @@ fn entity_param(req: &WsRequest) -> Result<String, WsError> {
     Ok(id)
 }
 
+/// The token may talk through cameras: it may call `camera.talk`, and it isn't a share link
+/// (a guest's link never speaks into the house, whatever its dashboards hold).
+fn may_talk(req: &WsRequest) -> bool {
+    !req.scopes.is_share() && req.scopes.can_call("camera", "talk")
+}
+
 impl WsExtension for CameraExt {
     fn commands(&self) -> Vec<WsCommandSpec> {
         let entity =
@@ -506,9 +541,16 @@ impl WsExtension for CameraExt {
                 "Start watching a camera: a token (5 minutes) for its WebSocket stream and snapshot URLs, and whether WebRTC is on",
             )
             .params(entity.clone()),
-            WsCommandSpec::new("runewatt/camera/webrtc", Need::StatesRead, "Answer a WebRTC offer (receive-only video) for a camera")
+            WsCommandSpec::new("runewatt/camera/webrtc", Need::StatesRead, "Answer a WebRTC offer (receive-only video, and audio) for a camera")
                 .params(json!({"type": "object", "required": ["entity_id", "offer"], "properties": {
                     "entity_id": {"type": "string"}, "offer": {"type": "string", "description": "SDP offer"}}})),
+            WsCommandSpec::new(
+                "runewatt/camera/talk",
+                Need::ServicesCall,
+                "Talk through a camera's speaker: answer a WebRTC offer with one send-only audio track (PCMU or PCMA). Needs services:call for camera.talk",
+            )
+            .params(json!({"type": "object", "required": ["entity_id", "offer"], "properties": {
+                "entity_id": {"type": "string"}, "offer": {"type": "string", "description": "SDP offer"}}})),
         ]
     }
 
@@ -517,7 +559,8 @@ impl WsExtension for CameraExt {
         match ty {
             "runewatt/camera/stream" => Some(Box::pin(async move {
                 let id = entity_param(&req)?;
-                cams.session(&id, &req.token_id).map_err(Into::into)
+                let can_talk = may_talk(&req);
+                cams.session(&id, &req.token_id, can_talk).map_err(Into::into)
             })),
             "runewatt/camera/webrtc" => Some(Box::pin(async move {
                 let id = entity_param(&req)?;
@@ -527,6 +570,26 @@ impl WsExtension for CameraExt {
                 }
                 let answer = cams.webrtc(&id, offer, &req.token_id).await?;
                 Ok(json!({"answer": answer}))
+            })),
+            "runewatt/camera/talk" => Some(Box::pin(async move {
+                let id = entity_param(&req)?;
+                if !may_talk(&req) {
+                    return Err(WsError::new("unauthorized", "this token may not call camera.talk"));
+                }
+                let offer = req.str("offer").ok_or_else(|| WsError::invalid("offer is required"))?;
+                if offer.len() > MAX_OFFER {
+                    return Err(WsError::invalid("the offer is too big"));
+                }
+                // Who talked through which camera, for the activity log.
+                let r = cams.talk(&id, offer, &req.token_id).await;
+                let outcome = r.as_ref().map(drop).map_err(ToString::to_string);
+                req.activity.change(
+                    &req.principal,
+                    "runewatt/camera/talk",
+                    &json!({"entity_id": id}),
+                    outcome.as_ref().map(|_| ()).map_err(String::as_str),
+                );
+                Ok(json!({"answer": r?}))
             })),
             _ => None,
         }
@@ -612,8 +675,10 @@ async fn stream_ws(
         Err(e) => return error_response(e),
     };
     let me = cams.clone();
+    // Sound only when asked for, so players that know nothing of it get none.
+    let audio = cams.opts.audio && q.get("audio").is_some_and(|a| a == "1");
     ws.max_message_size(4096).on_upgrade(move |socket| async move {
-        let task = tokio::spawn(send_frames(socket, viewer));
+        let task = tokio::spawn(send_frames(socket, viewer, audio));
         me.end_on_revoke(&token_id, task.abort_handle());
         let _ = task.await;
     })
@@ -622,9 +687,12 @@ async fn stream_ws(
 /// The WebSocket stream: a text `params` message (codec, size) whenever they change, then one
 /// binary message per frame: a flags byte (bit 0: key frame), the 90 kHz timestamp as 8 bytes
 /// big-endian, then the frame in Annex B form. While nothing is coming, a text `status`
-/// message every 2 seconds says why.
-async fn send_frames(mut socket: WebSocket, mut viewer: Viewer) {
+/// message every 2 seconds says why. With `audio`, the camera's sound comes too: a text
+/// `audio` message (codec, rate, channels, AAC's config) whenever it changes, then binary
+/// messages with flags bit 1 set and the frame as the camera sent it.
+async fn send_frames(mut socket: WebSocket, mut viewer: Viewer, audio: bool) {
     let mut params: Option<Arc<rtsp::Params>> = None;
+    let mut audio_params: Option<Arc<audio::AudioParams>> = None;
     let mut need_key = true;
     let backlog = std::mem::take(&mut viewer.backlog);
     let mut quiet = tokio::time::interval(Duration::from_secs(2));
@@ -637,6 +705,16 @@ async fn send_frames(mut socket: WebSocket, mut viewer: Viewer) {
     }
     loop {
         tokio::select! {
+            r = viewer.audio_rx.recv(), if audio => match r {
+                Ok(f) => {
+                    if !send_audio(&mut socket, &mut audio_params, &f).await {
+                        return;
+                    }
+                }
+                // Behind: what was missed is gone; carry on from now.
+                Err(broadcast::error::RecvError::Lagged(_)) => {}
+                Err(broadcast::error::RecvError::Closed) => return,
+            },
             r = viewer.rx.recv() => match r {
                 Ok(f) => {
                     if !send_one(&mut socket, &mut params, &mut need_key, &f).await {
@@ -692,6 +770,27 @@ async fn send_one(
     socket.send(Message::Binary(buf.into())).await.is_ok()
 }
 
+async fn send_audio(socket: &mut WebSocket, params: &mut Option<Arc<audio::AudioParams>>, f: &hub::AudioFrame) -> bool {
+    use base64::Engine;
+    if params.as_ref().is_none_or(|p| !Arc::ptr_eq(p, &f.params)) {
+        let p = &f.params;
+        let mut m =
+            json!({"type": "audio", "codec": p.webcodecs(), "sample_rate": p.sample_rate, "channels": p.channels});
+        if !p.config.is_empty() {
+            m["description"] = json!(base64::engine::general_purpose::STANDARD.encode(&p.config));
+        }
+        if socket.send(Message::Text(m.to_string().into())).await.is_err() {
+            return false;
+        }
+        *params = Some(f.params.clone());
+    }
+    let mut buf = Vec::with_capacity(9 + f.data.len());
+    buf.push(2);
+    buf.extend_from_slice(&f.ts.to_be_bytes());
+    buf.extend_from_slice(&f.data);
+    socket.send(Message::Binary(buf.into())).await.is_ok()
+}
+
 pub fn routes(cams: Arc<Cameras>) -> Vec<RouteSpec> {
     let c1 = cams.clone();
     let proxy = RouteSpec::get(
@@ -726,11 +825,14 @@ pub fn routes(cams: Arc<Cameras>) -> Vec<RouteSpec> {
     )
     .path_param("entity_id", "The camera entity")
     .query("token", true, "A camera token from runewatt/camera/stream", json!({"type": "string"}))
+    .query("audio", false, "1: send the camera's sound too", json!({"type": "string", "enum": ["1"]}))
     .describe(
         "Text messages: {\"type\":\"params\",\"codec\",\"width\",\"height\"} when the stream starts or changes, and \
          {\"type\":\"status\",\"state\",\"message\"} while no video is coming. Binary messages: one per frame, a flags byte \
          (bit 0: key frame), the 90 kHz timestamp (8 bytes, big-endian), then the frame (Annex B, parameter sets before \
-         each key frame). The first frame is always a key frame.",
+         each key frame). The first frame is always a key frame. With audio=1, also {\"type\":\"audio\",\"codec\" \
+         (WebCodecs: mp4a.40.2, ulaw, alaw, opus),\"sample_rate\",\"channels\",\"description\" (AAC's config, base64)} \
+         when the sound starts or changes, and binary messages with flags bit 1 set: one audio frame as the camera sent it.",
     )
     .not_for_agents();
     vec![proxy, stream]

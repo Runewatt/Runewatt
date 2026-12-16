@@ -845,6 +845,14 @@ fn build_specs() -> Vec<Spec> {
             |o| json!(o.cameras.max_viewers), |o, v| o.cameras.max_viewers = uint(v) as usize)
             .at("server", "Cameras")
             .help("Runewatt connects to each camera once, however many people watch; this is how many may watch one camera at a time."),
+        Spec::server("camera_audio", "Camera sound", Kind::Bool,
+            |o| json!(o.cameras.audio), |o, v| o.cameras.audio = v.as_bool().unwrap_or(true))
+            .at("server", "Cameras")
+            .help("Bring each camera's sound along with its video. Players start muted; anyone who may watch a camera may unmute it."),
+        Spec::server("camera_talk", "Talk through cameras", Kind::Bool,
+            |o| json!(o.cameras.talk), |o, v| o.cameras.talk = v.as_bool().unwrap_or(true))
+            .at("server", "Cameras")
+            .help("Push to talk on cameras that have a speaker. It needs WebRTC and a token allowed to call camera.talk; guest share links never can."),
 
         // ------------------------------------------------------- home assistant
         Spec::server("ha_bridge", "Bridge to Home Assistant", Kind::Bool,

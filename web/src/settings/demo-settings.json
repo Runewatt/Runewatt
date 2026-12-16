@@ -1444,6 +1444,36 @@
       "saved": false
     },
     {
+      "key": "camera_audio",
+      "page": "server",
+      "section": "Cameras",
+      "label": "Camera sound",
+      "help": "Bring each camera's sound along with its video. Players start muted; anyone who may watch a camera may unmute it.",
+      "unit": null,
+      "kind": {
+        "type": "bool"
+      },
+      "applies": "restart",
+      "value": true,
+      "default": true,
+      "saved": false
+    },
+    {
+      "key": "camera_talk",
+      "page": "server",
+      "section": "Cameras",
+      "label": "Talk through cameras",
+      "help": "Push to talk on cameras that have a speaker. It needs WebRTC and a token allowed to call camera.talk; guest share links never can.",
+      "unit": null,
+      "kind": {
+        "type": "bool"
+      },
+      "applies": "restart",
+      "value": true,
+      "default": true,
+      "saved": false
+    },
+    {
       "key": "ha_bridge",
       "page": "homeassistant",
       "section": "Connection",

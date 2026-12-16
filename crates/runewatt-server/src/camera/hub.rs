@@ -5,8 +5,12 @@
 //! keeps the frames since the last key frame (one "group of pictures"), so a new viewer gets a
 //! picture straight away instead of waiting for the camera's next key frame. If the camera
 //! drops, it reconnects with backoff (1 s doubling to 30 s) for as long as anyone is watching.
+//!
+//! The camera's audio goes out on a channel of its own, live only: nothing is cached, and
+//! listeners that fall behind skip ahead.
 
-use super::rtsp::{self, Params, StreamSource};
+use super::audio::AudioParams;
+use super::rtsp::{self, Item, Params, StreamSource};
 use bytes::Bytes;
 use futures::future::BoxFuture;
 use parking_lot::Mutex;
@@ -22,6 +26,8 @@ const MAX_GOP_FRAMES: usize = 600;
 const MAX_GOP_BYTES: usize = 16 << 20;
 /// Frames buffered per viewer before a slow one skips ahead to the next key frame.
 const CHANNEL: usize = 512;
+/// Audio frames buffered per listener (several seconds at 50 frames a second).
+const AUDIO_CHANNEL: usize = 256;
 const MAX_BACKOFF: Duration = Duration::from_secs(30);
 
 /// One encoded picture (Annex B, with parameter sets before each key frame).
@@ -32,6 +38,15 @@ pub struct Frame {
     pub ts: u64,
     pub key: bool,
     pub params: Arc<Params>,
+}
+
+/// One audio frame from the camera, as it sent it.
+#[derive(Debug)]
+pub struct AudioFrame {
+    pub data: Bytes,
+    /// 90 kHz ticks, on the video's timeline.
+    pub ts: u64,
+    pub params: Arc<AudioParams>,
 }
 
 /// Where to pull from, worked out again on every (re)connect so a changed address or
@@ -64,6 +79,7 @@ pub struct Stream {
     pub name: String,
     source: SourceFn,
     tx: broadcast::Sender<Arc<Frame>>,
+    audio_tx: broadcast::Sender<Arc<AudioFrame>>,
     inner: Mutex<Inner>,
     grace: Duration,
     me: Weak<Stream>,
@@ -74,6 +90,8 @@ pub struct Viewer {
     /// Frames since the last key frame, oldest first (empty if none yet).
     pub backlog: Vec<Arc<Frame>>,
     pub rx: broadcast::Receiver<Arc<Frame>>,
+    /// The camera's audio, from now on.
+    pub audio_rx: broadcast::Receiver<Arc<AudioFrame>>,
     stream: Arc<Stream>,
 }
 
@@ -96,10 +114,12 @@ impl Stream {
 
     pub fn with_grace(name: impl Into<String>, source: SourceFn, grace: Duration) -> Arc<Self> {
         let (tx, _) = broadcast::channel(CHANNEL);
+        let (audio_tx, _) = broadcast::channel(AUDIO_CHANNEL);
         Arc::new_cyclic(|me| Self {
             name: name.into(),
             source,
             tx,
+            audio_tx,
             inner: Mutex::new(Inner {
                 gop: Vec::new(),
                 gop_bytes: 0,
@@ -146,8 +166,9 @@ impl Stream {
         // between the backlog and the channel.
         let backlog = g.gop.clone();
         let rx = self.tx.subscribe();
+        let audio_rx = self.audio_tx.subscribe();
         drop(g);
-        Viewer { backlog, rx, stream: self.clone() }
+        Viewer { backlog, rx, audio_rx, stream: self.clone() }
     }
 
     fn leave(&self) {
@@ -217,6 +238,10 @@ impl Stream {
         }
         let _ = self.tx.send(frame);
     }
+
+    fn push_audio(&self, base: u64, ts: u64, data: Bytes, params: &Arc<AudioParams>) {
+        let _ = self.audio_tx.send(Arc::new(AudioFrame { data, ts: base + ts, params: params.clone() }));
+    }
 }
 
 async fn run(me: Weak<Stream>, source: SourceFn) {
@@ -235,9 +260,11 @@ async fn run(me: Weak<Stream>, source: SourceFn) {
                 let name = s.name.clone();
                 drop(s);
                 let me2 = me.clone();
-                let r = rtsp::pull(src, move |ts, key, data, params| {
-                    if let Some(s) = me2.upgrade() {
-                        s.push(base, ts, key, data, params);
+                let r = rtsp::pull(src, move |item| {
+                    let Some(s) = me2.upgrade() else { return };
+                    match item {
+                        Item::Video { ts, key, data, params } => s.push(base, ts, key, data, params),
+                        Item::Audio { ts, data, params } => s.push_audio(base, ts, data, params),
                     }
                 })
                 .await;
