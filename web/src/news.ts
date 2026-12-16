@@ -41,6 +41,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'setting-lists', date: '2026-12-15', where: '/plugins', crumb: ['Plugins', 'Installed'],
+    title: 'Lists you can add to',
+    body: 'Plugin settings that take several values, such as device addresses or email recipients, now give each one its own box with Add and Remove, instead of one per line in a text box. Press Enter to start the next, or paste several lines at once and each becomes its own.',
+  },
+  {
     id: 'calendars', date: '2026-12-15', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
     title: 'One plugin for every calendar',
     body: 'The new Calendars plugin reads any calendar by its address. Add each calendar with a name and its address: a hosted calendar\'s private iCal address, or a CalDAV account\'s address with that account\'s own username and app password. Mix feeds and accounts on different servers freely. Each feed and each calendar in an account becomes a read-only calendar for dashboards and calendar triggers. Recurring events are worked out at home for both, so CalDAV servers that can\'t expand them work too. It replaces the separate CalDAV and Calendar feed plugins.',

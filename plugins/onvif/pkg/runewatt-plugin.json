@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.onvif",
   "name": "ONVIF cameras",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0",
@@ -59,7 +59,7 @@
           "type": "string"
         },
         "title": "Camera addresses (optional; cameras are found on the network)",
-        "description": "One per line, for cameras that aren't found by themselves (on another network, or with discovery off). Add :port when the camera's ONVIF service isn't on port 80 (often 8000, 8080, or 2020 for Tapo)."
+        "description": "For cameras that aren't found by themselves (on another network, or with discovery off). Add :port when the camera's ONVIF service isn't on port 80 (often 8000, 8080, or 2020 for Tapo)."
       },
       "discover": {
         "type": "boolean",

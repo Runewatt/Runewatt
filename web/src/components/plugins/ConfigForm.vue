@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, toRaw, watch } from 'vue'
+import { computed, nextTick, ref, toRaw, watch } from 'vue'
 import { locale, t } from '@/i18n'
 import type { ConfigChoice, ConfigSecrets, JsonSchema, PluginSetup } from '@/plugins/types'
 import Icon from '../Icon.vue'
@@ -9,7 +9,7 @@ import SetupGuide from './SetupGuide.vue'
 import { vBusy } from '@/composables/busy'
 
 // A form generated from a plugin's config JSON Schema (flat: docs/plugins.md): text, numbers,
-// switches and choices; lists one per line; `multiline` text; and passwords, which are never
+// switches and choices; lists, one box per item with Add and Remove; `multiline` text; and passwords, which are never
 // sent back (the server only says whether each is set, and an empty box keeps it). So are the
 // other fields the server treats as secrets (`secrets` names them all), lists of keys among
 // them. A list of objects (one entry per device: address, user, password) is a group of fields
@@ -127,11 +127,56 @@ function numeric(p: JsonSchema): boolean {
   return p.items?.type === 'number' || p.items?.type === 'integer'
 }
 
+/** A list's items as typed, blanks left out. */
 function lines(v: unknown): string[] {
-  return String(v ?? '')
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean)
+  return (Array.isArray(v) ? v.map((x) => String(x ?? '')) : String(v ?? '').split('\n')).map((l) => l.trim()).filter(Boolean)
+}
+
+/** A list's boxes in the draft, blank ones included while they're being filled in. */
+function items(key: string): string[] {
+  const v = draft.value[key]
+  return Array.isArray(v) ? (v as string[]) : []
+}
+
+const listEl = ref<HTMLElement[]>([])
+async function focusItem(key: string, i: number) {
+  await nextTick()
+  listEl.value.find((el) => el.dataset.testid === `cfg-${key}-${i}`)?.focus()
+}
+
+function addItem(key: string, at = items(key).length) {
+  const list = [...items(key)]
+  list.splice(at, 0, '')
+  draft.value[key] = list
+  void focusItem(key, at)
+}
+
+function removeItem(key: string, i: number) {
+  draft.value[key] = items(key).filter((_, k) => k !== i)
+}
+
+/** Several lines pasted into one box become one item each. */
+function pasteItems(key: string, i: number, event: ClipboardEvent) {
+  const text = event.clipboardData?.getData('text') ?? ''
+  const pasted = lines(text)
+  if (pasted.length < 2) return
+  event.preventDefault()
+  const list = [...items(key)]
+  const here = String(list[i] ?? '').trim()
+  list.splice(i, 1, ...(here ? [here] : []), ...pasted)
+  draft.value[key] = list
+}
+
+/** Enter in a box starts the next item, Backspace in an empty one removes it. */
+function itemKey(key: string, i: number, event: KeyboardEvent, max?: number) {
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    if (max === undefined || items(key).length < max) addItem(key, i + 1)
+  } else if (event.key === 'Backspace' && items(key)[i] === '' && items(key).length > 1) {
+    event.preventDefault()
+    removeItem(key, i)
+    void focusItem(key, Math.max(0, i - 1))
+  }
 }
 
 function shown(key: string, p: JsonSchema, v: unknown): unknown {
@@ -149,7 +194,7 @@ function shown(key: string, p: JsonSchema, v: unknown): unknown {
     })
   }
   if (k === 'secret') return ''
-  if (k === 'lines') return Array.isArray(value) ? value.join('\n') : ''
+  if (k === 'lines') return Array.isArray(value) ? value.map((x) => String(x)) : []
   return value ?? (k === 'switch' ? false : '')
 }
 
@@ -227,12 +272,13 @@ function blank(p: JsonSchema, e: Entry): boolean {
 function problem(key: string, p: JsonSchema, kind: Kind, required: boolean): string | null {
   const v = draft.value[key]
   if (kind === 'entries') return entriesProblem(key, p, required)
-  if (v === '' || v === undefined || v === null) return required && !(isSecret(key, p) && savedSecret(key)) ? t('cf.required') : null
+  const unset = v === '' || v === undefined || v === null || (kind === 'lines' && lines(v).length === 0)
+  if (unset) return required && !(isSecret(key, p) && savedSecret(key)) ? t('cf.required') : null
   if (kind === 'number') return numberProblem(p, v)
   if (kind === 'lines' && numeric(p)) {
     const whole = p.items?.type === 'integer'
-    const bad = lines(v).findIndex((l) => Number.isNaN(Number(l)) || (whole && !Number.isInteger(Number(l))))
-    if (bad >= 0) return t(whole ? 'cf.line_whole' : 'cf.line_num', { line: bad + 1 })
+    const bad = items(key).map((l) => String(l ?? '').trim()).findIndex((l) => l !== '' && (Number.isNaN(Number(l)) || (whole && !Number.isInteger(Number(l)))))
+    if (bad >= 0) return t(whole ? 'cf.item_whole' : 'cf.item_num', { n: bad + 1 })
   }
   return null
 }
@@ -259,7 +305,7 @@ function offers(key: string, kind: Kind, p?: JsonSchema): string[] {
 function use(key: string, kind: Kind, address: string, p?: JsonSchema) {
   const at = kind === 'entries' && p ? addressField(p) : undefined
   if (at && p) return addEntry(key, p, { [at]: address })
-  draft.value[key] = kind === 'lines' ? [...lines(draft.value[key]), address].join('\n') : address
+  draft.value[key] = kind === 'lines' ? [...lines(draft.value[key]), address] : address
 }
 
 function choices(key: string, p: JsonSchema): ConfigChoice[] {
@@ -290,10 +336,7 @@ function describedBy(key: string, p: JsonSchema, kind: Kind): string | undefined
 function help(key: string, p: JsonSchema, kind: Kind): string {
   const d = p.description ?? ''
   const saved = isSecret(key, p) && savedSecret(key)
-  if (kind === 'lines') {
-    const each = d ? `${d} ${t('cf.one_per')}` : t('cf.one_per')
-    return saved ? `${each} ${t('cf.saved_list')}` : each
-  }
+  if (kind === 'lines') return saved ? (d ? `${d} ${t('cf.saved_items')}` : t('cf.saved_items')) : d
   if (saved) return d ? `${d} ${t('cf.saved')}` : t('cf.saved')
   return d
 }
@@ -395,16 +438,40 @@ defineExpose({ collect, valid, dirty })
       </button>
       <span v-if="errors[f.key]" :id="`cfg-${f.key}-err`" class="help err">{{ errors[f.key] }}</span>
     </fieldset>
+    <fieldset v-else-if="f.kind === 'lines'" class="field items" :data-testid="`cfg-${f.key}`" :aria-describedby="describedBy(f.key, f.p, f.kind)">
+      <legend class="lbl">{{ f.label }}<span v-if="f.required" aria-hidden="true"> *</span><NewPip id="setting-lists" /></legend>
+      <span v-if="help(f.key, f.p, f.kind)" :id="`cfg-${f.key}-help`" class="help">{{ help(f.key, f.p, f.kind) }}</span>
+      <div v-for="(_, i) in items(f.key)" :key="i" class="item">
+        <input data-1p-ignore
+          ref="listEl"
+          v-model="(draft[f.key] as string[])[i]"
+          class="input"
+          :type="f.secret ? 'password' : 'text'"
+          :inputmode="numeric(f.p) ? 'decimal' : undefined"
+          autocomplete="off"
+          spellcheck="false"
+          :aria-label="t('cf.item', { name: f.label, n: i + 1 })"
+          :data-testid="`cfg-${f.key}-${i}`"
+          @paste="pasteItems(f.key, i, $event)"
+          @keydown="itemKey(f.key, i, $event, f.p.maxItems)"
+        />
+        <button type="button" class="chip" :data-testid="`cfg-${f.key}-${i}-remove`" :aria-label="t('cf.remove_entry', { entry: t('cf.item', { name: f.label, n: i + 1 }) })" @click="removeItem(f.key, i)">{{ t('cf.remove') }}</button>
+      </div>
+      <button type="button" class="chip add" :data-testid="`cfg-${f.key}-add`" :disabled="f.p.maxItems !== undefined && items(f.key).length >= f.p.maxItems" @click="addItem(f.key)">
+        <Icon name="plus" :size="14" />{{ t('cf.add') }}
+      </button>
+      <span v-if="errors[f.key]" :id="`cfg-${f.key}-err`" class="help err">{{ errors[f.key] }}</span>
+    </fieldset>
     <label v-else class="field">
       <span class="lbl">{{ f.label }}<span v-if="f.required" aria-hidden="true"> *</span></span>
       <select data-1p-ignore v-if="f.kind === 'choice'" v-model="draft[f.key]" class="input">
         <option v-for="o in f.p.enum" :key="String(o)" :value="o">{{ f.p['x-enum-labels']?.[String(o)] ?? o }}</option>
       </select>
       <textarea data-1p-ignore
-        v-else-if="f.kind === 'lines' || f.kind === 'multiline'"
+        v-else-if="f.kind === 'multiline'"
         v-model="draft[f.key] as string"
         class="input"
-        :rows="f.kind === 'lines' ? 4 : 3"
+        rows="3"
         spellcheck="false"
         autocomplete="off"
         :placeholder="f.secret && secrets?.[f.key] ? '••••••••' : undefined"
@@ -558,13 +625,15 @@ textarea.input {
 .help.err {
   color: var(--danger);
 }
-.entries {
+.entries,
+.items {
   gap: 8px;
   margin: 0;
   padding: 0;
   border: 0;
 }
-.entries legend {
+.entries legend,
+.items legend {
   padding: 0;
   margin-bottom: 4px;
 }
@@ -584,6 +653,16 @@ textarea.input {
 }
 .chip.add {
   justify-self: start;
+}
+.item {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+.item .input {
+  flex: 1;
+  min-width: 0;
 }
 .chip:disabled {
   opacity: 0.5;

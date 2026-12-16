@@ -46,6 +46,10 @@ function type(el: HTMLElement, id: string, text: string) {
   f.dispatchEvent(new Event('input'))
 }
 
+function click(el: HTMLElement, id: string) {
+  el.querySelector<HTMLButtonElement>(`[data-testid="cfg-${id}"]`)!.click()
+}
+
 async function submit(el: HTMLElement) {
   await nextTick()
   el.querySelector('form')!.dispatchEvent(new Event('submit'))
@@ -79,37 +83,72 @@ describe('ConfigForm', () => {
     expect(el.querySelector('[data-testid$="-choices"]')).toBeNull()
     expect(el.textContent).not.toContain('Untrusted option')
   })
-  it('edits lists one per line', async () => {
+  it('edits lists one box per item, with Add and Remove', async () => {
     const { el, saved } = mount({ hosts: ['192.168.1.20', '192.168.1.21'] })
-    expect(field(el, 'hosts').tagName).toBe('TEXTAREA')
-    expect(field(el, 'hosts').value).toBe('192.168.1.20\n192.168.1.21')
-    expect(field(el, 'units').value).toBe('1')
+    expect(field(el, 'hosts').tagName).toBe('FIELDSET')
+    expect(field(el, 'hosts-0').value).toBe('192.168.1.20')
+    expect(field(el, 'hosts-1').value).toBe('192.168.1.21')
+    expect(field(el, 'units-0').value).toBe('1')
     expect(field(el, 'notes').tagName).toBe('TEXTAREA')
+    expect(el.textContent).not.toContain('One per line')
 
-    type(el, 'hosts', ' 192.168.1.20 \n\n192.168.1.30\n')
-    type(el, 'units', '1\n126')
+    click(el, 'hosts-1-remove')
+    await nextTick()
+    expect(field(el, 'hosts-1')).toBeNull()
+    click(el, 'hosts-add')
+    click(el, 'hosts-add')
+    await nextTick()
+    type(el, 'hosts-0', ' 192.168.1.20 ')
+    type(el, 'hosts-2', '192.168.1.30')
+    click(el, 'units-add')
+    await nextTick()
+    type(el, 'units-1', '126')
     type(el, 'notes', 'line one\nline two')
     await submit(el)
+    // The blank box in between is left out.
     expect(saved).toEqual([{ hosts: ['192.168.1.20', '192.168.1.30'], units: [1, 126], poll_seconds: 10, notes: 'line one\nline two' }])
+  })
+
+  it('splits pasted lines into items, and Enter starts the next one', async () => {
+    const { el, saved } = mount({ hosts: ['192.168.1.20'] })
+    const paste = new Event('paste', { cancelable: true }) as ClipboardEvent
+    Object.defineProperty(paste, 'clipboardData', { value: { getData: () => '192.168.1.30\n\n 192.168.1.31 \n' } })
+    field(el, 'hosts-0').dispatchEvent(paste)
+    await nextTick()
+    expect(paste.defaultPrevented).toBe(true)
+    expect([0, 1, 2].map((i) => field(el, `hosts-${i}`).value)).toEqual(['192.168.1.20', '192.168.1.30', '192.168.1.31'])
+    field(el, 'hosts-2').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }))
+    await nextTick()
+    await nextTick()
+    expect(document.activeElement).toBe(field(el, 'hosts-3'))
+    await submit(el)
+    expect(saved[0]?.hosts).toEqual(['192.168.1.20', '192.168.1.30', '192.168.1.31'])
   })
 
   it("won't save a list of numbers with something else in it", async () => {
     const { el } = mount({})
-    type(el, 'units', '1\nseven')
+    click(el, 'units-add')
     await nextTick()
-    expect(el.textContent).toContain("Line 2 isn't a whole number")
+    type(el, 'units-1', 'seven')
+    await nextTick()
+    expect(el.textContent).toContain("Item 2 isn't a whole number")
     expect(el.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true)
   })
 
   it('keeps saved lists of keys, and secrets the server names, unless new ones are typed', async () => {
     const { el, saved } = mount({ hosts: [] }, { password: false, keys: true, api_token: true })
-    expect(field(el, 'keys').value).toBe('')
-    expect(el.textContent).toContain('type them all again to change them, or leave empty to keep them')
+    expect(field(el, 'keys-0')).toBeNull()
+    expect(el.textContent).toContain('add them all again to change them, or leave the list empty to keep them')
     expect((field(el, 'api_token') as HTMLInputElement).type).toBe('password')
     await submit(el)
     expect(saved[0]).not.toHaveProperty('keys')
     expect(saved[0]).not.toHaveProperty('api_token')
-    type(el, 'keys', 'aa:bb 0123\ncc:dd 4567')
+    click(el, 'keys-add')
+    click(el, 'keys-add')
+    await nextTick()
+    expect((field(el, 'keys-0') as HTMLInputElement).type).toBe('password')
+    type(el, 'keys-0', 'aa:bb 0123')
+    type(el, 'keys-1', 'cc:dd 4567')
     await submit(el)
     expect(saved[1]?.keys).toEqual(['aa:bb 0123', 'cc:dd 4567'])
   })
@@ -156,7 +195,7 @@ describe('ConfigForm', () => {
     expect([...chips].map((b) => b.textContent?.trim())).toEqual(['10.0.0.3'])
     chips[0]!.click()
     await nextTick()
-    expect(field(el, 'hosts').value).toBe('10.0.0.2' + String.fromCharCode(10) + '10.0.0.3')
+    expect([field(el, 'hosts-0').value, field(el, 'hosts-1').value]).toEqual(['10.0.0.2', '10.0.0.3'])
     expect(el.querySelector('[data-testid="cfg-hosts-found"]')).toBeNull()
   })
 
@@ -317,7 +356,7 @@ describe('ConfigForm', () => {
       document.body.innerHTML = ''
       const { el, saved } = mountEntries({ hosts: ['10.0.0.2'] }, { password: true })
       await nextTick()
-      expect(field(el, 'hosts').value).toBe('10.0.0.2')
+      expect(field(el, 'hosts-0').value).toBe('10.0.0.2')
       expect(field(el, 'password')).not.toBeNull()
       await submit(el)
       expect(saved[0]).toMatchObject({ hosts: ['10.0.0.2'], bmcs: [] })

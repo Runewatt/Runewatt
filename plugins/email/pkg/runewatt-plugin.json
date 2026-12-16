@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.email",
   "name": "Email",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": "0.2.0",
   "description": "Send email notifications through your own mail server, on the internet or your local network.",
   "authors": [
@@ -100,7 +100,7 @@
           "type": "string",
           "maxLength": 254
         },
-        "description": "Email addresses, one per line, used when an action names none and for the test email."
+        "description": "Email addresses used when an action names none and for the test email."
       }
     }
   },
