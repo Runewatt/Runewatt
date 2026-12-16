@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.79 (2026-12-15)
+
+- HomeKit Bridge 0.2.0: accessories are a list of entries, each with an entity, what to show it as (a choice) and an optional name, instead of entity:type:Name lines. Older lines still work; an entry takes the place of the line for the same entity, and pairings are kept.
+- Tuya 0.2.0: local devices are a list of entries (device id, address, local key, name, protocol version, and a switch for curtains that report backwards), with data point names as a list of their own, instead of lines of parts separated by bars. Older lines still work; an entry wins for the same device.
+- Plugin manifest format 1.6: a choice field in a list's entries may carry labels for its values (x-enum-labels). Older servers skip plugin versions that use it.
+
 ## v0.9.78 (2026-12-15)
 
 - Plugin settings: lists of values, such as device addresses or email recipients, give each value its own box with Add and Remove instead of one per line in a text box. Enter starts the next one, and pasting several lines adds each.
