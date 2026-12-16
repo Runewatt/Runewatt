@@ -41,6 +41,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'device-lists', date: '2026-12-15', where: '/plugins', crumb: ['Plugins', 'Installed'],
+    title: 'Devices as lists, each with its own fields',
+    body: 'More plugins now take a list of devices, each with its own boxes, instead of lines of text with parts to separate yourself: encrypted Bluetooth sensors in BLE Sensors, BTHome and ESPHome (an address and its bindkey), accessories in HomeKit Bridge (an entity, what to show it as and its name), local devices in Tuya (an id, address, local key and protocol version), group addresses in KNX, and registers in Modbus, with their options as choices and switches. Settings saved the old way keep working, and a device added to the new list takes the place of its old line.',
+  },
+  {
     id: 'setting-lists', date: '2026-12-15', where: '/plugins', crumb: ['Plugins', 'Installed'],
     title: 'Lists you can add to',
     body: 'Plugin settings that take several values, such as device addresses or email recipients, now give each one its own box with Add and Remove, instead of one per line in a text box. Press Enter to start the next, or paste several lines at once and each becomes its own.',

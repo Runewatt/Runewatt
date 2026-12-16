@@ -411,7 +411,7 @@ defineExpose({ collect, valid, dirty })
       <span v-if="errors[f.key]" :id="`cfg-${f.key}-err`" class="help err">{{ errors[f.key] }}</span>
     </div>
     <fieldset v-else-if="f.kind === 'entries'" class="field entries" :data-testid="`cfg-${f.key}`" :aria-describedby="describedBy(f.key, f.p, f.kind)">
-      <legend class="lbl">{{ f.label }}<span v-if="f.required" aria-hidden="true"> *</span></legend>
+      <legend class="lbl">{{ f.label }}<span v-if="f.required" aria-hidden="true"> *</span><NewPip id="device-lists" /></legend>
       <span v-if="help(f.key, f.p, f.kind)" :id="`cfg-${f.key}-help`" class="help">{{ help(f.key, f.p, f.kind) }}</span>
       <div v-for="(e, i) in entries(f.key)" :key="entryKey(e)" class="entry" :data-testid="`cfg-${f.key}-${i}`">
         <div class="entry-head">
