@@ -12,7 +12,10 @@
 //! when it goes, the plugin connects again and reads every state address. When the plugin
 //! stops, the gateway closes the tunnel itself two minutes after the last heartbeat.
 //!
-//! KNX devices don't describe themselves, so entities come from config, one per line:
+//! KNX devices don't describe themselves, so entities come from config: one entry each in
+//! `entity_list` (type, name, group address, and the state, brightness, stop and position
+//! addresses, sensor value type, class and inversion that apply to its type). Settings from
+//! 0.1 put each in one line of `entities`, which is still read:
 //!
 //! ```text
 //! light | Kitchen | 1/0/1 | state=1/0/2 | brightness=1/0/3 | brightness_state=1/0/4
@@ -21,6 +24,9 @@
 //! sensor | Living room | 3/0/1 | type=temperature
 //! cover | Blind | 4/0/1 | stop=4/0/2 | position=4/0/3 | position_state=4/0/4
 //! ```
+//!
+//! Both become the same [`Kind`], so an entity keeps its id when it moves from a line to an
+//! entry.
 
 use runewatt_plugin_sdk::prelude::*;
 use runewatt_plugin_sdk::udp::UdpSocket;
@@ -67,7 +73,57 @@ struct Cfg {
     #[serde(default)]
     host: String,
     #[serde(default)]
+    entity_list: Vec<EntityCfg>,
+    /// Settings from 0.1: one line per entity. Read after `entity_list`.
+    #[serde(default)]
     entities: Vec<String>,
+}
+
+/// One entry of `entity_list`: each option of a 0.1 line as a field of its own.
+#[derive(Deserialize, Default, Debug, Clone)]
+#[serde(default)]
+struct EntityCfg {
+    r#type: String,
+    name: String,
+    group_address: String,
+    state_address: String,
+    brightness_address: String,
+    brightness_state_address: String,
+    stop_address: String,
+    position_address: String,
+    position_state_address: String,
+    value_type: String,
+    device_class: String,
+    invert: bool,
+}
+
+impl EntityCfg {
+    /// The entry as (kind, name), checked as a 0.1 line with the same options is.
+    fn parse(&self) -> std::result::Result<(Kind, String), String> {
+        let name = self.name.trim();
+        if name.is_empty() {
+            return Err("needs a name".into());
+        }
+        let mut o: BTreeMap<&str, &str> = BTreeMap::new();
+        for (k, v) in [
+            ("state", &self.state_address),
+            ("brightness", &self.brightness_address),
+            ("brightness_state", &self.brightness_state_address),
+            ("stop", &self.stop_address),
+            ("position", &self.position_address),
+            ("position_state", &self.position_state_address),
+            ("type", &self.value_type),
+            ("class", &self.device_class),
+        ] {
+            if !v.trim().is_empty() {
+                o.insert(k, v.trim());
+            }
+        }
+        if self.invert {
+            o.insert("invert", "true");
+        }
+        Ok((parse_kind(self.r#type.trim(), self.group_address.trim(), &o)?, name.to_string()))
+    }
 }
 
 /// `1/2/3` (three levels) or `1/234` (two levels) -> the 16-bit group address.
@@ -153,7 +209,7 @@ enum Role {
     Position,
 }
 
-/// One config line -> (kind, name).
+/// One 0.1 config line -> (kind, name).
 fn parse_line(line: &str) -> std::result::Result<(Kind, String), String> {
     let parts: Vec<&str> = line.split('|').map(str::trim).collect();
     let [kind, name, main, opts @ ..] = &parts[..] else {
@@ -167,10 +223,15 @@ fn parse_line(line: &str) -> std::result::Result<(Kind, String), String> {
         let (k, v) = opt.split_once('=').ok_or_else(|| format!("`{opt}` should be key=value"))?;
         o.insert(k.trim(), v.trim());
     }
+    Ok((parse_kind(kind, main, &o)?, name.to_string()))
+}
+
+/// An entity's type, main group address and options (the 0.1 line's `key=value`s) -> its kind.
+fn parse_kind(kind: &str, main: &str, o: &BTreeMap<&str, &str>) -> std::result::Result<Kind, String> {
     let ga = |s: &str| parse_ga(s).ok_or_else(|| format!("`{s}` isn't a group address (like 1/2/3)"));
     let opt_ga = |k: &str| o.get(k).map(|s| ga(s)).transpose();
     let main = ga(main)?;
-    let kind = match *kind {
+    let kind = match kind {
         "switch" => Kind::Switch { addr: main, state: opt_ga("state")? },
         "light" => Kind::Light {
             addr: main,
@@ -197,7 +258,44 @@ fn parse_line(line: &str) -> std::result::Result<(Kind, String), String> {
         },
         other => return Err(format!("type `{other}` isn't one of light, switch, binary_sensor, sensor, cover")),
     };
-    Ok((kind, name.to_string()))
+    Ok(kind)
+}
+
+impl Kind {
+    /// The unique id its entity is registered under.
+    fn uid(&self) -> String {
+        format!("{}_{}", self.domain(), ga_string(self.main()).replace('/', "_"))
+    }
+}
+
+/// Entities as (kind, name), and notes to log.
+type Configured = (Vec<(Kind, String)>, Vec<String>);
+
+/// Every configured entity as (kind, name): `entity_list`'s entries, then the 0.1 lines. A
+/// line for an entity an entry already has (the same type and group address) is passed over,
+/// with a note to log.
+fn configured(cfg: &Cfg) -> Result<Configured> {
+    let mut out: Vec<(Kind, String)> = vec![];
+    let mut notes = vec![];
+    for (n, e) in cfg.entity_list.iter().enumerate() {
+        let got = e.parse().map_err(|err| {
+            let name = e.name.trim();
+            let which =
+                if name.is_empty() { format!("entity {}", n + 1) } else { format!("entity {} ({name})", n + 1) };
+            Error::invalid(format!("{which}: {err}"))
+        })?;
+        out.push(got);
+    }
+    let entered = out.len();
+    for (n, line) in cfg.entities.iter().enumerate().filter(|(_, l)| !l.trim().is_empty()) {
+        let (kind, name) = parse_line(line).map_err(|e| Error::invalid(format!("entity line {}: {e}", n + 1)))?;
+        if out[..entered].iter().any(|(k, _)| k.uid() == kind.uid()) {
+            notes.push(format!("entity line {} ({name}) is also in the entity list; the entry there is used", n + 1));
+            continue;
+        }
+        out.push((kind, name));
+    }
+    Ok((out, notes))
 }
 
 impl Kind {
@@ -779,9 +877,12 @@ impl Plugin for Knx {
         let dev = DeviceInfo::new(id, "KNX").manufacturer("KNX").model("KNXnet/IP tunnel");
         let mut ents = vec![];
         let mut routes: BTreeMap<u16, Vec<(usize, Role)>> = BTreeMap::new();
-        for (n, line) in cfg.entities.iter().enumerate().filter(|(_, l)| !l.trim().is_empty()) {
-            let (kind, name) = parse_line(line).map_err(|e| Error::invalid(format!("entity line {}: {e}", n + 1)))?;
-            let uid = format!("{}_{}", kind.domain(), ga_string(kind.main()).replace('/', "_"));
+        let (configured, notes) = configured(&cfg)?;
+        for note in notes {
+            info!("{note}");
+        }
+        for (kind, name) in configured {
+            let uid = kind.uid();
             let mut desc = EntityDescription::new(kind.domain(), uid).name(&name).device(&dev);
             match &kind {
                 Kind::Sensor { vt, .. } => {
@@ -811,7 +912,7 @@ impl Plugin for Knx {
             ents.push(e);
         }
         if ents.is_empty() {
-            warn!("no KNX entities are set up yet: add one per line under entities");
+            warn!("no KNX entities are set up yet: add them under entities");
         }
         for e in &mut ents {
             e.publish()?;
@@ -884,6 +985,55 @@ mod tests {
         assert_eq!(parse_ga("1/515"), Some(0x0a03));
         assert_eq!(parse_ga("32/0/0"), None);
         assert_eq!(ga_string(0x0a03), "1/2/3");
+    }
+
+    fn cfg(v: Value) -> Cfg {
+        runewatt_plugin_sdk::serde_json::from_value(v).unwrap()
+    }
+
+    #[test]
+    fn entries_read_as_the_lines_they_replace() {
+        let c = cfg(json!({
+            "entity_list": [
+                {"type": "light", "name": "Kitchen", "group_address": "1/0/1", "state_address": "1/0/2",
+                 "brightness_address": "1/0/3", "brightness_state_address": "1/0/4"},
+                {"type": "binary_sensor", "name": "Window", "group_address": "2/0/1", "device_class": "window",
+                 "invert": true, "value_type": "float"},
+                {"type": "sensor", "name": "Living room", "group_address": "3/0/1", "value_type": "temperature",
+                 "invert": false},
+                {"type": "cover", "name": "Blind", "group_address": "4/0/1", "stop_address": "4/0/2",
+                 "position_address": " 4/0/3 ", "position_state_address": "4/0/4"}
+            ],
+            "entities": [
+                "switch | Fan | 1/1/1 | state=1/1/2",
+                "sensor | Old name | 3/0/1 | type=humidity"
+            ]
+        }));
+        let lines = [
+            "light | Kitchen | 1/0/1 | state=1/0/2 | brightness=1/0/3 | brightness_state=1/0/4",
+            "binary_sensor | Window | 2/0/1 | class=window | invert=true",
+            "sensor | Living room | 3/0/1 | type=temperature",
+            "cover | Blind | 4/0/1 | stop=4/0/2 | position=4/0/3 | position_state=4/0/4",
+            "switch | Fan | 1/1/1 | state=1/1/2",
+        ];
+        let want: Vec<(Kind, String)> = lines.iter().map(|l| parse_line(l).unwrap()).collect();
+        // The line for 3/0/1 is passed over: the entry for it wins.
+        let (got, notes) = configured(&c).unwrap();
+        assert_eq!(got, want);
+        assert_eq!(notes, ["entity line 2 (Old name) is also in the entity list; the entry there is used"]);
+        assert_eq!(want[0].0.uid(), "light_1_0_1");
+
+        let bad = |e: Value| configured(&cfg(json!({ "entity_list": [e] }))).unwrap_err().to_string();
+        assert!(bad(json!({"type": "dimmer", "name": "Hall", "group_address": "1/3/1"})).contains("entity 1 (Hall)"));
+        assert!(bad(json!({"type": "switch", "group_address": "1/3/1"})).contains("needs a name"));
+        assert!(
+            bad(json!({"type": "switch", "name": "Hall", "group_address": "1/3/1", "state_address": "1/8/1"}))
+                .contains("isn't a group address")
+        );
+        assert!(
+            bad(json!({"type": "sensor", "name": "Hall", "group_address": "1/3/1", "value_type": "x"}))
+                .contains("isn't one of temperature")
+        );
     }
 
     #[test]

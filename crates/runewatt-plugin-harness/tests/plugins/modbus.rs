@@ -28,7 +28,33 @@ fn heat_pump() -> Server {
     s
 }
 
-const MAP: &[&str] = &[
+/// The heat pump's registers at `addr`, as the settings form saves them.
+fn map(addr: &str) -> Value {
+    json!([
+        {"entity": "sensor", "name": "Flow temperature", "address": addr, "register": 100, "data_type": "int16",
+         "scale": 0.1, "unit_of_measurement": "°C", "device_class": "temperature", "state_class": "measurement"},
+        {"entity": "sensor", "name": "Energy", "address": addr, "table": "input", "register": 30, "data_type": "uint32",
+         "low_word_first": true, "scale": 0.001, "unit_of_measurement": "kWh", "device_class": "energy",
+         "state_class": "total_increasing"},
+        {"entity": "binary_sensor", "name": "Defrosting", "address": addr, "table": "discrete", "register": 5},
+        {"entity": "switch", "name": "Circulation pump", "address": addr, "table": "coil", "register": 1},
+        // Every field the form fills in by itself, as it saves them.
+        {"entity": "switch", "name": "Heating", "address": addr, "unit_id": 1, "table": "holding", "register": 200,
+         "data_type": "uint16", "low_word_first": false, "scale": 1, "offset": 0, "on_value": 2, "off_value": 0},
+        {"entity": "number", "name": "Setpoint", "address": addr, "register": 300, "scale": 0.5, "min": 10, "max": 30,
+         "unit_of_measurement": "°C"},
+        {"entity": "sensor", "name": "Room temperature", "address": addr, "unit_id": 3, "table": "input", "register": 7,
+         "data_type": "int16", "scale": 0.1, "unit_of_measurement": "°C"},
+    ])
+}
+
+/// One register at `addr` in `table`, otherwise as the defaults have it.
+fn reg(entity: &str, name: &str, addr: &str, unit: u8, table: &str, register: u16) -> Value {
+    json!({"entity": entity, "name": name, "address": addr, "unit_id": unit, "table": table, "register": register})
+}
+
+/// The same registers as settings from 0.1 have them: one line each.
+const OLDER_MAP: &[&str] = &[
     "sensor | Flow temperature | 192.168.1.151 | holding 100 | int16 scale=0.1 unit=°C class=temperature state_class=measurement",
     "sensor | Energy | 192.168.1.151 | input 30 | uint32 little scale=0.001 unit=kWh class=energy state_class=total_increasing",
     "binary_sensor | Defrosting | 192.168.1.151 | discrete 5",
@@ -96,7 +122,7 @@ fn reads_a_sunspec_inverter_and_its_meter() {
 fn maps_registers_and_writes_them() {
     let srv = heat_pump();
     let net = FakeNet::new().tcp_with(HEAT_PUMP, 502, srv.factory());
-    let mut h = started(net, json!({ "hosts": [HEAT_PUMP], "registers": MAP }));
+    let mut h = started(net, json!({ "hosts": [HEAT_PUMP], "register_list": map(HEAT_PUMP) }));
 
     let flow = h.find("sensor", &mapped(1, "holding", 100));
     assert_eq!(flow, "sensor.modbus_192_168_1_151_flow_temperature");
@@ -149,8 +175,7 @@ fn reaches_rs485_devices_through_an_rtu_gateway() {
     const GATEWAY: &str = "192.168.1.152";
     let srv = heat_pump();
     let net = FakeNet::new().tcp_with(GATEWAY, 8899, srv.rtu_factory());
-    let lines: Vec<String> = MAP.iter().map(|l| l.replace(HEAT_PUMP, GATEWAY)).collect();
-    let mut h = started(net, json!({ "rtu_gateways": [GATEWAY], "registers": lines, "sunspec": false }));
+    let mut h = started(net, json!({ "rtu_gateways": [GATEWAY], "register_list": map(GATEWAY), "sunspec": false }));
     let at = |unit: u8, table: &str, address: u16| format!("192_168_1_152-{unit}-{table}-{address}");
 
     assert_eq!(h.state(&h.find("sensor", &at(1, "holding", 100))).state, "45.5");
@@ -192,20 +217,22 @@ fn reads_neighboring_registers_together() {
     // Unit 2 has nothing at registers 1 to 3 and refuses a range that includes them.
     srv.holding(2, 0, &[5]);
     srv.holding(2, 4, &[9]);
-    let lines = [
-        "sensor | A | 192.168.1.151 | holding 0",
-        "sensor | B | 192.168.1.151 | holding 1",
-        "sensor | C | 192.168.1.151 | holding 2",
-        "sensor | D | 192.168.1.151 | holding 3 | uint32",
-        "sensor | E | 192.168.1.151 | holding 20",
-        "switch | P0 | 192.168.1.151 | coil 0",
-        "switch | P1 | 192.168.1.151 | coil 1",
-        "switch | P2 | 192.168.1.151 | coil 2",
-        "sensor | F | 192.168.1.151/2 | holding 0",
-        "sensor | G | 192.168.1.151/2 | holding 4",
+    let mut d = reg("sensor", "D", HEAT_PUMP, 1, "holding", 3);
+    d["data_type"] = json!("uint32");
+    let list = [
+        reg("sensor", "A", HEAT_PUMP, 1, "holding", 0),
+        reg("sensor", "B", HEAT_PUMP, 1, "holding", 1),
+        reg("sensor", "C", HEAT_PUMP, 1, "holding", 2),
+        d,
+        reg("sensor", "E", HEAT_PUMP, 1, "holding", 20),
+        reg("switch", "P0", HEAT_PUMP, 1, "coil", 0),
+        reg("switch", "P1", HEAT_PUMP, 1, "coil", 1),
+        reg("switch", "P2", HEAT_PUMP, 1, "coil", 2),
+        reg("sensor", "F", HEAT_PUMP, 2, "holding", 0),
+        reg("sensor", "G", HEAT_PUMP, 2, "holding", 4),
     ];
     let net = FakeNet::new().tcp_with(HEAT_PUMP, 502, srv.factory());
-    let mut h = started(net, json!({ "hosts": [HEAT_PUMP], "registers": lines, "sunspec": false }));
+    let mut h = started(net, json!({ "hosts": [HEAT_PUMP], "register_list": list, "sunspec": false }));
     let value = |h: &Harness, unit: u8, table: &str, at: u16| {
         let domain = if table == "coil" { "switch" } else { "sensor" };
         h.state(&h.find(domain, &mapped(unit, table, at))).state.clone()
@@ -242,9 +269,9 @@ fn reads_neighboring_registers_together() {
 fn reconnects_and_notices_outages() {
     let srv = heat_pump();
     let net = FakeNet::new().tcp_with(HEAT_PUMP, 502, srv.factory());
-    let mut registers: Vec<&str> = MAP.to_vec();
-    registers.push("sensor | Missing | 192.168.1.151/4 | input 1");
-    let mut h = started(net, json!({ "hosts": [HEAT_PUMP], "registers": registers }));
+    let mut list = map(HEAT_PUMP).as_array().unwrap().clone();
+    list.push(reg("sensor", "Missing", HEAT_PUMP, 4, "input", 1));
+    let mut h = started(net, json!({ "hosts": [HEAT_PUMP], "register_list": list }));
     let flow = h.find("sensor", &mapped(1, "holding", 100));
     assert_eq!(srv.state().connections, 1);
 
@@ -279,6 +306,25 @@ fn explains_settings_it_cant_use() {
         h.init().unwrap_err()
     };
     assert!(fail(json!({ "hosts": [" "] })).contains("no device addresses are set"));
+    let alarm = reg("switch", "Alarm", HEAT_PUMP, 1, "discrete", 3);
+    let e = fail(json!({ "hosts": [HEAT_PUMP], "register_list": [map(HEAT_PUMP)[0].clone(), alarm] }));
+    assert!(e.contains("register 2 (Alarm)") && e.contains("can't be written"), "{e}");
+    let e = fail(
+        json!({ "hosts": [HEAT_PUMP], "register_list": [reg("sensor", "Flow", "192.168.1.152", 1, "holding", 100)] }),
+    );
+    assert!(e.contains("register 1 (Flow)") && e.contains("isn't in the device addresses"), "{e}");
+    // What the settings themselves rule out is refused before the plugin starts.
+    for bad in [
+        json!({"entity": "sensor", "name": "Flow", "address": HEAT_PUMP}),
+        json!({"entity": "light", "name": "Flow", "address": HEAT_PUMP, "register": 1}),
+        json!({"entity": "sensor", "name": "Flow", "address": HEAT_PUMP, "register": 1, "data_type": "int8"}),
+        json!({"entity": "sensor", "name": "Flow", "address": HEAT_PUMP, "register": 1, "flavor": "red"}),
+    ] {
+        let built = Harness::new("modbus").config(json!({ "hosts": [HEAT_PUMP], "register_list": [bad] })).build();
+        assert!(built.is_err(), "{bad}");
+    }
+
+    // Lines from 0.1 still say which line is wrong.
     let e = fail(json!({ "hosts": [HEAT_PUMP], "registers": ["sensor | Flow | 192.168.1.151 | holding"] }));
     assert!(e.contains("register line 1"), "{e}");
     let e = fail(json!({ "hosts": [HEAT_PUMP], "registers": ["", "switch | Alarm | 192.168.1.151 | discrete 3"] }));
@@ -292,6 +338,54 @@ fn explains_settings_it_cant_use() {
     let h = started(FakeNet::new().tcp_with(HEAT_PUMP, 502, srv.factory()), json!({ "hosts": [HEAT_PUMP] }));
     assert!(h.entity_ids().is_empty());
     assert!(logged(&h, "no SunSpec device found"), "{:?}", h.host().logs);
+}
+
+/// Every entity's id, unique id, state, unit, class and attributes.
+fn shown(h: &Harness) -> Vec<(String, String, String, Option<String>, Option<String>, Value)> {
+    let mut ids = h.entity_ids();
+    ids.sort();
+    ids.into_iter()
+        .map(|id| {
+            let s = h.state(&id);
+            (
+                id.clone(),
+                s.unique_id.clone(),
+                s.state.clone(),
+                s.unit.clone(),
+                s.device_class.clone(),
+                s.attributes.clone(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn settings_from_0_1_still_work() {
+    let net = FakeNet::new().tcp_with(HEAT_PUMP, 502, heat_pump().factory());
+    let want = shown(&started(net, json!({ "hosts": [HEAT_PUMP], "register_list": map(HEAT_PUMP) })));
+    assert_eq!(want.len(), 7);
+
+    // Lines alone: the same entities, ids and states, and writes go where they did.
+    let srv = heat_pump();
+    let net = FakeNet::new().tcp_with(HEAT_PUMP, 502, srv.factory());
+    let mut h = started(net, json!({ "hosts": [HEAT_PUMP], "registers": OLDER_MAP }));
+    assert_eq!(shown(&h), want);
+    let heating = h.find("switch", &mapped(1, "holding", 200));
+    h.call("switch.turn_on", &[&heating], json!({})).unwrap();
+    assert_eq!(srv.state().writes.last(), Some(&(1, 6, 200, vec![2])));
+    let setpoint = h.find("number", &mapped(1, "holding", 300));
+    h.call("number.set_value", &[&setpoint], json!({ "value": 22.5 })).unwrap();
+    assert_eq!(srv.state().writes.last(), Some(&(1, 6, 300, vec![45])));
+
+    // Lines and entries together: a register in both is the entry's, once.
+    let net = FakeNet::new().tcp_with(HEAT_PUMP, 502, heat_pump().factory());
+    let entries = map(HEAT_PUMP).as_array().unwrap()[..4].to_vec();
+    let mut lines: Vec<&str> = OLDER_MAP[2..].to_vec();
+    lines.insert(0, "sensor | Old flow | 192.168.1.151 | holding 100");
+    let h = started(net, json!({ "hosts": [HEAT_PUMP], "register_list": entries, "registers": lines }));
+    assert_eq!(shown(&h), want);
+    assert!(logged(&h, "register line 1 (Old flow) is also in the register list"), "{:?}", h.host().logs);
+    assert!(logged(&h, "register line 2 (Defrosting) is also in the register list"));
 }
 
 #[test]

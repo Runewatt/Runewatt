@@ -30,7 +30,9 @@ pub const MAX_SCHEMA_NODES: usize = 1024;
 /// Max settings (top-level properties).
 pub const MAX_PROPERTIES: usize = 64;
 /// Max fields in each entry of a list of objects.
-pub const MAX_ITEM_PROPERTIES: usize = 16;
+pub const MAX_ITEM_PROPERTIES: usize = 24;
+/// Max fields in each entry before manifest format 1.6: more need it.
+pub const MAX_ITEM_PROPERTIES_1_5: usize = 16;
 /// Max `enum` entries per setting.
 pub const MAX_ENUM: usize = 64;
 /// Max `pattern` length.
@@ -524,6 +526,16 @@ pub fn has_entry_labels(schema: &Value) -> bool {
         .any(|fields| fields.values().any(|f| f.get("x-enum-labels").is_some()))
 }
 
+/// Whether any list's entries have more than [`MAX_ITEM_PROPERTIES_1_5`] fields (manifest
+/// format 1.6).
+pub fn has_wide_entries(schema: &Value) -> bool {
+    let Some(props) = schema.get("properties").and_then(Value::as_object) else { return false };
+    props
+        .values()
+        .filter_map(|p| p.get("items")?.get("properties")?.as_object())
+        .any(|fields| fields.len() > MAX_ITEM_PROPERTIES_1_5)
+}
+
 fn only_keys(o: &Map<String, Value>, allowed: &[&str], path: &str) -> Result<(), String> {
     for k in o.keys() {
         if !allowed.contains(&k.as_str()) {
@@ -677,6 +689,16 @@ mod tests {
             "kind":{"type":"string","enum":["a","b",3.5],"x-enum-labels":{"a":"First","3.5":"Three and a half"}}}}}}});
         check(&labeled).unwrap();
         assert!(has_entry_labels(&labeled));
+        // Entries of up to 24 fields; more than 16 need manifest format 1.6 too.
+        let wide = |n: usize| {
+            let fields: Map<String, Value> = (0..n).map(|i| (format!("f{i}"), json!({"type":"string"}))).collect();
+            json!({"properties":{"l":{"type":"array","items":{"type":"object","properties":fields}}}})
+        };
+        check(&wide(16)).unwrap();
+        assert!(!has_wide_entries(&wide(16)) && !has_wide_entries(&bmcs()));
+        check(&wide(24)).unwrap();
+        assert!(has_wide_entries(&wide(17)));
+        assert!(check(&wide(25)).is_err());
         for bad in [
             json!({"properties":{"l":{"type":"array","items":{"type":"object"}}}}),
             json!({"properties":{"l":{"type":"array","items":{"type":"object","properties":{}}}}}),

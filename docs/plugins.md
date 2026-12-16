@@ -99,7 +99,8 @@ than loosening that, the manifest has a format version of its own, alongside the
   first released, 1.1 adds `by_area` on dashboard suggestion sections, 1.2 the `skyscape`
   backdrop pattern in app themes, 1.3 the `todo` dashboard card, 1.4 the `people` card in templates and themes' card
   styles, 1.5 `{config.<list>.<field>}` in `network.allow` (a field of each entry in a list of objects), and
-  1.6 `x-enum-labels` on a choice field of a list's entries. A major
+  1.6 `x-enum-labels` on a choice field of a list's entries, and up to 24 fields in each
+  entry. A major
   bump would mean
   manifests older builds can't tell apart; none has happened.
 - Authors don't write it. `Package::required_format()` works out the oldest format that has
@@ -737,8 +738,8 @@ signatures/<key-id>.json  zero or more detached signatures (not part of the dige
 `{"type":"object","properties":{"<name>":{"type":"string|number|integer|boolean|array",…}},
 "required":[…],"additionalProperties":false}`. Rules:
 - no `$ref`, `$defs`, `allOf`/`anyOf`/`oneOf`/`not`, `if`/`then`/`else` or nested objects;
-- arrays of primitives, or (v0.9.44) of flat objects: `items` with `type: object`, 1 to 16
-  primitive `properties`, an optional `required` naming some of them, and
+- arrays of primitives, or (v0.9.44) of flat objects: `items` with `type: object`, 1 to 24
+  primitive `properties` (more than 16 need manifest format 1.6), an optional `required` naming some of them, and
   `additionalProperties`; the form shows one entry per item with Add and Remove (a list of
   devices, each with its own address and login). Titles inside `items` aren't translated, so
   write them in plain English. A field with an `enum` may carry `"x-enum-labels"`, the text
@@ -746,7 +747,8 @@ signatures/<key-id>.json  zero or more detached signatures (not part of the dige
   from the translation files instead, which don't reach entry fields;
 - `"deprecated": true` marks a setting kept only so settings saved by an older version still
   validate: the form hides it unless it holds a value, and saves it back unchanged;
-- caps: 16 KiB, depth 8, 1024 nodes, 64 settings;
+- caps: 16 KiB, depth 8, 1024 nodes, 64 settings, 24 fields in each entry of a list (16 before
+  manifest format 1.6);
 - `pattern` (≤ 256 chars) must compile with the linear-time `regex` engine within a 1 MiB
   automaton budget, so lookaround and backreferences are refused;
 - `format` must be one of `entity-id`, `area-id`, `device-id`, `service`, `password`, `color`,

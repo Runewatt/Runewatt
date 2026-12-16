@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.knx",
   "name": "KNX",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "api": "0.2.0",
   "extensions": [
     "runewatt:udp@0.1.0"
@@ -51,14 +51,188 @@
         "title": "KNX IP gateway or interface address",
         "description": "Leave empty to find it on the network (it must be on the same network as Runewatt)."
       },
+      "entity_list": {
+        "type": "array",
+        "title": "Entities",
+        "description": "KNX devices don't describe themselves: add each light, switch, binary sensor, sensor and cover with the group addresses it uses.",
+        "items": {
+          "type": "object",
+          "title": "Entity",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "name",
+            "group_address"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "title": "Type",
+              "enum": [
+                "light",
+                "switch",
+                "binary_sensor",
+                "sensor",
+                "cover"
+              ],
+              "x-enum-labels": {
+                "light": "Light",
+                "switch": "Switch",
+                "binary_sensor": "Binary sensor",
+                "sensor": "Sensor",
+                "cover": "Cover"
+              }
+            },
+            "name": {
+              "type": "string",
+              "title": "Name",
+              "maxLength": 100
+            },
+            "group_address": {
+              "type": "string",
+              "title": "Group address",
+              "maxLength": 20,
+              "description": "Like 1/2/3. Lights and switches: where on and off go. Covers: where up and down go. Binary sensors and sensors: the address they report on."
+            },
+            "state_address": {
+              "type": "string",
+              "title": "State address",
+              "maxLength": 20,
+              "description": "Lights and switches: where the actuator reports on or off. Without one, the entity shows what was last sent."
+            },
+            "brightness_address": {
+              "type": "string",
+              "title": "Brightness address",
+              "maxLength": 20,
+              "description": "Lights: where brightness (0 to 100%) goes, for dimming."
+            },
+            "brightness_state_address": {
+              "type": "string",
+              "title": "Brightness state address",
+              "maxLength": 20,
+              "description": "Lights: where the actuator reports its brightness."
+            },
+            "stop_address": {
+              "type": "string",
+              "title": "Stop address",
+              "maxLength": 20,
+              "description": "Covers: where stop goes."
+            },
+            "position_address": {
+              "type": "string",
+              "title": "Position address",
+              "maxLength": 20,
+              "description": "Covers: where a position (0 to 100%) goes."
+            },
+            "position_state_address": {
+              "type": "string",
+              "title": "Position state address",
+              "maxLength": 20,
+              "description": "Covers: where the actuator reports its position."
+            },
+            "value_type": {
+              "type": "string",
+              "title": "Sensor value",
+              "default": "float",
+              "enum": [
+                "float",
+                "temperature",
+                "humidity",
+                "illuminance",
+                "percent"
+              ],
+              "x-enum-labels": {
+                "float": "Number (2-byte float, DPT 9)",
+                "temperature": "Temperature in °C (DPT 9.001)",
+                "humidity": "Humidity in % (DPT 9.007)",
+                "illuminance": "Illuminance in lx (DPT 9.004)",
+                "percent": "Percent (DPT 5.001)"
+              },
+              "description": "Sensors: what the address reports."
+            },
+            "device_class": {
+              "type": "string",
+              "title": "Binary sensor class",
+              "enum": [
+                "",
+                "battery",
+                "battery_charging",
+                "carbon_monoxide",
+                "cold",
+                "connectivity",
+                "door",
+                "garage_door",
+                "gas",
+                "heat",
+                "light",
+                "lock",
+                "moisture",
+                "motion",
+                "moving",
+                "occupancy",
+                "opening",
+                "plug",
+                "power",
+                "presence",
+                "problem",
+                "running",
+                "safety",
+                "smoke",
+                "sound",
+                "tamper",
+                "vibration",
+                "window"
+              ],
+              "x-enum-labels": {
+                "": "None",
+                "battery": "Battery low",
+                "battery_charging": "Battery charging",
+                "carbon_monoxide": "Carbon monoxide",
+                "cold": "Cold",
+                "connectivity": "Connectivity",
+                "door": "Door",
+                "garage_door": "Garage door",
+                "gas": "Gas",
+                "heat": "Heat",
+                "light": "Light",
+                "lock": "Lock",
+                "moisture": "Moisture",
+                "motion": "Motion",
+                "moving": "Moving",
+                "occupancy": "Occupancy",
+                "opening": "Opening",
+                "plug": "Plug",
+                "power": "Power",
+                "presence": "Presence",
+                "problem": "Problem",
+                "running": "Running",
+                "safety": "Safety",
+                "smoke": "Smoke",
+                "sound": "Sound",
+                "tamper": "Tamper",
+                "vibration": "Vibration",
+                "window": "Window"
+              },
+              "description": "Binary sensors: what on means, for its icon and wording."
+            },
+            "invert": {
+              "type": "boolean",
+              "title": "Inverted",
+              "default": false,
+              "description": "Binary sensors: 1 on the bus means off."
+            }
+          }
+        }
+      },
       "entities": {
         "type": "array",
+        "title": "Entities, one per line (older setting)",
+        "deprecated": true,
         "items": {
           "type": "string",
           "maxLength": 300
         },
-        "title": "Entities, one per line",
-        "description": "type | name | group address | options. Types: light (state=, brightness=, brightness_state=), switch (state=), binary_sensor (class=, invert=true), sensor (type=temperature, humidity, illuminance, percent or float), cover (stop=, position=, position_state=)."
+        "description": "From an older version of this plugin: type | name | group address | options. Still read along with the entities above; add new ones there."
       }
     }
   },

@@ -6,6 +6,21 @@ const GW: &str = "192.168.1.30";
 
 fn entities() -> Value {
     json!([
+        {"type": "light", "name": "Kitchen", "group_address": "1/0/1", "state_address": "1/0/2",
+         "brightness_address": "1/0/3", "brightness_state_address": "1/0/4"},
+        {"type": "switch", "name": "Fan", "group_address": "1/1/1", "state_address": "1/1/2"},
+        {"type": "binary_sensor", "name": "Window", "group_address": "2/0/1", "device_class": "window", "invert": true},
+        {"type": "sensor", "name": "Living room", "group_address": "3/0/1", "value_type": "temperature"},
+        {"type": "cover", "name": "Blind", "group_address": "4/0/1", "stop_address": "4/0/2",
+         "position_address": "4/0/3", "position_state_address": "4/0/4"},
+        // As the settings form saves an entry: every switch, and the choices it starts with.
+        {"type": "switch", "name": "Porch", "group_address": "1/2/1", "invert": false, "value_type": "float"},
+    ])
+}
+
+/// The same entities as settings from 0.1 have them: one line each.
+fn older_lines() -> Value {
+    json!([
         "light | Kitchen | 1/0/1 | state=1/0/2 | brightness=1/0/3 | brightness_state=1/0/4",
         "switch | Fan | 1/1/1 | state=1/1/2",
         "binary_sensor | Window | 2/0/1 | class=window | invert=true",
@@ -32,11 +47,28 @@ fn gateway() -> Gateway {
 }
 
 fn started(g: &Gateway) -> (Harness, FakeUdp) {
+    started_with(g, json!({ "host": GW, "entity_list": entities() }))
+}
+
+fn started_with(g: &Gateway, config: Value) -> (Harness, FakeUdp) {
     let net = FakeNet::new().udp(GW, PORT, g.device());
     let udp = net.udp_handle();
-    let mut h = Harness::new("knx").config(json!({ "host": GW, "entities": entities() })).net(net).build().unwrap();
+    let mut h = Harness::new("knx").config(config).net(net).build().unwrap();
     h.init().unwrap();
     (h, udp)
+}
+
+/// Every entity's id, unique id, state, unit, class, features and attributes.
+fn shown(h: &Harness) -> Vec<(String, String, String, Option<String>, Option<String>, u32, Value)> {
+    let mut ids = h.entity_ids();
+    ids.sort();
+    ids.into_iter()
+        .map(|id| {
+            let s = h.state(&id);
+            let (class, unit) = (s.device_class.clone(), s.unit.clone());
+            (id.clone(), s.unique_id.clone(), s.state.clone(), unit, class, s.supported_features, s.attributes.clone())
+        })
+        .collect()
 }
 
 #[test]
@@ -179,6 +211,35 @@ fn a_lost_tunnel_is_opened_again() {
 }
 
 #[test]
+fn settings_from_0_1_still_work() {
+    let (h, _udp) = started(&gateway());
+    let want = shown(&h);
+    assert_eq!(want.len(), 6);
+
+    // Lines alone: the same entities, ids and states.
+    let g = gateway();
+    let (mut old, _udp) = started_with(&g, json!({ "host": GW, "entities": older_lines() }));
+    assert_eq!(shown(&old), want);
+    let fan = old.find("switch", "switch_1_1_1");
+    old.call("switch.turn_on", &[&fan], json!({})).unwrap();
+    assert_eq!(g.written("1/1/1"), Some(Val::Small(1)));
+    assert_eq!(old.state(&fan).state, "on");
+
+    // Lines and entries together: an entity in both is the entry's, once.
+    let lines = older_lines();
+    let mixed = json!({
+        "host": GW,
+        "entity_list": entities().as_array().unwrap()[..4].to_vec(),
+        "entities": [lines[1].clone(), "sensor | Old name | 3/0/1 | type=humidity", lines[4].clone(), lines[5].clone()],
+    });
+    let (h, _udp) = started_with(&gateway(), mixed);
+    assert_eq!(shown(&h), want);
+    let logged = |t: &str| h.host().logs.iter().any(|(_, m)| m.contains(t));
+    assert!(logged("entity line 1 (Fan) is also in the entity list"), "{:?}", h.host().logs);
+    assert!(logged("entity line 2 (Old name) is also in the entity list"));
+}
+
+#[test]
 fn a_full_gateway_and_bad_entity_lines() {
     let g = gateway();
     g.with(|s| s.full = true);
@@ -193,6 +254,24 @@ fn a_full_gateway_and_bad_entity_lines() {
         .unwrap();
     let err = h.init().unwrap_err();
     assert!(err.contains("entity line 2") && err.contains("dimmer"), "{err}");
+
+    let mut h = Harness::new("knx")
+        .config(json!({ "host": GW, "entity_list": [
+            {"type": "switch", "name": "Fan", "group_address": "1/1/1"},
+            {"type": "light", "name": "Hall", "group_address": "1/3/1", "brightness_address": "1/8/1"},
+        ] }))
+        .net(FakeNet::new().udp(GW, PORT, gateway().device()))
+        .build()
+        .unwrap();
+    let err = h.init().unwrap_err();
+    assert!(err.contains("entity 2 (Hall)") && err.contains("isn't a group address"), "{err}");
+
+    // A type the list doesn't offer is refused with the settings.
+    let refused = Harness::new("knx")
+        .config(json!({ "host": GW, "entity_list": [{"type": "dimmer", "name": "Hall", "group_address": "1/3/1"}] }))
+        .net(FakeNet::new())
+        .build();
+    assert!(refused.is_err());
 
     let mut h = Harness::new("knx")
         .config(json!({ "host": GW, "entities": ["light | Hall | 1/8/1"] }))
@@ -214,7 +293,7 @@ fn finds_the_gateway_on_the_network() {
     });
     let net = FakeNet::new().udp(GW, PORT, g.device()).udp("192.168.1.31", PORT, coupler.device());
     let udp = net.udp_handle();
-    let mut h = Harness::new("knx").config(json!({ "entities": entities() })).net(net).build().unwrap();
+    let mut h = Harness::new("knx").config(json!({ "entity_list": entities() })).net(net).build().unwrap();
     h.init().unwrap();
 
     let (to, port, _) = &udp.sent()[0];
@@ -235,7 +314,7 @@ fn finds_the_gateway_on_the_network() {
 
 #[test]
 fn no_gateway_answers_the_search() {
-    let mut h = Harness::new("knx").config(json!({ "entities": entities() })).net(FakeNet::new()).build().unwrap();
+    let mut h = Harness::new("knx").config(json!({ "entity_list": entities() })).net(FakeNet::new()).build().unwrap();
     h.init().unwrap();
     assert_eq!(h.state(&h.find("switch", "switch_1_1_1")).state, "unavailable");
     assert!(h.host().logs.iter().any(|(_, m)| m.contains("no KNX gateway answered the search")));

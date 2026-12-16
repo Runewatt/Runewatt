@@ -2,12 +2,12 @@
   "manifest_version": 1,
   "id": "runewatt.modbus",
   "name": "Modbus TCP",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0"
   ],
-  "description": "Solar inverters, batteries, meters, heat pumps and EV chargers over Modbus TCP, or Modbus RTU through an RTU-over-TCP gateway. SunSpec inverters and meters (SMA, Fronius, SolarEdge and many more) are read by themselves once their address is entered; anything else is described one register per line, as a sensor, binary sensor, switch or number.",
+  "description": "Solar inverters, batteries, meters, heat pumps and EV chargers over Modbus TCP, or Modbus RTU through an RTU-over-TCP gateway. SunSpec inverters and meters (SMA, Fronius, SolarEdge and many more) are read by themselves once their address is entered; anything else is described register by register, as a sensor, binary sensor, switch or number.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -57,7 +57,7 @@
           "type": "string"
         },
         "title": "RTU-over-TCP gateways",
-        "description": "The address of each RS-485 to Ethernet or Wi-Fi adapter that passes Modbus RTU frames through unchanged (transparent mode, such as an Elfin EW11). Use them like device addresses in register lines."
+        "description": "The address of each RS-485 to Ethernet or Wi-Fi adapter that passes Modbus RTU frames through unchanged (transparent mode, such as an Elfin EW11). Use them like device addresses for registers."
       },
       "rtu_port": {
         "type": "integer",
@@ -85,14 +85,297 @@
         "title": "Unit ids to look for SunSpec devices at",
         "description": "Most use 1; SMA inverters use 126."
       },
+      "register_list": {
+        "type": "array",
+        "title": "Registers",
+        "description": "For devices without SunSpec: each register (or coil) to show, as a sensor, binary sensor, switch or number.",
+        "items": {
+          "type": "object",
+          "title": "Register",
+          "additionalProperties": false,
+          "required": [
+            "entity",
+            "name",
+            "address",
+            "register"
+          ],
+          "properties": {
+            "entity": {
+              "type": "string",
+              "title": "Entity type",
+              "enum": [
+                "sensor",
+                "binary_sensor",
+                "switch",
+                "number"
+              ],
+              "x-enum-labels": {
+                "sensor": "Sensor",
+                "binary_sensor": "Binary sensor",
+                "switch": "Switch",
+                "number": "Number"
+              },
+              "description": "Switches and numbers need a holding register or a coil. Sensors and numbers need a holding or input register."
+            },
+            "name": {
+              "type": "string",
+              "title": "Name",
+              "maxLength": 100
+            },
+            "address": {
+              "type": "string",
+              "title": "Device address",
+              "maxLength": 255,
+              "description": "One of the device addresses or RTU-over-TCP gateways above."
+            },
+            "unit_id": {
+              "type": "integer",
+              "title": "Unit id",
+              "default": 1,
+              "minimum": 0,
+              "maximum": 255,
+              "description": "The device's unit id: 1 for most, its own for each device behind a gateway."
+            },
+            "table": {
+              "type": "string",
+              "title": "Table",
+              "default": "holding",
+              "enum": [
+                "holding",
+                "input",
+                "coil",
+                "discrete"
+              ],
+              "x-enum-labels": {
+                "holding": "Holding register",
+                "input": "Input register",
+                "coil": "Coil",
+                "discrete": "Discrete input"
+              }
+            },
+            "register": {
+              "type": "integer",
+              "title": "Register",
+              "minimum": 0,
+              "maximum": 65535,
+              "description": "The number in the device's manual, counted from 0: holding register 40001 or input register 30001 is 0."
+            },
+            "data_type": {
+              "type": "string",
+              "title": "Data type",
+              "default": "uint16",
+              "enum": [
+                "uint16",
+                "int16",
+                "uint32",
+                "int32",
+                "float32",
+                "uint64",
+                "int64",
+                "float64"
+              ],
+              "x-enum-labels": {
+                "uint16": "Unsigned 16-bit (uint16)",
+                "int16": "Signed 16-bit (int16)",
+                "uint32": "Unsigned 32-bit (uint32)",
+                "int32": "Signed 32-bit (int32)",
+                "float32": "32-bit float (float32)",
+                "uint64": "Unsigned 64-bit (uint64)",
+                "int64": "Signed 64-bit (int64)",
+                "float64": "64-bit float (float64)"
+              },
+              "description": "Registers: how the value is stored. Not used for coils and discrete inputs."
+            },
+            "low_word_first": {
+              "type": "boolean",
+              "title": "Low word first",
+              "default": false,
+              "description": "32 and 64-bit types: for devices that send the least significant word first."
+            },
+            "scale": {
+              "type": "number",
+              "title": "Scale",
+              "default": 1,
+              "description": "Registers: the raw number is multiplied by this (0.1 for tenths)."
+            },
+            "offset": {
+              "type": "number",
+              "title": "Offset",
+              "default": 0,
+              "description": "Registers: added after scaling."
+            },
+            "precision": {
+              "type": "integer",
+              "title": "Decimals",
+              "minimum": 0,
+              "maximum": 10,
+              "description": "Sensors and numbers: decimals shown. Empty: none for a whole scale, up to 3 otherwise."
+            },
+            "unit_of_measurement": {
+              "type": "string",
+              "title": "Unit",
+              "maxLength": 20,
+              "description": "Sensors and numbers: like °C, kWh or W."
+            },
+            "device_class": {
+              "type": "string",
+              "title": "Class",
+              "enum": [
+                "",
+                "apparent_power",
+                "battery",
+                "carbon_dioxide",
+                "current",
+                "distance",
+                "duration",
+                "energy",
+                "energy_storage",
+                "frequency",
+                "gas",
+                "humidity",
+                "illuminance",
+                "irradiance",
+                "monetary",
+                "power",
+                "power_factor",
+                "pressure",
+                "reactive_power",
+                "signal_strength",
+                "speed",
+                "temperature",
+                "voltage",
+                "volume",
+                "volume_flow_rate",
+                "water",
+                "weight",
+                "wind_speed",
+                "battery_charging",
+                "cold",
+                "connectivity",
+                "door",
+                "heat",
+                "light",
+                "lock",
+                "moisture",
+                "motion",
+                "occupancy",
+                "opening",
+                "plug",
+                "problem",
+                "running",
+                "safety",
+                "smoke",
+                "tamper",
+                "vibration",
+                "window"
+              ],
+              "x-enum-labels": {
+                "": "None",
+                "apparent_power": "Apparent power",
+                "battery": "Battery",
+                "carbon_dioxide": "Carbon dioxide",
+                "current": "Current",
+                "distance": "Distance",
+                "duration": "Duration",
+                "energy": "Energy",
+                "energy_storage": "Stored energy",
+                "frequency": "Frequency",
+                "gas": "Gas",
+                "humidity": "Humidity",
+                "illuminance": "Illuminance",
+                "irradiance": "Irradiance",
+                "monetary": "Money",
+                "power": "Power",
+                "power_factor": "Power factor",
+                "pressure": "Pressure",
+                "reactive_power": "Reactive power",
+                "signal_strength": "Signal strength",
+                "speed": "Speed",
+                "temperature": "Temperature",
+                "voltage": "Voltage",
+                "volume": "Volume",
+                "volume_flow_rate": "Volume flow rate",
+                "water": "Water",
+                "weight": "Weight",
+                "wind_speed": "Wind speed",
+                "battery_charging": "Battery charging (binary)",
+                "cold": "Cold (binary)",
+                "connectivity": "Connectivity (binary)",
+                "door": "Door (binary)",
+                "heat": "Heat (binary)",
+                "light": "Light (binary)",
+                "lock": "Lock (binary)",
+                "moisture": "Moisture",
+                "motion": "Motion (binary)",
+                "occupancy": "Occupancy (binary)",
+                "opening": "Opening (binary)",
+                "plug": "Plug (binary)",
+                "problem": "Problem (binary)",
+                "running": "Running (binary)",
+                "safety": "Safety (binary)",
+                "smoke": "Smoke (binary)",
+                "tamper": "Tamper (binary)",
+                "vibration": "Vibration (binary)",
+                "window": "Window (binary)"
+              },
+              "description": "Sensors, numbers and binary sensors: what it measures or what on means. The ones marked binary are for binary sensors."
+            },
+            "state_class": {
+              "type": "string",
+              "title": "State class",
+              "enum": [
+                "",
+                "measurement",
+                "total",
+                "total_increasing"
+              ],
+              "x-enum-labels": {
+                "": "None",
+                "measurement": "Measurement",
+                "total": "Total",
+                "total_increasing": "Total, only increasing (meters)"
+              },
+              "description": "Sensors: how history and statistics keep it."
+            },
+            "on_value": {
+              "type": "number",
+              "title": "On value",
+              "default": 1,
+              "description": "Switches on a holding register: the value written for on, and read as on."
+            },
+            "off_value": {
+              "type": "number",
+              "title": "Off value",
+              "default": 0,
+              "description": "Switches on a holding register: the value written for off."
+            },
+            "min": {
+              "type": "number",
+              "title": "Minimum",
+              "description": "Numbers: the lowest value that may be set."
+            },
+            "max": {
+              "type": "number",
+              "title": "Maximum",
+              "description": "Numbers: the highest value that may be set."
+            },
+            "step": {
+              "type": "number",
+              "title": "Step",
+              "description": "Numbers: how much one step changes it. Empty: the scale."
+            }
+          }
+        }
+      },
       "registers": {
         "type": "array",
+        "title": "Registers, one per line (older setting)",
+        "deprecated": true,
         "items": {
           "type": "string",
           "maxLength": 300
         },
-        "title": "Registers",
-        "description": "entity | name | address[/unit] | table register | options. Entities: sensor, binary_sensor, switch, number. Tables: holding, input, coil, discrete. Options: a type (uint16, int16, uint32, int32, float32, uint64, int64, float64), little (word order), scale=, offset=, precision=, unit=, class=, state_class=, on= and off= (switches on registers), min=, max=, step= (numbers). For example: sensor | Flow temperature | 192.168.1.60/1 | holding 100 | int16 scale=0.1 unit=°C class=temperature"
+        "description": "From an older version of this plugin: entity | name | address[/unit] | table register | options. Still read along with the registers above; add new ones there."
       },
       "poll_seconds": {
         "title": "Poll every (seconds)",

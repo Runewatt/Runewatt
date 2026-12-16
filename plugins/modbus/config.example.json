@@ -2,8 +2,25 @@
   "hosts": [
     "192.168.1.60"
   ],
-  "registers": [
-    "sensor | Flow temperature | 192.168.1.60 | holding 100 | int16 scale=0.1 unit=°C class=temperature state_class=measurement",
-    "switch | Circulation pump | 192.168.1.60 | coil 1"
+  "register_list": [
+    {
+      "entity": "sensor",
+      "name": "Flow temperature",
+      "address": "192.168.1.60",
+      "table": "holding",
+      "register": 100,
+      "data_type": "int16",
+      "scale": 0.1,
+      "unit_of_measurement": "°C",
+      "device_class": "temperature",
+      "state_class": "measurement"
+    },
+    {
+      "entity": "switch",
+      "name": "Circulation pump",
+      "address": "192.168.1.60",
+      "table": "coil",
+      "register": 1
+    }
   ]
 }

@@ -7,8 +7,9 @@
 //! factors, 111–113 in floating point), meters (201–204), basic storage (124: battery
 //! charge, voltage and whether it's charging) and battery banks (802: charge, health, voltage,
 //! current, power, capacity, cycles and cell voltages). **Register maps** cover
-//! everything else: each register is named in the settings with its table, type, word order,
-//! scale and unit, and becomes a sensor, binary sensor, switch or number.
+//! everything else: each register is an entry in the settings with its table, type, word
+//! order, scale and unit, and becomes a sensor, binary sensor, switch or number. Settings from
+//! 0.1 put each in one line of text (`registers`), which is still read: both become a [`Reg`].
 //!
 //! Modbus TCP itself: a 7-byte MBAP header (transaction id, protocol 0, length, unit id) and
 //! a PDU. Functions 1–4 read coils, discrete inputs, holding and input registers; 5, 6 and 16
@@ -47,6 +48,9 @@ struct Cfg {
     sunspec: bool,
     #[serde(default = "default_units")]
     sunspec_units: Vec<u8>,
+    #[serde(default)]
+    register_list: Vec<RegCfg>,
+    /// Settings from 0.1: one register per line. Read after `register_list`.
     #[serde(default)]
     registers: Vec<String>,
     /// Gateways that pass Modbus RTU frames through over TCP.
@@ -165,7 +169,124 @@ pub struct Reg {
     pub step: Option<f64>,
 }
 
-/// Reads a `registers` line:
+/// One entry of `register_list`: each option of a 0.1 line as a field of its own.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(default)]
+pub struct RegCfg {
+    pub entity: String,
+    pub name: String,
+    pub address: String,
+    pub unit_id: u8,
+    pub table: String,
+    pub register: Option<u16>,
+    pub data_type: String,
+    pub low_word_first: bool,
+    pub scale: f64,
+    pub offset: f64,
+    pub precision: Option<u32>,
+    pub unit_of_measurement: String,
+    pub device_class: String,
+    pub state_class: String,
+    pub on_value: f64,
+    pub off_value: f64,
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+    pub step: Option<f64>,
+}
+
+impl Default for RegCfg {
+    fn default() -> Self {
+        RegCfg {
+            entity: String::new(),
+            name: String::new(),
+            address: String::new(),
+            unit_id: 1,
+            table: "holding".into(),
+            register: None,
+            data_type: "uint16".into(),
+            low_word_first: false,
+            scale: 1.0,
+            offset: 0.0,
+            precision: None,
+            unit_of_measurement: String::new(),
+            device_class: String::new(),
+            state_class: String::new(),
+            on_value: 1.0,
+            off_value: 0.0,
+            min: None,
+            max: None,
+            step: None,
+        }
+    }
+}
+
+impl RegCfg {
+    /// The entry as a register, checked as a 0.1 line with the same options is.
+    pub fn parse(&self) -> std::result::Result<Reg, String> {
+        let name = self.name.trim();
+        if name.is_empty() {
+            return Err("needs a name".into());
+        }
+        let host = self.address.trim();
+        if host.is_empty() {
+            return Err("needs the device's address".into());
+        }
+        if host.contains('/') {
+            return Err(format!("\"{host}\": put the unit id under Unit id, not after the address"));
+        }
+        let data_type = match self.data_type.trim() {
+            "" => DataType::Uint16,
+            t => DataType::parse(t).ok_or_else(|| {
+                format!("unknown data type \"{t}\" (uint16, int16, uint32, int32, float32, uint64, int64 or float64)")
+            })?,
+        };
+        let r = Reg {
+            host: host.to_string(),
+            unit: self.unit_id,
+            kind: parse_kind(self.entity.trim())?,
+            name: name.to_string(),
+            table: parse_table(self.table.trim())?,
+            address: self.register.ok_or("needs its register number")?,
+            data_type,
+            word_order: if self.low_word_first { WordOrder::Little } else { WordOrder::Big },
+            scale: self.scale,
+            offset: self.offset,
+            precision: self.precision,
+            unit_of_measurement: self.unit_of_measurement.trim().to_string(),
+            device_class: self.device_class.trim().to_string(),
+            state_class: self.state_class.trim().to_string(),
+            on_value: self.on_value,
+            off_value: self.off_value,
+            min: self.min,
+            max: self.max,
+            step: self.step,
+        };
+        r.check()?;
+        Ok(r)
+    }
+}
+
+fn parse_kind(k: &str) -> std::result::Result<Kind, String> {
+    Ok(match k {
+        "sensor" => Kind::Sensor,
+        "binary_sensor" => Kind::BinarySensor,
+        "switch" => Kind::Switch,
+        "number" => Kind::Number,
+        k => return Err(format!("unknown entity type \"{k}\" (sensor, binary_sensor, switch or number)")),
+    })
+}
+
+fn parse_table(t: &str) -> std::result::Result<Table, String> {
+    Ok(match t {
+        "holding" => Table::Holding,
+        "input" => Table::Input,
+        "coil" => Table::Coil,
+        "discrete" => Table::Discrete,
+        _ => return Err(format!("unknown table \"{t}\" (holding, input, coil or discrete)")),
+    })
+}
+
+/// Reads a 0.1 `registers` line:
 /// `entity | name | address[/unit] | table register | options`, for example
 /// `sensor | Flow temperature | 192.168.1.60/1 | holding 100 | int16 scale=0.1 unit=°C class=temperature`.
 pub fn parse_line(line: &str) -> std::result::Result<Reg, String> {
@@ -173,13 +294,7 @@ pub fn parse_line(line: &str) -> std::result::Result<Reg, String> {
     if parts.len() < 4 {
         return Err("needs at least entity | name | address | table register".into());
     }
-    let kind = match parts[0] {
-        "sensor" => Kind::Sensor,
-        "binary_sensor" => Kind::BinarySensor,
-        "switch" => Kind::Switch,
-        "number" => Kind::Number,
-        k => return Err(format!("unknown entity type \"{k}\" (sensor, binary_sensor, switch or number)")),
-    };
+    let kind = parse_kind(parts[0])?;
     let name = parts[1].to_string();
     if name.is_empty() {
         return Err("needs a name".into());
@@ -194,13 +309,7 @@ pub fn parse_line(line: &str) -> std::result::Result<Reg, String> {
     let mut reg_words = parts[3].split_whitespace();
     let (table, address) = match (reg_words.next(), reg_words.next()) {
         (Some(t), Some(a)) => {
-            let table = match t {
-                "holding" => Table::Holding,
-                "input" => Table::Input,
-                "coil" => Table::Coil,
-                "discrete" => Table::Discrete,
-                _ => return Err(format!("unknown table \"{t}\" (holding, input, coil or discrete)")),
-            };
+            let table = parse_table(t)?;
             let address = match a.strip_prefix("0x") {
                 Some(h) => u16::from_str_radix(h, 16),
                 None => a.parse(),
@@ -258,6 +367,42 @@ pub fn parse_line(line: &str) -> std::result::Result<Reg, String> {
     }
     r.check()?;
     Ok(r)
+}
+
+/// Every configured register: `register_list`'s entries, then the 0.1 lines, each with its
+/// address as `hosts` spells it. A line for a register an entry already has (the same entity
+/// type, address, unit, table and register) is passed over, with a note to log.
+pub fn configured(
+    list: &[RegCfg],
+    lines: &[String],
+    hosts: &[String],
+) -> std::result::Result<(Vec<Reg>, Vec<String>), String> {
+    let known = |r: Reg, which: &str| match hosts.iter().find(|h| h.eq_ignore_ascii_case(&r.host)) {
+        Some(h) => Ok(Reg { host: h.clone(), ..r }),
+        None => Err(format!("{which}: {} isn't in the device addresses or RTU gateways; add it there too", r.host)),
+    };
+    let mut out: Vec<Reg> = vec![];
+    for (i, e) in list.iter().enumerate() {
+        let name = e.name.trim();
+        let which =
+            if name.is_empty() { format!("register {}", i + 1) } else { format!("register {} ({name})", i + 1) };
+        let r = e.parse().map_err(|err| format!("{which}: {err}"))?;
+        out.push(known(r, &which)?);
+    }
+    let entered = out.len();
+    let mut notes = vec![];
+    for (i, line) in lines.iter().enumerate().filter(|(_, l)| !l.trim().is_empty()) {
+        let which = format!("register line {}", i + 1);
+        let r = known(parse_line(line).map_err(|e| format!("{which}: {e}"))?, &which)?;
+        let same =
+            |o: &Reg| (o.kind, &o.host, o.unit, o.table, o.address) == (r.kind, &r.host, r.unit, r.table, r.address);
+        if out[..entered].iter().any(same) {
+            notes.push(format!("{which} ({}) is also in the register list; the entry there is used", r.name));
+            continue;
+        }
+        out.push(r);
+    }
+    Ok((out, notes))
 }
 
 impl Reg {
@@ -1128,17 +1273,9 @@ impl Plugin for Modbus {
         if hosts.is_empty() {
             bail!("no device addresses are set: add the address of each Modbus TCP device or RTU gateway");
         }
-        let mut regs: Vec<Reg> = vec![];
-        for (i, line) in cfg.registers.iter().enumerate().filter(|(_, l)| !l.trim().is_empty()) {
-            let r = parse_line(line).map_err(|e| Error::invalid(format!("register line {}: {e}", i + 1)))?;
-            let Some(h) = hosts.iter().find(|h| h.eq_ignore_ascii_case(&r.host)) else {
-                bail!(
-                    "register line {}: {} isn't in the device addresses or RTU gateways; add it there too",
-                    i + 1,
-                    r.host
-                );
-            };
-            regs.push(Reg { host: h.clone(), ..r });
+        let (regs, notes) = configured(&cfg.register_list, &cfg.registers, &hosts).map_err(Error::invalid)?;
+        for note in notes {
+            info!("{note}");
         }
         let mut me = Modbus { cfg, hosts: BTreeMap::new() };
         for addr in &hosts {
@@ -1216,6 +1353,69 @@ mod tests {
         assert!(
             parse_line("sensor | X | 192.168.1.60 | holding 1 | flavor=red").unwrap_err().contains("unknown option")
         );
+    }
+
+    fn entries(v: Value) -> Vec<RegCfg> {
+        runewatt_plugin_sdk::serde_json::from_value(v).unwrap()
+    }
+
+    #[test]
+    fn entries_read_as_the_lines_they_replace() {
+        let list = entries(json!([
+            {"entity": "number", "name": "Flow set point", "address": "192.168.1.60", "unit_id": 3, "register": 16,
+             "data_type": "int16", "scale": 0.1, "unit_of_measurement": "°C", "min": 20, "max": 60},
+            {"entity": "sensor", "name": "Energy", "address": "192.168.1.60", "table": "input", "register": 30,
+             "data_type": "uint32", "low_word_first": true, "scale": 0.001, "offset": 0, "precision": 2,
+             "unit_of_measurement": "kWh", "device_class": "energy", "state_class": "total_increasing"},
+            {"entity": "switch", "name": "Heating", "address": "192.168.1.60", "register": 200, "on_value": 2,
+             "off_value": 0, "device_class": "", "state_class": ""},
+            {"entity": "binary_sensor", "name": "Defrosting", "address": "192.168.1.60", "table": "discrete", "register": 5}
+        ]));
+        let lines: Vec<String> = [
+            "number | Flow set point | 192.168.1.60/3 | holding 0x10 | int16 scale=0.1 unit=°C min=20 max=60",
+            "sensor | Energy | 192.168.1.60 | input 30 | uint32 little scale=0.001 precision=2 unit=kWh class=energy state_class=total_increasing",
+            "switch | Heating | 192.168.1.60 | holding 200 | on=2 off=0",
+            "binary_sensor | Defrosting | 192.168.1.60 | discrete 5",
+        ]
+        .map(String::from)
+        .to_vec();
+        let hosts = vec!["192.168.1.60".to_string()];
+        let from_lines = configured(&[], &lines, &hosts).unwrap().0;
+        let (from_entries, notes) = configured(&list, &[], &hosts).unwrap();
+        assert_eq!(from_entries, from_lines);
+        assert!(notes.is_empty());
+
+        // Both at once: an older line for a register an entry has is passed over.
+        let mut older = lines[2..].to_vec();
+        older.push("sensor | Outdoor | 192.168.1.60 | input 31".into());
+        let (both, notes) = configured(&list[..3], &older, &hosts).unwrap();
+        assert_eq!(
+            both.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(),
+            ["Flow set point", "Energy", "Heating", "Defrosting", "Outdoor"]
+        );
+        assert_eq!(notes, ["register line 1 (Heating) is also in the register list; the entry there is used"]);
+
+        let bad = |e: Value| configured(&entries(json!([e])), &[], &hosts).unwrap_err();
+        let e = bad(
+            json!({"entity": "switch", "name": "Alarm", "address": "192.168.1.60", "table": "discrete", "register": 3}),
+        );
+        assert!(e.contains("register 1 (Alarm)") && e.contains("can't be written"), "{e}");
+        assert!(
+            bad(json!({"entity": "sensor", "name": "Flow", "address": "192.168.1.60"})).contains("register number")
+        );
+        assert!(
+            bad(json!({"entity": "sensor", "name": "F", "address": "192.168.1.61", "register": 1}))
+                .contains("isn't in the device addresses")
+        );
+        assert!(
+            bad(json!({"entity": "sensor", "name": "F", "address": "192.168.1.60/2", "register": 1}))
+                .contains("Unit id")
+        );
+        assert!(
+            bad(json!({"entity": "sensor", "name": "F", "address": "192.168.1.60", "register": 1, "scale": 0}))
+                .contains("can't be 0")
+        );
+        assert!(bad(json!({"entity": "sensor", "address": "192.168.1.60", "register": 1})).contains("needs a name"));
     }
 
     #[test]

@@ -12,7 +12,35 @@ Leave the gateway address empty and the plugin finds a KNX IP interface or route
 network by itself (one that offers tunneling). Enter its address when it's on another
 network, or to pick one when there are several.
 
-KNX devices don't describe themselves, so each entity is one line in `entities`:
+KNX devices don't describe themselves, so each entity is an entry under **Entities**:
+
+| Field | Used by | What it is |
+|---|---|---|
+| Type | all | `light`, `switch`, `binary_sensor`, `sensor` or `cover` |
+| Name | all | What the entity is called |
+| Group address | all | Like `1/2/3` (or `1/234`). Lights and switches: where on and off go. Covers: where up and down go. Binary sensors and sensors: the address they report on |
+| State address | light, switch | Where the actuator reports on or off |
+| Brightness address | light | Where brightness goes, for dimming |
+| Brightness state address | light | Where the actuator reports its brightness |
+| Stop address | cover | Where stop goes |
+| Position address | cover | Where a position goes |
+| Position state address | cover | Where the actuator reports its position |
+| Sensor value | sensor | `temperature`, `humidity`, `illuminance` or `float` (2-byte floats, DPT 9), or `percent` (DPT 5.001); `float` if left as it is |
+| Binary sensor class | binary_sensor | What on means (window, door, motion, ...), for its icon and wording |
+| Inverted | binary_sensor | 1 on the bus means off |
+
+Fields a type doesn't use are ignored. State addresses are where actuators report back;
+without one, the entity shows what was last sent. Cover positions count 100 as open, so
+they're turned around from KNX's (100% closed). An entity that can't be read (an
+address that isn't one, say) stops the plugin with its number and name.
+
+### Settings from 0.1
+
+Version 0.1 took each entity as one line of text, which still works: the lines under
+**Entities, one per line (older setting)** (shown only while there are some) are read along
+with the entries, and keep their entity ids. To move one to the list, add an entry with the
+same type and group address; the line is then passed over (and noted in the log), so it can
+be deleted at leisure.
 
 ```text
 light | Kitchen | 1/0/1 | state=1/0/2 | brightness=1/0/3 | brightness_state=1/0/4
@@ -22,11 +50,8 @@ sensor | Living room | 3/0/1 | type=temperature
 cover | Blind | 4/0/1 | stop=4/0/2 | position=4/0/3 | position_state=4/0/4
 ```
 
-The address after the name is the one commands go to (for sensors, the one they report on).
-`state=` addresses are where actuators report back; without one, the entity shows what was
-last sent. Sensor types: `temperature`, `humidity`, `illuminance` and `float` (2-byte floats,
-DPT 9) and `percent` (DPT 5.001). Cover positions follow Home Assistant (100 open), so they're
-turned around from KNX's (100% closed).
+The options are the fields above: `state=`, `brightness=`, `brightness_state=`, `stop=`,
+`position=`, `position_state=`, `type=` (sensor value), `class=` and `invert=true`.
 
 ## Notes
 
@@ -38,4 +63,4 @@ turned around from KNX's (100% closed).
 
 ## Testing
 
-Deterministic tests against a fake gateway and actuators: `cargo test -p runewatt-plugin-harness --test plugins knx::`
+Unit tests: `cargo test --target <host triple> -p knx` in `plugins/`. Deterministic tests against a fake gateway and actuators: `cargo test -p runewatt-plugin-harness --test plugins knx::`

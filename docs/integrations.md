@@ -603,18 +603,26 @@ needs none of them.
   that stops answering is searched for again, and followed to a new address.
 - **Contract:** `lan:udp:{config.host}:3671`, `lan:udp-multicast:224.0.23.12:3671` and
   `lan:udp:{discovered}:3671`.
-- **Entities:** KNX devices don't describe themselves, so entities come from config, one per
-  line: `type | name | group address | key=value ...`. Types: `light` (`state`,
-  `brightness`, `brightness_state`), `switch` (`state`), `binary_sensor` (`invert`,
-  `class`), `sensor` (`type` = temperature, humidity, illuminance, percent or float: DPT 9
-  and DPT 5.001) and `cover` (`stop`, `position`, `position_state`; KNX's 100% closed is
-  shown as 0% open). The main address is the one commands go to; telegrams on it from wall
-  switches change the state too. Actuators report on their state addresses; without one the
-  entity shows what was sent.
+- **Entities:** KNX devices don't describe themselves, so entities come from config, one
+  entry each in `entity_list` (v0.2.0): `type`, `name` and `group_address`, then the fields
+  its type uses: `light` (`state_address`, `brightness_address`,
+  `brightness_state_address`), `switch` (`state_address`), `binary_sensor` (`invert`,
+  `device_class`), `sensor` (`value_type` = temperature, humidity, illuminance, percent or
+  float: DPT 9 and DPT 5.001) and `cover` (`stop_address`, `position_address`,
+  `position_state_address`; KNX's 100% closed is shown as 0% open). The main address is the
+  one commands go to; telegrams on it from wall switches change the state too. Actuators
+  report on their state addresses; without one the entity shows what was sent.
+- **Settings from 0.1:** one line per entity in `entities` (`type | name | group address |
+  key=value ...`, the same options), now a deprecated setting the form shows only while it
+  holds lines. Lines are still read after the entries and become the same entities with the
+  same unique ids (`light_1_0_1`); a line for a type and group address an entry already has
+  is passed over and logged.
 - **Verification:** harness tests against a fake gateway and bus (the tunnel and its acks,
   reading states, commands with actuator feedback, telegrams from other devices, covers, a
-  lost tunnel and an offline gateway, a full gateway, config errors, a search answered by a
-  gateway and a coupler that doesn't tunnel, a search no one answers). **Not yet tried with a
+  lost tunnel and an offline gateway, a full gateway, config errors in entries and lines, a
+  search answered by a gateway and a coupler that doesn't tunnel, a search no one answers,
+  0.1 lines alone and mixed with entries showing the same entities); unit tests that entries
+  and lines parse alike. **Not yet tried with a
   real KNX installation.**
 - **Next:** KNX IP Secure, routing mode (multicast 224.0.23.12), more datapoint types
   (climate, scenes), importing group addresses from an ETS project export.
@@ -842,18 +850,23 @@ needs none of them.
   and the battery base model 802 (v0.3.128: charge, health, voltage, current, power, capacity,
   cycles, highest and lowest cell voltage and `ChaSt`); values marked as not implemented show as unknown. Probed at unit 1,
   or the unit ids listed in the settings.
-- **Register map:** for everything else, one line per register in the settings:
-  `entity | name | address[/unit] | table register | options`, with the data type (16, 32
-  and 64-bit integers, 32 and 64-bit floats), word order, scale, offset, precision, unit,
-  device and state class, on/off values for holding-register switches, and number limits.
-  A bad line stops the plugin with its line number. KNX-style lines rather than nested
-  objects, because plugin settings are flat (docs/plugins.md).
+- **Register map:** for everything else, one entry per register in `register_list` (v0.2.0):
+  `entity`, `name`, `address`, `unit_id`, `table` and `register`, then the data type (16, 32
+  and 64-bit integers, 32 and 64-bit floats), `low_word_first`, `scale`, `offset`,
+  `precision`, `unit_of_measurement`, `device_class` and `state_class`, `on_value` and
+  `off_value` for holding-register switches, and `min`, `max` and `step` for numbers. A bad
+  entry stops the plugin with its number and name.
+- **Settings from 0.1:** one line per register in `registers` (`entity | name |
+  address[/unit] | table register | options`), now a deprecated setting the form shows only
+  while it holds lines. Lines are still read after the entries and become the same
+  registers with the same unique ids; a line for a register an entry already has (same
+  entity type, address, unit, table and register) is passed over and logged.
 - **RTU over TCP (v0.3.121):** addresses under `rtu_gateways` (port `rtu_port`, 8899 by
   default) are RS-485 adapters in transparent mode: requests go out as RTU frames (unit,
   PDU, CRC-16 with polynomial 0xA001, low byte first) and answers are framed by their function
   code (byte count for reads, 6 bytes for writes, 3 for exceptions) and checked by CRC. A
   late, garbled or wrong-unit answer closes the connection, since RTU has no transaction id.
-- **Batched reads (v0.3.122):** register lines in one table and unit no more than 8 registers
+- **Batched reads (v0.3.122):** registers in one table and unit no more than 8 registers
   apart share a request (up to 120 registers); a device that refuses the range with
   exception 2 or 3 has those registers read one at a time from then on.
 - **Contract:** `lan:tcp:{config.hosts}:{config.port}`, `lan:tcp:{config.rtu_gateways}:{config.rtu_port}`.
@@ -868,7 +881,8 @@ needs none of them.
   dropping the connection; an unreachable unit; an outage and recovery; bad settings; the
   same heat pump on an RS-485 bus behind an RTU gateway, including a device dropping off the
   bus; neighboring registers and coils read together (counted in requests), and a device
-  that refuses a range read one register at a time. CRC-16 is checked against the serial line guide's example and the standard check value.
+  that refuses a range read one register at a time; 0.1 register lines alone and mixed with
+  entries showing the same entities. CRC-16 is checked against the serial line guide's example and the standard check value.
   **Not yet tried with a real device.**
 - **Next:** Modbus RTU on a serial port of the Runewatt machine, SunSpec lithium-ion details
   (803–805), writing SunSpec controls, bundled maps for popular devices.
