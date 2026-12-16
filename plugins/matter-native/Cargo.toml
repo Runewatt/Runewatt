@@ -1,0 +1,21 @@
+[package]
+name = "matter-native"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+runewatt-plugin-sdk.workspace = true
+serde.workspace = true
+getrandom.workspace = true
+# Project CHIP's Matter stack. The `os` backend stays off: the host supplies I/O.
+rs-matter = { version = "=0.5.1", default-features = false, features = ["std", "rustcrypto"] }
+# rs-matter's timers run on embassy-time; this crate supplies the driver.
+embassy-time-driver = "0.2"
+# The std implementation is a plain mutex; a plugin instance has one thread.
+critical-section = { version = "1", features = ["std"] }
+rand_core = { version = "0.10", default-features = false }
