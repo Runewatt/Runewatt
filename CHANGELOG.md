@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.9.89 (2026-12-16)
+
+- New Roborock plugin: robots controlled on your network over the local protocol (1.0 and L01), with keys read from your Roborock account after an emailed code or entered by hand: start, pause, stop, send home, locate, suction, room cleaning, status, errors and brush and filter wear.
+- New iRobot Roomba and Braava plugin: local MQTT over TLS with the password read while the Home button is held, or from the iRobot account: controls, suction, rooms learned from the app's cleanings, bin, mission and error sensors.
+
 ## v0.9.88 (2026-12-16)
 
 - Native Matter, in development and not in the catalog: a Matter controller inside a Wasm plugin on the scoped UDP transport, commissioning with setup codes, attestation against the production roots, a persisted fabric, CASE, and lights with On/Off and Level Control, tested against rs-matter's own device.
