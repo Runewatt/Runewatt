@@ -1,0 +1,92 @@
+{
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Connection",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Needs setup",
+          "needs_pairing": "Waiting for sign-in or key",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": { "name": "Battery" },
+      "range": { "name": "Range" },
+      "charging_state": {
+        "name": "Charging state",
+        "state": {
+          "disconnected": "@common.state.disconnected",
+          "charging": "@common.state.charging",
+          "complete": "Complete",
+          "stopped": "@common.state.stopped",
+          "starting": "Starting",
+          "no_power": "No power"
+        }
+      },
+      "charger_power": { "name": "Charging power" },
+      "inside_temperature": { "name": "Inside temperature" },
+      "outside_temperature": { "name": "Outside temperature" },
+      "odometer": { "name": "Odometer" },
+      "tire_pressure_front_left": { "name": "Tire pressure front left" },
+      "tire_pressure_front_right": { "name": "Tire pressure front right" },
+      "tire_pressure_rear_left": { "name": "Tire pressure rear left" },
+      "tire_pressure_rear_right": { "name": "Tire pressure rear right" },
+      "vehicle_state": {
+        "name": "Car state",
+        "state": {
+          "online": "Awake",
+          "asleep": "Asleep",
+          "offline": "Offline",
+          "unknown": "@common.state.unknown"
+        }
+      },
+      "last_command": {
+        "name": "Last command",
+        "state": {
+          "queued": "Queued",
+          "waking": "Waking the car",
+          "sending": "Sending",
+          "done": "Done",
+          "failed": "Failed"
+        }
+      }
+    },
+    "binary_sensor": {
+      "plugged_in": { "name": "Plugged in" },
+      "doors": { "name": "Doors" },
+      "windows": { "name": "Windows" },
+      "trunk": { "name": "Trunk" },
+      "frunk": { "name": "Frunk" },
+      "charge_port": { "name": "Charge port door" }
+    },
+    "device_tracker": {
+      "location": { "name": "Location" }
+    },
+    "lock": {
+      "lock": { "name": "Lock" }
+    },
+    "climate": {
+      "climate": { "name": "Climate" }
+    },
+    "switch": {
+      "charging": { "name": "Charging" },
+      "sentry_mode": { "name": "Sentry Mode" }
+    },
+    "number": {
+      "charge_limit": { "name": "Charge limit" },
+      "charging_amps": { "name": "Charging current" }
+    },
+    "button": {
+      "honk": { "name": "Honk" },
+      "flash_lights": { "name": "Flash lights" },
+      "open_charge_port": { "name": "Open charge port" },
+      "open_trunk": { "name": "Open trunk" },
+      "open_frunk": { "name": "Open frunk" },
+      "wake_up": { "name": "Wake up" },
+      "refresh": { "name": "Refresh" }
+    },
+    "update": {
+      "software_update": { "name": "Software update" }
+    }
+  }
+}

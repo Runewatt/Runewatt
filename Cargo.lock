@@ -4236,6 +4236,7 @@ dependencies = [
  "hmac 0.12.1",
  "md-5",
  "num-bigint",
+ "p256",
  "poly1305 0.8.0",
  "rand 0.8.8",
  "rcgen",

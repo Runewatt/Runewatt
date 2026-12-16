@@ -89,6 +89,7 @@
   "switchbot": "runewatt.switchbot",
   "tasmota_devices": "runewatt.tasmota",
   "telegram": "runewatt.telegram",
+  "tesla_fleet": "runewatt.tesla",
   "tesla_wall_connector": "runewatt.tesla-wall-connector",
   "tuya_local": "runewatt.tuya",
   "twinkly": "runewatt.twinkly",

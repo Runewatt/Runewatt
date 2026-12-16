@@ -109,6 +109,12 @@ account), with controls, suction, room cleaning, battery, status and error senso
 unit tests and harness tests against fake robots and clouds: 100 integrations and two themes.
 Real robots and the live clouds remain untested.
 
+Tesla follows: cars through the owner's own Tesla Fleet API app, with the app's public key
+served at the well-known address Tesla checks, polling that never wakes a sleeping car, and
+commands signed in Tesla's vehicle command protocol, with native unit tests against the
+protocol's published test vectors and harness tests against a fake Fleet API and a fake car:
+101 integrations and two themes. A real Tesla account and car remain untested.
+
 | Initially withheld integration | Audit evidence | Requirement to return / current status |
 |---|---|---|
 | Alexa | Its implementation only registers `scaffold-status`; no sign-in, discovery or commands exist. | Working account setup and device operations, with protocol/error-path tests. |
@@ -233,6 +239,7 @@ providers share a test module; the preview module tests only status/contract beh
 | [switchbot](../plugins/switchbot/src/lib.rs) | [switchbot](../crates/runewatt-plugin-harness/tests/plugins/switchbot.rs) | Included |
 | [tasmota](../plugins/tasmota/src/lib.rs) | [tasmota](../crates/runewatt-plugin-harness/tests/plugins/tasmota.rs) | Included |
 | [telegram](../plugins/telegram/src/lib.rs) | [notifications](../crates/runewatt-plugin-harness/tests/plugins/notifications.rs) | Included |
+| [tesla](../plugins/tesla/src/lib.rs) | [tesla](../crates/runewatt-plugin-harness/tests/plugins/tesla.rs) | Included; live account/car verification outstanding |
 | [tesla-wall-connector](../plugins/tesla-wall-connector/src/lib.rs) | [tesla_wall_connector](../crates/runewatt-plugin-harness/tests/plugins/tesla_wall_connector.rs) | Included |
 | [tuya](../plugins/tuya/src/lib.rs) | [tuya](../crates/runewatt-plugin-harness/tests/plugins/tuya.rs) | Included |
 | [twinkly](../plugins/twinkly/src/lib.rs) | [twinkly](../crates/runewatt-plugin-harness/tests/plugins/twinkly.rs) | Included |

@@ -1,0 +1,124 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.tesla",
+  "name": "Tesla",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "description": "Tesla cars through Tesla's official Fleet API: battery and range, charging state, power, limit and current, plugged in, location, inside and outside temperature, locks, doors, windows, trunks, Sentry Mode, software updates, odometer and tire pressures. Lock and unlock, run the climate at a temperature, start and stop charging, set the charge limit and current, honk, flash the lights, and open the charge port, trunk and frunk. Uses a Tesla developer app of your own and signs commands with a key Runewatt keeps; reads never wake a sleeping car. Tesla bills the app's requests beyond a monthly credit.",
+  "authors": ["Runewatt contributors"],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "icon": "assets/icon.svg",
+  "domains": ["tesla_fleet"],
+  "entity_domains": ["sensor", "binary_sensor", "device_tracker", "lock", "climate", "switch", "number", "button", "update"],
+  "setup": {
+    "instructions": "Tesla lets only a developer app registered to a domain read and control cars, so you make one on Tesla's developer site, and Runewatt proves the domain is yours by serving the app's public key from it. That needs Runewatt reachable from the internet over HTTPS at a host name of yours (Remote access in the docs: Cloudflare Tunnel, Pangolin or your own reverse proxy; Tailscale alone is private, and Tesla can't reach it). Runewatt makes the key pair itself and serves only the public key at /.well-known/appspecific/com.tesla.3p.public-key.pem while this plugin runs; everything else still asks for a sign-in. Tesla bills the app's requests (reads, commands and wakes) beyond a monthly credit, and wants a payment method on the developer account. Reads never wake a sleeping car; only commands do.",
+    "status_entity": { "domain": "sensor", "unique_id": "connection" },
+    "test_service": "tesla_fleet.test_connection",
+    "steps": [
+      "Make Runewatt reachable at an HTTPS host name of yours, like home.example.com. Check that https://home.example.com/.well-known/appspecific/com.tesla.3p.public-key.pem loads once this plugin runs.",
+      "On Tesla's developer site, create a Fleet API application. Allowed Origin: https:// and your host name. Redirect URI: http://localhost:8888/callback (or yours, also entered here). Scopes: vehicle information, location, commands and charging management. Add a payment method under Billing.",
+      "Copy the app's Client ID and Client Secret into Settings, enter your host name under Public domain, and save. Choose Register with Tesla: the status shows how it went in each region within a minute.",
+      "Choose Start sign-in, open the Tesla link and allow access. The browser then tries an address that does not load: copy that whole address, paste it into Callback URL, save, and choose Finish sign-in within 10 minutes. The cars appear within a minute.",
+      "Commands need Runewatt's key on each car. Choose Add key to car, open the link on the phone with the Tesla app, approve the key, and tap your key card on the car's center console. Reading the car works without the key."
+    ],
+    "links": [
+      { "title": "Open Tesla's developer site", "url": "https://developer.tesla.com" },
+      { "title": "Tesla's Fleet API documentation", "url": "https://developer.tesla.com/docs/fleet-api" },
+      { "title": "Tesla's Fleet API prices", "url": "https://developer.tesla.com/docs/fleet-api/billing-and-limits" }
+    ],
+    "help_fields": ["client_id", "client_secret", "domain", "redirect_uri"],
+    "actions": [
+      { "service": "tesla_fleet.register", "title": "Register with Tesla", "description": "Register your public domain and Runewatt's public key with Tesla. Once, after creating the app, and again if the domain changes." },
+      { "service": "tesla_fleet.authorize", "title": "Start sign-in", "description": "Make a Tesla sign-in link, valid for 10 minutes." },
+      { "service": "tesla_fleet.finish", "title": "Finish sign-in", "description": "Check the Callback URL saved in Settings and finish signing in with it." },
+      { "service": "tesla_fleet.pairing_link", "title": "Add key to car", "description": "The link that adds Runewatt's key to a car in the Tesla app, for commands." }
+    ]
+  },
+  "capabilities": [
+    {
+      "capability": "network:http",
+      "reason": "Signs in to your Tesla account, registers your app's domain, reads your cars and sends them commands through Tesla's Fleet API in North America and Europe."
+    },
+    {
+      "capability": "entities:read:zone.*",
+      "reason": "Shows a car as home, away or in one of your zones.",
+      "optional": true
+    }
+  ],
+  "network": {
+    "allow": ["fleet-auth.prd.vn.cloud.tesla.com", "fleet-api.prd.na.vn.cloud.tesla.com", "fleet-api.prd.eu.vn.cloud.tesla.com"]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "client_id": {
+        "type": "string",
+        "maxLength": 100,
+        "title": "Client ID",
+        "description": "From your application on Tesla's developer site."
+      },
+      "client_secret": {
+        "type": "string",
+        "format": "password",
+        "maxLength": 300,
+        "title": "Client Secret",
+        "description": "From your application on Tesla's developer site."
+      },
+      "domain": {
+        "type": "string",
+        "maxLength": 253,
+        "title": "Public domain",
+        "description": "The host name Runewatt is reached at from the internet over HTTPS, like home.example.com, without https:// or a path. It must match the Allowed Origin of your Tesla app, and it is shown in the Tesla app when a car adds Runewatt's key."
+      },
+      "redirect_uri": {
+        "type": "string",
+        "maxLength": 300,
+        "default": "http://localhost:8888/callback",
+        "title": "Redirect URI",
+        "description": "Exactly as registered in your Tesla app. HTTPS, or HTTP on localhost. Nothing has to answer there: you copy the address back."
+      },
+      "callback_url": {
+        "type": "string",
+        "format": "password",
+        "maxLength": 4096,
+        "title": "Callback URL",
+        "description": "After allowing access on Tesla's page, paste the full address the browser went to, with its code and state. Save, then choose Finish sign-in."
+      },
+      "vehicles": {
+        "type": "array",
+        "items": { "type": "string", "maxLength": 17 },
+        "maxItems": 20,
+        "default": [],
+        "title": "Cars",
+        "description": "The VIN of each car to show. Empty: every car on the account. The account's cars are suggested."
+      },
+      "active_minutes": {
+        "type": "integer",
+        "default": 5,
+        "minimum": 1,
+        "maximum": 60,
+        "title": "Full read while busy (minutes)",
+        "description": "How often a car that is driving, charging or running its climate is read in full. Tesla bills each full read. An awake car that does nothing is read in full every 30 minutes, and a sleeping one only from Tesla's free cache."
+      }
+    }
+  },
+  "translations": {"en": "translations/en.json"},
+  "keywords": ["Tesla", "Model 3", "Model Y", "Model S", "Model X", "Cybertruck", "EV", "electric car", "car", "charging", "Fleet API", "cloud"],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 256
+  },
+  "dashboard_suggestion": {
+    "title": "Car",
+    "icon": "mdi:car-electric",
+    "sections": [
+      {
+        "title": "Car",
+        "icon": "mdi:car-electric",
+        "domains": ["lock", "climate", "switch", "number", "device_tracker"]
+      }
+    ]
+  }
+}

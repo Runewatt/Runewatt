@@ -88,6 +88,15 @@ to its connector, `newt`, at home. Nothing passes through anyone else's servers.
 Pangolin can also ask for its own sign-in in front of Runewatt, with the same catch as
 Cloudflare Access for apps that use access tokens.
 
+## Tesla needs a public address
+
+The [Tesla](../plugins/tesla/README.md) integration is the one place where something other
+than your own devices has to reach Runewatt: Tesla fetches the integration's public key from
+`https://<your host name>/.well-known/appspecific/com.tesla.3p.public-key.pem` to check that
+the domain is yours. Runewatt answers that one address without a sign-in while the Tesla
+plugin runs. It holds only the public key. Use Cloudflare Tunnel, Pangolin or your own
+reverse proxy for it; a Tailscale address is private, so Tesla can't reach it.
+
 ## Checking it
 
 Open the https address, then **Settings › This device**: it offers **Install Runewatt** and

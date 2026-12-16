@@ -92,6 +92,7 @@ mod subsonic;
 mod subzero;
 mod switchbot;
 mod tasmota;
+mod tesla;
 mod tesla_wall_connector;
 mod tuya;
 mod twinkly;

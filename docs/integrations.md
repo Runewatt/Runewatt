@@ -1,6 +1,6 @@
 # Integrations roadmap
 
-**Current catalog:** 100 integrations and two themes are offered normally. Alexa remains
+**Current catalog:** 101 integrations and two themes are offered normally. Alexa remains
 a status-only preview; Lutron is withheld because its release pairing credential cannot
 work with hardware. UniFi has been restored with real controller requests and protocol tests;
 UniFi Protect adds cameras, detections and doorbell triggers as a separate plugin.
@@ -121,6 +121,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 81 | Schlage Wi-Fi locks (Encode, Encode Plus, Encode Lever) | `schlage` | **functional, unofficial cloud** (unit + 10 harness tests) | internet HTTPS: Amazon Cognito `USER_SRP_AUTH` and refresh in us-west-2, then the Schlage app API (`api.allegion.yonomi.cloud/v1`): `devices?archetype=lock`, `devices/{id}/logs`, `devices/{id}/storage/accesscode` (names only), `PUT devices/{id}` or the bridge's `changelockstate` command; polled | **core contract only** |
 | 82 | Roborock robot vacuums | `roborock` | **functional** (unit + 7 harness tests) | LAN TCP 58867, "1.0" framing (AES-128-ECB, md5-derived key) and "L01" framing (AES-GCM, sha256 key, hello nonces), CRC32 per message; JSON-RPC in data point 101/102 (`get_status`, `get_consumable`, `get_room_mapping`, `app_start`, `app_segment_clean`, `set_custom_mode`...); UDP 58866 announcements; optional internet HTTPS account sign-in with an emailed code (`*iot.roborock.com`, Hawk-signed `api-*.roborock.com`) for local keys and room names | needs `runewatt:lan` |
 | 83 | iRobot Roomba and Braava | `roomba` | **functional** (unit + 7 harness tests) | LAN MQTT 3.1.1 over TLS 8883 (BLID and local password; `$aws/things/<blid>/shadow/update` reports, `cmd` and `delta` topics); UDP 5678 `irobotmcs` discovery; password from the robot in pairing mode (TLS 8883 magic packet) or the optional internet HTTPS iRobot account (`disc-prod.iot.irobotapi.com`, Gigya `accounts.login`, `v2/login`) | needs `runewatt:lan` |
+| 84 | Tesla cars | `tesla` | **functional** (unit + 9 harness tests) | internet HTTPS: Tesla Fleet API (`fleet-api.prd.{na,eu}.vn.cloud.tesla.com` `/api/1/vehicles`, `vehicle_data`, `vehicle_data_cached`, `fleet_status`, `wake_up`, `command/*`, `signed_command`, `partner_accounts`), OAuth at `fleet-auth.prd.vn.cloud.tesla.com`; signed commands in Tesla's vehicle command protocol (ECDH P-256 sessions, HMAC-SHA256 or AES-GCM); the app's public key served by the server at `/.well-known/appspecific/com.tesla.3p.public-key.pem` | **core contract only** |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -2668,6 +2669,69 @@ enter the account's username and password.
   password, another client connected, a cloud-only robot, account mistakes). **Not yet tried
   with a real robot or the live iRobot cloud.** Some older firmware only offers TLS ciphers the
   host doesn't support. Not yet: maps and room names.
+
+## 84. Tesla cars (`tesla`): functional
+
+- **Transport:** Tesla's Fleet API over HTTPS. The owner registers their own developer app
+  on developer.tesla.com (Tesla bills each app for its requests) with their Runewatt's
+  public host name as its Allowed Origin. The plugin makes the app's P-256 key pair and
+  keeps it in plugin storage; the server answers
+  `GET /.well-known/appspecific/com.tesla.3p.public-key.pem` from that storage without a
+  sign-in, only while the plugin is enabled (it holds only the public key), so Tesla can
+  check the domain. **Register with Tesla** takes a partner token (`client_credentials`) and
+  registers the domain in North America and Europe (`POST /api/1/partner_accounts`), then
+  compares Tesla's copy of the key. Sign-in is the Authorization Code flow with PKCE and the
+  client secret at `fleet-auth.prd.vn.cloud.tesla.com`; the owner pastes the address the
+  browser lands on (default `http://localhost:8888/callback`) into a password field.
+  Refresh tokens are single-use and are saved before the new access token is used. The
+  region comes from the token's `ou_code` or `GET /api/1/users/region`, and a `421` is
+  followed to the region it names. China's Fleet API is not supported.
+- **Polling:** the free car list every minute, which says whether each car is awake.
+  Polling never wakes a car: a sleeping car gets the free `vehicle_data_cached` every 15
+  minutes; an awake car one billed `vehicle_data` (with `location_data`) when it wakes, then
+  every 5 minutes (1 to 60) while driving, charging or running its climate and every 30
+  minutes otherwise, with the free cache every 2 minutes in between; a `408` (asleep) is not
+  retried. At most two reads per poll; `429` is waited out for its `Retry-After`. Billed
+  requests are counted per day in the `connection` sensor's `billed_today`.
+- **Commands:** queued and carried out on timers (a service call never waits for a car):
+  a sleeping car is woken first (`wake_up`, up to 90 seconds), then the command goes out.
+  `fleet_status` says whether a car needs signed commands and whether Runewatt's key is on
+  it (kept an hour, five minutes while the key is missing). Signed commands use Tesla's
+  vehicle command protocol over `signed_command`: a session info handshake per domain
+  (VCSEC for locks and trunks; infotainment for the rest), ECDH and
+  SHA-1 for the session key, HMAC-SHA256 for VCSEC and AES-GCM with a readable prefix for
+  infotainment when the car offers it, counters and expiry from the car's clock, and the
+  car's encrypted answer checked and opened. An out-of-step counter or a busy car is retried
+  once with the car's own session info; a honk, flash or trunk that may have run is not.
+  Older cars take the REST commands, chosen from `fleet_status`, a `403` naming the
+  protocol, or a `422` to a signed command. Unknown key (fault 3) sends the status to
+  `needs_pairing` with the `https://tesla.com/_ak/<domain>` link. The car is read again 20
+  seconds after a command.
+- **Entities:** per car (unique ids `{VIN}-{key}`): battery, range (in the car's distance
+  units), charging state, charging power, inside and outside temperature, odometer, four
+  tire pressures, car state and last command sensors; plugged in, doors, windows, trunk,
+  frunk and charge port binary sensors; a location `device_tracker`; a `lock`; a `climate`;
+  charging and Sentry Mode switches; charge limit and charging current numbers; honk, flash,
+  open charge port, trunk, frunk, wake up and refresh buttons; a software `update`. A
+  `connection` status sensor on a Tesla account device.
+- **Services:** `tesla_fleet.register`, `authorize`, `finish`, `pairing_link`,
+  `show_public_key` and `test_connection` (the Setup panel's buttons).
+- **Contract:** `network:http` with the allowlist `fleet-auth.prd.vn.cloud.tesla.com`,
+  `fleet-api.prd.na.vn.cloud.tesla.com` and `fleet-api.prd.eu.vn.cloud.tesla.com`; optional
+  `entities:read:zone.*`. The well-known route is in the server, fixed to this plugin's id and
+  one storage key; it needs Runewatt reachable from the internet over HTTPS (Cloudflare
+  Tunnel, Pangolin or a reverse proxy; Tailscale alone is private).
+- **Verification:** native unit tests of the protobuf messages, the signer against the test
+  vectors in Tesla's protocol description (session key, HMAC and AES-GCM tags, response
+  decryption), command payloads, vehicle data parsing and the cost policy; harness tests
+  against a fake Fleet API and a fake car that does its half of the ECDH handshake and checks
+  every signature and counter (sign-in and region, a `421`, a sleeping car never woken by
+  polling, a single-use refresh after a `401`, a signed command waking the car, an unpaired
+  car and a key removed later, plain-command cars, domain registration in both regions).
+  **Not yet tried with a real Tesla account or car.** Whether Tesla accepts a `localhost`
+  redirect for a Fleet API app is unverified. Not yet: Fleet Telemetry (it needs a server
+  with its own certificate the car connects to), installing software updates, seat heaters,
+  scheduled charging, windows, Fleet API China, translations other than English.
 
 ---
 
