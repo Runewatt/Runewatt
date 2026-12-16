@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.78 (2026-12-15)
+
+- Plugin settings: lists of values, such as device addresses or email recipients, give each value its own box with Add and Remove instead of one per line in a text box. Enter starts the next one, and pasting several lines adds each.
+
 ## v0.9.77 (2026-12-15)
 
 - Calendars: each calendar is now its own entry with a name, an address and, for a CalDAV account, its own username and app password, so accounts on different servers or for different people work side by side.
