@@ -41,6 +41,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'floor-plans', date: '2026-12-16', where: '/', crumb: ['Home', 'Edit', 'Add a card', 'Floor plan'],
+    title: 'A floor plan card',
+    body: 'Put a picture of your home on a dashboard and place your devices on it: drag them from the list onto the picture, or move them with the arrow keys. Lights glow in their color, sensors show their readings, and rooms you draw light up with their lights, motion or warmth. Use a photo, a scan or an SVG drawing; line drawings turn light on dark themes. Every device is a button you can tap, and the plan can also be shown as a list.',
+  },
+  {
     id: 'camera-talk', date: '2026-12-16', where: '/', crumb: ['Home', 'A camera', 'Hold to talk'],
     title: 'Talk through a camera',
     body: 'Cameras with a speaker now have a hold-to-talk button: hold it and speak, and the camera says it out loud. ONVIF cameras with an audio output work through their RTSP backchannel. It needs the page opened over https and an account allowed to call camera.talk; guest share links never can. Turn it off under Settings › Server › Cameras. Not yet tried with a physical camera.',
