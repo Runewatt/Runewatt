@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.9.85 (2026-12-16)
+
+- New Enphase plugin: the IQ Gateway (Envoy) over local HTTPS, found by mDNS, with its token fetched from your Enlighten account and renewed, or pasted. Solar, grid, home and battery power and energy, per microinverter and per IQ Battery.
+- New SolarEdge plugin: the inverter over Modbus TCP (SunSpec), with meters and StorEdge batteries.
+- New Tesla Powerwall plugin: Powerwall 2 and Powerwall+ through the Backup Gateway's local API: power, energy, charge, backup reserve, grid status and mode. Powerwall 3 has no local API.
+- The Modbus client and SunSpec reader are shared by the Modbus and SolarEdge plugins.
+
 ## v0.9.84 (2026-12-16)
 
 - A floor plan card: a picture of your home with devices placed on it. Lights glow in their color, sensors show readings, and rooms you draw light up with lights, motion or warmth. Drag to place, or use the arrow keys; every device is a button, and the plan can show as a list.
