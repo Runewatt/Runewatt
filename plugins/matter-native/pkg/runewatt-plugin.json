@@ -1,0 +1,19 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.matter_native",
+  "name": "Matter, native (in development)",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": ["runewatt:lan@0.1.0", "runewatt:udp@0.1.0", "runewatt:udp@0.3.0"],
+  "description": "In development, not in the catalog: commissions Matter lights already on your IP network with their setup code and controls them directly, with no Matter server. Tested only against a software light, not physical devices.",
+  "authors": ["Runewatt contributors"],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": ["dev_runewatt_matter_native"],
+  "entity_domains": ["light"],
+  "capabilities": [
+    {"capability": "lan:discover:mdns:_matterc._udp.local.", "reason": "Finds the device whose setup code you entered while its pairing window is open."},
+    {"capability": "lan:discover:mdns:_matter._tcp.local.", "reason": "Finds the addresses of devices already paired with Runewatt."},
+    {"capability": "lan:udp:{discovered}:{discovered}", "reason": "Talks Matter to the devices those searches found, at the address and port each announced."}
+  ]
+}

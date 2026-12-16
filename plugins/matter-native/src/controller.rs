@@ -558,6 +558,73 @@ mod e2e {
         });
     }
 
+    /// The plugin's command loop over the same light: commission from a
+    /// mailbox, describe, dim, switch off, and a wrong passcode as an outcome.
+    #[test]
+    fn the_worker_turns_commands_into_outcomes() {
+        use crate::worker::{Command, Mailbox, Outcome, work};
+        big_stack(|| {
+            let _clock = crate::time::clock_lock();
+            let mut bench = Bench::new();
+            let peer = address(&bench.device_ep).unwrap();
+            let seen = bench.life(leak(test_only_crypto()), DEVELOPMENT, async move |ctl| {
+                let mb = Mailbox::default();
+                let next = || {
+                    core::future::poll_fn(|_| {
+                        let mut o = mb.take_outcomes();
+                        if o.is_empty() { core::task::Poll::Pending } else { core::task::Poll::Ready(o.remove(0)) }
+                    })
+                };
+                let script = async {
+                    let mut seen = vec![];
+                    mb.send(Command::Commission { peer, passcode: PASSCODE });
+                    seen.push(next().await);
+                    seen.push(next().await);
+                    mb.send(Command::Dim { node: 2, endpoint: 1, level: 200 });
+                    seen.push(next().await);
+                    mb.send(Command::Switch { node: 2, endpoint: 1, on: false, dimmable: true });
+                    seen.push(next().await);
+                    mb.send(Command::Commission { peer, passcode: PASSCODE + 1 });
+                    seen.push(next().await);
+                    seen
+                };
+                let worker = work(ctl, &mb, || NOW);
+                // Held in the plugin's Task on the heap, polled from a small Wasm stack.
+                let size = core::mem::size_of_val(&worker);
+                assert!(size < 1 << 20, "worker future is {size} bytes");
+                match select(worker, script).await {
+                    Either::First(never) => never,
+                    Either::Second(seen) => seen,
+                }
+            });
+            assert!(matches!(&seen[0], Outcome::Commissioned(n) if n.node_id == 2 && n.complete), "{:?}", seen[0]);
+            assert!(
+                matches!(&seen[1], Outcome::Described(2, d) if d.lights == [Light { endpoint: 1, dimmable: true }])
+            );
+            assert_eq!(seen[2], Outcome::Light { node: 2, endpoint: 1, on: true, level: Some(200) });
+            assert_eq!(seen[3], Outcome::Light { node: 2, endpoint: 1, on: false, level: Some(200) });
+            assert!(matches!(&seen[4], Outcome::CommissionFailed(e) if e.contains("Pase")), "{:?}", seen[4]);
+        });
+    }
+
+    /// A device that never answers fails at PASE once retransmissions end,
+    /// well inside the plugin harness's two virtual minutes.
+    #[test]
+    fn a_silent_device_fails_at_pase_in_bounded_time() {
+        big_stack(|| {
+            let _clock = crate::time::clock_lock();
+            let mut bench = Bench::new();
+            let silent = address(&ep("fe80::5", 5550)).unwrap();
+            let start = crate::time::now_ms();
+            let failed = bench.life(leak(test_only_crypto()), DEVELOPMENT, async move |ctl| {
+                ctl.commission(silent, PASSCODE, NOW).await
+            });
+            let took = crate::time::now_ms() - start;
+            assert!(matches!(failed, Err(CommissionError::Device { step: Step::Pase, .. })), "{failed:?}");
+            assert!(took < 60_000, "gave up after {took} ms");
+        });
+    }
+
     /// Without the test roots (production trust) the same light is refused
     /// after PASE: it gets no certificate, no node id is spent, and it can
     /// still be commissioned by a controller that does trust it.

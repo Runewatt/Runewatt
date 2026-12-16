@@ -12,7 +12,7 @@ members = [
     # SDK examples and security fixtures
     "virtual-thermostat", "malicious-test", "attack-fixture", "gate-fixture", "backup-fixture", "hello", "sandbox-probe",
     "udp-ipv6-probe", "websocket-probe",
-    # Native Matter controller in progress: harness-tested, not packaged or in the catalog
+    # Native Matter controller in progress: native-tested against rs-matter's light; not built by build.sh or in the catalog
     "matter-native",
     # Contract fixtures: the previous version (N-1) and the experimental async draft
     "compat-v0-1", "async-hello", "async-lan",

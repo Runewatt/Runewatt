@@ -51,6 +51,7 @@ mod lg_thinq;
 mod lifx;
 mod lutron;
 mod matter;
+mod matter_native;
 mod miele;
 mod modbus;
 mod moonraker;
