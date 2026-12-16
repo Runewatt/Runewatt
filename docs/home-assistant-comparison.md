@@ -23,20 +23,20 @@ those in one click.
 | AI agents (MCP, OpenAPI) | ➕ | Every route declared once, with scopes. MCP agents can read, change and debug automations within a token's scopes; risky changes come back as a preview to confirm. HA's MCP server and Assist API act with the user's full rights. |
 | Automations | 🟡 | HA syntax, most triggers, conditions and actions, plus dry runs, replay over history and least-privilege scopes (➕). There are no blueprints or `mqtt` triggers. |
 | Scripts, scenes, helpers | 🟡 | Helpers: `input_boolean`, `input_number`, `input_select`, `input_text`, `input_datetime`, `input_button`, `counter`, `timer` and `schedule`, template sensors, groups and alarms, made on the web app's Helpers page or over HA's WebSocket commands. Scripts, with HA's syntax and services, on the web app's Scripts page or over the API. Scenes, with HA's syntax and services, on the web app's Scenes page or over the API. |
-| Dashboards | 🟡 | 24 card types with themes, tap actions and visibility rules, including a map drawn without tiles, calendars, a home climate card, mood tiles and sandboxed JavaScript code cards (a preview, off until turned on). No to-do lists, energy cards or picture-elements (energy has its own page). |
+| Dashboards | 🟡 | 24 card types with themes, tap actions and visibility rules, including a map drawn without tiles, calendars, a home climate card, mood tiles and sandboxed JavaScript code cards (a preview, off until turned on). A to-do list card for shared lists. No energy cards or picture-elements (energy has its own page). |
 | Cameras | 🟡 | Live RTSP video (WebRTC, then a WebSocket stream, then snapshots), a generic RTSP plugin and an ONVIF plugin (PTZ, presets, events). No audio, recording, MJPEG or HLS. **Not yet tried with a physical camera.** |
-| Integrations | ❌ | About 40 device plugins plus 4 backup destinations, most tried only against fakes. HA has more than 2,000, and added 38 in 2026.11 and 15 in 2026.12. Zigbee, Z-Wave and Matter go through bridges: Zigbee2MQTT and Z-Wave JS UI (which Runewatt can run for you) and the Matter Server. |
+| Integrations | ❌ | About 90 official plugins (devices, services, notifications and backup destinations), most tried only against fakes. HA has more than 2,000, and added 38 in 2026.11 and 15 in 2026.12. Zigbee, Z-Wave and Matter go through bridges: Zigbee2MQTT and Z-Wave JS UI (which Runewatt can run for you) and the Matter Server. |
 | History | ✅ | State history and the activity log on disk (10 days by default), and long-term statistics kept for good (docs/statistics.md). |
 | Energy | 🟡 | An Energy page with grid, solar, battery, gas, water, devices and cost, using HA's energy settings (docs/energy.md). Fixed prices only, no forecasts. |
 | Users and login | ✅ | Accounts for everyone, admins and members, HA's login flow, passkeys (docs/accounts.md). |
 | Mobile apps, push, location | 🟡 | Home Assistant's phone apps register, report sensors and location, and get notifications; people follow their phones (docs/mobile-app.md, docs/people.md). |
-| Voice (Assist) | 🟡 | Built (docs/voice.md): a local conversation agent, with HA's `conversation.process`, `POST /api/conversation/process`, WebSocket commands and `conversation` trigger; Wyoming speech services, pipelines (`assist_pipeline/*`), `tts.speak`, Wyoming voice satellites with timers, and push-to-talk in the web app, independently reviewed (docs/reviews/v0.4-review-voice.md). English only; no language-model agent. Siri through the HomeKit bridge is untested on a real iPhone. |
+| Voice (Assist) | 🟡 | Built (docs/voice.md): a local conversation agent, with HA's `conversation.process`, `POST /api/conversation/process`, WebSocket commands and `conversation` trigger; Wyoming speech services, pipelines (`assist_pipeline/*`), `tts.speak`, Wyoming voice satellites with timers, and push-to-talk in the web app, independently reviewed (docs/reviews/v0.4-review-voice.md). English only. An optional language model you run yourself (such as Ollama) handles sentences the templates don't match, within the same limits as speaking. Siri through the HomeKit bridge is untested on a real iPhone. |
 | Notifications | 🟡 | `notify` to the installed web app and Home Assistant's phone apps (docs/notifications.md), and persistent notifications in the app, kept across restarts. |
 | Backups | ✅ | Daily, encrypted, copied off-site to S3-compatible storage or WebDAV, or through plugins to Dropbox, OneDrive, Google Drive or SFTP, restored from the web app (docs/backups.md). |
 | Translation | 🟡 | The web app in 21 languages. Plugins translate their own text into the reader's language and share a 24-language dictionary of common phrases (docs/localization.md). HA has many more community languages. |
 | Accessibility | 🟡 | Every page is checked with axe on each build; screen-reader names, focus on navigation, charts as text and tables, arrow keys in groups, forced-colors support (docs/ui.md). Not yet tried by screen-reader users. |
 | Remote access | ✅ | Even, by design: no Runewatt-run relay or subscription (HA offers Home Assistant Link at $65 a year, or your own tunnel): an https address through Tailscale, Cloudflare Tunnel or Pangolin, with the installed web app (docs/remote-access.md). No TLS in the server itself. |
-| Install and updates | ❌ | A container image (amd64, arm64) and release tarballs with a systemd unit (docs/docker.md, docs/systemd.md). No OS, apps or updater; HA OS has all three. |
+| Install and updates | 🟡 | A container image (amd64, arm64) and release tarballs with a systemd unit (docs/docker.md, docs/systemd.md). Runewatt updates itself on Linux, right away or nightly, and goes back by itself if a release doesn't stay up. No OS image or apps; HA OS has both. |
 | Migrating from HA | 🟡 | Bridge mode mirrors a running HA's entities, devices and rooms, and forwards control back. HA automations paste in. Each UI can point at the other server. The importer (Settings → Home Assistant in the web app) brings areas, devices, entities and helpers over from `.storage`, and automations (turned off), scripts and scenes from their YAML files, or all of it from a running HA; not history. |
 
 ## Running a whole house
@@ -55,7 +55,7 @@ set each one up yourself.
 | Thread | OpenThread Border Router app | No out-of-the-box support | A border router you run |
 | Local voice | Whisper and Piper apps, or Link's cloud voice | Whisper and Piper containers, or Link | Whisper and Piper (Wyoming) containers |
 | Remote access | Link ($65/year) or a tunnel app | Link or your own tunnel | Your own tunnel; no paid option |
-| Cameras | go2rtc built in; Frigate app for recording | go2rtc built in; Frigate container | Relay built in; no recording or NVR |
+| Cameras | go2rtc built in; Frigate app for recording | go2rtc built in; Frigate container | Relay built in; recording through a Frigate you run, with the Frigate plugin |
 | Off-site backups | Built in | Built in | Built in |
 | Community add-ons | Marketplace built in (untested, unaudited, runs inside the server) | Same | Signed plugins in the sandbox; no public catalog yet |
 
@@ -134,7 +134,7 @@ Assistant.
 | Custom cards (JS) | ✅ Run with the page's full rights | 🟡 Sandboxed code cards that see only the entities they're given (docs/code-cards.md). A preview, off until turned on in Settings. |
 | Map | ✅ On map tiles, with history trails | 🟡 Zones to scale with people and trackers, drawn without tiles so no map service sees where anyone is. No streets, no trails. |
 | Calendar | ✅ | ✅ Month, week, day and list views, plus a coming-up card for a wall screen: now and next, the week ahead and the big things further out. |
-| To-do, energy, picture-elements, iframe | ✅ | ❌ Some were left out on purpose; others have no card yet. |
+| To-do, energy, picture-elements, iframe | ✅ | 🟡 A to-do list card for shared lists. No energy, picture-elements or iframe cards: some were left out on purpose, others have no card yet. |
 | Tried against a live server | n/a | 🟡 The new cards were tried in demo mode only. The weather card subscribes with `weather/subscribe_forecast`, as Home Assistant's does: forecast attributes, or `weather.get_forecasts` when the entity has none. |
 
 ### Cameras
@@ -188,7 +188,7 @@ What was built: see docs/cameras.md.
 | Login, OAuth2, refresh tokens | ✅ | ✅ HA's login flow, passkeys too (docs/accounts.md). |
 | Several people with their own accounts | ✅ | ✅ Admins and members (docs/accounts.md). |
 | Companion apps (iOS, Android), location, sensors, push | ✅ | 🟡 Registration, sensors, location, widgets and notifications (docs/mobile-app.md). No encryption, camera or Assist. |
-| Voice (Assist, wake word, local STT/TTS) | ✅ | 🟡 A local agent, Wyoming speech services and satellites (wake words heard on the satellite), timers, push-to-talk and HA's voice API (docs/voice.md). English only, no language-model agent, no wake word on the server. |
+| Voice (Assist, wake word, local STT/TTS) | ✅ | 🟡 A local agent, Wyoming speech services and satellites (wake words heard on the satellite), timers, push-to-talk and HA's voice API (docs/voice.md). English only, an optional language model you run yourself for sentences the templates don't match, no wake word on the server. |
 | Notifications (`notify`, persistent) | ✅ | 🟡 `notify.runewatt` sends Web Push to the installed web app (docs/notifications.md); `notify.mobile_app_<phone>` to the phone apps. `persistent_notification.*` shows notifications in the app until dismissed. |
 
 ### Running it
@@ -197,7 +197,7 @@ What was built: see docs/cameras.md.
 |---|---|---|
 | Install | HA OS, container, supervised, core | 🟡 Container image for amd64 and arm64 (docs/docker.md), and release tarballs with a systemd unit (docs/systemd.md). No OS image. |
 | Apps, formerly add-ons (Z-Wave JS, Mosquitto, Frigate…) | ✅ Supervisor, HA OS only | 🟡 An MQTT broker is built in (docs/mqtt-broker.md), and Zigbee2MQTT and Z-Wave JS UI are run for you (docs/radios.md); run the rest yourself. |
-| Updates | ✅ One click | ❌ |
+| Updates | ✅ One click | ✅ Automatic on Linux, right away or nightly at an hour you pick, checked as Runewatt's own and rolled back if it doesn't stay up (Settings › Server › Updates). |
 | Backups | ✅ Scheduled, encrypted; local, network, Google Drive, OneDrive, Link (5 GB) | ✅ Daily, encrypted, copied to S3-compatible storage or WebDAV, or through plugins to Dropbox, OneDrive, Google Drive or SFTP, restored from the web app or an off-site copy (docs/backups.md). |
 | Settings in the UI | ✅ Mostly | ✅ Nearly every option, searchable, saved in `.storage`. Not yet checked in a browser against a live server. |
 | Resource use | Python; a Pi 4 or better recommended | ➕ Expected to be lighter (Rust, one process). Not measured against HA. |
@@ -216,9 +216,8 @@ What was built: see docs/cameras.md.
 In order of how often a household would notice them:
 
 1. **Real-device testing** of the existing plugins, cameras included, starting with the owner's own devices.
-2. **Integration breadth:** more plugins, Bluetooth ones included, and a published plugin catalog.
-3. **Updates from the web app.**
-4. **Voice languages:** more conversation languages, and an optional language-model agent.
-5. **Cameras phase 2:** audio, MJPEG, and an NVR integration (Frigate) for recording and events.
-6. **Dashboard cards** for to-do lists and picture-elements.
-7. **Thread and native Zigbee:** plugins on the serial capability, which no plugin uses yet.
+2. **Integration breadth:** robot vacuums, solar and batteries beyond Fronius, smart locks by brand, cars, Nest and Ring, exposing devices to Google Home, and a published plugin catalog.
+3. **Voice languages:** more conversation languages.
+4. **Cameras phase 2:** audio, two-way talk and MJPEG cameras (the Frigate plugin covers recording and events).
+5. **A floor plan card.**
+6. **Native Matter and Thread, and native Zigbee:** plugins on the serial capability, which no plugin uses yet.
