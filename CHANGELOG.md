@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.9.77 (2026-12-15)
+
+- Calendars: each calendar is now its own entry with a name, an address and, for a CalDAV account, its own username and app password, so accounts on different servers or for different people work side by side.
+- Plugins: network.allow may name a field of each entry in a list of settings (manifest format 1.5).
+
 ## v0.9.76 (2026-12-15)
 
 - Calendars: one plugin reads any calendar address. It replaces the CalDAV and Calendar feed (iCal) plugins: paste private iCal addresses and CalDAV account addresses, one per line, in any mix. Addresses ending in .ics or starting with webcal:// are feeds; others are CalDAV accounts when a username is set, and an account address entered without one says to add it.
