@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.9.84 (2026-12-16)
+
+- A floor plan card: a picture of your home with devices placed on it. Lights glow in their color, sensors show readings, and rooms you draw light up with lights, motion or warmth. Drag to place, or use the arrow keys; every device is a button, and the plan can show as a list.
+- Floor plan pictures can be photos, scans or SVG drawings; the browser turns SVG into a PNG, and the server still refuses SVG. Line drawings turn light on dark themes.
+- Shared dashboards leave out floor plan devices the reader can't see.
+- Manifest format 1.7: templates and theme card styles can use the floorplan card.
+
 ## v0.9.83 (2026-12-16)
 
 - Cameras bring their sound: AAC, G.711 and Opus from RTSP cameras play in the browser, with AAC turned into Opus or G.711 at home for WebRTC. Players start muted, with a sound button once sound arrives.
