@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick, reactive, type App, type Component } from 'vue'
 import { createPinia } from 'pinia'
 import type { HassEntities, HassEntity } from '@/ha/types'
@@ -37,7 +37,14 @@ const flush = async () => {
 
 describe('the calendar cards', () => {
   let mounted: App | null = null
+  // A fixed Sunday afternoon in Toronto, so the demo's "now" events never land late in a busy
+  // day, where a month cell folds them into "+N more", or across midnight.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-13T20:10:00Z'))
+  })
   afterEach(() => {
+    vi.useRealTimers()
     mounted?.unmount()
     mounted = null
     sent.length = 0
