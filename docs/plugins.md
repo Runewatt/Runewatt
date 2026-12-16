@@ -98,7 +98,8 @@ than loosening that, the manifest has a format version of its own, alongside the
   that adds a field or a choice gets a new minor version, recorded there: 1.0 is the format as
   first released, 1.1 adds `by_area` on dashboard suggestion sections, 1.2 the `skyscape`
   backdrop pattern in app themes, 1.3 the `todo` dashboard card, 1.4 the `people` card in templates and themes' card
-  styles, and 1.5 `{config.<list>.<field>}` in `network.allow` (a field of each entry in a list of objects). A major
+  styles, 1.5 `{config.<list>.<field>}` in `network.allow` (a field of each entry in a list of objects), and
+  1.6 `x-enum-labels` on a choice field of a list's entries. A major
   bump would mean
   manifests older builds can't tell apart; none has happened.
 - Authors don't write it. `Package::required_format()` works out the oldest format that has
@@ -740,7 +741,9 @@ signatures/<key-id>.json  zero or more detached signatures (not part of the dige
   primitive `properties`, an optional `required` naming some of them, and
   `additionalProperties`; the form shows one entry per item with Add and Remove (a list of
   devices, each with its own address and login). Titles inside `items` aren't translated, so
-  write them in plain English;
+  write them in plain English. A field with an `enum` may carry `"x-enum-labels"`, the text
+  shown for each value (`{"garage": "Garage door"}`; manifest format 1.6): settings get theirs
+  from the translation files instead, which don't reach entry fields;
 - `"deprecated": true` marks a setting kept only so settings saved by an older version still
   validate: the form hides it unless it holds a value, and saves it back unchanged;
 - caps: 16 KiB, depth 8, 1024 nodes, 64 settings;

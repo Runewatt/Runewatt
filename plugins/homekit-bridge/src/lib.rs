@@ -30,9 +30,19 @@ const HAP: &str = "_hap._tcp.local.";
 const MAX_FAILED_SETUPS: u32 = 100;
 const BACKOFF_AFTER: u32 = 10;
 
-/// One exposed entity. The manifest schema is flat (strings only):
-/// `"entity_id"`, `"entity_id:type"` or `"entity_id:type:Display Name"`.
-/// The object form is still accepted for configs written by hand.
+/// One entity in the settings' list: its id, what to show it as (`auto` or left out: worked
+/// out from the entity) and its name in Apple Home.
+#[derive(Deserialize)]
+struct Accessory {
+    entity: String,
+    #[serde(default, rename = "type")]
+    kind: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
+}
+
+/// One entity in the list from 0.1: `"entity_id"`, `"entity_id:type"` or
+/// `"entity_id:type:Display Name"`, or the object form written by hand.
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum EntityCfg {
@@ -49,16 +59,45 @@ enum EntityCfg {
 struct Cfg {
     #[serde(default = "default_name")]
     name: String,
+    #[serde(default)]
+    accessories: Vec<Accessory>,
+    /// From 0.1, still read: an entity in `accessories` takes the place of its line here.
+    #[serde(default)]
     entities: Vec<EntityCfg>,
 }
+
+/// An entity to show: its id, the type asked for and the name.
+type Exposed = (String, Option<String>, Option<String>);
+
 /// `entity_id[:type[:name]]`; empty parts mean "default".
-fn parse_entity_spec(spec: &str) -> (String, Option<String>, Option<String>) {
+fn parse_entity_spec(spec: &str) -> Exposed {
     let mut parts = spec.splitn(3, ':');
     let id = parts.next().unwrap_or("").trim().to_string();
     let nonempty = |p: Option<&str>| p.map(str::trim).filter(|p| !p.is_empty()).map(String::from);
     let kind = nonempty(parts.next());
     let name = nonempty(parts.next());
     (id, kind, name)
+}
+
+/// The entities to show: the older lines first, in their order, then the list. The list wins
+/// for an entity in both.
+fn exposed(accessories: Vec<Accessory>, entities: Vec<EntityCfg>) -> Vec<Exposed> {
+    let nonempty = |s: Option<String>| s.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let new: Vec<Exposed> = accessories
+        .into_iter()
+        .map(|a| (a.entity.trim().to_string(), nonempty(a.kind).filter(|k| k != "auto"), nonempty(a.name)))
+        .filter(|(id, ..)| !id.is_empty())
+        .collect();
+    let mut out: Vec<Exposed> = entities
+        .into_iter()
+        .map(|e| match e {
+            EntityCfg::Id(spec) => parse_entity_spec(&spec),
+            EntityCfg::Full { entity_id, kind, name } => (entity_id, kind, name),
+        })
+        .filter(|(id, ..)| !id.is_empty() && !new.iter().any(|n| n.0 == *id))
+        .collect();
+    out.extend(new);
+    out
 }
 
 fn default_name() -> String {
@@ -750,11 +789,7 @@ impl Plugin for Bridge {
         let mut accs = BTreeMap::new();
         let mut next_aid = saved.aids.values().copied().max().unwrap_or(1).max(1) + 1;
         let mut ids = vec![];
-        for e in cfg.entities {
-            let (entity_id, kind, name) = match e {
-                EntityCfg::Id(spec) => parse_entity_spec(&spec),
-                EntityCfg::Full { entity_id, kind, name } => (entity_id, kind, name),
-            };
+        for (entity_id, kind, name) in exposed(cfg.accessories, cfg.entities) {
             let st = runewatt_plugin_sdk::entity::get_state(&entity_id)?;
             let attrs: Value = st
                 .as_ref()
@@ -950,3 +985,42 @@ impl Bridge {
 }
 
 export_plugin!(Bridge);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cfg(v: Value) -> Cfg {
+        runewatt_plugin_sdk::serde_json::from_value(v).unwrap()
+    }
+
+    #[test]
+    fn the_list_and_the_older_lines_together() {
+        let c = cfg(json!({
+            "accessories": [
+                { "entity": "switch.coffee", "type": "switch", "name": "Espresso" },
+                { "entity": "light.porch", "type": "auto" },
+                { "entity": "fan.attic", "name": " " }
+            ],
+            "entities": ["lock.front_door", "switch.coffee:outlet:Coffee Maker", "cover.garage::Garage"]
+        }));
+        let s = |x: &str| Some(x.to_string());
+        assert_eq!(
+            exposed(c.accessories, c.entities),
+            vec![
+                ("lock.front_door".into(), None, None),
+                ("cover.garage".into(), None, s("Garage")),
+                ("switch.coffee".into(), s("switch"), s("Espresso")),
+                ("light.porch".into(), None, None),
+                ("fan.attic".into(), None, None),
+            ]
+        );
+        // Settings from 0.1 alone read as they did.
+        let c = cfg(json!({ "entities": ["switch.coffee:outlet:Coffee Maker", "light.kitchen"] }));
+        assert_eq!(
+            exposed(c.accessories, c.entities),
+            vec![("switch.coffee".into(), s("outlet"), s("Coffee Maker")), ("light.kitchen".into(), None, None)]
+        );
+        assert!(exposed(cfg(json!({})).accessories, vec![]).is_empty());
+    }
+}

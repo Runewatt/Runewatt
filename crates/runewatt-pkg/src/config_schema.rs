@@ -242,12 +242,13 @@ fn check_object_items(items: &Map<String, Value>, path: &str) -> Result<(), Stri
         let fpath = format!("{path}.properties.{name}");
         let p = p.as_object().ok_or_else(|| format!("{fpath} must be an object"))?;
         // Fields are scalars: no lists or objects inside an entry.
-        only_keys(p, &[ITEM_KEYS, &["default", "examples", "readOnly"]].concat(), &fpath)?;
+        only_keys(p, &[ITEM_KEYS, &["default", "examples", "readOnly", "x-enum-labels"]].concat(), &fpath)?;
         let ty = p.get("type").and_then(Value::as_str).unwrap_or("");
         if !PRIMITIVE_TYPES.contains(&ty) {
             return Err(format!("{fpath}.type must be string|number|integer|boolean"));
         }
         check_scalar_keywords(p, &fpath)?;
+        check_enum_labels(p, &fpath)?;
     }
     if let Some(req) = items.get("required") {
         let req = req.as_array().ok_or_else(|| format!("{path}.required must be an array of field names"))?;
@@ -490,6 +491,39 @@ fn check_scalar_keywords(p: &Map<String, Value>, path: &str) -> Result<(), Strin
     Ok(())
 }
 
+/// An entry field's `x-enum-labels`: the text the form shows for each of its `enum` values.
+/// Settings get theirs from the translation files (`config.<field>.options.<value>`), which
+/// don't reach the fields of a list's entries, so those may carry them in the schema.
+fn check_enum_labels(p: &Map<String, Value>, path: &str) -> Result<(), String> {
+    let Some(labels) = p.get("x-enum-labels") else { return Ok(()) };
+    let labels = labels.as_object().ok_or_else(|| format!("{path}.x-enum-labels must be an object"))?;
+    let values: Vec<String> = p
+        .get("enum")
+        .and_then(Value::as_array)
+        .ok_or_else(|| format!("{path}.x-enum-labels needs an enum"))?
+        .iter()
+        .map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_string))
+        .collect();
+    for (value, label) in labels {
+        if !values.contains(value) {
+            return Err(format!("{path}.x-enum-labels: {value:?} isn't one of the enum values"));
+        }
+        if label.as_str().is_none_or(|l| l.trim().is_empty() || l.len() > 100) {
+            return Err(format!("{path}.x-enum-labels.{value}: must be text of 1..=100 bytes"));
+        }
+    }
+    Ok(())
+}
+
+/// Whether any field of a list's entries has `x-enum-labels` (manifest format 1.6).
+pub fn has_entry_labels(schema: &Value) -> bool {
+    let Some(props) = schema.get("properties").and_then(Value::as_object) else { return false };
+    props
+        .values()
+        .filter_map(|p| p.get("items")?.get("properties")?.as_object())
+        .any(|fields| fields.values().any(|f| f.get("x-enum-labels").is_some()))
+}
+
 fn only_keys(o: &Map<String, Value>, allowed: &[&str], path: &str) -> Result<(), String> {
     for k in o.keys() {
         if !allowed.contains(&k.as_str()) {
@@ -637,6 +671,12 @@ mod tests {
         check(&json!({"properties":{"l":{"type":"array","items":{"type":"object","properties":{
             "kind":{"type":"string","enum":["a","b"]}}}}}}))
         .unwrap();
+        assert!(!has_entry_labels(&bmcs()));
+        // So are an entry field's labels for its choices (manifest format 1.6).
+        let labeled = json!({"properties":{"l":{"type":"array","items":{"type":"object","properties":{
+            "kind":{"type":"string","enum":["a","b",3.5],"x-enum-labels":{"a":"First","3.5":"Three and a half"}}}}}}});
+        check(&labeled).unwrap();
+        assert!(has_entry_labels(&labeled));
         for bad in [
             json!({"properties":{"l":{"type":"array","items":{"type":"object"}}}}),
             json!({"properties":{"l":{"type":"array","items":{"type":"object","properties":{}}}}}),
@@ -646,6 +686,12 @@ mod tests {
             json!({"properties":{"l":{"type":"array","items":{"type":"object","properties":{"x":{"type":"string"}},"required":["y"]}}}}),
             json!({"properties":{"l":{"type":"array","items":{"type":"object","properties":{"x":{"type":"string"}},"anyOf":[]}}}}),
             json!({"properties":{"l":{"type":"string","deprecated":"yes"}}}),
+            json!({"properties":{"l":{"type":"array","items":{"type":"object","properties":{"x":{"type":"string","x-enum-labels":{"a":"A"}}}}}}}),
+            json!({"properties":{"l":{"type":"array","items":{"type":"object","properties":{"x":{"type":"string","enum":["a"],"x-enum-labels":{"b":"B"}}}}}}}),
+            json!({"properties":{"l":{"type":"array","items":{"type":"object","properties":{"x":{"type":"string","enum":["a"],"x-enum-labels":{"a":""}}}}}}}),
+            json!({"properties":{"l":{"type":"array","items":{"type":"object","properties":{"x":{"type":"string","enum":["a"],"x-enum-labels":["A"]}}}}}}),
+            // Settings get their labels from the translation files.
+            json!({"properties":{"l":{"type":"string","enum":["a"],"x-enum-labels":{"a":"A"}}}}),
         ] {
             assert!(check(&bad).is_err(), "{bad}");
         }

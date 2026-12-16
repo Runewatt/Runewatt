@@ -10,7 +10,21 @@ fn lamp(ver: &str) -> Device {
     Device::new(IP, ID, KEY, ver, json!({ "1": true, "9": 0, "21": "white" }))
 }
 
-fn config(line: &str) -> Value {
+/// The desk lamp in the settings' device list, with `more` fields set.
+fn desk_lamp(more: Value) -> Value {
+    let mut d = json!({ "device_id": ID, "address": IP, "local_key": KEY, "name": "Desk lamp" });
+    for (k, v) in more.as_object().unwrap() {
+        d[k] = v.clone();
+    }
+    d
+}
+
+fn config(device: Value) -> Value {
+    json!({ "local_devices": [device] })
+}
+
+/// Settings from 0.1: one `address | device id | local key | name | options` line per device.
+fn older_config(line: &str) -> Value {
     json!({ "hosts": [IP], "devices": [line] })
 }
 
@@ -25,9 +39,11 @@ fn logged(h: &Harness, text: &str) -> bool {
 }
 
 /// Switches and sensors from the DPs, pushes from the device, changes from Runewatt.
-fn follows_and_controls(ver: &str, line: &str) {
+fn follows_and_controls(ver: &str, config: Value) {
+    let given = config["local_devices"][0]["version"].as_str().is_some_and(|v| v != "auto")
+        || config["devices"][0].as_str().is_some_and(|l| l.contains("| 3."));
     let d = lamp(ver);
-    let mut h = started(d.register(FakeNet::new()), config(line));
+    let mut h = started(d.register(FakeNet::new()), config);
     let sw = h.find("switch", &format!("tuya-{ID}-1"));
     assert_eq!(sw, "switch.desk_lamp", "{ver}");
     assert_eq!(h.state(&sw).state, "on");
@@ -60,24 +76,23 @@ fn follows_and_controls(ver: &str, line: &str) {
     h.advance(Duration::from_secs(65)).unwrap();
     assert_eq!(h.state(&sw).state, "off");
     // Working the version out takes one connection per version tried.
-    let tried =
-        if line.contains("| 3.") { 1 } else { 1 + ["3.3", "3.4", "3.5"].iter().position(|v| *v == ver).unwrap() };
+    let tried = if given { 1 } else { 1 + ["3.3", "3.4", "3.5"].iter().position(|v| *v == ver).unwrap() };
     assert_eq!(d.state().connections, tried as u32);
     assert!(d.state().commands.contains(&9), "{:?}", d.state().commands);
 }
 
 #[test]
 fn speaks_3_3() {
-    follows_and_controls("3.3", &format!("{IP} | {ID} | {KEY} | Desk lamp"));
+    follows_and_controls("3.3", config(desk_lamp(json!({}))));
 }
 
 #[test]
 fn works_out_3_4_and_remembers_it() {
     let d = lamp("3.4");
-    follows_and_controls("3.4", &format!("{IP} | {ID} | {KEY} | Desk lamp"));
+    follows_and_controls("3.4", config(desk_lamp(json!({ "version": "auto" }))));
 
     // Learned once, then used straight away after a restart.
-    let mut h = started(d.register(FakeNet::new()), config(&format!("{IP} | {ID} | {KEY} | Desk lamp")));
+    let mut h = started(d.register(FakeNet::new()), config(desk_lamp(json!({}))));
     assert_eq!(d.state().connections, 2);
     h.restart().unwrap();
     assert_eq!(h.state("switch.desk_lamp").state, "on");
@@ -86,25 +101,53 @@ fn works_out_3_4_and_remembers_it() {
 
 #[test]
 fn speaks_3_5_with_the_version_and_names_given() {
-    follows_and_controls("3.5", &format!("{IP} | {ID} | {KEY} | Desk lamp | 3.5"));
+    follows_and_controls("3.5", config(desk_lamp(json!({ "version": "3.5" }))));
     let d = lamp("3.5");
-    let h = started(d.register(FakeNet::new()), config(&format!("{IP} | {ID} | {KEY} | Desk lamp | 3.5, 9=Timer")));
+    let h = started(
+        d.register(FakeNet::new()),
+        json!({
+            "local_devices": [desk_lamp(json!({ "version": "3.5" }))],
+            "dp_names": [{ "device_id": ID, "dp": 9, "name": "Timer" }]
+        }),
+    );
     assert_eq!(d.state().connections, 1);
     let timer = h.find("sensor", &format!("tuya-{ID}-9"));
     assert_eq!(timer, "sensor.desk_lamp_timer");
+}
+
+/// Settings from 0.1 still work as they did: the same entities, the version and names from
+/// the line's options. A device also in the new list takes the list's settings instead.
+#[test]
+fn older_device_lines_still_work() {
+    follows_and_controls("3.3", older_config(&format!("{IP} | {ID} | {KEY} | Desk lamp")));
+    follows_and_controls("3.5", older_config(&format!("{IP} | {ID} | {KEY} | Desk lamp | 3.5")));
+    let d = lamp("3.5");
+    let h =
+        started(d.register(FakeNet::new()), older_config(&format!("{IP} | {ID} | {KEY} | Desk lamp | 3.5, 9=Timer")));
+    assert_eq!(d.state().connections, 1);
+    assert_eq!(h.find("sensor", &format!("tuya-{ID}-9")), "sensor.desk_lamp_timer");
+
+    // In both: the list's name, and the line's names for data points aren't read.
+    let d = lamp("3.3");
+    let mut both = older_config(&format!("{IP} | {ID} | fedcba9876543210 | Old name | 3.5, 9=Timer"));
+    both["local_devices"] = json!([desk_lamp(json!({ "name": "Reading lamp" }))]);
+    let h = started(d.register(FakeNet::new()), both);
+    assert_eq!(h.find("switch", &format!("tuya-{ID}-1")), "switch.reading_lamp");
+    assert_eq!(h.find("sensor", &format!("tuya-{ID}-9")), "sensor.reading_lamp_9");
+    assert_eq!(h.state("switch.reading_lamp").state, "on");
 }
 
 #[test]
 fn wrong_key_and_outages() {
     // Another key: no version reads, and it says what to check.
     let d = lamp("3.4");
-    let h = started(d.register(FakeNet::new()), config(&format!("{IP} | {ID} | fedcba9876543210 | Desk lamp")));
+    let h = started(d.register(FakeNet::new()), config(desk_lamp(json!({ "local_key": "fedcba9876543210" }))));
     assert!(h.entity_ids().is_empty());
     assert!(logged(&h, "check its local key"), "{:?}", h.host().logs);
 
     // Off the network: unavailable, then back by itself.
     let d = lamp("3.3");
-    let mut h = started(d.register(FakeNet::new()), config(&format!("{IP} | {ID} | {KEY} | Desk lamp")));
+    let mut h = started(d.register(FakeNet::new()), config(desk_lamp(json!({}))));
     let sw = h.find("switch", &format!("tuya-{ID}-1"));
     d.set(|s| s.offline = true);
     h.advance(Duration::from_secs(11)).unwrap();
@@ -127,12 +170,24 @@ fn settings_mistakes() {
         h.init().unwrap_err()
     };
     assert!(bad(json!({ "discover": false })).contains("no devices"));
+    assert!(
+        bad(json!({ "discover": false, "local_devices": [{ "device_id": ID, "local_key": KEY }] }))
+            .contains("needs its address")
+    );
+    assert!(bad(config(json!({ "device_id": ID, "address": IP }))).contains("needs its local key"));
+    assert!(bad(json!({ "local_devices": [desk_lamp(json!({})), desk_lamp(json!({}))] })).contains("listed twice"));
+    // The schema catches a key of the wrong length before the plugin starts.
+    let short =
+        Harness::new("tuya").config(config(desk_lamp(json!({ "local_key": "short" })))).net(FakeNet::new()).build();
+    assert!(short.err().unwrap().to_string().contains("config rejected"));
+
+    // Mistakes in lines from 0.1.
     assert!(bad(json!({ "discover": false, "devices": [format!(" | {ID} | {KEY}")] })).contains("should be address"));
     assert!(
         bad(json!({ "hosts": [], "devices": [format!("{IP} | {ID} | {KEY}")] }))
             .contains("isn't in the device addresses")
     );
-    assert!(bad(config(&format!("{IP} | {ID} | short"))).contains("16 characters"));
+    assert!(bad(older_config(&format!("{IP} | {ID} | short"))).contains("16 characters"));
 }
 
 fn model() -> Value {
@@ -162,7 +217,7 @@ fn bulb(ver: &str) -> Device {
 }
 
 fn cloud_config() -> Value {
-    json!({ "hosts": [IP], "devices": [format!("{IP} | {ID}")], "access_id": "acc1", "access_secret": "sec1" })
+    json!({ "local_devices": [{ "device_id": ID, "address": IP }], "access_id": "acc1", "access_secret": "sec1" })
 }
 
 #[test]
@@ -317,8 +372,11 @@ fn lights_covers_and_air_conditioners_as_one_entity_each() {
         ));
     let net = c.register(ac.register(blind.register(bulb.register(FakeNet::new()))));
     let config = json!({
-        "hosts": [IP, ip2, ip3],
-        "devices": [format!("{IP} | {ID}"), format!("{ip2} | {id2} | | | inverted"), format!("{ip3} | {id3}")],
+        "local_devices": [
+            { "device_id": ID, "address": IP },
+            { "device_id": id2, "address": ip2, "inverted": true },
+            { "device_id": id3, "address": ip3 }
+        ],
         "access_id": "acc1", "access_secret": "sec1",
     });
     let mut h = started(net, config);
@@ -387,8 +445,8 @@ fn lights_covers_and_air_conditioners_as_one_entity_each() {
     assert_eq!(h.state(&light).state, "unavailable");
 }
 
-/// Devices are found by what they broadcast: a line needs no address, follows the device
-/// when it moves, and with a cloud project a device needs no line at all.
+/// Devices are found by what they broadcast: a device needs no address, follows the device
+/// when it moves, and with a cloud project a device needs no settings at all.
 #[test]
 fn found_by_what_they_announce() {
     const IP2: &str = "192.168.1.41";
@@ -396,7 +454,7 @@ fn found_by_what_they_announce() {
     let net = moved.register(d.register(FakeNet::new()));
     let udp = net.udp_handle();
     udp.stray(IP, ANNOUNCE_PORT, &d.announcement());
-    let mut h = started(net, json!({ "devices": [format!(" | {ID} | {KEY} | Desk lamp")] }));
+    let mut h = started(net, json!({ "local_devices": [{ "device_id": ID, "local_key": KEY, "name": "Desk lamp" }] }));
     assert!(udp.sent().iter().any(|(_, port, _)| *port == ANNOUNCE_PORT), "{:?}", udp.sent());
     assert!(logged(&h, "Desk lamp is at 192.168.1.40"), "{:?}", h.host().logs);
     let sw = h.find("switch", &format!("tuya-{ID}-1"));
@@ -422,11 +480,16 @@ fn a_cloud_project_adds_what_it_hears() {
     let net = c.register(d.register(FakeNet::new()));
     let udp = net.udp_handle();
     udp.stray(IP, ANNOUNCE_PORT, &d.announcement());
-    let mut h = started(net, json!({ "access_id": "acc1", "access_secret": "sec1" }));
+    let mut h = started(
+        net,
+        json!({ "access_id": "acc1", "access_secret": "sec1", "dp_names": [{ "device_id": ID, "dp": 2, "name": "Mode" }] }),
+    );
     assert!(logged(&h, "found Desk lamp at 192.168.1.40"), "{:?}", h.host().logs);
     let sw = h.find("switch", &format!("tuya-{ID}-1"));
     assert_eq!(sw, "switch.desk_lamp");
     assert_eq!(h.state(&sw).state, "on");
+    // Names for its data points apply to a device added by itself too.
+    assert_eq!(h.find("select", &format!("tuya-{ID}-2")), "select.desk_lamp_mode");
     h.call("switch.turn_off", &[&sw], json!({})).unwrap();
     assert_eq!(d.state().dps["1"], json!(false));
 
@@ -443,8 +506,12 @@ fn without_a_cloud_says_what_it_heard() {
     let net = d.register(FakeNet::new());
     let udp = net.udp_handle();
     udp.stray(IP, ANNOUNCE_PORT, &d.announcement());
-    let h = started(net, json!({ "devices": [] }));
-    assert!(logged(&h, &format!("heard a Tuya device, {ID}, at 192.168.1.40: add a line")), "{:?}", h.host().logs);
+    let h = started(net, json!({ "local_devices": [] }));
+    assert!(
+        logged(&h, &format!("heard a Tuya device, {ID}, at 192.168.1.40: add it to the devices")),
+        "{:?}",
+        h.host().logs
+    );
     assert!(h.entity_ids().is_empty(), "{:?}", h.entity_ids());
     assert_eq!(d.state().connections, 0);
 }

@@ -462,6 +462,11 @@ needs none of them.
   temperature/humidity, motion/occupancy/contact, thermostat (°F entities converted both ways),
   fan. Accessory ids are stable per entity (Apple Home keeps rooms and scenes), and `c#` bumps when
   the set changes so iOS refetches.
+- **Settings (v0.2.0):** `accessories`, one entry per entity: `entity`, `type` (`auto` works it
+  out from the entity's domain, device class and unit; or one of the accessory kinds, with
+  on/off-only lights and fans) and an optional `name`. The 0.1 setting, `entities` lines of
+  `entity_id[:type[:Display Name]]`, is still read alongside it (an entity in both takes the
+  list's type and name) and stays in the schema as deprecated, shown only while it holds lines.
 - **Safety:** one pair-setup at a time, back-off after 10 wrong codes and lock-out after 100,
   forbidden trivial setup codes never generated, only admin controllers can manage pairings, and
   removing the last admin makes it pairable again.
@@ -1071,19 +1076,26 @@ needs none of them.
   `temp_value[_v2]` as 2700 to 6500 K, `colour_data[_v2]` as hue and saturation, written
   back as JSON or 12 or 14 hex digits like the device sent, `work_mode`; `_1`, `_2` for
   dimmer channels), a **cover** (`control`, `percent_control`, `percent_state`; `inverted`
-  in the line for one that says 100 when closed), a **fan** (categories `fs`, `fsd`,
+  in the device's settings for one that says 100 when closed), a **fan** (categories `fs`, `fsd`,
   `fskg`, or a `fan_switch`: speed steps or a list as percentages, direction, oscillation,
   `mode` as presets) and a **climate** entity (`temp_set` scaled, `switch`, `temp_current`,
   `humidity_current`, `fan_speed_enum`, `work_state` as the action, `temp_unit_convert`; a
   `mode` with `cold`, `hot`, `wet` or `wind` as the HVAC mode, any other as presets with
   heat, or cool for air conditioners). The grouped data points leave their own entities
   out; the rest stay.
-- **Settings:** the device addresses (which the LAN grant names; not needed for devices
-  found by their announcements), and one line per device: address (optional while finding
-  devices is on) and device id, then the local key (not needed with the cloud project), a name,
-  the version and data point names.
+- **Settings (v0.2.0):** `local_devices`, one entry per device: `device_id` (required, what an
+  entry is told apart by), `address` (optional while finding devices is on; the LAN grant
+  `lan:tcp:{config.local_devices.address}:6668` names it), `local_key` (a password field, not
+  needed with the cloud project, kept on a re-save while the device id stays the same), `name`,
+  `version` (`auto`, 3.3, 3.4 or 3.5) and `inverted`. Data point names are a list of their own,
+  `dp_names` (`device_id`, `dp`, `name`), since an entry can't hold a list; they apply to
+  devices added by themselves too. The 0.1 settings, `devices` lines of
+  `address | device id | local key | name | options` and the `hosts` they connect to (still
+  granted by `lan:tcp:{config.hosts}:6668`), are still read and stay in the schema as
+  deprecated, shown only while they hold something; a device in the list takes the place of its
+  line, which isn't read then.
 - **Verification:** unit tests of the framing and encryption in all three versions, the
-  session key and the settings lines, and harness tests against fake devices in each
+  session key, the device list and the older lines, and harness tests against fake devices in each
   version (pushes, switches, `set_dp`, a data point appearing, heartbeats, the version
   worked out and remembered, the wrong key, an outage and a restart while away), and
   against a fake Tuya cloud that checks the signatures (keys, names and thing models as
@@ -1094,7 +1106,7 @@ needs none of them.
   bulb is unplugged across a restart), and announcements in every form (a line without an
   address connecting where the device was heard, following it when it moves and after a
   restart, a device added from the cloud without a line, one heard without a cloud
-  logged). Written from
+  logged), and settings from 0.1 still working beside the list. Written from
   the protocol as the tinytuya and tuya-local projects describe it and Tuya's cloud API
   documentation. **Not yet tried with a real device.**
 - **Next:** grouping without a cloud project (by the usual data point numbers), water

@@ -13,28 +13,27 @@ const PHONE_IP: &str = "192.168.1.60";
 type Shared = Arc<Mutex<Harness>>;
 
 fn bridge() -> (Shared, Inbound) {
+    bridge_with(json!({
+        "name": "Runewatt Bridge",
+        "accessories": [
+            { "entity": "light.kitchen" },
+            { "entity": "switch.coffee", "type": "outlet", "name": "Coffee Maker" },
+            { "entity": "lock.front_door", "type": "auto" },
+            { "entity": "cover.garage_door" },
+            { "entity": "cover.office_blind" },
+            { "entity": "sensor.porch_temperature" },
+            { "entity": "binary_sensor.back_door" },
+            { "entity": "climate.hallway" },
+            { "entity": "fan.attic" },
+            { "entity": "sensor.wifi_signal" }
+        ]
+    }))
+}
+
+fn bridge_with(config: Value) -> (Shared, Inbound) {
     let net = FakeNet::new();
     let inbound = net.inbound();
-    let mut b = Harness::new("homekit-bridge")
-        .config(json!({
-            "name": "Runewatt Bridge",
-            "entities": [
-                "light.kitchen",
-                "switch.coffee:outlet:Coffee Maker",
-                "lock.front_door",
-                "cover.garage_door",
-                "cover.office_blind",
-                "sensor.porch_temperature",
-                "binary_sensor.back_door",
-                "climate.hallway",
-                "fan.attic",
-                "sensor.wifi_signal"
-            ]
-        }))
-        .net(net)
-        .self_ip(RUNEWATT_IP)
-        .build()
-        .unwrap();
+    let mut b = Harness::new("homekit-bridge").config(config).net(net).self_ip(RUNEWATT_IP).build().unwrap();
     // Entities owned by other integrations (Hue, Z-Wave, ecobee ...).
     b.set_foreign(
         "light.kitchen",
@@ -80,6 +79,12 @@ fn phone(b: &Shared, inbound: &Inbound) -> Harness {
     let mut p = Harness::new("homekit").net(net).build().unwrap();
     p.init().unwrap();
     p
+}
+
+/// What the bridge saved about each entity: its accessory id and what it shows it as.
+fn saved(b: &Shared) -> Value {
+    let st = b.lock().unwrap().host().storage["bridge"].clone();
+    serde_json::from_slice(&st).unwrap()
 }
 
 fn info(b: &Shared) -> Value {
@@ -256,4 +261,45 @@ fn unpair_and_restart() {
         "1",
         "pairable again"
     );
+}
+
+/// Settings from 0.1, one `entity_id:type:Display Name` line per entity, still work, and an
+/// entity also in the list takes the list's type and name.
+#[test]
+fn older_entity_lines_still_work() {
+    let lines = json!([
+        "light.kitchen",
+        "switch.coffee:outlet:Coffee Maker",
+        "lock.front_door",
+        "cover.garage_door",
+        "cover.office_blind",
+        "sensor.porch_temperature",
+        "binary_sensor.back_door",
+        "climate.hallway",
+        "fan.attic",
+        "sensor.wifi_signal"
+    ]);
+    let (b, inbound) = bridge_with(json!({ "name": "Runewatt Bridge", "entities": lines }));
+    assert_eq!(info(&b)["accessories"], json!(9));
+    assert_eq!(saved(&b)["kinds"]["switch.coffee"], "outlet");
+    let mut p = phone(&b, &inbound);
+    let id = info(&b)["accessory_id"].as_str().unwrap().to_string();
+    let r =
+        p.call("hap_controller.pair", &[], json!({ "id": id, "setup_code": info(&b)["setup_code"] })).unwrap().unwrap();
+    assert_eq!(r["entities"], json!(9), "{r}");
+    let coffee = uid(&id.replace(':', ""), saved(&b)["aids"]["switch.coffee"].as_u64().unwrap());
+    assert_eq!(p.find("switch", &coffee), "switch.coffee_maker");
+
+    // Both: the list wins for the coffee maker, the lines still add the rest.
+    let (b, _inbound) = bridge_with(json!({
+        "entities": ["switch.coffee:outlet:Coffee Maker", "lock.front_door"],
+        "accessories": [{ "entity": "switch.coffee", "type": "switch", "name": "Espresso" }, { "entity": "fan.attic" }]
+    }));
+    assert_eq!(info(&b)["accessories"], json!(3));
+    let s = saved(&b);
+    assert_eq!(
+        (s["kinds"]["switch.coffee"].as_str(), s["kinds"]["lock.front_door"].as_str()),
+        (Some("switch"), Some("lock"))
+    );
+    assert_eq!(s["kinds"]["fan.attic"], "fan");
 }

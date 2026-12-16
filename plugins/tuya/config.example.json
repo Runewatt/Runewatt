@@ -1,6 +1,10 @@
 {
-  "hosts": ["192.168.1.40"],
-  "devices": ["192.168.1.40 | bf1234567890abcdef"],
+  "local_devices": [
+    { "device_id": "bf1234567890abcdef", "address": "192.168.1.40", "name": "Desk lamp" }
+  ],
+  "dp_names": [
+    { "device_id": "bf1234567890abcdef", "dp": 9, "name": "Timer" }
+  ],
   "access_id": "your-cloud-project-access-id",
   "access_secret": "your-cloud-project-access-secret",
   "region": "us"

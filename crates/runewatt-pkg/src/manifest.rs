@@ -23,7 +23,8 @@ pub const MANIFEST_VERSION: u32 = 1;
 /// - 1.3: the `todo` dashboard card, in templates and themes' card styles.
 /// - 1.4: the `people` dashboard card, the same way.
 /// - 1.5: `{config.<list>.<field>}` in `network.allow`: a field of each entry in a list of objects.
-pub const MANIFEST_FORMAT: semver::Version = semver::Version::new(1, 5, 0);
+/// - 1.6: `x-enum-labels` on a choice field of the entries in a list of objects.
+pub const MANIFEST_FORMAT: semver::Version = semver::Version::new(1, 6, 0);
 
 /// The format of manifests that use nothing added since the first release.
 pub const MANIFEST_FORMAT_BASE: semver::Version = semver::Version::new(1, 0, 0);
@@ -514,7 +515,9 @@ impl Manifest {
     pub fn required_format(&self) -> semver::Version {
         let nested_network = self.network.allow.iter().any(|p| network_config_key(p).is_some_and(|k| k.contains('.')));
         let by_area = self.dashboard_suggestion.as_ref().is_some_and(|s| s.sections.iter().any(|x| x.by_area));
-        if nested_network {
+        if self.config_schema.as_ref().is_some_and(crate::config_schema::has_entry_labels) {
+            semver::Version::new(1, 6, 0)
+        } else if nested_network {
             semver::Version::new(1, 5, 0)
         } else if by_area {
             semver::Version::new(1, 1, 0)
@@ -837,6 +840,11 @@ mod tests {
         assert_eq!(ok.required_format(), semver::Version::new(1, 5, 0));
         m["network"] = json!({"allow":["fixed.example.com"]});
         assert_eq!(Manifest::from_slice(m.to_string().as_bytes()).unwrap().required_format(), MANIFEST_FORMAT_BASE);
+        // Labels for an entry field's choices need format 1.6.
+        m["config_schema"] = entries(json!({"type":"string","enum":["a","b"],"x-enum-labels":{"a":"First"}}));
+        let labeled = Manifest::from_slice(m.to_string().as_bytes()).unwrap();
+        assert_eq!(labeled.required_format(), semver::Version::new(1, 6, 0));
+        assert!(format_supported(&labeled.required_format()));
     }
 
     #[test]

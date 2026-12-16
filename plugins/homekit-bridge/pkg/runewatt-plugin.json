@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.homekit_bridge",
   "name": "HomeKit Bridge (Runewatt in Apple Home)",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0"
@@ -65,9 +65,6 @@
   "config_schema": {
     "type": "object",
     "additionalProperties": false,
-    "required": [
-      "entities"
-    ],
     "properties": {
       "name": {
         "title": "Bridge name",
@@ -76,10 +73,82 @@
         "default": "Runewatt Bridge",
         "maxLength": 40
       },
-      "entities": {
+      "accessories": {
         "type": "array",
         "title": "Entities to show in Apple Home",
-        "description": "One per line: entity_id, optionally followed by :type and :Display Name (e.g. \"switch.coffee:outlet:Coffee Maker\"). Types: light, switch, outlet, lock, cover, garage, temperature, humidity, motion, occupancy, contact, thermostat, fan.",
+        "description": "One entry per entity. Each becomes one accessory in Apple Home.",
+        "maxItems": 149,
+        "items": {
+          "type": "object",
+          "title": "Entity",
+          "additionalProperties": false,
+          "required": [
+            "entity"
+          ],
+          "properties": {
+            "entity": {
+              "type": "string",
+              "title": "Entity",
+              "format": "entity-id",
+              "pattern": "^[a-z_]+\\.[a-z0-9_]+$",
+              "description": "Its entity id, like switch.coffee."
+            },
+            "type": {
+              "type": "string",
+              "title": "Show it as",
+              "enum": [
+                "auto",
+                "light",
+                "light_onoff",
+                "switch",
+                "outlet",
+                "lock",
+                "cover",
+                "garage",
+                "temperature",
+                "humidity",
+                "motion",
+                "occupancy",
+                "contact",
+                "thermostat",
+                "fan",
+                "fan_onoff"
+              ],
+              "x-enum-labels": {
+                "auto": "Worked out from the entity",
+                "light": "Light (dimmable)",
+                "light_onoff": "Light (on and off only)",
+                "switch": "Switch",
+                "outlet": "Outlet",
+                "lock": "Lock",
+                "cover": "Window covering (blinds, shades)",
+                "garage": "Garage door",
+                "temperature": "Temperature sensor",
+                "humidity": "Humidity sensor",
+                "motion": "Motion sensor",
+                "occupancy": "Occupancy sensor",
+                "contact": "Contact sensor (door, window)",
+                "thermostat": "Thermostat",
+                "fan": "Fan (with speed)",
+                "fan_onoff": "Fan (on and off only)"
+              },
+              "default": "auto",
+              "description": "What Apple Home shows it as. Entities it can't work out are left out until you pick one."
+            },
+            "name": {
+              "type": "string",
+              "title": "Name in Apple Home (optional)",
+              "maxLength": 64,
+              "description": "Empty uses the entity's own name."
+            }
+          }
+        }
+      },
+      "entities": {
+        "type": "array",
+        "title": "Entities to show in Apple Home (older setting)",
+        "deprecated": true,
+        "description": "From an older version of this plugin: entity_id, optionally followed by :type and :Display Name (e.g. \"switch.coffee:outlet:Coffee Maker\"). Still shown in Apple Home; an entity in the list above takes the place of its line here. Add each entity above instead.",
         "items": {
           "type": "string",
           "pattern": "^[a-z_]+\\.[a-z0-9_]+(:(light|switch|outlet|lock|cover|garage|temperature|humidity|motion|occupancy|contact|thermostat|fan)?(:.{1,64})?)?$"

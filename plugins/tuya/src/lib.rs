@@ -17,9 +17,9 @@
 //!
 //! Devices announce themselves every few seconds on UDP 6666 and 6667 (see [`discover`]).
 //! The plugin listens there, broadcasting every five minutes (and soon after a device can't
-//! be reached) so the host lets the announcements through. A line's address may be left out
-//! then, and follows the device when it moves; with a cloud project, devices that aren't in
-//! a line are added by themselves.
+//! be reached) so the host lets the announcements through. A device's address may be left
+//! out then, and follows the device when it moves; with a cloud project, devices that aren't
+//! in the settings are added by themselves.
 
 mod cloud;
 mod discover;
@@ -54,10 +54,18 @@ const RESCAN_MS: u64 = 60_000;
 
 #[derive(Deserialize)]
 struct Cfg {
+    /// One entry per device.
     #[serde(default)]
-    hosts: Vec<String>,
+    local_devices: Vec<DeviceCfg>,
+    /// Names for single data points.
+    #[serde(default)]
+    dp_names: Vec<DpName>,
+    /// From 0.1, still read: `address | device id | local key | name | options` lines, and
+    /// the addresses they may use. A device in `local_devices` takes the place of its line.
     #[serde(default)]
     devices: Vec<String>,
+    #[serde(default)]
+    hosts: Vec<String>,
     #[serde(default = "thirty")]
     poll_seconds: u64,
     /// A Tuya cloud project, for the local keys and what the data points are.
@@ -80,8 +88,33 @@ fn thirty() -> u64 {
     30
 }
 
-/// One device from the settings: `address | device id | local key | name | options`. The
-/// key may be left out when the cloud provides it.
+/// One device in the settings' list.
+#[derive(Deserialize)]
+struct DeviceCfg {
+    device_id: String,
+    #[serde(default)]
+    address: String,
+    #[serde(default)]
+    local_key: String,
+    #[serde(default)]
+    name: String,
+    /// `auto` (or left out), `3.3`, `3.4` or `3.5`.
+    #[serde(default)]
+    version: String,
+    #[serde(default)]
+    inverted: bool,
+}
+
+/// A name for one data point of one device.
+#[derive(Deserialize)]
+struct DpName {
+    device_id: String,
+    dp: u32,
+    name: String,
+}
+
+/// One device from the settings: an entry of the list, or an older line. The key may be left
+/// out when the cloud provides it.
 #[derive(Debug, Clone)]
 struct Line {
     host: String,
@@ -94,6 +127,94 @@ struct Line {
     inverted: bool,
 }
 
+/// A 16-character local key, or none when left empty.
+fn local_key(k: &str, id: &str) -> Result<Option<[u8; 16]>> {
+    match k {
+        "" => Ok(None),
+        k => Ok(Some(<[u8; 16]>::try_from(k.as_bytes()).map_err(|_| {
+            Error::invalid(format!("the local key for {id} should be 16 characters, not {}", k.len()))
+        })?)),
+    }
+}
+
+/// An entry of the device list.
+fn entry_line(e: &DeviceCfg, cloud: bool, discover: bool) -> Result<Line> {
+    let id = e.device_id.trim();
+    if id.is_empty() {
+        bail!("a device in the list has no device id");
+    }
+    let host = e.address.trim();
+    if host.is_empty() && !discover {
+        bail!("{id} needs its address while finding devices is off");
+    }
+    let key = local_key(e.local_key.trim(), id)?;
+    if key.is_none() && !cloud {
+        bail!("{id} needs its local key, or a Tuya cloud project set up to fetch it");
+    }
+    let ver = match e.version.trim() {
+        "" | "auto" => None,
+        v => Some(Ver::parse(v).ok_or_else(|| Error::invalid(format!("{id}: version {v} isn't 3.3, 3.4 or 3.5")))?),
+    };
+    let name = Some(e.name.trim()).filter(|n| !n.is_empty()).map(str::to_string);
+    Ok(Line {
+        host: host.to_string(),
+        id: id.to_string(),
+        key,
+        name,
+        ver,
+        labels: BTreeMap::new(),
+        inverted: e.inverted,
+    })
+}
+
+/// The devices in the settings: the older lines first, in their order, then the list. The
+/// list wins for a device in both, and an older line for it isn't read at all. Data point
+/// names go on the device they name.
+fn configured(cfg: &Cfg, cloud: bool) -> Result<Vec<Line>> {
+    let mut new: Vec<Line> = vec![];
+    for e in &cfg.local_devices {
+        let l = entry_line(e, cloud, cfg.discover)?;
+        if new.iter().any(|o| o.id == l.id) {
+            bail!("{} is listed twice", l.id);
+        }
+        new.push(l);
+    }
+    let mut lines: Vec<Line> = vec![];
+    for s in &cfg.devices {
+        let id = s.split('|').nth(1).map(str::trim).unwrap_or("");
+        if new.iter().any(|n| n.id == id) {
+            continue;
+        }
+        if let Some(l) = parse_line(s, &cfg.hosts, cloud, cfg.discover)? {
+            if lines.iter().any(|o| o.id == l.id) {
+                bail!("{} is listed twice", l.id);
+            }
+            lines.push(l);
+        }
+    }
+    lines.extend(new);
+    let names = dp_names(&cfg.dp_names);
+    for l in &mut lines {
+        if let Some(n) = names.get(&l.id) {
+            l.labels.extend(n.clone());
+        }
+    }
+    Ok(lines)
+}
+
+/// Data point names by device id, then data point.
+fn dp_names(list: &[DpName]) -> BTreeMap<String, BTreeMap<String, String>> {
+    let mut out: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+    for n in list {
+        let (id, name) = (n.device_id.trim(), n.name.trim());
+        if !id.is_empty() && !name.is_empty() {
+            out.entry(id.to_string()).or_default().insert(n.dp.to_string(), name.to_string());
+        }
+    }
+    out
+}
+
+/// An older line: `address | device id | local key | name | options`.
 fn parse_line(s: &str, hosts: &[String], cloud: bool, discover: bool) -> Result<Option<Line>> {
     if s.trim().is_empty() {
         return Ok(None);
@@ -107,15 +228,11 @@ fn parse_line(s: &str, hosts: &[String], cloud: bool, discover: bool) -> Result<
         );
     }
     let (host, id) = (f[0], f[1]);
-    let key =
-        match f.get(2).copied().unwrap_or("") {
-            "" => None,
-            k => Some(<[u8; 16]>::try_from(k.as_bytes()).map_err(|_| {
-                Error::invalid(format!("the local key for {id} should be 16 characters, not {}", k.len()))
-            })?),
-        };
+    let key = local_key(f.get(2).copied().unwrap_or(""), id)?;
     if !host.is_empty() && !hosts.iter().any(|h| h.trim().eq_ignore_ascii_case(host)) {
-        bail!("{host} (for {id}) isn't in the device addresses: add it there too, so the plugin may reach it");
+        bail!(
+            "{host} (for {id}) isn't in the device addresses (older setting): add it there too, or add the device to the device list instead"
+        );
     }
     let name = f.get(3).filter(|n| !n.is_empty()).map(|n| n.to_string());
     let mut ver = None;
@@ -624,7 +741,9 @@ impl Dev {
     /// Connect, working out the version when it isn't known, and read every DP.
     fn connect(&mut self) -> Result<()> {
         let Some(key) = self.key else {
-            bail!("there's no local key for it: add it to its line, or set up a Tuya cloud project to fetch it");
+            bail!(
+                "there's no local key for it: add it to the device's settings, or set up a Tuya cloud project to fetch it"
+            );
         };
         let tries: Vec<Ver> = self.ver.map(|v| vec![v]).unwrap_or(VERSIONS.to_vec());
         let mut last = String::new();
@@ -725,6 +844,8 @@ struct Tuya {
     found: BTreeMap<String, String>,
     /// Devices heard that can't be added (no key, unknown to the cloud), said once.
     strangers: BTreeSet<String>,
+    /// Data point names from the settings, by device id, for devices added when they're heard.
+    names: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 impl Tuya {
@@ -827,7 +948,7 @@ impl Tuya {
         Ok(())
     }
 
-    /// A device announced itself from `addr`: point its line there, or add it with what
+    /// A device announced itself from `addr`: follow it there when it is known, or add it with what
     /// the cloud knows about it.
     fn heard(&mut self, h: discover::Heard, addr: &str) -> Result<()> {
         if let Some(d) = self.devs.iter_mut().find(|d| d.line.id == h.id) {
@@ -854,8 +975,8 @@ impl Tuya {
         if self.cloud.is_none() {
             self.strangers.insert(h.id.clone());
             info!(
-                "heard a Tuya device, {}, at {addr}: add a line for it (| {} | local key | name), or set up a Tuya cloud project to add it by itself",
-                h.id, h.id
+                "heard a Tuya device, {}, at {addr}: add it to the devices with its local key, or set up a Tuya cloud project to add it by itself",
+                h.id
             );
             return Ok(());
         }
@@ -865,7 +986,7 @@ impl Tuya {
             key: None,
             name: None,
             ver: None,
-            labels: BTreeMap::new(),
+            labels: self.names.get(&h.id).cloned().unwrap_or_default(),
             inverted: false,
         };
         let k = self.known.get(&h.id).cloned().unwrap_or_default();
@@ -983,7 +1104,7 @@ impl Tuya {
             .ok_or_else(|| Error::msg(format!("the Tuya cloud didn't say whose {id} is")))
     }
 
-    /// The devices of the app account, from the cloud, for writing the device lines.
+    /// The devices of the app account, from the cloud, for filling in the device list.
     fn cloud_devices(&mut self, call: &ServiceCall) -> Result<Value> {
         let uid = match call.str("device_id").map(str::trim).filter(|s| !s.is_empty()) {
             Some(id) => self.uid_of(id)?,
@@ -1025,21 +1146,16 @@ impl Plugin for Tuya {
             (id, secret) => Some(Cloud::new(&cfg.region, id, secret)?),
         };
         let found: BTreeMap<String, String> = storage::get_json("found").ok().flatten().unwrap_or_default();
-        let mut lines = vec![];
-        for s in &cfg.devices {
-            if let Some(mut l) = parse_line(s, &cfg.hosts, cloud.is_some(), cfg.discover)? {
-                if lines.iter().any(|o: &Line| o.id == l.id) {
-                    bail!("{} is listed twice", l.id);
-                }
-                if l.host.is_empty() {
-                    l.host = found.get(&l.id).cloned().unwrap_or_default();
-                }
-                lines.push(l);
+        let mut lines = configured(&cfg, cloud.is_some())?;
+        for l in &mut lines {
+            if l.host.is_empty() {
+                l.host = found.get(&l.id).cloned().unwrap_or_default();
             }
         }
         if lines.is_empty() && cloud.is_none() && !cfg.discover {
-            bail!("no devices: add one per line as address | device id | local key | name");
+            bail!("no devices: add each one with its address, device id and local key");
         }
+        let names = dp_names(&cfg.dp_names);
         ServiceDef::new("tuya_local", "set_dp")
             .description("Set a data point on the device behind the entity: `dp` (its number) and `value` (true/false, a number or text).")
             .register()?;
@@ -1048,7 +1164,7 @@ impl Plugin for Tuya {
                 .description("Ask the Tuya cloud again for the devices' local keys and what their data points are.")
                 .register()?;
             ServiceDef::new("tuya_local", "cloud_devices")
-                .description("List the devices on the Tuya account with their ids, for the device lines. Takes `device_id`, any one device's id, until a device is set up.")
+                .description("List the devices on the Tuya account with their ids, for the device list. Takes `device_id`, any one device's id, until a device is set up.")
                 .response(ResponseSupport::Optional)
                 .register()?;
         }
@@ -1064,7 +1180,7 @@ impl Plugin for Tuya {
                         key: None,
                         name: None,
                         ver: None,
-                        labels: BTreeMap::new(),
+                        labels: names.get(id).cloned().unwrap_or_default(),
                         inverted: false,
                     });
                 }
@@ -1101,6 +1217,7 @@ impl Plugin for Tuya {
             last_scan: 0,
             found,
             strangers: BTreeSet::new(),
+            names,
         };
         if me.cloud.is_some() {
             if me.devs.is_empty() {
@@ -1246,6 +1363,53 @@ mod tests {
         assert!(err(" | abc | 0123456789abcdef").contains("address | device id"));
         let l = parse_line(" | abc | 0123456789abcdef", &hosts, false, true).unwrap().unwrap();
         assert_eq!(l.host, "");
+    }
+
+    fn cfg(v: Value) -> Cfg {
+        serde_json::from_value(v).unwrap()
+    }
+
+    #[test]
+    fn reads_the_device_list_and_older_lines_together() {
+        let c = cfg(json!({
+            "local_devices": [
+                { "device_id": "abc", "address": "192.168.1.41", "local_key": "fedcba9876543210", "name": "Lamp", "version": "3.5" },
+                { "device_id": "blind", "local_key": "0123456789abcdef", "version": "auto", "inverted": true }
+            ],
+            "dp_names": [{ "device_id": "abc", "dp": 9, "name": "Timer" }, { "device_id": "old", "dp": 1, "name": "Fan" }],
+            "hosts": ["192.168.1.40"],
+            "devices": [
+                "192.168.1.40 | old | 0123456789abcdef | Old | 3.3, 1=Power, 2=Speed",
+                // The list has this one; the line isn't read, mistakes and all.
+                "192.168.1.99 | abc | short"
+            ]
+        }));
+        let lines = configured(&c, false).unwrap();
+        assert_eq!(lines.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(), ["old", "abc", "blind"]);
+        let (old, abc, blind) = (&lines[0], &lines[1], &lines[2]);
+        assert_eq!((old.ver, old.labels["1"].as_str(), old.labels["2"].as_str()), (Some(Ver::V33), "Fan", "Speed"));
+        assert_eq!(
+            (abc.host.as_str(), abc.key, abc.name.as_deref(), abc.ver),
+            ("192.168.1.41", Some(*b"fedcba9876543210"), Some("Lamp"), Some(Ver::V35))
+        );
+        assert_eq!(abc.labels["9"], "Timer");
+        assert_eq!((blind.host.as_str(), blind.name.as_deref(), blind.ver, blind.inverted), ("", None, None, true));
+
+        let err = |v: Value, cloud| configured(&cfg(v), cloud).unwrap_err().to_string();
+        let one = |e: Value| json!({ "discover": false, "local_devices": [e] });
+        assert!(
+            err(one(json!({ "device_id": "abc", "local_key": "0123456789abcdef" })), false)
+                .contains("needs its address")
+        );
+        assert!(err(one(json!({ "device_id": "abc", "address": "h" })), false).contains("needs its local key"));
+        assert!(configured(&cfg(one(json!({ "device_id": "abc", "address": "h" }))), true).is_ok());
+        assert!(
+            err(one(json!({ "device_id": "abc", "address": "h", "local_key": "short" })), true)
+                .contains("16 characters")
+        );
+        assert!(err(one(json!({ "device_id": "abc", "address": "h", "version": "3.1" })), true).contains("isn't 3.3"));
+        let twice = json!({ "local_devices": [{ "device_id": "abc" }, { "device_id": "abc" }] });
+        assert!(err(twice, true).contains("listed twice"));
     }
 
     #[test]

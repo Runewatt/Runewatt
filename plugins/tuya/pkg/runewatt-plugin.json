@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.tuya",
   "name": "Tuya (local)",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0",
@@ -30,8 +30,12 @@
   ],
   "capabilities": [
     {
-      "capability": "lan:tcp:{config.hosts}:6668",
+      "capability": "lan:tcp:{config.local_devices.address}:6668",
       "reason": "Controls the Tuya devices at the addresses you entered."
+    },
+    {
+      "capability": "lan:tcp:{config.hosts}:6668",
+      "reason": "The same, for device addresses saved by an older version of this plugin."
     },
     {
       "capability": "lan:tcp:{discovered}:6668",
@@ -67,13 +71,105 @@
     "type": "object",
     "additionalProperties": false,
     "properties": {
-      "hosts": {
+      "local_devices": {
         "type": "array",
+        "title": "Devices",
+        "description": "One entry per device. With a Tuya cloud project set up, the local key and name can be left empty, and devices that aren't listed are added by themselves when they're heard.",
         "items": {
-          "type": "string"
-        },
-        "title": "Device addresses (optional; devices are found on the network)",
-        "description": "The address of each device in a line with an address. Give them fixed addresses in your router. Not needed for devices found on the network."
+          "type": "object",
+          "title": "Device",
+          "additionalProperties": false,
+          "required": [
+            "device_id"
+          ],
+          "properties": {
+            "device_id": {
+              "type": "string",
+              "title": "Device id",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "From the device's information in the app (Virtual ID), or tuya_local.cloud_devices with a cloud project."
+            },
+            "address": {
+              "type": "string",
+              "title": "Address (optional while finding devices is on)",
+              "maxLength": 255,
+              "description": "The device's IP address. Give it a fixed one in your router. Left empty, the address the device announces is used."
+            },
+            "local_key": {
+              "type": "string",
+              "title": "Local key",
+              "format": "password",
+              "minLength": 16,
+              "maxLength": 16,
+              "description": "16 characters. Can be left empty with a Tuya cloud project set up."
+            },
+            "name": {
+              "type": "string",
+              "title": "Name (optional)",
+              "maxLength": 64,
+              "description": "Empty uses the name from the app (with a cloud project) or the device id."
+            },
+            "version": {
+              "type": "string",
+              "title": "Protocol version",
+              "enum": [
+                "auto",
+                "3.3",
+                "3.4",
+                "3.5"
+              ],
+              "x-enum-labels": {
+                "auto": "Worked out by itself",
+                "3.3": "3.3",
+                "3.4": "3.4",
+                "3.5": "3.5"
+              },
+              "default": "auto",
+              "description": "Worked out on first contact and remembered; pick it to skip that."
+            },
+            "inverted": {
+              "type": "boolean",
+              "title": "Curtain says 100 when it's closed",
+              "default": false
+            }
+          }
+        }
+      },
+      "dp_names": {
+        "type": "array",
+        "title": "Data point names (optional)",
+        "description": "Names for single data points of a device, used in their entities' names, like Timer for data point 9.",
+        "items": {
+          "type": "object",
+          "title": "Data point name",
+          "additionalProperties": false,
+          "required": [
+            "device_id",
+            "dp",
+            "name"
+          ],
+          "properties": {
+            "device_id": {
+              "type": "string",
+              "title": "Device id",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "dp": {
+              "type": "integer",
+              "title": "Data point",
+              "minimum": 1,
+              "maximum": 9999
+            },
+            "name": {
+              "type": "string",
+              "title": "Name",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        }
       },
       "devices": {
         "type": "array",
@@ -81,8 +177,18 @@
           "type": "string",
           "maxLength": 300
         },
-        "title": "Devices",
-        "description": "address | device id | local key | name | options. The address can be left out while finding devices is on: the device's announcements say where it is. The key can be left out with a Tuya cloud project set up, and the name too (the app's name is used). The options, separated by commas, are the protocol version (3.3, 3.4 or 3.5; worked out when left out) names for data points, like 1=Fan, 9=Timer, and `inverted` for a curtain that says 100 when it's closed. For example: 192.168.1.40 | bf1234567890abcdef | | Desk lamp. With a cloud project, devices that aren't in a line are added by themselves when they're heard."
+        "title": "Devices (older setting)",
+        "deprecated": true,
+        "description": "From an older version of this plugin: address | device id | local key | name | options, one device per line. Still used; a device in the list above takes the place of its line here. Add each device above instead."
+      },
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Device addresses (older setting)",
+        "deprecated": true,
+        "description": "From an older version of this plugin: the address of each older device line that has one. Devices in the list above don't need it."
       },
       "discover": {
         "type": "boolean",
